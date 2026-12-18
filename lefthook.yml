@@ -1,0 +1,25 @@
+# Fast staged-only git hooks (https://lefthook.dev)
+pre-commit:
+  piped: true
+  jobs:
+    - name: format
+      group:
+        parallel: true
+        jobs:
+          - name: biome
+            run: pnpm exec biome check --write --files-ignore-unknown=true --no-errors-on-unmatched {staged_files}
+            stage_fixed: true
+          - name: swift-format
+            glob: "apps/ios/**/*.swift"
+            run: command -v xcrun >/dev/null 2>&1 || exit 0; xcrun swift-format format --in-place {staged_files} && xcrun swift-format lint --strict {staged_files}
+            stage_fixed: true
+    - name: secrets
+      # Optional locally (CI always runs it): without gitleaks the guard's own credential pattern is the net.
+      run: command -v gitleaks >/dev/null 2>&1 || { echo "gitleaks is not installed; skipping (CI scans every push)"; exit 0; }; gitleaks git --pre-commit --staged --no-banner --redact
+    - name: guard
+      # Runs after formatters so line-budget checks inspect the exact formatted file that gets committed.
+      run: node scripts/guard.mjs --staged
+commit-msg:
+  commands:
+    format:
+      run: node scripts/commit-msg.mjs {1}

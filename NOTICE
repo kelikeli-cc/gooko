@@ -1,0 +1,51 @@
+Gooko
+Copyright 2026 yikZero
+
+Licensed under the Apache License, Version 2.0 (see LICENSE), except for the parts listed at the end of LICENSE.
+
+Third-party material
+--------------------
+
+affectUI (https://www.affectui.com)
+  - Some components in apps/desktop/src/components/ui/ started from affectUI's open-source components, MIT License,
+    Copyright (c) 2026 Florian Höller (adfects). The license text is in apps/desktop/src/components/ui/LICENSE.md.
+
+Central Icons by iconists (https://iconists.co/central)
+  - apps/desktop/src/icons/central.tsx: the icons the desktop app uses, from one style, embedded under the
+    maintainer's license. Not covered by this project's license.
+
+models.dev (https://github.com/anomalyco/models.dev), MIT License, Copyright (c) 2025 models.dev
+  - apps/desktop/src/assets/providers/: the model providers' one-color logos (source and renames in the README
+    there, the license text in LICENSE.md). The logos are their owners' trademarks.
+
+Simple Icons, CC0
+  - apps/desktop/src/components/LinkBrandIcon.tsx and apps/ios/Gooko/Features/Chat/List/ChatLinkIcons.swift (the
+    same paths): the brand marks shown beside links. The marks are their owners' trademarks; they are used to name
+    the site a link goes to and imply no endorsement.
+
+MarkdownView (https://github.com/Lakr233/MarkdownView), MIT License
+  - apps/ios/Gooko/Features/Chat/List/ChatStreamingTail.swift follows the rules of its streaming tail, written anew;
+    the cases in test/fixtures/markdown-streaming-tail.json marked "source": "markdownview" follow its
+    StreamingTailTests.
+
+Pi (https://github.com/earendil-works/pi), MIT License
+  - Gooko runs Pi as its agent runtime and ships it as a dependency.
+
+Cindy (https://github.com/makecindy/cindy), Apache License 2.0
+  - The guardrails of Gooko's computer use (src/computer-control.ts) and keep-awake (src/keep-awake.ts) follow
+    Cindy's design. No Cindy source is copied.
+
+Bundled in the app (Gooko.app/Contents/Helpers/Gooko Server.app/Contents/Resources; license texts in its licenses/)
+  - Node.js (https://nodejs.org), MIT License and the licenses of its bundled parts.
+  - ripgrep (https://github.com/BurntSushi/ripgrep), MIT License or the Unlicense.
+  - fd (https://github.com/sharkdp/fd), MIT License or Apache License 2.0.
+
+npm dependencies
+  - Their licenses are in each package. `pnpm licenses:check` lists them and fails on a license outside the
+    allowed set.
+
+What the desktop app ships (Gooko.app/Contents/Resources)
+  - THIRD_PARTY_NOTICES.txt: the name, version, license and license texts of every npm package in the app and in
+    its server, of what Pi's bundle inlines, of Node.js, ripgrep and fd, and of affectUI and models.dev.
+    Settings → Updates & about → Third-party licenses opens it.
+  - LICENSE.electron.txt and LICENSES.chromium.html: Electron's license and Chromium's notices.

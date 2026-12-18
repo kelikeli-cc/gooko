@@ -1,0 +1,294 @@
+// The parts of the updater that touch the machine: reports and crash detection, the lock, the database backup and
+// git in a real checkout, the server's hold, and how the service is discovered.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { nextClockTime, parseUpdateArgs } from "../src/update/cli.ts";
+import { createUpdateControl, detectService } from "../src/update/control.ts";
+import { planUpdate } from "../src/update/git-source.ts";
+import { ensureUpdateDirs, listReports, markInterrupted, pruneUpdateFiles, readReport, saveReport, updatePaths, updateRunning } from "../src/update/report.ts";
+import { backupDatabase, gitPort, runner } from "../src/update/system.ts";
+import type { UpdateReport } from "../src/update/types.ts";
+import { git, repoWithUpstream, scratch } from "./helpers.ts";
+
+const mac = process.platform === "darwin";
+const paths = () => {
+  const p = updatePaths(join(scratch("update"), "server"));
+  ensureUpdateDirs(p);
+  return p;
+};
+const report = (id: string, overrides: Partial<UpdateReport> = {}): UpdateReport => ({
+  id,
+  status: "running",
+  startedAt: 1,
+  pid: 1,
+  force: false,
+  requester: { kind: "cli" },
+  commits: [],
+  steps: [],
+  ...overrides,
+});
+
+test("a run that crashed mid-update is found at the next start and marked interrupted", { skip: !mac }, () => {
+  const p = paths();
+  saveReport(p, report("r1", { status: "succeeded" }));
+  saveReport(
+    p,
+    report("r2", { startedAt: 2, step: "switch", switched: true, from: "a".repeat(40), to: "b".repeat(40), steps: [{ name: "switch", startedAt: 5 }] }),
+  );
+  const found = markInterrupted(p, 99);
+  assert.deepEqual(
+    found.map((r) => r.id),
+    ["r2"],
+  );
+  const saved = readReport(p, "r2");
+  assert.equal(saved?.status, "interrupted");
+  assert.equal(saved?.finishedAt, 99);
+  assert.match(saved?.error ?? "", /stopped during switch, after the install moved from aaaaaaaaa towards bbbbbbbbb/);
+  assert.deepEqual(saved?.steps[0], { name: "switch", startedAt: 5, endedAt: 99, ok: false, error: "interrupted" });
+  assert.deepEqual(markInterrupted(p), []);
+  assert.equal(readReport(p, "r1")?.status, "succeeded");
+});
+
+test("a running update is not mistaken for a crashed one: the lock is held by a live process", { skip: !mac }, async () => {
+  const p = paths();
+  saveReport(p, report("r1"));
+  const lock = fileURLToPath(new URL("../src/lock.ts", import.meta.url));
+  const code = `import(${JSON.stringify(lock)}).then((m) => { m.tryLock(${JSON.stringify(p.lock)}); console.log("held"); setTimeout(() => {}, 60000); });`;
+  const holder = spawn(process.execPath, ["-e", code], { stdio: ["ignore", "pipe", "inherit"] });
+  await new Promise((resolve) => holder.stdout.once("data", resolve));
+  try {
+    assert.equal(updateRunning(p), true);
+    assert.deepEqual(markInterrupted(p), []);
+    assert.equal(readReport(p, "r1")?.status, "running");
+    // An earlier run killed while waiting (its terminal closed), found while a later run holds the lock: as when the
+    // server comes up from that later run's restart, which then still checks it.
+    const gone = spawn(process.execPath, ["-e", ""]);
+    await new Promise((resolve) => gone.once("exit", resolve));
+    saveReport(p, report("r0", { startedAt: 0, pid: gone.pid ?? 0, step: "wait_idle", waiting: ["Model (s1)"] }));
+    assert.deepEqual(
+      markInterrupted(p).map((r) => r.id),
+      ["r0"],
+    );
+    assert.equal(readReport(p, "r0")?.status, "interrupted");
+    assert.equal(readReport(p, "r0")?.waiting, undefined);
+    assert.equal(readReport(p, "r1")?.status, "running");
+  } finally {
+    holder.kill("SIGKILL");
+    await new Promise((resolve) => holder.once("exit", resolve));
+  }
+  // The updater died: the kernel dropped its lock.
+  assert.equal(updateRunning(p), false);
+  assert.equal(markInterrupted(p).length, 1);
+});
+
+test("prune keeps the newest reports and the last two database backups", () => {
+  const p = paths();
+  for (let i = 1; i <= 4; i += 1) {
+    const backup = join(p.backups, `r${i}.sqlite`);
+    writeFileSync(backup, "x");
+    saveReport(p, report(`r${i}`, { status: "succeeded", startedAt: i, dbBackup: backup }));
+  }
+  pruneUpdateFiles(p, 3, 2);
+  assert.deepEqual(
+    listReports(p).map((r) => r.id),
+    ["r4", "r3", "r2"],
+  );
+  assert.deepEqual(
+    [1, 2, 3, 4].map((i) => existsSync(join(p.backups, `r${i}.sqlite`))),
+    [false, false, true, true],
+  );
+});
+
+test("database: a consistent backup of a live WAL database", () => {
+  const p = paths();
+  const database = join(p.dir, "..", "app.sqlite");
+  const db = new DatabaseSync(database);
+  db.exec("PRAGMA journal_mode = WAL; CREATE TABLE notes (id INTEGER PRIMARY KEY, text TEXT); INSERT INTO notes (text) VALUES ('before')");
+  const backup = join(p.backups, "r1.sqlite");
+  backupDatabase(database, backup);
+  db.exec("INSERT INTO notes (text) VALUES ('after')");
+  db.close();
+  const copy = new DatabaseSync(backup, { readOnly: true });
+  assert.deepEqual(
+    copy
+      .prepare("SELECT text FROM notes")
+      .all()
+      .map((row) => row.text),
+    ["before"],
+  );
+  copy.close();
+});
+
+test("git in a real checkout: plan, refusals, worktree, fast-forward and back", async () => {
+  const root = scratch("update-git");
+  const repo = repoWithUpstream(root);
+  const a = git(repo, "rev-parse", "HEAD");
+  const run = async (_command: string, args: readonly string[], options: { cwd?: string } = {}) => git(options.cwd ?? repo, ...args);
+  const port = gitPort(repo, run);
+  assert.deepEqual(await port.upstream("main"), { remote: "upstream", branch: "main" });
+  assert.deepEqual(await planUpdate({ git: port }), { ok: true, plan: { from: a, to: a, branch: "main", source: "upstream/main", commits: [] } });
+
+  // The remote moves ahead by two commits.
+  const other = join(root, "other");
+  git(root, "clone", "-q", join(root, "upstream.git"), other);
+  for (const name of ["one", "two"]) {
+    writeFileSync(join(other, `${name}.txt`), name);
+    git(other, "add", ".");
+    git(other, "commit", "-qm", `feat: ${name}`);
+  }
+  git(other, "push", "-q", "origin", "HEAD:main");
+  const b = git(other, "rev-parse", "HEAD");
+  const plan = await planUpdate({ git: port });
+  assert.ok(plan.ok);
+  assert.deepEqual([plan.plan.from, plan.plan.to], [a, b]);
+  assert.deepEqual(
+    plan.plan.commits.map((c) => c.subject),
+    ["feat: two", "feat: one"],
+  );
+  assert.equal(git(repo, "rev-parse", "HEAD"), a, "a plan moves nothing");
+
+  // --ref to a commit between the two.
+  const middle = git(other, "rev-parse", "HEAD~1");
+  const partial = await planUpdate({ git: port }, { ref: middle });
+  assert.ok(partial.ok && partial.plan.to === middle && partial.plan.commits.length === 1);
+  assert.deepEqual(await planUpdate({ git: port }, { ref: "nope" }), { ok: false, reason: "unknown commit: nope" });
+
+  // Refusals.
+  writeFileSync(join(repo, "README.md"), "# changed\n");
+  const dirty = await planUpdate({ git: port });
+  assert.ok(!dirty.ok && /local changes \(README\.md\)/.test(dirty.reason));
+  git(repo, "checkout", "-q", "README.md");
+  writeFileSync(join(repo, "untracked.txt"), "left alone");
+  assert.ok((await planUpdate({ git: port })).ok, "untracked files do not block");
+  git(repo, "checkout", "-q", "--detach");
+  const detached = await planUpdate({ git: port });
+  assert.ok(!detached.ok && /not on a branch/.test(detached.reason));
+  git(repo, "checkout", "-q", "main");
+  git(repo, "commit", "-q", "--allow-empty", "-m", "local only");
+  const diverged = await planUpdate({ git: port });
+  assert.ok(!diverged.ok && /cannot fast-forward/.test(diverged.reason));
+  git(repo, "reset", "-q", "--hard", a);
+
+  // The candidate worktree, then the switch and the way back.
+  const candidate = join(root, "home", "candidates", b);
+  mkdirSync(join(root, "home", "candidates"), { recursive: true });
+  await port.addWorktree(candidate, b);
+  assert.equal(readFileSync(join(candidate, "two.txt"), "utf8"), "two");
+  assert.equal(git(repo, "rev-parse", "HEAD"), a);
+  await port.removeWorktree(candidate);
+  assert.equal(existsSync(candidate), false);
+  assert.equal(git(repo, "worktree", "list").split("\n").length, 1);
+  await port.fastForward(b);
+  assert.deepEqual([await port.head(), await port.branch()], [b, "main"]);
+  await port.resetTo(a);
+  assert.deepEqual([await port.head(), await port.branch()], [a, "main"]);
+  assert.equal(existsSync(join(repo, "two.txt")), false);
+  assert.ok(existsSync(join(repo, "untracked.txt")));
+
+  // Pulled by hand while the server still runs a: the plan goes on from a, and the switch has nothing to move.
+  git(repo, "merge", "-q", "--ff-only", b);
+  const pulled = await planUpdate({ git: port }, {}, a);
+  assert.ok(pulled.ok);
+  assert.deepEqual([pulled.plan.from, pulled.plan.to, pulled.plan.installed, pulled.plan.commits.length], [a, b, b, 2]);
+  assert.deepEqual(await planUpdate({ git: port }, {}, b), { ok: true, plan: { from: b, to: b, branch: "main", source: "upstream/main", commits: [] } });
+  await port.fastForward(b);
+  assert.equal(await port.head(), b);
+  await port.resetTo(a);
+  assert.equal(await port.head(), a);
+  // A server running a commit the target lacks: refused, nothing moved.
+  git(repo, "commit", "-q", "--allow-empty", "-m", "elsewhere");
+  const elsewhere = git(repo, "rev-parse", "HEAD");
+  git(repo, "reset", "-q", "--hard", a);
+  const lacking = await planUpdate({ git: port }, {}, elsewhere);
+  assert.ok(!lacking.ok && /the server runs \w{9}, which upstream\/main \(\w{9}\) does not contain/.test(lacking.reason));
+  assert.equal(await port.head(), a);
+});
+
+test("the server's hold: only when idle or forced, passed on to the next run, dropped when the updater is gone", { skip: !mac }, async () => {
+  const p = paths();
+  let inFlight = ["Fix the build (s1)"];
+  const holds: boolean[] = [];
+  const control = createUpdateControl({
+    paths: p,
+    release: { mode: "source", id: "abc", version: "0.1.0", commit: "abc" },
+    inFlight: () => inFlight,
+    setHold: (on) => void holds.push(on),
+    watchMs: 20,
+  });
+  assert.deepEqual(control.handle("hold", { runId: "r1" }), { held: false, waiting: ["Fix the build (s1)"] });
+  assert.deepEqual(holds, []);
+  inFlight = [];
+  assert.deepEqual(control.handle("hold", { runId: "r1" }), { held: true, waiting: [] });
+  // A second run can only exist once the first is gone (the update lock): it takes the hold over.
+  inFlight = ["a turn the dead run was forced over"];
+  assert.deepEqual(control.handle("hold", { runId: "r2" }), { held: false, waiting: ["a turn the dead run was forced over"] });
+  assert.equal(control.status().heldBy, "r1");
+  inFlight = [];
+  assert.deepEqual(control.handle("hold", { runId: "r2" }), { held: true, waiting: [] });
+  assert.equal(control.status().heldBy, "r2");
+  assert.deepEqual(holds, [true]);
+  assert.equal(control.status().commit, "abc");
+  // No updater holds the lock: the server takes work again by itself.
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  assert.equal(control.status().heldBy, undefined);
+  assert.deepEqual(holds, [true, false]);
+  inFlight = ["a turn"];
+  assert.deepEqual(control.handle("hold", { runId: "r3", force: true }), { held: true, waiting: ["a turn"] });
+  control.handle("release", { runId: "other" });
+  assert.equal(control.status().heldBy, "r3");
+  control.handle("release", { runId: "r3" });
+  assert.equal(control.status().heldBy, undefined);
+  assert.throws(() => control.handle("restart", {}), /unknown update operation/);
+  control.dispose();
+});
+
+test("the service is read from the running job, not hardcoded", { skip: !mac }, () => {
+  const uid = process.getuid?.() ?? 0;
+  const print = (pid: number) => (args: string[]) => {
+    if (args[1] !== `gui/${uid}/com.example.gooko`) throw new Error("no such service");
+    return `gui/${uid}/com.example.gooko = {\n\tstate = running\n\tpid = ${pid}\n}`;
+  };
+  const launchd = detectService({ XPC_SERVICE_NAME: "com.example.gooko" }, print(process.pid));
+  assert.deepEqual([launchd.manager, launchd.manager === "launchd" && launchd.target], ["launchd", `gui/${uid}/com.example.gooko`]);
+  // A label inherited from some other job (a terminal started by launchd) is not this server's service.
+  assert.equal(detectService({ XPC_SERVICE_NAME: "com.example.gooko" }, print(1)).manager, "none");
+  assert.equal(detectService({ XPC_SERVICE_NAME: "0" }, print(process.pid)).manager, "none");
+  assert.equal(detectService({}, print(process.pid)).manager, "none");
+  assert.equal(detectService({ GOOKO_SERVICE_RESTART: "signal" }, print(1)).manager, "signal");
+});
+
+test("a tool missing from the service's PATH is named, with the PATH that was searched", async () => {
+  const run = runner(undefined, { PATH: "/nonexistent/bin" });
+  await assert.rejects(run("pnpm", ["--version"]), /pnpm was not found on PATH \(\/nonexistent\/bin\); the service's PATH must include it/);
+});
+
+test("update arguments", () => {
+  assert.deepEqual(parseUpdateArgs([]), { check: false, force: false });
+  assert.deepEqual(parseUpdateArgs(["--check", "--ref", "abc123"]), { check: true, force: false, ref: "abc123" });
+  assert.deepEqual(parseUpdateArgs(["--force", "--requester", "agent:main", "--id", "20261130T141259-3f9a"]), {
+    check: false,
+    force: true,
+    requester: { kind: "agent", conversation: "main" },
+    id: "20261130T141259-3f9a",
+  });
+  assert.equal(typeof parseUpdateArgs(["--ref"]), "string");
+  assert.equal(typeof parseUpdateArgs(["--ref", "-x; rm"]), "string");
+  assert.equal(typeof parseUpdateArgs(["--now"]), "string");
+  assert.deepEqual(parseUpdateArgs(["--by", "03:00"]), { check: false, force: false, by: "03:00" });
+  assert.equal(typeof parseUpdateArgs(["--by", "25:00"]), "string");
+  assert.equal(typeof parseUpdateArgs(["--by", "3am"]), "string");
+});
+
+test("--by is the next time the host's clock shows it: today while ahead, else tomorrow", () => {
+  const evening = new Date(2026, 11, 2, 22, 15);
+  assert.equal(nextClockTime("03:00", evening), new Date(2026, 11, 3, 3, 0).getTime());
+  assert.equal(nextClockTime("23:30", evening), new Date(2026, 11, 2, 23, 30).getTime());
+  assert.equal(nextClockTime("22:15", evening), new Date(2026, 11, 3, 22, 15).getTime());
+  assert.equal(nextClockTime("7:05", new Date(2026, 11, 31, 8, 0)), new Date(2027, 0, 1, 7, 5).getTime());
+  assert.equal(nextClockTime("24:00", evening), undefined);
+});

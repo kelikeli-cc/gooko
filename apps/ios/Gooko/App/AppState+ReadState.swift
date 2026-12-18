@@ -1,0 +1,104 @@
+import Foundation
+
+struct PendingMarkRead {
+    var inFlight: Int
+    var baselineUpdatedAt: Double
+    var generation: UInt64
+}
+
+extension AppState {
+    public func markRead(conversation id: String) {
+        // Never mark a conversation read while backgrounded/locked (would falsely cancel deferred pushes).
+        guard backgroundedAt == nil else { return }
+        markAllRead(conversations: [id])
+    }
+
+    /// Marks one or more conversations read immediately in local state (when connected) and syncs each `mark_read` RPC
+    /// to the host without flickering intermediate broadcasts or swallowing newer replies that arrive in flight.
+    public func markAllRead(conversations ids: [String]) {
+        guard backgroundedAt == nil else { return }
+        var uniqueIds: [String] = []
+        var seen: Set<String> = []
+        for id in ids where seen.insert(id).inserted {
+            uniqueIds.append(id)
+        }
+        guard !uniqueIds.isEmpty else { return }
+
+        for id in uniqueIds {
+            pushManager.clearDeliveredNotifications(for: id)
+        }
+        guard connectionStatus == .connected else { return }
+
+        let gen = markReadGeneration
+        var clearedAny = false
+        for id in uniqueIds {
+            var baseline: Double = 0
+            if let idx = conversations.firstIndex(where: { $0.id == id }) {
+                baseline = conversations[idx].updatedAt
+                if conversations[idx].unread {
+                    conversations[idx].unread = false
+                    clearedAny = true
+                }
+            }
+            if var existing = pendingMarkReads[id], existing.generation == gen {
+                existing.inFlight += 1
+                existing.baselineUpdatedAt = max(existing.baselineUpdatedAt, baseline)
+                pendingMarkReads[id] = existing
+            } else {
+                pendingMarkReads[id] = PendingMarkRead(inFlight: 1, baselineUpdatedAt: baseline, generation: gen)
+            }
+        }
+        if clearedAny {
+            syncPushBadgeCount()
+        }
+
+        for id in uniqueIds {
+            Task { [weak self] in
+                guard let self else { return }
+                let failed: Bool
+                do {
+                    _ = try await self.request(method: "mark_read", params: ["conversation": .string(id)])
+                    failed = false
+                } catch {
+                    failed = true
+                }
+                self.finishPendingMarkRead(id: id, generation: gen, failed: failed)
+            }
+        }
+    }
+
+    func resetPendingMarkReads() {
+        markReadGeneration &+= 1
+        pendingMarkReads.removeAll()
+    }
+
+    func applyingPendingMarkRead(_ list: [ConversationInfo]) -> [ConversationInfo] {
+        guard !pendingMarkReads.isEmpty else { return list }
+        return list.map { conv in
+            guard conv.unread, let entry = pendingMarkReads[conv.id], conv.updatedAt <= entry.baselineUpdatedAt else {
+                return conv
+            }
+            var copy = conv
+            copy.unread = false
+            return copy
+        }
+    }
+
+    private func finishPendingMarkRead(id: String, generation: UInt64, failed: Bool) {
+        guard var entry = pendingMarkReads[id], entry.generation == generation else { return }
+        entry.inFlight -= 1
+        if entry.inFlight > 0 {
+            pendingMarkReads[id] = entry
+            return
+        }
+        pendingMarkReads.removeValue(forKey: id)
+        if failed, connectionStatus == .connected,
+            let idx = conversations.firstIndex(where: { $0.id == id }),
+            conversations[idx].updatedAt <= entry.baselineUpdatedAt,
+            !conversations[idx].unread
+        {
+            conversations[idx].unread = true
+            syncPushBadgeCount()
+        }
+    }
+}

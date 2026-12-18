@@ -1,0 +1,98 @@
+name: Feature request
+description: A new capability or an improvement to how Gooko works.
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One request per issue. Write in English. Lead with the problem, not the solution.
+
+        **Privacy:** never paste tokens, API keys, passwords, cookies, push URLs, Keychain values, private IPs or hostnames, personal names, or excerpts of private conversations. Describe incidents in neutral terms; redacted, non-sensitive evidence is welcome.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Server (launchd, store, protocol, Pi RPC)
+        - Desktop app
+        - iOS app
+        - Sessions & worktrees (projects, setup, archive, PR follow-up)
+        - Assistants & routines (delegation, wake-ups, schedules)
+        - Tools & MCP (browser, computer, MCP servers, skills)
+        - Secrets & notifications
+        - Reliability & self-recovery
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: One line describing the capability.
+      placeholder: Grant a Keychain secret to every session of a project instead of one conversation at a time.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What hurts today and why the current behavior is not enough. Include how often it happens and what it costs (manual steps, delays, failures).
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Concrete incidents, redacted logs, screenshots, code references, or prior art in other projects.
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Desired behavior, API, or UX, as specific as you can make it.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other options and why they are weaker; what can be done in project scripts/config instead of the product.
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Checks that prove it works.
+      placeholder: |
+        - [ ] A new session of the project can use the secret without a prompt.
+        - [ ] Revoking the grant takes effect for running sessions.
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Suggested priority
+      options:
+        - Low (nice to have)
+        - Medium (recurring friction)
+        - High (blocks work or risks data)
+    validations:
+      required: true
+  - type: dropdown
+    id: reporter
+    attributes:
+      label: Reported by
+      options:
+        - A person using Gooko
+        - An assistant (Gooko or another)
+        - A coding session
+        - Other
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy check
+      options:
+        - label: This issue contains no secrets, personal data, private network details, or private conversation excerpts.
+          required: true

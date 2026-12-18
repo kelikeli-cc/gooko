@@ -1,0 +1,1219 @@
+{
+  "names": {
+    "session": {
+      "s_1": "Fix login flow"
+    },
+    "assistant": {
+      "biscuit": "Biscuit"
+    },
+    "project": {
+      "p_1": "Gooko"
+    },
+    "routine": {
+      "daily": "每日巡检"
+    }
+  },
+  "cases": [
+    {
+      "name": "read",
+      "args": {
+        "path": "src/main.ts"
+      },
+      "step": {
+        "verb": "read",
+        "target": "src/main.ts",
+        "group": "read",
+        "activity": "read"
+      },
+      "zh": ["正在读取 src/main.ts", "读取 src/main.ts"],
+      "en": ["Reading src/main.ts", "Read src/main.ts"]
+    },
+    {
+      "name": "ls",
+      "args": {
+        "path": "src"
+      },
+      "step": {
+        "verb": "list",
+        "target": "src",
+        "group": "list",
+        "activity": "browse"
+      },
+      "zh": ["正在列出 src", "列出 src"],
+      "en": ["Listing src", "Listed src"]
+    },
+    {
+      "name": "grep",
+      "args": {
+        "pattern": "TODO"
+      },
+      "step": {
+        "verb": "search",
+        "target": "TODO",
+        "group": "search",
+        "activity": "search"
+      },
+      "zh": ["正在搜索 TODO", "搜索 TODO"],
+      "en": ["Searching TODO", "Searched TODO"]
+    },
+    {
+      "name": "edit",
+      "args": {
+        "path": "apps/desktop/src/App.tsx"
+      },
+      "step": {
+        "verb": "edit",
+        "target": "src/App.tsx",
+        "activity": "edit"
+      },
+      "zh": ["正在修改 src/App.tsx", "修改 src/App.tsx"],
+      "en": ["Editing src/App.tsx", "Edited src/App.tsx"]
+    },
+    {
+      "name": "write",
+      "args": {
+        "path": "notes/plan.md"
+      },
+      "step": {
+        "verb": "write",
+        "target": "notes/plan.md",
+        "activity": "edit"
+      },
+      "zh": ["正在写入 notes/plan.md", "写入 notes/plan.md"],
+      "en": ["Writing notes/plan.md", "Wrote notes/plan.md"]
+    },
+    {
+      "name": "bash",
+      "args": {
+        "command": "cat a.ts b.ts"
+      },
+      "step": {
+        "verb": "read",
+        "target": "a.ts、b.ts",
+        "group": "read",
+        "activity": "read"
+      },
+      "zh": ["正在读取 a.ts、b.ts", "读取 a.ts、b.ts"],
+      "en": ["Reading a.ts, b.ts", "Read a.ts, b.ts"]
+    },
+    {
+      "name": "bash",
+      "args": {
+        "command": "echo 甲、乙"
+      },
+      "step": {
+        "verb": "run",
+        "target": "echo 甲、乙",
+        "activity": "command"
+      },
+      "zh": ["正在运行 echo 甲、乙", "运行 echo 甲、乙"],
+      "en": ["Running echo 甲、乙", "Ran echo 甲、乙"]
+    },
+    {
+      "name": "bash",
+      "args": {
+        "command": "./build-a.sh"
+      },
+      "step": {
+        "verb": "run",
+        "target": "./build-a.sh",
+        "activity": "script"
+      },
+      "zh": ["正在运行 ./build-a.sh", "运行 ./build-a.sh"],
+      "en": ["Running ./build-a.sh", "Ran ./build-a.sh"]
+    },
+    {
+      "name": "bash",
+      "args": {
+        "command": "./build-a.sh",
+        "description": "Build the app"
+      },
+      "step": {
+        "verb": "say",
+        "target": "Build the app",
+        "activity": "script"
+      },
+      "zh": ["Build the app", "Build the app"],
+      "en": ["Build the app", "Build the app"]
+    },
+    {
+      "name": "run_with_secrets",
+      "args": {
+        "secrets": ["TOKEN"],
+        "command": "./deploy.sh"
+      },
+      "step": {
+        "verb": "run",
+        "target": "./deploy.sh",
+        "activity": "script"
+      },
+      "zh": ["正在运行 ./deploy.sh", "运行 ./deploy.sh"],
+      "en": ["Running ./deploy.sh", "Ran ./deploy.sh"]
+    },
+    {
+      "name": "codemode",
+      "args": "await tools.mcp__slack__slack_search_channels({})",
+      "step": {
+        "verb": "script",
+        "target": "Slack · search channels",
+        "activity": "generic"
+      },
+      "zh": ["正在运行脚本 Slack · search channels", "运行脚本 Slack · search channels"],
+      "en": ["Running script Slack · search channels", "Ran script Slack · search channels"]
+    },
+    {
+      "name": "tool_search",
+      "args": {
+        "query": "jira"
+      },
+      "step": {
+        "verb": "findTool",
+        "target": "jira",
+        "minor": true,
+        "activity": "search"
+      },
+      "zh": ["正在查找工具 jira", "查找工具 jira"],
+      "en": ["Searching tools for jira", "Searched tools for jira"]
+    },
+    {
+      "name": "list_sessions",
+      "args": {},
+      "step": {
+        "verb": "listSessions",
+        "activity": "session"
+      },
+      "zh": ["正在查看会话列表", "查看会话列表"],
+      "en": ["Listing sessions", "Listed sessions"]
+    },
+    {
+      "name": "get_session_digest",
+      "args": {
+        "session": "s_1"
+      },
+      "step": {
+        "verb": "checkSession",
+        "target": "s_1",
+        "ref": "session",
+        "quote": true,
+        "activity": "session"
+      },
+      "zh": ["正在查看会话「Fix login flow」", "查看会话「Fix login flow」"],
+      "en": ["Checking session “Fix login flow”", "Checked session “Fix login flow”"]
+    },
+    {
+      "name": "get_session_digest",
+      "args": {
+        "session": "s_unknown"
+      },
+      "step": {
+        "verb": "checkSession",
+        "target": "s_unknown",
+        "ref": "session",
+        "quote": true,
+        "activity": "session"
+      },
+      "zh": ["正在查看会话「s_unknown」", "查看会话「s_unknown」"],
+      "en": ["Checking session “s_unknown”", "Checked session “s_unknown”"]
+    },
+    {
+      "name": "create_session",
+      "args": {
+        "project": "p_1",
+        "title": "Fix login flow",
+        "message": "…"
+      },
+      "step": {
+        "verb": "createSession",
+        "target": "Fix login flow",
+        "quote": true,
+        "activity": "session"
+      },
+      "zh": ["正在新建会话「Fix login flow」", "新建会话「Fix login flow」"],
+      "en": ["Creating session “Fix login flow”", "Created session “Fix login flow”"]
+    },
+    {
+      "name": "add_session_worktree",
+      "args": {
+        "session": "s_1",
+        "repo": "/Users/me/Code/gooko"
+      },
+      "step": {
+        "verb": "addWorktree",
+        "target": "Code/gooko",
+        "activity": "session"
+      },
+      "zh": ["正在添加 worktree Code/gooko", "添加 worktree Code/gooko"],
+      "en": ["Adding worktree Code/gooko", "Added worktree Code/gooko"]
+    },
+    {
+      "name": "add_worktree",
+      "args": {
+        "repo": "/Users/me/Code/gooko",
+        "branch": "fix/login"
+      },
+      "step": {
+        "verb": "addWorktree",
+        "target": "fix/login",
+        "activity": "generic"
+      },
+      "zh": ["正在添加 worktree fix/login", "添加 worktree fix/login"],
+      "en": ["Adding worktree fix/login", "Added worktree fix/login"]
+    },
+    {
+      "name": "send_to_session",
+      "args": {
+        "session": "s_1",
+        "message": "Rebase onto main"
+      },
+      "step": {
+        "verb": "messageSession",
+        "target": "s_1",
+        "ref": "session",
+        "quote": true,
+        "activity": "session"
+      },
+      "zh": ["正在发消息给会话「Fix login flow」", "发消息给会话「Fix login flow」"],
+      "en": ["Messaging session “Fix login flow”", "Messaged session “Fix login flow”"]
+    },
+    {
+      "name": "archive_session",
+      "args": {
+        "session": "s_1"
+      },
+      "step": {
+        "verb": "archiveSession",
+        "target": "s_1",
+        "ref": "session",
+        "quote": true,
+        "activity": "session"
+      },
+      "zh": ["正在归档会话「Fix login flow」", "归档会话「Fix login flow」"],
+      "en": ["Archiving session “Fix login flow”", "Archived session “Fix login flow”"]
+    },
+    {
+      "name": "list_assistants",
+      "args": {},
+      "step": {
+        "verb": "listAssistants",
+        "activity": "session"
+      },
+      "zh": ["正在查看助手列表", "查看助手列表"],
+      "en": ["Listing assistants", "Listed assistants"]
+    },
+    {
+      "name": "get_assistant_digest",
+      "args": {
+        "assistant": "biscuit"
+      },
+      "step": {
+        "verb": "checkAssistant",
+        "target": "biscuit",
+        "ref": "assistant",
+        "quote": true,
+        "activity": "session"
+      },
+      "zh": ["正在查看助手「Biscuit」", "查看助手「Biscuit」"],
+      "en": ["Checking assistant “Biscuit”", "Checked assistant “Biscuit”"]
+    },
+    {
+      "name": "send_to_assistant",
+      "args": {
+        "assistant": "biscuit",
+        "message": "hi"
+      },
+      "step": {
+        "verb": "messageAssistant",
+        "target": "biscuit",
+        "ref": "assistant",
+        "quote": true,
+        "activity": "session"
+      },
+      "zh": ["正在发消息给助手「Biscuit」", "发消息给助手「Biscuit」"],
+      "en": ["Messaging assistant “Biscuit”", "Messaged assistant “Biscuit”"]
+    },
+    {
+      "name": "save_assistant",
+      "args": {
+        "id": "biscuit",
+        "name": "Biscuit"
+      },
+      "step": {
+        "verb": "saveAssistant",
+        "target": "Biscuit",
+        "quote": true,
+        "activity": "config"
+      },
+      "zh": ["正在保存助手「Biscuit」", "保存助手「Biscuit」"],
+      "en": ["Saving assistant “Biscuit”", "Saved assistant “Biscuit”"]
+    },
+    {
+      "name": "save_assistant",
+      "args": {
+        "id": "biscuit",
+        "soul": "…"
+      },
+      "step": {
+        "verb": "saveAssistant",
+        "target": "biscuit",
+        "ref": "assistant",
+        "quote": true,
+        "activity": "config"
+      },
+      "zh": ["正在保存助手「Biscuit」", "保存助手「Biscuit」"],
+      "en": ["Saving assistant “Biscuit”", "Saved assistant “Biscuit”"]
+    },
+    {
+      "name": "delete_assistant",
+      "args": {
+        "id": "biscuit"
+      },
+      "step": {
+        "verb": "deleteAssistant",
+        "target": "biscuit",
+        "ref": "assistant",
+        "quote": true,
+        "activity": "config"
+      },
+      "zh": ["正在删除助手「Biscuit」", "删除助手「Biscuit」"],
+      "en": ["Deleting assistant “Biscuit”", "Deleted assistant “Biscuit”"]
+    },
+    {
+      "name": "subagent",
+      "args": {
+        "label": "Check auth flow",
+        "task": "Read src/auth.ts"
+      },
+      "step": {
+        "verb": "research",
+        "target": "Check auth flow",
+        "quote": true,
+        "activity": "research"
+      },
+      "zh": ["正在调研「Check auth flow」", "调研「Check auth flow」"],
+      "en": ["Researching “Check auth flow”", "Researched “Check auth flow”"]
+    },
+    {
+      "name": "subagent",
+      "args": {
+        "task": "Read src/auth.ts"
+      },
+      "step": {
+        "verb": "research",
+        "activity": "research"
+      },
+      "zh": ["正在调研", "调研"],
+      "en": ["Researching", "Researched"]
+    },
+    {
+      "name": "list_schedules",
+      "args": {},
+      "step": {
+        "verb": "listRoutines",
+        "activity": "schedule"
+      },
+      "zh": ["正在查看定时任务", "查看定时任务"],
+      "en": ["Listing scheduled tasks", "Listed scheduled tasks"]
+    },
+    {
+      "name": "save_schedule",
+      "args": {
+        "id": "daily",
+        "name": "每日巡检"
+      },
+      "step": {
+        "verb": "saveRoutine",
+        "target": "每日巡检",
+        "quote": true,
+        "activity": "schedule"
+      },
+      "zh": ["正在保存定时任务「每日巡检」", "保存定时任务「每日巡检」"],
+      "en": ["Saving scheduled task “每日巡检”", "Saved scheduled task “每日巡检”"]
+    },
+    {
+      "name": "delete_schedule",
+      "args": {
+        "id": "daily"
+      },
+      "step": {
+        "verb": "deleteRoutine",
+        "target": "daily",
+        "ref": "routine",
+        "quote": true,
+        "activity": "schedule"
+      },
+      "zh": ["正在删除定时任务「每日巡检」", "删除定时任务「每日巡检」"],
+      "en": ["Deleting scheduled task “每日巡检”", "Deleted scheduled task “每日巡检”"]
+    },
+    {
+      "name": "run_schedule",
+      "args": {
+        "id": "daily"
+      },
+      "step": {
+        "verb": "runRoutine",
+        "target": "daily",
+        "ref": "routine",
+        "quote": true,
+        "activity": "schedule"
+      },
+      "zh": ["正在运行定时任务「每日巡检」", "运行定时任务「每日巡检」"],
+      "en": ["Running scheduled task “每日巡检”", "Ran scheduled task “每日巡检”"]
+    },
+    {
+      "name": "run_schedule",
+      "args": {
+        "id": "weekly"
+      },
+      "step": {
+        "verb": "runRoutine",
+        "target": "weekly",
+        "ref": "routine",
+        "quote": true,
+        "activity": "schedule"
+      },
+      "zh": ["正在运行定时任务「weekly」", "运行定时任务「weekly」"],
+      "en": ["Running scheduled task “weekly”", "Ran scheduled task “weekly”"]
+    },
+    {
+      "name": "start_job",
+      "args": {
+        "command": "pnpm test",
+        "description": "Run the test suite"
+      },
+      "step": {
+        "verb": "startJob",
+        "target": "Run the test suite",
+        "activity": "generic"
+      },
+      "zh": ["正在后台运行 Run the test suite", "后台运行 Run the test suite"],
+      "en": ["Starting background command Run the test suite", "Started background command Run the test suite"]
+    },
+    {
+      "name": "bash",
+      "args": {
+        "command": "git clean -fdx && pkill -f vite",
+        "description": "Clean up"
+      },
+      "step": {
+        "verb": "say",
+        "target": "Clean up",
+        "risks": ["delete", "kill"],
+        "activity": "git"
+      },
+      "zh": ["Clean up · 删除文件、结束进程", "Clean up · 删除文件、结束进程"],
+      "en": ["Clean up · Deletes files, Kills processes", "Clean up · Deletes files, Kills processes"]
+    },
+    {
+      "name": "start_job",
+      "args": {
+        "command": "pnpm build && git push --force",
+        "description": "Build and ship"
+      },
+      "step": {
+        "verb": "startJob",
+        "target": "Build and ship",
+        "risks": ["push"],
+        "activity": "generic"
+      },
+      "zh": ["正在后台运行 Build and ship · 推送代码", "后台运行 Build and ship · 推送代码"],
+      "en": ["Starting background command Build and ship · Pushes code", "Started background command Build and ship · Pushes code"]
+    },
+    {
+      "name": "start_job",
+      "args": {
+        "command": "pnpm build"
+      },
+      "step": {
+        "verb": "startJob",
+        "target": "pnpm build",
+        "activity": "generic"
+      },
+      "zh": ["正在后台运行 pnpm build", "后台运行 pnpm build"],
+      "en": ["Starting background command pnpm build", "Started background command pnpm build"]
+    },
+    {
+      "name": "job_status",
+      "args": {
+        "id": "job_1a2b3c4d"
+      },
+      "step": {
+        "verb": "checkJobs",
+        "target": "job_1a2b3c4d",
+        "activity": "generic"
+      },
+      "zh": ["正在查看后台命令 job_1a2b3c4d", "查看后台命令 job_1a2b3c4d"],
+      "en": ["Checking background commands job_1a2b3c4d", "Checked background commands job_1a2b3c4d"]
+    },
+    {
+      "name": "job_status",
+      "args": {},
+      "step": {
+        "verb": "checkJobs",
+        "activity": "generic"
+      },
+      "zh": ["正在查看后台命令", "查看后台命令"],
+      "en": ["Checking background commands", "Checked background commands"]
+    },
+    {
+      "name": "stop_job",
+      "args": {
+        "id": "job_1a2b3c4d"
+      },
+      "step": {
+        "verb": "stopJob",
+        "target": "job_1a2b3c4d",
+        "activity": "generic"
+      },
+      "zh": ["正在停止后台命令 job_1a2b3c4d", "停止后台命令 job_1a2b3c4d"],
+      "en": ["Stopping background command job_1a2b3c4d", "Stopped background command job_1a2b3c4d"]
+    },
+    {
+      "name": "routine_runs",
+      "args": {
+        "id": "daily"
+      },
+      "step": {
+        "verb": "checkRuns",
+        "target": "daily",
+        "ref": "routine",
+        "quote": true,
+        "activity": "generic"
+      },
+      "zh": ["正在查看运行记录「每日巡检」", "查看运行记录「每日巡检」"],
+      "en": ["Checking runs “每日巡检”", "Checked runs “每日巡检”"]
+    },
+    {
+      "name": "routine_run",
+      "args": {
+        "run": 12
+      },
+      "step": {
+        "verb": "checkRun",
+        "target": "#12",
+        "activity": "generic"
+      },
+      "zh": ["正在查看运行记录 #12", "查看运行记录 #12"],
+      "en": ["Checking run #12", "Checked run #12"]
+    },
+    {
+      "name": "notify_owner",
+      "args": {
+        "title": "Build failed",
+        "body": "…"
+      },
+      "step": {
+        "verb": "notify",
+        "target": "Build failed",
+        "quote": true,
+        "activity": "notify"
+      },
+      "zh": ["正在通知你「Build failed」", "通知你「Build failed」"],
+      "en": ["Notifying you “Build failed”", "Notified you “Build failed”"]
+    },
+    {
+      "name": "mark_time_sensitive",
+      "args": {
+        "reason": "Checkout fails for everyone"
+      },
+      "step": {
+        "verb": "markTimeSensitive",
+        "target": "Checkout fails for everyone",
+        "quote": true,
+        "activity": "notify"
+      },
+      "zh": ["正在标为紧急「Checkout fails for everyone」", "标为紧急「Checkout fails for everyone」"],
+      "en": ["Marking time-sensitive “Checkout fails for everyone”", "Marked time-sensitive “Checkout fails for everyone”"]
+    },
+    {
+      "name": "ask_user",
+      "args": {
+        "questions": [
+          {
+            "header": "存储方案",
+            "question": "用哪种存储？"
+          }
+        ]
+      },
+      "step": {
+        "verb": "ask",
+        "target": "存储方案",
+        "quote": true,
+        "activity": "ask"
+      },
+      "zh": ["正在等你回答「存储方案」", "问你「存储方案」"],
+      "en": ["Waiting for your answer “存储方案”", "Asked you “存储方案”"]
+    },
+    {
+      "name": "ask_user",
+      "args": {
+        "questions": [
+          {
+            "question": "Which base branch should the new session start from, main or the release branch?"
+          }
+        ]
+      },
+      "step": {
+        "verb": "ask",
+        "target": "Which base branch should the new session start from, main or the release branch?",
+        "quote": true,
+        "activity": "ask"
+      },
+      "zh": [
+        "正在等你回答「Which base branch should the new session start from, main o…」",
+        "问你「Which base branch should the new session start from, main o…」"
+      ],
+      "en": [
+        "Waiting for your answer “Which base branch should the new session start from, main o…”",
+        "Asked you “Which base branch should the new session start from, main o…”"
+      ]
+    },
+    {
+      "name": "get_project",
+      "args": {
+        "project": "p_1"
+      },
+      "step": {
+        "verb": "checkProject",
+        "target": "p_1",
+        "ref": "project",
+        "activity": "config"
+      },
+      "zh": ["正在查看项目设置 Gooko", "查看项目设置 Gooko"],
+      "en": ["Checking project settings Gooko", "Checked project settings Gooko"]
+    },
+    {
+      "name": "get_project",
+      "args": {},
+      "step": {
+        "verb": "checkProject",
+        "activity": "config"
+      },
+      "zh": ["正在查看项目设置", "查看项目设置"],
+      "en": ["Checking project settings", "Checked project settings"]
+    },
+    {
+      "name": "update_project",
+      "args": {
+        "folder": "/Users/me/Code/gooko",
+        "setup_script": "pnpm i"
+      },
+      "step": {
+        "verb": "updateProject",
+        "target": "Code/gooko",
+        "activity": "generic"
+      },
+      "zh": ["正在更新项目设置 Code/gooko", "更新项目设置 Code/gooko"],
+      "en": ["Updating project settings Code/gooko", "Updated project settings Code/gooko"]
+    },
+    {
+      "name": "save_project",
+      "args": {
+        "project": "p_1",
+        "title": "Gooko"
+      },
+      "step": {
+        "verb": "saveProject",
+        "target": "Gooko",
+        "quote": true,
+        "activity": "config"
+      },
+      "zh": ["正在保存项目「Gooko」", "保存项目「Gooko」"],
+      "en": ["Saving project “Gooko”", "Saved project “Gooko”"]
+    },
+    {
+      "name": "save_project",
+      "args": {
+        "project": "p_1",
+        "base": "main"
+      },
+      "step": {
+        "verb": "saveProject",
+        "target": "p_1",
+        "ref": "project",
+        "quote": true,
+        "activity": "config"
+      },
+      "zh": ["正在保存项目「Gooko」", "保存项目「Gooko」"],
+      "en": ["Saving project “Gooko”", "Saved project “Gooko”"]
+    },
+    {
+      "name": "remove_project",
+      "args": {
+        "project": "p_1"
+      },
+      "step": {
+        "verb": "removeProject",
+        "target": "p_1",
+        "ref": "project",
+        "quote": true,
+        "activity": "config"
+      },
+      "zh": ["正在移除项目「Gooko」", "移除项目「Gooko」"],
+      "en": ["Removing project “Gooko”", "Removed project “Gooko”"]
+    },
+    {
+      "name": "browse_folders",
+      "args": {
+        "path": "/Users/me/Code"
+      },
+      "step": {
+        "verb": "browseFolder",
+        "target": "me/Code",
+        "activity": "browse"
+      },
+      "zh": ["正在浏览文件夹 me/Code", "浏览文件夹 me/Code"],
+      "en": ["Browsing folder me/Code", "Browsed folder me/Code"]
+    },
+    {
+      "name": "save_action",
+      "args": {
+        "project": "p_1",
+        "name": "ship",
+        "body": "…"
+      },
+      "step": {
+        "verb": "saveAction",
+        "target": "/ship",
+        "activity": "config"
+      },
+      "zh": ["正在保存项目动作 /ship", "保存项目动作 /ship"],
+      "en": ["Saving action /ship", "Saved action /ship"]
+    },
+    {
+      "name": "delete_action",
+      "args": {
+        "project": "p_1",
+        "name": "ship"
+      },
+      "step": {
+        "verb": "deleteAction",
+        "target": "/ship",
+        "activity": "config"
+      },
+      "zh": ["正在删除项目动作 /ship", "删除项目动作 /ship"],
+      "en": ["Deleting action /ship", "Deleted action /ship"]
+    },
+    {
+      "name": "save_skill",
+      "args": {
+        "name": "device-testing",
+        "description": "…",
+        "body": "…"
+      },
+      "step": {
+        "verb": "saveSkill",
+        "target": "device-testing",
+        "activity": "skill"
+      },
+      "zh": ["正在保存技能 device-testing", "保存技能 device-testing"],
+      "en": ["Saving skill device-testing", "Saved skill device-testing"]
+    },
+    {
+      "name": "delete_skill",
+      "args": {
+        "name": "device-testing"
+      },
+      "step": {
+        "verb": "deleteSkill",
+        "target": "device-testing",
+        "activity": "skill"
+      },
+      "zh": ["正在删除技能 device-testing", "删除技能 device-testing"],
+      "en": ["Deleting skill device-testing", "Deleted skill device-testing"]
+    },
+    {
+      "name": "save_user_context",
+      "args": {
+        "content": "…"
+      },
+      "step": {
+        "verb": "updateUserContext",
+        "activity": "config"
+      },
+      "zh": ["正在更新 USER.md", "更新 USER.md"],
+      "en": ["Updating USER.md", "Updated USER.md"]
+    },
+    {
+      "name": "request_secret",
+      "args": {
+        "name": "EXAMPLE_TOKEN",
+        "label": "Example API Token"
+      },
+      "step": {
+        "verb": "requestSecret",
+        "target": "Example API Token",
+        "activity": "ask"
+      },
+      "zh": ["正在请求密钥 Example API Token", "请求密钥 Example API Token"],
+      "en": ["Requesting secret Example API Token", "Requested secret Example API Token"]
+    },
+    {
+      "name": "list_available_secrets",
+      "args": {},
+      "step": {
+        "verb": "listSecrets",
+        "activity": "browse"
+      },
+      "zh": ["正在查看可用密钥", "查看可用密钥"],
+      "en": ["Listing secrets", "Listed secrets"]
+    },
+    {
+      "name": "list_mcp_servers",
+      "args": {
+        "probe": true
+      },
+      "step": {
+        "verb": "listMcp",
+        "activity": "browse"
+      },
+      "zh": ["正在查看 MCP 连接", "查看 MCP 连接"],
+      "en": ["Checking MCP connections", "Checked MCP connections"]
+    },
+    {
+      "name": "save_mcp_server",
+      "args": {
+        "name": "cloudflare",
+        "url": "https://mcp.cloudflare.com/mcp"
+      },
+      "step": {
+        "verb": "saveMcp",
+        "target": "cloudflare",
+        "activity": "generic"
+      },
+      "zh": ["正在保存 MCP 连接 cloudflare", "保存 MCP 连接 cloudflare"],
+      "en": ["Saving MCP connection cloudflare", "Saved MCP connection cloudflare"]
+    },
+    {
+      "name": "remove_mcp_server",
+      "args": {
+        "name": "gmail"
+      },
+      "step": {
+        "verb": "removeMcp",
+        "target": "gmail",
+        "activity": "generic"
+      },
+      "zh": ["正在移除 MCP 连接 gmail", "移除 MCP 连接 gmail"],
+      "en": ["Removing MCP connection gmail", "Removed MCP connection gmail"]
+    },
+    {
+      "name": "browser_call",
+      "args": {
+        "name": "navigate",
+        "args": {
+          "url": "https://example.com"
+        }
+      },
+      "step": {
+        "verb": "browser",
+        "target": "navigate",
+        "activity": "browser"
+      },
+      "zh": ["正在操作浏览器：navigate", "操作浏览器：navigate"],
+      "en": ["Using the browser: navigate", "Used the browser: navigate"]
+    },
+    {
+      "name": "browser_call",
+      "args": {},
+      "step": {
+        "verb": "browser",
+        "activity": "browser"
+      },
+      "zh": ["正在操作浏览器", "操作浏览器"],
+      "en": ["Using the browser", "Used the browser"]
+    },
+    {
+      "name": "computer_call",
+      "args": {
+        "name": "screenshot"
+      },
+      "step": {
+        "verb": "computer",
+        "target": "screenshot",
+        "activity": "computer"
+      },
+      "zh": ["正在操作电脑：screenshot", "操作电脑：screenshot"],
+      "en": ["Using the computer: screenshot", "Used the computer: screenshot"]
+    },
+    {
+      "name": "browser_list_tools",
+      "args": {},
+      "step": {
+        "verb": "listActions",
+        "minor": true,
+        "activity": "browser"
+      },
+      "zh": ["正在查看可用操作", "查看可用操作"],
+      "en": ["Listing actions", "Listed actions"]
+    },
+    {
+      "name": "computer_list_tools",
+      "args": {},
+      "step": {
+        "verb": "listActions",
+        "minor": true,
+        "activity": "computer"
+      },
+      "zh": ["正在查看可用操作", "查看可用操作"],
+      "en": ["Listing actions", "Listed actions"]
+    },
+    {
+      "name": "mcp__slack__slack_search_public_and_private",
+      "args": {
+        "query": "after:2026-08-01"
+      },
+      "step": {
+        "verb": "mcp",
+        "target": "after:2026-08-01",
+        "quote": true,
+        "subject": "Slack · search public and private",
+        "activity": "search"
+      },
+      "zh": ["正在调用 Slack · search public and private「after:2026-08-01」", "调用 Slack · search public and private「after:2026-08-01」"],
+      "en": ["Calling Slack · search public and private “after:2026-08-01”", "Called Slack · search public and private “after:2026-08-01”"]
+    },
+    {
+      "name": "mcp__slack__slack_search_channels",
+      "args": {
+        "query": "announcements channel"
+      },
+      "step": {
+        "verb": "mcp",
+        "target": "announcements channel",
+        "quote": true,
+        "subject": "Slack · search channels",
+        "activity": "search"
+      },
+      "zh": ["正在调用 Slack · search channels「announcements channel」", "调用 Slack · search channels「announcements channel」"],
+      "en": ["Calling Slack · search channels “announcements channel”", "Called Slack · search channels “announcements channel”"]
+    },
+    {
+      "name": "mcp__slack__slack_read_channel",
+      "args": {
+        "channel_id": "C0123456789"
+      },
+      "step": {
+        "verb": "mcp",
+        "subject": "Slack · read channel",
+        "activity": "read"
+      },
+      "zh": ["正在调用 Slack · read channel", "调用 Slack · read channel"],
+      "en": ["Calling Slack · read channel", "Called Slack · read channel"]
+    },
+    {
+      "name": "mcp__slack__slack_search_public",
+      "args": {
+        "query": "in:<#C0123456789>"
+      },
+      "step": {
+        "verb": "mcp",
+        "subject": "Slack · search public",
+        "activity": "search"
+      },
+      "zh": ["正在调用 Slack · search public", "调用 Slack · search public"],
+      "en": ["Calling Slack · search public", "Called Slack · search public"]
+    },
+    {
+      "name": "mcp__slack__slack_read_channel",
+      "args": {
+        "channel_id": "C0123456789",
+        "oldest": "1767183200"
+      },
+      "step": {
+        "verb": "mcp",
+        "subject": "Slack · read channel",
+        "activity": "read"
+      },
+      "zh": ["正在调用 Slack · read channel", "调用 Slack · read channel"],
+      "en": ["Calling Slack · read channel", "Called Slack · read channel"]
+    },
+    {
+      "name": "mcp__slack__slack_read_channel",
+      "args": {
+        "channel_id": "C0123456789",
+        "latest": "1753969650"
+      },
+      "step": {
+        "verb": "mcp",
+        "subject": "Slack · read channel",
+        "activity": "read"
+      },
+      "zh": ["正在调用 Slack · read channel", "调用 Slack · read channel"],
+      "en": ["Calling Slack · read channel", "Called Slack · read channel"]
+    },
+    {
+      "name": "mcp__slack__slack_read_thread",
+      "args": {
+        "channel_id": "C0123456789",
+        "message_ts": "1767183200.000100"
+      },
+      "step": {
+        "verb": "mcp",
+        "subject": "Slack · read thread",
+        "activity": "read"
+      },
+      "zh": ["正在调用 Slack · read thread", "调用 Slack · read thread"],
+      "en": ["Calling Slack · read thread", "Called Slack · read thread"]
+    },
+    {
+      "name": "mcp__slack__slack_search_users",
+      "args": {
+        "query": "alice"
+      },
+      "step": {
+        "verb": "mcp",
+        "target": "alice",
+        "quote": true,
+        "subject": "Slack · search users",
+        "activity": "search"
+      },
+      "zh": ["正在调用 Slack · search users「alice」", "调用 Slack · search users「alice」"],
+      "en": ["Calling Slack · search users “alice”", "Called Slack · search users “alice”"]
+    },
+    {
+      "name": "mcp__slack__slack_read_file",
+      "args": {
+        "file_id": "F08ABCDEFGH"
+      },
+      "step": {
+        "verb": "mcp",
+        "subject": "Slack · read file",
+        "activity": "read"
+      },
+      "zh": ["正在调用 Slack · read file", "调用 Slack · read file"],
+      "en": ["Calling Slack · read file", "Called Slack · read file"]
+    },
+    {
+      "name": "mcp__mcp-atlassian__jira_get_issue",
+      "args": {
+        "issue_key": "ACME-12345"
+      },
+      "step": {
+        "verb": "mcp",
+        "target": "ACME-12345",
+        "quote": true,
+        "subject": "Mcp-atlassian · jira get issue",
+        "activity": "generic"
+      },
+      "zh": ["正在调用 Mcp-atlassian · jira get issue「ACME-12345」", "调用 Mcp-atlassian · jira get issue「ACME-12345」"],
+      "en": ["Calling Mcp-atlassian · jira get issue “ACME-12345”", "Called Mcp-atlassian · jira get issue “ACME-12345”"]
+    },
+    {
+      "name": "mcp__mcp-atlassian__jira_search",
+      "args": {
+        "jql": "project = ACME AND status = Open"
+      },
+      "step": {
+        "verb": "mcp",
+        "target": "project = ACME AND status = Open",
+        "quote": true,
+        "subject": "Mcp-atlassian · jira search",
+        "activity": "search"
+      },
+      "zh": [
+        "正在调用 Mcp-atlassian · jira search「project = ACME AND status = Open」",
+        "调用 Mcp-atlassian · jira search「project = ACME AND status = Open」"
+      ],
+      "en": ["Calling Mcp-atlassian · jira search “project = ACME AND status = Open”", "Called Mcp-atlassian · jira search “project = ACME AND status = Open”"]
+    },
+    {
+      "name": "mcp__mcp-atlassian__jira_create_issue",
+      "args": {
+        "project_key": "OK",
+        "summary": "Fix login",
+        "issue_type": "Bug"
+      },
+      "step": {
+        "verb": "mcp",
+        "subject": "Mcp-atlassian · jira create issue",
+        "activity": "generic"
+      },
+      "zh": ["正在调用 Mcp-atlassian · jira create issue", "调用 Mcp-atlassian · jira create issue"],
+      "en": ["Calling Mcp-atlassian · jira create issue", "Called Mcp-atlassian · jira create issue"]
+    },
+    {
+      "name": "mcp__mcp-atlassian__jira_create_issue_link",
+      "args": {
+        "link_type": "Blocks",
+        "inward_issue_key": "ACME-1",
+        "outward_issue_key": "ACME-2"
+      },
+      "step": {
+        "verb": "mcp",
+        "subject": "Mcp-atlassian · jira create issue link",
+        "activity": "generic"
+      },
+      "zh": ["正在调用 Mcp-atlassian · jira create issue link", "调用 Mcp-atlassian · jira create issue link"],
+      "en": ["Calling Mcp-atlassian · jira create issue link", "Called Mcp-atlassian · jira create issue link"]
+    },
+    {
+      "name": "mcp__mcp-atlassian__confluence_search",
+      "args": {
+        "query": "release checklist"
+      },
+      "step": {
+        "verb": "mcp",
+        "target": "release checklist",
+        "quote": true,
+        "subject": "Mcp-atlassian · confluence search",
+        "activity": "search"
+      },
+      "zh": ["正在调用 Mcp-atlassian · confluence search「release checklist」", "调用 Mcp-atlassian · confluence search「release checklist」"],
+      "en": ["Calling Mcp-atlassian · confluence search “release checklist”", "Called Mcp-atlassian · confluence search “release checklist”"]
+    },
+    {
+      "name": "mcp__example__item_info",
+      "args": {
+        "path": "/Volumes/media/clip.mp4"
+      },
+      "step": {
+        "verb": "mcp",
+        "target": "media/clip.mp4",
+        "subject": "Example · item info",
+        "activity": "generic"
+      },
+      "zh": ["正在调用 Example · item info media/clip.mp4", "调用 Example · item info media/clip.mp4"],
+      "en": ["Calling Example · item info media/clip.mp4", "Called Example · item info media/clip.mp4"]
+    },
+    {
+      "name": "mcp__slack__slack_search_public",
+      "args": {
+        "query": "C0123456789"
+      },
+      "step": {
+        "verb": "mcp",
+        "subject": "Slack · search public",
+        "activity": "search"
+      },
+      "zh": ["正在调用 Slack · search public", "调用 Slack · search public"],
+      "en": ["Calling Slack · search public", "Called Slack · search public"]
+    },
+    {
+      "name": "web_fetch",
+      "args": {
+        "url": "https://example.com/docs"
+      },
+      "step": {
+        "verb": "tool",
+        "target": "https://example.com/docs",
+        "subject": "web_fetch",
+        "activity": "web"
+      },
+      "zh": ["正在使用工具 web_fetch https://example.com/docs", "使用工具 web_fetch https://example.com/docs"],
+      "en": ["Using tool web_fetch https://example.com/docs", "Used tool web_fetch https://example.com/docs"]
+    },
+    {
+      "name": "mystery_tool",
+      "args": {
+        "id": "12345678"
+      },
+      "step": {
+        "verb": "tool",
+        "subject": "mystery_tool",
+        "activity": "generic"
+      },
+      "zh": ["正在使用工具 mystery_tool", "使用工具 mystery_tool"],
+      "en": ["Using tool mystery_tool", "Used tool mystery_tool"]
+    }
+  ]
+}

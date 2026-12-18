@@ -1,0 +1,32 @@
+language js
+
+// Visible renderer text goes through t() with a key in apps/desktop/src/locales/en.json (and its translations).
+// A literal that is not interface text (a command, a file name, a protocol) keeps a `biome-ignore lint/plugin: <why>`.
+or {
+  JsxText() as $text where {
+    $text <: r"(?s)(?:.*(?:\p{Han}|\b[A-Za-z]{2,}\s+[A-Za-z]{2,}\b).*|^\s*[A-Z][a-z]{2,}[.…!?]?\s*$)",
+    register_diagnostic(span=$text, message="Visible text goes through t() with a key in apps/desktop/src/locales/en.json")
+  },
+  JsxAttribute(name=$name, initializer=JsxAttributeInitializerClause(value=$val)) where {
+    $name <: r"^(?:confirmLabel|cancelLabel|closeLabel|hint|empty|heading|subtitle|caption|text|desc)$",
+    $val <: or {
+      JsxString() as $value,
+      JsxExpressionAttributeValue(expression=JsStringLiteralExpression() as $value),
+      JsxExpressionAttributeValue(expression=JsConditionalExpression(consequent=JsStringLiteralExpression() as $value)),
+      JsxExpressionAttributeValue(expression=JsConditionalExpression(alternate=JsStringLiteralExpression() as $value))
+    },
+    $value <: r"(?s)(?:.*(?:\p{Han}|\b[A-Za-z]{2,}\s+[A-Za-z]{2,}\b).*|^['\"][A-Z][a-z]{2,}[.…!?]?['\"]$)",
+    register_diagnostic(span=$value, message="Visible text goes through t() with a key in apps/desktop/src/locales/en.json")
+  },
+  JsxAttribute(name=$name, initializer=JsxAttributeInitializerClause(value=$val)) where {
+    $name <: r"^(?:title|placeholder|aria-label|alt|label|tooltip|description|content)$",
+    $val <: or {
+      JsxString() as $value,
+      JsxExpressionAttributeValue(expression=JsStringLiteralExpression() as $value),
+      JsxExpressionAttributeValue(expression=JsConditionalExpression(consequent=JsStringLiteralExpression() as $value)),
+      JsxExpressionAttributeValue(expression=JsConditionalExpression(alternate=JsStringLiteralExpression() as $value))
+    },
+    $value <: r"(?s).*(?:\p{Han}|\b[A-Za-z]{2,}\s+[A-Za-z]{2,}\b).*",
+    register_diagnostic(span=$value, message="Visible text goes through t() with a key in apps/desktop/src/locales/en.json")
+  }
+}

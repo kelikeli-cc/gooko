@@ -1,0 +1,83 @@
+// Real Pi E2E for messages queued behind a running turn. Pi's RPC only takes `prompt` with a streaming behavior and
+// `clear_queue`, and reports its queue as plain strings (`queue_update`); src/conversation-queue.ts keeps each item's
+// id, mode and sender by matching those strings. test/queue.test.ts and test/models/message-queue.tear.ts check that
+// logic against a stand-in for Pi; this checks it against the Pi that is installed.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { QueuedMessage } from "../../src/protocol.ts";
+import { realPi } from "./harness.ts";
+
+interface QueueEvent {
+  readonly queue: readonly QueuedMessage[];
+  readonly handoff: readonly unknown[];
+}
+
+test("real Pi E2E queue: steer and follow-ups keep their ids and order, and edits go through Pi's clear_queue", { timeout: 90_000 }, async () => {
+  const pi = await realPi("queue");
+  const { host, store, conv } = pi;
+  const queue = () => pi.live<{ type: "gooko_dock"; dock: { queue: QueueEvent["queue"] } }>("gooko_dock").at(-1)?.dock.queue ?? [];
+  const texts = () => queue().map((item) => [item.mode, item.text]);
+  try {
+    // A slow reply leaves a few seconds to queue behind it.
+    assert.equal((await host.command("run", conv, { type: "prompt", message: "[HOLD_STREAM] go" })).t, "ack");
+    await pi.until(() => pi.live("agent_start").length > 0, "the run to start");
+
+    for (const [key, type, message] of [
+      ["f1", "follow_up", "FU-1 ALPHA"],
+      ["s1", "steer", "ST-1 OMEGA"],
+      ["f2", "follow_up", "FU-2 drop me"],
+      ["f3", "follow_up", "FU-3 你好"],
+    ] as const) {
+      assert.deepEqual(await host.command(key, conv, { type, message }), {
+        t: "ack",
+        key,
+        status: "accepted",
+        disposition: type === "steer" ? "steered" : "queued",
+      });
+    }
+    // A steer goes before the follow-ups, which keep the order they came in.
+    assert.deepEqual(texts(), [
+      ["steer", "ST-1 OMEGA"],
+      ["follow_up", "FU-1 ALPHA"],
+      ["follow_up", "FU-2 drop me"],
+      ["follow_up", "FU-3 你好"],
+    ]);
+    const ids = new Map(queue().map((item) => [item.text, item.id]));
+
+    // Deleting and editing drain Pi's queue (clear_queue) and put the rest back.
+    await host.updateQueue(conv, { action: "delete", itemId: ids.get("FU-2 drop me")! });
+    await host.updateQueue(conv, { action: "edit", itemId: ids.get("FU-3 你好")!, text: "FU-3 再见" });
+    assert.deepEqual(texts(), [
+      ["steer", "ST-1 OMEGA"],
+      ["follow_up", "FU-1 ALPHA"],
+      ["follow_up", "FU-3 再见"],
+    ]);
+    // Every item Pi reported back was matched to the one Gooko queued: none came back as a stranger with a new id.
+    assert.deepEqual(
+      queue().map((item) => item.id),
+      [ids.get("ST-1 OMEGA"), ids.get("FU-1 ALPHA"), ids.get("FU-3 你好")],
+    );
+
+    await pi.until(() => queue().length === 0 && pi.live("agent_settled").length > 0, "the queue to drain");
+    await pi.until(() => pi.shape().at(-1) === "message:assistant" && pi.shape().filter((s) => s === "message:user").length === 4, "the last reply");
+
+    const users = store
+      .entries(conv, 500)
+      .map((row) => row.entry as { message?: { role?: string; content?: unknown } })
+      .filter((entry) => entry.message?.role === "user")
+      .map((entry) => JSON.stringify(entry.message?.content));
+    assert.equal(users.length, 4);
+    assert.match(users[0]!, /HOLD_STREAM/);
+    assert.match(users[1]!, /ST-1 OMEGA/);
+    assert.match(users[2]!, /FU-1 ALPHA/);
+    assert.match(users[3]!, /FU-3 再见/);
+    assert.ok(!users.some((text) => /drop me|你好/.test(text)), "a deleted or replaced item still reached Pi");
+
+    assert.deepEqual(
+      store.entries(conv, 500).map((row) => row.entryId),
+      await host.sessionEntryIds(conv),
+    );
+  } finally {
+    await pi.close();
+  }
+});

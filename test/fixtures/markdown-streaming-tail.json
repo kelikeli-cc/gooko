@@ -1,0 +1,401 @@
+{
+  "about": "How the unfinished end of a streamed Markdown reply shows before the rest arrives. ios: ChatStreamingTail (apps/ios). desktop: what remend, which Streamdown runs before rendering, makes of it (recorded so a change in it shows up). source: where the iOS rule comes from (both: remend and MarkdownView agree).",
+  "cases": [
+    {
+      "input": "Hello **bold",
+      "ios": "Hello **bold**",
+      "source": "both",
+      "desktop": "Hello **bold**"
+    },
+    {
+      "input": "Hello **bold ",
+      "ios": "Hello **bold**",
+      "source": "markdownview",
+      "desktop": "Hello **bold**"
+    },
+    {
+      "input": "Hello *it",
+      "ios": "Hello *it*",
+      "source": "both",
+      "desktop": "Hello *it*"
+    },
+    {
+      "input": "Hello _it",
+      "ios": "Hello _it_",
+      "source": "both",
+      "desktop": "Hello _it_"
+    },
+    {
+      "input": "__init",
+      "ios": "__init__",
+      "source": "markdownview",
+      "desktop": "__init__"
+    },
+    {
+      "input": "***both",
+      "ios": "***both***",
+      "source": "both",
+      "desktop": "***both***"
+    },
+    {
+      "input": "**bold and *nested",
+      "ios": "**bold and *nested***",
+      "source": "both",
+      "desktop": "**bold and *nested***"
+    },
+    {
+      "input": "**bold*",
+      "ios": "**bold**",
+      "source": "markdownview",
+      "desktop": "**bold**"
+    },
+    {
+      "input": "**Note:** this is *fine",
+      "ios": "**Note:** this is *fine*",
+      "source": "both",
+      "desktop": "**Note:** this is *fine*"
+    },
+    {
+      "input": "a ~~strike",
+      "ios": "a ~~strike~~",
+      "source": "both",
+      "desktop": "a ~~strike~~"
+    },
+    {
+      "input": "use `code",
+      "ios": "use `code`",
+      "source": "both",
+      "desktop": "use `code`"
+    },
+    {
+      "input": "use ``a ` b",
+      "ios": "use ``a ` b``",
+      "source": "markdownview",
+      "desktop": "use ``a ` b``"
+    },
+    {
+      "input": "Hello `a` and `b",
+      "ios": "Hello `a` and `b`",
+      "source": "both",
+      "desktop": "Hello `a` and `b`"
+    },
+    {
+      "input": "**see `code",
+      "ios": "**see `code`**",
+      "source": "markdownview",
+      "desktop": "**see `code`**"
+    },
+    {
+      "input": "> quote **bo",
+      "ios": "> quote **bo**",
+      "source": "both",
+      "desktop": "> quote **bo**"
+    },
+    {
+      "input": "- item one\n- item **tw",
+      "ios": "- item one\n- item **tw**",
+      "source": "both",
+      "desktop": "- item one\n- item **tw**"
+    },
+    {
+      "input": "中文**粗体",
+      "ios": "中文**粗体**",
+      "source": "both",
+      "desktop": "中文**粗体**"
+    },
+    {
+      "input": "emoji 😀**bo",
+      "ios": "emoji 😀**bo**",
+      "source": "markdownview",
+      "desktop": "emoji 😀**bo**"
+    },
+    {
+      "input": "## Title **bo",
+      "ios": "## Title **bo**",
+      "source": "both",
+      "desktop": "## Title **bo**"
+    },
+    {
+      "input": "- a\n\n    - b **c",
+      "ios": "- a\n\n    - b **c**",
+      "source": "markdownview",
+      "desktop": "- a\n\n    - b **c**"
+    },
+    {
+      "input": "a snake_case name",
+      "ios": "a snake_case name",
+      "source": "gooko",
+      "desktop": "a snake_case name"
+    },
+    {
+      "input": "2*3 is",
+      "ios": "2*3 is",
+      "source": "gooko",
+      "desktop": "2*3 is"
+    },
+    {
+      "input": "Hello **",
+      "ios": "Hello",
+      "source": "markdownview",
+      "desktop": "Hello **"
+    },
+    {
+      "input": "**bold** and **",
+      "ios": "**bold** and",
+      "source": "markdownview",
+      "desktop": "**bold** and **"
+    },
+    {
+      "input": "use `",
+      "ios": "use",
+      "source": "markdownview",
+      "desktop": "use `"
+    },
+    {
+      "input": "trail \\",
+      "ios": "trail",
+      "source": "markdownview",
+      "desktop": "trail \\"
+    },
+    {
+      "input": "para\n\n[",
+      "ios": "para\n\n",
+      "source": "markdownview",
+      "desktop": "para\n\n[](streamdown:incomplete-link)"
+    },
+    {
+      "input": "para\n-",
+      "ios": "para\n",
+      "source": "markdownview",
+      "desktop": "para\n-​"
+    },
+    {
+      "input": "para\n\n-",
+      "ios": "para\n\n",
+      "source": "markdownview",
+      "desktop": "para\n\n-"
+    },
+    {
+      "input": "para\n\n- item\n- ",
+      "ios": "para\n\n- item\n",
+      "source": "markdownview",
+      "desktop": "para\n\n- item\n-"
+    },
+    {
+      "input": "para\n\n*",
+      "ios": "para\n\n",
+      "source": "markdownview",
+      "desktop": "para\n\n*"
+    },
+    {
+      "input": "para\n\n+",
+      "ios": "para\n\n",
+      "source": "markdownview",
+      "desktop": "para\n\n+"
+    },
+    {
+      "input": "para\n\n1.",
+      "ios": "para\n\n",
+      "source": "markdownview",
+      "desktop": "para\n\n1."
+    },
+    {
+      "input": "1. one\n2",
+      "ios": "1. one\n",
+      "source": "markdownview",
+      "desktop": "1. one\n2"
+    },
+    {
+      "input": "para\n\n#",
+      "ios": "para\n\n",
+      "source": "markdownview",
+      "desktop": "para\n\n#"
+    },
+    {
+      "input": "para\n\n### ",
+      "ios": "para\n\n",
+      "source": "markdownview",
+      "desktop": "para\n\n###"
+    },
+    {
+      "input": "para\n\n>",
+      "ios": "para\n\n",
+      "source": "markdownview",
+      "desktop": "para\n\n>"
+    },
+    {
+      "input": "line one\n==",
+      "ios": "line one\n",
+      "source": "markdownview",
+      "desktop": "line one\n==​"
+    },
+    {
+      "input": "line one\n---",
+      "ios": "line one\n",
+      "source": "markdownview",
+      "desktop": "line one\n---"
+    },
+    {
+      "input": "para\n\n- [ ]",
+      "ios": "para\n\n",
+      "source": "markdownview",
+      "desktop": "para\n\n- [ ]"
+    },
+    {
+      "input": "The answer is\n42",
+      "ios": "The answer is\n42",
+      "source": "gooko",
+      "desktop": "The answer is\n42"
+    },
+    {
+      "input": "Intro\n\n```sw",
+      "ios": "Intro\n\n",
+      "source": "markdownview",
+      "desktop": "Intro\n\n```sw"
+    },
+    {
+      "input": "Intro\n\n- ```py",
+      "ios": "Intro\n\n",
+      "source": "markdownview",
+      "desktop": "Intro\n\n- ```py"
+    },
+    {
+      "input": "```swift\nlet x = 1\n``",
+      "ios": "```swift\nlet x = 1\n",
+      "source": "markdownview",
+      "desktop": "```swift\nlet x = 1\n``"
+    },
+    {
+      "input": "~~~\nlet x = 1\n~",
+      "ios": "~~~\nlet x = 1\n",
+      "source": "markdownview",
+      "desktop": "~~~\nlet x = 1\n~"
+    },
+    {
+      "input": "```swift\nlet x = 1\n",
+      "ios": "```swift\nlet x = 1\n",
+      "source": "markdownview",
+      "desktop": "```swift\nlet x = 1\n"
+    },
+    {
+      "input": "```swift\nlet x = **1",
+      "ios": "```swift\nlet x = **1",
+      "source": "both",
+      "desktop": "```swift\nlet x = **1"
+    },
+    {
+      "input": "```sw\n",
+      "ios": "```sw\n",
+      "source": "markdownview",
+      "desktop": "```sw\n"
+    },
+    {
+      "input": "see [docs](https://exa",
+      "ios": "see docs",
+      "source": "gooko",
+      "desktop": "see [docs](streamdown:incomplete-link)"
+    },
+    {
+      "input": "**see [docs](https://exa",
+      "ios": "**see docs**",
+      "source": "gooko",
+      "desktop": "**see [docs](streamdown:incomplete-link)**"
+    },
+    {
+      "input": "an ![img](http://x",
+      "ios": "an",
+      "source": "markdownview",
+      "desktop": "an ![img](streamdown:incomplete-image)"
+    },
+    {
+      "input": "an ![img",
+      "ios": "an",
+      "source": "markdownview",
+      "desktop": "an ![img](streamdown:incomplete-image)"
+    },
+    {
+      "input": "an ![img]",
+      "ios": "an",
+      "source": "markdownview",
+      "desktop": "an ![img]"
+    },
+    {
+      "input": "x <di",
+      "ios": "x",
+      "source": "markdownview",
+      "desktop": "x"
+    },
+    {
+      "input": "x </sp",
+      "ios": "x",
+      "source": "markdownview",
+      "desktop": "x"
+    },
+    {
+      "input": "x <a href=\"ht",
+      "ios": "x",
+      "source": "markdownview",
+      "desktop": "x"
+    },
+    {
+      "input": "x <https://exa",
+      "ios": "x",
+      "source": "markdownview",
+      "desktop": "x"
+    },
+    {
+      "input": "Tom &amp",
+      "ios": "Tom",
+      "source": "markdownview",
+      "desktop": "Tom &amp"
+    },
+    {
+      "input": "a < b",
+      "ios": "a < b",
+      "source": "gooko",
+      "desktop": "a < b"
+    },
+    {
+      "input": "| a | b |\n",
+      "ios": "| a | b |\n| --- | --- |",
+      "source": "markdownview",
+      "desktop": "| a | b |\n"
+    },
+    {
+      "input": "| a | b |\n| --",
+      "ios": "| a | b |\n| --- | --- |",
+      "source": "markdownview",
+      "desktop": "| a | b |\n| --"
+    },
+    {
+      "input": "| a | b |\n|",
+      "ios": "| a | b |\n| --- | --- |",
+      "source": "markdownview",
+      "desktop": "| a | b |\n|"
+    },
+    {
+      "input": "## T\n| a |\n",
+      "ios": "## T\n| a |\n| --- |",
+      "source": "markdownview",
+      "desktop": "## T\n| a |\n"
+    },
+    {
+      "input": "| a | b |\n|---|---|\n| 1 | **x",
+      "ios": "| a | b |\n|---|---|\n| 1 | **x**",
+      "source": "both",
+      "desktop": "| a | b |\n|---|---|\n| 1 | **x**"
+    },
+    {
+      "input": "| a | b |\n|---|---|\n",
+      "ios": "| a | b |\n|---|---|\n",
+      "source": "markdownview",
+      "desktop": "| a | b |\n|---|---|\n"
+    },
+    {
+      "input": "text\n| a |\n",
+      "ios": "text\n| a |\n",
+      "source": "markdownview",
+      "desktop": "text\n| a |\n"
+    }
+  ]
+}

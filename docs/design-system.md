@@ -1,0 +1,133 @@
+# Design system
+
+How the desktop app looks and moves, for anyone changing its interface. `scripts/guard.mjs` and
+`pnpm i18n:check` check what can be checked; the rest is for review. Some older screens don't follow every rule
+yet: bring a screen in line when you work on it, and don't copy what doesn't.
+
+## 1. Tone and layout
+
+Black and white, quiet by default: information first, color only when something needs the person. Light and dark are
+tuned separately, not inverted. The window is one sidebar, the conversation, and a panel on the right only when one
+is open (a session's details); no second sidebar, so a small MacBook screen keeps room for the conversation.
+
+## 2. Surfaces and shadows
+
+Three levels, no more:
+
+| Level | What | Shadow |
+|---|---|---|
+| 0 | cards, inputs, triggers, segmented controls | none: a hairline border (`colors.line`) and a slight surface difference |
+| 1 | menus, popovers, hover cards, toasts, the command palette | `shadows.pop` (`--pop-shadow`): a hairline ring and one soft shadow |
+| 2 | dialogs | `--modal-shadow`: the same ring and a deeper soft shadow |
+
+No new multi-layer `box-shadow`, and no `backdrop-filter` on things shown often (tooltips, rows, chips). Marks drawn
+over photos and video, and the dim behind a drawer, use `overlay` in the tokens: they are the same in both themes.
+
+Corners come from `radii`: `xs` 5 for small marks and compact icon buttons, `sm` 7 for chips, rows and fields inside
+a card, `md` 10 for cards and panels, `lg` 14 for popovers and hover cards, `xl` 18 for the composer and what docks on
+it, `pill` for capsules. An inner corner is no rounder than its container's. Circles are `"50%"`; a 2–3 px corner on a
+hairline mark (a progress segment, a highlight) needs no token. The controls in `components/ui` round by size: a
+button 6, a field 6 · 7 · 8 (sm · md · lg), a menu or select 12 with 8 on its rows.
+
+## 3. Color and status
+
+- Every color comes from `apps/desktop/src/theme/tokens.stylex.ts`; the guard counts color literals elsewhere
+  (a few files that predate the rule may only lose theirs).
+- Readable text has a contrast of at least 4.5:1; `colors.muted` is the lightest text color that does. `colors.hint`
+  and `colors.faint` are for decoration (icons, chevrons, separators), never for text a person reads (time stamps,
+  shortcuts and button labels included).
+- Badges: a normal state (connected, signed in, on, the default) gets no colored pill. At most one badge per row;
+  counts, paths and other details are plain muted text separated by `·`. Prefer a 6 px status dot and plain text
+  (`components/StatusText.tsx`; `dot={false}` for a plain attribute) to a colored badge. Keep `warning` for something
+  waiting on the person and `danger` for an error or a limit reached.
+
+## 4. Type and numbers
+
+Sizes: 11.5, 12, 12.5, 13, 14, 16 and 20 px. Every number that changes or lines up with others (times, counts,
+costs, percentages, line numbers) uses `fontVariantNumeric: "tabular-nums"`. Code and paths use `typography.mono`.
+
+## 5. Motion
+
+- Durations: 0–140 ms for what the person does often (hover, press, menus), 150–220 ms for panels and dialogs,
+  250 ms at most (`motion` in the tokens). The easing is `layout.ease`. The command palette opens at once.
+- Animate only `transform`, `opacity`, `color`, `background-color` and `border-color`. The guard refuses
+  `transition: all` and transitions on `box-shadow`, `width` or `height`: scale a progress bar with
+  `transform: scaleX()` instead.
+- At most one loading indicator in view, and only while something runs. A turn at work shows Gooko's pixel mark
+  (a 3×3 grid breathing corner to corner, `components/TurnProcess.tsx`) beside a plain label; elsewhere, the spinner.
+- Every animation has a `prefers-reduced-motion` fallback; on iOS, `accessibilityReduceMotion`. On the desktop,
+  `base.css` makes anything that moves arrive at once when reduced motion is on; spinners keep turning, slowly.
+
+## 6. Loading
+
+A skeleton has the shape and height of what it stands for, so nothing jumps when the content arrives. A lazily
+loaded page uses the same skeleton for its `Suspense` fallback as for its own loading state. They live in
+`apps/desktop/src/views/settings/`: `SettingsSkeletons.tsx` (rows, cards, lists) and `PageSkeletons.tsx` (whole lazy
+pages). Skeletons appear after 150 ms, so fast loads don't flash.
+
+## 7. Stacking
+
+The app's own layers use the steps of `zIndex` in the tokens (up to 20 inline, for local stacking). Everything that
+floats — menus, selects, popovers, tooltips, dialogs, the command palette, the image viewer — is portaled to the end
+of `<body>` at `zIndex.overlay` (1000), so a later one stacks over an earlier one by order: a menu opened from a
+dialog sits above it. Toasts are at `zIndex.toast` (1100), above all of them. `#root` has `isolation: isolate`, so
+nothing inside the window can climb over these. No `<dialog>` top layer: it would cover the portals.
+
+## 8. Styles and components
+
+- Components style themselves with StyleX and the typed tokens. Global CSS is only the entry (`apps/desktop/src/index.css`)
+  and its three foundation files: variables (`apps/desktop/src/styles/tokens.css`), the base layer (`base.css`, in `@layer base`
+  and `@layer cursor`) and rendered Markdown (`markdown.css`, in `@layer markdown`); don't add more. The layers are declared
+  `base, markdown, cursor` ahead of StyleX's, so a component's own StyleX styles win over all three.
+- `apps/desktop/src/components/ui/` holds the shared controls, built on Base UI (`@base-ui/react`) where they need
+  behavior (focus, keys, floating, dismissal) and on plain elements otherwise. They take `xstyle` for StyleX overrides;
+  Base UI's state is styled through a `className` function (`sx()`), not `[data-…]` selectors. A component for one
+  feature lives beside the screen that uses it, not here. How to write one: `.agents/skills/gooko-ui/SKILL.md`.
+- Controls side by side are one height. A field and a button of the same size are not: a `Button` is 24 · 28 · 32
+  (sm · md · lg), a `TextField` or `Select` 28 · 32 · 36, so a small field goes with a medium button and a medium
+  field with a large one. Actions in a dialog's body and footer are medium; a small button is for a settings row, a
+  label's own action ("More" beside "Avatar") or a control inside a box (a copy button in a link).
+- Interface text goes through `useT()` in React components (`useUi()` from `apps/desktop/src/uiText.ts` inside
+  `components/ui/`) with a key in `apps/desktop/src/locales/en.json` (`apps/desktop/src/locales/README.md`): short, plain,
+  and beginner-friendly, following `docs/i18n.md`, `apps/desktop/src/locales/glossary.json`, and
+  `.agents/skills/gooko-i18n/SKILL.md`. Settings page and section headings use `<SettingsPageHeader>` and
+  `<SettingsSectionHeader>` (`apps/desktop/src/views/settings/SettingsHeader.tsx`). English uses the typographic
+  apostrophe (’) and ellipsis (…); `pnpm i18n:check` refuses a straight apostrophe.
+- The marks beside links keep their brands’ colors, in their own block at the end of `styles/tokens.css`.
+- Model providers are shown by their one-color logo in the text color (`components/ProviderMark.tsx`, files in
+  `assets/providers/` from models.dev); a provider without one gets the processor icon. Add a logo as a file named
+  after the Pi provider id.
+
+## 9. Feedback
+
+Say what happened where the person is looking, and only when they can't see it:
+
+1. **Nothing**, when the result shows itself: a deleted row goes, a switch moves, a dialog closes, a card changes.
+2. **In place**, when a visible button did it: a copy button turns into a check for 1.5 s (`useCopyFeedback()`).
+3. **Beside it**, when something failed where the person is: a dialog's `error` above its buttons (an
+   `AlertDialog` whose `onConfirm` rejects shows the reason by itself), the line at the top of the composer for a
+   file it could not take, a settings row's own error.
+4. **A toast**, for the rest: an action with an undo; something done from a menu or a shortcut, where no button
+   changes (copying, a download); a failure or a note from the background or another place with nowhere else to go.
+   Toasts sit top center; information goes after 2.2 s, errors and toasts with an action after 5 s; the same text
+   within 2 s shows once.
+
+## 10. Conversation timeline
+
+A long-lived assistant (`main`, `assistant`) is a continuous conversation that lasts for months; a coding session
+(`session`) is a short-lived workbench. Non-human events never compete with the dialogue:
+
+| Surface | Where it sits | What belongs here |
+|---|---|---|
+| `hidden` | Nowhere in the chat stream | Runtime plumbing and housekeeping: device/language context, memory recall, pre-compaction flush, opening greeting trigger, automatic compaction in long-lived assistants, and idle-only internal notes with no cards or routine findings |
+| `turn-trigger` | Folded into the following turn’s collapsed `TurnProcess` header (e.g. `Background command ended · Worked for 9s ›`), or one quiet left-aligned line if no reply followed yet | System wake-ups that start a turn (`jobs`, `pr-follow`): never a right-aligned user bubble, and never raw model-facing prompt boilerplate in the headline |
+| `quiet-line` | One muted left-aligned collapsible row (`NotesLine`), details one click away | Explicit `/gooko-dream` feedback, session compaction, routine findings or wake notes without cards |
+| `content` | Reader-facing block | Scheduled reports (`gooko-routine-result`), delegation result cards (`RunResultCards`: compact single row by default when there are no screenshots or pending questions, expanded when visuals or a decision need attention) |
+| `status` | Actionable strip | Extension errors (`gooko-extension-error`) and interrupted-message recovery |
+
+Live operational state (such as running background commands) belongs in a transient header pill that disappears once
+settled, not in chat messages.
+
+**Adding a new event type:** register every new `customType` in `CUSTOM_MESSAGE_POLICIES` and every new
+`{ kind: "system", id }` sender in `SYSTEM_SENDER_POLICIES` inside `src/shared/timeline-events.ts` (`scripts/guard.mjs`
+fails `pnpm check` if an unregistered one is emitted). System events can never use right-aligned user bubbles.

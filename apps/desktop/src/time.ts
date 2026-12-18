@@ -1,0 +1,92 @@
+// "3 分钟前" / "3m ago" style times for lists, in the interface language.
+import { systemClock } from "./clock.ts";
+import { language } from "./i18n.ts";
+import { clockOptions, formatClock, type HourCycle } from "./systemClock.ts";
+
+const rtfCache = new Map<string, Intl.RelativeTimeFormat>();
+const dtfCache = new Map<string, Intl.DateTimeFormat>();
+
+const getRtf = (locale: string): Intl.RelativeTimeFormat => {
+  let fmt = rtfCache.get(locale);
+  if (!fmt) {
+    fmt = new Intl.RelativeTimeFormat(locale, { numeric: "auto", style: "narrow" });
+    rtfCache.set(locale, fmt);
+  }
+  return fmt;
+};
+
+const getDtf = (key: string, locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat => {
+  const cacheKey = `${locale}:${key}`;
+  let fmt = dtfCache.get(cacheKey);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, options);
+    dtfCache.set(cacheKey, fmt);
+  }
+  return fmt;
+};
+
+export function ago(at: number, now = Date.now()): string {
+  const seconds = Math.round((at - now) / 1000);
+  const format = getRtf(language());
+  const abs = Math.abs(seconds);
+  if (abs < 45) return format.format(0, "second");
+  if (abs < 3600) return format.format(Math.round(seconds / 60), "minute");
+  if (abs < 86_400) return format.format(Math.round(seconds / 3600), "hour");
+  if (abs < 7 * 86_400) return format.format(Math.round(seconds / 86_400), "day");
+  return shortDate(at);
+}
+
+/** Short calendar date ("11月26日" / "Nov 26") for absolute timestamps. */
+export function shortDate(at: number): string {
+  return getDtf("shortDate", language(), { month: "short", day: "numeric" }).format(at);
+}
+
+const sameCalendarDay = (a: Date, b: Date): boolean => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+
+/**
+ * Compact timestamp shown on message hover, its clock as this Mac writes it (24 hours here):
+ * - Today: "23:38"
+ * - Within 6 days: "周五 22:41" / "Friday 22:41"
+ * - Earlier this year: "11月20日 22:41" / "Nov 20, 22:41"
+ * - Previous year: "2025年11月20日 22:41" / "Nov 20, 2025, 22:41"
+ */
+export function formatMessageTime(at: number, now = Date.now(), locale = language(), hourCycle: HourCycle = systemClock().hourCycle): string {
+  const d = new Date(at);
+  const ref = new Date(now);
+  const hhmm = formatClock(d, locale, hourCycle);
+  if (sameCalendarDay(d, ref)) return hhmm;
+  const startOfRef = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate()).getTime();
+  const startOfDate = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diffDays = Math.round((startOfRef - startOfDate) / 86_400_000);
+  if (diffDays > 0 && diffDays < 7) {
+    const weekday = getDtf("weekday", locale, { weekday: locale.startsWith("zh") ? "short" : "long" }).format(d);
+    return `${weekday} ${hhmm}`;
+  }
+  const sameYear = d.getFullYear() === ref.getFullYear();
+  const datePart = getDtf(sameYear ? "md" : "ymd", locale, {
+    year: sameYear ? undefined : "numeric",
+    month: "short",
+    day: "numeric",
+  }).format(d);
+  return locale.startsWith("zh") ? `${datePart} ${hhmm}` : `${datePart}, ${hhmm}`;
+}
+
+/** Full localized date and time for timestamp tooltip ("Friday, 27 November 2026 at 22:41:27 GMT+8"). */
+export function formatMessageTimeFull(at: number, locale = language(), hourCycle: HourCycle = systemClock().hourCycle): string {
+  return getDtf(`full-${hourCycle}`, locale, {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    ...clockOptions(hourCycle),
+    second: "2-digit",
+    timeZoneName: "short",
+  }).format(at);
+}
+
+/** Token counts for people: 812, 24k, 3.1M, 52M. */
+export function tokenAmount(tokens: number): string {
+  if (tokens < 1000) return String(Math.round(tokens));
+  if (tokens < 999_500) return `${Math.round(tokens / 1000)}k`;
+  return `${(tokens / 1e6).toFixed(tokens < 1e7 ? 1 : 0)}M`;
+}

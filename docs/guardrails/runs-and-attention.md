@@ -1,0 +1,102 @@
+# Runs and attention
+
+## Scope
+
+Read this before changing `src/conversation-runs.ts`, `src/conversation-runtime.ts`, `src/conversation-queue.ts`,
+`src/conversations.ts`, anything in `src/attention/` or `src/background/`, `src/gooko/wake-gate.ts`, or the start, hold
+and teardown code in `src/gooko.ts`.
+
+## Vocabulary
+
+- **Two axes.** `ProcessPhase` (`none | starting | ready | compacting | closing`) is the Pi process. `Run[]` holds the
+  turns, each with a `RunPhase` (`starting | streaming | settling`). They are tracked separately
+  (`src/conversation-runs.ts`).
+- **`AttentionStore`** (`src/attention/store.ts`): the persisted record of what blocks a conversation on its owner. An
+  item is a `question`, an `update` or a `secret`. It talks to SQLite only through a backend
+  (`src/attention/sqlite-backend.ts`), so the Tear models run the same class on a memory backend.
+- **Answer claim** (`#claims`, `claimForAnswer`): a map from attention id to command key, held while an `answer` command
+  is handed to Pi. The item shows `submitting: true`. A second claim is refused with reason `submitting`.
+- **In-turn and parked cards.** An `ask_user` card is in-turn while its running turn waits on it (the answer is the
+  call's result) and parked once that call has returned `awaiting_owner_response` (the answer is a new turn's input).
+- **`WakeGate`** (`src/gooko/wake-gate.ts`): five questions, always in this order: `archived`, `awaiting`, `running`,
+  `no_slot`, `transient_busy`. Only the last one carries a retry delay (`busyRetryMs`, default 500 ms, floor 50 ms).
+- **`BackgroundPump`** (`src/background/pump.ts`): one claim, confirm and release loop for the `job`, `pr_follow` and
+  `notes_wake` sources. It delivers through the internal `/gooko-wake` call.
+
+## Invariants
+
+- **I1 One active run, many settling.** At most one run is `starting` or `streaming` at any instant
+  (`beginStartingRun` refuses otherwise). Several `settling` runs may exist. `finishSettlingRun` removes a run by its
+  `runId` only, so an older run that finishes settling never touches a newer run.
+- **I2 No leaked `starting` run.** Every path that refuses, queues, fails, stops or loses Pi must take the `starting`
+  run out again (`cancelStartingRun`, `takeActiveRunForExit`). A leaked one holds the conversation as running and keeps a
+  session slot forever.
+- **I3 Status priority.** `computeConversationStatus` (`src/attention/status.ts`): `running` wins over `waiting`, except
+  a run waiting on its `ask_user` card (`askingInTurn`), which is `waiting`; `waiting.on` is always ordered
+  `["question", "update", "secret"]`. `buildConversationDock` shows no attention while a run is `streaming` but the
+  card that run waits on (marked `inTurn`), and while one is `starting` only the items that are `submitting` and not a
+  `secret`.
+- **I4 Attention is resolved when the input takes effect.** `applyInputToAttention` runs once Pi has accepted the input
+  or its entry is stored, never earlier. `markAttentionKeyApplied` keeps the last 200 keys so one input is not applied
+  on both paths. A refused or cancelled input resolves nothing and must release its answer claim
+  (`releaseAnswerClaim`, `releaseAnswerClaimsByKeys`). One earlier moment: owner `chat` or `handover` that Pi queues
+  while a card waits in the turn resolves it at once, or the message would wait behind the card for good.
+- **I5 Who supersedes what.** Opening a `question` or an `update` supersedes every open `question` and `update` of the
+  conversation. Opening a `secret` supersedes only an open `secret` with the same `name`. Owner `chat` and `handover`
+  resolve `question` and `update`; a `peer` message does so only for an assistant listed in the item's `heldFor`.
+  None of them resolves a `secret`, and background wakes resolve nothing. A second `ask_user` while a card waits in the
+  turn is refused, not superseding: the first one's own turn still waits on it.
+- **I6 Expiry and restart.** An `update` card expires after one hour (`REQUEST_TTL_MS` in `src/update/service.ts`), a
+  secret request after 24 hours (`PENDING_REQUEST_TTL_MS` in `src/vault/secrets.ts`). On boot `retireUpdatesOnBoot()`
+  retires open `update` items only. `question` and `secret` items survive a restart.
+- **I7 The background claim has no `await`.** In `BackgroundPump.handleWakeClaim`, checking the gate, claiming the
+  sources, `beginBackgroundRun` (which takes the session slot) and recording the commands happen in one synchronous
+  stretch. An `await` in between lets two wakes pass the same check.
+- **I8 Claims are released by events, not by a timer.** A claim that never became an entry is released on exactly these
+  reasons: `send_message_error`, `settled`, `exit`, `wake_failed`, `retired` (`BackgroundReleaseReason`). Only
+  `send_message_error` backs off, from 2 s doubling up to 60 s. A wake blocked by `awaiting`, `running` or `no_slot`
+  arms no retry timer. It waits for `poke()` or `slotFreed()`.
+- **I9 Archiving cleans up.** The teardown steps in `src/gooko.ts` call `BackgroundPump.cancel` (timers, backoff and
+  unpersisted claims) and resolve every open attention item of the conversation as `retired`.
+- **I10 A hold stops new work only.** `setHold(true)` in `src/gooko.ts` holds off new sessions and routine runs and
+  pauses the scheduler and upkeep. It does not stop a running turn, but parks a card one waits on (`holdAsks`), so
+  that turn ends. `setHold(false)` calls `pokeAllPending()` so held background work resumes.
+- **I11 A turn waits on at most one card, in memory only.** `InTurnAsks` (`src/conversation-asks.ts`) holds the
+  `ask_user` call of a running turn; whatever resolves its card (an answer, the person writing, Stop, archiving, a new
+  card) lets the call go through `AttentionStore`'s resolved listener, and a wait never outlives its card. An answer to
+  that card is the call's result: the `answer` command is claimed, committed and recorded `sent` with disposition
+  `handled` on the current run, with no input for Pi, all in one synchronous stretch after `recordCommand`. Nothing
+  waits across a restart or a Pi exit: the card stays open, parked.
+
+## Before you change it
+
+- [ ] Editing `src/conversation-runs.ts`, `src/attention/store.ts`, `src/attention/rules.ts`, `src/background/pump.ts`
+      or `src/background/source.ts`? Add no `node:sqlite` import. The Tear models run this code as it is.
+- [ ] Adding an async branch that starts a turn? Check that every failure and early return releases the `starting` run
+      and the answer claim.
+- [ ] Adding a background source? Implement `BackgroundSource` and register it with the pump. Do not poll with your own
+      `setInterval`.
+- [ ] Changing the start order in `src/gooko.ts`? Keep `retireUpdatesOnBoot()`, then `setCallbacks`, then
+      `attention.start()`, all before the background sources start.
+- [ ] Adding a reason the pump waits? Decide whether it is passive (woken by a poke) or transient (retried). Do not add
+      a fixed timeout.
+
+## Pitfalls
+
+- **Plain owner chat carries no marker.** `applyPersistedEntriesToAttention` relies on the count in
+  `queuedUnmarkedOwnerChats` (passed as `consumeQueuedUnmarkedOwnerChat`) to tell a queued chat from one sent before
+  the card opened. Without it an old message closes a card that opened later.
+- **A prompt arriving while a background run fails.** When `send_message` fails and the background run is cancelled,
+  `cancelOrClaimBackgroundRun` must hand the run to a waiting `inFlightPrompt` (its kind becomes `prompt`) instead of
+  dropping it.
+- **`onUnblocked` firing too early.** Code that resolves a secret and then queues a resume command passes
+  `deferUnblocked: true` and calls `notifyUnblockedIfClear` after the command is queued (`src/vault/requests.ts`).
+
+## Tests
+
+- `pnpm verify`: `test/attention-p3.test.ts`, `test/background-pump-p4.test.ts`, `test/conversation-runs-p5.test.ts`,
+  `test/conversation-handoff.test.ts`, `test/queue.test.ts`, `test/wakeup.test.ts`, `test/pbt-wake-gate.test.ts`
+- `pnpm test:tear`: `test/models/attention.tear.ts`, `test/models/wake-gate.tear.ts`,
+  `test/models/background-pump.tear.ts`, `test/models/conversation-runs.tear.ts`,
+  `test/models/message-queue.tear.ts`
+- `pnpm test:e2e`: `test/e2e/queue.test.ts`

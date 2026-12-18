@@ -1,0 +1,2897 @@
+[
+  {
+    "name": "an answer",
+    "rule": "A reply with no steps is one text segment; it took from the message it answers to its own.",
+    "input": {
+      "streaming": false,
+      "triggerAt": 1765000000000,
+      "entries": [
+        {
+          "seq": 1,
+          "id": "a1",
+          "timestamp": 1765000003000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ]
+        }
+      ]
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "text",
+          "text": "Done."
+        }
+      ],
+      "durationMs": 3000
+    }
+  },
+  {
+    "name": "a thought, a tool, an answer",
+    "rule": "Steps before an answer are one process segment in order; a tool with a result that is not an error succeeded, in the time the server measured.",
+    "input": {
+      "streaming": false,
+      "triggerAt": 1765000000000,
+      "entries": [
+        {
+          "seq": 2,
+          "id": "a2",
+          "timestamp": 1765000002000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "thinking",
+              "text": "Check the tests first."
+            },
+            {
+              "type": "tool_call",
+              "callId": "c1",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "seq": 3,
+          "id": "r3",
+          "timestamp": 1765000006500,
+          "kind": "tool_result",
+          "callId": "c1",
+          "isError": false,
+          "toolName": "bash",
+          "durationMs": 4200,
+          "output": "ok 12 - login"
+        },
+        {
+          "seq": 4,
+          "id": "a4",
+          "timestamp": 1765000008000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "All green."
+            }
+          ]
+        }
+      ]
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "thinking",
+              "text": "Check the tests first."
+            },
+            {
+              "kind": "tool",
+              "id": "c1",
+              "status": "success",
+              "durationMs": 4200
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "All green."
+        }
+      ],
+      "durationMs": 8000
+    }
+  },
+  {
+    "name": "text that follows text",
+    "rule": "Text with no step between is one segment, its pieces joined by a blank line (each a paragraph), within a message and across messages; a blank thought is no step.",
+    "input": {
+      "streaming": false,
+      "entries": [
+        {
+          "seq": 5,
+          "id": "a5",
+          "timestamp": 1765000000000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "First."
+            },
+            {
+              "type": "thinking",
+              "text": "  "
+            },
+            {
+              "type": "text",
+              "text": "Second."
+            }
+          ]
+        },
+        {
+          "seq": 6,
+          "id": "a6",
+          "timestamp": 1765000000400,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Third."
+            }
+          ]
+        }
+      ]
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "text",
+          "text": "First.\n\nSecond.\n\nThird."
+        }
+      ]
+    }
+  },
+  {
+    "name": "steps on both sides of a narration",
+    "rule": "Text between steps splits them: the steps before it and the steps after it are separate process segments.",
+    "input": {
+      "streaming": false,
+      "entries": [
+        {
+          "seq": 7,
+          "id": "a7",
+          "timestamp": 1765000000000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "c1",
+              "name": "read",
+              "args": {
+                "path": "README.md"
+              },
+              "step": {
+                "verb": "read",
+                "target": "README.md",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "seq": 8,
+          "id": "r8",
+          "timestamp": 1765000000300,
+          "kind": "tool_result",
+          "callId": "c1",
+          "isError": false,
+          "toolName": "read",
+          "durationMs": 12
+        },
+        {
+          "seq": 9,
+          "id": "a9",
+          "timestamp": 1765000000900,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "The README is out of date."
+            },
+            {
+              "type": "tool_call",
+              "callId": "c2",
+              "name": "edit",
+              "args": {
+                "path": "README.md"
+              },
+              "step": {
+                "verb": "edit",
+                "target": "README.md",
+                "activity": "edit"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "seq": 10,
+          "id": "r10",
+          "timestamp": 1765000001300,
+          "kind": "tool_result",
+          "callId": "c2",
+          "isError": false,
+          "toolName": "edit",
+          "durationMs": 30
+        },
+        {
+          "seq": 11,
+          "id": "a11",
+          "timestamp": 1765000002500,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Updated."
+            }
+          ]
+        }
+      ]
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "tool",
+              "id": "c1",
+              "status": "success",
+              "durationMs": 12
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "The README is out of date."
+        },
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "tool",
+              "id": "c2",
+              "status": "success",
+              "durationMs": 30
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Updated."
+        }
+      ],
+      "durationMs": 2500
+    }
+  },
+  {
+    "name": "how long a tool took",
+    "rule": "The time its result carries, as given (0 counts): the server has worked it out. A result without one has none, whatever the stored times say.",
+    "input": {
+      "streaming": false,
+      "entries": [
+        {
+          "seq": 12,
+          "id": "a12",
+          "timestamp": 1765000001000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "measured",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "zero",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "worked-out",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "untimed",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "seq": 13,
+          "id": "r13",
+          "timestamp": 1765000009000,
+          "kind": "tool_result",
+          "callId": "measured",
+          "isError": false,
+          "durationMs": 4200
+        },
+        {
+          "seq": 14,
+          "id": "r14",
+          "timestamp": 1765000009000,
+          "kind": "tool_result",
+          "callId": "zero",
+          "isError": false,
+          "durationMs": 0
+        },
+        {
+          "seq": 15,
+          "id": "r15",
+          "timestamp": 1765000003500,
+          "kind": "tool_result",
+          "callId": "worked-out",
+          "isError": false,
+          "durationMs": 2500
+        },
+        {
+          "seq": 16,
+          "id": "r16",
+          "timestamp": 1765000003500,
+          "kind": "tool_result",
+          "callId": "untimed",
+          "isError": false
+        }
+      ]
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "tool",
+              "id": "measured",
+              "status": "success",
+              "durationMs": 4200
+            },
+            {
+              "kind": "tool",
+              "id": "zero",
+              "status": "success",
+              "durationMs": 0
+            },
+            {
+              "kind": "tool",
+              "id": "worked-out",
+              "status": "success",
+              "durationMs": 2500
+            },
+            {
+              "kind": "tool",
+              "id": "untimed",
+              "status": "success"
+            }
+          ]
+        }
+      ],
+      "durationMs": 8000
+    }
+  },
+  {
+    "name": "how long a thought took",
+    "rule": "A message's thinking time is its first thought's, as given; its later thoughts, and the thoughts of a message that carries none, have no time.",
+    "input": {
+      "streaming": false,
+      "triggerAt": 1765000000000,
+      "entries": [
+        {
+          "seq": 17,
+          "id": "a17",
+          "timestamp": 1765000003000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "thinking",
+              "text": "Look at the config."
+            },
+            {
+              "type": "thinking",
+              "text": "Then the tests."
+            },
+            {
+              "type": "tool_call",
+              "callId": "c1",
+              "name": "read",
+              "args": {
+                "path": "vite.config.ts"
+              },
+              "step": {
+                "verb": "read",
+                "target": "vite.config.ts",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true,
+          "thinkingMs": 2400
+        },
+        {
+          "seq": 18,
+          "id": "r18",
+          "timestamp": 1765000003200,
+          "kind": "tool_result",
+          "callId": "c1",
+          "isError": false,
+          "toolName": "read",
+          "durationMs": 15
+        },
+        {
+          "seq": 19,
+          "id": "a19",
+          "timestamp": 1765000003300,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "thinking",
+              "text": "Nothing to change."
+            },
+            {
+              "type": "text",
+              "text": "The config is fine."
+            }
+          ]
+        }
+      ]
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "thinking",
+              "text": "Look at the config.",
+              "durationMs": 2400
+            },
+            {
+              "kind": "thinking",
+              "text": "Then the tests."
+            },
+            {
+              "kind": "tool",
+              "id": "c1",
+              "status": "success",
+              "durationMs": 15
+            },
+            {
+              "kind": "thinking",
+              "text": "Nothing to change."
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "The config is fine."
+        }
+      ],
+      "durationMs": 3300
+    }
+  },
+  {
+    "name": "a tool that failed",
+    "rule": "A result marked an error is a failure of its own, not an interruption; the turn goes on.",
+    "input": {
+      "streaming": false,
+      "entries": [
+        {
+          "seq": 20,
+          "id": "a20",
+          "timestamp": 1765000000000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "c1",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "seq": 21,
+          "id": "r21",
+          "timestamp": 1765000000800,
+          "kind": "tool_result",
+          "callId": "c1",
+          "isError": true,
+          "durationMs": 700,
+          "output": "exit 1"
+        },
+        {
+          "seq": 22,
+          "id": "a22",
+          "timestamp": 1765000002000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "The tests fail on login."
+            }
+          ]
+        }
+      ]
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "tool",
+              "id": "c1",
+              "status": "error",
+              "durationMs": 700
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "The tests fail on login."
+        }
+      ],
+      "durationMs": 2000
+    }
+  },
+  {
+    "name": "a call whose tool runs now",
+    "rule": "A stored call with no result yet is running while its turn streams, whether or not the draft lists it; it is shown once; a streaming turn has no duration and no cut-off.",
+    "input": {
+      "streaming": true,
+      "triggerAt": 1765000000000,
+      "entries": [
+        {
+          "seq": 23,
+          "id": "a23",
+          "timestamp": 1765000001000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "c1",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "c2",
+              "name": "read",
+              "args": {
+                "path": "a.ts"
+              },
+              "step": {
+                "verb": "read",
+                "target": "a.ts",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        }
+      ],
+      "draft": {
+        "parts": [
+          {
+            "type": "tool_call",
+            "callId": "c1",
+            "name": "bash",
+            "args": {
+              "command": "pnpm test"
+            },
+            "step": {
+              "verb": "run",
+              "target": "pnpm test",
+              "activity": "test"
+            },
+            "startedAt": 1765000001100,
+            "tail": "ok 3 - pairing"
+          }
+        ]
+      }
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "tool",
+              "id": "c1",
+              "status": "running"
+            },
+            {
+              "kind": "tool",
+              "id": "c2",
+              "status": "running"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "cut off",
+    "rule": "The last message waits for tool results that never came and nothing streams: the turn was cut off, and the calls left without a result were interrupted, not failed.",
+    "input": {
+      "streaming": false,
+      "entries": [
+        {
+          "seq": 24,
+          "id": "a24",
+          "timestamp": 1765000000000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "thinking",
+              "text": "Run both."
+            },
+            {
+              "type": "tool_call",
+              "callId": "c1",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "c2",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "seq": 25,
+          "id": "r25",
+          "timestamp": 1765000000900,
+          "kind": "tool_result",
+          "callId": "c1",
+          "isError": false,
+          "durationMs": 850,
+          "output": "ok"
+        }
+      ]
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "thinking",
+              "text": "Run both."
+            },
+            {
+              "kind": "tool",
+              "id": "c1",
+              "status": "success",
+              "durationMs": 850
+            },
+            {
+              "kind": "tool",
+              "id": "c2",
+              "status": "error",
+              "interrupted": true
+            }
+          ]
+        }
+      ],
+      "stop": "cut"
+    }
+  },
+  {
+    "name": "stopped during the tools",
+    "rule": "A stop comes as one more, empty message: the turn is aborted; of the calls before it, the one the stop ended, the ones left without a result and the last one were interrupted, and an earlier one that failed with output failed on its own.",
+    "input": {
+      "streaming": false,
+      "entries": [
+        {
+          "seq": 26,
+          "id": "a26",
+          "timestamp": 1765000000000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "failed",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "stopped",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "never-ran",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "seq": 27,
+          "id": "r27",
+          "timestamp": 1765000000500,
+          "kind": "tool_result",
+          "callId": "failed",
+          "isError": true,
+          "durationMs": 400,
+          "output": "exit 2"
+        },
+        {
+          "seq": 28,
+          "id": "r28",
+          "timestamp": 1765000002000,
+          "kind": "tool_result",
+          "callId": "stopped",
+          "isError": true,
+          "aborted": true,
+          "durationMs": 1900
+        },
+        {
+          "seq": 29,
+          "id": "a29",
+          "timestamp": 1765000002100,
+          "kind": "assistant",
+          "parts": [],
+          "stop": {
+            "kind": "aborted"
+          }
+        }
+      ]
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "tool",
+              "id": "failed",
+              "status": "error",
+              "durationMs": 400
+            },
+            {
+              "kind": "tool",
+              "id": "stopped",
+              "status": "error",
+              "interrupted": true,
+              "durationMs": 1900
+            },
+            {
+              "kind": "tool",
+              "id": "never-ran",
+              "status": "error",
+              "interrupted": true
+            }
+          ]
+        }
+      ],
+      "stop": "aborted",
+      "durationMs": 2100
+    }
+  },
+  {
+    "name": "stopped as its last tool failed",
+    "rule": "Under a stop, the last call was the one running when it came, and a call that failed without a word was broken off too: both were interrupted, whatever their result says; a call before the last that failed with output failed on its own.",
+    "input": {
+      "streaming": false,
+      "entries": [
+        {
+          "seq": 30,
+          "id": "a30",
+          "timestamp": 1765000000000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "quiet",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "loud",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "last",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "seq": 31,
+          "id": "r31",
+          "timestamp": 1765000000300,
+          "kind": "tool_result",
+          "callId": "quiet",
+          "isError": true,
+          "durationMs": 250
+        },
+        {
+          "seq": 32,
+          "id": "r32",
+          "timestamp": 1765000000600,
+          "kind": "tool_result",
+          "callId": "loud",
+          "isError": true,
+          "durationMs": 500,
+          "output": "exit 1"
+        },
+        {
+          "seq": 33,
+          "id": "r33",
+          "timestamp": 1765000002000,
+          "kind": "tool_result",
+          "callId": "last",
+          "isError": true,
+          "durationMs": 1900,
+          "output": "Terminated"
+        },
+        {
+          "seq": 34,
+          "id": "a34",
+          "timestamp": 1765000002100,
+          "kind": "assistant",
+          "parts": [],
+          "stop": {
+            "kind": "aborted"
+          }
+        }
+      ]
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "tool",
+              "id": "quiet",
+              "status": "error",
+              "interrupted": true,
+              "durationMs": 250
+            },
+            {
+              "kind": "tool",
+              "id": "loud",
+              "status": "error",
+              "durationMs": 500
+            },
+            {
+              "kind": "tool",
+              "id": "last",
+              "status": "error",
+              "interrupted": true,
+              "durationMs": 1900
+            }
+          ]
+        }
+      ],
+      "stop": "aborted",
+      "durationMs": 2100
+    }
+  },
+  {
+    "name": "an answer that ran out of room",
+    "rule": "The stop of the turn is its last message's: length here, with the text it got to.",
+    "input": {
+      "streaming": false,
+      "entries": [
+        {
+          "seq": 35,
+          "id": "a35",
+          "timestamp": 1765000000000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "The first half of"
+            }
+          ],
+          "stop": {
+            "kind": "length"
+          }
+        }
+      ]
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "text",
+          "text": "The first half of"
+        }
+      ],
+      "stop": "length"
+    }
+  },
+  {
+    "name": "a model error after a clean message",
+    "rule": "An earlier message's clean end does not hide the error the turn ended on.",
+    "input": {
+      "streaming": false,
+      "entries": [
+        {
+          "seq": 36,
+          "id": "a36",
+          "timestamp": 1765000000000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "c1",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "seq": 37,
+          "id": "r37",
+          "timestamp": 1765000000400,
+          "kind": "tool_result",
+          "callId": "c1",
+          "isError": false,
+          "durationMs": 300
+        },
+        {
+          "seq": 38,
+          "id": "a38",
+          "timestamp": 1765000000900,
+          "kind": "assistant",
+          "parts": [],
+          "stop": {
+            "kind": "error",
+            "errorKind": "overloaded",
+            "message": "The model is overloaded",
+            "raw": "529 overloaded_error"
+          }
+        }
+      ]
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "tool",
+              "id": "c1",
+              "status": "success",
+              "durationMs": 300
+            }
+          ]
+        }
+      ],
+      "stop": "error"
+    }
+  },
+  {
+    "name": "a to-do line the turn moved past",
+    "rule": "The to-do line is the last message's: a message after it without one clears it.",
+    "input": {
+      "streaming": false,
+      "entries": [
+        {
+          "seq": 39,
+          "id": "a39",
+          "timestamp": 1765000000000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Half way."
+            },
+            {
+              "type": "tool_call",
+              "callId": "c1",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            }
+          ],
+          "todo": "Review the PR",
+          "expectingTools": true
+        },
+        {
+          "seq": 40,
+          "id": "r40",
+          "timestamp": 1765000000600,
+          "kind": "tool_result",
+          "callId": "c1",
+          "isError": false,
+          "durationMs": 500
+        },
+        {
+          "seq": 41,
+          "id": "a41",
+          "timestamp": 1765000001500,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Merged it myself."
+            }
+          ]
+        }
+      ]
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "text",
+          "text": "Half way."
+        },
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "tool",
+              "id": "c1",
+              "status": "success",
+              "durationMs": 500
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Merged it myself."
+        }
+      ],
+      "durationMs": 1500
+    }
+  },
+  {
+    "name": "a to-do line the turn ended on",
+    "rule": "The last message's to-do line is the turn's.",
+    "input": {
+      "streaming": false,
+      "entries": [
+        {
+          "seq": 42,
+          "id": "a42",
+          "timestamp": 1765000000000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "c1",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "seq": 43,
+          "id": "r43",
+          "timestamp": 1765000000600,
+          "kind": "tool_result",
+          "callId": "c1",
+          "isError": false,
+          "durationMs": 500
+        },
+        {
+          "seq": 44,
+          "id": "a44",
+          "timestamp": 1765000001500,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "The PR is up."
+            }
+          ],
+          "todo": "Review the PR"
+        }
+      ]
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "tool",
+              "id": "c1",
+              "status": "success",
+              "durationMs": 500
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "The PR is up."
+        }
+      ],
+      "todo": "Review the PR",
+      "durationMs": 1500
+    }
+  },
+  {
+    "name": "a to-do line before a stop",
+    "rule": "A stop's empty message is the last message too: the line before it is gone.",
+    "input": {
+      "streaming": false,
+      "entries": [
+        {
+          "seq": 45,
+          "id": "a45",
+          "timestamp": 1765000000000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Starting the deploy."
+            },
+            {
+              "type": "tool_call",
+              "callId": "c1",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            }
+          ],
+          "todo": "Watch the deploy",
+          "expectingTools": true
+        },
+        {
+          "seq": 46,
+          "id": "a46",
+          "timestamp": 1765000000700,
+          "kind": "assistant",
+          "parts": [],
+          "stop": {
+            "kind": "aborted"
+          }
+        }
+      ]
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "text",
+          "text": "Starting the deploy."
+        },
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "tool",
+              "id": "c1",
+              "status": "error",
+              "interrupted": true
+            }
+          ]
+        }
+      ],
+      "stop": "aborted"
+    }
+  },
+  {
+    "name": "pictures from tools",
+    "rule": "A tool's pictures are shown once each, in order, but not the one the answer embeds itself (by file id); files that are no pictures are never among them.",
+    "input": {
+      "streaming": false,
+      "entries": [
+        {
+          "seq": 47,
+          "id": "a47",
+          "timestamp": 1765000000000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "c1",
+              "name": "computer",
+              "args": {
+                "action": "screenshot"
+              },
+              "step": {
+                "verb": "tool",
+                "subject": "computer",
+                "activity": "computer"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "c2",
+              "name": "computer",
+              "args": {
+                "action": "screenshot"
+              },
+              "step": {
+                "verb": "tool",
+                "subject": "computer",
+                "activity": "computer"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "seq": 48,
+          "id": "r48",
+          "timestamp": 1765000000500,
+          "kind": "tool_result",
+          "callId": "c1",
+          "isError": false,
+          "durationMs": 400,
+          "files": [
+            {
+              "file": {
+                "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "name": "login.png",
+                "mediaType": "image/png",
+                "size": 1024,
+                "width": 640,
+                "height": 480,
+                "sourcePath": "/Users/me/Code/app/shots/login.png"
+              },
+              "source": "path"
+            },
+            {
+              "file": {
+                "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "name": "home.png",
+                "mediaType": "image/png",
+                "size": 1024,
+                "width": 640,
+                "height": 480,
+                "sourcePath": "/Users/me/Code/app/shots/home.png"
+              },
+              "source": "path"
+            },
+            {
+              "file": {
+                "id": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "name": "report.pdf",
+                "mediaType": "application/pdf",
+                "size": 4096
+              },
+              "source": "path"
+            }
+          ]
+        },
+        {
+          "seq": 49,
+          "id": "r49",
+          "timestamp": 1765000000900,
+          "kind": "tool_result",
+          "callId": "c2",
+          "isError": false,
+          "durationMs": 300,
+          "files": [
+            {
+              "file": {
+                "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "name": "home.png",
+                "mediaType": "image/png",
+                "size": 1024,
+                "width": 640,
+                "height": 480,
+                "sourcePath": "/Users/me/Code/app/shots/home.png"
+              },
+              "source": "path"
+            }
+          ]
+        },
+        {
+          "seq": 50,
+          "id": "a50",
+          "timestamp": 1765000002000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Here is the login page:\n\n![login](gooko://files/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+            }
+          ],
+          "files": {
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "login.png",
+              "mediaType": "image/png",
+              "size": 1024,
+              "width": 640,
+              "height": 480,
+              "sourcePath": "/Users/me/Code/app/shots/login.png"
+            }
+          },
+          "embeddedFileIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
+        }
+      ]
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "tool",
+              "id": "c1",
+              "status": "success",
+              "durationMs": 400
+            },
+            {
+              "kind": "tool",
+              "id": "c2",
+              "status": "success",
+              "durationMs": 300
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Here is the login page:\n\n![login](gooko://files/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+        }
+      ],
+      "images": ["bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"],
+      "durationMs": 2000
+    }
+  },
+  {
+    "name": "a picture the model read",
+    "rule": "A picture a tool read inline is also hidden when the answer embeds a file from the same path, whatever its id.",
+    "input": {
+      "streaming": false,
+      "entries": [
+        {
+          "seq": 51,
+          "id": "a51",
+          "timestamp": 1765000000000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "c1",
+              "name": "read",
+              "args": {
+                "path": "/Users/me/Code/app/shots/login.png"
+              },
+              "step": {
+                "verb": "read",
+                "target": "shots/login.png",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "seq": 52,
+          "id": "r52",
+          "timestamp": 1765000000200,
+          "kind": "tool_result",
+          "callId": "c1",
+          "isError": false,
+          "durationMs": 150,
+          "files": [
+            {
+              "file": {
+                "id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                "name": "login.png",
+                "mediaType": "image/png",
+                "size": 1024,
+                "width": 640,
+                "height": 480
+              },
+              "source": "inline"
+            }
+          ]
+        },
+        {
+          "seq": 53,
+          "id": "a53",
+          "timestamp": 1765000001200,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "![login](gooko://files/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+            }
+          ],
+          "files": {
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "login.png",
+              "mediaType": "image/png",
+              "size": 1024,
+              "width": 640,
+              "height": 480,
+              "sourcePath": "/Users/me/Code/app/shots/login.png"
+            }
+          },
+          "embeddedFileIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
+        }
+      ]
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "tool",
+              "id": "c1",
+              "status": "success",
+              "durationMs": 150
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "![login](gooko://files/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)"
+        }
+      ],
+      "durationMs": 1200
+    }
+  },
+  {
+    "name": "a question asked as a card",
+    "rule": "An ask_user call that carries its questions is a card, not a step; one whose result is an error is a failed step.",
+    "input": {
+      "streaming": false,
+      "entries": [
+        {
+          "seq": 54,
+          "id": "a54",
+          "timestamp": 1765000000000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "ask-0",
+              "name": "ask_user",
+              "args": {
+                "questions": []
+              },
+              "step": {
+                "verb": "ask",
+                "activity": "ask"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "seq": 55,
+          "id": "r55",
+          "timestamp": 1765000000100,
+          "kind": "tool_result",
+          "callId": "ask-0",
+          "isError": true,
+          "toolName": "ask_user",
+          "durationMs": 5,
+          "output": "questions is required"
+        },
+        {
+          "seq": 56,
+          "id": "a56",
+          "timestamp": 1765000000900,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "One thing first."
+            },
+            {
+              "type": "tool_call",
+              "callId": "ask-1",
+              "name": "ask_user",
+              "args": {},
+              "step": {
+                "verb": "ask",
+                "activity": "ask"
+              },
+              "questions": [
+                {
+                  "id": "ask-1:0",
+                  "callId": "ask-1",
+                  "index": 0,
+                  "header": "Deploy",
+                  "question": "Deploy to staging now?",
+                  "kind": "decision",
+                  "multiSelect": false,
+                  "options": [
+                    {
+                      "id": "yes",
+                      "title": "Deploy",
+                      "recommended": true
+                    },
+                    {
+                      "id": "no",
+                      "title": "Wait",
+                      "recommended": false
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "seq": 57,
+          "id": "r57",
+          "timestamp": 1765000000950,
+          "kind": "tool_result",
+          "callId": "ask-1",
+          "isError": false,
+          "toolName": "ask_user",
+          "durationMs": 3
+        }
+      ]
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "tool",
+              "id": "ask-0",
+              "status": "error",
+              "durationMs": 5
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "One thing first."
+        }
+      ],
+      "asks": ["ask-1"]
+    }
+  },
+  {
+    "name": "what streams now, after what is stored",
+    "rule": "The draft's parts follow the stored ones in their own order: a thought joins the steps after the last stored text, text opens a new text segment, and a running tool the stored entries do not hold yet is a step where it stands.",
+    "input": {
+      "streaming": true,
+      "triggerAt": 1765000000000,
+      "entries": [
+        {
+          "seq": 58,
+          "id": "a58",
+          "timestamp": 1765000001000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "thinking",
+              "text": "Tests first."
+            },
+            {
+              "type": "tool_call",
+              "callId": "c1",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "seq": 59,
+          "id": "r59",
+          "timestamp": 1765000003000,
+          "kind": "tool_result",
+          "callId": "c1",
+          "isError": false,
+          "durationMs": 1800
+        }
+      ],
+      "draft": {
+        "parts": [
+          {
+            "type": "thinking",
+            "text": "Now the docs.",
+            "done": true
+          },
+          {
+            "type": "text",
+            "text": "Tests pass. Updating"
+          },
+          {
+            "type": "tool_call",
+            "callId": "c2",
+            "name": "read",
+            "args": {
+              "path": "docs/install.md"
+            },
+            "step": {
+              "verb": "read",
+              "target": "docs/install.md",
+              "group": "read",
+              "activity": "read"
+            },
+            "startedAt": 1765000005000
+          },
+          {
+            "type": "tool_call",
+            "callId": "c3",
+            "name": "edit",
+            "args": {
+              "path": "docs/install.md"
+            },
+            "step": {
+              "verb": "edit",
+              "target": "docs/install.md",
+              "activity": "edit"
+            },
+            "startedAt": 1765000005200
+          }
+        ]
+      }
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "thinking",
+              "text": "Tests first."
+            },
+            {
+              "kind": "tool",
+              "id": "c1",
+              "status": "success",
+              "durationMs": 1800
+            },
+            {
+              "kind": "thinking",
+              "text": "Now the docs."
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Tests pass. Updating"
+        },
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "tool",
+              "id": "c2",
+              "status": "running"
+            },
+            {
+              "kind": "tool",
+              "id": "c3",
+              "status": "running"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "an answer streaming after stored text",
+    "rule": "Streamed text that follows stored text with no step between continues that segment as a new paragraph.",
+    "input": {
+      "streaming": true,
+      "entries": [
+        {
+          "seq": 60,
+          "id": "a60",
+          "timestamp": 1765000000000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "So far:"
+            }
+          ]
+        }
+      ],
+      "draft": {
+        "parts": [
+          {
+            "type": "text",
+            "text": "the login works"
+          }
+        ]
+      }
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "text",
+          "text": "So far:\n\nthe login works"
+        }
+      ]
+    }
+  },
+  {
+    "name": "a blank line streaming between two rounds of tools",
+    "rule": "Text or a thought that is blank so far is nothing to show while it streams, as once it is stored: the steps before it stay open and no empty piece of answer starts.",
+    "input": {
+      "streaming": true,
+      "entries": [
+        {
+          "seq": 61,
+          "id": "a61",
+          "timestamp": 1765000000000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "c1",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "seq": 62,
+          "id": "r62",
+          "timestamp": 1765000001800,
+          "kind": "tool_result",
+          "callId": "c1",
+          "isError": false,
+          "durationMs": 1800
+        }
+      ],
+      "draft": {
+        "parts": [
+          {
+            "type": "thinking",
+            "text": " "
+          },
+          {
+            "type": "text",
+            "text": "\n\n"
+          },
+          {
+            "type": "tool_call",
+            "callId": "c2",
+            "name": "read",
+            "args": {
+              "path": "docs/install.md"
+            },
+            "step": {
+              "verb": "read",
+              "target": "docs/install.md",
+              "group": "read",
+              "activity": "read"
+            },
+            "startedAt": 1765000002000
+          }
+        ]
+      }
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "tool",
+              "id": "c1",
+              "status": "success",
+              "durationMs": 1800
+            },
+            {
+              "kind": "tool",
+              "id": "c2",
+              "status": "running"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "a tool still running when the next thought streams",
+    "rule": "A running tool the stored entries do not hold yet that started before what streams now stays before it: the draft's order is the order things happened in.",
+    "input": {
+      "streaming": true,
+      "triggerAt": 1765000000000,
+      "entries": [
+        {
+          "seq": 63,
+          "id": "a63",
+          "timestamp": 1765000001000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "c1",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "seq": 64,
+          "id": "r64",
+          "timestamp": 1765000003000,
+          "kind": "tool_result",
+          "callId": "c1",
+          "isError": false,
+          "durationMs": 1800
+        }
+      ],
+      "draft": {
+        "parts": [
+          {
+            "type": "tool_call",
+            "callId": "c2",
+            "name": "read",
+            "args": {
+              "path": "docs/install.md"
+            },
+            "step": {
+              "verb": "read",
+              "target": "docs/install.md",
+              "group": "read",
+              "activity": "read"
+            },
+            "startedAt": 1765000003200
+          },
+          {
+            "type": "thinking",
+            "text": "While that reads."
+          }
+        ]
+      }
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "tool",
+              "id": "c1",
+              "status": "success",
+              "durationMs": 1800
+            },
+            {
+              "kind": "tool",
+              "id": "c2",
+              "status": "running"
+            },
+            {
+              "kind": "thinking",
+              "text": "While that reads."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "name": "how long a turn took",
+    "rule": "From the message it answers when that is at most 15 minutes before its first message, otherwise from its first message, to its last message or tool result; under a second is no duration.",
+    "input": {
+      "streaming": false,
+      "triggerAt": 1764999040000,
+      "entries": [
+        {
+          "seq": 65,
+          "id": "a65",
+          "timestamp": 1765000000000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "c1",
+              "name": "bash",
+              "args": {
+                "command": "pnpm test"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm test",
+                "activity": "test"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "seq": 66,
+          "id": "r66",
+          "timestamp": 1765000005000,
+          "kind": "tool_result",
+          "callId": "c1",
+          "isError": false,
+          "durationMs": 4900
+        },
+        {
+          "seq": 67,
+          "id": "a67",
+          "timestamp": 1765000005400,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ]
+        }
+      ]
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "tool",
+              "id": "c1",
+              "status": "success",
+              "durationMs": 4900
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Done."
+        }
+      ],
+      "durationMs": 5400
+    }
+  },
+  {
+    "name": "what a turn kept",
+    "rule": "Each result's receipt is shown once for each thing changed (its key), at the place of the first call that changed it, with the last detail given: two edits show their changes together, eight at most, and a whole write after an edit replaces the preview. A failed call has none.",
+    "input": {
+      "streaming": false,
+      "entries": [
+        {
+          "seq": 77,
+          "id": "a77",
+          "timestamp": 1765000000000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "m1",
+              "name": "edit",
+              "args": {
+                "path": "memory/preferences.md",
+                "oldText": "- Tabs",
+                "newText": "- Spaces"
+              },
+              "step": {
+                "verb": "edit",
+                "target": "memory/preferences.md",
+                "activity": "edit"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "p1",
+              "name": "save_project",
+              "args": {
+                "project": "acme-app"
+              },
+              "step": {
+                "verb": "saveProject",
+                "target": "acme-app",
+                "ref": "project",
+                "quote": true,
+                "activity": "config"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "m2",
+              "name": "edit",
+              "args": {
+                "path": "/Users/me/.gooko/assistants/gooko/memory/preferences.md",
+                "oldText": "- Vim",
+                "newText": "- Helix"
+              },
+              "step": {
+                "verb": "edit",
+                "target": "memory/preferences.md",
+                "activity": "edit"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "m3",
+              "name": "edit",
+              "args": {
+                "path": "memory/notes.md",
+                "oldText": "# Notes",
+                "newText": "# Notes\n- Ship on Fridays"
+              },
+              "step": {
+                "verb": "edit",
+                "target": "memory/notes.md",
+                "activity": "edit"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "m4",
+              "name": "write",
+              "args": {
+                "path": "memory/locked.md",
+                "content": "x"
+              },
+              "step": {
+                "verb": "write",
+                "target": "memory/locked.md",
+                "activity": "edit"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "seq": 68,
+          "id": "r68",
+          "timestamp": 1765000000500,
+          "kind": "tool_result",
+          "callId": "m1",
+          "isError": false,
+          "toolName": "edit",
+          "durationMs": 20,
+          "output": "ok",
+          "receipt": {
+            "key": "memory:memory/preferences.md",
+            "kind": "memory",
+            "target": "memory/preferences.md",
+            "preview": {
+              "mode": "edit",
+              "changes": [
+                {
+                  "removed": "- Tabs",
+                  "added": "- Spaces"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "seq": 69,
+          "id": "r69",
+          "timestamp": 1765000000600,
+          "kind": "tool_result",
+          "callId": "p1",
+          "isError": false,
+          "toolName": "save_project",
+          "durationMs": 20,
+          "output": "{\"changed\":[\"env\"],\"summary\":\"env: +API_URL\"}",
+          "receipt": {
+            "key": "project:acme-app",
+            "kind": "project",
+            "target": "acme-app",
+            "project": "acme-app",
+            "detail": "env: +API_URL"
+          }
+        },
+        {
+          "seq": 70,
+          "id": "r70",
+          "timestamp": 1765000000700,
+          "kind": "tool_result",
+          "callId": "m2",
+          "isError": false,
+          "toolName": "edit",
+          "durationMs": 20,
+          "output": "ok",
+          "receipt": {
+            "key": "memory:memory/preferences.md",
+            "kind": "memory",
+            "target": "memory/preferences.md",
+            "preview": {
+              "mode": "edit",
+              "changes": [
+                {
+                  "removed": "- Vim",
+                  "added": "- Helix"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "seq": 71,
+          "id": "r71",
+          "timestamp": 1765000000800,
+          "kind": "tool_result",
+          "callId": "m3",
+          "isError": false,
+          "toolName": "edit",
+          "durationMs": 20,
+          "output": "ok",
+          "receipt": {
+            "key": "memory:memory/notes.md",
+            "kind": "memory",
+            "target": "memory/notes.md",
+            "preview": {
+              "mode": "edit",
+              "changes": [
+                {
+                  "added": "- Ship on Fridays"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "seq": 72,
+          "id": "r72",
+          "timestamp": 1765000000900,
+          "kind": "tool_result",
+          "callId": "m4",
+          "isError": true,
+          "toolName": "write",
+          "durationMs": 5,
+          "output": "EACCES"
+        },
+        {
+          "seq": 78,
+          "id": "a78",
+          "timestamp": 1765000001500,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "m5",
+              "name": "write",
+              "args": {
+                "path": "memory/notes.md",
+                "content": "# Notes\n- Never ship on Fridays"
+              },
+              "step": {
+                "verb": "write",
+                "target": "memory/notes.md",
+                "activity": "edit"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "p2",
+              "name": "save_project",
+              "args": {
+                "project": "acme-app"
+              },
+              "step": {
+                "verb": "saveProject",
+                "target": "acme-app",
+                "ref": "project",
+                "quote": true,
+                "activity": "config"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "m6",
+              "name": "edit",
+              "args": {
+                "path": "memory/habits.md",
+                "edits": [
+                  {
+                    "oldText": "- old 0",
+                    "newText": "- new 0"
+                  },
+                  {
+                    "oldText": "- old 1",
+                    "newText": "- new 1"
+                  },
+                  {
+                    "oldText": "- old 2",
+                    "newText": "- new 2"
+                  },
+                  {
+                    "oldText": "- old 3",
+                    "newText": "- new 3"
+                  },
+                  {
+                    "oldText": "- old 4",
+                    "newText": "- new 4"
+                  }
+                ]
+              },
+              "step": {
+                "verb": "edit",
+                "target": "memory/habits.md",
+                "activity": "edit"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "m7",
+              "name": "edit",
+              "args": {
+                "path": "memory/habits.md",
+                "edits": [
+                  {
+                    "oldText": "- old 5",
+                    "newText": "- new 5"
+                  },
+                  {
+                    "oldText": "- old 6",
+                    "newText": "- new 6"
+                  },
+                  {
+                    "oldText": "- old 7",
+                    "newText": "- new 7"
+                  },
+                  {
+                    "oldText": "- old 8",
+                    "newText": "- new 8"
+                  },
+                  {
+                    "oldText": "- old 9",
+                    "newText": "- new 9"
+                  }
+                ]
+              },
+              "step": {
+                "verb": "edit",
+                "target": "memory/habits.md",
+                "activity": "edit"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "seq": 73,
+          "id": "r73",
+          "timestamp": 1765000002000,
+          "kind": "tool_result",
+          "callId": "m5",
+          "isError": false,
+          "toolName": "write",
+          "durationMs": 20,
+          "output": "ok",
+          "receipt": {
+            "key": "memory:memory/notes.md",
+            "kind": "memory",
+            "target": "memory/notes.md",
+            "preview": {
+              "mode": "write",
+              "content": "# Notes\n- Never ship on Fridays"
+            }
+          }
+        },
+        {
+          "seq": 74,
+          "id": "r74",
+          "timestamp": 1765000002100,
+          "kind": "tool_result",
+          "callId": "p2",
+          "isError": false,
+          "toolName": "save_project",
+          "durationMs": 20,
+          "output": "{\"changed\":[\"setup\"],\"summary\":\"setup: pnpm install\"}",
+          "receipt": {
+            "key": "project:acme-app",
+            "kind": "project",
+            "target": "acme-app",
+            "project": "acme-app",
+            "detail": "setup: pnpm install"
+          }
+        },
+        {
+          "seq": 75,
+          "id": "r75",
+          "timestamp": 1765000002200,
+          "kind": "tool_result",
+          "callId": "m6",
+          "isError": false,
+          "toolName": "edit",
+          "durationMs": 20,
+          "output": "ok",
+          "receipt": {
+            "key": "memory:memory/habits.md",
+            "kind": "memory",
+            "target": "memory/habits.md",
+            "preview": {
+              "mode": "edit",
+              "changes": [
+                {
+                  "removed": "- old 0",
+                  "added": "- new 0"
+                },
+                {
+                  "removed": "- old 1",
+                  "added": "- new 1"
+                },
+                {
+                  "removed": "- old 2",
+                  "added": "- new 2"
+                },
+                {
+                  "removed": "- old 3",
+                  "added": "- new 3"
+                },
+                {
+                  "removed": "- old 4",
+                  "added": "- new 4"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "seq": 76,
+          "id": "r76",
+          "timestamp": 1765000002300,
+          "kind": "tool_result",
+          "callId": "m7",
+          "isError": false,
+          "toolName": "edit",
+          "durationMs": 20,
+          "output": "ok",
+          "receipt": {
+            "key": "memory:memory/habits.md",
+            "kind": "memory",
+            "target": "memory/habits.md",
+            "preview": {
+              "mode": "edit",
+              "changes": [
+                {
+                  "removed": "- old 5",
+                  "added": "- new 5"
+                },
+                {
+                  "removed": "- old 6",
+                  "added": "- new 6"
+                },
+                {
+                  "removed": "- old 7",
+                  "added": "- new 7"
+                },
+                {
+                  "removed": "- old 8",
+                  "added": "- new 8"
+                },
+                {
+                  "removed": "- old 9",
+                  "added": "- new 9"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "seq": 79,
+          "id": "a79",
+          "timestamp": 1765000003000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Noted."
+            }
+          ]
+        }
+      ]
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "tool",
+              "id": "m1",
+              "status": "success",
+              "durationMs": 20
+            },
+            {
+              "kind": "tool",
+              "id": "p1",
+              "status": "success",
+              "durationMs": 20
+            },
+            {
+              "kind": "tool",
+              "id": "m2",
+              "status": "success",
+              "durationMs": 20
+            },
+            {
+              "kind": "tool",
+              "id": "m3",
+              "status": "success",
+              "durationMs": 20
+            },
+            {
+              "kind": "tool",
+              "id": "m4",
+              "status": "error",
+              "durationMs": 5
+            },
+            {
+              "kind": "tool",
+              "id": "m5",
+              "status": "success",
+              "durationMs": 20
+            },
+            {
+              "kind": "tool",
+              "id": "p2",
+              "status": "success",
+              "durationMs": 20
+            },
+            {
+              "kind": "tool",
+              "id": "m6",
+              "status": "success",
+              "durationMs": 20
+            },
+            {
+              "kind": "tool",
+              "id": "m7",
+              "status": "success",
+              "durationMs": 20
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Noted."
+        }
+      ],
+      "receipts": [
+        {
+          "key": "memory:memory/preferences.md",
+          "kind": "memory",
+          "target": "memory/preferences.md",
+          "preview": {
+            "mode": "edit",
+            "changes": [
+              {
+                "removed": "- Tabs",
+                "added": "- Spaces"
+              },
+              {
+                "removed": "- Vim",
+                "added": "- Helix"
+              }
+            ]
+          }
+        },
+        {
+          "key": "project:acme-app",
+          "kind": "project",
+          "target": "acme-app",
+          "project": "acme-app",
+          "detail": "setup: pnpm install"
+        },
+        {
+          "key": "memory:memory/notes.md",
+          "kind": "memory",
+          "target": "memory/notes.md",
+          "preview": {
+            "mode": "write",
+            "content": "# Notes\n- Never ship on Fridays"
+          }
+        },
+        {
+          "key": "memory:memory/habits.md",
+          "kind": "memory",
+          "target": "memory/habits.md",
+          "preview": {
+            "mode": "edit",
+            "changes": [
+              {
+                "removed": "- old 0",
+                "added": "- new 0"
+              },
+              {
+                "removed": "- old 1",
+                "added": "- new 1"
+              },
+              {
+                "removed": "- old 2",
+                "added": "- new 2"
+              },
+              {
+                "removed": "- old 3",
+                "added": "- new 3"
+              },
+              {
+                "removed": "- old 4",
+                "added": "- new 4"
+              },
+              {
+                "removed": "- old 5",
+                "added": "- new 5"
+              },
+              {
+                "removed": "- old 6",
+                "added": "- new 6"
+              },
+              {
+                "removed": "- old 7",
+                "added": "- new 7"
+              }
+            ]
+          }
+        }
+      ],
+      "durationMs": 3000
+    }
+  },
+  {
+    "name": "a turn too quick to time",
+    "rule": "A turn that took under a second has no duration.",
+    "input": {
+      "streaming": false,
+      "triggerAt": 1765000000000,
+      "entries": [
+        {
+          "seq": 80,
+          "id": "a80",
+          "timestamp": 1765000000800,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Yes."
+            }
+          ]
+        }
+      ]
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "text",
+          "text": "Yes."
+        }
+      ]
+    }
+  },
+  {
+    "name": "a question answered while the turn waited",
+    "rule": "An ask_user result that carries answers is the turn's decision receipt; the time the turn waited on it is not the turn's.",
+    "input": {
+      "streaming": false,
+      "triggerAt": 1765000000000,
+      "entries": [
+        {
+          "seq": 81,
+          "id": "a81",
+          "timestamp": 1765000001000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "One thing first."
+            },
+            {
+              "type": "tool_call",
+              "callId": "ask-2",
+              "name": "ask_user",
+              "args": {},
+              "step": {
+                "verb": "ask",
+                "activity": "ask"
+              },
+              "questions": [
+                {
+                  "id": "ask-1:0",
+                  "callId": "ask-1",
+                  "index": 0,
+                  "header": "Deploy",
+                  "question": "Deploy to staging now?",
+                  "kind": "decision",
+                  "multiSelect": false,
+                  "options": [
+                    {
+                      "id": "yes",
+                      "title": "Deploy",
+                      "recommended": true
+                    },
+                    {
+                      "id": "no",
+                      "title": "Wait",
+                      "recommended": false
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "seq": 82,
+          "id": "r82",
+          "timestamp": 1765000061000,
+          "kind": "tool_result",
+          "callId": "ask-2",
+          "isError": false,
+          "toolName": "ask_user",
+          "durationMs": 60000,
+          "answers": [
+            {
+              "header": "Deploy",
+              "question": "Deploy to staging now?",
+              "answer": "Deploy"
+            }
+          ]
+        },
+        {
+          "seq": 83,
+          "id": "a83",
+          "timestamp": 1765000062000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "thinking",
+              "text": "Deploying."
+            },
+            {
+              "type": "tool_call",
+              "callId": "c9",
+              "name": "bash",
+              "args": {
+                "command": "pnpm deploy"
+              },
+              "step": {
+                "verb": "run",
+                "target": "pnpm deploy",
+                "activity": "command"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "seq": 84,
+          "id": "r84",
+          "timestamp": 1765000064000,
+          "kind": "tool_result",
+          "callId": "c9",
+          "isError": false,
+          "toolName": "bash",
+          "durationMs": 1900,
+          "output": "ok"
+        },
+        {
+          "seq": 85,
+          "id": "a85",
+          "timestamp": 1765000065000,
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Deployed."
+            }
+          ]
+        }
+      ]
+    },
+    "turn": {
+      "segments": [
+        {
+          "kind": "text",
+          "text": "One thing first."
+        },
+        {
+          "kind": "process",
+          "steps": [
+            {
+              "kind": "thinking",
+              "text": "Deploying."
+            },
+            {
+              "kind": "tool",
+              "id": "c9",
+              "status": "success",
+              "durationMs": 1900
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Deployed."
+        }
+      ],
+      "asks": ["ask-2"],
+      "answers": [
+        {
+          "header": "Deploy",
+          "question": "Deploy to staging now?",
+          "answer": "Deploy"
+        }
+      ],
+      "durationMs": 5000
+    }
+  }
+]

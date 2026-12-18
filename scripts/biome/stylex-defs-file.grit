@@ -1,0 +1,7 @@
+language js
+
+// StyleX resolves vars, consts and markers shared across files only when they are defined in a *.stylex.ts file.
+JsCallExpression(callee=$callee) as $call where {
+  $callee <: r"(?s)^stylex\s*\.\s*(?:defineVars|defineConsts|defineMarker)$",
+  register_diagnostic(span=$call, message="stylex.defineVars, defineConsts and defineMarker live in a *.stylex.ts file.")
+}

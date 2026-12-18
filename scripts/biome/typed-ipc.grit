@@ -1,0 +1,8 @@
+language js
+
+// Main-process IPC handlers are registered through handleIpc and onIpc (apps/desktop/electron/ipc-main.ts), which type
+// them by the contract and report their channels to requireEveryChannel. A bare ipcMain call escapes both.
+JsCallExpression(callee=$callee) as $call where {
+  $callee <: r"(?s)^(?:\w+\s*\.\s*)*ipcMain\s*\.\s*(?:handle|handleOnce|on|once|addListener)$",
+  register_diagnostic(span=$call, message="Register IPC through handleIpc or onIpc (ipc-main.ts), not ipcMain directly.")
+}

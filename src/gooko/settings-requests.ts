@@ -1,0 +1,296 @@
+// Settings as each person has them (docs/multi-user.md §0): the instance's are the owner's to change and everyone's to
+// read; on top, everyone has their own profile and model defaults.
+
+import { join } from "node:path";
+import { saveUserContext } from "../assistant.ts";
+import { clientError } from "../client-errors.ts";
+import { proxyFor, withoutPassword } from "../home.ts";
+import { handleModelAuthRequest } from "../model-auth/requests.ts";
+import { mainOf } from "../people.ts";
+import { validateBranchPrefix } from "../projects.ts";
+import type { AutomationControlSettings, ClientContext } from "../protocol.ts";
+import { checkProxy } from "../proxy-check.ts";
+import type { PushService } from "../push/service.ts";
+import { runningRelease } from "../release.ts";
+import {
+  assistantDefaults,
+  loadPersonSettings,
+  loadSettings,
+  normalizeClockHHMM,
+  offeredModel,
+  PERSONAL_MODEL_KEYS,
+  proxyUrl,
+  type Settings,
+  savePersonSettings,
+  saveSettings,
+  settingsFor,
+  THINKING_LEVELS,
+} from "../settings.ts";
+import { diagnostics, doctorChecks, optionalTools } from "../setup/doctor.ts";
+import { setupStatus, skipStep } from "../setup/status.ts";
+import type { MethodsIn } from "../shared/methods.ts";
+import type { Store } from "../store.ts";
+import { makeParamHelpers, unknownRequest } from "./helpers.ts";
+import type { GookoRequestContext, RequestCall } from "./requests.ts";
+
+export const invalidProxy = () =>
+  clientError(
+    "Enter the proxy as http://host:port or https://host:port without a username or password (for an authenticated proxy, set GOOKO_HTTP_PROXY on the host)",
+    "代理地址请填写 http://主机:端口 或 https://主机:端口，不要包含用户名和密码（需要认证的代理请在主机上通过环境变量 GOOKO_HTTP_PROXY 设置）",
+  );
+
+/** What Settings shows a person: the settings as they get them, their usage (the owner: everyone's), their devices. */
+export function settingsSnapshot(home: GookoRequestContext["home"], store: Store, userId: string, extra: { devices: unknown; push?: PushService }) {
+  const owner = store.accounts.user(userId)?.role === "owner";
+  const own = loadPersonSettings(home, userId);
+  const proxy = proxyFor(home);
+  const pushConfig = extra.push?.configView(owner);
+  const effectiveSettings = settingsFor(home, userId);
+  const visibleSettings = owner ? effectiveSettings : { ...effectiveSettings, push: undefined };
+  return {
+    settings: visibleSettings,
+    // The proxy's address (never a password in it) and where it comes from: env, settings, direct or unset.
+    ...(proxy.url ? { httpProxy: withoutPassword(proxy.url) } : {}),
+    httpProxySource: proxy.source,
+    ownDefaults: own.defaults,
+    routinesPaused: own.routinesPaused,
+    quietHours: own.quietHours,
+    aiTimeSensitive: own.aiTimeSensitive,
+    push: own.push,
+    ...(pushConfig ? { pushConfig } : {}),
+    usage: store.usageToday(owner ? undefined : userId),
+    usageHistory: store.usageRecent(7, owner ? undefined : userId),
+    ...(owner
+      ? {
+          people: store.accounts
+            .listUsers()
+            .filter((u) => u.status !== "disabled")
+            .map((u) => ({ id: u.id, name: u.name, role: u.role, ...store.usageToday(u.id) })),
+        }
+      : {}),
+    devices: extra.devices,
+  };
+}
+
+/**
+ * Saves what the caller may change (access.ts lets a member through with their profile and model defaults only). The
+ * conversations that follow a default move with it, for everyone whose defaults changed.
+ */
+export async function saveSettingsRequest(ctx: GookoRequestContext, params: Readonly<Record<string, unknown>>, client: ClientContext): Promise<void> {
+  const { typed, str, strings } = makeParamHelpers(params);
+  const owner = client.role === "owner";
+  const patch: Record<string, unknown> = {};
+  for (const name of ["branchPrefix", "worktreeRoot", ...PERSONAL_MODEL_KEYS]) if (str(name) !== undefined) patch[name] = str(name);
+  if (typeof patch.branchPrefix === "string") patch.branchPrefix = validateBranchPrefix(patch.branchPrefix);
+  for (const key of ["thinkingLevel", "assistantThinkingLevel"] as const) {
+    const thinking = str(key);
+    if (thinking === undefined || thinking === "" || (key === "assistantThinkingLevel" && thinking === "default")) continue;
+    if (!(THINKING_LEVELS as readonly string[]).includes(thinking)) throw clientError(`Invalid thinking level: ${thinking}`, `无效的思考深度：${thinking}`);
+  }
+  // The two defaults are independent: changing the sessions' one first pins the assistants' to what they used.
+  const current = settingsFor(ctx.home, client.userId);
+  if (patch.model && current.assistantModel === undefined && patch.assistantModel === undefined) patch.assistantModel = current.model;
+  if (patch.thinkingLevel && current.assistantThinkingLevel === undefined && patch.assistantThinkingLevel === undefined) {
+    patch.assistantThinkingLevel = current.thinkingLevel ?? "default";
+  }
+  const chosen = [str("model"), str("mainModel"), str("assistantModel")].filter((m): m is string => Boolean(m));
+  for (const m of chosen) if (!/^[^/\s]+\/\S+$/.test(m)) throw clientError(`Use the format provider/model: ${m}`, `模型格式应为 provider/model：${m}`);
+  // A member picks from the owner's list.
+  for (const m of owner ? [] : chosen)
+    if (!offeredModel(loadSettings(ctx.home), m)) throw clientError(`This model is not in the list: ${m}`, `这个模型不在可选列表里：${m}`);
+  if (chosen.length) {
+    const known = (await ctx.host.availableModels()) as { provider: string; id: string }[];
+    for (const m of chosen) if (!known.some((k) => `${k.provider}/${k.id}` === m)) throw clientError(`Model not found: ${m}`, `找不到这个模型：${m}`);
+  }
+  const models = strings("models");
+  if (models) {
+    const bad = models.filter((m) => !/^[^/\s]+\/\S+$/.test(m));
+    if (bad.length) throw clientError(`Use the format provider/model: ${bad.join(", ")}`, `模型格式应为 provider/model：${bad.join("、")}`);
+    patch.models = models;
+  }
+  const browseRoots = strings("browseRoots");
+  if (browseRoots) patch.browseRoots = [...new Set(browseRoots.map((r) => r.trim()).filter(Boolean))];
+  const publicUrls = strings("publicUrls");
+  if (publicUrls) patch.publicUrls = publicUrls;
+  // The proxy: "" is a direct connection. Not while GOOKO_HTTP_PROXY decides it.
+  const proxy = str("httpProxy");
+  if (proxy !== undefined) {
+    if (ctx.home.httpProxy) {
+      throw clientError("The proxy is set by GOOKO_HTTP_PROXY on the host. Change it there.", "代理由主机上的 GOOKO_HTTP_PROXY 指定，请在那里修改");
+    }
+    const url = proxy.trim() ? proxyUrl(proxy) : null;
+    if (url === undefined) throw invalidProxy();
+    patch.httpProxy = url;
+  }
+  // Whether the server's own requests take the proxy too; the owner's to choose also while GOOKO_HTTP_PROXY decides
+  // the address.
+  const scope = str("httpProxyScope");
+  if (scope !== undefined) {
+    if (scope !== "all" && scope !== "conversations") throw new Error("httpProxyScope must be all or conversations");
+    patch.httpProxyScope = scope;
+  }
+  const userContext = str("userContext");
+  if (userContext !== undefined) saveUserContext(ctx.home, client.userId, userContext);
+  const routinesPaused = typed("routinesPaused", "boolean") as boolean | undefined;
+  if (routinesPaused !== undefined) savePersonSettings(ctx.home, client.userId, { routinesPaused });
+  const quietRaw = typed("quietHours", "object") as { enabled?: unknown; start?: unknown; end?: unknown } | undefined;
+  if (quietRaw !== undefined) {
+    const curQuiet = loadPersonSettings(ctx.home, client.userId).quietHours;
+    if (quietRaw.enabled !== undefined && typeof quietRaw.enabled !== "boolean") throw new Error("quietHours.enabled must be a boolean");
+    const start = quietRaw.start === undefined ? curQuiet.start : normalizeClockHHMM(quietRaw.start);
+    const end = quietRaw.end === undefined ? curQuiet.end : normalizeClockHHMM(quietRaw.end);
+    if (!start || !end) throw clientError("Quiet hours must be HH:MM (24-hour)", "免打扰时间需为 HH:MM（24 小时制）");
+    savePersonSettings(ctx.home, client.userId, {
+      quietHours: { enabled: quietRaw.enabled ?? curQuiet.enabled, start, end },
+    });
+  }
+  const aiTimeSensitive = typed("aiTimeSensitive", "boolean") as boolean | undefined;
+  if (aiTimeSensitive !== undefined) savePersonSettings(ctx.home, client.userId, { aiTimeSensitive });
+  const pushRaw = typed("push", "object") as { enabled?: unknown; alwaysPushToPhone?: unknown; sessionAskUser?: unknown } | undefined;
+  if (pushRaw !== undefined) {
+    const curPush = loadPersonSettings(ctx.home, client.userId).push;
+    if (pushRaw.enabled !== undefined && typeof pushRaw.enabled !== "boolean") throw new Error("push.enabled must be a boolean");
+    if (pushRaw.alwaysPushToPhone !== undefined && typeof pushRaw.alwaysPushToPhone !== "boolean") {
+      throw new Error("push.alwaysPushToPhone must be a boolean");
+    }
+    if (pushRaw.sessionAskUser !== undefined && typeof pushRaw.sessionAskUser !== "boolean") {
+      throw new Error("push.sessionAskUser must be a boolean");
+    }
+    savePersonSettings(ctx.home, client.userId, {
+      push: {
+        enabled: pushRaw.enabled ?? curPush.enabled,
+        alwaysPushToPhone: pushRaw.alwaysPushToPhone ?? curPush.alwaysPushToPhone,
+        sessionAskUser: pushRaw.sessionAskUser ?? curPush.sessionAskUser,
+      },
+    });
+  }
+  if (Object.keys(patch).length === 0) return;
+
+  const people = ctx.store.accounts.listUsers().filter((u) => u.status !== "disabled");
+  const before = new Map(people.map((u) => [u.id, settingsFor(ctx.home, u.id)]));
+  if (owner) {
+    const proxyBefore = proxyFor(ctx.home).url;
+    saveSettings(ctx.home, patch);
+    // A Pi child keeps the environment it started with: renew every conversation, each between its turns. (The proxy's
+    // scope is not in it: that is read where the server sends something itself.)
+    if (proxyFor(ctx.home).url !== proxyBefore) for (const row of ctx.store.listConversations()) void ctx.host.recycle(row.id).catch(() => undefined);
+  } else {
+    // A member's own defaults; an empty one follows the instance's again.
+    const defaults: Record<string, string> = { ...loadPersonSettings(ctx.home, client.userId).defaults };
+    for (const key of PERSONAL_MODEL_KEYS) {
+      const value = patch[key];
+      if (value === "") delete defaults[key];
+      else if (typeof value === "string") defaults[key] = value;
+    }
+    savePersonSettings(ctx.home, client.userId, { defaults });
+  }
+  await followDefaults(
+    ctx,
+    people.map((u) => [u.id, before.get(u.id)!, settingsFor(ctx.home, u.id)] as const),
+  );
+}
+
+/** Moves Gooko and the assistants that name no model of their own to their person's new defaults, where these changed. */
+async function followDefaults(ctx: GookoRequestContext, changes: readonly (readonly [string, Settings, Settings])[]): Promise<void> {
+  const uses = (d: { model: string; thinking?: string }, own: { model?: string; thinking?: string }) =>
+    `${own.model ?? d.model} ${own.thinking ?? d.thinking ?? ""}`;
+  for (const [userId, was, now] of changes) {
+    const [before, after] = [assistantDefaults(was), assistantDefaults(now)];
+    if (uses(after, { model: now.mainModel }) !== uses(before, { model: was.mainModel })) {
+      await ctx.host.setModel(mainOf(userId), now.mainModel ?? after.model, after.thinking).catch(() => undefined);
+    }
+    for (const a of ctx.assistants().filter((a) => a.userId === userId)) {
+      if (uses(after, a) !== uses(before, a))
+        await ctx.host.setModel(a.conversationId, a.model ?? after.model, a.thinking ?? after.thinking).catch(() => undefined);
+    }
+  }
+  ctx.modelsReady();
+}
+
+/** Settings, the first-run checks, model sign-ins, and the managed browser and computer control. */
+export async function handleSettingsRequest(ctx: GookoRequestContext, method: MethodsIn<"settings">, { params, client }: RequestCall): Promise<unknown> {
+  const { str, bool, need } = makeParamHelpers(params);
+  switch (method) {
+    case "get_settings":
+      return ctx.settingsSnapshot(client.userId);
+    case "save_settings":
+      await saveSettingsRequest(ctx, params, client);
+      return ctx.settingsSnapshot(client.userId);
+    case "get_automation_status":
+      return ctx.automationStatus();
+    case "check_proxy": {
+      // A candidate address before it is saved ("" checks a direct connection), else what conversations use now; the
+      // same for its scope (the server reaches GitHub without the proxy when that is for conversations only).
+      const candidate = str("httpProxy");
+      const proxy = candidate === undefined ? proxyFor(ctx.home).url : candidate.trim() ? proxyUrl(candidate) : undefined;
+      if (candidate?.trim() && !proxy) throw invalidProxy();
+      const scope = str("httpProxyScope") ?? loadSettings(ctx.home).httpProxyScope;
+      return { results: await checkProxy(proxy, scope === "all" ? "all" : "conversations") };
+    }
+    case "model_auth":
+      return handleModelAuthRequest(ctx, params, client);
+    case "setup_status":
+      return setupStatus({ home: ctx.home, store: ctx.store, providers: () => ctx.modelAuth.providers(), language: client.language });
+    case "setup_skip":
+      skipStep(ctx.store, need("step"), params.skip !== false);
+      return setupStatus({ home: ctx.home, store: ctx.store, providers: () => ctx.modelAuth.providers(), language: client.language });
+    case "setup_doctor": {
+      // The server's own view (its PATH, its environment); `export`: the diagnostics file's text too.
+      const status = await setupStatus({ home: ctx.home, store: ctx.store, providers: () => ctx.modelAuth.providers() });
+      const live = { running: true, detail: `pid ${process.pid}`, release: runningRelease().id };
+      const tools = await optionalTools();
+      const checks = doctorChecks({ home: ctx.home, status, live, language: client.language, tools });
+      // The file is for whoever helps, in English.
+      const shared = () => diagnostics({ home: ctx.home, status, live, checks: doctorChecks({ home: ctx.home, status, live, tools }) });
+      return { checks, ...(bool("export") ? { diagnostics: shared() } : {}) };
+    }
+    case "save_automation_settings": {
+      const current = loadSettings(ctx.home);
+      const parsePatch = (raw: unknown, prev: AutomationControlSettings): AutomationControlSettings => {
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) return prev;
+        const obj = raw as Record<string, unknown>;
+        const sc = obj.scopes && typeof obj.scopes === "object" && !Array.isArray(obj.scopes) ? (obj.scopes as Record<string, unknown>) : {};
+        return {
+          enabled: typeof obj.enabled === "boolean" ? obj.enabled : prev.enabled,
+          scopes: {
+            main: typeof sc.main === "boolean" ? sc.main : prev.scopes.main,
+            session: typeof sc.session === "boolean" ? sc.session : prev.scopes.session,
+            run: typeof sc.run === "boolean" ? sc.run : prev.scopes.run,
+          },
+        };
+      };
+      const patch: Record<string, unknown> = {};
+      if (params.browserControl !== undefined) patch.browserControl = parsePatch(params.browserControl, current.browserControl);
+      if (params.computerControl !== undefined) patch.computerControl = parsePatch(params.computerControl, current.computerControl);
+      if (params.keepAwake !== undefined) {
+        if (params.keepAwake !== "off" && params.keepAwake !== "running" && params.keepAwake !== "always") {
+          throw new Error("keepAwake must be off, running, or always");
+        }
+        patch.keepAwake = params.keepAwake;
+        ctx.keepAwake.setMode(params.keepAwake);
+      }
+      if (Object.keys(patch).length > 0) {
+        saveSettings(ctx.home, patch);
+        // Recycle idle children when browser/computer scopes change so their next turn reloads the matching tool list.
+        if (patch.browserControl !== undefined || patch.computerControl !== undefined) {
+          for (const conv of ctx.host.list()) {
+            if (!conv.running) void ctx.host.recycle(conv.id).catch(() => undefined);
+          }
+        }
+      }
+      return ctx.automationStatus();
+    }
+    case "browser_open_login": {
+      await ctx.browser.openForLogin(join(ctx.home.root, "scratch", "browser-login"));
+      return ctx.automationStatus();
+    }
+    case "browser_stop": {
+      await ctx.browser.stop();
+      return ctx.automationStatus();
+    }
+    case "computer_check_permissions":
+      return ctx.automationStatus();
+    default:
+      return unknownRequest(method);
+  }
+}

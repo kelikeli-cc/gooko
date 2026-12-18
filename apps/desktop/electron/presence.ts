@@ -1,0 +1,208 @@
+// Tracks OS-level desktop presence (focused / present / away) via Electron powerMonitor and BrowserWindow focus
+// so the host routes iOS pushes like Slack: silent while actively at the Mac, immediate on lock/sleep/idle.
+export const IDLE_AWAY_SECONDS = 120;
+const POLL_INTERVAL_MS = 15_000;
+
+export type DesktopPresence = "focused" | "present" | "away";
+
+/** What the host is told of this Mac (`set_client_state`). */
+export interface PresenceState {
+  state: DesktopPresence;
+  conversationId: string | null;
+  canNotify: boolean;
+}
+
+/** Electron's `powerMonitor`, as far as presence reads it (a test passes a stand-in). */
+export interface PresencePowerMonitor {
+  getSystemIdleTime?(): number;
+  getSystemIdleState?(idleThreshold: number): string;
+  on?(event: string, listener: () => void): unknown;
+  off?(event: string, listener: () => void): unknown;
+  removeListener?(event: string, listener: () => void): unknown;
+}
+
+export interface DesktopPresenceDeps {
+  powerMonitor?: PresencePowerMonitor;
+  isWindowFocused: () => boolean;
+  getActiveConversationId: () => string | undefined;
+  canNotify: () => boolean;
+  sendState: (payload: PresenceState) => boolean;
+  idleAwaySeconds?: number;
+  pollIntervalMs?: number;
+}
+
+/** A window whose focus and visibility presence follows. */
+interface PresenceWindowEvents {
+  on(event: "focus" | "blur" | "minimize" | "hide" | "show" | "restore", listener: () => void): unknown;
+}
+
+/** The window, as far as presence asks whether the person is looking at it. */
+interface PresenceWindow {
+  isDestroyed?(): boolean;
+  isMinimized?(): boolean;
+  isFocused?(): boolean;
+  isVisible?(): boolean;
+}
+
+/**
+ * Pure state resolver: distinguishes "focused on Gooko", "present at the Mac using another app", and "away"
+ * (screen locked, asleep, or idle >= idleAwaySeconds — e.g. an unattended host Mac mini).
+ */
+export function resolveDesktopPresence({
+  windowFocused,
+  screenLocked,
+  suspended,
+  idleSeconds,
+  idleAwaySeconds = IDLE_AWAY_SECONDS,
+}: {
+  windowFocused: boolean;
+  screenLocked: boolean;
+  suspended: boolean;
+  idleSeconds: number;
+  idleAwaySeconds?: number;
+}): DesktopPresence {
+  if (screenLocked || suspended || idleSeconds >= idleAwaySeconds) return "away";
+  return windowFocused ? "focused" : "present";
+}
+
+/** Coordinates desktop presence detection and pushes deduplicated `set_client_state` frames to the host. */
+export function createDesktopPresenceTracker(deps: DesktopPresenceDeps) {
+  const idleAwaySeconds = deps.idleAwaySeconds ?? IDLE_AWAY_SECONDS;
+  const pollIntervalMs = deps.pollIntervalMs ?? POLL_INTERVAL_MS;
+  let screenLocked = false;
+  let suspended = false;
+  let lastKey = "";
+  let pollTimer: ReturnType<typeof setInterval> | undefined;
+  let started = false;
+
+  const snapshot = (): PresenceState => {
+    let idleSeconds = 0;
+    let osLocked = false;
+    try {
+      const raw = deps.powerMonitor?.getSystemIdleTime?.();
+      if (typeof raw === "number" && Number.isFinite(raw) && raw >= 0) idleSeconds = raw;
+      if (deps.powerMonitor?.getSystemIdleState?.(idleAwaySeconds) === "locked") osLocked = true;
+    } catch {}
+    const windowFocused = Boolean(deps.isWindowFocused());
+    const state = resolveDesktopPresence({ windowFocused, screenLocked: screenLocked || osLocked, suspended, idleSeconds, idleAwaySeconds });
+    const conversationId = state === "focused" ? (deps.getActiveConversationId() ?? null) : null;
+    const canNotify = Boolean(deps.canNotify());
+    return { state, conversationId, canNotify };
+  };
+
+  const sync = (force = false) => {
+    const next = snapshot();
+    const key = `${next.state}|${next.conversationId ?? ""}|${next.canNotify ? 1 : 0}`;
+    if (!force && key === lastKey) return false;
+    if (deps.sendState(next)) {
+      lastKey = key;
+      return true;
+    }
+    return false;
+  };
+
+  const onLock = () => {
+    screenLocked = true;
+    sync();
+  };
+  const onUnlock = () => {
+    screenLocked = false;
+    sync();
+  };
+  const onSuspend = () => {
+    suspended = true;
+    sync();
+  };
+  const onResume = () => {
+    suspended = false;
+    sync();
+  };
+
+  const start = () => {
+    if (started) return;
+    started = true;
+    deps.powerMonitor?.on?.("lock-screen", onLock);
+    deps.powerMonitor?.on?.("unlock-screen", onUnlock);
+    deps.powerMonitor?.on?.("suspend", onSuspend);
+    deps.powerMonitor?.on?.("resume", onResume);
+    pollTimer = setInterval(() => sync(), pollIntervalMs);
+    pollTimer.unref?.();
+  };
+
+  const stop = () => {
+    if (!started) return;
+    started = false;
+    if (pollTimer !== undefined) {
+      clearInterval(pollTimer);
+      pollTimer = undefined;
+    }
+    const off = (event: string, fn: () => void) => {
+      if (typeof deps.powerMonitor?.off === "function") deps.powerMonitor.off(event, fn);
+      else deps.powerMonitor?.removeListener?.(event, fn);
+    };
+    off("lock-screen", onLock);
+    off("unlock-screen", onUnlock);
+    off("suspend", onSuspend);
+    off("resume", onResume);
+  };
+
+  const reset = () => {
+    lastKey = "";
+  };
+
+  /** Wires window focus/blur/minimize/hide/show/restore listeners to keep presence synced with minimal boilerplate. */
+  const attachWindow = (browserWindow: PresenceWindowEvents, onFocusChange?: (focused: boolean) => void) => {
+    browserWindow.on("focus", () => {
+      onFocusChange?.(true);
+      sync();
+    });
+    browserWindow.on("blur", () => {
+      onFocusChange?.(false);
+      sync();
+    });
+    browserWindow.on("minimize", () => sync());
+    browserWindow.on("hide", () => sync());
+    browserWindow.on("show", () => sync());
+    browserWindow.on("restore", () => sync());
+  };
+
+  return { start, stop, sync, reset, snapshot, attachWindow };
+}
+
+/** Sends a `set_client_state` request frame over an Electron `Connection` if authenticated. */
+export function sendPresenceRequest(connection: { send(message: object): unknown } | null | undefined, params: PresenceState): boolean {
+  return Boolean(
+    connection?.send({
+      t: "request",
+      key: `presence-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      method: "set_client_state",
+      params,
+    }),
+  );
+}
+
+/** Convenience wrapper wiring Electron main globals into `createDesktopPresenceTracker`. */
+export function createMainPresenceTracker(
+  powerMonitor: PresencePowerMonitor | undefined,
+  getWindow: () => PresenceWindow | null | undefined,
+  subscribedConversations: Iterable<string>,
+  notifications: { enabled(): boolean },
+  getConnection: () => { send(message: object): unknown } | null | undefined,
+) {
+  return createDesktopPresenceTracker({
+    powerMonitor,
+    isWindowFocused: () => {
+      const win = getWindow();
+      return Boolean(
+        win && !win.isDestroyed?.() && !win.isMinimized?.() && win.isFocused?.() && (typeof win.isVisible === "function" ? win.isVisible() : true),
+      );
+    },
+    getActiveConversationId: () => {
+      let last: string | undefined;
+      for (const id of subscribedConversations) last = id;
+      return last;
+    },
+    canNotify: () => notifications.enabled(),
+    sendState: (params) => sendPresenceRequest(getConnection(), params),
+  });
+}

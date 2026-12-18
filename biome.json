@@ -1,0 +1,148 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": [
+      "**",
+      "!**/node_modules",
+      "!apps/desktop/dist",
+      "!apps/desktop/dist-electron",
+      "!apps/desktop/out",
+      "!apps/desktop/src/assets/providers",
+      "!apps/desktop/src/locales/*.json",
+      "!docs",
+      "!**/*.md",
+      "!**/*.yaml",
+      "!**/*.yml"
+    ]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 160
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double",
+      "semicolons": "always",
+      "trailingCommas": "all"
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "domains": {
+      "project": "recommended",
+      "react": "recommended",
+      "types": "recommended"
+    },
+    "rules": {
+      "preset": "recommended",
+      "style": {
+        "noNonNullAssertion": "off",
+        "noDescendingSpecificity": "off",
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "patterns": [
+              {
+                "group": ["@earendil-works/pi-*/dist/**", "@earendil-works/pi-*/src/**"],
+                "message": "Import Pi through the package's public exports, not its internals by path."
+              }
+            ]
+          }
+        }
+      },
+      "suspicious": {
+        "noArrayIndexKey": "off",
+        "noImportCycles": "error"
+      },
+      "complexity": {
+        "noImportantStyles": "off",
+        "noStaticOnlyClass": "error"
+      },
+      "nursery": {
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["test/**/*.ts"],
+      "linter": {
+        "domains": {
+          "test": "recommended"
+        }
+      }
+    },
+    {
+      "includes": ["src/**/*.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["@earendil-works/pi-*/dist/**", "@earendil-works/pi-*/src/**"],
+                    "message": "Import Pi through the package's public exports, not its internals by path."
+                  },
+                  {
+                    "group": ["**/extensions/**"],
+                    "message": "The server never imports code that is loaded into Pi children; move the shared part to src/shared/."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/desktop/src/**/*.{ts,tsx}"],
+      "linter": {
+        "domains": {
+          "tanstackQuery": "recommended"
+        }
+      }
+    },
+    {
+      "includes": ["src/**/*.ts", "extensions/**/*.ts", "apps/desktop/src/**/*.{ts,tsx}", "apps/desktop/electron/**/*.ts"],
+      "plugins": ["./scripts/biome/no-double-cast.grit"]
+    },
+    {
+      "includes": ["apps/desktop/electron/**/*.ts", "!apps/desktop/electron/ipc-main.ts"],
+      "plugins": ["./scripts/biome/typed-ipc.grit"]
+    },
+    {
+      "includes": ["apps/desktop/src/**/*.{ts,tsx}"],
+      "plugins": ["./scripts/biome/desktop-ui-rules.grit"]
+    },
+    {
+      "includes": ["apps/desktop/src/**/*.{ts,tsx}", "!**/*.stylex.ts"],
+      "plugins": ["./scripts/biome/stylex-defs-file.grit"]
+    },
+    {
+      "includes": ["apps/desktop/src/**/*.tsx"],
+      "plugins": ["./scripts/biome/visible-text.grit"]
+    }
+  ],
+  "assist": {
+    "enabled": true,
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  },
+  "css": {
+    "linter": {
+      "enabled": true
+    }
+  }
+}

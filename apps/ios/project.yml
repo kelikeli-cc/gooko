@@ -1,0 +1,103 @@
+name: Gooko
+configFiles:
+  Debug: Config.xcconfig
+  Release: Config.xcconfig
+options:
+  developmentLanguage: en
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+  defaultConfig: Debug
+
+packages:
+  Tear:
+    url: https://github.com/anomalyco/tear
+    exactVersion: 0.3.1
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    DEVELOPMENT_LANGUAGE: en
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "99"
+
+targets:
+  Gooko:
+    type: application
+    platform: iOS
+    sources:
+      - path: Gooko
+        excludes:
+          - "**/*.md"
+      - path: GookoPushShared
+    dependencies:
+      - target: GookoNotificationService
+    info:
+      path: Gooko/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: Gooko
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        GOOKO_HOST_BUNDLE_ID: $(GOOKO_BUNDLE_ID)
+        ITSAppUsesNonExemptEncryption: false
+        UIBackgroundModes:
+          - remote-notification
+        UILaunchScreen: {}
+        CADisableMinimumFrameDurationOnPhone: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # Localized in Resources/*.lproj/InfoPlist.strings; these are the fallback.
+        NSPhotoLibraryUsageDescription: "Show recent photos and videos so you can choose which ones to attach to a message."
+        PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
+        NSCameraUsageDescription: "Used to scan pairing QR codes from Gooko Desktop and take photos in chat."
+        NSLocalNetworkUsageDescription: "Used to discover and connect directly to your Gooko host on the local network."
+        CFBundleURLTypes:
+          - CFBundleTypeRole: Editor
+            CFBundleURLName: $(GOOKO_BUNDLE_ID).url
+            CFBundleURLSchemes:
+              - gooko
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(GOOKO_BUNDLE_ID)
+        INFOPLIST_FILE: Gooko/Resources/Info.plist
+        CODE_SIGN_ENTITLEMENTS: $(GOOKO_APP_ENTITLEMENTS)
+        ASSETCATALOG_COMPILER_APPICON_NAME: Gooko
+        TARGETED_DEVICE_FAMILY: "1"
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
+        GENERATE_INFOPLIST_FILE: NO
+
+  GookoNotificationService:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: GookoNotificationService
+      - path: GookoPushShared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(GOOKO_BUNDLE_ID).notification-service
+        INFOPLIST_FILE: GookoNotificationService/Info.plist
+        CODE_SIGN_ENTITLEMENTS: $(GOOKO_NSE_ENTITLEMENTS)
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
+        GENERATE_INFOPLIST_FILE: NO
+
+  GookoTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: GookoTests
+    dependencies:
+      - target: Gooko
+      - package: Tear
+        product: TearPBT
+      - package: Tear
+        product: TearPBTSwiftTesting
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(GOOKO_BUNDLE_ID).tests
+        GENERATE_INFOPLIST_FILE: YES

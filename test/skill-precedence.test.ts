@@ -1,0 +1,55 @@
+// The skills a conversation's prompt lists on each turn (extensions/skill-precedence.ts): a person's own skill takes the
+// place of a repository skill with the same name that is hidden from the model, and turned-off skills drop out.
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { loadSkillsFromDir, type Skill } from "@earendil-works/pi-coding-agent";
+import { preferOwnOverHidden, refreshSkills } from "../extensions/skill-precedence.ts";
+
+const skill = (name: string, filePath: string, hidden = false) =>
+  ({ name, description: name, filePath, baseDir: filePath, sourceInfo: {}, disableModelInvocation: hidden }) as unknown as Skill;
+
+test("a person's own skill replaces a hidden repository skill of the same name, and only that", () => {
+  const repo = [skill("ui-copy", "/repo/ui-copy", true), skill("lint", "/repo/lint"), skill("release", "/repo/release", true)];
+  const own = [skill("ui-copy", "/me/ui-copy"), skill("lint", "/me/lint"), skill("notes", "/me/notes")];
+  assert.deepEqual(
+    preferOwnOverHidden(repo, own).map((s) => s.filePath),
+    ["/me/ui-copy", "/repo/lint", "/repo/release"],
+  );
+});
+
+test("each turn: the repository's skill first, then the person's own and shared ones read again, then built-in; turned-off ones out", () => {
+  const root = mkdtempSync(join(tmpdir(), "gooko-turn-skills-"));
+  try {
+    const write = (dir: string, name: string, hidden = false) => {
+      mkdirSync(join(dir, name), { recursive: true });
+      writeFileSync(join(dir, name, "SKILL.md"), `---\nname: ${name}\ndescription: ${name}\n${hidden ? "disable-model-invocation: true\n" : ""}---\nDo it.\n`);
+      return join(dir, name, "SKILL.md");
+    };
+    const repo = join(root, "repo");
+    const own = join(root, "me", "skills");
+    const shared = join(root, "shared", "skills");
+    const builtin = join(root, "builtin");
+    write(join(repo, ".agents", "skills"), "lint");
+    write(join(repo, ".agents", "skills"), "ui-copy", true);
+    write(own, "lint");
+    write(own, "ui-copy");
+    write(own, "notes");
+    write(shared, "brief");
+    write(builtin, "device-testing");
+    const offBuiltin = write(builtin, "browser");
+    // What Pi loaded at start, in its order: the repository's, the person's, built-in, shared.
+    const loaded = [join(repo, ".agents", "skills"), own, builtin].flatMap((dir) => loadSkillsFromDir({ dir, source: "path" }).skills);
+    const atStart = loaded.filter((s, i) => loaded.findIndex((t) => t.name === s.name) === i);
+    // Saved since start: Pi has not loaded it, the next turn lists it.
+    const later = write(own, "triage");
+    const turn = (disabled: string[]) =>
+      refreshSkills(atStart, { own, shared, cwd: repo }, new Set(disabled)).map((s) => `${s.name}@${s.filePath.slice(root.length + 1).split("/")[0]}`);
+    assert.deepEqual(turn([]), ["lint@repo", "ui-copy@me", "notes@me", "triage@me", "brief@shared", "browser@builtin", "device-testing@builtin"]);
+    assert.deepEqual(turn([later, offBuiltin, join(shared, "brief", "SKILL.md")]), ["lint@repo", "ui-copy@me", "notes@me", "device-testing@builtin"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

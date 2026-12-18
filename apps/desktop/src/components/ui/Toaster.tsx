@@ -1,0 +1,217 @@
+import { Toast } from "@base-ui/react/toast";
+import * as stylex from "@stylexjs/stylex";
+import type { ReactNode } from "react";
+import { IconCheckmark1, IconCrossMedium } from "@/icons/central";
+import { colors, layout, radii, shadows, zIndex } from "@/theme/tokens.stylex";
+import { useUi } from "@/uiText";
+import { sx } from "./sx.ts";
+
+// Toasts are the last resort (docs/design-system.md, feedback rules): for what has an action or an undo, for things
+// done without a visible control (a menu item, a shortcut), and for what happened elsewhere with no place on the page.
+// One stack, top center under the title bar; the same text again within 2 s shows once.
+
+type Kind = "default" | "success" | "error" | "info";
+export type ToastAction = { label: string; onClick: () => void };
+export type ToastOptions = {
+  action?: ToastAction;
+  description?: ReactNode;
+  /** In ms; 2.2 s by default, 5 s for errors and toasts with a button. */
+  duration?: number;
+};
+
+const manager = Toast.createToastManager();
+const recent = new Map<string, number>();
+const DEDUPE_MS = 2000;
+
+function show(type: Kind, title: ReactNode, options?: ToastOptions) {
+  // The same words twice in a row show once; one with a button (Undo) always shows.
+  const key =
+    typeof title === "string" && !options?.action && (options?.description == null || typeof options.description === "string")
+      ? `${type}\0${title}\0${options?.description ?? ""}`
+      : null;
+  const now = Date.now();
+  if (key) {
+    if ((recent.get(key) ?? 0) > now - DEDUPE_MS) return;
+    recent.set(key, now);
+    for (const [k, at] of recent) if (at < now - DEDUPE_MS) recent.delete(k);
+  }
+  const action = options?.action;
+  const id = manager.add({
+    title,
+    description: options?.description,
+    type,
+    // Errors and anything with a button stay long enough to read and press.
+    timeout: options?.duration ?? (type === "error" || action ? 5000 : 2200),
+    priority: type === "error" ? "high" : "low",
+    // Pressed once: the toast goes, so an undo can't run twice.
+    actionProps: action
+      ? {
+          children: action.label,
+          onClick: () => {
+            manager.close(id);
+            action.onClick();
+          },
+        }
+      : undefined,
+  });
+}
+
+/** toast("Saved"), toast.success(…), toast.error(…), toast.info(…); `{ action }` adds a button (Undo). */
+export const toast = Object.assign((title: ReactNode, options?: ToastOptions) => show("default", title, options), {
+  success: (title: ReactNode, options?: ToastOptions) => show("success", title, options),
+  error: (title: ReactNode, options?: ToastOptions) => show("error", title, options),
+  info: (title: ReactNode, options?: ToastOptions) => show("info", title, options),
+});
+
+/** Mount once at the app's root. */
+export function Toaster() {
+  const labels = useUi();
+  return (
+    <Toast.Provider toastManager={manager} limit={3}>
+      <Toast.Portal>
+        <Toast.Viewport aria-label={labels.notifications} className={sx(styles.viewport)}>
+          <List />
+        </Toast.Viewport>
+      </Toast.Portal>
+    </Toast.Provider>
+  );
+}
+
+function List() {
+  const labels = useUi();
+  const { toasts } = Toast.useToastManager();
+  return toasts.map((t) => (
+    <Toast.Root
+      key={t.id}
+      toast={t}
+      swipeDirection="up"
+      className={(s) =>
+        sx(
+          styles.toast,
+          s.expanded && styles.expanded,
+          (s.transitionStatus === "starting" || s.transitionStatus === "ending") && styles.away,
+          s.limited && styles.limited,
+        )
+      }
+    >
+      <Toast.Content className={(s) => sx(styles.content, s.behind && !s.expanded && styles.behind)}>
+        {t.type === "success" || t.type === "error" ? (
+          <span {...stylex.props(styles.mark, t.type === "error" ? styles.markError : styles.markOk)} aria-hidden="true">
+            {t.type === "error" ? <IconCrossMedium size={14} /> : <IconCheckmark1 size={14} />}
+          </span>
+        ) : null}
+        <div {...stylex.props(styles.text)}>
+          <Toast.Title className={sx(styles.title)} />
+          <Toast.Description className={sx(styles.desc)} />
+        </div>
+        <Toast.Action className={sx(styles.action)} />
+        <Toast.Close aria-label={labels.close} className={sx(styles.close)}>
+          <IconCrossMedium size={12} />
+        </Toast.Close>
+      </Toast.Content>
+    </Toast.Root>
+  ));
+}
+
+const styles = stylex.create({
+  // Under the window's title bar, above every other layer.
+  viewport: {
+    position: "fixed",
+    top: 56,
+    left: "50%",
+    zIndex: zIndex.toast,
+    width: 356,
+    maxWidth: "calc(100vw - 48px)",
+    transform: "translateX(-50%)",
+    outline: "none",
+  },
+  toast: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: "calc(1000 - var(--toast-index))",
+    borderRadius: radii.md,
+    backgroundColor: colors.popover,
+    boxShadow: shadows.pop,
+    color: colors.text,
+    fontSize: 13,
+    lineHeight: "20px",
+    userSelect: "none",
+    WebkitAppRegion: "no-drag",
+    outline: { default: "none", ":focus-visible": `2px solid ${colors.focus}` },
+    outlineOffset: 2,
+    // Collapsed: the ones behind peek out under the front one, a little smaller.
+    height: "var(--toast-frontmost-height, var(--toast-height))",
+    transformOrigin: "50% 100%",
+    transform: "translateY(calc(var(--toast-swipe-movement-y) + var(--toast-index) * 8px)) scale(calc(max(0, 1 - var(--toast-index) * 0.05)))",
+    // Bridges the gap to the next toast, so moving between them keeps the stack open.
+    "::after": { content: '""', position: "absolute", top: "100%", left: 0, right: 0, height: 9 },
+    transitionProperty: "transform, opacity",
+    transitionDuration: "440ms, 320ms",
+    transitionTimingFunction: `${layout.ease}, ease`,
+  },
+  // Hovered or focused: the stack spreads out.
+  expanded: {
+    height: "var(--toast-height)",
+    transform: "translateY(calc(var(--toast-offset-y) + var(--toast-index) * 8px + var(--toast-swipe-movement-y)))",
+  },
+  // Off the top; a swipe keeps going from where the finger let go instead of snapping back first.
+  away: { opacity: 0, transform: "translateY(calc(var(--toast-swipe-movement-y, 0px) - 150%))" },
+  limited: { opacity: 0 },
+  content: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: 8,
+    paddingBlock: 12,
+    paddingInlineStart: 12,
+    paddingInlineEnd: 10,
+    overflow: "hidden",
+    transitionProperty: "opacity",
+    transitionDuration: "260ms",
+  },
+  behind: { opacity: 0 },
+  mark: { display: "grid", flex: "none", placeItems: "center", width: 20, height: 20 },
+  markOk: { color: colors.ok },
+  markError: { color: colors.danger },
+  text: { display: "grid", flex: 1, minWidth: 0 },
+  title: { margin: 0, fontSize: "inherit", fontWeight: 500, color: colors.strong, overflowWrap: "anywhere" },
+  desc: { margin: 0, color: colors.text, overflowWrap: "anywhere" },
+  action: {
+    flex: "0 1 auto",
+    alignSelf: "center",
+    minWidth: 0,
+    height: 28,
+    marginBlock: -4,
+    paddingBlock: 0,
+    paddingInline: 10,
+    borderWidth: 0,
+    borderRadius: 6,
+    backgroundColor: colors.card,
+    boxShadow: { default: shadows.control, ":hover": shadows.controlHover },
+    color: colors.strong,
+    font: "inherit",
+    fontWeight: 500,
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    outline: { default: "none", ":focus-visible": `2px solid ${colors.focus}` },
+    outlineOffset: 2,
+  },
+  close: {
+    display: "grid",
+    flex: "none",
+    placeItems: "center",
+    alignSelf: "center",
+    width: 20,
+    height: 20,
+    padding: 0,
+    borderWidth: 0,
+    borderRadius: 5,
+    backgroundColor: { default: "transparent", ":hover": colors.hover },
+    color: { default: colors.faint, ":hover": colors.ink },
+    outline: { default: "none", ":focus-visible": `2px solid ${colors.focus}` },
+    transitionProperty: "background-color, color",
+    transitionDuration: "140ms",
+  },
+});

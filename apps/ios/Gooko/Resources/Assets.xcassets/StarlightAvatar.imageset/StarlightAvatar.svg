@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320" role="img" aria-label="Starlight">
+  <rect width="320" height="320" fill="#3D1B26"/>
+  <g id="starlight-peep">
+    <path id="sparkle" fill="#FFE394" d="M82 64 C84 82 88 86 106 88 C88 90 84 94 82 112 C80 94 76 90 58 88 C76 86 80 82 82 64 Z"/>
+    <path id="silhouette" fill="#FFB4D2" d="M40 226 C38 225 42 214 54 198 C50 189 48 180 48 170 C48 139 75 113 112 104 C122 77 146 58 178 58 C214 58 242 84 246 121 C270 128 286 146 286 167 C286 198 250 225 198 231 C166 235 138 234 108 240 C82 245 58 242 40 226 Z"/>
+    <ellipse id="eye" cx="190" cy="116" rx="32" ry="36" transform="rotate(-7 190 116)" fill="#3D1B26"/>
+    <ellipse id="pupil" cx="199" cy="115.5" rx="15" ry="22.5" transform="rotate(-7 199 115.5)" fill="#FFB4D2"/>
+    <circle id="cheek" cx="118" cy="162" r="21" fill="#FF79A8"/>
+    <circle id="nostril" cx="260" cy="163" r="6.8" fill="#3D1B26"/>
+  </g>
+</svg>

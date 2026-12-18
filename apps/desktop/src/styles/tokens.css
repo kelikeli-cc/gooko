@@ -1,0 +1,120 @@
+/* Foundation CSS variables for base.css and markdown.css.
+   All Gooko component styles consume typed StyleX tokens from src/theme/tokens.stylex.ts.
+   A color is written once for both themes, `light-dark(<light>, <dark>)`, which follows `color-scheme` (light here,
+   dark under `.dark`). Shadows can't be (their shapes differ too): their dark values are in the `:root.dark` block. */
+:root {
+  color-scheme: light;
+  --page: light-dark(#f8f8f8, #0e0e10);
+  --panel: light-dark(#ffffff, #141416);
+  --card: light-dark(#ffffff, #1b1b1e);
+  --tray: light-dark(#f4f4f4, #1d1d20);
+  --composer-tray: light-dark(#f4f4f4, #212124);
+  --composer-card: light-dark(var(--card), #1c1c1e);
+  --composer-border: light-dark(rgba(0, 0, 0, 0.09), rgba(255, 255, 255, 0.1));
+  --composer-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
+  --line: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.08));
+  --line-strong: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.14));
+  --strong: light-dark(#000000, #ffffff);
+  --ink: light-dark(rgba(0, 0, 0, 0.88), rgba(255, 255, 255, 0.9));
+  --text: light-dark(rgba(0, 0, 0, 0.61), rgba(255, 255, 255, 0.62));
+  /* Readable secondary text: at least 4.8:1 on the panel. */
+  --muted: light-dark(rgba(0, 0, 0, 0.56), rgba(255, 255, 255, 0.52));
+  --hint: light-dark(rgba(0, 0, 0, 0.36), rgba(255, 255, 255, 0.36));
+  --faint: light-dark(rgba(0, 0, 0, 0.27), rgba(255, 255, 255, 0.28));
+  --chip: light-dark(rgba(0, 0, 0, 0.04), rgba(255, 255, 255, 0.06));
+  --chip-hover: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.09));
+  --hover: light-dark(rgba(0, 0, 0, 0.035), rgba(255, 255, 255, 0.05));
+  --select: light-dark(rgba(0, 0, 0, 0.055), rgba(255, 255, 255, 0.08));
+  --accent: light-dark(#18181b, #f4f4f5);
+  --accent-soft: light-dark(rgba(24, 24, 27, 0.08), rgba(244, 244, 245, 0.14));
+  --link: light-dark(#2563eb, #58a6ff);
+  --link-hover: light-dark(#1d4ed8, #79c0ff);
+  --danger: light-dark(#c4320a, #ff8a6b);
+  --danger-soft: light-dark(rgba(240, 68, 56, 0.08), rgba(255, 110, 80, 0.12));
+  /* Dark enough to read as text on white (4.5:1); the soft tints keep the brighter hue. */
+  --warn: light-dark(#9a6700, #e6b04a);
+  --warn-soft: light-dark(rgba(201, 138, 18, 0.12), rgba(230, 176, 74, 0.12));
+  --ok: light-dark(#1a7f37, #4cc785);
+  --ok-soft: light-dark(rgba(26, 143, 76, 0.12), rgba(76, 199, 133, 0.16));
+  --merged: light-dark(#7c3aed, #a78bfa);
+  --merged-soft: rgba(139, 92, 246, 0.14);
+  --button: light-dark(rgba(0, 0, 0, 0.88), #f4f4f5);
+  --on-button: light-dark(#fcfcfc, #111113);
+  --focus: light-dark(rgba(24, 24, 27, 0.48), rgba(244, 244, 245, 0.55));
+  --img-hairline: light-dark(rgba(0, 0, 0, 0.09), rgba(255, 255, 255, 0.09));
+  --cmd-backdrop: light-dark(rgba(0, 0, 0, 0.24), rgba(0, 0, 0, 0.5));
+  --nav-assistant-hover: light-dark(color-mix(in srgb, #000000 3.5%, #f8f8f8), color-mix(in srgb, #ffffff 5%, #0e0e10));
+  --nav-assistant-select: light-dark(color-mix(in srgb, #000000 5.5%, #f8f8f8), color-mix(in srgb, #ffffff 8%, #0e0e10));
+  --qr-paper: #ffffff;
+  --qr-ink: #111113;
+  /* Level 0: a hairline, no drop. */
+  --card-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.09);
+  /* Level 1 (menus, popovers, toasts) and level 2 (dialogs): docs/design-system.md §2. */
+  --pop-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 4px 16px -4px rgba(0, 0, 0, 0.1);
+  --modal-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 12px 32px -8px rgba(0, 0, 0, 0.16);
+  --search-hover-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.08);
+  --head-height: 48px;
+  --gap: 8px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  /* Controls and floating layers (components/ui): washes, the raised thumb of a segmented control, hairline shadows of a
+     secondary button, the solid tooltip, the field focus ring. */
+  --wash: light-dark(rgba(0, 0, 0, 0.04), rgba(255, 255, 255, 0.06));
+  --raised: light-dark(var(--card), #2c2c2f);
+  --popover: light-dark(var(--card), #202024);
+  --tooltip: light-dark(#18181b, #fafafa);
+  --on-tooltip: light-dark(#fafafa, #18181b);
+  --skeleton: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.09));
+  --skeleton-sheen: light-dark(rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.05));
+  --shine: light-dark(rgba(255, 255, 255, 0.82), #ffffff);
+  --code-bg: light-dark(#fafafa, #1c1c1e);
+  --switch-off: light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.16));
+  --switch-off-hover: light-dark(rgba(0, 0, 0, 0.18), rgba(255, 255, 255, 0.22));
+  --knob: #ffffff;
+  --scroll-thumb: light-dark(rgba(0, 0, 0, 0.2), rgba(255, 255, 255, 0.2));
+  --scroll-thumb-hover: light-dark(rgba(0, 0, 0, 0.34), rgba(255, 255, 255, 0.34));
+  --control-shadow: 0 0 0 0.5px var(--line), 0 1px 1px -1px rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --control-shadow-hover: 0 0 0 0.5px var(--line-strong), 0 1px 1px -1px rgba(0, 0, 0, 0.12), 0 1px 3px 0 rgba(0, 0, 0, 0.07);
+  --thumb-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 0.5px var(--line);
+  --field-focus: 0 0 0 1px color-mix(in srgb, var(--ink) 32%, transparent), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+  --check-edge: light-dark(color-mix(in srgb, var(--ink) 22%, transparent), color-mix(in srgb, var(--ink) 26%, transparent));
+  --field-invalid: 0 0 0 1px color-mix(in srgb, var(--danger) 55%, transparent), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --field-invalid-focus: 0 0 0 1px color-mix(in srgb, var(--danger) 80%, transparent), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  /* A shortcut chip takes its tint from the text around it (currentColor resolves where the variable is used). */
+  --kbd-fill: light-dark(color-mix(in srgb, currentColor 7%, transparent), color-mix(in srgb, currentColor 10%, transparent));
+  --kbd-edge: light-dark(color-mix(in srgb, currentColor 6%, transparent), color-mix(in srgb, currentColor 8%, transparent));
+}
+:root.dark {
+  color-scheme: dark;
+  --composer-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 16px -4px rgba(0, 0, 0, 0.45);
+  --card-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1);
+  --pop-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 8px 24px -6px rgba(0, 0, 0, 0.4);
+  --modal-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 16px 40px -10px rgba(0, 0, 0, 0.48);
+  --search-hover-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 1px 3px rgba(0, 0, 0, 0.5);
+  --control-shadow: 0 0 0 0.5px var(--line), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+  --control-shadow-hover: 0 0 0 0.5px var(--line-strong), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+  --thumb-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 0.5px var(--line-strong);
+  --field-focus: 0 0 0 1px color-mix(in srgb, var(--ink) 36%, transparent), 0 1px 2px 0 rgba(0, 0, 0, 0.24);
+  --field-invalid: 0 0 0 1px color-mix(in srgb, var(--danger) 50%, transparent), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+  --field-invalid-focus: 0 0 0 1px color-mix(in srgb, var(--danger) 75%, transparent), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+}
+
+/* Not interface tokens: the colors of the brand and file-type marks beside links (components/LinkBrandIcon.tsx),
+   kept apart from the black-and-white tokens above. */
+:root {
+  --link-icon-spreadsheet: light-dark(#1d8348, #34c759);
+  --link-icon-red: light-dark(#d92d20, #ff6961);
+  --link-icon-doc: light-dark(#2563eb, #60a5fa);
+  --link-icon-slides: light-dark(#d96b16, #fb923c);
+  --link-icon-archive: light-dark(#b45309, #fbbf24);
+  --link-icon-image: light-dark(#7c3aed, #a78bfa);
+  --link-icon-atlassian: light-dark(#0052cc, #4c9aff);
+  --link-icon-gitlab: light-dark(#e24329, #fc6d26);
+  --link-icon-linear: light-dark(#5e6ad2, #818cf8);
+  --link-icon-figma: light-dark(#f24e1e, #ff6b47);
+  --link-icon-slack: light-dark(#611f69, #e05288);
+  --link-icon-discord: light-dark(#5865f2, #7b85ff);
+  --link-icon-drive: light-dark(#1fa463, #34d399);
+  --link-icon-sky: light-dark(#0ea5e9, #38bdf8);
+}

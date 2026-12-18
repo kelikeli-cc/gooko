@@ -1,0 +1,6 @@
+// Copy to Local.xcconfig (gitignored). Values here override Config.xcconfig.
+GOOKO_BUNDLE_ID = com.example.gooko
+DEVELOPMENT_TEAM = ABCDE12345
+// Building with a free Apple ID (without Push Notifications or App Groups)? Clear both lines:
+// GOOKO_APP_ENTITLEMENTS =
+// GOOKO_NSE_ENTITLEMENTS =

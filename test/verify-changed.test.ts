@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+type CiJobs = Record<"macos_tests" | "desktop_app" | "ios", boolean>;
+
+const { checksFor }: { checksFor(files: readonly string[]): { local: string[]; ci: CiJobs } } = await import(
+  new URL("../scripts/verify-changed.mjs", import.meta.url).href
+);
+
+const none: CiJobs = { ios: false, macos_tests: false, desktop_app: false };
+
+test("verify:changed maps changed paths to the checks they call for, locally and in CI", () => {
+  const cases: [string[], string[], Partial<CiJobs>][] = [
+    [[], ["verify"], {}],
+    [["docs/update.md", "README.md"], ["verify"], {}],
+    // The protocol is read by the iOS tests too: every layer runs.
+    [["src/protocol.ts"], ["verify", "e2e", "tear", "ios", "macos"], { ios: true, macos_tests: true, desktop_app: true }],
+    [["src/attention/store.ts"], ["verify", "e2e", "tear", "macos"], { macos_tests: true, desktop_app: true }],
+    [["apps/desktop/src/client.ts"], ["verify", "e2e", "tear"], { desktop_app: true }],
+    [["apps/ios/Gooko/App.swift"], ["verify", "ios"], { ios: true }],
+    [["apps/ios/GookoTests/ReducerTests.swift"], ["verify", "guard-tests", "ios"], { ios: true }],
+    // A fixture the iOS tests read.
+    [["test/fixtures/tool-words.json"], ["verify", "guard-tests", "ios", "macos"], { ios: true, macos_tests: true }],
+    [["test/fixtures/markdown-streaming-tail.json"], ["verify", "guard-tests", "ios", "macos"], { ios: true, macos_tests: true }],
+    [["apps/desktop/src/views/conversation/Row.tsx"], ["verify", "scroll"], { desktop_app: true }],
+    [["apps/desktop/src/views/Conversation.tsx"], ["verify", "scroll"], { desktop_app: true }],
+    [["apps/desktop/scroll-lab.html"], ["verify", "scroll"], { desktop_app: true }],
+    [["apps/desktop/scripts/scroll-lab-runner.cjs"], ["verify", "scroll", "macos"], { macos_tests: true, desktop_app: true }],
+    [["test/models/wake-gate.tear.ts"], ["verify", "guard-tests", "tear", "macos"], { macos_tests: true }],
+    [["skills/code-review/SKILL.md"], ["verify"], { desktop_app: true }],
+    // The workflow and the table itself turn every path-filtered CI job on; locally they are files like any other.
+    [[".github/workflows/ci.yml"], ["verify"], { ios: true, macos_tests: true, desktop_app: true }],
+    [["scripts/verify-changed.mjs"], ["verify", "macos"], { ios: true, macos_tests: true, desktop_app: true }],
+    // A file is matched whole, a folder by its prefix.
+    [["LICENSE.md", "srcs/protocol.ts", "src/protocol.ts.bak"], ["verify", "macos"], { macos_tests: true, desktop_app: true }],
+  ];
+  for (const [files, local, ci] of cases) {
+    const { local: ran, ci: jobs } = checksFor(files);
+    assert.deepEqual(ran, local, files.join(", "));
+    assert.deepEqual(jobs, { ...none, ...ci }, files.join(", "));
+  }
+});

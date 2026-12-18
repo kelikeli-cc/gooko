@@ -1,0 +1,298 @@
+// An `ask_user` card that waits in its turn (src/conversation-asks.ts):
+// what settles the waiting call, the status it gives its conversation, the answers its result projects, and the one
+// push it gets. The whole run on real Pi: test/e2e/in-turn-ask.test.ts.
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { computeConversationStatus } from "../src/attention/status.ts";
+import { type AskOutcome, askUserDialog, InTurnAsks } from "../src/conversation-asks.ts";
+import { projectEntries } from "../src/entry-projection.ts";
+import { gookoHome, prepareHome } from "../src/home.ts";
+import type { PushNotifyEvent, PushService } from "../src/push/service.ts";
+import { TimeSensitiveReplies } from "../src/push/time-sensitive.ts";
+import { notifyPushForInTurnAsk, notifyPushForSettled } from "../src/push/triggers.ts";
+import { TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
+
+function setup() {
+  const dir = mkdtempSync(join(tmpdir(), "gooko-in-turn-ask-"));
+  const home = gookoHome({ GOOKO_HOME: dir });
+  prepareHome(home);
+  const store = testStore(join(dir, "app.sqlite"));
+  store.upsertConversation({ id: TEST_MAIN, kind: "main", cwd: dir, title: "Gooko", userId: TEST_USER, ownerConversation: TEST_MAIN });
+  const open = (id: string) =>
+    store.attention.open({
+      id,
+      conversationId: TEST_MAIN,
+      kind: "question",
+      payload: {
+        callId: id,
+        questions: [{ id: `${id}:0`, callId: id, index: 0, question: "Which branch?", kind: "decision", multiSelect: false, options: [] }],
+      },
+    });
+  const cleanup = () => {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  };
+  return { dir, home, store, open, cleanup };
+}
+
+test("a waiting call is settled once: by its answer, by its person writing instead, by the wait, by the server, by its Pi", async () => {
+  const { store, open, cleanup } = setup();
+  try {
+    const changed: string[] = [];
+    const asks = new InTurnAsks(store.attention, { waitMs: 60_000, changed: (id) => changed.push(id) });
+    const answers = [{ question: "Which branch?", answer: "dev" }];
+
+    open("ask-1");
+    const answered = asks.wait(TEST_MAIN, "ask-1");
+    assert.equal(asks.waiting(TEST_MAIN), "ask-1");
+    assert.equal(asks.answer(TEST_MAIN, "ask-other", answers), false, "another card is not the one waiting");
+    assert.equal(asks.answer(TEST_MAIN, "ask-1", answers, "on dev, please"), true);
+    assert.deepEqual(await answered, { status: "answered", answers, note: "on dev, please" });
+    assert.equal(asks.answer(TEST_MAIN, "ask-1", answers), false, "answered once");
+    assert.equal(asks.waiting(TEST_MAIN), undefined);
+
+    // Its person wrote instead: the attention rules supersede the card, which lets the call go.
+    open("ask-2");
+    const writtenPast = asks.wait(TEST_MAIN, "ask-2");
+    store.attention.resolve("ask-2", "superseded", "test");
+    assert.deepEqual(await writtenPast, { status: "superseded" });
+
+    // Stopped or archived: nobody reads the result.
+    open("ask-3");
+    const stopped = asks.wait(TEST_MAIN, "ask-3");
+    store.attention.resolve("ask-3", "cancelled", "test");
+    assert.deepEqual(await stopped, { status: "cancelled" });
+
+    // The server drains or holds: parked, the card stays open.
+    open("ask-4");
+    const parked = asks.wait(TEST_MAIN, "ask-4");
+    asks.park();
+    assert.deepEqual(await parked, { status: "awaiting_owner_response" });
+    assert.equal(store.attention.openItems(TEST_MAIN).length, 1);
+    store.attention.resolve("ask-4", "cancelled", "test");
+
+    // Its Pi is gone: the call is let go, the card stays (parked).
+    open("ask-5");
+    const dropped = asks.wait(TEST_MAIN, "ask-5");
+    asks.drop(TEST_MAIN);
+    assert.deepEqual(await dropped, { status: "cancelled" });
+    assert.equal(store.attention.openItems(TEST_MAIN)[0]?.id, "ask-5");
+
+    // Every start and stop of a wait changed the dock and the status.
+    assert.equal(changed.length, 10);
+  } finally {
+    cleanup();
+  }
+});
+
+test("a waiting call is parked when the wait runs out, and pushed once after the grace", async () => {
+  const { store, open, cleanup } = setup();
+  try {
+    const due: string[] = [];
+    const asks = new InTurnAsks(store.attention, { waitMs: 60, pushGraceMs: 20, changed: () => {}, pushDue: (_id, callId) => due.push(callId) });
+    open("ask-1");
+    const outcome: AskOutcome = await asks.wait(TEST_MAIN, "ask-1");
+    assert.deepEqual(outcome, { status: "awaiting_owner_response" });
+    assert.deepEqual(due, ["ask-1"]);
+
+    // Answered within the grace: no push.
+    open("ask-2");
+    const answered = asks.wait(TEST_MAIN, "ask-2");
+    asks.answer(TEST_MAIN, "ask-2", []);
+    await answered;
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.deepEqual(due, ["ask-1"]);
+  } finally {
+    cleanup();
+  }
+});
+
+test("a run waiting on its card waits on its person; otherwise running wins", () => {
+  assert.deepEqual(computeConversationStatus({ running: true, runStartedAt: 5, openAttention: ["question"], askingInTurn: true }), {
+    phase: "waiting",
+    on: ["question"],
+  });
+  assert.deepEqual(computeConversationStatus({ running: true, runStartedAt: 5, openAttention: ["question"] }), { phase: "running", since: 5 });
+});
+
+test("an ask_user result answered in its turn projects its answers; a parked one does not", () => {
+  const { home, store, cleanup } = setup();
+  try {
+    const call = { type: "toolCall", id: "ask-1", name: "ask_user", arguments: { questions: [{ question: "Which branch?" }] } };
+    const result = (id: string, details: unknown) => ({
+      id,
+      type: "message",
+      message: { role: "toolResult", toolCallId: "ask-1", toolName: "ask_user", content: [{ type: "text", text: "{}" }], details, isError: false },
+    });
+    store.appendEntries(TEST_MAIN, [
+      { id: "a1", type: "message", message: { role: "assistant", content: [call], stopReason: "toolUse" } } as { id: string },
+      result("r1", {
+        ok: true,
+        status: "answered",
+        answers: [
+          { question: "Which branch?", answer: "dev" },
+          { question: "Tests?", answer: "", skipped: true },
+          { question: "What should CI do with the slow suite?", answer: "skip" },
+        ],
+      }),
+      result("r2", { ok: true, status: "awaiting_owner_response", questionCount: 1 }),
+    ]);
+    const projected = projectEntries(home, store, TEST_MAIN, store.entries(TEST_MAIN, 10));
+    const results = projected.filter((entry) => entry.kind === "tool_result");
+    assert.deepEqual(
+      results.map((entry) => (entry.kind === "tool_result" ? entry.answers : undefined)),
+      [
+        [
+          { question: "Which branch?", answer: "dev" },
+          { question: "Tests?", answer: "", skipped: true },
+          // Skipped is what the answer says it is, never a guess from its words.
+          { question: "What should CI do with the slow suite?", answer: "skip" },
+        ],
+        undefined,
+      ],
+    );
+  } finally {
+    cleanup();
+  }
+});
+
+test("a card pushed while its turn waited is not pushed again when the parked turn ends", async () => {
+  const { home, store, open, cleanup } = setup();
+  try {
+    const pushed: PushNotifyEvent[] = [];
+    const push = {
+      notify: async (event: PushNotifyEvent) => {
+        pushed.push(event);
+        return 1;
+      },
+      timeSensitiveReplies: new TimeSensitiveReplies(),
+    } as unknown as PushService;
+    const row = store.conversation(TEST_MAIN)!;
+    open("ask-1");
+    notifyPushForInTurnAsk({ home, store, push, row, callId: "ask-1" });
+    notifyPushForInTurnAsk({ home, store, push, row, callId: "ask-1" });
+    assert.equal(pushed.length, 1);
+    assert.equal(pushed[0]!.kind, "ask_user");
+    assert.equal(pushed[0]!.body, "Which branch?");
+
+    const settled = () =>
+      notifyPushForSettled({
+        home,
+        store,
+        host: { lastClient: () => undefined } as never,
+        push,
+        row,
+        run: { fromSeq: 0, actors: [] },
+        manualAbort: false,
+        continuing: false,
+      });
+    settled();
+    assert.equal(pushed.length, 1, "parked, its person already knows");
+    // A later turn that ends on the same card (still open) is pushed as before.
+    settled();
+    assert.equal(pushed.length, 2);
+    // A card no longer open is not pushed.
+    store.attention.resolve("ask-1", "cancelled", "test");
+    notifyPushForInTurnAsk({ home, store, push, row, callId: "ask-1" });
+    assert.equal(pushed.length, 2);
+  } finally {
+    cleanup();
+  }
+});
+
+test("a second ask_user while a card waits in the turn is refused, and the first keeps waiting", async () => {
+  const { store, cleanup } = setup();
+  try {
+    const row = store.conversation(TEST_MAIN)!;
+    const host = { askWaiting: () => "ask-1", waitForAnswer: async () => ({ status: "answered" as const, answers: [] }) };
+    const questions = [{ question: "Which branch?", options: [{ label: "main" }, { label: "dev" }] }];
+    await assert.rejects(askUserDialog({ store, host }, row, { callId: "ask-2", questions }), /put every question in one ask_user call/);
+    assert.equal(store.attention.openItems(TEST_MAIN).length, 0);
+    const free = { ...host, askWaiting: () => undefined };
+    assert.deepEqual(await askUserDialog({ store, host: free }, row, { callId: "ask-2", questions }), {
+      ok: true,
+      id: "ask-2",
+      questionCount: 1,
+      status: "answered",
+      answers: [],
+    });
+  } finally {
+    cleanup();
+  }
+});
+
+test("a card answered in its turn does not hold back the push of the reply the turn ends on", async () => {
+  const { home, store, open, cleanup } = setup();
+  try {
+    const pushed: PushNotifyEvent[] = [];
+    const push = {
+      notify: async (event: PushNotifyEvent) => {
+        pushed.push(event);
+        return 1;
+      },
+      timeSensitiveReplies: new TimeSensitiveReplies(),
+    } as unknown as PushService;
+    const row = store.conversation(TEST_MAIN)!;
+    const settled = (how: { manualAbort?: boolean } = {}) => {
+      const fromSeq = store.entries(TEST_MAIN, 1).at(-1)?.seq ?? 0;
+      store.appendEntries(TEST_MAIN, [
+        { id: `e-${fromSeq + 1}`, type: "message", message: { role: "assistant", content: [{ type: "text", text: "Deployed." }], stopReason: "stop" } } as {
+          id: string;
+        },
+      ]);
+      notifyPushForSettled({
+        home,
+        store,
+        host: { lastClient: () => undefined } as never,
+        push,
+        row,
+        run: { fromSeq, actors: [] },
+        manualAbort: how.manualAbort === true,
+        continuing: false,
+      });
+    };
+    open("ask-1");
+    notifyPushForInTurnAsk({ home, store, push, row, callId: "ask-1" });
+    store.attention.resolve("ask-1", "answered", "k1");
+    settled();
+    assert.deepEqual(
+      pushed.map((event) => [event.kind, event.body]),
+      [
+        ["ask_user", "Which branch?"],
+        ["reply", "Deployed."],
+      ],
+    );
+
+    // Stopped after its card was pushed: the next turn's reply is pushed all the same.
+    open("ask-2");
+    notifyPushForInTurnAsk({ home, store, push, row, callId: "ask-2" });
+    settled({ manualAbort: true });
+    store.attention.resolve("ask-2", "cancelled", "stop");
+    settled();
+    assert.deepEqual(pushed.at(-1)?.kind, "reply");
+    assert.equal(pushed.length, 4);
+  } finally {
+    cleanup();
+  }
+});
+
+test("answering the waiting card lets the call go before the card closes, so no status sees a wait on nothing", () => {
+  const { store, open, cleanup } = setup();
+  try {
+    const asks = new InTurnAsks(store.attention, { waitMs: 60_000, changed: () => {} });
+    const seen: (string | undefined)[] = [];
+    store.attention.addResolvedListener(() => seen.push(asks.waiting(TEST_MAIN)));
+    open("ask-1");
+    void asks.wait(TEST_MAIN, "ask-1");
+    store.recordCommand("a1", TEST_MAIN, { type: "answer", request: "ask-1", answers: [] });
+    assert.equal(store.attention.claimForAnswer(TEST_MAIN, "ask-1", "a1").ok, true);
+    asks.answerCommand(store, undefined, TEST_MAIN, "a1", { type: "answer", request: "ask-1", answers: [] });
+    assert.deepEqual(seen, [undefined]);
+    assert.equal(store.commandState("a1")?.state, "sent");
+  } finally {
+    cleanup();
+  }
+});

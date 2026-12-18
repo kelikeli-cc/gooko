@@ -1,0 +1,204 @@
+// A routine's schedule as people pick and read it (every day at 9:45, weekdays, Mondays…), to and from the server's
+// cron / once / manual / watch (a follow-up). Cron the picker cannot express stays as written under "custom".
+import type { ScheduleInfo } from "../../../src/protocol.ts";
+import { formatClock, formatClockValue, type SystemClock, weekDays } from "./systemClock.ts";
+
+export type Frequency = "daily" | "weekdays" | "weekly" | "monthly" | "once" | "watch" | "manual" | "custom";
+
+export interface CadenceForm {
+  readonly frequency: Frequency;
+  /** Time as typed, normalized to "HH:MM" when valid and settled. */
+  readonly time: string;
+  /** Days of the week, Sunday 0. */
+  readonly days: readonly number[];
+  readonly monthDay: number;
+  /** `datetime-local` value: when a one-time routine runs, a follow-up's first check. */
+  readonly runAt: string;
+  /** `date` value: a follow-up's last day. */
+  readonly until: string;
+  readonly cron: string;
+}
+
+type CadenceFields = Pick<ScheduleInfo, "kind" | "cronExpr" | "runAt" | "untilAt">;
+
+/** How long a follow-up keeps looking unless told (the server's default). */
+const WATCH_DAYS = 14;
+
+const pad = (n: number) => String(n).padStart(2, "0");
+export const datetimeLocal = (ms: number) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+const WHOLE = /^\d{1,2}$/;
+/** Before or after noon, as a 12-hour clock writes it in English or Chinese. */
+const MERIDIEM = /a\.?m\.?|p\.?m\.?|上午|下午|凌晨|早上|中午|晚上/i;
+const AFTER_NOON = /^(?:p|下午|中午|晚上)/i;
+
+/**
+ * A typed time of day as "HH:MM": "9", "930", "9:30", "21.15", "0945", and on a 12-hour clock "9:30 PM", "930pm",
+ * "下午3:05"; undefined when it is not one.
+ */
+export function parseClock(text: string): string | undefined {
+  const marker = MERIDIEM.exec(text)?.[0];
+  const raw = text.replace(MERIDIEM, "").trim().replace(/[.：]/g, ":");
+  const match = /^(\d{1,2})(?::?(\d{2}))?$/.exec(raw);
+  if (!match) return undefined;
+  let hour = Number(match[1]);
+  const minute = Number(match[2] ?? 0);
+  if (marker) {
+    if (hour < 1 || hour > 12) return undefined;
+    hour = (hour % 12) + (AFTER_NOON.test(marker) ? 12 : 0);
+  }
+  return hour <= 23 && minute <= 59 ? `${pad(hour)}:${pad(minute)}` : undefined;
+}
+
+/** `time` moved by `minutes`, around the clock. */
+export function shiftClock(time: string, minutes: number): string {
+  const [h = 0, m = 0] = time.split(":").map(Number);
+  const total = (((h * 60 + m + minutes) % 1440) + 1440) % 1440;
+  return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
+}
+
+/** The simple shapes of a 5-field cron, or undefined when it needs the raw expression. */
+function readCron(expr: string): Omit<CadenceForm, "runAt" | "until" | "cron"> | undefined {
+  const parts = expr.trim().split(/\s+/);
+  if (parts.length !== 5) return undefined;
+  const [minute, hour, dom, month, dow] = parts as [string, string, string, string, string];
+  if (!WHOLE.test(minute) || !WHOLE.test(hour) || month !== "*" || Number(minute) > 59 || Number(hour) > 23) return undefined;
+  const time = `${pad(Number(hour))}:${pad(Number(minute))}`;
+  const base = { time, days: [] as number[], monthDay: 1 };
+  if (dom === "*" && dow === "*") return { ...base, frequency: "daily" };
+  if (dom === "*" && dow === "1-5") return { ...base, frequency: "weekdays", days: [1, 2, 3, 4, 5] };
+  if (dom === "*" && /^\d(,\d)*$/.test(dow)) {
+    const days = [...new Set(dow.split(",").map((d) => Number(d) % 7))].sort((a, b) => a - b);
+    return days.every((d) => d >= 0 && d <= 6) ? { ...base, frequency: "weekly", days } : undefined;
+  }
+  if (WHOLE.test(dom) && dow === "*" && Number(dom) >= 1 && Number(dom) <= 31) return { ...base, frequency: "monthly", monthDay: Number(dom) };
+  return undefined;
+}
+
+export function cadenceForm(schedule: CadenceFields | undefined, now = Date.now()): CadenceForm {
+  const form: CadenceForm = {
+    frequency: "weekdays",
+    time: "09:00",
+    days: [1],
+    monthDay: 1,
+    runAt: datetimeLocal(schedule?.runAt ?? now + 3_600_000),
+    until: datetimeLocal(schedule?.untilAt ?? (schedule?.runAt ?? now) + WATCH_DAYS * 86_400_000).slice(0, 10),
+    cron: schedule?.cronExpr ?? "0 9 * * 1-5",
+  };
+  if (!schedule) return form;
+  if (schedule.kind === "once") return { ...form, frequency: "once" };
+  if (schedule.kind === "watch") return { ...form, frequency: "watch" };
+  if (schedule.kind === "manual") return { ...form, frequency: "manual" };
+  const read = schedule.cronExpr ? readCron(schedule.cronExpr) : undefined;
+  return read ? { ...form, ...read, days: read.days.length ? read.days : form.days } : { ...form, frequency: "custom" };
+}
+
+export function cadenceUsesClock(frequency: Frequency): boolean {
+  return frequency === "daily" || frequency === "weekdays" || frequency === "weekly" || frequency === "monthly";
+}
+
+/** The server fields for a picked schedule, or undefined for an invalid time of day. */
+export function cadenceFields(form: CadenceForm): CadenceFields | undefined {
+  const time = parseClock(form.time);
+  if (cadenceUsesClock(form.frequency) && time === undefined) return undefined;
+  const [hour, minute] = (time ?? "").split(":");
+  const at = `${Number(minute)} ${Number(hour)}`;
+  switch (form.frequency) {
+    case "daily":
+      return { kind: "cron", cronExpr: `${at} * * *` };
+    case "weekdays":
+      return { kind: "cron", cronExpr: `${at} * * 1-5` };
+    case "weekly":
+      return { kind: "cron", cronExpr: `${at} * * ${[...form.days].sort((a, b) => a - b).join(",") || "1"}` };
+    case "monthly":
+      return { kind: "cron", cronExpr: `${at} ${form.monthDay} * *` };
+    case "once": {
+      const parsed = Date.parse(form.runAt);
+      return { kind: "once", runAt: Number.isFinite(parsed) ? parsed : undefined };
+    }
+    case "watch": {
+      const first = Date.parse(form.runAt);
+      // Through the end of its last day, this Mac's time.
+      const last = Date.parse(`${form.until}T23:59`);
+      return { kind: "watch", runAt: Number.isFinite(first) ? first : undefined, untilAt: Number.isFinite(last) ? last : undefined };
+    }
+    case "manual":
+      return { kind: "manual" };
+    default:
+      return { kind: "cron", cronExpr: form.cron.trim() };
+  }
+}
+
+export interface CadenceLabels {
+  readonly daily: (time: string) => string;
+  readonly weekdays: (time: string) => string;
+  readonly weekly: (days: string, time: string) => string;
+  readonly monthly: (day: number, time: string) => string;
+  readonly once: (time: string) => string;
+  readonly watch: (until: string) => string;
+  readonly manual: string;
+  readonly dayList: (days: readonly string[]) => string;
+}
+
+/** Short weekday names in the interface language, Sunday 0. */
+export const weekdayNames = (locale: string): string[] =>
+  Array.from({ length: 7 }, (_, day) => new Intl.DateTimeFormat(locale, { weekday: "short" }).format(new Date(2024, 0, 7 + day)));
+
+/**
+ * How a routine's schedule reads: "工作日 10:00", "每周一、周三 09:00", "Weekdays 10:00 AM"; unusual cron as written.
+ * Its clock and the order of its days are this Mac's.
+ */
+export function describeCadence(schedule: CadenceFields, labels: CadenceLabels, locale: string, clock: SystemClock): string {
+  if (schedule.kind === "manual") return labels.manual;
+  if (schedule.kind === "once") {
+    const at = schedule.runAt ? new Date(schedule.runAt) : undefined;
+    return labels.once(at ? `${pad(at.getMonth() + 1)}/${pad(at.getDate())} ${formatClock(at, locale, clock.hourCycle)}` : "");
+  }
+  if (schedule.kind === "watch") {
+    const until = schedule.untilAt ? new Date(schedule.untilAt) : undefined;
+    return labels.watch(until ? `${pad(until.getMonth() + 1)}/${pad(until.getDate())}` : "");
+  }
+  const read = schedule.cronExpr ? readCron(schedule.cronExpr) : undefined;
+  if (!read) return schedule.cronExpr ?? "";
+  const time = formatClockValue(read.time, locale, clock.hourCycle);
+  if (read.frequency === "daily") return labels.daily(time);
+  if (read.frequency === "weekdays") return labels.weekdays(time);
+  if (read.frequency === "monthly") return labels.monthly(read.monthDay, time);
+  const names = weekdayNames(locale);
+  // In the order this Mac's week runs.
+  const ordered = weekDays(clock.firstDay).filter((day) => read.days.includes(day));
+  return labels.weekly(labels.dayList(ordered.map((d) => names[d]!)), time);
+}
+
+const COMMON_ZONES = [
+  "Asia/Shanghai",
+  "Asia/Singapore",
+  "Asia/Hong_Kong",
+  "Asia/Taipei",
+  "Asia/Tokyo",
+  "Asia/Seoul",
+  "Europe/London",
+  "Europe/Berlin",
+  "America/New_York",
+  "America/Los_Angeles",
+  "UTC",
+];
+
+/** Timezones to pick from: this Mac's, the routine's own, then the common ones; named and with their UTC offset. */
+export function timezoneOptions(locale: string, device: string, current: string, now = Date.now()): { value: string; label: string; description: string }[] {
+  const zones = [...new Set([device, current, ...COMMON_ZONES].filter(Boolean))];
+  return zones.flatMap((zone) => {
+    try {
+      const part = (style: "longGeneric" | "shortOffset") =>
+        new Intl.DateTimeFormat(locale, { timeZone: zone, timeZoneName: style }).formatToParts(now).find((p) => p.type === "timeZoneName")?.value ?? "";
+      if (zone === "UTC") return [{ value: zone, label: "UTC", description: zone }];
+      const offset = part("shortOffset").replace(/^GMT$/, "GMT+0").replace(/^GMT/, "UTC");
+      return [{ value: zone, label: `${part("longGeneric") || zone} (${offset})`, description: zone }];
+    } catch {
+      return [];
+    }
+  });
+}

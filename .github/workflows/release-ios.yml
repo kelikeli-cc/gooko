@@ -1,0 +1,226 @@
+# Manual Apple signing verification and iOS TestFlight release workflow.
+# Runs only on workflow_dispatch so private-repo macOS minutes are never consumed unexpectedly.
+name: Release Signing & TestFlight
+run-name: "Release iOS (${{ inputs.mode }}${{ inputs.build_number != '' && format(' #{0}', inputs.build_number) || '' }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "verify-secrets (validate cert + notarytool) or upload-testflight"
+        required: true
+        default: "verify-secrets"
+        type: choice
+        options:
+          - verify-secrets
+          - upload-testflight
+      bundle_id:
+        description: "iOS bundle identifier (required for upload-testflight, e.g. com.example.gooko)"
+        required: false
+        default: ""
+        type: string
+      build_number:
+        description: "Optional CURRENT_PROJECT_VERSION override for upload-testflight"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-ios-${{ inputs.mode }}
+  cancel-in-progress: false
+
+jobs:
+  verify-secrets:
+    if: ${{ inputs.mode == 'verify-secrets' }}
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - name: Verify macOS Developer ID certificate & password
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KEYCHAIN_PATH="$RUNNER_TEMP/gooko-signing.keychain-db"
+          KEYCHAIN_PASS="$(openssl rand -hex 24)"
+          P12_PATH="$RUNNER_TEMP/cert.p12"
+          G2_CA_PATH="$RUNNER_TEMP/DeveloperIDG2CA.cer"
+          cleanup() {
+            rm -f "$P12_PATH" "$G2_CA_PATH"
+            security delete-keychain "$KEYCHAIN_PATH" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          printf '%s' "$MACOS_CERT_P12_BASE64" | base64 --decode > "$P12_PATH"
+          curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$G2_CA_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          EXISTING_KEYCHAINS=()
+          while IFS= read -r kc; do
+            kc="${kc//\"/}"
+            kc="${kc#"${kc%%[![:space:]]*}"}"
+            [ -n "$kc" ] && EXISTING_KEYCHAINS+=("$kc")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$KEYCHAIN_PATH" "${EXISTING_KEYCHAINS[@]}"
+
+          security import "$G2_CA_PATH" -k "$KEYCHAIN_PATH" -A
+          security import "$P12_PATH" -P "$MACOS_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+
+          IDENTITIES="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH")"
+          echo "$IDENTITIES"
+          echo "$IDENTITIES" | grep -q "Developer ID Application:"
+
+      - name: Verify iOS Apple Development certificate & password
+        env:
+          IOS_DEV_CERT_P12_BASE64: ${{ secrets.IOS_DEV_CERT_P12_BASE64 }}
+          IOS_DEV_CERT_PASSWORD: ${{ secrets.IOS_DEV_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if [ -z "$IOS_DEV_CERT_P12_BASE64" ] || [ -z "$IOS_DEV_CERT_PASSWORD" ]; then
+            echo "error: IOS_DEV_CERT_P12_BASE64 and IOS_DEV_CERT_PASSWORD secrets are required" >&2
+            exit 1
+          fi
+          KEYCHAIN_PATH="$RUNNER_TEMP/gooko-ios-verify.keychain-db"
+          KEYCHAIN_PASS="$(openssl rand -hex 24)"
+          P12_PATH="$RUNNER_TEMP/ios-dev.p12"
+          WWDR_PATH="$RUNNER_TEMP/AppleWWDRCAG3.cer"
+          cleanup() {
+            rm -f "$P12_PATH" "$WWDR_PATH"
+            security delete-keychain "$KEYCHAIN_PATH" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          printf '%s' "$IOS_DEV_CERT_P12_BASE64" | base64 --decode > "$P12_PATH"
+          curl -fsSL https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer -o "$WWDR_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          EXISTING_KEYCHAINS=()
+          while IFS= read -r kc; do
+            kc="${kc//\"/}"
+            kc="${kc#"${kc%%[![:space:]]*}"}"
+            [ -n "$kc" ] && EXISTING_KEYCHAINS+=("$kc")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$KEYCHAIN_PATH" "${EXISTING_KEYCHAINS[@]}"
+
+          security import "$WWDR_PATH" -k "$KEYCHAIN_PATH" -A
+          security import "$P12_PATH" -P "$IOS_DEV_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+
+          IDENTITIES="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH")"
+          echo "$IDENTITIES" | grep -q "Apple Development:"
+          echo "Apple Development signing identity ready"
+
+      - name: Verify App Store Connect API key with notarytool
+        env:
+          ASC_API_KEY_BASE64: ${{ secrets.ASC_API_KEY_BASE64 }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KEY_PATH="$RUNNER_TEMP/AuthKey_${ASC_API_KEY_ID}.p8"
+          trap 'rm -f "$KEY_PATH"' EXIT
+          printf '%s' "$ASC_API_KEY_BASE64" | base64 --decode > "$KEY_PATH"
+
+          xcrun notarytool history \
+            --key "$KEY_PATH" \
+            --key-id "$ASC_API_KEY_ID" \
+            --issuer "$ASC_API_ISSUER_ID"
+
+  upload-testflight:
+    if: ${{ inputs.mode == 'upload-testflight' }}
+    # The app needs the Swift of Xcode 27 (the macos-26 image stops at Xcode 26.6, whose compiler rejects it).
+    runs-on: xcode-27
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Select latest Xcode 27
+        shell: bash
+        run: |
+          set -euo pipefail
+          XCODE="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$XCODE" ]; then sudo xcode-select -s "$XCODE"; fi
+          xcodebuild -version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/ios/DerivedData/SourcePackages
+          key: ${{ runner.os }}-ios-spm-${{ hashFiles('apps/ios/project.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-ios-spm-
+      - env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: brew install xcodegen
+      - name: Install persistent iOS Apple Development certificate
+        env:
+          IOS_DEV_CERT_P12_BASE64: ${{ secrets.IOS_DEV_CERT_P12_BASE64 }}
+          IOS_DEV_CERT_PASSWORD: ${{ secrets.IOS_DEV_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if [ -z "$IOS_DEV_CERT_P12_BASE64" ] || [ -z "$IOS_DEV_CERT_PASSWORD" ]; then
+            echo "error: IOS_DEV_CERT_P12_BASE64 and IOS_DEV_CERT_PASSWORD must be set so CI reuses a persistent Apple Development certificate instead of minting a new one per run" >&2
+            exit 1
+          fi
+          KEYCHAIN_PATH="$RUNNER_TEMP/gooko-ios-signing.keychain-db"
+          KEYCHAIN_PASS="$(openssl rand -hex 24)"
+          P12_PATH="$RUNNER_TEMP/ios-dev.p12"
+          WWDR_PATH="$RUNNER_TEMP/AppleWWDRCAG3.cer"
+          trap 'rm -f "$P12_PATH" "$WWDR_PATH"' EXIT
+
+          printf '%s' "$IOS_DEV_CERT_P12_BASE64" | base64 --decode > "$P12_PATH"
+          curl -fsSL https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer -o "$WWDR_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          EXISTING_KEYCHAINS=()
+          while IFS= read -r kc; do
+            kc="${kc//\"/}"
+            kc="${kc#"${kc%%[![:space:]]*}"}"
+            [ -n "$kc" ] && EXISTING_KEYCHAINS+=("$kc")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$KEYCHAIN_PATH" "${EXISTING_KEYCHAINS[@]}"
+          security default-keychain -d user -s "$KEYCHAIN_PATH"
+
+          security import "$WWDR_PATH" -k "$KEYCHAIN_PATH" -A
+          security import "$P12_PATH" -P "$IOS_DEV_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+
+          IDENTITIES="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH")"
+          echo "$IDENTITIES" | grep -q "Apple Development:"
+          echo "Apple Development signing identity ready"
+      - name: Archive & upload iOS build to TestFlight
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_BASE64: ${{ secrets.ASC_API_KEY_BASE64 }}
+          GOOKO_BUNDLE_ID: ${{ inputs.bundle_id }}
+          GOOKO_TESTFLIGHT_BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if [ -z "$GOOKO_BUNDLE_ID" ]; then
+            echo "error: bundle_id input is required for upload-testflight" >&2
+            exit 1
+          fi
+          KEY_PATH="$RUNNER_TEMP/AuthKey_${ASC_API_KEY_ID}.p8"
+          trap 'rm -f "$KEY_PATH"' EXIT
+          printf '%s' "$ASC_API_KEY_BASE64" | base64 --decode > "$KEY_PATH"
+
+          ASC_API_KEY_PATH="$KEY_PATH" bash scripts/ios-testflight.sh
+      - name: Clean up temporary signing keychain
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/gooko-ios-signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/ios-dev.p12" "$RUNNER_TEMP/AppleWWDRCAG3.cer"

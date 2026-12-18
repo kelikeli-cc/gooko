@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "indentation": { "spaces": 4 },
+  "tabWidth": 4,
+  "lineLength": 120,
+  "indentConditionalCompilationBlocks": false,
+  "indentSwitchCaseLabels": false,
+  "respectsExistingLineBreaks": true,
+  "lineBreakBeforeEachArgument": false,
+  "prioritizeKeepingFunctionOutputTogether": false,
+  "maximumBlankLines": 1,
+  "multiElementCollectionTrailingCommas": true,
+  "rules": {
+    "NoAccessLevelOnExtensionDeclaration": false,
+    "UseLetInEveryBoundCaseVariable": false
+  }
+}

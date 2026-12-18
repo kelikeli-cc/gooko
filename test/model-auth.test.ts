@@ -1,0 +1,158 @@
+import assert from "node:assert/strict";
+import { linkSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import type { ConversationHost } from "../src/conversations.ts";
+import { failingSignIns, ModelAuthLive } from "../src/model-auth/live.ts";
+import { ModelAuthManager } from "../src/model-auth/manager.ts";
+import { hostPiAuth, linkPiAuth, piLinkState, repairPiLink, unlinkPiAuth } from "../src/model-auth/pi-link.ts";
+import { scratch, TEST_MAIN, testHome, testStore, zhError } from "./helpers.ts";
+
+const authFile = (piDir: string) => join(piDir, "auth.json");
+const readAuth = (piDir: string) => JSON.parse(readFileSync(authFile(piDir), "utf8")) as Record<string, { type: string; key?: string }>;
+
+async function until(check: () => boolean, what: string): Promise<void> {
+  const deadline = Date.now() + 20_000;
+  while (!check()) {
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+test("an API key login asks for the key, stores it in Gooko's Pi directory and can be signed out", async () => {
+  const home = testHome(scratch("model-auth-key"));
+  const changes: (string | undefined)[] = [];
+  const auth = new ModelAuthManager(home, (change) => changes.push(change.provider));
+  const started = await auth.start("deepseek", "api_key");
+  assert.equal(started.state, "waiting");
+  assert.equal(started.prompt?.type, "secret");
+  await assert.rejects(auth.answer(started.loginId, started.prompt!.id + 1, "sk-x"), zhError(/已经回答过/));
+  const done = await auth.answer(started.loginId, started.prompt!.id, "sk-test-key");
+  // Done once the key is saved; the model list is fetched after (through the test home's closed proxy port: a warning).
+  assert.equal(done.state, "done");
+  assert.deepEqual(changes, ["deepseek"]);
+  assert.equal(readAuth(home.piDir).deepseek?.key, "sk-test-key");
+  await until(() => !auth.status(started.loginId).refreshing, "the model list fetch");
+  assert.ok(auth.status(started.loginId).warning);
+  // What the app sees never carries the key.
+  assert.doesNotMatch(JSON.stringify(auth.status(started.loginId)), /sk-test-key/);
+  const listed = (await auth.providers()).find((p) => p.id === "deepseek");
+  assert.equal(listed?.stored, "api_key");
+  assert.equal(listed?.configured, true);
+  await auth.logout("deepseek");
+  assert.deepEqual(changes, ["deepseek", "deepseek"]);
+  assert.equal(readAuth(home.piDir).deepseek, undefined);
+  await assert.rejects(auth.logout("../x"), zhError(/没有这个模型服务商/));
+});
+
+test("what is listed as signed in is what a conversation's Pi would see: not the server's own environment", async () => {
+  const home = testHome(scratch("model-auth-env"));
+  const saved = process.env.DEEPSEEK_API_KEY;
+  process.env.DEEPSEEK_API_KEY = "sk-from-the-shell";
+  try {
+    const listed = (await new ModelAuthManager(home, () => undefined).providers()).find((p) => p.id === "deepseek");
+    assert.equal(listed?.configured, false);
+  } finally {
+    if (saved === undefined) delete process.env.DEEPSEEK_API_KEY;
+    else process.env.DEEPSEEK_API_KEY = saved;
+  }
+});
+
+test("a login can be cancelled, and a new one ends the one before", async () => {
+  const home = testHome(scratch("model-auth-cancel"));
+  const auth = new ModelAuthManager(home, () => undefined);
+  const first = await auth.start("deepseek", "api_key");
+  const second = await auth.start("groq", "api_key");
+  assert.throws(() => auth.status(first.loginId), zhError(/已结束/));
+  assert.equal(auth.cancel(second.loginId).state, "cancelled");
+  assert.equal(auth.current()?.state, "cancelled");
+  await assert.rejects(auth.start("deepseek", "password"), zhError(/没有这种登录方式/));
+  auth.stop();
+});
+
+function linkSetup(name: string) {
+  const root = scratch(name);
+  const home = testHome(join(root, "gooko"));
+  const userHome = join(root, "user");
+  mkdirSync(join(userHome, ".pi", "agent"), { recursive: true });
+  writeFileSync(hostPiAuth(userHome), '{"anthropic":{"type":"api_key","key":"host"}}');
+  mkdirSync(home.piDir, { recursive: true });
+  writeFileSync(authFile(home.piDir), '{"openai":{"type":"api_key","key":"own"}}', { mode: 0o600 });
+  return { home, userHome };
+}
+
+test("this Mac's Pi sign-ins: linked, Gooko's own kept aside and put back", async () => {
+  const root = scratch("model-auth-link-none");
+  const bare = testHome(join(root, "gooko"));
+  assert.deepEqual(piLinkState(bare, join(root, "user")), { available: false, linked: false, dangling: false });
+  await assert.rejects(linkPiAuth(bare, join(root, "user")), zhError(/没有可用的 Pi 登录/));
+
+  const { home, userHome } = linkSetup("model-auth-link");
+  assert.deepEqual(await linkPiAuth(home, userHome), { available: true, linked: true, dangling: false });
+  assert.ok(lstatSync(authFile(home.piDir)).isSymbolicLink());
+  assert.equal(readAuth(home.piDir).anthropic?.key, "host");
+  assert.equal(statSync(join(home.piDir, "auth.json.before-pi-link")).mode & 0o777, 0o600);
+  assert.deepEqual(await unlinkPiAuth(home, userHome), { available: true, linked: false, dangling: false });
+  assert.equal(readAuth(home.piDir).openai?.key, "own");
+  assert.ok(!lstatSync(authFile(home.piDir)).isSymbolicLink());
+});
+
+test("the link waits for Pi's lock on the sign-in files, and a gone file sends Gooko back to its own", async () => {
+  const { home, userHome } = linkSetup("model-auth-link-lock");
+  // A Pi process in the middle of a refresh holds the lock on the host's file.
+  const lock = `${hostPiAuth(userHome)}.lock`;
+  mkdirSync(lock);
+  setTimeout(() => rmSync(lock, { recursive: true }), 300);
+  const started = Date.now();
+  await linkPiAuth(home, userHome);
+  assert.ok(Date.now() - started >= 250, "linked while a Pi process held the lock");
+  rmSync(hostPiAuth(userHome));
+  assert.deepEqual(piLinkState(home, userHome), { available: true, linked: true, dangling: true });
+  assert.equal(await repairPiLink(home, userHome), true);
+  assert.equal(readAuth(home.piDir).openai?.key, "own");
+  assert.equal(await repairPiLink(home, userHome), false);
+});
+
+test("two unlinks at once put Gooko's own sign-ins back once, and a link cut short does not block the next", async () => {
+  const { home, userHome } = linkSetup("model-auth-link-twice");
+  await linkPiAuth(home, userHome);
+  const lock = `${hostPiAuth(userHome)}.lock`;
+  mkdirSync(lock);
+  setTimeout(() => rmSync(lock, { recursive: true }), 300);
+  await Promise.all([unlinkPiAuth(home, userHome), unlinkPiAuth(home, userHome)]);
+  assert.equal(readAuth(home.piDir).openai?.key, "own");
+  // Stopped between keeping Gooko's file aside and swapping in the link: the kept name is the same file.
+  linkSync(authFile(home.piDir), join(home.piDir, "auth.json.before-pi-link"));
+  assert.equal((await linkPiAuth(home, userHome)).linked, true);
+  await unlinkPiAuth(home, userHome);
+  assert.equal(readAuth(home.piDir).openai?.key, "own");
+});
+
+test("a subscription login that fails two checks in a row leaves one note in the owner's main conversation", async () => {
+  const home = testHome(scratch("model-auth-check"));
+  const store = testStore(join(home.root, "app.sqlite"));
+  mkdirSync(join(home.root, "server"), { recursive: true });
+  mkdirSync(home.piDir, { recursive: true });
+  // Expired, and its refresh cannot reach the provider (the test home's proxy is a closed port).
+  writeFileSync(authFile(home.piDir), JSON.stringify({ anthropic: { type: "oauth", access: "a", refresh: "r", expires: 1 } }));
+  const notes: { conversation: string; text: string }[] = [];
+  const host = { forgetModels: () => undefined, list: () => [], recycle: async () => true } as unknown as ConversationHost;
+  const live = new ModelAuthLive(home, store, host, (conversation, _subject, text) => notes.push({ conversation, text }));
+  await live.check();
+  assert.equal(notes.length, 0, "one failed check (a Mac just awake, offline) is not reported");
+  await live.check();
+  await live.check();
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0]?.conversation, TEST_MAIN);
+  assert.match(notes[0]?.text ?? "", /Anthropic/);
+  assert.deepEqual(failingSignIns(home), ["anthropic"]);
+  // Another sign-in file (the Pi link) ends it, and so does signing out (or in again).
+  live.manager.linkChanged();
+  assert.deepEqual(failingSignIns(home), []);
+  await live.check();
+  await live.check();
+  assert.deepEqual(failingSignIns(home), ["anthropic"]);
+  await live.manager.logout("anthropic");
+  assert.deepEqual(failingSignIns(home), []);
+  live.stop();
+});

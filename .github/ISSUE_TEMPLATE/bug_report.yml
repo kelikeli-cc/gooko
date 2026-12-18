@@ -1,0 +1,108 @@
+name: Bug report
+description: Something in Gooko is broken, crashes, hangs, or behaves differently than documented or than it did before.
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One problem per issue. Write in English. Stick to what was observed; mark guesses as guesses.
+
+        **Privacy:** this repository is public and everyone can read issues. Never paste tokens, API keys, passwords, cookies, pairing links, Keychain values, private IPs or hostnames, personal names, or excerpts of private conversations. Redact paths and logs (`/Users/<user>/…`, `<token>`). Redacted, non-sensitive log lines and screenshots are welcome. A security problem goes through private vulnerability reporting instead (see SECURITY.md).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Server (launchd, store, protocol, Pi RPC)
+        - Desktop app
+        - iOS app
+        - Sessions & worktrees (projects, setup, archive, PR follow-up)
+        - Assistants & routines (delegation, wake-ups, schedules)
+        - Tools & MCP (browser, computer, MCP servers, skills)
+        - Secrets & notifications
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: bug_type
+    attributes:
+      label: Bug type
+      options:
+        - Regression (worked before, fails now)
+        - Crash or hang
+        - Wrong behavior (no crash)
+        - Data loss or corruption
+        - Security or privacy
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: One or two sentences on what is broken.
+      placeholder: After a server restart, a session that was mid-run stays marked interrupted and never resumes.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The shortest steps that reproduce it. Say how often it happens.
+      placeholder: |
+        1. Start a session that runs a long command.
+        2. Run `scripts/launchd.sh restart` while it is running.
+        3. Open the session after the server is back.
+        Happens every time.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should happen, ideally with a reference (docs, earlier version, similar feature).
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happens instead, including exact error messages.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Redacted log excerpts, screenshots, commands and their output, relevant file paths or code references (`src/…:line`). Logs are rendered as code.
+      render: shell
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The app version and build shown in Settings → Updates & about ("Gooko Desktop v… (build …)"), or the commit (`git rev-parse --short HEAD`) if you run from source, plus the macOS or iOS version. Settings → Updates & about → Export diagnostics (or `node src/cli.ts doctor --export diagnostics.json` from a checkout) writes a file with keys, sign-ins and addresses left out; read it, then attach it to the issue.
+      placeholder: Gooko Desktop v0.1.0 (build 201), macOS 26.1
+  - type: textarea
+    id: fix
+    attributes:
+      label: Suspected cause / suggested fix
+      description: Optional. Where you think the problem is and how you would fix it.
+  - type: dropdown
+    id: reporter
+    attributes:
+      label: Reported by
+      options:
+        - A person using Gooko
+        - An assistant (Gooko or another)
+        - A coding session
+        - Other
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy check
+      options:
+        - label: This issue contains no secrets, personal data, private network details, or private conversation excerpts.
+          required: true

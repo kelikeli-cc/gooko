@@ -1,0 +1,604 @@
+[
+  {
+    "name": "bash",
+    "args": {
+      "description": "跑单元测试",
+      "command": "cd ~/x && pnpm test"
+    },
+    "verb": "say",
+    "target": "跑单元测试"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "cd ~/repos/app && pnpm test"
+    },
+    "verb": "run",
+    "target": "pnpm test"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "FOO=1 pnpm verify && git status"
+    },
+    "verb": "run",
+    "target": "pnpm verify +1"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "cat src/main.ts"
+    },
+    "verb": "read",
+    "target": "src/main.ts",
+    "group": "read"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "sed -n 1,60p docs/codemode.md | cut -c1-260"
+    },
+    "verb": "read",
+    "target": "docs/codemode.md:1-60",
+    "group": "read"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "head -20 a/b/c.swift"
+    },
+    "verb": "read",
+    "target": "b/c.swift",
+    "group": "read"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "grep -rn \"worked for\" apps/ios/Gooko | head -5"
+    },
+    "verb": "search",
+    "target": "worked for · ios/Gooko",
+    "group": "search"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "rg -n workedFor"
+    },
+    "verb": "search",
+    "target": "workedFor",
+    "group": "search"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "ls -la src/pi"
+    },
+    "verb": "list",
+    "target": "src/pi",
+    "group": "list"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "sed -i '' s/a/b/ file.txt"
+    },
+    "verb": "edit",
+    "target": "file.txt"
+  },
+  {
+    "name": "read",
+    "args": {
+      "path": "/a/b/c/render.rs",
+      "offset": 320,
+      "limit": 101
+    },
+    "verb": "read",
+    "target": "c/render.rs:320-420",
+    "group": "read"
+  },
+  {
+    "name": "ls",
+    "args": {
+      "path": "/a/blocks/tool"
+    },
+    "verb": "list",
+    "target": "blocks/tool",
+    "group": "list"
+  },
+  {
+    "name": "grep",
+    "args": {
+      "pattern": "MessagePhase",
+      "path": "/a/b/models.rs"
+    },
+    "verb": "search",
+    "target": "MessagePhase · b/models.rs",
+    "group": "search"
+  },
+  {
+    "name": "edit",
+    "args": {
+      "path": "/a/b/MessageParser.swift"
+    },
+    "verb": "edit",
+    "target": "b/MessageParser.swift"
+  },
+  {
+    "name": "write",
+    "args": {
+      "path": "notes.md",
+      "content": "x"
+    },
+    "verb": "write",
+    "target": "notes.md"
+  },
+  {
+    "name": "codemode",
+    "args": "const a = await tools.mcp__chrome__navigate({url});\nreturn tools.bash({command:'ls'})",
+    "verb": "script",
+    "target": "Chrome · navigate、bash"
+  },
+  {
+    "name": "tool_search",
+    "args": {
+      "query": "jira issue"
+    },
+    "verb": "findTool",
+    "target": "jira issue",
+    "minor": true
+  },
+  {
+    "name": "mcp__atlassian__get_issue",
+    "args": {
+      "issueKey": "ACME-1"
+    },
+    "verb": "mcp",
+    "subject": "Atlassian · get issue",
+    "target": "ACME-1",
+    "quote": true
+  },
+  {
+    "name": "notify_owner",
+    "args": {
+      "title": "done",
+      "body": "all green"
+    },
+    "verb": "notify",
+    "target": "done",
+    "quote": true
+  },
+  {
+    "name": "mark_time_sensitive",
+    "args": {
+      "reason": "Checkout fails for everyone"
+    },
+    "verb": "markTimeSensitive",
+    "target": "Checkout fails for everyone",
+    "quote": true
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "cd ~/repos/app && python3 - <<'EOF'\np='a.ts'; s=open(p).read()\nEOF\ngrep -n clientLive apps/desktop/src/views/Conversation.tsx | head -3"
+    },
+    "verb": "script",
+    "target": "python3 +1"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "cd ~/x && pnpm verify 2>&1 | grep -E \"^ℹ (pass|fail)|✗\" | head -5; git add -A apps && git commit -q -m \"feat: step details\"; git push -q"
+    },
+    "verb": "run",
+    "target": "pnpm verify · git push -q +1"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "git push -q 2>&1 | tail -1"
+    },
+    "verb": "run",
+    "target": "git push -q"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "agent-browser --session gk close >/dev/null 2>&1; kill $(lsof -t -nP -iTCP:4911 -sTCP:LISTEN) 2>/dev/null; pkill -f \"user-data-dir=/tmp/gooko-ui/profile\"; rm -rf /tmp/gooko-ui"
+    },
+    "verb": "run",
+    "target": "agent-browser --session gk close · kill $(…) · pkill -f \"…\" · rm -rf /tmp/gooko-ui"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "R=/tmp/ui; sleep 1; cd ~/Code/app && (GOOKO_HOME=$R/home GOOKO_PORT=4911 node src/main.ts > $R/server.log 2>&1 &); cd apps/desktop && npx vite build"
+    },
+    "verb": "run",
+    "target": "node src/main.ts +1"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "cd ~/Code/app && pnpm verify > /tmp/v.log 2>&1; echo EXIT=$?; tail -5 /tmp/v.log"
+    },
+    "verb": "run",
+    "target": "pnpm verify +1"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "grep -n \"toolResultTimestamps\\|runningTools\" apps/desktop/src/views/Conversation.tsx | head -20 | cut -c1-200"
+    },
+    "verb": "search",
+    "target": "toolResultTimestamps|runningTools · views/Conversation.tsx",
+    "group": "search"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "grep -rn \"a\" src; grep -rn \"b\" apps"
+    },
+    "verb": "search",
+    "target": "a · src、b · apps",
+    "group": "search"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "sed -n 25,70p apps/desktop/src/clientLive.ts | cut -c1-220; grep -n \"draft:\" apps/desktop/src/client.ts | head -8"
+    },
+    "verb": "read",
+    "target": "src/clientLive.ts:25-70 +1"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "sed -i '' 's/to change one, create a worktree/to change one, call add_worktree/' src/gooko/launch.ts"
+    },
+    "verb": "edit",
+    "target": "gooko/launch.ts"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "xcodebuild test -project Gooko.xcodeproj -scheme Gooko -destination 'platform=iOS Simulator,id=ABCD' -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO > /tmp/ios.log 2>&1; echo exit=$?"
+    },
+    "verb": "run",
+    "target": "xcodebuild test -project Gooko.xcodeproj -scheme Gooko -destination \"…\"…"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "curl -sS -X POST https://api.example.com/v1/things -H 'Authorization: Bearer x' -d '{\"a\":1}'"
+    },
+    "verb": "run",
+    "target": "curl -sS -X POST https://api.example.com/v1/things -H \"…\" -d {\"a\":1}"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "echo done"
+    },
+    "verb": "run",
+    "target": "echo done"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "ssh host \"zsh -lc 'cd ~/Code/app && git pull --ff-only && scripts/deploy.sh restart'\""
+    },
+    "verb": "run",
+    "target": "ssh host · git pull --ff-only +1"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "description": "清理临时文件",
+      "command": "rm -rf ~/x && git reset --hard HEAD~3"
+    },
+    "verb": "say",
+    "target": "清理临时文件",
+    "risks": ["discard"]
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "find . -name '*.swift' -newer x | xargs wc -l | sort -n | tail"
+    },
+    "verb": "search",
+    "target": "*.swift · .",
+    "group": "search"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "node -e \"console.log(require('./package.json').version)\""
+    },
+    "verb": "script",
+    "target": "node"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "cat > /tmp/x.ts <<'EOF'\nconst a = 1;\nEOF"
+    },
+    "verb": "write",
+    "target": "/tmp/x.ts"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "echo 'x' >> ~/.zshrc"
+    },
+    "verb": "write",
+    "target": "~/.zshrc"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "bash -lc 'cd /a && pnpm test'"
+    },
+    "verb": "run",
+    "target": "pnpm test"
+  },
+  {
+    "name": "codemode",
+    "args": {
+      "code": "return [1,2,3].map(x => x*2)"
+    },
+    "verb": "script"
+  },
+  {
+    "name": "mcp__atlassian__createJiraIssue",
+    "args": {
+      "cloudId": "abc-123",
+      "projectKey": "OK",
+      "summary": "Fix login"
+    },
+    "verb": "mcp",
+    "subject": "Atlassian · createJiraIssue"
+  },
+  {
+    "name": "mcp__x__call",
+    "args": {
+      "apiToken": "s3cret",
+      "sessionId": "1",
+      "note": "hello there"
+    },
+    "verb": "mcp",
+    "subject": "X · call"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "cat <<EOF\nEOF\ngit status"
+    },
+    "verb": "run",
+    "target": "cat +1"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "cat > /tmp/a.txt <<'EOF'\nhello\nEOF\npnpm test"
+    },
+    "verb": "write",
+    "target": "/tmp/a.txt +1"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "command": "cat files.txt | xargs rm"
+    },
+    "verb": "read",
+    "target": "files.txt · xargs rm"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "description": "清理缓存",
+      "command": "find . -name '*.tmp' | xargs rm -f"
+    },
+    "verb": "say",
+    "target": "清理缓存"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "description": "重新准备临时环境",
+      "command": "rm -rf /tmp/qa-scan /tmp/venv"
+    },
+    "verb": "say",
+    "target": "重新准备临时环境"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "description": "从用例文档里找对应的示例数据",
+      "command": "cd /tmp && rm -rf qa-scan && git clone -q --depth 1 https://github.com/acme/qa-agents.git qa-scan && grep -rn sample qa-scan/docs | head"
+    },
+    "verb": "say",
+    "target": "从用例文档里找对应的示例数据"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "description": "改用纯 Python 的 requests 拉数据",
+      "command": "rm -rf /tmp/venv && python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q requests"
+    },
+    "verb": "say",
+    "target": "改用纯 Python 的 requests 拉数据"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "description": "清理测试产物",
+      "command": "rm -rf test-results reports/*-tmp.mjs && rmdir out"
+    },
+    "verb": "say",
+    "target": "清理测试产物"
+  },
+  {
+    "name": "bash",
+    "args": {
+      "description": "清理未跟踪文件",
+      "command": "git clean -fdx"
+    },
+    "verb": "say",
+    "target": "清理未跟踪文件",
+    "risks": ["delete"]
+  },
+  {
+    "name": "bash",
+    "args": {
+      "description": "删除旧分支",
+      "command": "git branch -D x"
+    },
+    "verb": "say",
+    "target": "删除旧分支",
+    "risks": ["delete"]
+  },
+  {
+    "name": "bash",
+    "args": {
+      "description": "清理并重启",
+      "command": "rm -rf dist && pkill -f vite && git reset --hard && git push -f"
+    },
+    "verb": "say",
+    "target": "清理并重启",
+    "risks": ["kill", "discard", "push"]
+  },
+  {
+    "name": "bash",
+    "args": {
+      "description": "清理系统目录",
+      "command": "sudo rm -rf /var/x"
+    },
+    "verb": "say",
+    "target": "清理系统目录",
+    "risks": ["admin"]
+  },
+  {
+    "name": "bash",
+    "args": {
+      "description": "推送分支",
+      "command": "git -C ../repo push origin HEAD"
+    },
+    "verb": "say",
+    "target": "推送分支",
+    "risks": ["push"]
+  },
+  {
+    "name": "read",
+    "args": {
+      "path": "src/a.ts",
+      "offset": 10,
+      "limit": 0
+    },
+    "verb": "read",
+    "target": "src/a.ts:10",
+    "group": "read"
+  },
+  {
+    "name": "mcp__exa__web_search_exa",
+    "args": {
+      "query": "pi coding agent changelog"
+    },
+    "verb": "mcp",
+    "subject": "Exa · web search",
+    "target": "pi coding agent changelog",
+    "quote": true
+  },
+  {
+    "name": "mcp__exa__web_fetch_exa",
+    "args": {
+      "urls": ["https://pi.dev/changelog"]
+    },
+    "verb": "mcp",
+    "subject": "Exa · web fetch",
+    "target": "https://pi.dev/changelog"
+  },
+  {
+    "name": "mcp__exa__web_fetch_exa",
+    "args": {
+      "urls": ["https://pi.dev/changelog", "https://pi.dev/docs", "https://pi.dev"]
+    },
+    "verb": "mcp",
+    "subject": "Exa · web fetch",
+    "target": "https://pi.dev/changelog +2"
+  },
+  {
+    "name": "mcp__x__search_posts_all",
+    "args": {
+      "query": "gooko agent"
+    },
+    "verb": "mcp",
+    "subject": "X · search posts all",
+    "target": "gooko agent",
+    "quote": true
+  },
+  {
+    "name": "mcp__x__get_users_by_username",
+    "args": {
+      "username": "alice"
+    },
+    "verb": "mcp",
+    "subject": "X · get users by username",
+    "target": "alice",
+    "quote": true
+  },
+  {
+    "name": "mcp__x__get_users_by_usernames",
+    "args": {
+      "usernames": ["alice", "1234567890", "bob"]
+    },
+    "verb": "mcp",
+    "subject": "X · get users by usernames",
+    "target": "alice +1",
+    "quote": true
+  },
+  {
+    "name": "mcp__x__get_user",
+    "args": {
+      "user_id": "1234567890",
+      "handle": "<@U123>"
+    },
+    "verb": "mcp",
+    "subject": "X · get user"
+  },
+  {
+    "name": "mcp__exa__exa",
+    "args": {},
+    "verb": "mcp",
+    "subject": "Exa · exa"
+  },
+  {
+    "name": "note_project",
+    "args": {
+      "project": "gooko",
+      "note": "Local postgres listens on port 5433."
+    },
+    "verb": "write",
+    "target": "gooko",
+    "ref": "project"
+  },
+  {
+    "name": "note_project",
+    "args": {
+      "note": "Local postgres listens on port 5433."
+    },
+    "verb": "write",
+    "target": "Local postgres listens on port 5433.",
+    "quote": true
+  },
+  {
+    "name": "subagent",
+    "args": {
+      "label": "Check release channel",
+      "task": "Look up the latest release status in Slack"
+    },
+    "verb": "research",
+    "target": "Check release channel",
+    "quote": true
+  }
+]

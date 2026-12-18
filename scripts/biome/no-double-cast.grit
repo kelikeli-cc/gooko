@@ -1,0 +1,15 @@
+language js
+
+// A chained assertion (`as unknown as X`, `as any as X`) silences a type mismatch instead of resolving it.
+// Narrow the value, or put the one unavoidable cast in a typed boundary helper.
+TsAsExpression(expression=$inner) as $cast where {
+  $inner <: or {
+    TsAsExpression(ty=$via),
+    JsParenthesizedExpression(expression=TsAsExpression(ty=$via))
+  },
+  $via <: or {
+    TsUnknownType(),
+    TsAnyType()
+  },
+  register_diagnostic(span=$cast, message="No chained type assertion (as unknown as / as any as): narrow the value or use a typed boundary helper.")
+}

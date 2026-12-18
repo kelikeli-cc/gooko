@@ -1,0 +1,289 @@
+// What the apps ask the server for, one request at a time (`Gooko.handle`): the draining refusal, then the handler
+// of the request's area. Each area answers its own requests next to the rest of its code; the few that belong to no
+// area are answered here.
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { SaveAssistantInput } from "../assistant.ts";
+import { resolveAvatarInput } from "../avatar-store.ts";
+import type { BrowserController } from "../browser-control.ts";
+import { type ClientLanguage, clientError } from "../client-errors.ts";
+import { parseQueueMutation } from "../conversation-queue.ts";
+import type { ConversationHost } from "../conversations.ts";
+import type { GookoHome } from "../home.ts";
+import type { Jobs } from "../jobs/jobs.ts";
+import type { KeepAwakeController } from "../keep-awake.ts";
+import type { McpLive } from "../mcp/live.ts";
+import { handleMcpRequest } from "../mcp/requests.ts";
+import type { McpLoginManager } from "../mcp.ts";
+import type { ModelAuthManager } from "../model-auth/manager.ts";
+import { handleProjectRequest } from "../projects/requests.ts";
+import type { Project } from "../projects.ts";
+import type {
+  AssistantInfo,
+  AutomationStatusResponse,
+  ClientContext,
+  ConversationPrSummary,
+  PrInfo,
+  RequestMethod,
+  ScheduleInfo,
+  SearchResultKind,
+  SessionArchivePreview,
+  SetupProgress,
+} from "../protocol.ts";
+import { handlePushRequest } from "../push/requests.ts";
+import type { PushService } from "../push/service.ts";
+import { handleRoutineRequest } from "../routines/requests.ts";
+import type { RoutineScheduler, ScheduleInput } from "../routines/scheduler.ts";
+import type { AddedSessionWorktree, AddSessionWorktreeOptions } from "../sessions/lifecycle.ts";
+import type { PrFollower } from "../sessions/pr-follow.ts";
+import { handleSessionRequest } from "../sessions/requests.ts";
+import type { SessionRunner } from "../sessions/runner.ts";
+import { assistantDefaults, settingsFor, supportedThinkingLevels } from "../settings.ts";
+import { METHODS, type MethodArea, type MethodsIn, MUTATING_METHODS } from "../shared/methods.ts";
+import type { ConversationRow, Store } from "../store.ts";
+import { handleTaskRequest } from "../tasks/requests.ts";
+import type { Tasks } from "../tasks/tasks.ts";
+import { handleSecretRequest } from "../vault/requests.ts";
+import type { SecretVault } from "../vault/secrets.ts";
+import { type CreateSession, makeParamHelpers, unknownRequest } from "./helpers.ts";
+import { handleSettingsRequest } from "./settings-requests.ts";
+import { handleSkillRequest } from "./skill-requests.ts";
+
+export interface GookoRequestContext {
+  readonly home: GookoHome;
+  readonly store: Store;
+  readonly host: ConversationHost;
+  readonly runner: SessionRunner;
+  readonly background: Jobs;
+  readonly scheduler: RoutineScheduler;
+  readonly mcpLogin: McpLoginManager;
+  readonly mcp: McpLive;
+  readonly modelAuth: ModelAuthManager;
+  /** Default models changed or a connectivity test passed: conversations waiting for a model may now greet. */
+  readonly modelsReady: () => void;
+  readonly browser: BrowserController;
+  readonly keepAwake: KeepAwakeController;
+  readonly secrets: SecretVault;
+  readonly syncingSessions: Set<string>;
+  readonly archivingSessions: ReadonlySet<string>;
+  readonly isDraining: () => boolean;
+  readonly isStopping: () => boolean;
+  readonly assistants: () => AssistantInfo[];
+  readonly createSession: (request: CreateSession) => string;
+  readonly addSessionWorktree: (id: string, options: AddSessionWorktreeOptions) => Promise<AddedSessionWorktree>;
+  readonly archive: (
+    id: string,
+    options?: { deleteBranch?: boolean; language?: ClientLanguage },
+  ) => Promise<{ note: string; kept: boolean; scriptFailed?: boolean }>;
+  readonly archivePreview: (id: string, language?: ClientLanguage) => Promise<SessionArchivePreview>;
+  readonly saveAssistant: (input: SaveAssistantInput) => Promise<AssistantInfo>;
+  readonly deleteAssistant: (userId: string, id: string) => Promise<void>;
+  readonly saveSchedule: (input: ScheduleInput) => ScheduleInfo;
+  readonly project: (id: string) => Project;
+  readonly projectsChanged: () => void;
+  readonly scheduleWarmRefill: (projectId: string) => void;
+  readonly cancelWarmRefill: (projectId: string) => Promise<void>;
+  readonly updatePrCache: (id: string, pr?: PrInfo) => void;
+  readonly prSummary: (id: string) => ConversationPrSummary | undefined;
+  readonly prFollow: Pick<PrFollower, "enabled" | "setEnabled">;
+  readonly buildSetupProgress: (row: ConversationRow, project?: Project, log?: string) => SetupProgress | undefined;
+  readonly handleSetupAction: (id: string, action: "retry" | "skip" | "cancel") => Promise<{ ok: true; setup: string }>;
+  readonly settingsSnapshot: (userId: string) => unknown;
+  readonly automationStatus: () => Promise<AutomationStatusResponse>;
+  readonly disconnectDevice: (deviceId: string) => void;
+  readonly renameDevice: (deviceId: string, name: string) => void;
+  readonly devicesSnapshot: () => unknown;
+  readonly push: PushService;
+  readonly tasks: Tasks; // what was handed to assistants (src/tasks/tasks.ts)
+}
+
+/** One request as it arrived: its fields, its idempotency key, and who sent it from which device. */
+export interface RequestCall {
+  readonly params: Readonly<Record<string, unknown>>;
+  readonly key: string;
+  readonly client: ClientContext;
+}
+
+type AreaHandler<A extends MethodArea> = (ctx: GookoRequestContext, method: MethodsIn<A>, call: RequestCall) => unknown;
+
+// Which module answers which requests is the `area` column of src/shared/methods.ts. Each handler's switch is checked
+// against its area's methods by the compiler (`unknownRequest` takes `never`), so a new row cannot go unanswered.
+const AREAS: { readonly [A in Exclude<MethodArea, "connection">]: AreaHandler<A> } = {
+  core: handleCoreRequest,
+  sessions: handleSessionRequest,
+  projects: handleProjectRequest,
+  routines: handleRoutineRequest,
+  tasks: handleTaskRequest,
+  skills: (ctx, method, { params, client }) => handleSkillRequest(ctx.home, method, params, client),
+  mcp: (ctx, method, { params, client }) => handleMcpRequest(ctx, method, params, client),
+  settings: handleSettingsRequest,
+  push: handlePushRequest,
+  secrets: (ctx, method, { params, key, client }) => handleSecretRequest(ctx, method, params, key, client),
+};
+
+export async function handleGookoRequest(
+  ctx: GookoRequestContext,
+  method: RequestMethod,
+  params: Readonly<Record<string, unknown>>,
+  key: string,
+  client: ClientContext,
+): Promise<unknown> {
+  if (ctx.isDraining() && (MUTATING_METHODS.has(method) || (method === "session_run_script" && params.action === "start"))) {
+    throw clientError("Gooko is restarting; try again in a moment", "Gooko 正在重启，请稍后再试");
+  }
+  const area = METHODS[method].area;
+  // What needs the connection itself (pairing, drafts, presence) is answered in src/server.ts before it gets here.
+  if (area === "connection") throw new Error(`unknown request ${method}`);
+  // Each handler takes its own area's methods; `method` is one of them by the table's `area` column.
+  const answer: (ctx: GookoRequestContext, method: never, call: RequestCall) => unknown = AREAS[area];
+  return await answer(ctx, method as never, { params, key, client });
+}
+
+/** Assistants, a conversation's model, queue and read state, search, and the person's devices. */
+async function handleCoreRequest(ctx: GookoRequestContext, method: MethodsIn<"core">, { params, client }: RequestCall): Promise<unknown> {
+  const { str, bool, need } = makeParamHelpers(params);
+  switch (method) {
+    case "list_assistants":
+      return { assistants: ctx.assistants() };
+    case "save_assistant": {
+      const assistant = await ctx.saveAssistant({
+        id: str("id") || undefined,
+        name: need("name"),
+        description: str("description"),
+        soul: str("soul"),
+        avatar: await resolveAvatarInput(ctx.home, ctx.store, client.userId, params.avatar, "assistant", { allowHostPath: false }),
+        model: str("model"),
+        thinking: str("thinking"),
+        userId: client.userId,
+      });
+      return { assistant };
+    }
+    case "delete_assistant": {
+      await ctx.deleteAssistant(client.userId, need("id"));
+      return { ok: true };
+    }
+    case "dismiss_interrupted":
+      ctx.host.dismissInterrupted(need("conversation"));
+      return {};
+    case "mark_read": {
+      const conv = need("conversation");
+      ctx.host.markRead(conv);
+      ctx.push.onConversationRead(client.userId, conv, client.deviceId);
+      return {};
+    }
+    case "set_model":
+      await ctx.host.setModel(need("conversation"), need("model"), str("thinking") || undefined);
+      return {};
+    case "list_models": {
+      const settings = settingsFor(ctx.home, client.userId);
+      // Only providers Gooko's Pi is logged in to (auth.json's keys; nothing else is read from it) or that its
+      // models.json sets up (a local or custom provider).
+      const keysOf = (file: string, pick: (json: Record<string, unknown>) => unknown = (json) => json) => {
+        try {
+          return Object.keys(pick(JSON.parse(readFileSync(join(ctx.home.piDir, file), "utf8"))) ?? {});
+        } catch {
+          return [];
+        }
+      };
+      const providers = new Set([...keysOf("auth.json"), ...keysOf("models.json", (json) => json.providers)]);
+      const all = (await ctx.host.availableModels()) as ({
+        provider: string;
+        id: string;
+        reasoning?: boolean;
+        thinkingLevelMap?: Record<string, string | null>;
+      } & Record<string, unknown>)[];
+      const usable = (providers?.size ? all.filter((m) => providers.has(m.provider)) : all).map((m) => ({
+        ...m,
+        thinkingLevels: supportedThinkingLevels(m),
+      }));
+      // `assistantDefault`: what an assistant without a model of its own uses (Models → Assistants).
+      const defaults = { default: settings.model, assistantDefault: assistantDefaults(settings).model, thinking: settings.thinkingLevel };
+      if (bool("all")) return { models: usable, ...defaults };
+      // The owner's list, in its order (and the default models even if they are not on it).
+      const pinned = [...new Set([...settings.models, settings.model, ...(settings.assistantModel ? [settings.assistantModel] : [])])];
+      const models = settings.models.length ? pinned.map((ref) => usable.find((m) => `${m.provider}/${m.id}` === ref)).filter(Boolean) : usable;
+      return { models, ...defaults };
+    }
+    case "rename_device": {
+      const id = need("id");
+      const name = need("name");
+      const updated = ctx.store.renameDevice(id, name);
+      if (!updated) throw clientError("Device not found, or it has already been removed", "找不到这台设备，或设备已被移除");
+      ctx.renameDevice(id, updated.name);
+      return { device: updated, devices: ctx.devicesSnapshot() };
+    }
+    case "revoke_device": {
+      const id = need("id");
+      if (!ctx.store.revokeDevice(id)) throw clientError("Device not found, or it has already been removed", "找不到这台设备，或设备已被移除");
+      ctx.push.unregister(id);
+      ctx.disconnectDevice(id);
+      return { devices: ctx.devicesSnapshot() };
+    }
+    case "search": {
+      const query = str("query") ?? "";
+      const rawScope = str("scope");
+      const conversationId = str("conversationId")?.slice(0, 200);
+      if (rawScope === "conversation" && !conversationId) {
+        throw new Error("conversation scope requires conversationId");
+      }
+      const scope = rawScope === "conversation" ? "conversation" : "all";
+      const rawKinds = Array.isArray(params.kinds) ? params.kinds : undefined;
+      const validKinds = new Set<SearchResultKind>(["conversation", "message", "link", "pr", "ticket", "file"]);
+      const kinds = rawKinds ? rawKinds.filter((k): k is SearchResultKind => typeof k === "string" && validKinds.has(k as SearchResultKind)) : undefined;
+      const includeArchived = typeof params.includeArchived === "boolean" ? params.includeArchived : true;
+      const project = str("project")?.slice(0, 200);
+      const site = str("site")?.slice(0, 200);
+      const rawRole = str("role");
+      const role = rawRole === "user" || rawRole === "assistant" ? rawRole : undefined;
+      const sinceMs = typeof params.sinceMs === "number" && Number.isFinite(params.sinceMs) ? params.sinceMs : undefined;
+      const limit = typeof params.limit === "number" && Number.isFinite(params.limit) ? params.limit : undefined;
+      return ctx.store.search(
+        {
+          query,
+          scope,
+          ...(conversationId ? { conversationId } : {}),
+          ...(kinds !== undefined ? { kinds } : {}),
+          includeArchived,
+          ...(project ? { project } : {}),
+          ...(site ? { site } : {}),
+          ...(role ? { role } : {}),
+          ...(sinceMs !== undefined ? { sinceMs } : {}),
+          ...(limit !== undefined ? { limit } : {}),
+          userId: client.userId,
+        },
+        ctx.prSummary,
+      );
+    }
+    case "history_around": {
+      const conversation = need("conversation");
+      const rawSeq = params.seq ?? 0;
+      if (typeof rawSeq !== "number" || !Number.isSafeInteger(rawSeq) || rawSeq < 0) {
+        throw clientError("Invalid message position", "无效的消息位置");
+      }
+      const before = typeof params.before === "number" && Number.isFinite(params.before) ? params.before : 25;
+      const after = typeof params.after === "number" && Number.isFinite(params.after) ? params.after : 25;
+      return ctx.host.historyAround(conversation, rawSeq, before, after);
+    }
+    case "update_queue": {
+      const conversation = need("conversation");
+      return await ctx.host.updateQueue(conversation, parseQueueMutation(params));
+    }
+    case "list_jobs": {
+      const conversation = need("conversation");
+      const row = ctx.store.conversation(conversation);
+      if (!row) throw clientError(`Conversation not found: ${conversation}`, `找不到这个对话：${conversation}`);
+      return { jobs: ctx.background.listForClient(row) };
+    }
+    case "stop_job": {
+      const conversation = need("conversation");
+      const jobId = need("jobId");
+      const row = ctx.store.conversation(conversation);
+      if (!row) throw clientError(`Conversation not found: ${conversation}`, `找不到这个对话：${conversation}`);
+      ctx.background.halt(row, jobId);
+      return { ok: true, jobs: ctx.background.listForClient(row) };
+    }
+    default:
+      return unknownRequest(method);
+  }
+}

@@ -1,0 +1,3 @@
+"NSCameraUsageDescription" = "Used to scan pairing QR codes from Gooko Desktop and take photos in chat.";
+"NSLocalNetworkUsageDescription" = "Used to discover and connect directly to your Gooko host on the local network.";
+"NSPhotoLibraryUsageDescription" = "Show recent photos and videos so you can choose which ones to attach to a message.";

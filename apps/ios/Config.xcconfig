@@ -1,0 +1,7 @@
+// The bundle id and signing team of this build. To build under your own Apple account, copy
+// Local.xcconfig.example to Local.xcconfig (gitignored) and set both there.
+GOOKO_BUNDLE_ID = com.yikzero.gooko
+DEVELOPMENT_TEAM =
+GOOKO_APP_ENTITLEMENTS = Gooko/Resources/Gooko.entitlements
+GOOKO_NSE_ENTITLEMENTS = GookoNotificationService/GookoNotificationService.entitlements
+#include? "Local.xcconfig"

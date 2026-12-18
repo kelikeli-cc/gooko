@@ -1,0 +1,54 @@
+{
+  "fill": {
+    "linear-gradient": ["srgb:0.02353,0.04706,0.08627,1.00000", "srgb:0.06275,0.11765,0.19216,1.00000"]
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "glints.svg",
+          "name": "glints"
+        }
+      ]
+    },
+    {
+      "layers": [
+        {
+          "glass": true,
+          "image-name": "eyes.svg",
+          "name": "eyes"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.44
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": true,
+          "image-name": "body.svg",
+          "name": "body"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.52
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "glow.svg",
+          "name": "glow"
+        }
+      ]
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

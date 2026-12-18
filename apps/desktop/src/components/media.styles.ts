@@ -1,0 +1,148 @@
+import * as stylex from "@stylexjs/stylex";
+import { colors, layout, radii, shadows, zIndex } from "../theme/tokens.stylex.ts";
+
+const dropFade = stylex.keyframes({
+  from: { opacity: 0 },
+  to: { opacity: 1 },
+});
+
+const dropLift = stylex.keyframes({
+  from: { opacity: 0, transform: "translateY(6px) scale(0.97)" },
+  to: { opacity: 1, transform: "translateY(0) scale(1)" },
+});
+
+// Shared StyleX styles for chat media strips, inline file links, user attachments, and drag-and-drop overlay.
+export const mediaStyles = stylex.create({
+  imgStrip: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 6,
+  },
+  imgMore: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    minWidth: 48,
+    height: 156,
+    paddingBlock: 0,
+    paddingInline: 12,
+    borderWidth: 0,
+    borderRadius: radii.xs,
+    backgroundColor: {
+      default: colors.tray,
+      ":hover": colors.hover,
+    },
+    boxShadow: `inset 0 0 0 0.5px ${colors.line}`,
+    color: {
+      default: colors.text,
+      ":hover": colors.ink,
+    },
+    fontSize: 13,
+    fontWeight: 500,
+    fontVariantNumeric: "tabular-nums",
+    transitionProperty: "background-color, color",
+    transitionDuration: "140ms",
+    transitionTimingFunction: "ease",
+  },
+  fileLink: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 4,
+    marginBlock: 0,
+    marginInline: 1,
+    paddingBlock: 1,
+    paddingInline: 7,
+    borderWidth: 0,
+    borderRadius: radii.xs,
+    backgroundColor: {
+      default: colors.tray,
+      ":hover": colors.hover,
+    },
+    boxShadow: {
+      default: `inset 0 0 0 0.5px ${colors.line}`,
+      ":hover": `inset 0 0 0 0.5px ${colors.lineStrong}`,
+    },
+    fontFamily: "inherit",
+    fontSize: "0.92em",
+    lineHeight: "inherit",
+    color: colors.strong,
+    verticalAlign: "baseline",
+    transitionProperty: "background-color",
+    transitionDuration: "120ms",
+    transitionTimingFunction: "ease",
+  },
+  userAttachments: {
+    display: "flex",
+    flexWrap: "wrap",
+    justifyContent: "flex-end",
+    gap: 8,
+    marginBottom: 6,
+  },
+  dropOverlay: {
+    position: "absolute",
+    inset: 0,
+    zIndex: zIndex.header,
+    display: "flex",
+    padding: 14,
+    backgroundColor: `color-mix(in srgb, ${colors.panel} 92%, transparent)`,
+    pointerEvents: "none",
+    animationName: {
+      default: dropFade,
+      "@media (prefers-reduced-motion: reduce)": "none",
+    },
+    animationDuration: "150ms",
+    animationTimingFunction: "ease",
+    animationFillMode: "both",
+  },
+  dropFrame: {
+    flex: 1,
+    display: "grid",
+    placeItems: "center",
+    padding: 24,
+    borderRadius: radii.lg,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderColor: `color-mix(in srgb, ${colors.ink} 16%, transparent)`,
+    backgroundColor: `color-mix(in srgb, ${colors.tray} 42%, transparent)`,
+  },
+  dropHint: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: 8,
+    maxWidth: 360,
+    textAlign: "center",
+    animationName: {
+      default: dropLift,
+      "@media (prefers-reduced-motion: reduce)": "none",
+    },
+    animationDuration: "180ms",
+    animationTimingFunction: layout.ease,
+    animationFillMode: "both",
+  },
+  dropHintIcon: {
+    display: "grid",
+    placeItems: "center",
+    width: 48,
+    height: 48,
+    marginBottom: 4,
+    borderRadius: radii.lg,
+    backgroundColor: colors.card,
+    boxShadow: shadows.pop,
+    color: colors.ink,
+  },
+  dropHintTitle: {
+    fontSize: 14.5,
+    fontWeight: 600,
+    letterSpacing: "-0.01em",
+    color: colors.strong,
+  },
+  dropHintDesc: {
+    fontSize: 12.5,
+    lineHeight: 1.5,
+    color: colors.muted,
+    textWrap: "balance",
+  },
+});

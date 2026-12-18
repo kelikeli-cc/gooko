@@ -1,0 +1,673 @@
+{
+  "schemaVersion": 2,
+  "context": "Gooko is a macOS and iOS app for a private assistant running on an always-on Mac (the host). Each person has their own assistant (named Gooko until renamed) and may create additional assistants with their own names: always call them by name or 'assistant' / '助手', never 'Agent', 'Coding Agent', or by a role (NAMING_RULE in src/prompt.ts). Coding sessions run in Git worktrees. Write calm, direct, beginner-friendly product UI in sentence case (Apple HIG / Linear tone; full guide in docs/i18n.md).",
+  "rules": {
+    "placeholders": "Preserve every {placeholder} verbatim without translating or renaming it. Keep singular *One keys paired with their base key.",
+    "punctuation": "No trailing period (. or 。) on titles, labels, buttons, tooltips, empty states, toasts, error lines, or single-sentence subtitles/hints. Use periods on every sentence only inside multi-sentence body paragraphs (2+ sentences).",
+    "emDash": "Do not overuse em-dashes (—) in English as a default cause–action joiner. Prefer two crisp sentences, a comma, or a tightened single sentence.",
+    "tone": "Calm, clear, human, and beginner-friendly. Never blame or apologize in errors; state what happened and the next step. Address the user as 'you' / '你' (never '您' or '用户').",
+    "layout": "Never reference screen positions (e.g. 'top right', 'below', 'above', '右上角', '右侧', '下方', '上方'); name the control instead. Keep button, pill, and tab labels very short.",
+    "antiSlop": {
+      "en": [
+        "seamlessly",
+        "effortlessly",
+        "leverage",
+        "robust",
+        "comprehensive",
+        "supercharge",
+        "streamline",
+        "empower",
+        "in one click",
+        "next-gen"
+      ],
+      "zh-CN": [
+        "无缝",
+        "轻松",
+        "一键",
+        "赋能",
+        "助力",
+        "打造",
+        "全面",
+        "智能驱动",
+        "保持静默",
+        "查调",
+        "人设",
+        "首屏",
+        "登录态",
+        "巡检",
+        "结案",
+        "待跟进线索",
+        "回收站",
+        "基线分支",
+        "证书指纹",
+        "吊销"
+      ]
+    }
+  },
+  "doNotTranslate": [
+    "Apple",
+    "Gooko",
+    "Gooko.app",
+    "Pi",
+    "Mac",
+    "macOS",
+    "Git",
+    "GitHub",
+    "Jira",
+    "Notion",
+    "Figma",
+    "Confluence",
+    "Sentry",
+    "PostHog",
+    "Conductor",
+    "PR",
+    "CI",
+    "MCP",
+    "OAuth",
+    "API",
+    "HTTP",
+    "SSH",
+    "URL",
+    "ID",
+    "KB",
+    "MB",
+    "JSON",
+    "TOML",
+    "Markdown",
+    "DMG",
+    "CLI",
+    "PATH",
+    "Claude",
+    "Cursor",
+    "Codex",
+    "Linear",
+    "Slack",
+    "Tailscale",
+    "Chrome",
+    "CuaDriver",
+    "CuaDriver.app",
+    "Token",
+    "SKILL.md",
+    "USER.md",
+    "worktree",
+    "Cron",
+    "gh",
+    "npx",
+    "localhost",
+    "mcpServers",
+    "config.toml",
+    "$@",
+    "$GOOKO_PORT",
+    "GOOKO_HTTP_PROXY",
+    ".worktreeinclude",
+    "gooko://pair#…"
+  ],
+  "style": {
+    "en": "US English, sentence case everywhere. Curly apostrophes and double quotes (’ “ ”), single Unicode ellipsis (…). Avoid em-dash overuse. No trailing period on single-sentence UI copy.",
+    "zh-CN": "Mainland Simplified Chinese with full-width punctuation, corner brackets 「」 for quoted UI items/names, single Unicode ellipsis (…), and one half-width space between Chinese and Latin words or digits (no space before % or next to full-width punctuation). Address user as 你 (never 您). Use Apple macOS/iOS Chinese terms (访达, 废纸篓, 应用程序). No trailing 。 on single-sentence UI copy."
+  },
+  "areas": {
+    "about": "Settings → Updates & about: system status checks and diagnostics export",
+    "assistants": "Settings → Assistants: managing your default and custom assistants",
+    "automation": "Settings → Browser & computer use: dedicated Chrome browser and macOS desktop control",
+    "avatar": "Avatar picker and image cropper dialog",
+    "chat": "Conversation view: messages, tool step labels, process summary, model errors, background notices",
+    "cmd": "Command palette header",
+    "common": "Generic buttons, labels, and accessibility text reused across the app",
+    "compat": "Version compatibility warning banner between desktop app and host server",
+    "composer": "Message input box: placeholders, send/queue/stop buttons, attachments, send notices",
+    "decision": "Interactive confirmation / question card when the assistant asks for your input",
+    "devices": "Settings → Host & devices: connection mode, pairing dialog, remote URLs, repair/remove server",
+    "error": "Generic network/request error toasts",
+    "gookoIdentity": "Dialog to edit your default assistant's name, avatar, and personality",
+    "mcp": "Settings → Integrations (MCP): adding, scanning, signing into, and configuring MCP integrations",
+    "media": "Image lightbox, video player, file preview chips, and host folder browser",
+    "members": "Settings → Members: inviting and managing people sharing the same host",
+    "modelAuth": "Model provider sign-in list and login flow dialog",
+    "nav": "Left sidebar navigation, session list items, and search trigger",
+    "new": "New session screen: greeting, project/branch/worktree chips, extra folders",
+    "notify": "Settings → Notifications: desktop notification toggle and quiet hours",
+    "onboarding": "First-run welcome screen: run locally on this Mac or connect to another Mac",
+    "pair": "Pairing screen error and status messages",
+    "picker": "Model and thinking-effort popover picker",
+    "project": "Project settings page and add-project dialog (Git, scripts, env vars, actions, secrets)",
+    "queue": "Message queue panel above the composer while the assistant is busy",
+    "receipt": "Compact receipt pill under assistant replies showing background updates it saved",
+    "recovery": "Renderer crash recovery fallback screen",
+    "routines": "Settings → Schedules: recurring or one-time background scheduled tasks",
+    "row": "Status badge in a sidebar session row",
+    "search": "Global command/search palette and in-conversation find bar",
+    "secrets": "Settings → Secrets and secret authorization dialogs",
+    "serverUpdate": "Settings → Updates & about: Gooko server update card, confirmation, and step labels",
+    "session": "Session header, details drawer (changes, branch, commits, PR, workspace, archive dialog)",
+    "settings": "Settings sidebar groups, page titles, general/appearance/model/project/usage/device settings",
+    "setup": "First-run guided setup steps (Git tools, network proxy, model sign-in, test message) and checklist",
+    "skills": "Settings → Skills: reusable Markdown instruction sets (agentskills.io)",
+    "status": "Top connection status indicator",
+    "tasks": "Tasks page and the task pill in a session's header: what was handed to an assistant or kept as the person's own to-do, grouped by where it stands",
+    "tool": "Tool call detail box (arguments, result, status, copy buttons)",
+    "update": "Settings → Updates & about: desktop app update card and update banner"
+  },
+  "terms": {
+    "assistant": {
+      "pos": "noun",
+      "zh-CN": "助手",
+      "avoid": {
+        "en": [
+          "agent",
+          "coding agent",
+          "bot"
+        ],
+        "zh-CN": [
+          "Agent",
+          "Coding Agent",
+          "智能体",
+          "AI 代理",
+          "机器人"
+        ]
+      },
+      "note": "Always call assistants by {name} or 'assistant' / '助手', never 'Agent' or by a role."
+    },
+    "personality": {
+      "pos": "noun",
+      "zh-CN": "性格",
+      "avoid": {
+        "en": [
+          "persona"
+        ],
+        "zh-CN": [
+          "人设"
+        ]
+      },
+      "note": "Warm, human phrasing for an assistant's style and instructions."
+    },
+    "session": {
+      "pos": "noun",
+      "zh-CN": "会话",
+      "avoid": {
+        "zh-CN": [
+          "session",
+          "对话线程"
+        ]
+      },
+      "note": "A coding session inside a project (contrasts with long-lived assistant 'conversation' / '对话')."
+    },
+    "conversation": {
+      "pos": "noun",
+      "zh-CN": "对话",
+      "note": "A chat thread with an assistant or general conversation."
+    },
+    "project": {
+      "pos": "noun",
+      "zh-CN": "项目"
+    },
+    "source folder": {
+      "pos": "noun",
+      "zh-CN": "源文件夹"
+    },
+    "worktree": {
+      "pos": "noun",
+      "doNotTranslate": true,
+      "zh-CN": "worktree",
+      "avoid": {
+        "zh-CN": [
+          "工作树",
+          "Worktree"
+        ]
+      },
+      "note": "Keep 'worktree' lowercase in Chinese; sentence case in English. Explain briefly where beginners first see it."
+    },
+    "branch": {
+      "pos": "noun",
+      "zh-CN": "分支"
+    },
+    "base branch": {
+      "pos": "noun",
+      "zh-CN": "基础分支",
+      "avoid": {
+        "zh-CN": [
+          "基线分支",
+          "基线"
+        ]
+      }
+    },
+    "pull request": {
+      "pos": "noun",
+      "zh-CN": "PR",
+      "note": "PR states: Draft (草稿), Open (进行中), Merged (已合并), Closed (已关闭)."
+    },
+    "thinking": {
+      "pos": "noun",
+      "zh-CN": "深度思考",
+      "avoid": {
+        "zh-CN": [
+          "慢思考",
+          "思维链"
+        ]
+      },
+      "note": "Matches mainstream Chinese AI consensus (DeepSeek, Claude, ChatGPT)."
+    },
+    "thinking effort": {
+      "pos": "noun",
+      "zh-CN": "思考深度",
+      "avoid": {
+        "zh-CN": [
+          "推理努力度",
+          "思考力度",
+          "思考预算"
+        ]
+      }
+    },
+    "reasoning": {
+      "pos": "noun",
+      "zh-CN": "推理",
+      "note": "Short capability badge on models that support reasoning/thinking."
+    },
+    "context": {
+      "pos": "noun",
+      "zh-CN": "上下文",
+      "note": "Model context window (e.g. '128k 上下文', '对话超出了上下文上限')."
+    },
+    "memory": {
+      "pos": "noun",
+      "zh-CN": "记忆",
+      "avoid": {
+        "en": [
+          "compaction",
+          "compact memory"
+        ],
+        "zh-CN": [
+          "压缩上下文",
+          "压缩记忆"
+        ]
+      },
+      "note": "Say 'Organizing conversation memory' / '整理对话记忆', never 'compaction'."
+    },
+    "Token": {
+      "pos": "noun",
+      "doNotTranslate": true,
+      "zh-CN": "Token",
+      "avoid": {
+        "zh-CN": [
+          "词元",
+          "token"
+        ]
+      },
+      "note": "Capitalized 'Token' in Chinese UI for LLM token counts (matches DeepSeek, Kimi, OpenAI CN); lowercase 'tokens' in English."
+    },
+    "host": {
+      "pos": "noun",
+      "zh-CN": "主机",
+      "avoid": {
+        "zh-CN": [
+          "服务器"
+        ]
+      },
+      "note": "The always-on Mac running Gooko. Avoid '服务器' which sounds like a cloud server."
+    },
+    "server": {
+      "pos": "noun",
+      "zh-CN": "服务端",
+      "avoid": {
+        "zh-CN": [
+          "服务器"
+        ]
+      },
+      "note": "Use '后台服务' in beginner onboarding, '服务端' when contrasting with the desktop/iOS app."
+    },
+    "security code": {
+      "pos": "noun",
+      "zh-CN": "安全校验码",
+      "avoid": {
+        "en": [
+          "fingerprint",
+          "certificate fingerprint"
+        ],
+        "zh-CN": [
+          "证书指纹",
+          "指纹"
+        ]
+      },
+      "note": "Human-friendly label for the pinned TLS certificate fingerprint shown during pairing."
+    },
+    "pair": {
+      "pos": "verb",
+      "zh-CN": "配对",
+      "avoid": {
+        "en": [
+          "re-pair"
+        ]
+      },
+      "note": "Say 'Pair again', never 'Re-pair' (visually collides with 'Repair')."
+    },
+    "remove": {
+      "pos": "verb",
+      "zh-CN": "移除",
+      "avoid": {
+        "en": [
+          "revoke"
+        ],
+        "zh-CN": [
+          "吊销",
+          "设备已撤销"
+        ]
+      },
+      "note": "For removing a paired device, access, or project reference. Keep '撤销' strictly for Undo (queue.undo)."
+    },
+    "scheduled task": {
+      "pos": "noun",
+      "zh-CN": "定时任务",
+      "avoid": {
+        "en": [
+          "routine"
+        ],
+        "zh-CN": [
+          "例程",
+          "定时巡检",
+          "排程"
+        ]
+      },
+      "note": "Never expose internal word 'routine' in UI; the settings page is 'Schedules' / '定时任务'."
+    },
+    "follow-up": {
+      "pos": "noun",
+      "zh-CN": "跟进",
+      "avoid": {
+        "en": [
+          "open loop",
+          "open loops",
+          "watch"
+        ],
+        "zh-CN": [
+          "待跟进线索",
+          "线索",
+          "盯梢"
+        ]
+      },
+      "note": "A scheduled task that keeps checking on one thing until it has news or its last day passes (the Schedules page's 'Follow-up' / '跟进' kind). Internal name: watch."
+    },
+    "check": {
+      "pos": "verb",
+      "zh-CN": "检查",
+      "avoid": {
+        "en": [
+          "scout"
+        ],
+        "zh-CN": [
+          "巡检"
+        ]
+      },
+      "note": "What a follow-up or a scheduled task does when it looks ('First check' / '第一次检查')."
+    },
+    "quiet hours": {
+      "pos": "noun",
+      "zh-CN": "免打扰时段"
+    },
+    "skill": {
+      "pos": "noun",
+      "zh-CN": "技能"
+    },
+    "integration": {
+      "pos": "noun",
+      "zh-CN": "应用集成",
+      "avoid": {
+        "en": [
+          "external connection",
+          "MCP connection",
+          "MCP connections"
+        ],
+        "zh-CN": [
+          "外部工具",
+          "外部连接",
+          "MCP 连接"
+        ]
+      },
+      "note": "Settings page is 'Integrations (MCP)' / '应用集成（MCP）'; individual entries are '集成' / 'integration' (or 'MCP 服务' for protocol servers), keeping '工具' (Tools) strictly for tools inside an integration."
+    },
+    "Browser & computer use": {
+      "pos": "noun",
+      "zh-CN": "浏览器与电脑操控",
+      "avoid": {
+        "zh-CN": [
+          "浏览器与桌面操控",
+          "桌面操控"
+        ]
+      }
+    },
+    "action": {
+      "pos": "noun",
+      "zh-CN": "快捷指令",
+      "avoid": {
+        "zh-CN": [
+          "动作"
+        ]
+      },
+      "note": "Project-specific slash commands invoked via /name in sessions."
+    },
+    "model provider": {
+      "pos": "noun",
+      "zh-CN": "模型服务商"
+    },
+    "API key": {
+      "pos": "noun",
+      "zh-CN": "API 密钥",
+      "avoid": {
+        "zh-CN": [
+          "API key",
+          "API Key"
+        ]
+      }
+    },
+    "saved secret": {
+      "pos": "noun",
+      "zh-CN": "已保存的密钥",
+      "avoid": {
+        "en": [
+          "Keychain secret",
+          "inject secret"
+        ],
+        "zh-CN": [
+          "钥匙串密钥",
+          "系统钥匙串",
+          "安全注入",
+          "生命周期"
+        ]
+      },
+      "note": "Secrets are sealed in Gooko's own encrypted vault on the host, never macOS/iOS Keychain."
+    },
+    "archive": {
+      "pos": "verb",
+      "zh-CN": "归档"
+    },
+    "setup script": {
+      "pos": "noun",
+      "zh-CN": "初始化脚本",
+      "avoid": {
+        "zh-CN": [
+          "准备脚本"
+        ]
+      }
+    },
+    "start script": {
+      "pos": "noun",
+      "zh-CN": "启动脚本"
+    },
+    "archive script": {
+      "pos": "noun",
+      "zh-CN": "归档脚本"
+    },
+    "extra folders": {
+      "pos": "noun",
+      "zh-CN": "附加目录"
+    },
+    "diagnostics": {
+      "pos": "noun",
+      "zh-CN": "诊断信息"
+    },
+    "send now": {
+      "pos": "verb",
+      "zh-CN": "立即发送",
+      "avoid": {
+        "zh-CN": [
+          "中断消息",
+          "转向"
+        ]
+      },
+      "note": "Internal 'steer' action: sending a message while the assistant is working so it takes it in after its current step ends."
+    },
+    "admin": {
+      "pos": "noun",
+      "zh-CN": "管理员",
+      "avoid": {
+        "en": [
+          "owner"
+        ],
+        "zh-CN": [
+          "所有者",
+          "房主"
+        ]
+      },
+      "note": "The person who set up the host; never say 'owner' in UI copy."
+    },
+    "member": {
+      "pos": "noun",
+      "zh-CN": "成员"
+    },
+    "Trash": {
+      "pos": "proper_noun",
+      "zh-CN": "废纸篓",
+      "avoid": {
+        "zh-CN": [
+          "回收站"
+        ]
+      },
+      "note": "Apple's official macOS/iOS Chinese term (never Windows '回收站')."
+    },
+    "Finder": {
+      "pos": "proper_noun",
+      "zh-CN": "访达"
+    },
+    "Applications": {
+      "pos": "proper_noun",
+      "zh-CN": "应用程序",
+      "note": "macOS /Applications folder."
+    },
+    "task": {
+      "pos": "noun",
+      "zh-CN": "任务",
+      "avoid": {
+        "en": [
+          "to-do",
+          "ticket",
+          "issue"
+        ],
+        "zh-CN": [
+          "待办",
+          "工单",
+          "事项"
+        ]
+      },
+      "note": "One piece of work handed to an assistant, or kept by the person as their own. Not a scheduled task ('定时任务'), which runs on a clock."
+    },
+    "suggestion": {
+      "pos": "noun",
+      "zh-CN": "建议",
+      "avoid": {
+        "en": [
+          "recommendation",
+          "lead",
+          "proposal"
+        ],
+        "zh-CN": [
+          "推荐",
+          "线索",
+          "提案"
+        ]
+      },
+      "note": "Work a scheduled task or an assistant noticed and hung out for the person on the Tasks page; it becomes a task only when they add it."
+    },
+    "For you": {
+      "pos": "noun",
+      "zh-CN": "待处理",
+      "avoid": {
+        "zh-CN": [
+          "等你"
+        ]
+      },
+      "note": "The list of tasks that need the person now (sidebar row, iPhone tab, filter). A container name; the personal wording stays in a row's reason (轮到你, 等你回答)."
+    },
+    "set aside": {
+      "pos": "verb",
+      "zh-CN": "稍后",
+      "avoid": {
+        "zh-CN": [
+          "搁着",
+          "暂缓",
+          "搁置"
+        ]
+      },
+      "note": "Later, and the filter of tasks sent there: one word for the button and the place, whether the person chose it or an assistant waits on someone. Its time reads 「{when} 提醒」."
+    },
+    "stuck on you": {
+      "pos": "adjective",
+      "zh-CN": "卡住了",
+      "avoid": {
+        "zh-CN": [
+          "卡在你这"
+        ]
+      },
+      "note": "Section of tasks that cannot go on without the person (a question, a failure)."
+    }
+  },
+  "notes": {
+    "status.offline": "Short connection indicator: cannot connect and is retrying",
+    "status.unauthorized": "Stored device credentials no longer work (not 'expired'); tell the person to pair again",
+    "error.disconnected": "The app reconnects automatically; once reconnected, check whether the action took effect",
+    "chat.thought": "Summary chip label for completed thinking beside tool count",
+    "chat.step.thought": "Step header label inside the expanded process timeline",
+    "chat.leakedToolCall": "Plain-language message when a model writes raw tool syntax into text; avoid parser jargon like 'leaked'",
+    "picker.thinking": "Toggle label for extended/deep thinking mode",
+    "picker.effort": "Dropdown label for thinking depth/effort level (Minimal to Max)",
+    "composer.queue": "Short button label (1 word): add message to the send queue while assistant is busy",
+    "queue.undo": "Undo action on toast after clearing queued messages; keep '撤销' in Chinese",
+    "queue.steerNow": "Tooltip on a queued message's button to send immediately instead of waiting",
+    "queue.steerPending": "Status under a message sent while working; applied right after the current step ends",
+    "queue.afterCompaction": "Status under a waiting message, sent once conversation memory finishes organizing",
+    "new.modeWorktreePlain": "Short chip label for creating a new Git worktree",
+    "new.warmReadyShort": "Very short tooltip/badge on a lightning icon indicating a pre-warmed worktree is ready",
+    "session.prOpen": "Pull request state (Open / 进行中), displayed beside Draft / Merged / Closed",
+    "session.archiveKeptJoin": "Separator joining multiple reasons in one line (English: ', ', Chinese: '、')",
+    "settings.projects": "Sidebar nav item",
+    "settings.devices": "Sidebar nav item",
+    "settings.automation": "Sidebar nav item; must stay consistent with the Computer use section title inside",
+    "routines.catchUp": "Short badge on a run that executed after the host woke up or restarted past its scheduled time",
+    "routines.deliveryFindings": "Radio option: notify only when the task finds something worth attention",
+    "skills.scopeAssistant": "Short filter pill label (1 word): personal skills",
+    "skills.scopeProject": "Short filter pill label (1 word): project skills",
+    "skills.manualOnly": "Short badge indicating the skill only loads when invoked via slash command",
+    "skills.shadowed": "Short badge indicating another higher-priority skill has the same name",
+    "mcp.probe": "Short header tooltip/action (1–2 words) to re-check MCP integrations and refresh tools",
+    "mcp.expDeferred": "Loading mode: search and load tools only when needed",
+    "mcp.expCodemode": "Loading mode: run a script to query and call tools on demand, returning filtered results",
+    "mcp.expDirect": "Loading mode: load all tools on every turn",
+    "mcp.expHidden": "Loading mode: keep configuration saved, hidden from assistants",
+    "mcp.expPartial": "Short badge showing the number of exposed tools",
+    "mcp.toolInherit": "Tool visibility option inheriting the integration's default loading mode",
+    "decision.later": "Short button to collapse the confirmation card for now without declining",
+    "decision.own": "Placeholder for typing a custom answer instead of picking an option",
+    "common.breadcrumb": "Accessibility aria-label for a breadcrumb trail",
+    "routines.freqWatch": "Schedule kind option (1 word): a follow-up that keeps checking until it has news",
+    "routines.watchUntil": "Date field label: the last day a follow-up keeps checking",
+    "tasks.takeBack": "Menu item: the person takes a task back from the assistant to do themselves",
+    "tasks.suggestion.later": "Reason for dismissing a suggestion: not now, it may be suggested again in a few days",
+    "tasks.suggestion.start": "Button: add the suggestion as a task and have the assistant start on it in a session right away",
+    "tasks.suggestion.noticed": "Small heading in a suggestion's card: what the assistant saw that led to the suggestion",
+    "nav.inbox": "Pinned sidebar entry for the person's list of tasks that wait on them now (stuck on you, your turn, new replies); the counts beside it are the stuck ones (red) and the rest (grey)",
+    "tasks.noteAction": "Button in New task: only note the task as the person's own to-do; nothing starts (the other button starts it now)",
+    "tasks.park.action": "Button on a task: set it aside until a time picked next, or with no time; it comes back by itself (Chinese: 稍后)",
+    "tasks.tab.parked": "Filter on the For you page: tasks set aside with “Later” or by an assistant waiting on someone (Chinese: 稍后, the same word as the button that sends a task there)",
+    "tasks.unpark": "Button on a task set aside: end the setting aside now and put it back where it stands",
+    "tasks.cleanUp": "Menu item on a done task whose session is still there: archive that session now (the server would later)",
+    "tasks.restore": "Button on a task the server marked as done automatically after a week untouched: bring it back as it was"
+  }
+}

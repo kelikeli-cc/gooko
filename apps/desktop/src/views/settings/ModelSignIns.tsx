@@ -1,0 +1,205 @@
+// Settings → Models → Sign-ins (owner only): the providers Gooko can reach models through, signing in and out, and
+// using the host's own Pi sign-ins instead (`model_auth`).
+
+import * as stylex from "@stylexjs/stylex";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { AlertDialog } from "@/components/ui/Dialog";
+import { IconButton } from "@/components/ui/IconButton";
+import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/Menu";
+import { Switch } from "@/components/ui/Switch";
+import { toast } from "@/components/ui/Toaster";
+import { Tooltip } from "@/components/ui/Tooltip";
+import { IconArrowBoxLeft, IconArrowRotateClockwise, IconDotGrid1x3Horizontal, IconPlusLarge } from "@/icons/central";
+import type { GookoClient } from "../../client.ts";
+import { ProviderMark } from "../../components/ProviderMark.tsx";
+import { useT } from "../../i18n.ts";
+import { Icon } from "../../icon.tsx";
+import { ModelLoginDialog } from "./ModelLoginDialog.tsx";
+import { type ModelAuthList, type ModelProvider, planName } from "./modelAuthTypes.ts";
+import { errorText, settingsKeys } from "./queries.ts";
+import { SettingsSectionHeader } from "./SettingsHeader.tsx";
+import { CardSkeleton } from "./SettingsSkeletons.tsx";
+import { settingsStyles } from "./settings.styles.ts";
+
+export function ModelSignIns({ client, onChanged }: { client: GookoClient; onChanged: () => void }) {
+  const t = useT();
+  const queryClient = useQueryClient();
+  const listQuery = useQuery({
+    queryKey: settingsKeys.modelAuth,
+    queryFn: () => client.request<ModelAuthList>("model_auth", { action: "list" }),
+  });
+  const list = listQuery.data;
+  const error = listQuery.isError ? errorText(listQuery.error) : "";
+  const [dialog, setDialog] = useState<{ provider?: ModelProvider }>();
+  // The provider stays while the dialog closes, so its title does not change on the way out.
+  const [signingOut, setSigningOut] = useState<ModelProvider>();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const load = () => listQuery.refetch();
+
+  // Signing out or switching the Pi link answers with what changed; the provider (or "pi") is what is busy.
+  const action = useMutation({
+    mutationFn: ({ params }: { key: string; params: Record<string, unknown> }) => client.request<Partial<ModelAuthList>>("model_auth", params),
+    onSuccess: (next) => {
+      queryClient.setQueryData<ModelAuthList>(settingsKeys.modelAuth, (prev) => (prev ? { ...prev, ...next } : prev));
+      void queryClient.cancelQueries({ queryKey: settingsKeys.modelAuth });
+      onChanged();
+    },
+  });
+  const busy = action.isPending ? action.variables.key : undefined;
+  const act = (key: string, params: Record<string, unknown>) => action.mutateAsync({ key, params }).catch((reason) => toast.error(errorText(reason)));
+
+  const broken = (p: ModelProvider) => (p.source === "stored" && !p.configured) || Boolean(list?.failing.includes(p.id));
+  const describe = (p: ModelProvider) => {
+    if (broken(p)) return t("modelAuth.broken");
+    if (p.stored === "oauth") {
+      const plan = planName(p);
+      return plan ? t("modelAuth.viaPlan", { plan }) : t("modelAuth.viaAccount");
+    }
+    if (p.stored === "api_key") return t("modelAuth.viaKey");
+    if (p.source === "environment" && p.label) return t("modelAuth.viaEnv", { name: p.label });
+    return t("modelAuth.viaPi");
+  };
+
+  const signOut = (p: ModelProvider) => {
+    setSigningOut(p);
+    setConfirmOpen(true);
+  };
+  const menu = (p: ModelProvider): DropdownMenuItem[] => [
+    ...(p.oauth || p.apiKey
+      ? [
+          {
+            label: p.stored ? t("modelAuth.again") : t("modelAuth.signIn"),
+            icon: <Icon icon={IconArrowRotateClockwise} size={14} />,
+            onSelect: () => setDialog({ provider: p }),
+          },
+        ]
+      : []),
+    ...(p.stored
+      ? [{ label: t("modelAuth.signOut"), icon: <Icon icon={IconArrowBoxLeft} size={14} />, danger: true, divider: true, onSelect: () => signOut(p) }]
+      : []),
+  ];
+
+  const signedIn = list?.providers.filter((p) => p.configured || p.stored) ?? [];
+  const link = list?.piLink;
+  const linkDesc = link?.dangling ? t("modelAuth.piLinkGone") : link?.linked ? t("modelAuth.piLinkOn") : t("modelAuth.piLinkOff");
+
+  return (
+    <>
+      <SettingsSectionHeader
+        title={t("modelAuth.section")}
+        description={t("modelAuth.sectionHint")}
+        first
+        action={
+          list ? (
+            <Button size="sm" variant={signedIn.length ? "secondary" : "primary"} icon={<Icon icon={IconPlusLarge} size={14} />} onClick={() => setDialog({})}>
+              {t("modelAuth.add")}
+            </Button>
+          ) : undefined
+        }
+      />
+      {error && !list ? (
+        <section {...stylex.props(settingsStyles.card)}>
+          <div {...stylex.props(settingsStyles.row)}>
+            <span {...stylex.props(settingsStyles.label)}>
+              <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.loadFailed")}</b>
+              <small {...stylex.props(settingsStyles.labelDesc, settingsStyles.errorText)}>{error}</small>
+            </span>
+            <Button size="sm" variant="secondary" onClick={() => void load()}>
+              {t("settings.retry")}
+            </Button>
+          </div>
+        </section>
+      ) : !list ? (
+        <CardSkeleton rows={1} variant="list" label={t("chat.loading")} />
+      ) : (
+        <section {...stylex.props(settingsStyles.card)} aria-label={t("modelAuth.section")}>
+          {signedIn.length === 0 && (
+            <div {...stylex.props(settingsStyles.row)}>
+              <span {...stylex.props(settingsStyles.label)}>
+                <b {...stylex.props(settingsStyles.labelTitle)}>{t("modelAuth.none")}</b>
+                <small {...stylex.props(settingsStyles.labelDesc)}>{t("modelAuth.noneHint")}</small>
+              </span>
+            </div>
+          )}
+          {signedIn.map((p, i) => (
+            <div key={p.id} {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider)}>
+              <span {...stylex.props(settingsStyles.rowMain)}>
+                <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
+                  <ProviderMark provider={p.id} {...stylex.props(settingsStyles.logoSvg)} />
+                </span>
+                <span {...stylex.props(settingsStyles.label)}>
+                  <b {...stylex.props(settingsStyles.labelTitle)}>{p.name}</b>
+                  <small {...stylex.props(settingsStyles.labelDesc, broken(p) && settingsStyles.errorText)}>{describe(p)}</small>
+                </span>
+              </span>
+              <span {...stylex.props(settingsStyles.control, settingsStyles.controlWrap)}>
+                {broken(p) && (p.oauth || p.apiKey) && (
+                  <Button size="sm" variant="secondary" onClick={() => setDialog({ provider: p })}>
+                    {t("modelAuth.again")}
+                  </Button>
+                )}
+                {menu(p).length > 0 && (
+                  <DropdownMenu
+                    aria-label={t("session.more")}
+                    align="end"
+                    disabled={busy === p.id}
+                    items={menu(p)}
+                    trigger={({ triggerProps }) => (
+                      <Tooltip content={t("session.more")} side="bottom">
+                        <IconButton icon={IconDotGrid1x3Horizontal} size="sm" label={t("session.more")} title="" {...triggerProps} />
+                      </Tooltip>
+                    )}
+                  />
+                )}
+              </span>
+            </div>
+          ))}
+        </section>
+      )}
+      {list && link?.available && (
+        <section {...stylex.props(settingsStyles.card)}>
+          <div {...stylex.props(settingsStyles.row)}>
+            <span {...stylex.props(settingsStyles.label)}>
+              <b {...stylex.props(settingsStyles.labelTitle)}>{t("modelAuth.piLink")}</b>
+              <small {...stylex.props(settingsStyles.labelDesc, link.dangling && settingsStyles.errorText)}>{linkDesc}</small>
+            </span>
+            <Switch
+              aria-label={t("modelAuth.piLink")}
+              checked={link.linked}
+              disabled={busy === "pi"}
+              onCheckedChange={() => void act("pi", { action: link.linked ? "unlink_pi" : "link_pi" })}
+            />
+          </div>
+        </section>
+      )}
+      {dialog && list && (
+        <ModelLoginDialog
+          client={client}
+          providers={list.providers}
+          initial={dialog.provider}
+          onClose={() => setDialog(undefined)}
+          onSignedIn={() => {
+            void load();
+            onChanged();
+          }}
+        />
+      )}
+      <AlertDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={t("modelAuth.signOutTitle", { name: signingOut?.name ?? "" })}
+        description={t(link?.linked ? "modelAuth.signOutDescLinked" : "modelAuth.signOutDesc")}
+        cancelLabel={t("common.cancel")}
+        confirmLabel={t("modelAuth.signOut")}
+        danger
+        onConfirm={async () => {
+          // A failure stays in the dialog.
+          if (signingOut) await action.mutateAsync({ key: signingOut.id, params: { action: "logout", provider: signingOut.id } });
+        }}
+      />
+    </>
+  );
+}

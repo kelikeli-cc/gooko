@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Gooko">
+  <g transform="translate(408, 602) rotate(25) scale(1.24) translate(-512, -520)">
+    <circle cx="398" cy="362" r="32" fill="#FFFFFF" fill-opacity="0.82"/>
+    <circle cx="714" cy="362" r="32" fill="#FFFFFF" fill-opacity="0.82"/>
+    <ellipse cx="470" cy="634" rx="15" ry="18" transform="rotate(-14 470 634)" fill="#081320"/>
+    <ellipse cx="554" cy="634" rx="15" ry="18" transform="rotate(14 554 634)" fill="#081320"/>
+  </g>
+</svg>

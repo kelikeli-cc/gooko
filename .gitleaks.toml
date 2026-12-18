@@ -1,0 +1,14 @@
+# gitleaks (CI, and the pre-commit hook where it is installed): the default rules, minus fixtures that only look like secrets.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fake keys in the redaction tests; content hashes of interface strings"
+paths = [
+  '''^test/secrets\.test\.ts$''',
+  '''^test/project-secrets\.test\.ts$''',
+  '''^test/vault(-migrate)?\.test\.ts$''',
+  '''^test/protocol-samples\.test\.ts$''',
+  '''^test/fixtures/protocol-samples\.json$''',
+  '''^apps/desktop/src/locales/en\.source\.json$''',
+]

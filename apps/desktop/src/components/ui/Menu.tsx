@@ -1,0 +1,234 @@
+import { ContextMenu as BaseContext } from "@base-ui/react/context-menu";
+import { Menu } from "@base-ui/react/menu";
+import type { BaseUIEvent } from "@base-ui/react/types";
+import * as stylex from "@stylexjs/stylex";
+import { type ComponentPropsWithRef, type ReactElement, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { away, floatingStyles, Glide, Tick } from "./floating.tsx";
+import { Glyph, type GlyphSource } from "./glyph.tsx";
+import { sx } from "./sx.ts";
+
+// Menus: a dropdown on a trigger (DropdownMenu) and the right-click menu of an area (ContextMenu). Both take a plain
+// list of items; Base UI does the keyboard, focus, type-ahead, dismissal and placement.
+
+export type MenuItem = {
+  label: string;
+  /** A second line in a lighter color. */
+  description?: string;
+  icon?: GlyphSource;
+  /** Shows a check: the item is a choice. */
+  checked?: boolean;
+  /** One of a set (radio, the default) or on/off on its own (checkbox). */
+  type?: "radio" | "checkbox";
+  /** Red text and icon (Delete). */
+  danger?: boolean;
+  /** A shortcut shown at the end ("⌘C"); wire the keys up elsewhere. */
+  shortcut?: string;
+  /** A line above this item. */
+  divider?: boolean;
+  disabled?: boolean;
+  /** The menu stays open after a pick (ticking several). */
+  keepOpen?: boolean;
+  onSelect?: () => void;
+};
+export type DropdownMenuItem = MenuItem;
+export type ContextMenuItem = MenuItem;
+
+function Items({ items }: { items: MenuItem[] }) {
+  return items.map((item, i) => {
+    const key = `${i}:${item.label}`;
+    const body = (
+      <>
+        {item.icon != null && (
+          <span {...stylex.props(floatingStyles.icon, item.danger && floatingStyles.iconDanger, item.disabled && floatingStyles.iconDisabled)}>
+            <Glyph icon={item.icon} />
+          </span>
+        )}
+        <span {...stylex.props(floatingStyles.label)}>
+          <span {...stylex.props(floatingStyles.text)}>{item.label}</span>
+          {item.description && <span {...stylex.props(floatingStyles.desc)}>{item.description}</span>}
+        </span>
+        {item.shortcut && <kbd {...stylex.props(floatingStyles.trailing)}>{item.shortcut}</kbd>}
+      </>
+    );
+    const rowClass = (on = false) =>
+      sx(
+        floatingStyles.item,
+        item.description != null && floatingStyles.itemRich,
+        item.danger && floatingStyles.itemDanger,
+        item.disabled && floatingStyles.itemDisabled,
+        on && floatingStyles.itemChecked,
+      );
+    const row =
+      item.checked === undefined ? (
+        <Menu.Item
+          key={key}
+          disabled={item.disabled}
+          closeOnClick={!item.keepOpen}
+          onClick={item.onSelect}
+          data-danger={item.danger || undefined}
+          className={rowClass()}
+        >
+          {body}
+        </Menu.Item>
+      ) : (
+        <Menu.CheckboxItem
+          key={key}
+          role={item.type === "checkbox" ? "menuitemcheckbox" : "menuitemradio"}
+          checked={item.checked}
+          disabled={item.disabled}
+          closeOnClick={!item.keepOpen}
+          onCheckedChange={() => item.onSelect?.()}
+          data-danger={item.danger || undefined}
+          className={rowClass(item.checked)}
+        >
+          {body}
+          <Menu.CheckboxItemIndicator className={sx(floatingStyles.mark)}>
+            <Tick />
+          </Menu.CheckboxItemIndicator>
+        </Menu.CheckboxItem>
+      );
+    return item.divider && i > 0 ? [<Menu.Separator key={`${key}:sep`} className={sx(floatingStyles.separator)} />, row] : row;
+  });
+}
+
+const isDanger = (row: HTMLElement) => row.hasAttribute("data-danger");
+
+/** Keyboard handler for a search field inside `DropdownMenu`'s `header`: keeps typing/IME out of menu type-ahead and hands ArrowDown/Enter to the first enabled item. */
+export function onMenuSearchKeyDown(radioOnly = false) {
+  return (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape") return;
+    // Stop propagation before checking IME composition so CJK composition keys never trigger Base UI type-ahead.
+    e.stopPropagation();
+    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+    const menu = e.currentTarget.closest<HTMLElement>("[data-menu]");
+    const selector = radioOnly ? "[role='menuitemradio']:not([aria-disabled='true'])" : "[role^='menuitem']:not([aria-disabled='true'])";
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      menu?.querySelector<HTMLElement>(selector)?.focus();
+      return;
+    }
+    if (e.key === "Enter") {
+      e.preventDefault();
+      menu?.querySelector<HTMLElement>(selector)?.click();
+    }
+  };
+}
+
+/** Keeps typing inside a menu header input (search, branch, date) from bubbling to Base UI's menu type-ahead. */
+function shieldHeaderInput(e: ReactKeyboardEvent<HTMLDivElement>) {
+  if (e.key === "Escape") return;
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) e.stopPropagation();
+}
+
+type PanelProps = { items: MenuItem[]; title?: string; header?: ReactNode; empty?: ReactNode; width?: number | string; label?: string };
+
+function Panel({ items, title, header, empty, width, label }: PanelProps) {
+  const popup = useRef<HTMLDivElement>(null);
+  // A header's field (a search) takes the focus on opening, so typing filters; Base UI would put it on the list.
+  const hasHeader = header != null;
+  useEffect(() => {
+    if (!hasHeader) return;
+    const frame = requestAnimationFrame(() => {
+      const fields = popup.current?.querySelectorAll<HTMLElement>("input, textarea") ?? [];
+      [...fields].find((el) => !el.closest("[role='menu']"))?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [hasHeader]);
+  return (
+    <Menu.Popup
+      // What the app looks for to tell a menu is open (the menu role sits on the list inside).
+      ref={popup}
+      data-menu=""
+      className={(s) => sx(floatingStyles.surface, away(s) && floatingStyles.away)}
+      style={width != null ? { width, maxWidth: "calc(100vw - 16px)" } : undefined}
+    >
+      {title && <span {...stylex.props(floatingStyles.title)}>{title}</span>}
+      {header != null && (
+        // biome-ignore lint/a11y/noStaticElementInteractions: shields header inputs from Base UI menu type-ahead
+        <div onKeyDown={shieldHeaderInput}>{header}</div>
+      )}
+      {/* The menu role is on the list, so a header (a search field) isn't inside a menu. */}
+      <Menu.List aria-label={label ?? title} className={sx(floatingStyles.list)}>
+        <Glide danger={isDanger} />
+        {items.length === 0 && empty != null ? <span {...stylex.props(floatingStyles.empty)}>{empty}</span> : <Items items={items} />}
+      </Menu.List>
+    </Menu.Popup>
+  );
+}
+
+export type DropdownMenuProps = {
+  /** Draws the trigger: spread `triggerProps` (they carry the ref and the handlers) on a button. */
+  trigger: (props: { open: boolean; triggerProps: ComponentPropsWithRef<"button"> }) => ReactNode;
+  items: MenuItem[];
+  align?: "start" | "end";
+  side?: "bottom" | "top";
+  /** A small heading above the items. */
+  title?: string;
+  /** Anything above the items (a search field). */
+  header?: ReactNode;
+  onOpenChange?: (open: boolean) => void;
+  width?: number | string;
+  /** Shown when there are no items. */
+  empty?: ReactNode;
+  /** The trigger doesn't open it (set this, not the button's own `disabled`, which `triggerProps` overrides). */
+  disabled?: boolean;
+  "aria-label"?: string;
+};
+
+export function DropdownMenu({
+  trigger,
+  items,
+  align = "start",
+  side = "bottom",
+  title,
+  header,
+  onOpenChange,
+  width,
+  empty,
+  disabled,
+  ...rest
+}: DropdownMenuProps) {
+  return (
+    <Menu.Root disabled={disabled} onOpenChange={onOpenChange ? (open) => onOpenChange(open) : undefined}>
+      <Menu.Trigger render={(props, state) => trigger({ open: state.open, triggerProps: props as ComponentPropsWithRef<"button"> }) as ReactElement} />
+      <Menu.Portal className={sx(floatingStyles.layer)}>
+        <Menu.Positioner side={side} align={align} sideOffset={6} collisionPadding={8} className={sx(floatingStyles.positioner)}>
+          <Panel items={items} title={title} header={header} empty={empty} width={width} label={rest["aria-label"]} />
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
+
+export type ContextMenuProps = {
+  /** The area it opens on: one element that takes a ref and spreads the props it is given. */
+  children: ReactElement;
+  /** The items, or a function that builds them for the element under the pointer. No items: it doesn't open. */
+  items: MenuItem[] | ((target: HTMLElement) => MenuItem[]);
+  title?: string;
+  "aria-label"?: string;
+  onOpenChange?: (open: boolean) => void;
+  width?: number | string;
+};
+
+export function ContextMenu({ children, items, title, onOpenChange, width, ...rest }: ContextMenuProps) {
+  const [shown, setShown] = useState<MenuItem[]>([]);
+  return (
+    <BaseContext.Root onOpenChange={onOpenChange ? (open) => onOpenChange(open) : undefined}>
+      <BaseContext.Trigger
+        render={children}
+        onContextMenu={(e) => {
+          const next = typeof items === "function" ? items(e.target as HTMLElement) : items;
+          // Nothing to offer here: let an enclosing menu (or nothing) take the click.
+          if (next.length === 0) (e as BaseUIEvent<typeof e>).preventBaseUIHandler();
+          else setShown(next);
+        }}
+      />
+      <BaseContext.Portal className={sx(floatingStyles.layer)}>
+        <BaseContext.Positioner collisionPadding={8} className={sx(floatingStyles.positioner)}>
+          <Panel items={typeof items === "function" ? shown : items} title={title} width={width} label={rest["aria-label"]} />
+        </BaseContext.Positioner>
+      </BaseContext.Portal>
+    </BaseContext.Root>
+  );
+}

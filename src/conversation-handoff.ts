@@ -1,0 +1,139 @@
+// Messages Gooko took for a conversation that its Pi child does not have yet (docs/architecture.md, "Client protocol"): every device shows
+// them waiting (`HandoffMessage`) from the moment a command is recorded until Pi queued it, handled it, or stored the
+// message of the run it started. A hand-off that waits out a compaction (Pi refuses prompts during one, for a minute or
+// two) or for a free session slot is answered at once, so the sender's composer is free again; if it then fails, it is
+// reported as interrupted.
+
+import type { PreparedCommand } from "./conversation-input.ts";
+import { buildTrackedQueuedItem, type TrackedQueuedItem } from "./conversation-queue.ts";
+import type { Command, HandoffMessage, ServerMessage } from "./protocol.ts";
+
+type MessageCommand = Exclude<Command, { readonly type: "abort" }>;
+
+interface Held {
+  readonly item: TrackedQueuedItem;
+  readonly mode: HandoffMessage["mode"];
+  readonly afterSeq: number;
+  /** Pi started a run with it: it leaves once that run's user message is stored. */
+  started: boolean;
+}
+
+export class Handoff {
+  #held: Held[] = [];
+  readonly #waiters = new Set<() => void>();
+
+  /** The command as Pi gets it (its prompt text) and as a queue shows it. */
+  static track(key: string, command: MessageCommand, prepared: PreparedCommand, fromPerson = false): TrackedQueuedItem {
+    return buildTrackedQueuedItem({
+      commandKey: key,
+      mode: command.type === "steer" ? "steer" : "follow_up",
+      rawMessage: prepared.rawMessage,
+      originalMessage: prepared.displayText,
+      files: prepared.files,
+      sender: prepared.sender,
+      origin: prepared.origin,
+      intent: prepared.intent,
+      details: prepared.details,
+      answers: prepared.answers,
+      hadAssistantPrefix: prepared.includeAssistantPrefix,
+      fromPerson,
+    });
+  }
+
+  /** `busy`: a run is going or starting, so this one is queued (or steered in) rather than starting one. */
+  add(key: string, command: MessageCommand, prepared: PreparedCommand, busy: boolean, afterSeq: number, fromPerson = false): void {
+    const item = Handoff.track(key, command, prepared, fromPerson);
+    // Behind another message Gooko holds, it queues too: that one starts the run.
+    const queues = busy || this.#held.length > 0;
+    this.#held.push({ item, mode: !queues ? "prompt" : command.type === "steer" ? "steer" : "follow_up", afterSeq, started: false });
+  }
+
+  item(key: string): TrackedQueuedItem | undefined {
+    return this.#held.find((held) => held.item.commandKey === key)?.item;
+  }
+
+  /** Pi started a run with it: shown until that run's user message is stored (`landed`). */
+  started(key: string): void {
+    const held = this.#held.find((one) => one.item.commandKey === key);
+    if (held) held.started = true;
+  }
+
+  /** Leaves unless a run started with it (failed, stopped, refused, queued). True if it left. */
+  release(key: string): boolean {
+    const before = this.#held.length;
+    this.#held = this.#held.filter((held) => held.started || held.item.commandKey !== key);
+    return this.#held.length !== before;
+  }
+
+  /** User messages were stored: they are the started ones, in order. True if any left. */
+  landed(count: number): boolean {
+    let left = count;
+    const before = this.#held.length;
+    this.#held = this.#held.filter((held) => !(held.started && left-- > 0));
+    return this.#held.length !== before;
+  }
+
+  startedKeys(): string[] {
+    return this.#held.filter((held) => held.started).map((held) => held.item.commandKey);
+  }
+
+  /** A run settled (`keys`: those started when it did) or the child is gone (all): stored by now, or never will be. */
+  clearStarted(keys?: readonly string[]): boolean {
+    const before = this.#held.length;
+    this.#held = this.#held.filter((held) => !held.started || (keys !== undefined && !keys.includes(held.item.commandKey)));
+    return this.#held.length !== before;
+  }
+
+  /** As clients see them; one Pi reported queued meanwhile shows in the queue instead. */
+  toPublic(queued: readonly { readonly id: string }[]): HandoffMessage[] {
+    return this.#held
+      .filter((held) => !queued.some((item) => item.id === held.item.id))
+      .slice(0, 20)
+      .map(({ item, mode, afterSeq }) => ({
+        id: item.id,
+        key: item.commandKey,
+        mode,
+        afterSeq,
+        // A cut can split a surrogate pair; a lone half is not valid JSON text for the apps.
+        text: item.text.length > 8000 ? `${item.text.slice(0, 8000).replace(/[\uD800-\uDFFF]/gu, "")}…` : item.text,
+        ...(item.files?.length ? { files: item.files } : {}),
+        ...(item.sender ? { sender: item.sender } : {}),
+        ...(item.intent ? { intent: item.intent } : {}),
+        ...(item.details ? { details: item.details } : {}),
+        ...(item.answers?.length ? { answers: item.answers } : {}),
+        createdAt: item.createdAt,
+      }));
+  }
+
+  /**
+   * A client's command's answer: its hand-off's, or "accepted" once it waits for something slow (`slow`: a compaction or
+   * a session slot now; `holdAll`: one that starts before Pi has it). `late` gets the hand-off's own answer when the
+   * sender already heard back.
+   */
+  answer(key: string, slow: boolean, delivery: Promise<ServerMessage>, late: (ack: ServerMessage) => void): Promise<ServerMessage> {
+    let held = false;
+    let hold = () => {};
+    const early = new Promise<ServerMessage>((resolve) => {
+      hold = () => {
+        held = true;
+        resolve({ t: "ack", key, status: "accepted" });
+      };
+    });
+    if (slow) hold();
+    else this.#waiters.add(hold);
+    void delivery.then(
+      (ack) => {
+        this.#waiters.delete(hold);
+        if (held) late(ack);
+      },
+      () => this.#waiters.delete(hold),
+    );
+    return Promise.race([delivery, early]);
+  }
+
+  /** A compaction started or a message waits for a session slot: what waits for Pi waits for that now, so those senders hear back. */
+  holdAll(): void {
+    for (const hold of this.#waiters) hold();
+    this.#waiters.clear();
+  }
+}

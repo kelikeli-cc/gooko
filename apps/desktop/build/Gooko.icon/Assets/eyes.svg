@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Gooko">
+  <defs>
+    <linearGradient id="gooko-eye" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#03070E"/>
+      <stop offset="100%" stop-color="#0F2238"/>
+    </linearGradient>
+    <radialGradient id="gooko-lens" cx="44%" cy="74%" r="60%">
+      <stop offset="0%" stop-color="#1E4E7E" stop-opacity="0.72"/>
+      <stop offset="54%" stop-color="#091A2E" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#02050A" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="gooko-core" cx="52%" cy="44%" r="48%">
+      <stop offset="0%" stop-color="#010307" stop-opacity="0.82"/>
+      <stop offset="78%" stop-color="#040A14" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#040A14" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <g transform="translate(408, 602) rotate(25) scale(1.24) translate(-512, -520)">
+    <ellipse cx="354" cy="416" rx="128" ry="144" fill="url(#gooko-eye)"/>
+    <ellipse cx="670" cy="416" rx="128" ry="144" fill="url(#gooko-eye)"/>
+    <ellipse cx="354" cy="416" rx="122" ry="138" fill="url(#gooko-lens)"/>
+    <ellipse cx="670" cy="416" rx="122" ry="138" fill="url(#gooko-lens)"/>
+    <ellipse cx="354" cy="416" rx="110" ry="126" fill="url(#gooko-core)"/>
+    <ellipse cx="670" cy="416" rx="110" ry="126" fill="url(#gooko-core)"/>
+  </g>
+</svg>

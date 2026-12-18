@@ -1,0 +1,35 @@
+language js
+
+// Renderer rules that StyleX and the dialog stack need (.agents/skills/gooko-ui/SKILL.md).
+or {
+  // A native <dialog> opens in the browser's top layer and covers StyleX portals.
+  or {
+    JsxOpeningElement(name=$tag),
+    JsxSelfClosingElement(name=$tag)
+  } as $element where {
+    $tag <: r"^dialog$",
+    register_diagnostic(span=$element, message="No native <dialog>: use the Base UI Dialog (components/ui/Dialog.tsx) so portals stack.")
+  },
+  JsPropertyObjectMember(name=$name, value=$value) as $member where {
+    or {
+      // StyleX rules sit above `@layer cursor` (base.css), which follows the owner's pointer-cursor setting.
+      and {
+        $name <: r"^cursor$",
+        $value <: r"^[\"']pointer[\"']$",
+        register_diagnostic(span=$member, message="No hardcoded pointer cursor in StyleX: @layer cursor in base.css follows settings.pointer.")
+      },
+      // StyleX cannot compile an attribute selector as a key.
+      and {
+        $name <: r"^[\"'](?::is\()?\s*\[data-.*",
+        register_diagnostic(span=$member, message="StyleX cannot compile [data-...] selector keys: style state through Base UI's className callback.")
+      },
+      // StyleX cannot compile a shorthand built from a template with variables.
+      and {
+        $name <: r"^border$",
+        $value <: JsTemplateExpression(),
+        $value <: r"(?s).*\$\{.*",
+        register_diagnostic(span=$member, message="Use borderWidth, borderStyle and borderColor, not a border template with variables.")
+      }
+    }
+  }
+}

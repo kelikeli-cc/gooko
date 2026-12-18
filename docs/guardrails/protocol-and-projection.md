@@ -1,0 +1,114 @@
+# Protocol and projection
+
+## Scope
+
+Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/entry-projection-fit.ts`,
+`src/conversation-input.ts`, `src/store-commands.ts`, `src/conversation-runtime.ts` (`buildSnapshotMessage`),
+`src/conversation-fit.ts` (`projectLiveEvent`, `fitDraft`), what the server works out for the apps
+(`src/shared/tool-step.ts`, `src/shared/step-time.ts`, `src/shared/receipts.ts`, `src/shared/draft-parts.ts`),
+`src/shared/turn-start.ts`, `apps/desktop/src/historyMerge.ts`, `apps/desktop/src/olderServer.ts`,
+`apps/desktop/src/clientEarlier.ts`, `apps/desktop/electron/history-cache.ts`,
+`apps/ios/Gooko/Store/EarlierHistory.swift`, `apps/ios/Gooko/Network/ProtocolModels.swift`,
+`apps/ios/Gooko/Store/HistoryCacheStore.swift` or `apps/ios/Gooko/Store/ConversationReducer.swift`.
+
+## Vocabulary
+
+- **`PROTOCOL_VERSION`**: the wire version, defined in `src/protocol.ts` (the number lives there only). The desktop
+  imports it; iOS repeats it as `protocolVersion` in `apps/ios/Gooko/App/AppIdentity.swift`.
+- **`ProjectedEntry`**: what clients receive for one stored entry. The raw Pi JSONL stays untouched in SQLite; the
+  projection is a union on `kind`, where `hidden` is a placeholder `{ seq, id, kind: "hidden" }`.
+- **`mediaRev`**: a per-conversation counter (`conversations.media_rev`). It goes up when a background scan rewrites
+  an entry and the server sends `entry_updated`.
+- **Delta snapshot**: on reconnect a client sends `since: { seq, entryId, mediaRev? }`. When the server can vouch for
+  that point it answers with only the entries after it (`delta: true`, `baseSeq`).
+- **Ranges**: the client cache table `ranges (conversation_id, epoch, min_seq, max_seq)`. It records which contiguous
+  runs of `seq` are cached, so a slice is served only when it has no hole.
+
+## Invariants
+
+- **I1 One protocol number, two places.** `apps/desktop/electron/transport.ts` imports `PROTOCOL_VERSION` from
+  `src/protocol.ts`, so the desktop cannot drift. The server and iOS must be changed together; `scripts/guard.mjs`
+  compares `src/protocol.ts` with `apps/ios/Gooko/App/AppIdentity.swift`. A change to any wire field also updates
+  `test/fixtures/protocol-samples.json`.
+- **I2 Marker boundary.** Plain-text owner `chat` carries no marker: `piMessage === rawMessage === command.message`.
+  Every input with files and every non-chat input carries exactly one `<!--gooko:cmd <key>-->`
+  (`src/conversation-input.ts`). When matching undelivered commands, `src/store-commands.ts` allows the text fallback
+  only for `!row.file_ids && (row.intent === null || row.intent === "chat")` with non-empty text.
+- **I3 Budgets never split a URI.** `src/entry-projection-fit.ts` caps one entry at `ENTRY_BYTES` (512 KiB), one
+  string at `STRING_CHARS` (32 * 1024 characters) and one page at `PAGE_BYTES` (4 MiB). Truncation goes through
+  `cutUriSafe`, which never cuts inside `gooko://files/<64-hex>`, `gooko://fs?...` or a UTF-16 surrogate pair.
+- **I4 When a snapshot may be a delta.** `buildSnapshotMessage` returns `delta: true` only if all hold:
+  `(since?.mediaRev ?? 0)` equals the stored media revision; `since.seq` is a positive safe integer;
+  `store.entryIdAt(id, since.seq) === since.entryId`; at most 50 entries are newer (it asks for 51); and the
+  projection returned every one of them. Otherwise it sends the full snapshot.
+- **I5 `entry_updated` replaces in place.** `applyEntryUpdateToView` and `ConversationReducer.applyEntryUpdate`
+  replace the entry with the same `seq` if it is loaded. They never append, never change `total` and never touch the
+  streaming draft. The desktop cache's `replaceEntries` updates existing rows and `media_rev` only; it does not
+  change `ranges` and does nothing for another epoch.
+- **I6 Cache version and self-healing.** Desktop: `CACHE_SCHEMA_VERSION = 5`, `DEFAULT_MAX_BYTES` 100 MiB,
+  `KEEP_ACTIVE_TAIL = 200`, file mode `0600`. iOS: `cacheSchemaVersion = 5`, `defaultMaxBytes` 50 MiB. A cache whose
+  `user_version` differs is deleted and recreated, not converted. The desktop also rebuilds on `SQLITE_CORRUPT` (11)
+  and `SQLITE_NOTADB` (26). The desktop's `bindDevice` clears everything when the device, the protocol suffix
+  (`/p<version>`) or the history generation changes.
+- **I7 Epochs and media revisions in the cache.** In the desktop cache's `save`, a different `epoch`, or a non-delta
+  snapshot whose `mediaRev` differs from the stored one, drops that conversation's cached rows in the same
+  transaction. A delta snapshot of a new epoch keeps them: the host already matched `entryId`, so `adoptEpoch` moves
+  the rows to the new epoch.
+- **I8 Two versions meet while one side updates.** Nothing bridges them, and neither side may break. An app that
+  says an older protocol in its `hello` gets its `welcome` and its requests answered, but no snapshot and no updates
+  (`subscribeTo` in `src/server.ts`): it cannot read them, and the desktop app from before protocol 13 broke its whole
+  window on the first one. The desktop app following an older server fills in what it cannot draw without
+  (`apps/desktop/src/olderServer.ts`: a draft without `parts`, a tool call without its `step`) and translates nothing
+  else; iOS decodes a missing `step` as an unlabeled one and drops a frame it cannot decode.
+- **I9 A string cut for the wire is still text.** Cut what goes to the apps with `safeSlice`
+  (`src/shared/message-format.ts`) or `cutUriSafe`, never a plain `slice`: they keep UTF-16 pairs whole. JSON carries
+  a lone half as an escape that iOS's decoder refuses, and the app drops the whole frame.
+- **I10 A window starts where a turn began.** A full snapshot (its latest 50 entries) and a `history` page reach back
+  to the newest entry that begins a turn (`alignedEntries` in `src/conversation-runtime.ts`; `turnStartBetween` in
+  `src/store-windows.ts` matches `opensTurn` in `src/shared/turn-start.ts`: an owner's user message, or a trigger stored
+  as a user message or as a shown custom message such as a job's), at most `TURN_REACH_MAX` (192)
+  entries from their newest one and always one contiguous run of `seq`. `TURN_REACH_MAX` stays within the desktop's
+  `WINDOW_OPEN_OVER`. A longer turn is cut where the page is; never leave a hole inside a turn to reach its start.
+- **I11 A request for older history is never dropped.** Both apps keep one request per conversation
+  (`apps/desktop/src/clientEarlier.ts`, `apps/ios/Gooko/Store/EarlierHistory.swift`) through the local cache, the
+  snapshot it waits for, a reconnect and being followed, and end it only when it is answered, when the loaded history
+  changes underneath it, or when the host does not answer in time (which ends `loadingHistory`). One that could not be
+  sent is kept, not ended; a late answer for an older top is set aside without ending the current one. The
+  conversation asks again only when its history or `loadingHistory` changes: a request ended any other way leaves it
+  stuck.
+
+## Before you change it
+
+- [ ] Changed the wire format in `src/protocol.ts`? Update `apps/ios/Gooko/Network/ProtocolModels.swift` and
+      regenerate the samples: `GOOKO_UPDATE_FIXTURES=1 node --test test/protocol-samples.test.ts`.
+- [ ] Raised `PROTOCOL_VERSION`? Raise `protocolVersion` in `apps/ios/Gooko/App/AppIdentity.swift` too.
+- [ ] Added an entry or `customType` that clients must not see? Project it as `{ seq, id, kind: "hidden" }`. Never
+      drop its `seq`.
+- [ ] Changed the cache tables, what is extracted into their columns, or a field of a cached entry the app cannot
+      draw without? Raise both `CACHE_SCHEMA_VERSION` (desktop) and `cacheSchemaVersion` (iOS).
+- [ ] Made a field required, or changed the shape of one? An app that is behind is sent no conversation (I8), but
+      the desktop app must still read the server that is behind: fill it in `apps/desktop/src/olderServer.ts`.
+- [ ] Changed command acknowledgement? `previousCommandAck` (`src/conversation-input.ts`) must still answer
+      `duplicate` for `sent`, `delivered`, and `pending` while the key is in flight.
+
+## Pitfalls
+
+- **A missing `hidden` entry.** `loadLatest` and `loadOlder` return a slice only when
+  `last.seq - first.seq + 1 === entries.length`. One dropped `seq` makes a hole that never heals.
+- **The epoch can go down.** A new runtime starts at `epoch: 0`. Compare epochs with `!==`, never with `>`.
+- **Duplicate `seq` in one cache write (iOS).** `apps/ios/Gooko/Store/HistoryCacheStore.swift` deduplicates by `seq`,
+  keeping the last, before it sums `batchBytes`. Without that the byte total used for pruning drifts.
+
+## Tests
+
+- `pnpm verify`: `test/protocol.test.ts`, `test/protocol-samples.test.ts`, `test/entry-projection.test.ts`,
+  `test/input-origin-p2.test.ts`, `test/desktop-history-cache.test.ts`, `test/pbt-desktop-state.test.ts`,
+  `test/desktop-client.test.ts` (an older server), `test/draft-parts.test.ts`, `test/tool-summary.test.ts`,
+  `test/receipts.test.ts`, `test/turn-assembly.test.ts` (the cases both apps run:
+  `test/fixtures/turn-assembly.json`)
+- `pnpm verify`: `test/turn-aligned-window.test.ts`, the older-history cases in `test/desktop-client.test.ts`
+- `pnpm test:tear`: `test/models/protocol-sync.tear.ts`, `test/models/history-paging.tear.ts`
+- `pnpm test:e2e`: `test/e2e/protocol.test.ts`
+- `pnpm verify:ios`: `apps/ios/GookoTests/ProtocolSamplesTests.swift`,
+  `apps/ios/GookoTests/ConversationReducerTests.swift`, `apps/ios/GookoTests/ConversationReducerPropertyTests.swift`,
+  `apps/ios/GookoTests/HistoryCacheStoreTests.swift`, `apps/ios/GookoTests/EarlierHistoryTests.swift`

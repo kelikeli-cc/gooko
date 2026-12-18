@@ -1,0 +1,22 @@
+node_modules
+.DS_Store
+*.log
+.env
+.env.*
+apps/desktop/out/
+apps/desktop/dist/
+apps/desktop/dist-electron/
+apps/ios/*.xcodeproj/
+apps/ios/build/
+apps/ios/DerivedData/
+apps/ios/.build/
+# A symlink to the private repo's docs on the owner's machine, a directory elsewhere.
+docs/local
+*.local.md
+
+# The maintainer's private word list for scripts/guard.mjs (a symlink on their machine).
+guard-words.local.txt
+apps/ios/Local.xcconfig
+.tear-failures/
+.stryker-tmp/
+reports/

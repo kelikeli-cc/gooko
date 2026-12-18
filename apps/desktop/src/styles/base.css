@@ -1,0 +1,217 @@
+/* The step window's edge fades (TurnProcess): registered so their lengths animate instead of jumping */
+@property --gooko-fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --gooko-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+/* The sidebar width, set on the shell every pointermove while dragging: not inherited, so a drag restyles the shell
+   alone instead of the whole tree below it. Only the shell's own grid reads it. */
+@property --side-w {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 268px;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  /* The app is one stacking context; what is portaled to body (menus, dialogs, toasts) stacks above it by z-index. */
+  #root {
+    isolation: isolate;
+  }
+  body {
+    margin: 0;
+    font: 13px / 1.5 var(--font);
+    color: var(--ink);
+    background: var(--page);
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+  button {
+    font: inherit;
+    color: inherit;
+  }
+  :where(button, a, summary, [role="button"], [tabindex]):focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  :where(input, textarea, select):focus-visible {
+    outline: none;
+  }
+  code {
+    font-family: var(--mono);
+    font-size: 0.92em;
+  }
+  [data-drag-region] {
+    -webkit-app-region: drag;
+  }
+  [data-drag-region] :is(button, input, a, [role="button"]) {
+    -webkit-app-region: no-drag;
+  }
+  /* Pause all CSS keyframe animations while the Electron window is hidden/minimized to let the GPU idle. */
+  html[data-window-paused] :is(*, *::before, *::after) {
+    animation-play-state: paused !important;
+  }
+}
+
+@layer cursor {
+  /* Clickable things keep the arrow cursor; Settings → "显示手形光标" adds .pointer-cursor (decision 13). */
+  html:not(.pointer-cursor)
+    :where(
+      button:not(:disabled):not([aria-disabled="true"]),
+      a,
+      summary,
+      label:not(:has(input:disabled)),
+      select:not(:disabled),
+      [role="button"]:not([aria-disabled="true"]),
+      [role="link"]:not([aria-disabled="true"]),
+      [role="tab"]:not([aria-disabled="true"]),
+      [role="menuitem"]:not([aria-disabled="true"]),
+      [role="menuitemradio"]:not([aria-disabled="true"]),
+      [role="menuitemcheckbox"]:not([aria-disabled="true"]),
+      [role="option"]:not([aria-disabled="true"]),
+      [role="switch"]:not(:disabled):not([aria-disabled="true"]),
+      [role="checkbox"]:not([aria-disabled="true"]):not([data-disabled]),
+      [role="radio"]:not([aria-disabled="true"]):not([data-disabled])
+    ) {
+    cursor: default;
+  }
+
+  /* The hand cursor setting covers Gooko's own controls too (excluding disabled items). */
+  html.pointer-cursor
+    :where(
+      button:not(:disabled):not([aria-disabled="true"]),
+      a,
+      summary,
+      label:has(input[type="checkbox"]:not(:disabled)),
+      select:not(:disabled),
+      [role="button"]:not([aria-disabled="true"]),
+      [role="link"]:not([aria-disabled="true"]),
+      [role="tab"]:not([aria-disabled="true"]),
+      [role="menuitem"]:not([aria-disabled="true"]),
+      [role="menuitemradio"]:not([aria-disabled="true"]),
+      [role="menuitemcheckbox"]:not([aria-disabled="true"]),
+      [role="option"]:not([aria-disabled="true"]),
+      [role="switch"]:not(:disabled):not([aria-disabled="true"]),
+      [role="checkbox"]:not([aria-disabled="true"]):not([data-disabled]),
+      [role="radio"]:not([aria-disabled="true"]):not([data-disabled]),
+      [role="treeitem"]:not([aria-disabled="true"])
+    ) {
+    cursor: pointer;
+  }
+}
+
+/* Reduce motion: whatever moves or slides arrives at once, wherever it is styled; a spinner keeps turning, slowly
+   (components/ui/Spinner.tsx), as it says that something runs. !important wins over the normal rules of every layer. */
+@media (prefers-reduced-motion: reduce) {
+  *:not([data-gooko-spinner]),
+  *::before,
+  *::after,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* React 19 <ViewTransition> animations (GPU-only transform/opacity, selective via addTransitionType). */
+@keyframes gooko-vt-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes gooko-vt-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes gooko-vt-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes gooko-vt-drawer-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@keyframes gooko-vt-search-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes gooko-vt-search-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+/* Disable full-page root ViewTransition capture so localized <ViewTransition> animations never freeze 60fps streaming. */
+:root {
+  view-transition-name: none;
+}
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(.vt-fade) {
+  animation: 130ms cubic-bezier(0.22, 1, 0.36, 1) both gooko-vt-fade-out;
+}
+::view-transition-new(.vt-fade) {
+  animation: 160ms cubic-bezier(0.22, 1, 0.36, 1) both gooko-vt-fade-in;
+}
+::view-transition-old(.vt-drawer) {
+  animation: 170ms cubic-bezier(0.32, 0.72, 0, 1) both gooko-vt-drawer-out;
+}
+::view-transition-new(.vt-drawer) {
+  animation: 210ms cubic-bezier(0.22, 1, 0.36, 1) both gooko-vt-drawer-in;
+}
+::view-transition-old(.vt-search) {
+  animation: 110ms ease both gooko-vt-search-out;
+}
+::view-transition-new(.vt-search) {
+  animation: 150ms cubic-bezier(0.22, 1, 0.36, 1) both gooko-vt-search-in;
+}
+
+/* ⌘F: the search's words in the messages (views/conversation/useSearchHighlights.ts) */
+::highlight(gooko-search) {
+  background-color: color-mix(in srgb, var(--warn) 34%, transparent);
+}

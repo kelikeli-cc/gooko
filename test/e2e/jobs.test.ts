@@ -1,0 +1,133 @@
+// Real Pi E2E for background commands (src/jobs/jobs.ts): a real `pi --mode rpc` with the zero-quota scripted provider
+// calls start_job through the Gooko bridge as in production; the server runs the command with that Pi's environment,
+// and its end comes back as a message after the turn that was running when it ended. test/jobs.test.ts fakes the host.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { type BackgroundPump, createHostBackgroundPump } from "../../src/background/pump.ts";
+import { ConversationHost } from "../../src/conversations.ts";
+import { ensurePersonPiDir } from "../../src/gooko/person.ts";
+import { WakeGate } from "../../src/gooko/wake-gate.ts";
+import { gookoHome, prepareHome } from "../../src/home.ts";
+import { handleJobDialog } from "../../src/jobs/dialog.ts";
+import { Jobs } from "../../src/jobs/jobs.ts";
+import type { ServerMessage } from "../../src/protocol.ts";
+import { bridgeMethod } from "../../src/shared/bridge-methods.ts";
+import { Store } from "../../src/store.ts";
+import { tmpRoot, within } from "../helpers.ts";
+
+const SCRIPTED_EXT = fileURLToPath(new URL("../fixtures/scripted-provider-ext.ts", import.meta.url));
+
+interface Entry {
+  readonly message?: { readonly role?: string; readonly toolName?: string; readonly content?: unknown };
+}
+
+test("real Pi E2E background command: started through the bridge with Pi's environment, its end told after the running turn", { timeout: 90_000 }, async () => {
+  const root = mkdtempSync(join(tmpRoot(), "gooko-e2e-jobs-"));
+  const home = gookoHome({ GOOKO_HOME: root });
+  prepareHome(home);
+  const store = new Store(join(root, "app.sqlite"));
+  const repo = join(root, "repo");
+  execFileSync("git", ["init", "-q", "-b", "main", repo]);
+  const host = new ConversationHost(home, store, { model: "gooko-scripted/default", stopTimeoutMs: 5_000 });
+  const gate = new WakeGate({
+    isArchived: (id) => !store.conversation(id) || store.conversation(id)?.status === "archived",
+    awaitingOwnerInput: (id) => store.attention.hasOpen(id),
+    isRunning: (id) => host.isRunning(id),
+    sessionSlotFree: (id) => host.sessionSlotFree(id),
+    isBusy: (id) => host.isBusy(id),
+    busyRetryMs: 100,
+  });
+  let stopped = false;
+  const pump: BackgroundPump = createHostBackgroundPump(store, host, gate, { isStopped: () => stopped, retryMs: 200 });
+  const jobs = new Jobs({ home, store, host, pollMs: 100, mergeMs: 100, onPoke: (id) => pump.poke(id) });
+  pump.register(jobs);
+  host.setHooks({
+    launch: async () => ({ args: ["--no-approve", "-e", SCRIPTED_EXT], appendSystemPrompt: "Scripted E2E background commands." }),
+    // Background-command tools + `/gooko-wake` claim handler.
+    dialog: async (row, method, payload) => {
+      if (method === "wake_claim") return pump.handleWakeClaim(row.id, (payload as { idle?: unknown } | null)?.idle === true);
+      return bridgeMethod(method)?.area === "jobs" ? handleJobDialog(jobs, row, method, (payload ?? {}) as Record<string, unknown>) : null;
+    },
+    stored: (row, persisted) => pump.onEntriesPersisted(row.id, persisted),
+    settled: (row) => pump.poke(row.id),
+    backgroundRelease: (id, reason) => pump.releaseUnpersisted(id, reason),
+    slotFreed: (userId) => pump.slotFreed(userId),
+  });
+  const conv = "e2e-jobs-conv";
+  const owner = store.accounts.owner().id;
+  ensurePersonPiDir(home, owner);
+  host.create(conv, "session", repo, "E2E Jobs", owner);
+
+  let settle: (() => void) | undefined;
+  const unwatch = host.watchConversation(conv, (msg: ServerMessage) => {
+    if (msg.t === "live" && (msg.event as { type?: unknown }).type === "agent_settled") settle?.();
+  });
+  const entries = () => store.entries(conv, 500).map((row) => row.entry as Entry);
+  const text = (entry: Entry) => JSON.stringify(entry.message?.content ?? "");
+
+  try {
+    jobs.start();
+    const first = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+    const call = JSON.stringify({ command: "echo kind=$GOOKO_KIND job=$GOOKO_JOB_ID; sleep 1.5; exit 5", description: "E2E job" });
+    assert.deepEqual(await host.command("start", conv, { type: "prompt", message: `[TOOLJSON:start_job:${call}]` }), {
+      t: "ack",
+      key: "start",
+      status: "accepted",
+      disposition: "started",
+    });
+    await within(first, 30_000, "the start_job turn");
+    // The turn's last entries reach the store just after it settles.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const result = entries().find((entry) => entry.message?.role === "toolResult" && entry.message.toolName === "start_job");
+    assert.ok(result, "start_job ran");
+    const id = /job_[0-9a-f]{8}/.exec(text(result))?.[0];
+    assert.ok(id, text(result));
+
+    // A turn that runs past the command's end: its news waits for it.
+    assert.equal((await host.command("busy", conv, { type: "prompt", message: "[HOLD_STREAM] busy" })).t, "ack");
+    // Background job ends while busy turn runs: delivered via `/gooko-wake` custom message (`gooko-job`) after the turn settles.
+    const answered = () => {
+      const rows = store.entries(conv, 500);
+      const at = rows.findIndex((row) => (row.entry as { type?: string; customType?: string }).type === "custom_message" && row.intent === "job");
+      return at >= 0 && rows.slice(at + 1).some((row) => (row.entry as Entry).message?.role === "assistant");
+    };
+    const deadline = Date.now() + 45_000;
+    while (!answered()) {
+      if (Date.now() > deadline) throw new Error("timed out waiting for the wake-up and its reply");
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+
+    const rows = store.entries(conv, 500);
+    const triggers = rows.flatMap((row, index) => {
+      const entry = row.entry as Entry & { type?: string; customType?: string; content?: unknown };
+      if (entry.message?.role === "user") return [{ index, intent: row.intent, text: text(entry) }];
+      if (entry.type === "custom_message" && row.intent === "job") return [{ index, intent: row.intent, text: JSON.stringify(entry.content ?? "") }];
+      return [];
+    });
+    const busy = triggers.find((item) => item.text.includes("HOLD_STREAM"))!;
+    const woke = triggers.find((item) => item.intent === "job");
+    assert.ok(woke, JSON.stringify(triggers.map((item) => item.text.slice(0, 120))));
+    assert.match(woke.text, new RegExp(`${id} \\\\"E2E job\\\\".*exited with code 5`));
+    // After the busy turn's reply, not in the middle of it.
+    const busyReply = entries().findIndex((entry, index) => index > busy.index && entry.message?.role === "assistant" && text(entry).includes("twelve"));
+    assert.ok(busyReply > busy.index && woke.index > busyReply, `busy ${busy.index}, its reply ${busyReply}, woke ${woke.index}`);
+
+    // The command ran with the environment of the conversation's Pi.
+    const log = readFileSync(jobs.list(store.conversation(conv)!)[0]!.logPath, "utf8");
+    assert.equal(log.trim(), `kind=session job=${id}`);
+  } finally {
+    stopped = true;
+    pump.dispose();
+    jobs.stop();
+    unwatch();
+    await host.drainAll(5_000);
+    store.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

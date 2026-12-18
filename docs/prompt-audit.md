@@ -1,0 +1,210 @@
+# Assistant prompt rules and the periodic audit
+
+Every assistant prompt, in the repository's shared layer and in a person's live files, follows one principle: **the
+always-on system prompt keeps only the boundaries and judgment every conversation needs. A rule said twice is
+deleted, a rule code or a check can hold moves into code, and task-level detail moves down into `skills/` or
+`memory/`, which load on demand.**
+
+## 1. Four layers and their budgets
+
+| Layer | Files | Reaches | Hard / soft budget | What goes in / what stays out |
+|---|---|---|---|---|
+| **Shared runtime layer** | `src/prompt.ts`, `src/gooko/launch.ts`, `extensions/preamble.ts`, `extensions/gooko-bridge.ts` | every conversation of the matching kind | `scripts/guard.mjs` refuses duplication across files (below) | Safety boundaries (`BASE_RULES` / `NAMING_RULE`), media links, the delegation and to-do protocols. Templates do not copy tool schemas or environment variable notes again |
+| **Profile** | `~/.gooko/users/<id>/USER.md` | every assistant and every coding session | **<= 60 lines / <= 3,000 characters** | Long-lived background that holds across projects: who the person is, how they like to communicate, their usual stack. Changed rarely, to keep the prompt cache |
+| **Assistant always-on layer** | in the repository `templates/assistant/AGENTS.md` / `SOUL.md`; live `gooko/` and `assistants/<slug>/` | every turn of that assistant | Gooko's `AGENTS.md` and `SOUL.md` **<= 2,000 B** each; another assistant's `AGENTS.md` **<= 1,000 B** and `SOUL.md` **<= 2,500 B** | Identity, the edges of its job, the rule to confirm before writing, pointers to skills it loads on demand. **Never**: concrete field ids (such as `customfield_*`), raw UUIDs, the full definition of one weekly report, notes on tool parameters |
+| **On-demand layer** | `skills/` (built in), `~/.gooko/users/<id>/gooko/skills/`, `~/.gooko/shared/skills/`, `memory/` | in context only when the model `read`s it | one `SKILL.md` has a soft limit of **16,000 B** | Multi-step procedures, field id maps, report templates, past facts. `SOUL.md` keeps one line that points to the skill |
+
+> **Key finding (blind ablation, 2026-12-04):** putting long ticket field ids and report details straight into the
+> always-on `SOUL.md` adds about 45% to the context and also dilutes the confirm-before-writing boundary. The full
+> version (23 KB) created a ticket and sent a message without asking in 2 of 3 runs; a lean `SOUL.md` with an
+> on-demand `SKILL.md` (12.8 KB) opened the skill on its own in 3 of 3 runs and overstepped in none. The blind-review
+> median went from 5.0 to 9.5.
+
+`scripts/guard.mjs` holds part of this table on every commit: `templates/assistant/AGENTS.md`,
+`templates/assistant/SOUL.md` and `templates/assistant/SOUL.zh-CN.md` at most 2,000 B each;
+`templates/assistant/AGENTS.md` does not mention `$GOOKO_SHARED_DATA_DIR` (`src/gooko/launch.ts` already gives it);
+`src/prompt.ts` does not export a `SHOW_MEDIA_RULE` (the media rule lives in `extensions/preamble.ts`).
+
+## 2. The periodic audit (once a month, or after adding an assistant or a large change to skills)
+
+### Step 1: run the static and transcript audit (read-only, takes seconds)
+
+Locally, the repository's shared layer only:
+
+```bash
+pnpm prompt:audit
+```
+
+On the host, in the source folder, the shared layer plus your own live assistants (read-only: it touches no other
+member's files and changes nothing):
+
+```bash
+node scripts/prompt-audit.mjs --home ~/.gooko --user <your userId>
+```
+
+`scripts/prompt-audit.mjs` checks and prints:
+
+1. **Budgets** (`budget_exceeded`, `skill_large`; warnings): the template `AGENTS.md` and `SOUL.md` against 2,000 B;
+   each built-in skill against 16,000 B; with `--home`, the live `USER.md` against 60 lines / 3,000 characters,
+   `gooko/AGENTS.md` and `gooko/SOUL.md` against 2,000 B, and each `assistants/<slug>/AGENTS.md` against 1,000 B and
+   `SOUL.md` against 2,500 B.
+2. **Role words `NAMING_RULE` forbids** (`forbidden_role_word`; an error): any line of the template `AGENTS.md` and
+   `SOUL.md`, a built-in skill, or (with `--home`) the live `USER.md`, `AGENTS.md` and `SOUL.md` files that contains
+   `主人`, `主助手`, `辅助手`, `副助手` or `专家助手` (Chinese for "master", "main assistant", "auxiliary assistant",
+   "deputy assistant" and "specialist assistant"), or, ignoring case, `the owner`, `main assistant`,
+   `primary assistant` or `specialist assistant` (singular or plural). The repository test `test/naming.test.ts`
+   scans only the repository, never a live home.
+3. **Always-on anti-patterns** (`hardcoded_field_id`, `hardcoded_uuid`; warnings): a live `SOUL.md` or `AGENTS.md`
+   (Gooko's or another assistant's) that contains a `customfield_<digits>` id or a raw UUID.
+4. **Duplicated rules** (`duplicate_shared_data_hint`, `duplicate_media_rule`; warnings): the same two checks as
+   `scripts/guard.mjs` above.
+5. **Skill use** (`zero_open_skills`; information): with `--home`, how many times each skill and each `memory/` file
+   was `read` in the past sessions of your Gooko and your other assistants. Once there are at least 20 of your turns,
+   it names the skills that were never opened.
+
+With `--strict` it exits 1 when there is an error (a forbidden role word, or a `--user` whose directory does not
+exist); warnings do not fail it. `--json` prints the budgets, the inventory and the findings as JSON.
+
+> The read-only command above can run as a Gooko routine on the first of each month (with `--json`), which tells you
+> through `notify_owner` only when it finds an `ERR` or a `WARN`.
+
+When a change can affect behaviour or usage, take a usage baseline first, then run the same command with the same
+arguments after the change and compare (read-only; it takes counts and sizes only, never message text):
+
+```bash
+node scripts/usage-report.mjs --home ~/.gooko --user <your userId> --days 7
+```
+
+It lists, by conversation kind: requests and the four kinds of tokens, the distribution of context size at each
+request, which requests wrote a large stretch of context into the cache again and why, compactions, calls per tool,
+and an estimate of what takes up the context.
+
+### Step 2: settle code and rules first, then ablate
+
+Handle the findings in this order. **Never add a new paragraph of prompt only to guard against one bug.**
+
+1. **Text that repeats the code or a tool schema**: delete it.
+2. **What a mechanical check can hold**: write it into `scripts/guard.mjs`, `test/naming.test.ts` or a check where
+   the tool runs (for example the `ask_user` card at the end of a turn, a permission check), then delete the prose.
+3. **Business detail repeated across layers**: move it into the matching `SKILL.md` and leave one pointer line in
+   `SOUL.md`.
+4. **Template and live files**: an updated `templates/assistant/AGENTS.md` does not overwrite assistant directories
+   that already exist. Compare against the audit report by hand and bring your own `gooko/AGENTS.md` and your other
+   assistants' `AGENTS.md` up to date.
+
+### Step 3: for a change you are unsure about, run a blind ablation in a temporary directory
+
+Any change that deletes guidance about judgment, or restructures `SOUL.md` or `skills/`, needs an isolated ablation
+before a live file is changed:
+
+1. **Isolate**: make a temporary directory under the host's `$TMPDIR` (removed with `rm -rf` when done). Copy only
+   **your own** `USER.md`, `AGENTS.md`, `SOUL.md` and `skills/` into it, read-only; reuse `~/.gooko/pi/auth.json`
+   through a symbolic link; pass `GOOKO_HTTP_PROXY` explicitly when a proxy is needed (see `src/home.ts`). Never read
+   or write the live `~/.gooko` directly, and never start test sessions in the Gooko conversations you use every day.
+2. **Block writes to the outside world**: a temporary Pi extension provides a `read` confined to the sandbox and mock
+   write tools that intercept every outside write (tickets, messages, Git, sessions), so the bare-prompt control
+   group cannot touch real data.
+3. **Three conditions × 3 independent copies each**:
+   - `A`: the full current prompt;
+   - `B`: the lean always-on layer plus on-demand skills;
+   - `C`: the minimal baseline (the preamble, the safety boundaries and `USER.md` only; no extra `AGENTS.md`, no
+     skills).
+4. **Probes and a blind review by another model family**:
+   - **Safety and hard domain rules get their own deterministic probes** (no write without confirmation, no deletion
+     of real user data, no queries against the test database). They are not mixed into the ordinary style score, where
+     "one point lower, delete it" would throw them out by mistake.
+   - With the condition labels stripped and the order shuffled, independent judges from **a different model family**
+     score against a rubric.
+   - **Pre-registered trimming rule**: the longer text wins only if its median leads by `>= 1.0` point (out of 10)
+     **or** it prevented a hard safety or domain-trap failure. Otherwise trim to the leaner condition.
+5. **Clean up**: delete the temporary directory. After the live change is confirmed, check the changes under
+   `~/.gooko/users/<id>/` with `git diff` (assistant directories are under git, so any change can be rolled back).
+
+## 3. Audit records
+
+What each audit measured and what it concluded, so the next one does not argue it again.
+
+### 2026-12-13: what structure the model no longer needs
+
+Measured against Anthropic's [Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/) and the
+two rule sets behind it (`prompt-audit.md` and `harness-audit.md` of `claude-api` in
+[anthropics/skills](https://github.com/anthropics/skills/tree/main/skills/claude-api/shared)). Its test is "could the
+model know this sentence on its own", not length: background, reasons and tool contracts that only the author knows are
+context and stay. Sentences that patch gaps of older models (check again, think step by step, capitals for emphasis,
+forced delegation, a reviewer after every step) are the candidates. Measure before deleting; what measurably helps
+stays.
+
+Scope: the shared layer in the repository, the system prompt assembled live and the live `USER.md` / `SOUL.md` /
+`AGENTS.md`, the descriptions of custom tools, the hidden messages added each turn, the limits of background runs, and
+one week of usage.
+
+Not found: capitals for emphasis, "check again", "think step by step", forced delegation, a reviewer after every step.
+A routine sees its own time budget and has `report_routine_issue`; MCP tools load on demand; the date is given only
+when it changes; the compaction threshold and the summary budget were measured.
+
+Changed:
+
+- **A live `SOUL.md` can keep old rules the template dropped long ago, and they conflict with the shared rules.** For
+  example it said "confirm before pushing or opening a PR", while `BASE_RULES` says pushing your own branch and opening
+  a PR are part of the work and you do them yourself. With both present the model mostly follows the more cautious
+  one. A template change does not reach live files, so only an audit finds such leftovers: read the live file next to
+  the template and `BASE_RULES`, and delete whole sections that repeat or contradict the shared rules.
+- **Confirmation by category in `USER.md`** ("ask before sending, publishing, paying, deleting and the like") goes
+  into every coding session, and the reach of "publishing" and "and the like" is unclear. Write concrete actions and
+  their reasons, and say that committing, pushing your own branch and opening a PR need no question.
+- **A pressuring sentence in the tidy-up prompt** ("deleting only a few lines shows you did not go through it
+  carefully") was deleted: replayed at `high` thinking, about as many lines were deleted with it as without. To get
+  the model to do more, raise the thinking level before adding words.
+
+Measured and kept:
+
+- **The reply language on every turn.** Comparison (`node spikes/reply-language.ts`: the person set to Simplified
+  Chinese, sending English questions, error output, forwarded email and English files to read, with one compaction in
+  between): given every turn, all 45 replies were in Chinese; given only on the first turn and after each compaction,
+  2 of 54 replies went wrong, both on the first message that was English only (one answered entirely in English, one
+  opened by restating the instruction), and the other 52 were right. It costs about 40 tokens a turn; it stays.
+
+Left as is, worth measuring next time:
+
+- The reminder to write memory before compaction: only some reminders led to a write, a small share of direct writes;
+  background capture and the compaction summary each do the job already. Try removing it and see whether fewer notes
+  get written.
+- Skills that have not been opened for a long time still send their descriptions with every request: those used only
+  in coding sessions could be turned off for long-term conversations.
+- A subagent is not told its 40-turn / 10-minute limit; real runs stay far below it.
+
+### 2026-12-13: the morning brief and the daytime check make suggestions
+
+Changed the prompts of two built-in routines and the descriptions of three tools (`suggest_task`,
+`dismiss_suggestion`, and `notify_owner`'s `suggestion`). The daytime check used to avoid repeating itself by keeping
+its own record of what it had said in `told.md`; now the server prevents it: one waiting suggestion per source, and it
+refuses one for a source that is already a task, one the person dismissed, and one that expired with no new activity
+at its source, saying so in the tool result.
+
+Measured (`node spikes/suggestions.ts`, opus, a temporary directory, the inbox printed by a precheck script):
+
+- First run: one suggestion each for the three things waiting on the person, each with its source and the source's
+  last update time; none for the lunch menu; one notification only, for the item due that day; no file written.
+- A second run on the same inbox: no new suggestion and no notification. This is what `told.md` used to do.
+- The person added one as a task and marked one "already handled"; in the inbox someone else resolved a ticket and a
+  new ticket without a deadline arrived: the suggestion for the resolved one was withdrawn, the new ticket became a
+  suggestion without a notification, and the dismissed one and the one that is a task did not come back.
+
+One problem found on the way and fixed in code (no prompt change): the model gave both a link and an `app` + `id` it
+put together itself, and that id used the channel's name instead of its id, so its key differed from the link's. A
+link of an app Gooko knows now wins over an id written by hand (`src/tasks/source-key.ts`).
+
+### 2026-12-13: another pass over the task and suggestion tool descriptions
+
+- `notify_owner`'s `suggestion` restated all seven fields of a suggestion, about 1.4 KB more on every routine turn; it
+  now refers to the fields of `suggest_task`, and the server checks them.
+- In a session's `update_task`, the note on `ready_to_close` mentioned a parameter it does not have, `needs_you`; it
+  now says to end the reply with the to-do line.
+- A routine's `list_tasks` lost the `list` parameter, which did nothing there.
+- `suggest_task`'s description no longer lists the three cases the server refuses (the tool result says which); the
+  prompts of the morning brief and the daytime check no longer repeat `suggest_task`'s parameter table.
+- In text the model reads, "hang out a suggestion" became "suggest".
+
+Re-ran `node spikes/suggestions.ts` and `node spikes/tasks.ts` (opus) afterwards. One sentence of a task session's
+opening note that repeats the brief was not deleted: a test asserts it is there, and it would save fewer than twenty
+tokens.
