@@ -7,12 +7,13 @@ import { scratch, testHome } from "./helpers.ts";
 
 // A stand-in for `pi mcp login`: prints a sign-in link, waits for the browser, and exits 0 when stopped – the case
 // where only the cancelled flag keeps the login from reading as signed in.
+// The handler goes in before the link: the manager may stop it the moment it reads the link.
 const FAKE_PI = `
-process.stdout.write("Open https://auth.example.com/authorize?redirect_uri=http%3A%2F%2F127.0.0.1%3A1%2Fcb\\n");
 process.on("SIGTERM", () => {
   require("node:fs").writeFileSync(process.env.FAKE_PI_STOPPED, "");
   process.exit(0);
 });
+process.stdout.write("Open https://auth.example.com/authorize?redirect_uri=http%3A%2F%2F127.0.0.1%3A1%2Fcb\\n");
 setInterval(() => {}, 1000);
 `;
 

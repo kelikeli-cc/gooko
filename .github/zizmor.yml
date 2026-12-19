@@ -1,0 +1,6 @@
+# zizmor (CI's "Workflow lint" step).
+rules:
+  self-repository:
+    # `uses: $/…` for the setup action: actionlint does not read that form yet, so the jobs keep `./…`, after their
+    # own checkout of this commit.
+    disable: true

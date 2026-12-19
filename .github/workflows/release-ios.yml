@@ -34,7 +34,11 @@ concurrency:
 
 jobs:
   verify-secrets:
+    name: Verify the signing secrets
     if: ${{ inputs.mode == 'verify-secrets' }}
+    # The secrets live in the `release` environment, which waits for the maintainer's approval: a changed workflow
+    # in a pull request cannot read them.
+    environment: release
     runs-on: macos-26
     timeout-minutes: 15
     steps:
@@ -75,7 +79,7 @@ jobs:
 
           IDENTITIES="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH")"
           echo "$IDENTITIES"
-          echo "$IDENTITIES" | grep -q "Developer ID Application:"
+          grep -q "Developer ID Application:" <<<"$IDENTITIES"
 
       - name: Verify iOS Apple Development certificate & password
         env:
@@ -117,7 +121,7 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
 
           IDENTITIES="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH")"
-          echo "$IDENTITIES" | grep -q "Apple Development:"
+          grep -q "Apple Development:" <<<"$IDENTITIES"
           echo "Apple Development signing identity ready"
 
       - name: Verify App Store Connect API key with notarytool
@@ -138,12 +142,16 @@ jobs:
             --issuer "$ASC_API_ISSUER_ID"
 
   upload-testflight:
+    name: Upload to TestFlight
     if: ${{ inputs.mode == 'upload-testflight' }}
+    environment: release
     # The app needs the Swift of Xcode 27 (the macos-26 image stops at Xcode 26.6, whose compiler rejects it).
     runs-on: xcode-27
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Select latest Xcode 27
         shell: bash
         run: |
@@ -151,15 +159,16 @@ jobs:
           XCODE="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1 || true)"
           if [ -n "$XCODE" ]; then sudo xcode-select -s "$XCODE"; fi
           xcodebuild -version
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: apps/ios/DerivedData/SourcePackages
-          key: ${{ runner.os }}-ios-spm-${{ hashFiles('apps/ios/project.yml') }}
-          restore-keys: |
-            ${{ runner.os }}-ios-spm-
-      - env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-        run: brew install xcodegen
+      # No actions/cache here: a signed build resolves its Swift packages fresh rather than from a cache another
+      # run wrote.
+      # The same pinned release as CI's iOS job, with its checksum.
+      - name: Install XcodeGen
+        run: |
+          set -euo pipefail
+          curl -sSfL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
       - name: Install persistent iOS Apple Development certificate
         env:
           IOS_DEV_CERT_P12_BASE64: ${{ secrets.IOS_DEV_CERT_P12_BASE64 }}
@@ -197,7 +206,7 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
 
           IDENTITIES="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH")"
-          echo "$IDENTITIES" | grep -q "Apple Development:"
+          grep -q "Apple Development:" <<<"$IDENTITIES"
           echo "Apple Development signing identity ready"
       - name: Archive & upload iOS build to TestFlight
         env:

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // What a change has to pass, worked out from the paths it touches. The one table behind "Done means" in AGENTS.md,
-// the path filter of CI (.github/workflows/ci.yml, job `changes`) and .agents/skills/gooko-verify.
+// the path filter of CI (.github/workflows/ci.yml, job `plan`) and .agents/skills/gooko-verify.
 //
 //   pnpm verify:changed                  run what the changes since origin's default branch call for (commits, working tree, untracked)
 //   pnpm verify:changed --list           only say what would run
@@ -37,6 +37,7 @@ const STATEFUL = [
 /** The iOS app, and what its tests read from the rest of the repository. */
 const IOS = [
   "apps/ios/",
+  "scripts/ios-test.sh",
   "src/protocol.ts",
   "test/fixtures/protocol-samples.json",
   "test/fixtures/turn-assembly.json",
@@ -47,15 +48,16 @@ const IOS = [
   "scripts/i18n.mjs",
 ];
 
-const ROOT_MANIFESTS = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"];
+/** Dependencies and the toolchain: mise.toml pins the Node that runs everything and that the desktop app ships. */
+const ROOT_MANIFESTS = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "mise.toml"];
 
 /** Changing the workflow or this table runs every path-filtered job. */
-const CI_ITSELF = [".github/workflows/ci.yml", "scripts/verify-changed.mjs"];
+const CI_ITSELF = [".github/workflows/ci.yml", ".github/actions/", "scripts/verify-changed.mjs"];
 
 /**
  * `paths`: what makes the check apply (none: always). `command`: what `pnpm verify:changed` runs for it (none: CI
  * only). `needs`: what the machine must have. `within`: on a machine that has it, another check already runs it.
- * `ci`: the output of CI's `changes` job that turns its job on, with the paths that count only there.
+ * `ci`: the output of CI's `plan` job that turns its job on, with the paths that count only there.
  */
 export const CHECKS = [
   { id: "verify", command: () => ["pnpm verify"] },
@@ -99,7 +101,7 @@ export const CHECKS = [
 const touches = (file, pattern) => (pattern.endsWith("/") ? file.startsWith(pattern) : file === pattern);
 const anyTouches = (files, patterns) => files.some((file) => patterns.some((pattern) => touches(file, pattern)));
 
-/** The checks `files` call for: `local`, the ids `pnpm verify:changed` deals with; `ci`, the outputs of CI's `changes` job. */
+/** The checks `files` call for: `local`, the ids `pnpm verify:changed` deals with; `ci`, the outputs of CI's `plan` job. */
 export function checksFor(files) {
   const local = [];
   const ci = {};

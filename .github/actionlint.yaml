@@ -1,0 +1,10 @@
+# actionlint (CI's "Workflow lint" step).
+self-hosted-runner:
+  # GitHub-hosted, listed in its runner reference, but newer than actionlint's list.
+  labels:
+    - xcode-27
+paths:
+  .github/workflows/**/*.{yml,yaml}:
+    ignore:
+      # `ls -d /Applications/Xcode_27*.app`: Xcode's folder names have no characters that trip ls.
+      - 'SC2012'

@@ -19,6 +19,8 @@ test("verify:changed maps changed paths to the checks they call for, locally and
     [["apps/desktop/src/client.ts"], ["verify", "e2e", "tear"], { desktop_app: true }],
     [["apps/ios/Gooko/App.swift"], ["verify", "ios"], { ios: true }],
     [["apps/ios/GookoTests/ReducerTests.swift"], ["verify", "guard-tests", "ios"], { ios: true }],
+    // The script that runs them, locally and in CI.
+    [["scripts/ios-test.sh"], ["verify", "ios", "macos"], { ios: true, macos_tests: true }],
     // A fixture the iOS tests read.
     [["test/fixtures/tool-words.json"], ["verify", "guard-tests", "ios", "macos"], { ios: true, macos_tests: true }],
     [["test/fixtures/markdown-streaming-tail.json"], ["verify", "guard-tests", "ios", "macos"], { ios: true, macos_tests: true }],
@@ -31,6 +33,9 @@ test("verify:changed maps changed paths to the checks they call for, locally and
     // The workflow and the table itself turn every path-filtered CI job on; locally they are files like any other.
     [[".github/workflows/ci.yml"], ["verify"], { ios: true, macos_tests: true, desktop_app: true }],
     [["scripts/verify-changed.mjs"], ["verify", "macos"], { ios: true, macos_tests: true, desktop_app: true }],
+    [[".github/actions/setup/action.yml"], ["verify"], { ios: true, macos_tests: true, desktop_app: true }],
+    // The pinned Node: what the tests run on and the desktop app ships.
+    [["mise.toml"], ["verify", "macos"], { macos_tests: true, desktop_app: true }],
     // A file is matched whole, a folder by its prefix.
     [["LICENSE.md", "srcs/protocol.ts", "src/protocol.ts.bak"], ["verify", "macos"], { macos_tests: true, desktop_app: true }],
   ];

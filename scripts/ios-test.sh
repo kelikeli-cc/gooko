@@ -15,8 +15,10 @@ find_udid() {
   node -e '
     const { execFileSync } = require("node:child_process");
     const data = JSON.parse(execFileSync("xcrun", ["simctl", "list", "devices", "available", "-j"], { encoding: "utf8" }));
-    for (const [runtime, list] of Object.entries(data.devices || {})) {
-      if (!runtime.includes("iOS")) continue;
+    // The newest iOS first, as simctl create picks: "…SimRuntime.iOS-27-2" sorts after "…iOS-26-5".
+    const ios = Object.entries(data.devices || {}).filter(([runtime]) => runtime.includes("iOS"));
+    ios.sort(([a], [b]) => b.localeCompare(a, "en", { numeric: true }));
+    for (const [, list] of ios) {
       const dev = list.find((d) => d.name === process.argv[1] && d.isAvailable);
       if (dev) { console.log(dev.udid); process.exit(0); }
     }
