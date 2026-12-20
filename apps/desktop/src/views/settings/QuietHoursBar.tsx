@@ -18,15 +18,17 @@ export interface QuietHoursBarProps {
   readonly end: string;
   /** True on the host Mac, where this clock matches the server's quiet-hours timezone. */
   readonly showNow?: boolean;
+  /** True while quiet hours are enabled (gates the 1-minute timer and live status announcements without popping visuals on exit). */
+  readonly live?: boolean;
 }
 
-export function QuietHoursBar({ start, end, showNow = true }: QuietHoursBarProps) {
+export function QuietHoursBar({ start, end, showNow = true, live = true }: QuietHoursBarProps) {
   const t = useT();
   const clock = useClock();
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
-    if (!showNow) return;
+    if (!showNow || !live) return;
     let intervalId: ReturnType<typeof setInterval> | undefined;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
@@ -50,7 +52,7 @@ export function QuietHoursBar({ start, end, showNow = true }: QuietHoursBarProps
       if (intervalId !== undefined) clearInterval(intervalId);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [showNow]);
+  }, [showNow, live]);
 
   const startMin = parseClockMinutes(start);
   const endMin = parseClockMinutes(end);
@@ -66,7 +68,7 @@ export function QuietHoursBar({ start, end, showNow = true }: QuietHoursBarProps
     <div {...stylex.props(styles.wrap)}>
       <div {...stylex.props(styles.header)}>
         {sameTime ? (
-          <span role="status" {...stylex.props(styles.summary)}>
+          <span role={live ? "status" : undefined} {...stylex.props(styles.summary)}>
             <Icon icon={IconMoon} size={12} className={sx(styles.moon)} />
             <span>{t("notify.quietHoursSameTime")}</span>
           </span>

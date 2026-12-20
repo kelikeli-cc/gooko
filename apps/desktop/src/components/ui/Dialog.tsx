@@ -99,8 +99,8 @@ function Card({
 }) {
   return (
     <Parts.Portal>
-      <Parts.Backdrop className={(s) => sx(styles.backdrop, away(s) && styles.backdropAway)} />
-      <Parts.Viewport className={sx(styles.viewport)}>
+      <Parts.Backdrop className={(s) => sx(styles.backdrop, away(s) && styles.backdropAway, leaving(s) && styles.closing)} />
+      <Parts.Viewport className={(s) => sx(styles.viewport, leaving(s) && styles.closing)}>
         <Parts.Popup
           ref={popupRef}
           // Not `aria-modal`: Base UI hides the rest itself and leaves out what is portaled from inside (a select's
@@ -268,6 +268,8 @@ const styles = stylex.create({
     transitionDuration: "180ms",
   },
   backdropAway: { opacity: 0 },
+  // Release pointer capture as soon as a dialog starts closing so clicks behind it aren't swallowed.
+  closing: { pointerEvents: "none" },
   viewport: {
     position: "fixed",
     inset: 0,

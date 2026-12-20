@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
-import { colors } from "@/theme/tokens.stylex";
+import { colors, layout } from "@/theme/tokens.stylex";
 import type { PersonPushSettings, QuietHoursSettings } from "../../../../../src/protocol.ts";
 import { type GookoClient, useClient } from "../../client.ts";
 import { useClock } from "../../clock.ts";
@@ -35,6 +35,7 @@ export function NotificationsSettingsSection({
   const { snapshot, enqueuePatch, patchServer } = controller;
   const queryClient = useQueryClient();
   const [savingQuiet, setSavingQuiet] = useState(false);
+  const [animateBar, setAnimateBar] = useState(false);
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -155,11 +156,22 @@ export function NotificationsSettingsSection({
               aria-label={t("notify.quietHoursTitle")}
               disabled={savingQuiet || !snapshot}
               checked={quietHours.enabled}
-              onCheckedChange={(next) => void saveQuietHours({ ...quietHours, enabled: next })}
+              onCheckedChange={(next) => {
+                setAnimateBar(true);
+                void saveQuietHours({ ...quietHours, enabled: next });
+              }}
             />
           </div>
         </div>
-        {quietHours.enabled && <QuietHoursBar start={quietHours.start} end={quietHours.end} showNow={isLocal} />}
+        <div
+          {...stylex.props(styles.barReveal, quietHours.enabled && styles.barRevealOpen, !animateBar && styles.barRevealInstant)}
+          inert={!quietHours.enabled}
+          aria-hidden={!quietHours.enabled || undefined}
+        >
+          <div {...stylex.props(styles.barRevealClip)}>
+            <QuietHoursBar start={quietHours.start} end={quietHours.end} showNow={isLocal} live={quietHours.enabled} />
+          </div>
+        </div>
         {/* An older server has no such setting: nothing to show. */}
         {snapshot?.aiTimeSensitive !== undefined && (
           <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
@@ -219,6 +231,8 @@ export function NotificationsSettingsSection({
   );
 }
 
+const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
+
 const styles = stylex.create({
   timeRange: {
     display: "inline-flex",
@@ -232,6 +246,30 @@ const styles = stylex.create({
     fontSize: 12,
     color: colors.faint,
     userSelect: "none",
+  },
+  barReveal: {
+    display: "grid",
+    gridTemplateRows: "0fr",
+    opacity: 0,
+    visibility: "hidden",
+    transitionProperty: { default: "grid-template-rows, opacity, visibility", [REDUCED_MOTION]: "none" },
+    transitionDuration: "200ms, 160ms, 0s",
+    transitionDelay: "0s, 0s, 200ms",
+    transitionTimingFunction: `${layout.ease}, ease, linear`,
+  },
+  barRevealOpen: {
+    gridTemplateRows: "1fr",
+    opacity: 1,
+    visibility: "visible",
+    transitionDelay: "0s, 0s, 0s",
+  },
+  barRevealInstant: {
+    transitionProperty: "none",
+    transitionDelay: "0s",
+  },
+  barRevealClip: {
+    minHeight: 0,
+    overflow: "hidden",
   },
 });
 
