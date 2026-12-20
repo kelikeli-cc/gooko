@@ -92,6 +92,8 @@ export function AppUpdateCard() {
   const [notesOpen, setNotesOpen] = useState(false);
   // Choosing Beta on the host Mac asks first: its server follows the app, for every device.
   const [betaOnHostOpen, setBetaOnHostOpen] = useState(false);
+  const [askingHost, setAskingHost] = useState(false);
+  const betaHintId = useId();
   const notesId = useId();
   const notes = update?.available && update.release ? releaseNotes(update.release).trim() : "";
   const blocks = useMemo(() => parseReleaseNotes(notes), [notes]);
@@ -113,8 +115,19 @@ export function AppUpdateCard() {
             : undefined;
 
   const chooseBeta = async (beta: boolean) => {
-    if (beta && (await window.gooko?.localStatus?.())?.install === "app") setBetaOnHostOpen(true);
-    else await setDesktopUpdateChannel(beta ? "beta" : "stable");
+    if (!beta) return void (await setDesktopUpdateChannel("stable"));
+    setAskingHost(true);
+    try {
+      // Not knowing whether this Mac is the host: asked, as if it were.
+      const install = await window.gooko?.localStatus?.().then(
+        (status) => status?.install,
+        () => "app" as const,
+      );
+      if (install === "app") setBetaOnHostOpen(true);
+      else await setDesktopUpdateChannel("beta");
+    } finally {
+      setAskingHost(false);
+    }
   };
   // Off Beta while a beta runs: nothing is offered until a release is newer than it.
   const onBeta = update.current.version.includes("-");
@@ -226,11 +239,17 @@ export function AppUpdateCard() {
           <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
             <span {...stylex.props(settingsStyles.label)}>
               <b {...stylex.props(settingsStyles.labelTitle)}>{t("update.beta")}</b>
-              <small {...stylex.props(settingsStyles.labelDesc)}>
+              <small id={betaHintId} {...stylex.props(settingsStyles.labelDesc)}>
                 {update.channel === "stable" && onBeta ? t("update.betaHintOnBeta") : t("update.betaHint")}
               </small>
             </span>
-            <Switch aria-label={t("update.beta")} checked={update.channel === "beta"} disabled={isWorking} onCheckedChange={(next) => void chooseBeta(next)} />
+            <Switch
+              aria-label={t("update.beta")}
+              aria-describedby={betaHintId}
+              checked={update.channel === "beta"}
+              disabled={isWorking || askingHost || update.phase === "checking"}
+              onCheckedChange={(next) => void chooseBeta(next)}
+            />
           </div>
         )}
 
@@ -250,7 +269,8 @@ export function AppUpdateCard() {
         description={t("update.betaOnHost")}
         cancelLabel={t("common.cancel")}
         confirmLabel={t("update.betaOnHostConfirm")}
-        onConfirm={async () => void (await setDesktopUpdateChannel("beta"))}
+        // Closes at once: the check that follows shows in the card.
+        onConfirm={() => void setDesktopUpdateChannel("beta")}
       />
     </>
   );

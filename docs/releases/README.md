@@ -102,14 +102,25 @@ A prerelease is never the latest release:
 
 ### The Beta channel
 
-The apps that chose Beta versions (Settings → Updates & about, from Gooko 0.2.1 on) also read
+The apps that chose Beta versions (Settings → Updates & about, from Gooko 0.3.0 and its betas on) also read
 `releases/download/beta/latest.json`, and are offered whichever is newer. That file belongs to a release named `Gooko
-Beta`, tag `beta`: a prerelease, never the latest, with that one file.
+Beta`, tag `beta`: a prerelease, never the latest, with that one file. Its tag doesn't move and names no release to
+update a checkout to.
 
 After publishing a release or a beta, the workflow points it there (`betaPointerCalls` in
 `scripts/desktop-release.mjs`): it makes the `beta` release the first time, then uploads the new `latest.json` over the
 old one, unless the one there is newer (a fix of an older line leaves it). A failure there doesn't fail the published
-release: the run says so, with the commands to point it by hand.
+release: the run says so. By hand, after checking that the one there is older:
+
+```sh
+gh release download beta -p latest.json -O - | jq '{version, build}'        # what it points at now
+gh release download v<version> -p latest.json                              # the release to point it at
+gh release create beta --title "Gooko Beta" --notes "The Beta channel." --prerelease --latest=false   # only if none
+gh release upload beta latest.json --clobber
+```
+
+The `beta` release is replaced in place, so the repository's releases must stay mutable (GitHub's immutable releases
+off).
 
 An app before the Beta channel only gets a beta from its release page (the DMG).
 

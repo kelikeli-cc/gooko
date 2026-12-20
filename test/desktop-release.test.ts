@@ -429,7 +429,8 @@ test("the Beta channel points at the newest release or beta published, and is ne
     build: 210,
   });
   assert.deepEqual(plan.betaPointer("acme/app", answers(withManifest, "<html>")), {});
-  assert.deepEqual(plan.betaPointer("acme/app", answers(withManifest)), {});
+  // A download that fails is not "nothing there": an older line's fix would replace a newer beta.
+  assert.throws(() => plan.betaPointer("acme/app", answers(withManifest)), /download failed/);
   assert.throws(
     () =>
       plan.betaPointer("acme/app", () => {
@@ -440,13 +441,15 @@ test("the Beta channel points at the newest release or beta published, and is ne
 
   const calls = (release: { version: string; build: number }, pointed: { version?: string; build?: number } | undefined) =>
     plan.betaPointerCalls({ release, pointed, manifest: "/stage/latest.json", head: "abc" });
-  // None yet: made, as a prerelease that is never the latest, with this manifest.
-  const [create] = calls({ version: "0.3.0-beta.1", build: 210 }, undefined);
-  assert.deepEqual(create?.slice(0, 4), ["release", "create", "beta", "/stage/latest.json"]);
+  // None yet: made, as a prerelease that is never the latest, then given this manifest.
+  const upload = [["release", "upload", "beta", "/stage/latest.json", "--clobber"]];
+  const [create, ...then] = calls({ version: "0.3.0-beta.1", build: 210 }, undefined);
+  assert.deepEqual(create?.slice(0, 3), ["release", "create", "beta"]);
+  assert.ok(!create?.includes("/stage/latest.json"), "no file with the create: gh would make a draft first");
   for (const flag of ["--prerelease", "--latest=false"]) assert.ok(create?.includes(flag), flag);
   assert.equal(create?.[create.indexOf("--target") + 1], "abc");
+  assert.deepEqual(then, upload);
   // A beta, then its release: each newer, each pointed at.
-  const upload = [["release", "upload", "beta", "/stage/latest.json", "--clobber"]];
   assert.deepEqual(calls({ version: "0.3.0-beta.2", build: 211 }, { version: "0.3.0-beta.1", build: 210 }), upload);
   assert.deepEqual(calls({ version: "0.3.0", build: 212 }, { version: "0.3.0-beta.2", build: 211 }), upload);
   // A fix of an older line, or the same release again: left where it is.
