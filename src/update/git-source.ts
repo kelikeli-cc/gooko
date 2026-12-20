@@ -41,7 +41,8 @@ export async function planUpdate(
       if (tracked) await git.fetch(tracked.remote, tracked.branch);
       to = await git.resolve(options.ref);
       if (!to && tracked) {
-        await git.fetchTag(tracked.remote, options.ref).catch(() => undefined);
+        // Named in full (`refs/tags/v0.2.0`) or by its name: the tag is the name.
+        await git.fetchTag(tracked.remote, options.ref.replace(/^refs\/tags\//, "")).catch(() => undefined);
         to = await git.resolve(options.ref);
       }
     }
