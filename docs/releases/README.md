@@ -62,7 +62,9 @@ A fix that can't wait for main's next release ships from a branch of the release
 4. Tag the merged commit `v0.2.1` and push it, as above.
 
 A fix of a release changes no schema. Its migrations are main's or its release's, the same files: a database that ran
-one main lacks could never update to main's next release. The plan stops a tag on a `release/` branch that brings one.
+one main lacks could never update to main's next release. The plan stops a tag on a `release/` branch that brings one;
+delete that tag (`git push origin :refs/tags/v0.2.1`, and `git tag -d v0.2.1`), or main's checks hold main to its
+migrations as if it had shipped.
 
 The fix becomes the latest release only when it is newer than the current latest (below). A server installed from a
 checkout goes to it with `node src/cli.ts update --ref v0.2.1`, which fast-forwards from `v0.2.0`. From the fix, main's
@@ -80,7 +82,8 @@ a migration it never changes:
   version has it: one up to this version (a fix of an older line, cherry-picked, too), or a fix of this version's own
   line (main still says 0.3.0 when 0.3.1 ships). A fix is a new migration.
 - `BASELINE` may be raised to retire the files below it, but never above the schema version of the newest of those
-  releases: the people on it could no longer update.
+  releases by version (not a fix of an older line that carries more of main's migrations): the people on it could no
+  longer update.
 
 `scripts/guard-migrations.mjs` checks both against every release tag, in `pnpm check`. Any other release (main's newer
 line, seen from a `release/` branch) only may not have a file it has otherwise. The plan takes a fix's release as the

@@ -199,7 +199,11 @@ export function plan(env, ports = {}) {
         gitRun("ls-tree", "origin/main", "src/migrations/"),
         base ? gitRun("ls-tree", base, "src/migrations/") : "",
       );
-      if (own.length) throw new Error(`${tag.tag} has migrations main lacks (${own.join(", ")}): a fix of a release changes no schema`);
+      if (own.length) {
+        throw new Error(
+          `${tag.tag} has migrations main lacks (${own.join(", ")}): a fix of a release changes no schema. Delete the tag (git push origin :refs/tags/${tag.tag}), or main's checks will hold it to them`,
+        );
+      }
     }
     const passed = ghRun(
       "api",
