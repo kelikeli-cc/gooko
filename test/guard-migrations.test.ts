@@ -61,12 +61,15 @@ test("a published migration stays as it is: changed, removed or renamed is refus
   );
 });
 
-test("a release's databases update to HEAD when its version is at most HEAD's", () => {
+test("a release's databases update to HEAD when its version is at most HEAD's, or it fixes HEAD's line", () => {
   const updatesTo = (guard as unknown as { updatesTo(tag: string, head: string): boolean }).updatesTo;
   assert.deepEqual(
-    ["v0.2.0", "v0.2.1", "v0.3.0-beta.1", "v0.3.0", "v0.3.1", "v0.1.1-203", "v0.4.0-beta.1"].map((tag) => updatesTo(tag, "0.3.0")),
-    [true, true, true, true, false, true, false],
+    ["v0.2.0", "v0.2.1", "v0.3.0-beta.1", "v0.3.0", "v0.1.1-203", "v0.4.0-beta.1", "v0.4.0", "v1.3.0"].map((tag) => updatesTo(tag, "0.3.0")),
+    [true, true, true, true, true, false, false, false],
   );
+  // Main still at 0.3.0 when 0.3.1 ships from release/0.3 (it says its next version only in that release's PR): it
+  // holds v0.3.1's migrations already. And a fix branch behind a newer fix of its line holds that one's.
+  assert.deepEqual([updatesTo("v0.3.1", "0.3.0"), updatesTo("v0.3.2", "0.3.1"), updatesTo("v0.3.1-beta.1", "0.3.0")], [true, true, true]);
 });
 
 test("raising BASELINE retires the migrations below it, never past the newest release's schema", () => {

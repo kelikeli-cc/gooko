@@ -298,6 +298,7 @@ test("the plan: a pushed tag of this version, its notes, on main, CI passed, a n
     releases?: Titled[];
     notes?: boolean;
     trees?: Record<string, string>;
+    merged?: string;
   };
   const make = (over: Over = {}) => {
     const calls: string[] = [];
@@ -311,10 +312,7 @@ test("the plan: a pushed tag of this version, its notes, on main, CI passed, a n
         if (args[0] === "rev-parse") return head;
         if (args[0] === "branch") return over.branches ?? "origin/main\norigin/feature";
         if (args[0] === "ls-tree") return over.trees?.[args[1]!] ?? "";
-        if (args[0] === "describe") {
-          if (!over.trees?.base) throw new Error("No names found");
-          return "base";
-        }
+        if (args[0] === "tag") return over.merged ?? "";
         throw new Error(`unexpected git ${args.join(" ")}`);
       },
       gh: (...args) => {
@@ -345,8 +343,17 @@ test("the plan: a pushed tag of this version, its notes, on main, CI passed, a n
   assert.doesNotThrow(() => plan.plan(env, make({ branches: "origin/release/0.2" }).ports));
   // A fix on a release/ branch: the migrations main has, as main has them, and no others.
   const m15 = "100644 blob aaa\tsrc/migrations/015-a.ts";
-  const fix = (headTree: string, mainTree: string, baseTree?: string) =>
-    make({ branches: "origin/release/0.2", trees: { [head]: headTree, "origin/main": mainTree, ...(baseTree ? { base: baseTree } : {}) } }).ports;
+  // Its branch has v0.1.1 and v0.2.0 published, and a v0.2.1 whose release was refused.
+  const fix = (headTree: string, mainTree: string, baseTree?: string, refused = "") =>
+    make({
+      branches: "origin/release/0.2",
+      merged: "v0.1.1\nv0.2.0\nv0.2.1",
+      releases: [
+        { tagName: "v0.1.1", name: "Gooko 0.1.1 (203)", isDraft: false },
+        { tagName: "v0.2.0", name: "Gooko 0.2.0 (206)", isDraft: false },
+      ],
+      trees: { [head]: headTree, "origin/main": mainTree, "v0.2.0": baseTree ?? "", "v0.1.1": "", "v0.2.1": refused },
+    }).ports;
   assert.doesNotThrow(() => plan.plan(env, fix(m15, `${m15}\n100644 blob bbb\tsrc/migrations/016-b.ts`)));
   assert.throws(() => plan.plan(env, fix(`${m15}\n100644 blob ccc\tsrc/migrations/016-fix.ts`, m15)), /migrations main lacks \(src\/migrations\/016-fix\.ts\)/);
   assert.throws(() => plan.plan(env, fix("100644 blob changed\tsrc/migrations/015-a.ts", m15)), /migrations main lacks \(src\/migrations\/015-a\.ts\)/);
@@ -354,6 +361,9 @@ test("the plan: a pushed tag of this version, its notes, on main, CI passed, a n
   // is the fix's own.
   assert.doesNotThrow(() => plan.plan(env, fix(m15, "", m15)));
   assert.throws(() => plan.plan(env, fix("100644 blob ddd\tsrc/migrations/015-other.ts", "", m15)), /migrations main lacks \(src\/migrations\/015-other\.ts\)/);
+  // A tag on the branch whose release was refused (it brought that migration) is not where the fix started.
+  const own = `${m15}\n100644 blob eee\tsrc/migrations/016-fix.ts`;
+  assert.throws(() => plan.plan(env, fix(own, m15, m15, own)), /migrations main lacks \(src\/migrations\/016-fix\.ts\)/);
   fails({ ci: "0" }, /CI has not passed/);
   fails({ status: " M package.json" }, /the checkout has changes/);
   fails({ releases: [{ tagName: "v0.2.0-beta.1", name: "Gooko 0.2.0-beta.1 (208)", isDraft: false }] }, /not above v0\.2\.0-beta\.1's/);

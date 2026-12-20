@@ -186,11 +186,14 @@ export function plan(env, ports = {}) {
     // A fix on a release/ branch brings no migration of its own: the next release from main would not have it, and a
     // database that ran it could not go there (docs/releases/README.md, "Fixes of a release").
     if (!branches.includes("origin/main")) {
-      // The release before this one on its branch (the one it started from, or an earlier fix of it).
-      let base = "";
-      try {
-        base = gitRun("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*", `${head}^`);
-      } catch {}
+      // The release before this one on its branch (the one it started from, or an earlier fix of it): the newest
+      // published one there, not a tag whose release was refused.
+      const published = new Set(releases.filter((release) => !release.isDraft).map((release) => release.tagName));
+      const base = gitRun("tag", "--merged", `${head}^`, "--list", "v[0-9]*")
+        .split("\n")
+        .map((name) => releaseTag(name))
+        .filter((release) => release && published.has(release.tag))
+        .sort((a, b) => compareReleases({ version: b.version, build: 0 }, { version: a.version, build: 0 }) ?? 0)[0]?.tag;
       const own = hotfixMigrations(
         gitRun("ls-tree", head, "src/migrations/"),
         gitRun("ls-tree", "origin/main", "src/migrations/"),

@@ -76,13 +76,15 @@ A change to a table that exists is a migration, one file `src/migrations/<NNN>-<
 (`src/store-migrations.ts`). A database that ran one is at its version for good, so once a release, betas included, has
 a migration it never changes:
 
-- A migration file a release has is never edited or renamed, and never removed while a release up to this version has
-  it (theirs update to this one; a fix of an older line, cherry-picked, too). A fix is a new migration.
-- `BASELINE` may be raised to retire the files below it, but never above the schema version of the newest release up
-  to this version: the people on that release could no longer update.
+- A migration file a release has is never edited or renamed, and never removed while a release that updates to this
+  version has it: one up to this version (a fix of an older line, cherry-picked, too), or a fix of this version's own
+  line (main still says 0.3.0 when 0.3.1 ships). A fix is a new migration.
+- `BASELINE` may be raised to retire the files below it, but never above the schema version of the newest of those
+  releases: the people on it could no longer update.
 
-`scripts/guard-migrations.mjs` checks both against every release tag, in `pnpm check`. A release newer than the
-version being made (main's, seen from a `release/` branch) only may not have a file it has otherwise.
+`scripts/guard-migrations.mjs` checks both against every release tag, in `pnpm check`. Any other release (main's newer
+line, seen from a `release/` branch) only may not have a file it has otherwise. The plan takes a fix's release as the
+newest published one on its branch, never a tag whose release was refused.
 
 ## Betas
 
