@@ -229,6 +229,8 @@ test("notes are a Markdown subset: paragraphs, ### groups of both languages, fla
   rejects("- Write to help@example.com.", "- 菜单。", /no links or addresses/);
   rejects("- The preview opens at http://localhost:5173.", "- 菜单。", /no links or addresses/);
   rejects("- See https://bücher.example/help.", "- 菜单。", /no links or addresses/);
+  rejects("- See www._dev.example.com.", "- 菜单。", /no links or addresses/);
+  rejects("- Write to help@mail_hub.example.", "- 菜单。", /no links or addresses/);
   rejects("- 菜单。", "- 见 https://例子.测试/帮助。", /no links or addresses/);
   // A scheme alone links nowhere, on GitHub either.
   assert.doesNotThrow(() => notesModule.parseNotesFile(both("- The address field adds https:// by itself.", "- 地址栏会自动加上 https://。")));
