@@ -551,7 +551,10 @@ function extractSwiftKeys(arg0) {
   return { keys: [], dynamic: true };
 }
 
-/** Validates iOS `.strings` parity, `InfoPlist.strings`, Swift call-site keys, format arg counts, and unused keys. */
+/**
+ * Validates iOS `.strings` parity, `InfoPlist.strings`, Swift call-site keys, format arg counts, and unused keys; and
+ * what apps/ios/GookoTests/AppLanguageTests.swift holds too, so a copy edit fails here before the iOS tests.
+ */
 function checkIos(errors) {
   if (!existsSync(iosResources)) return;
   const checkStringsPair = (filename) => {
@@ -573,8 +576,19 @@ function checkIos(errors) {
       const lacking = [...a.keys()].filter((key) => !b.has(key));
       if (lacking.length) errors.push(`iOS ${name}.lproj/${filename} lacks: ${lacking.join(", ")}`);
     }
+    // No middle dot to string words together, in either language.
+    for (const [table, name] of [
+      [iosEn, "en"],
+      [iosZh, "zh-Hans"],
+    ]) {
+      for (const [key, text] of table) if (text.includes("·")) errors.push(`iOS ${name}.lproj/${filename}: ${key} has a middle dot (·)`);
+    }
     for (const [key, text] of iosEn) {
       if (!text.trim()) errors.push(`iOS en.lproj/${filename}: ${key} is empty`);
+      // The singular takes the plural's arguments: L10n.plural passes the same to either.
+      if (key.endsWith(".one") && iosEn.has(`${key.slice(0, -4)}.other`) && formats(text) !== formats(iosEn.get(`${key.slice(0, -4)}.other`))) {
+        errors.push(`iOS en.lproj/${filename}: ${key} has other format specifiers than ${key.slice(0, -4)}.other`);
+      }
       if (STRAIGHT_APOSTROPHE.test(text)) errors.push(`iOS en.lproj/${filename}: ${key} has a straight apostrophe; use ’`);
       if (iosZh.has(key)) {
         const zh = iosZh.get(key);

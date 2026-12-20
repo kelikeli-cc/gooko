@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { formatMessage, matchLanguage, regionalLocale } from "../apps/desktop/src/i18nFormat.ts";
@@ -12,6 +14,47 @@ const zh = table("zh-CN");
 
 test("every locale has en.json's keys, placeholders and order (pnpm i18n:check)", () => {
   execFileSync(process.execPath, [fileURLToPath(new URL("../scripts/i18n.mjs", import.meta.url)), "check"], { stdio: "pipe" });
+});
+
+test("i18n:check holds the iOS copy rules the iOS tests hold: no middle dot, a singular with its plural's specifiers", () => {
+  const repo = fileURLToPath(new URL("..", import.meta.url));
+  const dir = mkdtempSync(join(tmpdir(), "gooko-i18n-"));
+  try {
+    for (const path of ["scripts/i18n.mjs", "src", "apps/desktop/src", "apps/desktop/electron/main-text.ts", "apps/ios/Gooko"]) {
+      cpSync(join(repo, path), join(dir, path), { recursive: true });
+    }
+    const strings = (lang: string) => join(dir, `apps/ios/Gooko/Resources/${lang}.lproj/Localizable.strings`);
+    const original = { en: readFileSync(strings("en"), "utf8"), zh: readFileSync(strings("zh-Hans"), "utf8") };
+    const check = (edit: { en?: [string, string]; zh?: [string, string] }) => {
+      writeFileSync(strings("en"), edit.en ? original.en.replace(...edit.en) : original.en);
+      writeFileSync(strings("zh-Hans"), edit.zh ? original.zh.replace(...edit.zh) : original.zh);
+      try {
+        execFileSync(process.execPath, [join(dir, "scripts/i18n.mjs"), "check"], { stdio: "pipe" });
+        return "";
+      } catch (error) {
+        return String((error as { stderr?: Buffer }).stderr ?? error);
+      }
+    };
+    assert.equal(check({}), "");
+    assert.match(
+      check({ zh: ['"devices.onlineCount.one" = "%lld 台在线";', '"devices.onlineCount.one" = "%lld 台·在线";'] }),
+      /zh-Hans\.lproj\/Localizable\.strings: devices\.onlineCount\.one has a middle dot/,
+    );
+    assert.match(
+      check({ en: ['"devices.onlineCount.one" = "%lld online";', '"devices.onlineCount.one" = "%lld · online";'] }),
+      /en\.lproj\/Localizable\.strings: devices\.onlineCount\.one has a middle dot/,
+    );
+    // L10n.plural passes the singular as many arguments as the plural: one without them still has to agree.
+    assert.match(
+      check({
+        en: ['"devices.onlineCount.one" = "%lld online";', '"devices.onlineCount.one" = "One online";'],
+        zh: ['"devices.onlineCount.one" = "%lld 台在线";', '"devices.onlineCount.one" = "一台在线";'],
+      }),
+      /devices\.onlineCount\.one has other format specifiers than devices\.onlineCount\.other/,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("formatMessage selects *One keys for singular counts and keeps base keys for 0 or plural", () => {
