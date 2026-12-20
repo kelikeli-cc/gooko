@@ -3,7 +3,7 @@
 // paired, when the phone gets pushes too.
 import * as stylex from "@stylexjs/stylex";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
 import { colors } from "@/theme/tokens.stylex";
@@ -20,13 +20,28 @@ import type { SettingsSnapshotController } from "./useSettingsSnapshot.ts";
 
 const DEFAULT_QUIET: QuietHoursSettings = { enabled: false, start: "22:00", end: "09:00" };
 
-export function NotificationsSettingsSection({ client, controller }: { client: GookoClient; controller: SettingsSnapshotController }) {
+export function NotificationsSettingsSection({
+  client,
+  controller,
+  loadError,
+}: {
+  client: GookoClient;
+  controller: SettingsSnapshotController;
+  loadError?: ReactNode;
+}) {
   const t = useT();
   const clock = useClock();
   const isLocal = useClient(client, () => client.isLocal);
   const { snapshot, enqueuePatch, patchServer } = controller;
   const queryClient = useQueryClient();
   const [savingQuiet, setSavingQuiet] = useState(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   // What was just picked, while it is being saved (the answer brings the snapshot up to date).
   const [picked, setPicked] = useState<QuietHoursSettings>();
   const [timeSensitivePicked, setTimeSensitivePicked] = useState<boolean>();
@@ -55,8 +70,10 @@ export function NotificationsSettingsSection({ client, controller }: { client: G
     try {
       await enqueuePatch(() => patchServer({ quietHours: next }));
     } finally {
-      setPicked(undefined);
-      setSavingQuiet(false);
+      if (mountedRef.current) {
+        setPicked(undefined);
+        setSavingQuiet(false);
+      }
     }
   };
 
@@ -66,7 +83,7 @@ export function NotificationsSettingsSection({ client, controller }: { client: G
     try {
       await enqueuePatch(() => patchServer({ aiTimeSensitive: next }));
     } finally {
-      setTimeSensitivePicked(undefined);
+      if (mountedRef.current) setTimeSensitivePicked(undefined);
     }
   };
 
@@ -79,7 +96,7 @@ export function NotificationsSettingsSection({ client, controller }: { client: G
     try {
       await enqueuePatch(() => patchServer({ push: patch }));
     } finally {
-      setPushPicked(undefined);
+      if (mountedRef.current) setPushPicked(undefined);
     }
   };
 
@@ -161,6 +178,7 @@ export function NotificationsSettingsSection({ client, controller }: { client: G
           </div>
         )}
       </section>
+      {!controller.loading && !snapshot && loadError}
 
       {snapshot && push && phonePushVisible(snapshot) && (
         <>

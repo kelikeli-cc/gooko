@@ -16,7 +16,7 @@ import { toast } from "@/components/ui/Toaster";
 import { IconBook, IconCode, IconFolder1, IconGlobe, IconMagnifyingGlass, IconPlusLarge, IconSparkle, IconTrashCan } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import { colors } from "@/theme/tokens.stylex";
-import type { GookoClient, ProjectInfo, SkillDetail, SkillInfo, SkillScope } from "../client.ts";
+import { type GookoClient, type ProjectInfo, type SkillDetail, type SkillInfo, type SkillScope, useClient } from "../client.ts";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { shortHome } from "../format.ts";
 import { useT } from "../i18n.ts";
@@ -67,7 +67,7 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
   const [filePath, setFilePath] = useState("");
   const [scope, setScope] = useState<EditableScope>("assistant");
   // Shared skills are everyone's to use and the owner's to change (docs/multi-user.md §0).
-  const member = client.selfInfo?.user.role === "member";
+  const member = useClient(client, () => client.selfInfo?.user.role === "member");
   // Alone on the host, a skill for everyone is just one more of their own: "Shared" is offered only with others around.
   const hasOthers = useHasOtherPeople(client);
   const [project, setProject] = useState("");

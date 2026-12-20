@@ -108,21 +108,25 @@ export function GeneralSettingsSection({ client, controller, loadError }: Genera
               <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.linkPreviews")}</b>
               <small {...stylex.props(settingsStyles.labelDesc)}>{t("settings.linkPreviewsHint")}</small>
             </span>
-            <Switch aria-label={t("settings.linkPreviews")} checked={linkPreviews} onCheckedChange={setLinkPreviews} />
+            <span {...stylex.props(settingsStyles.control)}>
+              <Switch aria-label={t("settings.linkPreviews")} checked={linkPreviews} onCheckedChange={setLinkPreviews} />
+            </span>
           </div>
           <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
             <span {...stylex.props(settingsStyles.label)}>
               <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.pointer")}</b>
             </span>
-            <Switch
-              aria-label={t("settings.pointer")}
-              checked={pointer}
-              onCheckedChange={(next) => {
-                setPointer(next);
-                localStorage.setItem(POINTER_KEY, next ? "1" : "0");
-                applyPointer(next);
-              }}
-            />
+            <span {...stylex.props(settingsStyles.control)}>
+              <Switch
+                aria-label={t("settings.pointer")}
+                checked={pointer}
+                onCheckedChange={(next) => {
+                  setPointer(next);
+                  localStorage.setItem(POINTER_KEY, next ? "1" : "0");
+                  applyPointer(next);
+                }}
+              />
+            </span>
           </div>
         </section>
       </SettingsFold>

@@ -23,6 +23,11 @@ function MiniWindow({ tone }: { readonly tone: "light" | "dark" }) {
   return (
     <span aria-hidden="true" {...stylex.props(styles.mini, dark ? styles.miniDark : styles.miniLight)}>
       <span {...stylex.props(styles.miniSidebar, dark ? styles.miniSidebarDark : styles.miniSidebarLight)}>
+        <span {...stylex.props(styles.miniDots)}>
+          <span {...stylex.props(styles.miniDot, dark ? styles.miniBarDark : styles.miniBarLight)} />
+          <span {...stylex.props(styles.miniDot, dark ? styles.miniBarDark : styles.miniBarLight)} />
+          <span {...stylex.props(styles.miniDot, dark ? styles.miniBarDark : styles.miniBarLight)} />
+        </span>
         <span {...stylex.props(styles.miniNavActive, dark ? styles.miniBarDark : styles.miniBarLight)} />
         <span {...stylex.props(styles.miniNavLine, dark ? styles.miniBarMutedDark : styles.miniBarMutedLight)} />
         <span {...stylex.props(styles.miniNavLineShort, dark ? styles.miniBarMutedDark : styles.miniBarMutedLight)} />
@@ -96,10 +101,11 @@ export function ThemePicker({ value, onChange, labelledBy }: ThemePickerProps) {
   );
 }
 
-const COMPACT = "@media (max-width: 600px)" as const;
+const COMPACT = "@container (max-width: 440px)" as const;
 
 const styles = stylex.create({
   grid: {
+    containerType: "inline-size",
     display: "grid",
     gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
     gap: { default: 10, [COMPACT]: 8 },
@@ -158,13 +164,27 @@ const styles = stylex.create({
   miniSidebar: {
     width: "30%",
     height: "100%",
-    paddingTop: 10,
-    paddingInline: 6,
+    overflow: "hidden",
+    paddingTop: { default: 7, [COMPACT]: 6 },
+    paddingInline: { default: 6, [COMPACT]: 4 },
     display: "flex",
     flexDirection: "column",
-    gap: 5,
+    gap: { default: 5, [COMPACT]: 4 },
     borderRightWidth: "0.5px",
     borderRightStyle: "solid",
+  },
+  miniDots: {
+    display: "flex",
+    alignItems: "center",
+    gap: 2,
+    marginBottom: { default: 2, [COMPACT]: 1 },
+    flexShrink: 0,
+  },
+  miniDot: {
+    width: 3,
+    height: 3,
+    borderRadius: "50%",
+    flexShrink: 0,
   },
   miniSidebarLight: {
     backgroundColor: themePreview.lightSidebar,
@@ -191,19 +211,22 @@ const styles = stylex.create({
   },
   miniMain: {
     flex: 1,
-    paddingTop: 10,
-    paddingBottom: 7,
-    paddingInline: 8,
+    minWidth: 0,
+    overflow: "hidden",
+    paddingTop: { default: 10, [COMPACT]: 7 },
+    paddingBottom: { default: 7, [COMPACT]: 5 },
+    paddingInline: { default: 8, [COMPACT]: 6 },
     display: "flex",
     flexDirection: "column",
     justifyContent: "space-between",
-    gap: 5,
+    gap: { default: 5, [COMPACT]: 3 },
   },
   miniUserBubble: {
     alignSelf: "flex-end",
     width: "44%",
-    height: 9,
+    height: { default: 9, [COMPACT]: 7 },
     borderRadius: 4,
+    flexShrink: 0,
   },
   miniBubbleLight: {
     backgroundColor: themePreview.lightBubble,
@@ -214,7 +237,8 @@ const styles = stylex.create({
   miniReplyGroup: {
     display: "flex",
     flexDirection: "column",
-    gap: 4,
+    gap: { default: 4, [COMPACT]: 3 },
+    flexShrink: 0,
   },
   miniReplyLong: {
     width: "78%",
@@ -227,11 +251,12 @@ const styles = stylex.create({
     borderRadius: 2,
   },
   miniComposer: {
-    height: 12,
+    height: { default: 12, [COMPACT]: 10 },
     width: "100%",
     borderRadius: 4,
     borderWidth: "0.5px",
     borderStyle: "solid",
+    flexShrink: 0,
   },
   miniComposerLight: {
     backgroundColor: themePreview.lightSidebar,

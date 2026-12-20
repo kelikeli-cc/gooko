@@ -1,6 +1,7 @@
 // What the settings pages show when: small rules kept apart from the views so they can be tested without a window.
-import type { UserRole } from "../../../../../src/protocol.ts";
+import type { ModelErrorKind, UserRole } from "../../../../../src/protocol.ts";
 import type { DoctorCheck } from "../../../../../src/setup/types.ts";
+import type { SettingsSection } from "../../navigation.ts";
 
 /**
  * Whether anyone else uses this host: a member always shares it with the owner; the owner shares it once the people
@@ -146,4 +147,25 @@ export function replyLanguageChoices(
   const value = listed?.value ?? name;
   const options = [{ value: "", label: automaticLabel }, ...REPLY_LANGUAGES];
   return { value, options: value && !listed ? [...options, { value, label: value }] : options };
+}
+
+/** Which settings page a failed turn's recovery link opens: proxy settings live in Host & devices, sign-ins in Models. */
+export function modelErrorSettingsSection(kind: ModelErrorKind): "devices" | "models" | undefined {
+  if (kind === "network" || kind === "timeout") return "devices";
+  if (kind === "auth") return "models";
+  return undefined;
+}
+
+/** Settings sections that read from the shared `get_settings` snapshot query (non-owners landing on "members" fall back to General). */
+export function needsSettingsSnapshot(section: SettingsSection, isOwner = true): boolean {
+  const effective = section === "members" && !isOwner ? "general" : section;
+  return (
+    effective === "assistants" ||
+    effective === "general" ||
+    effective === "notifications" ||
+    effective === "models" ||
+    effective === "projects" ||
+    effective === "usage" ||
+    effective === "devices"
+  );
 }

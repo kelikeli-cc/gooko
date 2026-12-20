@@ -1,4 +1,4 @@
-// Settings → Models & providers → Models shown in pickers: which provider groups stand open. All start folded; a search opens
+// Settings → Models & providers → Available models: which provider groups stand open. All start folded; a search opens
 // every group it finds something in.
 
 /** Whether a provider's group of model switches is open. */
