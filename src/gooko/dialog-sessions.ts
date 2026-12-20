@@ -1,12 +1,15 @@
 // Session-domain bridge dialog handlers (`create_session`, `list_sessions`, `session_digest`, `send_to_session`,
-// `stop_session`, `archive_session`, `add_own_worktree`).
+// `stop_session`, `archive_session`, `add_own_worktree`, and a session following its own PR: `follow_pr`, `unfollow_pr`,
+// `pr_follow_state`).
 import { randomBytes } from "node:crypto";
 import { assertOwnExtraDirs } from "../access.ts";
 import { clientError } from "../client-errors.ts";
 import { toolEnv } from "../home.ts";
+import { MAX_BOT_ROUNDS } from "../projects/pr-watch.ts";
 import { gitFacts, loadProjects } from "../projects.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
 import { briefWithPersonWords, holdForOwner, holdStopForOwner, worktreeReply, yourPersonSaid } from "../sessions/news.ts";
+import { MAX_WAKES_PER_DAY, MIN_GAP_MS } from "../sessions/pr-follow.ts";
 import type { ConversationRow } from "../store.ts";
 import { taskCardForBrief } from "../tasks/dialog.ts";
 import { carriesOnInProject } from "../tasks/tasks.ts";
@@ -18,6 +21,9 @@ const firstSentence = (text: string) => clip(text.split(/(?<=[.!?。！？])\s|\
 
 const SESSION_METHODS = new Set([
   "add_own_worktree",
+  "follow_pr",
+  "unfollow_pr",
+  "pr_follow_state",
   "create_session",
   "list_sessions",
   "session_digest",
@@ -28,6 +34,34 @@ const SESSION_METHODS = new Set([
 
 export function isSessionDialogMethod(method: string): boolean {
   return SESSION_METHODS.has(method);
+}
+
+/** What `follow_pr` tells the model once following is on: what wakes it, the limits, and how it ends. */
+export const FOLLOWING_NOTE =
+  "When a round of feedback is ready (a failing check, a merge conflict, a review or comment from the repository's people, review threads), Gooko wakes this session with it, to handle as the pr-feedback skill says. " +
+  `Feedback already on the PR now is not handed over: handle it now if your person wants it handled. At most ${MAX_WAKES_PER_DAY} wake-ups a day, ${MIN_GAP_MS / 60_000} minutes apart; bots' threads alone at most ${MAX_BOT_ROUNDS} rounds per PR. ` +
+  "Following ends when the PR is merged or closed, with unfollow_pr, or with the switch in the session's details. Tell your person in one sentence that you are following it.";
+
+async function handlePrFollowDialog(ctx: GookoDialogContext, row: ConversationRow, method: string): Promise<unknown> {
+  const follower = ctx.prFollow;
+  if (!follower) throw new Error("PR follow-up is not available on this server");
+  if (method === "pr_follow_state") return { on: follower.enabled(row.id) };
+  if (method === "unfollow_pr") {
+    const was = follower.enabled(row.id);
+    follower.setEnabled(row.id, false);
+    return {
+      following: false,
+      note: was ? "Stopped following this session's PR: Gooko no longer wakes it for PR feedback." : "This session's PR was not being followed.",
+    };
+  }
+  const result = await follower.follow(row.id);
+  if (result.following) return { following: true, prs: result.prs, note: FOLLOWING_NOTE };
+  if (result.reason === "not_ready") return { following: false, note: "This session is not ready: nothing is followed." };
+  const closed = result.closed ? ` (PR #${result.closed.number} is ${result.closed.state.toLowerCase()})` : "";
+  return {
+    following: false,
+    note: `This session's branch has no open pull request${closed}: nothing is followed. Tell your person; open the PR first if they want it followed.`,
+  };
 }
 
 export async function handleSessionDialog(
@@ -47,6 +81,7 @@ export async function handleSessionDialog(
     return found;
   };
 
+  if (method === "follow_pr" || method === "unfollow_pr" || method === "pr_follow_state") return await handlePrFollowDialog(ctx, row, method);
   switch (method) {
     case "add_own_worktree": {
       const repo = typeof input.repo === "string" ? input.repo.trim() : "";

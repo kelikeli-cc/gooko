@@ -78,9 +78,10 @@ the app can link it: `exec pnpm dev --port "$GOOKO_PORT"`.
 
 ## 8. PR follow-up
 
-Gooko looks at every session's open PR every few minutes and wakes the session when a round of feedback is ready (a
-failing check, a conflict, review threads, people's comments). Two things are the project's, in `project.json` under
-`prFollow` (edit the file; the project tools do not set it):
+When a person chooses to follow a session's PR (`follow_pr`, or the switch in the session's details), Gooko looks at
+it every few minutes and wakes the session when a round of feedback is ready (a failing check, a conflict, review
+threads, people's comments). Two things are the project's, in `project.json` under `prFollow` (edit the file; the
+project tools do not set it):
 
 - `ignoredChecks`: checks that are process gates the code cannot fix (a label gate, a release gate), by name or by the
   part after `<workflow> / `.

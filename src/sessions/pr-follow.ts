@@ -1,6 +1,13 @@
-// PR follow-up: looks at the open PRs of every session every few minutes and wakes a session (one prompt, system
-// sender) when its PR has a round of feedback worth a turn: a failing check, a conflict, people's reviews and comments,
-// or review threads. Rules only (src/projects/pr-watch.ts); what a project adds lives in its project.json `prFollow`.
+// PR follow-up: looks at the open PRs of the sessions their person chose to follow every few minutes and wakes such a
+// session (one prompt, system sender) when its PR has a round of feedback worth a turn: a failing check, a conflict,
+// people's reviews and comments, or review threads. Rules only (src/projects/pr-watch.ts); what a project adds lives in
+// its project.json `prFollow`.
+//
+// Opt-in: a follow-up acts on GitHub in the person's name, so nothing is followed until it is turned on for that
+// session, by the agent's `follow_pr` (when the person asked for it) or by the switch in the apps. A session that is not
+// followed is never looked for a PR here and never woken; only a PR its badge already shows as open is read now and then,
+// so its badge (and what reads it: a merged PR makes the task ready to close, the session is put away) stays true
+// (`refreshBadges`). Following ends with `unfollow_pr`, the switch, or the PR being merged or closed.
 //
 // A wake-up costs a whole turn, and after the provider's prompt cache expired (minutes) it re-reads the session's
 // context at full price. So rounds are batched (checks done, people quiet), several PRs of one session go in one
@@ -43,9 +50,11 @@ const why = (error: unknown) => {
 };
 
 export const TICK_MS = 3 * 60_000;
-/** A session without a known open PR is asked for one this often (and after each of its turns). */
+/** A followed session without a known open PR is asked for one this often (and after each of its turns). */
 export const DISCOVER_MS = 15 * 60_000;
 export const MIN_GAP_MS = 15 * 60_000;
+/** An unfollowed session's open PR badge is read again at most this often (`refreshBadges`). */
+export const BADGE_REFRESH_MS = 15 * 60_000;
 export const MAX_WAKES_PER_DAY = 8;
 /** After a turn ends: soon enough to find the provider's cache warm, late enough for a push to reach GitHub. */
 const AFTER_SETTLE_MS = 20_000;
@@ -61,8 +70,14 @@ export interface PendingPrRound {
   readonly summary: string;
 }
 
-/** Per session, in the kv table: off switch, what each PR's watcher has seen, wake timestamps, and two-phase round state. */
+/** Per session, in the kv table: whether it is followed, what each PR's watcher has seen, wake timestamps, and two-phase round state. */
 export interface PrFollowState {
+  /**
+   * Followed: its person turned it on (`follow_pr`, the apps' switch). Always written as true or false; a stored state
+   * without it is from before following was opt-in and is upgraded once at start (`migrateLegacyStates`).
+   */
+  readonly on?: boolean;
+  /** Before following was opt-in: the switch turned off. Read only by the upgrade, never written. */
   readonly off?: boolean;
   readonly prs: Readonly<Record<string, PrSeen>>;
   readonly wakes: readonly number[];
@@ -76,6 +91,8 @@ export interface PrFollowDeps {
   readonly host: Pick<ConversationHost, "lastTurnActor">;
   /** The sidebar badge of a session's primary PR. */
   setPrSummary(id: string, pr: ConversationPrSummary | undefined): void;
+  /** The badge as last set (the server's PR cache): which unfollowed sessions have an open PR to keep true. */
+  readonly prSummary?: (id: string) => ConversationPrSummary | undefined;
   readonly snapshot?: (url: string, env: NodeJS.ProcessEnv) => Promise<PrSnapshot>;
   readonly findPr?: (cwd: string, branch: string, base: string | undefined, env: NodeJS.ProcessEnv) => Promise<PrInfo | undefined>;
   /** Notifies `BackgroundPump` when a PR feedback round is ready to be claimed for `conversationId`. */
@@ -90,6 +107,15 @@ interface Round {
   readonly folder?: string;
 }
 
+/** What `follow` found: the open PRs now followed, or why nothing is. */
+export type FollowResult =
+  | { readonly following: true; readonly prs: readonly { readonly number: number; readonly url: string; readonly folder?: string }[] }
+  | {
+      readonly following: false;
+      readonly reason: "no_open_pr" | "not_ready";
+      readonly closed?: { readonly number: number; readonly url: string; readonly state: string };
+    };
+
 const stateKey = (id: string) => `pr-follow:${id}`;
 
 export function loadFollowState(store: Store, id: string): PrFollowState {
@@ -101,6 +127,34 @@ export function loadFollowState(store: Store, id: string): PrFollowState {
   }
 }
 
+/** Stores a state with `on` spelled out, so no later read has to infer it. */
+function writeFollowState(store: Store, id: string, state: PrFollowState): void {
+  const { off: _legacy, ...rest } = state;
+  store.kvSet(stateKey(id), JSON.stringify({ ...rest, on: rest.on === true }));
+}
+
+/**
+ * Following became opt-in. A stored state without `on` is from before: its session was followed then unless it was
+ * switched off (`off`), but only one that had looked at an open PR (the first look stores the PR in `prs`) had anything
+ * under way. That one stays followed, now with `on: true`; every other becomes `on: false` and drops a round it held.
+ * A state written since always carries `on`, so the rule meets each old state once.
+ */
+export function upgradedFollowState(state: PrFollowState): PrFollowState {
+  const followed = !state.off && Object.keys(state.prs).length > 0;
+  return followed ? { ...state, on: true } : { ...state, on: false, pendingRound: undefined };
+}
+
+/** Upgrades the stored states of these sessions that have no `on` yet (`upgradedFollowState`). */
+export function migrateLegacyStates(store: Store, ids: readonly string[]): void {
+  for (const id of ids) {
+    const raw = store.kvGet(stateKey(id));
+    if (!raw) continue;
+    const state = loadFollowState(store, id);
+    if (typeof state.on === "boolean") continue;
+    writeFollowState(store, id, upgradedFollowState(state));
+  }
+}
+
 export class PrFollower implements BackgroundSource {
   readonly intent = "pr_follow" as const;
   readonly #deps: PrFollowDeps;
@@ -109,6 +163,7 @@ export class PrFollower implements BackgroundSource {
   readonly #known = new Map<string, { url?: string; lookedAt: number }>();
   readonly #checking = new Set<string>();
   #scanning = false;
+  #badgesAt = Number.NEGATIVE_INFINITY;
   readonly #timers = new Set<NodeJS.Timeout>();
   readonly #sessionTimers = new Map<string, NodeJS.Timeout>();
   #stopped = false;
@@ -120,7 +175,10 @@ export class PrFollower implements BackgroundSource {
 
   start(): void {
     this.reconcileOnBoot();
-    const tick = () => void this.checkAll().catch((error) => console.error(`PR follow-up failed: ${why(error)}`));
+    const tick = () => {
+      void this.checkAll().catch((error) => console.error(`PR follow-up failed: ${why(error)}`));
+      void this.refreshBadges().catch((error) => console.error(`PR badge refresh failed: ${why(error)}`));
+    };
     const interval = setInterval(tick, TICK_MS);
     const first = setTimeout(tick, 60_000);
     interval.unref();
@@ -148,14 +206,56 @@ export class PrFollower implements BackgroundSource {
     this.#sessionTimers.clear();
   }
 
+  /** Whether the session's PR is followed (its person turned it on and it has not ended). */
   enabled(id: string): boolean {
-    return !loadFollowState(this.#deps.store, id).off;
+    return loadFollowState(this.#deps.store, id).on === true;
   }
 
+  /**
+   * The switch (the apps, `unfollow_pr`). Turned on, the next look is a first look again: what is on the PR by then is
+   * not handed over, only what comes after. Turned off, a round not yet sent is dropped.
+   */
   setEnabled(id: string, enabled: boolean): void {
     const state = loadFollowState(this.#deps.store, id);
-    this.#deps.store.kvSet(stateKey(id), JSON.stringify({ ...state, off: enabled ? undefined : true, ...(enabled ? {} : { pendingRound: undefined }) }));
-    if (enabled && state.pendingRound && !state.claimedRound) this.#deps.onPoke?.(id);
+    if (enabled === (state.on === true)) return;
+    writeFollowState(
+      this.#deps.store,
+      id,
+      enabled ? { ...state, on: true, prs: {}, pendingRound: undefined } : { ...state, on: false, pendingRound: undefined },
+    );
+    if (!enabled) for (const key of this.#known.keys()) if (key.startsWith(`${id}\0`)) this.#known.delete(key);
+  }
+
+  /**
+   * `follow_pr`: turns following on when the session has an open PR, looked up now, and takes the first look right away
+   * so what is on the PR already is not handed over later. Without an open PR nothing changes.
+   */
+  async follow(id: string): Promise<FollowResult> {
+    const row = this.#deps.store.conversation(id);
+    if (row?.kind !== "session" || row.status !== "ready") return { following: false, reason: "not_ready" };
+    const projects = loadProjects(this.#deps.home);
+    const project = row.project ? projects.find((p) => p.id === row.project) : undefined;
+    const env = { ...process.env, ...toolEnv(this.#deps.home) };
+    // Fresh: a PR opened a moment ago may not be in fetchPrInfo's short cache yet.
+    const find = this.#deps.findPr ?? ((cwd, branch, base, toolsEnv) => fetchPrInfo(cwd, branch, base, toolsEnv, undefined, true));
+    const folders = sessionPrFolders(row, project);
+    const open: { number: number; url: string; folder?: string }[] = [];
+    let closed: { number: number; url: string; state: string } | undefined;
+    for (const folder of folders) {
+      const pr = await find(folder.path, folder.branch, folder.base, env).catch(() => undefined);
+      if (pr?.state === "OPEN") open.push({ number: pr.number, url: pr.url, ...(folders.length > 1 ? { folder: folder.name } : {}) });
+      else if (pr) closed ??= { number: pr.number, url: pr.url, state: pr.state };
+    }
+    if (!open.length) return { following: false, reason: "no_open_pr", ...(closed ? { closed } : {}) };
+    this.setEnabled(id, true);
+    const now = this.#now();
+    for (const folder of folders) {
+      const url = open.find((pr) => pr.folder === undefined || pr.folder === folder.name)?.url;
+      this.#known.set(`${id}\0${folder.path}`, { lookedAt: now, ...(url ? { url } : {}) });
+    }
+    const fresh = this.#deps.store.conversation(id);
+    if (fresh) await this.checkSession(fresh, projects).catch((error) => console.error(`PR follow-up of ${id} failed: ${why(error)}`));
+    return { following: true, prs: open };
   }
 
   /** Teardown hook on session archival: clears any pending/claimed round and scheduled GitHub check. */
@@ -171,10 +271,14 @@ export class PrFollower implements BackgroundSource {
     }
   }
 
-  /** Event #4 (boot reconciliation): commit already-persisted claimed rounds and release unpersisted ones. */
+  /** Event #4 (boot reconciliation): upgrades states from before opt-in, commits already-persisted claimed rounds and releases unpersisted ones. */
   reconcileOnBoot(): void {
-    for (const row of this.#deps.store.listActiveConversations()) {
-      if (row.kind !== "session") continue;
+    const sessions = this.#deps.store.listActiveConversations().filter((row) => row.kind === "session");
+    migrateLegacyStates(
+      this.#deps.store,
+      sessions.map((row) => row.id),
+    );
+    for (const row of sessions) {
       const state = loadFollowState(this.#deps.store, row.id);
       if (!state.claimedRound) continue;
       const persisted = this.#deps.store.persistedBackgroundIds(row.id, "gooko-pr-follow");
@@ -187,7 +291,7 @@ export class PrFollower implements BackgroundSource {
   }
 
   #throttleDelayMs(id: string, state: PrFollowState): number | null {
-    if (this.#stopped || !state.pendingRound || state.claimedRound || state.off) return null;
+    if (this.#stopped || !state.pendingRound || state.claimedRound || state.on !== true) return null;
     const row = this.#deps.store.conversation(id);
     if (row?.kind !== "session" || row.status !== "ready" || this.#deps.store.hasFirstMessage(id)) return null;
     const now = this.#now();
@@ -265,14 +369,14 @@ export class PrFollower implements BackgroundSource {
     for (const row of this.#deps.store.listActiveConversations()) {
       if (row.kind !== "session" || row.status !== "ready") continue;
       const state = loadFollowState(this.#deps.store, row.id);
-      if (state.pendingRound && !state.claimedRound && !state.off) out.push(row.id);
+      if (state.pendingRound && !state.claimedRound && state.on === true) out.push(row.id);
     }
     return out;
   }
 
-  /** A session's turn ended: its PR may be new, and a ready round goes in while the cache is warm. */
+  /** A followed session's turn ended: its PR may be new, and a ready round goes in while the cache is warm. */
   settled(id: string): void {
-    if (this.#stopped) return;
+    if (this.#stopped || !this.enabled(id)) return;
     const owner = this.#deps.host.lastTurnActor(id)?.kind === "owner";
     this.#scheduleSessionTimer(id, owner ? AFTER_OWNER_MS + AFTER_SETTLE_MS : AFTER_SETTLE_MS, () => {
       // A PR may have been opened in that turn: look again; known open ones stay known.
@@ -288,8 +392,9 @@ export class PrFollower implements BackgroundSource {
     this.#scanning = true;
     try {
       const projects = loadProjects(this.#deps.home);
-      const rows = this.#deps.store.listActiveConversations().filter((row) => row.kind === "session");
-      // Sessions archived since: their folders are forgotten.
+      // Only followed sessions: one nobody chose to follow costs no `gh` call.
+      const rows = this.#deps.store.listActiveConversations().filter((row) => row.kind === "session" && this.enabled(row.id));
+      // Sessions archived or no longer followed since: their folders are forgotten.
       const active = new Set(rows.map((row) => row.id));
       for (const key of this.#known.keys()) if (!active.has(key.split("\0")[0]!)) this.#known.delete(key);
       // Pre-fetch all known open PR snapshots in ONE batched GraphQL call instead of N sequential `gh` processes.
@@ -298,7 +403,7 @@ export class PrFollower implements BackgroundSource {
         const env = { ...process.env, ...toolEnv(this.#deps.home) };
         const urls: string[] = [];
         for (const row of rows) {
-          if (row.status !== "ready" || loadFollowState(this.#deps.store, row.id).off) continue;
+          if (row.status !== "ready") continue;
           const project = row.project ? projects.find((p) => p.id === row.project) : undefined;
           for (const folder of sessionPrFolders(row, project)) {
             const url = this.#known.get(`${row.id}\0${folder.path}`)?.url;
@@ -317,11 +422,43 @@ export class PrFollower implements BackgroundSource {
     }
   }
 
+  /**
+   * Read-only, for sessions nobody follows: a badge that shows an open PR is read again (one batched query, at most
+   * every BADGE_REFRESH_MS), so a PR merged or closed on GitHub shows as such. Only the badge changes: no PR is looked
+   * for, nothing is stored here, nothing is queued or sent. A badge that is merged, closed or missing is never read.
+   */
+  async refreshBadges(): Promise<void> {
+    const now = this.#now();
+    if (this.#stopped || !this.#deps.prSummary || now - this.#badgesAt < BADGE_REFRESH_MS) return;
+    this.#badgesAt = now;
+    const open = new Map<string, string>();
+    for (const row of this.#deps.store.listActiveConversations()) {
+      if (row.kind !== "session" || row.status !== "ready" || this.enabled(row.id)) continue;
+      const badge = this.#deps.prSummary(row.id);
+      if (badge?.state === "OPEN") open.set(row.id, badge.url);
+    }
+    if (!open.size) return;
+    const env = { ...process.env, ...toolEnv(this.#deps.home) };
+    const read = this.#deps.snapshot;
+    const snapshots = read
+      ? new Map(
+          await Promise.all([...new Set(open.values())].map(async (url) => [url, await read(url, env).catch(() => undefined)] as const)).then((pairs) =>
+            pairs.filter((pair): pair is readonly [string, PrSnapshot] => Boolean(pair[1])),
+          ),
+        )
+      : await fetchPrSnapshotsBatch([...open.values()], env);
+    for (const [id, url] of open) {
+      const pr = snapshots.get(url);
+      // Followed, archived or changed meanwhile: that badge is someone else's to set now.
+      if (!pr || this.enabled(id) || this.#deps.store.conversation(id)?.status !== "ready" || this.#deps.prSummary(id)?.url !== url) continue;
+      this.#deps.setPrSummary(id, prSummary(pr));
+    }
+  }
+
   async checkSession(row: ConversationRow, projects = loadProjects(this.#deps.home), prefetched?: ReadonlyMap<string, PrSnapshot>): Promise<void> {
     if (row.kind !== "session" || row.status !== "ready" || this.#checking.has(row.id)) return;
     const { store } = this.#deps;
-    const before = loadFollowState(store, row.id);
-    if (before.off) return;
+    if (!this.enabled(row.id)) return;
     this.#checking.add(row.id);
     try {
       const project = row.project ? projects.find((p) => p.id === row.project) : undefined;
@@ -331,9 +468,15 @@ export class PrFollower implements BackgroundSource {
       // Perform all async GitHub fetches first; assess and persist against fresh state synchronously after all awaits
       // so concurrent `delivered()` commits cannot be clobbered by a stale `prs` snapshot.
       const fetched: { readonly folder: PrFolder; readonly key: string; readonly url: string; readonly pr: PrSnapshot }[] = [];
+      /** Merged or closed PRs found by looking for one: with no open PR left, following ends. */
+      let endedFound = false;
+      /** An open PR that could not be read this time still counts as open. */
+      let unread = false;
       for (const folder of folders) {
         const key = `${row.id}\0${folder.path}`;
-        const url = await this.#openPr(key, folder, env, row.id);
+        const found = await this.#openPr(key, folder, env, row.id);
+        if (found.ended) endedFound = true;
+        const url = found.url;
         if (!url) continue;
         // One folder's PR that cannot be read holds up no other; it is looked for again next time.
         const pr =
@@ -341,6 +484,7 @@ export class PrFollower implements BackgroundSource {
           (await (this.#deps.snapshot ?? fetchPrSnapshot)(url, env).catch((error: unknown) => {
             console.error(`PR follow-up of ${row.id} could not read ${url}: ${why(error)}`);
             this.#known.delete(key);
+            unread = true;
             return undefined;
           }));
         if (!pr) continue;
@@ -350,15 +494,19 @@ export class PrFollower implements BackgroundSource {
         fetched.push({ folder, key, url, pr });
       }
       const fresh = loadFollowState(store, row.id);
-      if (fresh.off) return;
+      if (fresh.on !== true) return;
       const prs: Record<string, PrSeen> = { ...fresh.prs };
       const rounds: Round[] = [];
       const now = this.#now();
+      let ended = endedFound;
+      let open = unread;
       for (const { folder, key, url, pr } of fetched) {
         if (pr.state === "MERGED" || pr.state === "CLOSED") {
           this.#known.set(key, { lookedAt: now });
+          ended = true;
           continue;
         }
+        open = true;
         let seen = prs[url];
         // First look: what is on the PR already is not news.
         if (!seen) {
@@ -378,6 +526,13 @@ export class PrFollower implements BackgroundSource {
         }
         prs[url] = seen;
         if (feedback) rounds.push({ url, pr, feedback, ...(folders.length > 1 ? { folder: folder.name } : {}) });
+      }
+      // The PR was merged or closed and no other is open: following ends here, and no round of it is sent any more.
+      if (ended && !open) {
+        writeFollowState(store, row.id, { ...fresh, prs, on: false, pendingRound: undefined });
+        for (const key of this.#known.keys()) if (key.startsWith(`${row.id}\0`)) this.#known.delete(key);
+        console.log(`${new Date().toISOString()} pr-follow stopped following ${row.id}: its PR was merged or closed`);
+        return;
       }
       if (!rounds.length) {
         this.#save(row.id, { ...fresh, prs, pendingRound: undefined });
@@ -403,31 +558,34 @@ export class PrFollower implements BackgroundSource {
       };
       // Preserve an in-flight `claimedRound`; otherwise publish the latest round and poke `BackgroundPump`.
       this.#save(row.id, { ...fresh, prs, ...(fresh.claimedRound ? {} : { pendingRound }) });
-      if (!fresh.claimedRound && !fresh.off) this.#deps.onPoke?.(row.id);
+      if (!fresh.claimedRound) this.#deps.onPoke?.(row.id);
     } finally {
       this.#checking.delete(row.id);
     }
   }
 
-  /** The folder's open PR: known, or looked for at most every DISCOVER_MS. A closed one only updates the badge. */
-  async #openPr(key: string, folder: PrFolder, env: NodeJS.ProcessEnv, id: string): Promise<string | undefined> {
+  /**
+   * The folder's open PR: known, or looked for at most every DISCOVER_MS. A merged or closed one only updates the badge
+   * and says so (`ended`).
+   */
+  async #openPr(key: string, folder: PrFolder, env: NodeJS.ProcessEnv, id: string): Promise<{ readonly url?: string; readonly ended?: true }> {
     const known = this.#known.get(key);
-    if (known?.url) return known.url;
+    if (known?.url) return { url: known.url };
     const now = this.#now();
-    if (known && now - known.lookedAt < DISCOVER_MS) return undefined;
+    if (known && now - known.lookedAt < DISCOVER_MS) return {};
     const find = this.#deps.findPr ?? fetchPrInfo;
     const pr = await find(folder.path, folder.branch, folder.base, env).catch(() => undefined);
     const url = pr?.state === "OPEN" ? pr.url : undefined;
     if (pr && !url && folder.primary) this.#deps.setPrSummary(id, prSummaryFromInfo(pr));
     this.#known.set(key, { lookedAt: now, ...(url ? { url } : {}) });
-    return url;
+    return url ? { url } : pr && (pr.state === "MERGED" || pr.state === "CLOSED") ? { ended: true } : {};
   }
 
-  /** Saves the state, keeping an off switch flipped meanwhile. */
+  /** Saves the state, keeping the switch as it was flipped meanwhile. */
   #save(id: string, next: PrFollowState): PrFollowState {
     const current = loadFollowState(this.#deps.store, id);
-    const merged = { ...next, off: current.off };
-    if (JSON.stringify(merged) !== JSON.stringify(current)) this.#deps.store.kvSet(stateKey(id), JSON.stringify(merged));
+    const merged = { ...next, on: current.on === true };
+    if (JSON.stringify(merged) !== JSON.stringify(current)) writeFollowState(this.#deps.store, id, merged);
     return merged;
   }
 }

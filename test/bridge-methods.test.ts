@@ -107,6 +107,7 @@ test("subagents: a person's conversations have them, explore gets the read-only 
     "delete_schedule",
     "delete_skill",
     "dismiss_suggestion",
+    "follow_pr",
     "job_status",
     "list_available_secrets",
     "list_mcp_servers",
@@ -134,6 +135,7 @@ test("subagents: a person's conversations have them, explore gets the read-only 
     "stop_job",
     "stop_session",
     "suggest_task",
+    "unfollow_pr",
     "update_project",
     "update_task",
   ]);

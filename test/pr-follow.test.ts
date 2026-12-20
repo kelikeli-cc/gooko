@@ -16,8 +16,9 @@ import {
   type PrSeen,
   QUIET_MS,
 } from "../src/projects/pr-watch.ts";
-import type { ConversationPrSummary, InputDetails } from "../src/protocol.ts";
-import { MAX_WAKES_PER_DAY, MIN_GAP_MS, PrFollower } from "../src/sessions/pr-follow.ts";
+import type { ConversationPrSummary, InputDetails, PrInfo } from "../src/protocol.ts";
+import { BADGE_REFRESH_MS, loadFollowState, MAX_WAKES_PER_DAY, MIN_GAP_MS, PrFollower } from "../src/sessions/pr-follow.ts";
+import { cleanupCandidates } from "../src/tasks/cleanup.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
 
 const MIN = 60_000;
@@ -191,7 +192,8 @@ test("the GraphQL answer becomes a snapshot: drafts, bots, check names with thei
   );
 });
 
-function follower(over: { running?: boolean; firstMessage?: string } = {}) {
+/** `followed` (default true): its person turned following on, as the tests of what a followed PR does need. */
+function follower(over: { running?: boolean; firstMessage?: string; followed?: boolean; found?: () => PrInfo | undefined } = {}) {
   const root = scratch("pr-follow");
   const home = testHome(root);
   const store = testStore(join(root, "app.sqlite"));
@@ -212,7 +214,11 @@ function follower(over: { running?: boolean; firstMessage?: string } = {}) {
   const sent: string[] = [];
   const sentDetails: (InputDetails | undefined)[] = [];
   const summaries: (ConversationPrSummary | undefined)[] = [];
+  /** The server's PR cache, which the badge is and the task and cleanup rules read. */
+  const badges = new Map<string, ConversationPrSummary>();
   const state = { running: over.running ?? false };
+  /** Every `gh` call the follower makes: looking for the PR, reading it. */
+  const gh = { find: 0, snapshot: 0 };
   const gate = new WakeGate({
     isArchived: (id) => !store.conversation(id) || store.conversation(id)?.status === "archived",
     awaitingOwnerInput: () => false,
@@ -249,19 +255,33 @@ function follower(over: { running?: boolean; firstMessage?: string } = {}) {
     home,
     store,
     host: { lastTurnActor: () => undefined },
-    setPrSummary: (_id, pr) => summaries.push(pr),
+    setPrSummary: (id, pr) => {
+      summaries.push(pr);
+      if (pr) badges.set(id, pr);
+      else badges.delete(id);
+    },
+    prSummary: (id) => badges.get(id),
     onPoke: (id) => pump.poke(id),
-    snapshot: async () => current,
-    findPr: async () => ({ number: 7, url: URL, state: "OPEN", draft: false }),
+    snapshot: async () => {
+      gh.snapshot += 1;
+      return current;
+    },
+    findPr: async () => {
+      gh.find += 1;
+      return over.found ? over.found() : { number: 7, url: URL, state: "OPEN", draft: false };
+    },
     now: () => now,
   });
   pump.register(pf);
+  if (over.followed ?? true) pf.setEnabled("s1", true);
   return {
     pf,
     store,
+    gh,
     sent,
     sentDetails,
     summaries,
+    badges,
     state,
     set: (pr: PrSnapshot) => {
       current = pr;
@@ -326,7 +346,12 @@ test("PR follow-up: a running session gets the round after it, an off switch sto
   await f.check();
   assert.equal(f.sent.length, 0);
   assert.equal(f.pf.enabled("s1"), false);
+  // Turned on again: following starts from now, so the failure already there is not handed over; the next one is.
   f.pf.setEnabled("s1", true);
+  await f.check();
+  assert.equal(f.sent.length, 0);
+  f.set(failingAt("bbb", T0 + 11 * MIN));
+  f.at(T0 + 20 * MIN);
   await f.check();
   assert.equal(f.sent.length, 1);
 
@@ -363,6 +388,8 @@ test("PR follow-up: bots' threads get two rounds, a merged PR only updates the b
   await f.check();
   assert.equal(f.sent.length, 2);
   assert.equal(f.summaries.at(-1)?.state, "MERGED");
+  // Merged: following ends by itself.
+  assert.equal(f.pf.enabled("s1"), false);
 });
 
 test("PR follow-up: a round's deadline survives a busy session, and no wake-up takes the place of an unsent first prompt", async () => {
@@ -384,4 +411,165 @@ test("PR follow-up: a round's deadline survives a busy session, and no wake-up t
   await f.check();
   assert.equal(f.sent.length, 1);
   assert.match(f.sent[0]!, /Merge conflicts/);
+});
+
+test("PR follow-up is off until turned on: a session nobody chose to follow costs no gh call and is never woken", async () => {
+  const f = follower({ followed: false });
+  assert.equal(f.pf.enabled("s1"), false);
+  f.set(failingAt("aaa", T0 + MIN));
+  f.at(T0 + 30 * MIN);
+  await f.pf.checkAll();
+  await f.pf.refreshBadges();
+  await f.check();
+  f.pf.settled("s1");
+  // No PR known for it: not looked for, not read.
+  assert.deepEqual(f.gh, { find: 0, snapshot: 0 });
+  assert.equal(f.pf.pending("s1"), false);
+  assert.deepEqual(f.pf.pendingConversations(), []);
+  assert.equal(f.sent.length, 0);
+  f.pf.stop();
+});
+
+test("follow turns following on only with an open PR, takes the first look at once, and unfollow drops a waiting round", async () => {
+  let found: PrInfo | undefined;
+  const f = follower({ followed: false, found: () => found });
+  assert.deepEqual(await f.pf.follow("s1"), { following: false, reason: "no_open_pr" });
+  found = { number: 6, url: "https://github.com/acme/app/pull/6", state: "MERGED", draft: false };
+  assert.deepEqual(await f.pf.follow("s1"), {
+    following: false,
+    reason: "no_open_pr",
+    closed: { number: 6, url: "https://github.com/acme/app/pull/6", state: "MERGED" },
+  });
+  assert.equal(f.pf.enabled("s1"), false);
+
+  found = { number: 7, url: URL, state: "OPEN", draft: false };
+  // Already on the PR when following starts: not news.
+  f.set(snap({ checks: [check("ci / lint", "FAILURE", T0 - MIN)], comments: [note(1, "ox", "old remark", T0 - 60 * MIN)] }));
+  assert.deepEqual(await f.pf.follow("s1"), { following: true, prs: [{ number: 7, url: URL }] });
+  assert.equal(f.pf.enabled("s1"), true);
+  assert.deepEqual(Object.keys(loadFollowState(f.store, "s1").prs), [URL]);
+  f.at(T0 + 30 * MIN);
+  await f.check();
+  assert.equal(f.sent.length, 0);
+
+  // What comes after is: a round, held while the session runs, then dropped when its person stops following.
+  f.state.running = true;
+  f.set(snap({ head: "bbb", checks: [check("ci / lint", "FAILURE", T0 + 31 * MIN)] }));
+  f.at(T0 + 40 * MIN);
+  await f.check();
+  assert.ok(loadFollowState(f.store, "s1").pendingRound);
+  f.pf.setEnabled("s1", false);
+  assert.equal(loadFollowState(f.store, "s1").pendingRound, undefined);
+  f.state.running = false;
+  const before = { ...f.gh };
+  await f.pf.checkAll();
+  assert.deepEqual(f.gh, before);
+  assert.equal(f.sent.length, 0);
+  f.pf.stop();
+});
+
+test("a followed PR that is merged or closed ends following, and the round waiting for it is not sent", async () => {
+  const f = follower({ running: true });
+  await f.check();
+  f.set(failingAt("aaa", T0 + MIN));
+  f.at(T0 + 10 * MIN);
+  await f.check();
+  assert.ok(loadFollowState(f.store, "s1").pendingRound);
+  f.set(snap({ state: "CLOSED" }));
+  f.at(T0 + 12 * MIN);
+  await f.check();
+  f.state.running = false;
+  f.at(T0 + 40 * MIN);
+  await f.check();
+  assert.equal(f.sent.length, 0);
+  assert.equal(f.pf.enabled("s1"), false);
+  assert.equal(loadFollowState(f.store, "s1").pendingRound, undefined);
+  assert.equal(loadFollowState(f.store, "s1").on, false);
+
+  // Found merged when it looks for the PR (the session was followed before it had one): following ends too.
+  const g = follower({ found: () => ({ number: 7, url: URL, state: "MERGED", draft: false }) });
+  await g.check();
+  assert.equal(g.pf.enabled("s1"), false);
+  assert.equal(g.gh.snapshot, 0);
+});
+
+test("upgrade: a session followed under always-on with a PR stays followed, written as on; every other state is off", () => {
+  const f = follower({ followed: false });
+  const rows = ["s2", "s3", "s4", "s5"];
+  for (const id of rows) {
+    f.store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id, kind: "session", cwd: `/w/${id}`, title: id, status: "ready" });
+  }
+  const seen = { ids: ["c1"], head: "aaa", headAt: T0 };
+  const round = {
+    id: "pr-1",
+    text: "x",
+    details: { kind: "pr_follow" as const, prNumbers: [7], failedChecks: 1, hasConflict: false, commentCount: 0, summaryBody: "" },
+    commits: [],
+    summary: "",
+  };
+  // Followed then, mid-flight: it had looked at its PR and was not switched off.
+  f.store.kvSet("pr-follow:s2", JSON.stringify({ prs: { [URL]: seen }, wakes: [T0] }));
+  // Switched off by its person.
+  f.store.kvSet("pr-follow:s3", JSON.stringify({ off: true, prs: { [URL]: seen }, wakes: [], pendingRound: round }));
+  // Never saw a PR.
+  f.store.kvSet("pr-follow:s4", JSON.stringify({ prs: {}, wakes: [] }));
+  // Written since the upgrade: left as it is, even with a PR it had seen.
+  f.store.kvSet("pr-follow:s5", JSON.stringify({ on: false, prs: { [URL]: seen }, wakes: [] }));
+  f.pf.reconcileOnBoot();
+  const stored = (id: string) => JSON.parse(f.store.kvGet(`pr-follow:${id}`)!) as Record<string, unknown>;
+  assert.deepEqual(stored("s2"), { prs: { [URL]: seen }, wakes: [T0], on: true });
+  assert.deepEqual(stored("s3"), { prs: { [URL]: seen }, wakes: [], on: false });
+  assert.deepEqual(stored("s4"), { prs: {}, wakes: [], on: false });
+  assert.deepEqual(stored("s5"), { on: false, prs: { [URL]: seen }, wakes: [] });
+  assert.deepEqual(
+    rows.map((id) => f.pf.enabled(id)),
+    [true, false, false, false],
+  );
+  // Once: a later start does not apply the rule again to a state it wrote.
+  f.pf.setEnabled("s2", false);
+  f.pf.reconcileOnBoot();
+  assert.equal(f.pf.enabled("s2"), false);
+});
+
+test("an unfollowed session's open PR badge is read again now and then, and only the badge changes", async () => {
+  const f = follower({ followed: false });
+  const open = { number: 7, url: URL, state: "OPEN", draft: false } as const;
+  f.badges.set("s1", open);
+  const stateBefore = f.store.kvGet("pr-follow:s1");
+  // Merged on GitHub while nobody followed it, with a failure on it that is nobody's to fix.
+  f.set(snap({ state: "MERGED", checks: [check("ci / lint", "FAILURE", T0)] }));
+  f.at(T0 + 30 * MIN);
+  assert.deepEqual(
+    cleanupCandidates(f.store, (id) => f.badges.get(id), T0 + 30 * MIN),
+    [],
+  );
+  await f.pf.refreshBadges();
+  assert.equal(f.gh.snapshot, 1);
+  assert.equal(f.gh.find, 0);
+  assert.equal(f.badges.get("s1")?.state, "MERGED");
+  // What reads the badge sees the merge: the task's rule (`state === "MERGED"`) and the session cleanup.
+  assert.deepEqual(
+    cleanupCandidates(f.store, (id) => f.badges.get(id), T0 + 30 * MIN).map((c) => [c.session.id, c.reason]),
+    [["s1", "merged"]],
+  );
+  // Nothing else: no state, no round, no wake, not followed.
+  assert.equal(f.store.kvGet("pr-follow:s1"), stateBefore);
+  assert.equal(f.pf.enabled("s1"), false);
+  assert.equal(f.pf.pending("s1"), false);
+  assert.deepEqual(f.pf.pendingConversations(), []);
+  assert.equal(f.sent.length, 0);
+  // A merged badge is never read again, and an open one at most every BADGE_REFRESH_MS.
+  f.at(T0 + 30 * MIN + BADGE_REFRESH_MS);
+  await f.pf.refreshBadges();
+  assert.equal(f.gh.snapshot, 1);
+  f.badges.set("s1", open);
+  f.set(snap());
+  f.at(T0 + 31 * MIN + BADGE_REFRESH_MS);
+  await f.pf.refreshBadges();
+  assert.equal(f.gh.snapshot, 1);
+  f.at(T0 + 30 * MIN + 2 * BADGE_REFRESH_MS);
+  await f.pf.refreshBadges();
+  assert.equal(f.gh.snapshot, 2);
+  assert.equal(f.sent.length, 0);
+  f.pf.stop();
 });

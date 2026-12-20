@@ -6,7 +6,7 @@ Surface newly opened issues, stale unowned PRs, and unclaimed CI failures on the
 
 | Watcher | Scope |
 |---|---|
-| `pr-follow` (built-in) | Active coding sessions' own PRs (wakes the session on CI/review feedback) |
+| `pr-follow` (built-in) | Coding sessions' own PRs that their person chose to follow (wakes the session on CI/review feedback) |
 | `weekday-pr-review` (built-in) | Risk audit across all registered repos for PRs with commits in the last 24h |
 | **Backlog Triage (this recipe)** | Project-level backlog not owned by an active session: unanswered issues, stale PRs, failing default-branch CI |
 

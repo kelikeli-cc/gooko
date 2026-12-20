@@ -455,9 +455,7 @@ export class Gooko {
       onWatchResult: (schedule, summary) => this.tasks.followUpCame(schedule, summary),
     });
     this.#prFollow = new PrFollower({
-      home,
-      store,
-      host,
+      ...{ home, store, host, prSummary: (id: string) => this.#prCache.get(id) },
       onPoke: (id) => this.#pump.poke(id),
       setPrSummary: (id, pr) => updatePrSummary(store, this.#prCache, id, pr) && host.listChanged(),
     });
@@ -564,7 +562,7 @@ export class Gooko {
     }
   }
 
-  /** Connects the WebSocket server's live presence view so Agent context and Settings → Host & devices see online devices. */
+  /** Connects the WebSocket server's live presence view so Agent context and Settings → Devices see online devices. */
   setOnlineDevicesProvider(
     provider: () => readonly OnlineDeviceInfo[],
     disconnectDevice?: (deviceId: string) => void,
@@ -1138,7 +1136,7 @@ export class Gooko {
         projectsChanged: () => this.#projectsChanged(),
         scheduleWarmRefill: (projectId) => this.#warm.fill(projectId),
         saveSchedule: (input) => this.#saveSchedule(input),
-        ...{ mcp: this.#mcp, jobs: this.#background, tasks: this.tasks.tasks, push: this.push },
+        ...{ mcp: this.#mcp, jobs: this.#background, tasks: this.tasks.tasks, push: this.push, prFollow: this.#prFollow },
         onAssistantSent: (sender, target) => this.#batches.replied(sender, target),
       },
       row,

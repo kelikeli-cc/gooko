@@ -33,6 +33,33 @@ A follow-up waits on something that has not happened yet: a reply, a review, a r
   (`src/push/routing.ts`): the desktop first, the phone if it stays unread, and silently on the phone during quiet
   hours.
 
+## Following a session's pull request
+
+Separate from routines: a coding session can have Gooko follow its open pull request (`src/sessions/pr-follow.ts`, a
+`BackgroundSource`). A follow-up acts on GitHub in the person's name (it pushes, answers and resolves threads), so it is
+opt-in, per session, and never starts on its own.
+
+- **Turning it on**: the person flips **Follow this PR** in the session's details (`session_pr_follow`), or tells the
+  agent, which calls `follow_pr`. Right after the agent opens a PR with `gh pr create`, the command's result tells it
+  (unless the session follows already) to end that turn by asking, with `wrap_up` quick replies such as "Follow this
+  PR" / "Not now" in the person's language; on yes it calls `follow_pr`. It asks once per PR, not after later pushes.
+  `follow_pr` looks the PR up at once: without an open PR nothing is turned on and the agent says so.
+- **What it watches**: from the moment it is turned on (what is on the PR already is not news), a failing check, a
+  merge conflict, reviews and comments of the repository's people, and review threads. A round is handed over when the
+  head's checks finished and nobody wrote for 5 minutes, at the latest 20 minutes after its first item
+  (`src/projects/pr-watch.ts`). The session is woken with one message to handle it as the `pr-feedback` skill says: at
+  most 8 times a day, 15 minutes apart; rounds of bots' threads alone at most twice per PR. A project adds its rules
+  in `project.json` `prFollow`.
+- **Cost**: only followed sessions are looked at: every 3 minutes, and a followed session without a known open PR is
+  asked for one every 15 minutes and after each of its turns. A session nobody chose to follow is never looked for a PR,
+  but a PR its badge shows as open is still read every 15 minutes at most (one batched query, `refreshBadges`), so a
+  merge on GitHub still shows and still makes its task ready to close; nothing is done about that PR.
+- **When it ends**: `unfollow_pr`, the switch, or the PR found merged or closed with no other open PR in the session.
+  A round not yet sent is dropped then.
+- **State**: `pr-follow:<session>` in the kv table, with `on: true` or `on: false` written out. A state from before
+  following was opt-in (no `on`) is upgraded once at start: followed if it had looked at a PR and was not switched off,
+  otherwise not.
+
 ## Daily notification limit
 
 `ScheduleInfo.notifyLimit` is how many notifications one routine may send in a day. An assistant sets it with

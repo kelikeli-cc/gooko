@@ -24,6 +24,7 @@ import { handleRoutineDialog } from "../routines/dialog.ts";
 import type { RoutineScheduler, ScheduleInput } from "../routines/scheduler.ts";
 import type { AddedSessionWorktree, AddSessionWorktreeOptions } from "../sessions/lifecycle.ts";
 import { MAX_HANDED_MESSAGES, type PersonWords, personSaidThisTurn, personWords, takeNotes } from "../sessions/news.ts";
+import type { PrFollower } from "../sessions/pr-follow.ts";
 import { scopeToOwnProject, workspaceContext } from "../sessions/workspace-context.ts";
 import { loadPersonSettings, loadSettings } from "../settings.ts";
 import { type BridgeAudience, bridgeMethod, bridgeRefusal } from "../shared/bridge-methods.ts";
@@ -81,6 +82,7 @@ export interface GookoDialogContext {
   readonly mcp: McpLive; // MCP changes reaching the person's conversations, sign-in cards (src/mcp/live.ts)
   readonly push?: Pick<PushService, "notify" | "timeSensitiveReplies">;
   readonly tasks: Tasks; // what was handed to assistants (src/tasks/tasks.ts)
+  readonly prFollow?: Pick<PrFollower, "enabled" | "setEnabled" | "follow">; // a session following its PR (src/sessions/pr-follow.ts)
   /** Recorded when `send_to_assistant` succeeds so a clean settlement skips a duplicate completion receipt. */
   readonly onAssistantSent?: (senderConversationId: string, targetConversationId: string) => void;
 }

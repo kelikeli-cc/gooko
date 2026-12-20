@@ -334,6 +334,8 @@ describe("P4 BackgroundPump unified delivery, release events, slot cap & project
           comments: [],
         }),
       });
+      // Following is opt-in: its person turned it on.
+      pr1.setEnabled("s-boot", true);
       await pr1.checkSession(row, []);
       failing = true;
       await pr1.checkSession(row, []);
@@ -507,6 +509,8 @@ describe("P4 BackgroundPump unified delivery, release events, slot cap & project
         });
 
       const pr1 = makeFollower();
+      // Following is opt-in: its person turned it on.
+      pr1.setEnabled("s-pr-race", true);
       await pr1.checkSession(row, []);
       failing = true;
       await pr1.checkSession(row, []);
@@ -523,7 +527,7 @@ describe("P4 BackgroundPump unified delivery, release events, slot cap & project
       // 2. Concurrent checkSession while claimedRound delivers mid-snapshot must NOT overwrite freshly committed seen keys!
       const pr3 = makeFollower();
       // Reset state to simulate a fresh failure round in flight while checkSession awaits GitHub.
-      store.kvSet("pr-follow:s-pr-race", JSON.stringify({ prs: { [prUrl]: { ids: [], head: "sha1", headAt: T0 } }, wakes: [] }));
+      store.kvSet("pr-follow:s-pr-race", JSON.stringify({ on: true, prs: { [prUrl]: { ids: [], head: "sha1", headAt: T0 } }, wakes: [] }));
       await pr3.checkSession(row, []);
       const claim2 = pr3.claim("s-pr-race");
       assert.ok(claim2);

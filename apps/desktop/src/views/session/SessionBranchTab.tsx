@@ -32,6 +32,7 @@ import { Icon } from "../../icon.tsx";
 import type { ModelChoices } from "../../models.ts";
 import { CommitTrail } from "./CommitTrail.tsx";
 import { sessionStyles } from "./session.styles.ts";
+import { showsPorts } from "./sessionPorts.ts";
 import {
   buildFixCiPrompt,
   buildPrPrompt,
@@ -93,7 +94,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
     activeIdRef.current = info.id;
   }, [info.id]);
 
-  const followOn = (prFollowOverride && prFollowOverride.data === data ? prFollowOverride.value : undefined) ?? data?.prFollow ?? true;
+  const followOn = (prFollowOverride && prFollowOverride.data === data ? prFollowOverride.value : undefined) ?? data?.prFollow ?? false;
   const toggleFollow = async (enabled: boolean) => {
     const targetId = info.id;
     setPrFollowOverride({ data, value: enabled });
@@ -495,7 +496,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
                 )}
               </span>
             </div>
-            {data?.port && (
+            {data?.port && showsPorts(data) && (
               <div {...stylex.props(rowHoverMarker, sessionStyles.inspectorRow, sessionStyles.inspectorRowBorder)}>
                 <span {...stylex.props(sessionStyles.inspectorKey)}>{t("session.ports")}</span>
                 <span {...stylex.props(sessionStyles.inspectorVal)} title={t("session.portsHint")}>
