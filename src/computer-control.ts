@@ -609,8 +609,11 @@ export class ComputerController {
     }
     if (name === "get_window_state" && forwardArgs.include_accessibility_tree !== false) {
       forwardArgs = withElements(forwardArgs);
-      if (this.#snapshots.needsFullRead(conversationId, forwardArgs.pid, forwardArgs.window_id)) delete forwardArgs.since;
+      const since = this.#snapshots.sinceFor(conversationId, forwardArgs.pid, forwardArgs.window_id, forwardArgs.since);
+      if (since === undefined) delete forwardArgs.since;
+      else forwardArgs.since = since;
     }
+    if (name === "run_steps" && forwardArgs.observe === true) forwardArgs.observe = {};
     if (name === "run_steps" && forwardArgs.observe && typeof forwardArgs.observe === "object" && !Array.isArray(forwardArgs.observe)) {
       forwardArgs.observe = withElements(forwardArgs.observe as Record<string, unknown>);
     }
