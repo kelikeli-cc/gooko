@@ -1,7 +1,7 @@
 // Desktop app version & local-network self-update card inside Settings → Updates & about.
 
 import * as stylex from "@stylexjs/stylex";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ReleaseNotesView } from "@/components/ReleaseNotes";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -9,7 +9,7 @@ import { AlertDialog } from "@/components/ui/Dialog";
 import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toaster";
 import { IconArrowInbox, IconArrowRotateClockwise } from "@/icons/central";
-import { colors, radii, typography } from "@/theme/tokens.stylex";
+import { colors, motion, radii, typography } from "@/theme/tokens.stylex";
 import {
   cancelDesktopUpdate,
   checkForDesktopUpdate,
@@ -30,6 +30,7 @@ const styles = stylex.create({
     fontFamily: typography.mono,
     fontSize: "12px",
     color: colors.text,
+    fontVariantNumeric: "tabular-nums",
   },
   titleRow: {
     display: "flex",
@@ -37,18 +38,12 @@ const styles = stylex.create({
     gap: "8px",
     flexWrap: "wrap",
   },
-  actions: {
-    display: "flex",
-    alignItems: "center",
-    gap: "8px",
-    flexShrink: 0,
+  actionsWrap: {
+    flexWrap: "wrap",
   },
   progressWrap: {
     paddingBlock: "10px",
     paddingInline: "16px",
-    borderTopWidth: "1px",
-    borderTopStyle: "solid",
-    borderTopColor: colors.line,
     display: "flex",
     flexDirection: "column",
     gap: "6px",
@@ -67,7 +62,8 @@ const styles = stylex.create({
     width: "100%",
     transformOrigin: "left center",
     transitionProperty: "transform",
-    transitionDuration: "120ms",
+    transitionDuration: motion.fast,
+    transitionTimingFunction: "linear",
   },
   notesBox: {
     paddingBlock: "10px",
@@ -89,18 +85,32 @@ export function AppUpdateCard() {
     if (!(await window.gooko?.openThirdPartyNotices?.())) toast.error(t("update.licensesFailed"));
   };
   const update = useDesktopUpdate();
-  const [notesOpen, setNotesOpen] = useState(false);
+  const [expandedReleaseKey, setExpandedReleaseKey] = useState<string>();
   // Choosing Beta on the host Mac asks first: its server follows the app, for every device.
   const [betaOnHostOpen, setBetaOnHostOpen] = useState(false);
   const [askingHost, setAskingHost] = useState(false);
+  const mountedRef = useRef(true);
+  const isWorking = update?.phase === "downloading" || update?.phase === "verifying" || update?.phase === "extracting" || update?.phase === "installing";
+  const isWorkingRef = useRef(isWorking);
+  isWorkingRef.current = isWorking;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (isWorking) setBetaOnHostOpen(false);
+  }, [isWorking]);
   const betaHintId = useId();
   const notesId = useId();
+  const releaseKey = update?.release ? `${update.release.version}+${update.release.build}` : undefined;
+  const notesOpen = Boolean(releaseKey && expandedReleaseKey === releaseKey);
   const notes = update?.available && update.release ? releaseNotes(update.release).trim() : "";
   const blocks = useMemo(() => parseReleaseNotes(notes), [notes]);
   if (!update) return null;
   const foldable = releaseNotesLength(blocks) > FOLD_OVER;
 
-  const isWorking = update.phase === "downloading" || update.phase === "verifying" || update.phase === "extracting" || update.phase === "installing";
   const pct = update.totalBytes > 0 ? Math.min(100, Math.max(0, Math.round((update.downloadedBytes / update.totalBytes) * 100))) : 0;
 
   const blockReasonHint =
@@ -115,22 +125,29 @@ export function AppUpdateCard() {
             : undefined;
 
   const chooseBeta = async (beta: boolean) => {
-    if (!beta) return void (await setDesktopUpdateChannel("stable"));
     setAskingHost(true);
     try {
+      if (!beta) {
+        await setDesktopUpdateChannel("stable");
+        return;
+      }
       // Not knowing whether this Mac is the host: asked, as if it were.
       const install = await window.gooko?.localStatus?.().then(
         (status) => status?.install,
         () => "app" as const,
       );
-      if (install === "app") setBetaOnHostOpen(true);
-      else await setDesktopUpdateChannel("beta");
+      if (isWorkingRef.current) return;
+      if (install === "app") {
+        if (mountedRef.current) setBetaOnHostOpen(true);
+      } else {
+        await setDesktopUpdateChannel("beta");
+      }
     } finally {
-      setAskingHost(false);
+      if (mountedRef.current) setAskingHost(false);
     }
   };
   // Off Beta while a beta runs: nothing is offered until a release is newer than it.
-  const onBeta = update.current.version.includes("-");
+  const onBeta = update.current.version.split("+")[0]!.includes("-");
 
   const subtitle =
     update.phase === "error" && update.error
@@ -143,7 +160,7 @@ export function AppUpdateCard() {
 
   return (
     <>
-      <SettingsSectionHeader title={t("update.sectionTitle")} />
+      <SettingsSectionHeader title={t("update.sectionTitle")} first />
       <section {...stylex.props(settingsStyles.card)} aria-label={t("update.sectionTitle")}>
         <div {...stylex.props(settingsStyles.row)}>
           <span {...stylex.props(settingsStyles.label)}>
@@ -161,7 +178,7 @@ export function AppUpdateCard() {
             {blockReasonHint && update.available && <small {...stylex.props(settingsStyles.labelDesc)}>{blockReasonHint}</small>}
           </span>
 
-          <div {...stylex.props(styles.actions)}>
+          <div {...stylex.props(settingsStyles.control, styles.actionsWrap)}>
             {update.phase === "downloading" ? (
               <Button size="sm" variant="secondary" onClick={() => void cancelDesktopUpdate()}>
                 {t("common.cancel")}
@@ -199,7 +216,7 @@ export function AppUpdateCard() {
         </div>
 
         {isWorking && (
-          <div {...stylex.props(styles.progressWrap)}>
+          <div {...stylex.props(styles.progressWrap, settingsStyles.rowDivider)}>
             <span {...stylex.props(styles.mono)}>
               {update.phase === "downloading"
                 ? t("update.downloadingPct", { pct: String(pct) })
@@ -228,7 +245,13 @@ export function AppUpdateCard() {
           <div {...stylex.props(styles.notesBox, settingsStyles.rowDivider)}>
             <ReleaseNotesView id={notesId} blocks={foldable && !notesOpen ? foldReleaseNotes(blocks, FOLDED_LINES) : blocks} />
             {foldable && (
-              <Button size="sm" variant="ghost" aria-expanded={notesOpen} aria-controls={notesId} onClick={() => setNotesOpen((open) => !open)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-expanded={notesOpen}
+                aria-controls={notesId}
+                onClick={() => setExpandedReleaseKey((cur) => (cur === releaseKey ? undefined : releaseKey))}
+              >
                 {notesOpen ? t("update.notesShowLess") : t("update.notesShowAll")}
               </Button>
             )}
@@ -243,13 +266,15 @@ export function AppUpdateCard() {
                 {update.channel === "stable" && onBeta ? t("update.betaHintOnBeta") : t("update.betaHint")}
               </small>
             </span>
-            <Switch
-              aria-label={t("update.beta")}
-              aria-describedby={betaHintId}
-              checked={update.channel === "beta"}
-              disabled={isWorking || askingHost || update.phase === "checking"}
-              onCheckedChange={(next) => void chooseBeta(next)}
-            />
+            <span {...stylex.props(settingsStyles.control)}>
+              <Switch
+                aria-label={t("update.beta")}
+                aria-describedby={betaHintId}
+                checked={update.channel === "beta"}
+                disabled={isWorking || askingHost || update.phase === "checking"}
+                onCheckedChange={(next) => void chooseBeta(next)}
+              />
+            </span>
           </div>
         )}
 
@@ -257,9 +282,11 @@ export function AppUpdateCard() {
           <span {...stylex.props(settingsStyles.label)}>
             <b {...stylex.props(settingsStyles.labelTitle)}>{t("update.licenses")}</b>
           </span>
-          <Button size="sm" variant="secondary" onClick={() => void openLicenses()}>
-            {t("update.licensesOpen")}
-          </Button>
+          <span {...stylex.props(settingsStyles.control)}>
+            <Button size="sm" variant="secondary" onClick={() => void openLicenses()}>
+              {t("update.licensesOpen")}
+            </Button>
+          </span>
         </div>
       </section>
       <AlertDialog

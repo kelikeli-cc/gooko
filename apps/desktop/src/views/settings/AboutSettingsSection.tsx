@@ -117,9 +117,11 @@ function SystemStatus({ client }: { client: GookoClient }) {
           {attention.map((c, i) => checkRow(c, i > 0))}
           {details.length > 0 && (
             <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-              <Button size="sm" variant="ghost" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((v) => !v)}>
-                {detailsOpen ? t("about.hideDetails") : t("about.showDetails")}
-              </Button>
+              <span {...stylex.props(settingsStyles.control)}>
+                <Button size="sm" variant="ghost" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((v) => !v)}>
+                  {detailsOpen ? t("about.hideDetails") : t("about.showDetails")}
+                </Button>
+              </span>
             </div>
           )}
           {detailsOpen && details.map((c) => checkRow(c, true))}
