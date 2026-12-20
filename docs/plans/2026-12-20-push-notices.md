@@ -1,6 +1,6 @@
 # Push as a standing notice
 
-> No issue · Status: in progress
+> No issue · Status: in progress (P1, P2 and P4 done)
 
 ## Background
 
@@ -17,11 +17,12 @@ build the event by hand. A review on 2026-12-20 reproduced four bugs that all co
 | F3 | A push that meets a device in backoff (or over the burst limit) is dropped, never retried |
 | F4 | An in-turn card carries no initiating device, so the rules about the turn's own device do not apply to it |
 | F6 | Quiet hours and the daily limit of judged emergencies follow the host's time zone, not the person's |
+| F8 | Found while planning P3, by reading: a conversation is flagged unread only when a turn settles, so a push held for a desktop that is about something else (an in-turn card, a Keychain notice) is dropped as "read" when its wait ends, and never reaches the phone. P3 confirms it with a test |
 
 ## Goals and non-goals
 
-- One record per unread conversation, one pure function that decides, one loop that carries the decision out. F2, F3
-  and F4 cannot be written in that shape; F1 and F6 are fixed beside it.
+- One record per conversation with something its person has not seen, one pure function that decides, one loop that
+  carries the decision out. F2, F3, F4 and F8 cannot be written in that shape; F1 and F6 are fixed beside it.
 - The routing rules (I3, I4 of `docs/guardrails/push-and-presence.md`) stay as they are, with the differences listed
   under "What changes for a person".
 - Not here: a Slack-like setting for when the phone is pushed (a new setting on both apps, not a refactor), and
@@ -33,16 +34,17 @@ build the event by hand. A review on 2026-12-20 reproduced four bugs that all co
 
 | # | Decision | Why / what was given up |
 |---|---|---|
-| D1 | A push is a **notice**: a row per unread conversation that says what there is to tell and which device has been told (`told`) | Everything else (waiting, held, delivered, retrying) derives from it; a stored status would be a second truth |
+| D1 | A push is a **notice**: a row per conversation that says what there is to tell and which device has been told (`told`). It lives until its person has seen it (D11), not while a flag says unread | Everything else (waiting, held, delivered, retrying) derives from it; a stored status would be a second truth |
 | D2 | `plan()` in `src/push/routing.ts` is the only decision, a pure function of the notice, the devices, the person's settings and the time | Replaces the seven places above; the Tear model and a table test check it directly |
 | D3 | Every input (a new event, presence, a read, a timer, a delivery result) changes one fact and runs the same loop | No input needs its own path, so none can forget a field |
 | D4 | The phone waits for a desktop only while a desktop **that has this revision** (showed it, or had Gooko in front when it came) is still in use | Replaces the stored `mayHold`; the 45 s timer stays only as the wait for a read from someone looking at it, the one place it had an effect |
 | D5 | Urgency belongs to the notice (`urgentRev`): a device is told loudly until it has been told the emergency | Replaces taking the mark at the turn's end and the special case for an emergency still waiting |
-| D6 | A notice remembers its subjects (`ask:<callId>`, `turn:<fromSeq>`, `run:<runId>`): raising a known subject tells nobody again | Replaces `pushedAsks`; survives a restart |
+| D6 | A notice remembers its subjects (`ask:<callId>`, `turn:<fromSeq>`, `run:<runId>`) with the revision each came in: raising a known subject tells nobody again, and a turn's end names the cards it parked on (`covers`), which makes it nothing new when all of them are known | Replaces `pushedAsks`; survives a restart. An emergency is new all the same unless one of those subjects already carried it |
 | D7 | A failed delivery writes nothing: the device is still untold, and the loop looks again when its backoff or the burst window ends | An emergency is late by the backoff, never lost. No bypass of the backoff for emergencies: one rule less |
 | D8 | One function builds every event from the conversation's row (title, sender, initiating device, urgency) | The call sites only say when, and what the words are |
 | D9 | A read needs a person: `mark_read` from a device that is `away` is kept and applied when that device is next `focused`, and the desktop marks read on its presence, not on window focus | One signal for "is someone there" on both ends. Kept instead of refused, so a phone whose `mark_read` overtakes its own state frame does not leave the conversation unread |
 | D10 | A client reports its IANA time zone in `hello`; the server keeps the latest per person | Pushes go out when no device is connected, so the zone has to be stored |
+| D11 | A notice is seen, and goes, when its conversation is read (`onConversationRead`) or archived; and, while the conversation is not flagged unread (so no client has a read to send), as soon as a device someone is at has it on screen | The unread flag alone cannot say it: an in-turn card comes while the flag is off (F8). Where the flag is on, only the client's read counts, as I2 asks |
 
 ## Approach
 
@@ -56,7 +58,7 @@ interface Notice {
   readonly userId: string;
   readonly conversationId: string;
   readonly rev: number; // +1 for each new thing to tell
-  readonly subjects: readonly string[]; // told since the row was made, newest last, at most 32
+  readonly subjects: Readonly<Record<string, number>>; // subject -> the revision it came in; the newest 32
   readonly words: { title; body; kind; senderId; conversationKind };
   readonly urgentRev?: number; // the revision that was an emergency
   readonly urgentSource?: "agreed" | "judged";
@@ -68,10 +70,12 @@ interface Notice {
 }
 ```
 
-- `notify(event)` raises: a known subject changes nothing; otherwise `rev + 1`, new words, `raisedAt = now`, and
-  `urgentRev = rev` when the event is an emergency. An event without a subject is always new.
-- A row goes when its conversation is read or archived, after each phone in `told` (but the reader) is queued a silent
-  clear. The loop checks `unread` on every pass, so any path that clears it settles the notice.
+- `notify(event)` raises. The event is nothing new when its subject is known, or it names `covers` and all of them
+  are known; an emergency is nothing new only if `urgentRev` is at least the revision of one of those subjects.
+  Otherwise `rev + 1`, new words, `raisedAt = now`, and `urgentRev = rev` when it is an emergency. An event without a
+  subject is always new.
+- A row goes when it is seen (D11), after each phone in `told` (but the reader) is queued a silent clear. A silent
+  clear names a conversation only while it has no notice.
 - On start every row gets `notBefore = now + 20 s` (I5).
 
 ### The decision
@@ -105,7 +109,8 @@ Phone, first rule that fits (`now < notBefore` comes before all: `{ at: notBefor
 ### The loop
 
 `notify`, `onConversationRead`, `onPresenceChanged`, the ledger's one timer (set to the earliest `at`) and the end of
-every delivery call `#reconcile(userId)`: for each notice, settle it if read, else carry out `plan`. A desktop shown or
+every delivery call `#reconcile(userId)`: for each notice, the desktops of a new revision first, then settle it if it
+is seen (D11), else carry out the phone's part of `plan`. A desktop shown or
 recorded writes `told` and `deskRev`. A phone is pushed when `told[phone] < rev`; success writes `told`. A phone in
 backoff or over the burst limit is skipped and the timer set to when it may be tried. A delivery in flight is marked
 in memory so the loop does not send it twice; the mark is not stored, so after a restart at most one push repeats, and
@@ -118,9 +123,9 @@ reads them today. Silent syncs keep their debounce and limits unchanged.
 
 A function in the push folder builds every `PushNotifyEvent` from the conversation's row: `conversationKind`,
 `senderId`, the default title, the initiating device (the last interactive client, when the owner drove the turn, an
-in-turn card's turn included: F4), urgency (given, or this turn's `mark_time_sensitive`) and the subject. The settled
-trigger does not raise when the turn parked only on cards already told, unless the turn was marked time-sensitive: an
-emergency always raises. `src/tasks/watch.ts`, `src/gooko/browsers.ts` and `src/routines/dialog.ts` use it too.
+in-turn card's turn included: F4), urgency (given, or this turn's `mark_time_sensitive`) and the subject. A turn that
+parked only on cards already told raises nothing, unless it was marked time-sensitive and no card carried the mark.
+P2 keeps that in `pushedAsks`; P3 moves it into the notice (D6). `src/tasks/watch.ts`, `src/gooko/browsers.ts` and `src/routines/dialog.ts` use it too.
 
 ### A read needs a person (P1)
 
@@ -141,15 +146,17 @@ emergencies' day take it and fall back to the host's zone. The desktop and the i
 - A push that met a backoff or the burst limit arrives late, not never.
 - After a restart, reading a conversation still withdraws its notification from the phone.
 - An idle or locked Mac no longer marks anything read.
-- A still-open card is told once until the conversation is read; a later turn that ends on it does not chime again.
+- A still-open card is told once until the conversation is seen; a later turn that ends on it does not chime again.
+- An in-turn card (or a Keychain notice) a desktop showed reaches the phone once its person leaves the desktop (F8),
+  and its notification is withdrawn from the phone when they open the conversation on a device they are at.
 - An emergency someone was looking at goes to the phone as soon as they stop looking, not only after 45 s.
 - Quiet hours follow the zone of the person's own devices.
 
 ## Phases
 
-- [ ] P1: a read needs a person (server and desktop)
-- [ ] P2: one builder for events
-- [ ] P4: the person's time zone (server, desktop, iPhone)
+- [x] P1: a read needs a person (server and desktop)
+- [x] P2: one builder for events
+- [x] P4: the person's time zone (server, desktop, iPhone; the Swift is not built yet)
 - [ ] P3: the notice, `plan()` and the loop; the guardrail page and the Tear model follow
 
 P1, P2 and P4 touch different files and run side by side; P3 comes after them.
