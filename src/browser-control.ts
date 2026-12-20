@@ -1,128 +1,59 @@
 // A person's managed browser, run by cua-driver (cua.ai/docs/cua-driver/guides/browsers): a driver-owned isolated
 // Chrome on the person's own named profile (logins kept across runs), driven over CDP in the background without
-// raising it. One cua-driver session per person (`browser:<userId>`) owns it; it ends with that session (idle five
-// minutes), and the next call starts it again on the same profile. Conversations of the person take it in turn
-// (lease `browser:<userId>`).
+// raising it. One cua-driver session per person (`browser:<userId>`) owns it. The driver ends a session after five
+// idle minutes and kills the browser with it, so while the browser is in use a cheap ping keeps the session alive
+// (KEEPALIVE_MS after the last call or sign-in). Conversations of the person take it in turn (lease `browser:<userId>`).
+//
+// When a call fails, the cheapest step that can fix it comes first: bind the window again while the browser runs
+// (pages stay), start it again in the same session once it is gone (one launch per call at most), and end the session
+// only when something else holds the profile. An action the driver may have done is never sent twice.
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { existsSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { promisify } from "node:util";
-import { writeFileAtomic } from "./atomic-write.ts";
 import { collectDownloads, folderNames } from "./browser-download.ts";
+import { alive, CHROME_APP, cuaProfileDir, markProfileExitedCleanly } from "./browser-profile.ts";
+import {
+  BINDING_CODES,
+  BROWSER_TOOLS,
+  DRIVER_TOOL,
+  GONE_CODES,
+  NOT_OURS_CODES,
+  NOT_READY_CODES,
+  PAGE_BOUND,
+  POINTER_ACTIONS,
+  PROFILE_HELD,
+  READS,
+  TAB_OPENERS,
+  TOOLS,
+} from "./browser-tools.ts";
 import { validateBrowserUrl } from "./browser-urls.ts";
-import { clientError } from "./client-errors.ts";
+import { ClientError, clientError } from "./client-errors.ts";
 import type { LeaseInfo, LeaseManager, ResourceName } from "./lease.ts";
 
+// Where they were before the split: the doctor and the tests import them from here.
+export { BROWSER_TOOLS, CHROME_APP, cuaProfileDir, markProfileExitedCleanly };
+
 const execFileAsync = promisify(execFile);
-
-export interface BrowserToolDef {
-  readonly name: string;
-  readonly description: string;
-  readonly mutating?: boolean;
-  readonly params: Readonly<Record<string, string>>;
-}
-
-const TAB = { tab: "string (optional tab id from tabs; default: the active tab)" };
-
-export const BROWSER_TOOLS: readonly BrowserToolDef[] = [
-  { name: "tabs", description: "List the browser's tabs (tab id, title, url, active).", params: {} },
-  {
-    name: "open",
-    description: "Navigate a tab to an http(s) URL; `snapshot: true` reads the page in the same call.",
-    mutating: true,
-    params: { url: "string (required, http/https)", snapshot: "boolean", ...TAB },
-  },
-  {
-    name: "snapshot",
-    description:
-      "Read the page as a semantic outline with action refs (`p1:7`) for click/type/pointer/select and content refs; refs die on the next snapshot or navigation. Narrow with `query` or `scope_ref`; follow `continuation` for more. `screenshot: true` adds an image.",
-    params: { query: "string", scope_ref: "string", continuation: "string", screenshot: "boolean", ...TAB },
-  },
-  {
-    name: "screenshot",
-    description: "A screenshot of the tab, returned as an image (long edge at most 1366 px). `clip` shows only that region of the viewport, at full detail.",
-    params: { clip: "{ x, y, width, height } (optional, viewport CSS pixels from the top-left)", ...TAB },
-  },
-  {
-    name: "click",
-    description:
-      'Click an action ref from the latest snapshot (trusted input by default, in the background). Pass input_route: "dom_event" when a custom dropdown, tab, or portal overlay fails with browser_input_trust_unavailable.',
-    mutating: true,
-    params: { ref: "string (required)", input_route: '"trusted" | "dom_event"', ...TAB },
-  },
-  {
-    name: "type",
-    description: "Type into an editable ref; `replace: true` sets the field instead of appending. A trailing newline presses Enter on a single-line input.",
-    mutating: true,
-    params: { ref: "string (required)", text: "string (required)", replace: "boolean", mode: '"insert_text" | "keystrokes"', ...TAB },
-  },
-  {
-    name: "pointer",
-    description: "hover, right_click, double_click, scroll (delta_x/delta_y) or drag (destination_ref) on a ref.",
-    mutating: true,
-    params: {
-      action: '"hover" | "right_click" | "double_click" | "scroll" | "drag" (required)',
-      ref: "string",
-      delta_x: "number",
-      delta_y: "number",
-      destination_ref: "string",
-      ...TAB,
-    },
-  },
-  {
-    name: "select",
-    description: "Choose an option of a <select> ref by value or label.",
-    mutating: true,
-    params: { ref: "string (required)", value: "string", label: "string", ...TAB },
-  },
-  {
-    name: "dialog",
-    description: "inspect a JavaScript dialog, then accept or dismiss it by dialog_id.",
-    mutating: true,
-    params: { action: '"inspect" | "accept" | "dismiss" (required)', dialog_id: "string", prompt_text: "string", ...TAB },
-  },
-  {
-    name: "upload",
-    description: "Set files (absolute paths) on an upload ref.",
-    mutating: true,
-    params: { ref: "string (required)", files: "string[] (required)", ...TAB },
-  },
-  {
-    name: "download",
-    description: "Download what a ref links to into this conversation's folder; returns the saved file's path.",
-    mutating: true,
-    params: { ref: "string (required)", ...TAB },
-  },
-  {
-    name: "motion",
-    description: "Set prefers-reduced-motion media emulation on a tab (`reduce` is applied automatically on attach; pass `default` to test animations).",
-    mutating: true,
-    params: { mode: '"reduce" | "default" (required)', ...TAB },
-  },
-  { name: "release_lease", description: "Release this conversation's browser lease early when done.", params: {} },
-];
-
-const TOOLS = new Map(BROWSER_TOOLS.map((t) => [t.name, t]));
 
 /** cua-driver gives a download 30 s; its own answer (and its cleanup of a partial file) comes before this. */
 const DOWNLOAD_WAIT_MS = 45_000;
 
-/** The agent's tool names over cua-driver's typed browser tools. */
-const DRIVER_TOOL: Readonly<Record<string, string>> = {
-  click: "browser_click",
-  type: "browser_type",
-  pointer: "browser_pointer",
-  select: "browser_select",
-  dialog: "browser_dialog",
-  upload: "browser_set_input_files",
-  motion: "browser_motion_policy",
-};
+/** How long after the last browser call (or sign-in window) the browser is kept running; a setting may feed it later. */
+const KEEPALIVE_MS = 30 * 60_000;
+/** The driver ends a session idle for 300 s; a ping well inside that keeps it. */
+const PING_EVERY_MS = 120_000;
+/** How long a browser that just started may take to show a window the driver can bind. */
+const BIND_WAIT_MS = 15_000;
 
 /** A cua-driver call in a session (src/computer-control.ts driverCall). */
 export interface DriverResult {
   readonly ok: boolean;
   readonly code?: string;
+  /** The driver refused before doing anything (src/computer-errors.ts readDriverOutcome). */
+  readonly refused?: boolean;
+  /** The driver's `Next:` hint. */
+  readonly hint?: string;
   readonly text: string;
   readonly data?: unknown;
   readonly imagePath?: string;
@@ -144,6 +75,12 @@ export interface BrowserStatus {
   readonly error?: string;
 }
 
+interface TabView {
+  readonly tab: string;
+  readonly title?: string;
+  readonly url?: string;
+}
+
 export interface BrowserCallResult {
   readonly ok: boolean;
   readonly code?: string;
@@ -151,6 +88,11 @@ export interface BrowserCallResult {
   readonly data?: unknown;
   readonly imagePath?: string;
   readonly mimeType?: "image/png" | "image/jpeg";
+  /** The action opened a tab or switched to another one: following calls use it. */
+  readonly new_tab?: TabView & { readonly opened: boolean };
+  /** The browser had to be started again during this call: what was open before is gone. */
+  readonly restarted?: { readonly previous_urls: readonly string[] };
+  readonly note?: string;
 }
 
 interface Tab {
@@ -164,7 +106,24 @@ interface Bound {
   readonly pid: number;
   readonly windowId: number;
   readonly targetId: string;
-  tabs: Tab[];
+  readonly tabs: readonly Tab[];
+  /** The tab in front: the driver's `active`, or Gooko's best guess when it says null. */
+  readonly activeIndex: number;
+}
+
+/** A tab id as the agent has it, and the binding that issued it (still valid while that browser process lives). */
+interface TabRef {
+  readonly targetId: string;
+  readonly tabId: string;
+  readonly index: number;
+  readonly url?: string;
+  readonly title?: string;
+}
+
+/** One tool call: at most one launch, and whether the browser had to be started again. */
+interface CallState {
+  launched: boolean;
+  restartedFrom?: readonly string[];
 }
 
 interface ListedWindow {
@@ -174,6 +133,15 @@ interface ListedWindow {
   readonly title?: string;
   readonly z_index?: number | null;
   readonly bounds?: { readonly width?: number; readonly height?: number };
+}
+
+/** A driver refusal while binding, with its code. */
+class BindError extends ClientError {
+  readonly code: string | undefined;
+  constructor(code: string | undefined, text: string) {
+    super(`Couldn’t connect to the browser: ${text.slice(0, 300)}`, `无法连接到浏览器：${text.slice(0, 300)}`);
+    this.code = code ?? (/no CDP target correlates/.test(text) ? "browser_wrong_target_refused" : undefined);
+  }
 }
 
 /**
@@ -207,40 +175,20 @@ export function pickBrowserWindow(windows: readonly ListedWindow[] | undefined):
   return rankBrowserWindows(windows)[0];
 }
 
-/**
- * Marks a profile Chrome is not running on as closed cleanly. A profile left "Crashed" (the browser was killed) opens
- * a "Restore pages?" bubble window on launch, which the driver may pick instead of the browser's own window.
- */
-export function markProfileExitedCleanly(profileDir: string): void {
-  const path = join(profileDir, "Default", "Preferences");
-  try {
-    const prefs = JSON.parse(readFileSync(path, "utf8")) as { profile?: Record<string, unknown> };
-    if (!prefs.profile || typeof prefs.profile !== "object") return;
-    if (prefs.profile.exit_type === "Normal" && prefs.profile.exited_cleanly !== false) return;
-    prefs.profile.exit_type = "Normal";
-    prefs.profile.exited_cleanly = true;
-    writeFileAtomic(path, JSON.stringify(prefs));
-  } catch {
-    // No profile yet, or Preferences Chrome itself will rewrite: nothing to fix.
-  }
-}
-
-/** Where cua-driver keeps a named isolated profile. */
-/** The Chrome the dedicated browser runs. */
-export const CHROME_APP = "/Applications/Google Chrome.app";
-
-export const cuaProfileDir = (name: string) => join(homedir(), "Library", "Application Support", "CuaDriver", "BrowserProfiles", name);
-
-/** A binding the driver no longer honours: start over (prepare, bind) once. */
-const STALE =
-  /not a live binding|browser_binding_stale|browser_requires_setup|browser_endpoint_owner_mismatch|session_ended|browser_wrong_target_refused|browser_tab/;
-
 export interface BrowserOptions {
-  /** A password dialog of the system holds the browser: its person is told (once in a while, src/gooko/browsers.ts). */
+  /** A password dialog of the system is on screen while the browser cannot start: its person is told (src/gooko/browsers.ts). */
   readonly onSystemDialog?: (conversationId: string) => void;
   /** Whether one is on screen now (tests). */
   readonly systemDialogOpen?: () => Promise<boolean>;
+  /** Tests: the keepalive's window and period, and how long a new browser may take to show a bindable window. */
+  readonly keepAliveMs?: number;
+  readonly pingEveryMs?: number;
+  readonly bindWaitMs?: number;
+  /** Tests: where the profile is, instead of the driver's own place for it. */
+  readonly profileDir?: string;
 }
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export class BrowserController {
   readonly #profile: string;
@@ -253,6 +201,19 @@ export class BrowserController {
   #binding: Promise<Bound> | undefined;
   #pidsCache: { readonly at: number; readonly pids: number[] } | undefined;
   readonly #reducedMotionTabs = new Set<string>();
+  /** Tab ids handed out for the browser process `#tabsPid`, whichever binding issued them. */
+  readonly #tabRefs = new Map<string, TabRef>();
+  #tabsPid: number | undefined;
+  /** The tab a call without `tab` acts on. */
+  #defaultTab: string | undefined;
+  /** The tabs last seen, kept after the browser goes away: what to tell the agent was open. */
+  #lastTabs: readonly Tab[] = [];
+  /** A browser was bound since this controller started or was stopped: a new launch is a restart. */
+  #hadBrowser = false;
+  #inFlight = 0;
+  #keepUntil = 0;
+  #keepTimer: NodeJS.Timeout | undefined;
+  #lastDir = tmpdir();
 
   /** `userId`'s browser: profile and lease named after them, driven through `driver`. */
   constructor(userId: string, driver: BrowserDriver, leases: LeaseManager, options: BrowserOptions = {}) {
@@ -265,13 +226,13 @@ export class BrowserController {
   }
 
   get profileDir(): string {
-    return cuaProfileDir(this.#profile);
+    return this.#options.profileDir ?? cuaProfileDir(this.#profile);
   }
 
   status(): BrowserStatus {
     const running = this.#bound !== undefined && alive(this.#bound.pid);
     return {
-      available: this.#driver.installed() && existsSync(CHROME_APP),
+      available: this.#driver.installed() && (process.platform !== "darwin" || existsSync(CHROME_APP)),
       running,
       profileDir: this.profileDir,
       tabCount: running ? (this.#bound?.tabs.length ?? 0) : 0,
@@ -303,15 +264,21 @@ export class BrowserController {
     if (name === "motion" && args.mode !== "reduce" && args.mode !== "default") {
       return { ok: false, code: "INVALID_ARGS", error: 'motion requires mode: "reduce" | "default".' };
     }
+    if (name === "pointer" && !(POINTER_ACTIONS as readonly unknown[]).includes(args.action)) {
+      const click = args.action === "click" ? " A plain click is the click tool." : "";
+      return { ok: false, code: "INVALID_ARGS", error: `pointer requires action: ${POINTER_ACTIONS.map((a) => `"${a}"`).join(" | ")}.${click}` };
+    }
     const lease = this.#leases.acquire(this.#resource, conversationId);
     if (!lease.ok) {
       return { ok: false, code: "RESOURCE_BUSY", error: `The browser is in use by another conversation (retry in ~${Math.ceil(lease.retryAfterMs / 1000)}s).` };
     }
-    let result = await this.#run(name, args, url, evidenceDir);
-    if (!result.ok && STALE.test(`${result.code ?? ""} ${result.error ?? ""}`)) {
-      // The browser closed (the session idled out) or the window changed: end the stale session cleanly before starting over.
-      await this.#resetSession();
+    this.#inFlight += 1;
+    let result: BrowserCallResult;
+    try {
       result = await this.#run(name, args, url, evidenceDir);
+    } finally {
+      this.#inFlight -= 1;
+      this.#keepAlive(evidenceDir);
     }
     if (!result.ok && name === "click" && result.code === "browser_input_trust_unavailable" && args.input_route !== "dom_event") {
       return {
@@ -320,13 +287,12 @@ export class BrowserController {
       };
     }
     if (result.code !== "BROWSER_UNAVAILABLE" || !(await (this.#options.systemDialogOpen ?? (() => this.#systemDialogOpen(evidenceDir)))())) return result;
-    // Chrome reads its keys from the Keychain as it starts: a password dialog on screen holds it until someone answers.
+    // The driver starts no browser while a password dialog of the system is on screen; whose dialog it is is not known.
     this.#options.onSystemDialog?.(conversationId);
     return {
       ok: false,
       code: "SYSTEM_DIALOG_WAITING",
-      error:
-        "A system password dialog (Keychain) is open on the host Mac and holds the browser. Your person has been notified; try again once they have answered it. Do not try to type the password.",
+      error: `A system password dialog (a Keychain prompt or similar) is on the host Mac's screen, and the browser cannot start while it is. Your person has been notified; try again once they have answered it. Do not try to type the password.\nThe browser's own error: ${result.error ?? ""}`,
     };
   }
 
@@ -353,35 +319,34 @@ export class BrowserController {
   /** Starts the browser if needed and brings its window to the front, for the person to sign in to sites. */
   async openForLogin(evidenceDir: string): Promise<BrowserStatus> {
     this.#pidsCache = undefined;
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const bound = await this.#ensure(evidenceDir);
-      const front = await this.#call("bring_to_front", { pid: bound.pid, window_id: bound.windowId }, evidenceDir);
-      if (front.ok && (front.data as { activated?: boolean } | undefined)?.activated !== false) return this.status();
-      // If Chrome is still alive (e.g. a different/new window is now primary), re-pick its window before relaunching.
-      if (alive(bound.pid)) {
-        const refreshed = await this.#refreshWindow(bound.pid, evidenceDir);
-        if (refreshed) {
-          const retryFront = await this.#call("bring_to_front", { pid: refreshed.pid, window_id: refreshed.windowId }, evidenceDir);
-          if (retryFront.ok && (retryFront.data as { activated?: boolean } | undefined)?.activated !== false) return this.status();
+    const call: CallState = { launched: false };
+    this.#inFlight += 1;
+    try {
+      let bound = await this.#ensure(evidenceDir, call);
+      for (let attempt = 0; ; attempt += 1) {
+        const front = await this.#call("bring_to_front", { pid: bound.pid, window_id: bound.windowId }, evidenceDir);
+        if (front.ok && (front.data as { activated?: boolean } | undefined)?.activated !== false) return this.status();
+        if (attempt === 1) {
+          throw clientError(`Couldn’t bring the browser to the front: ${front.text.slice(0, 300)}`, `无法将浏览器切到前台：${front.text.slice(0, 300)}`);
         }
+        // Another window of it may be its main one now; a browser that went away starts again (once).
+        bound = alive(bound.pid) ? await this.#rebind(bound, evidenceDir, call) : await this.#ensure(evidenceDir, call, true);
       }
-      if (attempt === 1) {
-        throw clientError(`Couldn’t bring the browser to the front: ${front.text.slice(0, 300)}`, `无法将浏览器切到前台：${front.text.slice(0, 300)}`);
-      }
-      await this.#resetSession();
+    } finally {
+      this.#inFlight -= 1;
+      // The person signs in by hand, maybe for a while: the session must not idle out under them.
+      this.#keepAlive(evidenceDir);
     }
-    return this.status();
   }
 
   /** Ends the browser's session: the driver closes the browser (the profile stays). */
   async stop(): Promise<void> {
     this.#leases.forceRelease(this.#resource);
-    await this.#resetSession();
-  }
-
-  async #resetSession(): Promise<void> {
+    this.#stopKeepAlive();
     this.#bound = undefined;
-    this.#reducedMotionTabs.clear();
+    this.#hadBrowser = false;
+    this.#lastTabs = [];
+    this.#forgetTabs();
     this.#pidsCache = undefined;
     await this.#driver.end(this.#session);
   }
@@ -411,6 +376,7 @@ export class BrowserController {
 
   /** Hides this browser's windows (System Events); always invokes osascript since users can unhide Chrome externally. */
   async hide(): Promise<void> {
+    if (process.platform !== "darwin") return;
     // The browser process: the one bound, or (after a restart of Gooko) the one its helpers descend from.
     const pid = this.#bound && alive(this.#bound.pid) ? this.#bound.pid : await this.#browserPid();
     if (!pid) return;
@@ -430,33 +396,86 @@ export class BrowserController {
       .find(([pid, ppid]) => pid && !all.has(ppid ?? 0))?.[0];
   }
 
+  /** The tool, with the recovery ladder: rebind, or start again in the same session, and the call once more. */
   async #run(name: string, args: Readonly<Record<string, unknown>>, url: string | undefined, evidenceDir: string): Promise<BrowserCallResult> {
     this.#pidsCache = undefined;
+    const call: CallState = { launched: false };
     let bound: Bound;
     try {
-      bound = await this.#ensure(evidenceDir);
+      bound = await this.#ensure(evidenceDir, call);
     } catch (error) {
-      return { ok: false, code: "BROWSER_UNAVAILABLE", error: error instanceof Error ? error.message : String(error) };
+      return unavailable(error);
     }
-    const tabId = this.#tab(bound, args.tab);
-    const target = { target_id: bound.targetId, tab_id: tabId };
+    for (let retried = false; ; retried = true) {
+      // Refs and dialogs of the pages before are gone with them.
+      if (call.restartedFrom && PAGE_BOUND.has(name)) return this.#restartedRefusal(bound, call);
+      const tab = this.#resolveTab(args.tab, call);
+      if (!tab) return await this.#unknownTab(String(args.tab), bound, call, evidenceDir);
+      const attempt = await this.#perform(name, args, url, bound, tab, evidenceDir);
+      if (attempt.result.ok) return this.#withRestart(await this.#afterAction(name, attempt.result, evidenceDir), call);
+      const step = retried ? undefined : this.#recovery(name, attempt.failure, bound);
+      if (!step) return this.#withRestart(attempt.result, call);
+      try {
+        bound = step === "relaunch" ? await this.#ensure(evidenceDir, call, true) : await this.#rebind(bound, evidenceDir, call, tab.id);
+      } catch (error) {
+        return this.#withRestart(unavailable(error), call);
+      }
+    }
+  }
+
+  /** What to do about a failed attempt, or nothing: never an action the driver may have done already. */
+  #recovery(name: string, failure: DriverResult | undefined, bound: Bound): "rebind" | "relaunch" | undefined {
+    if (!failure) return undefined;
+    const code = failure.code ?? "";
+    // "… is not a live binding in this session" is the driver's lookup of the target, before it does anything.
+    const unbound = /not a live binding/.test(failure.text);
+    const refused = failure.refused || /^refused \(/.test(failure.text) || unbound;
+    const binding = BINDING_CODES.has(code) || unbound;
+    const gone = GONE_CODES.has(code) || !alive(bound.pid);
+    const mutating = TOOLS.get(name)?.mutating === true;
+    // A timeout or a dropped connection on an action: it may have happened. Said as it is, not replayed.
+    if (mutating && !refused) return undefined;
+    if (gone) return "relaunch";
+    if (binding) return "rebind";
+    if (!refused && READS.has(name)) return "rebind";
+    return undefined;
+  }
+
+  async #perform(
+    name: string,
+    args: Readonly<Record<string, unknown>>,
+    url: string | undefined,
+    bound: Bound,
+    tab: { readonly id: string | undefined; readonly ref: TabRef | undefined },
+    evidenceDir: string,
+  ): Promise<{ readonly result: BrowserCallResult; readonly failure?: DriverResult }> {
+    const targetId = tab.ref?.targetId ?? bound.targetId;
+    const tabId = tab.ref?.tabId;
+    const target = { target_id: targetId, tab_id: tabId };
     if (tabId && name !== "motion" && name !== "tabs") {
-      await this.#applyReducedMotionOnce(bound.targetId, tabId, evidenceDir);
+      await this.#applyReducedMotionOnce(targetId, tabId, evidenceDir);
     }
+    const outcome = (r: DriverResult) => ({ result: result(r), ...(r.ok ? {} : { failure: r }) });
     switch (name) {
       case "tabs": {
         let fresh: Bound;
         try {
           fresh = await this.#bind(bound.pid, bound.windowId, evidenceDir);
         } catch (error) {
-          return { ok: false, code: "browser_binding_stale", error: error instanceof Error ? error.message : String(error) };
+          const failure: DriverResult = {
+            ok: false,
+            code: (error instanceof BindError && error.code) || "browser_binding_stale",
+            refused: true,
+            text: error instanceof Error ? error.message : String(error),
+          };
+          return { result: { ok: false, code: failure.code, error: failure.text }, failure };
         }
-        return { ok: true, data: { tabs: fresh.tabs.map((t) => ({ tab: t.tab_id, title: t.title, url: t.url, active: t.active === true })) } };
+        return { result: { ok: true, data: { tabs: tabList(fresh) } } };
       }
       case "open": {
         const nav = await this.#call("browser_navigate", { ...target, url }, evidenceDir);
-        if (!nav.ok || args.snapshot !== true) return result(nav);
-        return result(await this.#call("get_browser_state", { ...target, snapshot_format: "semantic_v2" }, evidenceDir));
+        if (!nav.ok || args.snapshot !== true) return outcome(nav);
+        return outcome(await this.#call("get_browser_state", { ...target, snapshot_format: "semantic_v2" }, evidenceDir));
       }
       case "snapshot":
       case "screenshot": {
@@ -465,7 +484,7 @@ export class BrowserController {
         const clip = name === "screenshot" && args.clip && typeof args.clip === "object" ? { screenshot_clip: args.clip } : undefined;
         // JPEG at a screen-sized long edge: a Retina tab is twice that, and the model sees no more of it.
         const image = screenshot ? { screenshot_format: "jpeg", screenshot_quality: 85, ...(clip ?? { max_image_dimension: 1366 }) } : {};
-        return result(
+        return outcome(
           await this.#call(
             "get_browser_state",
             {
@@ -486,73 +505,294 @@ export class BrowserController {
         const declared = Object.keys(TOOLS.get(name)?.params ?? {}).filter((key) => key !== "tab" && args[key] !== undefined);
         const forwarded = Object.fromEntries(declared.map((key) => [key, args[key]]));
         if (name === "download") return await this.#download({ ...forwarded, ...target }, evidenceDir);
-        return result(await this.#call(DRIVER_TOOL[name] ?? name, { ...forwarded, ...target }, evidenceDir));
+        return outcome(await this.#call(DRIVER_TOOL[name] ?? name, { ...forwarded, ...target }, evidenceDir));
       }
     }
   }
 
+  /**
+   * After an action that may open a tab (a `target=_blank` link: the driver calls the click unverifiable and stays on
+   * the old tab), a cheap bind shows the tabs as they are now. A new tab, or another one in front, is said and used next.
+   */
+  async #afterAction(name: string, done: BrowserCallResult, evidenceDir: string): Promise<BrowserCallResult> {
+    const before = this.#bound;
+    if (!TAB_OPENERS.has(name) || !before || !alive(before.pid)) return done;
+    let after: Bound;
+    try {
+      after = await this.#bind(before.pid, before.windowId, evidenceDir, { keepDefault: true });
+    } catch {
+      return done;
+    }
+    const opened = after.tabs.length > before.tabs.length;
+    const front = after.tabs[after.activeIndex];
+    if (!front || (!opened && after.activeIndex === before.activeIndex)) return done;
+    this.#defaultTab = front.tab_id;
+    return {
+      ...done,
+      new_tab: { tab: front.tab_id, title: front.title, url: front.url, opened },
+      note: `${opened ? "This opened a new tab" : "Another tab is in front now"}; the next calls without \`tab\` act on it.`,
+    };
+  }
+
   /** The person's browser, started on their profile and bound to this session (once at a time). */
-  async #ensure(evidenceDir: string): Promise<Bound> {
-    if (this.#bound && alive(this.#bound.pid)) return this.#bound;
-    this.#binding ??= (async () => {
-      this.#reducedMotionTabs.clear();
-      const prepare = async () => {
-        if ((await this.pids()).length === 0) markProfileExitedCleanly(this.profileDir);
-        return await this.#call("browser_prepare", { allow_launch: true, profile: { mode: "isolated_named", name: this.#profile } }, evidenceDir);
-      };
-      let prepared = await prepare();
-      let pid = (prepared.data as { prepared_pid?: number } | undefined)?.prepared_pid;
-      // If a leftover Chrome holds this profile's SingletonLock, a fresh launch hands off and exits immediately
-      // (`browser process <pid> arguments are unavailable`). End the session / close the orphan and retry once.
-      if ((!prepared.ok || !pid) && STALE.test(`${prepared.code ?? ""} ${prepared.text}`)) {
-        await this.#driver.end(this.#session);
-        const orphanPid = await this.#browserPid();
-        if (orphanPid && alive(orphanPid)) {
-          try {
-            process.kill(orphanPid, "SIGTERM");
-          } catch {}
-          for (let i = 0; i < 15 && alive(orphanPid); i += 1) await new Promise((r) => setTimeout(r, 100));
-        }
-        prepared = await prepare();
-        pid = (prepared.data as { prepared_pid?: number } | undefined)?.prepared_pid;
-      }
-      if (!prepared.ok || !pid) {
-        throw clientError(`Couldn’t start the browser: ${prepared.text.slice(0, 300)}`, `无法启动浏览器：${prepared.text.slice(0, 300)}`);
-      }
-      const bound = await this.#refreshWindow(pid, evidenceDir);
-      if (!bound) throw clientError("The browser started, but no window opened", "浏览器已启动，但没有打开窗口");
-      // Read before it started: its processes are new.
-      this.#pidsCache = undefined;
-      return bound;
-    })().finally(() => {
+  async #ensure(evidenceDir: string, call: CallState, again = false): Promise<Bound> {
+    if (!again && this.#bound && alive(this.#bound.pid)) return this.#bound;
+    this.#binding ??= this.#start(evidenceDir, call).finally(() => {
       this.#binding = undefined;
     });
     return await this.#binding;
   }
 
+  async #start(evidenceDir: string, call: CallState): Promise<Bound> {
+    const previous = this.#hadBrowser ? this.#lastTabs : undefined;
+    this.#bound = undefined;
+    this.#reducedMotionTabs.clear();
+    this.#pidsCache = undefined;
+    // A browser on the profile already: this session's (Gooko lost track of it, e.g. it restarted) is bound as it is;
+    // one no session owns (left by a driver that restarted) holds the profile, so it is closed first.
+    const running = await this.#browserPid();
+    if (running !== undefined) {
+      const adopted = await this.#adopt(running, evidenceDir).catch(() => undefined);
+      if (adopted) return adopted;
+      await this.#close(running);
+    }
+    if (call.launched) {
+      throw clientError("The browser was started once in this call already and went away again; try again.", "这次调用已启动过一次浏览器，它又关闭了；请重试");
+    }
+    call.launched = true;
+    let prepared = await this.#prepare(evidenceDir);
+    if (!prepared.ok && PROFILE_HELD(prepared.code, prepared.text)) {
+      // Something on the profile the driver does not own, which Gooko did not see: end the session (the driver drops
+      // what it still counts as its own) and close what is left before the one more try.
+      await this.#driver.end(this.#session);
+      const left = await this.#browserPid();
+      if (left !== undefined) await this.#close(left);
+      prepared = await this.#prepare(evidenceDir);
+    }
+    const pid = (prepared.data as { prepared_pid?: number } | undefined)?.prepared_pid;
+    if (!prepared.ok || !pid) {
+      throw clientError(`Couldn’t start the browser: ${prepared.text.slice(0, 300)}`, `无法启动浏览器：${prepared.text.slice(0, 300)}`);
+    }
+    const bound = await this.#waitForWindow(pid, evidenceDir);
+    if (previous) call.restartedFrom = previous.map((t) => t.url ?? "").filter((u) => u && u !== "about:blank");
+    // Read before it started: its processes are new.
+    this.#pidsCache = undefined;
+    return bound;
+  }
+
+  /** Binds a browser found on the profile, if this session owns it; one whose endpoint it lost is prepared by pid first. */
+  async #adopt(pid: number, evidenceDir: string): Promise<Bound | undefined> {
+    try {
+      return await this.#refreshWindow(pid, evidenceDir);
+    } catch (error) {
+      if (!(error instanceof BindError) || error.code !== "browser_requires_setup") throw error;
+    }
+    const prepared = await this.#call("browser_prepare", { pid }, evidenceDir);
+    return prepared.ok ? await this.#refreshWindow(pid, evidenceDir) : undefined;
+  }
+
+  async #prepare(evidenceDir: string): Promise<DriverResult> {
+    if ((await this.pids()).length === 0) markProfileExitedCleanly(this.profileDir);
+    return await this.#call("browser_prepare", { allow_launch: true, profile: { mode: "isolated_named", name: this.#profile } }, evidenceDir);
+  }
+
+  /** Closes a browser on the profile no session owns: asked to quit, killed if it does not, then marked closed cleanly. */
+  async #close(pid: number): Promise<void> {
+    const kill = (signal: NodeJS.Signals) => {
+      try {
+        process.kill(pid, signal);
+      } catch {}
+    };
+    kill("SIGTERM");
+    for (let i = 0; i < 50 && alive(pid); i += 1) await pause(100);
+    if (alive(pid)) kill("SIGKILL");
+    this.#pidsCache = undefined;
+    for (let i = 0; i < 30 && (await this.pids()).length > 0; i += 1) {
+      this.#pidsCache = undefined;
+      await pause(100);
+    }
+    if ((await this.pids()).length === 0) markProfileExitedCleanly(this.profileDir);
+  }
+
+  /**
+   * A browser that just started shows its window a moment later, and the driver may not correlate it with a page yet:
+   * list and bind again with a short backoff, up to BIND_WAIT_MS, before giving up with the driver's last word.
+   */
+  async #waitForWindow(pid: number, evidenceDir: string): Promise<Bound> {
+    const started = Date.now();
+    const limit = this.#options.bindWaitMs ?? BIND_WAIT_MS;
+    let last = "no window yet";
+    for (let delay = 200; ; delay = Math.min(delay * 2, 2_000)) {
+      if (!alive(pid)) throw clientError(`The browser started but quit again (${last})`, `浏览器启动后又退出了（${last}）`);
+      try {
+        const bound = await this.#refreshWindow(pid, evidenceDir);
+        if (bound) return bound;
+        last = "no window yet";
+      } catch (error) {
+        if (!(error instanceof BindError) || !NOT_READY_CODES.has(error.code ?? "")) throw error;
+        last = error.message;
+      }
+      if (Date.now() - started + delay > limit) break;
+      await pause(delay);
+    }
+    throw clientError(
+      `The browser started, but no window opened that could be connected within ${Math.round(limit / 1000)} s (${last})`,
+      `浏览器已启动，但 ${Math.round(limit / 1000)} 秒内没有可连接的窗口（${last}）`,
+    );
+  }
+
+  /**
+   * Binds the running browser again (pages stay). The tab the failed call used is carried over to the new binding
+   * when it can be told apart (same url and title, or the same place), so the agent's tab id keeps working. A browser
+   * this session does not own any more is closed and started again instead.
+   */
+  async #rebind(bound: Bound, evidenceDir: string, call: CallState, tabId?: string): Promise<Bound> {
+    const old = tabId ? this.#tabRefs.get(tabId) : undefined;
+    let fresh: Bound;
+    try {
+      fresh = await this.#waitForWindow(bound.pid, evidenceDir);
+    } catch (error) {
+      if (alive(bound.pid) && !(error instanceof BindError && NOT_OURS_CODES.has(error.code ?? ""))) throw error;
+      return await this.#ensure(evidenceDir, call, true);
+    }
+    if (tabId && old) {
+      const same = (t: Tab) => t.url === old.url && t.title === old.title;
+      const matches = fresh.tabs.filter(same);
+      const match = matches.length === 1 ? matches[0] : fresh.tabs.length === bound.tabs.length ? fresh.tabs[old.index] : undefined;
+      if (match) this.#tabRefs.set(tabId, { ...old, targetId: fresh.targetId, tabId: match.tab_id });
+    }
+    return fresh;
+  }
+
   async #refreshWindow(pid: number, evidenceDir: string): Promise<Bound | undefined> {
     const windows = await this.#call("list_windows", { pid }, evidenceDir);
+    if (!windows.ok) throw new BindError(windows.code, windows.text);
     const ranked = rankBrowserWindows((windows.data as { windows?: ListedWindow[] } | undefined)?.windows);
-    for (const [i, windowId] of ranked.entries()) {
+    let refused: unknown;
+    for (const windowId of ranked) {
       try {
         return await this.#bind(pid, windowId, evidenceDir);
       } catch (error) {
         // A window that is not a tab window (a "Restore pages?" bubble): the driver refuses it, try the next one.
-        if (i === ranked.length - 1 || !String(error).includes("browser_wrong_target_refused")) throw error;
+        if (!(error instanceof BindError) || !NOT_READY_CODES.has(error.code ?? "")) throw error;
+        refused = error;
       }
     }
+    if (refused) throw refused;
     return undefined;
   }
 
-  async #bind(pid: number, windowId: number, evidenceDir: string): Promise<Bound> {
+  /** Binds a window: a new target and new tab ids each time; the ones handed out before stay valid with their binding. */
+  async #bind(pid: number, windowId: number, evidenceDir: string, options: { readonly keepDefault?: boolean } = {}): Promise<Bound> {
     const bind = await this.#call("get_browser_state", { pid, window_id: windowId }, evidenceDir);
     const data = bind.data as { target_id?: string; tabs?: Tab[] } | undefined;
-    if (!bind.ok || !data?.target_id) {
-      throw clientError(`Couldn’t connect to the browser: ${bind.text.slice(0, 300)}`, `无法连接到浏览器：${bind.text.slice(0, 300)}`);
+    if (!bind.ok || !data?.target_id) throw new BindError(bind.code, bind.text);
+    const previous = this.#bound?.pid === pid ? this.#bound : undefined;
+    if (this.#tabsPid !== pid) {
+      // Another browser process: tab ids of the one before mean nothing to it.
+      this.#forgetTabs();
+      this.#tabsPid = pid;
     }
-    if (this.#bound && this.#bound.targetId !== data.target_id) this.#reducedMotionTabs.clear();
-    this.#bound = { pid, windowId, targetId: data.target_id, tabs: data.tabs ?? [] };
+    const tabs = (data.tabs ?? []).filter((t) => typeof t?.tab_id === "string");
+    const activeIndex = frontTab(tabs, previous);
+    for (const [index, t] of tabs.entries()) this.#tabRefs.set(t.tab_id, { targetId: data.target_id, tabId: t.tab_id, index, url: t.url, title: t.title });
+    this.#bound = { pid, windowId, targetId: data.target_id, tabs, activeIndex };
+    this.#lastTabs = tabs;
+    this.#hadBrowser = true;
+    if (!options.keepDefault || !this.#defaultTab || !this.#tabRefs.has(this.#defaultTab)) this.#defaultTab = tabs[activeIndex]?.tab_id;
     return this.#bound;
+  }
+
+  #forgetTabs(): void {
+    this.#tabRefs.clear();
+    this.#tabsPid = undefined;
+    this.#defaultTab = undefined;
+    this.#reducedMotionTabs.clear();
+  }
+
+  /** The tab a call acts on: the one asked for (by any id this browser handed out), else the default one. */
+  #resolveTab(requested: unknown, call: CallState): { readonly id: string | undefined; readonly ref: TabRef | undefined } | undefined {
+    if (typeof requested === "string" && requested) {
+      const ref = this.#tabRefs.get(requested);
+      if (ref) return { id: requested, ref };
+      // A tab of the browser before it started again: a read or a navigation goes to the new one, with a note.
+      if (!call.restartedFrom) return undefined;
+    }
+    const id = this.#defaultTab;
+    return { id, ref: id ? this.#tabRefs.get(id) : undefined };
+  }
+
+  async #unknownTab(requested: string, bound: Bound, call: CallState, evidenceDir: string): Promise<BrowserCallResult> {
+    let tabs: Bound = bound;
+    try {
+      tabs = await this.#bind(bound.pid, bound.windowId, evidenceDir, { keepDefault: true });
+    } catch {}
+    return this.#withRestart(
+      {
+        ok: false,
+        code: "TAB_NOT_FOUND",
+        error: `No tab "${requested}" in the browser now: it was closed, or it is from a browser that has since been started again. Use one of these (\`tabs\` lists them again).`,
+        data: { tabs: tabList(tabs) },
+      },
+      call,
+    );
+  }
+
+  #restartedRefusal(bound: Bound, call: CallState): BrowserCallResult {
+    return this.#withRestart(
+      {
+        ok: false,
+        code: "BROWSER_RESTARTED",
+        error: "The browser had to be started again, so refs and dialogs from before are gone: open the page (or snapshot it) and act on the new refs.",
+        data: { tabs: tabList(bound) },
+      },
+      call,
+    );
+  }
+
+  #withRestart(done: BrowserCallResult, call: CallState): BrowserCallResult {
+    const urls = call.restartedFrom;
+    if (!urls) return done;
+    const was = urls.length > 0 ? ` Open before: ${urls.join(", ")}.` : "";
+    return {
+      ...done,
+      restarted: { previous_urls: urls },
+      note: [`The browser had closed (idle, or it quit) and was started again; pages open before are gone.${was}`, done.note].filter(Boolean).join(" "),
+    };
+  }
+
+  /**
+   * Keeps the driver's session from idling out (300 s, then it kills the browser) for KEEPALIVE_MS after the last
+   * call: `list_windows` on the browser resets its idle clock. Pings never wait for a call, hold the lease, or keep the
+   * process alive, and a failed one changes nothing.
+   */
+  #keepAlive(evidenceDir: string): void {
+    if (!this.#bound) return;
+    this.#lastDir = evidenceDir;
+    this.#keepUntil = Date.now() + (this.#options.keepAliveMs ?? KEEPALIVE_MS);
+    if (!this.#keepTimer) this.#schedulePing();
+  }
+
+  #schedulePing(): void {
+    this.#keepTimer = setTimeout(() => this.#ping(), this.#options.pingEveryMs ?? PING_EVERY_MS);
+    this.#keepTimer.unref();
+  }
+
+  #ping(): void {
+    this.#keepTimer = undefined;
+    const bound = this.#bound;
+    if (!bound || !alive(bound.pid) || Date.now() >= this.#keepUntil) return;
+    // A call in flight keeps the session busy itself.
+    if (this.#inFlight === 0 && !this.#binding) {
+      void this.#call("list_windows", { pid: bound.pid }, this.#lastDir).catch(() => undefined);
+    }
+    this.#schedulePing();
+  }
+
+  #stopKeepAlive(): void {
+    if (this.#keepTimer) clearTimeout(this.#keepTimer);
+    this.#keepTimer = undefined;
+    this.#keepUntil = 0;
   }
 
   async #applyReducedMotionOnce(targetId: string, tabId: string, evidenceDir: string): Promise<void> {
@@ -563,24 +803,19 @@ export class BrowserController {
     await this.#call("browser_motion_policy", { target_id: targetId, tab_id: tabId, mode: "reduce" }, evidenceDir).catch(() => undefined);
   }
 
-  #tab(bound: Bound, requested: unknown): string | undefined {
-    if (typeof requested === "string" && requested) return requested;
-    return (bound.tabs.find((t) => t.active === true) ?? bound.tabs[0])?.tab_id;
-  }
-
   /**
    * The file a download saved (src/browser-download.ts), also when the driver did not see it finish: one started in
    * another tab or frame arrives while the driver waits out its own 30 s and refuses. The driver answers before Gooko
    * gives up on it, so a partial file it removes is gone by the time the folder is read.
    */
-  async #download(args: Record<string, unknown>, evidenceDir: string): Promise<BrowserCallResult> {
+  async #download(args: Record<string, unknown>, evidenceDir: string): Promise<{ readonly result: BrowserCallResult; readonly failure?: DriverResult }> {
     mkdirSync(evidenceDir, { recursive: true });
     const before = folderNames(evidenceDir);
     const r = await this.#call("browser_download", { ...args, destination_root: evidenceDir }, evidenceDir, DOWNLOAD_WAIT_MS);
     const files = await collectDownloads(evidenceDir, before, r.ok ? 0 : 1_000);
-    if (files.length === 0) return result(r);
+    if (files.length === 0) return { result: result(r), ...(r.ok ? {} : { failure: r }) };
     const note = r.ok ? {} : { note: "The browser did not confirm the download (it started in another tab or frame), but this file arrived." };
-    return { ok: true, data: { status: "completed", files, ...note } };
+    return { result: { ok: true, data: { status: "completed", files, ...note } } };
   }
 
   #call(tool: string, args: Record<string, unknown>, evidenceDir: string, timeoutMs?: number): Promise<DriverResult> {
@@ -588,16 +823,28 @@ export class BrowserController {
   }
 }
 
-function result(r: DriverResult): BrowserCallResult {
-  if (!r.ok) return { ok: false, code: r.code ?? "DRIVER_ERROR", error: r.text.slice(0, 2_000) };
-  return { ok: true, data: r.data ?? r.text, ...(r.imagePath ? { imagePath: r.imagePath, mimeType: r.mimeType ?? "image/png" } : {}) };
+/** The tab in front: as the driver says, else a new one at the end, else the one in front before, else the first. */
+function frontTab(tabs: readonly Tab[], previous: Bound | undefined): number {
+  const active = tabs.findIndex((t) => t.active === true);
+  if (active >= 0) return active;
+  if (previous && tabs.length > previous.tabs.length) return tabs.length - 1;
+  if (previous && previous.activeIndex < tabs.length) return previous.activeIndex;
+  return 0;
 }
 
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
+function tabList(bound: Bound) {
+  return bound.tabs.map((t, i) => ({ tab: t.tab_id, title: t.title, url: t.url, active: i === bound.activeIndex }));
+}
+
+function unavailable(error: unknown): BrowserCallResult {
+  return { ok: false, code: "BROWSER_UNAVAILABLE", error: error instanceof Error ? error.message : String(error) };
+}
+
+function result(r: DriverResult): BrowserCallResult {
+  if (!r.ok) {
+    // The driver's code and its next step stay in the text, for the agent to act on.
+    const hint = r.hint && !r.text.includes(r.hint) ? `\nNext: ${r.hint}` : "";
+    return { ok: false, code: r.code ?? "DRIVER_ERROR", error: `${r.text}${hint}`.slice(0, 2_000) };
   }
+  return { ok: true, data: r.data ?? r.text, ...(r.imagePath ? { imagePath: r.imagePath, mimeType: r.mimeType ?? "image/png" } : {}) };
 }

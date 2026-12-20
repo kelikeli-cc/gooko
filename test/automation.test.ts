@@ -319,9 +319,9 @@ test("the holder renews wherever it stands, and a stopped turn never takes the c
   assert.equal(leases.inspect("computer"), undefined);
 });
 
-test("a person's browser starts on their cua-driver profile in their own session, and starts over once when it went away", async () => {
+test("a person's browser starts on their cua-driver profile in their own session, and binds again (no restart) when the binding went stale", async () => {
   const calls: [string, string, Record<string, unknown>][] = [];
-  let pid = process.pid;
+  const pid = process.pid;
   let staleOnce = false;
   let unboundOnce = false;
   const driver = {
@@ -331,7 +331,9 @@ test("a person's browser starts on their cua-driver profile in their own session
       calls.push([key, tool, args]);
       if (tool === "browser_prepare") return { ok: true, text: "", data: { prepared_pid: pid } };
       if (tool === "list_windows") return { ok: true, text: "", data: { windows: [{ window_id: 7 }] } };
-      if (tool === "get_browser_state" && args.pid) return { ok: true, text: "", data: { target_id: `bt-${pid}`, tabs: [{ tab_id: "t1", active: true }] } };
+      if (tool === "get_browser_state" && args.pid) {
+        return { ok: true, text: "", data: { target_id: `bt-${pid}`, tabs: [{ tab_id: "t1", active: true }, { tab_id: "t2" }] } };
+      }
       if (tool === "browser_click" && staleOnce) {
         staleOnce = false;
         return { ok: false, code: "browser_binding_stale", text: "refused (browser_binding_stale)" };
@@ -371,51 +373,58 @@ test("a person's browser starts on their cua-driver profile in their own session
   assert.deepEqual(calls.at(-1), ["browser:u-bob", "browser_motion_policy", { mode: "default", target_id: `bt-${process.pid}`, tab_id: "t1" }]);
 
   // Repeated calls on the same tab do not resend `browser_motion_policy`, while a different tab applies it once lazily.
+  // After an action that may open a tab, one bind looks at the tabs.
   calls.length = 0;
   assert.equal((await browser.callTool("c1", "click", { ref: "p1:1" }, "/tmp")).ok, true);
   assert.deepEqual(
     calls.map(([, tool]) => tool),
-    ["browser_click"],
+    ["browser_click", "get_browser_state"],
   );
   calls.length = 0;
   assert.equal((await browser.callTool("c1", "click", { ref: "p2:1", tab: "t2" }, "/tmp")).ok, true);
   assert.deepEqual(
     calls.map(([, tool]) => tool),
-    ["browser_motion_policy", "browser_click"],
+    ["browser_motion_policy", "browser_click", "get_browser_state"],
   );
   assert.deepEqual(calls[0]?.[2], { target_id: `bt-${process.pid}`, tab_id: "t2", mode: "reduce" });
 
-  // The browser went away (its session idled out): old session ends, prepared and bound again, and motion policy reapplies even if IDs match.
+  // The binding went stale while the browser runs: bound again and the click made once more, in the same browser.
+  // No session ended, nothing started again; what the agent passed for the session or target is not used.
   staleOnce = true;
   calls.length = 0;
   const clickedSameIds = await browser.callTool("c1", "click", { ref: "p1:3", session: "mine", target_id: "x" }, "/tmp");
   assert.equal(clickedSameIds.ok, true);
   assert.deepEqual(
     calls.map(([, tool]) => tool),
-    ["browser_click", "end", "browser_prepare", "list_windows", "get_browser_state", "browser_motion_policy", "browser_click"],
+    ["browser_click", "list_windows", "get_browser_state", "browser_click", "get_browser_state"],
   );
-  assert.deepEqual(calls.at(-1)?.[2], { ref: "p1:3", target_id: `bt-${process.pid}`, tab_id: "t1" });
+  assert.deepEqual(calls[3]?.[2], { ref: "p1:3", target_id: `bt-${process.pid}`, tab_id: "t1" });
+  assert.equal(calls.filter(([, tool]) => tool === "browser_prepare" || tool === "end").length, 0);
 
-  // Stale rebind with a new pid/target_id also succeeds cleanly.
-  staleOnce = true;
-  pid = process.ppid;
+  // A refusal that is not about the binding (a stale ref) is the agent's to fix: said as it is, nothing done about it.
   calls.length = 0;
-  const clicked = await browser.callTool("c1", "click", { ref: "p1:3", session: "mine", target_id: "x" }, "/tmp");
-  assert.equal(clicked.ok, true);
+  const original = driver.call;
+  driver.call = async (key, tool, args) =>
+    tool === "browser_click"
+      ? { ok: false, code: "browser_ref_stale", refused: true, text: "refused (browser_ref_stale): ref p1:3 is stale" }
+      : original(key, tool, args);
+  const staleRef = await browser.callTool("c1", "click", { ref: "p1:3" }, "/tmp");
+  driver.call = original;
+  assert.equal(staleRef.code, "browser_ref_stale");
   assert.deepEqual(
     calls.map(([, tool]) => tool),
-    ["browser_click", "end", "browser_prepare", "list_windows", "get_browser_state", "browser_motion_policy", "browser_click"],
+    [],
   );
-  assert.deepEqual(calls.at(-1)?.[2], { ref: "p1:3", target_id: `bt-${process.ppid}`, tab_id: "t1" });
 
-  // The binding gone with the driver's session: started over the same way.
+  // The binding gone with the driver's session (no code of its own): bound again the same way.
   unboundOnce = true;
   calls.length = 0;
   assert.equal((await browser.callTool("c1", "click", { ref: "p1:3" }, "/tmp")).ok, true);
   assert.deepEqual(
     calls.map(([, tool]) => tool),
-    ["browser_click", "end", "browser_prepare", "list_windows", "get_browser_state", "browser_motion_policy", "browser_click"],
+    ["browser_click", "list_windows", "get_browser_state", "browser_click", "get_browser_state"],
   );
+  assert.equal(pid, process.pid);
   await browser.stop();
   assert.deepEqual(calls.at(-1), ["browser:u-bob", "end", {}]);
 });

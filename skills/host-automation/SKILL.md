@@ -16,9 +16,10 @@ do not install anything yourself.
 - Typical flow:
   1. `browser_call({ name: "open", args: { url: "https://...", snapshot: true } })`, or `snapshot` on the page already open.
   2. Act on the snapshot's action refs (`p1:7`): `click`, `type` (`replace: true` to overwrite), `pointer`, `select`, `upload`, `download`. Refs die on the next snapshot or navigation: snapshot again after acting to check.
-  3. `screenshot` (or `snapshot` with `screenshot: true`) when the layout matters; `tabs` to see or pick a tab (`tab` on any call).
+  3. `screenshot` (or `snapshot` with `screenshot: true`) when the layout matters; `tabs` to see or pick a tab (`tab` on any call). A tab id from any `tabs` keeps working while the browser runs; an action that opens or switches a tab says so (`new_tab`) and later calls use that tab. `TAB_NOT_FOUND` lists the tabs there are now.
   4. `release_lease` if you finish early in a long turn.
-- The browser closes after five idle minutes and starts again on the next call; the profile, with its logins, stays.
+- The browser stays open for half an hour after your last call. If it had closed, the next call starts it again and says so (`restarted`, with the pages that were open): the profile and its logins stay, the pages do not, so open them again (`BROWSER_RESTARTED`: refs from before are gone).
+- A refusal keeps the driver's own code and its `Next:` step: follow that step rather than switching tools.
 - A site asking for login or a CAPTCHA: stop and ask your person to sign in via Settings → Browser & computer use → "Open on host".
 
 ## Native macOS apps (`computer_list_tools` / `computer_call`)
