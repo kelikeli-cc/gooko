@@ -11,7 +11,7 @@ import type { FilesStoreStats } from "../files/gc.ts";
 import type { GookoHome } from "../home.ts";
 import { type ClientLanguage, localizer } from "../local-text.ts";
 import { localizeModelTest } from "../model-auth/test.ts";
-import { CUA_DRIVER_INSTALL, TESTED_CUA_DRIVER } from "../shared/cua-driver.ts";
+import { CUA_DRIVER_INSTALL, olderThanTested, TESTED_CUA_DRIVER } from "../shared/cua-driver.ts";
 import { readServiceInfo } from "../update/control.ts";
 import { shortRelease } from "../update/report.ts";
 import { masterKeyStoreFor } from "../vault/master-key.ts";
@@ -54,17 +54,6 @@ export interface OptionalTools {
 }
 
 const GB = 2 ** 30;
-
-/** `a` is an older release than `b` (dotted numbers; anything after them, such as `-beta`, is not compared). */
-function olderRelease(a: string, b: string): boolean {
-  const parts = (v: string) => (/^\d+(?:\.\d+)*/.exec(v)?.[0] ?? "").split(".").map(Number);
-  const [x, y] = [parts(a), parts(b)];
-  for (let i = 0; i < Math.max(x.length, y.length); i += 1) {
-    const d = (x[i] ?? 0) - (y[i] ?? 0);
-    if (d) return d < 0;
-  }
-  return false;
-}
 
 /** The release `cua-driver --version` prints (`cua-driver 0.78.0`), or nothing when it does not answer in time. */
 function cuaDriverVersion(bin: string, env: NodeJS.ProcessEnv): Promise<string | undefined> {
@@ -143,7 +132,7 @@ function optionalChecks(tools: OptionalTools, reinstall: string, l: (en: string,
     l(`Run ${CUA_DRIVER_INSTALL}, or see Settings → Browser & computer use`, `运行 ${CUA_DRIVER_INSTALL}，或看「设置 → 浏览器与电脑操控」`),
   );
   // An older driver still runs: a warning, with the browser and the computer's known problems behind it.
-  const old = tools.cuaDriver && tools.cuaDriverVersion !== undefined && olderRelease(tools.cuaDriverVersion, TESTED_CUA_DRIVER);
+  const old = tools.cuaDriver && tools.cuaDriverVersion !== undefined && olderThanTested(tools.cuaDriverVersion);
   return [
     gh,
     line(

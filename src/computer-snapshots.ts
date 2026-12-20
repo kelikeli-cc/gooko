@@ -23,8 +23,16 @@ interface WindowSnapshotState {
   snapshotId: string | undefined;
   secureTokens: Set<string>;
   secureFrames: Rect[];
+  /** The labels of the password fields seen, lowercased: a step may name its target instead of giving a token. */
+  secureLabels: Set<string>;
   /** The rows of the current snapshot that are password fields: a diff read keeps the rows it does not list. */
   secureRows: Set<string>;
+  /**
+   * The rows of the current snapshot its `elements` listed (with a diff, the ones before as well): only these take a
+   * token, so a row a narrowed read left out (a `query`, `max_elements`) is not taken unseen. None: a read without
+   * elements, where any row of the snapshot is taken.
+   */
+  rows: Set<string> | undefined;
   /**
    * A diff whose rows cannot be matched to what is known (renumbered rows of a window with a password field, or a base
    * that is not the read recorded here): no token is taken until a full read.
@@ -42,6 +50,16 @@ function isDiffRead(payload: unknown): boolean {
   const p = payload as Record<string, unknown>;
   return typeof p.tree_diff === "string" || (p.diff_counts !== undefined && p.diff_counts !== null);
 }
+
+/** Words that name a password field (shared with `inspectRunScript`). */
+export const SECURE_HINT = /password|passcode|passwort|secure ?text ?field|密码|口令/i;
+
+/** A read narrowed by its scope or cut at its limit: what it does not list may still be on screen. */
+const narrowed = (payload: unknown, scope: ReadScope | undefined) =>
+  scope?.query !== undefined ||
+  scope?.max_elements !== undefined ||
+  scope?.max_depth !== undefined ||
+  (payload as Record<string, unknown> | undefined)?.truncated === true;
 
 const reindexed = (payload: unknown) => /^\s*reindexed:/m.test(String((payload as Record<string, unknown>).tree_diff ?? ""));
 
@@ -69,10 +87,17 @@ function parseRect(raw: unknown): Rect | undefined {
   return { x, y, width, height };
 }
 
-function collectObservationTokens(node: unknown, tokens: Set<string>, secureTokens: Set<string>, secureFrames: Rect[], depth = 0): void {
+function collectObservationTokens(
+  node: unknown,
+  tokens: Set<string>,
+  secureTokens: Set<string>,
+  secureFrames: Rect[],
+  secureLabels?: Set<string>,
+  depth = 0,
+): void {
   if (!node || typeof node !== "object" || depth > 24) return;
   if (Array.isArray(node)) {
-    for (const item of node) collectObservationTokens(item, tokens, secureTokens, secureFrames, depth + 1);
+    for (const item of node) collectObservationTokens(item, tokens, secureTokens, secureFrames, secureLabels, depth + 1);
     return;
   }
   const obj = node as Record<string, unknown>;
@@ -92,9 +117,10 @@ function collectObservationTokens(node: unknown, tokens: Set<string>, secureToke
   if (isSecure) {
     const rect = parseRect(obj.frame ?? obj.bounds ?? obj.rect ?? obj);
     if (rect) secureFrames.push(rect);
+    for (const label of [obj.label, obj.title, obj.name]) if (typeof label === "string" && label.trim()) secureLabels?.add(label.trim().toLowerCase());
   }
   for (const val of Object.values(obj)) {
-    if (val && typeof val === "object") collectObservationTokens(val, tokens, secureTokens, secureFrames, depth + 1);
+    if (val && typeof val === "object") collectObservationTokens(val, tokens, secureTokens, secureFrames, secureLabels, depth + 1);
   }
 }
 
@@ -128,7 +154,8 @@ export class SnapshotTracker {
     const tokens = new Set<string>();
     const secureTokens = new Set<string>();
     const secureFrames: Rect[] = [];
-    collectObservationTokens(payload, tokens, secureTokens, secureFrames);
+    const secureLabels = new Set<string>();
+    collectObservationTokens(payload, tokens, secureTokens, secureFrames, secureLabels);
     let snapshotId = observationSnapshotId(payload);
     const rowsOf = (all: Set<string>) =>
       new Set([...all].flatMap((t) => (snapshotId && tokenOfSnapshot(t, snapshotId) ? [t.slice(snapshotId.length + 1)] : [])));
@@ -137,23 +164,33 @@ export class SnapshotTracker {
     const listed = new Set<string>();
     collectObservationTokens((payload as Record<string, unknown> | undefined)?.elements, listed, new Set(), []);
     const listedRows = rowsOf(listed);
+    const hasElements = Array.isArray((payload as Record<string, unknown> | undefined)?.elements);
+    let rows = hasElements ? new Set(listedRows) : undefined;
     let needsFullRead = false;
+    const diff = isDiffRead(payload);
+    // What a read does not cover may still be on screen: the password fields seen before stay blocked by point and name.
+    if (prev && (diff || narrowed(payload, scope ?? prev.scope))) {
+      secureFrames.push(...prev.secureFrames.filter((r) => !secureFrames.some((f) => JSON.stringify(f) === JSON.stringify(r))));
+      for (const label of prev.secureLabels) secureLabels.add(label);
+    }
     // A diff read lists only what changed: the password fields of the read before stay, at the same rows unless the
     // diff lists that row again (it says what the row is now). When its base is not the read recorded here (a
     // run_script read in between, or none at all) or it renumbered the rows, nothing is taken until a full read.
-    if (isDiffRead(payload)) {
+    if (diff) {
       const base = (payload as Record<string, unknown>).since;
-      if (prev) {
-        secureFrames.push(...prev.secureFrames);
-        for (const t of prev.secureTokens) secureTokens.add(t);
-      }
+      if (prev) for (const t of prev.secureTokens) secureTokens.add(t);
       if (!prev || prev.needsFullRead || base !== prev.lastSnapshotId || (prev.secureRows.size > 0 && reindexed(payload))) needsFullRead = true;
-      else for (const row of prev.secureRows) if (!listedRows.has(row)) secureRows.add(row);
+      else {
+        for (const row of prev.secureRows) if (!listedRows.has(row)) secureRows.add(row);
+        // Renumbered rows of a window without a password field: the rows listed before no longer say which are there.
+        rows = prev.rows && !reindexed(payload) ? new Set([...prev.rows, ...listedRows]) : undefined;
+      }
     }
     const lastSnapshotId = snapshotId;
     if (needsFullRead) {
       tokens.clear();
       secureRows.clear();
+      rows = undefined;
       snapshotId = undefined;
     }
     if (snapshotId) for (const row of secureRows) secureTokens.add(`${snapshotId}:${row}`);
@@ -165,7 +202,9 @@ export class SnapshotTracker {
       snapshotId,
       secureTokens,
       secureFrames,
+      secureLabels,
       secureRows,
+      rows,
       needsFullRead,
       lastSnapshotId,
       scope: scope ? { ...scope } : (prev?.scope ?? {}),
@@ -234,7 +273,8 @@ export class SnapshotTracker {
           error: "Refused: target element is a secure/password field. Ask your person to enter credentials directly.",
         };
       }
-      const valid = (s: WindowSnapshotState) => s.tokens.has(token) || tokenOfSnapshot(token, s.snapshotId);
+      const valid = (s: WindowSnapshotState) =>
+        s.tokens.has(token) || (tokenOfSnapshot(token, s.snapshotId) && (s.rows === undefined || s.rows.has(token.slice((s.snapshotId ?? "").length + 1))));
       const tokenValid = exactState ? valid(exactState) : matching.some(valid);
       if (!tokenValid) {
         return {
@@ -243,6 +283,21 @@ export class SnapshotTracker {
           error: "Element token is stale or unobserved for this window. Call get_window_state first (or pass observe: {} on the previous action).",
         };
       }
+    }
+    // A target named instead of given by token (cua-driver's `role`/`name`): a password field by its role, by a label
+    // seen on one, or by a name that says so on a text field (a button named "Forgot password" is not one).
+    const role = typeof args.role === "string" ? args.role : "";
+    const names = [args.name, args.label, args.title].filter((n): n is string => typeof n === "string" && n.trim() !== "");
+    const textual = role === "" || /text|field|edit|secure|password|combo|search/i.test(role);
+    if (
+      /secure|password/i.test(role) ||
+      names.some((n) => matching.some((s) => s.secureLabels.has(n.trim().toLowerCase())) || (textual && SECURE_HINT.test(n)))
+    ) {
+      return {
+        ok: false,
+        code: "SECURE_FIELD_BLOCKED",
+        error: "Refused: the target named is a secure/password field. Ask your person to enter credentials directly.",
+      };
     }
     const x = typeof args.x === "number" ? args.x : undefined;
     const y = typeof args.y === "number" ? args.y : undefined;

@@ -138,6 +138,38 @@ test("SnapshotTracker enforces token freshness, blocks secure fields by token an
 
 // What cua-driver 0.73 returns (recorded from a real `get_window_state` / `run_steps` on a password dialog): tokens are
 // `<snapshot_id>:<row>` and appear in no field of the default Markdown read, which every token click was refused against.
+test("SnapshotTracker: a narrowed read keeps a password field off limits, and a target named like one is refused", () => {
+  const tracker = new SnapshotTracker();
+  const pin = {
+    element_index: 2,
+    element_token: "s1:2",
+    role: "AXTextField",
+    subrole: "AXSecureTextField",
+    label: "PIN",
+    frame: { x: 10, y: 10, w: 100, h: 20 },
+  };
+  const ok = (snap: string) => ({ element_index: 3, element_token: `${snap}:3`, role: "AXButton", label: "OK", frame: { x: 10, y: 50, w: 40, h: 20 } });
+  tracker.recordObservation("c", 1, 2, { snapshot_id: "s1", elements: [pin, ok("s1")] });
+
+  // A read narrowed by `query` lists the button only: the field's row is not taken unseen, nor its point.
+  tracker.recordObservation("c", 1, 2, { snapshot_id: "s2", elements: [ok("s2")] }, { query: "OK" });
+  assert.equal(tracker.validateMutation("c", { pid: 1, window_id: 2, element_token: "s2:3" }).ok, true);
+  const unseen = tracker.validateMutation("c", { pid: 1, window_id: 2, element_token: "s2:2" });
+  assert.equal(!unseen.ok && unseen.code, "STALE_ELEMENT_TOKEN");
+  const point = tracker.validateMutation("c", { pid: 1, window_id: 2, x: 20, y: 15 });
+  assert.equal(!point.ok && point.code, "SECURE_FIELD_BLOCKED");
+
+  // Named instead of given by token: by its role, by the label it was seen with, or by a name that says password on a
+  // text field. A button named "Forgot password" is not one.
+  const named = (args: Record<string, unknown>) => tracker.validateMutation("c", { pid: 1, window_id: 2, ...args });
+  for (const args of [{ role: "AXSecureTextField" }, { role: "textfield", name: "PIN" }, { name: "Password" }, { role: "textfield", name: "密码" }]) {
+    const r = named(args);
+    assert.equal(!r.ok && r.code, "SECURE_FIELD_BLOCKED", JSON.stringify(args));
+  }
+  assert.equal(named({ role: "button", name: "Forgot password" }).ok, true);
+  assert.equal(named({ role: "textfield", name: "Email" }).ok, true);
+});
+
 test("SnapshotTracker keeps a password field through diff reads, unless the diff lists that row as something else", () => {
   const field = (snap: string, secure: boolean) => ({
     element_index: 2,
@@ -168,7 +200,8 @@ test("SnapshotTracker keeps a password field through diff reads, unless the diff
   assert.equal(tracker.sinceFor("c", 8, 8, "latest"), undefined, "a window never read is read in full");
 
   // A full read that writes `diff_counts: null` is not a diff; a row written with a leading zero is not a row.
-  tracker.recordObservation("c", 3, 3, { snapshot_id: "s8", diff_counts: null, elements: [field("s8", true)] });
+  const button = { element_index: 1, element_token: "s8:1", role: "AXButton", label: "OK" };
+  tracker.recordObservation("c", 3, 3, { snapshot_id: "s8", diff_counts: null, elements: [button, field("s8", true)] });
   assert.equal(tracker.validateMutation("c", { pid: 3, window_id: 3, element_token: "s8:1" }).ok, true);
   assert.equal(tracker.validateMutation("c", { pid: 3, window_id: 3, element_token: "s8:02" }).ok, false);
 });

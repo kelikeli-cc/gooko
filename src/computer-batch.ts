@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { findBlockedChord, isBlockedHotkey } from "./computer-hotkeys.ts";
+import { SECURE_HINT } from "./computer-snapshots.ts";
 import type { McpCallResponse } from "./mcp-stdio.ts";
 
 export interface NormalizedStep {
@@ -194,8 +195,6 @@ export function scanScript(script: string): { readonly strings: string[]; readon
   }
   return { strings, code };
 }
-
-const SECURE_HINT = /password|passcode|passwort|secure ?text ?field|密码|口令/i;
 
 /**
  * Checks a `run_script` body before it goes to the driver, which runs it on its own: Gooko never sees the calls inside.
