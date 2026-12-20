@@ -8,7 +8,8 @@
 // - The build is BUILD_BASE + the workflow's run number: rising with every run, the same when a run is re-run. It must
 //   be above every release's build there is: Gooko 0.1.x compares builds alone when its app starts its server's update.
 // - The notes are docs/releases/<version>.md.
-// - The tag is on main or a release/ branch, at a commit whose "CI result" passed.
+// - The tag is on main or a release/ branch, at a commit whose "CI result" passed; on a release/ branch only, it brings
+//   no migration main lacks.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -88,6 +89,13 @@ const run =
     execFileSync(command, args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const git = run("git");
 const gh = run("gh");
+
+/** The migration files in `fix` (git ls-tree output) that `main` lacks or has otherwise. */
+export function hotfixMigrations(fix, main) {
+  const entries = (listing) => new Set(listing ? listing.split("\n").map((line) => line.split(" ").slice(2).join(" ")) : []);
+  const onMain = entries(main);
+  return [...entries(fix)].filter((entry) => !onMain.has(entry)).map((entry) => entry.split("\t")[1]);
+}
 
 /** Every release of `repo` (drafts too) with its tag, title and whether it is a draft. */
 export function listReleases(repo, ghRun = gh) {
@@ -170,6 +178,12 @@ export function plan(env, ports = {}) {
     const branches = gitRun("branch", "-r", "--format=%(refname:short)", "--contains", head).split("\n");
     if (!branches.some((branch) => branch === "origin/main" || branch.startsWith("origin/release/"))) {
       throw new Error(`${tag.tag} (${head.slice(0, 9)}) is on neither main nor a release/ branch`);
+    }
+    // A fix on a release/ branch brings no migration of its own: the next release from main would not have it, and a
+    // database that ran it could not go there (docs/releases/README.md, "Fixes of a release").
+    if (!branches.includes("origin/main")) {
+      const own = hotfixMigrations(gitRun("ls-tree", head, "src/migrations/"), gitRun("ls-tree", "origin/main", "src/migrations/"));
+      if (own.length) throw new Error(`${tag.tag} has migrations main lacks (${own.join(", ")}): a fix of a release changes no schema`);
     }
     const passed = ghRun(
       "api",

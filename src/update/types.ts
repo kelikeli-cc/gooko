@@ -101,6 +101,11 @@ export interface UpdatePlan {
   readonly branch?: string;
   /** What the target came from: `origin/main`, a commit, or the app whose copy it is. */
   readonly source: string;
+  /**
+   * The target is a newer release on another line: the checkout is on an older release's tag (a fix made on a
+   * release/ branch) that the target does not contain, so the switch moves the branch there instead of fast-forwarding.
+   */
+  readonly jump?: true;
   readonly commits: UpdateCommit[];
 }
 
@@ -133,6 +138,8 @@ export interface GitPort {
   fetchTag(remote: string, tag: string): Promise<void>;
   resolve(ref: string): Promise<string | undefined>;
   isAncestor(ancestor: string, descendant: string): Promise<boolean>;
+  /** The tags on `sha`. */
+  tagsAt(sha: string): Promise<string[]>;
   log(from: string, to: string): Promise<UpdateCommit[]>;
   addWorktree(dir: string, sha: string): Promise<void>;
   removeWorktree(dir: string): Promise<void>;

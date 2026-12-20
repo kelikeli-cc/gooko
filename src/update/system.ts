@@ -93,6 +93,7 @@ export function gitPort(dir: string, run: Run): GitPort {
     },
     resolve: (ref) => quiet("rev-parse", "--verify", "--quiet", `${ref}^{commit}`),
     isAncestor: async (ancestor, descendant) => (await quiet("merge-base", "--is-ancestor", ancestor, descendant)) !== undefined,
+    tagsAt: async (sha) => (await git("tag", "--points-at", sha)).split("\n").filter(Boolean),
     log: async (from, to) =>
       (await git("log", "--format=%H%x09%s", `${from}..${to}`))
         .split("\n")

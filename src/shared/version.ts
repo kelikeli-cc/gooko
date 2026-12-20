@@ -64,3 +64,15 @@ export function compareReleases(a: Release, b: Release): number | undefined {
   if (!x || !y) return undefined;
   return compareVersions(x, y) || sign(buildOf(a) - buildOf(b));
 }
+
+/**
+ * The release a git tag names: `v1.2.3`, `v1.2.3-beta.4`, and `v<version>-<build>` of the releases published before
+ * the release workflow (`v0.1.1-203`, whose number is its build, not a prerelease). Undefined for any other name.
+ */
+export function releaseOfTag(tag: string): Release | undefined {
+  const name = tag.replace(/^refs\/tags\//, "");
+  const published = /^v(\d+\.\d+\.\d+)-(\d+)$/.exec(name);
+  if (published && parseVersion(published[1]!)) return { version: published[1]!, build: Number(published[2]) };
+  const release = /^v(\d+\.\d+\.\d+(?:-beta\.\d+)?)$/.exec(name);
+  return release && parseVersion(release[1]!) ? { version: release[1]!, build: 0 } : undefined;
+}

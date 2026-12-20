@@ -1,0 +1,109 @@
+// A published migration is never changed (scripts/guard-migrations.mjs), and src/migrations/ is what MIGRATIONS holds.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { MIGRATIONS } from "../src/store-migrations.ts";
+import { git, scratch } from "./helpers.ts";
+
+type Tree = { baseline: number; files: Record<string, string> };
+type Tag = Tree & { tag: string; stable: boolean; contained: boolean };
+const guard: {
+  MIGRATIONS_DIR: string;
+  migrationVersion(name: string): number | undefined;
+  baselineOf(text: string): number;
+  schemaOf(tree: Tree): number;
+  migrationViolations(head: Tree, tags: Tag[]): string[];
+} = await import(new URL("../scripts/guard-migrations.mjs", import.meta.url).href);
+
+const tag = (name: string, tree: Tree, over: Partial<Tag> = {}): Tag => ({ tag: name, stable: true, contained: true, ...tree, ...over });
+
+test("a migration file's name is its version", () => {
+  assert.equal(guard.migrationVersion("015-task-due.ts"), 15);
+  assert.equal(guard.migrationVersion("1203-x.ts"), 1203);
+  for (const name of ["15-x.ts", "015_x.ts", "015-X.ts", "015-x.js", "README.md"]) assert.equal(guard.migrationVersion(name), undefined, name);
+  assert.equal(guard.baselineOf("const A = 1;\nconst BASELINE = 14;\n"), 14);
+  assert.throws(() => guard.baselineOf("const BASELINE: number = 14;"), /no "const BASELINE/);
+  assert.equal(guard.schemaOf({ baseline: 14, files: {} }), 14);
+  assert.equal(guard.schemaOf({ baseline: 14, files: { "015-a.ts": "x", "016-b.ts": "y" } }), 16);
+});
+
+test("a published migration stays as it is: changed, removed or renamed is refused", () => {
+  const published = tag("v0.3.0", { baseline: 14, files: { "015-a.ts": "blob-a", "016-b.ts": "blob-b" } });
+  assert.deepEqual(guard.migrationViolations({ baseline: 14, files: { "015-a.ts": "blob-a", "016-b.ts": "blob-b", "017-c.ts": "new" } }, [published]), []);
+  assert.match(
+    guard.migrationViolations({ baseline: 14, files: { "015-a.ts": "edited", "016-b.ts": "blob-b" } }, [published]).join("\n"),
+    /015-a\.ts was published in v0\.3\.0 and has changed/,
+  );
+  assert.match(
+    guard.migrationViolations({ baseline: 14, files: { "016-b.ts": "blob-b" } }, [published]).join("\n"),
+    /015-a\.ts was published in v0\.3\.0 and is gone/,
+  );
+  // A beta's migrations ran on its testers' databases: they stay too.
+  const beta = tag("v0.4.0-beta.1", { baseline: 14, files: { "015-a.ts": "blob-a", "016-b.ts": "blob-b", "017-c.ts": "blob-c" } }, { stable: false });
+  assert.match(
+    guard.migrationViolations({ baseline: 14, files: { "015-a.ts": "blob-a", "016-b.ts": "blob-b", "017-c.ts": "fixed" } }, [published, beta]).join("\n"),
+    /017-c\.ts was published in v0\.4\.0-beta\.1/,
+  );
+});
+
+test("raising BASELINE retires the migrations below it, never past the newest release's schema", () => {
+  const release = tag("v0.3.0", { baseline: 14, files: { "015-a.ts": "blob-a", "016-b.ts": "blob-b" } });
+  // Squashed into the CREATE statements up to 16: every database of v0.3.0 is at 16, so it still opens.
+  assert.deepEqual(guard.migrationViolations({ baseline: 16, files: {} }, [release]), []);
+  assert.match(guard.migrationViolations({ baseline: 17, files: {} }, [release]).join("\n"), /BASELINE 17 is above v0\.3\.0's schema \(16\)/);
+  // Neither a prerelease nor a release of another line holds it back.
+  const beta = tag("v0.4.0-beta.1", { baseline: 14, files: {} }, { stable: false });
+  const other = tag("v0.2.9", { baseline: 14, files: {} }, { contained: false });
+  assert.deepEqual(guard.migrationViolations({ baseline: 16, files: {} }, [release, beta, other]), []);
+});
+
+test("src/migrations is what MIGRATIONS holds, in order, each its file's version", async () => {
+  const dir = join(import.meta.dirname, "..", guard.MIGRATIONS_DIR);
+  const files = existsSync(dir) ? readdirSync(dir).sort() : [];
+  for (const name of files) assert.ok(guard.migrationVersion(name) !== undefined, `${name}: not <NNN>-<what>.ts`);
+  const fromFiles = [];
+  for (const name of files) {
+    const module = (await import(pathToFileURL(join(dir, name)).href)) as { migration: (typeof MIGRATIONS)[number] };
+    assert.equal(module.migration.version, guard.migrationVersion(name), name);
+    fromFiles.push(module.migration);
+  }
+  assert.deepEqual(MIGRATIONS, fromFiles);
+  // One after another from BASELINE.
+  const baseline = guard.baselineOf(readFileSync(join(import.meta.dirname, "..", "src", "store-migrations.ts"), "utf8"));
+  assert.deepEqual(
+    MIGRATIONS.map((migration) => migration.version),
+    MIGRATIONS.map((_, i) => baseline + i + 1),
+  );
+});
+
+test("in a real repository: a migration a tag has, edited afterwards, fails the check", () => {
+  const root = scratch("guard-migrations");
+  const repo = join(root, "repo");
+  mkdirSync(join(repo, "scripts"), { recursive: true });
+  mkdirSync(join(repo, "src", "migrations"), { recursive: true });
+  copyFileSync(fileURLToPath(new URL("../scripts/guard-migrations.mjs", import.meta.url)), join(repo, "scripts", "guard-migrations.mjs"));
+  writeFileSync(join(repo, "src", "store-migrations.ts"), "const BASELINE = 14;\n");
+  writeFileSync(join(repo, "src", "migrations", "015-a.ts"), "export const migration = 1;\n");
+  git(root, "init", "-q", "-b", "main", repo);
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "0.3.0");
+  git(repo, "tag", "v0.3.0");
+  const check = () =>
+    spawnSync(process.execPath, [join(repo, "scripts", "guard-migrations.mjs")], { cwd: repo, encoding: "utf8", env: { ...process.env, CI: "" } });
+  assert.equal(check().status, 0, check().stderr);
+  // Edited and committed.
+  writeFileSync(join(repo, "src", "migrations", "015-a.ts"), "export const migration = 2;\n");
+  git(repo, "commit", "-qam", "edit");
+  const edited = check();
+  assert.equal(edited.status, 1, edited.stdout + edited.stderr);
+  assert.match(edited.stderr, /015-a\.ts was published in v0\.3\.0 and has changed/);
+  // A new one instead: fine.
+  git(repo, "reset", "-q", "--hard", "v0.3.0");
+  writeFileSync(join(repo, "src", "migrations", "016-b.ts"), "export const migration = 3;\n");
+  git(repo, "add", ".");
+  git(repo, "commit", "-qm", "add");
+  assert.equal(check().status, 0);
+});

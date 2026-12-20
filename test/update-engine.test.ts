@@ -17,6 +17,8 @@ interface World {
   dirty: string[];
   /** Commits that are not descendants of A. */
   diverged: Set<string>;
+  /** Tags: name → commit. */
+  tags: Record<string, string>;
   /** The live server: undefined when none runs. */
   server: { pid: number; commit: string } | undefined;
   inFlight: string[];
@@ -42,6 +44,7 @@ function world(overrides: Partial<World> = {}): World {
     upstream: { remote: "origin", branch: "main" },
     dirty: [],
     diverged: new Set(),
+    tags: {},
     server: { pid: 100, commit: A },
     inFlight: [],
     heldBy: undefined,
@@ -91,8 +94,10 @@ function ports(w: World, patch: (parts: GitSourceParts) => GitSourceParts = (par
           upstream: async () => w.upstream,
           fetch: async (remote, branch) => call(`fetch ${remote} ${branch}`),
           fetchTag: async (remote, tag) => call(`fetch tag ${remote} ${tag}`),
-          resolve: async (ref) => (ref === "origin/main" || ref === "fork/next" ? w.remoteTip : /^[0-9a-f]{40}$/.test(ref) ? ref : undefined),
+          resolve: async (ref) =>
+            ref === "origin/main" || ref === "fork/next" ? w.remoteTip : /^[0-9a-f]{40}$/.test(ref) ? ref : w.tags[ref.replace(/^refs\/tags\//, "")],
           isAncestor: async (ancestor, descendant) => ancestor === A && !w.diverged.has(descendant),
+          tagsAt: async (sha) => Object.keys(w.tags).filter((tag) => w.tags[tag] === sha),
           log: async (_from, to) => [{ sha: to, subject: "feat: something" }],
           addWorktree: async (dir, sha) => {
             call(`worktree add ${sha.slice(0, 3)}`);
@@ -321,6 +326,36 @@ test("refuses: local changes, detached HEAD, a branch that cannot fast-forward, 
     assert.deepEqual(steps(report), ["preflight!"]);
     assert.equal(w.head, A);
     assert.ok(!w.calls.includes("restart") && !w.calls.includes("hold"));
+  }
+});
+
+test("from a release's fix to a newer release on main: the branch moves there; anything else that diverged is refused", async () => {
+  // The checkout is on v0.2.1, a fix on release/0.2 that main's v0.3.0 does not contain.
+  const tags = { "v0.2.1": A, "v0.3.0": B, "v0.2.0": X };
+  const jumped = world({ diverged: new Set([B, X]), tags });
+  const report = await run(jumped, { ref: "v0.3.0" });
+  assert.equal(report.status, "succeeded");
+  assert.ok(jumped.calls.includes("reset bbb") && !jumped.calls.some((call) => call.startsWith("ff ")));
+  assert.deepEqual([jumped.head, jumped.server?.commit], [B, B]);
+  // Rolled back, the branch goes back to the fix.
+  const broken = world({ diverged: new Set([B]), tags, broken: new Set([B]) });
+  assert.equal((await run(broken, { ref: "v0.3.0" })).status, "rolled_back");
+  assert.equal(broken.head, A);
+  // Asked for by name, a newer beta is a newer release too.
+  const beta = world({ diverged: new Set([B]), tags: { "v0.2.1": A, "v0.3.0-beta.1": B } });
+  assert.equal((await run(beta, { ref: "v0.3.0-beta.1" })).status, "succeeded");
+  // An older release, one of the releases before the workflow (v<version>-<build>) that is not newer, a commit, or a
+  // checkout that is no release: refused.
+  for (const [over, ref] of [
+    [{ tags }, "v0.2.0"],
+    [{ tags: { ...tags, "v0.2.1-209": B } }, "v0.2.1-209"],
+    [{ tags: { "v0.3.0": B } }, "v0.3.0"],
+    [{ tags }, B],
+  ] as const) {
+    const w = world({ diverged: new Set([B, X]), ...over });
+    const refused = await run(w, { ref });
+    assert.match(refused.error ?? "", /cannot fast-forward/, `${ref}`);
+    assert.equal(w.head, A);
   }
 });
 
