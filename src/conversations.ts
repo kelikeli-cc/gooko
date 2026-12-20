@@ -165,9 +165,13 @@ export class ConversationHost {
   }
 
   isOwnerDriving(id: string): boolean {
+    return this.runningActors(id).some((a) => a.kind === "owner" && !a.continuation);
+  }
+
+  /** Who drove the turn running now, as a settled turn reports its `actors`; none while nothing runs. */
+  runningActors(id: string): readonly CommandActor[] {
     const run = runState.activeRunOf(this.#runtimes.get(id)?.runs);
-    if (!run) return false;
-    return runState.runActorsFromCommands(this.#store.commandsForRun(run.id)).actors.some((a) => a.kind === "owner" && !a.continuation);
+    return run ? runState.runActorsFromCommands(this.#store.commandsForRun(run.id)).actors : [];
   }
   setLastClient(id: string, client: ClientContext | undefined): void {
     if (client) this.#runtime(id).lastClient = client;

@@ -10,10 +10,10 @@ import { lastAssistantFromEntries } from "../gooko/helpers.ts";
 import type { GookoHome } from "../home.ts";
 import { say } from "../local-text.ts";
 import { mainOf } from "../people.ts";
+import { pushEvent } from "../push/notice.ts";
 import type { PushNotifyEvent } from "../push/routing.ts";
 import { clientUiLanguage, noteOwnMessage } from "../reply-language.ts";
 import { loadPersonSettings } from "../settings.ts";
-import { isMainId } from "../shared/conversation-ids.ts";
 import type { Kind, Store } from "../store.ts";
 import { autoDoneCandidates, cleanupCandidates } from "./cleanup.ts";
 import { DONE_BY_SERVER, parkDue, type SessionFacts, sessionFacts } from "./state.ts";
@@ -83,7 +83,7 @@ export function sessionFactsOf(store: Store, host: Pick<Host, "conversationInfo"
  * to the assistant that opened it, whose reply is the one notification. The body starts with why, as the task list
  * words it, so it reads on its own under the task's title.
  */
-export function taskNotification(store: Store, transition: TaskTransition, reported = false): PushNotifyEvent | undefined {
+export function taskNotification(home: GookoHome, store: Store, transition: TaskTransition, reported = false): PushNotifyEvent | undefined {
   const { task, from } = transition;
   // A task just made says nothing yet; what was already so at the last start is not news; nor is what its person did.
   if (from === undefined || reported || transition.byPerson || transition.told) return undefined;
@@ -101,27 +101,20 @@ export function taskNotification(store: Store, transition: TaskTransition, repor
           reason === "question" && (!session || task.needsKind === "input")
           ? words("Needs your answer", "等你回答")
           : undefined;
-  return status ? taskEvent(store, task, status, line) : undefined;
+  return status ? taskEvent(home, store, task, status, line) : undefined;
 }
 
 /** A park's time came (`TaskWatch` ends it): its task is back on its person's list, told once. */
-export function parkNotification(store: Store, task: TaskView): PushNotifyEvent {
+export function parkNotification(home: GookoHome, store: Store, task: TaskView): PushNotifyEvent {
   const status = say(clientUiLanguage(store, task.userId), "Time’s up", "到时间了");
-  return taskEvent(store, task, status, task.status.line);
+  return taskEvent(home, store, task, status, task.status.line);
 }
 
-function taskEvent(store: Store, task: TaskView, status: string, line: string | undefined): PushNotifyEvent {
+/** Told in its session when it has one, else in the conversation whose list it is on, under the task's title. */
+function taskEvent(home: GookoHome, store: Store, task: TaskView, status: string, line: string | undefined): PushNotifyEvent {
   const session = task.sessionId ? store.conversation(task.sessionId) : undefined;
   const body = line ? say(clientUiLanguage(store, task.userId), `${status}: ${line}`, `${status}：${line}`) : status;
-  return {
-    userId: task.userId,
-    conversationId: session?.id ?? task.list,
-    conversationKind: session ? "session" : isMainId(task.list) ? "main" : "assistant",
-    senderId: session ? "session" : "task",
-    title: task.title,
-    body,
-    kind: "reply",
-  };
+  return pushEvent({ home, store }, task.userId, session?.id ?? task.list, { title: task.title, body, kind: "reply" });
 }
 
 /** What keeps the app icon's count: how many tasks stop on each person, and when that number moved. */
@@ -404,13 +397,13 @@ export class TaskWatch {
         // it is written a moment after the session stops, and a session that failed while setting up never ran).
         const owner = sessionId ? this.#store.conversation(sessionId)?.ownerConversation : undefined;
         const reported = Boolean(sessionId && (this.#reported.has(sessionId) || (owner && reportsBack(this.#store, owner, sessionId))));
-        const event = taskNotification(this.#store, transition, reported);
+        const event = taskNotification(this.#home, this.#store, transition, reported);
         // A session's task follows the person's switch for hearing from sessions (the one its questions obey).
         if (event?.conversationKind === "session" && loadPersonSettings(this.#home, userId).push.sessionAskUser === false) continue;
         if (event) this.#notify(event);
       }
       for (const task of woke) {
-        const event = parkNotification(this.#store, task);
+        const event = parkNotification(this.#home, this.#store, task);
         if (event.conversationKind === "session" && loadPersonSettings(this.#home, userId).push.sessionAskUser === false) continue;
         this.#notify(event);
       }

@@ -6,6 +6,7 @@ import type { GookoDialogContext } from "../gooko/dialog.ts";
 import { clip, type RoutineIssueCategory } from "../gooko/helpers.ts";
 import { mainOf } from "../people.ts";
 import type { ScheduleDelivery, ScheduleInfo, ScheduleKind } from "../protocol.ts";
+import { pushEvent } from "../push/notice.ts";
 import type { TimeSensitiveSource } from "../push/routing.ts";
 import { judgedRefusal, takeJudgedTimeSensitive, timeSensitiveReason } from "../push/time-sensitive.ts";
 import { loadPersonSettings } from "../settings.ts";
@@ -139,18 +140,13 @@ export async function handleRoutineDialog(
       // A finding that wakes the target conversation reaches the person with its reply, once it settles; one that does
       // not is pushed here. An emergency is pushed here at once either way (the woken reply then follows as usual).
       if (!wake || timeSensitive) {
-        void ctx.push
-          ?.notify({
-            userId: row.userId,
-            conversationId: target,
-            conversationKind: target === mainOf(row.userId) ? "main" : "assistant",
-            senderId: target === mainOf(row.userId) ? "main" : (active?.schedule.assistant ?? "main"),
-            title: label,
-            body: title ? `${title}: ${body}` : body,
-            kind: "routine",
-            ...(timeSensitive ? { timeSensitive } : {}),
-          })
-          .catch(() => undefined);
+        const event = pushEvent({ home: ctx.home, store: ctx.store }, row.userId, target, {
+          title: label,
+          body: title ? `${title}: ${body}` : body,
+          kind: "routine",
+          ...(timeSensitive ? { timeSensitive } : {}),
+        });
+        void ctx.push?.notify(event).catch(() => undefined);
       }
       return { notified: true, ...(timeSensitive ? { timeSensitive: true } : {}), ...(downgraded ? { note: downgraded } : {}), ...carried };
     }

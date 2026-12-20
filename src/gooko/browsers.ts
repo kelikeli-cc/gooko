@@ -1,7 +1,6 @@
 // Every person's own managed browser (docs/multi-user.md §4.5): their cua-driver profile, logins, session and lease
 // (src/browser-control.ts), and what the shared computer needs to know about the people at it.
 
-import { assistantSlugFromId } from "../assistant.ts";
 import { BrowserController as Browser, type BrowserController, type BrowserDriver } from "../browser-control.ts";
 import { clientError } from "../client-errors.ts";
 import type { ComputerController, ComputerPeople } from "../computer-control.ts";
@@ -10,7 +9,7 @@ import type { LeaseInfo, LeaseManager } from "../lease.ts";
 import { say } from "../local-text.ts";
 import { mainOf } from "../people.ts";
 import type { AutomationLeaseView } from "../protocol.ts";
-import type { PushNotifyEvent } from "../push/routing.ts";
+import { pushEvent } from "../push/notice.ts";
 import type { PushService } from "../push/service.ts";
 import { personLanguage } from "../reply-language.ts";
 import type { Store } from "../store.ts";
@@ -70,23 +69,20 @@ export class Browsers {
   #systemDialog(userId: string, conversationId: string, now = Date.now()): void {
     if (now - (this.#toldDialog.get(userId) ?? 0) < DIALOG_NOTICE_MS) return;
     this.#toldDialog.set(userId, now);
-    const row = this.#store.conversation(conversationId);
-    const kind = row?.kind === "assistant" || row?.kind === "session" ? row.kind : "main";
+    // Told where its replies are: a session or an assistant in its own conversation, anything else in the main one,
+    // which speaks as the person's Gooko.
+    const kind = this.#store.conversation(conversationId)?.kind;
+    const own = kind === "assistant" || kind === "session";
     const language = personLanguage(this.#home, this.#store, userId);
-    const event: PushNotifyEvent = {
-      userId,
-      conversationId: kind === "main" ? mainOf(userId) : conversationId,
-      conversationKind: kind,
-      // As its replies are (src/push/triggers.ts).
-      senderId: kind === "assistant" ? (assistantSlugFromId(conversationId) ?? conversationId) : kind,
-      title: (kind !== "main" && row?.title) || readIdentity(this.#home, userId).name,
+    const event = pushEvent({ home: this.#home, store: this.#store }, userId, own ? conversationId : mainOf(userId), {
+      ...(own ? {} : { title: readIdentity(this.#home, userId).name }),
       body: say(
         language,
         "A Keychain prompt is holding up the browser. Enter the password or dismiss it on the Mac.",
         "钥匙串弹窗拦住了浏览器，到 Mac 上输入密码或关闭",
       ),
       kind: "reply",
-    };
+    });
     void this.#push()
       ?.notify(event)
       .catch(() => undefined);

@@ -19,6 +19,8 @@ export interface PushNotifyEvent {
   readonly initiatorPlatform?: DevicePlatform;
   /** An emergency: loud in quiet hours too, and the phone does not wait. */
   readonly timeSensitive?: TimeSensitiveSource;
+  /** What this tells of: `ask:<callId>` an in-turn card, `turn:<fromSeq>` a turn's end, `run:<runId>` a routine's result. */
+  readonly subject?: string;
 }
 
 export interface ClientPresenceSnapshot {

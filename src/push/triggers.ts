@@ -1,16 +1,14 @@
 // Post-projection push notification trigger helpers called from Gooko.#settled, Gooko.#stored and routine failure hooks.
-import { assistantSlugFromId } from "../assistant.ts";
 import type { ConversationHost } from "../conversations.ts";
 import { lastAssistantFromEntries } from "../gooko/helpers.ts";
-import { readIdentity } from "../gooko/identity.ts";
 import type { GookoHome } from "../home.ts";
 import { say } from "../local-text.ts";
-import { mainOf } from "../people.ts";
 import type { ClientPresenceState } from "../protocol.ts";
 import { clientUiLanguage } from "../reply-language.ts";
 import { stripGookoComments } from "../shared/gooko-comments.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import type { SecretVaults } from "../vault/vaults.ts";
+import { type NoticeSources, pushEvent } from "./notice.ts";
 import { isDesktopPlatform } from "./routing.ts";
 import { type ClientPresenceSnapshot, type PushClientPresence, PushService } from "./service.ts";
 
@@ -110,21 +108,13 @@ export function createPushService(home: GookoHome, store: Store, secrets: Secret
 
 export function notifyPushForFailureStreak(
   push: PushService,
-  schedule: { readonly userId: string; readonly name: string; readonly assistant?: string },
+  sources: Pick<NoticeSources, "home" | "store">,
+  schedule: { readonly userId: string; readonly name: string },
   target: string,
   summary: string,
 ): void {
-  void push
-    .notify({
-      userId: schedule.userId,
-      conversationId: target,
-      conversationKind: target === mainOf(schedule.userId) ? "main" : "assistant",
-      senderId: schedule.assistant ?? "main",
-      title: schedule.name,
-      body: summary.slice(0, 240),
-      kind: "routine",
-    })
-    .catch(() => undefined);
+  const event = pushEvent(sources, schedule.userId, target, { title: schedule.name, body: summary.slice(0, 240), kind: "routine" });
+  void push.notify(event).catch(() => undefined);
 }
 
 function cleanBody(raw: string | undefined): string {
@@ -160,7 +150,7 @@ export function replyPreview(raw: string | undefined): string {
 export function notifyPushForSettled(options: {
   readonly home: GookoHome;
   readonly store: Store;
-  readonly host: ConversationHost;
+  readonly host: Pick<ConversationHost, "lastClient">;
   readonly push: PushService;
   readonly row: ConversationRow;
   readonly run: { readonly fromSeq: number; readonly actors: readonly { readonly kind: string }[] };
@@ -176,24 +166,28 @@ export function notifyPushForSettled(options: {
   if (!continuing) pushedAsksOf(push).delete(row.id);
   if (continuing || row.kind === "run") return;
   // Marked with mark_time_sensitive this turn; a turn its person stopped drops the mark (they are right there).
-  const timeSensitive = push.timeSensitiveReplies.take(row.id);
+  const marked = push.timeSensitiveReplies.take(row.id);
   if (manualAbort) return;
 
   // The turn ended on a card pushed while it waited (parked): its person heard of it already. One answered in the turn
-  // says nothing about the reply the turn ended on, which is pushed as usual.
+  // says nothing about the reply the turn ended on, which is pushed as usual. An emergency no card of this turn carried
+  // is raised all the same: the person was told of the card, not that it cannot wait.
   const open = store.attention.openItems(row.id);
-  const parkedPushed = open.some((item) => item.kind === "question" && pushedAsks?.has(item.id));
-  if (parkedPushed && open.every((item) => item.kind === "question" && pushedAsks?.has(item.id)) && !pendingSecret) return;
+  const told = (item: { readonly kind: string; readonly id: string }) => item.kind === "question" && pushedAsks?.has(item.id) === true;
+  const emergencyTold = [...(pushedAsks?.values() ?? [])].some(Boolean);
+  if (open.some(told) && open.every(told) && !pendingSecret && (!marked || emergencyTold)) return;
 
   const recent = store.entries(row.id, 30);
   const last = lastAssistantFromEntries(recent, fromSeq);
   const questions = store.attention.questionSummaries(row.id);
   const hasPendingUpdate = store.attention.openKinds(row.id).includes("update");
+  const sources: NoticeSources = { home, store, host };
+  const subject = `turn:${fromSeq}`;
 
   if (row.kind === "main" || row.kind === "assistant") {
     // Delegated specialist turns that are about to wake the owner conversation would double-notify; let the owner notify
     // (an emergency goes out now all the same).
-    if (row.followUp && row.ownerConversation !== row.id && !timeSensitive) return;
+    if (row.followUp && row.ownerConversation !== row.id && !marked) return;
     const textBody = replyPreview(last?.text);
     const hasAsk = questions.length > 0 || hasPendingUpdate || Boolean(pendingSecret);
     const lang = clientUiLanguage(store, row.userId);
@@ -207,24 +201,8 @@ export function notifyPushForSettled(options: {
     const failedText = last?.error ? say(lang, "The reply did not finish", "这次回复没有完成") : "";
     const body = hasAsk && !textBody ? cleanBody(questions[0]) || waitText : textBody || failedText;
     if (!body) return;
-    const title = row.title || (row.kind === "main" ? readIdentity(home, row.userId).name : "Gooko");
-    const senderId = row.kind === "main" ? "main" : (assistantSlugFromId(row.id) ?? row.id);
-    // Only treat the last interactive client as initiator when the owner actually drove this turn (not background wakes).
-    const lastClient = actors.some((a) => a.kind === "owner") ? host.lastClient(row.id) : undefined;
-    void push
-      .notify({
-        userId: row.userId,
-        conversationId: row.id,
-        conversationKind: row.kind,
-        senderId,
-        title,
-        body,
-        kind: hasAsk ? "ask_user" : "reply",
-        ...(lastClient?.deviceId ? { initiatorDeviceId: lastClient.deviceId } : {}),
-        ...(lastClient?.platform ? { initiatorPlatform: lastClient.platform } : {}),
-        ...(timeSensitive ? { timeSensitive: "judged" as const } : {}),
-      })
-      .catch(() => undefined);
+    const event = pushEvent(sources, row.userId, row.id, { body, kind: hasAsk ? "ask_user" : "reply", subject, turn: { actors, marked } });
+    void push.notify(event).catch(() => undefined);
     return;
   }
 
@@ -237,24 +215,18 @@ export function notifyPushForSettled(options: {
       (secretLabel
         ? say(lang, `Waiting for secret “${secretLabel}”`, `等待授权密钥「${secretLabel}」`)
         : say(lang, "Waiting for your decision", "等待你的确认"));
-    void push
-      .notify({
-        userId: row.userId,
-        conversationId: row.id,
-        conversationKind: "session",
-        senderId: "session",
-        title: row.title || "Gooko",
-        body,
-        kind: "ask_user",
-      })
-      .catch(() => undefined);
+    const event = pushEvent(sources, row.userId, row.id, { body, kind: "ask_user", subject, turn: { actors, marked } });
+    void push.notify(event).catch(() => undefined);
   }
 }
 
-/** `ask_user` cards pushed while their turn waited, by conversation: the turn's end does not push them again. */
-const pushedAsks = new WeakMap<object, Map<string, Set<string>>>();
-function pushedAsksOf(push: PushService): Map<string, Set<string>> {
-  const map = pushedAsks.get(push) ?? new Map<string, Set<string>>();
+/**
+ * `ask_user` cards pushed while their turn waited, by conversation, each with whether it went out as an emergency: the
+ * turn's end does not push them again unless it has an emergency none of them carried.
+ */
+const pushedAsks = new WeakMap<object, Map<string, Map<string, boolean>>>();
+function pushedAsksOf(push: PushService): Map<string, Map<string, boolean>> {
+  const map = pushedAsks.get(push) ?? new Map<string, Map<string, boolean>>();
   pushedAsks.set(push, map);
   return map;
 }
@@ -262,27 +234,28 @@ function pushedAsksOf(push: PushService): Map<string, Set<string>> {
 /**
  * An `ask_user` card still open a while after its running turn began to wait on it (src/conversation-asks.ts): its
  * person is told now, not when the turn ends. Once per card: the turn's end, after it is parked, does not push it again.
+ * It is the running turn's: its initiating device when its person drove it, and an emergency when it is marked.
  */
 export function notifyPushForInTurnAsk(options: {
   readonly home: GookoHome;
   readonly store: Store;
+  readonly host?: Pick<ConversationHost, "lastClient" | "runningActors">;
   readonly push: PushService;
   readonly row: ConversationRow;
   readonly callId: string;
 }): void {
-  const { home, store, push, row, callId } = options;
+  const { home, store, host, push, row, callId } = options;
   if (row.kind === "run") return;
   const item = store.attention.openItems(row.id).find((open) => open.id === callId);
   if (item?.kind !== "question") return;
-  const pushed = pushedAsksOf(push).get(row.id) ?? new Set<string>();
+  const pushed = pushedAsksOf(push).get(row.id) ?? new Map<string, boolean>();
   if (pushed.has(callId)) return;
-  pushedAsksOf(push).set(row.id, pushed.add(callId));
   const first = item.payload.questions[0];
   const body = cleanBody(first?.question) || say(clientUiLanguage(store, row.userId), "Waiting for your decision", "等待你的确认");
-  const session = row.kind === "session";
-  const title = row.title || (row.kind === "main" ? readIdentity(home, row.userId).name : "Gooko");
-  const senderId = session ? "session" : row.kind === "main" ? "main" : (assistantSlugFromId(row.id) ?? row.id);
-  void push.notify({ userId: row.userId, conversationId: row.id, conversationKind: row.kind, senderId, title, body, kind: "ask_user" }).catch(() => undefined);
+  const sources: NoticeSources = { home, store, ...(host ? { host } : {}), marks: push.timeSensitiveReplies };
+  const event = pushEvent(sources, row.userId, row.id, { body, kind: "ask_user", subject: `ask:${callId}`, turn: "running" });
+  pushedAsksOf(push).set(row.id, pushed.set(callId, event.timeSensitive !== undefined));
+  void push.notify(event).catch(() => undefined);
 }
 
 /** Notifies for routine results newly stored in a conversation. */
@@ -295,26 +268,18 @@ export function notifyPushForStored(options: {
 }): void {
   const { home, store, push, row, runs } = options;
   if (row.kind !== "main" && row.kind !== "assistant") return;
-  const senderId = row.kind === "main" ? "main" : (assistantSlugFromId(row.id) ?? row.id);
-  const title = row.title || (row.kind === "main" ? readIdentity(home, row.userId).name : "Gooko");
-
   for (const runId of runs) {
     const run = store.getScheduleRun(runId);
     const body = cleanBody(run?.summary ?? run?.result ?? undefined);
     if (!body) continue;
     // A routine its person asked to hear from at once (ScheduleInfo.timeSensitive).
     const agreed = run ? store.getSchedule(run.scheduleId)?.timeSensitive === true : false;
-    void push
-      .notify({
-        userId: row.userId,
-        conversationId: row.id,
-        conversationKind: row.kind,
-        senderId,
-        title,
-        body,
-        kind: "routine",
-        ...(agreed ? { timeSensitive: "agreed" as const } : {}),
-      })
-      .catch(() => undefined);
+    const event = pushEvent({ home, store }, row.userId, row.id, {
+      body,
+      kind: "routine",
+      subject: `run:${runId}`,
+      ...(agreed ? { timeSensitive: "agreed" as const } : {}),
+    });
+    void push.notify(event).catch(() => undefined);
   }
 }

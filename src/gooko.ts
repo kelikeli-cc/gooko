@@ -443,7 +443,7 @@ export class Gooko {
         const text = failureStreakNote(summary, status, personLanguage(this.#home, this.#store, schedule.userId));
         this.#noteTo(target, schedule.id, text, { details: { kind: "routine", routine: schedule.name } });
         if (this.#store.setUnread(target, true)) this.#host.listChanged();
-        notifyPushForFailureStreak(this.push, schedule, target, summary);
+        notifyPushForFailureStreak(this.push, { home: this.#home, store: this.#store }, schedule, target, summary);
       },
       onWatchExpired: (schedule) => {
         const target = routineTargetConversation(this.#home, schedule);
@@ -509,7 +509,7 @@ export class Gooko {
 
   #notifyAsk(id: string, callId: string): void {
     const row = this.#store.conversation(id);
-    if (row) notifyPushForInTurnAsk({ home: this.#home, store: this.#store, push: this.push, row, callId });
+    if (row) notifyPushForInTurnAsk({ home: this.#home, store: this.#store, host: this.#host, push: this.push, row, callId });
   }
 
   #recomputeStatus(id: string): void {
