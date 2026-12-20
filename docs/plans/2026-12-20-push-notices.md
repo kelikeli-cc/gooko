@@ -1,6 +1,6 @@
 # Push as a standing notice
 
-> No issue · Status: implemented, not yet verified on a Mac (P1 to P4; the Swift of P4 is not built yet)
+> No issue · Status: implemented, partly verified on devices (P1 to P4; see Verification)
 
 ## Background
 
@@ -51,7 +51,8 @@ build the event by hand. A review on 2026-12-20 reproduced four bugs that all co
 ### The notice (P3)
 
 Table `push_notices`, one row per conversation, written by `src/push/ledger.ts` (which replaces the old deferred queue;
-`deferred_pushes` is dropped by `src/migrations/015-drop-deferred-pushes.ts`):
+`deferred_pushes` is dropped by `src/push/store.ts` as it opens, with no migration: the release before recreates it and
+runs on the newer database, which an update that rolls back needs, `src/update/engine.ts`):
 
 ```ts
 interface Notice {
@@ -168,3 +169,16 @@ P1, P2 and P4 touch different files and run side by side; P3 comes after them.
   subjects, and checks that an unread notice reaches a phone once nobody is at a desktop, whatever happened before.
 - On a Mac: `pnpm verify:changed` (the iOS tests), and by hand: leave Gooko in front on an unlocked Mac for three
   minutes, have a reply arrive, and see the phone keep its notification until the Mac is touched.
+
+Done on 2026-12-20, with the host on this branch and the desktop app run from it:
+- `pnpm verify:changed`, `pnpm test:macos`: pass.
+- An idle, unlocked Mac with Gooko in front: the reply went to the phone at once, the conversation stayed unread, and
+  touching the Mac read it and settled the notice (F1).
+- A turn started on the iPhone: its reply went to the phone at once.
+- An in-turn card while another app was in front: held for 20 s, then shown on the Mac with the phone held, and the
+  card's notice carried the Mac as its initiating device (F4). The desktop run from source could not show it: macOS
+  refuses notifications to an unsigned Electron.
+- Open: the phone did not withdraw its notification after a read (the silent clear went out; not looked into on the
+  iPhone, perhaps as before this change). Not done by hand: the card reaching the phone once the Mac is locked and not
+  again when its turn parks (F8, covered by tests), the time-sensitive mark (F2), a restart, the person's time zone
+  in quiet hours (F6), a failed delivery (F3).

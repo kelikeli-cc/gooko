@@ -3,7 +3,7 @@
 // emergencies follow it; without one they follow the host's zone.
 import type { Store } from "./store.ts";
 
-const zoneKey = (userId: string): string => `time-zone:${userId}`;
+const tzKey = (userId: string): string => `time-zone:${userId}`;
 
 /** The zone's canonical name when `Intl` knows it; undefined for anything else (an empty string, a typo, a non-string). */
 export function validTimeZone(raw: unknown): string | undefined {
@@ -19,12 +19,12 @@ export function validTimeZone(raw: unknown): string | undefined {
 export function notePersonTimeZone(store: Pick<Store, "kvGet" | "kvSet">, userId: string, raw: unknown): void {
   const zone = validTimeZone(raw);
   if (!zone) return;
-  if (store.kvGet(zoneKey(userId)) !== zone) store.kvSet(zoneKey(userId), zone);
+  if (store.kvGet(tzKey(userId)) !== zone) store.kvSet(tzKey(userId), zone);
 }
 
 /** The zone this person's devices last reported, if any is known and still valid. */
 export function personTimeZone(store: Pick<Store, "kvGet">, userId: string): string | undefined {
-  return validTimeZone(store.kvGet(zoneKey(userId)));
+  return validTimeZone(store.kvGet(tzKey(userId)));
 }
 
 /** Minutes since midnight on the wall clock of `timeZone` (the host's zone when it is missing or invalid). */
