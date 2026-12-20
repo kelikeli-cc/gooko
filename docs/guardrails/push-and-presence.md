@@ -97,7 +97,7 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
       subject. Skip `continuing` turns, `kind === "run"` and `manualAbort`. A delegated turn that will wake its owner
       conversation does not notify unless it is time-sensitive.
 - [ ] Changed the tables? `push_notices` is created by `src/push/store.ts`; a change to an existing table is a
-      migration in `src/migrations/` (`src/store-migrations.ts`).
+      migration (`src/store-migrations.ts`), and an update that rolls back must still start on the newer database.
 
 ## Pitfalls
 

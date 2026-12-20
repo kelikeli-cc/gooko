@@ -101,6 +101,10 @@ export class PushStore {
         updated_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_push_registrations_user ON push_registrations(user_id);
+      -- The queue of pushes waiting for a desktop, before the notices: what was still in it is dropped with it (the
+      -- next event of each conversation raises its notice). No migration: the release before this one recreates the
+      -- table and runs on this database, so an update that rolls back still starts (src/update/engine.ts).
+      DROP TABLE IF EXISTS deferred_pushes;
       CREATE TABLE IF NOT EXISTS push_notices (
         user_id TEXT NOT NULL,
         conversation_id TEXT NOT NULL,
