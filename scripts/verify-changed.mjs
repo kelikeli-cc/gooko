@@ -148,6 +148,12 @@ function changesSince(base) {
   return { ref, mergeBase, ahead: mergeBase !== head, files: [...files].sort() };
 }
 
+/** What CI's plan job answers for what changed since `base`, in this checkout: the path-filtered jobs it turns on. */
+export function ciJobsSince(base) {
+  const changes = changesSince(base);
+  return checksFor(changes.files).ci;
+}
+
 const has = (bin, args) => spawnSync(bin, args, { stdio: "ignore" }).status === 0;
 
 /** Why this machine cannot run a check that needs `need`; nothing when it can. */
@@ -205,7 +211,7 @@ function main() {
   }
 
   if (values["github-output"]) {
-    const lines = Object.entries(checksFor(changes.files).ci).map(([name, on]) => `${name}=${on}`);
+    const lines = Object.entries(ciJobsSince(base)).map(([name, on]) => `${name}=${on}`);
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`);
     console.log(lines.join("\n"));
     return;

@@ -9,7 +9,8 @@ A desktop release is a pushed tag. GitHub Actions builds, signs, notarizes and p
 1. A pull request declares the version and holds the notes:
    - `pnpm version:bump <X.Y.Z>`, which writes the version into the package files and the iOS project.
    - `docs/releases/<X.Y.Z>.md`, the notes (below).
-2. Merge it. Wait for main's "CI result" on that commit.
+2. Merge it with the branch up to date with main (a rebase merge then keeps its tree). Its own CI run counts: no need
+   to wait for main's (below).
 3. Tag the merged commit and push the tag:
    - `git tag -a v<X.Y.Z> -m "Gooko <X.Y.Z>" <commit>`
    - `git push origin v<X.Y.Z>`
@@ -21,8 +22,14 @@ A desktop release is a pushed tag. GitHub Actions builds, signs, notarizes and p
 
 - The tag is `vX.Y.Z` or `vX.Y.Z-beta.N`, and X.Y.Z is the version in `apps/desktop/package.json` at that commit.
 - `docs/releases/<version>.md` exists and passes the notes checks.
-- The commit is on `main` or a `release/` branch, and its "CI result" passed. On a `release/` branch only, it brings no
-  migration that main lacks or has otherwise (below).
+- The commit is on `main` or a `release/` branch, and CI passed. On a `release/` branch only, it brings no migration
+  that main lacks or has otherwise (below). CI passed when:
+  - its own "CI result" passed. One that failed stops the release, whatever else passed.
+  - Or, its own run not done yet, the newest CI run of the pull request it was merged from passed every job, and that
+    pull request's head has the same tree (the same code and workflow). The path-filtered jobs (macOS, iOS) count
+    only when they ran for every change since main before the merge (`ciPassed`, with the table of
+    `scripts/verify-changed.mjs`). A pull request behind main, or merged with other changes, has another tree: then
+    wait for main's run.
 - The build is above every release's build.
 
 ### What it does

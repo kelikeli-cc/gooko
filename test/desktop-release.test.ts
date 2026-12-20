@@ -30,6 +30,13 @@ const plan: {
     manifest: string;
     head: string;
   }): string[][];
+  ciPassed(options: {
+    repo: string;
+    head: string;
+    gitRun(...args: string[]): string;
+    ghRun(...args: string[]): string;
+    ciJobs(base: string): Record<"ios" | "macos_tests" | "desktop_app", boolean>;
+  }): string;
 } = await import(new URL("../scripts/desktop-release.mjs", import.meta.url).href);
 const notesModule: {
   RELEASE_NOTES_DIR: string;
@@ -328,7 +335,9 @@ test("the plan: a pushed tag of this version, its notes, on main, CI passed, a n
         if (args[0] === "api" && args[1]?.includes("/git/ref/tags/")) {
           return JSON.stringify({ ref: `refs/tags/${args[1].split("/git/ref/tags/")[1]}`, object: { type: "commit", sha: over.remote ?? head } });
         }
-        if (args[0] === "api") return over.ci ?? "1";
+        // The commit's "CI result": passed ("1"), or none yet and no pull request to go by ("0").
+        if (args[0] === "api" && args[1]?.includes("/check-runs")) return over.ci === "0" ? "[]" : '[{"status":"completed","conclusion":"success"}]';
+        if (args[0] === "api" && args[1]?.endsWith("/pulls")) return "[]";
         throw new Error(`unexpected gh ${args.join(" ")}`);
       },
     };
@@ -457,4 +466,77 @@ test("the Beta channel points at the newest release or beta published, and is ne
   assert.deepEqual(calls({ version: "0.3.0", build: 212 }, { version: "0.3.0", build: 212 }), []);
   // A manifest it cannot read: pointed again.
   assert.deepEqual(calls({ version: "0.3.0", build: 212 }, {}), upload);
+});
+
+test("CI passed: the commit's own result, or the same tree's run of the pull request it was merged from, with every job it calls for", () => {
+  const head = "a".repeat(40);
+  const prHead = "b".repeat(40);
+  type World = {
+    own?: { status: string; conclusion: string | null }[];
+    prTree?: string;
+    commits?: number;
+    runs?: { id: number; created_at: string }[];
+    jobs?: Record<number, Record<string, string>>;
+    needed?: Partial<Record<"ios" | "macos_tests" | "desktop_app", boolean>>;
+  };
+  const passing = {
+    Plan: "success",
+    "Static checks": "success",
+    "Unit tests (1/2)": "success",
+    "Unit tests (2/2)": "success",
+    "E2E and model tests": "success",
+    "macOS tests and desktop app": "skipped",
+    "iOS tests": "skipped",
+    "CI result": "success",
+  };
+  const bases: string[] = [];
+  const check = (world: World = {}) =>
+    plan.ciPassed({
+      repo: "acme/app",
+      head,
+      gitRun: (...args: string[]) => {
+        if (args.at(-1) === `${head}^{tree}`) return "tree-1";
+        if (args[0] === "rev-parse" && args.includes("--verify")) return `base-of-${args.at(-1)}`;
+        throw new Error(`unexpected git ${args.join(" ")}`);
+      },
+      ghRun: (...args: string[]) => {
+        const path = args[1]!;
+        if (path.includes("/check-runs")) return JSON.stringify(world.own ?? []);
+        if (path.endsWith(`/commits/${head}/pulls`)) return JSON.stringify([{ number: 7, head: prHead }]);
+        if (path.endsWith(`/git/commits/${prHead}`)) return world.prTree ?? "tree-1";
+        if (path.endsWith("/pulls/7")) return String(world.commits ?? 2);
+        if (path.includes("/actions/runs?head_sha=")) return JSON.stringify(world.runs ?? [{ id: 41, created_at: "2026-01-01T00:00:00Z" }]);
+        const id = /\/actions\/runs\/(\d+)\/jobs/.exec(path)?.[1];
+        if (id) return JSON.stringify(Object.entries(world.jobs?.[Number(id)] ?? passing));
+        throw new Error(`unexpected gh ${args.join(" ")}`);
+      },
+      ciJobs: (base: string) => {
+        bases.push(base);
+        return { ios: false, macos_tests: false, desktop_app: false, ...world.needed };
+      },
+    });
+  // Its own: enough. Its own failed: not made up for by the pull request's.
+  assert.equal(check({ own: [{ status: "completed", conclusion: "success" }] }), "its own CI result");
+  assert.throws(() => check({ own: [{ status: "completed", conclusion: "failure" }] }), /CI failed on aaaaaaaaa/);
+  // Still running, or not started: the pull request's run of the same tree.
+  assert.equal(check({ own: [{ status: "in_progress", conclusion: null }] }), "pull request #7, run 41, the same tree");
+  assert.equal(check(), "pull request #7, run 41, the same tree");
+  // What its changes call for is reckoned from main before the merge: the commit less the pull request's two commits.
+  assert.equal(bases.at(-1), `base-of-${head}~2^{commit}`);
+  // Other code: a merge that resolved a conflict, or main moved on before the rebase.
+  assert.throws(() => check({ prTree: "tree-2" }), /CI has not passed on aaaaaaaaa \(#7 was tested with other code\)/);
+  // A job the changes call for, left out of that run (its plan saw a smaller change).
+  assert.throws(() => check({ needed: { ios: true } }), /#7's run 41 did not pass iOS tests/);
+  assert.throws(() => check({ needed: { desktop_app: true } }), /did not pass macOS tests and desktop app/);
+  assert.equal(check({ needed: { ios: true }, jobs: { 41: { ...passing, "iOS tests": "success" } } }), "pull request #7, run 41, the same tree");
+  // The newest run counts: an older one that passed does not, a newer that failed does.
+  const runs = [
+    { id: 41, created_at: "2026-01-01T00:00:00Z" },
+    { id: 42, created_at: "2026-01-02T00:00:00Z" },
+  ];
+  assert.throws(
+    () => check({ runs, jobs: { 41: passing, 42: { ...passing, "Unit tests (1/2)": "failure", "CI result": "failure" } } }),
+    /run 42 did not pass Unit tests \(1\/2\), CI result/,
+  );
+  assert.throws(() => check({ runs: [] }), /#7 has no CI run/);
 });

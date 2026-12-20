@@ -8,8 +8,9 @@
 // - The build is BUILD_BASE + the workflow's run number: rising with every run, the same when a run is re-run. It must
 //   be above every release's build there is: Gooko 0.1.x compares builds alone when its app starts its server's update.
 // - The notes are docs/releases/<version>.md.
-// - The tag is on main or a release/ branch, at a commit whose "CI result" passed; on a release/ branch only, it brings
-//   no migration main lacks.
+// - The tag is on main or a release/ branch, at a commit whose "CI result" passed (or, its own run not done yet, the
+//   pull request it was merged from passed with the same tree: ciPassed); on a release/ branch only, it brings no
+//   migration main lacks.
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -17,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { desktopReleaseId } from "../apps/desktop/scripts/release-id.mjs";
 import { compareReleases, parseVersion } from "../src/shared/version.ts";
 import { releaseNotesFile } from "./release-notes.mjs";
+import { ciJobsSince } from "./verify-changed.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -196,9 +198,69 @@ export function latestReleaseTitle(repo) {
   }
 }
 
+/** The jobs of CI (.github/workflows/ci.yml) every run has, and those its plan turns on, by the plan's outputs. */
+const CI_JOBS = ["Plan", "Static checks", "Unit tests (1/2)", "Unit tests (2/2)", "E2E and model tests", "CI result"];
+const CI_PLANNED_JOBS = { "macOS tests and desktop app": ["macos_tests", "desktop_app"], "iOS tests": ["ios"] };
+
+/**
+ * How `head` passed CI, or an error. Its own "CI result"; else, its run not done yet, the newest CI run of the pull
+ * request it was merged from, when that pull request's head has the same tree (the same code, workflow included) and
+ * the run passed every job, the path-filtered ones this commit's changes call for among them (ciJobs: what CI's plan
+ * answers for the changes since a base). Its changes are those since main was before the merge: `head` less the pull
+ * request's commits (a rebase merge copies them; fewer, as a squash makes, only reaches further back).
+ */
+export function ciPassed({ repo, head, gitRun, ghRun, ciJobs }) {
+  const own = JSON.parse(
+    ghRun("api", `repos/${repo}/commits/${head}/check-runs?check_name=${encodeURIComponent("CI result")}`, "--jq", "[.check_runs[] | {status, conclusion}]"),
+  );
+  if (own.some((run) => run.conclusion === "success")) return "its own CI result";
+  const waiting = 'wait for its "CI result", then re-run this';
+  if (own.length && own.every((run) => run.status === "completed")) throw new Error(`CI failed on ${head.slice(0, 9)}: ${waiting}`);
+  const tree = gitRun("rev-parse", `${head}^{tree}`);
+  const pulls = JSON.parse(ghRun("api", `repos/${repo}/commits/${head}/pulls`, "--jq", "[.[] | select(.merged_at != null) | {number, head: .head.sha}]"));
+  const why = [];
+  for (const pull of pulls) {
+    if (ghRun("api", `repos/${repo}/git/commits/${pull.head}`, "--jq", ".tree.sha") !== tree) {
+      why.push(`#${pull.number} was tested with other code`);
+      continue;
+    }
+    const commits = Number(ghRun("api", `repos/${repo}/pulls/${pull.number}`, "--jq", ".commits"));
+    let needed;
+    try {
+      needed = ciJobs(gitRun("rev-parse", "--verify", `${head}~${commits}^{commit}`));
+    } catch {
+      why.push(`#${pull.number}: main before it is not in this checkout`);
+      continue;
+    }
+    const runs = JSON.parse(
+      ghRun(
+        "api",
+        `repos/${repo}/actions/runs?head_sha=${pull.head}&event=pull_request`,
+        "--jq",
+        '[.workflow_runs[] | select(.path == ".github/workflows/ci.yml") | {id, created_at}]',
+      ),
+    );
+    const run = runs.sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+    if (!run) {
+      why.push(`#${pull.number} has no CI run`);
+      continue;
+    }
+    // The newest attempt of each job.
+    const jobs = new Map(JSON.parse(ghRun("api", `repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`, "--jq", "[.jobs[] | [.name, .conclusion]]")));
+    const required = [...CI_JOBS, ...Object.entries(CI_PLANNED_JOBS).flatMap(([job, outputs]) => (outputs.some((output) => needed[output]) ? [job] : []))];
+    const short = required.filter((job) => jobs.get(job) !== "success");
+    if (short.length) {
+      why.push(`#${pull.number}'s run ${run.id} did not pass ${short.join(", ")}`);
+      continue;
+    }
+    return `pull request #${pull.number}, run ${run.id}, the same tree`;
+  }
+  throw new Error(`CI has not passed on ${head.slice(0, 9)}${why.length ? ` (${why.join("; ")})` : ""}: ${waiting}`);
+}
+
 /** The checks before a release is built (see the top of this file); `ports` stand in for git, gh and the files in tests. */
 export function plan(env, ports = {}) {
-  const { git: gitRun = git, gh: ghRun = gh, notesFile = releaseNotesFile } = ports;
+  const { git: gitRun = git, gh: ghRun = gh, notesFile = releaseNotesFile, ciJobs = ciJobsSince } = ports;
   const rehearsal = env.REHEARSAL === "1";
   const pkg = ports.pkg ?? JSON.parse(readFileSync(join(ROOT, "apps/desktop/package.json"), "utf8"));
   const name = env.TAG?.trim() || (rehearsal ? `v${pkg.version}` : "");
@@ -258,13 +320,7 @@ export function plan(env, ports = {}) {
         );
       }
     }
-    const passed = ghRun(
-      "api",
-      `repos/${repo}/commits/${head}/check-runs?check_name=${encodeURIComponent("CI result")}`,
-      "--jq",
-      '[.check_runs[] | select(.conclusion == "success")] | length',
-    );
-    if (passed === "0") throw new Error(`CI has not passed on ${head.slice(0, 9)}: wait for its "CI result", then re-run this`);
+    console.log(`CI passed: ${ciPassed({ repo, head, gitRun, ghRun, ciJobs })}`);
   }
 
   const out = { tag: tag.tag, version: tag.version, build: String(build), prerelease: String(tag.prerelease) };

@@ -36,8 +36,11 @@ jobs:
     permissions:
       # Make the release and upload its files.
       contents: write
-      # The commit's "CI result".
+      # The commit's "CI result"; before main's run is done, the run of the pull request it was merged from
+      # (scripts/desktop-release.mjs, ciPassed).
       checks: read
+      pull-requests: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
