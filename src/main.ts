@@ -3,13 +3,13 @@
 // Projects are ~/.gooko/projects/<id>/project.json (src/projects.ts); each person's things are ~/.gooko/users/<id>/
 // (src/people.ts, docs/multi-user.md).
 // Settings (default model, branch prefix, worktree root) are ~/.gooko/settings.json (src/settings.ts).
-// Env: GOOKO_BIND (default 0.0.0.0), GOOKO_PORT (default 4801),
+// Env: GOOKO_BIND (instead of the settings' listenOnNetwork: 0.0.0.0 or 127.0.0.1), GOOKO_PORT (default 4801),
 //      GOOKO_MODEL (overrides the settings' model), GOOKO_IDLE_MINUTES (default 30),
 //      GOOKO_MAX_PROCESSES (default 8), GOOKO_MAX_RUNNING_SESSIONS (per person, default 3),
 //      GOOKO_VAULT_KEY / GOOKO_VAULT_KEY_FILE (the saved secrets' master key instead of the Keychain: src/vault).
 
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, unwatchFile, watchFile } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { findCuaDriverBinary } from "./computer-control.ts";
@@ -23,7 +23,7 @@ import { loginShellPath } from "./login-path.ts";
 import { removeLocalCredential, writeLocalCredential } from "./pairing.ts";
 import { runningRelease } from "./release.ts";
 import { startServer } from "./server.ts";
-import { loadSettings } from "./settings.ts";
+import { listenAddress, loadSettings, openForPairing, pinListenOnNetwork, saveSettings } from "./settings.ts";
 import { Store } from "./store.ts";
 import { ensureTlsIdentity } from "./tls.ts";
 import { createUpdateControl, detectService, writeServiceInfo } from "./update/control.ts";
@@ -40,6 +40,8 @@ const home = gookoHome();
 prepareHome(home);
 const serverDir = join(home.root, "server");
 acquireLock(join(serverDir, "server.lock"));
+// Before the database exists: a new home listens on this Mac alone, one from before the setting as it did (src/settings.ts).
+pinListenOnNetwork(home);
 const updateFiles = updatePaths(serverDir);
 ensureUpdateDirs(updateFiles);
 for (const report of markInterrupted(updateFiles)) console.error(`${new Date().toISOString()} update ${report.id} was interrupted: ${report.error}`);
@@ -89,7 +91,7 @@ let localSecret: string | undefined = randomBytes(32).toString("hex");
 
 const pkgVersion: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version ?? "0.0.0";
 const port = Number(process.env.GOOKO_PORT ?? 4801);
-const bind = process.env.GOOKO_BIND ?? "0.0.0.0";
+const bind = listenAddress(home).address;
 const updates = smoke
   ? undefined
   : createUpdateService({
@@ -113,6 +115,11 @@ const server = await startServer({
   tls,
   port,
   bind,
+  listen: {
+    wanted: () => listenAddress(home),
+    openForPairing: () => openForPairing(home),
+    setOnNetwork: (on) => saveSettings(home, { listenOnNetwork: on }),
+  },
   localSecret: () => localSecret,
   publicUrls: () => loadSettings(home).publicUrls,
   // One with a user and password is not passed on (the app has no way to give them): the app takes the system's.
@@ -141,7 +148,15 @@ if (!smoke) {
 }
 // How the run that restarted this server ended, for the conversation that asked.
 updates?.deliverNotices();
-console.log(`${new Date().toISOString()} Gooko v${pkgVersion} server on wss://${bind}:${port}, certificate SHA-256 ${tls.fingerprint}`);
+console.log(
+  `${new Date().toISOString()} Gooko v${pkgVersion} server on wss://${bind}:${port} (${listenAddress(home).source === "env" ? "GOOKO_BIND" : "listenOnNetwork"}), certificate SHA-256 ${tls.fingerprint}`,
+);
+// A change of listenOnNetwork from anywhere (`node src/cli.ts pair`, an edit by hand; Settings applies its own at once)
+// moves the listener within a few seconds.
+const settingsFile = join(home.root, "settings.json");
+watchFile(settingsFile, { interval: 2000, persistent: false }, () => {
+  server.applyListen().catch((error: unknown) => console.error(`${new Date().toISOString()} listen:`, error));
+});
 
 // A bug in one handler must not take the server (and every running turn) down.
 process.on("unhandledRejection", (reason) => console.error(`${new Date().toISOString()} unhandled rejection:`, reason));
@@ -166,6 +181,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     await host.drainAll(Math.max(10_000, deadline - Date.now()));
     await gooko.dispose();
     updates?.dispose();
+    unwatchFile(settingsFile);
     await server.close();
     store.close();
     process.exit(0);

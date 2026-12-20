@@ -1,5 +1,7 @@
 // `node src/cli.ts pair | members | devices | revoke <id> | doctor | update` — people, devices, health and self-update on the server machine.
-//   pair     prints a pairing link (addresses, certificate fingerprint, one-time code valid 10 minutes); `--user <id>` for a member
+//   pair     prints a pairing link (addresses, certificate fingerprint, one-time code valid 10 minutes); `--user <id>` for a member.
+//            A server that only this Mac reaches by the settings' listenOnNetwork is let onto the network (the running
+//            server notices within a few seconds); one kept there by GOOKO_BIND is reported instead
 //   members  lists the people on this server
 //   devices  lists paired devices
 //   revoke   revokes a device; the server drops its connections within a few seconds
@@ -7,15 +9,15 @@
 //   auth status | login <provider> [--api-key] [--no-browser] | logout <provider> | link-pi | unlink-pi  model sign-ins (src/model-auth/cli.ts)
 //   doctor [--json] [--export <file>]  read-only checks with what to do, and a diagnostics file to share (src/setup)
 //   vault status | get | rotate-key  the saved secrets' vault (src/vault/cli.ts)
-// Extra addresses for the link (Headscale, Surge...): settings.publicUrls or GOOKO_PUBLIC_URLS="wss://100.64.0.3:4801,wss://...".
+// Extra addresses for the link (a mesh VPN, a tunnel or a reverse proxy): settings.publicUrls or GOOKO_PUBLIC_URLS="wss://host.example.com:4801,wss://...".
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { filesCommand } from "./files/cli.ts";
-import { gookoHome } from "./home.ts";
+import { envFileValue, gookoHome } from "./home.ts";
 import { authCommand } from "./model-auth/cli.ts";
-import { buildPairingLink, pairingUrls } from "./pairing.ts";
+import { buildPairingLink, isLoopbackBind, pairingUrls } from "./pairing.ts";
 import { pushCommand } from "./push/cli.ts";
-import { loadSettings } from "./settings.ts";
+import { loadSettings, openForPairing, pinListenOnNetwork } from "./settings.ts";
 import { doctorCommand } from "./setup/cli.ts";
 import { Store } from "./store.ts";
 import { ensureTlsIdentity } from "./tls.ts";
@@ -24,9 +26,11 @@ import { vaultCommand } from "./vault/cli.ts";
 
 const home = gookoHome();
 const [command, ...rest] = process.argv.slice(2);
-// `update`, `auth`, `vault`, and `files` never open the live database through Store.
-const store =
-  command === "update" || command === "auth" || command === "vault" || command === "files" ? undefined : new Store(join(home.root, "server", "app.sqlite"));
+// `update`, `auth`, `vault`, and `files` never open the live database through Store. Before one does, a new home gets
+// the setting the server would give it (src/settings.ts `pinListenOnNetwork`).
+const opensStore = !(command === "update" || command === "auth" || command === "vault" || command === "files");
+if (opensStore) pinListenOnNetwork(home);
+const store = opensStore ? new Store(join(home.root, "server", "app.sqlite")) : undefined;
 const port = Number(process.env.GOOKO_PORT ?? 4801);
 
 if (command === "update") {
@@ -41,13 +45,29 @@ if (command === "update") {
   process.exitCode = 1;
 } else if (command === "pair") {
   const { values } = parseArgs({ args: rest, options: { user: { type: "string" } } });
-  const tls = ensureTlsIdentity(join(home.root, "server", "tls"));
-  // `pair --user <id>`: a link for a member's device (`node src/cli.ts members` lists the ids).
-  const code = store.createPairingCode(values.user ?? store.accounts.owner().id);
-  const urls = pairingUrls(port, loadSettings(home).publicUrls);
-  const payload = { v: 1 as const, urls, fp: tls.fingerprint, code };
-  console.log(buildPairingLink(payload));
-  console.error(`\ncode ${code} (10 minutes, once)\naddresses ${payload.urls.join(" ")}\ncertificate ${tls.fingerprint}`);
+  // The service takes GOOKO_BIND from server/gooko.env, which a terminal does not load.
+  const bindFromFile = envFileValue(join(home.root, "server", "gooko.env"), "GOOKO_BIND");
+  const env = process.env.GOOKO_BIND === undefined && bindFromFile !== undefined ? { ...process.env, GOOKO_BIND: bindFromFile } : process.env;
+  const listen = openForPairing(home, env);
+  const publicUrls = loadSettings(home, env).publicUrls;
+  const urls = pairingUrls(port, publicUrls, env, undefined, undefined, listen.address);
+  if (isLoopbackBind(listen.address) && urls.length === 0) {
+    console.error(
+      `This server only listens on this Mac: GOOKO_BIND=${listen.address} is set (in ${join(home.root, "server", "gooko.env")} or the environment), so no other device can reach it.\nRemove GOOKO_BIND and restart the server, or add a remote access URL that reaches this Mac (settings.publicUrls or GOOKO_PUBLIC_URLS).`,
+    );
+    process.exitCode = 1;
+  } else {
+    const tls = ensureTlsIdentity(join(home.root, "server", "tls"));
+    // `pair --user <id>`: a link for a member's device (`node src/cli.ts members` lists the ids).
+    const code = store.createPairingCode(values.user ?? store.accounts.owner().id);
+    const payload = { v: 1 as const, urls, fp: tls.fingerprint, code };
+    console.log(buildPairingLink(payload));
+    console.error(`\ncode ${code} (10 minutes, once)\naddresses ${payload.urls.join(" ")}\ncertificate ${tls.fingerprint}`);
+    if (listen.turnedOn)
+      console.error(
+        "\nThe server listened on this Mac only; it now listens on the network too (settings.json listenOnNetwork), within a few seconds if it is running.",
+      );
+  }
 } else if (command === "doctor") {
   process.exitCode = await doctorCommand(home, store, rest);
 } else if (command === "members") {

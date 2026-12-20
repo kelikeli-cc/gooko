@@ -1,0 +1,324 @@
+// Where the client API listens: loopback for a new home, every interface for one from before the setting, GOOKO_BIND
+// over both, a live switch that keeps open connections, and pairing another device opening it to the network.
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import { createServer as createNetServer } from "node:net";
+import { networkInterfaces } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import WebSocket from "ws";
+import { ConversationHost } from "../src/conversations.ts";
+import { saveSettingsRequest } from "../src/gooko/settings-requests.ts";
+import { type GookoHome, gookoHome, prepareHome } from "../src/home.ts";
+import { pairingUrls, reachableLanAddresses } from "../src/pairing.ts";
+import type { ServerMessage } from "../src/protocol.ts";
+import { type RunningServer, startServer } from "../src/server.ts";
+import { listenAddress, loadSettings, openForPairing, pinListenOnNetwork, saveSettings } from "../src/settings.ts";
+import { ensureTlsIdentity } from "../src/tls.ts";
+import { scratch, TEST_USER, testStore, zhError } from "./helpers.ts";
+
+const raw = (home: GookoHome) => JSON.parse(readFileSync(join(home.root, "settings.json"), "utf8")) as Record<string, unknown>;
+const NO_BIND: NodeJS.ProcessEnv = {};
+
+/** A non-loopback IPv4 address of this machine, to reach a listener on every interface from (none: loopback only). */
+const otherAddress = Object.values(networkInterfaces())
+  .flat()
+  .find((nic) => nic && nic.family === "IPv4" && !nic.internal)?.address;
+
+test("a new home listens on this Mac alone; a home from before the setting keeps every interface", () => {
+  const fresh = gookoHome({ GOOKO_HOME: scratch("listen-new") });
+  prepareHome(fresh);
+  pinListenOnNetwork(fresh);
+  assert.equal(raw(fresh).listenOnNetwork, false);
+  assert.equal(loadSettings(fresh, NO_BIND).listenOnNetwork, false);
+  assert.deepEqual(listenAddress(fresh, NO_BIND), { address: "127.0.0.1", source: "settings" });
+
+  // An install from before: its settings.json has no key. Written once as true, then never moved.
+  const old = gookoHome({ GOOKO_HOME: scratch("listen-old") });
+  prepareHome(old);
+  writeFileSync(join(old.root, "settings.json"), `${JSON.stringify({ model: "a/one" })}\n`);
+  pinListenOnNetwork(old);
+  assert.equal(raw(old).listenOnNetwork, true);
+  assert.equal(raw(old).model, "a/one");
+  assert.deepEqual(listenAddress(old, NO_BIND), { address: "0.0.0.0", source: "settings" });
+  saveSettings(old, { listenOnNetwork: false });
+  pinListenOnNetwork(old);
+  assert.equal(raw(old).listenOnNetwork, false, "a choice once made is kept");
+
+  // A database but no settings file is an install too.
+  const dbOnly = gookoHome({ GOOKO_HOME: scratch("listen-db-only") });
+  prepareHome(dbOnly);
+  writeFileSync(join(dbOnly.root, "server", "app.sqlite"), "");
+  pinListenOnNetwork(dbOnly);
+  assert.equal(raw(dbOnly).listenOnNetwork, true);
+
+  // Unpinned (a file that doesn't read is left alone) reads as before the setting: every interface.
+  const broken = gookoHome({ GOOKO_HOME: scratch("listen-broken") });
+  prepareHome(broken);
+  writeFileSync(join(broken.root, "settings.json"), "{not json");
+  pinListenOnNetwork(broken);
+  assert.equal(readFileSync(join(broken.root, "settings.json"), "utf8"), "{not json");
+  assert.equal(loadSettings(broken, NO_BIND).listenOnNetwork, true);
+});
+
+test("GOOKO_BIND wins over the setting, and pairing leaves it as it is", () => {
+  const home = gookoHome({ GOOKO_HOME: scratch("listen-env") });
+  prepareHome(home);
+  pinListenOnNetwork(home);
+  assert.deepEqual(listenAddress(home, { GOOKO_BIND: "0.0.0.0" }), { address: "0.0.0.0", source: "env" });
+  assert.equal(loadSettings(home, { GOOKO_BIND: "0.0.0.0" }).listenOnNetwork, true);
+  saveSettings(home, { listenOnNetwork: true });
+  assert.deepEqual(listenAddress(home, { GOOKO_BIND: "127.0.0.1" }), { address: "127.0.0.1", source: "env" });
+  assert.equal(loadSettings(home, { GOOKO_BIND: "127.0.0.1" }).listenOnNetwork, false);
+
+  saveSettings(home, { listenOnNetwork: false });
+  const forced = openForPairing(home, { GOOKO_BIND: "127.0.0.1" });
+  assert.deepEqual(forced, { address: "127.0.0.1", source: "env", turnedOn: false });
+  assert.equal(raw(home).listenOnNetwork, false, "GOOKO_BIND decides: the setting is not touched");
+
+  // By the setting alone, pairing another device lets it onto the network (`node src/cli.ts pair` and the app's).
+  assert.deepEqual(openForPairing(home, NO_BIND), { address: "0.0.0.0", source: "settings", turnedOn: true });
+  assert.equal(raw(home).listenOnNetwork, true);
+  assert.deepEqual(openForPairing(home, NO_BIND), { address: "0.0.0.0", source: "settings", turnedOn: false });
+});
+
+test("pairing links offer only the addresses listened on", () => {
+  const nic = (address: string, internal = false) => ({
+    address,
+    netmask: "255.255.255.0",
+    family: "IPv4" as const,
+    mac: "00:00:00:00:00:00",
+    internal,
+    cidr: `${address}/24`,
+  });
+  const nics = { lo0: [nic("127.0.0.1", true)], en0: [nic("192.168.1.20")], utun4: [nic("100.64.0.3")] };
+  const all = ["wss://192.168.1.20:4801", "wss://100.64.0.3:4801", "wss://host.local:4801"];
+  assert.deepEqual(pairingUrls(4801, [], {}, nics, "Host", "0.0.0.0"), all);
+  assert.deepEqual(pairingUrls(4801, [], {}, nics, "Host"), all, "every interface unless told otherwise");
+  assert.deepEqual(pairingUrls(4801, [], {}, nics, "Host", "127.0.0.1"), []);
+  // A tunnel or proxy that ends on this Mac still reaches loopback.
+  assert.deepEqual(pairingUrls(4801, ["wss://host.example.com:443"], {}, nics, "Host", "127.0.0.1"), ["wss://host.example.com"]);
+  assert.deepEqual(pairingUrls(4801, [], {}, nics, "Host", "192.168.1.20"), ["wss://192.168.1.20:4801"]);
+  assert.deepEqual(reachableLanAddresses("127.0.0.1", nics), []);
+  assert.deepEqual(reachableLanAddresses("::", nics), ["192.168.1.20", "100.64.0.3"]);
+});
+
+async function freePort(): Promise<number> {
+  const probe = createNetServer();
+  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
+  const { port } = probe.address() as { port: number };
+  await new Promise<void>((resolve) => probe.close(() => resolve()));
+  return port;
+}
+
+/** An authenticated client: its welcome, and the next message it is sent. */
+function connect(address: string, port: number, token: string) {
+  return new Promise<{ ws: WebSocket; welcome: ServerMessage; next: () => Promise<ServerMessage> }>((resolve, reject) => {
+    const ws = new WebSocket(`wss://${address}:${port}`, { rejectUnauthorized: false });
+    const queue: ServerMessage[] = [];
+    const waiters: ((message: ServerMessage) => void)[] = [];
+    const next = () => (queue.length > 0 ? Promise.resolve(queue.shift()!) : new Promise<ServerMessage>((res) => waiters.push(res)));
+    ws.on("message", (data) => {
+      const message = JSON.parse(String(data)) as ServerMessage;
+      const waiter = waiters.shift();
+      if (waiter) waiter(message);
+      else queue.push(message);
+    });
+    ws.on("error", reject);
+    ws.on("open", async () => {
+      ws.send(JSON.stringify({ t: "hello", token, platform: "ios" }));
+      resolve({ ws, welcome: await next(), next });
+    });
+  });
+}
+
+/** Whether a TLS WebSocket can be opened at the address now (refused: false). */
+const reachable = (address: string, port: number) =>
+  new Promise<boolean>((resolve) => {
+    const ws = new WebSocket(`wss://${address}:${port}`, { rejectUnauthorized: false });
+    ws.on("open", () => {
+      ws.close();
+      resolve(true);
+    });
+    ws.on("error", () => resolve(false));
+  });
+
+async function request(client: Awaited<ReturnType<typeof connect>>, method: string, params: Record<string, unknown> = {}) {
+  const key = `k-${Math.random()}`;
+  client.ws.send(JSON.stringify({ t: "request", key, method, params }));
+  for (;;) {
+    const message = await client.next();
+    if (message.t === "response" && message.key === key) return message;
+  }
+}
+
+async function serverFor(name: string, env: NodeJS.ProcessEnv = NO_BIND) {
+  const dir = scratch(name);
+  const home = gookoHome({ GOOKO_HOME: dir });
+  prepareHome(home);
+  pinListenOnNetwork(home);
+  const store = testStore(join(dir, "server", "app.sqlite"));
+  const host = new ConversationHost(home, store, { model: "anthropic/claude-sonnet-4-6" });
+  const tls = ensureTlsIdentity(join(dir, "tls"));
+  const port = await freePort();
+  const server: RunningServer = await startServer({
+    host,
+    store,
+    tls,
+    port,
+    bind: listenAddress(home, env).address,
+    listen: {
+      wanted: () => listenAddress(home, env),
+      openForPairing: () => openForPairing(home, env),
+      setOnNetwork: (on) => saveSettings(home, { listenOnNetwork: on }),
+    },
+    publicUrls: () => loadSettings(home).publicUrls,
+    localSecret: "s".repeat(64),
+  });
+  return { home, store, port, server };
+}
+
+test("switching where it listens keeps open connections and accepts on the new address", async () => {
+  const { home, store, port, server } = await serverFor("listen-switch");
+  try {
+    assert.equal(server.listenAddress(), "127.0.0.1");
+    if (otherAddress) assert.equal(await reachable(otherAddress, port), false, "a new home is not on the network");
+    const device = store.registerDevice("iPhone");
+    const first = await connect("127.0.0.1", port, device.token);
+    assert.equal(first.welcome.t, "welcome");
+    if (first.welcome.t === "welcome") assert.deepEqual(first.welcome.host?.lanAddresses, [], "nothing else to try while on loopback");
+
+    saveSettings(home, { listenOnNetwork: true });
+    assert.equal(await server.applyListen(), "0.0.0.0");
+    // The connection made before is still answered.
+    const answer = await request(first, "set_client_state", { state: "present" });
+    assert.equal(answer.t === "response" && answer.error, undefined);
+    assert.equal(await reachable("127.0.0.1", port), true);
+    if (otherAddress) {
+      const second = await connect(otherAddress, port, device.token);
+      assert.equal(second.welcome.t, "welcome");
+      if (second.welcome.t === "welcome") assert.ok(second.welcome.host?.lanAddresses.includes(otherAddress));
+      saveSettings(home, { listenOnNetwork: false });
+      assert.equal(await server.applyListen(), "127.0.0.1");
+      // Both stay; only new connections from elsewhere are refused.
+      assert.equal(second.ws.readyState, WebSocket.OPEN);
+      const again = await request(second, "set_client_state", { state: "away" });
+      assert.equal(again.t === "response" && again.error, undefined);
+      assert.equal(await reachable(otherAddress, port), false);
+      second.ws.close();
+    } else {
+      saveSettings(home, { listenOnNetwork: false });
+      assert.equal(await server.applyListen(), "127.0.0.1");
+    }
+    assert.equal(first.ws.readyState, WebSocket.OPEN);
+    assert.equal(await reachable("127.0.0.1", port), true);
+    first.ws.close();
+  } finally {
+    await server.close();
+  }
+});
+
+test("an address that can't be listened on keeps the old listener and reports why", async () => {
+  // 192.0.2.0/24 is for documentation: no interface has .254 here (eth0 may hold another of its addresses).
+  const env = { GOOKO_BIND: "127.0.0.1" };
+  const { port, server } = await serverFor("listen-fail", env);
+  try {
+    env.GOOKO_BIND = "192.0.2.254";
+    await assert.rejects(() => server.applyListen(), /EADDRNOTAVAIL|EINVAL/);
+    assert.equal(server.listenAddress(), "127.0.0.1");
+    assert.equal(await reachable("127.0.0.1", port), true);
+    // The next switch works from there.
+    env.GOOKO_BIND = "0.0.0.0";
+    assert.equal(await server.applyListen(), "0.0.0.0");
+    assert.equal(await reachable("127.0.0.1", port), true);
+  } finally {
+    await server.close();
+  }
+});
+
+test("pairing another device lets a loopback server onto the network; the host's own app does not", async () => {
+  const { home, store, port, server } = await serverFor("listen-pair");
+  try {
+    // "Use on this Mac": the host's app pairs over loopback with the local secret, and the server stays local.
+    const paired = await new Promise<ServerMessage>((resolve, reject) => {
+      const ws = new WebSocket(`wss://127.0.0.1:${port}`, { rejectUnauthorized: false });
+      ws.on("error", reject);
+      ws.on("open", () => ws.send(JSON.stringify({ t: "pair_local", secret: "s".repeat(64), name: "Mac" })));
+      ws.on("message", (data) => {
+        resolve(JSON.parse(String(data)) as ServerMessage);
+        ws.close();
+      });
+    });
+    assert.equal(paired.t, "paired");
+    assert.equal(raw(home).listenOnNetwork, false);
+    assert.equal(server.listenAddress(), "127.0.0.1");
+
+    // A member can't open the owner's host: they are told to ask.
+    const bob = store.accounts.createMember("Bob");
+    const bobDevice = store.redeemPairingCode(store.createPairingCode(bob.id, 60_000), "iPhone");
+    assert.ok(bobDevice.ok);
+    const member = await connect("127.0.0.1", port, bobDevice.token);
+    const refused = await request(member, "create_pairing");
+    assert.match(String(refused.t === "response" && refused.error), /only accepts connections from this Mac/);
+    assert.equal(raw(home).listenOnNetwork, false);
+    member.ws.close();
+
+    // The owner's "Pair a device".
+    const owner = await connect("127.0.0.1", port, store.registerDevice("Mac").token);
+    const offer = await request(owner, "create_pairing");
+    assert.equal(offer.t === "response" && offer.error, undefined);
+    assert.equal(raw(home).listenOnNetwork, true);
+    assert.equal(server.listenAddress(), "0.0.0.0");
+    const urls = offer.t === "response" ? (offer.result as { urls: string[] }).urls : [];
+    if (otherAddress) {
+      assert.ok(urls.includes(`wss://${otherAddress}:${port}`));
+      assert.equal(await reachable(otherAddress, port), true);
+    }
+    assert.ok(!urls.some((url) => url.includes("127.0.0.1")));
+    owner.ws.close();
+  } finally {
+    await server.close();
+  }
+});
+
+test("a server GOOKO_BIND keeps on loopback says so instead of a link no device can use", async () => {
+  const { home, store, port, server } = await serverFor("listen-pair-env", { GOOKO_BIND: "127.0.0.1" });
+  try {
+    const owner = await connect("127.0.0.1", port, store.registerDevice("Mac").token);
+    const refused = await request(owner, "create_pairing");
+    assert.match(String(refused.t === "response" && refused.error), /only listens on this Mac: GOOKO_BIND=127\.0\.0\.1/);
+    assert.equal(server.listenAddress(), "127.0.0.1");
+    // A remote access URL (a tunnel ending on this Mac) is a way in: the link carries it alone.
+    saveSettings(home, { publicUrls: ["wss://host.example.com:443"] });
+    const offer = await request(owner, "create_pairing");
+    assert.equal(offer.t === "response" && offer.error, undefined);
+    assert.deepEqual(offer.t === "response" && (offer.result as { urls: string[] }).urls, ["wss://host.example.com"]);
+    assert.equal(server.listenAddress(), "127.0.0.1");
+    owner.ws.close();
+  } finally {
+    await server.close();
+  }
+});
+
+test("Settings saves listenOnNetwork for the owner, and refuses it while GOOKO_BIND decides", async () => {
+  const dir = scratch("listen-save");
+  const home = gookoHome({ GOOKO_HOME: dir });
+  prepareHome(home);
+  pinListenOnNetwork(home);
+  const store = testStore(join(dir, "server", "app.sqlite"));
+  const ctx = { home, store, host: { recycle: async () => undefined }, assistants: () => [], modelsReady: () => undefined } as never;
+  const owner = { userId: TEST_USER, role: "owner", deviceId: "d", deviceName: "Mac", isLocal: true, platform: "macos", remoteAddress: "" } as never;
+  const before = process.env.GOOKO_BIND;
+  try {
+    delete process.env.GOOKO_BIND;
+    await saveSettingsRequest(ctx, { listenOnNetwork: true }, owner);
+    assert.equal(raw(home).listenOnNetwork, true);
+    await assert.rejects(() => saveSettingsRequest(ctx, { listenOnNetwork: "yes" }, owner), /listenOnNetwork must be a boolean/);
+    process.env.GOOKO_BIND = "127.0.0.1";
+    await assert.rejects(() => saveSettingsRequest(ctx, { listenOnNetwork: false }, owner), zhError(/GOOKO_BIND/));
+    assert.equal(raw(home).listenOnNetwork, true);
+  } finally {
+    if (before === undefined) delete process.env.GOOKO_BIND;
+    else process.env.GOOKO_BIND = before;
+  }
+});

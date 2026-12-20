@@ -14,6 +14,7 @@ import type { PushService } from "../push/service.ts";
 import { runningRelease } from "../release.ts";
 import {
   assistantDefaults,
+  listenAddress,
   loadPersonSettings,
   loadSettings,
   normalizeClockHHMM,
@@ -52,6 +53,8 @@ export function settingsSnapshot(home: GookoRequestContext["home"], store: Store
     // The proxy's address (never a password in it) and where it comes from: env, settings, direct or unset.
     ...(proxy.url ? { httpProxy: withoutPassword(proxy.url) } : {}),
     httpProxySource: proxy.source,
+    // `settings.listenOnNetwork` comes from GOOKO_BIND (env, and Settings cannot change it) or the owner's setting.
+    listenOnNetworkSource: listenAddress(home).source,
     ownDefaults: own.defaults,
     routinesPaused: own.routinesPaused,
     quietHours: own.quietHours,
@@ -128,6 +131,17 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: Read
   if (scope !== undefined) {
     if (scope !== "all" && scope !== "conversations") throw new Error("httpProxyScope must be all or conversations");
     patch.httpProxyScope = scope;
+  }
+  // Every interface or this Mac alone (the server applies it before it answers). Not while GOOKO_BIND decides it.
+  const listenOnNetwork = typed("listenOnNetwork", "boolean") as boolean | undefined;
+  if (listenOnNetwork !== undefined) {
+    if (listenAddress(ctx.home).source === "env") {
+      throw clientError(
+        "Where the server listens is set by GOOKO_BIND on the host. Change it there.",
+        "服务端的监听地址由主机上的 GOOKO_BIND 指定，请在那里修改",
+      );
+    }
+    patch.listenOnNetwork = listenOnNetwork;
   }
   const userContext = str("userContext");
   if (userContext !== undefined) saveUserContext(ctx.home, client.userId, userContext);

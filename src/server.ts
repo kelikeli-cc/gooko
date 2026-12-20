@@ -3,7 +3,7 @@
 // connection authenticates, loopback included. Revoked devices are refused at their next message and dropped within a
 // few seconds. A bad message or socket error only ever closes that one connection.
 
-import { createServer } from "node:https";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { type WebSocket, WebSocketServer } from "ws";
 import { authorize, ownsConversation, scopeResult } from "./access.ts";
 import { readUserContext } from "./assistant.ts";
@@ -16,7 +16,7 @@ import { gookoIdentityRequest } from "./gooko/identity.ts";
 import type { Gooko } from "./gooko.ts";
 import { hostDisplayName } from "./hostname.ts";
 import { handleMembers, INVITE_TTL_MS, type PairingInvite } from "./members.ts";
-import { buildPairingLink, checkLocalPair, collectHostLanAddresses, isLocalConnection, pairingUrls } from "./pairing.ts";
+import { buildPairingLink, checkLocalPair, isLocalConnection, isLoopbackBind, pairingUrls, reachableLanAddresses } from "./pairing.ts";
 import { mainOf } from "./people.ts";
 import type {
   ClientContext,
@@ -35,7 +35,9 @@ import { PROTOCOL_VERSION } from "./protocol.ts";
 import type { ClientPresenceSnapshot } from "./push/service.ts";
 import { applyClientStateParams, resolveInitialPresence, snapshotPresenceForUser } from "./push/triggers.ts";
 import { noteClientLanguage } from "./reply-language.ts";
+import { type Listeners, startListeners } from "./server-listen.ts";
 import { isString, parseFileInputs, parseMessage } from "./server-parse.ts";
+import type { ListenAddress } from "./settings.ts";
 import type { MethodsIn, RequestMethod } from "./shared/methods.ts";
 import type { Store } from "./store.ts";
 import { suggestionInfoOf, taskInfoOf, tasksPayload } from "./tasks/requests.ts";
@@ -55,7 +57,18 @@ export interface ServerOptions {
   readonly ensurePerson?: (userId: string) => void;
   readonly tls: TlsIdentity;
   readonly port: number;
+  /** The address it listens on first. */
   readonly bind: string;
+  /**
+   * Where it is to listen now, for `applyListen` and before a pairing link (absent: it stays on `bind`). `wanted`:
+   * `GOOKO_BIND`, else the owner's `listenOnNetwork`; `openForPairing` turns that setting on when it keeps the server
+   * on loopback; `setOnNetwork` saves it.
+   */
+  readonly listen?: {
+    readonly wanted: () => ListenAddress;
+    readonly openForPairing: () => ListenAddress & { readonly turnedOn: boolean };
+    readonly setOnNetwork: (on: boolean) => void;
+  };
   /**
    * Current run's random secret written to 0600 local.json, for loopback `pair_local` and for the `hello` of the host's
    * own app (getter allows clearing on drain).
@@ -76,6 +89,14 @@ export interface ServerOptions {
 
 export interface RunningServer {
   close(): Promise<void>;
+  /** The address it listens on now. */
+  listenAddress(): string;
+  /**
+   * Moves the listener to `listen.wanted()` when that changed, without dropping a connection: the new address is
+   * listened on before the old one stops accepting (or right after, where the OS allows only one socket on the port).
+   * If the new address fails, the old one is kept and the error rejects. Calls run one after another.
+   */
+  applyListen(): Promise<string>;
   onlineDevices(): OnlineDeviceInfo[];
   devicesForUser(userId: string): ClientPresenceSnapshot[];
   /** Shows a notification on a connected desktop app (src/push/routing.ts decides which). */
@@ -126,9 +147,10 @@ interface MutableClientContext {
 }
 
 export function startServer(options: ServerOptions): Promise<RunningServer> {
-  const https = createServer({ key: options.tls.key, cert: options.tls.cert, minVersion: "TLSv1.3" });
+  // No server of its own: each listener (src/settings.ts `listenAddress`, switched live by `applyListen`) hands its
+  // upgrades over, so the sockets of a listener that stopped accepting stay with this one.
   const wss = new WebSocketServer({
-    server: https,
+    noServer: true,
     maxPayload: 16 * 2 ** 20,
     // Household server (2-6 devices, <200 KiB total): leave serverNoContextTakeover unset (undefined) so ws enables
     // context takeover whenever the client allows it AND honors `server_no_context_takeover` instead of returning 400.
@@ -140,6 +162,9 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     },
   });
   const live = new Map<WebSocket, MutableClientContext>();
+  let listeners: Listeners | undefined;
+  /** The address listened on now (src/server-listen.ts). */
+  const listeningAddress = () => listeners?.address() ?? options.bind;
   const pairAttempts = new Map<string, { count: number; since: number }>();
 
   /** Sends each socket the message built for its person (docs/multi-user.md §4.3: lists never cross people). */
@@ -278,10 +303,43 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     presenceChanged(users);
   };
 
-  /** A one-time pairing link for a device of `userId` (the owner's own, or an invited member's). */
+  /**
+   * Before a link for a device that is not this Mac (the host's own app pairs with `pair_local`): an owner's request
+   * lets a server kept on loopback by the setting listen on the network, and a server that still only this Mac can
+   * reach, with no remote access URL either, refuses with why.
+   */
+  const readyForPairing = async (role: UserRole) => {
+    // Without a say in where it listens (a test's server), the link carries what it listens on, nothing more.
+    if (!options.listen) return;
+    const opened = role === "owner" ? options.listen.openForPairing() : undefined;
+    if (opened) {
+      try {
+        await applyListen();
+      } catch (error) {
+        if (opened.turnedOn) options.listen.setOnNetwork(false);
+        const why = error instanceof Error ? error.message : String(error);
+        throw clientError(`Couldn’t start listening on the network, so the new device couldn’t connect: ${why}`, `无法开始在网络上监听，新设备连不上：${why}`);
+      }
+    }
+    if (
+      !isLoopbackBind(listeningAddress()) ||
+      pairingUrls(options.port, options.publicUrls?.() ?? [], process.env, undefined, undefined, listeningAddress()).length > 0
+    )
+      return;
+    if (options.listen.wanted().source === "env")
+      throw clientError(
+        `This server only listens on this Mac: GOOKO_BIND=${listeningAddress()} is set in its environment (usually ~/.gooko/server/gooko.env), so no other device can reach it. Remove GOOKO_BIND and restart the server, or add a remote access URL that reaches this Mac.`,
+        `这台服务端只在本机监听：它的环境变量里设置了 GOOKO_BIND=${listeningAddress()}（通常在 ~/.gooko/server/gooko.env），其他设备连不上。删掉 GOOKO_BIND 后重启服务端，或添加一个能到达这台 Mac 的远程访问地址。`,
+      );
+    throw clientError(
+      "This server only accepts connections from this Mac. Ask its admin to let other devices connect (Settings → Devices).",
+      "这台服务端只接受本机连接。请让管理员允许其他设备连接（「设置 → 设备」）。",
+    );
+  };
+  /** A one-time pairing link for a device of `userId` (the owner's own, or an invited member's): the addresses listened on. */
   const pairingInvite = (userId: string): PairingInvite => {
     const code = options.store.createPairingCode(userId, INVITE_TTL_MS);
-    const urls = pairingUrls(options.port, options.publicUrls?.() ?? []);
+    const urls = pairingUrls(options.port, options.publicUrls?.() ?? [], process.env, undefined, undefined, listeningAddress());
     const link = buildPairingLink({ v: 1, urls, fp: options.tls.fingerprint, code });
     return { link, code, urls, fingerprint: options.tls.fingerprint, expiresAt: Date.now() + INVITE_TTL_MS };
   };
@@ -304,7 +362,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
   const buildHostInfo = (): HostInfo => ({
     name: hostDisplayName(),
     platform: process.platform,
-    lanAddresses: collectHostLanAddresses(),
+    lanAddresses: reachableLanAddresses(listeningAddress()),
     port: options.port,
     publicUrls: [...(options.publicUrls?.() ?? [])],
     historyGeneration: options.store.kvGet("history_generation") ?? "",
@@ -358,13 +416,12 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
   };
 
   // Native binary HTTPS routes (`/v1/files`, `/v1/files/:id`, `/v1/conversations/:id/files`, `/v1/fs`) plus loopback `/local/update`.
-  https.on("request", (request, response) =>
+  const onRequest = (request: IncomingMessage, response: ServerResponse) =>
     handleFilesHttpRequest(
       { store: options.store, db: options.store.files.db, homeRoot: options.homeRoot, localSecret: options.localSecret, updateControl: options.updateControl },
       request,
       response,
-    ),
-  );
+    );
 
   wss.on("connection", (socket: WebSocket, request) => {
     const address = request.socket.remoteAddress ?? "unknown";
@@ -547,7 +604,10 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
                 if (op === "pending") return { pending: (isString(request, 100) && updates.pending(request)) || null };
                 return op === "check" ? await updates.check(client.language) : updates.state(client.language);
               },
-              create_pairing: () => pairingInvite(client.userId),
+              create_pairing: async () => {
+                await readyForPairing(client.role);
+                return pairingInvite(client.userId);
+              },
               // Without a home this server keeps no identity of its own: the request goes on to `options.gooko`.
               gooko_identity: homeRoot
                 ? () => {
@@ -560,7 +620,10 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
                     });
                   }
                 : undefined,
-              members: () => handleMembers(options.store, client.role, params, pairingInvite, disconnectUser),
+              members: async () => {
+                if (client.role === "owner" && (params.op === "create" || params.op === "invite")) await readyForPairing(client.role);
+                return handleMembers(options.store, client.role, params, pairingInvite, disconnectUser);
+              },
               save_draft: () => {
                 const { conversation: conv, text, updatedAt: rawTs } = params;
                 if (!isString(conv, 200) || !conv.trim()) throw new Error("conversation is required");
@@ -593,7 +656,19 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
               await options.gooko.handle(message.method, message.params, message.key, { ...clientCtx }),
               (userId) => (options.homeRoot ? readUserContext({ root: options.homeRoot }, userId) : ""),
             );
-            return reply(result);
+            if (message.method !== "get_settings" && message.method !== "save_settings") return reply(result);
+            // The owner's `listenOnNetwork` takes effect before the answer; one that cannot be listened on is undone.
+            if (message.method === "save_settings" && typeof params.listenOnNetwork === "boolean" && options.listen) {
+              try {
+                await applyListen();
+              } catch (error) {
+                options.listen.setOnNetwork(!isLoopbackBind(listeningAddress()));
+                const why = error instanceof Error ? error.message : String(error);
+                throw clientError(`Couldn’t listen on the new address, so nothing changed: ${why}`, `无法在新地址上监听，设置未更改：${why}`);
+              }
+            }
+            // The address the server listens on now (the setting says what it is to be).
+            return reply({ ...(result as Record<string, unknown>), listenAddress: listeningAddress() });
           } catch (error) {
             return send({ t: "response", key: message.key, error: errorText(error, clientCtx.language) });
           }
@@ -639,14 +714,28 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     clearInterval(revocations);
     clearInterval(heartbeat);
   };
-  return new Promise((resolve, reject) => {
-    https.once("error", (error) => {
-      teardown();
-      wss.close();
-      reject(error);
+  let switching: Promise<unknown> = Promise.resolve();
+  const applyListen = (): Promise<string> => {
+    const run = switching.then(async () => {
+      if (listeners) await listeners.switchTo(options.listen?.wanted().address ?? listeners.address());
+      return listeningAddress();
     });
-    https.listen(options.port, options.bind, () =>
-      resolve({
+    switching = run.catch(() => undefined);
+    return run;
+  };
+
+  return startListeners({
+    tls: options.tls,
+    port: options.port,
+    first: options.bind,
+    onRequest,
+    onUpgrade: (request, socket, head) => wss.handleUpgrade(request, socket, head, (ws) => wss.emit("connection", ws, request)),
+  }).then(
+    (started): RunningServer => {
+      listeners = started;
+      return {
+        listenAddress: () => started.address(),
+        applyListen,
         onlineDevices: snapshotOnlineDevices,
         devicesForUser: (userId) => snapshotPresenceForUser(live.values(), userId, options.gooko?.hostActivity.agentAlone()),
         notifyDesktop: (deviceId, notification) => {
@@ -655,15 +744,18 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
         },
         disconnectDevice,
         renameDevice,
-        close: () =>
-          new Promise<void>((done) => {
-            teardown();
-            for (const socket of wss.clients) socket.close(1001, "server stopping");
-            wss.close();
-            https.close(() => done());
-            https.closeAllConnections();
-          }),
-      }),
-    );
-  });
+        close: () => {
+          teardown();
+          for (const socket of wss.clients) socket.close(1001, "server stopping");
+          wss.close();
+          return started.close();
+        },
+      };
+    },
+    (error: unknown) => {
+      teardown();
+      wss.close();
+      throw error;
+    },
+  );
 }
