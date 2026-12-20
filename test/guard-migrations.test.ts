@@ -9,7 +9,7 @@ import { MIGRATIONS } from "../src/store-migrations.ts";
 import { git, scratch } from "./helpers.ts";
 
 type Tree = { baseline: number; files: Record<string, string> };
-type Tag = Tree & { tag: string; stable: boolean; contained: boolean };
+type Tag = Tree & { tag: string; stable: boolean; older: boolean };
 const guard: {
   MIGRATIONS_DIR: string;
   migrationVersion(name: string): number | undefined;
@@ -18,7 +18,7 @@ const guard: {
   migrationViolations(head: Tree, tags: Tag[]): string[];
 } = await import(new URL("../scripts/guard-migrations.mjs", import.meta.url).href);
 
-const tag = (name: string, tree: Tree, over: Partial<Tag> = {}): Tag => ({ tag: name, stable: true, contained: true, ...tree, ...over });
+const tag = (name: string, tree: Tree, over: Partial<Tag> = {}): Tag => ({ tag: name, stable: true, older: true, ...tree, ...over });
 
 test("a migration file's name is its version", () => {
   assert.equal(guard.migrationVersion("015-task-due.ts"), 15);
@@ -41,19 +41,31 @@ test("a published migration stays as it is: changed, removed or renamed is refus
     guard.migrationViolations({ baseline: 14, files: { "016-b.ts": "blob-b" } }, [published]).join("\n"),
     /015-a\.ts was published in v0\.3\.0 and is gone/,
   );
-  // From a release/ branch cut before it, main's release is not contained: lacking its files is fine, having one
-  // otherwise is not.
-  const ahead = { ...published, contained: false };
+  // From a release/ branch cut before it, main's release is newer: lacking its files is fine, having one otherwise
+  // is not.
+  const ahead = { ...published, older: false };
   assert.deepEqual(guard.migrationViolations({ baseline: 14, files: {} }, [ahead]), []);
   assert.match(
     guard.migrationViolations({ baseline: 14, files: { "015-a.ts": "other" } }, [ahead]).join("\n"),
     /015-a\.ts was published in v0\.3\.0 and has changed/,
   );
+  // A fix of an older line, cherry-picked (so not an ancestor of main): its databases update to main's next release,
+  // which keeps its migration.
+  const fix = tag("v0.2.1", { baseline: 14, files: { "015-a.ts": "blob-a" } });
+  assert.match(guard.migrationViolations({ baseline: 14, files: {} }, [fix]).join("\n"), /015-a\.ts was published in v0\.2\.1 and is gone/);
   // A beta's migrations ran on its testers' databases: they stay too.
   const beta = tag("v0.4.0-beta.1", { baseline: 14, files: { "015-a.ts": "blob-a", "016-b.ts": "blob-b", "017-c.ts": "blob-c" } }, { stable: false });
   assert.match(
     guard.migrationViolations({ baseline: 14, files: { "015-a.ts": "blob-a", "016-b.ts": "blob-b", "017-c.ts": "fixed" } }, [published, beta]).join("\n"),
     /017-c\.ts was published in v0\.4\.0-beta\.1/,
+  );
+});
+
+test("a release's databases update to HEAD when its version is at most HEAD's", () => {
+  const updatesTo = (guard as unknown as { updatesTo(tag: string, head: string): boolean }).updatesTo;
+  assert.deepEqual(
+    ["v0.2.0", "v0.2.1", "v0.3.0-beta.1", "v0.3.0", "v0.3.1", "v0.1.1-203", "v0.4.0-beta.1"].map((tag) => updatesTo(tag, "0.3.0")),
+    [true, true, true, true, false, true, false],
   );
 });
 
@@ -64,7 +76,7 @@ test("raising BASELINE retires the migrations below it, never past the newest re
   assert.match(guard.migrationViolations({ baseline: 17, files: {} }, [release]).join("\n"), /BASELINE 17 is above v0\.3\.0's schema \(16\)/);
   // Neither a prerelease nor a release of another line holds it back.
   const beta = tag("v0.4.0-beta.1", { baseline: 14, files: {} }, { stable: false });
-  const other = tag("v0.2.9", { baseline: 14, files: {} }, { contained: false });
+  const other = tag("v0.4.0", { baseline: 14, files: {} }, { older: false });
   assert.deepEqual(guard.migrationViolations({ baseline: 16, files: {} }, [release, beta, other]), []);
 });
 
@@ -92,7 +104,11 @@ test("in a real repository: a migration a tag has, edited afterwards, fails the 
   const repo = join(root, "repo");
   mkdirSync(join(repo, "scripts"), { recursive: true });
   mkdirSync(join(repo, "src", "migrations"), { recursive: true });
+  mkdirSync(join(repo, "src", "shared"), { recursive: true });
   copyFileSync(fileURLToPath(new URL("../scripts/guard-migrations.mjs", import.meta.url)), join(repo, "scripts", "guard-migrations.mjs"));
+  copyFileSync(fileURLToPath(new URL("../src/shared/version.ts", import.meta.url)), join(repo, "src", "shared", "version.ts"));
+  const version = (v: string) => writeFileSync(join(repo, "package.json"), `${JSON.stringify({ version: v })}\n`);
+  version("0.3.0");
   writeFileSync(join(repo, "src", "store-migrations.ts"), "const BASELINE = 14;\n");
   writeFileSync(join(repo, "src", "migrations", "015-a.ts"), "export const migration = 1;\n");
   git(root, "init", "-q", "-b", "main", repo);
@@ -110,6 +126,7 @@ test("in a real repository: a migration a tag has, edited afterwards, fails the 
   assert.match(edited.stderr, /015-a\.ts was published in v0\.3\.0 and has changed/);
   // A new one instead: fine.
   git(repo, "reset", "-q", "--hard", "v0.3.0");
+  version("0.4.0");
   writeFileSync(join(repo, "src", "migrations", "016-b.ts"), "export const migration = 3;\n");
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "add");
@@ -117,6 +134,16 @@ test("in a real repository: a migration a tag has, edited afterwards, fails the 
   assert.equal(check().status, 0);
   // A fix of v0.3.0 on its own branch: v0.4.0's 016 is not there, and need not be.
   git(repo, "switch", "-q", "-c", "release/0.3", "v0.3.0");
-  git(repo, "commit", "-q", "--allow-empty", "-m", "fix");
+  version("0.3.1");
+  git(repo, "commit", "-qam", "fix");
+  git(repo, "tag", "v0.3.1");
   assert.equal(check().status, 0, check().stderr);
+  // Back on main, which never had that fix's commit: dropping the migration v0.3.1 published is refused.
+  git(repo, "switch", "-q", "main");
+  git(repo, "rm", "-q", "src/migrations/015-a.ts");
+  git(repo, "commit", "-qm", "drop");
+  const dropped = check();
+  assert.equal(dropped.status, 1);
+  assert.match(dropped.stderr, /015-a\.ts was published in v0\.3\.0 and is gone/);
+  assert.match(dropped.stderr, /015-a\.ts was published in v0\.3\.1 and is gone/);
 });

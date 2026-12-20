@@ -61,8 +61,8 @@ A fix that can't wait for main's next release ships from a branch of the release
    its notes (`docs/releases/<X.Y.Z>.md`). CI runs on it and on the push to the branch.
 4. Tag the merged commit `v0.2.1` and push it, as above.
 
-A fix of a release changes no schema. Its migrations are main's, the same files, or none: a database that ran one main
-lacks could never update to main's next release. The plan stops a tag on a `release/` branch that brings one.
+A fix of a release changes no schema. Its migrations are main's or its release's, the same files: a database that ran
+one main lacks could never update to main's next release. The plan stops a tag on a `release/` branch that brings one.
 
 The fix becomes the latest release only when it is newer than the current latest (below). A server installed from a
 checkout goes to it with `node src/cli.ts update --ref v0.2.1`, which fast-forwards from `v0.2.0`. From the fix, main's
@@ -76,11 +76,13 @@ A change to a table that exists is a migration, one file `src/migrations/<NNN>-<
 (`src/store-migrations.ts`). A database that ran one is at its version for good, so once a release, betas included, has
 a migration it never changes:
 
-- A published migration file is never edited, renamed or removed. A fix is a new migration.
-- `BASELINE` may be raised to retire the files below it, but never above the schema version of the newest release main
-  contains: the people on that release could no longer update.
+- A migration file a release has is never edited or renamed, and never removed while a release up to this version has
+  it (theirs update to this one; a fix of an older line, cherry-picked, too). A fix is a new migration.
+- `BASELINE` may be raised to retire the files below it, but never above the schema version of the newest release up
+  to this version: the people on that release could no longer update.
 
-`scripts/guard-migrations.mjs` checks both against every release tag, in `pnpm check`.
+`scripts/guard-migrations.mjs` checks both against every release tag, in `pnpm check`. A release newer than the
+version being made (main's, seen from a `release/` branch) only may not have a file it has otherwise.
 
 ## Betas
 
