@@ -9,6 +9,6 @@ paths = [
   '''^test/project-secrets\.test\.ts$''',
   '''^test/vault(-migrate)?\.test\.ts$''',
   '''^test/protocol-samples\.test\.ts$''',
-  '''^test/fixtures/protocol-samples\.json$''',
+  '''^test/fixtures/protocol-samples(-p\d+)?\.json$''',
   '''^apps/desktop/src/locales/en\.source\.json$''',
 ]

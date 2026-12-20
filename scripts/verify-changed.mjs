@@ -40,6 +40,7 @@ const IOS = [
   "scripts/ios-test.sh",
   "src/protocol.ts",
   "test/fixtures/protocol-samples.json",
+  "test/fixtures/protocol-samples-p*",
   "test/fixtures/turn-assembly.json",
   "test/fixtures/tool-steps.json",
   "test/fixtures/tool-words.json",
@@ -98,7 +99,9 @@ export const CHECKS = [
   },
 ];
 
-const touches = (file, pattern) => (pattern.endsWith("/") ? file.startsWith(pattern) : file === pattern);
+/** A pattern ending in `/` is a folder, one ending in `*` a prefix, any other a file. */
+const touches = (file, pattern) =>
+  pattern.endsWith("/") ? file.startsWith(pattern) : pattern.endsWith("*") ? file.startsWith(pattern.slice(0, -1)) : file === pattern;
 const anyTouches = (files, patterns) => files.some((file) => patterns.some((pattern) => touches(file, pattern)));
 
 /** The checks `files` call for: `local`, the ids `pnpm verify:changed` deals with; `ci`, the outputs of CI's `plan` job. */
