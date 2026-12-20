@@ -6,7 +6,7 @@ import { ReleaseNotesView } from "@/components/ReleaseNotes";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { AlertDialog } from "@/components/ui/Dialog";
-import { Switch } from "@/components/ui/Switch";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { toast } from "@/components/ui/Toaster";
 import { IconArrowInbox, IconArrowRotateClockwise } from "@/icons/central";
 import { colors, motion, radii, typography } from "@/theme/tokens.stylex";
@@ -102,7 +102,6 @@ export function AppUpdateCard() {
   useEffect(() => {
     if (isWorking) setBetaOnHostOpen(false);
   }, [isWorking]);
-  const betaHintId = useId();
   const notesId = useId();
   const releaseKey = update?.release ? `${update.release.version}+${update.release.build}` : undefined;
   const notesOpen = Boolean(releaseKey && expandedReleaseKey === releaseKey);
@@ -124,10 +123,11 @@ export function AppUpdateCard() {
             ? t("update.reasonDevMode")
             : undefined;
 
-  const chooseBeta = async (beta: boolean) => {
+  const chooseChannel = async (channel: "stable" | "beta") => {
+    if (channel === update.channel) return;
     setAskingHost(true);
     try {
-      if (!beta) {
+      if (channel === "stable") {
         await setDesktopUpdateChannel("stable");
         return;
       }
@@ -261,18 +261,22 @@ export function AppUpdateCard() {
         {update.betaOffered && (
           <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
             <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>{t("update.beta")}</b>
-              <small id={betaHintId} {...stylex.props(settingsStyles.labelDesc)}>
-                {update.channel === "stable" && onBeta ? t("update.betaHintOnBeta") : t("update.betaHint")}
+              <b {...stylex.props(settingsStyles.labelTitle)}>{t("update.channel")}</b>
+              <small {...stylex.props(settingsStyles.labelDesc)}>
+                {update.channel === "beta" ? t("update.channelBetaHint") : onBeta ? t("update.channelStableOnBetaHint") : t("update.channelStableHint")}
               </small>
             </span>
             <span {...stylex.props(settingsStyles.control)}>
-              <Switch
-                aria-label={t("update.beta")}
-                aria-describedby={betaHintId}
-                checked={update.channel === "beta"}
+              <SegmentedControl<"stable" | "beta">
+                size="sm"
+                aria-label={t("update.channel")}
+                value={update.channel}
                 disabled={isWorking || askingHost || update.phase === "checking"}
-                onCheckedChange={(next) => void chooseBeta(next)}
+                options={[
+                  { value: "stable", label: t("update.channelStable") },
+                  { value: "beta", label: t("update.channelBeta") },
+                ]}
+                onChange={(next) => void chooseChannel(next)}
               />
             </span>
           </div>

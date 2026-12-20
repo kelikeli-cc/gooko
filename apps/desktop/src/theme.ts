@@ -16,21 +16,49 @@ export const themeMode = (): ThemeMode => {
   return value === "light" || value === "dark" ? value : "system";
 };
 
-function apply(): void {
+let unfreezeRaf1 = 0;
+let unfreezeRaf2 = 0;
+
+function apply(freezeTransitions = false): void {
   const mode = themeMode();
   const dark = mode === "dark" || (mode === "system" && media.matches);
-  document.documentElement.classList.toggle("dark", dark);
-  for (const cls of DARK_STYLEX_CLASSES) {
-    document.documentElement.classList.toggle(cls, dark);
+  const root = document.documentElement;
+  const nextTheme = dark ? "dark" : "light";
+  const themeChanged = root.dataset.theme !== nextTheme;
+
+  if (freezeTransitions && themeChanged) {
+    cancelAnimationFrame(unfreezeRaf1);
+    cancelAnimationFrame(unfreezeRaf2);
+    unfreezeRaf1 = 0;
+    unfreezeRaf2 = 0;
+    root.dataset.themeSwitching = "";
   }
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
+
+  root.classList.toggle("dark", dark);
+  for (const cls of DARK_STYLEX_CLASSES) {
+    root.classList.toggle(cls, dark);
+  }
+  root.dataset.theme = nextTheme;
+
   window.gooko?.setTheme?.(mode);
   for (const listener of listeners) listener();
+
+  if (freezeTransitions && themeChanged) {
+    // Keep transitions disabled through the next painted frame (covering both CSS variables and React commits),
+    // then restore them on the following frame without forcing a synchronous layout reflow.
+    unfreezeRaf1 = requestAnimationFrame(() => {
+      unfreezeRaf1 = 0;
+      unfreezeRaf2 = requestAnimationFrame(() => {
+        unfreezeRaf2 = 0;
+        delete root.dataset.themeSwitching;
+      });
+    });
+  }
 }
 
 export function setThemeMode(mode: ThemeMode): void {
   localStorage.setItem(KEY, mode);
-  apply();
+  apply(true);
 }
 
 const subscribe = (listener: () => void) => {
@@ -52,7 +80,7 @@ export const POINTER_KEY = "gooko.pointerCursor";
 export const applyPointer = (on: boolean) => document.documentElement.classList.toggle("pointer-cursor", on);
 
 media.addEventListener("change", () => {
-  if (themeMode() === "system") apply();
+  if (themeMode() === "system") apply(true);
 });
 apply();
 applyPointer(localStorage.getItem(POINTER_KEY) === "1");

@@ -1,5 +1,6 @@
-// General settings section: visual theme picker, language, interaction details (folded), personal context, reply
-// language, and memory. Host-level controls (keep awake, HTTP proxy) live under Settings → Host & devices.
+// General settings section: ordered by priority and scope — Appearance (this Mac), About you + reply language
+// (personal), Memory (host-wide), and Interaction details folded at the bottom (this Mac). Host-level controls
+// (keep awake, HTTP proxy) live under Settings → Host & devices.
 
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -87,10 +88,12 @@ export function GeneralSettingsSection({ client, controller, loadError }: Genera
 
       <SettingsSectionHeader title={t("settings.appearanceSection")} description={t("settings.appearanceSectionSub")} first />
       <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.appearanceSection")}>
-        <div {...stylex.props(styles.themeBlock)}>
-          <b id={themeLabelId} {...stylex.props(settingsStyles.labelTitle)}>
-            {t("settings.theme")}
-          </b>
+        <div {...stylex.props(settingsStyles.row, styles.themeRow)}>
+          <span {...stylex.props(settingsStyles.label)}>
+            <b id={themeLabelId} {...stylex.props(settingsStyles.labelTitle)}>
+              {t("settings.theme")}
+            </b>
+          </span>
           <ThemePicker value={theme} onChange={setThemeMode} labelledBy={themeLabelId} />
         </div>
         <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
@@ -100,36 +103,6 @@ export function GeneralSettingsSection({ client, controller, loadError }: Genera
           <LanguageSelect labeled xstyle={settingsStyles.selectLang} />
         </div>
       </section>
-
-      <SettingsFold title={t("settings.interactionSection")} desc={t("settings.interactionSectionSub")} defaultOpen={pointer || !linkPreviews}>
-        <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.interactionSection")}>
-          <div {...stylex.props(settingsStyles.row)}>
-            <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.linkPreviews")}</b>
-              <small {...stylex.props(settingsStyles.labelDesc)}>{t("settings.linkPreviewsHint")}</small>
-            </span>
-            <span {...stylex.props(settingsStyles.control)}>
-              <Switch aria-label={t("settings.linkPreviews")} checked={linkPreviews} onCheckedChange={setLinkPreviews} />
-            </span>
-          </div>
-          <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-            <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.pointer")}</b>
-            </span>
-            <span {...stylex.props(settingsStyles.control)}>
-              <Switch
-                aria-label={t("settings.pointer")}
-                checked={pointer}
-                onCheckedChange={(next) => {
-                  setPointer(next);
-                  localStorage.setItem(POINTER_KEY, next ? "1" : "0");
-                  applyPointer(next);
-                }}
-              />
-            </span>
-          </div>
-        </section>
-      </SettingsFold>
 
       <SettingsSectionHeader title={t("settings.contextSection")} description={t("settings.contextSectionSub")} />
       {loading ? (
@@ -167,17 +140,43 @@ export function GeneralSettingsSection({ client, controller, loadError }: Genera
       {serverSaves(snapshot, "replyLanguage") && <ReplyLanguageRow controller={controller} />}
 
       <MemorySettingsSection client={client} controller={controller} />
+
+      <SettingsFold title={t("settings.interactionSection")} desc={t("settings.interactionSectionSub")} defaultOpen={pointer || !linkPreviews}>
+        <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.interactionSection")}>
+          <div {...stylex.props(settingsStyles.row)}>
+            <span {...stylex.props(settingsStyles.label)}>
+              <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.linkPreviews")}</b>
+              <small {...stylex.props(settingsStyles.labelDesc)}>{t("settings.linkPreviewsHint")}</small>
+            </span>
+            <span {...stylex.props(settingsStyles.control)}>
+              <Switch aria-label={t("settings.linkPreviews")} checked={linkPreviews} onCheckedChange={setLinkPreviews} />
+            </span>
+          </div>
+          <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
+            <span {...stylex.props(settingsStyles.label)}>
+              <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.pointer")}</b>
+            </span>
+            <span {...stylex.props(settingsStyles.control)}>
+              <Switch
+                aria-label={t("settings.pointer")}
+                checked={pointer}
+                onCheckedChange={(next) => {
+                  setPointer(next);
+                  localStorage.setItem(POINTER_KEY, next ? "1" : "0");
+                  applyPointer(next);
+                }}
+              />
+            </span>
+          </div>
+        </section>
+      </SettingsFold>
     </>
   );
 }
 
 const styles = stylex.create({
-  themeBlock: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 10,
+  themeRow: {
     paddingTop: 14,
     paddingBottom: 14,
-    paddingInline: 16,
   },
 });

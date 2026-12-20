@@ -56,12 +56,14 @@ export function MemorySettingsSection({ client, controller }: { client: GookoCli
               <b {...stylex.props(settingsStyles.labelTitle)}>{t(TEXT[row.key].title)}</b>
               <small {...stylex.props(settingsStyles.labelDesc)}>{t(TEXT[row.key].hint)}</small>
             </span>
-            <Switch
-              aria-label={t(TEXT[row.key].title)}
-              checked={picked[row.key] ?? row.checked}
-              disabled={row.disabled || picked[row.key] !== undefined}
-              onCheckedChange={(next) => void save(row.key, next)}
-            />
+            <span {...stylex.props(settingsStyles.control)}>
+              <Switch
+                aria-label={t(TEXT[row.key].title)}
+                checked={picked[row.key] ?? row.checked}
+                disabled={row.disabled || picked[row.key] !== undefined}
+                onCheckedChange={(next) => void save(row.key, next)}
+              />
+            </span>
           </div>
         ))}
       </section>
