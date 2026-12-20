@@ -94,6 +94,7 @@ import type {
   RequestMethod,
   ScheduleInfo,
 } from "./protocol.ts";
+import { createReadGate } from "./push/reads.ts";
 import type { PushClientPresence, PushService } from "./push/service.ts";
 import { createPushService, notifyPushForFailureStreak, notifyPushForInTurnAsk, notifyPushForSettled, notifyPushForStored } from "./push/triggers.ts";
 import { startGookoReaper } from "./reaper.ts";
@@ -153,6 +154,7 @@ export class Gooko {
   readonly #keepAwake = new KeepAwakeController();
   readonly #secrets: SecretVaults;
   readonly push: PushService;
+  readonly reads = createReadGate({ hostActivity: this.hostActivity, presence: () => this.#presence, host: () => this.#host, push: () => this.push });
   readonly tasks: TaskWatch; // what was handed to assistants, kept in step with its sessions (src/tasks/watch.ts)
   #presence: PushClientPresence = { devicesForUser: () => [] };
   readonly #maxRunningSessions: number;
@@ -237,7 +239,6 @@ export class Gooko {
     });
     this.push = createPushService(home, store, this.#secrets, () => this.#presence);
     this.tasks = new TaskWatch(home, store, host, (e) => void this.push.notify(e).catch(() => undefined), this.archive.bind(this), this.push);
-    this.hostActivity.onChange(() => this.push.onPresenceChanged());
     if (options.scheduler !== false) this.push.sweepOrphans();
     this.#mcp = createMcpLive(home, store, host, (id, subject, text) => this.#noteTo(id, subject, text, { wake: true }));
     this.#modelAuth = new ModelAuthLive(
@@ -651,6 +652,7 @@ export class Gooko {
         renameDevice: (deviceId, name) => this.#renameDevice(deviceId, name),
         devicesSnapshot: () => this.#devicesSnapshot(),
         push: this.push,
+        reads: this.reads,
         tasks: this.tasks.tasks,
       },
       method,

@@ -3,6 +3,7 @@
 import type {
   AssistantInfo,
   ClientMessage,
+  ClientPresenceState,
   ClientSelfInfo,
   ConversationInfo,
   DraftRecord,
@@ -111,6 +112,9 @@ export interface DesktopBridge {
   systemClock?(): Promise<SystemClock | undefined>;
   /** This Mac's language and region as a BCP 47 tag ("en-DE"), for the region dates and numbers are written in. */
   systemLocale?(): Promise<string | undefined>;
+  /** Whether someone is at this Mac and Gooko is in front (`focused`), as the host was last told (electron/presence.ts). */
+  presence?(): Promise<ClientPresenceState | undefined>;
+  onPresence?(listener: (state: ClientPresenceState) => void): () => void;
   getNotifications?(): Promise<boolean | undefined>;
   setNotifications?(on: boolean): void;
   setMediaOverlayOpen?(depth: number): void;
@@ -163,6 +167,7 @@ export interface IpcInvokeMap {
   "gooko:cacheLoadLatest": Asks<"cacheLoadLatest">;
   "gooko:cacheLoadOlder": Asks<"cacheLoadOlder">;
   "gooko:cacheSearch": Asks<"cacheSearch">;
+  "gooko:presence": Asks<"presence">;
   "gooko:notifications": Asks<"getNotifications">;
   "gooko:systemClock": Asks<"systemClock">;
   "gooko:systemLocale": Asks<"systemLocale">;
@@ -192,6 +197,7 @@ export interface IpcEventMap {
   "gooko:message": [message: ServerMessage];
   "gooko:messages": [messages: ServerMessage[]];
   "gooko:status": [status: ConnectionStatus];
+  "gooko:presence": [state: ClientPresenceState];
   "gooko:select": [conversation: string];
   "gooko:pairLink": [payload: SafePairLink];
   "gooko:updateState": [state: DesktopUpdateState];

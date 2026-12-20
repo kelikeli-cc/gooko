@@ -31,6 +31,7 @@ import type {
   SessionArchivePreview,
   SetupProgress,
 } from "../protocol.ts";
+import type { ReadGate } from "../push/reads.ts";
 import { handlePushRequest } from "../push/requests.ts";
 import type { PushService } from "../push/service.ts";
 import { handleRoutineRequest } from "../routines/requests.ts";
@@ -95,6 +96,7 @@ export interface GookoRequestContext {
   readonly renameDevice: (deviceId: string, name: string) => void;
   readonly devicesSnapshot: () => unknown;
   readonly push: PushService;
+  readonly reads: ReadGate;
   readonly tasks: Tasks; // what was handed to assistants (src/tasks/tasks.ts)
 }
 
@@ -167,10 +169,9 @@ async function handleCoreRequest(ctx: GookoRequestContext, method: MethodsIn<"co
       ctx.host.dismissInterrupted(need("conversation"));
       return {};
     case "mark_read": {
-      const conv = need("conversation");
-      ctx.host.markRead(conv);
-      ctx.push.onConversationRead(client.userId, conv, client.deviceId);
-      return {};
+      // Only a device someone is at reads; from an away one the read waits for them (src/push/reads.ts).
+      const outcome = ctx.reads.markRead(client.userId, client.deviceId, need("conversation"));
+      return outcome === "kept" ? { pending: true } : {};
     }
     case "set_model":
       await ctx.host.setModel(need("conversation"), need("model"), str("thinking") || undefined);

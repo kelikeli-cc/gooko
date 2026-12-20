@@ -46,7 +46,7 @@ import { registerOsBridge } from "./os-bridge.ts";
 import { createOutgoingHandler } from "./outgoing.ts";
 import { createOwnPage, whenLoaded } from "./own-page.ts";
 import { createPairingStore } from "./pairing-store.ts";
-import { createMainPresenceTracker } from "./presence.ts";
+import { createMainPresenceTracker, registerPresenceIpc } from "./presence.ts";
 import { registerRendererRecovery } from "./renderer-recovery.ts";
 import { registerServerInstallIpc, watchServerUpdates } from "./server-install.ts";
 import { type RevokeOutcome, requestUpdateProxy, revokeDeviceOnServer } from "./server-requests.ts";
@@ -267,6 +267,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     subscribedConversations,
     notifications,
     () => connection,
+    (state) => toRenderer("gooko:presence", state),
   );
   const initialSubscribe = createInitialSubscribeTracker(getHistoryCache);
   const historyWrites = createHistoryWriteQueue();
@@ -774,6 +775,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     ...onLocalConnect,
     ...onConsumePairLink,
     ...onLinkPreview,
+    ...registerPresenceIpc({ ipcMain, trusted, presence: presenceTracker }),
     ...onSend,
     ...serverInstallChannels,
     ...setupChannels,

@@ -340,6 +340,7 @@ test("each device is sent only its person's tasks: when it connects, and wheneve
     watchAssistants: () => none,
     hostActivity: { agentAlone: none },
     push: { hostPushInfo: none, clientPushStatus: none, onPresenceChanged: none, cleanupUser: none, sweepOrphans: none },
+    reads: { presenceChanged: none },
   };
   const server = await startServer({ host, store, tls: ensureTlsIdentity(join(dir, "tls")), port, bind: "127.0.0.1", homeRoot: dir, gooko: gooko as never });
   /** A device: what its welcome said its tasks are, and every `tasks` message after it. */

@@ -1,5 +1,7 @@
 // Tracks OS-level desktop presence (focused / present / away) via Electron powerMonitor and BrowserWindow focus
 // so the host routes iOS pushes like Slack: silent while actively at the Mac, immediate on lock/sleep/idle.
+import { handleIpc, type IpcRegistrar, type Trusted } from "./ipc-main.ts";
+
 export const IDLE_AWAY_SECONDS = 120;
 const POLL_INTERVAL_MS = 15_000;
 
@@ -27,6 +29,11 @@ export interface DesktopPresenceDeps {
   getActiveConversationId: () => string | undefined;
   canNotify: () => boolean;
   sendState: (payload: PresenceState) => boolean;
+  /**
+   * The state changed: called after the frame to the host was sent, so the window, which marks the conversation on
+   * screen read only while `focused`, never sends a `mark_read` the host would take from a device it thinks is away.
+   */
+  onPresence?: (state: DesktopPresence) => void;
   idleAwaySeconds?: number;
   pollIntervalMs?: number;
 }
@@ -72,6 +79,7 @@ export function createDesktopPresenceTracker(deps: DesktopPresenceDeps) {
   let screenLocked = false;
   let suspended = false;
   let lastKey = "";
+  let told: DesktopPresence | undefined;
   let pollTimer: ReturnType<typeof setInterval> | undefined;
   let started = false;
 
@@ -93,12 +101,23 @@ export function createDesktopPresenceTracker(deps: DesktopPresenceDeps) {
   const sync = (force = false) => {
     const next = snapshot();
     const key = `${next.state}|${next.conversationId ?? ""}|${next.canNotify ? 1 : 0}`;
-    if (!force && key === lastKey) return false;
-    if (deps.sendState(next)) {
-      lastKey = key;
-      return true;
+    let sent = false;
+    if (force || key !== lastKey) {
+      sent = deps.sendState(next);
+      if (sent) lastKey = key;
     }
-    return false;
+    // Told even when no frame could go (no connection): the next `hello` carries the state, before any `mark_read`.
+    if (next.state !== told) {
+      told = next.state;
+      deps.onPresence?.(next.state);
+    }
+    return sent;
+  };
+
+  /** The state as the window should see it: brought up to date (and sent to the host) first. */
+  const current = (): DesktopPresence => {
+    sync();
+    return told ?? snapshot().state;
   };
 
   const onLock = () => {
@@ -166,7 +185,7 @@ export function createDesktopPresenceTracker(deps: DesktopPresenceDeps) {
     browserWindow.on("restore", () => sync());
   };
 
-  return { start, stop, sync, reset, snapshot, attachWindow };
+  return { start, stop, sync, reset, snapshot, current, attachWindow };
 }
 
 /** Sends a `set_client_state` request frame over an Electron `Connection` if authenticated. */
@@ -188,6 +207,7 @@ export function createMainPresenceTracker(
   subscribedConversations: Iterable<string>,
   notifications: { enabled(): boolean },
   getConnection: () => { send(message: object): unknown } | null | undefined,
+  onPresence?: (state: DesktopPresence) => void,
 ) {
   return createDesktopPresenceTracker({
     powerMonitor,
@@ -204,5 +224,21 @@ export function createMainPresenceTracker(
     },
     canNotify: () => notifications.enabled(),
     sendState: (params) => sendPresenceRequest(getConnection(), params),
+    onPresence,
+  });
+}
+
+/** The window asks for the presence now (`gooko:presence`); changes reach it through `onPresence`. */
+export function registerPresenceIpc({
+  ipcMain,
+  trusted,
+  presence,
+}: {
+  ipcMain: Pick<IpcRegistrar, "handle">;
+  trusted: Trusted;
+  presence: { current(): DesktopPresence };
+}) {
+  return handleIpc(ipcMain, {
+    "gooko:presence": (event) => (trusted(event) ? presence.current() : undefined),
   });
 }

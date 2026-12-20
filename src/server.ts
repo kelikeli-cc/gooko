@@ -289,7 +289,11 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
 
   /** Who is where changed for these people: push routing looks again (a held phone push may go now). */
   const presenceChanged = (userIds: Iterable<string>) => {
-    for (const userId of new Set(userIds)) options.gooko?.push.onPresenceChanged(userId);
+    for (const userId of new Set(userIds)) {
+      // Reads kept for a device nobody was at go first: a read cancels the phone push the routing would release.
+      options.gooko?.reads.presenceChanged(userId);
+      options.gooko?.push.onPresenceChanged(userId);
+    }
   };
 
   const disconnectDevice = (targetDeviceId: string) => {

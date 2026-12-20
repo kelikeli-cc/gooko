@@ -67,6 +67,8 @@ const bridge: Required<DesktopBridge> = {
   setLanguage: (language) => tell("gooko:language", language),
   systemClock: () => ask("gooko:systemClock"),
   systemLocale: () => ask("gooko:systemLocale"),
+  presence: () => ask("gooko:presence"),
+  onPresence: (listener) => hear("gooko:presence", listener),
   /** Whether this Mac shows notification popups (the Dock badge counts unread either way). */
   getNotifications: () => ask("gooko:notifications"),
   setNotifications: (on) => tell("gooko:setNotifications", Boolean(on)),
