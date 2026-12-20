@@ -1,4 +1,5 @@
-// General settings section: language, theme, hand cursor, and personal context textarea.
+// General settings section: language, theme, link previews, hand cursor, the personal context textarea, and the host
+// (keep awake, HTTP proxy).
 
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -11,7 +12,9 @@ import type { GookoClient } from "../../client.ts";
 import { LanguageSelect } from "../../components/LanguageSelect.tsx";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
+import { setLinkPreviews, useLinkPreviews } from "../../linkPreviews.ts";
 import { applyPointer, POINTER_KEY, setThemeMode, type ThemeMode, useThemeMode } from "../../theme.ts";
+import { HostSettingsSection } from "./HostSettingsSection.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { TextAreaSkeleton } from "./SettingsSkeletons.tsx";
 import { SetupChecklist } from "./SetupChecklist.tsx";
@@ -29,6 +32,7 @@ export function GeneralSettingsSection({ client, controller, loadError }: Genera
   const { snapshot, snapshotRef, loading, enqueuePatch, patchServer } = controller;
   const theme = useThemeMode();
   const [pointer, setPointer] = useState(() => localStorage.getItem(POINTER_KEY) === "1");
+  const linkPreviews = useLinkPreviews();
 
   const [userContext, setUserContext] = useState(() => snapshot?.userContext ?? "");
   const [contextWide, setContextWide] = useState(false);
@@ -106,6 +110,13 @@ export function GeneralSettingsSection({ client, controller, loadError }: Genera
         </div>
         <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
           <span {...stylex.props(settingsStyles.label)}>
+            <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.linkPreviews")}</b>
+            <small {...stylex.props(settingsStyles.labelDesc)}>{t("settings.linkPreviewsHint")}</small>
+          </span>
+          <Switch aria-label={t("settings.linkPreviews")} checked={linkPreviews} onCheckedChange={setLinkPreviews} />
+        </div>
+        <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
+          <span {...stylex.props(settingsStyles.label)}>
             <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.pointer")}</b>
           </span>
           <Switch
@@ -153,6 +164,8 @@ export function GeneralSettingsSection({ client, controller, loadError }: Genera
       ) : (
         loadError
       )}
+
+      <HostSettingsSection client={client} controller={controller} />
     </>
   );
 }

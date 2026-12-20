@@ -28,6 +28,36 @@ export function readSystemClock(app: Pick<App, "getSystemLocale">, defaults: Def
   });
 }
 
+/**
+ * A macOS locale identifier as a BCP 47 tag with the region formats follow: "en_DE" is "en-DE", and a region set apart
+ * from the language ("en_US@rg=dezzzz": English, formats of Germany) replaces the language's own. Undefined when it is
+ * not a locale.
+ */
+export function systemRegionLocale(identifier: string | undefined): string | undefined {
+  if (!identifier) return undefined;
+  const [base = "", keywords = ""] = identifier.replace(/_/g, "-").split("@");
+  const rg = /(?:^|;)\s*rg\s*=\s*([a-z]{2})/i.exec(keywords)?.[1]?.toUpperCase();
+  try {
+    const locale = new Intl.Locale(base, rg ? { region: rg } : {});
+    return new Intl.Locale(locale.language, {
+      ...(locale.script ? { script: locale.script } : {}),
+      ...(locale.region ? { region: locale.region } : {}),
+    }).toString();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * This Mac's locale for the window. `app.getSystemLocale()` is `[NSLocale currentLocale]` on macOS: the region set in
+ * System Settings, the one macOS formats dates and numbers by. Not `getPreferredSystemLanguages()` (the language list,
+ * whose region is only a default country code), nor `Intl` in this process (the environment's `LANG`, unset for an app
+ * opened from the Finder).
+ */
+export function readSystemLocale(app: Pick<App, "getSystemLocale">): string | undefined {
+  return systemRegionLocale(read(() => app.getSystemLocale()));
+}
+
 export function registerSystemClockIpc({
   ipcMain,
   trusted,
@@ -41,5 +71,6 @@ export function registerSystemClockIpc({
 }) {
   return handleIpc(ipcMain, {
     "gooko:systemClock": (event) => (trusted(event) ? readSystemClock(app, systemPreferences) : undefined),
+    "gooko:systemLocale": (event) => (trusted(event) ? readSystemLocale(app) : undefined),
   });
 }

@@ -48,7 +48,7 @@ export function TurnEndLine({
   /** True when the turn has a visible TurnProcess header that already carries historical stopped/cut/truncated labels. */
   hasProcess?: boolean;
   /** The owner's way to the proxy setting or the sign-ins; none for a member. */
-  onOpenSettings?: (section: "devices" | "models") => void;
+  onOpenSettings?: (section: "general" | "models") => void;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -126,7 +126,7 @@ export function TurnEndLine({
       )}
       {details && open && <div {...stylex.props(styles.details)}>{details}</div>}
       {network && onOpenSettings && (
-        <button type="button" {...stylex.props(styles.link)} onClick={() => onOpenSettings("devices")}>
+        <button type="button" {...stylex.props(styles.link)} onClick={() => onOpenSettings("general")}>
           {t("chat.checkProxy")}
         </button>
       )}

@@ -2,7 +2,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -21,6 +21,7 @@ import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { resolveThinkingLevels } from "../../models.ts";
 import { ModelSignIns } from "./ModelSignIns.tsx";
+import { providerOpen, toggledProvider } from "./modelGroups.ts";
 import { errorText, settingsKeys } from "./queries.ts";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { ModelCatalogSkeleton, ModelDefaultsSkeleton } from "./SettingsSkeletons.tsx";
@@ -55,14 +56,8 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
   const modelsFresh = modelsQuery.isFetchedAfterMount && !modelsQuery.isFetching && !modelsQuery.isError;
   const [modelFilter, setModelFilter] = useState<"enabled" | "all">("enabled");
   const [modelQuery, setModelQuery] = useState("");
-  const [openProviders, setOpenProviders] = useState<Set<string>>(() => new Set(allModels?.[0] ? [allModels[0].provider] : []));
-  const [collapsedEnabledProviders, setCollapsedEnabledProviders] = useState<Set<string>>(() => new Set());
-
-  // The first provider starts open.
-  const firstProvider = allModels?.[0]?.provider;
-  useEffect(() => {
-    if (firstProvider) setOpenProviders((prev) => (prev.size ? prev : new Set([firstProvider])));
-  }, [firstProvider]);
+  // Each provider's switches start folded: the defaults above are what most people change.
+  const [openProviders, setOpenProviders] = useState<ReadonlySet<string>>(() => new Set());
 
   const groupedModels = useMemo(() => {
     const map = new Map<string, RawPiModel[]>();
@@ -221,23 +216,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
       .filter((g) => g.models.length > 0);
   }, [groupedModels, query, modelFilter, enabledSet, settings?.model, settings?.models, settings?.assistantModel]);
 
-  const toggleProvider = (id: string) => {
-    if (modelFilter === "enabled") {
-      setCollapsedEnabledProviders((prev) => {
-        const next = new Set(prev);
-        if (next.has(id)) next.delete(id);
-        else next.add(id);
-        return next;
-      });
-      return;
-    }
-    setOpenProviders((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
+  const toggleProvider = (id: string) => setOpenProviders((prev) => toggledProvider(prev, id));
 
   return (
     <>
@@ -395,8 +374,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
           ) : (
             <div {...stylex.props(settingsStyles.providers)}>
               {visibleGroups.map((group) => {
-                const isOpen =
-                  Boolean(query) || (modelFilter === "enabled" ? !collapsedEnabledProviders.has(group.provider) : openProviders.has(group.provider));
+                const isOpen = providerOpen(openProviders, group.provider, query);
                 return (
                   <section
                     key={group.provider}

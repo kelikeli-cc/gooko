@@ -1,0 +1,88 @@
+// What the settings pages show when: small rules kept apart from the views so they can be tested without a window.
+import type { UserRole } from "../../../../../src/protocol.ts";
+import type { DoctorCheck } from "../../../../../src/setup/types.ts";
+
+/**
+ * Whether anyone else uses this host: a member always shares it with the owner; the owner shares it once the people
+ * list (the settings snapshot's, the owner's view) holds someone besides them. Alone, "shared" and "personal" mean the
+ * same thing, so the pages drop that choice and the "everyone" wording.
+ */
+export function hasOtherPeople(role: UserRole | undefined, people: readonly unknown[] | undefined): boolean {
+  if (role === "member") return true;
+  return (people?.length ?? 0) > 1;
+}
+
+/** Whether an editor offers "Shared" (for everyone on the host): with others around, or for something already shared. */
+export const sharedScopeOffered = (hasOthers: boolean, current: string): boolean => hasOthers || current === "shared";
+
+/** What Settings → About knows about the server's updates (`server_update`'s answer). */
+export interface ServerUpdateFacts {
+  readonly commit?: string;
+  readonly mode?: "app" | "source";
+  readonly check?: { readonly behind: number };
+  readonly unavailable?: string;
+  readonly run?: { readonly status: string; readonly from?: string; readonly to?: string };
+}
+
+/** A run in progress, or one that left the server needing a hand on its Mac. */
+const STAYS_SHOWN = new Set(["running", "rollback_failed", "interrupted"]);
+
+/**
+ * The server's own update card: a server this app installed on this Mac follows the app, so the card only shows when
+ * that is not so (another Mac's server, or one run from a checkout), or when the server is out of step with the app,
+ * is updating, or its last update went wrong.
+ */
+export function serverUpdateCardVisible(state: ServerUpdateFacts, isLocal: boolean): boolean {
+  if (!isLocal || state.mode !== "app") return true;
+  const run = state.run;
+  if (run && STAYS_SHOWN.has(run.status)) return true;
+  // A failed run is news until the server moves to another release (as the card's own line says).
+  if (run && (run.status === "failed" || run.status === "rolled_back") && run.from === state.commit) return true;
+  if (state.unavailable) return true;
+  return (state.check?.behind ?? 0) > 0;
+}
+
+/** The version beside the card's title: an app release (`0.2.0+120`) reads as one; a bare commit hash is left out. */
+export const serverVersionHeadline = (release: string | undefined): string | undefined => (release && !/^[0-9a-f]{7,40}$/i.test(release) ? release : undefined);
+
+/** A check's colour: a warning or failure always shows as one; only a healthy line may be plain information. */
+export const checkTone = (check: Pick<DoctorCheck, "level" | "info">): "ok" | "warn" | "fail" | "info" =>
+  check.level !== "ok" ? check.level : check.info ? "info" : "ok";
+
+/** System status: what needs the person always shows; the healthy and informational lines wait behind "Show details". */
+export function splitChecks<T extends Pick<DoctorCheck, "level" | "info">>(checks: readonly T[]): { readonly attention: T[]; readonly details: T[] } {
+  const attention = checks.filter((c) => c.level !== "ok");
+  const details = checks.filter((c) => c.level === "ok");
+  return { attention, details };
+}
+
+/** Whether the server's own requests may take the proxy too: the owner's choice, and only while there is a proxy. */
+export const proxyScopeVisible = (owner: boolean, proxy: string | undefined): boolean => owner && Boolean(proxy);
+
+/** A device that gets the iOS app's pushes. */
+const isPhone = (platform: string | undefined) => platform === "ios" || platform === "android";
+
+/**
+ * The phone push options (always push, task alerts): only for a person with a paired phone whose pushes are on, and a
+ * server that reports them.
+ */
+export function phonePushVisible(snapshot: {
+  readonly push?: { readonly enabled: boolean };
+  readonly devices?: readonly { readonly platform?: string }[];
+}): boolean {
+  return Boolean(snapshot.push?.enabled) && (snapshot.devices ?? []).some((d) => isPhone(d.platform));
+}
+
+/**
+ * "Allow other devices to connect" (`listenOnNetwork`): left out for a server that does not report it; the owner's to
+ * change, unless GOOKO_BIND on the host decides it.
+ */
+export function listenOnNetworkRow(
+  owner: boolean,
+  snapshot: { readonly settings?: { readonly listenOnNetwork?: boolean }; readonly listenOnNetworkSource?: "env" | "settings" } | undefined,
+): { readonly checked: boolean; readonly disabled: boolean; readonly fromEnv: boolean } | undefined {
+  const value = snapshot?.settings?.listenOnNetwork;
+  if (value === undefined) return undefined;
+  const fromEnv = snapshot?.listenOnNetworkSource === "env";
+  return { checked: value, disabled: !owner || fromEnv, fromEnv };
+}

@@ -1,4 +1,5 @@
 // Shared types for Settings sections.
+import type { PersonPushSettings } from "../../../../../src/protocol.ts";
 import type { DevicePlatform } from "../../client.ts";
 
 export interface Settings {
@@ -14,6 +15,8 @@ export interface Settings {
   publicUrls: string[];
   /** Whether the server's own requests take the HTTP proxy as conversations do: `all`, or `conversations` (also when absent). */
   httpProxyScope?: "all" | "conversations";
+  /** Other devices may reach the server (it listens on the network), not only this Mac. */
+  listenOnNetwork?: boolean;
 }
 
 export interface UsageDay {
@@ -46,6 +49,8 @@ export interface SettingsSnapshot {
   quietHours?: QuietHours;
   /** An assistant may mark a notification time-sensitive on its own judgment (default on). */
   aiTimeSensitive?: boolean;
+  /** Pushes to this person's phone: on at all, also while they are at a Mac, and when a task asks them something. */
+  push?: PersonPushSettings;
   /** This person put all their scheduled tasks on hold. */
   routinesPaused?: boolean;
   devices?: DeviceInfo[];
@@ -53,6 +58,8 @@ export interface SettingsSnapshot {
   httpProxy?: string;
   /** Where the proxy comes from: the host's GOOKO_HTTP_PROXY, the owner's setting, a chosen direct connection, or not asked yet. */
   httpProxySource?: "env" | "settings" | "direct" | "unset";
+  /** What decides `listenOnNetwork`: GOOKO_BIND on the host (Settings cannot change it), or the owner's setting. */
+  listenOnNetworkSource?: "env" | "settings";
   /** A member's own model defaults (the rest follows the owner's). */
   ownDefaults?: Record<string, string>;
   /** The owner's view: everyone's usage today. */

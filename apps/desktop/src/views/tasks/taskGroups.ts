@@ -19,11 +19,16 @@ export function offsetDay(days: number, now = new Date()): string {
   return localDay(d);
 }
 
-/** Next Monday after `now` (always 1–7 days ahead), as local YYYY-MM-DD. */
-export function nextMonday(now = new Date()): string {
-  const delta = (8 - now.getDay()) % 7 || 7;
-  return offsetDay(delta, now);
+/**
+ * The next start of a working week after `now` (always 1–7 days ahead), as local YYYY-MM-DD. `weekStart` is its day,
+ * Sunday 0: Monday unless the region's weekend says otherwise (`workWeekStart` in systemClock.ts).
+ */
+export function nextWeekStart(now = new Date(), weekStart = 1): string {
+  return offsetDay(daysToWeekStart(now, weekStart), now);
 }
+
+/** Days from `now` to the next `weekStart` (Sunday 0), 1 to 7: a week ahead on that day itself. */
+export const daysToWeekStart = (now: Date, weekStart: number): number => (weekStart - now.getDay() + 7) % 7 || 7;
 
 /**
  * A link as a card shows it: what it points at, not its whole address (which wraps over lines of parameters). A pull

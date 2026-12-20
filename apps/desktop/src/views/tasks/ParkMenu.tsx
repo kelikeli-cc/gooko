@@ -1,10 +1,11 @@
 // "Later": sets a task aside. An optional line on why, then when it
-// comes back: later today, tomorrow morning, next Monday, a time picked by hand, or no time at all.
+// comes back: later today, tomorrow morning, next week, a time picked by hand, or no time at all.
 import * as stylex from "@stylexjs/stylex";
 import { type ComponentPropsWithRef, type KeyboardEvent, type ReactNode, useCallback, useState } from "react";
 import { DropdownMenu, type MenuItem } from "@/components/ui/Menu";
 import { TextField } from "@/components/ui/TextField";
-import { useT } from "../../i18n.ts";
+import { regionLocale, useT } from "../../i18n.ts";
+import { workWeekStart } from "../../systemClock.ts";
 import { formatMessageTime } from "../../time.ts";
 import { newTaskPillStyles } from "./newTaskPill.styles.ts";
 import { parkTimes, pickedTime } from "./taskList.ts";
@@ -40,7 +41,7 @@ export function ParkMenu({
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState("");
   // Worked out as the menu opens, so the times are those of now.
-  const [times, setTimes] = useState(() => parkTimes());
+  const [times, setTimes] = useState(() => parkTimes(undefined, workWeekStart(regionLocale())));
   // The field for a time takes the focus as it appears (the choice that showed it goes away).
   const focusOnShow = useCallback((el: HTMLInputElement | null) => el?.focus({ preventScroll: true }), []);
   const park = (until?: number) => onPark(until, note.trim() || undefined);
@@ -59,7 +60,7 @@ export function ParkMenu({
       ? [{ label: t("tasks.park.laterToday"), description: formatMessageTime(times.later), divider: picking, onSelect: () => park(times.later) }]
       : []),
     { label: t("tasks.park.tomorrow"), description: formatMessageTime(times.tomorrow), divider: picking && !times.later, onSelect: () => park(times.tomorrow) },
-    { label: t("tasks.park.monday"), description: formatMessageTime(times.monday), onSelect: () => park(times.monday) },
+    { label: t("tasks.park.nextWeek"), description: formatMessageTime(times.nextWeek), onSelect: () => park(times.nextWeek) },
     ...(picking ? [] : [{ label: t("tasks.park.pick"), keepOpen: true, onSelect: () => setPicking(true) }]),
     { label: t("tasks.park.noTime"), divider: true, onSelect: () => park(undefined) },
   ];
@@ -69,7 +70,7 @@ export function ParkMenu({
       align="end"
       width={260}
       onOpenChange={(open) => {
-        if (open) setTimes(parkTimes());
+        if (open) setTimes(parkTimes(undefined, workWeekStart(regionLocale())));
         else {
           setNote("");
           setPicking(false);

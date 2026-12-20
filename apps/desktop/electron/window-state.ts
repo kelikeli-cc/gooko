@@ -1,4 +1,5 @@
-// Persists and validates BrowserWindow geometry, theme choice and this Mac's notification choices across restarts.
+// Persists and validates BrowserWindow geometry, theme choice, this Mac's notification choices and the desktop release
+// skipped in the update banner across restarts.
 // Pure helpers (`parseWindowState`, `resolveWindowBounds`) are decoupled from Electron so unit tests run directly in Node.
 import fs from "node:fs";
 import path from "node:path";
@@ -21,6 +22,8 @@ export interface WindowState {
   theme?: ThemeChoice;
   language?: string;
   notifications?: boolean;
+  /** The desktop release ("version-build") the person skipped: not offered again until a newer one. */
+  dismissedUpdate?: string;
 }
 
 /** A display's usable area, or a window's frame. */
@@ -36,6 +39,8 @@ type DisplayLike = { readonly workArea?: Rect | null } | Rect | null | undefined
 
 const isTheme = (value: unknown): value is ThemeChoice => typeof value === "string" && THEMES.has(value);
 const LANG_TAG = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
+/** A release key as the updater writes it: a semver version, "-", the build number. */
+const RELEASE_KEY = /^[0-9A-Za-z.+-]{1,80}-\d{1,9}$/;
 
 function finiteNumber(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
@@ -52,6 +57,7 @@ export function parseWindowState(input: unknown): WindowState {
   const theme = isTheme(raw.theme) ? raw.theme : undefined;
   const language = typeof raw.language === "string" && LANG_TAG.test(raw.language) ? raw.language : undefined;
   const notifications = typeof raw.notifications === "boolean" ? raw.notifications : undefined;
+  const dismissedUpdate = typeof raw.dismissedUpdate === "string" && RELEASE_KEY.test(raw.dismissedUpdate) ? raw.dismissedUpdate : undefined;
   return {
     ...(width !== undefined ? { width } : {}),
     ...(height !== undefined ? { height } : {}),
@@ -61,6 +67,7 @@ export function parseWindowState(input: unknown): WindowState {
     ...(theme !== undefined ? { theme } : {}),
     ...(language !== undefined ? { language } : {}),
     ...(notifications !== undefined ? { notifications } : {}),
+    ...(dismissedUpdate !== undefined ? { dismissedUpdate } : {}),
   };
 }
 

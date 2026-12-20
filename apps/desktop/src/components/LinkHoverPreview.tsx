@@ -13,6 +13,7 @@ import type { LinkPreview } from "../client.ts";
 import { type t as TranslateFn, useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import type { LinkIconKind } from "../linkIcons.ts";
+import { useLinkPreviews } from "../linkPreviews.ts";
 import { copyImageToClipboard } from "./imageLightboxActions.ts";
 import { LinkBrandIcon } from "./LinkBrandIcon.tsx";
 
@@ -265,6 +266,8 @@ export function LinkHoverPreview({
 }) {
   const info = parseExternalHttpUrl(href);
   const [opened, setOpened] = useState(false);
+  // Off: a plain link, so hovering never fetches the page.
+  const previews = useLinkPreviews();
 
   const link = (
     <a href={href} target="_blank" rel="noopener noreferrer" {...rest}>
@@ -273,7 +276,7 @@ export function LinkHoverPreview({
     </a>
   );
 
-  if (!info || !href) return link;
+  if (!info || !href || !previews) return link;
 
   return (
     <HoverCard

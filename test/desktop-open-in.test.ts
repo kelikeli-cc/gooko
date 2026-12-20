@@ -27,11 +27,34 @@ describe("which apps are listed", () => {
     assert.deepEqual(keys(listedOpenInApps(undefined)), ["terminal"]);
   });
 
-  test("the window gets a key and a name, not the bundle identifier", () => {
+  test("the window gets a key, a name and a kind, not the bundle identifier", () => {
     assert.deepEqual(listedOpenInApps("com.microsoft.VSCode"), [
-      { key: "vscode", name: "VS Code" },
-      { key: "terminal", name: "Terminal" },
+      { key: "vscode", name: "VS Code", kind: "editor" },
+      { key: "terminal", name: "Terminal", kind: "terminal" },
     ]);
+  });
+
+  test("editors first, then terminals, Terminal last; other terminals are terminals too", () => {
+    const all = listedOpenInApps(OPEN_IN_APPS.map((app) => app.bundleId).join("\n"));
+    assert.equal(all.length, OPEN_IN_APPS.length);
+    const firstTerminal = all.findIndex((app) => app.kind === "terminal");
+    assert.ok(firstTerminal > 0);
+    assert.ok(all.slice(0, firstTerminal).every((app) => app.kind === "editor"));
+    assert.ok(all.slice(firstTerminal).every((app) => app.kind === "terminal"));
+    assert.equal(all.at(-1)?.key, "terminal");
+    assert.deepEqual(keys(listedOpenInApps("com.googlecode.iterm2\ncom.jetbrains.intellij\ncom.mitchellh.ghostty\n")), [
+      "intellij-idea",
+      "iterm2",
+      "ghostty",
+      "terminal",
+    ]);
+    assert.equal(openInAppBundleId("vscode-insiders"), "com.microsoft.VSCodeInsiders");
+    assert.equal(openInAppBundleId("warp"), "dev.warp.Warp-Stable");
+  });
+
+  test("each key and each bundle identifier is listed once", () => {
+    assert.equal(new Set(OPEN_IN_APPS.map((app) => app.key)).size, OPEN_IN_APPS.length);
+    assert.equal(new Set(OPEN_IN_APPS.map((app) => app.bundleId)).size, OPEN_IN_APPS.length);
   });
 
   test("lookup and launch use the same identifiers, from one table", () => {
@@ -90,8 +113,8 @@ describe("the kept answer", () => {
 });
 
 describe("the menu's rows", () => {
-  const cursor = { key: "cursor", name: "Cursor" } as const;
-  const terminal = { key: "terminal", name: "Terminal" } as const;
+  const cursor = { key: "cursor", name: "Cursor", kind: "editor" } as const;
+  const terminal = { key: "terminal", name: "Terminal", kind: "terminal" } as const;
 
   test("on this Mac: the apps it has, then Reveal under a line, then the copies", () => {
     assert.deepEqual(openInRows({ isLocal: true, apps: [cursor, terminal], ssh: true, branch: true }), [

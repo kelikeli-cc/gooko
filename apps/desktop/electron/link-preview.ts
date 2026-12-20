@@ -43,10 +43,16 @@ const ASSET_TIMEOUT_MS = 2500;
 const CACHE_MAX = 200;
 const HIT_TTL_MS = 30 * 60 * 1000;
 const MISS_TTL_MS = 5 * 60 * 1000;
-// Proxy TUN fake-IP range (RFC 2544, 198.18.0.0/15) used by macOS proxy tools (Surge/Clash) must stay reachable.
+// Proxy tools in TUN / fake-IP mode answer DNS with addresses from the benchmarking range (RFC 2544, 198.18.0.0/15) and
+// route them to the real host, so a name that resolves there must stay reachable. Only a resolved address gets this:
+// a URL whose host is an IP literal never comes from such an answer, and `isSafePreviewUrl` refuses every literal
+// (IPv4 in any form the URL parser accepts, and IPv6, IPv4-mapped included) before DNS, on each redirect hop too.
 const PROXY_FAKE_IP_CIDR = ipaddr.parseCIDR("198.18.0.0/15");
 
-/** Returns true if a numeric IPv4/IPv6 address belongs to loopback, private, link-local, CGNAT, or reserved ranges. */
+/**
+ * Whether an address a host name resolved to is refused: loopback, private, link-local, CGNAT or reserved, except the
+ * fake-IP range above. For resolved addresses only; IP-literal hosts never get here.
+ */
 export function isPrivateOrReservedIp(rawIp: unknown): boolean {
   if (typeof rawIp !== "string") return true;
   const ip = rawIp

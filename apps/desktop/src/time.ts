@@ -1,6 +1,7 @@
-// "3 分钟前" / "3m ago" style times for lists, in the interface language.
+// "3 分钟前" / "3m ago" style times for lists, in the interface language's words and the system's region's order
+// ("5 Jan" on a British Mac, "Jan 5" on an American one: regionLocale in i18n.ts).
 import { systemClock } from "./clock.ts";
-import { language } from "./i18n.ts";
+import { regionLocale } from "./i18n.ts";
 import { clockOptions, formatClock, type HourCycle } from "./systemClock.ts";
 
 const rtfCache = new Map<string, Intl.RelativeTimeFormat>();
@@ -27,7 +28,7 @@ const getDtf = (key: string, locale: string, options: Intl.DateTimeFormatOptions
 
 export function ago(at: number, now = Date.now()): string {
   const seconds = Math.round((at - now) / 1000);
-  const format = getRtf(language());
+  const format = getRtf(regionLocale());
   const abs = Math.abs(seconds);
   if (abs < 45) return format.format(0, "second");
   if (abs < 3600) return format.format(Math.round(seconds / 60), "minute");
@@ -38,7 +39,7 @@ export function ago(at: number, now = Date.now()): string {
 
 /** Short calendar date ("11月26日" / "Nov 26") for absolute timestamps. */
 export function shortDate(at: number): string {
-  return getDtf("shortDate", language(), { month: "short", day: "numeric" }).format(at);
+  return getDtf("shortDate", regionLocale(), { month: "short", day: "numeric" }).format(at);
 }
 
 const sameCalendarDay = (a: Date, b: Date): boolean => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -50,7 +51,7 @@ const sameCalendarDay = (a: Date, b: Date): boolean => a.getFullYear() === b.get
  * - Earlier this year: "11月20日 22:41" / "Nov 20, 22:41"
  * - Previous year: "2025年11月20日 22:41" / "Nov 20, 2025, 22:41"
  */
-export function formatMessageTime(at: number, now = Date.now(), locale = language(), hourCycle: HourCycle = systemClock().hourCycle): string {
+export function formatMessageTime(at: number, now = Date.now(), locale = regionLocale(), hourCycle: HourCycle = systemClock().hourCycle): string {
   const d = new Date(at);
   const ref = new Date(now);
   const hhmm = formatClock(d, locale, hourCycle);
@@ -72,7 +73,7 @@ export function formatMessageTime(at: number, now = Date.now(), locale = languag
 }
 
 /** Full localized date and time for timestamp tooltip ("Friday, 27 November 2026 at 22:41:27 GMT+8"). */
-export function formatMessageTimeFull(at: number, locale = language(), hourCycle: HourCycle = systemClock().hourCycle): string {
+export function formatMessageTimeFull(at: number, locale = regionLocale(), hourCycle: HourCycle = systemClock().hourCycle): string {
   return getDtf(`full-${hourCycle}`, locale, {
     weekday: "long",
     year: "numeric",

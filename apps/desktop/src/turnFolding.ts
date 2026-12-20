@@ -123,21 +123,41 @@ export function computeTurnDurationMs(params: {
   return diff;
 }
 
-/** Formats elapsed work duration concisely (`5 分 48 秒` in Chinese, `5m 48s` in any other language). */
-export function formatTurnDuration(ms: number, lang: string): string {
-  const totalSec = Math.max(1, Math.round(ms / 1000));
-  const hours = Math.floor(totalSec / 3600);
-  const minutes = Math.floor((totalSec % 3600) / 60);
-  const seconds = totalSec % 60;
+// `Intl.DurationFormat` is in Chromium since 129 and Node since 23; TypeScript's es2024 lib does not declare it yet.
+type DurationFormat = { format(duration: { hours?: number; minutes?: number; seconds?: number }): string };
+type DurationFormatConstructor = new (locale: string, options: { style: "narrow"; secondsDisplay?: "always" }) => DurationFormat;
+const DurationFormatImpl: DurationFormatConstructor | undefined = Reflect.get(Intl, "DurationFormat");
+const durationFormats = new Map<string, DurationFormat>();
 
-  if (!lang.startsWith("zh")) {
-    if (hours > 0) return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
-    if (minutes > 0) return seconds > 0 ? `${minutes}m ${seconds}s` : `${minutes}m`;
-    return `${seconds}s`;
+/**
+ * Whole seconds as a short duration in `lang`'s words: "5m 48s", "5分钟48秒", "1h 2m", "0s". Hours drop the seconds;
+ * units that are 0 are left out.
+ */
+export function formatSeconds(totalSec: number, lang: string): string {
+  const sec = Math.max(0, Math.round(totalSec));
+  const hours = Math.floor(sec / 3600);
+  const minutes = Math.floor((sec % 3600) / 60);
+  const seconds = sec % 60;
+  const parts = hours > 0 ? { hours, minutes } : minutes > 0 ? { minutes, seconds } : { seconds };
+  if (!DurationFormatImpl) {
+    // Not in this runtime: the narrow English form.
+    const units = Object.entries(parts).filter(([, value], i) => i === 0 || value > 0);
+    return units.map(([unit, value]) => `${value}${unit[0]}`).join(" ");
   }
-  if (hours > 0) return minutes > 0 ? `${hours} 小时 ${minutes} 分` : `${hours} 小时`;
-  if (minutes > 0) return seconds > 0 ? `${minutes} 分 ${seconds} 秒` : `${minutes} 分`;
-  return `${seconds} 秒`;
+  // Units that are 0 are left out, which would leave nothing of 0 seconds: that one writes its 0.
+  const zero = sec === 0;
+  const key = `${lang}|${zero}`;
+  let format = durationFormats.get(key);
+  if (!format) {
+    format = new DurationFormatImpl(lang, zero ? { style: "narrow", secondsDisplay: "always" } : { style: "narrow" });
+    durationFormats.set(key, format);
+  }
+  return format.format(parts);
+}
+
+/** Elapsed work as a short duration in `lang`'s words ("5m 48s", "5分钟48秒"), at least a second. */
+export function formatTurnDuration(ms: number, lang: string): string {
+  return formatSeconds(Math.max(1, Math.round(ms / 1000)), lang);
 }
 
 /** Max visible text height (~10 lines at 14px/1.55) for a collapsed long user message, matching iOS's 10-line fold. */

@@ -6,8 +6,8 @@ import { colors, radii } from "@/theme/tokens.stylex";
 import { Icon } from "../../icon.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 
-export function SettingsFold({ title, desc, children }: { title: string; desc?: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function SettingsFold({ title, desc, defaultOpen = false, children }: { title: string; desc?: string; defaultOpen?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen);
   const bodyId = useId();
   return (
     <>

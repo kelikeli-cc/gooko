@@ -35,6 +35,7 @@ import { ComposerAttachments } from "./ComposerAttachments.tsx";
 import { ComposerAttachTrigger } from "./ComposerAttachTrigger.tsx";
 import { ComposerEditor, type ComposerEditorHandle } from "./ComposerEditor.tsx";
 import { ComposerNotice, useComposerNotice } from "./ComposerNotice.tsx";
+import { escapeOutcome, windowEscContext } from "./conversation/escapeStop.ts";
 import { unsentTextFallback, useUnsentFirstMessage } from "./useUnsentFirstMessage.ts";
 
 export type SendHow = "prompt" | "steer" | "follow_up";
@@ -157,6 +158,7 @@ export const Composer = memo(function Composer({
   const allItems = isEditingQueue ? editItems : draftKey ? storedItems : localItems;
   const items = sendingIds.size === 0 ? allItems : allItems.filter((it) => !sendingIds.has(it.id));
   const input = useRef<ComposerEditorHandle>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const { notice, say, clear: clearNotice } = useComposerNotice();
   const itemsRef = useRef(items);
   itemsRef.current = items;
@@ -462,21 +464,17 @@ export const Composer = memo(function Composer({
     onStop?.();
   });
   const escActive = isEditingQueue || (showStop && Boolean(onStop));
-  // Esc cancels queued-item editing first; otherwise stops an active generation when no menu/dialog is open.
+  // Esc cancels queued-item editing first; otherwise stops an active generation, but only from the conversation with
+  // nothing else open that takes Esc (conversation/escapeStop.ts).
   useEffect(() => {
     if (!escActive) return;
     const onWindowKey = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
-      // A toast is a non-modal dialog too, so only modal ones count; the details drawer's Esc closes it.
-      if (
-        modalIsOpen() ||
-        document.querySelector("[data-model-picker]:not([data-ending-style]), [data-menu]:not([data-ending-style]), [data-details-drawer], search[aria-label]")
-      )
-        return;
-      // A select's list stays in the page once opened; only one on screen counts.
-      if ([...document.querySelectorAll<HTMLElement>('[role="listbox"]')].some((el) => !el.closest("[inert],[hidden]") && el.checkVisibility())) return;
+      const outcome = escapeOutcome(windowEscContext(rootRef.current));
+      if (outcome === "pass") return;
       event.preventDefault();
-      onEscAction();
+      if (outcome === "clearSelection") window.getSelection()?.removeAllRanges();
+      else onEscAction();
     };
     window.addEventListener("keydown", onWindowKey);
     return () => window.removeEventListener("keydown", onWindowKey);
@@ -624,7 +622,7 @@ export const Composer = memo(function Composer({
   };
 
   return (
-    <div {...stylex.props(composerStyles.wrap, embedded ? composerStyles.wrapEmbedded : composerStyles.wrapFade)}>
+    <div ref={rootRef} {...stylex.props(composerStyles.wrap, embedded ? composerStyles.wrapEmbedded : composerStyles.wrapFade)}>
       <div {...stylex.props(composerStyles.composer)}>
         {(above || foot) && (
           <div {...stylex.props(composerStyles.shelf)}>

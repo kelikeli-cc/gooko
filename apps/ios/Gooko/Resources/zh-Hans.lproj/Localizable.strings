@@ -260,8 +260,8 @@
 "session.detail.env" = "工作区";
 "session.detail.workspaceHeader" = "工作区";
 "session.detail.viewOnGitHub" = "在 GitHub 查看 PR";
-"session.detail.autoFollowUp" = "自动跟进";
-"session.detail.autoFollowUpDesc" = "CI 失败、评论或冲突时自动处理";
+"session.detail.autoFollowUp" = "跟进此 PR";
+"session.detail.autoFollowUpDesc" = "检查失败、有评审意见或冲突时唤醒此会话";
 "session.detail.squashMerge" = "压缩并合并 PR";
 "session.detail.otherMethods" = "其他方式";
 "session.detail.cleanWorkspace" = "没有未提交的改动";
@@ -416,7 +416,7 @@
 "chat.row.needsYou" = "需要你处理：%@";
 "chat.row.compacted" = "已整理此前对话";
 "chat.row.backgroundCommand" = "后台命令";
-"chat.row.prFollow" = "PR 自动跟进";
+"chat.row.prFollow" = "PR 跟进";
 "chat.trigger.jobEnded" = "后台命令「%@」已结束";
 "chat.trigger.jobFailed" = "后台命令「%@」失败";
 "chat.trigger.jobsEnded" = "%lld 个后台命令已结束";
@@ -684,6 +684,10 @@
 "tool.verb.ask.running" = "正在等你回答%@";
 "tool.verb.requestUpdate.done" = "请求更新服务端";
 "tool.verb.requestUpdate.running" = "正在请求更新服务端";
+"tool.verb.followPr.done" = "开始跟进 PR";
+"tool.verb.followPr.running" = "正在开始跟进 PR";
+"tool.verb.unfollowPr.done" = "停止跟进 PR";
+"tool.verb.unfollowPr.running" = "正在停止跟进 PR";
 "tool.verb.checkProject.done" = "查看项目设置 %@";
 "tool.verb.checkProject.running" = "正在查看项目设置 %@";
 "tool.verb.updateProject.done" = "更新项目设置 %@";

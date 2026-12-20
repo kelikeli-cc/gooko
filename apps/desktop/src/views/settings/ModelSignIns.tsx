@@ -22,8 +22,11 @@ import { errorText, settingsKeys } from "./queries.ts";
 import { SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { CardSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
+import { useHasOtherPeople } from "./useHasOtherPeople.ts";
 
 export function ModelSignIns({ client, onChanged }: { client: GookoClient; onChanged: () => void }) {
+  // Alone on the host, "everyone" is just them.
+  const hasOthers = useHasOtherPeople(client);
   const t = useT();
   const queryClient = useQueryClient();
   const listQuery = useQuery({
@@ -90,7 +93,7 @@ export function ModelSignIns({ client, onChanged }: { client: GookoClient; onCha
     <>
       <SettingsSectionHeader
         title={t("modelAuth.section")}
-        description={t("modelAuth.sectionHint")}
+        description={t(hasOthers ? "modelAuth.sectionHint" : "modelAuth.sectionHintSolo")}
         first
         action={
           list ? (
@@ -191,7 +194,15 @@ export function ModelSignIns({ client, onChanged }: { client: GookoClient; onCha
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         title={t("modelAuth.signOutTitle", { name: signingOut?.name ?? "" })}
-        description={t(link?.linked ? "modelAuth.signOutDescLinked" : "modelAuth.signOutDesc")}
+        description={t(
+          link?.linked
+            ? hasOthers
+              ? "modelAuth.signOutDescLinked"
+              : "modelAuth.signOutDescLinkedSolo"
+            : hasOthers
+              ? "modelAuth.signOutDesc"
+              : "modelAuth.signOutDescSolo",
+        )}
         cancelLabel={t("common.cancel")}
         confirmLabel={t("modelAuth.signOut")}
         danger

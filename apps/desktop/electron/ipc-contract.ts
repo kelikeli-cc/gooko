@@ -108,6 +108,8 @@ export interface DesktopBridge {
   setLanguage?(language: string): void;
   /** How this Mac writes clock times (12 or 24 hours) and which day starts its week. */
   systemClock?(): Promise<SystemClock | undefined>;
+  /** This Mac's language and region as a BCP 47 tag ("en-DE"), for the region dates and numbers are written in. */
+  systemLocale?(): Promise<string | undefined>;
   getNotifications?(): Promise<boolean | undefined>;
   setNotifications?(on: boolean): void;
   setMediaOverlayOpen?(depth: number): void;
@@ -121,7 +123,12 @@ export interface DesktopBridge {
   dismissUpdate?(): Promise<DesktopUpdateState | undefined>;
   openUpdateDmg?(): Promise<boolean>;
   onUpdateState?(listener: (state: DesktopUpdateState) => void): () => void;
+  /** The app menu asked for settings: Settings… opens `general`, Check for Updates… opens `about`, where the check shows. */
+  onOpenSettings?(listener: (section: MenuSettingsSection) => void): () => void;
 }
+
+/** The settings sections the app menu opens. */
+export type MenuSettingsSection = "general" | "about";
 
 /** A bridge method that asks the main process and waits: what it sends and what comes back. */
 type Asks<M extends keyof DesktopBridge> = NonNullable<DesktopBridge[M]> extends (...args: infer A) => Promise<infer R> ? { args: A; result: R } : never;
@@ -156,6 +163,7 @@ export interface IpcInvokeMap {
   "gooko:cacheSearch": Asks<"cacheSearch">;
   "gooko:notifications": Asks<"getNotifications">;
   "gooko:systemClock": Asks<"systemClock">;
+  "gooko:systemLocale": Asks<"systemLocale">;
   "gooko:updateState": Asks<"getUpdateState">;
   "gooko:checkForUpdate": Asks<"checkForUpdate">;
   "gooko:installUpdate": Asks<"installUpdate">;
@@ -187,4 +195,5 @@ export interface IpcEventMap {
   "gooko:localInstallProgress": [step: LocalInstallStep];
   "gooko:uploadProgress": [payload: UploadProgress];
   "gooko:dismissMediaOverlay": [];
+  "gooko:openSettings": [section: MenuSettingsSection];
 }

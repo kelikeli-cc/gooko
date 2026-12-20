@@ -161,4 +161,74 @@ describe("desktop link preview helper", () => {
     assert.equal(ok?.title, "Secret");
     assert.equal(fetched, 1);
   });
+  describe("the fake-IP range (198.18.0.0/15) is for resolved names only", () => {
+    const page = (url: string) => ({
+      status: 200,
+      ok: true,
+      url,
+      headers: new Headers({ "content-type": "text/html" }),
+      text: async () => "<head><title>Behind the proxy</title></head>",
+    });
+
+    it("a URL whose host is a literal in the range is refused, in every form the URL parser accepts", async () => {
+      for (const url of [
+        "http://198.18.0.5/",
+        "https://198.19.255.254/x",
+        "http://198.18.0.5./",
+        "http://3323068421/", // 198.18.0.5 as one number
+        "http://0xc6.0x12.0.5/",
+        "http://[::ffff:198.18.0.5]/",
+        "http://[::ffff:c612:5]/",
+        "http://[64:ff9b::198.18.0.5]/",
+      ]) {
+        assert.equal(isSafePreviewUrl(url), false, url);
+      }
+      let fetched = 0;
+      let looked = 0;
+      const fetcher = createLinkPreviewFetcher(
+        async (url: string) => {
+          fetched += 1;
+          return page(url);
+        },
+        {
+          lookup: async () => {
+            looked += 1;
+            return [{ address: "198.18.0.5", family: 4 }];
+          },
+        },
+      );
+      assert.equal(await fetcher("http://198.18.0.5/"), null);
+      assert.equal(await fetcher("http://[::ffff:198.18.0.5]/"), null);
+      assert.deepEqual([fetched, looked], [0, 0]);
+    });
+
+    it("a host name that resolves into the range is fetched", async () => {
+      const fetched: string[] = [];
+      const fetcher = createLinkPreviewFetcher(
+        async (url: string) => {
+          fetched.push(url);
+          return page(url);
+        },
+        { lookup: async () => [{ address: "198.18.0.5", family: 4 }] },
+      );
+      assert.equal((await fetcher("https://news.example.com/a"))?.title, "Behind the proxy");
+      assert.deepEqual(fetched, ["https://news.example.com/a"]);
+    });
+
+    it("a redirect to a literal in the range is refused", async () => {
+      for (const location of ["http://198.18.0.5/admin", "http://[::ffff:198.18.0.5]/admin", "//3323068421/admin"]) {
+        const fetched: string[] = [];
+        const fetcher = createLinkPreviewFetcher(
+          async (url: string) => {
+            fetched.push(url);
+            if (url === "https://start.example.com/") return { status: 302, ok: false, url, headers: new Headers({ location }), text: async () => "" };
+            return page(url);
+          },
+          { lookup: async () => [{ address: "198.18.0.7", family: 4 }] },
+        );
+        assert.equal(await fetcher("https://start.example.com/"), null, location);
+        assert.deepEqual(fetched, ["https://start.example.com/"], location);
+      }
+    });
+  });
 });

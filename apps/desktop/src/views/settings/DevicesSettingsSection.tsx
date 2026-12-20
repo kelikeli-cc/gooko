@@ -1,31 +1,20 @@
-// Devices settings section: owns live presence/device client subscriptions, public URLs, pairing, revoke, and disconnect.
+// Settings → Devices: the connection, this host, the paired devices and pairing a new one; the server address, repairing
+// or removing this Mac's server, the remote URLs and disconnecting are folded under Advanced.
 
 import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { AlertDialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconButton } from "@/components/ui/IconButton";
-import { Loading, Skeleton } from "@/components/ui/Skeleton";
+import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
-import {
-  IconArrowBoxLeft,
-  IconChainLink1,
-  IconCrossMedium,
-  IconGlobe2,
-  IconImac,
-  IconMacbook,
-  IconPencil,
-  IconPhone,
-  IconPlusLarge,
-  IconQrCode,
-} from "@/icons/central";
-import { sharedStyles } from "@/theme/shared.styles";
+import { IconArrowBoxLeft, IconGlobe2, IconImac, IconMacbook, IconPencil, IconPhone, IconQrCode } from "@/icons/central";
 import { type ConnectionStatus, type GookoClient, useClient } from "../../client.ts";
 import { PairDeviceDialog } from "../../components/PairDeviceDialog.tsx";
 import { friendlyDeviceName } from "../../deviceName.ts";
@@ -33,12 +22,14 @@ import { connectionStatusKey } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { ago, shortDate } from "../../time.ts";
-import { HostPowerSection } from "./HostPowerSection.tsx";
-import { ProxySettingRow } from "./ProxySettingRow.tsx";
+import { HostSection } from "./HostSection.tsx";
+import { PublicUrlsSection } from "./PublicUrlsSection.tsx";
 import { settingsKeys } from "./queries.ts";
+import { SettingsFold } from "./SettingsFold.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { CardSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
+import { listenOnNetworkRow } from "./settingsRules.ts";
 import type { DeviceInfo, SettingsSnapshot } from "./types.ts";
 import type { SettingsSnapshotController } from "./useSettingsSnapshot.ts";
 
@@ -57,8 +48,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
   const selfInfo = useClient(client, () => client.selfInfo);
   const onlineDevices = useClient(client, () => client.onlineDevices);
 
-  const { snapshot, snapshotRef, loading, setError, applySnapshot, updateDevices, enqueuePatch, patchServer, showToast } = controller;
-  const settings = snapshot?.settings;
+  const { snapshot, snapshotRef, loading, setError, applySnapshot, updateDevices, enqueuePatch, patchServer } = controller;
   const devices = snapshot?.devices ?? [];
 
   const [revokingId, setRevokingId] = useState<string | null>(null);
@@ -78,11 +68,18 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
     enabled: isLocal && owner,
   });
   const appInstalled = isLocal && owner && installQuery.data === true;
+  const listen = listenOnNetworkRow(owner, snapshot);
+  // What was just switched, while it is being saved.
+  const [listenPicked, setListenPicked] = useState<boolean>();
+  const saveListen = async (next: boolean) => {
+    setListenPicked(next);
+    try {
+      await enqueuePatch(() => patchServer({ listenOnNetwork: next }));
+    } finally {
+      if (mountedRef.current) setListenPicked(undefined);
+    }
+  };
   const installChecked = installQuery.isFetchedAfterMount && installQuery.isSuccess && !installQuery.isFetching;
-  const [addingPublicUrl, setAddingPublicUrl] = useState(false);
-  const [addingPublicUrlBusy, setAddingPublicUrlBusy] = useState(false);
-  const [newPublicUrl, setNewPublicUrl] = useState("");
-  const [publicUrlError, setPublicUrlError] = useState("");
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -108,57 +105,12 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
       .catch(() => undefined);
   }, [client, onlineKey, snapshotRef, updateDevices]);
 
-  const addPublicUrl = async (e: FormEvent) => {
-    e.preventDefault();
-    if (addingPublicUrlBusy || !snapshotRef.current?.settings) return;
-    const trimmed = newPublicUrl.trim();
-    if (!trimmed) return;
-    setPublicUrlError("");
-    setAddingPublicUrlBusy(true);
-    try {
-      await enqueuePatch(async () => {
-        const cur = snapshotRef.current?.settings;
-        if (!cur) return false;
-        try {
-          const next = await client.request<SettingsSnapshot>("save_settings", {
-            publicUrls: [...(cur.publicUrls ?? []), trimmed],
-          });
-          applySnapshot(next);
-          if (!mountedRef.current) return true;
-          setNewPublicUrl("");
-          setAddingPublicUrl(false);
-          return true;
-        } catch (reason) {
-          if (mountedRef.current) setPublicUrlError(reason instanceof Error ? reason.message : String(reason));
-          return false;
-        }
-      });
-    } finally {
-      if (mountedRef.current) setAddingPublicUrlBusy(false);
-    }
-  };
-
-  const [removingUrl, setRemovingUrl] = useState<string | null>(null);
-  const removePublicUrl = async (target: string) => {
-    if (removingUrl) return;
-    setRemovingUrl(target);
-    try {
-      await enqueuePatch(async () => {
-        const cur = snapshotRef.current?.settings;
-        if (!cur) return false;
-        return patchServer({ publicUrls: (cur.publicUrls ?? []).filter((u) => u !== target) });
-      });
-    } finally {
-      if (mountedRef.current) setRemovingUrl(null);
-    }
-  };
-
   const confirmDisconnect = async () => {
     try {
       const result = await client.unpair();
       if (!mountedRef.current) return;
       if (!result.revokedOnServer && result.deviceId) {
-        toast.info(t("devices.disconnectOfflineReminder", { id: result.deviceId }));
+        toast.info(t("devices.disconnectOfflineReminder"));
       }
     } catch (reason) {
       const raw = String(reason).replace(/^Error: (Error invoking remote method 'gooko:unpair': )?(Error: )?/, "");
@@ -241,8 +193,6 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
     }
   };
 
-  const publicUrls = settings?.publicUrls ?? [];
-
   return (
     <>
       <SettingsPageHeader title={t("settings.devices")} />
@@ -264,140 +214,25 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
             )}
           </span>
         </div>
-        <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-          <span {...stylex.props(settingsStyles.label)}>
-            <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.serverAddress")}</b>
-          </span>
-          <span {...stylex.props(settingsStyles.monoVal)}>{connection?.activeUrl ?? connection?.urls?.[0] ?? "—"}</span>
-        </div>
-        {snapshot ? (
-          <ProxySettingRow client={client} owner={owner} snapshot={snapshot} applySnapshot={applySnapshot} showToast={showToast} />
-        ) : (
-          loading && (
-            // Holds the proxy row's place, so the rows under it stay put when the snapshot lands.
-            <Loading label={t("chat.loading")} xstyle={[settingsStyles.row, settingsStyles.rowDivider]}>
-              <span {...stylex.props(settingsStyles.label)}>
-                <Skeleton width={96} height={12} line />
-                <Skeleton width={212} height={10} line />
-              </span>
-              <Skeleton width={160} height={28} radius={7} />
-            </Loading>
-          )
-        )}
-        {appInstalled && (
+        {listen && (
           <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
             <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>{t("devices.repairTitle")}</b>
-              <small {...stylex.props(settingsStyles.labelDesc)}>{t("devices.repairHint")}</small>
+              <b {...stylex.props(settingsStyles.labelTitle)}>{t("devices.listenTitle")}</b>
+              <small {...stylex.props(settingsStyles.labelDesc)}>
+                {listen.fromEnv ? t("devices.listenFromEnv") : owner ? t("devices.listenHint") : t("settings.ownerManaged")}
+              </small>
             </span>
-            <Button size="sm" variant="secondary" disabled={!installChecked} onClick={() => setRepairOpen(true)}>
-              {t("devices.repairAction")}
-            </Button>
+            <Switch
+              aria-label={t("devices.listenTitle")}
+              checked={listenPicked ?? listen.checked}
+              disabled={listen.disabled || listenPicked !== undefined}
+              onCheckedChange={(next) => void saveListen(next)}
+            />
           </div>
         )}
       </section>
 
-      <HostPowerSection client={client} />
-
-      {/* The addresses pairing links carry: the owner's setup. */}
-      {owner && (
-        <>
-          <SettingsSectionHeader title={t("devices.publicUrlsSection")} description={t("devices.publicUrlsSub")} />
-          {loading ? (
-            <CardSkeleton rows={1} label={t("chat.loading")} />
-          ) : settings ? (
-            <section {...stylex.props(settingsStyles.card)} aria-label={t("devices.publicUrlsSection")}>
-              {publicUrls.length === 0 && !addingPublicUrl ? (
-                <div {...stylex.props(settingsStyles.row)}>
-                  <span {...stylex.props(settingsStyles.mutedVal)}>{t("devices.publicUrlsEmpty")}</span>
-                  <Button size="sm" variant="secondary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={() => setAddingPublicUrl(true)}>
-                    {t("devices.addPublicUrl")}
-                  </Button>
-                </div>
-              ) : (
-                <>
-                  {publicUrls.map((url, i) => (
-                    <div key={url} {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider)}>
-                      <span {...stylex.props(settingsStyles.rowMain)}>
-                        <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
-                          <Icon icon={IconChainLink1} size={14} />
-                        </span>
-                        <span {...stylex.props(settingsStyles.monoVal)}>{url}</span>
-                      </span>
-                      <Tooltip content={t("devices.removePublicUrl", { url })}>
-                        <IconButton
-                          icon={IconCrossMedium}
-                          size="sm"
-                          label={t("devices.removePublicUrl", { url })}
-                          title=""
-                          disabled={removingUrl === url}
-                          onClick={() => void removePublicUrl(url)}
-                        />
-                      </Tooltip>
-                    </div>
-                  ))}
-                  {!addingPublicUrl ? (
-                    <div {...stylex.props(settingsStyles.row, publicUrls.length > 0 && settingsStyles.rowDivider)}>
-                      <Button size="sm" variant="secondary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={() => setAddingPublicUrl(true)}>
-                        {t("devices.addPublicUrl")}
-                      </Button>
-                    </div>
-                  ) : (
-                    <form
-                      {...stylex.props(settingsStyles.row, publicUrls.length > 0 && settingsStyles.rowDivider, settingsStyles.rootForm)}
-                      onSubmit={(e) => void addPublicUrl(e)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Escape" && !addingPublicUrlBusy) {
-                          e.preventDefault();
-                          setAddingPublicUrl(false);
-                          setNewPublicUrl("");
-                          setPublicUrlError("");
-                        }
-                      }}
-                    >
-                      <TextField
-                        size="sm"
-                        xstyle={[settingsStyles.field, settingsStyles.fieldGrow]}
-                        aria-label={t("devices.addPublicUrl")}
-                        placeholder={t("devices.publicUrlPlaceholder")}
-                        value={newPublicUrl}
-                        error={publicUrlError || undefined}
-                        inputXstyle={sharedStyles.mono}
-                        autoFocus
-                        spellCheck={false}
-                        onChange={(e) => {
-                          setNewPublicUrl(e.target.value);
-                          setPublicUrlError("");
-                        }}
-                      />
-                      <span {...stylex.props(settingsStyles.control)}>
-                        <Button
-                          size="md"
-                          variant="secondary"
-                          type="button"
-                          disabled={addingPublicUrlBusy}
-                          onClick={() => {
-                            setAddingPublicUrl(false);
-                            setNewPublicUrl("");
-                            setPublicUrlError("");
-                          }}
-                        >
-                          {t("common.cancel")}
-                        </Button>
-                        <Button size="md" type="submit" loading={addingPublicUrlBusy} disabled={!newPublicUrl.trim()}>
-                          {t("devices.addPublicUrlConfirm")}
-                        </Button>
-                      </span>
-                    </form>
-                  )}
-                </>
-              )}
-            </section>
-          ) : (
-            loadError
-          )}
-        </>
-      )}
+      <HostSection client={client} />
 
       <SettingsSectionHeader
         title={t("settings.devicesSection")}
@@ -558,41 +393,72 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
         loadError
       )}
 
-      {/* Apart from the rest: these end the connection or take the server away. */}
-      <SettingsSectionHeader title={t("devices.dangerSection")} />
-      <section {...stylex.props(settingsStyles.card)} aria-label={t("devices.dangerSection")}>
-        <div {...stylex.props(settingsStyles.row)}>
-          <span {...stylex.props(settingsStyles.label)}>
-            <b {...stylex.props(settingsStyles.labelTitle)}>{t("devices.disconnectTitle")}</b>
-            <small {...stylex.props(settingsStyles.labelDesc)}>{t("devices.disconnectHint")}</small>
-          </span>
-          <Button size="sm" variant="secondary" icon={<Icon icon={IconArrowBoxLeft} size={14} />} onClick={() => setDisconnectOpen(true)}>
-            {t("devices.disconnectAction")}
-          </Button>
-        </div>
-        {appInstalled && (
-          <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
+      <SettingsFold title={t("settings.advanced")}>
+        <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.advanced")}>
+          <div {...stylex.props(settingsStyles.row)}>
             <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>{t("devices.removeLocalTitle")}</b>
-              <small {...stylex.props(settingsStyles.labelDesc)}>{t("devices.removeLocalHint")}</small>
+              <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.serverAddress")}</b>
             </span>
-            <Button size="sm" variant="secondary" disabled={!installChecked} onClick={() => setRemoveLocalOpen(true)}>
-              {t("devices.removeLocalAction")}
+            <span {...stylex.props(settingsStyles.monoVal)}>{connection?.activeUrl ?? connection?.urls?.[0] ?? "—"}</span>
+          </div>
+          {appInstalled && (
+            <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
+              <span {...stylex.props(settingsStyles.label)}>
+                <b {...stylex.props(settingsStyles.labelTitle)}>{t("devices.repairTitle")}</b>
+                <small {...stylex.props(settingsStyles.labelDesc)}>{t("devices.repairHint")}</small>
+              </span>
+              <Button size="sm" variant="secondary" disabled={!installChecked} onClick={() => setRepairOpen(true)}>
+                {t("devices.repairAction")}
+              </Button>
+            </div>
+          )}
+        </section>
+
+        {/* The addresses pairing links carry: the owner's setup. */}
+        {owner && <PublicUrlsSection client={client} controller={controller} loadError={loadError} />}
+
+        {/* Apart from the rest: these end the connection or take the server away. */}
+        <SettingsSectionHeader title={t("devices.dangerSection")} />
+        <section {...stylex.props(settingsStyles.card)} aria-label={t("devices.dangerSection")}>
+          {/* Always here: a pairing link for another server asks its person to disconnect first. */}
+          <div {...stylex.props(settingsStyles.row)}>
+            <span {...stylex.props(settingsStyles.label)}>
+              <b {...stylex.props(settingsStyles.labelTitle)}>{t("devices.disconnectTitle")}</b>
+              <small {...stylex.props(settingsStyles.labelDesc)}>{t("devices.disconnectHint")}</small>
+            </span>
+            <Button size="sm" variant="secondary" icon={<Icon icon={IconArrowBoxLeft} size={14} />} onClick={() => setDisconnectOpen(true)}>
+              {t("devices.disconnectAction")}
             </Button>
           </div>
-        )}
-      </section>
+          {appInstalled && (
+            <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
+              <span {...stylex.props(settingsStyles.label)}>
+                <b {...stylex.props(settingsStyles.labelTitle)}>{t("devices.removeLocalTitle")}</b>
+                <small {...stylex.props(settingsStyles.labelDesc)}>{t("devices.removeLocalHint")}</small>
+              </span>
+              <Button size="sm" variant="secondary" disabled={!installChecked} onClick={() => setRemoveLocalOpen(true)}>
+                {t("devices.removeLocalAction")}
+              </Button>
+            </div>
+          )}
+        </section>
+      </SettingsFold>
 
       <PairDeviceDialog
         open={pairDialogOpen}
         onOpenChange={(open) => {
           setPairDialogOpen(open);
           if (!open && status === "connected") {
-            // Only refresh the device list so unsaved drafts in other settings fields are preserved.
+            // Only refresh the device list (and whether other devices may connect: pairing one turns it on), so unsaved
+            // drafts in other settings fields are preserved.
             void client
               .request<SettingsSnapshot>("get_settings")
               .then((next) => {
-                if (mountedRef.current) updateDevices(next.devices, next);
+                if (!mountedRef.current) return;
+                const cur = snapshotRef.current;
+                if (cur && next.settings.listenOnNetwork !== cur.settings.listenOnNetwork)
+                  applySnapshot({ ...cur, devices: next.devices, settings: { ...cur.settings, listenOnNetwork: next.settings.listenOnNetwork } });
+                else updateDevices(next.devices, next);
               })
               .catch(() => undefined);
           }
@@ -604,9 +470,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
         open={disconnectOpen}
         onOpenChange={setDisconnectOpen}
         title={t("devices.disconnectConfirmTitle")}
-        description={
-          status === "connected" ? t("devices.disconnectConfirmOnline") : t("devices.disconnectConfirmOffline", { id: connection?.deviceId ?? "<id>" })
-        }
+        description={status === "connected" ? t("devices.disconnectConfirmOnline") : t("devices.disconnectConfirmOffline")}
         cancelLabel={t("common.cancel")}
         confirmLabel={t("devices.disconnectAction")}
         danger

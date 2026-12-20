@@ -47,29 +47,34 @@ export function isSkippedAnswer(item: Pick<AnsweredItem, "answer" | "skipped">):
   return item.skipped === true;
 }
 
-/** The answer words in the interface's language (Chinese when `language` is not given or Chinese, else English). */
+/** The answer words in the interface's language, and what joins the parts of one answer (", ", "、": `common.listJoin`). */
 export interface DecisionLabels {
   readonly approve: string;
   readonly decline: string;
-  readonly skip?: string;
-  readonly language?: string;
+  readonly skip: string;
+  readonly join: string;
 }
 
-const inEnglish = (labels: DecisionLabels) => labels.language !== undefined && !labels.language.startsWith("zh");
+/** The joiners answers have been written with, in every language so far: an answer is read back whatever the language now. */
+const JOINERS = [", ", "、"];
 
 /**
- * An answer as describeDecisionAnswer writes it: the chosen titles first, then any free text, joined by "、" or ", ". Read
- * from the front, longest title first, so a title holding ", " and free text holding either joiner stay whole.
+ * An answer as describeDecisionAnswer writes it: the chosen titles first, then any free text, joined by "、", ", " or
+ * `join` (the interface language's). Read from the front, longest title first, so a title holding ", " and free text
+ * holding a joiner stay whole.
  */
-export function readAnswer(answer: string, options: readonly { readonly title: string }[]): { picked: string[]; rest: string } {
+export function readAnswer(answer: string, options: readonly { readonly title: string }[], join?: string): { picked: string[]; rest: string } {
   const titles = options.map((o) => o.title).sort((a, b) => b.length - a.length);
+  const joiners = join && !JOINERS.includes(join) ? [...JOINERS, join] : JOINERS;
   const picked: string[] = [];
   let text = answer.trim();
   for (;;) {
-    const title = titles.find((t) => !picked.includes(t) && (text === t || text.startsWith(`${t}, `) || text.startsWith(`${t}、`)));
+    const title = titles.find((t) => !picked.includes(t) && (text === t || joiners.some((j) => text.startsWith(`${t}${j}`))));
     if (!title) break;
     picked.push(title);
-    text = text.slice(title.length).replace(/^(, |、)/, "");
+    text = text.slice(title.length);
+    const joiner = joiners.find((j) => text.startsWith(j));
+    if (joiner) text = text.slice(joiner.length);
   }
   return { picked, rest: text.trim() };
 }
@@ -78,7 +83,7 @@ export function readAnswer(answer: string, options: readonly { readonly title: s
 export function describeDecisionAnswer(question: AskQuestion, answer: AskDecisionAnswer, labels: DecisionLabels): string {
   if (answer === "approve") return labels.approve;
   if (answer === "decline") return labels.decline;
-  if (answer === "skip") return labels.skip ?? (inEnglish(labels) ? "Skip" : "跳过");
+  if (answer === "skip") return labels.skip;
   const parts: string[] = [];
   if (answer.options && answer.options.length > 0) {
     for (const id of answer.options) {
@@ -91,7 +96,7 @@ export function describeDecisionAnswer(question: AskQuestion, answer: AskDecisio
   }
   const extra = answer.text?.trim();
   if (extra) parts.push(extra);
-  return parts.join(inEnglish(labels) ? ", " : "、");
+  return parts.join(labels.join);
 }
 
 /** Builds structured `AnswerItem[]` for the wire `answer` command (the server formats model-facing text, D11). */

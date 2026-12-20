@@ -260,8 +260,8 @@
 "session.detail.env" = "Workspace";
 "session.detail.workspaceHeader" = "Workspace";
 "session.detail.viewOnGitHub" = "View PR on GitHub";
-"session.detail.autoFollowUp" = "Auto-follow";
-"session.detail.autoFollowUpDesc" = "Continue on CI failures, reviews, or conflicts";
+"session.detail.autoFollowUp" = "Follow this PR";
+"session.detail.autoFollowUpDesc" = "Wake this session on failing checks, reviews or conflicts";
 "session.detail.squashMerge" = "Squash and merge PR";
 "session.detail.otherMethods" = "Other methods";
 "session.detail.cleanWorkspace" = "No uncommitted changes";
@@ -416,7 +416,7 @@
 "chat.row.needsYou" = "Needs your input: %@";
 "chat.row.compacted" = "Earlier conversation organized";
 "chat.row.backgroundCommand" = "Background command";
-"chat.row.prFollow" = "PR auto-follow";
+"chat.row.prFollow" = "PR follow-up";
 "chat.trigger.jobEnded" = "Background command “%@” ended";
 "chat.trigger.jobFailed" = "Background command “%@” failed";
 "chat.trigger.jobsEnded" = "%lld background commands ended";
@@ -684,6 +684,10 @@
 "tool.verb.ask.running" = "Waiting for your reply %@";
 "tool.verb.requestUpdate.done" = "Request server update";
 "tool.verb.requestUpdate.running" = "Requesting server update";
+"tool.verb.followPr.done" = "Start following the PR";
+"tool.verb.followPr.running" = "Starting to follow the PR";
+"tool.verb.unfollowPr.done" = "Stop following the PR";
+"tool.verb.unfollowPr.running" = "Stopping PR follow-up";
 "tool.verb.checkProject.done" = "Check project %@";
 "tool.verb.checkProject.running" = "Checking project %@";
 "tool.verb.updateProject.done" = "Update project %@";

@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ComponentPropsWithRef } from "react";
-import { type Language, useLanguage } from "@/i18n";
+import { useRegionLocale } from "@/i18n";
 import { colors, layout, typography } from "@/theme/tokens.stylex";
 import { Glyph, type GlyphSource } from "./glyph.tsx";
 import { withClass, type XStyle } from "./sx.ts";
@@ -23,7 +23,7 @@ export type BadgeProps = ComponentPropsWithRef<"span"> & {
 
 /** A small label for a state that needs the person (docs/design-system.md §3): soft tints, never shouting. */
 export function Badge({ tone = "neutral", size = "sm", dot, live, icon, count, max = 99, className, xstyle, children, ...rest }: BadgeProps) {
-  const lang = useLanguage();
+  const lang = useRegionLocale();
   const isCount = typeof count === "number" && Number.isFinite(count);
   const lead = isCount ? null : live || dot ? "dot" : icon != null && icon !== false ? "icon" : null;
   if (!isCount && !lead && (children == null || children === false || children === "")) return null;
@@ -47,8 +47,8 @@ export function Badge({ tone = "neutral", size = "sm", dot, live, icon, count, m
   );
 }
 
-const numberFormats = new Map<Language, Intl.NumberFormat>();
-const numberFormatFor = (lang: Language) => {
+const numberFormats = new Map<string, Intl.NumberFormat>();
+const numberFormatFor = (lang: string) => {
   let fmt = numberFormats.get(lang);
   if (!fmt) {
     fmt = new Intl.NumberFormat(lang);
@@ -56,7 +56,7 @@ const numberFormatFor = (lang: Language) => {
   }
   return fmt;
 };
-const formatCount = (count: number, max: number, lang: Language) => {
+const formatCount = (count: number, max: number, lang: string) => {
   const fmt = numberFormatFor(lang);
   const n = Math.max(0, Math.floor(count));
   const top = Math.max(0, Math.floor(max));

@@ -258,7 +258,7 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
                 </span>
                 <small {...stylex.props(styles.choiceDesc)}>
                   {local?.running
-                    ? t("onboarding.localRunningDesc", { port: String(local.port) })
+                    ? t("onboarding.localRunningDesc")
                     : local?.waitingMount
                       ? t("onboarding.localWaitingMountShort", { mount: local.waitingMount })
                       : t("onboarding.localDesc")}
@@ -313,7 +313,6 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
               <div {...stylex.props(styles.statusPanel)}>
                 <div {...stylex.props(styles.statusRow)}>
                   <StatusText tone="ok">{t("onboarding.localRunning")}</StatusText>
-                  <span {...stylex.props(sharedStyles.mono, styles.dim)}>127.0.0.1:{local.port}</span>
                 </div>
                 <div data-shot="ob-actions" {...stylex.props(styles.actions)}>
                   <Button
@@ -509,7 +508,7 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
 
             <div {...stylex.props(styles.remoteGuide)}>
               <p {...stylex.props(styles.remoteGuideParagraph)}>{t("onboarding.remoteUiHint")}</p>
-              {/* For a host run from a checkout with no device paired yet: folded, most people never need it. */}
+              {/* No device paired yet: pair from the host Mac's own app, or, on a host without the app, from its checkout. Folded: most people never need it. */}
               <details {...stylex.props(styles.devFold)}>
                 <summary {...stylex.props(styles.devFoldSummary)}>{t("onboarding.remoteCliTitle")}</summary>
                 <p {...stylex.props(styles.remoteGuideParagraph)}>

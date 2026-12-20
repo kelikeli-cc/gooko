@@ -1,4 +1,4 @@
-// Words the main process shows (update, upload and install errors), in the language the window picked.
+// Words the main process shows (update, upload and install errors, the app menu), in the language the window picked.
 // The system language until the window says which one it shows.
 let language: string = /^zh/i.test(Intl.DateTimeFormat().resolvedOptions().locale) ? "zh-CN" : "en";
 
@@ -49,6 +49,41 @@ const TEXT = {
   rendererCrashedMessage: { en: "The window keeps crashing", "zh-CN": "窗口反复崩溃" },
   rendererCrashedReload: { en: "Reload", "zh-CN": "重新加载" },
   rendererCrashedClose: { en: "Close window", "zh-CN": "关闭窗口" },
+  // The application menu (menu.ts).
+  menuAbout: (app: string) => ({ en: `About ${app}`, "zh-CN": `关于 ${app}` }),
+  menuSettings: { en: "Settings…", "zh-CN": "设置…" },
+  menuCheckForUpdates: { en: "Check for Updates…", "zh-CN": "检查更新…" },
+  menuServices: { en: "Services", "zh-CN": "服务" },
+  menuHide: (app: string) => ({ en: `Hide ${app}`, "zh-CN": `隐藏 ${app}` }),
+  menuHideOthers: { en: "Hide Others", "zh-CN": "隐藏其他" },
+  menuShowAll: { en: "Show All", "zh-CN": "全部显示" },
+  menuQuit: (app: string) => ({ en: `Quit ${app}`, "zh-CN": `退出 ${app}` }),
+  menuFile: { en: "File", "zh-CN": "文件" },
+  menuCloseWindow: { en: "Close Window", "zh-CN": "关闭窗口" },
+  menuEdit: { en: "Edit", "zh-CN": "编辑" },
+  menuUndo: { en: "Undo", "zh-CN": "撤销" },
+  menuRedo: { en: "Redo", "zh-CN": "重做" },
+  menuCut: { en: "Cut", "zh-CN": "剪切" },
+  menuCopy: { en: "Copy", "zh-CN": "拷贝" },
+  menuPaste: { en: "Paste", "zh-CN": "粘贴" },
+  menuPasteAndMatchStyle: { en: "Paste and Match Style", "zh-CN": "粘贴并匹配样式" },
+  menuDelete: { en: "Delete", "zh-CN": "删除" },
+  menuSelectAll: { en: "Select All", "zh-CN": "全选" },
+  menuView: { en: "View", "zh-CN": "显示" },
+  menuReload: { en: "Reload", "zh-CN": "重新加载" },
+  menuForceReload: { en: "Force Reload", "zh-CN": "强制重新加载" },
+  menuDevTools: { en: "Toggle Developer Tools", "zh-CN": "开发者工具" },
+  menuActualSize: { en: "Actual Size", "zh-CN": "实际大小" },
+  menuZoomIn: { en: "Zoom In", "zh-CN": "放大" },
+  menuZoomOut: { en: "Zoom Out", "zh-CN": "缩小" },
+  menuFullScreen: { en: "Toggle Full Screen", "zh-CN": "切换全屏" },
+  menuWindow: { en: "Window", "zh-CN": "窗口" },
+  menuMinimize: { en: "Minimize", "zh-CN": "最小化" },
+  menuZoom: { en: "Zoom", "zh-CN": "缩放" },
+  menuFront: { en: "Bring All to Front", "zh-CN": "前置全部窗口" },
+  menuHelp: { en: "Help", "zh-CN": "帮助" },
+  menuRepository: (app: string) => ({ en: `${app} on GitHub`, "zh-CN": `${app} 的 GitHub 仓库` }),
+  menuReportIssue: { en: "Report an Issue…", "zh-CN": "报告问题…" },
 };
 
 /** One message in every language it is written in. */
@@ -58,7 +93,7 @@ interface Words {
 }
 export type TextKey = keyof typeof TEXT;
 /** What a message is made from: nothing for a fixed one. */
-type TextArgs<K extends TextKey> = (typeof TEXT)[K] extends (...args: infer A) => Words ? A : [];
+export type TextArgs<K extends TextKey> = (typeof TEXT)[K] extends (...args: infer A) => Words ? A : [];
 
 /** The window's language tag; one these words are not written in shows them in English. */
 export function setTextLanguage(value: unknown): string {

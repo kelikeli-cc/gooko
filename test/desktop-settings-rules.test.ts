@@ -1,0 +1,165 @@
+// What the desktop settings pages show when (apps/desktop/src/views/settings/settingsRules.ts and its neighbours): solo
+// wording, the server update card, system status, the proxy's scope, phone pushes, "Disconnect", who may connect, the
+// model groups, the integrations editor and list, link previews and a routine's daily notification limit.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { linkPreviewsOn } from "../apps/desktop/src/linkPreviews.ts";
+import { isDefaultScopes, mcpAdvancedOpen, mcpGroups } from "../apps/desktop/src/views/mcp/presets.ts";
+import { MAX_NOTIFY_LIMIT, notifyLimitParam } from "../apps/desktop/src/views/routines/notifyLimit.ts";
+import { providerOpen, toggledProvider } from "../apps/desktop/src/views/settings/modelGroups.ts";
+import {
+  checkTone,
+  hasOtherPeople,
+  listenOnNetworkRow,
+  phonePushVisible,
+  proxyScopeVisible,
+  serverUpdateCardVisible,
+  serverVersionHeadline,
+  sharedScopeOffered,
+  splitChecks,
+} from "../apps/desktop/src/views/settings/settingsRules.ts";
+
+test("solo: an owner alone on the host has no one to share with; a member always does", () => {
+  assert.equal(hasOtherPeople("owner", undefined), false);
+  assert.equal(hasOtherPeople("owner", [{ id: "alice" }]), false);
+  assert.equal(hasOtherPeople("owner", [{ id: "alice" }, { id: "bob" }]), true);
+  assert.equal(hasOtherPeople("member", undefined), true);
+  assert.equal(hasOtherPeople(undefined, undefined), false);
+  // "Shared" stays on offer for something already shared, so editing it keeps its place.
+  assert.equal(sharedScopeOffered(false, "assistant"), false);
+  assert.equal(sharedScopeOffered(false, "shared"), true);
+  assert.equal(sharedScopeOffered(true, "assistant"), true);
+});
+
+test("the server update card: hidden for a server this app installed here and keeps in step", () => {
+  const app = { commit: "0.2.0+120", mode: "app" as const, check: { behind: 0 } };
+  assert.equal(serverUpdateCardVisible(app, true), false);
+  // Another Mac's server, or one run from a checkout: always shown.
+  assert.equal(serverUpdateCardVisible(app, false), true);
+  assert.equal(serverUpdateCardVisible({ ...app, mode: "source" }, true), true);
+  assert.equal(serverUpdateCardVisible({ commit: "abc" }, true), true);
+  // Out of step, updating, unable to check, or a run that went wrong: shown.
+  assert.equal(serverUpdateCardVisible({ ...app, check: { behind: 1 } }, true), true);
+  assert.equal(serverUpdateCardVisible({ ...app, run: { status: "running" } }, true), true);
+  assert.equal(serverUpdateCardVisible({ ...app, unavailable: "offline" }, true), true);
+  assert.equal(serverUpdateCardVisible({ ...app, run: { status: "failed", from: "0.2.0+120" } }, true), true);
+  assert.equal(serverUpdateCardVisible({ ...app, run: { status: "interrupted", from: "0.1.0+100" } }, true), true);
+  // A failure on an older release, and a success, are past news.
+  assert.equal(serverUpdateCardVisible({ ...app, run: { status: "failed", from: "0.1.0+100" } }, true), false);
+  assert.equal(serverUpdateCardVisible({ ...app, run: { status: "succeeded", from: "0.1.0+100", to: "0.2.0+120" } }, true), false);
+});
+
+test("the server update card's headline never shows a bare commit hash", () => {
+  assert.equal(serverVersionHeadline("0123456789abcdef0123456789abcdef01234567"), undefined);
+  assert.equal(serverVersionHeadline("0123456"), undefined);
+  assert.equal(serverVersionHeadline("0.2.0+120"), "0.2.0+120");
+  assert.equal(serverVersionHeadline(undefined), undefined);
+});
+
+test("system status: warnings and failures always show, the rest waits behind details", () => {
+  const checks = [
+    { id: "node", level: "ok" as const },
+    { id: "gh", level: "ok" as const, info: true as const },
+    { id: "cua", level: "warn" as const },
+    { id: "disk", level: "fail" as const },
+  ];
+  const { attention, details } = splitChecks(checks);
+  assert.deepEqual(
+    attention.map((c) => c.id),
+    ["cua", "disk"],
+  );
+  assert.deepEqual(
+    details.map((c) => c.id),
+    ["node", "gh"],
+  );
+  assert.deepEqual(splitChecks(checks.slice(0, 2)).attention, []);
+  // An optional tool marked as information still shows as a warning when the server says it is one.
+  assert.equal(checkTone({ level: "warn", info: true }), "warn");
+  assert.equal(checkTone({ level: "ok", info: true }), "info");
+  assert.equal(checkTone({ level: "ok" }), "ok");
+  assert.equal(checkTone({ level: "fail" }), "fail");
+});
+
+test("host rows: the proxy's scope is the owner's, with a proxy", () => {
+  assert.equal(proxyScopeVisible(true, "http://host.local:8080"), true);
+  assert.equal(proxyScopeVisible(true, undefined), false);
+  assert.equal(proxyScopeVisible(false, "http://host.local:8080"), false);
+});
+
+test("allow other devices to connect: the owner's switch, fixed by GOOKO_BIND, absent on older servers", () => {
+  assert.equal(listenOnNetworkRow(true, undefined), undefined);
+  assert.equal(listenOnNetworkRow(true, { settings: {} }), undefined);
+  assert.deepEqual(listenOnNetworkRow(true, { settings: { listenOnNetwork: false }, listenOnNetworkSource: "settings" }), {
+    checked: false,
+    disabled: false,
+    fromEnv: false,
+  });
+  assert.deepEqual(listenOnNetworkRow(false, { settings: { listenOnNetwork: true }, listenOnNetworkSource: "settings" }), {
+    checked: true,
+    disabled: true,
+    fromEnv: false,
+  });
+  assert.deepEqual(listenOnNetworkRow(true, { settings: { listenOnNetwork: true }, listenOnNetworkSource: "env" }), {
+    checked: true,
+    disabled: true,
+    fromEnv: true,
+  });
+});
+
+test("phone push options: only with a paired phone whose pushes are on", () => {
+  const push = { enabled: true, alwaysPushToPhone: false, sessionAskUser: true };
+  assert.equal(phonePushVisible({ push, devices: [{ platform: "macos" }] }), false);
+  assert.equal(phonePushVisible({ push, devices: [{ platform: "macos" }, { platform: "ios" }] }), true);
+  assert.equal(phonePushVisible({ push: { ...push, enabled: false }, devices: [{ platform: "ios" }] }), false);
+  assert.equal(phonePushVisible({ devices: [{ platform: "ios" }] }), false);
+});
+
+test("models shown in pickers: every provider starts folded; a search opens them", () => {
+  const none = new Set<string>();
+  assert.equal(providerOpen(none, "anthropic", ""), false);
+  assert.equal(providerOpen(none, "anthropic", "sonnet"), true);
+  assert.equal(providerOpen(none, "anthropic", "  "), false);
+  const opened = toggledProvider(none, "anthropic");
+  assert.equal(providerOpen(opened, "anthropic", ""), true);
+  assert.equal(providerOpen(toggledProvider(opened, "anthropic"), "anthropic", ""), false);
+});
+
+test("integrations: Advanced opens only off the defaults; alone, one list with no shared/personal headings", () => {
+  const defaults = { main: true, session: true, run: false };
+  assert.equal(isDefaultScopes(defaults), true);
+  assert.equal(mcpAdvancedOpen("codemode", defaults), false);
+  assert.equal(mcpAdvancedOpen("direct", defaults), true);
+  assert.equal(mcpAdvancedOpen("codemode", { ...defaults, run: true }), true);
+
+  const servers = [{ layer: "shared" as const }, { layer: "personal" as const }];
+  assert.deepEqual(
+    mcpGroups(servers, false).map((g) => g.key),
+    ["all"],
+  );
+  assert.deepEqual(
+    mcpGroups(servers, true).map((g) => g.key),
+    ["shared", "personal"],
+  );
+  assert.deepEqual(
+    mcpGroups([{ layer: "personal" as const }], true).map((g) => g.key),
+    ["all"],
+  );
+  assert.deepEqual(mcpGroups([], false), []);
+});
+
+test("link previews are on unless turned off", () => {
+  assert.equal(linkPreviewsOn(null), true);
+  assert.equal(linkPreviewsOn("1"), true);
+  assert.equal(linkPreviewsOn("0"), false);
+});
+
+test("a routine's daily notification limit: 1 to 20 is kept; empty or out of range clears it (0)", () => {
+  assert.equal(MAX_NOTIFY_LIMIT, 20);
+  assert.equal(notifyLimitParam(3), 3);
+  assert.equal(notifyLimitParam(20), 20);
+  assert.equal(notifyLimitParam(null), 0);
+  assert.equal(notifyLimitParam(undefined), 0);
+  assert.equal(notifyLimitParam(21), 0);
+  assert.equal(notifyLimitParam(0), 0);
+  assert.equal(notifyLimitParam(2.5), 0);
+});

@@ -20,16 +20,18 @@ import { type LoginSession, McpLoginDialog } from "./mcp/McpLoginDialog.tsx";
 import { McpPresetGrid } from "./mcp/McpPresetGrid.tsx";
 import { McpServerCard } from "./mcp/McpServerCard.tsx";
 import { mcpStyles } from "./mcp/mcp.styles.ts";
-import type { RemotePreset } from "./mcp/presets.ts";
+import { mcpGroups, type RemotePreset } from "./mcp/presets.ts";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
 import { CardSkeleton } from "./settings/SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings/settings.styles.ts";
+import { useHasOtherPeople } from "./settings/useHasOtherPeople.ts";
 
 export function McpSettingsView({ client }: { client: GookoClient }) {
   const t = useT();
   const isLocal = useClient(client, () => client.isLocal);
   // Shared servers are the owner's to change; a member turns one off for themselves, signs in, picks its scopes.
   const owner = useClient(client, () => client.selfInfo?.user.role !== "member");
+  const hasOthers = useHasOtherPeople(client);
   const [servers, setServers] = useState<McpServerConfig[]>();
   const [probes, setProbes] = useState<Record<string, McpProbeServer>>({});
   const [probing, setProbing] = useState(false);
@@ -322,40 +324,35 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
       ) : filtered.length === 0 ? (
         <EmptyState bare icon={IconPlugin1} title={t("mcp.noMatch", { query })} xstyle={settingsStyles.empty} />
       ) : (
-        [
-          { key: "shared", items: filtered.filter((s) => s.layer === "shared") },
-          { key: "personal", items: filtered.filter((s) => s.layer !== "shared") },
-        ]
-          .filter((group) => group.items.length > 0)
-          .map((group) => (
-            <section key={group.key} aria-label={t(group.key === "shared" ? "mcp.layerShared" : "mcp.layerPersonal")}>
-              {filtered.some((s) => s.layer === "shared") && (
-                <SettingsSectionHeader
-                  title={t(group.key === "shared" ? "mcp.layerShared" : "mcp.layerPersonal")}
-                  description={group.key === "shared" ? t(owner ? "mcp.sharedSubOwner" : "mcp.sharedSub") : undefined}
+        mcpGroups(filtered, hasOthers).map((group) => (
+          <section key={group.key} aria-label={group.key === "all" ? t("settings.mcp") : t(group.key === "shared" ? "mcp.layerShared" : "mcp.layerPersonal")}>
+            {group.key !== "all" && (
+              <SettingsSectionHeader
+                title={t(group.key === "shared" ? "mcp.layerShared" : "mcp.layerPersonal")}
+                description={group.key === "shared" ? t(owner ? "mcp.sharedSubOwner" : "mcp.sharedSub") : undefined}
+              />
+            )}
+            <div {...stylex.props(settingsStyles.card, mcpStyles.list)}>
+              {group.items.map((item, index) => (
+                <McpServerCard
+                  key={item.name}
+                  item={item}
+                  probe={probes[item.name]}
+                  probing={probing}
+                  divided={index > 0}
+                  readOnly={item.layer === "shared" && !owner}
+                  onEdit={handleEdit}
+                  onDelete={handleDelete}
+                  onToggleEnabled={handleToggleEnabled}
+                  onToggleScope={handleToggleScope}
+                  onUpdateToolExposure={handleUpdateToolExposure}
+                  onStartLogin={handleStartLogin}
+                  onLogout={handleLogout}
                 />
-              )}
-              <div {...stylex.props(settingsStyles.card, mcpStyles.list)}>
-                {group.items.map((item, index) => (
-                  <McpServerCard
-                    key={item.name}
-                    item={item}
-                    probe={probes[item.name]}
-                    probing={probing}
-                    divided={index > 0}
-                    readOnly={item.layer === "shared" && !owner}
-                    onEdit={handleEdit}
-                    onDelete={handleDelete}
-                    onToggleEnabled={handleToggleEnabled}
-                    onToggleScope={handleToggleScope}
-                    onUpdateToolExposure={handleUpdateToolExposure}
-                    onStartLogin={handleStartLogin}
-                    onLogout={handleLogout}
-                  />
-                ))}
-              </div>
-            </section>
-          ))
+              ))}
+            </div>
+          </section>
+        ))
       )}
 
       {servers && <McpPresetGrid servers={servers} onPick={(preset) => setEditorState({ open: true, preset })} />}

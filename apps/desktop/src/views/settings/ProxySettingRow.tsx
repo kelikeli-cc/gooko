@@ -1,6 +1,6 @@
-// The HTTP proxy rows in Settings → Devices & connection: what model requests go through, where that comes from, and
-// (for the owner) changing it with a connection test first, and whether Gooko's own requests take it too. A changed
-// address applies from each conversation's next turn.
+// The HTTP proxy rows in Settings → General → Host: what model requests go through, where that comes from, and (for the
+// owner) changing it with a connection test first; and, folded under Advanced, whether Gooko's own requests take it too.
+// A changed address applies from each conversation's next turn.
 
 import * as stylex from "@stylexjs/stylex";
 import { type FormEvent, useState } from "react";
@@ -20,22 +20,21 @@ export interface ProxySettingRowProps {
   snapshot: SettingsSnapshot | null;
   applySnapshot: (next: SettingsSnapshot) => void;
   showToast: (text: string) => void;
+  /** The first row of its card: no divider above it. */
+  first?: boolean;
 }
 
-export function ProxySettingRow({ client, owner, snapshot, applySnapshot, showToast }: ProxySettingRowProps) {
+export function ProxySettingRow({ client, owner, snapshot, applySnapshot, showToast, first }: ProxySettingRowProps) {
   const t = useT();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
   const [error, setError] = useState("");
-  // The switch's own: the address field may be open above it with an error of its own.
-  const [scopeError, setScopeError] = useState("");
-  const [busy, setBusy] = useState<"save" | "check" | "scope" | null>(null);
+  const [busy, setBusy] = useState<"save" | "check" | null>(null);
   const [results, setResults] = useState<ProxyCheckResult[] | null>(null);
 
   const source = snapshot?.httpProxySource ?? "unset";
   const fromEnv = source === "env";
   const current = snapshot?.httpProxy;
-  const everything = snapshot?.settings.httpProxyScope === "all";
 
   const start = () => {
     setValue(source === "settings" ? (current ?? "") : "");
@@ -73,26 +72,11 @@ export function ProxySettingRow({ client, owner, snapshot, applySnapshot, showTo
     }
   };
 
-  // The owner's to choose also while GOOKO_HTTP_PROXY decides the address.
-  const setEverything = async (next: boolean) => {
-    setBusy("scope");
-    setScopeError("");
-    setResults(null);
-    try {
-      applySnapshot(await client.request<SettingsSnapshot>("save_settings", { httpProxyScope: next ? "all" : "conversations" }));
-      showToast(t("settings.saved"));
-    } catch (reason) {
-      setScopeError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const hint = fromEnv ? t("settings.httpProxyFromEnv") : owner ? t("settings.httpProxyHint") : t("settings.httpProxyByOwner");
 
   return (
     <>
-      <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
+      <div {...stylex.props(settingsStyles.row, !first && settingsStyles.rowDivider)}>
         <span {...stylex.props(settingsStyles.label)}>
           <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.httpProxy")}</b>
           <small {...stylex.props(settingsStyles.labelDesc)}>{hint}</small>
@@ -155,20 +139,6 @@ export function ProxySettingRow({ client, owner, snapshot, applySnapshot, showTo
           </span>
         </form>
       )}
-      {owner && current && (
-        <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-          <span {...stylex.props(settingsStyles.label)}>
-            <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.httpProxyAll")}</b>
-            <small {...stylex.props(settingsStyles.labelDesc)}>{t("settings.httpProxyAllHint")}</small>
-          </span>
-          <Switch aria-label={t("settings.httpProxyAll")} checked={everything} disabled={busy !== null} onCheckedChange={(next) => void setEverything(next)} />
-        </div>
-      )}
-      {scopeError && (
-        <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-          <small {...stylex.props(settingsStyles.errorText)}>{scopeError}</small>
-        </div>
-      )}
       {!editing && error && (
         <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
           <small {...stylex.props(settingsStyles.errorText)}>{error}</small>
@@ -177,6 +147,44 @@ export function ProxySettingRow({ client, owner, snapshot, applySnapshot, showTo
       {results && (
         <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
           <small {...stylex.props(settingsStyles.labelDesc)}>{results.map((r) => proxyCheckText(t, r)).join(" · ")}</small>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Whether the server's own requests (git, updates, push) take the proxy too: the owner's to choose, also while GOOKO_HTTP_PROXY decides the address. */
+export function ProxyScopeRow({ client, snapshot, applySnapshot, showToast }: Omit<ProxySettingRowProps, "owner" | "first">) {
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const everything = snapshot?.settings.httpProxyScope === "all";
+
+  const setEverything = async (next: boolean) => {
+    setBusy(true);
+    setError("");
+    try {
+      applySnapshot(await client.request<SettingsSnapshot>("save_settings", { httpProxyScope: next ? "all" : "conversations" }));
+      showToast(t("settings.saved"));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div {...stylex.props(settingsStyles.row)}>
+        <span {...stylex.props(settingsStyles.label)}>
+          <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.httpProxyAll")}</b>
+          <small {...stylex.props(settingsStyles.labelDesc)}>{t("settings.httpProxyAllHint")}</small>
+        </span>
+        <Switch aria-label={t("settings.httpProxyAll")} checked={everything} disabled={busy} onCheckedChange={(next) => void setEverything(next)} />
+      </div>
+      {error && (
+        <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
+          <small {...stylex.props(settingsStyles.errorText)}>{error}</small>
         </div>
       )}
     </>

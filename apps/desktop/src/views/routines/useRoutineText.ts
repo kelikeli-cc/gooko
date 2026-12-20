@@ -2,7 +2,7 @@
 import { useCallback, useMemo } from "react";
 import type { ScheduleInfo } from "../../client.ts";
 import { useClock } from "../../clock.ts";
-import { language, useT } from "../../i18n.ts";
+import { useRegionLocale, useT } from "../../i18n.ts";
 import { type CadenceLabels, describeCadence } from "../../routineCadence.ts";
 import type { RunOutcome } from "./schedule.ts";
 
@@ -10,7 +10,7 @@ const DAY = 86_400_000;
 
 export function useRoutineText() {
   const t = useT();
-  const locale = language();
+  const locale = useRegionLocale();
   const system = useClock();
   const cadenceLabels = useMemo<CadenceLabels>(
     () => ({

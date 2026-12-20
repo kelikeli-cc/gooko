@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { type ComponentPropsWithRef, type ReactNode, useId, useState } from "react";
-import { useLanguage } from "@/i18n";
+import { useRegionLocale } from "@/i18n";
 import { UiIcon } from "@/icon";
 import { IconExpand45, IconMinimize45 } from "@/icons/central";
 import { colors } from "@/theme/tokens.stylex";
@@ -60,7 +60,7 @@ export function TextArea({
   "aria-describedby": describedBy,
   ...rest
 }: TextAreaProps) {
-  const lang = useLanguage();
+  const lang = useRegionLocale();
   const labels = useUi();
   const autoId = useId();
   const inputId = id ?? `${autoId}-input`;

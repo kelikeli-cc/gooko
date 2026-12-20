@@ -2,7 +2,7 @@
 // "3:05 PM", "下午3:05". The main process reads the settings (electron/system-clock.ts); the window asks for them before
 // it first draws and again when it comes to the front, so a change in System Settings shows without a restart.
 import { useMemo, useSyncExternalStore } from "react";
-import { useLanguage } from "./i18n.ts";
+import { useRegionLocale } from "./i18n.ts";
 import { formatClock, formatClockValue, localeClock, type SystemClock } from "./systemClock.ts";
 
 // A window without the main process (the scroll lab, a test) keeps what its locale says.
@@ -26,7 +26,7 @@ export async function loadSystemClock(): Promise<void> {
 
 /** The clock for a component: re-renders when the language or this Mac's clock settings change. */
 export function useClock() {
-  const lang = useLanguage();
+  const lang = useRegionLocale();
   const system = useSyncExternalStore(subscribe, systemClock);
   return useMemo(
     () => ({

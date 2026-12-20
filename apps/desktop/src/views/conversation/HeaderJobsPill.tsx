@@ -15,7 +15,7 @@ import type { BackgroundJobInfo } from "../../../../../src/protocol.ts";
 import type { GookoClient } from "../../client.ts";
 import { language, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
-import { formatTurnDuration } from "../../turnFolding.ts";
+import { formatSeconds, formatTurnDuration } from "../../turnFolding.ts";
 
 const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
 const POLL_MS = 2000;
@@ -273,7 +273,7 @@ function JobCard({ job, now, stopping, onStop }: { job: BackgroundJobInfo; now: 
   const failed = !running && (job.state !== "exited" || (job.exitCode ?? 0) !== 0);
   const elapsedMs = Math.max(0, (job.endedAt ?? now) - job.startedAt);
   const lang = language();
-  const elapsed = elapsedMs >= 1000 ? formatTurnDuration(elapsedMs, lang) : lang.startsWith("zh") ? "0 秒" : "0s";
+  const elapsed = elapsedMs >= 1000 ? formatTurnDuration(elapsedMs, lang) : formatSeconds(0, lang);
   const baseStatus = running
     ? elapsed
     : job.state === "exited" && job.exitCode !== undefined

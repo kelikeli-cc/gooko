@@ -94,7 +94,8 @@ export function AskPreviewContent({ questions, answers }: { questions: readonly 
                 { id: "decline", title: t("decision.decline"), recommended: undefined },
               ]
             : q.options;
-        const { picked: selectedParts, rest: customText } = matchedAnswer && !skipped ? readAnswer(matchedAnswer.answer, options) : { picked: [], rest: "" };
+        const { picked: selectedParts, rest: customText } =
+          matchedAnswer && !skipped ? readAnswer(matchedAnswer.answer, options, t("common.listJoin")) : { picked: [], rest: "" };
         const dimUnselected = Boolean(matchedAnswer);
         const eyebrow = q.header || (multi ? t("decision.of", { index: qIdx + 1, total: questions.length }) : undefined);
         return (

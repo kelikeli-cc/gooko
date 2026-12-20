@@ -45,6 +45,9 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
   app holds the single-instance lock, prevents `will-attach-webview`, and grants only `clipboard-sanitized-write` and
   `fullscreen`, to the main frame of Gooko's own page (`apps/desktop/electron/desktop-policy.ts`). `will-navigate`
   stays on Gooko's page and `setWindowOpenHandler` denies every window.
+  The application menu (`apps/desktop/electron/menu.ts`) is Gooko's own, never Electron's default: Reload, Force
+  Reload and Toggle Developer Tools are in it only when `!app.isPackaged`, and those roles are the only way their
+  shortcuts exist.
 - **I5 Every IPC handler checks `trusted(event)`**: the sender is the window's main frame showing Gooko's own page.
   The local credential's `secret` (`apps/desktop/electron/local.ts`) never goes to the renderer. The main process
   sends it only in `pair_local` and in the `hello` of a pairing pinned to the certificate `local.json` names.
@@ -120,7 +123,7 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
 
 ## Tests
 
-- `pnpm verify`: `test/electron-runtime.test.ts`, `test/desktop-updater.test.ts`,
+- `pnpm verify`: `test/electron-runtime.test.ts`, `test/desktop-app-menu.test.ts`, `test/desktop-updater.test.ts`,
   `test/desktop-public-release.test.ts`, `test/desktop-server-install.test.ts`, `test/pairing.test.ts`,
   `test/launcher.test.ts`, `test/lock.test.ts`, `test/update-app-source.test.ts`,
   `test/update-engine.test.ts`, `test/update-service.test.ts`, `test/update-system.test.ts`.

@@ -22,7 +22,7 @@ import { CopyButton } from "../../components/CopyButton.tsx";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { settingsStyles } from "../settings/settings.styles.ts";
-import { hasAuthHeader } from "./presets.ts";
+import { hasAuthHeader, isDefaultScopes } from "./presets.ts";
 
 export interface McpServerCardProps {
   item: McpServerConfig;
@@ -228,28 +228,32 @@ export const McpServerCard = memo(function McpServerCard({
               <CopyButton value={item.transport === "http" ? (item.url ?? "") : [item.command, ...(item.args ?? [])].join(" ")} label={t("composer.copy")} />
             </div>
 
-            <div {...stylex.props(styles.drawerScopes)}>
-              <span {...stylex.props(styles.scopesLabel)}>{t("mcp.scopeLabel")}</span>
-              <ToggleGroup<keyof McpRoleScope>
-                size="sm"
-                aria-label={t("mcp.scopeLabel")}
-                value={(["main", "session", "run"] as const).filter((role) => item.scopes[role])}
-                onChange={(next) => {
-                  const set = new Set(next);
-                  for (const role of ["main", "session", "run"] as const) {
-                    if (set.has(role) !== item.scopes[role]) {
-                      onToggleScope(item, role);
-                      break;
+            {/* Where it is allowed is an Advanced choice in the editor; here only when it differs from the default, or for
+                a shared server, whose card is the only place a member picks it. */}
+            {(readOnly || !isDefaultScopes(item.scopes)) && (
+              <div {...stylex.props(styles.drawerScopes)}>
+                <span {...stylex.props(styles.scopesLabel)}>{t("mcp.scopeLabel")}</span>
+                <ToggleGroup<keyof McpRoleScope>
+                  size="sm"
+                  aria-label={t("mcp.scopeLabel")}
+                  value={(["main", "session", "run"] as const).filter((role) => item.scopes[role])}
+                  onChange={(next) => {
+                    const set = new Set(next);
+                    for (const role of ["main", "session", "run"] as const) {
+                      if (set.has(role) !== item.scopes[role]) {
+                        onToggleScope(item, role);
+                        break;
+                      }
                     }
-                  }
-                }}
-                items={[
-                  { value: "main", label: t("mcp.scopeMain") },
-                  { value: "session", label: t("mcp.scopeSession") },
-                  { value: "run", label: t("mcp.scopeRun") },
-                ]}
-              />
-            </div>
+                  }}
+                  items={[
+                    { value: "main", label: t("mcp.scopeMain") },
+                    { value: "session", label: t("mcp.scopeSession") },
+                    { value: "run", label: t("mcp.scopeRun") },
+                  ]}
+                />
+              </div>
+            )}
 
             {probe && probe.tools.length > 0 ? (
               <div {...stylex.props(styles.toolsWrap)}>
