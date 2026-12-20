@@ -387,13 +387,14 @@ test("the Beta channel: kept across a restart though read after the updater is m
     const handlers = new Map<string, (event: unknown, ...args: unknown[]) => Promise<DesktopUpdateState | undefined>>();
     // As the main process does: the window state (and the channel kept in it) is loaded after the updater is made.
     let kept: "beta" | undefined;
+    const phases: string[] = [];
     createDesktopUpdater({
       app: { getAppPath: () => dir, isPackaged: false },
       ipcMain: { handle: (name: string, fn: never) => handlers.set(name, fn) },
       net: { fetch: (url: string) => feeds.get(url)?.() ?? Promise.resolve(new Response("Not Found", { status: 404 })) },
       trusted: () => true,
       refreshProxy: async () => undefined,
-      onStateChange: () => undefined,
+      onStateChange: (state: DesktopUpdateState) => phases.push(state.phase),
       channel: () => kept,
       rememberChannel: (channel: string) => {
         kept = channel === "beta" ? "beta" : undefined;
@@ -410,16 +411,30 @@ test("the Beta channel: kept across a restart though read after the updater is m
     feeds.set(betaUrl, () => slow.promise);
     const checking = check();
     await new Promise((resolve) => setImmediate(resolve));
+    phases.length = 0;
     assert.equal((await choose("stable"))?.channel, "stable");
     slow.resolve(new Response(JSON.stringify(release(9, { version: "0.3.0-beta.2" }))));
     state = await checking;
     assert.deepEqual([state?.channel, state?.phase, state?.release?.version, state?.release?.build], ["stable", "available", "0.2.0", 7]);
+    // Nothing in between said the old channel's answer.
+    assert.deepEqual(
+      phases.filter((phase) => phase !== "checking"),
+      ["available"],
+    );
 
     // On Beta with no `beta` release yet and Stable down: an error, not "up to date".
     await choose("beta");
     feeds.delete(betaUrl);
     feeds.set(stableUrl, async () => new Response("", { status: 502 }));
     assert.equal((await check())?.phase, "error");
+    // Stable offering only what runs and the `beta` feed down: an error too, and the beta found before stays offered.
+    feeds.set(stableUrl, async () => new Response(JSON.stringify(release(9, { version: "0.3.0-beta.2" }))));
+    feeds.set(betaUrl, async () => new Response(JSON.stringify(release(9, { version: "0.3.0-beta.2" }))));
+    assert.equal((await check())?.release?.version, "0.3.0-beta.2");
+    feeds.set(stableUrl, async () => new Response(JSON.stringify(release(5))));
+    feeds.set(betaUrl, async () => new Response("", { status: 502 }));
+    state = await check();
+    assert.deepEqual([state?.phase, state?.release?.version], ["error", "0.3.0-beta.2"]);
   } finally {
     if (saved !== undefined) process.env.GOOKO_RELEASE_FEED = saved;
     rmSync(dir, { recursive: true, force: true });

@@ -324,15 +324,6 @@ export function createDesktopUpdater(deps: DesktopUpdaterDeps) {
     release && release.platform === current.platform && release.arch === current.arch ? release : undefined;
 
   const checkForUpdate = async (): Promise<DesktopUpdateState> => {
-    let state = await checkOnce();
-    while (checkAgain && settled()) {
-      checkAgain = false;
-      state = await checkOnce();
-    }
-    return state;
-  };
-
-  const checkOnce = async (): Promise<DesktopUpdateState> => {
     if (phase === "checking" || phase === "downloading" || phase === "verifying" || phase === "extracting" || phase === "installing") {
       return getState();
     }
@@ -343,7 +334,13 @@ export function createDesktopUpdater(deps: DesktopUpdaterDeps) {
       // The host first: on the host Mac its answer says which proxy the feed's requests take. Without a host, the
       // system's.
       await deps.refreshProxy().catch(() => undefined);
-      const feed = await readPublicFeed();
+      let feed = await readPublicFeed();
+      // The channel changed meanwhile: what was read is the old one's, so the new one's feeds are read before any
+      // answer is shown.
+      while (checkAgain) {
+        checkAgain = false;
+        feed = await readPublicFeed();
+      }
       lastCheckedAt = Date.now();
       // A feed that could not be read is said; no feed set up is not.
       if (!feed.ok && feed.error) throw new Error(say("feedUnreachable"));
@@ -374,10 +371,13 @@ export function createDesktopUpdater(deps: DesktopUpdaterDeps) {
       const release = result.status === "fulfilled" ? fits(result.value) : undefined;
       if (release && (!newest || (compareReleases(release, newest) ?? 0) > 0)) newest = release;
     }
-    // A feed failed and the others offer nothing: said, not "up to date". On the Beta channel one that offers a
-    // release is enough (a `beta` release not published yet answers 404, which is no release).
-    if (failed.length && !newest) return { ok: false, error: failed[0]?.reason };
-    if (read === publicReads) latestRelease = newest;
+    // A read the channel's change left behind: its answer is not this channel's.
+    if (read !== publicReads) return { ok: true };
+    // A feed failed and the others offer nothing newer: said, not "up to date", and what an earlier check found stays.
+    // On the Beta channel a newer release from one is enough (a `beta` release not published yet answers 404, which
+    // is no release, not a failure).
+    if (failed.length && !isNewerDesktopRelease(current, newest)) return { ok: false, error: failed[0]?.reason };
+    latestRelease = newest;
     return { ok: true };
   };
 
