@@ -1,31 +1,40 @@
 // A read needs a person (docs/plans/2026-12-20-push-notices.md, D9). `mark_read` from a device that is `away` (locked,
 // asleep, idle, only computer control at the host, or with no presence yet) marks nothing: a Mac left unlocked with
 // Gooko in front would otherwise read every reply and take its notification off the phone. The read is kept, by
-// device, and applied when presence next finds that device `focused`, because an iPhone coming to the front can send
-// `mark_read` before its own state frame: refusing it would leave the conversation unread on the host while the phone
-// shows it read. Kept reads live in memory only; a device that is gone loses them.
+// device, and applied when presence finds that device `focused` within `KEPT_READ_WINDOW_MS`, because an iPhone coming
+// to the front can send `mark_read` before its own state frame: refusing it would leave the conversation unread on the
+// host while the phone shows it read. That race is all the keeping is for, so an older kept read is dropped: applied an
+// hour later, it would mark read, and take off the phone, a reply that came meanwhile and nobody has seen. Kept reads
+// live in memory only; a device that is gone loses them. A desktop sends its read again when its person is back.
 import type { ConversationHost } from "../conversations.ts";
 import type { ClientPresenceSnapshot, PushClientPresence } from "./routing.ts";
 import type { PushService } from "./service.ts";
+
+/** How long a read from a device nobody is at waits for that device to say someone is (its own state frame). */
+export const KEPT_READ_WINDOW_MS = 15_000;
 
 export interface ReadGateDeps {
   /** The person's devices as push routing sees them (the host's own app already `away` when only automation is at it). */
   readonly devicesForUser: (userId: string) => readonly ClientPresenceSnapshot[];
   /** Marks the conversation read for the person and withdraws its notifications, with this device as the reader. */
   readonly apply: (userId: string, conversationId: string, readerDeviceId: string) => void;
+  readonly now?: () => number;
 }
 
 interface Kept {
   readonly userId: string;
-  readonly conversations: Set<string>;
+  /** Conversation id to when its read was kept. */
+  readonly conversations: Map<string, number>;
 }
 
 export class ReadGate {
   readonly #deps: ReadGateDeps;
   readonly #kept = new Map<string, Kept>();
+  readonly #now: () => number;
 
   constructor(deps: ReadGateDeps) {
     this.#deps = deps;
+    this.#now = deps.now ?? Date.now;
   }
 
   /** A device asked to mark a conversation read: applied now when someone is at that device, kept otherwise. */
@@ -33,8 +42,9 @@ export class ReadGate {
     const device = this.#deps.devicesForUser(userId).find((d) => d.deviceId === deviceId);
     if (!device || device.state === "away") {
       const kept = this.#kept.get(deviceId);
-      if (kept && kept.userId === userId) kept.conversations.add(conversationId);
-      else this.#kept.set(deviceId, { userId, conversations: new Set([conversationId]) });
+      const at = this.#now();
+      if (kept && kept.userId === userId) kept.conversations.set(conversationId, at);
+      else this.#kept.set(deviceId, { userId, conversations: new Map([[conversationId, at]]) });
       return "kept";
     }
     this.#read(userId, conversationId, deviceId);
@@ -43,29 +53,32 @@ export class ReadGate {
 
   /**
    * Presence changed for this person (or, with no person, for anyone: the host's own activity changed). A device now
-   * `focused` has its kept reads applied; a device no longer connected loses them.
+   * `focused` has its kept reads from the last `KEPT_READ_WINDOW_MS` applied; older ones, and those of a device no
+   * longer connected, are dropped.
    */
   presenceChanged(userId?: string): void {
     const users = userId === undefined ? new Set([...this.#kept.values()].map((k) => k.userId)) : new Set([userId]);
     for (const user of users) {
       const devices = this.#deps.devicesForUser(user);
+      const since = this.#now() - KEPT_READ_WINDOW_MS;
       for (const [deviceId, kept] of [...this.#kept]) {
         if (kept.userId !== user) continue;
+        for (const [conversationId, at] of [...kept.conversations]) if (at < since) kept.conversations.delete(conversationId);
         const device = devices.find((d) => d.deviceId === deviceId);
-        if (!device) {
+        if (!device || kept.conversations.size === 0) {
           this.#kept.delete(deviceId);
           continue;
         }
         if (device.state !== "focused") continue;
         this.#kept.delete(deviceId);
-        for (const conversationId of kept.conversations) this.#read(user, conversationId, deviceId);
+        for (const conversationId of kept.conversations.keys()) this.#read(user, conversationId, deviceId);
       }
     }
   }
 
   /** The reads kept for a device, waiting for someone to be at it. */
   pendingFor(deviceId: string): readonly string[] {
-    return [...(this.#kept.get(deviceId)?.conversations ?? [])];
+    return [...(this.#kept.get(deviceId)?.conversations.keys() ?? [])];
   }
 
   #read(userId: string, conversationId: string, readerDeviceId: string): void {

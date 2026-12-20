@@ -4,6 +4,12 @@ import { handleIpc, type IpcRegistrar, type Trusted } from "./ipc-main.ts";
 
 export const IDLE_AWAY_SECONDS = 120;
 const POLL_INTERVAL_MS = 15_000;
+/**
+ * The poll while the Mac is away for idle time alone. A person coming back to a window that was already in front gives
+ * no focus event, and until the poll notices, the host takes the Mac for away: the conversation stays unread and the
+ * phone keeps its notification. Locked or asleep needs no fast poll: unlocking and waking are events.
+ */
+export const IDLE_AWAY_POLL_INTERVAL_MS = 2_000;
 
 export type DesktopPresence = "focused" | "present" | "away";
 
@@ -81,6 +87,9 @@ export function createDesktopPresenceTracker(deps: DesktopPresenceDeps) {
   let lastKey = "";
   let told: DesktopPresence | undefined;
   let pollTimer: ReturnType<typeof setInterval> | undefined;
+  let pollEveryMs = 0;
+  /** Away only because nobody has touched the Mac for a while (not locked, not asleep): the person may return any time. */
+  let idleAway = false;
   let started = false;
 
   const snapshot = (): PresenceState => {
@@ -93,6 +102,7 @@ export function createDesktopPresenceTracker(deps: DesktopPresenceDeps) {
     } catch {}
     const windowFocused = Boolean(deps.isWindowFocused());
     const state = resolveDesktopPresence({ windowFocused, screenLocked: screenLocked || osLocked, suspended, idleSeconds, idleAwaySeconds });
+    idleAway = state === "away" && !screenLocked && !osLocked && !suspended;
     const conversationId = state === "focused" ? (deps.getActiveConversationId() ?? null) : null;
     const canNotify = Boolean(deps.canNotify());
     return { state, conversationId, canNotify };
@@ -111,8 +121,19 @@ export function createDesktopPresenceTracker(deps: DesktopPresenceDeps) {
       told = next.state;
       deps.onPresence?.(next.state);
     }
+    poll();
     return sent;
   };
+
+  /** Keeps the poll at the pace the state wants: fast while idle away, slow otherwise. */
+  function poll(): void {
+    const every = idleAway ? IDLE_AWAY_POLL_INTERVAL_MS : pollIntervalMs;
+    if (!started || (pollTimer !== undefined && every === pollEveryMs)) return;
+    if (pollTimer !== undefined) clearInterval(pollTimer);
+    pollEveryMs = every;
+    pollTimer = setInterval(() => sync(), every);
+    pollTimer.unref?.();
+  }
 
   /** The state as the window should see it: brought up to date (and sent to the host) first. */
   const current = (): DesktopPresence => {
@@ -144,8 +165,7 @@ export function createDesktopPresenceTracker(deps: DesktopPresenceDeps) {
     deps.powerMonitor?.on?.("unlock-screen", onUnlock);
     deps.powerMonitor?.on?.("suspend", onSuspend);
     deps.powerMonitor?.on?.("resume", onResume);
-    pollTimer = setInterval(() => sync(), pollIntervalMs);
-    pollTimer.unref?.();
+    poll();
   };
 
   const stop = () => {

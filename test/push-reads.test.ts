@@ -7,7 +7,7 @@ import WebSocket from "ws";
 import { ConversationHost } from "../src/conversations.ts";
 import { Gooko } from "../src/gooko.ts";
 import type { ServerMessage } from "../src/protocol.ts";
-import { createReadGate, ReadGate } from "../src/push/reads.ts";
+import { createReadGate, KEPT_READ_WINDOW_MS, ReadGate } from "../src/push/reads.ts";
 import type { ClientPresenceSnapshot } from "../src/push/routing.ts";
 import { startServer } from "../src/server.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
@@ -70,6 +70,41 @@ test("a read from an away device is kept until that device is focused; a gone de
   devices = [mac("focused"), phone("focused")];
   gate.presenceChanged("u");
   assert.deepEqual(applied.slice(2), ["u:c4:d-phone"]);
+});
+
+test("a kept read lapses: only the race with the device's own state frame is waited for, not its person's return an hour later", () => {
+  let now = 1_000_000;
+  let devices: ClientPresenceSnapshot[] = [phone("away")];
+  const applied: string[] = [];
+  const gate = new ReadGate({
+    devicesForUser: () => devices,
+    apply: (_user, conversationId) => applied.push(conversationId),
+    now: () => now,
+  });
+
+  // The phone's read overtook its state frame, and the app went to the background before the frame landed.
+  assert.equal(gate.markRead("u", "d-phone", "c1"), "kept");
+  now += KEPT_READ_WINDOW_MS + 1;
+  // Much later the person opens the app on its list: the reply that came meanwhile stays unread.
+  devices = [phone("focused")];
+  gate.presenceChanged("u");
+  assert.deepEqual(applied, []);
+  assert.deepEqual(gate.pendingFor("d-phone"), []);
+
+  // Within the window it is the race the keeping is for: applied.
+  devices = [phone("away")];
+  assert.equal(gate.markRead("u", "d-phone", "c2"), "kept");
+  now += KEPT_READ_WINDOW_MS - 1;
+  devices = [phone("focused")];
+  gate.presenceChanged("u");
+  assert.deepEqual(applied, ["c2"]);
+
+  // A lapsed read is dropped at the next presence change even while the device stays away.
+  devices = [phone("away")];
+  assert.equal(gate.markRead("u", "d-phone", "c3"), "kept");
+  now += KEPT_READ_WINDOW_MS + 1;
+  gate.presenceChanged("u");
+  assert.deepEqual(gate.pendingFor("d-phone"), []);
 });
 
 test("the host's own activity is a presence change: kept reads go before the push routing looks again", () => {

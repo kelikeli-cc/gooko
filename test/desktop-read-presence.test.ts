@@ -3,7 +3,7 @@
 // window reads only while `focused` (apps/desktop/src/readPresence.ts).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createDesktopPresenceTracker, type PresenceState } from "../apps/desktop/electron/presence.ts";
+import { createDesktopPresenceTracker, IDLE_AWAY_POLL_INTERVAL_MS, type PresenceState } from "../apps/desktop/electron/presence.ts";
 import { readerHere, watchPresence } from "../apps/desktop/src/readPresence.ts";
 import type { ClientPresenceState } from "../src/protocol.ts";
 
@@ -102,4 +102,44 @@ test("a presence change that comes while the first answer is on its way wins ove
   watchPresence({ presence: async () => "present", onPresence: () => () => undefined }, (state) => first.push(state));
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(first, ["present"]);
+});
+
+test("a person back at an idle Mac whose window stayed in front is noticed within the short poll, not the 15 s one", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  let idleSeconds = 125;
+  let locked = false;
+  const told: string[] = [];
+  const tracker = createDesktopPresenceTracker({
+    powerMonitor: { getSystemIdleTime: () => idleSeconds, getSystemIdleState: () => (locked ? "locked" : "idle") },
+    isWindowFocused: () => true,
+    getActiveConversationId: () => "c1",
+    canNotify: () => true,
+    sendState: (state: PresenceState) => {
+      told.push(state.state);
+      return true;
+    },
+  });
+  tracker.start();
+  tracker.sync();
+  assert.deepEqual(told, ["away"]);
+  // The person touches the Mac 3 s later; the window gets no focus event, it never lost focus.
+  t.mock.timers.tick(3_000);
+  idleSeconds = 0;
+  t.mock.timers.tick(IDLE_AWAY_POLL_INTERVAL_MS);
+  assert.deepEqual(told, ["away", "focused"]);
+
+  // Locked is not idle time alone: unlocking is an event, so the poll stays slow.
+  locked = true;
+  t.mock.timers.tick(15_000);
+  assert.deepEqual(told, ["away", "focused", "away"]);
+  locked = false;
+  t.mock.timers.tick(IDLE_AWAY_POLL_INTERVAL_MS * 2);
+  assert.deepEqual(told, ["away", "focused", "away"], "no fast poll while locked");
+  t.mock.timers.tick(15_000);
+  assert.deepEqual(told, ["away", "focused", "away", "focused"]);
+
+  tracker.stop();
+  idleSeconds = 125;
+  t.mock.timers.tick(60_000);
+  assert.equal(told.length, 4, "stop clears the live timer");
 });
