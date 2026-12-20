@@ -26,7 +26,7 @@ import { type ReadScope, SnapshotTracker, withElements } from "./computer-snapsh
 import { HostActivity } from "./host-activity.ts";
 import type { LeaseInfo, LeaseManager } from "./lease.ts";
 import { type McpCallResponse, type McpToolSchema, StdioMcpClient } from "./mcp-stdio.ts";
-import { CUA_DRIVER_INSTALL } from "./shared/cua-driver.ts";
+import { CUA_DRIVER_INSTALL, olderThanTested, TESTED_CUA_DRIVER } from "./shared/cua-driver.ts";
 
 const MACOS_CUA_CANDIDATES = ["/Applications/CuaDriver.app/Contents/MacOS/cua-driver", "/opt/homebrew/bin/cua-driver", "/usr/local/bin/cua-driver"];
 /** Where the driver's Linux installer puts it (cua.ai/docs/cua-driver), before PATH. */
@@ -444,8 +444,9 @@ export class ComputerController {
       }
 
       const resolvedVersion = version ?? this.#updateCache.currentVersion;
-      const latestVersion = this.#updateCache.latestVersion;
-      const updateAvailable = Boolean(this.#updateCache.updateAvailable && latestVersion && latestVersion !== resolvedVersion);
+      // The update offered is to the tested release, not the driver's newest (src/shared/cua-driver.ts).
+      const updateAvailable = resolvedVersion !== undefined && olderThanTested(resolvedVersion);
+      const latestVersion = updateAvailable ? TESTED_CUA_DRIVER : undefined;
 
       return {
         installed: true,
