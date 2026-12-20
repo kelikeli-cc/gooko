@@ -5,10 +5,20 @@ import { useId, useMemo, useState } from "react";
 import { ReleaseNotesView } from "@/components/ReleaseNotes";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { AlertDialog } from "@/components/ui/Dialog";
+import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toaster";
 import { IconArrowInbox, IconArrowRotateClockwise } from "@/icons/central";
 import { colors, radii, typography } from "@/theme/tokens.stylex";
-import { cancelDesktopUpdate, checkForDesktopUpdate, installDesktopUpdate, openDesktopUpdateDmg, releaseNotes, useDesktopUpdate } from "../../desktopUpdate.ts";
+import {
+  cancelDesktopUpdate,
+  checkForDesktopUpdate,
+  installDesktopUpdate,
+  openDesktopUpdateDmg,
+  releaseNotes,
+  setDesktopUpdateChannel,
+  useDesktopUpdate,
+} from "../../desktopUpdate.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { foldReleaseNotes, parseReleaseNotes, releaseNotesLength } from "../../releaseNotesText.ts";
@@ -80,6 +90,8 @@ export function AppUpdateCard() {
   };
   const update = useDesktopUpdate();
   const [notesOpen, setNotesOpen] = useState(false);
+  // Choosing Beta on the host Mac asks first: its server follows the app, for every device.
+  const [betaOnHostOpen, setBetaOnHostOpen] = useState(false);
   const notesId = useId();
   const notes = update?.available && update.release ? releaseNotes(update.release).trim() : "";
   const blocks = useMemo(() => parseReleaseNotes(notes), [notes]);
@@ -99,6 +111,13 @@ export function AppUpdateCard() {
           : update.installBlockReason === "not_packaged"
             ? t("update.reasonDevMode")
             : undefined;
+
+  const chooseBeta = async (beta: boolean) => {
+    if (beta && (await window.gooko?.localStatus?.())?.install === "app") setBetaOnHostOpen(true);
+    else await setDesktopUpdateChannel(beta ? "beta" : "stable");
+  };
+  // Off Beta while a beta runs: nothing is offered until a release is newer than it.
+  const onBeta = update.current.version.includes("-");
 
   const subtitle =
     update.phase === "error" && update.error
@@ -203,6 +222,18 @@ export function AppUpdateCard() {
           </div>
         )}
 
+        {update.betaOffered && (
+          <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
+            <span {...stylex.props(settingsStyles.label)}>
+              <b {...stylex.props(settingsStyles.labelTitle)}>{t("update.beta")}</b>
+              <small {...stylex.props(settingsStyles.labelDesc)}>
+                {update.channel === "stable" && onBeta ? t("update.betaHintOnBeta") : t("update.betaHint")}
+              </small>
+            </span>
+            <Switch aria-label={t("update.beta")} checked={update.channel === "beta"} disabled={isWorking} onCheckedChange={(next) => void chooseBeta(next)} />
+          </div>
+        )}
+
         <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
           <span {...stylex.props(settingsStyles.label)}>
             <b {...stylex.props(settingsStyles.labelTitle)}>{t("update.licenses")}</b>
@@ -212,6 +243,15 @@ export function AppUpdateCard() {
           </Button>
         </div>
       </section>
+      <AlertDialog
+        open={betaOnHostOpen}
+        onOpenChange={setBetaOnHostOpen}
+        title={t("update.betaOnHostTitle")}
+        description={t("update.betaOnHost")}
+        cancelLabel={t("common.cancel")}
+        confirmLabel={t("update.betaOnHostConfirm")}
+        onConfirm={async () => void (await setDesktopUpdateChannel("beta"))}
+      />
     </>
   );
 }

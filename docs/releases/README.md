@@ -95,11 +95,23 @@ A tag `vX.Y.Z-beta.N` (N from 1) publishes a prerelease of the version main decl
 named for the beta (`0.2.0-beta.1.md`), and no commit of its own: the tag names the version, and CI passes it to the build
 (`GOOKO_VERSION`).
 
-A prerelease is never the latest release, which matters for three reasons:
+A prerelease is never the latest release:
 
-- The Stable feed (`releases/latest/download/latest.json`) is what every installed app reads.
+- The Stable feed (`releases/latest/download/latest.json`) is what every installed app reads by default.
 - Gooko 0.1.x orders `0.2.0-beta.1` as `0.2.0`, so it must never see one.
-- A beta reaches people only by downloading it from its release page until the app has a Beta channel.
+
+### The Beta channel
+
+The apps that chose Beta versions (Settings → Updates & about, from Gooko 0.2.1 on) also read
+`releases/download/beta/latest.json`, and are offered whichever is newer. That file belongs to a release named `Gooko
+Beta`, tag `beta`: a prerelease, never the latest, with that one file.
+
+After publishing a release or a beta, the workflow points it there (`betaPointerCalls` in
+`scripts/desktop-release.mjs`): it makes the `beta` release the first time, then uploads the new `latest.json` over the
+old one, unless the one there is newer (a fix of an older line leaves it). A failure there doesn't fail the published
+release: the run says so, with the commands to point it by hand.
+
+An app before the Beta channel only gets a beta from its release page (the DMG).
 
 ## The latest release
 

@@ -35,6 +35,13 @@ whichever server it is connected to. Every file in it is an `https://` address. 
 (`docs/releases/README.md`): a draft release with its files, then its `latest.json`, then published. A prerelease
 (`v0.2.0-beta.1`) is never the latest, so this feed does not serve it. Servers know nothing of desktop builds.
 
+Settings → Updates & about → Beta versions chooses the Beta channel (kept in `window-state.json`). It reads the
+rolling `beta` release's `latest.json` beside the Stable feed too (`betaFeedUrl`), which the release workflow points at
+the newest release or beta, and offers whichever of the two is newer. Turning it off goes back to Stable without
+going back: a beta that runs stays until a release is newer. On the host Mac (the app set up the server), turning it
+on asks first: the app's server follows the app, so a beta reaches every device. A feed other than GitHub's has no
+Beta channel, and the switch is not shown.
+
 On the host Mac the app reads the public feed and downloads through the proxy Gooko is set to use for everything, if
 any (the server tells the app on its own Mac only, in its answer to `update_proxy`, and not one that needs a password
 or one kept for conversations only); otherwise, and on other Macs, through the system's. Before installing, it checks the download's size and SHA-256, the bundle id and

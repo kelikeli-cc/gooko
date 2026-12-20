@@ -83,6 +83,7 @@ const bridge: Required<DesktopBridge> = {
   installUpdate: () => ask("gooko:installUpdate"),
   cancelUpdate: () => ask("gooko:cancelUpdate"),
   dismissUpdate: () => ask("gooko:dismissUpdate"),
+  setUpdateChannel: (channel) => ask("gooko:setUpdateChannel", channel),
   openUpdateDmg: () => ask("gooko:openUpdateDmg"),
   onUpdateState: (listener) => hear("gooko:updateState", listener),
   onOpenSettings: (listener) => {
