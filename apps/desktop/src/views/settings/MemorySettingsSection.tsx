@@ -7,7 +7,7 @@ import { type GookoClient, useClient } from "../../client.ts";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { settingsStyles } from "./settings.styles.ts";
-import { type MemorySwitchKey, memorySwitchRows } from "./settingsRules.ts";
+import { type MemorySwitchKey, memorySwitchRows, serverSaves } from "./settingsRules.ts";
 import type { SettingsSnapshotController } from "./useSettingsSnapshot.ts";
 
 const TEXT: Record<MemorySwitchKey, { readonly title: PlainMessageKey; readonly hint: PlainMessageKey }> = {
@@ -30,7 +30,7 @@ export function MemorySettingsSection({ client, controller }: { client: GookoCli
     };
   }, []);
 
-  const rows = memorySwitchRows(owner, snapshot?.settings);
+  const rows = serverSaves(snapshot, "memory") ? memorySwitchRows(owner, snapshot?.settings) : [];
   if (rows.length === 0) return null;
 
   const save = async (key: MemorySwitchKey, enabled: boolean) => {

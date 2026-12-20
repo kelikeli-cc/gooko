@@ -47,6 +47,8 @@ export interface QuietHours {
 
 export interface SettingsSnapshot {
   settings: Settings;
+  /** What this server saves of what an older one shows but cannot save (`SETTINGS_SAVES`); absent: an older server. */
+  saves?: readonly string[];
   usage: { tokens: number; cost: number };
   usageHistory?: UsageDay[];
   userContext?: string;

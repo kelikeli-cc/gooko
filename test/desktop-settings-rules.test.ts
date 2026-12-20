@@ -17,6 +17,7 @@ import {
   proxyScopeVisible,
   REPLY_LANGUAGES,
   replyLanguageChoices,
+  serverSaves,
   serverUpdateCardVisible,
   serverVersionHeadline,
   sharedScopeOffered,
@@ -188,6 +189,17 @@ test("memory switches: the ones the server reports, on unless off, the owner's t
   assert.deepEqual(memorySwitchRows(true, {}), []);
   assert.deepEqual(memorySwitchRows(true, undefined), []);
   assert.deepEqual(memorySwitchRows(true, { memoryDream: {} }), [{ key: "memoryDream", checked: true, disabled: false }]);
+});
+
+test("memory switches and reply language show only for a server that saves them, not one that only reports them", () => {
+  // A server from before them: its snapshot has the memory switches (and no reply language), but it saves neither.
+  const older = { settings: { memoryCapture: { enabled: true }, memoryRecall: { enabled: true }, memoryDream: { enabled: true } } };
+  assert.equal(serverSaves(older, "memory"), false);
+  assert.equal(serverSaves(older, "replyLanguage"), false);
+  assert.equal(serverSaves(undefined, "memory"), false);
+  const current = { ...older, saves: ["memory", "replyLanguage"] };
+  assert.equal(serverSaves(current, "memory"), true);
+  assert.equal(serverSaves(current, "replyLanguage"), true);
 });
 
 test("reply language: automatic first, the list by its own names, the stored one kept when the list lacks it", () => {

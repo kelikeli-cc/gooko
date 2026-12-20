@@ -92,6 +92,17 @@ export const MEMORY_SWITCH_KEYS = ["memoryCapture", "memoryRecall", "memoryDream
 export type MemorySwitchKey = (typeof MEMORY_SWITCH_KEYS)[number];
 
 /**
+ * Whether the server saves this: one from before the memory switches and the reply language reports the switches but
+ * ignores a change to either, so their controls are not shown for it.
+ */
+export function serverSaves(
+  snapshot: { readonly settings?: unknown; readonly saves?: readonly string[] } | undefined,
+  what: "memory" | "replyLanguage",
+): boolean {
+  return snapshot?.saves?.includes(what) === true;
+}
+
+/**
  * The memory switches: the ones the server reports (an older one reports none), each on unless it says otherwise; the
  * owner's to change, everyone's to see.
  */

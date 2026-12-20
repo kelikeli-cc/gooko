@@ -43,6 +43,12 @@ export const invalidProxy = () =>
     "代理地址请填写 http://主机:端口 或 https://主机:端口，不要包含用户名和密码（需要认证的代理请在主机上通过环境变量 GOOKO_HTTP_PROXY 设置）",
   );
 
+/**
+ * What `save_settings` takes that a server from before could show but not save (its snapshot already carried the memory
+ * switches, and no reply language reads as automatic): an app shows those controls only when it is said here (I8).
+ */
+const SETTINGS_SAVES = ["memory", "replyLanguage"] as const;
+
 /** What Settings shows a person: the settings as they get them, their usage (the owner: everyone's), their devices. */
 export function settingsSnapshot(home: GookoRequestContext["home"], store: Store, userId: string, extra: { devices: unknown; push?: PushService }) {
   const owner = store.accounts.user(userId)?.role === "owner";
@@ -65,6 +71,7 @@ export function settingsSnapshot(home: GookoRequestContext["home"], store: Store
     // The language they named for replies; absent: the one they write in.
     ...(own.replyLanguage ? { replyLanguage: own.replyLanguage } : {}),
     push: own.push,
+    saves: SETTINGS_SAVES,
     ...(pushConfig ? { pushConfig } : {}),
     usage: store.usageToday(owner ? undefined : userId),
     usageHistory: store.usageRecent(7, owner ? undefined : userId),
