@@ -134,6 +134,8 @@ export type FollowResult =
     };
 
 const stateKey = (id: string) => `pr-follow:${id}`;
+/** A folder of a session in `#known`: by its branch too, as a PR chosen elsewhere may share the folder of another one. */
+const folderKey = (id: string, folder: PrFolder) => `${id}\0${folder.path}\0${folder.branch}`;
 
 /**
  * The PRs chosen (`approved`). A state from before PRs were chosen one by one followed the PRs it had looked at (`prs`);
@@ -322,12 +324,13 @@ export class PrFollower implements BackgroundSource {
     // Fresh: a PR opened a moment ago may not be in fetchPrInfo's short cache yet.
     const find = this.#deps.findPr ?? ((cwd, branch, base, toolsEnv) => fetchPrInfo(cwd, branch, base, toolsEnv, undefined, true));
     const folders = prFolders(row, project, loadFollowState(this.#deps.store, id));
-    const open: { number: number; url: string; path: string }[] = [];
+    const open: { number: number; url: string; folder: PrFolder }[] = [];
     let closed: { number: number; url: string; state: string } | undefined;
     for (const folder of folders) {
-      const pr = await find(folder.path, folder.branch, folder.base, env).catch(() => undefined);
-      if (pr?.state === "OPEN") open.push({ number: pr.number, url: pr.url, path: folder.path });
-      else if (pr) closed ??= { number: pr.number, url: pr.url, state: pr.state };
+      const found = await find(folder.path, folder.branch, folder.base, env).catch(() => undefined);
+      if (found?.state === "OPEN") open.push({ number: found.number, url: found.url, folder });
+      // Named: only that one's state is news.
+      else if (found && (!pr || samePr(found.url, pr))) closed ??= { number: found.number, url: found.url, state: found.state };
     }
     // Named: that PR alone, so another open one its person was asked about (and declined) is not taken along.
     let picked = pr ? open.filter((one) => samePr(one.url, pr)) : open;
@@ -340,8 +343,10 @@ export class PrFollower implements BackgroundSource {
       });
       if (found?.folder) {
         adopted = found.folder;
-        folders.push({ ...found.folder, primary: !folders.length });
-        picked = [{ number: found.number, url: found.folder.url, path: found.folder.path }];
+        const { url: _url, ...where } = found.folder;
+        const folder: PrFolder = { ...where, primary: !folders.some((one) => one.primary) };
+        folders.push(folder);
+        picked = [{ number: found.number, url: found.folder.url, folder }];
         open.push(...picked);
       } else if (found?.closed) closed = found.closed;
     }
@@ -363,15 +368,14 @@ export class PrFollower implements BackgroundSource {
     });
     const now = this.#now();
     for (const folder of folders) {
-      const url = open.find((one) => one.path === folder.path)?.url;
-      this.#known.set(`${id}\0${folder.path}`, { lookedAt: now, ...(url ? { url } : {}) });
+      const url = open.find((one) => one.folder === folder)?.url;
+      this.#known.set(folderKey(id, folder), { lookedAt: now, ...(url ? { url } : {}) });
     }
     const fresh = this.#deps.store.conversation(id);
     if (fresh) await this.checkSession(fresh, projects).catch((error) => console.error(`PR follow-up of ${id} failed: ${why(error)}`));
-    const name = (path: string) => folders.find((folder) => folder.path === path)?.name;
     return {
       following: true,
-      prs: picked.map((one) => ({ number: one.number, url: one.url, ...(folders.length > 1 && name(one.path) ? { folder: name(one.path) } : {}) })),
+      prs: picked.map((one) => ({ number: one.number, url: one.url, ...(folders.length > 1 ? { folder: one.folder.name } : {}) })),
     };
   }
 
@@ -524,7 +528,7 @@ export class PrFollower implements BackgroundSource {
           const project = row.project ? projects.find((p) => p.id === row.project) : undefined;
           const state = loadFollowState(this.#deps.store, row.id);
           for (const folder of prFolders(row, project, state)) {
-            const url = this.#known.get(`${row.id}\0${folder.path}`)?.url;
+            const url = this.#known.get(folderKey(row.id, folder))?.url;
             if (url && followsPr(state, url)) urls.push(url);
           }
         }
@@ -593,7 +597,7 @@ export class PrFollower implements BackgroundSource {
       /** None chosen yet: the open PRs this look finds are (`approved`). */
       const choosing = chosenPrs(loadFollowState(store, row.id)) === undefined;
       for (const folder of folders) {
-        const key = `${row.id}\0${folder.path}`;
+        const key = folderKey(row.id, folder);
         const found = await this.#openPr(key, folder, env, row.id);
         // A PR its person did not choose to follow is not assessed or woken for (it was asked about on its own); the
         // session's own one is still read for its badge.
@@ -601,6 +605,8 @@ export class PrFollower implements BackgroundSource {
         if (found.ended) endedUrls.push(found.ended);
         const url = found.url;
         if (!url || (!chosen(url) && !folder.primary)) continue;
+        // Checked out in two folders (chosen where it was, then checked out in one of the session's own): read once.
+        if (fetched.some((one) => samePr(one.url, url))) continue;
         // One folder's PR that cannot be read holds up no other; it is looked for again next time.
         const pr =
           prefetched?.get(url) ??

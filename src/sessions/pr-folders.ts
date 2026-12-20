@@ -1,5 +1,5 @@
 // Where a session's pull requests are looked for: its worktrees on a branch, and a PR its person chose that is checked
-// out elsewhere in its repositories (a worktree its agent made with git, the repository's main checkout).
+// out elsewhere in its repositories (a worktree its agent made with git, the repository's main checkout on that branch).
 import { basename } from "node:path";
 import type { Project } from "../projects.ts";
 import type { PrInfo } from "../protocol.ts";
@@ -43,7 +43,7 @@ export function sessionPrFolders(row: ConversationRow, project?: Project): PrFol
 
 /**
  * The folders a session's PRs are looked for in: its own, then (while it is followed) those of PRs chosen outside them.
- * Such a folder is the session's primary one when it has none of its own: its PR is the session's badge.
+ * The first of those is the session's primary folder when it has none of its own: its PR is the session's badge.
  */
 export function prFolders(
   row: ConversationRow,
@@ -53,14 +53,18 @@ export function prFolders(
   const own = sessionPrFolders(row, project);
   if (state.on !== true) return own;
   const adopted = (state.adopted ?? []).filter((one) => !own.some((folder) => folder.path === one.path && folder.branch === one.branch));
-  return [...own, ...adopted.map(({ url: _url, ...folder }) => ({ ...folder, primary: !own.length }))];
+  return [...own, ...adopted.map(({ url: _url, ...folder }, index) => ({ ...folder, primary: !own.length && index === 0 }))];
 }
 
-/** The session's Git folders, worktree or not: where a PR named for it may be checked out. */
+/**
+ * The session's folders, worktree or not, and those it was given to read: where a PR named for it may be checked out.
+ * One that is not a Git repository has no checkouts (`worktreeBranches`).
+ */
 function sessionRepositories(row: ConversationRow): { readonly path: string; readonly name: string; readonly base?: string }[] {
   const own = row.workspaces.filter((ws) => ws.git && ws.path).map((ws) => ({ path: ws.path, name: ws.name, ...(ws.base ? { base: ws.base } : {}) }));
-  if (own.length || !row.cwd) return own;
-  return [{ path: row.cwd, name: basename(row.cwd), ...(row.base ? { base: row.base } : {}) }];
+  const folders = own.length || !row.cwd ? own : [{ path: row.cwd, name: basename(row.cwd), ...(row.base ? { base: row.base } : {}) }];
+  const extra = row.extraDirs.filter((dir) => !folders.some((folder) => folder.path === dir)).map((dir) => ({ path: dir, name: basename(dir) }));
+  return [...folders, ...extra];
 }
 
 export interface CheckoutLookups {
@@ -74,9 +78,10 @@ export interface CheckoutLookups {
 
 /**
  * A PR named that none of the session's folders is on: its branch, from GitHub, checked out in one of the session's
- * repositories (the folder itself or another worktree of it; else the folder, for the branch alone). It counts only
- * when the session's own lookup from there finds this very PR, so it is a PR of that repository and its owner's.
- * Undefined when it is none of theirs or cannot be read; `closed` when it is merged or closed.
+ * repositories (the folder itself or another worktree of it). Only a checkout: there the session can fix and push, and
+ * a fork's PR of the same branch name is not taken for its own. It counts only when the session's own lookup from
+ * there finds this very PR, so it is a PR of that repository and its owner's. Undefined when it is none of theirs, is
+ * not checked out or cannot be read; `closed` when it is merged or closed.
  */
 export async function findPrCheckout(
   row: ConversationRow,
@@ -85,16 +90,17 @@ export async function findPrCheckout(
   env: NodeJS.ProcessEnv,
   lookups: CheckoutLookups,
 ): Promise<{ readonly number: number; readonly folder?: AdoptedFolder; readonly closed?: { number: number; url: string; state: string } } | undefined> {
-  // What a browser adds is not part of the address `gh` takes.
-  const address = PR_ADDRESS.exec(url.trim())?.[0];
-  if (!address) return undefined;
+  // What a browser adds (`/files`, `#discussion…`) is not part of the address `gh` takes.
+  const match = PR_ADDRESS.exec(url.trim());
+  if (!match) return undefined;
+  const address = `https://${match[1]}/${match[2]}/${match[3]}/pull/${match[4]}`;
   const info = await lookups.prByUrl(address, env).catch(() => undefined);
   if (!info?.headRef) return undefined;
   if (info.state !== "OPEN") return { number: info.number, closed: { number: info.number, url: info.url, state: info.state } };
   const branch = info.headRef;
   for (const repo of sessionRepositories(row)) {
-    const there = (await lookups.checkouts(repo.path).catch(() => [])).find((one) => one.branch === branch)?.path ?? repo.path;
-    if (folders.some((folder) => folder.path === there && folder.branch === branch)) continue;
+    const there = (await lookups.checkouts(repo.path).catch(() => [])).find((one) => one.branch === branch)?.path;
+    if (!there || folders.some((folder) => folder.path === there && folder.branch === branch)) continue;
     const found = await lookups.find(there, branch, repo.base, env).catch(() => undefined);
     if (found?.state !== "OPEN" || !samePr(found.url, url)) continue;
     return {

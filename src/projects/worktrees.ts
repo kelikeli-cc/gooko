@@ -580,13 +580,16 @@ export async function inspectWorktree(repo: string, cwd: string, branch: string)
   return { owned: false, locked: false };
 }
 
-/** The checkouts git knows for `repo` (itself and its worktrees) that are on a branch; none when git cannot tell. */
+/**
+ * The checkouts git knows for `repo` (itself and its worktrees) that are on a branch; none when git cannot tell. One
+ * whose folder is gone (`prunable`, not pruned yet) is left out.
+ */
 export async function worktreeBranches(repo: string): Promise<{ readonly path: string; readonly branch: string }[]> {
   const list = await git(repo, ["worktree", "list", "--porcelain"]).catch(() => "");
   return list.split("\n\n").flatMap((block) => {
     const path = /^worktree (.+)$/m.exec(block)?.[1];
     const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1];
-    return path && branch ? [{ path, branch }] : [];
+    return path && branch && !/^prunable\b/m.test(block) ? [{ path, branch }] : [];
   });
 }
 

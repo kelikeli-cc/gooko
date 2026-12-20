@@ -74,7 +74,7 @@ async function handlePrFollowDialog(ctx: GookoDialogContext, row: ConversationRo
   if (pr)
     return {
       following: false,
-      note: `${pr} is not an open pull request of a branch in this session's repositories (its folders and their other worktrees)${closed}: nothing is followed. Check the address; tell your person if it is right.`,
+      note: `${pr} is not an open pull request of a branch checked out in this session's repositories (its folders and their other worktrees)${closed}: nothing is followed. Check the address, and check out its branch if it is not; then call follow_pr again.`,
     };
   return {
     following: false,

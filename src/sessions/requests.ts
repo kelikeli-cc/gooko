@@ -87,7 +87,9 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
               env: { ...process.env, ...toolEnv(ctx.home) },
             })
           : undefined;
-      if (git && (!selectedWs || selectedWs.primary || selectedWs.path === row.cwd)) ctx.updatePrCache(row.id, git.pr);
+      // Only when a PR was looked for: a folder without a branch of its own says nothing of the session's PR (one its
+      // person chose to follow may be checked out elsewhere, src/sessions/pr-folders.ts).
+      if (git && activeBranch && (!selectedWs || selectedWs.primary || selectedWs.path === row.cwd)) ctx.updatePrCache(row.id, git.pr);
       const worktreeRepoReals = new Set(workspaces.filter((w) => w.worktree).map((w) => safeRealPath(w.repo)));
       const cwdReal = row.cwd ? safeRealPath(row.cwd) : "";
       const availableRepos = (project?.folders ?? [])

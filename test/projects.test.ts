@@ -125,7 +125,7 @@ test("worktrees: one session folder per session, one branch name across repos, t
   assert.ok(branches.branches.includes("me/task"));
 });
 
-test("worktreeBranches: the repository and its worktrees on a branch, a detached one left out", async () => {
+test("worktreeBranches: the repository and its worktrees on a branch, a detached or removed one left out", async () => {
   const root = scratch("worktree-branches");
   const repo = repoWithUpstream(root);
   const branch = join(root, "wt", "prize");
@@ -139,6 +139,12 @@ test("worktreeBranches: the repository and its worktrees on a branch, a detached
   ]);
   // Not a repository: none, not an error.
   assert.deepEqual(await worktreeBranches(join(root, "nowhere")), []);
+  // Its folder removed without git knowing (prunable): no longer a checkout.
+  rmSync(branch, { recursive: true, force: true });
+  assert.deepEqual(
+    (await worktreeBranches(repo)).map((one) => one.branch),
+    [git(repo, "branch", "--show-current")],
+  );
 });
 
 test("trash: only a folder the ledger recorded, with the same identity, is swept", async () => {

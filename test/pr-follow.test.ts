@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
 import { BackgroundPump } from "../src/background/pump.ts";
+import type { GookoRequestContext } from "../src/gooko/requests.ts";
 import { WakeGate } from "../src/gooko/wake-gate.ts";
 import type { PrCheckRun, PrNote, PrSnapshot } from "../src/projects/pr-snapshot.ts";
 import { parsePrSnapshot } from "../src/projects/pr-snapshot.ts";
@@ -18,8 +19,9 @@ import {
 } from "../src/projects/pr-watch.ts";
 import type { ConversationPrSummary, InputDetails, PrInfo, SessionWorkspace } from "../src/protocol.ts";
 import { BADGE_REFRESH_MS, DISCOVER_MS, loadFollowState, MAX_WAKES_PER_DAY, MIN_GAP_MS, PrFollower } from "../src/sessions/pr-follow.ts";
+import { handleSessionRequest } from "../src/sessions/requests.ts";
 import { cleanupCandidates } from "../src/tasks/cleanup.ts";
-import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
+import { repoWithUpstream, scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 10, 1, 8);
@@ -198,7 +200,7 @@ function follower(
     running?: boolean;
     firstMessage?: string;
     followed?: boolean;
-    found?: (cwd: string) => PrInfo | undefined;
+    found?: (cwd: string, branch: string) => PrInfo | undefined;
     /** Each PR as read, by its address; otherwise one PR, set with `set`. */
     snapshots?: Map<string, PrSnapshot>;
     workspaces?: SessionWorkspace[];
@@ -289,7 +291,7 @@ function follower(
     findPr: async (cwd, branch) => {
       gh.find += 1;
       finds.push(`${cwd} ${branch}`);
-      return over.found ? over.found(cwd) : { number: 7, url: URL, state: "OPEN", draft: false };
+      return over.found ? over.found(cwd, branch) : { number: 7, url: URL, state: "OPEN", draft: false };
     },
     ...(over.prByUrl ? { prByUrl: async (url: string) => over.prByUrl!(url) } : {}),
     ...(over.checkouts ? { checkouts: async (repo: string) => over.checkouts!(repo) } : {}),
@@ -496,6 +498,7 @@ test("follow_pr finds a PR named whose branch is checked out in another worktree
   // The session works in the repository's main checkout, on its default branch; its agent put the PR's branch in a
   // worktree of its own with git. Neither is one of the session's folders with a branch.
   const OTHER = "https://github.com/acme/other/pull/3";
+  const ELSEWHERE = "https://github.com/acme/app/pull/9";
   const f = follower({
     followed: false,
     cwd: "/r/app",
@@ -513,17 +516,24 @@ test("follow_pr finds a PR named whose branch is checked out in another worktree
         ? { number: 7, url: URL, state: "OPEN", draft: false, headRef: "alice/prize" }
         : url === OTHER
           ? { number: 3, url: OTHER, state: "OPEN", draft: false, headRef: "alice/prize" }
-          : undefined,
+          : url === ELSEWHERE
+            ? { number: 9, url: ELSEWHERE, state: "OPEN", draft: false, headRef: "alice/gone" }
+            : undefined,
     // Found from that worktree on that branch only, as `gh pr list --head` does.
     found: (cwd) => (cwd === "/wt/app/prize" ? { number: 7, url: URL, state: "OPEN", draft: false } : undefined),
   });
   assert.deepEqual(await f.pf.follow("s1"), { following: false, reason: "no_open_pr" });
   // Another repository's PR on a branch of the same name: the lookup from the worktree does not find it.
   assert.deepEqual(await f.pf.follow("s1", OTHER), { following: false, reason: "no_open_pr" });
+  // A PR of the repository whose branch is checked out nowhere: there is no place to fix and push it from, and it is
+  // not looked up from the main checkout (where a fork's PR of that branch name could pass for it).
+  assert.deepEqual(await f.pf.follow("s1", ELSEWHERE), { following: false, reason: "no_open_pr" });
+  assert.ok(!f.finds.some((one) => one.endsWith(" alice/gone")));
   assert.equal(f.pf.enabled("s1"), false);
 
   f.set(snap({ comments: [note(1, "ox", "old remark", T0 - 60 * MIN)] }));
-  assert.deepEqual(await f.pf.follow("s1", `${URL}/files`), { following: true, prs: [{ number: 7, url: URL }] });
+  // As a browser shows it: http, capitals, a tab of the PR.
+  assert.deepEqual(await f.pf.follow("s1", "HTTP://github.com/acme/app/pull/7/files"), { following: true, prs: [{ number: 7, url: URL }] });
   assert.ok(f.finds.includes("/wt/app/prize alice/prize"));
   assert.deepEqual(loadFollowState(f.store, "s1").adopted, [{ url: URL, path: "/wt/app/prize", name: "prize", branch: "alice/prize", base: "upstream/x" }]);
   // The session's folders are as they were: archiving it never takes that worktree for one of Gooko's.
@@ -573,6 +583,103 @@ test("a PR followed from another worktree, switched off and on again, is found t
   f.at(T0 + 45 * MIN);
   await f.pf.checkAll();
   assert.equal(f.sent.length, 1);
+  f.pf.stop();
+});
+
+test("a PR chosen from the session's own folder on another branch is followed apart from the folder's own PR", async () => {
+  // The session's worktree /w/app was made on alice/fix (PR 7); its agent then switched it to alice/other (PR 8), which
+  // its person chose to follow. Two PRs, one folder: each is looked for on its own branch.
+  const OTHER = "https://github.com/acme/app/pull/8";
+  const snapshots = new Map([
+    [URL, snap()],
+    [OTHER, snap({ number: 8, url: OTHER })],
+  ]);
+  const f = follower({
+    followed: false,
+    checkouts: () => [{ path: "/w/app", branch: "alice/other" }],
+    prByUrl: (url) => (url === OTHER ? { number: 8, url: OTHER, state: "OPEN", draft: false, headRef: "alice/other" } : undefined),
+    found: (_cwd, branch) =>
+      branch === "alice/other" ? { number: 8, url: OTHER, state: "OPEN", draft: false } : { number: 7, url: URL, state: "OPEN", draft: false },
+    snapshots,
+  });
+  assert.equal((await f.pf.follow("s1", URL)).following, true);
+  assert.equal((await f.pf.follow("s1", OTHER)).following, true);
+  f.at(T0 + 30 * MIN);
+  snapshots.set(OTHER, snap({ number: 8, url: OTHER, head: "bbb", checks: [check("ci / lint", "FAILURE", T0 + 20 * MIN)] }));
+  await f.pf.checkAll();
+  assert.equal(f.sent.length, 1);
+  assert.match(f.sent[0]!, /PR #8 /);
+  assert.doesNotMatch(f.sent[0]!, /PR #7 /);
+  // The folder's own PR is still the badge.
+  assert.equal(f.badges.get("s1")?.url, URL);
+
+  // Unfollowed alone: where it was is forgotten, the other PR stays followed.
+  f.pf.setEnabled("s1", false, OTHER);
+  assert.equal(f.pf.enabled("s1"), true);
+  assert.equal(loadFollowState(f.store, "s1").adopted?.length ?? 0, 0);
+  f.pf.stop();
+});
+
+test("a session's details read from a folder without a branch of its own leave its PR badge alone", async () => {
+  // The badge of a PR followed from another worktree; the session's own folder is the main checkout, on no branch of
+  // its own: nothing there says the session has no PR.
+  const root = scratch("pr-badge-info");
+  const repo = repoWithUpstream(root);
+  const store = testStore(join(root, "app.sqlite"));
+  store.upsertConversation({
+    userId: TEST_USER,
+    ownerConversation: TEST_MAIN,
+    id: "s1",
+    kind: "session",
+    cwd: repo,
+    title: "Fix",
+    status: "ready",
+    workspaces: [{ repo, name: "repo", path: repo, git: true, worktree: false, primary: true }],
+  });
+  const updates: unknown[] = [];
+  const ctx = {
+    home: testHome(root),
+    store,
+    updatePrCache: (_id: string, pr?: PrInfo) => updates.push(pr),
+    buildSetupProgress: () => undefined,
+    runner: { status: () => undefined },
+    prFollow: { follows: () => false },
+  } as unknown as GookoRequestContext;
+  const info = (await handleSessionRequest(ctx, "session_info", {
+    params: { conversation: "s1" },
+    key: "k1",
+    client: { userId: TEST_USER } as never,
+  })) as { git?: unknown };
+  assert.ok(info.git);
+  assert.deepEqual(updates, []);
+});
+
+test("a PR chosen in another worktree, then found from the session's own folder too, is handed over once", async () => {
+  let own = false;
+  const f = follower({
+    followed: false,
+    checkouts: () => [{ path: "/wt/app/prize", branch: "alice/prize" }],
+    prByUrl: () => ({ number: 7, url: URL, state: "OPEN", draft: false, headRef: "alice/prize" }),
+    found: (cwd) => (cwd === "/wt/app/prize" || own ? { number: 7, url: URL, state: "OPEN", draft: false } : undefined),
+  });
+  f.set(snap());
+  assert.equal((await f.pf.follow("s1", URL)).following, true);
+  own = true;
+  f.at(T0 + 30 * MIN);
+  f.set(failingAt("bbb", T0 + 20 * MIN));
+  await f.pf.checkAll();
+  assert.equal(f.sent.length, 1);
+  assert.equal(f.sent[0]!.split("PR #7 ").length - 1, 1);
+  f.pf.stop();
+});
+
+test("follow_pr named: another folder's merged PR is not said to be the one named", async () => {
+  const f = follower({
+    followed: false,
+    found: () => ({ number: 6, url: "https://github.com/acme/app/pull/6", state: "MERGED", draft: false }),
+    prByUrl: () => undefined,
+  });
+  assert.deepEqual(await f.pf.follow("s1", "https://github.com/acme/app/pull/99"), { following: false, reason: "no_open_pr" });
   f.pf.stop();
 });
 
