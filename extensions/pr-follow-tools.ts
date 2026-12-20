@@ -38,7 +38,8 @@ export function createPrFollowTools(host: HostCall, json: JsonWrap) {
         pr: Type.Optional(Type.String({ description: "The pull request's address, such as https://github.com/acme/app/pull/7" })),
       }),
       async execute(_id, params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "unfollow_pr", params.pr ? { pr: params.pr } : {}));
+        // Given, even blank: a blank address stops nothing (only leaving it out stops every PR).
+        return json(await host(ctx, "unfollow_pr", params.pr === undefined ? {} : { pr: params.pr }));
       },
     }),
   ];
