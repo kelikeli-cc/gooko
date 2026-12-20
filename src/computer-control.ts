@@ -5,6 +5,7 @@
 //   combined `observe: { include_screenshot? }`, and macOS TCC / AXError -25211 recovery diagnostics.
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { DriverResult } from "./browser-control.ts";
 import {
@@ -18,7 +19,7 @@ import {
   parseUpdateCheck,
   scriptWaitMs,
 } from "./computer-batch.ts";
-import { classifyDriverError } from "./computer-errors.ts";
+import { classifyDriverError, readDriverOutcome } from "./computer-errors.ts";
 import { isBlockedHotkey } from "./computer-hotkeys.ts";
 import { CuaSessions, SESSION_TOOLS } from "./computer-sessions.ts";
 import { HostActivity } from "./host-activity.ts";
@@ -26,6 +27,8 @@ import type { LeaseInfo, LeaseManager } from "./lease.ts";
 import { type McpCallResponse, type McpToolSchema, StdioMcpClient } from "./mcp-stdio.ts";
 
 const MACOS_CUA_CANDIDATES = ["/Applications/CuaDriver.app/Contents/MacOS/cua-driver", "/opt/homebrew/bin/cua-driver", "/usr/local/bin/cua-driver"];
+/** Where the driver's Linux installer puts it (cua.ai/docs/cua-driver), before PATH. */
+const linuxCuaCandidates = (env: NodeJS.ProcessEnv) => [join(env.HOME || homedir(), ".local", "bin", "cua-driver"), "/usr/local/bin/cua-driver"];
 
 const HUMAN_YIELD_MS = 3_000;
 /** How long an action waits for someone at the keyboard or mouse to stop, then for the computer to be free. */
@@ -56,6 +59,8 @@ const NO_PEOPLE: ComputerPeople = {
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** The driver's browser tools: a person's browser is theirs alone, reached through the browser tool (src/browser-control.ts). */
 const BROWSER_ONLY = (tool: string) => tool.startsWith("browser_") || tool === "get_browser_state" || tool === "page";
+/** Deprecated upstream and to be removed: `get_window_state` reads the same tree. */
+const RETIRED_TOOLS = new Set(["get_accessibility_tree"]);
 const MAX_TEXT_CHARS = 24_000;
 
 export const MUTATING_COMPUTER_TOOLS = new Set([
@@ -307,7 +312,7 @@ export function findCuaDriverBinary(env: NodeJS.ProcessEnv = process.env, option
   if (override && existsSync(override)) {
     found = override;
   } else {
-    for (const candidate of MACOS_CUA_CANDIDATES) {
+    for (const candidate of process.platform === "darwin" ? MACOS_CUA_CANDIDATES : linuxCuaCandidates(env)) {
       if (existsSync(candidate)) {
         found = candidate;
         break;
@@ -350,6 +355,8 @@ export interface ComputerCallResult {
   readonly code?: string;
   readonly reason?: string;
   readonly next_step?: string;
+  /** The driver's own code for a failure (`stale_element_token`, `tool_invocation_failed`, …). */
+  readonly driver_code?: string;
   readonly error?: string;
   readonly data?: unknown;
   readonly observation?: {
@@ -477,10 +484,12 @@ export class ComputerController {
       const resp = await this.#sessions.call(client, sessionKey, tool, args, timeoutMs);
       const parsed = parseMcpContent(resp, evidenceDir, `cua-${tool}`);
       const text = parsed.text ?? "";
-      const refused = /^refused \(([a-z_]+)\)/.exec(text);
+      const outcome = readDriverOutcome(resp, text);
       return {
-        ok: !resp.isError && !refused,
-        ...(refused ? { code: refused[1] } : {}),
+        ok: !outcome.failed,
+        ...(outcome.failed ? { refused: outcome.refused } : {}),
+        ...(outcome.code ? { code: outcome.code } : {}),
+        ...(outcome.hint ? { hint: outcome.hint } : {}),
         text,
         data: resp.structuredContent ?? parsed.parsed,
         ...(parsed.imagePath ? { imagePath: parsed.imagePath, mimeType: parsed.mimeType } : {}),
@@ -664,7 +673,7 @@ export class ComputerController {
           "CuaDriver is not installed on the host Mac. Install via `brew install --cask cuadriver` and grant Accessibility + Screen Recording permissions.",
       };
     }
-    const tools = (await client.listTools()).filter((t) => !SESSION_TOOLS.has(t.name) && !BROWSER_ONLY(t.name));
+    const tools = (await client.listTools()).filter((t) => !SESSION_TOOLS.has(t.name) && !BROWSER_ONLY(t.name) && !RETIRED_TOOLS.has(t.name));
     const withLocal: McpToolSchema[] = [
       ...tools,
       {
@@ -692,6 +701,7 @@ export class ComputerController {
     if (SESSION_TOOLS.has(name)) return { ok: false, code: "NOT_AVAILABLE", error: "Gooko runs this conversation's session itself." };
     if (BROWSER_ONLY(name))
       return { ok: false, code: "USE_BROWSER_TOOL", error: "Web pages go through the browser tool (browser_call), on your person's own browser." };
+    if (RETIRED_TOOLS.has(name)) return { ok: false, code: "NOT_AVAILABLE", error: `${name} is retired: read the window with get_window_state.` };
     if (name === "release_lease") {
       const released = this.#leases.release("computer", conversationId);
       return { ok: true, data: { released } };
@@ -811,14 +821,20 @@ export class ComputerController {
       const parsed = parseMcpContent(resp, evidenceDir, `cua-${name}`);
       const scriptLog = name === "run_script" ? keepScriptLog(evidenceDir, forwardArgs, resp) : undefined;
 
-      if (resp.isError) {
-        const classified = classifyDriverError(parsed.text || `cua-driver ${name} failed`);
+      // A refusal without `isError` is a failure as well: nothing was done.
+      const outcome = readDriverOutcome(resp, parsed.text ?? "");
+      if (outcome.failed) {
+        const message = parsed.text || `cua-driver ${name} failed`;
+        const classified = classifyDriverError(message, outcome.code);
+        // The driver's own code and next step, for the agent to act on.
+        const hint = outcome.hint && !message.includes(outcome.hint) ? `\nNext: ${outcome.hint}` : "";
         return {
           ok: false,
           code: classified.code,
           reason: classified.reason,
           next_step: classified.nextStep,
-          error: classified.message,
+          ...(outcome.code ? { driver_code: outcome.code } : {}),
+          error: `${classified.message}${outcome.code && !message.includes(outcome.code) ? `\n(driver code: ${outcome.code})` : ""}${hint}`,
           ...(scriptLog ? { data: { log_path: scriptLog } } : {}),
         };
       }
@@ -851,7 +867,7 @@ export class ComputerController {
       // Track element tokens and secure fields from window observations (including `run_steps` native observe), read from
       // the driver's structured content: its text is a Markdown tree with no token fields.
       const observed = resp.structuredContent ?? parsed.parsed;
-      if ((name === "get_window_state" || name === "get_accessibility_tree") && forwardArgs.include_accessibility_tree !== false) {
+      if (name === "get_window_state" && forwardArgs.include_accessibility_tree !== false) {
         const scope: ReadScope = {
           ...(typeof forwardArgs.query === "string" ? { query: forwardArgs.query } : {}),
           ...(typeof forwardArgs.max_elements === "number" ? { max_elements: forwardArgs.max_elements } : {}),
@@ -897,7 +913,7 @@ export class ComputerController {
         try {
           const obsResp = await this.#sessions.call(client, conversationId, "get_window_state", obsArgs);
           const obsParsed = parseMcpContent(obsResp, evidenceDir, "cua-observe");
-          if (obsResp.isError) {
+          if (readDriverOutcome(obsResp, obsParsed.text ?? "").failed) {
             observation = { ok: false, error: obsParsed.text || "Follow-up get_window_state failed" };
           } else {
             this.#snapshots.recordObservation(conversationId, forwardArgs.pid, forwardArgs.window_id, obsResp.structuredContent ?? obsParsed.parsed, {

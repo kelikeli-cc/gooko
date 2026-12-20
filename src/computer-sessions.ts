@@ -11,6 +11,13 @@ export interface SessionClient<R extends { readonly isError?: boolean } = { read
 /** Tools Gooko runs for the conversation itself: not offered to agents. */
 export const SESSION_TOOLS = new Set(["start_session", "end_session", "get_session", "list_sessions"]);
 
+/**
+ * Every tool cua-driver lists takes `session` but this one (0.73 to 0.78). A tool not in the list at all (a driver
+ * that serves its packed surface, or one whose list Gooko could not read) still gets it: dropping it would run the
+ * call in the driver's implicit session, where a person's browser and another conversation's cursor are not.
+ */
+const SESSIONLESS = new Set(["list_sessions"]);
+
 /** The cursor badge shows up to 28 characters. */
 const MAX_LABEL = 28;
 
@@ -26,9 +33,10 @@ export class CuaSessions {
 
   /** `args` with the conversation's session, started on first use (or again after the driver ended it). */
   async args(client: SessionClient, conversationId: string, tool: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const schema = (await client.listTools()).find((t) => t.name === tool)?.inputSchema as { properties?: Record<string, unknown> } | undefined;
+    const listed = (await client.listTools()).find((t) => t.name === tool)?.inputSchema as { properties?: Record<string, unknown> } | undefined;
     const { session: _ignored, ...rest } = args;
-    if (!schema?.properties?.session) return rest;
+    const takesSession = listed?.properties ? "session" in listed.properties : !SESSIONLESS.has(tool);
+    if (!takesSession) return rest;
     return { ...rest, session: await this.#start(client, conversationId) };
   }
 
@@ -41,7 +49,9 @@ export class CuaSessions {
     timeoutMs?: number,
   ): Promise<R> {
     const first = await client.callTool(tool, await this.args(client, conversationId, tool, args), timeoutMs);
-    if (!first.isError || !JSON.stringify(first).includes("session_ended")) return first;
+    // A computer tool says so with `isError`, a browser tool with a refusal.
+    const ended = JSON.stringify(first).includes("session_ended");
+    if (!ended || (!first.isError && !JSON.stringify(first).includes('"refused"'))) return first;
     const label = this.#labels.get(conversationId);
     if (label) await client.callTool("start_session", { session: label }).catch(() => undefined);
     return await client.callTool(tool, await this.args(client, conversationId, tool, args), timeoutMs);
