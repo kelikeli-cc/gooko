@@ -22,6 +22,8 @@ export interface PhonePushOptions {
   readonly ackWaitMs?: number;
   readonly restartGraceMs?: number;
   readonly silentSyncDebounceMs?: number;
+  /** The service's log lines (none kept by default). */
+  readonly log?: (line: string) => void;
 }
 
 export function phonePush(home: GookoHome, store: Store, options: PhonePushOptions = {}) {

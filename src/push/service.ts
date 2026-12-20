@@ -471,6 +471,16 @@ export class PushService {
     const { userId, conversationId, rev } = notice;
     const { now, urgent, seenText } = pass;
     const tail = seenText ? `; ${seenText}` : "";
+    // No phone left to tell this revision (all have it, or were given up on): nothing to hold, wait for or log. One
+    // still being told is looked at again when its delivery ends.
+    const untold = rows.filter(
+      (row) => (notice.told[row.deviceId] ?? 0) < rev && (this.#givenUp.get(deliveryKey(userId, conversationId, row.deviceId)) ?? 0) < rev,
+    );
+    if (untold.length === 0) {
+      this.#ledger.wakeAt(userId, conversationId, undefined);
+      if (seenText) this.#say(notice, urgent, "none", `no phone to tell; ${seenText}`);
+      return undefined;
+    }
     if (phone === "hold") {
       this.#ledger.wakeAt(userId, conversationId, undefined);
       this.#say(notice, urgent, "hold", `phone holds: a desktop is in use${tail}`);
@@ -484,9 +494,9 @@ export class PushService {
     let retryAt: number | undefined;
     let badge: number | undefined;
     const started: Promise<boolean>[] = [];
-    for (const row of rows) {
+    for (const row of untold) {
       const key = deliveryKey(userId, conversationId, row.deviceId);
-      if ((notice.told[row.deviceId] ?? 0) >= rev || this.#inFlight.has(key) || (this.#givenUp.get(key) ?? 0) >= rev) continue;
+      if (this.#inFlight.has(key)) continue;
       // In backoff or over the burst limit, the phone is still untold (D7): the timer looks again when it may be tried.
       const until = row.backoffUntil !== null && now < row.backoffUntil ? row.backoffUntil : this.#limits.burstRetryAt(row.deviceId, now);
       if (until !== undefined) {

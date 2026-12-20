@@ -179,6 +179,28 @@ test("a person is told of a thing once: the same subject, the cards a turn parke
   }
 });
 
+test("a phone that has the latest revision is not held nor waited for again, nor logged as such", async () => {
+  const lines: string[] = [];
+  const s = setup({ log: (line) => lines.push(line) });
+  try {
+    s.state.devices = [mac("away")];
+    assert.equal(await s.fixture.push.notify(s.event(TEST_MAIN, { subject: "turn:1" })), 1);
+    // The person comes back to the Mac, and then looks at the conversation on the iPhone: the phone has it already.
+    s.state.devices = [mac("present")];
+    s.fixture.push.onPresenceChanged(TEST_USER);
+    s.state.devices = [mac("present"), { deviceId: s.phoneId, platform: "ios", state: "focused", conversationId: TEST_MAIN, canNotify: true }];
+    s.fixture.push.onPresenceChanged(TEST_USER);
+    await s.settle();
+    assert.equal(s.alerts.length, 1);
+    assert.deepEqual(
+      lines.map((line) => line.replace(/^\S+ /, "").replace(/; devices: .*/, "")),
+      [`push ${TEST_MAIN} reply: phone now: sent 1`],
+    );
+  } finally {
+    s.cleanup();
+  }
+});
+
 test("a card held for a desktop, in a conversation no turn's end has flagged unread, reaches the phone once the desktop is left, and goes once seen (F8)", async () => {
   const s = setup();
   try {
