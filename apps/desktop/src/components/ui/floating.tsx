@@ -38,8 +38,8 @@ export const floatingStyles = stylex.create({
     transitionDuration: "160ms",
     transitionTimingFunction: layout.ease,
   },
-  // Entering and leaving: a little smaller and see-through, from where it is anchored.
-  away: { opacity: 0, transform: "scale(0.96)" },
+  // Entering and leaving: a little smaller and see-through, from where it is anchored. Never swallow clicks while closing.
+  away: { opacity: 0, transform: "scale(0.96)", pointerEvents: "none" },
   // Rows: menu items, select options.
   list: {
     position: "relative",
@@ -133,18 +133,19 @@ export const floatingStyles = stylex.create({
     fontSize: 12,
     lineHeight: "16px",
     fontWeight: 500,
+    transformOrigin: "var(--transform-origin)",
     transitionProperty: "opacity, transform",
     transitionDuration: "140ms",
     transitionTimingFunction: layout.ease,
   },
 });
 
-/** Leaving or entering, a tooltip shifts a couple of pixels toward its trigger. */
+/** Leaving or entering, a tooltip shifts a couple of pixels toward its trigger and eases from 97% scale. */
 export const tooltipAway = stylex.create({
-  top: { opacity: 0, transform: "translateY(2px)" },
-  bottom: { opacity: 0, transform: "translateY(-2px)" },
-  left: { opacity: 0, transform: "translateX(2px)" },
-  right: { opacity: 0, transform: "translateX(-2px)" },
+  top: { opacity: 0, transform: "translateY(2px) scale(0.97)" },
+  bottom: { opacity: 0, transform: "translateY(-2px) scale(0.97)" },
+  left: { opacity: 0, transform: "translateX(2px) scale(0.97)" },
+  right: { opacity: 0, transform: "translateX(-2px) scale(0.97)" },
 });
 
 /**

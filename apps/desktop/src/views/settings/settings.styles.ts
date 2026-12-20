@@ -19,6 +19,7 @@ export const settingsStyles = stylex.create({
     flex: 1,
     minWidth: 0,
     overflowY: "auto",
+    scrollbarGutter: "stable both-edges",
     paddingTop: 4,
     paddingBottom: { default: 64, [MOBILE]: 48 },
     paddingInline: { default: 36, [MOBILE]: 20 },

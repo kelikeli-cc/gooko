@@ -22,7 +22,7 @@ export function UsageTrendChart({ days, format, label }: { days: UsageDay[]; for
       {days.map((d, i) => (
         <li key={d.full} {...stylex.props(styles.column)}>
           <Tooltip content={`${d.full} · ${format(d.value)}`} side="top">
-            <button type="button" aria-label={`${d.full}: ${format(d.value)}`} {...stylex.props(styles.slot)}>
+            <button type="button" aria-label={`${d.full}: ${format(d.value)}`} {...stylex.props(stylex.defaultMarker(), styles.slot)}>
               <span {...stylex.props(styles.bar)} style={{ height: d.value > 0 ? Math.max(2, Math.round((d.value / max) * PLOT)) : 0 }} />
             </button>
           </Tooltip>
@@ -59,9 +59,24 @@ const styles = stylex.create({
     padding: 0,
     borderWidth: 0,
     borderRadius: 4,
-    backgroundColor: "transparent",
+    backgroundColor: { default: "transparent", ":hover": colors.hover },
+    transitionProperty: "background-color",
+    transitionDuration: "120ms",
+    transitionTimingFunction: "ease",
     outline: { default: "none", ":focus-visible": `2px solid ${colors.focus}` },
   },
-  bar: { width: "min(26px, 60%)", borderRadius: "3px 3px 0 0", backgroundColor: colors.button, opacity: { default: 1, ":hover": 0.8 } },
+  bar: {
+    width: "min(26px, 60%)",
+    borderRadius: "3px 3px 0 0",
+    backgroundColor: colors.button,
+    opacity: {
+      default: 1,
+      [stylex.when.ancestor(":hover")]: 0.78,
+      [stylex.when.ancestor(":focus-visible")]: 0.78,
+    },
+    transitionProperty: "opacity",
+    transitionDuration: "120ms",
+    transitionTimingFunction: "ease",
+  },
   tick: { height: 16, fontSize: 12, lineHeight: "16px", color: colors.muted, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" },
 });

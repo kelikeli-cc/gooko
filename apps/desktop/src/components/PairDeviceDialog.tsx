@@ -180,7 +180,14 @@ export function PairDeviceDialog({
               disabled={expired}
               onClick={() => void copyLink()}
             >
-              {copied ? t("session.copied") : t("composer.copy")}
+              <span {...stylex.props(styles.copyLabel)}>
+                <span {...stylex.props(styles.copyLabelSlot, copied && styles.copyLabelHidden)} aria-hidden={copied || undefined}>
+                  {t("composer.copy")}
+                </span>
+                <span {...stylex.props(styles.copyLabelSlot, !copied && styles.copyLabelHidden)} aria-hidden={!copied || undefined}>
+                  {t("session.copied")}
+                </span>
+              </span>
             </Button>
           </div>
 
@@ -295,5 +302,16 @@ const styles = stylex.create({
     gap: 6,
     fontSize: 12,
     color: colors.muted,
+  },
+  // Reserve the wider of Copy / Copied so clicking Copy never shifts the link beside it.
+  copyLabel: {
+    display: "grid",
+    justifyItems: "center",
+  },
+  copyLabelSlot: {
+    gridArea: "1 / 1",
+  },
+  copyLabelHidden: {
+    visibility: "hidden",
   },
 });

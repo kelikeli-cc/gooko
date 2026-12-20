@@ -102,6 +102,7 @@ export function ThemePicker({ value, onChange, labelledBy }: ThemePickerProps) {
 }
 
 const COMPACT = "@container (max-width: 440px)" as const;
+const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
 
 const styles = stylex.create({
   grid: {
@@ -140,9 +141,14 @@ const styles = stylex.create({
       default: colors.lineStrong,
       [stylex.when.ancestor(":hover")]: colors.muted,
     },
-    transitionProperty: "border-color",
-    transitionDuration: motion.fast,
-    transitionTimingFunction: layout.ease,
+    transform: {
+      default: null,
+      [stylex.when.ancestor(":active")]: "scale(0.985)",
+      [REDUCED_MOTION]: "none",
+    },
+    transitionProperty: "border-color, transform",
+    transitionDuration: "140ms, 160ms",
+    transitionTimingFunction: `ease, ${layout.ease}`,
   },
   frameChecked: {
     borderColor: {
@@ -342,13 +348,13 @@ const styles = stylex.create({
     backgroundColor: colors.button,
     color: colors.onButton,
     opacity: 0,
-    transform: "scale(0.75)",
+    transform: { default: "scale(0.75)", [REDUCED_MOTION]: "none" },
     transitionProperty: "opacity, transform",
     transitionDuration: motion.fast,
     transitionTimingFunction: layout.ease,
   },
   checkOn: {
     opacity: 1,
-    transform: "scale(1)",
+    transform: { default: "scale(1)", [REDUCED_MOTION]: "none" },
   },
 });
