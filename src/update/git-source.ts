@@ -1,5 +1,5 @@
 // Releases from git, for a server run from a checkout (scripts/launchd.sh): the target is the tracked branch's tip
-// (or a commit given with --ref), validated in a worktree beside the live checkout (install, `pnpm check`, a boot
+// (or a commit or release tag given with --ref), validated in a worktree beside the live checkout (install, `pnpm check`, a boot
 // smoke test on copied state); the switch fast-forwards the live checkout and installs, the way back resets it.
 // A run moves on from the commit the server runs, which is the checkout's own unless the checkout was moved without a
 // restart (a `git pull`, or an update that stopped after its switch): then it is validated and restarted onto as well.
@@ -36,10 +36,14 @@ export async function planUpdate(
     source = options.ref;
     to = await git.resolve(options.ref);
     if (!to) {
-      // A commit that is not here yet: fetch the tracked branch once and look again.
+      // A commit that is not here yet: fetch the tracked branch once and look again; then a release's tag of that name.
       const tracked = await trackedBranch(ports, branch, options);
       if (tracked) await git.fetch(tracked.remote, tracked.branch);
       to = await git.resolve(options.ref);
+      if (!to && tracked) {
+        await git.fetchTag(tracked.remote, options.ref).catch(() => undefined);
+        to = await git.resolve(options.ref);
+      }
     }
     if (!to) return { ok: false, reason: `unknown commit: ${options.ref}` };
   } else {

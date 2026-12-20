@@ -157,6 +157,17 @@ test("git in a real checkout: plan, refusals, worktree, fast-forward and back", 
   const partial = await planUpdate({ git: port }, { ref: middle });
   assert.ok(partial.ok && partial.plan.to === middle && partial.plan.commits.length === 1);
   assert.deepEqual(await planUpdate({ git: port }, { ref: "nope" }), { ok: false, reason: "unknown commit: nope" });
+  // --ref to a release's tag that is not here yet: that tag is fetched (and no other), then planned like a commit.
+  git(other, "tag", "-a", "-m", "0.2.0", "v0.2.0", middle);
+  git(other, "tag", "v0.2.1", b);
+  git(other, "push", "-q", "origin", "v0.2.0", "v0.2.1");
+  const tagged = await planUpdate({ git: port }, { ref: "v0.2.0" });
+  assert.ok(tagged.ok && tagged.plan.to === middle && tagged.plan.source === "v0.2.0");
+  assert.equal(git(repo, "tag", "--list"), "v0.2.0");
+  // One name, never a pattern that would fetch others.
+  await assert.rejects(port.fetchTag("upstream", "v*"), /not a tag name/);
+  await assert.rejects(port.fetchTag("upstream", "a/../b"), /not a tag name/);
+  assert.equal(git(repo, "tag", "--list"), "v0.2.0");
 
   // Refusals.
   writeFileSync(join(repo, "README.md"), "# changed\n");

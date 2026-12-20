@@ -49,9 +49,9 @@ test("the LaunchAgent's PATH is the copy's bin/ and the fixed fallback the serve
   assert.equal(path, [`${helper}/Contents/Resources/bin`, ...FALLBACK_PATH].join(":"));
 });
 
-function helper(path: string, build: number) {
+function helper(path: string, build: number, version = "0.1.0") {
   mkdirSync(join(path, "Contents", "Resources", "server"), { recursive: true });
-  writeFileSync(join(path, "Contents", "Resources", "server", "release.json"), JSON.stringify({ version: "0.1.0", build }));
+  writeFileSync(join(path, "Contents", "Resources", "server", "release.json"), JSON.stringify({ version, build }));
   writeFileSync(join(path, "Contents", "Resources", "node"), "");
   return path;
 }
@@ -106,6 +106,32 @@ test("the app starts its server's update only for a newer build it has not faile
     } finally {
       closeSync(lock);
     }
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("the app does not take over its server's updates for an older version, whatever its build", {
+  skip: process.platform !== "darwin",
+}, () => {
+  const root = scratch("server-install-version");
+  const saved = { HOME: process.env.HOME, GOOKO_HOME: process.env.GOOKO_HOME, GOOKO_SERVER_HELPER_APP: process.env.GOOKO_SERVER_HELPER_APP };
+  process.env.HOME = join(root, "user");
+  process.env.GOOKO_HOME = join(root, "user", ".gooko");
+  try {
+    const { plistText, syncServer } = require("../apps/desktop/electron/server-install.ts");
+    const server = join(root, "user", ".gooko", "server");
+    const installed = helper(join(server, "Gooko Server.app"), 204, "0.2.0-beta.1");
+    mkdirSync(join(root, "user", "Library", "LaunchAgents"), { recursive: true });
+    const { launchdLabel } = require("../apps/desktop/electron/identity.json");
+    writeFileSync(join(root, "user", "Library", "LaunchAgents", `${launchdLabel}.plist`), plistText(installed));
+    // A hotfix of the version before, built later.
+    process.env.GOOKO_SERVER_HELPER_APP = helper(join(root, "hotfix", "Gooko.app", "Contents", "Helpers", "Gooko Server.app"), 208, "0.1.2");
+    assert.equal(syncServer({ isPackaged: false }), undefined);
+    assert.ok(!existsSync(join(server, "app.json")), "an older version does not become where updates come from");
   } finally {
     for (const [key, value] of Object.entries(saved)) {
       if (value === undefined) delete process.env[key];

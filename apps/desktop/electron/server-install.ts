@@ -14,6 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { App, PowerMonitor } from "electron";
+import { compareReleases } from "../../../src/shared/version.ts";
 import type { LocalInstallStep } from "../src/clientTypes.ts";
 import identity from "./identity.json" with { type: "json" };
 import { handleIpc, type IpcRegistrar, sendIpcEvent, type Trusted } from "./ipc-main.ts";
@@ -278,12 +279,13 @@ function startServerUpdate(app: PackagedApp): string | undefined {
   const bundled = bundledServer(app);
   const installed = installedServer();
   if (busy || !bundled || installed?.mode !== "app" || !installed.release || passingThrough(bundled.helper)) return undefined;
-  // An older copy of the app does not take over where updates come from.
-  if (bundled.release.build < installed.release.build) return undefined;
+  // An older copy of the app does not take over where updates come from (nor one whose release cannot be compared).
+  const order = compareReleases(bundled.release, installed.release);
+  if (order === undefined || order < 0) return undefined;
   try {
     fs.writeFileSync(path.join(serverDir(), "app.json"), `${JSON.stringify({ helper: bundled.helper })}\n`);
   } catch {}
-  if (bundled.release.build === installed.release.build || updateRunning() || failedBefore(bundled.release.id)) return undefined;
+  if (order === 0 || updateRunning() || failedBefore(bundled.release.id)) return undefined;
   const parts = helperParts(bundled.helper);
   const args = ["src/cli.ts", "update", "--app", bundled.helper, "--by", "03:00", "--requester", "app"];
   spawn("/bin/sh", ["-c", '"$@" </dev/null >/dev/null 2>&1 &', "sh", parts.node, ...args], {
