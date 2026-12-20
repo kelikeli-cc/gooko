@@ -1,5 +1,7 @@
-// Tear model B: Multi-device push routing, DeferredPushes persistence across restarts, quiet hours, and time-sensitive caps.
-// Drives real PushService, routing.ts, DeferredPushes, takeJudgedTimeSensitive, SQLite Store, and EnvelopeVault (memoryKeyStore).
+// Tear model B: push notices across presence, restarts, APNs outages and subjects, quiet hours, and time-sensitive caps.
+// Drives real PushService, routing.ts, the notice ledger, takeJudgedTimeSensitive, SQLite Store, and EnvelopeVault
+// (memoryKeyStore). Its liveness check: an unread notice reaches the phone once nobody is at a desktop and the timers
+// have run, whatever happened before.
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,9 +22,16 @@ import { SecretVaults } from "../../src/vault/vaults.ts";
 
 export const BUG = "drop-deferred-on-restart";
 const CONV = "c-main";
-/** The service's reconnect grace after a restart (src/push/deferred.ts): presence changes inside it leave restored
- * pushes to their timer, so desktops that are still reconnecting do not set off a storm. */
+/** The service's reconnect grace after a restart (src/push/ledger.ts): the phone is not told before it is over, so
+ * desktops that are still reconnecting do not set off a storm. */
 const RESTART_GRACE_MS = 20_000;
+/** How long the phone waits for a read from someone looking at the conversation. */
+const ACK_WAIT_MS = 45_000;
+/** How long APNs is down after `apns_down`, and what it asks to wait (Retry-After) on each failure. */
+const APNS_DOWN_MS = 60_000;
+const RETRY_AFTER_MS = 5_000;
+/** Once APNs is back, the longest a failed phone stays in backoff: the request's own retries, then the Retry-After. */
+const BACKOFF_TAIL_MS = 3 * RETRY_AFTER_MS + 1_000;
 
 const TEST_EC_PEM = generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey.export({ format: "pem", type: "pkcs8" }).toString();
 const TEST_PUSH_KEY = randomBytes(32);
@@ -32,7 +41,8 @@ const TEST_APNS_TOKEN = "a".repeat(64);
 export type Act =
   | { op: "set_presence"; device: "mac" | "ios"; state: ClientPresenceState; focusedConv: string | null; canNotify: boolean }
   | { op: "disconnect_mac" }
-  | { op: "notify"; timeSensitive?: TimeSensitiveSource; initiator?: DevicePlatform }
+  | { op: "notify"; timeSensitive?: TimeSensitiveSource; initiator?: DevicePlatform; subject?: string; covers?: readonly string[] }
+  | { op: "apns_down" }
   | { op: "request_judged" }
   | { op: "mark_read"; reader: "mac" | "ios" }
   | { op: "advance"; ms: number }
@@ -58,11 +68,23 @@ interface Snap {
 
 interface RefState {
   judgedGrantedByDay: Record<string, number>;
-  /** Pending normal push that was deferred while desktop was in use, unread, and must reach phone once desktop leaves. */
-  expectDeferredDelivery: boolean;
   alertsBeforeLastAction: number;
   /** Until when (virtual ms) the last restart's grace runs. */
   restartGraceUntil?: number;
+  /** Until when APNs is down, and how many alerts there were when it went down. */
+  apnsDownUntil?: number;
+  /** The notice as the reference sees it: its revision, its subjects with the revision each came in, its emergency. */
+  rev: number;
+  subjects: Record<string, number>;
+  urgentRev?: number;
+  /** The subjects of the notices read since the service started, each with whether it carried an emergency. */
+  seen: Record<string, boolean>;
+  /** Something new was raised then and has not reached the phone yet: the alerts there were before it. */
+  pendingSince?: number;
+  alertsAtPending: number;
+  /** The alerts there were when the latest emergency was raised. */
+  urgentAt?: number;
+  lastOp?: Act["op"];
 }
 
 class PushModelApp {
@@ -79,6 +101,7 @@ class PushModelApp {
   silentSyncs: DeliveredRecord[] = [];
   desktopNotifies = 0;
   service!: PushService;
+  apnsDownUntil = 0;
 
   constructor(bug?: string) {
     this.bug = bug;
@@ -128,6 +151,9 @@ class PushModelApp {
   #createService(): void {
     const transport: PushTransport = {
       send: async (msg: PushDispatchMessage) => {
+        if (Date.now() < this.apnsDownUntil) {
+          return { ok: false, permanent: false, status: 503, reason: "ServiceUnavailable", retryAfterMs: RETRY_AFTER_MS };
+        }
         const parsed = JSON.parse(msg.payloadJson) as { aps?: { "interruption-level"?: string }; enc?: string; sync?: string; kv?: number };
         const unreadNow = Boolean(this.store.conversation(CONV)?.unread);
         if (msg.pushType === "background" && parsed.sync) {
@@ -159,7 +185,7 @@ class PushModelApp {
       transport,
       now: () => Date.now(),
       disabled: false,
-      deferredDelayMs: 45_000,
+      ackWaitMs: ACK_WAIT_MS,
       restartGraceMs: RESTART_GRACE_MS,
       silentSyncDebounceMs: 5_000,
       silentSyncMinIntervalMs: 180_000,
@@ -184,7 +210,7 @@ class PushModelApp {
     this.service.onPresenceChanged(this.ownerId);
   }
 
-  async notify(timeSensitive?: TimeSensitiveSource, initiator?: DevicePlatform): Promise<number> {
+  async notify(a: Extract<Act, { op: "notify" }>): Promise<number> {
     this.store.setUnread(CONV, true);
     return await this.service.notify({
       userId: this.ownerId,
@@ -193,9 +219,11 @@ class PushModelApp {
       senderId: "main",
       title: "Gooko",
       body: "New reply",
-      kind: "reply",
-      ...(initiator ? { initiatorPlatform: initiator } : {}),
-      ...(timeSensitive ? { timeSensitive } : {}),
+      kind: a.subject?.startsWith("ask:") ? "ask_user" : "reply",
+      ...(a.initiator ? { initiatorPlatform: a.initiator } : {}),
+      ...(a.timeSensitive ? { timeSensitive: a.timeSensitive } : {}),
+      ...(a.subject ? { subject: a.subject } : {}),
+      ...(a.covers ? { covers: a.covers } : {}),
     });
   }
 
@@ -214,8 +242,8 @@ class PushModelApp {
   restartService(): void {
     this.service.close();
     if (this.bug === BUG) {
-      // Planted bug: drop persisted deferred pushes on restart, mimicking the old in-memory behavior.
-      this.store.push.deleteDeferredForUser(this.ownerId);
+      // Planted bug: drop the stored notices on restart, as pushes kept in memory once were.
+      this.store.push.deleteNoticesForUser(this.ownerId);
     }
     this.#createService();
   }
@@ -257,8 +285,18 @@ const pushHost = host<PushModelApp, Act, unknown, Snap>({
       case "disconnect_mac":
         app.disconnectMac();
         return { ok: true };
-      case "notify":
-        return { sent: await app.notify(a.timeSensitive, a.initiator) };
+      case "notify": {
+        // With APNs down the request's own retries wait on the virtual clock: the reply cannot say how many went.
+        const sent = app.notify(a);
+        if (Date.now() < app.apnsDownUntil) {
+          void sent.catch(() => undefined);
+          return { sent: undefined };
+        }
+        return { sent: await sent };
+      }
+      case "apns_down":
+        app.apnsDownUntil = Date.now() + APNS_DOWN_MS;
+        return { downUntil: app.apnsDownUntil };
       case "request_judged":
         return app.requestJudged();
       case "mark_read":
@@ -275,23 +313,45 @@ const pushHost = host<PushModelApp, Act, unknown, Snap>({
   close: (app) => app.close(),
 });
 
+/** What the service's `raise` makes of the event, by the plan's rule (D6): whether it is new. */
+function raisesNew(state: RefState, a: Extract<Act, { op: "notify" }>): boolean {
+  // Known from the notice, or from one read before it: whether it carried an emergency.
+  const knows = (subject: string): boolean | undefined => {
+    const rev = state.subjects[subject];
+    if (rev !== undefined) return state.urgentRev !== undefined && state.urgentRev >= rev;
+    return state.seen[subject];
+  };
+  const known = a.subject !== undefined ? [knows(a.subject)] : [];
+  const covers = (a.covers ?? []).map(knows);
+  const told = [...known, ...(covers.every((urgent) => urgent !== undefined) ? covers : [])].filter((urgent) => urgent !== undefined);
+  if (told.length > 0 && (!a.timeSensitive || told.includes(true))) return false;
+  state.rev += 1;
+  if (a.subject) state.subjects[a.subject] = state.rev;
+  if (a.timeSensitive) state.urgentRev = state.rev;
+  return true;
+}
+
 export default test<Act, RefState, { push: typeof pushHost }>({
   id: "push-routing",
-  description: "multi-device push deferral, read cancellation, time-sensitive caps, and restart survival",
+  description: "push notices across presence, restarts, APNs outages and subjects; read cancellation; time-sensitive caps",
   maxSteps: 10,
   bug: BUG,
   hosts: { push: pushHost },
-  state: () => ({ judgedGrantedByDay: {}, expectDeferredDelivery: false, alertsBeforeLastAction: 0 }),
+  state: () => ({ judgedGrantedByDay: {}, alertsBeforeLastAction: 0, rev: 0, subjects: {}, seen: {}, alertsAtPending: 0 }),
 
   choices(): Choice<Act>[] {
     return [
       choice<Act>({ op: "notify" }, 4),
       choice<Act>({ op: "notify", timeSensitive: "agreed" }, 2),
+      choice<Act>({ op: "notify", subject: "ask:a" }, 2),
+      choice<Act>({ op: "notify", subject: "turn:1", covers: ["ask:a"] }, 1),
+      choice<Act>({ op: "notify", subject: "turn:2", covers: ["ask:a"], timeSensitive: "judged" }, 1),
       choice<Act>({ op: "request_judged" }, 2),
       choice<Act>({ op: "set_presence", device: "mac", state: "focused", focusedConv: null, canNotify: true }, 2),
       choice<Act>({ op: "set_presence", device: "mac", state: "away", focusedConv: null, canNotify: true }, 2),
       choice<Act>({ op: "disconnect_mac" }, 2),
       choice<Act>({ op: "mark_read", reader: "mac" }, 2),
+      choice<Act>({ op: "apns_down" }, 1),
       choice<Act>({ op: "advance", ms: 46_000 }, 2),
       choice<Act>({ op: "advance", ms: 24 * 3600_000 }, 1),
       choice<Act>({ op: "restart_service" }, 2),
@@ -300,8 +360,18 @@ export default test<Act, RefState, { push: typeof pushHost }>({
 
   act(w, a) {
     w.state.alertsBeforeLastAction = w.snapshots.push.alerts.length;
+    w.state.lastOp = a.op;
     if (a.op === "mark_read") {
-      w.state.expectDeferredDelivery = false;
+      // What was read is still nothing new (src/push/routing.ts `remember`), until the service starts again.
+      const urgentRev = w.state.urgentRev;
+      for (const [subject, rev] of Object.entries(w.state.subjects)) {
+        w.state.seen[subject] = w.state.seen[subject] === true || (urgentRev !== undefined && urgentRev >= rev);
+      }
+      w.state.rev = 0;
+      w.state.subjects = {};
+      delete w.state.urgentRev;
+      delete w.state.pendingSince;
+      delete w.state.urgentAt;
     }
     if (a.op === "advance") {
       w.env.advance(a.ms);
@@ -312,27 +382,38 @@ export default test<Act, RefState, { push: typeof pushHost }>({
 
   reply(w, sent, reply) {
     const a = sent.action;
+    const snap = w.snapshots.push;
     if (a.op === "notify") {
-      const r = reply as { sent: number };
-      if (a.timeSensitive && !w.apps.push.presenceMap.get("dev-mac")?.conversationId) {
+      const r = reply as { sent?: number };
+      const before = w.state.alertsBeforeLastAction;
+      // An emergency raised earlier whose loud alert has not reached the phone yet: the notice is still urgent.
+      const urgentBefore = w.state.urgentAt !== undefined && !snap.alerts.slice(w.state.urgentAt, before).some((x) => x.interruptionLevel === "time-sensitive");
+      const isNew = raisesNew(w.state, a);
+      if (!isNew && r.sent !== undefined) expect(r.sent, "told-once").toEqual(0);
+      if (isNew) {
+        const delivered = w.state.pendingSince !== undefined && before > w.state.alertsAtPending;
+        if (w.state.pendingSince === undefined || delivered) w.state.alertsAtPending = before;
+        w.state.pendingSince = snap.nowMs;
+      }
+      if (isNew && a.timeSensitive) w.state.urgentAt = before;
+      const inGrace = w.state.restartGraceUntil !== undefined && snap.nowMs < w.state.restartGraceUntil;
+      const apnsTrouble = w.state.apnsDownUntil !== undefined && snap.nowMs < w.state.apnsDownUntil + BACKOFF_TAIL_MS;
+      if (r.sent === undefined) {
+        // APNs is down: the loop tries again after it (the liveness check below).
+      } else if (isNew && a.timeSensitive && !inGrace && !apnsTrouble) {
         // Emergency never waits for desktop when nobody is looking at CONV.
         expect(r.sent, "time-sensitive-immediate").toEqual(1);
-        w.state.expectDeferredDelivery = false;
-      } else if (!a.timeSensitive && w.snapshots.push.desktopInUse) {
-        // Normal push while desktop is in use must be deferred (not sent immediately).
+      } else if (isNew && !a.timeSensitive && !urgentBefore && snap.desktopInUse) {
+        // Normal push while desktop is in use must be held (not sent immediately).
         expect(r.sent, "desktop-in-use-defers-normal-push").toEqual(0);
-        w.state.expectDeferredDelivery = true;
-      } else if (r.sent > 0) {
-        w.state.expectDeferredDelivery = false;
-      }
-    }
-    if (a.op === "disconnect_mac" || (a.op === "set_presence" && a.device === "mac" && a.state === "away")) {
-      if (w.snapshots.push.alerts.length > w.state.alertsBeforeLastAction) {
-        w.state.expectDeferredDelivery = false;
       }
     }
     if (a.op === "restart_service") {
+      w.state.seen = {};
       w.state.restartGraceUntil = (reply as { nowMs: number }).nowMs + RESTART_GRACE_MS;
+    }
+    if (a.op === "apns_down") {
+      w.state.apnsDownUntil = (reply as { downUntil: number }).downUntil;
     }
     if (a.op === "request_judged") {
       const r = reply as { granted: boolean; day: string };
@@ -352,14 +433,20 @@ export default test<Act, RefState, { push: typeof pushHost }>({
     for (const alert of snap.alerts) {
       assert(alert.unreadAtSend, "no-push-for-read-conversation", "APNs alert was sent after conversation was marked read");
     }
-    // 2. If a normal push was deferred while desktop was in use and desktop has now left while unread, phone must receive it
-    //    (after a service restart, once its grace window is over).
-    const inRestartGrace = w.state.restartGraceUntil !== undefined && snap.nowMs < w.state.restartGraceUntil;
-    if (w.state.expectDeferredDelivery && !snap.desktopInUse && snap.unread && !inRestartGrace) {
+    // 2. Liveness: an unread notice reaches the phone once nobody is at a desktop and the timers have run (the ack wait,
+    //    a restart's grace, APNs's outage and the backoff after it), whatever happened before.
+    const pendingSince = w.state.pendingSince;
+    const timersRan =
+      w.state.lastOp === "advance" &&
+      pendingSince !== undefined &&
+      snap.nowMs >= pendingSince + ACK_WAIT_MS &&
+      snap.nowMs >= (w.state.restartGraceUntil ?? 0) &&
+      snap.nowMs >= (w.state.apnsDownUntil ?? 0) + BACKOFF_TAIL_MS;
+    if (timersRan && snap.unread && !snap.desktopInUse) {
       assert(
-        snap.alerts.length > w.state.alertsBeforeLastAction || snap.alerts.some((a) => a.unreadAtSend),
-        "deferred-push-survives-restart",
-        "deferred unread push was lost when desktop left (e.g. across service restart)",
+        snap.alerts.length > w.state.alertsAtPending,
+        "unread-notice-reaches-phone",
+        "an unread notice did not reach the phone once nobody was at a desktop (after a restart, an outage, a hold)",
       );
     }
     // 3. Judged daily cap invariant across restarts.

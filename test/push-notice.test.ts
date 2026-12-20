@@ -12,6 +12,7 @@ import type { PushNotifyEvent, PushService } from "../src/push/service.ts";
 import { TimeSensitiveReplies } from "../src/push/time-sensitive.ts";
 import { notifyPushForInTurnAsk, notifyPushForSettled } from "../src/push/triggers.ts";
 import { TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
+import { phonePush } from "./push-fixture.ts";
 
 const ASSISTANT = `assistant_${TEST_USER}_ops`;
 
@@ -74,15 +75,18 @@ test("an in-turn card carries the turn's own device when its person drove the tu
 });
 
 test("a card raised in a turn marked time-sensitive is an emergency, and the parked turn does not raise it again (F2)", async () => {
-  const { home, store, open, push, pushed, cleanup } = setup();
+  const { home, store, open, cleanup } = setup();
+  const { push, alerts, events, settle, close } = phonePush(home, store);
   try {
     const row = store.conversation(ASSISTANT)!;
     push.timeSensitiveReplies.mark(ASSISTANT);
     open(ASSISTANT, "ask-1");
     notifyPushForInTurnAsk({ home, store, push, row, callId: "ask-1" });
-    assert.equal(pushed.length, 1);
-    assert.equal(pushed[0]!.kind, "ask_user");
-    assert.equal(pushed[0]!.timeSensitive, "judged");
+    await settle();
+    assert.equal(alerts.length, 1);
+    assert.equal(events[0]!.kind, "ask_user");
+    assert.equal(events[0]!.timeSensitive, "judged");
+    assert.deepEqual([alerts[0]!.kind, alerts[0]!.level], ["ask_user", "time-sensitive"], "loud on the wire");
     assert.equal(push.timeSensitiveReplies.has(ASSISTANT), true, "the turn's end still takes the mark");
 
     notifyPushForSettled({
@@ -95,21 +99,26 @@ test("a card raised in a turn marked time-sensitive is an emergency, and the par
       manualAbort: false,
       continuing: false,
     });
-    assert.equal(pushed.length, 1, "parked on the card its person was told of loudly");
+    await settle();
+    assert.equal(alerts.length, 1, "parked on the card its person was told of loudly");
     assert.equal(push.timeSensitiveReplies.has(ASSISTANT), false);
   } finally {
+    close();
     cleanup();
   }
 });
 
-test("a turn marked after its card went out ordinary raises the emergency when it parks on that card (F2)", () => {
-  const { home, store, open, push, pushed, cleanup } = setup();
+test("a turn marked after its card went out ordinary raises the emergency when it parks on that card (F2)", async () => {
+  const { home, store, open, cleanup } = setup();
+  const { push, alerts, events, settle, close } = phonePush(home, store);
   try {
     const row = store.conversation(ASSISTANT)!;
     open(ASSISTANT, "ask-1");
     notifyPushForInTurnAsk({ home, store, push, row, callId: "ask-1" });
-    assert.equal(pushed.length, 1);
-    assert.equal(pushed[0]!.timeSensitive, undefined);
+    await settle();
+    assert.equal(alerts.length, 1);
+    assert.equal(events[0]!.timeSensitive, undefined);
+    assert.equal(alerts[0]!.level, "active");
 
     push.timeSensitiveReplies.mark(ASSISTANT);
     notifyPushForSettled({
@@ -122,13 +131,16 @@ test("a turn marked after its card went out ordinary raises the emergency when i
       manualAbort: false,
       continuing: false,
     });
-    assert.equal(pushed.length, 2, "an emergency always raises");
-    assert.equal(pushed[1]!.kind, "ask_user");
-    assert.equal(pushed[1]!.body, "Roll back?");
-    assert.equal(pushed[1]!.timeSensitive, "judged");
-    assert.equal(pushed[1]!.initiatorDeviceId, "mac-1");
-    assert.equal(pushed[1]!.subject, "turn:7");
+    await settle();
+    assert.equal(alerts.length, 2, "an emergency always raises");
+    assert.equal(events[1]!.kind, "ask_user");
+    assert.equal(events[1]!.body, "Roll back?");
+    assert.equal(events[1]!.timeSensitive, "judged");
+    assert.equal(events[1]!.initiatorDeviceId, "mac-1");
+    assert.equal(events[1]!.subject, "turn:7");
+    assert.deepEqual([alerts[1]!.body, alerts[1]!.level], ["Roll back?", "time-sensitive"]);
   } finally {
+    close();
     cleanup();
   }
 });

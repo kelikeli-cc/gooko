@@ -5,10 +5,12 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { Store } from "../src/store.ts";
-import { applyMigrations, type Migration, SCHEMA_VERSION } from "../src/store-migrations.ts";
+import { applyMigrations, MIGRATIONS, type Migration, SCHEMA_VERSION } from "../src/store-migrations.ts";
 import { scratch } from "./helpers.ts";
 
 const version = (db: DatabaseSync) => (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
+/** The oldest version this server opens (BASELINE): the migrations after it are numbered one by one up to the newest. */
+const OLDEST = SCHEMA_VERSION - MIGRATIONS.length;
 const columns = (db: DatabaseSync, table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
 
 test("a new database is created at the newest schema version", () => {
@@ -21,8 +23,25 @@ test("a new database is created at the newest schema version", () => {
   assert.equal(columns(db, "schedules").includes("interval_minutes"), false);
   assert.equal(columns(db, "schedules").includes("precheck_mcp"), false);
   assert.ok(columns(db, "drafts").includes("attachments"));
-  assert.ok(columns(db, "deferred_pushes").includes("due_at"));
+  assert.ok(columns(db, "push_notices").includes("notice_json"));
+  assert.deepEqual(columns(db, "deferred_pushes"), []);
   db.close();
+});
+
+test("a database from before the push notices loses the old queue of waiting pushes, and gains the notices", () => {
+  const path = join(scratch("migrate-notices"), "app.sqlite");
+  new Store(path).close();
+  const db = new DatabaseSync(path);
+  db.exec("DROP TABLE push_notices");
+  db.exec("CREATE TABLE deferred_pushes (user_id TEXT NOT NULL, conversation_id TEXT NOT NULL, event_json TEXT NOT NULL, due_at INTEGER NOT NULL)");
+  db.exec(`PRAGMA user_version = ${OLDEST}`);
+  db.close();
+  new Store(path).close();
+  const reopened = new DatabaseSync(path);
+  assert.equal(version(reopened), SCHEMA_VERSION);
+  assert.deepEqual(columns(reopened, "deferred_pushes"), []);
+  assert.ok(columns(reopened, "push_notices").includes("notice_json"));
+  reopened.close();
 });
 
 test("a failed change leaves the database at the last version that finished; a newer database is refused", () => {
@@ -54,9 +73,9 @@ test("a database from before the oldest version this server opens is refused, an
   new Store(path).close();
   const db = new DatabaseSync(path);
   const step: Migration = { version: SCHEMA_VERSION + 1, name: "b", up: (d) => d.exec("ALTER TABLE kv ADD COLUMN b TEXT") };
-  for (const old of [SCHEMA_VERSION - 1, 0]) {
+  for (const old of [OLDEST - 1, 0]) {
     db.exec(`PRAGMA user_version = ${old}`);
-    assert.throws(() => applyMigrations(db, { fresh: false }, [step]), new RegExp(`schema version ${old}; this server opens version ${SCHEMA_VERSION}`));
+    assert.throws(() => applyMigrations(db, { fresh: false }, [step]), new RegExp(`schema version ${old}; this server opens version ${OLDEST}`));
     assert.throws(() => new Store(path), new RegExp(`schema version ${old};`));
     assert.equal(version(db), old);
     assert.equal(columns(db, "kv").includes("b"), false);
@@ -70,9 +89,9 @@ test("an old database whose tables lack today's columns is refused by its versio
   db.exec("CREATE TABLE conversations (id TEXT PRIMARY KEY); CREATE TABLE entries (conversation_id TEXT, seq INTEGER)");
   const tables = () => (db.prepare("SELECT name FROM sqlite_master ORDER BY name").all() as { name: string }[]).map((t) => t.name);
   const before = tables();
-  for (const old of [0, SCHEMA_VERSION - 1]) {
+  for (const old of [0, OLDEST - 1]) {
     db.exec(`PRAGMA user_version = ${old}`);
-    assert.throws(() => new Store(path), new RegExp(`schema version ${old}; this server opens version ${SCHEMA_VERSION}`));
+    assert.throws(() => new Store(path), new RegExp(`schema version ${old}; this server opens version ${OLDEST}`));
     assert.deepEqual(tables(), before);
     assert.equal(version(db), old);
   }

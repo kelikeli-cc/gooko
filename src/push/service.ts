@@ -1,7 +1,8 @@
-// Server-side encrypted iOS push notification orchestrator.
-// Seals per-device AES-256-GCM push keys, APNs device tokens and the instance APNs .p8 key in `server/secrets.vault.json`,
-// exposes capability negotiation for `welcome`, enforces quietHours & multi-device suppression, and dispatches through
-// a pluggable `PushTransport` (DirectApnsTransport in P1; RelayPushTransport in P3).
+// Server-side encrypted iOS push notifications. Seals per-device AES-256-GCM push keys, APNs device tokens and the
+// instance APNs .p8 key in `server/secrets.vault.json` and negotiates capabilities for `welcome`. What a person has not
+// seen is a notice per conversation (src/push/ledger.ts); every input (an event, presence, a read, the ledger's timer,
+// a finished delivery) runs the same loop, `#reconcile`, which asks src/push/routing.ts and carries out what it says:
+// desktops first, then the phones through a pluggable `PushTransport`, then a silent clear once it has been seen.
 import { clientError } from "../client-errors.ts";
 import { type GookoHome, hostProxy } from "../home.ts";
 import { say } from "../local-text.ts";
@@ -12,19 +13,23 @@ import type { Store } from "../store.ts";
 import { personTimeZone } from "../time-zone.ts";
 import type { EnvelopeVault } from "../vault/envelope.ts";
 import { DirectApnsTransport, type PushSendResult, type PushTransport, parseApnsPrivateKey } from "./apns.ts";
-import { type AlertLevel, buildEncryptedApnsEnvelope, buildEncryptedSilentSyncEnvelope, decodePushKey, notificationWords, tokenHash } from "./crypto.ts";
-import { DeferredPushes } from "./deferred.ts";
+import { type AlertLevel, buildEncryptedApnsEnvelope, decodePushKey, notificationWords, type PushPlaintextPayload, tokenHash } from "./crypto.ts";
+import { type Notice, type NoticeText, PushLedger } from "./ledger.ts";
 import { PushLimits } from "./limits.ts";
 import {
   describeDevices,
-  desktopInUse,
-  desktopNotifyTargets,
-  evaluatePushRoute,
-  isDesktopPlatform,
-  isFocusedOnConversation,
+  isUrgent,
+  level,
+  type PhonePlan,
   type PushClientPresence,
   type PushNotifyEvent,
+  plan,
+  raise,
+  remember,
+  type SeenSubjects,
+  seen,
 } from "./routing.ts";
+import { SilentSyncs } from "./silent-sync.ts";
 import type { ApnsEnvironment, PushRegistrationRow } from "./store.ts";
 import { TimeSensitiveReplies } from "./time-sensitive.ts";
 
@@ -38,18 +43,21 @@ const APNS_HEX_TOKEN_RE = /^[0-9a-fA-F]{64,256}$/;
 const TEAM_OR_KEY_ID_RE = /^[A-Z0-9]{10}$/;
 const BUNDLE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9.-]{2,127}$/;
 const MAX_RETRY_ATTEMPTS = 2;
-const DEFAULT_DEFERRED_DELAY_MS = 45_000;
+const MIN_BACKOFF_MS = 1_000;
+const DEFAULT_RESTART_GRACE_MS = 20_000;
+/** How many conversations keep what their person saw of earlier notices (`#seen`). */
+const MAX_SEEN_CONVERSATIONS = 256;
 const DEFAULT_SILENT_SYNC_DEBOUNCE_MS = 5_000;
 const DEFAULT_SILENT_SYNC_MIN_INTERVAL_MS = 180_000;
-const SILENT_SYNC_TTL_SECONDS = 300;
-const MAX_RECENT_SILENT_CLEARS = 20;
 
-interface PendingSilentSync {
-  readonly conversations: Set<string>;
-  /** The app icon's count changed with nothing read (`syncBadge`): the sync goes out even with nothing to clear. */
-  badge?: boolean;
-  timer?: ReturnType<typeof setTimeout>;
-}
+const noticeKey = (userId: string, conversationId: string): string => `${userId}\u0000${conversationId}`;
+const deliveryKey = (userId: string, conversationId: string, deviceId: string): string => `${noticeKey(userId, conversationId)}\u0000${deviceId}`;
+
+/** A session's question the person turned off for the phone and the desktop alike. */
+const askTurnedOff = (words: Pick<NoticeText, "conversationKind" | "kind">, person: PersonSettings): boolean =>
+  words.conversationKind === "session" && words.kind === "ask_user" && person.push.sessionAskUser === false;
+
+type AlertPayload = Omit<PushPlaintextPayload, "v">;
 
 export class PushService {
   /** Replies an agent marked time-sensitive this turn (`mark_time_sensitive`), taken when the turn settles. */
@@ -62,13 +70,24 @@ export class PushService {
   readonly #now: () => number;
   readonly #log: (line: string) => void;
   readonly #disabledByEnv: boolean;
-  readonly #deferred: DeferredPushes;
-  readonly #silentSyncDebounceMs: number;
+  readonly #ackWaitMs: number | undefined;
+  readonly #ledger: PushLedger;
   readonly #limits: PushLimits;
-  readonly #deliveredAlerts = new Map<string, Set<string>>();
-  readonly #pendingSilentSync = new Map<string, PendingSilentSync>();
-  readonly #recentSilentClears = new Map<string, Set<string>>();
+  readonly #syncs: SilentSyncs;
+  /** Deliveries under way, so a pass does not start one twice. Not stored: after a restart at most one push repeats, and
+   * its collapse id makes it replace the first. */
+  readonly #inFlight = new Set<string>();
+  /** Counts the notices of a conversation that went: a delivery started for an earlier one writes no `told`. */
+  readonly #generation = new Map<string, number>();
+  /** The revision APNs refused for good (a payload it will never take, a configuration error): not tried again. */
+  readonly #givenUp = new Map<string, number>();
+  /** What each conversation's person has seen of its earlier notices (src/push/routing.ts `raise`); the newest conversations. */
+  readonly #seen = new Map<string, SeenSubjects>();
+  /** What the log last said of each notice, so a pass that changes nothing says nothing. */
+  readonly #said = new Map<string, string>();
   #blockedTasks: (userId: string) => number = () => 0;
+  /** Closed: a delivery still finishing starts nothing more. */
+  #closed = false;
 
   constructor(options: {
     readonly home: GookoHome;
@@ -78,7 +97,8 @@ export class PushService {
     readonly transport?: PushTransport;
     readonly now?: () => number;
     readonly disabled?: boolean;
-    readonly deferredDelayMs?: number;
+    /** How long the phone waits for a read from someone looking at the conversation (`ACK_WAIT_MS`). */
+    readonly ackWaitMs?: number;
     readonly restartGraceMs?: number;
     readonly silentSyncDebounceMs?: number;
     readonly silentSyncMinIntervalMs?: number;
@@ -91,14 +111,7 @@ export class PushService {
     this.#now = options.now ?? Date.now;
     this.#log = options.log ?? ((line) => console.log(line));
     this.#disabledByEnv = options.disabled ?? process.env.GOOKO_SMOKE === "1";
-    this.#deferred = new DeferredPushes(
-      Math.max(0, options.deferredDelayMs ?? DEFAULT_DEFERRED_DELAY_MS),
-      (event) => this.#due(event),
-      (event, why) => void this.#flushDeferredEvent(event, why),
-      { persistence: this.#store.push, now: this.#now, restartGraceMs: options.restartGraceMs },
-    );
-    if (!this.#disabledByEnv) this.#deferred.restore();
-    this.#silentSyncDebounceMs = Math.max(0, options.silentSyncDebounceMs ?? DEFAULT_SILENT_SYNC_DEBOUNCE_MS);
+    this.#ackWaitMs = options.ackWaitMs === undefined ? undefined : Math.max(0, options.ackWaitMs);
     this.#limits = new PushLimits(Math.max(0, options.silentSyncMinIntervalMs ?? DEFAULT_SILENT_SYNC_MIN_INTERVAL_MS));
     this.#transport =
       options.transport ??
@@ -107,6 +120,28 @@ export class PushService {
         getProxyUrl: () => hostProxy(this.#home),
         now: this.#now,
       });
+    this.#syncs = new SilentSyncs({
+      store: this.#store,
+      serverVault: this.#serverVault,
+      transport: this.#transport,
+      limits: this.#limits,
+      now: this.#now,
+      debounceMs: Math.max(0, options.silentSyncDebounceMs ?? DEFAULT_SILENT_SYNC_DEBOUNCE_MS),
+      ready: () => !this.#disabledByEnv && this.hasDirectApns(),
+      hasNotice: (userId, conversationId) => this.#ledger.get(userId, conversationId) !== undefined,
+      badge: (userId) => this.#unreadBadge(userId),
+      keySecret: pushKeySecret,
+      tokenSecret: pushTokenSecret,
+      unregister: (deviceId) => this.unregister(deviceId),
+    });
+    this.#ledger = new PushLedger({
+      persistence: this.#store.push,
+      now: this.#now,
+      wake: (userIds) => {
+        for (const userId of userIds) void this.#reconcile(userId);
+      },
+    });
+    if (!this.#disabledByEnv) this.#ledger.start(options.restartGraceMs ?? DEFAULT_RESTART_GRACE_MS);
   }
 
   #directCredentials(): { readonly keyId: string; readonly teamId: string; readonly privateKeyPem: string } | undefined {
@@ -295,12 +330,8 @@ export class PushService {
   }
 
   #clearDeviceState(deviceId: string): void {
-    this.#deliveredAlerts.delete(deviceId);
-    this.#recentSilentClears.delete(deviceId);
     this.#limits.forget(deviceId);
-    const pending = this.#pendingSilentSync.get(deviceId);
-    if (pending?.timer) clearTimeout(pending.timer);
-    this.#pendingSilentSync.delete(deviceId);
+    this.#syncs.forget(deviceId);
   }
 
   /** Removes a device's push registration and its sealed secrets. */
@@ -313,9 +344,9 @@ export class PushService {
     } catch {}
   }
 
-  /** Removes all push registrations and sealed push secrets for a disabled/removed user. */
+  /** Removes all push registrations, sealed push secrets and notices for a disabled/removed user. */
   cleanupUser(userId: string): void {
-    this.#deferred.drop(userId);
+    this.#ledger.deleteForUser(userId);
     const ids = this.#store.push.deleteForUser(userId);
     for (const id of ids) {
       this.#clearDeviceState(id);
@@ -349,85 +380,208 @@ export class PushService {
     return remove.length;
   }
 
-  /** Routes an event by presence (desktop first, the phone once no desktop has it); quiet hours only make it silent. */
-  async notify(newer: PushNotifyEvent): Promise<number> {
+  /**
+   * Something new in a conversation: raised on its notice unless its person was told of it already (D6), then the loop
+   * runs. Returns how many phones were pushed in that pass.
+   */
+  async notify(event: PushNotifyEvent): Promise<number> {
     // A smoke-test server (GOOKO_SMOKE): no notification of any kind.
     if (this.#disabledByEnv) return 0;
-    // Replacing an emergency still waiting in its conversation: newer words, as loud.
-    const waiting = newer.timeSensitive ? undefined : this.#deferred.timeSensitive(newer.userId, newer.conversationId);
-    const event = waiting ? { ...newer, timeSensitive: waiting } : newer;
-    const person = loadPersonSettings(this.#home, event.userId);
-    if (event.conversationKind === "session" && event.kind === "ask_user" && person.push.sessionAskUser === false) return 0;
-    const devices = this.#presence.devicesForUser(event.userId);
-    const level = this.#level(event, person);
-    // The desktop apps first: they need no APNs, and each has its own switch (reported as `canNotify`). Quiet hours
-    // change how loud a notification is, on every device alike, never where it goes.
-    const desktops = desktopNotifyTargets(devices, event);
-    if (desktops.length > 0) {
-      // The same preview a phone shows: never the whole reply over the socket and into the system's notification.
-      const words = notificationWords(event.title, event.body);
-      const loudness = level === "passive" ? { quiet: true } : level === "time-sensitive" ? { timeSensitive: true } : {};
-      const notification = { conversationId: event.conversationId, ...words, kind: event.kind, ...loudness };
-      for (const deviceId of desktops) this.#presence.notifyDesktop?.(deviceId, notification);
-    }
-    const seen = `devices: ${describeDevices(devices, event.conversationId)}; desktop notified: ${desktops.length}${level === "passive" ? " (quiet hours)" : ""}`;
-    if (!this.hasDirectApns()) return 0;
-    if (person.push.enabled === false) {
-      this.#logEvent(event, `phone off; ${seen}`);
+    if (askTurnedOff(event, loadPersonSettings(this.#home, event.userId))) return 0;
+    const prev = this.#ledger.get(event.userId, event.conversationId);
+    const notice = raise(prev, event, this.#now(), this.#seen.get(noticeKey(event.userId, event.conversationId)));
+    if (!notice) {
+      const what = event.subject ?? event.covers?.join(", ") ?? "";
+      this.#log(`${new Date(this.#now()).toISOString()} push ${event.conversationId} ${event.kind}: told already (${what})`);
       return 0;
     }
-
-    const route = evaluatePushRoute(devices, event, Boolean(person.push.alwaysPushToPhone));
-    if (route === "defer") {
-      this.#logEvent(event, `phone waits ${Math.round(this.#deferred.delayMs / 1000)}s; ${seen}`);
-      // Held past the wait only where a desktop has it in sight: shown there, or Gooko in front. Otherwise (an iPhone
-      // looking at it, the turn's own device muted) the phone has it after the wait if it is still unread.
-      // An emergency waits only for whoever is looking at it, never for a desktop.
-      const desktopHasIt = desktops.length > 0 || devices.some((d) => isDesktopPlatform(d.platform) && d.state === "focused");
-      const phoneWatching = devices.some((d) => d.platform === "ios" && isFocusedOnConversation(d, event.conversationId));
-      this.#deferred.add(event, desktopHasIt && !phoneWatching && !event.timeSensitive);
-      return 0;
-    }
-
-    this.#deferred.cancel(event.userId, event.conversationId);
-    const sent = await this.#dispatchToUser(event, level);
-    this.#logEvent(event, `phone now: sent ${sent}; ${seen}`);
-    return sent;
+    this.#ledger.put(notice);
+    return (await this.#reconcile(event.userId, event.conversationId)) ?? 0;
   }
 
-  /** How loud: an emergency is loud at any hour; anything else is silent in the person's quiet hours. */
-  #level(event: PushNotifyEvent, person: Pick<PersonSettings, "quietHours">): AlertLevel {
-    if (event.timeSensitive) return "time-sensitive";
-    return isInQuietHours(person.quietHours, this.#now(), personTimeZone(this.#store, event.userId)) ? "passive" : "active";
-  }
-
-  #logEvent(event: PushNotifyEvent, text: string): void {
-    const level = event.timeSensitive ? ` time-sensitive (${event.timeSensitive})` : "";
-    this.#log(`${new Date(this.#now()).toISOString()} push ${event.conversationId} ${event.kind}${level}: ${text}`);
-  }
-
-  /** The wait is over: still unread with the person at a desktop, it waits there (Slack's "when I'm not active on desktop"). */
-  #due(event: PushNotifyEvent): "send" | "hold" {
-    if (this.#isConversationReadOrArchived(event.conversationId) || !desktopInUse(this.#presence.devicesForUser(event.userId))) return "send";
-    this.#logEvent(event, "phone holds: still unread, a desktop is in use");
-    return "hold";
-  }
-
-  /** Cancels any pending deferred push and schedules a debounced silent push to clear already-delivered iOS alerts. */
-  onConversationRead(userId: string, conversationId: string, readerDeviceId?: string): void {
-    this.#deferred.cancel(userId, conversationId);
-    if (this.#disabledByEnv || !this.hasDirectApns()) return;
-    const targets = this.#store.push.activeForUser(userId);
-    for (const row of targets) {
-      const delivered = this.#deliveredAlerts.get(row.deviceId);
-      const wasDelivered = delivered?.delete(conversationId) ?? false;
-      if (readerDeviceId && row.deviceId === readerDeviceId) {
-        this.#removePendingSilentClear(row.deviceId, conversationId);
+  /**
+   * The loop every input runs for a person (D3): for each notice, the desktops of a new revision first, then it is
+   * settled if seen (D11), else the phones are told as `plan` says. Returns, for `focus`, how many phones were pushed.
+   */
+  #reconcile(userId: string, focus?: string): Promise<number> | undefined {
+    if (this.#disabledByEnv || this.#closed) return undefined;
+    const notices = this.#ledger.forUser(userId);
+    if (notices.length === 0) return undefined;
+    const person = loadPersonSettings(this.#home, userId);
+    const devices = this.#presence.devicesForUser(userId);
+    const apns = this.hasDirectApns();
+    const rows = apns && person.push.enabled !== false ? this.#store.push.activeForUser(userId) : [];
+    const phones = rows.map((row) => row.deviceId);
+    const now = this.#now();
+    const quiet = isInQuietHours(person.quietHours, now, personTimeZone(this.#store, userId));
+    const prefs = { alwaysPushToPhone: Boolean(person.push.alwaysPushToPhone), ackWaitMs: this.#ackWaitMs };
+    let focused: Promise<number> | undefined;
+    for (const stored of notices) {
+      let notice = stored;
+      const { conversationId } = notice;
+      const decided = plan(notice, devices, phones, prefs, now);
+      const urgent = isUrgent(notice, phones);
+      let seenText: string | undefined;
+      if (notice.deskRev < notice.rev) {
+        // The desktop apps first: they need no APNs, and each has its own switch (reported as `canNotify`). The same
+        // preview a phone shows: never the whole reply over the socket and into the system's notification.
+        const shown = decided.desktops.filter((d) => d.notify);
+        const words = notificationWords(notice.words.title, notice.words.body);
+        for (const { deviceId } of shown) {
+          const loudness = level(notice, deviceId, quiet);
+          const how = loudness === "passive" ? { quiet: true } : loudness === "time-sensitive" ? { timeSensitive: true } : {};
+          this.#presence.notifyDesktop?.(deviceId, { conversationId, ...words, kind: notice.words.kind, ...how });
+        }
+        notice =
+          this.#ledger.recordTold(
+            userId,
+            conversationId,
+            decided.desktops.map((d) => d.deviceId),
+            notice.rev,
+            true,
+          ) ?? notice;
+        seenText = `devices: ${describeDevices(devices, conversationId)}; desktop notified: ${shown.length}${quiet && !urgent ? " (quiet hours)" : ""}`;
+      }
+      if (seen(this.#store.conversation(conversationId), devices, conversationId)) {
+        this.#settle(userId, conversationId);
         continue;
       }
-      if (!wasDelivered) continue;
-      this.#queueSilentClear(row.deviceId, userId, conversationId);
+      if (!apns || askTurnedOff(notice.words, person)) {
+        this.#ledger.wakeAt(userId, conversationId, undefined);
+        continue;
+      }
+      if (person.push.enabled === false) {
+        this.#ledger.wakeAt(userId, conversationId, undefined);
+        if (seenText) this.#say(notice, urgent, "off", `phone off; ${seenText}`);
+        continue;
+      }
+      const pushed = this.#phones(notice, decided.phone, rows, { now, quiet, urgent, seenText });
+      if (conversationId === focus) focused = pushed;
     }
+    return focused;
+  }
+
+  /** The phones' part of a notice: wait, hold, or push each phone that does not have this revision yet. */
+  #phones(
+    notice: Notice,
+    phone: PhonePlan,
+    rows: readonly PushRegistrationRow[],
+    pass: { readonly now: number; readonly quiet: boolean; readonly urgent: boolean; readonly seenText?: string },
+  ): Promise<number> | undefined {
+    const { userId, conversationId, rev } = notice;
+    const { now, urgent, seenText } = pass;
+    const tail = seenText ? `; ${seenText}` : "";
+    if (phone === "hold") {
+      this.#ledger.wakeAt(userId, conversationId, undefined);
+      this.#say(notice, urgent, "hold", `phone holds: a desktop is in use${tail}`);
+      return undefined;
+    }
+    if (phone !== "now") {
+      this.#ledger.wakeAt(userId, conversationId, phone.at);
+      this.#say(notice, urgent, "wait", `phone waits ${Math.round((phone.at - now) / 1000)}s${tail}`);
+      return undefined;
+    }
+    let retryAt: number | undefined;
+    let badge: number | undefined;
+    const started: Promise<boolean>[] = [];
+    for (const row of rows) {
+      const key = deliveryKey(userId, conversationId, row.deviceId);
+      if ((notice.told[row.deviceId] ?? 0) >= rev || this.#inFlight.has(key) || (this.#givenUp.get(key) ?? 0) >= rev) continue;
+      // In backoff or over the burst limit, the phone is still untold (D7): the timer looks again when it may be tried.
+      const until = row.backoffUntil !== null && now < row.backoffUntil ? row.backoffUntil : this.#limits.burstRetryAt(row.deviceId, now);
+      if (until !== undefined) {
+        retryAt = Math.min(retryAt ?? until, until);
+        continue;
+      }
+      this.#limits.allowBurst(row.deviceId, now);
+      badge ??= this.#unreadBadge(userId);
+      started.push(this.#deliver(row, notice, level(notice, row.deviceId, pass.quiet), badge));
+    }
+    this.#ledger.wakeAt(userId, conversationId, retryAt);
+    if (started.length === 0) {
+      if (retryAt !== undefined) this.#say(notice, urgent, "later", `phone later: backoff or burst limit until ${new Date(retryAt).toISOString()}${tail}`);
+      else if (seenText) this.#say(notice, urgent, "now", `phone now: sent 0${tail}`);
+      return Promise.resolve(0);
+    }
+    const before = this.#said.get(noticeKey(userId, conversationId));
+    const after = { hold: "no desktop in use", wait: "after the wait", later: "after the backoff" } as const;
+    const why = seenText || !before?.startsWith(`${rev}:`) ? "now" : (after[before.slice(`${rev}:`.length) as keyof typeof after] ?? "now");
+    return Promise.all(started).then((results) => {
+      const sent = results.filter(Boolean).length;
+      this.#say(notice, urgent, "now", `phone ${why}: sent ${sent}${tail}`, true);
+      return sent;
+    });
+  }
+
+  /** Logs what the phone does with a notice and why, once for each revision and decision. */
+  #say(notice: Notice, urgent: boolean, decision: string, text: string, always = false): void {
+    const key = noticeKey(notice.userId, notice.conversationId);
+    const mark = `${notice.rev}:${decision}`;
+    if (!always && this.#said.get(key) === mark) return;
+    this.#said.set(key, mark);
+    const loud = urgent ? ` time-sensitive (${notice.urgentSource ?? "judged"})` : "";
+    this.#log(`${new Date(this.#now()).toISOString()} push ${notice.conversationId} ${notice.words.kind}${loud}: ${text}`);
+  }
+
+  /** One phone is told one revision. Success writes `told`; a failure writes nothing, so the loop tries again (D7). */
+  async #deliver(row: PushRegistrationRow, notice: Notice, alertLevel: AlertLevel, badge: number): Promise<boolean> {
+    const { userId, conversationId, rev } = notice;
+    const key = deliveryKey(userId, conversationId, row.deviceId);
+    const generation = this.#generation.get(noticeKey(userId, conversationId)) ?? 0;
+    const current = () =>
+      (this.#generation.get(noticeKey(userId, conversationId)) ?? 0) === generation && this.#ledger.get(userId, conversationId) !== undefined;
+    this.#inFlight.add(key);
+    try {
+      const payload = { conversationId, title: notice.words.title, body: notice.words.body, senderId: notice.words.senderId, kind: notice.words.kind };
+      const result = await this.#dispatchOne(row, payload, badge, alertLevel, current);
+      if (result.ok) {
+        if (current()) {
+          this.#ledger.recordTold(userId, conversationId, [row.deviceId], rev);
+          this.#syncs.alerted(row.deviceId, conversationId);
+        } else if (!this.#ledger.get(userId, conversationId)) {
+          // Read while the APNs request was in flight: the alert it just delivered is cleared right away.
+          this.#syncs.queue(row.deviceId, userId, conversationId);
+        }
+      } else if (result.permanent === "drop" || result.permanent === "config") {
+        this.#givenUp.set(key, rev);
+      }
+      return result.ok;
+    } finally {
+      this.#inFlight.delete(key);
+      void this.#reconcile(userId);
+    }
+  }
+
+  /**
+   * The notice is seen (read, archived, or on screen while not flagged unread: D11): every phone told of it, but the
+   * one that read it, is queued a silent clear, and the notice goes.
+   */
+  #settle(userId: string, conversationId: string, readerDeviceId?: string): void {
+    const key = noticeKey(userId, conversationId);
+    const notice = this.#ledger.get(userId, conversationId);
+    if (notice) {
+      this.#ledger.delete(userId, conversationId);
+      const seen = remember(this.#seen.get(key), notice);
+      this.#seen.delete(key);
+      this.#seen.set(key, seen);
+      for (const oldest of this.#seen.keys()) {
+        if (this.#seen.size <= MAX_SEEN_CONVERSATIONS) break;
+        this.#seen.delete(oldest);
+      }
+      this.#generation.set(key, (this.#generation.get(key) ?? 0) + 1);
+      this.#said.delete(key);
+      for (const delivery of [...this.#givenUp.keys()]) if (delivery.startsWith(`${key}\u0000`)) this.#givenUp.delete(delivery);
+    }
+    if (this.#disabledByEnv || !this.hasDirectApns()) return;
+    for (const row of this.#store.push.activeForUser(userId)) {
+      if (readerDeviceId && row.deviceId === readerDeviceId) this.#syncs.unqueue(row.deviceId, conversationId);
+      else if (notice && (notice.told[row.deviceId] ?? 0) > 0) this.#syncs.queue(row.deviceId, userId, conversationId);
+    }
+  }
+
+  /** Read on a device: the notice is settled, and the phones that were told of it are cleared. */
+  onConversationRead(userId: string, conversationId: string, readerDeviceId?: string): void {
+    this.#settle(userId, conversationId, readerDeviceId);
   }
 
   /** How many of a person's tasks are stopped on them (`attention: "blocked"`): part of the app icon's count (src/tasks/watch.ts). */
@@ -441,182 +595,15 @@ export class PushService {
    */
   syncBadge(userId: string): void {
     if (this.#disabledByEnv || !this.hasDirectApns()) return;
-    for (const row of this.#store.push.activeForUser(userId)) this.#queueSilentClear(row.deviceId, userId, undefined);
+    for (const row of this.#store.push.activeForUser(userId)) this.#syncs.queue(row.deviceId, userId, undefined);
   }
 
   /**
    * Presence changed for the person (a state frame, a device gone, the host Mac's activity: src/server.ts); without one,
-   * everyone with pushes held. Once none of their desktops is in use, what was held for one goes to the phone.
+   * for everyone with a notice. The loop runs: once none of their desktops is in use, what a desktop had goes to the phone.
    */
   onPresenceChanged(userId?: string): void {
-    for (const id of userId === undefined ? this.#deferred.users() : [userId]) {
-      if (!desktopInUse(this.#presence.devicesForUser(id))) this.#deferred.release(id, "no desktop in use");
-    }
-  }
-
-  async #flushDeferredEvent(event: PushNotifyEvent, why: string): Promise<number> {
-    if (this.#disabledByEnv || !this.hasDirectApns()) return 0;
-    // Unread-state interceptor is the single source of truth: if read or archived while waiting, skip.
-    if (this.#isConversationReadOrArchived(event.conversationId)) {
-      this.#logEvent(event, `phone skipped ${why}: read`);
-      return 0;
-    }
-    const person = loadPersonSettings(this.#home, event.userId);
-    if (person.push.enabled === false) return 0;
-    if (event.conversationKind === "session" && event.kind === "ask_user" && person.push.sessionAskUser === false) return 0;
-    const sent = await this.#dispatchToUser(event, this.#level(event, person));
-    this.#logEvent(event, `phone ${why}: sent ${sent}`);
-    return sent;
-  }
-
-  #isConversationReadOrArchived(conversationId: string): boolean {
-    const conv = this.#store.conversation(conversationId);
-    return !conv || conv.status === "archived" || !conv.unread;
-  }
-
-  async #dispatchToUser(event: PushNotifyEvent, level: AlertLevel): Promise<number> {
-    const targets = this.#store.push.activeForUser(event.userId);
-    if (targets.length === 0) return 0;
-
-    const badge = this.#unreadBadge(event.userId);
-    const results = await Promise.allSettled(targets.map((row) => this.#sendToDevice(row, event, badge, level)));
-    return results.filter((r) => r.status === "fulfilled" && r.value).length;
-  }
-
-  #removePendingSilentClear(deviceId: string, conversationId: string): void {
-    const pending = this.#pendingSilentSync.get(deviceId);
-    if (!pending) return;
-    pending.conversations.delete(conversationId);
-    if (pending.conversations.size === 0 && !pending.badge) {
-      if (pending.timer) clearTimeout(pending.timer);
-      this.#pendingSilentSync.delete(deviceId);
-    }
-  }
-
-  #noteAlertDelivered(deviceId: string, conversationId: string): void {
-    // A fresh unread alert supersedes any pending or recent silent-clear for this conversation.
-    this.#removePendingSilentClear(deviceId, conversationId);
-    this.#recentSilentClears.get(deviceId)?.delete(conversationId);
-    let set = this.#deliveredAlerts.get(deviceId);
-    if (!set) {
-      set = new Set();
-      this.#deliveredAlerts.set(deviceId, set);
-    }
-    set.delete(conversationId);
-    if (set.size >= 50) {
-      const oldest = set.values().next().value;
-      if (oldest !== undefined) set.delete(oldest);
-    }
-    set.add(conversationId);
-  }
-
-  /** `conversationId` undefined: nothing to clear, the sync carries the app icon's new count (`syncBadge`). */
-  #queueSilentClear(deviceId: string, userId: string, conversationId: string | undefined, delayMs = this.#silentSyncDebounceMs): void {
-    let entry = this.#pendingSilentSync.get(deviceId);
-    if (!entry) {
-      entry = { conversations: new Set() };
-      this.#pendingSilentSync.set(deviceId, entry);
-    }
-    if (conversationId === undefined) entry.badge = true;
-    else entry.conversations.add(conversationId);
-    if (entry.timer) clearTimeout(entry.timer);
-    entry.timer = setTimeout(
-      () => {
-        const pending = this.#pendingSilentSync.get(deviceId);
-        if (!pending) return;
-        this.#pendingSilentSync.delete(deviceId);
-        void this.#sendSilentSync(deviceId, userId, [...pending.conversations], pending.badge === true);
-      },
-      Math.max(0, delayMs),
-    );
-    entry.timer.unref?.();
-  }
-
-  /** `badge`: the app icon's count changed, so the sync goes out even when nothing is left to clear. */
-  async #sendSilentSync(deviceId: string, userId: string, clearConversationIds: readonly string[], badge = false): Promise<void> {
-    if ((clearConversationIds.length === 0 && !badge) || this.#disabledByEnv || !this.hasDirectApns()) return;
-    // Drop conversations that received a fresh unread message while waiting in the debounce/cooldown queue.
-    const stillRead = clearConversationIds.filter((id) => this.#isConversationReadOrArchived(id));
-    if (stillRead.length === 0 && !badge) return;
-
-    const row = this.#store.push.activeForUser(userId).find((r) => r.deviceId === deviceId);
-    if (!row) return;
-    const now = this.#now();
-    if (row.backoffUntil !== null && now < row.backoffUntil) return;
-
-    const gate = this.#limits.silentSyncGate(deviceId, now);
-    if (!gate.allowed) {
-      if (gate.retryInMs !== undefined) {
-        for (const id of stillRead) this.#queueSilentClear(deviceId, userId, id, gate.retryInMs);
-        if (badge) this.#queueSilentClear(deviceId, userId, undefined, gate.retryInMs);
-      }
-      return;
-    }
-
-    let keyB64: string | undefined;
-    let deviceToken: string | undefined;
-    try {
-      keyB64 = this.#serverVault.get(pushKeySecret(deviceId));
-      deviceToken = this.#serverVault.get(pushTokenSecret(deviceId));
-    } catch {
-      return;
-    }
-    if (!keyB64 || !deviceToken) return;
-
-    // Keep a rolling set of still-read conversation IDs so APNs collapseId coalescing never drops an earlier clear.
-    let recent = this.#recentSilentClears.get(deviceId);
-    if (!recent) {
-      recent = new Set();
-      this.#recentSilentClears.set(deviceId, recent);
-    }
-    for (const id of [...recent]) {
-      if (!this.#isConversationReadOrArchived(id)) recent.delete(id);
-    }
-    for (const id of stillRead) {
-      recent.delete(id);
-      recent.add(id);
-    }
-    while (recent.size > MAX_RECENT_SILENT_CLEARS) {
-      const oldest = recent.values().next().value;
-      if (oldest === undefined) break;
-      recent.delete(oldest);
-    }
-
-    const pushKey = Buffer.from(keyB64, "base64");
-    let built: ReturnType<typeof buildEncryptedSilentSyncEnvelope>;
-    try {
-      built = buildEncryptedSilentSyncEnvelope({
-        key: pushKey,
-        deviceId,
-        kv: row.keyVersion,
-        clearConversationIds: [...recent],
-        badge: this.#unreadBadge(userId),
-        sentAt: now,
-      });
-    } catch {
-      return;
-    } finally {
-      pushKey.fill(0);
-    }
-
-    this.#limits.recordSilentSyncSent(deviceId, now);
-    const res = await this.#transport.send({
-      environment: row.environment,
-      deviceToken,
-      topic: row.topic,
-      collapseId: built.collapseId,
-      payloadJson: built.json,
-      expirationEpochSec: Math.floor(now / 1000) + SILENT_SYNC_TTL_SECONDS,
-      pushType: "background",
-      priority: "5",
-    });
-    if (!res.ok) {
-      if (res.permanent === "unregistered") {
-        this.unregister(deviceId);
-      } else if (res.permanent === "bad_token") {
-        this.#store.push.disable(deviceId, res.reason, this.#now());
-      }
-    }
+    for (const id of userId === undefined ? this.#ledger.users() : [userId]) void this.#reconcile(id);
   }
 
   /** Sends a test encrypted notification to one device (or all active devices of the user). */
@@ -644,17 +631,8 @@ export class PushService {
         row,
         result: await this.#dispatchOne(
           row,
-          {
-            userId,
-            conversationId: mainConv?.id ?? "main",
-            conversationKind: "main",
-            senderId: "main",
-            title: "Gooko",
-            body: testBody,
-            kind: "reply",
-          },
+          { conversationId: mainConv?.id ?? "main", senderId: "main", title: "Gooko", body: testBody, kind: "reply" },
           badge,
-          true,
           "active",
         ),
       })),
@@ -676,15 +654,8 @@ export class PushService {
     return chats + this.#blockedTasks(userId);
   }
 
-  async #sendToDevice(row: PushRegistrationRow, event: PushNotifyEvent, badge: number, level: AlertLevel): Promise<boolean> {
-    const now = this.#now();
-    if (row.backoffUntil !== null && now < row.backoffUntil) return false;
-    if (!this.#limits.allowBurst(row.deviceId, now)) return false;
-    const res = await this.#dispatchOne(row, event, badge, false, level);
-    return res.ok;
-  }
-
-  async #dispatchOne(row: PushRegistrationRow, event: PushNotifyEvent, badge: number, isTest: boolean, level: AlertLevel): Promise<PushSendResult> {
+  /** One alert to one phone, with quick retries in the request; `wanted`: whether its notice still wants it (none for a test). */
+  async #dispatchOne(row: PushRegistrationRow, payload: AlertPayload, badge: number, alertLevel: AlertLevel, wanted?: () => boolean): Promise<PushSendResult> {
     let keyB64: string | undefined;
     let deviceToken: string | undefined;
     try {
@@ -704,15 +675,9 @@ export class PushService {
         key: pushKey,
         deviceId: row.deviceId,
         kv: row.keyVersion,
-        payload: {
-          title: event.title,
-          body: event.body,
-          conversationId: event.conversationId,
-          senderId: event.senderId,
-          kind: event.kind,
-        },
+        payload,
         badge,
-        level,
+        level: alertLevel,
       });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
@@ -722,10 +687,9 @@ export class PushService {
       pushKey.fill(0);
     }
 
-    const wasUnreadAtStart = !isTest && !this.#isConversationReadOrArchived(event.conversationId);
     let last: PushSendResult = { ok: false, permanent: false, status: 0, reason: "not attempted" };
     for (let attempt = 0; attempt <= MAX_RETRY_ATTEMPTS; attempt += 1) {
-      if (attempt > 0 && wasUnreadAtStart && this.#isConversationReadOrArchived(event.conversationId)) {
+      if (attempt > 0 && wanted && !wanted()) {
         return { ok: false, permanent: false, status: 0, reason: "read before retry" };
       }
       last = await this.#transport.send({
@@ -735,18 +699,10 @@ export class PushService {
         collapseId: built.collapseId,
         payloadJson: built.json,
         expirationEpochSec: Math.floor(this.#now() / 1000) + 86_400,
-        ...(level === "passive" ? { priority: "5" as const } : {}),
+        ...(alertLevel === "passive" ? { priority: "5" as const } : {}),
       });
       if (last.ok) {
         this.#store.push.recordSuccess(row.deviceId, this.#now());
-        if (!isTest) {
-          if (wasUnreadAtStart && this.#isConversationReadOrArchived(event.conversationId)) {
-            // Conversation was read while APNs HTTP/2 request was in flight: queue silent clear right away.
-            this.#queueSilentClear(row.deviceId, event.userId, event.conversationId);
-          } else {
-            this.#noteAlertDelivered(row.deviceId, event.conversationId);
-          }
-        }
         return last;
       }
       if (last.permanent === "unregistered") {
@@ -775,16 +731,17 @@ export class PushService {
       }
     }
     const retryAfter = !last.ok && last.permanent === false ? last.retryAfterMs : undefined;
-    const backoffMs = last.ok ? 0 : (retryAfter ?? Math.min(30 * 60_000, 30_000 * 2 ** Math.min(row.consecutiveFailures, 6)));
+    // At least a second: the loop tries the phone again as soon as its backoff is over, and a `Retry-After: 0` must
+    // not turn that into a tight loop.
+    const backoffMs = last.ok ? 0 : Math.max(MIN_BACKOFF_MS, retryAfter ?? Math.min(30 * 60_000, 30_000 * 2 ** Math.min(row.consecutiveFailures, 6)));
     this.#store.push.recordFailure(row.deviceId, last.ok ? "" : last.reason, this.#now() + backoffMs, this.#now());
     return last;
   }
 
   close(): void {
-    this.#deferred.close();
-    for (const entry of this.#pendingSilentSync.values()) if (entry.timer) clearTimeout(entry.timer);
-    this.#pendingSilentSync.clear();
-    this.#recentSilentClears.clear();
+    this.#closed = true;
+    this.#ledger.close();
+    this.#syncs.close();
     this.#transport.close();
   }
 }

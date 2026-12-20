@@ -161,21 +161,16 @@ export function notifyPushForSettled(options: {
   const { home, store, host, push, row, run, manualAbort, continuing } = options;
   const pendingSecret = options.pendingSecret ?? store.attention.firstOpenSecret(row.id);
   const { fromSeq, actors } = run;
-  // Cards pushed while this turn waited on them (`notifyPushForInTurnAsk`): taken now, whatever ends the turn.
-  const pushedAsks = continuing ? undefined : pushedAsksOf(push).get(row.id);
-  if (!continuing) pushedAsksOf(push).delete(row.id);
   if (continuing || row.kind === "run") return;
   // Marked with mark_time_sensitive this turn; a turn its person stopped drops the mark (they are right there).
   const marked = push.timeSensitiveReplies.take(row.id);
   if (manualAbort) return;
 
-  // The turn ended on a card pushed while it waited (parked): its person heard of it already. One answered in the turn
-  // says nothing about the reply the turn ended on, which is pushed as usual. An emergency no card of this turn carried
-  // is raised all the same: the person was told of the card, not that it cannot wait.
+  // A turn that parked only on cards names them: when its person was told of all of them while the turn waited, its end
+  // is nothing new, unless it is an emergency none of them carried (the service decides: src/push/routing.ts `raise`).
   const open = store.attention.openItems(row.id);
-  const told = (item: { readonly kind: string; readonly id: string }) => item.kind === "question" && pushedAsks?.has(item.id) === true;
-  const emergencyTold = [...(pushedAsks?.values() ?? [])].some(Boolean);
-  if (open.some(told) && open.every(told) && !pendingSecret && (!marked || emergencyTold)) return;
+  const parked = open.length > 0 && open.every((item) => item.kind === "question") && !pendingSecret;
+  const covers = parked ? open.map((item) => `ask:${item.id}`) : undefined;
 
   const recent = store.entries(row.id, 30);
   const last = lastAssistantFromEntries(recent, fromSeq);
@@ -201,7 +196,7 @@ export function notifyPushForSettled(options: {
     const failedText = last?.error ? say(lang, "The reply did not finish", "这次回复没有完成") : "";
     const body = hasAsk && !textBody ? cleanBody(questions[0]) || waitText : textBody || failedText;
     if (!body) return;
-    const event = pushEvent(sources, row.userId, row.id, { body, kind: hasAsk ? "ask_user" : "reply", subject, turn: { actors, marked } });
+    const event = pushEvent(sources, row.userId, row.id, { body, kind: hasAsk ? "ask_user" : "reply", subject, covers, turn: { actors, marked } });
     void push.notify(event).catch(() => undefined);
     return;
   }
@@ -215,26 +210,16 @@ export function notifyPushForSettled(options: {
       (secretLabel
         ? say(lang, `Waiting for secret “${secretLabel}”`, `等待授权密钥「${secretLabel}」`)
         : say(lang, "Waiting for your decision", "等待你的确认"));
-    const event = pushEvent(sources, row.userId, row.id, { body, kind: "ask_user", subject, turn: { actors, marked } });
+    const event = pushEvent(sources, row.userId, row.id, { body, kind: "ask_user", subject, covers, turn: { actors, marked } });
     void push.notify(event).catch(() => undefined);
   }
 }
 
 /**
- * `ask_user` cards pushed while their turn waited, by conversation, each with whether it went out as an emergency: the
- * turn's end does not push them again unless it has an emergency none of them carried.
- */
-const pushedAsks = new WeakMap<object, Map<string, Map<string, boolean>>>();
-function pushedAsksOf(push: PushService): Map<string, Map<string, boolean>> {
-  const map = pushedAsks.get(push) ?? new Map<string, Map<string, boolean>>();
-  pushedAsks.set(push, map);
-  return map;
-}
-
-/**
  * An `ask_user` card still open a while after its running turn began to wait on it (src/conversation-asks.ts): its
- * person is told now, not when the turn ends. Once per card: the turn's end, after it is parked, does not push it again.
- * It is the running turn's: its initiating device when its person drove it, and an emergency when it is marked.
+ * person is told now, not when the turn ends. Its subject makes it once per card, also when the parked turn ends on it
+ * (src/push/routing.ts `raise`). It is the running turn's: its initiating device when its person drove it, and an
+ * emergency when it is marked.
  */
 export function notifyPushForInTurnAsk(options: {
   readonly home: GookoHome;
@@ -248,13 +233,10 @@ export function notifyPushForInTurnAsk(options: {
   if (row.kind === "run") return;
   const item = store.attention.openItems(row.id).find((open) => open.id === callId);
   if (item?.kind !== "question") return;
-  const pushed = pushedAsksOf(push).get(row.id) ?? new Map<string, boolean>();
-  if (pushed.has(callId)) return;
   const first = item.payload.questions[0];
   const body = cleanBody(first?.question) || say(clientUiLanguage(store, row.userId), "Waiting for your decision", "等待你的确认");
   const sources: NoticeSources = { home, store, ...(host ? { host } : {}), marks: push.timeSensitiveReplies };
   const event = pushEvent(sources, row.userId, row.id, { body, kind: "ask_user", subject: `ask:${callId}`, turn: "running" });
-  pushedAsksOf(push).set(row.id, pushed.set(callId, event.timeSensitive !== undefined));
   void push.notify(event).catch(() => undefined);
 }
 

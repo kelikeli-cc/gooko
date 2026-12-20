@@ -10,10 +10,9 @@ import { computeConversationStatus } from "../src/attention/status.ts";
 import { type AskOutcome, askUserDialog, InTurnAsks } from "../src/conversation-asks.ts";
 import { projectEntries } from "../src/entry-projection.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
-import type { PushNotifyEvent, PushService } from "../src/push/service.ts";
-import { TimeSensitiveReplies } from "../src/push/time-sensitive.ts";
 import { notifyPushForInTurnAsk, notifyPushForSettled } from "../src/push/triggers.ts";
 import { TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
+import { phonePush } from "./push-fixture.ts";
 
 function setup() {
   const dir = mkdtempSync(join(tmpdir(), "gooko-in-turn-ask-"));
@@ -159,24 +158,18 @@ test("an ask_user result answered in its turn projects its answers; a parked one
   }
 });
 
-test("a card pushed while its turn waited is not pushed again when the parked turn ends", async () => {
+test("a card pushed while its turn waited is not pushed again when the parked turn ends, nor when a later one does", async () => {
   const { home, store, open, cleanup } = setup();
+  const { push, alerts, settle, close } = phonePush(home, store);
   try {
-    const pushed: PushNotifyEvent[] = [];
-    const push = {
-      notify: async (event: PushNotifyEvent) => {
-        pushed.push(event);
-        return 1;
-      },
-      timeSensitiveReplies: new TimeSensitiveReplies(),
-    } as unknown as PushService;
     const row = store.conversation(TEST_MAIN)!;
     open("ask-1");
     notifyPushForInTurnAsk({ home, store, push, row, callId: "ask-1" });
     notifyPushForInTurnAsk({ home, store, push, row, callId: "ask-1" });
-    assert.equal(pushed.length, 1);
-    assert.equal(pushed[0]!.kind, "ask_user");
-    assert.equal(pushed[0]!.body, "Which branch?");
+    await settle();
+    assert.equal(alerts.length, 1);
+    assert.equal(alerts[0]!.kind, "ask_user");
+    assert.equal(alerts[0]!.body, "Which branch?");
 
     const settled = () =>
       notifyPushForSettled({
@@ -190,15 +183,58 @@ test("a card pushed while its turn waited is not pushed again when the parked tu
         continuing: false,
       });
     settled();
-    assert.equal(pushed.length, 1, "parked, its person already knows");
-    // A later turn that ends on the same card (still open) is pushed as before.
+    await settle();
+    assert.equal(alerts.length, 1, "parked, its person already knows");
+    // A later turn that ends on the same card (still open, not yet seen) is not told again either.
     settled();
-    assert.equal(pushed.length, 2);
+    await settle();
+    assert.equal(alerts.length, 1);
     // A card no longer open is not pushed.
     store.attention.resolve("ask-1", "cancelled", "test");
     notifyPushForInTurnAsk({ home, store, push, row, callId: "ask-1" });
-    assert.equal(pushed.length, 2);
+    await settle();
+    assert.equal(alerts.length, 1);
   } finally {
+    close();
+    cleanup();
+  }
+});
+
+test("a card its person was told of and then read is not pushed again when its turn parks on it, unless as an emergency", async () => {
+  const { home, store, open, cleanup } = setup();
+  const { push, userId, alerts, settle, close } = phonePush(home, store);
+  try {
+    const row = store.conversation(TEST_MAIN)!;
+    const parks = () =>
+      notifyPushForSettled({
+        home,
+        store,
+        host: { lastClient: () => undefined } as never,
+        push,
+        row,
+        run: { fromSeq: 0, actors: [] },
+        manualAbort: false,
+        continuing: false,
+      });
+    open("ask-1");
+    notifyPushForInTurnAsk({ home, store, push, row, callId: "ask-1" });
+    await settle();
+    assert.equal(alerts.length, 1);
+    // Read on the phone, not answered: the notice goes, and minutes later the turn stops waiting and parks on the card.
+    push.onConversationRead(userId, TEST_MAIN);
+    parks();
+    await settle();
+    assert.equal(alerts.length, 1, "seen already");
+    // A later turn that parks on it marked as an emergency says something the card did not.
+    push.timeSensitiveReplies.mark(TEST_MAIN);
+    parks();
+    await settle();
+    assert.deepEqual(
+      alerts.map((alert) => alert.level),
+      ["active", "time-sensitive"],
+    );
+  } finally {
+    close();
     cleanup();
   }
 });
@@ -226,15 +262,8 @@ test("a second ask_user while a card waits in the turn is refused, and the first
 
 test("a card answered in its turn does not hold back the push of the reply the turn ends on", async () => {
   const { home, store, open, cleanup } = setup();
+  const { push, alerts, settle, close } = phonePush(home, store);
   try {
-    const pushed: PushNotifyEvent[] = [];
-    const push = {
-      notify: async (event: PushNotifyEvent) => {
-        pushed.push(event);
-        return 1;
-      },
-      timeSensitiveReplies: new TimeSensitiveReplies(),
-    } as unknown as PushService;
     const row = store.conversation(TEST_MAIN)!;
     const settled = (how: { manualAbort?: boolean } = {}) => {
       const fromSeq = store.entries(TEST_MAIN, 1).at(-1)?.seq ?? 0;
@@ -256,10 +285,12 @@ test("a card answered in its turn does not hold back the push of the reply the t
     };
     open("ask-1");
     notifyPushForInTurnAsk({ home, store, push, row, callId: "ask-1" });
+    await settle();
     store.attention.resolve("ask-1", "answered", "k1");
     settled();
+    await settle();
     assert.deepEqual(
-      pushed.map((event) => [event.kind, event.body]),
+      alerts.map((alert) => [alert.kind, alert.body]),
       [
         ["ask_user", "Which branch?"],
         ["reply", "Deployed."],
@@ -269,12 +300,15 @@ test("a card answered in its turn does not hold back the push of the reply the t
     // Stopped after its card was pushed: the next turn's reply is pushed all the same.
     open("ask-2");
     notifyPushForInTurnAsk({ home, store, push, row, callId: "ask-2" });
+    await settle();
     settled({ manualAbort: true });
     store.attention.resolve("ask-2", "cancelled", "stop");
     settled();
-    assert.deepEqual(pushed.at(-1)?.kind, "reply");
-    assert.equal(pushed.length, 4);
+    await settle();
+    assert.deepEqual(alerts.at(-1)?.kind, "reply");
+    assert.equal(alerts.length, 4);
   } finally {
+    close();
     cleanup();
   }
 });

@@ -1,6 +1,6 @@
 # Push as a standing notice
 
-> No issue · Status: in progress (P1, P2 and P4 done)
+> No issue · Status: implemented, not yet verified on a Mac (P1 to P4; the Swift of P4 is not built yet)
 
 ## Background
 
@@ -39,7 +39,7 @@ build the event by hand. A review on 2026-12-20 reproduced four bugs that all co
 | D3 | Every input (a new event, presence, a read, a timer, a delivery result) changes one fact and runs the same loop | No input needs its own path, so none can forget a field |
 | D4 | The phone waits for a desktop only while a desktop **that has this revision** (showed it, or had Gooko in front when it came) is still in use | Replaces the stored `mayHold`; the 45 s timer stays only as the wait for a read from someone looking at it, the one place it had an effect |
 | D5 | Urgency belongs to the notice (`urgentRev`): a device is told loudly until it has been told the emergency | Replaces taking the mark at the turn's end and the special case for an emergency still waiting |
-| D6 | A notice remembers its subjects (`ask:<callId>`, `turn:<fromSeq>`, `run:<runId>`) with the revision each came in: raising a known subject tells nobody again, and a turn's end names the cards it parked on (`covers`), which makes it nothing new when all of them are known | Replaces `pushedAsks`; survives a restart. An emergency is new all the same unless one of those subjects already carried it |
+| D6 | A notice remembers its subjects (`ask:<callId>`, `turn:<fromSeq>`, `run:<runId>`) with the revision each came in: raising a known subject tells nobody again, and a turn's end names the cards it parked on (`covers`), which makes it nothing new when all of them are known | Replaces `pushedAsks`; survives a restart. An emergency is new all the same unless one of those subjects already carried it. The subjects of a notice that was seen stay known in memory (`remember`): a card read on the phone is not told again when its turn parks on it. A restart may forget them: no turn waits on a card after one |
 | D7 | A failed delivery writes nothing: the device is still untold, and the loop looks again when its backoff or the burst window ends | An emergency is late by the backoff, never lost. No bypass of the backoff for emergencies: one rule less |
 | D8 | One function builds every event from the conversation's row (title, sender, initiating device, urgency) | The call sites only say when, and what the words are |
 | D9 | A read needs a person: `mark_read` from a device that is `away` is kept and applied when that device is next `focused`, and the desktop marks read on its presence, not on window focus | One signal for "is someone there" on both ends. Kept instead of refused, so a phone whose `mark_read` overtakes its own state frame does not leave the conversation unread |
@@ -50,8 +50,8 @@ build the event by hand. A review on 2026-12-20 reproduced four bugs that all co
 
 ### The notice (P3)
 
-Table `push_notices`, one row per conversation, written by a new `ledger.ts` in the push folder (which replaces
-`src/push/deferred.ts`; `deferred_pushes` is dropped in `src/store-migrations.ts`):
+Table `push_notices`, one row per conversation, written by `src/push/ledger.ts` (which replaces the old deferred queue;
+`deferred_pushes` is dropped by `src/migrations/015-drop-deferred-pushes.ts`):
 
 ```ts
 interface Notice {
@@ -73,7 +73,7 @@ interface Notice {
 - `notify(event)` raises. The event is nothing new when its subject is known, or it names `covers` and all of them
   are known; an emergency is nothing new only if `urgentRev` is at least the revision of one of those subjects.
   Otherwise `rev + 1`, new words, `raisedAt = now`, and `urgentRev = rev` when it is an emergency. An event without a
-  subject is always new.
+  subject is always new. A subject is known from the row, or from the rows seen before it.
 - A row goes when it is seen (D11), after each phone in `told` (but the reader) is queued a silent clear. A silent
   clear names a conversation only while it has no notice.
 - On start every row gets `notBefore = now + 20 s` (I5).
@@ -157,7 +157,7 @@ emergencies' day take it and fall back to the host's zone. The desktop and the i
 - [x] P1: a read needs a person (server and desktop)
 - [x] P2: one builder for events
 - [x] P4: the person's time zone (server, desktop, iPhone; the Swift is not built yet)
-- [ ] P3: the notice, `plan()` and the loop; the guardrail page and the Tear model follow
+- [x] P3: the notice, `plan()` and the loop; the guardrail page and the Tear model follow
 
 P1, P2 and P4 touch different files and run side by side; P3 comes after them.
 

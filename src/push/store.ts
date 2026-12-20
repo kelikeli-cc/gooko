@@ -1,6 +1,7 @@
 // SQLite metadata store for registered iOS push devices (no plaintext keys or push tokens live here; those are
-// sealed in `server/secrets.vault.json`). Every active dispatch query joins `devices` and `users` so revoked devices
-// and disabled members never receive notifications even when revoked out-of-process via CLI.
+// sealed in `server/secrets.vault.json`), and for the notices waiting to be told (src/push/ledger.ts). Every active
+// dispatch query joins `devices` and `users` so revoked devices and disabled members never receive notifications even
+// when revoked out-of-process via CLI.
 import type { DatabaseSync } from "node:sqlite";
 
 export type PushMode = "direct" | "relay";
@@ -70,13 +71,11 @@ export interface UpsertPushRegistration {
   readonly now?: number;
 }
 
-export interface DeferredPushRow {
+/** A notice as stored: its key, and the rest as JSON (src/push/ledger.ts reads and writes it). */
+export interface PushNoticeRow {
   readonly userId: string;
   readonly conversationId: string;
-  readonly eventJson: string;
-  readonly mayHold: boolean;
-  readonly dueAt: number;
-  readonly createdAt: number;
+  readonly json: string;
 }
 
 export class PushStore {
@@ -102,13 +101,11 @@ export class PushStore {
         updated_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_push_registrations_user ON push_registrations(user_id);
-      CREATE TABLE IF NOT EXISTS deferred_pushes (
+      CREATE TABLE IF NOT EXISTS push_notices (
         user_id TEXT NOT NULL,
         conversation_id TEXT NOT NULL,
-        event_json TEXT NOT NULL,
-        may_hold INTEGER NOT NULL,
-        due_at INTEGER NOT NULL,
-        created_at INTEGER NOT NULL,
+        notice_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
         PRIMARY KEY (user_id, conversation_id)
       );
     `);
@@ -228,46 +225,40 @@ export class PushStore {
       .run(now, error.slice(0, 300), now, deviceId);
   }
 
-  upsertDeferred(row: DeferredPushRow): void {
+  upsertNotice(row: PushNoticeRow, now = Date.now()): void {
     this.#db
       .prepare(`
-        INSERT INTO deferred_pushes (user_id, conversation_id, event_json, may_hold, due_at, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO push_notices (user_id, conversation_id, notice_json, updated_at)
+        VALUES (?, ?, ?, ?)
         ON CONFLICT(user_id, conversation_id) DO UPDATE SET
-          event_json = excluded.event_json,
-          may_hold = excluded.may_hold,
-          due_at = excluded.due_at,
-          created_at = excluded.created_at
+          notice_json = excluded.notice_json,
+          updated_at = excluded.updated_at
       `)
-      .run(row.userId, row.conversationId, row.eventJson, row.mayHold ? 1 : 0, row.dueAt, row.createdAt);
+      .run(row.userId, row.conversationId, row.json, now);
   }
 
-  deleteDeferred(userId: string, conversationId: string): void {
-    this.#db.prepare("DELETE FROM deferred_pushes WHERE user_id = ? AND conversation_id = ?").run(userId, conversationId);
+  getNotice(userId: string, conversationId: string): PushNoticeRow | undefined {
+    const row = this.#db.prepare("SELECT notice_json FROM push_notices WHERE user_id = ? AND conversation_id = ?").get(userId, conversationId) as
+      | { notice_json: string }
+      | undefined;
+    return row ? { userId, conversationId, json: row.notice_json } : undefined;
   }
 
-  deleteDeferredForUser(userId: string): void {
-    this.#db.prepare("DELETE FROM deferred_pushes WHERE user_id = ?").run(userId);
+  /** One person's notices, or everyone's. */
+  listNotices(userId?: string): PushNoticeRow[] {
+    const rows = (
+      userId === undefined
+        ? this.#db.prepare("SELECT user_id, conversation_id, notice_json FROM push_notices ORDER BY updated_at ASC").all()
+        : this.#db.prepare("SELECT user_id, conversation_id, notice_json FROM push_notices WHERE user_id = ? ORDER BY updated_at ASC").all(userId)
+    ) as { user_id: string; conversation_id: string; notice_json: string }[];
+    return rows.map((row) => ({ userId: row.user_id, conversationId: row.conversation_id, json: row.notice_json }));
   }
 
-  listDeferred(): DeferredPushRow[] {
-    const rows = this.#db
-      .prepare("SELECT user_id, conversation_id, event_json, may_hold, due_at, created_at FROM deferred_pushes ORDER BY created_at ASC")
-      .all() as {
-      user_id: string;
-      conversation_id: string;
-      event_json: string;
-      may_hold: number;
-      due_at: number;
-      created_at: number;
-    }[];
-    return rows.map((row) => ({
-      userId: row.user_id,
-      conversationId: row.conversation_id,
-      eventJson: row.event_json,
-      mayHold: row.may_hold === 1,
-      dueAt: row.due_at,
-      createdAt: row.created_at,
-    }));
+  deleteNotice(userId: string, conversationId: string): void {
+    this.#db.prepare("DELETE FROM push_notices WHERE user_id = ? AND conversation_id = ?").run(userId, conversationId);
+  }
+
+  deleteNoticesForUser(userId: string): void {
+    this.#db.prepare("DELETE FROM push_notices WHERE user_id = ?").run(userId);
   }
 }

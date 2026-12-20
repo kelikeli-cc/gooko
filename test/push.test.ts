@@ -238,7 +238,7 @@ test("PushService 4-level routing, deferred unread escalation, lock-screen flush
       transport,
       now: () => now,
       disabled: false,
-      deferredDelayMs: 40,
+      ackWaitMs: 40,
       log: () => undefined,
       silentSyncDebounceMs: 20,
       silentSyncMinIntervalMs: 0,
@@ -345,6 +345,7 @@ test("PushService 4-level routing, deferred unread escalation, lock-screen flush
         }),
         0,
       );
+      now += 41;
       await new Promise((r) => setTimeout(r, 60));
       assert.equal(sent.length, 1);
       sent.length = 0;
@@ -628,7 +629,7 @@ test("Presence edge cases: null vs legacy undefined conversationId, multi-socket
       transport,
       now: () => now,
       disabled: false,
-      deferredDelayMs: 30,
+      ackWaitMs: 30,
       log: () => undefined,
       silentSyncDebounceMs: 20,
       silentSyncMinIntervalMs: 80,
@@ -768,6 +769,7 @@ test("Presence edge cases: null vs legacy undefined conversationId, multi-socket
       onSendHook = () => {
         onSendHook = undefined;
         env.store.setUnread(mainConvId, false);
+        service.onConversationRead(owner.id, mainConvId, "dev_mac");
       };
       await service.notify({
         userId: owner.id,
@@ -802,7 +804,7 @@ test("an unread event waits while a person is at a desktop, goes once presence s
     const { device } = env.store.registerDevice("My iPhone");
     const sent: PushDispatchMessage[] = [];
     const logged: string[] = [];
-    const now = new Date("2026-12-11T14:00:00").getTime();
+    let now = new Date("2026-12-11T14:00:00").getTime();
     let liveDevices: ClientPresenceSnapshot[] = [];
     const service = new PushService({
       home: env.home,
@@ -818,7 +820,7 @@ test("an unread event waits while a person is at a desktop, goes once presence s
       },
       now: () => now,
       disabled: false,
-      deferredDelayMs: 20,
+      ackWaitMs: 20,
       log: (line) => logged.push(line),
     });
     try {
@@ -845,7 +847,11 @@ test("an unread event waits while a person is at a desktop, goes once presence s
         body: "Done",
         kind: "reply",
       } as const;
-      const wait = () => new Promise((r) => setTimeout(r, 40));
+      // The service's clock moves past the ack wait (20 ms) while the test waits.
+      const wait = () => {
+        now += 25;
+        return new Promise((r) => setTimeout(r, 40));
+      };
       const host: ClientPresenceSnapshot = { deviceId: "mini", platform: "macos", state: "present", conversationId: null, canNotify: true, isLocal: true };
 
       // The host Mac's own app in use (someone at it): the event waits past the delay, and a state frame that leaves it in
@@ -853,10 +859,10 @@ test("an unread event waits while a person is at a desktop, goes once presence s
       env.store.setUnread(convId, true);
       liveDevices = [host];
       assert.equal(await service.notify(reply), 0);
-      assert.match(logged.at(-1)!, /push main_\S+ reply: phone waits 0s; devices: macos:present\/host; desktop notified: 1$/);
+      assert.match(logged.at(-1)!, /push main_\S+ reply: phone holds: a desktop is in use; devices: macos:present\/host; desktop notified: 1$/);
       await wait();
       assert.equal(sent.length, 0);
-      assert.match(logged.at(-1)!, /reply: phone holds: still unread, a desktop is in use$/);
+      assert.match(logged.at(-1)!, /reply: phone holds: a desktop is in use; devices: macos:present\/host; desktop notified: 1$/);
       service.onPresenceChanged(owner.id);
       await wait();
       assert.equal(sent.length, 0);
@@ -896,13 +902,14 @@ test("an unread event waits while a person is at a desktop, goes once presence s
       await wait();
       assert.equal(sent.length, 3);
 
-      // The iPhone still looking at it: a state frame with no desktop in use does not send it before the wait is out.
+      // The iPhone looking at it waits for its read; once nobody looks at it and no desktop is in use, the phone has it
+      // at once, before the wait is out.
       liveDevices = [{ deviceId: device.id, platform: "ios", state: "focused", conversationId: convId, canNotify: true }];
       assert.equal(await service.notify(reply), 0);
       liveDevices = [];
       service.onPresenceChanged(owner.id);
       await new Promise((r) => setTimeout(r, 5));
-      assert.equal(sent.length, 3);
+      assert.equal(sent.length, 4);
       await wait();
       assert.equal(sent.length, 4);
 
@@ -920,7 +927,7 @@ test("an unread event waits while a person is at a desktop, goes once presence s
       savePersonSettings(env.home, owner.id, { quietHours: { enabled: true, start: "13:00", end: "15:00" } });
       liveDevices = [{ deviceId: "m2", platform: "macos", state: "present", conversationId: null, canNotify: true }];
       assert.equal(await service.notify(reply), 0);
-      assert.match(logged.at(-1)!, /phone waits 0s; devices: macos:present; desktop notified: 1 \(quiet hours\)$/);
+      assert.match(logged.at(-1)!, /phone holds: a desktop is in use; devices: macos:present; desktop notified: 1 \(quiet hours\)$/);
       await wait();
       assert.equal(sent.length, 5);
       liveDevices = [{ deviceId: "m2", platform: "macos", state: "away", conversationId: null, canNotify: true }];
@@ -1019,7 +1026,19 @@ test("the host Mac's activity: a person's input is told from computer control's,
 });
 
 test("desktop notifications are the server's decision: which desktops show an event", async () => {
-  const { desktopNotifyTargets } = await import("../src/push/routing.ts");
+  const { plan, raise } = await import("../src/push/routing.ts");
+  // The desktops a new notice of the event shows on (`plan`), as `desktopNotifyTargets` decided before notices.
+  const desktopNotifyTargets = (
+    devices: readonly ClientPresenceSnapshot[],
+    event: { conversationId: string; initiatorDeviceId?: string; timeSensitive?: "judged" },
+  ): string[] => {
+    const base = { userId: "u", conversationKind: "main", senderId: "main", title: "Gooko", body: "Done", kind: "reply" } as const;
+    const origin = event.initiatorDeviceId ? { initiatorPlatform: "macos" as const } : {};
+    const notice = raise(undefined, { ...base, ...event, ...origin }, 0)!;
+    return plan(notice, devices, [], { alwaysPushToPhone: false }, 0)
+      .desktops.filter((d) => d.notify)
+      .map((d) => d.deviceId);
+  };
   const mac = (deviceId: string, state: "focused" | "present" | "away", canNotify = true) => ({
     deviceId,
     platform: "macos" as const,
@@ -1153,7 +1172,7 @@ test("deferred pushes persist in SQLite across server restarts and honor the rec
         presence: { devicesForUser: () => devices },
         transport,
         disabled: false,
-        deferredDelayMs: 50,
+        ackWaitMs: 50,
         restartGraceMs,
         log: () => undefined,
       });
@@ -1175,7 +1194,7 @@ test("deferred pushes persist in SQLite across server restarts and honor the rec
       }),
       0,
     );
-    assert.equal(env.store.push.listDeferred().length, 1);
+    assert.equal(env.store.push.listNotices().length, 1);
     assert.equal(sent.length, 0);
 
     // Simulate server restart while desktop has not yet reconnected (devices temporarily empty).
@@ -1192,9 +1211,11 @@ test("deferred pushes persist in SQLite across server restarts and honor the rec
       assert.equal(sent.length, 0);
 
       // Once grace window elapses with no desktop reconnected and conversation still unread, phone receives the push.
+      frozenNow += 100;
       await new Promise((resolve) => setTimeout(resolve, 100));
       assert.equal(sent.length, 1);
-      assert.equal(env.store.push.listDeferred().length, 0);
+      const [notice] = env.store.push.listNotices();
+      assert.equal((JSON.parse(notice!.json) as { told: Record<string, number> }).told[device.id], 1, "the phone has it; the notice stays until read");
     } finally {
       second.close();
     }

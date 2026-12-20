@@ -224,6 +224,8 @@ test("mark_read from a Mac nobody is at leaves the conversation unread and the p
   } finally {
     await server.close();
     await gooko.dispose();
+    // The server's side of each socket closes a moment later, and says so to presence, which reads the store.
+    await new Promise((resolve) => setTimeout(resolve, 100));
     store.close();
   }
 });

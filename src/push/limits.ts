@@ -26,6 +26,13 @@ export class PushLimits {
     return true;
   }
 
+  /** When the device may have its next alert, if it is over the burst limit now (nothing is counted). */
+  burstRetryAt(deviceId: string, now: number): number | undefined {
+    const recent = (this.#burstLog.get(deviceId) ?? []).filter((ts) => now - ts < BURST_WINDOW_MS);
+    if (recent.length < BURST_LIMIT) return undefined;
+    return recent[recent.length - BURST_LIMIT]! + BURST_WINDOW_MS;
+  }
+
   /** Whether a silent sync may go now: at most ten an hour, and the minimum interval apart (`retryInMs`: when it may). */
   silentSyncGate(deviceId: string, now: number): { readonly allowed: true } | { readonly allowed: false; readonly retryInMs?: number } {
     const hourAgo = now - 3_600_000;

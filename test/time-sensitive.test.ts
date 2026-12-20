@@ -43,6 +43,7 @@ test("an emergency sounds in quiet hours, reaches the phone at once with a Mac i
   const shown: DesktopNotification[] = [];
   const logged: string[] = [];
   let liveDevices: ClientPresenceSnapshot[] = [];
+  let clock = new Date("2026-12-12T23:30:00").getTime();
   const service = new PushService({
     home,
     store,
@@ -55,9 +56,9 @@ test("an emergency sounds in quiet hours, reaches the phone at once with a Mac i
       },
       close: () => undefined,
     },
-    now: () => new Date("2026-12-12T23:30:00").getTime(),
+    now: () => clock,
     disabled: false,
-    deferredDelayMs: 20,
+    ackWaitMs: 20,
     log: (line) => logged.push(line),
   });
   try {
@@ -114,6 +115,7 @@ test("an emergency sounds in quiet hours, reaches the phone at once with a Mac i
     assert.equal(shown.length, before);
     // A later reply in the same conversation replaces its words, not how loud it is.
     assert.equal(await service.notify(normal), 0);
+    clock += 25;
     await new Promise((r) => setTimeout(r, 50));
     assert.equal(sent.length, sentBefore + 1);
     assert.equal(aps(sent.at(-1)!)["interruption-level"], "time-sensitive");
@@ -122,13 +124,15 @@ test("an emergency sounds in quiet hours, reaches the phone at once with a Mac i
       buildEncryptedApnsEnvelope({ key: Buffer.alloc(32, 1), deviceId: "d", kv: 1, payload: { ...event, title: "t", body: "b" }, level }).collapseId;
     assert.notEqual(envelope("time-sensitive"), envelope("active"));
 
-    // Waiting for whoever looked, then they leave and a normal reply comes: it goes at once, as loud.
+    // Waiting for whoever looked, then they leave and a normal reply comes: it goes at once, as loud. The Mac had the
+    // emergency on screen when it came, so the reply shows there as an ordinary one, quiet in quiet hours.
     liveDevices = [{ deviceId: "mac", platform: "macos", state: "focused", conversationId: convId, canNotify: true }];
     assert.equal(await service.notify(event), 0);
     liveDevices = [{ deviceId: "mac", platform: "macos", state: "away", conversationId: null, canNotify: true }];
     assert.equal(await service.notify(normal), 1);
     assert.equal(aps(sent.at(-1)!)["interruption-level"], "time-sensitive");
-    assert.equal(shown.at(-1)!.timeSensitive, true);
+    assert.equal(shown.at(-1)!.timeSensitive, undefined);
+    assert.equal(shown.at(-1)!.quiet, true);
   } finally {
     service.close();
     vaults.dispose();
@@ -138,7 +142,17 @@ test("an emergency sounds in quiet hours, reaches the phone at once with a Mac i
 });
 
 test("routing: an emergency does not wait for a desktop in use, only for whoever is looking", async () => {
-  const { evaluatePushRoute } = await import("../src/push/routing.ts");
+  const { plan, raise } = await import("../src/push/routing.ts");
+  // Whether a new notice of the event has the phone wait (`plan`), as `evaluatePushRoute` decided before notices.
+  const evaluatePushRoute = (
+    devices: readonly ClientPresenceSnapshot[],
+    event: { conversationId: string; timeSensitive?: "judged" },
+    alwaysPushToPhone: boolean,
+  ): "defer" | "send" => {
+    const base = { userId: "u", conversationKind: "main", senderId: "main", title: "Gooko", body: "Done", kind: "reply" } as const;
+    const notice = raise(undefined, { ...base, ...event }, 0)!;
+    return plan(notice, devices, ["phone"], { alwaysPushToPhone }, 0).phone === "now" ? "send" : "defer";
+  };
   const mac = (state: "focused" | "present", conversationId: string | null = null): ClientPresenceSnapshot => ({
     deviceId: "mac",
     platform: "macos",

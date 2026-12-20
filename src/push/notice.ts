@@ -35,6 +35,8 @@ export interface NoticeWords {
   readonly title?: string;
   /** What this tells of (plan D6): `ask:<callId>`, `turn:<fromSeq>`, `run:<runId>`. */
   readonly subject?: string;
+  /** The cards a turn's end parked on (`ask:<callId>`), when it parked only on cards. */
+  readonly covers?: readonly string[];
   /** An emergency known without a turn: a routine its person asked to hear from at once, a run's judged notify_owner. */
   readonly timeSensitive?: TimeSensitiveSource;
   readonly turn?: NoticeTurn;
@@ -68,5 +70,6 @@ export function pushEvent(sources: NoticeSources, userId: string, conversationId
     ...(client?.platform ? { initiatorPlatform: client.platform } : {}),
     ...(timeSensitive ? { timeSensitive } : {}),
     ...(words.subject ? { subject: words.subject } : {}),
+    ...(words.covers ? { covers: words.covers } : {}),
   };
 }
