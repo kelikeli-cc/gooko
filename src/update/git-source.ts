@@ -3,6 +3,7 @@
 // smoke test on copied state); the switch fast-forwards the live checkout and installs, the way back resets it.
 // A run moves on from the commit the server runs, which is the checkout's own unless the checkout was moved without a
 // restart (a `git pull`, or an update that stopped after its switch): then it is validated and restarted onto as well.
+import { compareReleases, releaseOfTag } from "../shared/version.ts";
 import type { GitPort, PlanResult, ReleaseSource, UpdateOptions, UpdatePlan } from "./types.ts";
 
 export interface GitSourceParts {
@@ -55,11 +56,15 @@ export async function planUpdate(
     to = await git.resolve(source);
     if (!to) return { ok: false, reason: `${source} does not exist` };
   }
+  let jump = false;
   if (to !== head && !(await git.isAncestor(head, to))) {
-    return {
-      ok: false,
-      reason: `${branch} (${short(head)}) cannot fast-forward to ${source} (${short(to)}): the checkout has commits the target lacks`,
-    };
+    jump = options.ref !== undefined && (await newerReleaseLine(git, head, options.ref));
+    if (!jump) {
+      return {
+        ok: false,
+        reason: `${branch} (${short(head)}) cannot fast-forward to ${source} (${short(to)}): the checkout has commits the target lacks`,
+      };
+    }
   }
   const dirty = await git.dirty();
   if (dirty.length > 0) {
@@ -76,7 +81,22 @@ export async function planUpdate(
     from = running;
   }
   const commits = to === from ? [] : await git.log(from, to);
-  return { ok: true, plan: { from, to, ...(head !== from ? { installed: head } : {}), branch, source, commits } };
+  return { ok: true, plan: { from, to, ...(head !== from ? { installed: head } : {}), branch, source, commits, ...(jump ? { jump: true as const } : {}) } };
+}
+
+/**
+ * Whether `ref`, a release's tag, is newer than a release whose tag is on `head`: the checkout is exactly a release
+ * (a fix made on a release/ branch, which main's next release does not contain), and nothing of its own is lost by
+ * moving the branch to the newer one. Versions only: the releases before the workflow are tagged with their build.
+ */
+async function newerReleaseLine(git: GitPort, head: string, ref: string): Promise<boolean> {
+  const target = releaseOfTag(ref);
+  if (!target) return false;
+  const version = (release: { version: string }) => ({ version: release.version, build: 0 });
+  return (await git.tagsAt(head)).some((tag) => {
+    const here = releaseOfTag(tag);
+    return here !== undefined && compareReleases(version(target), version(here)) === 1;
+  });
 }
 
 async function trackedBranch(ports: Pick<GitSourceParts, "git">, branch: string, options: Pick<UpdateOptions, "remote" | "branch">) {
@@ -105,8 +125,10 @@ export function gitSource(parts: GitSourceParts): ReleaseSource {
       if (dirty.length > 0) throw new Error(`the install's checkout got local changes during the update (${dirty.slice(0, 5).join(", ")})`);
     },
     async switchTo(plan) {
-      // Already there when the checkout was moved by hand: the install that step skipped is what matters.
-      await git.fastForward(plan.to);
+      // Already there when the checkout was moved by hand: the install that step skipped is what matters. From a
+      // release's fix to a newer release on main, the branch moves (reset --keep: the checkout is clean, checked).
+      if (plan.jump) await git.resetTo(plan.to);
+      else await git.fastForward(plan.to);
       await pnpm.install();
     },
     async switchBack(plan) {

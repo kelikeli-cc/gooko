@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { releaseOfTag } from "../src/shared/version.ts";
 import { nextClockTime, parseUpdateArgs } from "../src/update/cli.ts";
 import { createUpdateControl, detectService } from "../src/update/control.ts";
 import { planUpdate } from "../src/update/git-source.ts";
@@ -222,6 +223,22 @@ test("git in a real checkout: plan, refusals, worktree, fast-forward and back", 
   const lacking = await planUpdate({ git: port }, {}, elsewhere);
   assert.ok(!lacking.ok && /the server runs \w{9}, which upstream\/main \(\w{9}\) does not contain/.test(lacking.reason));
   assert.equal(await port.head(), a);
+
+  // On a release's fix (v0.1.1, made on a release/ branch from a), main's next release (v0.2.0, at middle) lacks it:
+  // planned as a jump, and the switch moves the branch there.
+  git(repo, "commit", "-q", "--allow-empty", "-m", "fix: of 0.1");
+  const fix = git(repo, "rev-parse", "HEAD");
+  git(repo, "tag", "v0.1.1", fix);
+  assert.deepEqual(await port.tagsAt(fix), ["v0.1.1"]);
+  const jump = await planUpdate({ git: port }, { ref: "v0.2.0" });
+  assert.ok(jump.ok && jump.plan.jump && jump.plan.to === middle && jump.plan.from === fix);
+  // Back to the release before, or along main without naming a release: refused.
+  git(repo, "tag", "v0.1.0", a);
+  const older = await planUpdate({ git: port }, { ref: "v0.1.0" });
+  assert.ok(!older.ok && /cannot fast-forward/.test(older.reason));
+  assert.ok(!(await planUpdate({ git: port })).ok);
+  await port.resetTo(middle);
+  assert.deepEqual([await port.head(), await port.branch()], [middle, "main"]);
 });
 
 test("the server's hold: only when idle or forced, passed on to the next run, dropped when the updater is gone", { skip: !mac }, async () => {
@@ -306,4 +323,11 @@ test("--by is the next time the host's clock shows it: today while ahead, else t
   assert.equal(nextClockTime("22:15", evening), new Date(2026, 11, 3, 22, 15).getTime());
   assert.equal(nextClockTime("7:05", new Date(2026, 11, 31, 8, 0)), new Date(2027, 0, 1, 7, 5).getTime());
   assert.equal(nextClockTime("24:00", evening), undefined);
+});
+
+test("a release's tag names its release; the releases before the workflow are tagged with their build", () => {
+  assert.deepEqual(releaseOfTag("v0.2.0"), { version: "0.2.0", build: 0 });
+  assert.deepEqual(releaseOfTag("refs/tags/v0.3.0-beta.2"), { version: "0.3.0-beta.2", build: 0 });
+  assert.deepEqual(releaseOfTag("v0.1.1-203"), { version: "0.1.1", build: 203 });
+  for (const tag of ["0.2.0", "v0.2", "v0.2.0-rc.1", "v01.2.0", "main", "v0.2.0-beta"]) assert.equal(releaseOfTag(tag), undefined, tag);
 });

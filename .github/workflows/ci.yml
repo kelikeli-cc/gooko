@@ -1,14 +1,15 @@
-# Checks for every push to main and every pull request (docs/testing.md, "CI layout"):
+# Checks for every push to main or a release/ branch (the fixes of a release, docs/releases/README.md) and every pull
+# request (docs/testing.md, "CI layout"):
 # - Static checks, unit tests (2 shards) and the e2e and model tests run on ubuntu-latest every time.
 # - The macOS tests and desktop app, and the iOS tests, run on macOS runners only when the changed paths call for them:
-#   the `plan` job asks scripts/verify-changed.mjs, the table `pnpm verify:changed` runs from. A push to main is
-#   compared with the commit main was on before it; a manual run runs everything.
+#   the `plan` job asks scripts/verify-changed.mjs, the table `pnpm verify:changed` runs from. A push is compared with
+#   the commit its branch was on before it (a new branch: everything); a manual run runs everything.
 # - "CI result" is the one required check: it passes when every job that ran passed.
 name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "release/**"]
   pull_request:
   workflow_dispatch:
 
@@ -23,11 +24,11 @@ env:
   GIT_COMMITTER_EMAIL: ci@example.com
 
 concurrency:
-  # A newer push to a pull request makes the older run moot. Every push to main gets a group of its own: in a shared
-  # one, a waiting run would be replaced by the next push's, which plans only from its own `before` and could leave
-  # the first push's macOS and iOS checks unrun.
-  group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # A newer push to a pull request makes the older run moot. Every push to main or a release/ branch gets a group of
+  # its own: in a shared one, a waiting run would be replaced by the next push's, which plans only from its own
+  # `before` and could leave the first push's macOS and iOS checks unrun; and a tag needs its commit's CI result.
+  group: ci-${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))) && github.sha || github.ref }}
+  cancel-in-progress: ${{ !(github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))) }}
 
 jobs:
   plan:

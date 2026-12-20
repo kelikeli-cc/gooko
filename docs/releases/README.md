@@ -21,8 +21,8 @@ A desktop release is a pushed tag. GitHub Actions builds, signs, notarizes and p
 
 - The tag is `vX.Y.Z` or `vX.Y.Z-beta.N`, and X.Y.Z is the version in `apps/desktop/package.json` at that commit.
 - `docs/releases/<version>.md` exists and passes the notes checks.
-- The commit is on `main` or a `release/` branch, and its "CI result" passed. CI does not run on pushes to
-  `release/` branches yet, so until it does, a tag there fails this check.
+- The commit is on `main` or a `release/` branch, and its "CI result" passed. On a `release/` branch only, it brings no
+  migration that main lacks or has otherwise (below).
 - The build is above every release's build.
 
 ### What it does
@@ -49,6 +49,37 @@ When a re-run can't work, push the tag again, which starts a new run with a new 
   - The new run picks up the draft the old one left.
 
 A published release is never re-run: the plan stops it. A fix is a new version.
+
+## Fixes of a release
+
+A fix that can't wait for main's next release ships from a branch of the release it fixes:
+
+1. The fix lands on main first, through a pull request as usual.
+2. `release/<X.Y>` starts at the release's tag, once: `git push origin v0.2.0:refs/heads/release/0.2`.
+3. A pull request into `release/0.2` cherry-picks the fix, runs `pnpm version:bump 0.2.1` and adds
+   its notes (`docs/releases/<X.Y.Z>.md`). CI runs on it and on the push to the branch.
+4. Tag the merged commit `v0.2.1` and push it, as above.
+
+A fix of a release changes no schema. Its migrations are main's, the same files, or none: a database that ran one main
+lacks could never update to main's next release. The plan stops a tag on a `release/` branch that brings one.
+
+The fix becomes the latest release only when it is newer than the current latest (below). A server installed from a
+checkout goes to it with `node src/cli.ts update --ref v0.2.1`, which fast-forwards from `v0.2.0`. From the fix, main's
+next release (`--ref v0.3.0`) does not contain it, and a fast-forward is impossible: the update moves the branch to it
+instead, because the checkout is exactly on an older release's tag and nothing of its own is lost. Any other checkout
+that diverged is still refused.
+
+## Migrations
+
+A change to a table that exists is a migration, one file `src/migrations/<NNN>-<what>.ts`
+(`src/store-migrations.ts`). A database that ran one is at its version for good, so once a release, betas included, has
+a migration it never changes:
+
+- A published migration file is never edited, renamed or removed. A fix is a new migration.
+- `BASELINE` may be raised to retire the files below it, but never above the schema version of the newest release main
+  contains: the people on that release could no longer update.
+
+`scripts/guard-migrations.mjs` checks both against every release tag, in `pnpm check`.
 
 ## Betas
 

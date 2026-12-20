@@ -11,7 +11,7 @@
   },
   "packageManager": "pnpm@12.29.0",
   "scripts": {
-    "check": "tsc --noEmit && pnpm --filter @gooko/desktop check && biome check . && node scripts/guard.mjs && node scripts/i18n.mjs check && pnpm knip && node scripts/prompt-audit.mjs --strict",
+    "check": "tsc --noEmit && pnpm --filter @gooko/desktop check && biome check . && node scripts/guard.mjs && node scripts/guard-migrations.mjs && node scripts/i18n.mjs check && pnpm knip && node scripts/prompt-audit.mjs --strict",
     "guard:tests": "node scripts/guard-tests.mjs",
     "test": "node --test --test-timeout=60000 --test-force-exit test/*.test.ts",
     "test:e2e": "node --test test/e2e/*.test.ts",

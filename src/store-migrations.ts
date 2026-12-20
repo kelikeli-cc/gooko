@@ -1,7 +1,8 @@
 // How the app database's schema changes. Each store creates its tables as they are today (CREATE TABLE IF NOT EXISTS),
-// so a new database starts at the newest version. A change to a table that already exists is one entry appended to
-// MIGRATIONS here, and the same change in that table's CREATE statement; `PRAGMA user_version` says how far a database
-// has come. Nothing else probes for columns.
+// so a new database starts at the newest version. A change to a table that already exists is one file,
+// src/migrations/<NNN>-<what>.ts exporting `migration` (version NNN), appended to MIGRATIONS here, and the same change
+// in that table's CREATE statement; `PRAGMA user_version` says how far a database has come. Nothing else probes for
+// columns. Once a release has a migration it is never changed (scripts/guard-migrations.mjs): a fix is a new one.
 import type { DatabaseSync } from "node:sqlite";
 
 export interface Migration {
