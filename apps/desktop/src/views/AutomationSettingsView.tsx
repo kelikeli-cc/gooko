@@ -14,6 +14,7 @@ import { ToggleGroup } from "@/components/ui/ToggleGroup";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowRotateClockwise, IconCircleInfo, IconGlobe2, IconMacbook, IconSquareArrowTopRight, IconStopCircle } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
+import { CUA_DRIVER_INSTALL } from "../../../../src/shared/cua-driver.ts";
 import { type AutomationControlSettings, type GookoClient, type McpRoleScope, useClient } from "../client.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { shortHome } from "../format.ts";
@@ -26,8 +27,6 @@ import { CardSkeleton } from "./settings/SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings/settings.styles.ts";
 import { useHasOtherPeople } from "./settings/useHasOtherPeople.ts";
 
-/** The official installer (cua.ai's CuaDriver quickstart); the app asks for its permissions itself. */
-const INSTALL_CMD = '/bin/bash -c "$(curl -fsSL https://cua.ai/driver/install.sh)"';
 const ROLES = ["main", "session", "run"] as const;
 
 export function AutomationSettingsView({ client }: { client: GookoClient }) {
@@ -286,11 +285,11 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                         <b {...stylex.props(settingsStyles.labelTitle)}>
                           {isLocal ? t("automation.installTitle") : t("automation.installTitleRemote", { host: hostName })}
                         </b>
-                        <small {...stylex.props(settingsStyles.labelDesc, sharedStyles.mono)}>{INSTALL_CMD}</small>
+                        <small {...stylex.props(settingsStyles.labelDesc, sharedStyles.mono)}>{CUA_DRIVER_INSTALL}</small>
                         <small {...stylex.props(settingsStyles.labelDesc)}>{t("automation.installHint")}</small>
                       </span>
                       <span {...stylex.props(settingsStyles.control)}>
-                        <CopyButton value={INSTALL_CMD} label={t("automation.copyInstall")} />
+                        <CopyButton value={CUA_DRIVER_INSTALL} label={t("automation.copyInstall")} />
                       </span>
                     </div>
                   )}

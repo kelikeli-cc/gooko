@@ -54,7 +54,7 @@ when it starts: a tool installed later is found once the server restarts.
 |---|---|
 | Coding sessions in Git projects, versioned memory | Git (Apple's command line tools: `xcode-select --install`) |
 | Pull request follow-up (GitHub only) | [GitHub CLI](https://cli.github.com) (`gh`), signed in |
-| Computer control | [cua-driver](https://github.com/trycua/cua) (`brew install --cask cuadriver`), with Accessibility and Screen Recording allowed |
+| Computer control | [cua-driver](https://github.com/trycua/cua) (`CUA_DRIVER_RS_VERSION=0.78.0 /bin/bash -c "$(curl -fsSL https://cua.ai/driver/install.sh)"`), with Accessibility and Screen Recording allowed |
 | Browser control (a dedicated Chrome per person) | cua-driver and Google Chrome |
 | Agents testing web pages and Electron apps | [agent-browser](https://github.com/vercel-labs/agent-browser) |
 | Agents testing on simulators and devices | [agent-device](https://github.com/callstack/agent-device); Xcode for iOS simulators, the Android SDK for Android |
