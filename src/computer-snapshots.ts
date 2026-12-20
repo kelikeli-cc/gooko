@@ -25,8 +25,13 @@ interface WindowSnapshotState {
   secureFrames: Rect[];
   /** The rows of the current snapshot that are password fields: a diff read keeps the rows it does not list. */
   secureRows: Set<string>;
-  /** A diff renumbered the rows of a window with a password field: no token is taken until a full read. */
+  /**
+   * A diff whose rows cannot be matched to what is known (renumbered rows of a window with a password field, or a base
+   * that is not the read recorded here): no token is taken until a full read.
+   */
   needsFullRead: boolean;
+  /** The `snapshot_id` of the last read recorded, kept when an action stales the tokens: the base a diff must have. */
+  lastSnapshotId: string | undefined;
   scope: ReadScope;
   observedAt: number;
 }
@@ -125,16 +130,24 @@ export class SnapshotTracker {
     const secureFrames: Rect[] = [];
     collectObservationTokens(payload, tokens, secureTokens, secureFrames);
     let snapshotId = observationSnapshotId(payload);
-    const secureRows = new Set([...secureTokens].flatMap((t) => (snapshotId && tokenOfSnapshot(t, snapshotId) ? [t.slice(snapshotId.length + 1)] : [])));
+    const rowsOf = (all: Set<string>) =>
+      new Set([...all].flatMap((t) => (snapshotId && tokenOfSnapshot(t, snapshotId) ? [t.slice(snapshotId.length + 1)] : [])));
+    const secureRows = rowsOf(secureTokens);
+    const listedRows = rowsOf(tokens);
     let needsFullRead = false;
     // A diff read lists only what changed: the password fields of the read before stay, at the same rows unless the
-    // rows were renumbered, in which case nothing is taken until a full read says where they are.
-    if (prev && isDiffRead(payload)) {
-      secureFrames.push(...prev.secureFrames);
-      for (const t of prev.secureTokens) secureTokens.add(t);
-      if (prev.needsFullRead || (prev.secureRows.size > 0 && reindexed(payload))) needsFullRead = true;
-      else for (const row of prev.secureRows) secureRows.add(row);
+    // diff lists that row again (it says what the row is now). When its base is not the read recorded here (a
+    // run_script read in between, or none at all) or it renumbered the rows, nothing is taken until a full read.
+    if (isDiffRead(payload)) {
+      const base = (payload as Record<string, unknown>).since;
+      if (prev) {
+        secureFrames.push(...prev.secureFrames);
+        for (const t of prev.secureTokens) secureTokens.add(t);
+      }
+      if (!prev || prev.needsFullRead || base !== prev.lastSnapshotId || (prev.secureRows.size > 0 && reindexed(payload))) needsFullRead = true;
+      else for (const row of prev.secureRows) if (!listedRows.has(row)) secureRows.add(row);
     }
+    const lastSnapshotId = snapshotId;
     if (needsFullRead) {
       tokens.clear();
       secureRows.clear();
@@ -151,14 +164,20 @@ export class SnapshotTracker {
       secureFrames,
       secureRows,
       needsFullRead,
+      lastSnapshotId,
       scope: scope ? { ...scope } : (prev?.scope ?? {}),
       observedAt: Date.now(),
     });
   }
 
-  /** Whether the next read of the window has to be a full one (see `needsFullRead`). */
-  needsFullRead(conversationId: string, pid: unknown, windowId: unknown): boolean {
-    return this.#windows.get(this.#key(conversationId, pid, windowId))?.needsFullRead === true;
+  /**
+   * The `since` to send for a read of the window: the agent's, with `latest` pinned to the read recorded here, or none
+   * (a full read) when nothing is recorded or a full read is due.
+   */
+  sinceFor(conversationId: string, pid: unknown, windowId: unknown, since: unknown): unknown {
+    const state = this.#windows.get(this.#key(conversationId, pid, windowId));
+    if (since === undefined || !state?.lastSnapshotId || state.needsFullRead) return undefined;
+    return since === "latest" ? state.lastSnapshotId : since;
   }
 
   getScope(conversationId: string, pid: unknown, windowId: unknown): ReadScope {

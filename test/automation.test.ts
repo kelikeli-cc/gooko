@@ -138,6 +138,36 @@ test("SnapshotTracker enforces token freshness, blocks secure fields by token an
 
 // What cua-driver 0.73 returns (recorded from a real `get_window_state` / `run_steps` on a password dialog): tokens are
 // `<snapshot_id>:<row>` and appear in no field of the default Markdown read, which every token click was refused against.
+test("SnapshotTracker keeps a password field through diff reads, unless the diff lists that row as something else", () => {
+  const field = (snap: string, secure: boolean) => ({
+    element_index: 2,
+    element_token: `${snap}:2`,
+    role: "AXTextField",
+    ...(secure ? { subrole: "AXSecureTextField" } : {}),
+    frame: { x: 10, y: 10, w: 100, h: 20 },
+  });
+  const diff = (snap: string, since: string, elements: unknown[]) => ({ snapshot_id: snap, since, tree_diff: "~ [2]", diff_counts: {}, elements });
+  const tracker = new SnapshotTracker();
+  tracker.recordObservation("c", 1, 2, { snapshot_id: "s1", elements: [field("s1", true)] });
+  tracker.recordObservation("c", 1, 2, diff("s2", "s1", []));
+  const kept = tracker.validateMutation("c", { pid: 1, window_id: 2, element_token: "s2:2" });
+  assert.equal(!kept.ok && kept.code, "SECURE_FIELD_BLOCKED", "an unchanged row keeps what it was");
+  tracker.recordObservation("c", 1, 2, diff("s3", "s2", [field("s3", false)]));
+  assert.equal(tracker.validateMutation("c", { pid: 1, window_id: 2, element_token: "s3:2" }).ok, true, "the diff says the row is a plain field now");
+
+  // A diff against a read not recorded here (a run_script read in between), or with nothing recorded: its rows cannot
+  // be told apart, so no token is taken until a full read, and the next read is sent without `since`.
+  tracker.recordObservation("c", 1, 2, { snapshot_id: "s4", elements: [field("s4", true)] });
+  assert.equal(tracker.sinceFor("c", 1, 2, "latest"), "s4");
+  tracker.recordObservation("c", 1, 2, diff("s6", "s5", []));
+  const unknownBase = tracker.validateMutation("c", { pid: 1, window_id: 2, element_token: "s6:2" });
+  assert.equal(!unknownBase.ok && unknownBase.code, "STALE_ELEMENT_TOKEN");
+  assert.equal(tracker.sinceFor("c", 1, 2, "latest"), undefined);
+  tracker.recordObservation("c", 9, 9, diff("s7", "s1", []));
+  assert.equal(tracker.validateMutation("c", { pid: 9, window_id: 9, element_token: "s7:2" }).ok, false, "a diff with nothing recorded");
+  assert.equal(tracker.sinceFor("c", 8, 8, "latest"), undefined, "a window never read is read in full");
+});
+
 test("SnapshotTracker accepts cua-driver's snapshot tokens from Markdown, diff and elements reads", () => {
   const header = "window_id=186318 pid=29362 elements=5 snapshot_id=s00000002 ui_tree_revision=1797558080689562";
   const tree = '- [0] AXWindow [actions=[raise]]\n  - [2] AXTextField [actions=[confirm]]\n  - [3] AXButton "OK" [actions=[press]]\n';

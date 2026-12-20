@@ -56,7 +56,7 @@ export function alive(pid: number): boolean {
   }
   if (process.platform !== "linux") {
     try {
-      return !execFileSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" })
+      return !execFileSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8", timeout: 2_000 })
         .trim()
         .startsWith("Z");
     } catch {
