@@ -32,7 +32,8 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
    words, IDF and BM25; below that, nothing comes. At most 4 passages, at most 600 characters each and 2,400 in all,
    at most 2 per file, are attached to that turn as a hidden trailing message (`gooko-memory-recall`; the system
    prompt is not changed, which protects the cache). The same passage comes at most once per compaction cycle (the
-   record resets after a compaction). `memoryRecall.enabled: false` in settings turns it off (on by default).
+   record resets after a compaction). `memoryRecall.enabled: false` in settings turns it off (on by default; the owner's switch in Settings →
+   General → Memory).
 2. **What to remember is captured once the conversation is quiet** (`src/memory/capture.ts`). After the person has
    sent a new message, once the conversation has been idle for 3 minutes, or once 10 new messages from the person
    have piled up and it is between turns, a tool-less background run starts (by default with the assistant's own
@@ -63,7 +64,8 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
 
    Two captures of one conversation are at least 10 minutes apart. It does not run when usage is near its limit, when
    the account is disabled, or during an update hold. It is silent throughout; after 3 failures in a row it leaves a
-   note. `memoryCapture.enabled` / `model` / `thinking` in settings control it.
+   note. `memoryCapture.enabled` / `model` / `thinking` in settings control it (`enabled` is also the owner's switch in
+   Settings → General → Memory).
 3. **Memory is written before compaction**: when the context reaches 90% of the compaction point, the next user turn
    carries a hidden reminder to write what is worth keeping into `memory/`.
 4. **A compaction writes the current state, not a log** (`extensions/long-term-summary.ts`,
@@ -185,7 +187,8 @@ need a record of which memories came with each turn.
   (the desktop and iOS show the line as is; the result is kept in kv, and an undelivered one is sent again every 10
   minutes and after an update). An automatic tidy-up is silent; after 3 failures in a row it leaves a note for the
   conversation; each failure writes one line to the server log (conversation, run id, reason), and the transcript
-  stays in that run's session folder. `memoryDream.enabled: false` in settings turns it off.
+  stays in that run's session folder. `memoryDream.enabled: false` in settings turns it off (also the owner's switch
+  in Settings → General → Memory).
 - **How**: each pass is one background run (`kind: "run"`). Its working directory is a copy of the home's `memory/`
   (in the run's own session folder), with only read/edit/write/ls; the bridge blocks paths outside the copy
   (`extensions/dream-guard.ts`; the conversation itself does not run in a sandbox); no bash, MCP, skills or browser.

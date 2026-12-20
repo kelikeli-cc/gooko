@@ -12,11 +12,14 @@ import type { AutomationControlSettings, ClientContext } from "../protocol.ts";
 import { checkProxy } from "../proxy-check.ts";
 import type { PushService } from "../push/service.ts";
 import { runningRelease } from "../release.ts";
+import { saveReplyLanguage } from "../reply-language.ts";
 import {
   assistantDefaults,
   listenAddress,
   loadPersonSettings,
   loadSettings,
+  MEMORY_SWITCHES,
+  memorySwitchPatch,
   normalizeClockHHMM,
   offeredModel,
   PERSONAL_MODEL_KEYS,
@@ -59,6 +62,8 @@ export function settingsSnapshot(home: GookoRequestContext["home"], store: Store
     routinesPaused: own.routinesPaused,
     quietHours: own.quietHours,
     aiTimeSensitive: own.aiTimeSensitive,
+    // The language they named for replies; absent: the one they write in.
+    ...(own.replyLanguage ? { replyLanguage: own.replyLanguage } : {}),
     push: own.push,
     ...(pushConfig ? { pushConfig } : {}),
     usage: store.usageToday(owner ? undefined : userId),
@@ -142,6 +147,22 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: Read
       );
     }
     patch.listenOnNetwork = listenOnNetwork;
+  }
+  // The memory switches, `{ enabled }` each: the owner's, as each one's model and thinking (left as they are here).
+  for (const key of MEMORY_SWITCHES) {
+    const raw = typed(key, "object") as Record<string, unknown> | undefined;
+    if (raw === undefined) continue;
+    if (!owner) throw clientError("Only the admin can change this setting", "只有管理员可以修改这项设置");
+    if (typeof raw.enabled !== "boolean" || Object.keys(raw).some((k) => k !== "enabled")) {
+      throw clientError(`${key} takes only { enabled: true or false }`, `${key} 只能设置 { enabled: true 或 false }`);
+    }
+    patch[key] = memorySwitchPatch(ctx.home, key, raw.enabled);
+  }
+  // The language this person's conversations answer in; "" or null: the one they write in again.
+  if (params.replyLanguage === null) saveReplyLanguage(ctx.home, client.userId, "");
+  else {
+    const replyLanguage = str("replyLanguage");
+    if (replyLanguage !== undefined) saveReplyLanguage(ctx.home, client.userId, replyLanguage);
   }
   const userContext = str("userContext");
   if (userContext !== undefined) saveUserContext(ctx.home, client.userId, userContext);

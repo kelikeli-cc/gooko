@@ -162,6 +162,11 @@ export const settingsStyles = stylex.create({
     flexShrink: 0,
     width: { default: 172, [MOBILE]: "100%" },
   },
+  // Wide enough for "Automatic (the language you write in)".
+  selectReplyLanguage: {
+    flexShrink: 0,
+    width: { default: 248, [MOBILE]: "100%" },
+  },
   selectModel: {
     flexShrink: 0,
     width: { default: 248, [MOBILE]: "100%" },
