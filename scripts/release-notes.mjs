@@ -92,8 +92,8 @@ function checkSection(nodes, language, source) {
     }
     // GitHub reads Markdown with its own extensions (GFM): a table, an address or a bare link becomes one there.
     if (/^\s*\|.*\|\s*$/m.test(value) || /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?\s*$/m.test(value)) throw new Error(`no tables: ${value}`);
-    // Any host after a scheme or www. (one label, or letters beyond ASCII, too); a scheme alone is text there too.
-    if (/(?:\bhttps?:\/\/|\bwww\.)[\p{L}\p{N}]|[\p{L}\p{N}._+-]+@[\p{L}\p{N}-]+\.[\p{L}\p{N}]/iu.test(value))
+    // Any host after a scheme or www. (one label, beyond ASCII or with _ too); a scheme alone is text there too.
+    if (/(?:\bhttps?:\/\/|\bwww\.)[\p{L}\p{N}_-]|[\p{L}\p{N}._+-]+@[\p{L}\p{N}_-]+\.[\p{L}\p{N}_]/iu.test(value))
       throw new Error(`no links or addresses: ${value}`);
     if (/(?:^|\s)#\d+\b/.test(value)) throw new Error(`no issue or PR numbers: ${value}`);
   };
