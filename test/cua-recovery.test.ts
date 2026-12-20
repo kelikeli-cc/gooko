@@ -8,6 +8,7 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { BrowserController, cuaProfileDir, type DriverResult, markProfileExitedCleanly } from "../src/browser-control.ts";
+import { alive } from "../src/browser-profile.ts";
 import { ComputerController } from "../src/computer-control.ts";
 import { classifyDriverError, readDriverOutcome } from "../src/computer-errors.ts";
 import { CuaSessions } from "../src/computer-sessions.ts";
@@ -22,6 +23,20 @@ function browserProcess(extraArgs: readonly string[] = []): ChildProcess & { rea
   const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)", "--", ...extraArgs], { stdio: "ignore" });
   if (!child.pid) throw new Error("no pid");
   return child as ChildProcess & { readonly pid: number };
+}
+
+/**
+ * A stand-in browser whose parent never reaps it, as cua-driver leaves the Chrome it launched: killed, it stays a
+ * zombie, and signal 0 still reaches it. The parent (`sh` turned into `sleep`) is killed after the test.
+ */
+async function unreapedProcess(): Promise<{ readonly pid: number; readonly parent: ChildProcess }> {
+  const parent = spawn("/bin/sh", ["-c", "sleep 600 & echo $!; exec sleep 600"], { stdio: ["ignore", "pipe", "ignore"] });
+  const line = await within(
+    new Promise<string>((resolve) => parent.stdout?.once("data", (chunk: Buffer) => resolve(chunk.toString()))),
+    5000,
+    "the stand-in's pid",
+  );
+  return { pid: Number(line.trim()), parent };
 }
 
 async function kill(child: ChildProcess): Promise<void> {
@@ -344,6 +359,24 @@ test("a browser that went away starts again once, in the same session, and the c
   assert.equal(once.code, "BROWSER_UNAVAILABLE");
   assert.match(once.error ?? "", /started once in this call already/);
   assert.equal(state.launches, 4, "one launch for the call");
+});
+
+test("a killed browser its driver has not reaped yet (a zombie) is gone: the next call starts it again", async (t) => {
+  const zombie = await unreapedProcess();
+  const next = browserProcess();
+  t.after(() => Promise.all([kill(zombie.parent), kill(next)]));
+  const { driver, state } = fakeDriver({ processes: [{ pid: zombie.pid } as ChildProcess & { readonly pid: number }, next] });
+  const browser = new BrowserController("u-zombie", driver, new LeaseManager(), { profileDir: join(scratch("zombie"), "p") });
+  assert.equal((await browser.callTool("c1", "tabs", {}, "/tmp")).ok, true);
+  assert.equal(alive(zombie.pid), true);
+
+  process.kill(zombie.pid, "SIGKILL");
+  for (let i = 0; i < 50 && alive(zombie.pid); i += 1) await sleep(20);
+  assert.equal(alive(zombie.pid), false, "a zombie is not a running browser");
+  const read = await browser.callTool("c1", "snapshot", {}, "/tmp");
+  assert.equal(read.ok, true);
+  assert.equal(state.launches, 2);
+  assert.ok(read.restarted);
 });
 
 test("a binding that went wrong while the browser runs is bound again, and the tab the call used carries over; actions are not replayed", async (t) => {
