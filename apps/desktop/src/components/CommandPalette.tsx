@@ -692,7 +692,7 @@ export function CommandPalette({ client, conversations, projects, assistants, ta
                 bare
                 icon={IconMagnifyingGlass}
                 title={trimmed ? t("search.emptyTitle") : tab === "messages" ? t("search.inConversationPlaceholder") : t("search.browseEmpty")}
-                text={trimmed ? t("search.emptyHint") : undefined}
+                text={trimmed ? (project ? t("search.emptyHintAllProjects") : t("search.emptyHint")) : undefined}
               />
             </div>
           ) : (

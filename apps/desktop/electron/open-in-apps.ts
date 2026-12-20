@@ -7,22 +7,70 @@ interface OpenInApp {
   readonly key: OpenInAppKey;
   readonly name: string;
   readonly bundleId: string;
+  /** An editor or IDE opens the folder as a project; a terminal opens a shell in it. The window picks its icon by it. */
+  readonly kind: OpenInAppKind;
   readonly system?: boolean;
 }
 
-export type OpenInAppKey = "cursor" | "vscode" | "zed" | "terminal";
+export type OpenInAppKind = "editor" | "terminal";
+
+export type OpenInAppKey =
+  | "cursor"
+  | "vscode"
+  | "vscode-insiders"
+  | "windsurf"
+  | "zed"
+  | "sublime-text"
+  | "nova"
+  | "xcode"
+  | "intellij-idea"
+  | "intellij-idea-ce"
+  | "webstorm"
+  | "pycharm"
+  | "pycharm-ce"
+  | "goland"
+  | "rustrover"
+  | "android-studio"
+  | "iterm2"
+  | "ghostty"
+  | "warp"
+  | "kitty"
+  | "wezterm"
+  | "alacritty"
+  | "terminal";
 
 /** What the window gets for each app it may list, in menu order. */
 export interface OpenInAppInfo {
   readonly key: OpenInAppKey;
   readonly name: string;
+  readonly kind: OpenInAppKind;
 }
 
+/** Editors first, then terminals; Terminal, which every Mac has, last. */
 export const OPEN_IN_APPS: readonly OpenInApp[] = [
-  { key: "cursor", name: "Cursor", bundleId: "com.todesktop.230313mzl4w4u92" },
-  { key: "vscode", name: "VS Code", bundleId: "com.microsoft.VSCode" },
-  { key: "zed", name: "Zed", bundleId: "dev.zed.Zed" },
-  { key: "terminal", name: "Terminal", bundleId: "com.apple.Terminal", system: true },
+  { key: "cursor", name: "Cursor", bundleId: "com.todesktop.230313mzl4w4u92", kind: "editor" },
+  { key: "vscode", name: "VS Code", bundleId: "com.microsoft.VSCode", kind: "editor" },
+  { key: "vscode-insiders", name: "VS Code Insiders", bundleId: "com.microsoft.VSCodeInsiders", kind: "editor" },
+  { key: "windsurf", name: "Windsurf", bundleId: "com.exafunction.windsurf", kind: "editor" },
+  { key: "zed", name: "Zed", bundleId: "dev.zed.Zed", kind: "editor" },
+  { key: "sublime-text", name: "Sublime Text", bundleId: "com.sublimetext.4", kind: "editor" },
+  { key: "nova", name: "Nova", bundleId: "com.panic.Nova", kind: "editor" },
+  { key: "xcode", name: "Xcode", bundleId: "com.apple.dt.Xcode", kind: "editor" },
+  { key: "intellij-idea", name: "IntelliJ IDEA", bundleId: "com.jetbrains.intellij", kind: "editor" },
+  { key: "intellij-idea-ce", name: "IntelliJ IDEA CE", bundleId: "com.jetbrains.intellij.ce", kind: "editor" },
+  { key: "webstorm", name: "WebStorm", bundleId: "com.jetbrains.WebStorm", kind: "editor" },
+  { key: "pycharm", name: "PyCharm", bundleId: "com.jetbrains.pycharm", kind: "editor" },
+  { key: "pycharm-ce", name: "PyCharm CE", bundleId: "com.jetbrains.pycharm.ce", kind: "editor" },
+  { key: "goland", name: "GoLand", bundleId: "com.jetbrains.goland", kind: "editor" },
+  { key: "rustrover", name: "RustRover", bundleId: "com.jetbrains.rustrover", kind: "editor" },
+  { key: "android-studio", name: "Android Studio", bundleId: "com.google.android.studio", kind: "editor" },
+  { key: "iterm2", name: "iTerm2", bundleId: "com.googlecode.iterm2", kind: "terminal" },
+  { key: "ghostty", name: "Ghostty", bundleId: "com.mitchellh.ghostty", kind: "terminal" },
+  { key: "warp", name: "Warp", bundleId: "dev.warp.Warp-Stable", kind: "terminal" },
+  { key: "kitty", name: "kitty", bundleId: "net.kovidgoyal.kitty", kind: "terminal" },
+  { key: "wezterm", name: "WezTerm", bundleId: "com.github.wez.wezterm", kind: "terminal" },
+  { key: "alacritty", name: "Alacritty", bundleId: "org.alacritty", kind: "terminal" },
+  { key: "terminal", name: "Terminal", bundleId: "com.apple.Terminal", kind: "terminal", system: true },
 ];
 
 /** The bundle identifier `gooko:openInApp` launches for a key from the window, if the key is one of the table's. */
@@ -52,7 +100,7 @@ export function installedAppsArgs(): string[] {
 /** The table's apps to list, in its order, given what the script printed; `undefined` when it could not run. */
 export function listedOpenInApps(printed: string | undefined): OpenInAppInfo[] {
   const found = new Set((printed ?? "").split("\n").map((line) => line.trim()));
-  return OPEN_IN_APPS.filter((app) => app.system || found.has(app.bundleId)).map(({ key, name }) => ({ key, name }));
+  return OPEN_IN_APPS.filter((app) => app.system || found.has(app.bundleId)).map(({ key, name, kind }) => ({ key, name, kind }));
 }
 
 /** How long an answer is kept: an app installed while Gooko runs shows up within this. */

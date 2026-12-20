@@ -9,7 +9,7 @@ import { formatMessage } from "../apps/desktop/src/i18nFormat.ts";
 import en from "../apps/desktop/src/locales/en.json" with { type: "json" };
 import zhCN from "../apps/desktop/src/locales/zh-CN.json" with { type: "json" };
 import { folderMark, markOf, NO_PROJECT_FOLDER, tasksByProject, waitingCounts } from "../apps/desktop/src/views/tasks/sidebarTasks.ts";
-import { dueState, linkLabel, localDay, nextMonday, offsetDay, taskLists, titleAndSummary } from "../apps/desktop/src/views/tasks/taskGroups.ts";
+import { dueState, linkLabel, localDay, nextWeekStart, offsetDay, taskLists, titleAndSummary } from "../apps/desktop/src/views/tasks/taskGroups.ts";
 import {
   canPark,
   daysParked,
@@ -262,14 +262,19 @@ test("what is typed for a new task: its first line is the title, the rest says m
 });
 
 test("due-date presets compute local offset days and always advance to a future Monday", () => {
-  // 2026-12-14 is a Monday; nextMonday must advance a full week to 2026-12-21.
+  // 2026-12-14 is a Monday; nextWeekStart must advance a full week to 2026-12-21.
   const mon = new Date(2026, 11, 14, 10, 0, 0);
   assert.equal(offsetDay(0, mon), "2026-12-14");
   assert.equal(offsetDay(1, mon), "2026-12-15");
-  assert.equal(nextMonday(mon), "2026-12-21");
-  // 2026-12-13 is a Sunday; nextMonday is the next day, 2026-12-14.
+  assert.equal(nextWeekStart(mon), "2026-12-21");
+  // 2026-12-13 is a Sunday; nextWeekStart is the next day, 2026-12-14.
   const sun = new Date(2026, 11, 13, 22, 30, 0);
-  assert.equal(nextMonday(sun), "2026-12-14");
+  assert.equal(nextWeekStart(sun), "2026-12-14");
+  // Where the working week starts on Sunday (weekStart 0): from Monday, the coming Sunday; on a Sunday, a week ahead.
+  assert.equal(nextWeekStart(mon, 0), "2026-12-20");
+  assert.equal(nextWeekStart(sun, 0), "2026-12-20");
+  // Saturday (6), from Thursday 2026-12-17.
+  assert.equal(nextWeekStart(new Date(2026, 11, 17, 12), 6), "2026-12-19");
   // Month rollover.
   const endOfMonth = new Date(2026, 11, 31, 12, 0, 0);
   assert.equal(offsetDay(1, endOfMonth), "2027-01-01");
@@ -278,12 +283,15 @@ test("due-date presets compute local offset days and always advance to a future 
 test("Later offers 18:00 today (not in the evening), 9:00 tomorrow and 9:00 next Monday; a picked time must be ahead", () => {
   const at = (month: number, day: number, hour: number, minute = 0) => new Date(2026, month, day, hour, minute).getTime();
   // Thursday 2026-12-17, mid-morning.
-  assert.deepEqual(parkTimes(new Date(2026, 11, 17, 10, 30)), { later: at(11, 17, 18), tomorrow: at(11, 18, 9), monday: at(11, 21, 9) });
+  assert.deepEqual(parkTimes(new Date(2026, 11, 17, 10, 30)), { later: at(11, 17, 18), tomorrow: at(11, 18, 9), nextWeek: at(11, 21, 9) });
   // In the evening "later today" would be tomorrow morning: it is not offered.
-  assert.deepEqual(parkTimes(new Date(2026, 11, 17, 17, 0)), { tomorrow: at(11, 18, 9), monday: at(11, 21, 9) });
+  assert.deepEqual(parkTimes(new Date(2026, 11, 17, 17, 0)), { tomorrow: at(11, 18, 9), nextWeek: at(11, 21, 9) });
   // On a Monday, next Monday is a week ahead; on a Sunday it is tomorrow; across the year's end.
-  assert.equal(parkTimes(new Date(2026, 11, 14, 8, 0)).monday, at(11, 21, 9));
-  assert.equal(parkTimes(new Date(2026, 11, 13, 8, 0)).monday, at(11, 14, 9));
+  assert.equal(parkTimes(new Date(2026, 11, 14, 8, 0)).nextWeek, at(11, 21, 9));
+  assert.equal(parkTimes(new Date(2026, 11, 13, 8, 0)).nextWeek, at(11, 14, 9));
+  // Where the working week starts on Sunday: 9:00 the coming Sunday, a week ahead on a Sunday.
+  assert.equal(parkTimes(new Date(2026, 11, 17, 10, 30), 0).nextWeek, at(11, 20, 9));
+  assert.equal(parkTimes(new Date(2026, 11, 13, 8, 0), 0).nextWeek, at(11, 20, 9));
   assert.equal(parkTimes(new Date(2026, 11, 31, 20, 0)).tomorrow, new Date(2027, 0, 1, 9).getTime());
   // Picked by hand: an <input type="datetime-local"> value, read as local time.
   const now = at(11, 17, 10);

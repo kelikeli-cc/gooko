@@ -3,6 +3,7 @@
 // (test/desktop-tasks.test.ts).
 import type { TaskInfo } from "../../../../../src/protocol.ts";
 import { byPriorityThenNewest } from "./sidebarTasks.ts";
+import { daysToWeekStart } from "./taskGroups.ts";
 
 /** The page's filters. */
 export const TASK_FILTERS = ["waiting", "parked", "done"] as const;
@@ -57,15 +58,15 @@ const EVENING = 17;
 
 /**
  * The times "Later" offers, as epoch ms: later today at 18:00 (none from 17:00 on, when "tomorrow morning" is the
- * next sensible time), tomorrow at 9:00, and next Monday at 9:00 (a week ahead on a Monday).
+ * next sensible time), tomorrow at 9:00, and 9:00 on the day next week starts (`weekStart`, Sunday 0: Monday unless
+ * the region's weekend says otherwise; a week ahead on that day itself).
  */
-export function parkTimes(now = new Date()): { readonly later?: number; readonly tomorrow: number; readonly monday: number } {
+export function parkTimes(now = new Date(), weekStart = 1): { readonly later?: number; readonly tomorrow: number; readonly nextWeek: number } {
   const at = (days: number, hour: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, hour).getTime();
-  const toMonday = (8 - now.getDay()) % 7 || 7;
   return {
     ...(now.getHours() < EVENING ? { later: at(0, 18) } : {}),
     tomorrow: at(1, 9),
-    monday: at(toMonday, 9),
+    nextWeek: at(daysToWeekStart(now, weekStart), 9),
   };
 }
 

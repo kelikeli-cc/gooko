@@ -40,10 +40,11 @@ import { createLinkPreviewFetcher } from "./link-preview.ts";
 import { inspectLocal, localDeviceName, localSecretFor, readLocalCredential } from "./local.ts";
 import { say, setTextLanguage, textLanguage } from "./main-text.ts";
 import { createMediaOverlayController } from "./media-overlay.ts";
+import { createAppMenu } from "./menu.ts";
 import { createNotificationController } from "./notifications.ts";
 import { registerOsBridge } from "./os-bridge.ts";
 import { createOutgoingHandler } from "./outgoing.ts";
-import { createOwnPage } from "./own-page.ts";
+import { createOwnPage, whenLoaded } from "./own-page.ts";
 import { createPairingStore } from "./pairing-store.ts";
 import { createMainPresenceTracker } from "./presence.ts";
 import { registerRendererRecovery } from "./renderer-recovery.ts";
@@ -64,6 +65,7 @@ export type MainElectron = Pick<
   | "clipboard"
   | "dialog"
   | "ipcMain"
+  | "Menu"
   | "nativeImage"
   | "nativeTheme"
   | "net"
@@ -98,6 +100,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     clipboard,
     dialog,
     ipcMain,
+    Menu,
     nativeImage,
     nativeTheme,
     net,
@@ -183,14 +186,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     onOpenConversation: (conversationId) => {
       pendingSelect = conversationId;
       const shown = revealWindow();
-      if (!shown) return;
-      if (shown.webContents.isLoading()) {
-        shown.webContents.once("did-finish-load", () => {
-          if (pendingSelect) toRenderer("gooko:select", pendingSelect);
-        });
-      } else {
-        toRenderer("gooko:select", conversationId);
-      }
+      if (shown) whenLoaded(shown, () => pendingSelect && toRenderer("gooko:select", pendingSelect));
     },
   });
   const syncDockBadge = () => notifications.syncDockBadge(conversations, taskBoard.tasks, subscribedConversations);
@@ -284,14 +280,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     pendingPairLink = parsed;
     if (!app.isReady()) return;
     const shown = revealWindow();
-    if (!shown) return;
-    if (shown.webContents.isLoading()) {
-      shown.webContents.once("did-finish-load", () => {
-        if (pendingPairLink) toRenderer("gooko:pairLink", pendingPairLink);
-      });
-    } else {
-      toRenderer("gooko:pairLink", parsed);
-    }
+    if (shown) whenLoaded(shown, () => pendingPairLink && toRenderer("gooko:pairLink", pendingPairLink));
   }
 
   function pairingLinkFromArgv(argv: readonly string[]): SafePairLink | undefined {
@@ -564,6 +553,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     "gooko:language": (event, value) => {
       if (!trusted(event)) return;
       language = setTextLanguage(value);
+      appMenu.apply();
       if (windowState.language !== language) rememberWindowState({ language });
     },
   });
@@ -616,7 +606,12 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       return requestUpdateProxy(activeConn, takeHostProxy);
     },
     onStateChange: (next) => toRenderer("gooko:updateState", next),
+    dismissedRelease: () => windowState.dismissedUpdate,
+    rememberDismissedRelease: (dismissedUpdate) => rememberWindowState({ dismissedUpdate }),
   });
+
+  // The window the menu's Settings… shows: the one there is, brought forward, or a new one (still loading).
+  const appMenu = createAppMenu({ Menu, app, shell, updater, language: () => language, showWindow: () => revealWindow() ?? win, toRenderer });
 
   function createWindow(): void {
     const bounds = resolveWindowBounds(windowState, screen.getAllDisplays(), screen.getPrimaryDisplay()?.workArea);
@@ -744,6 +739,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       if (windowState.theme) nativeTheme.themeSource = windowState.theme;
       if (windowState.language) language = setTextLanguage(windowState.language);
       notifications.restore(windowState);
+      appMenu.apply();
       // Decrypt pairing.bin in parallel with BrowserWindow + renderer startup so TLS handshake overlaps first paint.
       const pairingPromise = pairingStore.load();
       createWindow();

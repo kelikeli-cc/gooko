@@ -1,17 +1,19 @@
 // Settings → Notifications: this Mac's desktop notifications, the person's quiet hours (during them notifications arrive
-// silently everywhere), and whether an assistant may send a time-sensitive one on its own judgment.
+// silently everywhere), whether an assistant may send a time-sensitive one on its own judgment, and, with a phone
+// paired, when the phone gets pushes too.
 import * as stylex from "@stylexjs/stylex";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
 import { colors } from "@/theme/tokens.stylex";
-import type { QuietHoursSettings } from "../../../../../src/protocol.ts";
+import type { PersonPushSettings, QuietHoursSettings } from "../../../../../src/protocol.ts";
 import { useClock } from "../../clock.ts";
 import { useT } from "../../i18n.ts";
 import { settingsKeys } from "./queries.ts";
-import { SettingsPageHeader } from "./SettingsHeader.tsx";
+import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { settingsStyles } from "./settings.styles.ts";
+import { phonePushVisible } from "./settingsRules.ts";
 import type { SettingsSnapshotController } from "./useSettingsSnapshot.ts";
 
 const DEFAULT_QUIET: QuietHoursSettings = { enabled: false, start: "22:00", end: "09:00" };
@@ -62,6 +64,19 @@ export function NotificationsSettingsSection({ controller }: { controller: Setti
       await enqueuePatch(() => patchServer({ aiTimeSensitive: next }));
     } finally {
       setTimeSensitivePicked(undefined);
+    }
+  };
+
+  // The phone's own switch (pushes at all) lives in the phone app; these two are about when it is used.
+  const [pushPicked, setPushPicked] = useState<PersonPushSettings>();
+  const push = pushPicked ?? snapshot?.push;
+  const savePush = async (patch: Partial<PersonPushSettings>) => {
+    if (!push) return;
+    setPushPicked({ ...push, ...patch });
+    try {
+      await enqueuePatch(() => patchServer({ push: patch }));
+    } finally {
+      setPushPicked(undefined);
     }
   };
 
@@ -142,6 +157,42 @@ export function NotificationsSettingsSection({ controller }: { controller: Setti
           </div>
         )}
       </section>
+
+      {snapshot && push && phonePushVisible(snapshot) && (
+        <>
+          <SettingsSectionHeader title={t("notify.phoneSection")} />
+          <section {...stylex.props(settingsStyles.card)} aria-label={t("notify.phoneSection")}>
+            <div {...stylex.props(settingsStyles.row)}>
+              <span {...stylex.props(settingsStyles.label)}>
+                <b {...stylex.props(settingsStyles.labelTitle)}>{t("notify.alwaysPhoneTitle")}</b>
+                <small {...stylex.props(settingsStyles.labelDesc)}>{t("notify.alwaysPhoneDesc")}</small>
+              </span>
+              <div {...stylex.props(settingsStyles.control)}>
+                <Switch
+                  aria-label={t("notify.alwaysPhoneTitle")}
+                  disabled={pushPicked !== undefined}
+                  checked={push.alwaysPushToPhone}
+                  onCheckedChange={(next) => void savePush({ alwaysPushToPhone: next })}
+                />
+              </div>
+            </div>
+            <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
+              <span {...stylex.props(settingsStyles.label)}>
+                <b {...stylex.props(settingsStyles.labelTitle)}>{t("notify.taskAskTitle")}</b>
+                <small {...stylex.props(settingsStyles.labelDesc)}>{t("notify.taskAskDesc")}</small>
+              </span>
+              <div {...stylex.props(settingsStyles.control)}>
+                <Switch
+                  aria-label={t("notify.taskAskTitle")}
+                  disabled={pushPicked !== undefined}
+                  checked={push.sessionAskUser}
+                  onCheckedChange={(next) => void savePush({ sessionAskUser: next })}
+                />
+              </div>
+            </div>
+          </section>
+        </>
+      )}
     </>
   );
 }

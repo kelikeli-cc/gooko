@@ -31,6 +31,7 @@ import {
   weekdayNames,
 } from "../../routineCadence.ts";
 import { weekDays } from "../../systemClock.ts";
+import { MAX_NOTIFY_LIMIT, notifyLimitParam } from "./notifyLimit.ts";
 import { RoutineSecretWarning } from "./RoutineSecretWarning.tsx";
 import { routineStyles as styles } from "./routines.styles.ts";
 import { useRoutineText } from "./useRoutineText.ts";
@@ -155,11 +156,13 @@ export function RoutineEditor({
   const [model, setModel] = useState(editing?.model ?? "");
   const [thinking, setThinking] = useState(editing?.thinking ?? "");
   const [timeoutMinutes, setTimeoutMinutes] = useState<number | null>(editing?.timeoutMinutes ?? 10);
+  // Empty: no limit.
+  const [notifyLimit, setNotifyLimit] = useState<number | null>(editing?.notifyLimit ?? null);
   const [secrets, setSecrets] = useState<readonly string[]>(editing?.secrets ?? []);
   const [timezone, setTimezone] = useState(editing?.timezone ?? DEVICE_TIMEZONE);
   // Opened when there is something set in it already.
   const [showAdvanced, setShowAdvanced] = useState(
-    Boolean(editing && (editing.precheckScript || editing.project || editing.model || editing.thinking || editing.secrets?.length)),
+    Boolean(editing && (editing.precheckScript || editing.project || editing.model || editing.thinking || editing.secrets?.length || editing.notifyLimit)),
   );
   const [keychain, setKeychain] = useState<readonly string[]>();
   const [error, setError] = useState("");
@@ -184,6 +187,8 @@ export function RoutineEditor({
   const days = useMemo(() => weekdayNames(locale), [locale]);
   // A clock time is read in the routine's timezone; a one-off date (this Mac's time) is not.
   const usesTimezone = !["once", "watch", "manual"].includes(cadence.frequency);
+  // Every zone the system knows: worked out once per language and pick, not on each keystroke.
+  const zones = useMemo(() => (usesTimezone ? timezoneOptions(locale, DEVICE_TIMEZONE, timezone) : []), [usesTimezone, locale, timezone]);
   // A follow-up speaks only when it has something to tell: that is what ends it.
   const watching = cadence.frequency === "watch";
 
@@ -286,6 +291,7 @@ export function RoutineEditor({
         // Kept on a routine that records only: nothing of it is sent, so there is nothing loud.
         timeSensitive,
         timeoutMinutes: timeoutMinutes ?? 10,
+        notifyLimit: notifyLimitParam(notifyLimit),
         secrets,
       });
       await onSaved();
@@ -572,6 +578,14 @@ export function RoutineEditor({
               />
             </div>
           </Row>
+          {(watching || delivery !== "record") && (
+            <Row label={t("routines.notifyLimit")}>
+              <div {...stylex.props(styles.fieldNarrow)}>
+                <NumberInput aria-label={t("routines.notifyLimit")} min={1} max={MAX_NOTIFY_LIMIT} value={notifyLimit} onValueChange={setNotifyLimit} />
+              </div>
+              <small {...stylex.props(styles.fieldHint)}>{t("routines.notifyLimitHint")}</small>
+            </Row>
+          )}
           <Row label={t("routines.secrets")}>
             <DropdownMenu
               aria-label={t("routines.secrets")}
@@ -594,12 +608,7 @@ export function RoutineEditor({
           {usesTimezone && (
             <Row label={t("routines.timezone")}>
               <div {...stylex.props(styles.fieldWide)}>
-                <Select
-                  aria-label={t("routines.timezone")}
-                  value={timezone}
-                  onChange={setTimezone}
-                  options={timezoneOptions(locale, DEVICE_TIMEZONE, timezone)}
-                />
+                <Select aria-label={t("routines.timezone")} value={timezone} onChange={setTimezone} options={zones} />
               </div>
             </Row>
           )}

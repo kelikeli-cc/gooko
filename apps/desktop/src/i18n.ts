@@ -2,7 +2,7 @@
 // listed in LANGUAGES (see locales/README.md). A key a translation lacks shows in English.
 // Parameters are named: t("sessions.count", { count: 3 }).
 import { useMemo, useSyncExternalStore } from "react";
-import { formatMessage, matchLanguage } from "./i18nFormat.ts";
+import { formatMessage, matchLanguage, regionalLocale } from "./i18nFormat.ts";
 import en from "./locales/en.json" with { type: "json" };
 import type { MessageParams } from "./locales/params.d.ts";
 import zhCN from "./locales/zh-CN.json" with { type: "json" };
@@ -65,6 +65,28 @@ export function useLanguage(): Language {
   return useSyncExternalStore(subscribe, language);
 }
 
+// The Mac's language and region as the main process reads them (electron/system-clock.ts): the window's own
+// `navigator.language` follows the app's language and may keep "en-US" on a Mac whose region is Germany. Asked when
+// this module loads, before the window first draws, and again when the window comes to the front.
+let hostLocale: string | undefined;
+const systemLocale = () => hostLocale ?? (typeof navigator === "undefined" ? undefined : navigator.language);
+
+/** Asks the main process for the Mac's locale; tells the window when it changed. */
+async function loadSystemLocale(): Promise<void> {
+  const next = await window.gooko?.systemLocale?.().catch(() => undefined);
+  if (!next || next === hostLocale) return;
+  hostLocale = next;
+  for (const listener of listeners) listener();
+}
+
+/** The locale dates and numbers are written in: the interface language's words, the system's region (i18nFormat.ts). */
+export const regionLocale = (): string => regionalLocale(language(), systemLocale());
+
+/** `regionLocale()` for a component: re-renders when the language or the Mac's region changes. */
+export function useRegionLocale(): string {
+  return useSyncExternalStore(subscribe, regionLocale);
+}
+
 /** Re-renders when the language changes; returns a t that is a new function per language (safe in hook deps). */
 export function useT(): Translate {
   const current = useLanguage();
@@ -75,6 +97,8 @@ export function useT(): Translate {
 if (typeof window !== "undefined") {
   document.documentElement.lang = language();
   window.gooko?.setLanguage?.(language());
+  void loadSystemLocale();
+  window.addEventListener("focus", () => void loadSystemLocale());
   window.addEventListener("languagechange", () => {
     if (languageSetting() !== "system") return;
     document.documentElement.lang = language();

@@ -18,6 +18,7 @@ import { ServerUpdateCard } from "./ServerUpdateCard.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { CardSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
+import { checkTone, splitChecks } from "./settingsRules.ts";
 
 const local = stylex.create({
   checkTitle: { display: "inline-flex", alignItems: "center", gap: 8 },
@@ -46,6 +47,24 @@ function SystemStatus({ client }: { client: GookoClient }) {
   const check = () => void checksQuery.refetch();
   useQueryErrorNotice(checksQuery, toastError);
   const [exporting, setExporting] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const { attention, details } = splitChecks(checks ?? []);
+
+  const checkRow = (c: DoctorCheck, divided: boolean) => {
+    const tone = checkTone(c);
+    return (
+      <div key={c.id} {...stylex.props(settingsStyles.row, divided && settingsStyles.rowDivider)}>
+        <span {...stylex.props(settingsStyles.label)}>
+          <b {...stylex.props(settingsStyles.labelTitle, local.checkTitle)}>
+            <span role="img" aria-label={t(`about.level.${tone}`)} {...stylex.props(local.dot, local[tone])} />
+            {c.title}
+          </b>
+          <small {...stylex.props(settingsStyles.labelDesc, local.detail)}>{c.detail}</small>
+          {c.hint && <small {...stylex.props(settingsStyles.labelDesc, local.hint)}>{c.hint}</small>}
+        </span>
+      </div>
+    );
+  };
 
   const exportFile = async () => {
     setExporting(true);
@@ -84,22 +103,26 @@ function SystemStatus({ client }: { client: GookoClient }) {
         <CardSkeleton rows={4} label={t("chat.loading")} />
       ) : (
         <section {...stylex.props(settingsStyles.card)} aria-label={t("about.statusTitle")}>
-          {checks.map((c, i) => (
-            <div key={c.id} {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider)}>
+          {/* What needs the person always shows; the rest (in the server's own words) waits behind "Show details". */}
+          {attention.length === 0 && (
+            <div {...stylex.props(settingsStyles.row)}>
               <span {...stylex.props(settingsStyles.label)}>
                 <b {...stylex.props(settingsStyles.labelTitle, local.checkTitle)}>
-                  <span
-                    role="img"
-                    aria-label={t(`about.level.${c.info ? "info" : c.level}`)}
-                    {...stylex.props(local.dot, c.info ? local.info : local[c.level])}
-                  />
-                  {c.title}
+                  <span role="img" aria-label={t("about.level.ok")} {...stylex.props(local.dot, local.ok)} />
+                  {t("about.allGood")}
                 </b>
-                <small {...stylex.props(settingsStyles.labelDesc, local.detail)}>{c.detail}</small>
-                {c.hint && <small {...stylex.props(settingsStyles.labelDesc, local.hint)}>{c.hint}</small>}
               </span>
             </div>
-          ))}
+          )}
+          {attention.map((c, i) => checkRow(c, i > 0))}
+          {details.length > 0 && (
+            <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
+              <Button size="sm" variant="ghost" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((v) => !v)}>
+                {detailsOpen ? t("about.hideDetails") : t("about.showDetails")}
+              </Button>
+            </div>
+          )}
+          {detailsOpen && details.map((c) => checkRow(c, true))}
         </section>
       )}
       <p {...stylex.props(settingsStyles.headDesc)}>{t("about.exportHint")}</p>

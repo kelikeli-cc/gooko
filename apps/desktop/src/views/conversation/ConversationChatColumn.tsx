@@ -652,7 +652,14 @@ export function ConversationChatColumn({
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: file drop target wrapping the chat column
-    <div {...stylex.props(conversationStyles.pageCol)} onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+    <div
+      {...stylex.props(conversationStyles.pageCol)}
+      data-chat-column=""
+      onDragEnter={onDragEnter}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
+    >
       {searchBar}
       {isSetupStage ? (
         <div {...stylex.props(conversationStyles.setupStage)}>

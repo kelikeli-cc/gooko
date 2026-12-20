@@ -8,7 +8,7 @@ import { colors, radii, typography } from "@/theme/tokens.stylex";
 import type { SessionCommitInfo } from "../../clientTypes.ts";
 import { systemClock } from "../../clock.ts";
 import { CopyButton } from "../../components/CopyButton.tsx";
-import { language, useT } from "../../i18n.ts";
+import { regionLocale, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { clockOptions } from "../../systemClock.ts";
 import { shortDate } from "../../time.ts";
@@ -84,7 +84,7 @@ function sinceShort(at: number, now: string): string {
 
 const fullDateFormats = new Map<string, Intl.DateTimeFormat>();
 const fullDate = (at: number) => {
-  const locale = language();
+  const locale = regionLocale();
   const { hourCycle } = systemClock();
   const key = `${locale}|${hourCycle}`;
   let fmt = fullDateFormats.get(key);

@@ -3,7 +3,7 @@ import { RadioGroup } from "@base-ui/react/radio-group";
 import { Tabs } from "@base-ui/react/tabs";
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
-import { useLanguage } from "@/i18n";
+import { useRegionLocale } from "@/i18n";
 import { colors, layout, radii, shadows } from "@/theme/tokens.stylex";
 import { sx, type XStyle } from "./sx.ts";
 
@@ -43,7 +43,7 @@ export function SegmentedControl<T extends string = string>({
   xstyle,
   ...rest
 }: SegmentedControlProps<T>) {
-  const lang = useLanguage();
+  const lang = useRegionLocale();
   const sm = size === "sm";
   const underline = variant === "underline";
   const track = useRef<HTMLDivElement>(null);

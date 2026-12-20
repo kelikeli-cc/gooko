@@ -329,10 +329,11 @@ export const ConversationHeader = memo(function ConversationHeader({
     const rows = openInRows({ isLocal, apps: openInApps, ssh: Boolean(sshCmd), branch: Boolean(activeBranch) });
     return rows.map((row): DropdownMenuItem => {
       if (row.kind === "app") {
-        const { key, name } = row.app;
+        const { key, name, kind } = row.app;
         return {
           label: key === "terminal" ? t("session.openTerminal") : name,
-          icon: <Icon icon={key === "terminal" ? IconConsole : IconCodeBrackets} size={14} />,
+          // No icon of each app's own: a terminal's or an editor's.
+          icon: <Icon icon={kind === "terminal" ? IconConsole : IconCodeBrackets} size={14} />,
           onSelect: () => {
             void client.openInApp(cwd, key).then((ok) => {
               if (!ok) toast.error(t("session.openAppFailed", { app: name }));

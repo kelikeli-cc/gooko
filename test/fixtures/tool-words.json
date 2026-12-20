@@ -831,7 +831,7 @@
         "activity": "config"
       },
       "zh": ["正在更新 USER.md", "更新 USER.md"],
-      "en": ["Updating USER.md", "Updated USER.md"]
+      "en": ["Updating notes about you", "Updated notes about you"]
     },
     {
       "name": "request_secret",

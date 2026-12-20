@@ -324,6 +324,8 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
     setPage({ kind: "conversation", id: pendingSelect });
     client.consumeSelect();
   }, [pendingSelect, setPage]);
+  // The app menu's Settings… and Check for Updates… (electron/menu.ts); ⌘, itself stays with onGlobalKey above.
+  useEffect(() => window.gooko?.onOpenSettings?.((section) => setPage({ kind: "settings", section })), [setPage]);
   // While already paired, an external gooko:// link never silently replaces the server: ask user to disconnect first.
   useEffect(() => {
     if (!pendingPairLink || !hasConnection) return;

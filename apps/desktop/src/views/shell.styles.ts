@@ -26,7 +26,7 @@ export const shellStyles = stylex.create({
   noDrag: {
     WebkitAppRegion: "no-drag",
   },
-  /** A badge one can press (the connection state, which opens Host & devices): a bare button around it. */
+  /** A badge one can press (the connection state, which opens Devices): a bare button around it. */
   badgeButton: {
     display: "inline-flex",
     padding: 0,

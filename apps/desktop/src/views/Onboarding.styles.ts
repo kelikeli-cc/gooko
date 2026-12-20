@@ -190,10 +190,6 @@ export const styles = stylex.create({
     justifyContent: "space-between",
     gap: 8,
   },
-  dim: {
-    fontSize: 12,
-    color: colors.muted,
-  },
   desc: {
     margin: 0,
     fontSize: 12.5,

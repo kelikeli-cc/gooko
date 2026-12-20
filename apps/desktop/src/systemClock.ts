@@ -23,7 +23,9 @@ export interface MacClockSettings {
   readonly firstWeekday?: number;
 }
 
-type WeekLocale = Intl.Locale & { getWeekInfo?(): { firstDay: number }; readonly weekInfo?: { firstDay: number } };
+/** A week as `Intl.Locale` gives it: days Monday 1 to Sunday 7. */
+type WeekInfo = { readonly firstDay: number; readonly weekend?: readonly number[] };
+type WeekLocale = Intl.Locale & { getWeekInfo?(): WeekInfo; readonly weekInfo?: WeekInfo };
 
 /** ICU keywords of a macOS locale identifier ("@fw=mon;hours=h23") as their BCP 47 `-u-` keys; `rg` is read apart. */
 const ICU_KEYS: Record<string, string> = { fw: "fw", hours: "hc" };
@@ -56,6 +58,20 @@ export function localeClock(identifier: string): SystemClock {
   const cycle = new Intl.DateTimeFormat(locale.toString(), { hour: "numeric" }).resolvedOptions().hourCycle;
   const week = locale.getWeekInfo?.() ?? locale.weekInfo;
   return { hourCycle: cycle === "h11" || cycle === "h12" ? "h12" : "h23", firstDay: week ? week.firstDay % 7 : 1 };
+}
+
+/**
+ * The day a working week starts on, Sunday 0: the first day after the region's weekend. Monday where the weekend is
+ * Saturday and Sunday (also where the calendar starts its weeks on Sunday, as in the United States), Sunday where it is
+ * Friday and Saturday; Monday when the locale does not say.
+ */
+export function workWeekStart(identifier: string): number {
+  const locale = toLocale(identifier);
+  const weekend = (locale.getWeekInfo?.() ?? locale.weekInfo)?.weekend;
+  if (!weekend?.length) return 1;
+  const off = new Set(weekend.map((day) => day % 7));
+  for (let day = 0; day < 7; day += 1) if (!off.has(day) && off.has((day + 6) % 7)) return day;
+  return 1;
 }
 
 /** This Mac's clock: its region's, unless the 24-hour switch or the first day of the week was set by hand. */

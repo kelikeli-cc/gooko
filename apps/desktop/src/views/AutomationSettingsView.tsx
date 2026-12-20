@@ -20,11 +20,14 @@ import { shortHome } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { automationQuery, errorText, useAutomationAction, useQueryErrorNotice } from "./settings/queries.ts";
+import { SettingsFold } from "./settings/SettingsFold.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
 import { CardSkeleton } from "./settings/SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings/settings.styles.ts";
+import { useHasOtherPeople } from "./settings/useHasOtherPeople.ts";
 
-const INSTALL_CMD = "brew install --cask cuadriver";
+/** The official installer (cua.ai's CuaDriver quickstart); the app asks for its permissions itself. */
+const INSTALL_CMD = '/bin/bash -c "$(curl -fsSL https://cua.ai/driver/install.sh)"';
 const ROLES = ["main", "session", "run"] as const;
 
 export function AutomationSettingsView({ client }: { client: GookoClient }) {
@@ -45,6 +48,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const hostInfo = useClient(client, () => client.hostInfo);
   // The switches are the shared setup: the owner's to change, everyone's to see. A person's own browser is theirs.
   const owner = useClient(client, () => client.selfInfo?.user.role !== "member");
+  const hasOthers = useHasOtherPeople(client);
 
   // A failed load says so in the app's error banner (the page keeps the last status it had).
   const showLoadError = useCallback((message: string) => client.showError(message), [client]);
@@ -80,10 +84,11 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
 
   const stopBrowser = () => closeBrowser.mutate({}, { onError: showError });
 
-  const renderScopeRow = (target: "browserControl" | "computerControl", current: AutomationControlSettings) => (
-    <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
+  const renderScopeRow = (target: "browserControl" | "computerControl", current: AutomationControlSettings, divided: boolean) => (
+    <div {...stylex.props(settingsStyles.row, divided && settingsStyles.rowDivider)}>
       <span {...stylex.props(settingsStyles.label)}>
-        <b {...stylex.props(settingsStyles.labelTitle)}>{t("mcp.scopeLabel")}</b>
+        <b {...stylex.props(settingsStyles.labelTitle)}>{target === "browserControl" ? t("automation.browserTitle") : t("automation.computerTitle")}</b>
+        <small {...stylex.props(settingsStyles.labelDesc)}>{t("mcp.scopeLabel")}</small>
       </span>
       <span {...stylex.props(settingsStyles.control)}>
         <ToggleGroup<keyof McpRoleScope>
@@ -127,6 +132,9 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
     </Button>
   );
 
+  const browserScoped = Boolean(browser?.settings.enabled);
+  const computerScoped = Boolean(computer?.installed && computer.settings.enabled);
+
   const computerPermText = !computer?.installed ? undefined : cuaPermsReady ? t("automation.permsReadySummary") : t("automation.permsPendingSummary");
   const computerToggleSubtitle = computerPermText && computer?.version ? `${computerPermText} (CuaDriver v${computer.version})` : computerPermText;
 
@@ -162,7 +170,11 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
         </section>
       ) : (
         <>
-          <SettingsSectionHeader title={t("automation.browserTitle")} description={t("automation.browserDesc")} first />
+          <SettingsSectionHeader
+            title={t("automation.browserTitle")}
+            description={t(hasOthers ? "automation.browserDesc" : "automation.browserDescSolo")}
+            first
+          />
           {loading && !status ? (
             <CardSkeleton rows={1} variant="list" label={t("chat.loading")} />
           ) : (
@@ -226,8 +238,6 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                     </span>
                   </div>
                 )}
-
-                {browser.settings.enabled && renderScopeRow("browserControl", browser.settings)}
               </section>
             )
           )}
@@ -339,8 +349,6 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                     </div>
                   )}
 
-                  {computer.installed && computer.settings.enabled && renderScopeRow("computerControl", computer.settings)}
-
                   {computer.installed &&
                     computer.settings.enabled &&
                     !computer.error &&
@@ -365,10 +373,20 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
 
                 <p {...stylex.props(settingsStyles.noteBox)}>
                   <Icon icon={IconCircleInfo} size={14} className={stylex.props(settingsStyles.noteBoxIcon).className} />
-                  <span>{t("automation.guardrailsSummary")}</span>
+                  <span>{t(hasOthers ? "automation.guardrailsSummary" : "automation.guardrailsSummarySolo")}</span>
                 </p>
               </>
             )
+          )}
+
+          {/* Which conversations may use them: the defaults suit most people. */}
+          {(browserScoped || computerScoped) && (
+            <SettingsFold title={t("settings.advanced")}>
+              <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.advanced")}>
+                {browser && browserScoped && renderScopeRow("browserControl", browser.settings, false)}
+                {computer && computerScoped && renderScopeRow("computerControl", computer.settings, browserScoped)}
+              </section>
+            </SettingsFold>
           )}
         </>
       )}

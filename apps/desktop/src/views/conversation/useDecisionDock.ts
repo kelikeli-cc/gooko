@@ -8,7 +8,7 @@ import {
   formatUpdateDecisionCard,
   type PendingDecisionBatch,
 } from "../../decisions.ts";
-import { language, useT } from "../../i18n.ts";
+import { useT } from "../../i18n.ts";
 
 const EMPTY_ANSWERS: Record<string, DecisionAnswer> = {};
 
@@ -95,7 +95,7 @@ export function useDecisionDock({
       if (!allAnswered) return;
       const answers = buildAnswerItems(
         pendingBatch.questions.map((q) => ({ question: q, answer: nextAnswers[q.id]! })),
-        { approve: t("decision.approve"), decline: t("decision.decline"), skip: t("decision.skipped"), language: language() },
+        { approve: t("decision.approve"), decline: t("decision.decline"), skip: t("decision.skipped"), join: t("common.listJoin") },
       );
       if (answers.length === 0) {
         batchRef.current = null;

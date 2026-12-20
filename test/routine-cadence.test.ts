@@ -106,3 +106,31 @@ test("timezones to pick are named, carry today's offset, and keep an unusual cur
   assert.equal(options.find((o) => o.value === "UTC")?.label, "UTC");
   assert.equal(new Set(options.map((o) => o.value)).size, options.length);
 });
+
+test("a one-off and a follow-up write their day as the region does, the day first in Britain", () => {
+  const runAt = new Date(2026, 0, 5, 9, 30).getTime();
+  const untilAt = new Date(2026, 11, 20, 23, 59).getTime();
+  assert.equal(describeCadence({ kind: "once", runAt }, labels, "zh-CN", h23Monday), "一次 01/05 09:30");
+  assert.equal(describeCadence({ kind: "once", runAt }, labels, "en-US", h23Monday), "一次 01/05 09:30");
+  assert.equal(describeCadence({ kind: "once", runAt }, labels, "en-GB", h23Monday), "一次 05/01 09:30");
+  assert.equal(describeCadence({ kind: "watch", runAt, untilAt }, labels, "en-GB", h23Monday), "跟进到 20/12");
+});
+
+test("every time zone the system knows is offered after this Mac's and the routine's own, each zone once", () => {
+  const options = timezoneOptions("en", "Asia/Kolkata", "Europe/Paris", Date.UTC(2026, 10, 30));
+  assert.deepEqual(
+    options.slice(0, 2).map((o) => o.value),
+    ["Asia/Kolkata", "Europe/Paris"],
+  );
+  // The whole list, not a hand-picked few: a zone no short list would carry is there.
+  for (const zone of ["America/Sao_Paulo", "Africa/Nairobi", "Australia/Sydney", "Pacific/Auckland", "Europe/London", "UTC"]) {
+    assert.ok(
+      options.some((o) => o.value === zone),
+      zone,
+    );
+  }
+  assert.ok(options.length >= Intl.supportedValuesOf("timeZone").length);
+  // One zone under two names (Asia/Calcutta is Asia/Kolkata's old one) is listed once, under the name given first.
+  assert.equal(options.filter((o) => o.value === "Asia/Kolkata" || o.value === "Asia/Calcutta").length, 1);
+  assert.equal(new Set(options.map((o) => o.value)).size, options.length);
+});

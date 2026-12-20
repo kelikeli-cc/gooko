@@ -17,6 +17,7 @@ import { Icon } from "../../icon.tsx";
 import { IntegrationPicker, type ProviderChoice } from "./IntegrationPicker.tsx";
 import { type ModelAuthList, type ModelLoginView, type ModelProvider, planName } from "./modelAuthTypes.ts";
 import { settingsStyles } from "./settings.styles.ts";
+import { useHasOtherPeople } from "./useHasOtherPeople.ts";
 
 type Method = "oauth" | "api_key";
 const terminal = (state: ModelLoginView["state"]) => state === "done" || state === "error" || state === "cancelled";
@@ -68,6 +69,7 @@ export function ModelLoginDialog({
   onSignedIn: () => void;
 }) {
   const t = useT();
+  const hasOthers = useHasOtherPeople(client);
   const [provider, setProvider] = useState<ModelProvider | undefined>(initial && !(initial.oauth && initial.apiKey) ? initial : undefined);
   /** The provider last picked in the list, picked again on the way back to it. */
   const [picked, setPicked] = useState(initial?.id);
@@ -235,7 +237,9 @@ export function ModelLoginDialog({
               : p.apiKey
                 ? t("modelAuth.withKey")
                 : t("modelAuth.withAccount"),
-            description: p.configured ? t("modelAuth.descSignedIn") : t("modelAuth.descAvailable", { name: p.name }),
+            description: p.configured
+              ? t(hasOthers ? "modelAuth.descSignedIn" : "modelAuth.descSignedInSolo")
+              : t(hasOthers ? "modelAuth.descAvailable" : "modelAuth.descAvailableSolo", { name: p.name }),
             ways: [
               p.oauth && (plan ? t("modelAuth.wayPlan", { plan }) : (p.oauth.label ?? t("modelAuth.withAccount"))),
               p.apiKey && t("modelAuth.wayKey"),
@@ -243,7 +247,7 @@ export function ModelLoginDialog({
             connected: p.configured,
           };
         }),
-    [providers, t],
+    [providers, t, hasOthers],
   );
 
   const title = provider ? t("modelAuth.titleProvider", { name: provider.name }) : t("modelAuth.title");

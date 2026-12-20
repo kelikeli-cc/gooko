@@ -147,6 +147,9 @@ export interface CadenceLabels {
 export const weekdayNames = (locale: string): string[] =>
   Array.from({ length: 7 }, (_, day) => new Intl.DateTimeFormat(locale, { weekday: "short" }).format(new Date(2024, 0, 7 + day)));
 
+/** A day as its region writes it in numbers: "12/20" in the United States and China, "20/12" in Britain. */
+const monthDay = (at: Date, locale: string) => new Intl.DateTimeFormat(locale, { month: "2-digit", day: "2-digit" }).format(at);
+
 /**
  * How a routine's schedule reads: "工作日 10:00", "每周一、周三 09:00", "Weekdays 10:00 AM"; unusual cron as written.
  * Its clock and the order of its days are this Mac's.
@@ -155,11 +158,11 @@ export function describeCadence(schedule: CadenceFields, labels: CadenceLabels, 
   if (schedule.kind === "manual") return labels.manual;
   if (schedule.kind === "once") {
     const at = schedule.runAt ? new Date(schedule.runAt) : undefined;
-    return labels.once(at ? `${pad(at.getMonth() + 1)}/${pad(at.getDate())} ${formatClock(at, locale, clock.hourCycle)}` : "");
+    return labels.once(at ? `${monthDay(at, locale)} ${formatClock(at, locale, clock.hourCycle)}` : "");
   }
   if (schedule.kind === "watch") {
     const until = schedule.untilAt ? new Date(schedule.untilAt) : undefined;
-    return labels.watch(until ? `${pad(until.getMonth() + 1)}/${pad(until.getDate())}` : "");
+    return labels.watch(until ? monthDay(until, locale) : "");
   }
   const read = schedule.cronExpr ? readCron(schedule.cronExpr) : undefined;
   if (!read) return schedule.cronExpr ?? "";
@@ -173,27 +176,58 @@ export function describeCadence(schedule: CadenceFields, labels: CadenceLabels, 
   return labels.weekly(labels.dayList(ordered.map((d) => names[d]!)), time);
 }
 
-const COMMON_ZONES = [
-  "Asia/Shanghai",
-  "Asia/Singapore",
-  "Asia/Hong_Kong",
-  "Asia/Taipei",
-  "Asia/Tokyo",
-  "Asia/Seoul",
-  "Europe/London",
-  "Europe/Berlin",
-  "America/New_York",
-  "America/Los_Angeles",
-  "UTC",
-];
+/** Every time zone this system knows, as IANA names ("UTC" first, which the list leaves out). */
+const allZones = (): string[] => {
+  try {
+    return ["UTC", ...Intl.supportedValuesOf("timeZone").filter((zone) => zone !== "UTC")];
+  } catch {
+    return ["UTC"];
+  }
+};
 
-/** Timezones to pick from: this Mac's, the routine's own, then the common ones; named and with their UTC offset. */
+const canonicalZones = new Map<string, string>();
+/** A zone's canonical name ("Asia/Kolkata" and "Asia/Calcutta" are one zone); the name itself when it is not one. */
+const canonicalZone = (zone: string): string => {
+  let name = canonicalZones.get(zone);
+  if (name === undefined) {
+    try {
+      name = new Intl.DateTimeFormat("en", { timeZone: zone }).resolvedOptions().timeZone;
+    } catch {
+      name = zone;
+    }
+    canonicalZones.set(zone, name);
+  }
+  return name;
+};
+
+// Kept: the whole list is some 400 zones, two formats each, and the picker asks again as it opens.
+const zoneNameFormats = new Map<string, Intl.DateTimeFormat>();
+const zoneName = (locale: string, zone: string, style: "longGeneric" | "shortOffset", now: number): string => {
+  const key = `${locale}|${zone}|${style}`;
+  let format = zoneNameFormats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, { timeZone: zone, timeZoneName: style });
+    zoneNameFormats.set(key, format);
+  }
+  return format.formatToParts(now).find((p) => p.type === "timeZoneName")?.value ?? "";
+};
+
+/**
+ * Timezones to pick from: this Mac's, the routine's own, then every other one the system knows; named and with their
+ * UTC offset. A zone already listed under another of its names is not listed again.
+ */
 export function timezoneOptions(locale: string, device: string, current: string, now = Date.now()): { value: string; label: string; description: string }[] {
-  const zones = [...new Set([device, current, ...COMMON_ZONES].filter(Boolean))];
+  const seen = new Set<string>();
+  const zones = [device, current, ...allZones()].filter((zone) => {
+    if (!zone) return false;
+    const key = canonicalZone(zone);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
   return zones.flatMap((zone) => {
     try {
-      const part = (style: "longGeneric" | "shortOffset") =>
-        new Intl.DateTimeFormat(locale, { timeZone: zone, timeZoneName: style }).formatToParts(now).find((p) => p.type === "timeZoneName")?.value ?? "";
+      const part = (style: "longGeneric" | "shortOffset") => zoneName(locale, zone, style, now);
       if (zone === "UTC") return [{ value: zone, label: "UTC", description: zone }];
       const offset = part("shortOffset").replace(/^GMT$/, "GMT+0").replace(/^GMT/, "UTC");
       return [{ value: zone, label: `${part("longGeneric") || zone} (${offset})`, description: zone }];

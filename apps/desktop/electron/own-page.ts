@@ -24,3 +24,9 @@ export function createOwnPage(app: { readonly isPackaged: boolean }, dirname: st
 
   return { pageUrl, isOwnPage };
 }
+
+/** Runs `send` now, or once the window's page has loaded when it is still loading (a message sent before is lost). */
+export function whenLoaded(win: { readonly webContents: Pick<Electron.WebContents, "isLoading" | "once"> }, send: () => void): void {
+  if (win.webContents.isLoading()) win.webContents.once("did-finish-load", send);
+  else send();
+}

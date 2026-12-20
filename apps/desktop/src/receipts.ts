@@ -62,7 +62,7 @@ export function receiptLabel(t: ReturnType<typeof useT>, r: MaintenanceReceipt):
     case "profile":
       return t("receipt.profile");
     case "memory":
-      return t("receipt.memory", { path: r.target });
+      return t("receipt.memory");
     case "project":
       return t("receipt.project", { project: r.target });
     case "action":

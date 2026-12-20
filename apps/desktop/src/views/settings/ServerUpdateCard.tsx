@@ -12,7 +12,7 @@ import { AlertDialog } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/Toaster";
 import { IconArrowRotateClockwise } from "@/icons/central";
 import { typography } from "@/theme/tokens.stylex";
-import type { GookoClient } from "../../client.ts";
+import { type GookoClient, useClient } from "../../client.ts";
 import { useClock } from "../../clock.ts";
 import { type t as translate, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
@@ -20,6 +20,7 @@ import { errorText, settingsKeys } from "./queries.ts";
 import { SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { CardSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
+import { serverUpdateCardVisible, serverVersionHeadline } from "./settingsRules.ts";
 
 interface ServerUpdateRun {
   readonly id: string;
@@ -102,6 +103,7 @@ export function ServerUpdateCard({ client }: { client: GookoClient }) {
   const t = useT();
   const clock = useClock();
   const queryClient = useQueryClient();
+  const isLocal = useClient(client, () => client.isLocal);
   const [starting, setStarting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [byDeadline, setByDeadline] = useState(true);
@@ -164,6 +166,8 @@ export function ServerUpdateCard({ client }: { client: GookoClient }) {
   };
 
   if (!state && unanswered) return null;
+  // This Mac's server, installed by the app, may well need no card: wait for its answer rather than flash a skeleton.
+  if (!state && isLocal) return null;
   if (!state)
     return (
       <>
@@ -171,7 +175,10 @@ export function ServerUpdateCard({ client }: { client: GookoClient }) {
         <CardSkeleton rows={1} variant="toggle" label={t("chat.loading")} />
       </>
     );
+  // The app keeps a server it installed here in step: the card is for when it is not (or could not).
+  if (!running && !serverUpdateCardVisible(state, isLocal)) return null;
   const subtitle = serverUpdateSubtitle(state, t, clock.time);
+  const version = serverVersionHeadline(state.commit);
   const behind = state.check?.behind ?? 0;
   // A run still waiting for idle on an older commit gives way to this one (the server keeps its deadline).
   const replacing = state.run?.status === "running" && BEFORE_HOLD.has(state.run.step ?? "") && Boolean(state.check && state.check.to !== state.run.to);
@@ -185,10 +192,12 @@ export function ServerUpdateCard({ client }: { client: GookoClient }) {
         <div {...stylex.props(settingsStyles.row)}>
           <span {...stylex.props(settingsStyles.label)}>
             <span {...stylex.props(styles.titleRow)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>
-                {t("serverUpdate.name")} <span {...stylex.props(styles.mono)}>{short(state.commit) || "—"}</span>
+              {/* A commit says nothing as a headline: it goes in the tooltip; an app release (0.2.0+120) stays beside the name. */}
+              <b {...stylex.props(settingsStyles.labelTitle)} title={state.commit}>
+                {t("serverUpdate.name")}
+                {version && <span {...stylex.props(styles.mono)}>{version}</span>}
               </b>
-              {canUpdate && state.check && <Badge size="sm">{short(state.check.to)}</Badge>}
+              {canUpdate && serverVersionHeadline(state.check?.to) && <Badge size="sm">{serverVersionHeadline(state.check?.to)}</Badge>}
             </span>
             <small {...stylex.props(settingsStyles.labelDesc, subtitle.error && settingsStyles.errorText)}>{subtitle.text}</small>
           </span>

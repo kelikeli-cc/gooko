@@ -119,15 +119,18 @@ test("buildAnswerItems and server formatAnswerForModel handle single, multi-sele
       ],
     },
   });
-  const labels = { approve: "同意", decline: "拒绝", skip: "跳过" };
+  const labels = { approve: "同意", decline: "拒绝", skip: "跳过", join: "、" };
   assert.equal(describeDecisionAnswer(questions[0]!, { options: ["opt-0", "opt-1"], text: "仅工作日" }, labels), "MacBook、iPhone、仅工作日");
   assert.equal(describeDecisionAnswer(questions[1]!, "approve", labels), "同意");
   assert.equal(describeDecisionAnswer(questions[1]!, "skip", labels), "跳过");
-  // Any language but Chinese words the parts in English.
-  const ja = { approve: "承認", decline: "拒否", language: "ja" };
-  assert.equal(describeDecisionAnswer(questions[0]!, { options: ["opt-0", "opt-1"] }, ja), "MacBook, iPhone");
-  assert.equal(describeDecisionAnswer(questions[1]!, "skip", ja), "Skip");
-  const enItems = buildAnswerItems([{ question: questions[1]!, answer: "approve" }], ja);
+  // The joiner and the words are the interface language's (its locale file), so a new language needs no code.
+  const en = { approve: "Approve", decline: "Decline", skip: "Skip", join: ", " };
+  assert.equal(describeDecisionAnswer(questions[0]!, { options: ["opt-0", "opt-1"] }, en), "MacBook, iPhone");
+  assert.equal(describeDecisionAnswer(questions[1]!, "skip", en), "Skip");
+  const other = { approve: "Godkänn", decline: "Avböj", skip: "Hoppa över", join: " · " };
+  assert.equal(describeDecisionAnswer(questions[0]!, { options: ["opt-0", "opt-1"], text: "bara vardagar" }, other), "MacBook · iPhone · bara vardagar");
+  assert.equal(describeDecisionAnswer(questions[1]!, "skip", other), "Hoppa över");
+  const enItems = buildAnswerItems([{ question: questions[1]!, answer: "approve" }], en);
   assert.match(formatAnswerForModel(enItems, undefined, "en"), /^Replied: /);
 
   const items = buildAnswerItems(
@@ -242,6 +245,9 @@ test("an answer is read back from the front: titles with a joiner and free text 
   assert.deepEqual(readAnswer("选项A、我想要 x, y", options), { picked: ["选项A"], rest: "我想要 x, y" });
   assert.deepEqual(readAnswer("Yes, merge it, Yes", options), { picked: ["Yes, merge it", "Yes"], rest: "" });
   assert.deepEqual(readAnswer("just text, really", options), { picked: [], rest: "just text, really" });
+  // Written with another language's joiner: read back with it, and with the two joiners answers were ever written with.
+  assert.deepEqual(readAnswer("Yes · 选项A · free text", options, " · "), { picked: ["Yes", "选项A"], rest: "free text" });
+  assert.deepEqual(readAnswer("选项A、Yes", options, " · "), { picked: ["选项A", "Yes"], rest: "" });
 });
 
 test("pending ask_user survives system wakes and unheld peer messages, but clears on owner replies and handovers", () => {

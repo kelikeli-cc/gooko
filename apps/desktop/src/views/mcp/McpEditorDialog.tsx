@@ -19,9 +19,10 @@ import { colors, layout, radii } from "@/theme/tokens.stylex";
 import type { GookoClient, McpExposure, McpImportPreview, McpRoleScope, McpServerConfig, McpTransport } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
+import { useHasOtherPeople } from "../settings/useHasOtherPeople.ts";
 import { hasMalformedMcpImportJson } from "./import-syntax.ts";
 import { mcpStyles } from "./mcp.styles.ts";
-import { DEFAULT_SCOPES, type KvRow, type RemotePreset } from "./presets.ts";
+import { DEFAULT_SCOPES, type KvRow, mcpAdvancedOpen, type RemotePreset } from "./presets.ts";
 
 export function McpEditorDialog({
   client,
@@ -50,8 +51,10 @@ export function McpEditorDialog({
     };
   }, []);
   const [addMode, setAddMode] = useState<"paste" | "form">(editing || preset ? "form" : "paste");
-  // The owner adds to their own servers or to the shared ones; an edit stays in its layer.
+  // The owner adds to their own servers or to the shared ones; an edit stays in its layer. Alone on the host, there is
+  // no one to share with: a new server is their own and the choice is not offered.
   const owner = client.selfInfo?.user.role !== "member";
+  const hasOthers = useHasOtherPeople(client);
   const [layer, setLayer] = useState<"personal" | "shared">(editing?.layer ?? "personal");
   const [pasteText, setPasteText] = useState("");
   const [parsedList, setParsedList] = useState<McpImportPreview[]>([]);
@@ -79,6 +82,7 @@ export function McpEditorDialog({
   const [oauthCallbackPort, setOauthCallbackPort] = useState(oauth?.callbackPort ? String(oauth.callbackPort) : "");
   const [oauthCallbackUrl, setOauthCallbackUrl] = useState(oauth?.callbackUrl ?? "");
   const [oauthOpen, setOauthOpen] = useState(Boolean(oauth?.clientId || oauth?.callbackPort || oauth?.callbackUrl));
+  const [advancedOpen, setAdvancedOpen] = useState(() => mcpAdvancedOpen(exposure, scopes));
   const [formError, setFormError] = useState("");
   // Values a command fills in, as they came in: shown as a sentence until Edit (one typed by hand stays a field).
   const [summarized, setSummarized] = useState<ReadonlySet<number>>(
@@ -284,7 +288,7 @@ export function McpEditorDialog({
           }
         }}
       >
-        {!editing && owner && (
+        {!editing && owner && hasOthers && (
           <SegmentedControl<"personal" | "shared">
             variant="tray"
             size="md"
@@ -456,32 +460,6 @@ export function McpEditorDialog({
               </>
             )}
 
-            <div {...stylex.props(styles.formGrid)}>
-              <div {...stylex.props(mcpStyles.formField)}>
-                <span {...stylex.props(mcpStyles.fieldLabel)}>{t("mcp.exposure")}</span>
-                <Select aria-label={t("mcp.exposure")} value={exposure} options={exposureOptions} onChange={(v) => setExposure(v as McpExposure)} />
-              </div>
-              <div {...stylex.props(mcpStyles.formField)}>
-                <span {...stylex.props(mcpStyles.fieldLabel)}>{t("mcp.scopeLabel")}</span>
-                <div {...stylex.props(styles.scopesInline)}>
-                  <ToggleGroup<keyof McpRoleScope>
-                    size="sm"
-                    aria-label={t("mcp.scopeLabel")}
-                    value={(["main", "session", "run"] as const).filter((role) => scopes[role])}
-                    onChange={(next) => {
-                      const set = new Set(next);
-                      setScopes({ main: set.has("main"), session: set.has("session"), run: set.has("run") });
-                    }}
-                    items={[
-                      { value: "main", label: t("mcp.scopeMain") },
-                      { value: "session", label: t("mcp.scopeSession") },
-                      { value: "run", label: t("mcp.scopeRun") },
-                    ]}
-                  />
-                </div>
-              </div>
-            </div>
-
             <div {...stylex.props(mcpStyles.formField, styles.kvSection)}>
               <div {...stylex.props(styles.kvHead)}>
                 <span {...stylex.props(mcpStyles.fieldLabel)}>{transport === "http" ? t("mcp.headers") : t("mcp.env")}</span>
@@ -595,6 +573,43 @@ export function McpEditorDialog({
                 )}
               </div>
             )}
+
+            {/* How it loads and which conversations it reaches: the defaults suit most servers. */}
+            <div {...stylex.props(styles.oauthWrap)}>
+              <button type="button" {...stylex.props(styles.oauthToggle)} aria-expanded={advancedOpen} onClick={() => setAdvancedOpen((v) => !v)}>
+                <span>{t("settings.advanced")}</span>
+                <Icon icon={IconChevronDownMedium} size={14} className={stylex.props(styles.oauthChevron, advancedOpen && styles.oauthChevronOpen).className} />
+              </button>
+              {advancedOpen && (
+                <div {...stylex.props(styles.oauthBody)}>
+                  <div {...stylex.props(styles.formGrid)}>
+                    <div {...stylex.props(mcpStyles.formField)}>
+                      <span {...stylex.props(mcpStyles.fieldLabel)}>{t("mcp.exposure")}</span>
+                      <Select aria-label={t("mcp.exposure")} value={exposure} options={exposureOptions} onChange={(v) => setExposure(v as McpExposure)} />
+                    </div>
+                    <div {...stylex.props(mcpStyles.formField)}>
+                      <span {...stylex.props(mcpStyles.fieldLabel)}>{t("mcp.scopeLabel")}</span>
+                      <div {...stylex.props(styles.scopesInline)}>
+                        <ToggleGroup<keyof McpRoleScope>
+                          size="sm"
+                          aria-label={t("mcp.scopeLabel")}
+                          value={(["main", "session", "run"] as const).filter((role) => scopes[role])}
+                          onChange={(next) => {
+                            const set = new Set(next);
+                            setScopes({ main: set.has("main"), session: set.has("session"), run: set.has("run") });
+                          }}
+                          items={[
+                            { value: "main", label: t("mcp.scopeMain") },
+                            { value: "session", label: t("mcp.scopeSession") },
+                            { value: "run", label: t("mcp.scopeRun") },
+                          ]}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
 
             {formError && <p {...stylex.props(sharedStyles.note, sharedStyles.noteError)}>{formError}</p>}
           </>

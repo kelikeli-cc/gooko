@@ -269,6 +269,10 @@ export interface DesktopUpdaterDeps {
    */
   refreshProxy: () => Promise<void>;
   onStateChange: (state: DesktopUpdateState) => void;
+  /** The release ("version-build") the person chose to skip, as kept across restarts (window-state.json). */
+  dismissedRelease?: () => string | undefined;
+  /** Keeps a skipped release for the next start: it stays skipped until a newer one is published. */
+  rememberDismissedRelease?: (key: string) => void;
 }
 
 /** Creates the Electron main-process desktop updater controller and registers its IPC handlers. */
@@ -304,7 +308,7 @@ export function createDesktopUpdater(deps: DesktopUpdaterDeps) {
       current,
       release: latestRelease,
       available,
-      dismissed: Boolean(available && key && dismissedKey === key),
+      dismissed: Boolean(available && key && (dismissedKey ?? deps.dismissedRelease?.()) === key),
       downloadedBytes,
       totalBytes,
       canInstallInPlace: installTarget.canInstallInPlace,
@@ -568,6 +572,7 @@ export function createDesktopUpdater(deps: DesktopUpdaterDeps) {
     "gooko:dismissUpdate": (event) => {
       if (!deps.trusted(event)) return undefined;
       dismissedKey = releaseKey(latestRelease);
+      if (dismissedKey) deps.rememberDismissedRelease?.(dismissedKey);
       emit();
       return getState();
     },
@@ -581,6 +586,10 @@ export function createDesktopUpdater(deps: DesktopUpdaterDeps) {
     getState,
     cancelUpdate,
     refreshPublic,
+    /** The check the window's "Check for updates" button runs, for the app menu's Check for Updates…. */
+    checkForUpdate,
+    /** Whether there is a feed to check (`gookoReleaseFeed` or `GOOKO_RELEASE_FEED`). */
+    feedUrl,
     /** The channels this updater answers, for the main process's check that none is left unanswered. */
     ipcChannels,
   };

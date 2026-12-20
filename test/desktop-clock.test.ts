@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readSystemClock } from "../apps/desktop/electron/system-clock.ts";
-import { formatClock, formatClockValue, localeClock, macClock, weekDays } from "../apps/desktop/src/systemClock.ts";
+import { formatClock, formatClockValue, localeClock, macClock, weekDays, workWeekStart } from "../apps/desktop/src/systemClock.ts";
 
 const afternoon = new Date(2026, 11, 18, 15, 5);
 const morning = new Date(2026, 11, 18, 9, 5);
@@ -70,4 +70,15 @@ test("the main process reads the region and the defaults macOS writes", () => {
   };
   assert.deepEqual(readSystemClock(app, throwing, "darwin"), { hourCycle: "h12", firstDay: 0 });
   assert.deepEqual(readSystemClock({ getSystemLocale: () => "" }, undefined, "linux"), localeClock("en"));
+});
+
+test("a working week starts the day after the region's weekend; Monday when the region does not say", () => {
+  // The United States starts its calendar weeks on Sunday, but its weekend ends on Sunday: work starts Monday.
+  assert.equal(workWeekStart("en-US"), 1);
+  assert.equal(workWeekStart("en-GB"), 1);
+  assert.equal(workWeekStart("zh-Hans-CN"), 1);
+  // A Friday and Saturday weekend: Sunday.
+  assert.equal(workWeekStart("he-IL"), 0);
+  assert.equal(workWeekStart("en-IL"), 0);
+  assert.equal(workWeekStart("not a locale"), 1);
 });

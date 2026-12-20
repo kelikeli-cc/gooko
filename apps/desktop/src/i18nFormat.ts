@@ -31,3 +31,24 @@ export function matchLanguage<T extends string>(preferred: readonly string[], av
   }
   return "en";
 }
+
+/**
+ * The locale dates and numbers are written in: the interface language's words with the system's region, so English
+ * on a British Mac writes "5 Jan" and "12/01", and English in Germany "12.345,6". The system's own tag when it is the
+ * same language (keeping its script and settings); else the interface language with the system's region ("en" on a
+ * "de-DE" system: "en-DE"); the interface language alone when the system names no region or is not a locale.
+ */
+export function regionalLocale(ui: string, system: string | undefined): string {
+  try {
+    const words = new Intl.Locale(ui);
+    const host = new Intl.Locale(system ?? "");
+    const script = words.maximize().script;
+    if (host.language === words.language && host.maximize().script === script) return host.toString();
+    if (!host.region) return ui;
+    const plain = new Intl.Locale(words.language, { region: host.region });
+    // "zh-CN" words on a "zh-TW" system stay Simplified: "zh-Hans-TW", not "zh-TW".
+    return (plain.maximize().script === script ? plain : new Intl.Locale(words.language, { script, region: host.region })).toString();
+  } catch {
+    return ui;
+  }
+}

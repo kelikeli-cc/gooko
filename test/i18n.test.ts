@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { formatMessage, matchLanguage } from "../apps/desktop/src/i18nFormat.ts";
+import { formatMessage, matchLanguage, regionalLocale } from "../apps/desktop/src/i18nFormat.ts";
 
 const table = (lang: string) =>
   JSON.parse(readFileSync(new URL(`../apps/desktop/src/locales/${lang}.json`, import.meta.url), "utf8")) as Record<string, string>;
@@ -44,4 +44,25 @@ test("the system language picks the first one there is a translation for, else E
   assert.equal(matchLanguage(["ZH-cn"], available), "zh-CN");
   assert.equal(matchLanguage(["fr"], available), "en");
   assert.equal(matchLanguage([], available), "en");
+});
+
+test("dates and numbers take the system's region, the words the interface language's", () => {
+  assert.equal(regionalLocale("en", "en-GB"), "en-GB");
+  assert.equal(regionalLocale("en", "en-US"), "en-US");
+  assert.equal(regionalLocale("en", "de-DE"), "en-DE");
+  assert.equal(regionalLocale("zh-CN", "en-GB"), "zh-Hans-GB");
+  assert.equal(regionalLocale("zh-CN", "zh-Hans-SG"), "zh-Hans-SG");
+  // Simplified words on a Traditional Chinese system stay Simplified.
+  assert.equal(regionalLocale("zh-CN", "zh-TW"), "zh-Hans-TW");
+  // No region, or not a locale: the interface language alone.
+  assert.equal(regionalLocale("en", "fr"), "en");
+  assert.equal(regionalLocale("en", ""), "en");
+  assert.equal(regionalLocale("en", undefined), "en");
+  assert.equal(regionalLocale("en", "not a locale"), "en");
+  // What it is for: a British Mac in English writes the day first, a German one German numbers.
+  const day = new Date(2026, 0, 5);
+  assert.equal(new Intl.DateTimeFormat(regionalLocale("en", "en-GB"), { month: "short", day: "numeric" }).format(day), "5 Jan");
+  assert.equal(new Intl.DateTimeFormat(regionalLocale("en", "en-US"), { month: "short", day: "numeric" }).format(day), "Jan 5");
+  assert.equal(new Intl.NumberFormat(regionalLocale("en", "de-DE")).format(12345.6), "12.345,6");
+  assert.equal(new Intl.DateTimeFormat(regionalLocale("zh-CN", "en-GB"), { month: "short", day: "numeric" }).format(day), "1月5日");
 });

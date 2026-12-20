@@ -18,13 +18,14 @@ import { IconArrowUpWall, IconChevronDownMedium, IconClock, IconCrossMedium, Ico
 import { colors, radii } from "@/theme/tokens.stylex";
 import { type FileObject, type GookoClient, useClient } from "../../client.ts";
 import { shortHome } from "../../format.ts";
-import { useT } from "../../i18n.ts";
+import { regionLocale, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { isPrimaryModifier } from "../../keys.ts";
 import { clampThinking, type ModelChoices, toLevel, toPicker } from "../../models.ts";
+import { workWeekStart } from "../../systemClock.ts";
 import { buildCreateSessionWorktreeParams, initialRunOptions, NewTaskBranchControls, type ProjectRunOptions } from "./NewTaskBranchControls.tsx";
 import { newTaskPillStyles } from "./newTaskPill.styles.ts";
-import { nextMonday, offsetDay, titleAndSummary } from "./taskGroups.ts";
+import { nextWeekStart, offsetDay, titleAndSummary } from "./taskGroups.ts";
 import { useTaskListName } from "./taskText.ts";
 
 const NONE = "";
@@ -216,7 +217,7 @@ export function NewTaskDialog({
   const now = new Date();
   const today = offsetDay(0, now);
   const tomorrow = offsetDay(1, now);
-  const nextWeek = nextMonday(now);
+  const nextWeek = nextWeekStart(now, workWeekStart(regionLocale()));
   const dueLabel = !dueOn ? t("tasks.dueDate") : dueOn === today ? t("tasks.dueToday") : dueOn === tomorrow ? t("tasks.dueTomorrow") : dueOn;
 
   const dueItems = useMemo<DropdownMenuItem[]>(

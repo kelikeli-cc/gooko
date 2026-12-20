@@ -23,7 +23,7 @@ export function networkFingerprint(): string {
   return addrs.join("|");
 }
 
-/** Watches for OS network-interface changes (Wi-Fi switch, Surge/Tailscale toggle) with 700ms debounce. */
+/** Watches for OS network-interface changes (Wi-Fi switch, a proxy or VPN turned on or off) with 700ms debounce. */
 export function startNetworkWatcher(onChange: () => void, intervalMs = 4_000, debounceMs = 700): () => void {
   let last = networkFingerprint();
   let debounceTimer: NodeJS.Timeout | undefined;

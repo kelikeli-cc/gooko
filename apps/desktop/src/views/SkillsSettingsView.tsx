@@ -26,6 +26,8 @@ import { errorText, settingsKeys } from "./settings/queries.ts";
 import { SettingsPageHeader } from "./settings/SettingsHeader.tsx";
 import { SkillFileDrop, SkillGrid, type SkillTag, SkillTile, type SkillTone } from "./settings/SkillGrid.tsx";
 import { settingsStyles } from "./settings/settings.styles.ts";
+import { sharedScopeOffered } from "./settings/settingsRules.ts";
+import { useHasOtherPeople } from "./settings/useHasOtherPeople.ts";
 
 type ScopeFilter = "all" | SkillScope;
 type EditableScope = Exclude<SkillScope, "builtin">;
@@ -66,6 +68,8 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
   const [scope, setScope] = useState<EditableScope>("assistant");
   // Shared skills are everyone's to use and the owner's to change (docs/multi-user.md §0).
   const member = client.selfInfo?.user.role === "member";
+  // Alone on the host, a skill for everyone is just one more of their own: "Shared" is offered only with others around.
+  const hasOthers = useHasOtherPeople(client);
   const [project, setProject] = useState("");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -138,7 +142,7 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
     setReadOnly(false);
     setEditingItem(undefined);
     setFilePath("");
-    setScope(filter === "shared" && !member ? "shared" : filter === "project" && projects.length > 0 ? "project" : "assistant");
+    setScope(filter === "shared" && !member && hasOthers ? "shared" : filter === "project" && projects.length > 0 ? "project" : "assistant");
     setProject(projects[0]?.id ?? "");
     setName("");
     setDescription("");
@@ -415,10 +419,10 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
                     value={scope}
                     onChange={setScope}
                     options={[
-                      { value: "assistant", label: t("skills.scopeAssistant") },
-                      { value: "shared", label: t("skills.scopeShared"), disabled: member },
-                      { value: "project", label: t("skills.scopeProject"), disabled: projects.length === 0 },
-                    ]}
+                      { value: "assistant" as const, label: t("skills.scopeAssistant") },
+                      { value: "shared" as const, label: t("skills.scopeShared"), disabled: member },
+                      { value: "project" as const, label: t("skills.scopeProject"), disabled: projects.length === 0 },
+                    ].filter((o) => o.value !== "shared" || sharedScopeOffered(hasOthers, scope))}
                   />
                 </div>
                 {scope === "project" && (

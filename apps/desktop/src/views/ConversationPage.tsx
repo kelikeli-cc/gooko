@@ -30,6 +30,7 @@ import type { ModelChoices } from "../models.ts";
 import { type ChatColumnHandle, ConversationChatColumn } from "./conversation/ConversationChatColumn.tsx";
 import { ConversationHeader } from "./conversation/ConversationHeader.tsx";
 import { conversationStyles } from "./conversation/conversation.styles.ts";
+import { detailsOpen, sessionHasWorktree } from "./conversation/detailsPanel.ts";
 import { useSessionInfo } from "./conversation/useSessionInfo.ts";
 import type { SettingsSection } from "./Sidebar.tsx";
 import type { SessionDetailsTab } from "./session/sessionPrompts.ts";
@@ -120,7 +121,10 @@ export function ConversationPage({
       setActiveJump((prev) => ({ seq: jumpSeq, nonce: (prev?.nonce ?? 0) + 1 }));
     }
   }
-  const [details, setDetails] = useState(() => localStorage.getItem(DETAILS_KEY) !== "0");
+  // Open by itself only for a session with a worktree (detailsPanel.ts); a toggle on this page wins.
+  const [storedDetails] = useState(() => localStorage.getItem(DETAILS_KEY));
+  const [detailsChoice, setDetailsChoice] = useState<boolean>();
+  const details = detailsOpen(storedDetails, sessionHasWorktree(effectiveInfo), detailsChoice);
   const detailsRef = useRef(details);
   useLayoutEffect(() => {
     detailsRef.current = details;
@@ -167,7 +171,7 @@ export function ConversationPage({
     startTransition(() => {
       if (narrowRef.current) addTransitionType("drawer");
       if (next) setDetailsDefaultSize(readDetailsSize());
-      setDetails(next);
+      setDetailsChoice(next);
     });
   }, []);
 
@@ -183,7 +187,7 @@ export function ConversationPage({
         localStorage.setItem(DETAILS_KEY, "0");
         startTransition(() => {
           addTransitionType("drawer");
-          setDetails(false);
+          setDetailsChoice(false);
         });
       }
       return;
@@ -259,7 +263,7 @@ export function ConversationPage({
       startTransition(() => {
         if (narrowRef.current) addTransitionType("drawer");
         setDetailsDefaultSize(readDetailsSize());
-        setDetails(true);
+        setDetailsChoice(true);
       });
     },
     [setDetailsTab],

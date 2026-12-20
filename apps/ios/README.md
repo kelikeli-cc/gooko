@@ -1,11 +1,12 @@
 # Gooko for iOS
 
-A native SwiftUI client for iOS 26. It speaks the same WebSocket protocol as the desktop app and pins the host's TLS
-certificate by its SHA-256 fingerprint from the pairing link.
+A native SwiftUI client for iPhone, iOS 26 and later (built for iPhone only: an iPad runs it in iPhone compatibility
+mode). It speaks the same WebSocket protocol as the desktop app and pins the host's TLS certificate by its SHA-256
+fingerprint from the pairing link.
 
 ## Requirements
 
-- Xcode 27 or later (iOS 26 SDK, Swift 6)
+- Xcode 27 or later (iOS 27 SDK, Swift 6); the app still runs on iOS 26
 - XcodeGen (`brew install xcodegen`); `Gooko.xcodeproj` is generated, not committed
 
 ## Develop and test
@@ -39,6 +40,35 @@ DEVELOPMENT_TEAM = <your team id>
 Then run `xcodegen generate` again and pick the Gooko scheme on your device. A free Apple ID works for development
 builds, which expire after 7 days.
 
+## Push notifications for your own build
+
+Without the steps below the app works, but its notification settings say "Push notifications aren’t available in this
+build" (signed without the push entitlements) or "Push isn’t set up on your host yet" (no APNs key on the host, or one
+for another bundle id). The host sends pushes to Apple itself (direct APNs); a relay for builds without their own key
+is not available yet. You need:
+
+1. A paid Apple Developer account. A free Apple ID cannot sign the Push Notifications and App Groups entitlements
+   (`Gooko/Resources/Gooko.entitlements`); with one, clear `GOOKO_APP_ENTITLEMENTS` and `GOOKO_NSE_ENTITLEMENTS` in
+   `Local.xcconfig` and go without push.
+2. An APNs auth key: developer.apple.com → Certificates, Identifiers & Profiles → Keys → new key with Apple Push
+   Notifications service. Download the `.p8` (Apple lets you download it once) and note its Key ID and your Team ID.
+   One key serves both Xcode builds (sandbox) and TestFlight builds (production); the app tells the host which one it
+   is.
+3. On the host, with the server stopped (the command refuses while it runs; see "Start the server" in
+   `docs/install.md`):
+
+   ```bash
+   node src/cli.ts push setup --key-id <KEY_ID> --team-id <TEAM_ID> --topic <your GOOKO_BUNDLE_ID> --key-file AuthKey_<KEY_ID>.p8
+   ```
+
+   The topic must be the app's bundle id exactly; the app only registers with a host whose topic matches it. The key
+   is sealed in the host's vault (you can delete the `.p8` file afterwards, keeping a backup); the IDs and topic go
+   in `settings.json`. Leave out `--key-file` to change only the IDs or the topic.
+4. Start the server again, open the app (it registers once you allow notifications), then check with
+   `node src/cli.ts push status` (the key and the registered devices) and `node src/cli.ts push test` (a test
+   notification to the owner's devices; `--user <id>` or `--device <id>` for others), or **Send test notification** in
+   the app.
+
 ## TestFlight
 
 - Local archive & upload: `scripts/ios-testflight.sh`
@@ -47,10 +77,10 @@ builds, which expire after 7 days.
 
 ## Pair with a host
 
-1. On the host, add any private-network address the phone will use away from home (Settings → Host & devices →
-   Remote access URLs in the desktop app), for example a Tailscale address.
-2. Show a pairing QR code: desktop app, Settings → Host & devices → Pair new device.
+1. On the host, add any private-network address the phone will use away from home (Settings → Devices → Advanced →
+   Remote access URLs in the desktop app), for example a mesh VPN or tunnel address.
+2. Show a pairing QR code: desktop app, Settings → Devices → Pair new device.
 3. In the iOS app, scan it, check the certificate fingerprint and connect.
 
 On the LAN the app connects to the host's local address; away from it, it races the remote addresses and keeps the
-first that answers. **Connection & diagnostics** in the app shows the current route, latency and recent events.
+first that answers. **Advanced & diagnostics** in the app's settings shows the current route, latency and recent events.

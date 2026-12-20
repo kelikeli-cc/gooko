@@ -10,7 +10,7 @@ import type { ProjectedEntry, QueuedSender } from "../../../../../src/protocol.t
 import type { GookoClient } from "../../client.ts";
 import { useClock } from "../../clock.ts";
 import { type AskQuestion, isSkippedAnswer } from "../../decisions.ts";
-import { useLanguage } from "../../i18n.ts";
+import { useRegionLocale } from "../../i18n.ts";
 import { formatMessageTime, formatMessageTimeFull } from "../../time.ts";
 import { CollapsibleUserBubble } from "./CollapsibleUserBubble.tsx";
 import { conversationStyles as styles } from "./conversation.styles.ts";
@@ -22,7 +22,7 @@ import { UserSenderEyebrow } from "./UserSenderEyebrow.tsx";
 export type UserEntryLike = Extract<ProjectedEntry, { readonly kind: "user" }>;
 
 export function MessageTimestamp({ at, hoverOnly }: { at: number; hoverOnly?: boolean }) {
-  const lang = useLanguage();
+  const lang = useRegionLocale();
   const { hourCycle } = useClock();
   const shortLabel = formatMessageTime(at, undefined, lang, hourCycle);
   const fullLabel = formatMessageTimeFull(at, lang, hourCycle);

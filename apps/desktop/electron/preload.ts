@@ -1,7 +1,7 @@
 // The renderer's whole view of the server connection (window.gooko). No Node, no tokens. Every call goes over a channel
 // of the contract (ipc-contract.ts), so what is sent here is what the main process's handler is typed to answer.
 import { contextBridge, type IpcRendererEvent, ipcRenderer, webUtils } from "electron";
-import type { DesktopBridge, IpcEventMap, IpcInvokeMap, IpcSendMap } from "./ipc-contract.ts";
+import type { DesktopBridge, IpcEventMap, IpcInvokeMap, IpcSendMap, MenuSettingsSection } from "./ipc-contract.ts";
 
 const ask = <K extends keyof IpcInvokeMap>(channel: K, ...args: IpcInvokeMap[K]["args"]): Promise<IpcInvokeMap[K]["result"]> =>
   ipcRenderer.invoke(channel, ...args);
@@ -12,6 +12,15 @@ function hear<K extends keyof IpcEventMap>(channel: K, listener: (...payload: Ip
   ipcRenderer.on(channel, handler);
   return () => ipcRenderer.removeListener(channel, handler);
 }
+
+// The app menu's settings request can come before the window listens (a window the menu opened is still starting): the
+// preload hears it from the start and hands the window one that is at most a few seconds old.
+let menuSettings: { section: MenuSettingsSection; at: number } | undefined;
+let menuSettingsListener: ((section: MenuSettingsSection) => void) | undefined;
+hear("gooko:openSettings", (section) => {
+  if (menuSettingsListener) menuSettingsListener(section);
+  else menuSettings = { section, at: Date.now() };
+});
 
 const bridge: Required<DesktopBridge> = {
   hasFileProtocol: () => true,
@@ -57,6 +66,7 @@ const bridge: Required<DesktopBridge> = {
   setTheme: (mode) => tell("gooko:theme", mode),
   setLanguage: (language) => tell("gooko:language", language),
   systemClock: () => ask("gooko:systemClock"),
+  systemLocale: () => ask("gooko:systemLocale"),
   /** Whether this Mac shows notification popups (the Dock badge counts unread either way). */
   getNotifications: () => ask("gooko:notifications"),
   setNotifications: (on) => tell("gooko:setNotifications", Boolean(on)),
@@ -75,6 +85,15 @@ const bridge: Required<DesktopBridge> = {
   dismissUpdate: () => ask("gooko:dismissUpdate"),
   openUpdateDmg: () => ask("gooko:openUpdateDmg"),
   onUpdateState: (listener) => hear("gooko:updateState", listener),
+  onOpenSettings: (listener) => {
+    menuSettingsListener = listener;
+    const held = menuSettings;
+    menuSettings = undefined;
+    if (held && Date.now() - held.at < 10_000) listener(held.section);
+    return () => {
+      if (menuSettingsListener === listener) menuSettingsListener = undefined;
+    };
+  },
 };
 
 contextBridge.exposeInMainWorld("gooko", bridge);

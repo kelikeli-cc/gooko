@@ -5,6 +5,7 @@ import {
   computeTurnDurationMs,
   foldThoughts,
   foldTurnSegments,
+  formatSeconds,
   formatTurnDuration,
   mightNeedUserMessageCollapse,
   previewText,
@@ -93,18 +94,29 @@ describe("Codex-style turn folding and duration helpers", () => {
     const t2 = Date.parse("2026-11-27T10:05:48Z");
     const ms = computeTurnDurationMs({ triggerTimestamp: t0, entryTimestamps: [t1, t2], toolResultTimestamps: [] });
     assert.equal(ms, 348_000);
-    assert.equal(formatTurnDuration(ms!, "zh-CN"), "5 分 48 秒");
+    assert.equal(formatTurnDuration(ms!, "zh-CN"), "5分钟48秒");
     assert.equal(formatTurnDuration(ms!, "en"), "5m 48s");
-    assert.equal(formatTurnDuration(ms!, "ja"), "5m 48s");
+    // Any other language in its own words (Intl.DurationFormat), not English's.
+    assert.equal(formatTurnDuration(ms!, "ja"), "5m48s");
 
     // Ignores stale trigger timestamps older than 15 minutes before the first assistant entry.
     const staleTrigger = Date.parse("2026-11-27T09:00:00Z");
     const ms2 = computeTurnDurationMs({ triggerTimestamp: staleTrigger, entryTimestamps: [t1, t2], toolResultTimestamps: [] });
     assert.equal(ms2, 323_000);
-    assert.equal(formatTurnDuration(42_000, "zh-CN"), "42 秒");
+    assert.equal(formatTurnDuration(42_000, "zh-CN"), "42秒");
     assert.equal(formatTurnDuration(42_000, "en"), "42s");
-    assert.equal(formatTurnDuration(3_720_000, "zh-CN"), "1 小时 2 分");
+    assert.equal(formatTurnDuration(3_720_000, "zh-CN"), "1小时2分钟");
     assert.equal(formatTurnDuration(3_720_000, "en"), "1h 2m");
+  });
+
+  it("writes whole seconds in the language's words: units that are 0 left out, 0 seconds alone kept", () => {
+    assert.equal(formatSeconds(0, "en"), "0s");
+    assert.equal(formatSeconds(0, "zh-CN"), "0秒");
+    assert.equal(formatSeconds(300, "en"), "5m");
+    assert.equal(formatSeconds(3600, "zh-CN"), "1小时");
+    // Hours drop the seconds.
+    assert.equal(formatSeconds(7322, "en"), "2h 2m");
+    assert.equal(formatTurnDuration(200, "en"), "1s");
   });
 
   it("pre-filters short user messages and applies hysteresis to long rendered heights", () => {
