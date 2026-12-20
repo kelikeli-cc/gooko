@@ -25,6 +25,7 @@ import type {
   DesktopNotification,
   DevicePlatform,
   FileObject,
+  HistoryAroundResponse,
   HostInfo,
   OnlineDeviceInfo,
   ServerMessage,
@@ -659,6 +660,10 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
               await options.gooko.handle(message.method, message.params, message.key, { ...clientCtx }),
               (userId) => (options.homeRoot ? readUserContext({ root: options.homeRoot }, userId) : ""),
             );
+            // A page around an entry is a page of history: an app below the window is sent none of it.
+            if (message.method === "history_around" && !clientReadsConversations(clientCtx.protocol)) {
+              return reply({ ...(result as HistoryAroundResponse), entries: [] });
+            }
             if (message.method !== "get_settings" && message.method !== "save_settings") return reply(result);
             // The owner's `listenOnNetwork` takes effect before the answer; one that cannot be listened on is undone.
             if (message.method === "save_settings" && typeof params.listenOnNetwork === "boolean" && options.listen) {

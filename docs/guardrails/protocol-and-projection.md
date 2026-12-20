@@ -57,8 +57,9 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
 - **I8 Two versions meet while one side updates.** Nothing translates between them, and neither side may break. An app
   from `MIN_CLIENT_PROTOCOL` on (`src/protocol.ts`, said in its `hello`; one that names none predates it) is sent
   everything. One below it gets its `welcome` and its requests answered, but no snapshot, no updates and empty history
-  pages (`clientReadsConversations` in `src/server.ts`): it cannot read them, and the desktop app from before protocol
-  13 broke its whole window on the first one. `MIN_CLIENT_PROTOCOL` stays below `PROTOCOL_VERSION` only while what
+  pages, `history` and `history_around` alike (`clientReadsConversations` in `src/server.ts`; a new request that
+  answers with entries is gated there too): it cannot read them, and the desktop app from before protocol 13 broke its
+  whole window on the first one. `MIN_CLIENT_PROTOCOL` stays below `PROTOCOL_VERSION` only while what
   the server sends still reads as each version of the window: a field the apps of that version always got is still
   sent, with the same JSON type, and a closed set of values (a `kind`, a `type`, `ModelErrorKind`, `SecretScope`,
   `DevicePlatform`…) has no value they do not know. Each version is frozen as it ships
