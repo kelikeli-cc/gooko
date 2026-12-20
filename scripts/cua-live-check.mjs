@@ -10,12 +10,13 @@
 //
 // Exits 1 when a check fails.
 
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { BrowserController } from "../src/browser-control.ts";
+import { alive } from "../src/browser-profile.ts";
 import { ComputerController, findCuaDriverBinary } from "../src/computer-control.ts";
 import { LeaseManager } from "../src/lease.ts";
 import { driverMcpArgs } from "../src/mcp-stdio.ts";
@@ -79,20 +80,6 @@ const driver = {
 const browser = new BrowserController(values.user, driver, new LeaseManager(), values["no-keepalive"] ? { keepAliveMs: 0 } : {});
 const conv = "live-check";
 const call = (name, args = {}) => browser.callTool(conv, name, args, evidence);
-/** Signal 0 reaches a zombie too: a killed browser its driver has not reaped yet. */
-const alive = (pid) => {
-  try {
-    process.kill(pid, 0);
-  } catch {
-    return false;
-  }
-  try {
-    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
-    return stat.slice(stat.lastIndexOf(")") + 2, stat.lastIndexOf(")") + 3) !== "Z";
-  } catch {
-    return true;
-  }
-};
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 /** The ref of the snapshot's element named `name`. */
 const refOf = (snapshot, name) => {

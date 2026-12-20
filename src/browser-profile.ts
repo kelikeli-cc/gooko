@@ -1,5 +1,6 @@
 // Where a person's browser keeps its profile, and the state of the processes on it: what cua-driver decides
 // (its `profile_root`) and what Chrome leaves behind when it is killed.
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -43,14 +44,25 @@ export function cuaProfileDir(name: string, platform: NodeJS.Platform = process.
   return join(root, name);
 }
 
-/** Whether a process runs. A killed browser the driver has not reaped yet is a zombie: signal 0 still reaches it. */
+/**
+ * Whether a process runs. A killed browser the driver has not reaped yet is a zombie: signal 0 still reaches it. On
+ * macOS cua-driver 0.78.0 left the Chrome it launched unreaped after a kill (2026-12-20), so `ps` is asked there.
+ */
 export function alive(pid: number): boolean {
   try {
     process.kill(pid, 0);
   } catch {
     return false;
   }
-  if (process.platform !== "linux") return true;
+  if (process.platform !== "linux") {
+    try {
+      return !execFileSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" })
+        .trim()
+        .startsWith("Z");
+    } catch {
+      return true;
+    }
+  }
   try {
     // /proc/<pid>/stat: "pid (comm) S …", the state after the last ")".
     const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
