@@ -84,9 +84,15 @@ export function tagVersion(tag) {
   return /^v(\d+\.\d+\.\d+)-\d+$/.exec(tag)?.[1] ?? tag.slice(1);
 }
 
-/** Whether a release's databases update to HEAD: its version is at most HEAD's. */
+/**
+ * Whether a release's databases update to HEAD: its version is at most HEAD's, or it is a later fix of HEAD's line
+ * (main still says 0.3.0 when 0.3.1 ships from release/0.3; whatever it releases next is newer than both).
+ */
 export function updatesTo(tag, headVersion) {
-  return (compareReleases({ version: tagVersion(tag), build: 0 }, { version: headVersion, build: 0 }) ?? 1) <= 0;
+  const version = tagVersion(tag);
+  const line = (v) => /^(\d+\.\d+)\./.exec(v)?.[1];
+  if (line(version) !== undefined && line(version) === line(headVersion)) return true;
+  return (compareReleases({ version, build: 0 }, { version: headVersion, build: 0 }) ?? 1) <= 0;
 }
 
 /** The release tags: v1.2.3, v1.2.3-beta.4, and the v<version>-<build> of the releases before the workflow. */
