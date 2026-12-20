@@ -296,10 +296,24 @@ final class ChatLab {
         frames.append(sample())
     }
 
-    /// Waits until the list has committed every change made so far (a streamed draft included).
+    /// Waits until the list has committed every change made so far (a streamed draft included), and every bitmap asked
+    /// for meanwhile is drawn and shown. Off the lab's clock, drawing takes real time, a busy machine's much more: had
+    /// the lab's frames gone on without them, a text drawn ahead of the screen in time would show blank there. A text
+    /// asked for only once on screen still shows blank until the next settle: the lab's frames do not wait for it.
     func settle() async {
         vm.flushPendingDraft()
-        await controller.settled()
+        let renderer = ChatTextRenderer.shared
+        let deadline = ContinuousClock.now + .seconds(10)
+        while true {
+            await controller.settled()
+            guard renderer.isRendering else { break }
+            while renderer.isRendering, ContinuousClock.now < deadline {
+                try? await Task.sleep(for: .milliseconds(2))
+            }
+            // The renders' completions are queued on the main thread: after them, what they asked for in turn.
+            await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+            if ContinuousClock.now >= deadline { break }
+        }
     }
 
     /// Lets `ms` of the lab's time pass: settles, then steps the list's animations a frame at a time.

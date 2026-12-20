@@ -438,6 +438,14 @@ final class ChatTextRenderer: @unchecked Sendable {
         cache.object(forKey: drawable)
     }
 
+    /// Whether a render is under way or queued (its waiters may still be on their way to the main thread). The scroll
+    /// lab waits for none before letting its own time pass: how fast a machine draws is not what it checks.
+    var isRendering: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return !inFlight.isEmpty
+    }
+
     /// Renders in the background unless cached or already rendering; `completion` runs on the main thread.
     func render(
         _ drawable: ChatDrawable,

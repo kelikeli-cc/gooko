@@ -96,3 +96,8 @@ Read this before changing how a conversation scrolls or lays out its rows:
   `test/turnMemo.test.ts`.
 - `pnpm verify:ios`: `apps/ios/GookoTests/ChatScrollLabTests.swift`, `apps/ios/GookoTests/ChatReaderTests.swift`,
   `apps/ios/GookoTests/ChatListTests.swift`, `apps/ios/GookoTests/ChatRowChangeTests.swift`.
+
+  The iOS scroll lab steps its own frames (`LabClock`). Its `settle()` waits for every bitmap asked for so far
+  (`ChatTextRenderer.isRendering`), and its frames wait for none: a "never blank" check then says whether a text was
+  asked for ahead of the screen, whatever the machine's speed. Waiting a real while for a render instead made it fail on
+  a busy CI runner, and pass on a fast Mac with nothing drawn ahead.
