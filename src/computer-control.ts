@@ -704,7 +704,9 @@ export class ComputerController {
             this.#snapshots.invalidate(conversationId, step.args.pid, step.args.window_id);
           }
         }
-        const batchObs = forwardArgs.observe ? extractBatchObservation(observed, forwardArgs, batchSteps) : undefined;
+        // A screenshot-only observe has no tree: it says nothing of the fields and must not replace the read.
+        const treeObserved = forwardArgs.observe && (forwardArgs.observe as Record<string, unknown>).include_accessibility_tree !== false;
+        const batchObs = treeObserved ? extractBatchObservation(observed, forwardArgs, batchSteps) : undefined;
         if (batchObs) {
           this.#snapshots.recordObservation(conversationId, batchObs.pid, batchObs.windowId, batchObs.payload);
         }

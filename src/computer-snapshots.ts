@@ -40,7 +40,7 @@ interface WindowSnapshotState {
 function isDiffRead(payload: unknown): boolean {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return false;
   const p = payload as Record<string, unknown>;
-  return typeof p.tree_diff === "string" || p.diff_counts !== undefined;
+  return typeof p.tree_diff === "string" || (p.diff_counts !== undefined && p.diff_counts !== null);
 }
 
 const reindexed = (payload: unknown) => /^\s*reindexed:/m.test(String((payload as Record<string, unknown>).tree_diff ?? ""));
@@ -110,7 +110,7 @@ function observationSnapshotId(payload: unknown): string | undefined {
 }
 
 const tokenOfSnapshot = (token: string, snapshotId: string | undefined) =>
-  snapshotId !== undefined && token.startsWith(`${snapshotId}:`) && /^\d+$/.test(token.slice(snapshotId.length + 1));
+  snapshotId !== undefined && token.startsWith(`${snapshotId}:`) && /^(?:0|[1-9]\d*)$/.test(token.slice(snapshotId.length + 1));
 
 /** Tracks observed element tokens, secure/password fields, and last read scope per (conversation, window). */
 export class SnapshotTracker {
@@ -133,7 +133,10 @@ export class SnapshotTracker {
     const rowsOf = (all: Set<string>) =>
       new Set([...all].flatMap((t) => (snapshotId && tokenOfSnapshot(t, snapshotId) ? [t.slice(snapshotId.length + 1)] : [])));
     const secureRows = rowsOf(secureTokens);
-    const listedRows = rowsOf(tokens);
+    // What the diff says a row is now: its `elements` only (a `focused_element` names a row without saying it is secure).
+    const listed = new Set<string>();
+    collectObservationTokens((payload as Record<string, unknown> | undefined)?.elements, listed, new Set(), []);
+    const listedRows = rowsOf(listed);
     let needsFullRead = false;
     // A diff read lists only what changed: the password fields of the read before stay, at the same rows unless the
     // diff lists that row again (it says what the row is now). When its base is not the read recorded here (a

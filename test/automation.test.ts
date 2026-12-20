@@ -166,6 +166,11 @@ test("SnapshotTracker keeps a password field through diff reads, unless the diff
   tracker.recordObservation("c", 9, 9, diff("s7", "s1", []));
   assert.equal(tracker.validateMutation("c", { pid: 9, window_id: 9, element_token: "s7:2" }).ok, false, "a diff with nothing recorded");
   assert.equal(tracker.sinceFor("c", 8, 8, "latest"), undefined, "a window never read is read in full");
+
+  // A full read that writes `diff_counts: null` is not a diff; a row written with a leading zero is not a row.
+  tracker.recordObservation("c", 3, 3, { snapshot_id: "s8", diff_counts: null, elements: [field("s8", true)] });
+  assert.equal(tracker.validateMutation("c", { pid: 3, window_id: 3, element_token: "s8:1" }).ok, true);
+  assert.equal(tracker.validateMutation("c", { pid: 3, window_id: 3, element_token: "s8:02" }).ok, false);
 });
 
 test("SnapshotTracker accepts cua-driver's snapshot tokens from Markdown, diff and elements reads", () => {
