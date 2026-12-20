@@ -5,8 +5,9 @@ import { clip } from "../gooko/helpers.ts";
 import type { GookoHome } from "../home.ts";
 import { loadPersonSettings } from "../settings.ts";
 import type { Store } from "../store.ts";
+import { calendarDay, personTimeZone } from "../time-zone.ts";
 
-/** Emergencies an agent may mark on its own judgment, per person per day (the host's calendar day). */
+/** Emergencies an agent may mark on its own judgment, per person per day (the person's calendar day, src/time-zone.ts). */
 export const JUDGED_DAILY_LIMIT = 3;
 
 export type JudgedGrant = { readonly granted: true; readonly left: number } | { readonly granted: false; readonly why: "off" | "limit" };
@@ -22,7 +23,7 @@ export function timeSensitiveReason(input: Readonly<Record<string, unknown>>): s
 export function takeJudgedTimeSensitive(home: Pick<GookoHome, "root">, store: Pick<Store, "kvGet" | "kvSet">, userId: string, now = Date.now()): JudgedGrant {
   if (!loadPersonSettings(home, userId).aiTimeSensitive) return { granted: false, why: "off" };
   const key = `time-sensitive:${userId}`;
-  const day = new Date(now).toLocaleDateString("en-CA");
+  const day = calendarDay(now, personTimeZone(store, userId));
   let used = 0;
   try {
     const saved = JSON.parse(store.kvGet(key) ?? "{}") as { day?: unknown; used?: unknown };

@@ -398,7 +398,7 @@ public enum ClientMessage: Sendable, Encodable {
 
     private enum CodingKeys: String, CodingKey {
         case t, token, platform, subscribe, state, conversationId, code, name, conversation, since, beforeSeq, limit,
-            key, command, method, params, language
+            key, command, method, params, language, timeZone
         case protocolVersion = "protocol"
     }
 
@@ -412,6 +412,8 @@ public enum ClientMessage: Sendable, Encodable {
             try c.encode(platform, forKey: .platform)
             // The server sends conversations only to an app in its protocol window (src/protocol.ts).
             try c.encode(AppIdentity.protocolVersion, forKey: .protocolVersion)
+            // Quiet hours and the person's day follow the zone the phone is in now, not the host's (src/time-zone.ts).
+            try c.encode(TimeZone.current.identifier, forKey: .timeZone)
             try c.encodeIfPresent(subscribe, forKey: .subscribe)
             try c.encodeIfPresent(state, forKey: .state)
             try c.encodeIfPresent(conversationId, forKey: .conversationId)

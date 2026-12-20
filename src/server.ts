@@ -42,6 +42,7 @@ import type { ListenAddress } from "./settings.ts";
 import type { MethodsIn, RequestMethod } from "./shared/methods.ts";
 import type { Store } from "./store.ts";
 import { suggestionInfoOf, taskInfoOf, tasksPayload } from "./tasks/requests.ts";
+import { notePersonTimeZone } from "./time-zone.ts";
 import type { TlsIdentity } from "./tls.ts";
 import type { UpdateService } from "./update/service.ts";
 
@@ -504,6 +505,8 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
         };
         live.set(socket, clientCtx);
         noteClientLanguage(options.store, user.id, clientCtx.language);
+        // Kept for the pushes that go out while no device is connected (src/time-zone.ts).
+        notePersonTimeZone(options.store, user.id, hello?.timeZone);
         if (clientCtx.platform !== "unknown") options.store.accounts.noteConnection(device.id, clientCtx.platform, clientCtx.isLocal);
         clearTimeout(authTimer);
         const onlineDevices = snapshotOnlineDevices(user.id);

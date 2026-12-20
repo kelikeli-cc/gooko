@@ -649,6 +649,8 @@ export class Connection extends EventEmitter<{ message: [message: ServerMessage]
         protocol: PROTOCOL_VERSION,
         // Always sent, empty without a credential: a hello without it is an app from before the field.
         localSecret: localSecret ?? "",
+        // Quiet hours and the person's day follow this zone, read afresh: the Mac may have travelled since the last hello.
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         ...(initialSub?.conversation ? { subscribe: initialSub } : {}),
         ...(initialState
           ? {

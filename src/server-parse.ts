@@ -127,6 +127,8 @@ export function parseMessage(data: unknown): ClientMessage | undefined {
       const canNotify = typeof value.canNotify === "boolean" ? value.canNotify : undefined;
       // Empty from an app that holds no credential: it still says the app knows the field.
       const localSecret = isString(value.localSecret, 200) ? value.localSecret : undefined;
+      // Checked against Intl where it is kept (src/time-zone.ts); a zone that is not known is ignored, not refused.
+      const timeZone = isString(value.timeZone, 100) ? value.timeZone : undefined;
       return {
         t: "hello",
         token: value.token,
@@ -138,6 +140,7 @@ export function parseMessage(data: unknown): ClientMessage | undefined {
         ...(conversationId ? { conversationId } : {}),
         ...(canNotify !== undefined ? { canNotify } : {}),
         ...(localSecret !== undefined ? { localSecret } : {}),
+        ...(timeZone !== undefined ? { timeZone } : {}),
       };
     }
     case "pair":

@@ -10,6 +10,7 @@ import { isLoopbackBind, normalizeServerUrl } from "./pairing.ts";
 import { personDir } from "./people.ts";
 import type { AutomationControlSettings, KeepAwakeMode, McpRoleScope, PersonPushSettings, QuietHoursSettings } from "./protocol.ts";
 import { supportedThinkingLevels, THINKING_LEVELS } from "./shared/thinking.ts";
+import { wallClockMinutes } from "./time-zone.ts";
 
 export { supportedThinkingLevels, THINKING_LEVELS };
 
@@ -130,8 +131,11 @@ export function parseQuietHours(raw: unknown, fallback: QuietHoursSettings = DEF
   };
 }
 
-/** True when `now` (host local time) falls inside the enabled quiet-hours window (supports overnight ranges like 22:00–09:00). */
-export function isInQuietHours(quietHours: QuietHoursSettings, now = Date.now()): boolean {
+/**
+ * True when `now`, on the wall clock of `timeZone` (the person's, src/time-zone.ts; the host's when it is missing or
+ * invalid), falls inside the enabled quiet-hours window (supports overnight ranges like 22:00–09:00).
+ */
+export function isInQuietHours(quietHours: QuietHoursSettings, now = Date.now(), timeZone?: string): boolean {
   if (!quietHours.enabled) return false;
   const start = normalizeClockHHMM(quietHours.start);
   const end = normalizeClockHHMM(quietHours.end);
@@ -139,8 +143,7 @@ export function isInQuietHours(quietHours: QuietHoursSettings, now = Date.now())
   const startMin = Number(start.slice(0, 2)) * 60 + Number(start.slice(3, 5));
   const endMin = Number(end.slice(0, 2)) * 60 + Number(end.slice(3, 5));
   if (startMin === endMin) return false;
-  const d = new Date(now);
-  const curMin = d.getHours() * 60 + d.getMinutes();
+  const curMin = wallClockMinutes(now, timeZone);
   return startMin < endMin ? curMin >= startMin && curMin < endMin : curMin >= startMin || curMin < endMin;
 }
 

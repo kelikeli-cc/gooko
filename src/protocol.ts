@@ -1523,6 +1523,11 @@ export type ClientMessage =
        * not enough. Missing from a desktop app made before the field, which is judged by its address.
        */
       readonly localSecret?: string;
+      /**
+       * The device's IANA time zone (`Europe/Berlin`). The server keeps the latest per person, so quiet hours and the
+       * day that counts judged emergencies follow the person's clock, not the host's; one `Intl` does not know is ignored.
+       */
+      readonly timeZone?: string;
     }
   /** First contact of a new device: a one-time code from `gooko pair`. Answered with a device token, once. */
   | { readonly t: "pair"; readonly code: string; readonly name: string }

@@ -21,6 +21,13 @@ struct ProtocolCodecTests {
         #expect(dict["protocol"] as? Int == AppIdentity.protocolVersion)
     }
 
+    @Test("Says its time zone in hello: quiet hours follow the person's clock, not the host's")
+    func helloCarriesTimeZone() throws {
+        let data = try JSONEncoder().encode(ClientMessage.hello(token: "tok_123", platform: .ios))
+        let dict = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(dict["timeZone"] as? String == TimeZone.current.identifier)
+    }
+
     @Test("Decodes welcome message with self, host, and conversations")
     func decodesWelcome() throws {
         let json = """

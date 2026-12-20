@@ -9,6 +9,7 @@ import type { ClientPushStatus, HostPushInfo, PushConfigView, RegisterPushParams
 import { clientUiLanguage } from "../reply-language.ts";
 import { isInQuietHours, loadPersonSettings, loadSettings, type PersonSettings, saveSettings } from "../settings.ts";
 import type { Store } from "../store.ts";
+import { personTimeZone } from "../time-zone.ts";
 import type { EnvelopeVault } from "../vault/envelope.ts";
 import { DirectApnsTransport, type PushSendResult, type PushTransport, parseApnsPrivateKey } from "./apns.ts";
 import { type AlertLevel, buildEncryptedApnsEnvelope, buildEncryptedSilentSyncEnvelope, decodePushKey, notificationWords, tokenHash } from "./crypto.ts";
@@ -397,7 +398,7 @@ export class PushService {
   /** How loud: an emergency is loud at any hour; anything else is silent in the person's quiet hours. */
   #level(event: PushNotifyEvent, person: Pick<PersonSettings, "quietHours">): AlertLevel {
     if (event.timeSensitive) return "time-sensitive";
-    return isInQuietHours(person.quietHours, this.#now()) ? "passive" : "active";
+    return isInQuietHours(person.quietHours, this.#now(), personTimeZone(this.#store, event.userId)) ? "passive" : "active";
   }
 
   #logEvent(event: PushNotifyEvent, text: string): void {
