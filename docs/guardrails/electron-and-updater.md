@@ -63,7 +63,7 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
   match the release's exact size and SHA-256; a delta manifest likewise. Archive and manifest paths with `..` are
   refused. `parseDesignatedRequirement` refuses an ad-hoc signature, and the staged app must satisfy the running
   app's requirement. An app under `/AppTranslocation/` or `/Volumes/` does not install. The release comes from the
-  public feed only, and every download is `https://` (`openDownload` in `apps/desktop/electron/http-download.ts`
+  public feeds only (Stable's, and on the Beta channel the `beta` release's beside it), and every download is `https://` (`openDownload` in `apps/desktop/electron/http-download.ts`
   refuses anything else).
 - **I9 The swap is atomic and rolls back.** The script of `buildAtomicSwapScript` waits up to 20 s (100 × 0.2 s) for
   `OLD_PID`, moves the app to `TARGET_APP.prev.OLD_PID`, moves the staged app in, and moves the backup back if that

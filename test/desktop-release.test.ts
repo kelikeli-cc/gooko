@@ -23,6 +23,13 @@ const plan: {
   plan(env: Record<string, string>, ports: Ports): { tag: string; version: string; build: string; prerelease: string };
   checkRemoteTag(repo: string, tag: string, commit: string, gh: (...args: string[]) => string): void;
   remoteTagCommit(repo: string, tag: string, gh: (...args: string[]) => string): string | undefined;
+  betaPointer(repo: string, gh: (...args: string[]) => string): { version?: string; build?: number } | undefined;
+  betaPointerCalls(options: {
+    release: { version: string; build: number };
+    pointed: { version?: string; build?: number } | undefined;
+    manifest: string;
+    head: string;
+  }): string[][];
 } = await import(new URL("../scripts/desktop-release.mjs", import.meta.url).href);
 const notesModule: {
   RELEASE_NOTES_DIR: string;
@@ -400,4 +407,51 @@ test("the tag on GitHub is peeled to its commit; a missing one is undefined", ()
     throw Object.assign(new Error("gh: Server Error (HTTP 500)"), { stderr: "gh: Server Error (HTTP 500)" });
   };
   assert.throws(() => plan.remoteTagCommit("acme/app", "v0.2.0", down), /HTTP 500/);
+});
+
+test("the Beta channel points at the newest release or beta published, and is never the latest release", () => {
+  const notFound = Object.assign(new Error("gh failed"), { stderr: "gh: Not Found (HTTP 404)" });
+  const answers =
+    (release: unknown, manifest?: string) =>
+    (...args: string[]) => {
+      if (args.includes("Accept: application/octet-stream")) {
+        if (manifest === undefined) throw new Error("download failed");
+        return manifest;
+      }
+      if (release === undefined) throw notFound;
+      return JSON.stringify(release);
+    };
+  assert.equal(plan.betaPointer("acme/app", answers(undefined)), undefined);
+  assert.deepEqual(plan.betaPointer("acme/app", answers({ assets: [] })), {});
+  const withManifest = { assets: [{ id: 9, name: "latest.json" }] };
+  assert.deepEqual(plan.betaPointer("acme/app", answers(withManifest, JSON.stringify({ version: "0.3.0-beta.1", build: 210 }))), {
+    version: "0.3.0-beta.1",
+    build: 210,
+  });
+  assert.deepEqual(plan.betaPointer("acme/app", answers(withManifest, "<html>")), {});
+  assert.deepEqual(plan.betaPointer("acme/app", answers(withManifest)), {});
+  assert.throws(
+    () =>
+      plan.betaPointer("acme/app", () => {
+        throw new Error("HTTP 500");
+      }),
+    /500/,
+  );
+
+  const calls = (release: { version: string; build: number }, pointed: { version?: string; build?: number } | undefined) =>
+    plan.betaPointerCalls({ release, pointed, manifest: "/stage/latest.json", head: "abc" });
+  // None yet: made, as a prerelease that is never the latest, with this manifest.
+  const [create] = calls({ version: "0.3.0-beta.1", build: 210 }, undefined);
+  assert.deepEqual(create?.slice(0, 4), ["release", "create", "beta", "/stage/latest.json"]);
+  for (const flag of ["--prerelease", "--latest=false"]) assert.ok(create?.includes(flag), flag);
+  assert.equal(create?.[create.indexOf("--target") + 1], "abc");
+  // A beta, then its release: each newer, each pointed at.
+  const upload = [["release", "upload", "beta", "/stage/latest.json", "--clobber"]];
+  assert.deepEqual(calls({ version: "0.3.0-beta.2", build: 211 }, { version: "0.3.0-beta.1", build: 210 }), upload);
+  assert.deepEqual(calls({ version: "0.3.0", build: 212 }, { version: "0.3.0-beta.2", build: 211 }), upload);
+  // A fix of an older line, or the same release again: left where it is.
+  assert.deepEqual(calls({ version: "0.2.1", build: 213 }, { version: "0.3.0", build: 212 }), []);
+  assert.deepEqual(calls({ version: "0.3.0", build: 212 }, { version: "0.3.0", build: 212 }), []);
+  // A manifest it cannot read: pointed again.
+  assert.deepEqual(calls({ version: "0.3.0", build: 212 }, {}), upload);
 });

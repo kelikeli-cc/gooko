@@ -125,6 +125,53 @@ export function remoteTagCommit(repo, tag, ghRun = gh) {
   return object?.type === "commit" ? object.sha : undefined;
 }
 
+/**
+ * The rolling release the Beta channel reads (`betaFeedUrl`, apps/desktop/electron/public-release.ts): a prerelease,
+ * never the latest, whose one file is the latest.json of the newest release or beta published since it began. Its own
+ * tag does not move: what it points at is the manifest.
+ */
+export const BETA_POINTER = "beta";
+const BETA_POINTER_NOTES =
+  "The Beta channel. Gooko reads the latest.json here to offer the newest release or beta to the Macs that chose betas. Install a beta from its own release page.";
+
+/**
+ * What the Beta channel points at now: undefined when there is no `beta` release yet, `{}` when it has no readable
+ * manifest, else the manifest's version and build.
+ */
+export function betaPointer(repo, ghRun = gh) {
+  let release;
+  try {
+    release = JSON.parse(ghRun("api", `repos/${repo}/releases/tags/${BETA_POINTER}`));
+  } catch (error) {
+    if (/HTTP 404/.test(String(error?.stderr || error?.message || ""))) return undefined;
+    throw error;
+  }
+  const asset = release.assets?.find((file) => file.name === "latest.json");
+  if (!asset) return {};
+  try {
+    const manifest = JSON.parse(ghRun("api", "-H", "Accept: application/octet-stream", `repos/${repo}/releases/assets/${asset.id}`));
+    return typeof manifest.version === "string" && Number.isSafeInteger(manifest.build) ? { version: manifest.version, build: manifest.build } : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * The gh calls that point the Beta channel at `release` (its `manifest`, latest.json, published already), none when
+ * it points at a newer one: a fix for an older line leaves it. `pointed`: betaPointer's answer. `head`: where the `beta`
+ * tag starts when the release is made.
+ */
+export function betaPointerCalls({ release, pointed, manifest, head }) {
+  if (pointed?.version !== undefined) {
+    const order = compareReleases(release, pointed);
+    if (order !== undefined && order <= 0) return [];
+  }
+  if (pointed) return [["release", "upload", BETA_POINTER, manifest, "--clobber"]];
+  return [
+    ["release", "create", BETA_POINTER, manifest, "--title", "Gooko Beta", "--notes", BETA_POINTER_NOTES, "--prerelease", "--latest=false", "--target", head],
+  ];
+}
+
 /** Throws unless `tag` names `commit` on GitHub: what was built is what the tag is. */
 export function checkRemoteTag(repo, tag, commit, ghRun = gh) {
   const now = remoteTagCommit(repo, tag, ghRun);

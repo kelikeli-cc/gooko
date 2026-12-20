@@ -26,7 +26,17 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { isDeveloperIdSigned, isStapled, notarizeAndStapleApp, notarizeAndStapleDmg, resolveNotaryAuthArgs } from "../apps/desktop/scripts/codesign.mjs";
 import { desktopReleaseId } from "../apps/desktop/scripts/release-id.mjs";
-import { checkBuildAbove, checkRemoteTag, latestReleaseTitle, listReleases, makesLatest, releaseArgs, releaseTag } from "./desktop-release.mjs";
+import {
+  betaPointer,
+  betaPointerCalls,
+  checkBuildAbove,
+  checkRemoteTag,
+  latestReleaseTitle,
+  listReleases,
+  makesLatest,
+  releaseArgs,
+  releaseTag,
+} from "./desktop-release.mjs";
 import { readNotesArg, releaseNotes, releaseNotesFile } from "./release-notes.mjs";
 
 const require = createRequire(import.meta.url);
@@ -334,6 +344,17 @@ if (opts.github) {
   // A draft from a run that broke off gets this run's title and notes too. A prerelease is never the latest: Gooko 0.1.x
   // reads the latest release only, and orders 0.2.0-beta.1 as 0.2.0.
   gh(args.publish);
+  // Then the Beta channel, releases and betas alike, unless it points at a newer one already. The release is out by
+  // now: a failure here is said, not a failed release (the next one points it again; or by hand, the command said).
+  try {
+    const calls = betaPointerCalls({ release: { version, build }, pointed: betaPointer(githubRepo), manifest: join(GITHUB_DIR, "latest.json"), head });
+    if (calls.length) console.log(`==> Pointing the Beta channel at ${version} (${build})`);
+    for (const call of calls) gh(call);
+  } catch (error) {
+    console.log(
+      `::warning::The Beta channel still points at an older release (${error instanceof Error ? error.message : error}). By hand: gh release download ${githubTag} -p latest.json --repo ${githubRepo}, then gh release upload beta latest.json --clobber --repo ${githubRepo}`,
+    );
+  }
 }
 
 if (opts.installLocal) {

@@ -16,14 +16,14 @@ import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 import type { App, Shell } from "electron";
 import { compareReleases } from "../../../src/shared/version.ts";
-import type { DesktopInstallBlockReason, DesktopReleaseInfo, DesktopUpdatePhase, DesktopUpdateState } from "../src/clientTypes.ts";
+import type { DesktopInstallBlockReason, DesktopReleaseInfo, DesktopUpdateChannel, DesktopUpdatePhase, DesktopUpdateState } from "../src/clientTypes.ts";
 import type { UpdateNet } from "./http-download.ts";
 import { openDownload } from "./http-download.ts";
 import identity from "./identity.json" with { type: "json" };
 import type { IpcRegistrar, Trusted } from "./ipc-main.ts";
 import { handleIpc } from "./ipc-main.ts";
 import { say } from "./main-text.ts";
-import { fetchPublicRelease, releaseFeedUrl } from "./public-release.ts";
+import { betaFeedUrl, fetchPublicRelease, releaseFeedUrl } from "./public-release.ts";
 import type { DownloadWithSha256, FullArchiveAttempt } from "./updater-stage.ts";
 import { stageUpdateBundle, validateAaEntries, validateZipEntries } from "./updater-stage.ts";
 
@@ -259,6 +259,9 @@ export interface DesktopUpdaterDeps {
   dismissedRelease?: () => string | undefined;
   /** Keeps a skipped release for the next start: it stays skipped until a newer one is published. */
   rememberDismissedRelease?: (key: string) => void;
+  /** The channel chosen, as kept across restarts (window-state.json); undefined: Stable. */
+  channel?: () => DesktopUpdateChannel | undefined;
+  rememberChannel?: (channel: DesktopUpdateChannel) => void;
 }
 
 /** Creates the Electron main-process desktop updater controller and registers its IPC handlers. */
@@ -273,6 +276,9 @@ export function createDesktopUpdater(deps: DesktopUpdaterDeps) {
   // The public feed's release, when it is a build for this Mac.
   let latestRelease: DesktopReleaseInfo | undefined;
   const feedUrl = releaseFeedUrl(deps.app.getAppPath());
+  // The Beta channel reads the rolling `beta` release beside it too, and offers whichever is newer.
+  const betaUrl = betaFeedUrl(feedUrl);
+  let channel: DesktopUpdateChannel = betaUrl && deps.channel?.() === "beta" ? "beta" : "stable";
   // Each read of the public feed takes a number; only the latest one started changes `latestRelease`.
   let publicReads = 0;
   let phase: DesktopUpdatePhase = "idle";
@@ -291,6 +297,8 @@ export function createDesktopUpdater(deps: DesktopUpdaterDeps) {
     const effectivePhase: DesktopUpdatePhase = phase === "idle" && available ? "available" : phase === "available" && !available ? "idle" : phase;
     return {
       phase: effectivePhase,
+      channel,
+      betaOffered: Boolean(betaUrl),
       current,
       release: latestRelease,
       available,
@@ -343,14 +351,36 @@ export function createDesktopUpdater(deps: DesktopUpdaterDeps) {
   const readPublicFeed = async (): Promise<{ ok: boolean; error?: unknown }> => {
     if (!feedUrl) return { ok: false };
     const read = ++publicReads;
-    try {
-      const release = await fetchPublicRelease({ url: feedUrl, fetch: (url, init) => deps.net.fetch(url, init) });
-      if (read === publicReads) latestRelease = fits(release);
-      return { ok: true };
-    } catch (error) {
-      console.warn("public release feed:", error instanceof Error ? error.message : error);
-      return { ok: false, error };
+    const urls = channel === "beta" && betaUrl ? [feedUrl, betaUrl] : [feedUrl];
+    const reads = await Promise.allSettled(urls.map((url) => fetchPublicRelease({ url, fetch: (u, init) => deps.net.fetch(u, init) })));
+    const failed = reads.filter((result) => result.status === "rejected");
+    for (const result of failed) console.warn("public release feed:", result.reason instanceof Error ? result.reason.message : result.reason);
+    // Every feed failed: said. On the Beta channel one that answers is enough (a `beta` release not published yet
+    // answers 404, which is no release).
+    if (failed.length === reads.length) return { ok: false, error: failed[0]?.reason };
+    let newest: DesktopReleaseInfo | undefined;
+    for (const result of reads) {
+      const release = result.status === "fulfilled" ? fits(result.value) : undefined;
+      if (release && (!newest || (compareReleases(release, newest) ?? 0) > 0)) newest = release;
     }
+    if (read === publicReads) latestRelease = newest;
+    return { ok: true };
+  };
+
+  /**
+   * Stable or Beta, kept for the next start, then the feed read again (when nothing is being installed). Leaving Beta
+   * goes back to nothing: a beta that runs stays until Stable has a newer release.
+   */
+  const setChannel = async (next: DesktopUpdateChannel): Promise<DesktopUpdateState> => {
+    if (next === channel || (next === "beta" && !betaUrl)) return getState();
+    channel = next;
+    deps.rememberChannel?.(next);
+    if (!settled()) {
+      emit();
+      return getState();
+    }
+    latestRelease = undefined;
+    return checkForUpdate();
   };
 
   const settled = (): boolean => phase === "idle" || phase === "available" || phase === "error";
@@ -561,6 +591,10 @@ export function createDesktopUpdater(deps: DesktopUpdaterDeps) {
       if (dismissedKey) deps.rememberDismissedRelease?.(dismissedKey);
       emit();
       return getState();
+    },
+    "gooko:setUpdateChannel": async (event, next) => {
+      if (!deps.trusted(event) || (next !== "stable" && next !== "beta")) return undefined;
+      return setChannel(next);
     },
     "gooko:openUpdateDmg": async (event) => {
       if (!deps.trusted(event)) return false;

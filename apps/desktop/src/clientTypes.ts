@@ -199,8 +199,14 @@ export type DesktopUpdatePhase = "idle" | "checking" | "available" | "downloadin
 
 export type DesktopInstallBlockReason = "not_packaged" | "unsupported_platform" | "translocated" | "mounted_volume" | "not_writable";
 
+/** Which releases the app offers: Stable's, or Stable's and the betas' (whichever is newer). */
+export type DesktopUpdateChannel = "stable" | "beta";
+
 export interface DesktopUpdateState {
   readonly phase: DesktopUpdatePhase;
+  readonly channel: DesktopUpdateChannel;
+  /** The feed has a Beta channel beside it (a GitHub release feed): the person may choose it. */
+  readonly betaOffered: boolean;
   readonly current: {
     readonly version: string;
     readonly build: number;
