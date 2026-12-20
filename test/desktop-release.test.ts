@@ -222,6 +222,13 @@ test("notes are a Markdown subset: paragraphs, ### groups of both languages, fla
   rejects("- Fish &amp; chips.", "- 菜单。", /no escapes or entities/);
   rejects("- A ~small~ menu.", "- 菜单。", /does not close/);
   rejects("- Fixed in #123.", "- 菜单。", /no issue or PR numbers/);
+  // GitHub's own extensions: a table without outer pipes, a bare link, an address.
+  rejects("Feature | Behavior\n--- | ---\nMemory | Optional", "- 菜单。", /no tables/);
+  rejects("- See https://example.com/setup.", "- 菜单。", /no links or addresses/);
+  rejects("- See www.example.com.", "- 菜单。", /no links or addresses/);
+  rejects("- Write to help@example.com.", "- 菜单。", /no links or addresses/);
+  // A bold anchor wrapped onto the next line is one anchor, in the check as in the app.
+  assert.doesNotThrow(() => notesModule.parseNotesFile(both("- **Memory and\n  reply language:** Choose a language.", "- **记忆与\n  回复语言**：可以选择。")));
   // What CommonMark joins, the app joins too: an item's next line, written flush or indented.
   assert.doesNotThrow(() => notesModule.parseNotesFile(both("- A menu\nthat wraps.\n- And\n  another.", "- 菜单。")));
 });

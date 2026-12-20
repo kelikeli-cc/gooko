@@ -51,7 +51,7 @@ function subsetBlocks(nodes) {
     for (const node of children) {
       const part =
         node.type === "strong"
-          ? { kind: "strong", text: plain(node) }
+          ? { kind: "strong", text: plain(node).replace(/[ \t]*\n[ \t]*/g, " ") }
           : node.type === "inlineCode"
             ? { kind: "code", text: node.value }
             : { kind: "text", text: node.value.replace(/[ \t]*\n[ \t]*/g, " ") };
@@ -90,7 +90,9 @@ function checkSection(nodes, language, source) {
           : `markup that does not close (bold is **…**, nothing else): ${value}`,
       );
     }
-    if (/^\s*\|.*\|\s*$/m.test(value)) throw new Error(`no tables: ${value}`);
+    // GitHub reads Markdown with its own extensions (GFM): a table, an address or a bare link becomes one there.
+    if (/^\s*\|.*\|\s*$/m.test(value) || /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?\s*$/m.test(value)) throw new Error(`no tables: ${value}`);
+    if (/\bhttps?:\/\/|\bwww\.[\w-]|[\w.+-]+@[\w-]+\.[\w.-]+/i.test(value)) throw new Error(`no links or addresses: ${value}`);
     if (/(?:^|\s)#\d+\b/.test(value)) throw new Error(`no issue or PR numbers: ${value}`);
   };
   // Text as written: an escape (\_) or an entity (&amp;) would read as typed in the app.

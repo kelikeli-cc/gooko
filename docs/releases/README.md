@@ -135,7 +135,8 @@ Added memory controls and reply language in Settings, and fixed PR follow-up acr
 `scripts/release-notes.mjs` reads each file as Markdown and checks it in every pull request (`test/desktop-release.test.ts`):
 
 - **Shape:**
-  - Only the blocks and inline marks above. A link, an image, HTML, a table or a nested list stops it.
+  - Only the blocks and inline marks above. A link (bare ones too: GitHub makes them links), an address, an image,
+    HTML, a table or a nested list stops it.
   - One spelling each: `**` for bold, `- ` for items with no blank line between them, one backtick for code, plain
     text in headings, and characters as themselves (no `\_` escapes or `&amp;` entities).
   - The desktop app’s reader (`apps/desktop/src/releaseNotesText.ts`) must see the blocks CommonMark sees: a file it
