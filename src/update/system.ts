@@ -85,7 +85,12 @@ export function gitPort(dir: string, run: Run): GitPort {
       const merge = await quiet("config", "--get", `branch.${branch}.merge`);
       return remote && remote !== "." && merge ? { remote, branch: merge.replace(/^refs\/heads\//, "") } : undefined;
     },
-    fetch: async (remote, branch) => void (await git("fetch", "--no-tags", remote, `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`)),
+    fetch: async (remote, branch) => void (await git("fetch", "--no-tags", "--", remote, `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`)),
+    // Not forced: a release's tag does not move, and one that differs here is not overwritten. One name, no pattern.
+    fetchTag: async (remote, tag) => {
+      if (!/^\w[\w.+-]*(?:\/\w[\w.+-]*)*$/.test(tag) || tag.includes("..")) throw new Error(`not a tag name: ${tag}`);
+      await git("fetch", "--no-tags", "--", remote, `refs/tags/${tag}:refs/tags/${tag}`);
+    },
     resolve: (ref) => quiet("rev-parse", "--verify", "--quiet", `${ref}^{commit}`),
     isAncestor: async (ancestor, descendant) => (await quiet("merge-base", "--is-ancestor", ancestor, descendant)) !== undefined,
     log: async (from, to) =>

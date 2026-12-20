@@ -13,7 +13,7 @@ Started on the host with
 ```bash
 node src/cli.ts update            # update to the tip of the tracked branch
 node src/cli.ts update --check    # only say what would happen: the running commit, the target, the commits between
-node src/cli.ts update --ref <commit>
+node src/cli.ts update --ref <commit>  # or a release tag (v0.2.0): fetched from the tracked remote when not here (--check too)
 node src/cli.ts update --force    # do not wait for running turns: restart with the usual 150-second drain
 node src/cli.ts update --by 03:00 # wait for idle until the next 03:00 on the host's clock, then as --force
 ```
@@ -44,8 +44,10 @@ refuses; Settings → Devices → Advanced → Repair background service sets it
 
 ## The app's copy
 
-Releases are `version+build` (`release.json` beside the server's `package.json`, written when the app is packaged);
-the build decides which is newer. The newer app on the Mac is the source: the desktop app records where it runs from
+Releases are `version+build` (`release.json` beside the server's `package.json`, written when the app is packaged).
+Which is newer is `compareReleases` (`src/shared/version.ts`), as for the desktop app's own update: the version by
+SemVer precedence (a prerelease before its release), then the build; a hotfix of the version before, built later, is
+older. The newer app on the Mac is the source: the desktop app records where it runs from
 (`~/.gooko/server/app.json`) and, after it updated itself, starts the server's update from its own copy
 (`update --app <…/Gooko.app/Contents/Helpers/Gooko Server.app> --by 03:00`). Settings → Updates & about → Server update
 on any device starts the same. The updater always runs from the newer app's copy, never from the one it replaces.

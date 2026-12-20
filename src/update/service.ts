@@ -115,6 +115,8 @@ function localizeUpdateReason(reason: string, language?: ClientLanguage): string
   if (upstream) return `分支 ${upstream[1]} 尚未关联远程分支`;
   const older = /^the app's server \((.+)\) is older than the running one \((.+)\)$/.exec(reason);
   if (older) return `应用内置的服务版本（${older[1]}）比当前运行版本（${older[2]}）更旧`;
+  const incomparable = /^the app's server \((.+)\) cannot be compared with the running one \((.+)\)$/.exec(reason);
+  if (incomparable) return `无法比较应用内置的服务版本（${incomparable[1]}）和当前运行版本（${incomparable[2]}）`;
   const moved = /^the app now carries (.+), not (.+); check for updates again$/.exec(reason);
   if (moved) return `应用内置版本已变为 ${moved[1]}（而非 ${moved[2]}），请重新检查更新`;
   const missing = /^(.+) does not exist$/.exec(reason);

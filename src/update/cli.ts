@@ -1,4 +1,4 @@
-// `node src/cli.ts update [--check] [--force] [--by HH:MM] [--ref <commit>]`: the update engine run on the host,
+// `node src/cli.ts update [--check] [--force] [--by HH:MM] [--ref <commit | tag>]`: the update engine run on the host,
 // outside the service's process tree. Typed in a terminal it starts itself detached (DETACHED_ENV) and follows that
 // run's log, so a terminal or SSH session that closes stops only the following. The app's button and the agent's
 // request start the detached run directly.
@@ -13,7 +13,7 @@ import { activeRun, askToGiveWay, isRunId, newRunId, readReport, shortRelease, t
 import { systemPorts } from "./system.ts";
 import type { UpdateReport, UpdateRequester } from "./types.ts";
 
-const USAGE = "usage: node src/cli.ts update [--check] [--force] [--by HH:MM] [--ref <commit> | --app <Gooko Server.app>]";
+const USAGE = "usage: node src/cli.ts update [--check] [--force] [--by HH:MM] [--ref <commit | tag> | --app <Gooko Server.app>]";
 /** How long a new run waits for the one in progress to give way or finish. */
 const GIVE_WAY_MS = 15 * 60_000;
 
@@ -51,7 +51,7 @@ export function parseUpdateArgs(args: readonly string[]): UpdateArgs | string {
       if (nextClockTime(parsed.by) === undefined) return "--by needs a time of day, like 03:00";
     } else if (arg === "--ref") {
       parsed.ref = value();
-      if (!/^\w[\w./+-]*$/.test(parsed.ref)) return "--ref needs a commit (or, with --app, a release)";
+      if (!/^\w[\w./+-]*$/.test(parsed.ref)) return "--ref needs a commit or a release tag (or, with --app, a release)";
     } else if (arg === "--app") {
       parsed.app = value();
       if (!parsed.app.startsWith("/") || !parsed.app.endsWith(".app")) return "--app needs the path of a Gooko Server.app";

@@ -15,6 +15,7 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 import type { App, Shell } from "electron";
+import { compareReleases } from "../../../src/shared/version.ts";
 import type { DesktopInstallBlockReason, DesktopReleaseInfo, DesktopUpdatePhase, DesktopUpdateState } from "../src/clientTypes.ts";
 import type { UpdateNet } from "./http-download.ts";
 import { openDownload } from "./http-download.ts";
@@ -33,16 +34,9 @@ const BUNDLE_ID = identity.appId;
 const MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024;
 const LSREGISTER_PATH = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
 
-/** Parses major.minor.patch from semver string. */
-function parseSemverCore(value: string): [number, number, number] | null {
-  const match = /^(\d+)\.(\d+)\.(\d+)/.exec(String(value ?? "").trim());
-  if (!match) return null;
-  return [Number(match[1]), Number(match[2]), Number(match[3])];
-}
-
 /**
- * Returns true when `latest` is strictly newer than `current` (semver first, then integer build)
- * and matches macOS + CPU architecture.
+ * Returns true when `latest` is strictly newer than `current` (`compareReleases`: the version by SemVer precedence,
+ * prereleases included, then the build) and matches macOS + CPU architecture.
  */
 export function isNewerDesktopRelease(
   current: { version: string; build: number; arch: string; platform?: string },
@@ -51,16 +45,8 @@ export function isNewerDesktopRelease(
   if (!latest || typeof latest !== "object") return false;
   if (latest.platform && latest.platform !== (current.platform ?? "darwin")) return false;
   if (latest.arch && latest.arch !== current.arch) return false;
-  const curVer = parseSemverCore(current.version);
-  const nextVer = parseSemverCore(latest.version ?? "");
-  if (!curVer || !nextVer) return false;
-  for (let i = 0; i < 3; i += 1) {
-    const next = nextVer[i] ?? 0;
-    const cur = curVer[i] ?? 0;
-    if (next !== cur) return next > cur;
-  }
-  const nextBuild = typeof latest.build === "number" && Number.isInteger(latest.build) ? latest.build : 0;
-  return nextBuild > (current.build || 0);
+  const order = compareReleases({ version: latest.version ?? "", build: latest.build ?? 0 }, current);
+  return order !== undefined && order > 0;
 }
 
 /**

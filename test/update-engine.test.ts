@@ -90,6 +90,7 @@ function ports(w: World, patch: (parts: GitSourceParts) => GitSourceParts = (par
           dirty: async () => w.dirty,
           upstream: async () => w.upstream,
           fetch: async (remote, branch) => call(`fetch ${remote} ${branch}`),
+          fetchTag: async (remote, tag) => call(`fetch tag ${remote} ${tag}`),
           resolve: async (ref) => (ref === "origin/main" || ref === "fork/next" ? w.remoteTip : /^[0-9a-f]{40}$/.test(ref) ? ref : undefined),
           isAncestor: async (ancestor, descendant) => ancestor === A && !w.diverged.has(descendant),
           log: async (_from, to) => [{ sha: to, subject: "feat: something" }],

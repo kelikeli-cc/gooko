@@ -4,10 +4,10 @@
 // size and SHA-256 against this manifest and the app inside it against the running app's signature.
 import fs from "node:fs";
 import path from "node:path";
+import { parseVersion } from "../../../src/shared/version.ts";
 import type { DesktopDeltaInfo, DesktopReleaseInfo } from "../src/clientTypes.ts";
 
 const SHA256_RE = /^[a-f0-9]{64}$/;
-const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?$/;
 const LANGUAGE_TAG_RE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 const NOTES_LIMIT = 2000;
 const FETCH_TIMEOUT_MS = 20_000;
@@ -56,7 +56,8 @@ export function parsePublicRelease(raw: unknown): DesktopReleaseInfo | undefined
   const size = positiveInt(obj.size);
   const notes = typeof obj.notes === "string" ? obj.notes.trim().slice(0, NOTES_LIMIT) : "";
   const zipPath = httpsUrl(obj.zipPath);
-  if (!SEMVER_RE.test(version) || !build || !arch || !platform || !sha || !size || !publishedAt || !zipPath) {
+  // A version the updater could not compare is no release (src/shared/version.ts).
+  if (!parseVersion(version) || !build || !arch || !platform || !sha || !size || !publishedAt || !zipPath) {
     return undefined;
   }
   const out: Writable<DesktopReleaseInfo> = { version, build, arch, platform, sha256: sha, size, notes, publishedAt, zipPath };

@@ -129,6 +129,8 @@ export interface GitPort {
   /** `remote/branch` the branch tracks. */
   upstream(branch: string): Promise<{ remote: string; branch: string } | undefined>;
   fetch(remote: string, branch: string): Promise<void>;
+  /** Fetches one tag (and no other) from `remote`; a tag already here is not moved. Throws when it has none. */
+  fetchTag(remote: string, tag: string): Promise<void>;
   resolve(ref: string): Promise<string | undefined>;
   isAncestor(ancestor: string, descendant: string): Promise<boolean>;
   log(from: string, to: string): Promise<UpdateCommit[]>;

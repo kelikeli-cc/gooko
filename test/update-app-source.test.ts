@@ -9,9 +9,9 @@ import { runUpdate } from "../src/update/engine.ts";
 import type { LiveStatus, UpdatePorts } from "../src/update/types.ts";
 import { scratch } from "./helpers.ts";
 
-function helper(path: string, build: number): string {
+function helper(path: string, build: number, version = "0.1.0"): string {
   mkdirSync(join(path, "Contents", "Resources", "server"), { recursive: true });
-  writeFileSync(join(path, "Contents", "Resources", "server", "release.json"), JSON.stringify({ version: "0.1.0", build }));
+  writeFileSync(join(path, "Contents", "Resources", "server", "release.json"), JSON.stringify({ version, build }));
   writeFileSync(join(path, "Contents", "Resources", "node"), "");
   return path;
 }
@@ -52,6 +52,35 @@ test("the app's copy updates by build: newer is the target, the same is up to da
   assert.deepEqual(await source.plan({ ref: "0.1.0+119" }), { ok: false, reason: "the app now carries 0.1.0+118, not 0.1.0+119; check for updates again" });
   const older = setup("app-source-older", { app: 116 });
   assert.deepEqual(await older.source.plan({}), { ok: false, reason: "the app's server (0.1.0+116) is older than the running one (0.1.0+117)" });
+});
+
+test("the version goes before the build: a hotfix of the version before is refused over the next one's beta", async () => {
+  const at = (name: string, installed: [string, number], app: [string, number]) => {
+    const { root, source } = setup(name);
+    helper(join(root, "server", "Gooko Server.app"), installed[1], installed[0]);
+    helper(join(root, "Gooko.app", "Contents", "Helpers", "Gooko Server.app"), app[1], app[0]);
+    return { root, source };
+  };
+  const hotfix = at("app-source-hotfix", ["0.2.0-beta.1", 204], ["0.1.2", 208]);
+  assert.deepEqual(await hotfix.source.plan({}), {
+    ok: false,
+    reason: "the app's server (0.1.2+208) is older than the running one (0.2.0-beta.1+204)",
+  });
+  // Running another copy than the one in place: compared with the one that runs the same way.
+  assert.deepEqual(await hotfix.source.plan({}, "0.2.0-beta.2+206"), {
+    ok: false,
+    reason: "the app's server (0.1.2+208) is older than the running one (0.2.0-beta.2+206)",
+  });
+  const release = at("app-source-release", ["0.2.0-beta.2", 206], ["0.2.0", 205]);
+  assert.deepEqual(await release.source.plan({}), {
+    ok: true,
+    plan: { from: "0.2.0-beta.2+206", to: "0.2.0+205", source: join(release.root, "Gooko.app"), commits: [] },
+  });
+  const unreadable = at("app-source-unreadable", ["0.1.1", 203], ["next", 204]);
+  assert.deepEqual(await unreadable.source.plan({}), {
+    ok: false,
+    reason: "the app's server (next+204) cannot be compared with the running one (0.1.1+203)",
+  });
 });
 
 test("prepared beside the running copy, switched by renames and put back", async () => {

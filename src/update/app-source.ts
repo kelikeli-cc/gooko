@@ -7,6 +7,7 @@
 import { existsSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { appReleaseId, readReleaseFile } from "../release.ts";
+import { compareReleases, type Release } from "../shared/version.ts";
 import type { ReleaseSource, UpdatePlan } from "./types.ts";
 
 type Run = (command: string, args: readonly string[], options?: { timeoutMs?: number }) => Promise<string>;
@@ -22,6 +23,13 @@ export interface AppSourceParts {
 }
 
 const serverDir = (helper: string) => join(helper, "Contents", "Resources", "server");
+
+/** Why the app's server is not installed over `running` (`compareReleases`: the version first, then the build). */
+function notNewer(to: Release & { readonly id: string }, current: Release, running: string): { ok: false; reason: string } | undefined {
+  const order = compareReleases(to, current);
+  if (order === undefined) return { ok: false, reason: `the app's server (${to.id}) cannot be compared with the running one (${running})` };
+  return order < 0 ? { ok: false, reason: `the app's server (${to.id}) is older than the running one (${running})` } : undefined;
+}
 
 /**
  * The app whose copy of the server updates the installed one: the desktop app records where it runs from at each
@@ -80,12 +88,13 @@ export function appSource(parts: AppSourceParts): ReleaseSource {
       if (options.ref && options.ref !== to.id) return { ok: false, reason: `the app now carries ${to.id}, not ${options.ref}; check for updates again` };
       // Another copy than the one in place runs: an update stopped after its switch (`previous` holds the running one).
       // Servers from before release ids report a commit, not `version+build`: those go by the copy in place.
-      const build = running ? /\+(\d+)$/.exec(running)?.[1] : undefined;
-      const runningBuild = build === undefined ? undefined : Number(build);
-      if (running && runningBuild !== undefined && running !== from.id) {
-        if (to.build < runningBuild) return { ok: false, reason: `the app's server (${to.id}) is older than the running one (${running})` };
+      const id = running ? /^(.+)\+(\d+)$/.exec(running) : null;
+      const runningRelease: Release | undefined = id ? { version: id[1]!, build: Number(id[2]) } : undefined;
+      if (running && runningRelease && running !== from.id) {
+        const refused = notNewer(to, runningRelease, running);
+        if (refused) return refused;
         // The copy in place is the target: restart onto it, with the running one to go back to.
-        if (to.build === from.build && releaseOf(previous)?.id === running) {
+        if (to.id === from.id && releaseOf(previous)?.id === running) {
           return { ok: true, plan: { from: running, to: from.id, installed: from.id, source: appOf(parts.from), commits: [] } };
         }
         // Switching now would replace `previous`, the copy that runs, or have none to go back to.
@@ -94,8 +103,9 @@ export function appSource(parts: AppSourceParts): ReleaseSource {
           reason: `the server runs ${running}, not the copy in place (${from.id}); restart the server (it starts ${from.id}), then update`,
         };
       }
-      if (to.build < from.build) return { ok: false, reason: `the app's server (${to.id}) is older than the running one (${from.id})` };
-      const target = to.build === from.build ? from.id : to.id;
+      const refused = notNewer(to, from, from.id);
+      if (refused) return refused;
+      const target = compareReleases(to, from) === 0 ? from.id : to.id;
       return { ok: true, plan: { from: from.id, to: target, source: appOf(parts.from), commits: [] } };
     },
     prepare: (plan: UpdatePlan) =>
