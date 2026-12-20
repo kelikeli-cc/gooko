@@ -25,11 +25,15 @@ A desktop release is a pushed tag. GitHub Actions builds, signs, notarizes and p
 - The commit is on `main` or a `release/` branch, and CI passed. On a `release/` branch only, it brings no migration
   that main lacks or has otherwise (below). CI passed when:
   - its own "CI result" passed. One that failed stops the release, whatever else passed.
-  - Or, its own run not done yet, the newest CI run of the pull request it was merged from passed every job, and that
-    pull request's head has the same tree (the same code and workflow). The path-filtered jobs (macOS, iOS) count
-    only when they ran for every change since main before the merge (`ciPassed`, with the table of
-    `scripts/verify-changed.mjs`). A pull request behind main, or merged with other changes, has another tree: then
-    wait for main's run.
+  - Or, its own run not done yet, the newest CI run of the pull request it was merged from passed (`ciPassed`):
+    - the pull request's head has the same tree as the commit (the same code and workflow), and is that pull
+      request's alone (not also a backport's);
+    - main as it was before the merge is in that head, and the pull request was not moved to another base after the
+      run: the run then tested that very tree;
+    - every job passed, and the macOS and iOS steps ran (tests, packaging, the window) when the changes since main
+      before the merge call for them, by the table of `scripts/verify-changed.mjs`.
+
+    A pull request behind main, or merged with other changes, does not count: then wait for main's run.
 - The build is above every release's build.
 
 ### What it does
