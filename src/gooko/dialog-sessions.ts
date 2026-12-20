@@ -45,17 +45,25 @@ export const FOLLOWING_NOTE =
 async function handlePrFollowDialog(ctx: GookoDialogContext, row: ConversationRow, method: string, input: Record<string, unknown>): Promise<unknown> {
   const follower = ctx.prFollow;
   if (!follower) throw new Error("PR follow-up is not available on this server");
+  /** The PR named: one of the session's several; without it, the session's. */
+  const pr = typeof input.pr === "string" && input.pr.trim() ? input.pr.trim() : undefined;
   // About one PR (the one just opened): another of the session's PRs being followed does not answer for it.
-  if (method === "pr_follow_state") return { on: follower.follows(row.id, typeof input.pr === "string" && input.pr ? input.pr : undefined) };
+  if (method === "pr_follow_state") return { on: follower.follows(row.id, pr) };
   if (method === "unfollow_pr") {
-    const was = follower.enabled(row.id);
-    follower.setEnabled(row.id, false);
+    const was = follower.follows(row.id, pr);
+    follower.setEnabled(row.id, false, pr);
+    // Named, it alone stops: the session's other PRs followed stay followed.
+    if (was && follower.enabled(row.id))
+      return {
+        following: true,
+        note: `Stopped following ${pr}: Gooko no longer wakes this session for its feedback. The session's other followed PRs stay followed.`,
+      };
     return {
       following: false,
       note: was ? "Stopped following this session's PR: Gooko no longer wakes it for PR feedback." : "This session's PR was not being followed.",
     };
   }
-  const result = await follower.follow(row.id, typeof input.pr === "string" && input.pr.trim() ? input.pr.trim() : undefined);
+  const result = await follower.follow(row.id, pr);
   if (result.following) return { following: true, prs: result.prs, note: FOLLOWING_NOTE };
   if (result.reason === "not_ready") return { following: false, note: "This session is not ready: nothing is followed." };
   const closed = result.closed ? ` (PR #${result.closed.number} is ${result.closed.state.toLowerCase()})` : "";

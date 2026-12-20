@@ -59,8 +59,8 @@ another of the session's worktrees.
   asked for one every 15 minutes and after each of its turns. A session nobody chose to follow is never looked for a PR,
   but a PR its badge shows as open is still read every 15 minutes at most (one batched query, `refreshBadges`), so a
   merge on GitHub still shows and still makes its task ready to close; nothing is done about that PR.
-- **When it ends**: `unfollow_pr`, the switch, or the PR found merged or closed with no other followed PR open or
-  still to be looked at (one chosen a moment ago).
+- **When it ends**: `unfollow_pr` (named, that PR alone), the switch, or the PR found merged or closed with no other
+  followed PR open or still to be looked at (one chosen a moment ago).
   A round not yet sent is dropped then.
 - **State**: `pr-follow:<session>` in the kv table, with `on: true` or `on: false` written out. A state from before
   following was opt-in (no `on`) is upgraded once at start: followed if it had looked at a PR and was not switched off,

@@ -78,7 +78,8 @@ test("follow_pr, unfollow_pr and pr_follow_state answer for the session's own PR
         about.push(url);
         return on;
       },
-      setEnabled: (_id: string, value: boolean) => {
+      setEnabled: (_id: string, value: boolean, url?: string) => {
+        about.push(url);
         on = value;
       },
       follow: async (_id: string, url?: string) => {
@@ -101,9 +102,13 @@ test("follow_pr, unfollow_pr and pr_follow_state answer for the session's own PR
     await call("pr_follow_state", { pr: PR });
     await call("follow_pr", { pr: PR });
     assert.deepEqual(about, [PR, PR]);
+    about.length = 0;
     assert.match(String((await call("unfollow_pr")).note), /Stopped following/);
     assert.equal(on, false);
     assert.match(String((await call("unfollow_pr")).note), /was not being followed/);
+    // Named, unfollow_pr stops that PR alone.
+    await call("unfollow_pr", { pr: PR });
+    assert.equal(about.at(-1), PR);
     store.close();
   } finally {
     rmSync(root, { recursive: true, force: true });

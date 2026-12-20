@@ -570,6 +570,15 @@ test("follow_pr takes the PR named, and a PR chosen while another merges is look
   // Both open; its person said yes to #7 only (and no to #12): #12 is not taken along.
   assert.deepEqual(await f.pf.follow("s1", URL), { following: true, prs: [{ number: 7, url: URL, folder: "app" }] });
   assert.equal(f.pf.follows("s1", LIB), false);
+  // Named as a browser shows it (a tab of the PR, any case): the same PR.
+  assert.equal(f.pf.follows("s1", `${URL}/files`), true);
+  assert.equal(f.pf.follows("s1", URL.toUpperCase().replace("HTTPS", "https")), true);
+  assert.equal((await f.pf.follow("s1", `${LIB}/files#diff-1`)).following, true);
+  assert.equal(f.pf.follows("s1", LIB), true);
+  // Stopped for #12 alone: #7 stays followed.
+  f.pf.setEnabled("s1", false, `${LIB}/files`);
+  assert.equal(f.pf.follows("s1", LIB), false);
+  assert.equal(f.pf.follows("s1", URL), true);
 
   // #12 closed and opened again a moment later, found missing on the way; then chosen with the switch, and #7 merges.
   libOpen = false;
