@@ -10,7 +10,7 @@ import { ownerMeets } from "../src/gooko/launch.ts";
 import { classifyModelError, readModelTest, testModel } from "../src/model-auth/test.ts";
 import type { WorkerOutput, WorkerProvider } from "../src/model-auth/types.ts";
 import { saveSettings } from "../src/settings.ts";
-import { diagnostics, doctorChecks, doctorExitCode, type OptionalTools, optionalTools, redact } from "../src/setup/doctor.ts";
+import { diagnostics, doctorChecks, doctorExitCode, type OptionalTools, optionalTools, redact, TESTED_CUA_DRIVER } from "../src/setup/doctor.ts";
 import { envProxy, setProxyHintForTests, systemProxyOn } from "../src/setup/proxy-hint.ts";
 import { setupStatus, skipStep } from "../src/setup/status.ts";
 import type { VaultStatus } from "../src/vault/status.ts";
@@ -338,6 +338,23 @@ test("doctor has a line per optional tool: there, it is ok; missing, it is infor
     const browser = doctorChecks({ home, status: s, live, env, tools: { ...all, chrome: false } }).find((c) => c.id === "browser-control");
     assert.match(browser?.detail ?? "", /Google Chrome/);
     assert.doesNotMatch(browser?.detail ?? "", /cua-driver/);
+    // A cua-driver older than the tested release is a warning, never a failure; the tested one or newer, or one whose
+    // version could not be read, is plain ok.
+    const computer = (cuaDriverVersion?: string, language?: "zh-CN") =>
+      doctorChecks({ home, status: s, live, env, tools: { ...all, ...(cuaDriverVersion ? { cuaDriverVersion } : {}) }, language }).find(
+        (c) => c.id === "computer-control",
+      );
+    const older = computer("0.73.0");
+    assert.equal(older?.level, "warn");
+    assert.equal(older?.detail, `CuaDriver 0.73.0 is older than the tested ${TESTED_CUA_DRIVER} — update it`);
+    assert.match(older?.hint ?? "", /cua-driver update --apply .*brew upgrade --cask cuadriver/);
+    assert.match(computer("0.73.0", "zh-CN")?.detail ?? "", /^CuaDriver 0\.73\.0 比测试过的/);
+    assert.equal(doctorExitCode([older!]), doctorExitCode([present.find((c) => c.id === "computer-control")!]));
+    for (const version of [TESTED_CUA_DRIVER, "0.78.2", "0.80.0", "1.0.0", undefined]) {
+      assert.equal(computer(version)?.level, "ok", version);
+      assert.equal(computer(version)?.info, undefined, version);
+    }
+    assert.equal(computer("0.77.9")?.level, "warn");
     const zh = doctorChecks({ home, status: s, live, env, tools: NO_TOOLS, language: "zh-CN" });
     assert.match(zh.find((c) => c.id === "agent-device")?.detail ?? "", /^可选/);
     // Without the probe's answer the lines are left out.
@@ -368,8 +385,14 @@ test("the optional tools are looked for on the server's PATH, and gh is asked fo
   assert.equal((await optionalTools(env())).gh, "signed-out");
   assert.equal((await optionalTools(env())).ffmpeg, false);
   tool("ffprobe");
-  tool("cua-driver");
+  tool("cua-driver", '[ "$1" = "--version" ] && echo "cua-driver 0.73.0"');
   const found = await optionalTools(env({ SIGNED_IN: "1" }));
+  assert.equal(found.cuaDriverVersion, "0.73.0");
+  // A driver that does not say its version is found all the same, without one.
+  tool("cua-driver", "exit 1");
+  const silent = await optionalTools(env());
+  assert.equal(silent.cuaDriver, true);
+  assert.equal(silent.cuaDriverVersion, undefined);
   assert.equal(found.gh, "signed-in");
   assert.equal(found.agentBrowser, true);
   assert.equal(found.agentDevice, true);

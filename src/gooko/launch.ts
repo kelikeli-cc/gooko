@@ -3,6 +3,7 @@
 import { realpathSync } from "node:fs";
 import { basename, join } from "node:path";
 import { assistantDir, assistantSlugFromId, memoryIndex, ownerPromptBlock, readAssistant, readUserContext } from "../assistant.ts";
+import { findCuaDriverBinary } from "../computer-control.ts";
 import type { Launch } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import { mcpLaunchArgs } from "../mcp.ts";
@@ -178,6 +179,8 @@ export interface LaunchContext {
   readonly sessionPort: (id: string) => number | undefined;
   /** The saved secrets a person allowed every session of a project to use (names). */
   readonly projectSecrets?: (userId: string, projectId: string) => readonly string[];
+  /** Whether cua-driver is on the host (default: looked up now); without it no browser or computer tools are offered. */
+  readonly cuaDriverInstalled?: () => boolean;
 }
 
 /** A person's Gooko and assistants get their own block too: a preview they start stays out of every session's block. */
@@ -231,8 +234,11 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
   const mcpArgsFor = (kind: ConversationRow["kind"]) =>
     mcpLaunchArgs(personHome(ctx.home, row.userId), kind, loadPersonSettings(ctx.home, row.userId).mcpScopes);
   const ownProjects = projects.filter((p) => p.userId === row.userId);
-  const browserEnabled = isAutomationAllowed(settings.browserControl, row.kind);
-  const computerEnabled = isAutomationAllowed(settings.computerControl, row.kind);
+  // Both run on cua-driver: without it every call could only answer that it is not installed. Read once per start, so a
+  // conversation started before the driver was installed gets the tools when its Pi next starts.
+  const driver = (ctx.cuaDriverInstalled ?? (() => Boolean(findCuaDriverBinary())))();
+  const browserEnabled = driver && isAutomationAllowed(settings.browserControl, row.kind);
+  const computerEnabled = driver && isAutomationAllowed(settings.computerControl, row.kind);
   const sharedData = personDataDir(ctx.home, row.userId);
   const sharedDataHint = `Shared cross-assistant data directory: ${sharedData} ($GOOKO_SHARED_DATA_DIR). Store watchlists, scraped data, and cross-assistant state files in topic subfolders there so they persist independently of individual assistants.`;
   const multiUser = otherPeople(ctx.store, row.userId).length > 0;

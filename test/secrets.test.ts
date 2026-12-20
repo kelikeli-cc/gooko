@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { MemoryAttentionBackend } from "../src/attention/backend.ts";
 import { AttentionStore } from "../src/attention/store.ts";
-import { executeCommandWithSecrets } from "../src/vault/exec.ts";
+import { executeCommandWithSecrets, secretShell } from "../src/vault/exec.ts";
 import { handleSecretRequest } from "../src/vault/requests.ts";
 import { redactSecrets, type SecretBackend, SecretVault, validateSecretName, validateSecretValue } from "../src/vault/secrets.ts";
 import { zhError } from "./helpers.ts";
@@ -410,5 +410,38 @@ describe("SecretVault & output redaction", () => {
     const afterRevoke = new SecretVault({ metaPath, backend: kc, conversationGrants: grantStore });
     assert.equal(afterRevoke.resolveForExecution("chat-eval-1", ["API_TOKEN"]).ok, false);
     assert.deepEqual(afterRevoke.listSnapshot({ conversationId: "chat-eval-1" }).authorizedForConversation, []);
+  });
+});
+
+describe("the shell a secret-scoped command runs in", { skip: process.platform === "win32" }, () => {
+  const on =
+    (...paths: string[]) =>
+    (path: string) =>
+      paths.includes(path);
+
+  it("is the account's login shell, as a login shell, where it exists", () => {
+    assert.deepEqual(secretShell("echo hi", "/bin/zsh", on("/bin/zsh", "/bin/bash")), { shell: "/bin/zsh", args: ["-lc", "echo hi"] });
+    assert.deepEqual(secretShell("echo hi", "/opt/homebrew/bin/bash", on("/opt/homebrew/bin/bash", "/bin/zsh")), {
+      shell: "/opt/homebrew/bin/bash",
+      args: ["-lc", "echo hi"],
+    });
+  });
+
+  it("falls back to zsh, then bash, then sh when the login shell is missing or does not take POSIX commands", () => {
+    assert.equal(secretShell("true", "/usr/bin/zsh", on("/bin/zsh", "/bin/bash")).shell, "/bin/zsh");
+    assert.equal(secretShell("true", "/usr/local/bin/fish", on("/usr/local/bin/fish", "/bin/zsh")).shell, "/bin/zsh");
+    assert.deepEqual(secretShell("true", "/bin/zsh", on("/bin/bash")), { shell: "/bin/bash", args: ["-lc", "true"] });
+    assert.deepEqual(secretShell("true", undefined, on()), { shell: "/bin/sh", args: ["-c", "true"] });
+  });
+
+  it("runs a command on this host with the secret in its environment", async () => {
+    const res = await executeCommandWithSecrets({
+      command: 'test "$PROBE_SECRET" = probe-value-1234 && echo matched',
+      cwd: tmpdir(),
+      baseEnv: process.env,
+      resolved: [{ name: "PROBE_SECRET", value: "probe-value-1234" }],
+    });
+    assert.equal(res.ok, true, res.stderr);
+    assert.match(res.stdout ?? "", /matched/);
   });
 });

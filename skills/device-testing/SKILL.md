@@ -6,7 +6,7 @@ description: Check a change in the running app before calling it done, and keep 
 # Testing in the running app
 
 Gooko runs on the host Mac. Each kind of target has one tool: it drives the target, takes its screenshots and records
-it. Do not build another way around it. None of them comes with Gooko: your person installs `agent-browser`,
+it. Prefer it to building another way around it. None of them comes with Gooko: your person installs `agent-browser`,
 `agent-device`, Xcode (for `xcrun simctl` and iOS simulators), the Android SDK (`adb`, emulators) and cua-driver (for
 `computer_call` and `browser_call`). When the one a check needs is missing (`command -v`, `xcrun simctl list`), say so
 in your summary, with what you could not check, and do not install it yourself.
@@ -20,8 +20,10 @@ in your summary, with what you could not check, and do not install it yourself.
 
 - The project comes first: when its instructions say how to verify (a script, its own Playwright suite, a fixed set of
   screenshots), do that. Running the project's tests does not replace looking at what you changed.
-- Otherwise the table is the whole choice. Not a script of your own that launches a browser (Playwright, Puppeteer),
-  not `screencapture`, not `osascript` or other GUI scripting.
+- Otherwise prefer the table's tool: each runs in a session of its own and writes the screenshots and `.mp4`
+  recordings the Evidence section below expects. Use another browser driver (Playwright, Puppeteer) only when the
+  project already has one, and keep its evidence the same way. Not `screencapture`, `osascript` or other GUI
+  scripting: the Mac is shared, and `computer_call` is what makes desktop actions wait their turn.
 - `xcrun simctl` creates, boots and shuts down the simulator, and does what agent-device has no command for (`openurl`,
   `push`). Taps, screenshots and recordings go through agent-device.
 

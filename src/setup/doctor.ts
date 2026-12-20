@@ -1,7 +1,7 @@
 // `gooko doctor` (read-only): what is healthy on this install and what is not, each with what to do, and a
 // diagnostics file to share. Built on the setup status (status.ts). Nothing here prints a secret: the export leaves out
 // credentials, keeps only the log's warnings and errors, and masks tokens, addresses and the home folder.
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statfsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -45,12 +45,40 @@ export interface OptionalTools {
   readonly agentBrowser: boolean;
   readonly agentDevice: boolean;
   readonly cuaDriver: boolean;
+  /** What `cua-driver --version` printed (`0.78.0`); left out when it is missing or did not answer. */
+  readonly cuaDriverVersion?: string;
   readonly chrome: boolean;
   /** ffmpeg and ffprobe both. */
   readonly ffmpeg: boolean;
 }
 
 const GB = 2 ** 30;
+
+/**
+ * The cua-driver release Gooko is developed and tested against. Older drivers have known problems this release works
+ * around or cannot fix (0.76 reconnects after the driver's daemon restarts and matches browser windows more reliably).
+ */
+export const TESTED_CUA_DRIVER = "0.78.0";
+
+/** `a` is an older release than `b` (dotted numbers; anything after them, such as `-beta`, is not compared). */
+function olderRelease(a: string, b: string): boolean {
+  const parts = (v: string) => (/^\d+(?:\.\d+)*/.exec(v)?.[0] ?? "").split(".").map(Number);
+  const [x, y] = [parts(a), parts(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i += 1) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0);
+    if (d) return d < 0;
+  }
+  return false;
+}
+
+/** The release `cua-driver --version` prints (`cua-driver 0.78.0`), or nothing when it does not answer in time. */
+function cuaDriverVersion(bin: string, env: NodeJS.ProcessEnv): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    execFile(bin, ["--version"], { env, encoding: "utf8", timeout: 3000, killSignal: "SIGKILL" }, (error, stdout) => {
+      resolve(error ? undefined : /\b(\d+\.\d+(?:\.\d+)?)\b/.exec(stdout)?.[1]);
+    });
+  });
+}
 
 function onPath(name: string, path: string): boolean {
   return path.split(":").some((dir) => dir && existsSync(join(dir, name)));
@@ -69,17 +97,23 @@ function succeeds(command: string, args: readonly string[], env: NodeJS.ProcessE
 export async function optionalTools(env: NodeJS.ProcessEnv = process.env): Promise<OptionalTools> {
   const path = env.PATH ?? "";
   const gh = onPath("gh", path) ? ((await succeeds("gh", ["auth", "token"], env)) ? "signed-in" : "signed-out") : "missing";
+  const cua = findCuaDriverBinary(env);
+  const cuaVersion = cua ? await cuaDriverVersion(cua, env) : undefined;
   return {
     gh,
     agentBrowser: onPath("agent-browser", path),
     agentDevice: onPath("agent-device", path),
-    cuaDriver: findCuaDriverBinary(env) !== undefined,
+    cuaDriver: cua !== undefined,
+    ...(cuaVersion ? { cuaDriverVersion: cuaVersion } : {}),
     chrome: existsSync(CHROME_APP),
     ffmpeg: onPath("ffmpeg", path) && onPath("ffprobe", path),
   };
 }
 
-/** One line per optional tool: ok when it is there, else information (`info`) with the feature it is for and how to get it. */
+/**
+ * One line per optional tool: ok when it is there, else information (`info`) with the feature it is for and how to get
+ * it. A cua-driver older than the tested release is a warning.
+ */
 function optionalChecks(tools: OptionalTools, reinstall: string, l: (en: string, zh: string) => string): DoctorCheck[] {
   const restart = l(`then restart the server: ${reinstall}`, `然后重启服务端：${reinstall}`);
   const line = (id: string, title: string, found: boolean, ok: string, missing: string, hint: string): DoctorCheck =>
@@ -105,6 +139,16 @@ function optionalChecks(tools: OptionalTools, reinstall: string, l: (en: string,
             hint: l(`Install gh (https://cli.github.com), run gh auth login, ${restart}`, `安装 gh（https://cli.github.com）并运行 gh auth login，${restart}`),
           };
   const browserMissing = [!tools.cuaDriver && "cua-driver", !tools.chrome && "Google Chrome"].filter(Boolean).join(l(" and ", " 和 "));
+  const computer = line(
+    "computer-control",
+    l("Computer control", "电脑操控"),
+    tools.cuaDriver,
+    l("cua-driver found; Settings → Browser & computer use shows its permissions", "已找到 cua-driver；权限见「设置 → 浏览器与电脑操控」"),
+    l("Optional, cua-driver not installed: agents can’t use the Mac’s apps", "可选，尚未安装 cua-driver：助手无法操作 Mac 上的应用"),
+    l("brew install --cask cuadriver, or see Settings → Browser & computer use", "运行 brew install --cask cuadriver，或看「设置 → 浏览器与电脑操控」"),
+  );
+  // An older driver still runs: a warning, with the browser and the computer's known problems behind it.
+  const old = tools.cuaDriver && tools.cuaDriverVersion !== undefined && olderRelease(tools.cuaDriverVersion, TESTED_CUA_DRIVER);
   return [
     gh,
     line(
@@ -123,14 +167,20 @@ function optionalChecks(tools: OptionalTools, reinstall: string, l: (en: string,
       l("Optional, not installed: agents can’t test on simulators and devices", "可选，尚未安装：助手无法在模拟器和设备上测试"),
       l(`Install it (https://github.com/callstack/agent-device), ${restart}`, `安装它（https://github.com/callstack/agent-device），${restart}`),
     ),
-    line(
-      "computer-control",
-      l("Computer control", "电脑操控"),
-      tools.cuaDriver,
-      l("cua-driver found; Settings → Browser & computer use shows its permissions", "已找到 cua-driver；权限见「设置 → 浏览器与电脑操控」"),
-      l("Optional, cua-driver not installed: agents can’t use the Mac’s apps", "可选，尚未安装 cua-driver：助手无法操作 Mac 上的应用"),
-      l("brew install --cask cuadriver, or see Settings → Browser & computer use", "运行 brew install --cask cuadriver，或看「设置 → 浏览器与电脑操控」"),
-    ),
+    old
+      ? {
+          ...computer,
+          level: "warn",
+          detail: l(
+            `CuaDriver ${tools.cuaDriverVersion} is older than the tested ${TESTED_CUA_DRIVER} — update it`,
+            `CuaDriver ${tools.cuaDriverVersion} 比测试过的 ${TESTED_CUA_DRIVER} 旧，请更新`,
+          ),
+          hint: l(
+            `Run cua-driver update --apply (or brew upgrade --cask cuadriver when Homebrew installed it), ${restart}`,
+            `运行 cua-driver update --apply（用 Homebrew 装的则运行 brew upgrade --cask cuadriver），${restart}`,
+          ),
+        }
+      : computer,
     line(
       "browser-control",
       l("Browser control", "浏览器操控"),
@@ -202,7 +252,7 @@ export function doctorChecks({ home, status, live, env = process.env, language, 
   // How the service comes back with a fresh PATH: the app's Repair, or the checkout's script.
   const reinstall =
     server.mode === "app"
-      ? l("use Settings → Host & devices → Repair background service", "到「设置 → 主机与设备」点「修复后台服务」")
+      ? l("use Settings → Devices → Advanced → Repair background service", "到「设置 → 设备 → 高级设置」点「修复后台服务」")
       : l("run scripts/launchd.sh install in the checkout", "在源码目录运行 scripts/launchd.sh install");
 
   const behind = live.running && live.release !== undefined && live.release !== server.release;
@@ -333,7 +383,7 @@ export function doctorChecks({ home, status, live, env = process.env, language, 
               test.kind === "auth"
                 ? l("Sign in again in Settings → Models & providers", "在「设置 → 模型与服务商」里重新登录")
                 : test.kind === "network"
-                  ? l("Check the network, or the proxy in Settings → Host & devices", "检查网络，或「设置 → 主机与设备」里的代理")
+                  ? l("Check the network, or the proxy in Settings → General", "检查网络，或「设置 → 通用」里的代理")
                   : l("See the error; try another model", "看一下报错，或换一个模型试试"),
           },
     );
@@ -484,6 +534,7 @@ const SHARED_SETTINGS = [
   "assistantThinkingLevel",
   "models",
   "keepAwake",
+  "listenOnNetwork",
   "browserControl",
   "computerControl",
   "memoryDream",

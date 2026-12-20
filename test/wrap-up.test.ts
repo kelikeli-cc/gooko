@@ -27,19 +27,29 @@ const rows = (...entries: unknown[]): EntryRow[] => entries.map((entry, i) => ({
 const OFFER = [said("Done. Go on?"), call({ todo: "看看 PR", replies: [{ label: "继续" }, { label: "先停" }] })];
 
 describe("wrap_up arguments", () => {
-  it("takes a to-do, one or two replies, or both, trimmed; at most 24 characters each, counted as characters", () => {
+  it("takes a to-do, one or two replies, or both, trimmed; at most 48 columns each, a wide character counting 2", () => {
     assert.deepEqual(parseWrapUp({ todo: "  看看   截图 " }), { ok: true, value: { todo: "看看 截图", replies: [] } });
     assert.deepEqual(parseWrapUp({ replies: [{ label: "继续 P1" }, { label: "先停" }] }), { ok: true, value: { replies: ["继续 P1", "先停"] } });
-    assert.equal(parseWrapUp({ todo: "一".repeat(24) }).ok, true);
-    assert.equal(parseWrapUp({ todo: "😀".repeat(24) }).ok, true, "an emoji is one character");
+    assert.equal(parseWrapUp({ todo: "一".repeat(24) }).ok, true, "what the old 24-character limit took still stands");
+    assert.equal(parseWrapUp({ todo: "😀".repeat(24) }).ok, true, "an emoji is two columns");
+    assert.equal(parseWrapUp({ todo: "ｗ".repeat(24) }).ok, true, "a full-width letter is two columns");
+    // Latin labels get the columns a CJK one takes: English and German no longer stop at 24 characters.
+    assert.equal(parseWrapUp({ replies: [{ label: "Check the login screenshot" }] }).ok, true);
+    assert.equal(parseWrapUp({ todo: "Anmeldebildschirm prüfen und Rückmeldung geben" }).ok, true);
+    assert.equal(parseWrapUp({ todo: "x".repeat(48) }).ok, true);
+    assert.equal(parseWrapUp({ todo: `${"一".repeat(20)}${"x".repeat(8)}` }).ok, true, "20 wide and 8 narrow: 48 columns");
+    assert.equal(parseWrapUp({ todo: "e\u0301".repeat(48) }).ok, true, "a combining accent takes no column");
+    assert.match((parseWrapUp({ todo: "一".repeat(25) }) as { error: string }).error, /50 columns wide; keep it to 48/);
     for (const bad of [
       {},
       { todo: "" },
       { todo: "一".repeat(25) },
+      { todo: "x".repeat(49) },
+      { todo: `${"一".repeat(20)}${"x".repeat(9)}` },
       { replies: [] },
       { replies: [{ label: "a" }, { label: "b" }, { label: "c" }] },
       { replies: [{ label: " " }] },
-      { replies: [{ label: "Check the login screenshot" }] },
+      { replies: [{ label: "Check the login screenshot, then tell me what it says" }] },
       { replies: [{ label: "Yes" }, { label: "Yes" }] },
       { replies: "Yes" },
     ]) {

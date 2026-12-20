@@ -20,6 +20,7 @@ import type { PushNotifyEvent } from "../src/push/routing.ts";
 import { noteClientLanguage } from "../src/reply-language.ts";
 import { validateScheduleInput } from "../src/routines/scheduler.ts";
 import { refreshRoutineSecretNotices, routineSecretNotices } from "../src/routines/secrets.ts";
+import { saveSettings } from "../src/settings.ts";
 import { VaultKey } from "../src/vault/envelope.ts";
 import { memoryKeyStore } from "../src/vault/master-key.ts";
 import { SecretVaults } from "../src/vault/vaults.ts";
@@ -86,6 +87,23 @@ test("a member's Gooko launches in their own Pi directory, with the browser and 
   assert.match(own.appendSystemPrompt ?? "", /<privacy>/);
   assert.equal(launch.env?.GOOKO_BROWSER_ENABLED, own.env?.GOOKO_BROWSER_ENABLED);
   assert.equal(launch.env?.GOOKO_COMPUTER_ENABLED, own.env?.GOOKO_COMPUTER_ENABLED);
+});
+
+test("the browser and computer tools are offered only when cua-driver is installed, then by the role's scopes", async () => {
+  const { home, store } = setup();
+  const row = store.conversation(TEST_MAIN)!;
+  const launch = (installed: boolean) =>
+    buildLaunch({ home, store, activeRunSchedule: () => undefined, sessionPort: () => undefined, cuaDriverInstalled: () => installed }, row);
+  const missing = await launch(false);
+  assert.equal(missing.env?.GOOKO_BROWSER_ENABLED, "0");
+  assert.equal(missing.env?.GOOKO_COMPUTER_ENABLED, "0");
+  const present = await launch(true);
+  assert.equal(present.env?.GOOKO_BROWSER_ENABLED, "1");
+  assert.equal(present.env?.GOOKO_COMPUTER_ENABLED, "1");
+  saveSettings(home, { computerControl: { enabled: false, scopes: { main: true, session: true, run: false } } });
+  const noComputer = await launch(true);
+  assert.equal(noComputer.env?.GOOKO_BROWSER_ENABLED, "1");
+  assert.equal(noComputer.env?.GOOKO_COMPUTER_ENABLED, "0");
 });
 
 test("each person's Gooko gets its own port block, apart from the sessions'", async () => {

@@ -107,10 +107,10 @@ function setup(name: string) {
 
 test("a person adds a task of their own, changes it, finishes it, reopens it and takes it off the list", async () => {
   const { tasks, prompts, request } = setup("task-requests-own");
-  const made = await request("task_save", { title: "  续签域名  ", dueOn: "2026-12-20" });
+  const made = await request("task_save", { title: "  续签域名  ", dueOn: "2099-12-20" });
   assert.deepEqual(
     [made.title, made.owner, made.attention, made.reason, made.list, made.dueOn],
-    ["续签域名", "person", "quiet", "mine", TEST_MAIN, "2026-12-20"],
+    ["续签域名", "person", "quiet", "mine", TEST_MAIN, "2099-12-20"],
   );
   assert.equal(prompts.length, 0, "their own to do: no assistant is told");
 

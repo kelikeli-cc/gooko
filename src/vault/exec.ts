@@ -2,6 +2,9 @@
 // and best-effort stdout/stderr redaction.
 
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { basename } from "node:path";
+import { userEnv } from "../home.ts";
 
 const MAX_OUTPUT_BYTES = 48 * 1024;
 const REDACT_OVERFLOW_BYTES = 2048;
@@ -108,6 +111,22 @@ export function redactSecrets(input: string, secrets: readonly { readonly name: 
   };
 }
 
+/** Shells that read a command the way an agent writes one (POSIX syntax); a login shell outside these is skipped. */
+const POSIX_SHELLS = new Set(["zsh", "bash", "ksh", "sh", "dash"]);
+/** These take `-l` (read the login profile, where PATH is set) together with `-c`. */
+const LOGIN_FLAG_SHELLS = new Set(["zsh", "bash", "ksh"]);
+
+/**
+ * The shell a secret-scoped command runs in and its arguments: the account's login shell (`SHELL`, as src/home.ts
+ * gives it), then zsh, bash and sh, the first that exists. `-lc` where the shell takes it, else `-c`.
+ */
+export function secretShell(command: string, login = userEnv().SHELL, exists: (path: string) => boolean = existsSync): { shell: string; args: string[] } {
+  if (process.platform === "win32") return { shell: "cmd.exe", args: ["/c", command] };
+  const own = login && POSIX_SHELLS.has(basename(login)) ? [login] : [];
+  const shell = [...own, "/bin/zsh", "/bin/bash"].find((path) => exists(path)) ?? "/bin/sh";
+  return { shell, args: [LOGIN_FLAG_SHELLS.has(basename(shell)) ? "-lc" : "-c", command] };
+}
+
 /** Spawns a single shell command with scoped secret env vars and redacts stdout/stderr before returning. */
 export async function executeCommandWithSecrets(input: {
   readonly command: string;
@@ -125,8 +144,7 @@ export async function executeCommandWithSecrets(input: {
   }
 
   const timeoutMs = Math.max(1, Math.min(MAX_TIMEOUT_SEC, Math.round(input.timeoutSec ?? DEFAULT_TIMEOUT_SEC))) * 1000;
-  const shell = process.platform === "win32" ? "cmd.exe" : "/bin/zsh";
-  const args = process.platform === "win32" ? ["/c", input.command] : ["-lc", input.command];
+  const { shell, args } = secretShell(input.command);
   // Collect slightly past MAX_OUTPUT_BYTES so a secret straddling the cap boundary is redacted before clipping.
   const collectCap = MAX_OUTPUT_BYTES + REDACT_OVERFLOW_BYTES;
 

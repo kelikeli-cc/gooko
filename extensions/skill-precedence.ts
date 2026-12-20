@@ -5,7 +5,20 @@
 // Gooko's built-in ones. When the repository's is hidden from the model (`disable-model-invocation`), the person's own
 // takes its place.
 import { existsSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { loadSkillsFromDir, type Skill } from "@earendil-works/pi-coding-agent";
+
+/** Gooko's built-in skill for the host browser and computer tools. */
+export const HOST_AUTOMATION_SKILL = fileURLToPath(new URL("../skills/host-automation/SKILL.md", import.meta.url));
+
+/**
+ * The skills turned off for this conversation: the person's (`disabled`) plus the host-automation skill when it has
+ * neither the browser nor the computer tools (its role leaves both out, or cua-driver is not installed: src/gooko/launch.ts).
+ */
+export function skillsOff(disabled: ReadonlySet<string>, env: NodeJS.ProcessEnv = process.env): ReadonlySet<string> {
+  if (env.GOOKO_BROWSER_ENABLED !== "0" || env.GOOKO_COMPUTER_ENABLED !== "0") return disabled;
+  return new Set([...disabled, HOST_AUTOMATION_SKILL]);
+}
 
 const safeReal = (p: string) => {
   try {
