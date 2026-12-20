@@ -16,10 +16,11 @@ import {
   scanScript,
   scriptWaitMs,
 } from "../src/computer-batch.ts";
-import { MUTATING_COMPUTER_TOOLS, parsePermissionText, SnapshotTracker } from "../src/computer-control.ts";
+import { MUTATING_COMPUTER_TOOLS, parsePermissionText } from "../src/computer-control.ts";
 import { classifyDriverError } from "../src/computer-errors.ts";
 import { BLOCKED_CHORDS, isBlockedHotkey, normalizeHotkeyChord } from "../src/computer-hotkeys.ts";
 import { SESSION_TOOLS } from "../src/computer-sessions.ts";
+import { SnapshotTracker } from "../src/computer-snapshots.ts";
 import { CUA_DAEMON_LABEL, daemonPlist, driverPolicy, parseDaemonStatus } from "../src/cua-daemon.ts";
 import { isAutomationAllowed } from "../src/gooko.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";

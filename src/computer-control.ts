@@ -22,6 +22,7 @@ import {
 import { classifyDriverError, readDriverOutcome } from "./computer-errors.ts";
 import { isBlockedHotkey } from "./computer-hotkeys.ts";
 import { CuaSessions, SESSION_TOOLS } from "./computer-sessions.ts";
+import { type ReadScope, SnapshotTracker, withElements } from "./computer-snapshots.ts";
 import { HostActivity } from "./host-activity.ts";
 import type { LeaseInfo, LeaseManager } from "./lease.ts";
 import { type McpCallResponse, type McpToolSchema, StdioMcpClient } from "./mcp-stdio.ts";
@@ -78,197 +79,6 @@ export const MUTATING_COMPUTER_TOOLS = new Set([
 
 /** Actions that disturb foreground focus / cursor when a human is actively using the Mac. */
 const FOREGROUND_INPUT_TOOLS = new Set(["click", "double_click", "right_click", "drag", "type_text", "press_key", "hotkey", "scroll", "zoom"]);
-
-export interface Rect {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
-
-export interface ReadScope {
-  readonly query?: string;
-  readonly max_elements?: number;
-  readonly max_depth?: number;
-}
-
-interface WindowSnapshotState {
-  conversationId: string;
-  pidKey: string;
-  windowKey: string;
-  tokens: Set<string>;
-  /** The read's `snapshot_id`: cua-driver's tokens are `<snapshot_id>:<row>`, valid for every row of that snapshot. */
-  snapshotId: string | undefined;
-  secureTokens: Set<string>;
-  secureFrames: Rect[];
-  scope: ReadScope;
-  observedAt: number;
-}
-
-function pointInRect(x: number, y: number, r: Rect): boolean {
-  return x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height;
-}
-
-function parseRect(raw: unknown): Rect | undefined {
-  if (!raw || typeof raw !== "object") return undefined;
-  const o = raw as Record<string, unknown>;
-  const x = typeof o.x === "number" ? o.x : typeof o.left === "number" ? o.left : undefined;
-  const y = typeof o.y === "number" ? o.y : typeof o.top === "number" ? o.top : undefined;
-  const width = typeof o.width === "number" ? o.width : typeof o.w === "number" ? o.w : undefined;
-  const height = typeof o.height === "number" ? o.height : typeof o.h === "number" ? o.h : undefined;
-  if (x === undefined || y === undefined || width === undefined || height === undefined) return undefined;
-  if (width <= 0 || height <= 0) return undefined;
-  return { x, y, width, height };
-}
-
-function collectObservationTokens(node: unknown, tokens: Set<string>, secureTokens: Set<string>, secureFrames: Rect[], depth = 0): void {
-  if (!node || typeof node !== "object" || depth > 24) return;
-  if (Array.isArray(node)) {
-    for (const item of node) collectObservationTokens(item, tokens, secureTokens, secureFrames, depth + 1);
-    return;
-  }
-  const obj = node as Record<string, unknown>;
-  const token =
-    typeof obj.element_token === "string" ? obj.element_token : typeof obj.token === "string" ? obj.token : typeof obj.ref === "string" ? obj.ref : undefined;
-  // cua-driver's `elements` say `role: "AXTextField", subrole: "AXSecureTextField"` for a password field.
-  const role = [obj.role, obj.ax_role, obj.subrole]
-    .map((v) => (typeof v === "string" ? v : ""))
-    .join(" ")
-    .toLowerCase();
-  const isSecure = obj.secure === true || obj.is_secure === true || role.includes("securetextfield") || role.includes("password");
-
-  if (token) {
-    tokens.add(token);
-    if (isSecure) secureTokens.add(token);
-  }
-  if (isSecure) {
-    const rect = parseRect(obj.frame ?? obj.bounds ?? obj.rect ?? obj);
-    if (rect) secureFrames.push(rect);
-  }
-  for (const val of Object.values(obj)) {
-    if (val && typeof val === "object") collectObservationTokens(val, tokens, secureTokens, secureFrames, depth + 1);
-  }
-}
-
-/**
- * The `snapshot_id` of a cua-driver window read: in its structured content, or in the header line of its text
- * (`window_id=… pid=… elements=… snapshot_id=s00000002 …`). A diff read (`since`) has a new one too.
- */
-function observationSnapshotId(payload: unknown): string | undefined {
-  if (typeof payload === "string") return /(?:^|\s)snapshot_id=([A-Za-z0-9_-]+)/.exec(payload.slice(0, 2_000))?.[1];
-  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return undefined;
-  const id = (payload as Record<string, unknown>).snapshot_id;
-  return typeof id === "string" && id ? id : undefined;
-}
-
-const tokenOfSnapshot = (token: string, snapshotId: string | undefined) =>
-  snapshotId !== undefined && token.startsWith(`${snapshotId}:`) && /^\d+$/.test(token.slice(snapshotId.length + 1));
-
-/** Tracks observed element tokens, secure/password fields, and last read scope per (conversation, window). */
-export class SnapshotTracker {
-  readonly #windows = new Map<string, WindowSnapshotState>();
-
-  #key(conversationId: string, pid: unknown, windowId: unknown): string {
-    return `${conversationId}:${String(pid ?? "_")}:${String(windowId ?? "_")}`;
-  }
-
-  recordObservation(conversationId: string, pid: unknown, windowId: unknown, payload: unknown, scope?: ReadScope): void {
-    const pidKey = String(pid ?? "_");
-    const windowKey = String(windowId ?? "_");
-    const key = this.#key(conversationId, pid, windowId);
-    const prev = this.#windows.get(key);
-    const tokens = new Set<string>();
-    const secureTokens = new Set<string>();
-    const secureFrames: Rect[] = [];
-    collectObservationTokens(payload, tokens, secureTokens, secureFrames);
-    this.#windows.set(key, {
-      conversationId,
-      pidKey,
-      windowKey,
-      tokens,
-      snapshotId: observationSnapshotId(payload),
-      secureTokens,
-      secureFrames,
-      scope: scope ? { ...scope } : (prev?.scope ?? {}),
-      observedAt: Date.now(),
-    });
-  }
-
-  getScope(conversationId: string, pid: unknown, windowId: unknown): ReadScope {
-    return this.#windows.get(this.#key(conversationId, pid, windowId))?.scope ?? {};
-  }
-
-  #matchingStates(conversationId: string, pid: unknown, windowId: unknown): WindowSnapshotState[] {
-    const pidKey = pid === undefined ? undefined : String(pid);
-    const windowKey = windowId === undefined ? undefined : String(windowId);
-    const out: WindowSnapshotState[] = [];
-    for (const state of this.#windows.values()) {
-      if (state.conversationId !== conversationId) continue;
-      if (pidKey !== undefined && state.pidKey !== "_" && state.pidKey !== pidKey) continue;
-      if (windowKey !== undefined && state.windowKey !== "_" && state.windowKey !== windowKey) continue;
-      out.push(state);
-    }
-    return out;
-  }
-
-  /** Invalidates element tokens after a mutating action while retaining read scope for follow-up `observe`. */
-  invalidate(conversationId: string, pid: unknown, windowId: unknown): void {
-    for (const state of this.#matchingStates(conversationId, pid, windowId)) {
-      state.tokens = new Set();
-      state.snapshotId = undefined;
-    }
-  }
-
-  /** Every token seen as a secure field in any of the conversation's windows. */
-  secureTokens(conversationId: string): Set<string> {
-    return new Set(this.#matchingStates(conversationId, undefined, undefined).flatMap((s) => [...s.secureTokens]));
-  }
-
-  clearConversation(conversationId: string): void {
-    for (const [key, state] of this.#windows) {
-      if (state.conversationId === conversationId) this.#windows.delete(key);
-    }
-  }
-
-  validateMutation(
-    conversationId: string,
-    args: Readonly<Record<string, unknown>>,
-  ): { ok: true } | { ok: false; code: "STALE_ELEMENT_TOKEN" | "SECURE_FIELD_BLOCKED"; error: string } {
-    const exactState = this.#windows.get(this.#key(conversationId, args.pid, args.window_id));
-    const matching = this.#matchingStates(conversationId, args.pid, args.window_id);
-    const token = typeof args.element_token === "string" ? args.element_token : undefined;
-    if (token) {
-      if (exactState?.secureTokens.has(token) || matching.some((s) => s.secureTokens.has(token))) {
-        return {
-          ok: false,
-          code: "SECURE_FIELD_BLOCKED",
-          error: "Refused: target element is a secure/password field. Ask your person to enter credentials directly.",
-        };
-      }
-      const valid = (s: WindowSnapshotState) => s.tokens.has(token) || tokenOfSnapshot(token, s.snapshotId);
-      const tokenValid = exactState ? valid(exactState) : matching.some(valid);
-      if (!tokenValid) {
-        return {
-          ok: false,
-          code: "STALE_ELEMENT_TOKEN",
-          error: "Element token is stale or unobserved for this window. Call get_window_state first (or pass observe: {} on the previous action).",
-        };
-      }
-    }
-    const x = typeof args.x === "number" ? args.x : undefined;
-    const y = typeof args.y === "number" ? args.y : undefined;
-    if (x !== undefined && y !== undefined) {
-      if (matching.some((s) => s.secureFrames.some((r) => pointInRect(x, y, r)))) {
-        return {
-          ok: false,
-          code: "SECURE_FIELD_BLOCKED",
-          error: "Refused: coordinates fall inside a secure/password field. Ask your person to enter credentials directly.",
-        };
-      }
-    }
-    return { ok: true };
-  }
-}
 
 /** Parses fallback plain-text `check_permissions` output per line so one denied permission does not poison the other. */
 export function parsePermissionText(text: string): { accessibility?: boolean; screenRecording?: boolean } {
@@ -793,9 +603,16 @@ export class ComputerController {
       !nativeObserve && rawArgs.observe && typeof rawArgs.observe === "object" && !Array.isArray(rawArgs.observe)
         ? (rawArgs.observe as { include_screenshot?: boolean; query?: string; max_elements?: number; max_depth?: number })
         : undefined;
-    const forwardArgs: Record<string, unknown> = {};
+    let forwardArgs: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(rawArgs)) {
       if (nativeObserve || k !== "observe") forwardArgs[k] = v;
+    }
+    if (name === "get_window_state" && forwardArgs.include_accessibility_tree !== false) {
+      forwardArgs = withElements(forwardArgs);
+      if (this.#snapshots.needsFullRead(conversationId, forwardArgs.pid, forwardArgs.window_id)) delete forwardArgs.since;
+    }
+    if (name === "run_steps" && forwardArgs.observe && typeof forwardArgs.observe === "object" && !Array.isArray(forwardArgs.observe)) {
+      forwardArgs.observe = withElements(forwardArgs.observe as Record<string, unknown>);
     }
 
     // Default managed recording output into this conversation's evidence directory so recordings stay tidy and findable.
@@ -902,6 +719,7 @@ export class ComputerController {
       if (observe && MUTATING_COMPUTER_TOOLS.has(name) && forwardArgs.pid !== undefined && forwardArgs.window_id !== undefined) {
         const inherited = this.#snapshots.getScope(conversationId, forwardArgs.pid, forwardArgs.window_id);
         const obsArgs: Record<string, unknown> = {
+          tree_format: "both",
           pid: forwardArgs.pid,
           window_id: forwardArgs.window_id,
           ...inherited,
