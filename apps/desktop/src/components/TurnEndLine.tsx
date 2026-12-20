@@ -16,6 +16,7 @@ import type { ModelErrorKind } from "../../../../src/protocol.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import type { TurnStop } from "../turnFolding.ts";
+import { modelErrorSettingsSection } from "../views/settings/settingsRules.ts";
 
 const ERROR_I18N_KEY: Record<ModelErrorKind, "quota" | "tooLong" | "rateLimit" | "overloaded" | "auth" | "timeout" | "network" | "server" | "rejected"> = {
   quota: "quota",
@@ -47,8 +48,8 @@ export function TurnEndLine({
   onReply?: (label: string) => Promise<boolean>;
   /** True when the turn has a visible TurnProcess header that already carries historical stopped/cut/truncated labels. */
   hasProcess?: boolean;
-  /** The owner's way to the proxy setting or the sign-ins; none for a member. */
-  onOpenSettings?: (section: "general" | "models") => void;
+  /** The owner's way to the proxy setting (Host & devices) or the sign-ins (Models); none for a member. */
+  onOpenSettings?: (section: "devices" | "models") => void;
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -56,16 +57,14 @@ export function TurnEndLine({
   const [sentFor, setSentFor] = useState<readonly string[]>();
   let text: string | undefined;
   let details: string | undefined;
-  let network = false;
-  let auth = false;
+  let recoverySection: "devices" | "models" | undefined;
   if (stop?.kind === "error") {
     if (stop.errorKind) {
       const i18nKey = ERROR_I18N_KEY[stop.errorKind];
       const title = t(`chat.modelError.${i18nKey}`);
       text = latest ? t("chat.modelErrorLine", { title, hint: t(`chat.modelErrorHint.${i18nKey}`) }) : title;
       details = stop.raw;
-      network = latest && (stop.errorKind === "network" || stop.errorKind === "timeout");
-      auth = latest && stop.errorKind === "auth";
+      recoverySection = latest ? modelErrorSettingsSection(stop.errorKind) : undefined;
     } else {
       const rawMessage = stop.message.replace(/[.。]+$/, "").trim();
       const message = rawMessage || t("chat.error");
@@ -125,14 +124,9 @@ export function TurnEndLine({
         </div>
       )}
       {details && open && <div {...stylex.props(styles.details)}>{details}</div>}
-      {network && onOpenSettings && (
-        <button type="button" {...stylex.props(styles.link)} onClick={() => onOpenSettings("general")}>
-          {t("chat.checkProxy")}
-        </button>
-      )}
-      {auth && onOpenSettings && (
-        <button type="button" {...stylex.props(styles.link)} onClick={() => onOpenSettings("models")}>
-          {t("chat.signInAgain")}
+      {recoverySection && onOpenSettings && (
+        <button type="button" {...stylex.props(styles.link)} onClick={() => onOpenSettings(recoverySection)}>
+          {recoverySection === "devices" ? t("chat.checkProxy") : t("chat.signInAgain")}
         </button>
       )}
     </div>

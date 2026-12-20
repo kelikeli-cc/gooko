@@ -6,6 +6,7 @@ import { toast } from "@/components/ui/Toaster";
 import type { GookoClient } from "../../client.ts";
 import type { SettingsSection } from "../Sidebar.tsx";
 import { errorText, settingsKeys, snapshotQuery } from "./queries.ts";
+import { needsSettingsSnapshot } from "./settingsRules.ts";
 import type { DeviceInfo, SettingsSnapshot } from "./types.ts";
 
 export interface SettingsSnapshotController {
@@ -25,9 +26,8 @@ export interface SettingsSnapshotController {
   modelsChanged: () => void;
 }
 
-export function useSettingsSnapshot(client: GookoClient, section: SettingsSection, onSaved: () => void): SettingsSnapshotController {
-  const needsSnapshot =
-    section === "assistants" || section === "general" || section === "models" || section === "projects" || section === "usage" || section === "devices";
+export function useSettingsSnapshot(client: GookoClient, section: SettingsSection, onSaved: () => void, isOwner = true): SettingsSnapshotController {
+  const needsSnapshot = needsSettingsSnapshot(section, isOwner);
 
   const queryClient = useQueryClient();
   const query = useQuery({ ...snapshotQuery(client), enabled: needsSnapshot });

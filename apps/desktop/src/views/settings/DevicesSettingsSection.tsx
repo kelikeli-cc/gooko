@@ -1,16 +1,15 @@
-// Settings → Host & devices: the connection, this host (keep awake, HTTP proxy), paired devices and pairing a new one;
-// server address, proxy scope, repairing or removing this Mac's server, remote URLs and disconnecting live under Advanced.
+// Settings → Host & devices: this host (connection status, network access, keep awake, HTTP proxy), paired devices and
+// pairing a new one; server address, proxy scope, repairing or removing this Mac's server, remote URLs and
+// disconnecting live under Advanced.
 
 import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { AlertDialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconButton } from "@/components/ui/IconButton";
-import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -18,7 +17,6 @@ import { IconArrowBoxLeft, IconGlobe2, IconImac, IconMacbook, IconPencil, IconPh
 import { type ConnectionStatus, type GookoClient, useClient } from "../../client.ts";
 import { PairDeviceDialog } from "../../components/PairDeviceDialog.tsx";
 import { friendlyDeviceName } from "../../deviceName.ts";
-import { connectionStatusKey } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { ago, shortDate } from "../../time.ts";
@@ -30,7 +28,7 @@ import { SettingsFold } from "./SettingsFold.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { CardSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
-import { listenOnNetworkRow, proxyScopeVisible } from "./settingsRules.ts";
+import { proxyScopeVisible } from "./settingsRules.ts";
 import type { DeviceInfo, SettingsSnapshot } from "./types.ts";
 import type { SettingsSnapshotController } from "./useSettingsSnapshot.ts";
 
@@ -49,7 +47,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
   const owner = selfInfo?.user.role !== "member";
   const onlineDevices = useClient(client, () => client.onlineDevices);
 
-  const { snapshot, snapshotRef, loading, setError, applySnapshot, updateDevices, enqueuePatch, patchServer } = controller;
+  const { snapshot, snapshotRef, loading, setError, applySnapshot, updateDevices } = controller;
   const devices = snapshot?.devices ?? [];
 
   const [revokingId, setRevokingId] = useState<string | null>(null);
@@ -69,17 +67,6 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
     enabled: isLocal && owner,
   });
   const appInstalled = isLocal && owner && installQuery.data === true;
-  const listen = listenOnNetworkRow(owner, snapshot);
-  // What was just switched, while it is being saved.
-  const [listenPicked, setListenPicked] = useState<boolean>();
-  const saveListen = async (next: boolean) => {
-    setListenPicked(next);
-    try {
-      await enqueuePatch(() => patchServer({ listenOnNetwork: next }));
-    } finally {
-      if (mountedRef.current) setListenPicked(undefined);
-    }
-  };
   const installChecked = installQuery.isFetchedAfterMount && installQuery.isSuccess && !installQuery.isFetching;
   const mountedRef = useRef(true);
 
@@ -198,42 +185,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
     <>
       <SettingsPageHeader title={t("settings.devices")} />
 
-      <SettingsSectionHeader title={t("settings.connectionSection")} first />
-      <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.connectionSection")}>
-        <div {...stylex.props(settingsStyles.row)}>
-          <span {...stylex.props(settingsStyles.label)}>
-            <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.connectionStatus")}</b>
-          </span>
-          <span {...stylex.props(settingsStyles.control)}>
-            <span {...stylex.props(settingsStyles.mutedVal)}>{isLocal ? t("devices.modeLocal") : t("devices.modeRemote")}</span>
-            {status === "connected" ? (
-              <StatusText tone="ok">{t(connectionStatusKey(status))}</StatusText>
-            ) : (
-              <Badge size="md" dot tone="warning">
-                {t(connectionStatusKey(status))}
-              </Badge>
-            )}
-          </span>
-        </div>
-        {listen && (
-          <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-            <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>{t("devices.listenTitle")}</b>
-              <small {...stylex.props(settingsStyles.labelDesc)}>
-                {listen.fromEnv ? t("devices.listenFromEnv") : owner ? t("devices.listenHint") : t("settings.ownerManaged")}
-              </small>
-            </span>
-            <Switch
-              aria-label={t("devices.listenTitle")}
-              checked={listenPicked ?? listen.checked}
-              disabled={listen.disabled || listenPicked !== undefined}
-              onCheckedChange={(next) => void saveListen(next)}
-            />
-          </div>
-        )}
-      </section>
-
-      <HostSection client={client} controller={controller} />
+      <HostSection client={client} status={status} controller={controller} />
 
       <SettingsSectionHeader
         title={t("settings.devicesSection")}
@@ -396,7 +348,10 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
 
       <SettingsFold
         title={t("settings.advanced")}
-        defaultOpen={Boolean(snapshot && proxyScopeVisible(owner, snapshot.httpProxy) && snapshot.settings.httpProxyScope === "all")}
+        desc={t(owner ? (appInstalled ? "devices.advancedSubLocal" : "devices.advancedSub") : "devices.advancedSubMember")}
+        defaultOpen={Boolean(
+          selfInfo?.user.role === "owner" && snapshot && proxyScopeVisible(owner, snapshot.httpProxy) && snapshot.settings.httpProxyScope === "all",
+        )}
       >
         <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.advanced")}>
           <div {...stylex.props(settingsStyles.row)}>
@@ -406,7 +361,15 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
             <span {...stylex.props(settingsStyles.monoVal)}>{connection?.activeUrl ?? connection?.urls?.[0] ?? "—"}</span>
           </div>
           {snapshot && proxyScopeVisible(owner, snapshot.httpProxy) && (
-            <ProxyScopeRow client={client} snapshot={snapshot} applySnapshot={applySnapshot} showToast={controller.showToast} divided />
+            <ProxyScopeRow
+              client={client}
+              disabled={status !== "connected"}
+              snapshot={snapshot}
+              applySnapshot={applySnapshot}
+              enqueuePatch={controller.enqueuePatch}
+              showToast={controller.showToast}
+              divided
+            />
           )}
           {appInstalled && (
             <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>

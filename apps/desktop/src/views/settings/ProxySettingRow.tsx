@@ -3,7 +3,7 @@
 // take it too. A changed address applies from each conversation's next turn.
 
 import * as stylex from "@stylexjs/stylex";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
@@ -17,60 +17,89 @@ import type { ProxyCheckResult, SettingsSnapshot } from "./types.ts";
 export interface ProxySettingRowProps {
   client: GookoClient;
   owner: boolean;
+  disabled?: boolean;
   snapshot: SettingsSnapshot | null;
   applySnapshot: (next: SettingsSnapshot) => void;
+  enqueuePatch: (task: () => Promise<boolean>) => Promise<boolean>;
   showToast: (text: string) => void;
 }
 
-export function ProxySettingRow({ client, owner, snapshot, applySnapshot, showToast }: ProxySettingRowProps) {
+export function ProxySettingRow({ client, owner, disabled = false, snapshot, applySnapshot, enqueuePatch, showToast }: ProxySettingRowProps) {
   const t = useT();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<"save" | "check" | null>(null);
   const [results, setResults] = useState<ProxyCheckResult[] | null>(null);
+  const mountedRef = useRef(true);
+  const checkSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const source = snapshot?.httpProxySource ?? "unset";
   const fromEnv = source === "env";
   const current = snapshot?.httpProxy;
 
   const start = () => {
+    checkSeqRef.current += 1;
     setValue(source === "settings" ? (current ?? "") : "");
     setError("");
     setResults(null);
     setEditing(true);
   };
 
+  const cancel = () => {
+    checkSeqRef.current += 1;
+    setEditing(false);
+    setError("");
+    setResults(null);
+  };
+
   const check = async () => {
+    const seq = ++checkSeqRef.current;
     setBusy("check");
     setError("");
     try {
       const res = await client.request<{ results: ProxyCheckResult[] }>("check_proxy", { httpProxy: editing ? value : undefined });
-      setResults(res.results);
+      if (mountedRef.current && seq === checkSeqRef.current) setResults(res.results);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      if (mountedRef.current && seq === checkSeqRef.current) setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
-      setBusy(null);
+      if (mountedRef.current && seq === checkSeqRef.current) setBusy(null);
     }
   };
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
+    checkSeqRef.current += 1;
     setBusy("save");
     setError("");
     try {
-      applySnapshot(await client.request<SettingsSnapshot>("save_settings", { httpProxy: value.trim() }));
-      setEditing(false);
-      setResults(null);
-      showToast(t("settings.httpProxySaved"));
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      await enqueuePatch(async () => {
+        try {
+          const next = await client.request<SettingsSnapshot>("save_settings", { httpProxy: value.trim() });
+          applySnapshot(next);
+          if (!mountedRef.current) return true;
+          setEditing(false);
+          setResults(null);
+          showToast(t("settings.httpProxySaved"));
+          return true;
+        } catch (reason) {
+          if (mountedRef.current) setError(reason instanceof Error ? reason.message : String(reason));
+          return false;
+        }
+      });
     } finally {
-      setBusy(null);
+      if (mountedRef.current) setBusy(null);
     }
   };
 
-  const hint = fromEnv ? t("settings.httpProxyFromEnv") : owner ? t("settings.httpProxyHint") : t("settings.httpProxyByOwner");
+  const hint = fromEnv ? t("settings.httpProxyFromEnv") : owner ? t("settings.httpProxyHint") : t("settings.httpProxyHintMember");
 
   return (
     <>
@@ -86,12 +115,12 @@ export function ProxySettingRow({ client, owner, snapshot, applySnapshot, showTo
             <span {...stylex.props(settingsStyles.mutedVal)}>{t("settings.httpProxyDirect")}</span>
           )}
           {owner && !fromEnv && !editing && (
-            <Button size="sm" variant="secondary" onClick={start}>
+            <Button size="sm" variant="secondary" disabled={disabled || busy !== null} onClick={start}>
               {t("settings.httpProxyChange")}
             </Button>
           )}
           {owner && !editing && (
-            <Button size="sm" variant="secondary" loading={busy === "check"} onClick={() => void check()}>
+            <Button size="sm" variant="secondary" loading={busy === "check"} disabled={disabled || busy !== null} onClick={() => void check()}>
               {t("settings.httpProxyCheck")}
             </Button>
           )}
@@ -104,7 +133,7 @@ export function ProxySettingRow({ client, owner, snapshot, applySnapshot, showTo
           onKeyDown={(e) => {
             if (e.key === "Escape" && busy === null) {
               e.preventDefault();
-              setEditing(false);
+              cancel();
             }
           }}
         >
@@ -119,19 +148,20 @@ export function ProxySettingRow({ client, owner, snapshot, applySnapshot, showTo
             autoFocus
             spellCheck={false}
             onChange={(e) => {
+              checkSeqRef.current += 1;
               setValue(e.target.value);
               setError("");
               setResults(null);
             }}
           />
           <span {...stylex.props(settingsStyles.control)}>
-            <Button size="md" variant="secondary" type="button" disabled={busy !== null} onClick={() => setEditing(false)}>
+            <Button size="md" variant="secondary" type="button" disabled={busy !== null} onClick={cancel}>
               {t("common.cancel")}
             </Button>
-            <Button size="md" variant="secondary" type="button" loading={busy === "check"} disabled={busy === "save"} onClick={() => void check()}>
+            <Button size="md" variant="secondary" type="button" loading={busy === "check"} disabled={disabled || busy === "save"} onClick={() => void check()}>
               {t("settings.httpProxyCheck")}
             </Button>
-            <Button size="md" type="submit" loading={busy === "save"} disabled={busy === "check"}>
+            <Button size="md" type="submit" loading={busy === "save"} disabled={disabled || busy === "check"}>
               {t("settings.save")}
             </Button>
           </span>
@@ -152,22 +182,45 @@ export function ProxySettingRow({ client, owner, snapshot, applySnapshot, showTo
 }
 
 /** Whether the server's own requests (git, updates, push) take the proxy too: the owner's to choose, also while GOOKO_HTTP_PROXY decides the address. */
-export function ProxyScopeRow({ client, snapshot, applySnapshot, showToast, divided }: Omit<ProxySettingRowProps, "owner"> & { divided?: boolean }) {
+export function ProxyScopeRow({
+  client,
+  disabled = false,
+  snapshot,
+  applySnapshot,
+  enqueuePatch,
+  showToast,
+  divided,
+}: Omit<ProxySettingRowProps, "owner"> & { divided?: boolean }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const mountedRef = useRef(true);
   const everything = snapshot?.settings.httpProxyScope === "all";
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const setEverything = async (next: boolean) => {
     setBusy(true);
     setError("");
     try {
-      applySnapshot(await client.request<SettingsSnapshot>("save_settings", { httpProxyScope: next ? "all" : "conversations" }));
-      showToast(t("settings.saved"));
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      await enqueuePatch(async () => {
+        try {
+          const updated = await client.request<SettingsSnapshot>("save_settings", { httpProxyScope: next ? "all" : "conversations" });
+          applySnapshot(updated);
+          if (mountedRef.current) showToast(t("settings.saved"));
+          return true;
+        } catch (reason) {
+          if (mountedRef.current) setError(reason instanceof Error ? reason.message : String(reason));
+          return false;
+        }
+      });
     } finally {
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   };
 
@@ -178,7 +231,14 @@ export function ProxyScopeRow({ client, snapshot, applySnapshot, showToast, divi
           <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.httpProxyAll")}</b>
           <small {...stylex.props(settingsStyles.labelDesc)}>{t("settings.httpProxyAllHint")}</small>
         </span>
-        <Switch aria-label={t("settings.httpProxyAll")} checked={everything} disabled={busy} onCheckedChange={(next) => void setEverything(next)} />
+        <span {...stylex.props(settingsStyles.control)}>
+          <Switch
+            aria-label={t("settings.httpProxyAll")}
+            checked={everything}
+            disabled={disabled || busy}
+            onCheckedChange={(next) => void setEverything(next)}
+          />
+        </span>
       </div>
       {error && (
         <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>

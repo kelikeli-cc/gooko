@@ -380,7 +380,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
 
           {/* Which conversations may use them: the defaults suit most people. */}
           {(browserScoped || computerScoped) && (
-            <SettingsFold title={t("settings.advanced")}>
+            <SettingsFold title={t("settings.advanced")} desc={t("automation.advancedSub")}>
               <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.advanced")}>
                 {browser && browserScoped && renderScopeRow("browserControl", browser.settings, false)}
                 {computer && computerScoped && renderScopeRow("computerControl", computer.settings, browserScoped)}

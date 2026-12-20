@@ -60,7 +60,7 @@ export function SettingsPage({
   const t = useT();
   const isOwner = useClient(client, () => client.selfInfo?.user.role === "owner");
   const bodyRef = useRef<HTMLDivElement>(null);
-  const controller = useSettingsSnapshot(client, section, onSaved);
+  const controller = useSettingsSnapshot(client, section, onSaved, isOwner);
   const { snapshot, loading, error, retry } = controller;
   const settings = snapshot?.settings;
   const activeProjectId = projectSectionId(section);
@@ -149,7 +149,7 @@ export function SettingsPage({
             <GeneralSettingsSection client={client} controller={controller} loadError={loadError} />
           )}
 
-          {section === "notifications" && <NotificationsSettingsSection client={client} controller={controller} />}
+          {section === "notifications" && <NotificationsSettingsSection client={client} controller={controller} loadError={loadError} />}
 
           {section === "models" && <ModelsSettingsSection client={client} controller={controller} loadError={loadError} />}
 

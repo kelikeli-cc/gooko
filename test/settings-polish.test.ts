@@ -2,13 +2,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isQuietHoursActive, parseClockMinutes, quietHoursNowPct, quietHoursSegments } from "../apps/desktop/src/views/settings/quietHoursModel.ts";
+import { modelErrorSettingsSection, needsSettingsSnapshot } from "../apps/desktop/src/views/settings/settingsRules.ts";
 import { isInQuietHours } from "../src/settings.ts";
 
 test("parseClockMinutes parses valid HH:mm and rejects malformed input", () => {
   assert.equal(parseClockMinutes("00:00"), 0);
   assert.equal(parseClockMinutes("09:30"), 570);
+  assert.equal(parseClockMinutes(" 09:30 "), 570);
   assert.equal(parseClockMinutes("23:59"), 1439);
   assert.equal(parseClockMinutes("24:00"), undefined);
+  assert.equal(parseClockMinutes("12:60"), undefined);
   assert.equal(parseClockMinutes("9:00"), undefined);
   assert.equal(parseClockMinutes("nope"), undefined);
 });
@@ -70,4 +73,28 @@ test("isQuietHoursActive matches boundary inclusivity and server isInQuietHours 
   assert.equal(quietHoursNowPct(new Date(2026, 0, 1, 0, 0)), 0);
   assert.equal(quietHoursNowPct(new Date(2026, 0, 1, 6, 0)), 25);
   assert.equal(quietHoursNowPct(new Date(2026, 0, 1, 12, 0)), 50);
+});
+
+test("modelErrorSettingsSection routes network/timeout errors to Host & devices (proxy) and auth errors to Models", () => {
+  assert.equal(modelErrorSettingsSection("network"), "devices");
+  assert.equal(modelErrorSettingsSection("timeout"), "devices");
+  assert.equal(modelErrorSettingsSection("auth"), "models");
+  assert.equal(modelErrorSettingsSection("context_length"), undefined);
+  assert.equal(modelErrorSettingsSection("rate_limit"), undefined);
+  assert.equal(modelErrorSettingsSection("overloaded"), undefined);
+  assert.equal(modelErrorSettingsSection("quota"), undefined);
+  assert.equal(modelErrorSettingsSection("server"), undefined);
+  assert.equal(modelErrorSettingsSection("rejected"), undefined);
+});
+
+test("needsSettingsSnapshot enables snapshot loading for notifications, non-owner members fallback, and all snapshot-backed sections", () => {
+  for (const s of ["assistants", "general", "notifications", "models", "projects", "usage", "devices"] as const) {
+    assert.equal(needsSettingsSnapshot(s, true), true, `expected snapshot enabled for ${s}`);
+  }
+  for (const s of ["routines", "skills", "mcp", "automation", "secrets", "members", "about", "project:abc"] as const) {
+    assert.equal(needsSettingsSnapshot(s, true), false, `expected snapshot not required for ${s}`);
+  }
+  // Non-owners landing on "members" render GeneralSettingsSection, so snapshot must stay enabled.
+  assert.equal(needsSettingsSnapshot("members", false), true);
+  assert.equal(needsSettingsSnapshot("project:abc", false), false);
 });

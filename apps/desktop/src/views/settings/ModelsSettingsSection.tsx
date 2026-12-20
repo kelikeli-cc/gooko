@@ -14,7 +14,7 @@ import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
 import { IconChevronDownMedium, IconMagnifyingGlass, IconProcessor } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
-import type { GookoClient } from "../../client.ts";
+import { type GookoClient, useClient } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { ProviderMark, providerLabel } from "../../components/ProviderMark.tsx";
 import { useT } from "../../i18n.ts";
@@ -41,7 +41,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
   const { snapshot, snapshotRef, loading, enqueuePatch, patchServer, modelsChanged } = controller;
   const settings = snapshot?.settings;
   // A member's defaults are their own; the model list is the owner's (docs/multi-user.md §0).
-  const member = client.selfInfo?.user.role === "member";
+  const member = useClient(client, () => client.selfInfo?.user.role === "member");
   const ownDefaults = Object.keys(snapshot?.ownDefaults ?? {}).length > 0;
 
   // The full provider model catalog, asked for when this page opens; a list from the last visit stays on screen meanwhile.

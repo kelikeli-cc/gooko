@@ -11,7 +11,7 @@ import { colors, radii } from "@/theme/tokens.stylex";
 import { useClock } from "../../clock.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
-import { isQuietHoursActive, quietHoursNowPct, quietHoursSegments } from "./quietHoursModel.ts";
+import { isQuietHoursActive, parseClockMinutes, quietHoursNowPct, quietHoursSegments } from "./quietHoursModel.ts";
 
 export interface QuietHoursBarProps {
   readonly start: string;
@@ -42,6 +42,7 @@ export function QuietHoursBar({ start, end, showNow = true }: QuietHoursBarProps
       if (document.visibilityState === "visible") sync();
     };
 
+    sync();
     schedule();
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
@@ -51,9 +52,12 @@ export function QuietHoursBar({ start, end, showNow = true }: QuietHoursBarProps
     };
   }, [showNow]);
 
-  const segments = quietHoursSegments(start, end);
-  if (segments.length === 0) return null;
+  const startMin = parseClockMinutes(start);
+  const endMin = parseClockMinutes(end);
+  if (startMin === undefined || endMin === undefined) return null;
 
+  const segments = quietHoursSegments(start, end);
+  const sameTime = startMin === endMin;
   const nowPct = quietHoursNowPct(now);
   const active = showNow && isQuietHoursActive(start, end, now);
   const endTickLabel = clock.hourCycle === "h12" ? clock.value("00:00") : "24:00";
@@ -61,12 +65,19 @@ export function QuietHoursBar({ start, end, showNow = true }: QuietHoursBarProps
   return (
     <div {...stylex.props(styles.wrap)}>
       <div {...stylex.props(styles.header)}>
-        <span aria-hidden="true" {...stylex.props(styles.summary)}>
-          <Icon icon={IconMoon} size={12} className={sx(styles.moon)} />
-          <span>
-            {clock.value(start)} – {clock.value(end)}
+        {sameTime ? (
+          <span role="status" {...stylex.props(styles.summary)}>
+            <Icon icon={IconMoon} size={12} className={sx(styles.moon)} />
+            <span>{t("notify.quietHoursSameTime")}</span>
           </span>
-        </span>
+        ) : (
+          <span aria-hidden="true" {...stylex.props(styles.summary)}>
+            <Icon icon={IconMoon} size={12} className={sx(styles.moon)} />
+            <span>
+              {clock.value(start)} – {clock.value(end)}
+            </span>
+          </span>
+        )}
         {active && <StatusText tone="ok">{t("notify.quietHoursActiveNow")}</StatusText>}
       </div>
       <div aria-hidden="true" {...stylex.props(styles.trackWrap)}>
@@ -88,10 +99,11 @@ export function QuietHoursBar({ start, end, showNow = true }: QuietHoursBarProps
   );
 }
 
-const COMPACT = "@media (max-width: 520px)" as const;
+const COMPACT = "@container (max-width: 420px)" as const;
 
 const styles = stylex.create({
   wrap: {
+    containerType: "inline-size",
     paddingTop: 2,
     paddingBottom: 14,
     paddingInline: 16,
@@ -116,6 +128,7 @@ const styles = stylex.create({
   },
   moon: {
     color: colors.muted,
+    flexShrink: 0,
   },
   trackWrap: {
     position: "relative",

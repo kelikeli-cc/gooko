@@ -10,7 +10,7 @@ import { TextField } from "@/components/ui/TextField";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconChevronRightMedium, IconCrossMedium, IconFolder1, IconPlusLarge } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
-import type { GookoClient, ProjectInfo } from "../../client.ts";
+import { type GookoClient, type ProjectInfo, useClient } from "../../client.ts";
 import { shortHome } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
@@ -35,7 +35,7 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
   const t = useT();
   const { snapshot, snapshotRef, loading, applySnapshot, enqueuePatch, patchServer, showToast } = controller;
   // The worktree defaults and the folders to browse are the shared setup: the owner's to change, everyone's to see.
-  const owner = client.selfInfo?.user.role !== "member";
+  const owner = useClient(client, () => client.selfInfo?.user.role !== "member");
   const settings = snapshot?.settings;
 
   const [branchPrefix, setBranchPrefix] = useState(() => settings?.branchPrefix ?? "");
@@ -220,6 +220,7 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
       {/* A failed load shows with its retry, not inside the closed fold. */}
       {!loading && !settings && loadError}
       <SettingsFold title={t("settings.projectsAdvanced")} desc={owner ? t("settings.projectsAdvancedSub") : t("settings.ownerManaged")}>
+        {!owner && <p {...stylex.props(settingsStyles.headDesc)}>{t("settings.ownerManaged")}</p>}
         {loading ? (
           <CardSkeleton rows={2} label={t("chat.loading")} />
         ) : settings ? (
