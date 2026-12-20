@@ -79,7 +79,8 @@ public final class AppState {
     @ObservationIgnored private var unpairing = false
     @ObservationIgnored var backgroundedAt: Date?
     @ObservationIgnored var backgroundWorkTask: Task<Void, Never>?
-    /// Going away's part of `backgroundWorkTask` that the connection waits for: `away` sent, then backgrounded.
+    /// Going away's part of `backgroundWorkTask` that the connection waits for: `away` sent, then backgrounded. Each
+    /// one waits for the one before, so a late one never backgrounds the connection after a later return cleared it.
     @ObservationIgnored var backgroundAwayTask: Task<Void, Never>?
     @ObservationIgnored var sceneActiveTask: Task<Void, Never>?
     @ObservationIgnored var clientStateTask: Task<Void, Never>?

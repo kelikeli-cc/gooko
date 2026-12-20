@@ -36,7 +36,6 @@ extension AppState {
         backgroundedAt = nil
         sceneActiveTask?.cancel()
         let pendingAway = backgroundAwayTask
-        backgroundAwayTask = nil
         let pendingBackground = cancelBackgroundWork()
         guard pairing != nil, !connectionStatus.isTerminalError else { return }
         sceneActiveTask = Task { [weak self] in
@@ -89,8 +88,11 @@ extension AppState {
 
         let connection = self.connection
         let draftStore = self.draftStore
-        // Not cancelled with the rest: the connection must end up backgrounded before a return clears it.
+        // Not cancelled with the rest: the connection must end up backgrounded before a return clears it. After the
+        // previous one, still under way perhaps: its `setBackgrounded(true)` must not come after this cycle's return.
+        let previousAway = backgroundAwayTask
         let away = Task {
+            await previousAway?.value
             await pendingClientState?.value
             _ = await connection.send(
                 .request(

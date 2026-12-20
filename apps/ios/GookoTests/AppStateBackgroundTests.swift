@@ -238,6 +238,44 @@ struct AppStateBackgroundTests {
         await fixture.connection.stop()
     }
 
+    @Test("Away and back twice while the first going away is stalled: the connection ends up foregrounded")
+    func lateAwayDoesNotBackgroundAfterReturn() async throws {
+        let fixture = try makeFixture()
+        defer {
+            fixture.defaults.removePersistentDomain(forName: fixture.suite)
+            try? FileManager.default.removeItem(at: fixture.cacheURL)
+        }
+        // The first going away waits for a client-state sync still under way.
+        var release: CheckedContinuation<Void, Never>?
+        let gate = Task { @MainActor in
+            await withCheckedContinuation { release = $0 }
+        }
+        while release == nil { await Task.yield() }
+        fixture.appState.clientStateTask = Task { await gate.value }
+
+        fixture.appState.handleSceneBackground()
+        fixture.appState.handleSceneActive()
+        fixture.appState.handleSceneBackground()
+        fixture.appState.handleSceneActive()
+        // Let the second return take effect, if it does before the first going away is done (it must not).
+        // (Backgrounded by the second going away, then cleared by the second return.)
+        let settle = ContinuousClock.now + .seconds(1)
+        var seenAway = false
+        while ContinuousClock.now < settle {
+            let backgrounded = await fixture.connection.isBackgrounded
+            if backgrounded { seenAway = true } else if seenAway { break }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        // The first one's `setBackgrounded(true)` now comes.
+        release?.resume()
+        await gate.value
+        await fixture.appState.sceneActiveTask?.value
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(await fixture.connection.isBackgrounded == false, "a late going away backgrounded the connection again")
+
+        await fixture.connection.stop()
+    }
+
     @Test("Returning to foreground cancels pending background work and clears backgrounded state")
     func foregroundCancelsBackgroundWork() async throws {
         let fixture = try makeFixture()
