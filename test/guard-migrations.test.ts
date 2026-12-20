@@ -81,6 +81,11 @@ test("raising BASELINE retires the migrations below it, never past the newest re
   const beta = tag("v0.4.0-beta.1", { baseline: 14, files: {} }, { stable: false });
   const other = tag("v0.4.0", { baseline: 14, files: {} }, { older: false });
   assert.deepEqual(guard.migrationViolations({ baseline: 16, files: {} }, [release, beta, other]), []);
+  // A fix of an older line that carries one of main's migrations has more of them than the newest release: the newest
+  // by version is the one its databases' schema holds BASELINE to.
+  const newer = tag("v0.4.0", { baseline: 14, files: {} });
+  const fix = tag("v0.3.1", { baseline: 14, files: { "015-a.ts": "blob-a" } });
+  assert.match(guard.migrationViolations({ baseline: 15, files: {} }, [newer, fix]).join("\n"), /BASELINE 15 is above v0\.4\.0's schema \(14\)/);
 });
 
 test("src/migrations is what MIGRATIONS holds, in order, each its file's version", async () => {

@@ -51,13 +51,20 @@ export function migrationViolations(head, tags) {
       const version = migrationVersion(name);
       if (version === undefined || version <= head.baseline) continue;
       if (!(name in head.files)) {
-        if (tag.older) out.push(`${MIGRATIONS_DIR}/${name} was published in ${tag.tag} and is gone: a published migration stays as it is`);
+        if (tag.older) {
+          out.push(
+            `${MIGRATIONS_DIR}/${name} was published in ${tag.tag} and is gone: a published migration stays as it is (if ${tag.tag}'s release was refused, delete its tag: docs/releases/README.md, "Migrations")`,
+          );
+        }
       } else if (head.files[name] !== blob)
         out.push(`${MIGRATIONS_DIR}/${name} was published in ${tag.tag} and has changed since: a published migration stays as it is; add a new one`);
     }
   }
+  // The newest release by version, not the one with the most migrations: a fix of an older line may carry one of
+  // main's that the newest release has not (docs/releases/README.md), and the newest's databases are behind it.
   const releases = tags.filter((tag) => tag.stable && tag.older);
-  const newest = releases.reduce((best, tag) => (!best || schemaOf(tag) > schemaOf(best) ? tag : best), undefined);
+  const later = (a, b) => (compareReleases({ version: tagVersion(a.tag), build: 0 }, { version: tagVersion(b.tag), build: 0 }) ?? 0) > 0;
+  const newest = releases.reduce((best, tag) => (!best || later(tag, best) ? tag : best), undefined);
   if (newest && head.baseline > schemaOf(newest)) {
     out.push(
       `BASELINE ${head.baseline} is above ${newest.tag}'s schema (${schemaOf(newest)}): its databases could not update; keep the migrations after ${schemaOf(newest)}`,
