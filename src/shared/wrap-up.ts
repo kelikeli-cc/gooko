@@ -6,8 +6,12 @@
 import { ownerTodo } from "./owner-todo.ts";
 
 export const WRAP_UP_TOOL = "wrap_up";
-/** Characters, not bytes or display columns: a line to take in at a glance, on a phone too. */
-export const WRAP_UP_MAX_CHARS = 24;
+/**
+ * Display columns (`wrapUpColumns`): a line to take in at a glance, on a phone too. A wide character (CJK, full-width,
+ * an emoji) takes two, so about 24 in Chinese and 48 in English or German. Never lower: stored calls are read back
+ * with the same check, and 48 keeps every call the old limit (24 characters) took.
+ */
+export const WRAP_UP_MAX_COLUMNS = 48;
 export const WRAP_UP_MAX_REPLIES = 2;
 
 export interface WrapUp {
@@ -16,21 +20,36 @@ export interface WrapUp {
 }
 
 const clean = (value: unknown) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "");
-const chars = (text: string) => [...text].length;
+// East Asian Wide and Fullwidth (Hangul Jamo, CJK punctuation and ideographs, kana, Hangul syllables, compatibility
+// and full-width forms, the supplementary ideograph planes) and emoji drawn as emoji.
+const WIDE =
+  /[\p{Emoji_Presentation}\u1100-\u115F\u2E80-\u303E\u3041-\u33FF\u3400-\u4DBF\u4E00-\u9FFF\uA000-\uA4CF\uA960-\uA97F\uAC00-\uD7A3\uF900-\uFAFF\uFE10-\uFE19\uFE30-\uFE6F\uFF00-\uFF60\uFFE0-\uFFE6\u{1B000}-\u{1B2FF}\u{20000}-\u{3FFFD}]/u;
+// Combining marks, zero-width spaces and joiners, variation selectors: drawn on the character before them.
+const ZERO_WIDTH = /^(?:\p{Mn}|\p{Me}|[\u200B-\u200F]|\p{Variation_Selector})$/u;
+
+/** How many columns `text` takes: a wide character 2, a combining or zero-width one 0, any other 1. */
+export function wrapUpColumns(text: string): number {
+  let columns = 0;
+  for (const char of text) columns += ZERO_WIDTH.test(char) ? 0 : WIDE.test(char) ? 2 : 1;
+  return columns;
+}
+
+const tooLong = (what: string, text: string) =>
+  `${what} is ${wrapUpColumns(text)} columns wide; keep it to ${WRAP_UP_MAX_COLUMNS} (a Chinese, Japanese or Korean character or an emoji counts as 2).`;
 
 /** A call's arguments as a wrap-up, or what is wrong with them (said to the model, which calls again). */
 export function parseWrapUp(args: unknown): { readonly ok: true; readonly value: WrapUp } | { readonly ok: false; readonly error: string } {
   const raw = (args && typeof args === "object" ? args : {}) as { todo?: unknown; replies?: unknown };
   const todo = clean(raw.todo);
   if (raw.todo !== undefined && !todo) return { ok: false, error: "`todo` is empty: leave it out, or say what your person has to do." };
-  if (chars(todo) > WRAP_UP_MAX_CHARS) return { ok: false, error: `\`todo\` has ${chars(todo)} characters; keep it to ${WRAP_UP_MAX_CHARS}.` };
+  if (wrapUpColumns(todo) > WRAP_UP_MAX_COLUMNS) return { ok: false, error: tooLong("`todo`", todo) };
   const list = raw.replies === undefined ? [] : Array.isArray(raw.replies) ? raw.replies : undefined;
   if (!list) return { ok: false, error: "`replies` must be a list of { label }." };
   if (list.length > WRAP_UP_MAX_REPLIES) return { ok: false, error: `At most ${WRAP_UP_MAX_REPLIES} replies; you gave ${list.length}.` };
   const replies = list.map((reply) => clean((reply as { label?: unknown } | null)?.label));
   if (replies.some((label) => !label)) return { ok: false, error: "Every reply needs a non-empty `label`." };
-  const long = replies.find((label) => chars(label) > WRAP_UP_MAX_CHARS);
-  if (long) return { ok: false, error: `The reply "${long}" has ${chars(long)} characters; keep each to ${WRAP_UP_MAX_CHARS}.` };
+  const long = replies.find((label) => wrapUpColumns(label) > WRAP_UP_MAX_COLUMNS);
+  if (long) return { ok: false, error: tooLong(`The reply "${long}"`, long) };
   if (new Set(replies).size !== replies.length) return { ok: false, error: "The two replies say the same thing." };
   if (!todo && replies.length === 0) return { ok: false, error: "Give `todo`, `replies` or both." };
   return { ok: true, value: { ...(todo ? { todo } : {}), replies } };

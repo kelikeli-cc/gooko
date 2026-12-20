@@ -1,4 +1,4 @@
-// The server's side of an update asked for from the app or by an agent: what the owner sees before he confirms
+// The server's side of an update asked for from the app or by an agent: what the owner sees before they confirm
 // (the running release, the target, the commits between), the pending requests of conversations, starting the
 // updater outside the server's process tree, and telling the requester how a run ended. A server run from a checkout
 // updates from git; one the app installed, from the copy inside the app on this Mac (src/update/app-source.ts).

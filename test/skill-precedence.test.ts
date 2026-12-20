@@ -3,10 +3,10 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
 import { loadSkillsFromDir, type Skill } from "@earendil-works/pi-coding-agent";
-import { preferOwnOverHidden, refreshSkills } from "../extensions/skill-precedence.ts";
+import { HOST_AUTOMATION_SKILL, preferOwnOverHidden, refreshSkills, skillsOff } from "../extensions/skill-precedence.ts";
 
 const skill = (name: string, filePath: string, hidden = false) =>
   ({ name, description: name, filePath, baseDir: filePath, sourceInfo: {}, disableModelInvocation: hidden }) as unknown as Skill;
@@ -52,4 +52,20 @@ test("each turn: the repository's skill first, then the person's own and shared 
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("the built-in host-automation skill is left out only when the conversation has neither the browser nor the computer", () => {
+  const builtin = loadSkillsFromDir({ dir: dirname(dirname(HOST_AUTOMATION_SKILL)), source: "path" }).skills;
+  assert.ok(builtin.some((s) => s.name === "host-automation"));
+  const names = (env: NodeJS.ProcessEnv) => refreshSkills(builtin, { cwd: "/nowhere" }, skillsOff(new Set(), env)).map((s) => s.name);
+  assert.ok(names({ GOOKO_BROWSER_ENABLED: "1", GOOKO_COMPUTER_ENABLED: "0" }).includes("host-automation"));
+  assert.ok(names({ GOOKO_BROWSER_ENABLED: "0", GOOKO_COMPUTER_ENABLED: "1" }).includes("host-automation"));
+  assert.ok(names({}).includes("host-automation"));
+  const off = names({ GOOKO_BROWSER_ENABLED: "0", GOOKO_COMPUTER_ENABLED: "0" });
+  assert.ok(!off.includes("host-automation"));
+  assert.ok(off.includes("device-testing"));
+  // The person's own turned-off skills stay off too.
+  const mine = new Set(["/me/notes/SKILL.md"]);
+  assert.deepEqual([...skillsOff(mine, { GOOKO_BROWSER_ENABLED: "0", GOOKO_COMPUTER_ENABLED: "0" })], ["/me/notes/SKILL.md", HOST_AUTOMATION_SKILL]);
+  assert.equal(skillsOff(mine, { GOOKO_BROWSER_ENABLED: "1" }), mine);
 });
