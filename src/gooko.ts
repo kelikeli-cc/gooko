@@ -562,7 +562,7 @@ export class Gooko {
     }
   }
 
-  /** Connects the WebSocket server's live presence view so Agent context and Settings → Devices see online devices. */
+  /** Connects the WebSocket server's live presence view so Agent context and Settings → Host & devices see online devices. */
   setOnlineDevicesProvider(
     provider: () => readonly OnlineDeviceInfo[],
     disconnectDevice?: (deviceId: string) => void,

@@ -25,14 +25,14 @@ Run Gooko on a Mac and a user account whose contents you are willing to let an a
 - A new install listens on the host Mac alone (`127.0.0.1`, port 4801): nothing else on the network can reach it.
   When you make a pairing link for another device (or invite a member), it starts listening on every network
   interface (the host setting `listenOnNetwork`), so the other devices on that network can reach it; each still needs
-  a pairing to get in. Settings → Devices → Allow other devices to connect turns it off again. An install from before this setting keeps
+  a pairing to get in. Settings → Host & devices → Allow other devices to connect turns it off again. An install from before this setting keeps
   listening on every interface until you turn it off. `GOOKO_BIND` in `~/.gooko/server/gooko.env` overrides the
   setting (`127.0.0.1` keeps it to the host whatever you pair); to choose the port, `GOOKO_PORT`.
 - The connection is TLS with a self-signed certificate. A client learns the certificate's SHA-256 fingerprint from the
   pairing link (or QR code) and accepts only that certificate. Treat a pairing link like a password: anyone who has an
   unused one can pair a device.
 - Every client call needs a device token, including from the host itself. Revoke lost devices in
-  Settings → Devices.
+  Settings → Host & devices.
 
 ## Updates
 

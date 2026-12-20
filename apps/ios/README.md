@@ -77,9 +77,9 @@ is not available yet. You need:
 
 ## Pair with a host
 
-1. On the host, add any private-network address the phone will use away from home (Settings → Devices → Advanced →
+1. On the host, add any private-network address the phone will use away from home (Settings → Host & devices → Advanced →
    Remote access URLs in the desktop app), for example a mesh VPN or tunnel address.
-2. Show a pairing QR code: desktop app, Settings → Devices → Pair new device.
+2. Show a pairing QR code: desktop app, Settings → Host & devices → Pair new device.
 3. In the iOS app, scan it, check the certificate fingerprint and connect.
 
 On the LAN the app connects to the host's local address; away from it, it races the remote addresses and keeps the

@@ -1,4 +1,4 @@
-// The settings pages in their four groups: the settings sidebar lists them and the command palette jumps to them.
+// The settings pages in their three groups: the settings sidebar lists them and the command palette jumps to them.
 import {
   IconBell,
   IconBook,
@@ -39,11 +39,6 @@ export const SETTINGS_GROUPS: readonly { readonly labelKey: PlainMessageKey; rea
       { id: "assistants", labelKey: "settings.assistants", icon: IconRobot2 },
       { id: "routines", labelKey: "settings.routines", icon: IconClock },
       { id: "projects", labelKey: "settings.projects", icon: IconFolder1 },
-    ],
-  },
-  {
-    labelKey: "settings.groupCapabilities",
-    items: [
       { id: "models", labelKey: "settings.models", icon: IconProcessor },
       { id: "skills", labelKey: "settings.skills", icon: IconBook },
       { id: "mcp", labelKey: "settings.mcp", icon: IconPlugin1 },

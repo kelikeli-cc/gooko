@@ -1,4 +1,4 @@
-// Settings → Devices → Advanced: the extra addresses pairing links carry (a tunnel, a domain). The owner's setup.
+// Settings → Host & devices → Advanced: the extra addresses pairing links carry (a tunnel, a domain). The owner's setup.
 import * as stylex from "@stylexjs/stylex";
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Switch } from "@/components/ui/Switch";
 import { type GookoClient, useClient } from "../../client.ts";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
+import { MemoryFlowStrip } from "./MemoryFlowStrip.tsx";
 import { SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 import { type MemorySwitchKey, memorySwitchRows, serverSaves } from "./settingsRules.ts";
@@ -42,10 +43,13 @@ export function MemorySettingsSection({ client, controller }: { client: GookoCli
     }
   };
 
+  const effectiveStates = Object.fromEntries(rows.map((row) => [row.key, picked[row.key] ?? row.checked])) as Partial<Record<MemorySwitchKey, boolean>>;
+
   return (
     <>
       <SettingsSectionHeader title={t("settings.memorySection")} description={!owner ? t("settings.ownerManaged") : undefined} />
       <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.memorySection")}>
+        <MemoryFlowStrip states={effectiveStates} />
         {rows.map((row, index) => (
           <div key={row.key} {...stylex.props(settingsStyles.row, index > 0 && settingsStyles.rowDivider)}>
             <span {...stylex.props(settingsStyles.label)}>

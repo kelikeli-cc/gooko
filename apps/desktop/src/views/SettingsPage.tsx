@@ -149,7 +149,7 @@ export function SettingsPage({
             <GeneralSettingsSection client={client} controller={controller} loadError={loadError} />
           )}
 
-          {section === "notifications" && <NotificationsSettingsSection controller={controller} />}
+          {section === "notifications" && <NotificationsSettingsSection client={client} controller={controller} />}
 
           {section === "models" && <ModelsSettingsSection client={client} controller={controller} loadError={loadError} />}
 
