@@ -82,7 +82,7 @@ export interface GookoDialogContext {
   readonly mcp: McpLive; // MCP changes reaching the person's conversations, sign-in cards (src/mcp/live.ts)
   readonly push?: Pick<PushService, "notify" | "timeSensitiveReplies">;
   readonly tasks: Tasks; // what was handed to assistants (src/tasks/tasks.ts)
-  readonly prFollow?: Pick<PrFollower, "enabled" | "setEnabled" | "follow">; // a session following its PR (src/sessions/pr-follow.ts)
+  readonly prFollow?: Pick<PrFollower, "enabled" | "follows" | "setEnabled" | "follow">; // a session following its PR (src/sessions/pr-follow.ts)
   /** Recorded when `send_to_assistant` succeeds so a clean settlement skips a duplicate completion receipt. */
   readonly onAssistantSent?: (senderConversationId: string, targetConversationId: string) => void;
 }

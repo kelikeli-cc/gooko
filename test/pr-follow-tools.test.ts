@@ -32,8 +32,10 @@ test("after a PR is opened in a session that does not follow it, the command's r
   } as unknown as ExtensionAPI;
   let on = false;
   const asked: string[] = [];
-  askToFollowAfterOpening(pi, async <T>(_ctx: unknown, method: string) => {
+  const payloads: unknown[] = [];
+  askToFollowAfterOpening(pi, async <T>(_ctx: unknown, method: string, payload: unknown) => {
     asked.push(method);
+    payloads.push(payload);
     return { on } as T;
   });
   const opened = { toolName: "bash", isError: false, input: { command: "gh pr create --fill" }, content: text(PR) };
@@ -43,6 +45,8 @@ test("after a PR is opened in a session that does not follow it, the command's r
   assert.match(ASK_TO_FOLLOW, /Follow this PR/);
   assert.match(ASK_TO_FOLLOW, /follow_pr/);
   assert.deepEqual(asked, ["pr_follow_state"]);
+  // Asked about the PR just opened, not whether the session follows some PR.
+  assert.deepEqual(payloads[0], { pr: PR });
   // Already followed (its person turned the switch on), a failed command, any other command: nothing added.
   on = true;
   assert.equal(await handler!(opened, {}), undefined);
@@ -50,6 +54,10 @@ test("after a PR is opened in a session that does not follow it, the command's r
   assert.equal(await handler!({ ...opened, isError: true }, {}), undefined);
   assert.equal(await handler!({ ...opened, input: { command: "git push" } }, {}), undefined);
   assert.equal(asked.length, 2);
+  // The PR the command opened is the address `gh pr create` printed last, not another one the command showed first.
+  const other = "https://github.com/acme/app/pull/3";
+  await handler!({ ...opened, input: { command: "gh pr view 3 --json url && gh pr create --fill" }, content: text(`${other}\n${PR}\n`) }, {});
+  assert.deepEqual(payloads.at(-1), { pr: PR });
 });
 
 test("follow_pr, unfollow_pr and pr_follow_state answer for the session's own PR", async () => {
@@ -62,17 +70,25 @@ test("follow_pr, unfollow_pr and pr_follow_state answer for the session's own PR
     const row = store.conversation("s1")!;
     let on = false;
     let next: FollowResult = { following: false, reason: "no_open_pr", closed: { number: 6, url: PR, state: "MERGED" } };
+    /** The PR each call was about, as the server was asked. */
+    const about: unknown[] = [];
     const prFollow = {
       enabled: () => on,
+      follows: (_id: string, url?: string) => {
+        about.push(url);
+        return on;
+      },
       setEnabled: (_id: string, value: boolean) => {
         on = value;
       },
-      follow: async () => {
+      follow: async (_id: string, url?: string) => {
+        about.push(url);
         if (next.following) on = true;
         return next;
       },
     };
-    const call = (method: string) => handleGookoDialog({ home, store, prFollow } as never, row, method, {}) as Promise<Record<string, unknown>>;
+    const call = (method: string, input: Record<string, unknown> = {}) =>
+      handleGookoDialog({ home, store, prFollow } as never, row, method, input) as Promise<Record<string, unknown>>;
     const none = await call("follow_pr");
     assert.equal(none.following, false);
     assert.match(String(none.note), /no open pull request \(PR #6 is merged\)/);
@@ -80,6 +96,11 @@ test("follow_pr, unfollow_pr and pr_follow_state answer for the session's own PR
     next = { following: true, prs: [{ number: 7, url: PR }] };
     assert.deepEqual(await call("follow_pr"), { following: true, prs: [{ number: 7, url: PR }], note: FOLLOWING_NOTE });
     assert.deepEqual(await call("pr_follow_state"), { on: true });
+    // The PR named goes through: the one just opened, the one its person said yes to.
+    about.length = 0;
+    await call("pr_follow_state", { pr: PR });
+    await call("follow_pr", { pr: PR });
+    assert.deepEqual(about, [PR, PR]);
     assert.match(String((await call("unfollow_pr")).note), /Stopped following/);
     assert.equal(on, false);
     assert.match(String((await call("unfollow_pr")).note), /was not being followed/);

@@ -116,14 +116,18 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
         ...(row.sessionDir ? { sessionDir: row.sessionDir } : {}),
         ...(ctx.store.sessionPort(row.id, PORT_SPAN) ? { port: ctx.store.sessionPort(row.id, PORT_SPAN), portSpan: PORT_SPAN } : {}),
         error: row.error,
-        prFollow: ctx.prFollow.enabled(row.id),
+        // For the PR shown: following is chosen one PR at a time.
+        prFollow: ctx.prFollow.follows(row.id, git?.pr?.url),
       };
     }
     case "session_pr_follow": {
       const row = ctx.store.conversation(need("conversation"));
       if (row?.kind !== "session") throw clientError("Session not found", "找不到这个会话");
-      ctx.prFollow.setEnabled(row.id, params.enabled === true);
-      return { prFollow: ctx.prFollow.enabled(row.id) };
+      // The PR shown beside the switch; a client that does not say (iOS, an older desktop app) shows the session's own.
+      const badge = ctx.prSummary(row.id);
+      const pr = str("pr")?.trim() || (badge?.state === "OPEN" ? badge.url : undefined);
+      ctx.prFollow.setEnabled(row.id, params.enabled === true, pr);
+      return { prFollow: ctx.prFollow.follows(row.id, pr) };
     }
     case "session_diff": {
       const row = ctx.store.conversation(need("conversation"));

@@ -16,8 +16,8 @@ import {
   type PrSeen,
   QUIET_MS,
 } from "../src/projects/pr-watch.ts";
-import type { ConversationPrSummary, InputDetails, PrInfo } from "../src/protocol.ts";
-import { BADGE_REFRESH_MS, loadFollowState, MAX_WAKES_PER_DAY, MIN_GAP_MS, PrFollower } from "../src/sessions/pr-follow.ts";
+import type { ConversationPrSummary, InputDetails, PrInfo, SessionWorkspace } from "../src/protocol.ts";
+import { BADGE_REFRESH_MS, DISCOVER_MS, loadFollowState, MAX_WAKES_PER_DAY, MIN_GAP_MS, PrFollower } from "../src/sessions/pr-follow.ts";
 import { cleanupCandidates } from "../src/tasks/cleanup.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
 
@@ -193,7 +193,17 @@ test("the GraphQL answer becomes a snapshot: drafts, bots, check names with thei
 });
 
 /** `followed` (default true): its person turned following on, as the tests of what a followed PR does need. */
-function follower(over: { running?: boolean; firstMessage?: string; followed?: boolean; found?: () => PrInfo | undefined } = {}) {
+function follower(
+  over: {
+    running?: boolean;
+    firstMessage?: string;
+    followed?: boolean;
+    found?: (cwd: string) => PrInfo | undefined;
+    /** Each PR as read, by its address; otherwise one PR, set with `set`. */
+    snapshots?: Map<string, PrSnapshot>;
+    workspaces?: SessionWorkspace[];
+  } = {},
+) {
   const root = scratch("pr-follow");
   const home = testHome(root);
   const store = testStore(join(root, "app.sqlite"));
@@ -207,7 +217,9 @@ function follower(over: { running?: boolean; firstMessage?: string; followed?: b
     status: "ready",
     branch: "alice/fix",
     ...(over.firstMessage ? { firstMessage: over.firstMessage } : {}),
-    workspaces: [{ repo: "/r/app", name: "app", path: "/w/app", git: true, worktree: true, branch: "alice/fix", base: "upstream/main", primary: true }],
+    workspaces: over.workspaces ?? [
+      { repo: "/r/app", name: "app", path: "/w/app", git: true, worktree: true, branch: "alice/fix", base: "upstream/main", primary: true },
+    ],
   });
   let now = T0;
   let current = snap();
@@ -262,13 +274,13 @@ function follower(over: { running?: boolean; firstMessage?: string; followed?: b
     },
     prSummary: (id) => badges.get(id),
     onPoke: (id) => pump.poke(id),
-    snapshot: async () => {
+    snapshot: async (url) => {
       gh.snapshot += 1;
-      return current;
+      return over.snapshots?.get(url) ?? current;
     },
-    findPr: async () => {
+    findPr: async (cwd) => {
       gh.find += 1;
-      return over.found ? over.found() : { number: 7, url: URL, state: "OPEN", draft: false };
+      return over.found ? over.found(cwd) : { number: 7, url: URL, state: "OPEN", draft: false };
     },
     now: () => now,
   });
@@ -465,6 +477,152 @@ test("follow turns following on only with an open PR, takes the first look at on
   await f.pf.checkAll();
   assert.deepEqual(f.gh, before);
   assert.equal(f.sent.length, 0);
+  f.pf.stop();
+});
+
+test("following is chosen per PR: a PR opened later in another worktree is asked about, not followed or woken for", async () => {
+  const LIB = "https://github.com/acme/lib/pull/12";
+  const workspaces: SessionWorkspace[] = [
+    { repo: "/r/app", name: "app", path: "/w/app", git: true, worktree: true, branch: "alice/fix", base: "upstream/main", primary: true },
+    { repo: "/r/lib", name: "lib", path: "/w/lib", git: true, worktree: true, branch: "alice/fix", base: "upstream/main" },
+  ];
+  let libOpen = false;
+  const snapshots = new Map<string, PrSnapshot>([
+    [URL, snap()],
+    [LIB, snap({ number: 12, url: LIB })],
+  ]);
+  const f = follower({
+    followed: false,
+    workspaces,
+    snapshots,
+    found: (cwd) =>
+      cwd === "/w/app" ? { number: 7, url: URL, state: "OPEN", draft: false } : libOpen ? { number: 12, url: LIB, state: "OPEN", draft: false } : undefined,
+  });
+  // Its person said yes to #7, the only PR open then.
+  assert.equal((await f.pf.follow("s1")).following, true);
+  assert.equal(f.pf.follows("s1", URL), true);
+
+  // #12 is opened in the other worktree: not followed, so the question after `gh pr create` is still asked.
+  libOpen = true;
+  assert.equal(f.pf.follows("s1", LIB), false);
+  assert.equal(f.pf.follows("s1"), true);
+  f.at(T0 + DISCOVER_MS + MIN);
+  await f.check();
+  snapshots.set(LIB, snap({ number: 12, url: LIB, head: "lib2", checks: [check("ci / lint", "FAILURE", T0 + DISCOVER_MS + 2 * MIN)] }));
+  f.at(T0 + DISCOVER_MS + 20 * MIN);
+  await f.check();
+  assert.equal(f.sent.length, 0);
+  assert.deepEqual(loadFollowState(f.store, "s1").approved, [URL]);
+  assert.deepEqual(Object.keys(loadFollowState(f.store, "s1").prs), [URL]);
+  // #7's own feedback still wakes it, and the round is #7's alone.
+  snapshots.set(URL, failingAt("bbb", T0 + DISCOVER_MS + 21 * MIN));
+  f.at(T0 + DISCOVER_MS + 30 * MIN);
+  await f.check();
+  assert.equal(f.sent.length, 1);
+  assert.deepEqual((f.sentDetails[0] as { prNumbers?: number[] }).prNumbers, [7]);
+
+  // The switch beside #12: followed from now on too; switched off again, only #12 stops.
+  f.pf.setEnabled("s1", true, LIB);
+  assert.equal(f.pf.follows("s1", LIB), true);
+  // From now on: the failure already on #12 is not handed over at its first look.
+  f.at(T0 + DISCOVER_MS + 30 * MIN + MIN_GAP_MS);
+  await f.check();
+  assert.equal(f.sent.length, 1);
+  assert.deepEqual(Object.keys(loadFollowState(f.store, "s1").prs).sort(), [URL, LIB].sort());
+  f.pf.setEnabled("s1", false, LIB);
+  assert.equal(f.pf.follows("s1", LIB), false);
+  assert.equal(f.pf.follows("s1", URL), true);
+  assert.equal(f.pf.enabled("s1"), true);
+  // Feedback on #12 while it was not followed is not handed over when it is followed again.
+  snapshots.set(LIB, snap({ number: 12, url: LIB, head: "lib3", checks: [check("ci / lint", "FAILURE", T0 + DISCOVER_MS + 40 * MIN)] }));
+  f.at(T0 + DISCOVER_MS + 45 * MIN + MIN_GAP_MS);
+  await f.check();
+  f.pf.setEnabled("s1", true, LIB);
+  f.at(T0 + DISCOVER_MS + 50 * MIN + MIN_GAP_MS);
+  await f.check();
+  assert.equal(f.sent.length, 1);
+
+  // Followed before PRs were chosen one by one: the PRs it had looked at are the ones followed.
+  f.store.kvSet("pr-follow:s2", JSON.stringify({ on: true, prs: { [URL]: { ids: [] } }, wakes: [] }));
+  assert.equal(f.pf.follows("s2", URL), true);
+  assert.equal(f.pf.follows("s2", LIB), false);
+  f.pf.stop();
+});
+
+test("follow_pr takes the PR named, and a PR chosen while another merges is looked at at once and stays followed", async () => {
+  const LIB = "https://github.com/acme/lib/pull/12";
+  const workspaces: SessionWorkspace[] = [
+    { repo: "/r/app", name: "app", path: "/w/app", git: true, worktree: true, branch: "alice/fix", base: "upstream/main", primary: true },
+    { repo: "/r/lib", name: "lib", path: "/w/lib", git: true, worktree: true, branch: "alice/fix", base: "upstream/main" },
+  ];
+  let libOpen = true;
+  const snapshots = new Map<string, PrSnapshot>([
+    [URL, snap()],
+    [LIB, snap({ number: 12, url: LIB })],
+  ]);
+  const f = follower({
+    followed: false,
+    workspaces,
+    snapshots,
+    found: (cwd) =>
+      cwd === "/w/app" ? { number: 7, url: URL, state: "OPEN", draft: false } : libOpen ? { number: 12, url: LIB, state: "OPEN", draft: false } : undefined,
+  });
+  // Both open; its person said yes to #7 only (and no to #12): #12 is not taken along.
+  assert.deepEqual(await f.pf.follow("s1", URL), { following: true, prs: [{ number: 7, url: URL, folder: "app" }] });
+  assert.equal(f.pf.follows("s1", LIB), false);
+
+  // #12 closed and opened again a moment later, found missing on the way; then chosen with the switch, and #7 merges.
+  libOpen = false;
+  f.pf.setEnabled("s1", false, URL);
+  assert.deepEqual(await f.pf.follow("s1", URL), { following: true, prs: [{ number: 7, url: URL, folder: "app" }] });
+  libOpen = true;
+  f.at(T0 + 2 * MIN);
+  f.pf.setEnabled("s1", true, LIB);
+  snapshots.set(URL, snap({ state: "MERGED" }));
+  f.at(T0 + 3 * MIN);
+  await f.check();
+  // Still followed, for #12, which was looked at now rather than in DISCOVER_MS.
+  assert.equal(f.pf.enabled("s1"), true);
+  assert.equal(f.pf.follows("s1", LIB), true);
+  assert.deepEqual(loadFollowState(f.store, "s1").approved, [LIB]);
+  assert.ok(loadFollowState(f.store, "s1").prs[LIB]);
+  f.pf.stop();
+});
+
+test("a PR not followed that merges frees its folder: a new PR there is found when its person chooses it", async () => {
+  const LIB = "https://github.com/acme/lib/pull/12";
+  const NEXT = "https://github.com/acme/app/pull/8";
+  const workspaces: SessionWorkspace[] = [
+    { repo: "/r/app", name: "app", path: "/w/app", git: true, worktree: true, branch: "alice/fix", base: "upstream/main", primary: true },
+    { repo: "/r/lib", name: "lib", path: "/w/lib", git: true, worktree: true, branch: "alice/fix", base: "upstream/main" },
+  ];
+  let appPr: PrInfo = { number: 7, url: URL, state: "OPEN", draft: false };
+  const snapshots = new Map<string, PrSnapshot>([
+    [URL, snap()],
+    [LIB, snap({ number: 12, url: LIB })],
+    [NEXT, snap({ number: 8, url: NEXT })],
+  ]);
+  const f = follower({
+    followed: false,
+    workspaces,
+    snapshots,
+    found: (cwd) => (cwd === "/w/app" ? appPr : { number: 12, url: LIB, state: "OPEN", draft: false }),
+  });
+  // #12 followed; #7, the session's own, declined: read for its badge only.
+  await f.pf.follow("s1", LIB);
+  f.at(T0 + MIN);
+  await f.check();
+  snapshots.set(URL, snap({ state: "MERGED" }));
+  f.at(T0 + 2 * MIN);
+  await f.check();
+  assert.equal(f.badges.get("s1")?.state, "MERGED");
+  // #8 opened on that branch and chosen with the switch beside it: looked at on the next look, not missed for good.
+  appPr = { number: 8, url: NEXT, state: "OPEN", draft: false };
+  f.pf.setEnabled("s1", true, NEXT);
+  f.at(T0 + 3 * MIN);
+  await f.check();
+  assert.ok(loadFollowState(f.store, "s1").prs[NEXT]);
+  assert.equal(f.badges.get("s1")?.url, NEXT);
   f.pf.stop();
 });
 
