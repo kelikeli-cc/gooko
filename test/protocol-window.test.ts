@@ -102,5 +102,12 @@ test("the window's check catches what an older app could not read, and lets what
     'EntryStop.kind: "length" is new',
     'ModelErrorKind: "billing" is new',
   ]);
+  assert.deepEqual(check(structuredClone(before), { "EntryStop.kind": ["aborted", "error"] }), ["ModelErrorKind: no longer checked"]);
+  // A list's or a map's items retyped.
+  assert.deepEqual(check(replace("state", { t: "state", running: false, note: "x", ids: ["1"] })), []);
+  assert.deepEqual(
+    check([...replace("snapshot", { t: "snapshot", entries: [{ kind: "user", text: "hi", at: 1, cost: 0.5 }], total: 1, files: { aaa: "a.png" } })]),
+    ["snapshot.files{}: items were object, now string"],
+  );
   assert.deepEqual(check(before.filter((sample) => sample.name !== "state")), ['"state": no longer sent (or renamed)']);
 });

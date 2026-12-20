@@ -95,12 +95,19 @@ const kindOf = (value: Json) =>
 
 type Shape = { count: number; keys: Map<string, { count: number; kinds: Set<string> }> };
 
-/** Each object of `samples` by its place. */
-function objectsByPlace(samples: readonly Sample[]): Map<string, Record<string, Json>[]> {
+type Places = { objects: Map<string, Record<string, Json>[]>; items: Map<string, Set<string>> };
+
+/** Each object of `samples` by its place, and the kinds of the items of each list and map (`[]`, `{}`). */
+function objectsByPlace(samples: readonly Sample[]): Places {
   const places = new Map<string, Record<string, Json>[]>();
+  const items = new Map<string, Set<string>>();
+  const item = (value: Json, place: string) => {
+    items.set(place, (items.get(place) ?? new Set()).add(kindOf(value)));
+    walk(value, place);
+  };
   const walk = (value: Json, place: string) => {
     if (Array.isArray(value)) {
-      for (const item of value) walk(item, `${place}[]`);
+      for (const inner of value) item(inner, `${place}[]`);
       return;
     }
     if (!value || typeof value !== "object") return;
@@ -110,7 +117,7 @@ function objectsByPlace(samples: readonly Sample[]): Map<string, Record<string, 
     for (const [key, inner] of Object.entries(value)) {
       if (OPEN.has(key)) continue;
       if (MAPS.has(key) && inner && typeof inner === "object" && !Array.isArray(inner)) {
-        for (const item of Object.values(inner)) walk(item, `${at}.${key}{}`);
+        for (const value of Object.values(inner)) item(value, `${at}.${key}{}`);
       } else walk(inner, `${at}.${key}`);
     }
   };
@@ -118,12 +125,12 @@ function objectsByPlace(samples: readonly Sample[]): Map<string, Record<string, 
     const root = sample.message as Record<string, Json>;
     walk(root, String(root.t));
   }
-  return places;
+  return { objects: places, items };
 }
 
 function shapesOf(samples: readonly Sample[]): Map<string, Shape> {
   const shapes = new Map<string, Shape>();
-  for (const [place, objects] of objectsByPlace(samples)) {
+  for (const [place, objects] of objectsByPlace(samples).objects) {
     const keys = new Map<string, { count: number; kinds: Set<string> }>();
     for (const object of objects) {
       for (const [key, value] of Object.entries(object)) {
@@ -150,7 +157,13 @@ export function unreadable(
   const names = new Set(now.samples.map((sample) => sample.name));
   for (const sample of before.samples) if (!names.has(sample.name)) out.add(`"${sample.name}": no longer sent (or renamed)`);
   const shapes = shapesOf(before.samples);
-  for (const [place, objects] of objectsByPlace(now.samples)) {
+  const current = objectsByPlace(now.samples);
+  const itemsBefore = objectsByPlace(before.samples).items;
+  for (const [place, kinds] of current.items) {
+    const known = itemsBefore.get(place);
+    if (known) for (const kind of kinds) if (!fits(kind, known)) out.add(`${place}: items were ${[...known].join(" or ")}, now ${kind}`);
+  }
+  for (const [place, objects] of current.objects) {
     const shape = shapes.get(place);
     if (!shape) continue; // a place the older app never read
     for (const object of objects) {
@@ -164,6 +177,8 @@ export function unreadable(
     }
   }
   for (const [name, known] of Object.entries(before.values)) {
+    // A set renamed or dropped from CLOSED_VALUES would go unchecked.
+    if (!(name in now.values)) out.add(`${name}: no longer checked`);
     for (const value of now.values[name] ?? []) if (!known.includes(value)) out.add(`${name}: "${value}" is new`);
   }
   return [...out];

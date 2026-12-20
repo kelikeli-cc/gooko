@@ -187,9 +187,31 @@ test("an app below the protocol window is welcomed and answered, but sent no con
   const tls = ensureTlsIdentity(join(dir, "tls"));
   const device = store.registerDevice("Mac");
   const port = 18000 + Math.floor(Math.random() * 20000);
-  const server = await startServer({ host, store, tls, port, bind: "127.0.0.1" });
+  // A page around an entry, as the server's requests answer it.
+  const around = {
+    conversation: TEST_MAIN,
+    epoch: 0,
+    total: 1,
+    anchorSeq: 0,
+    entries: [{ kind: "user", text: "hi" }],
+    hasOlder: false,
+    hasNewer: false,
+    archived: false,
+  };
+  const none = () => () => undefined;
+  const gooko = {
+    handle: async (method: string) => (method === "history_around" ? around : {}),
+    tasks: { watch: none, tasks: { list: () => [] } },
+    projects: () => [],
+    assistants: () => [],
+    watchProjects: none,
+    watchAssistants: none,
+    hostActivity: { agentAlone: none },
+    push: { hostPushInfo: none, clientPushStatus: none, onPresenceChanged: none, cleanupUser: none, sweepOrphans: none },
+  };
+  const server = await startServer({ host, store, tls, port, bind: "127.0.0.1", gooko: gooko as never });
   // Everything a client is sent after its hello, until `until` has come.
-  const session = (hello: Record<string, unknown>, then: readonly unknown[], until: (message: ServerMessage) => boolean) =>
+  const session = (hello: Record<string, unknown>, then: readonly unknown[], until: (got: readonly ServerMessage[]) => boolean) =>
     new Promise<ServerMessage[]>((resolve, reject) => {
       const ws = new WebSocket(`wss://127.0.0.1:${port}`, { rejectUnauthorized: false });
       const got: ServerMessage[] = [];
@@ -198,7 +220,7 @@ test("an app below the protocol window is welcomed and answered, but sent no con
         const message = JSON.parse(String(raw)) as ServerMessage;
         got.push(message);
         if (message.t === "welcome") for (const next of then) ws.send(JSON.stringify(next));
-        if (!until(message)) return;
+        if (!until(got)) return;
         clearTimeout(timer);
         ws.close();
         resolve(got);
@@ -211,9 +233,19 @@ test("an app below the protocol window is welcomed and answered, but sent no con
     { t: "subscribe", conversation: TEST_MAIN },
     { t: "request", key: "k1", method: "update_proxy", params: {} },
   ];
-  // And a page of history after it, the last thing it is sent.
-  const paged = [...asked, { t: "history", conversation: TEST_MAIN, beforeSeq: 1000, limit: 10 }];
-  const answered = (message: ServerMessage) => message.t === "history";
+  const aroundOf = (got: readonly ServerMessage[]) => {
+    const answer = got.find((m) => m.t === "response" && m.key === "k2");
+    return answer?.t === "response" && answer.result ? (answer.result as { entries: unknown[] }).entries.length : undefined;
+  };
+  // And pages of history after it: one before an entry, one around it (a request, answered when the server's requests
+  // have read it).
+  const paged = [
+    ...asked,
+    { t: "history", conversation: TEST_MAIN, beforeSeq: 1000, limit: 10 },
+    { t: "request", key: "k2", method: "history_around", params: { conversation: TEST_MAIN, anchorSeq: 0 } },
+  ];
+  const pageOf = (got: readonly ServerMessage[]) => got.find((m) => m.t === "history");
+  const answered = (got: readonly ServerMessage[]) => pageOf(got) !== undefined && aroundOf(got) !== undefined;
   try {
     // Below the window, subscribing in its hello too: the old desktop app broke on the snapshot's new shape. Its
     // history request is answered with nothing.
@@ -224,14 +256,16 @@ test("an app below the protocol window is welcomed and answered, but sent no con
       [],
     );
     assert.ok(older.some((m) => m.t === "response"));
-    assert.deepEqual(older.at(-1), { t: "history", conversation: TEST_MAIN, entries: [] });
+    assert.equal(aroundOf(older), 0);
+    assert.deepEqual(pageOf(older), { t: "history", conversation: TEST_MAIN, entries: [] });
     // An app in the window (its oldest and this one), one that names none (an app from before the handshake) and a
     // newer one are sent it.
     for (const protocol of [MIN_CLIENT_PROTOCOL, PROTOCOL_VERSION, undefined, PROTOCOL_VERSION + 1]) {
       const current = await session(protocol === undefined ? {} : { protocol }, paged, answered);
       assert.equal(current.filter((m) => m.t === "snapshot").length, 1, `protocol ${protocol}`);
-      const page = current.at(-1);
+      const page = pageOf(current);
       assert.equal(page?.t === "history" && page.entries.length, 1, `protocol ${protocol}`);
+      assert.equal(aroundOf(current), 1, `protocol ${protocol}`);
     }
   } finally {
     await server.close();
