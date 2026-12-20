@@ -70,17 +70,20 @@ test("follow_pr, unfollow_pr and pr_follow_state answer for the session's own PR
     const row = store.conversation("s1")!;
     let on = false;
     let next: FollowResult = { following: false, reason: "no_open_pr", closed: { number: 6, url: PR, state: "MERGED" } };
+    const UNFOLLOWED = "https://github.com/acme/app/pull/9";
     /** The PR each call was about, as the server was asked. */
     const about: unknown[] = [];
     const prFollow = {
       enabled: () => on,
       follows: (_id: string, url?: string) => {
         about.push(url);
-        return on;
+        // A PR of the session it does not follow, while it follows another.
+        return url === UNFOLLOWED ? false : on;
       },
       setEnabled: (_id: string, value: boolean, url?: string) => {
         about.push(url);
-        on = value;
+        // Switching off a PR it does not follow changes nothing.
+        if (url !== UNFOLLOWED) on = value;
       },
       follow: async (_id: string, url?: string) => {
         about.push(url);
@@ -109,6 +112,18 @@ test("follow_pr, unfollow_pr and pr_follow_state answer for the session's own PR
     // Named, unfollow_pr stops that PR alone.
     await call("unfollow_pr", { pr: PR });
     assert.equal(about.at(-1), PR);
+    // A blank address stops nothing: only leaving it out stops every PR.
+    on = true;
+    for (const blank of ["", "  "]) {
+      const answer = await call("unfollow_pr", { pr: blank });
+      assert.equal(answer.following, true);
+      assert.match(String(answer.note), /nothing changed/);
+    }
+    assert.equal(on, true);
+    // Asked to stop one it does not follow: the others stay followed, and the answer says so.
+    const notFollowed = await call("unfollow_pr", { pr: UNFOLLOWED });
+    assert.equal(notFollowed.following, true);
+    assert.match(String(notFollowed.note), /was not being followed\. The session's other followed PRs stay followed/);
     store.close();
   } finally {
     rmSync(root, { recursive: true, force: true });

@@ -50,6 +50,8 @@ async function handlePrFollowDialog(ctx: GookoDialogContext, row: ConversationRo
   // About one PR (the one just opened): another of the session's PRs being followed does not answer for it.
   if (method === "pr_follow_state") return { on: follower.follows(row.id, pr) };
   if (method === "unfollow_pr") {
+    if (input.pr !== undefined && !pr)
+      return { following: follower.enabled(row.id), note: "No PR address given: nothing changed. Leave pr out to stop following every PR of this session." };
     const was = follower.follows(row.id, pr);
     follower.setEnabled(row.id, false, pr);
     // Named, it alone stops: the session's other PRs followed stay followed.
@@ -58,6 +60,8 @@ async function handlePrFollowDialog(ctx: GookoDialogContext, row: ConversationRo
         following: true,
         note: `Stopped following ${pr}: Gooko no longer wakes this session for its feedback. The session's other followed PRs stay followed.`,
       };
+    if (!was && pr && follower.enabled(row.id))
+      return { following: true, note: `${pr} was not being followed. The session's other followed PRs stay followed.` };
     return {
       following: false,
       note: was ? "Stopped following this session's PR: Gooko no longer wakes it for PR feedback." : "This session's PR was not being followed.",
