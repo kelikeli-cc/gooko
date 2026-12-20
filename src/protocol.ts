@@ -488,10 +488,25 @@ export type AvatarSpec =
 
 /**
  * The wire protocol's version. The server sends it in `welcome` (`host.protocol`), a client in `hello`; raise it when a
- * change needs the other side to know it. The apps and the server are updated together: an app that meets a server of
+ * change needs the other side to know it. The apps and the server are updated separately: an app that meets a server of
  * another version says so (apps/desktop/src/protocolCompat.ts) instead of working around it.
  */
 export const PROTOCOL_VERSION = 15;
+
+/**
+ * The oldest app protocol the server still sends conversations to (docs/guardrails/protocol-and-projection.md, I8). An
+ * app below it is welcomed and answered, but sent no conversation: it could not read one. Kept below PROTOCOL_VERSION
+ * only while what the server sends still reads as every version from it: fields only added (optional for the apps),
+ * none removed, retyped or given a value an older app does not know; `test/protocol-window.test.ts` holds the server to
+ * the frozen samples of each version in the window (`test/fixtures/protocol-samples-p<N>.json`). Raise it, up to
+ * PROTOCOL_VERSION, for a change an older app cannot read.
+ */
+export const MIN_CLIENT_PROTOCOL = 15;
+
+/** Whether an app that says `protocol` in its `hello` is sent conversations; one that names none predates the handshake. */
+export function clientReadsConversations(protocol: number | undefined, min: number = MIN_CLIENT_PROTOCOL): boolean {
+  return protocol === undefined || protocol >= min;
+}
 
 /** The person a connected device belongs to, sent in `welcome`. */
 export interface UserInfo {

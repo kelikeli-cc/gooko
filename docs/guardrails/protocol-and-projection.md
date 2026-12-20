@@ -54,10 +54,15 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   snapshot whose `mediaRev` differs from the stored one, drops that conversation's cached rows in the same
   transaction. A delta snapshot of a new epoch keeps them: the host already matched `entryId`, so `adoptEpoch` moves
   the rows to the new epoch.
-- **I8 Two versions meet while one side updates.** Nothing bridges them, and neither side may break. An app that
-  says an older protocol in its `hello` gets its `welcome` and its requests answered, but no snapshot and no updates
-  (`subscribeTo` in `src/server.ts`): it cannot read them, and the desktop app from before protocol 13 broke its whole
-  window on the first one. The desktop app following an older server fills in what it cannot draw without
+- **I8 Two versions meet while one side updates.** Nothing translates between them, and neither side may break. An app
+  from `MIN_CLIENT_PROTOCOL` on (`src/protocol.ts`) is sent everything; one below it gets its `welcome` and its
+  requests answered, but no snapshot and no updates (`subscribeTo` in `src/server.ts`): it cannot read them, and the
+  desktop app from before protocol 13 broke its whole window on the first one. `MIN_CLIENT_PROTOCOL` stays below
+  `PROTOCOL_VERSION` only while the change is additive for the apps of the window: a field added (optional to them),
+  none removed or retyped, and no `t`-less value (`kind`, `type`) they do not know. Each version is frozen when it ships
+  (`test/fixtures/protocol-samples-p<N>.json`, never edited after), and `test/protocol-window.test.ts` holds what the
+  server sends to every frozen version in the window; the iOS tests decode them too. A change an older app cannot read
+  raises `MIN_CLIENT_PROTOCOL` with `PROTOCOL_VERSION`. The desktop app following an older server fills in what it cannot draw without
   (`apps/desktop/src/olderServer.ts`: a draft without `parts`, a tool call without its `step`) and translates nothing
   else; iOS decodes a missing `step` as an unlabeled one and drops a frame it cannot decode.
 - **I9 A string cut for the wire is still text.** Cut what goes to the apps with `safeSlice`

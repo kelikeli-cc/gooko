@@ -30,6 +30,28 @@ struct ProtocolSamplesTests {
         }
     }
 
+    /// The frozen samples of each protocol version in the server's window (test/protocol-window.test.ts): this app
+    /// reads a server of an older version within it, as it read the samples when that version shipped.
+    @Test("Decodes the frozen samples of every protocol version still in the window")
+    func decodesFrozenSamples() throws {
+        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(
+            "../../../test/fixtures")
+        let frozen = try FileManager.default.contentsOfDirectory(atPath: fixtures.path)
+            .filter { $0.hasPrefix("protocol-samples-p") && $0.hasSuffix(".json") }
+        #expect(!frozen.isEmpty)
+        for name in frozen {
+            let samples = try JSONDecoder().decode(
+                [Sample].self, from: Data(contentsOf: fixtures.appendingPathComponent(name)))
+            for sample in samples {
+                do {
+                    _ = try JSONDecoder().decode(ServerMessage.self, from: JSONEncoder().encode(sample.message))
+                } catch {
+                    Issue.record("\(name), \(sample.name): \(error)")
+                }
+            }
+        }
+    }
+
     @Test("Keeps what the samples say, not just their shape")
     func keepsValues() throws {
         let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(

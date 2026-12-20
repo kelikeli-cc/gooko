@@ -24,6 +24,8 @@ test("verify:changed maps changed paths to the checks they call for, locally and
     // A fixture the iOS tests read.
     [["test/fixtures/tool-words.json"], ["verify", "guard-tests", "ios", "macos"], { ios: true, macos_tests: true }],
     [["test/fixtures/markdown-streaming-tail.json"], ["verify", "guard-tests", "ios", "macos"], { ios: true, macos_tests: true }],
+    // A protocol version's frozen samples, any version (a prefix ending in `*`).
+    [["test/fixtures/protocol-samples-p16.json"], ["verify", "guard-tests", "ios", "macos"], { ios: true, macos_tests: true }],
     [["apps/desktop/src/views/conversation/Row.tsx"], ["verify", "scroll"], { desktop_app: true }],
     [["apps/desktop/src/views/Conversation.tsx"], ["verify", "scroll"], { desktop_app: true }],
     [["apps/desktop/scroll-lab.html"], ["verify", "scroll"], { desktop_app: true }],

@@ -31,7 +31,7 @@ import type {
   SubscribeSpec,
   UserRole,
 } from "./protocol.ts";
-import { PROTOCOL_VERSION } from "./protocol.ts";
+import { clientReadsConversations, PROTOCOL_VERSION } from "./protocol.ts";
 import type { ClientPresenceSnapshot } from "./push/service.ts";
 import { applyClientStateParams, resolveInitialPresence, snapshotPresenceForUser } from "./push/triggers.ts";
 import { noteClientLanguage } from "./reply-language.ts";
@@ -429,12 +429,12 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     const currentLocalSecret = () => (typeof options.localSecret === "function" ? options.localSecret() : options.localSecret);
     let clientCtx: MutableClientContext | undefined;
     const subscriptions = new Map<string, () => void>();
-    // An app on an older protocol cannot read what a conversation sends now, and nothing bridges two versions (an
-    // older desktop app broke on its first snapshot, before it could say that it needs updating). It gets no snapshot
-    // and no updates: its welcome says which side is behind, and the requests it updates with still answer. An app
-    // that names no protocol, or a newer one, reads what it is sent as it can.
+    // An app below MIN_CLIENT_PROTOCOL cannot read what a conversation sends now, and nothing translates it (an older
+    // desktop app broke on its first snapshot, before it could say that it needs updating). It gets no snapshot and no
+    // updates: its welcome says which side is behind, and the requests it updates with still answer. An app in the
+    // window, one that names no protocol, or a newer one, reads what it is sent as it can.
     const subscribeTo = (conversation: string, since?: SubscribeSpec["since"]) => {
-      if (clientCtx?.protocol !== undefined && clientCtx.protocol < PROTOCOL_VERSION) return;
+      if (!clientReadsConversations(clientCtx?.protocol)) return;
       subscriptions.get(conversation)?.();
       send(options.host.snapshot(conversation, since));
       subscriptions.set(conversation, attachConversation(conversation, socket));
