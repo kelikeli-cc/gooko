@@ -48,7 +48,7 @@ or one kept for conversations only); otherwise, and on other Macs, through the s
 version, and that the new app satisfies the running app's designated requirement (same signer). An app with another
 bundle id is not installed over this one: that is a new install from the DMG. A server the app set up before its
 bundle ids changed is not updated by a newer app, whose server the old one's designated requirement
-refuses; Settings → Devices → Advanced → Repair background service sets it up again under the new ids.
+refuses; Settings → Host & devices → Advanced → Repair background service sets it up again under the new ids.
 
 ## The app's copy
 

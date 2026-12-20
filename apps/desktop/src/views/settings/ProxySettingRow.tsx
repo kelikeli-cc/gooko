@@ -1,6 +1,6 @@
-// The HTTP proxy rows in Settings → General → Host: what model requests go through, where that comes from, and (for the
-// owner) changing it with a connection test first; and, folded under Advanced, whether Gooko's own requests take it too.
-// A changed address applies from each conversation's next turn.
+// The HTTP proxy rows in Settings → Host & devices → Host: what model requests go through, where that comes from, and
+// (for the owner) changing it with a connection test first; and, folded under Advanced, whether Gooko's own requests
+// take it too. A changed address applies from each conversation's next turn.
 
 import * as stylex from "@stylexjs/stylex";
 import { type FormEvent, useState } from "react";
@@ -20,11 +20,9 @@ export interface ProxySettingRowProps {
   snapshot: SettingsSnapshot | null;
   applySnapshot: (next: SettingsSnapshot) => void;
   showToast: (text: string) => void;
-  /** The first row of its card: no divider above it. */
-  first?: boolean;
 }
 
-export function ProxySettingRow({ client, owner, snapshot, applySnapshot, showToast, first }: ProxySettingRowProps) {
+export function ProxySettingRow({ client, owner, snapshot, applySnapshot, showToast }: ProxySettingRowProps) {
   const t = useT();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
@@ -76,7 +74,7 @@ export function ProxySettingRow({ client, owner, snapshot, applySnapshot, showTo
 
   return (
     <>
-      <div {...stylex.props(settingsStyles.row, !first && settingsStyles.rowDivider)}>
+      <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
         <span {...stylex.props(settingsStyles.label)}>
           <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.httpProxy")}</b>
           <small {...stylex.props(settingsStyles.labelDesc)}>{hint}</small>
@@ -154,7 +152,7 @@ export function ProxySettingRow({ client, owner, snapshot, applySnapshot, showTo
 }
 
 /** Whether the server's own requests (git, updates, push) take the proxy too: the owner's to choose, also while GOOKO_HTTP_PROXY decides the address. */
-export function ProxyScopeRow({ client, snapshot, applySnapshot, showToast }: Omit<ProxySettingRowProps, "owner" | "first">) {
+export function ProxyScopeRow({ client, snapshot, applySnapshot, showToast, divided }: Omit<ProxySettingRowProps, "owner"> & { divided?: boolean }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -175,7 +173,7 @@ export function ProxyScopeRow({ client, snapshot, applySnapshot, showToast }: Om
 
   return (
     <>
-      <div {...stylex.props(settingsStyles.row)}>
+      <div {...stylex.props(settingsStyles.row, divided && settingsStyles.rowDivider)}>
         <span {...stylex.props(settingsStyles.label)}>
           <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.httpProxyAll")}</b>
           <small {...stylex.props(settingsStyles.labelDesc)}>{t("settings.httpProxyAllHint")}</small>

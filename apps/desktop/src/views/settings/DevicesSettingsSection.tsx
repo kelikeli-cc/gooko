@@ -1,5 +1,5 @@
-// Settings → Devices: the connection, this host, the paired devices and pairing a new one; the server address, repairing
-// or removing this Mac's server, the remote URLs and disconnecting are folded under Advanced.
+// Settings → Host & devices: the connection, this host (keep awake, HTTP proxy), paired devices and pairing a new one;
+// server address, proxy scope, repairing or removing this Mac's server, remote URLs and disconnecting live under Advanced.
 
 import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
@@ -23,13 +23,14 @@ import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { ago, shortDate } from "../../time.ts";
 import { HostSection } from "./HostSection.tsx";
+import { ProxyScopeRow } from "./ProxySettingRow.tsx";
 import { PublicUrlsSection } from "./PublicUrlsSection.tsx";
 import { settingsKeys } from "./queries.ts";
 import { SettingsFold } from "./SettingsFold.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { CardSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
-import { listenOnNetworkRow } from "./settingsRules.ts";
+import { listenOnNetworkRow, proxyScopeVisible } from "./settingsRules.ts";
 import type { DeviceInfo, SettingsSnapshot } from "./types.ts";
 import type { SettingsSnapshotController } from "./useSettingsSnapshot.ts";
 
@@ -41,11 +42,11 @@ export interface DevicesSettingsSectionProps {
 }
 
 export function DevicesSettingsSection({ client, status, controller, loadError }: DevicesSettingsSectionProps) {
-  const owner = client.selfInfo?.user.role !== "member";
   const t = useT();
   const isLocal = useClient(client, () => client.isLocal);
   const connection = useClient(client, () => client.connection);
   const selfInfo = useClient(client, () => client.selfInfo);
+  const owner = selfInfo?.user.role !== "member";
   const onlineDevices = useClient(client, () => client.onlineDevices);
 
   const { snapshot, snapshotRef, loading, setError, applySnapshot, updateDevices, enqueuePatch, patchServer } = controller;
@@ -232,7 +233,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
         )}
       </section>
 
-      <HostSection client={client} />
+      <HostSection client={client} controller={controller} />
 
       <SettingsSectionHeader
         title={t("settings.devicesSection")}
@@ -393,7 +394,10 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
         loadError
       )}
 
-      <SettingsFold title={t("settings.advanced")}>
+      <SettingsFold
+        title={t("settings.advanced")}
+        defaultOpen={Boolean(snapshot && proxyScopeVisible(owner, snapshot.httpProxy) && snapshot.settings.httpProxyScope === "all")}
+      >
         <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.advanced")}>
           <div {...stylex.props(settingsStyles.row)}>
             <span {...stylex.props(settingsStyles.label)}>
@@ -401,6 +405,9 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
             </span>
             <span {...stylex.props(settingsStyles.monoVal)}>{connection?.activeUrl ?? connection?.urls?.[0] ?? "—"}</span>
           </div>
+          {snapshot && proxyScopeVisible(owner, snapshot.httpProxy) && (
+            <ProxyScopeRow client={client} snapshot={snapshot} applySnapshot={applySnapshot} showToast={controller.showToast} divided />
+          )}
           {appInstalled && (
             <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
               <span {...stylex.props(settingsStyles.label)}>

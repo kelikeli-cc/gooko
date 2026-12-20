@@ -41,7 +41,7 @@ The full specification is in `docs/i18n.md` and the canonical machine-readable g
 3. **Punctuation & typography:**
    - **English:** US English, sentence case everywhere (including iOS), curly `’` and `“ ”`, single `…`. Do not overuse
      em-dashes (`—`) as a default cause–action joiner — prefer two short sentences or a comma.
-   - **Simplified Chinese:** Full-width punctuation, `「」` for UI labels/menu paths/names (`「设置 → 设备」`),
+   - **Simplified Chinese:** Full-width punctuation, `「」` for UI labels/menu paths/names (`「设置 → 主机与设备」`),
      single `…`, half-width space between Chinese and Latin letters/digits (no space before `%` or next to full-width
      punctuation). Address the person as `你` (never `您` or `用户`).
 4. **No positional language:** Never write `above`, `below`, `on the right`, `under`, `上方`, `下方`, `右上角`, `右侧` —

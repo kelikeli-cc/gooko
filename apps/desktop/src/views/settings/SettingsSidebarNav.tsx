@@ -1,4 +1,4 @@
-// Settings mode sidebar navigation: the four groups of settingsPages.ts. A project's own settings sit under Projects.
+// Settings mode sidebar navigation: the three groups of settingsPages.ts. A project's own settings sit under Projects.
 
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";

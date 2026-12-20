@@ -117,7 +117,7 @@
     "compat": "Version compatibility warning banner between desktop app and host server",
     "composer": "Message input box: placeholders, send/queue/stop buttons, attachments, send notices",
     "decision": "Interactive confirmation / question card when the assistant asks for your input",
-    "devices": "Settings → Devices: connection, who may connect, pairing dialog, paired devices; under Advanced: server address, remote URLs, repair/remove server, disconnect",
+    "devices": "Settings → Host & devices: connection, host (keep awake, HTTP proxy), who may connect, pairing dialog, paired devices; under Advanced: server address, proxy scope, remote URLs, repair/remove server, disconnect",
     "error": "Generic network/request error toasts",
     "gookoIdentity": "Dialog to edit your default assistant's name, avatar, and personality",
     "mcp": "Settings → Integrations (MCP): adding, scanning, signing into, and configuring MCP integrations",

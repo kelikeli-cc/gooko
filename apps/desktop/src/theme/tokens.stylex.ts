@@ -118,6 +118,22 @@ export const overlay = stylex.defineConsts({
   chipHover: "rgba(255, 255, 255, 0.22)",
 });
 
+/** Fixed light/dark miniature-window colors for the appearance theme cards (same palette as tokens.css). */
+export const themePreview = stylex.defineConsts({
+  lightSidebar: "#f4f4f5",
+  lightCanvas: "#ffffff",
+  lightLine: "rgba(0, 0, 0, 0.08)",
+  lightBar: "rgba(0, 0, 0, 0.14)",
+  lightBarMuted: "rgba(0, 0, 0, 0.08)",
+  lightBubble: "#18181b",
+  darkSidebar: "#141416",
+  darkCanvas: "#1b1b1e",
+  darkLine: "rgba(255, 255, 255, 0.1)",
+  darkBar: "rgba(255, 255, 255, 0.2)",
+  darkBarMuted: "rgba(255, 255, 255, 0.1)",
+  darkBubble: "#3f3f46",
+});
+
 /**
  * Stacking order (docs/design-system.md §7). Inside `#root` (isolated) the app's own layers go up to 20; the command
  * palette, also in `#root`, takes `overlay` there. Everything portaled to `body` (menus, selects, tooltips, dialogs,

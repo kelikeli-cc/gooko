@@ -248,6 +248,7 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
               <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
                 <span {...stylex.props(settingsStyles.label)}>
                   <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.worktreeRoot")}</b>
+                  <small {...stylex.props(settingsStyles.labelDesc)}>{t("settings.worktreeRootHint")}</small>
                 </span>
                 <TextField
                   xstyle={settingsStyles.field}

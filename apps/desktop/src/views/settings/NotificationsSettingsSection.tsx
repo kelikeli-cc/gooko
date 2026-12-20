@@ -8,8 +8,10 @@ import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
 import { colors } from "@/theme/tokens.stylex";
 import type { PersonPushSettings, QuietHoursSettings } from "../../../../../src/protocol.ts";
+import { type GookoClient, useClient } from "../../client.ts";
 import { useClock } from "../../clock.ts";
 import { useT } from "../../i18n.ts";
+import { QuietHoursBar } from "./QuietHoursBar.tsx";
 import { settingsKeys } from "./queries.ts";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { settingsStyles } from "./settings.styles.ts";
@@ -18,9 +20,10 @@ import type { SettingsSnapshotController } from "./useSettingsSnapshot.ts";
 
 const DEFAULT_QUIET: QuietHoursSettings = { enabled: false, start: "22:00", end: "09:00" };
 
-export function NotificationsSettingsSection({ controller }: { controller: SettingsSnapshotController }) {
+export function NotificationsSettingsSection({ client, controller }: { client: GookoClient; controller: SettingsSnapshotController }) {
   const t = useT();
   const clock = useClock();
+  const isLocal = useClient(client, () => client.isLocal);
   const { snapshot, enqueuePatch, patchServer } = controller;
   const queryClient = useQueryClient();
   const [savingQuiet, setSavingQuiet] = useState(false);
@@ -139,6 +142,7 @@ export function NotificationsSettingsSection({ controller }: { controller: Setti
             />
           </div>
         </div>
+        {quietHours.enabled && <QuietHoursBar start={quietHours.start} end={quietHours.end} showNow={isLocal} />}
         {/* An older server has no such setting: nothing to show. */}
         {snapshot?.aiTimeSensitive !== undefined && (
           <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>

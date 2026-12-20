@@ -233,7 +233,7 @@ export function doctorChecks({ home, status, live, env = process.env, language, 
   // How the service comes back with a fresh PATH: the app's Repair, or the checkout's script.
   const reinstall =
     server.mode === "app"
-      ? l("use Settings → Devices → Advanced → Repair background service", "到「设置 → 设备 → 高级设置」点「修复后台服务」")
+      ? l("use Settings → Host & devices → Advanced → Repair background service", "到「设置 → 主机与设备 → 高级设置」点「修复后台服务」")
       : l("run scripts/launchd.sh install in the checkout", "在源码目录运行 scripts/launchd.sh install");
 
   const behind = live.running && live.release !== undefined && live.release !== server.release;
@@ -364,7 +364,7 @@ export function doctorChecks({ home, status, live, env = process.env, language, 
               test.kind === "auth"
                 ? l("Sign in again in Settings → Models & providers", "在「设置 → 模型与服务商」里重新登录")
                 : test.kind === "network"
-                  ? l("Check the network, or the proxy in Settings → General", "检查网络，或「设置 → 通用」里的代理")
+                  ? l("Check the network, or the proxy in Settings → Host & devices", "检查网络，或「设置 → 主机与设备」里的代理")
                   : l("See the error; try another model", "看一下报错，或换一个模型试试"),
           },
     );
