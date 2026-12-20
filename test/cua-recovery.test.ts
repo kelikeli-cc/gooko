@@ -619,8 +619,9 @@ test("a system password dialog on screen is said as what is known, with the brow
 
 /**
  * A driver that reads one window as 0.78 does: Markdown only unless `tree_format` asks for elements, and a `since` read
- * gives the changed rows only (none here). Row [2] is a password field. `max_depth: 7` stands for a diff whose rows
- * were renumbered (`reindexed:`).
+ * gives the changed rows only (none here) and names the focused row. Row [2] is a password field. `max_depth: 7`
+ * stands for a diff whose rows were renumbered (`reindexed:`). An action's `observe` and `run_steps`' observe read the
+ * same way; an observe with `include_accessibility_tree: false` is a screenshot with a snapshot id and no tree.
  */
 function windowDriverBinary(dir: string): string {
   const bin = join(dir, "cua-driver");
@@ -636,7 +637,8 @@ const read = (a) => {
   const withElements = a.tree_format === "elements" || a.tree_format === "both";
   if (a.since) {
     const diff = a.max_depth === 7 ? "reindexed: rows renumbered" : "no change since " + a.since + "; rows and indices are as before";
-    return { structuredContent: { snapshot_id: snap, since: a.since, since_status: "no_change", tree_diff: diff, diff_counts: {}, ...(withElements ? { elements: [] } : {}) },
+    const focused = { element_index: 2, element_token: snap + ":2", role: "AXTextField" };
+    return { structuredContent: { snapshot_id: snap, since: a.since, since_status: "no_change", tree_diff: diff, diff_counts: {}, focused_element: focused, ...(withElements ? { elements: [] } : {}) },
       content: [{ type: "text", text: head + "\\n\\n" + diff }] };
   }
   const tree = '- [0] AXWindow\\n  - [1] AXStaticText = "Sign in"\\n  - [2] AXTextField [actions=[confirm]]\\n  - [3] AXButton "OK" [actions=[press]]';
@@ -660,9 +662,15 @@ process.stdin.on("data", (chunk) => {
     let result = {};
     if (msg.method === "initialize") result = { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "fake", version: "0" } };
     else if (msg.method === "tools/list")
-      result = { tools: ["list_windows", "get_window_state", "type_text"].map((name) => ({ name, inputSchema: { type: "object", properties: { session: {} } } })) };
-    else if (msg.method === "tools/call")
-      result = msg.params.name === "get_window_state" ? read(msg.params.arguments ?? {}) : { content: [{ type: "text", text: "typed" }] };
+      result = { tools: ["list_windows", "get_window_state", "type_text", "click", "run_steps"].map((name) => ({ name, inputSchema: { type: "object", properties: { session: {} } } })) };
+    else if (msg.method === "tools/call") {
+      const a = msg.params.arguments ?? {};
+      if (msg.params.name === "get_window_state") result = read(a);
+      else if (msg.params.name === "run_steps" && a.observe) {
+        const state = a.observe.include_accessibility_tree === false ? { snapshot_id: "s99990001", pid: 42, window_id: 7 } : read(a.observe).structuredContent;
+        result = { structuredContent: { ok: true, observation: { ok: true, state } }, content: [{ type: "text", text: "1 step ok" }] };
+      } else result = { content: [{ type: "text", text: "done" }] };
+    }
     process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result }) + "\\n");
   }
 });
@@ -709,6 +717,26 @@ test("a password field stays one through 0.78's Markdown reads and diff reads: t
   assert.ok(s4);
   assert.equal((await type(`${s4}:2`)).code, "SECURE_FIELD_BLOCKED");
   assert.equal((await type(`${s4}:3`)).ok, true);
+
+  // An action's observe and run_steps' observe read the tree with its elements as well (each in a conversation of its
+  // own, so no read before counts).
+  const typeIn = (conversation: string, token: string) =>
+    computer.callTool(conversation, "type_text", { ...win, element_token: token, text: "x", delivery_mode: "background" }, root);
+  const latestSnapshot = async (conversation: string) =>
+    snapshotOf(await computer.callTool(conversation, "get_window_state", { ...win, since: "latest", include_screenshot: false }, root));
+  await computer.callTool("c1", "release_lease", {}, root);
+  const clicked = await computer.callTool("c2", "click", { ...win, x: 150, y: 150, background: true, observe: {} }, root);
+  assert.equal(clicked.ok, true);
+  assert.equal((await typeIn("c2", `${await latestSnapshot("c2")}:2`)).code, "SECURE_FIELD_BLOCKED");
+  const steps = { steps: [{ tool: "click", args: { ...win, x: 150, y: 150, background: true } }] };
+  await computer.callTool("c2", "release_lease", {}, root);
+  assert.equal((await computer.callTool("c3", "run_steps", { ...steps, observe: true }, root)).ok, true);
+  assert.equal((await typeIn("c3", `${await latestSnapshot("c3")}:2`)).code, "SECURE_FIELD_BLOCKED");
+
+  // A screenshot-only observe says nothing of the fields: the read before stands, and its snapshot id gives no token.
+  const shot = await computer.callTool("c3", "run_steps", { ...steps, observe: { include_accessibility_tree: false } }, root);
+  assert.equal(shot.ok, true);
+  assert.equal((await typeIn("c3", "s99990001:3")).code, "STALE_ELEMENT_TOKEN");
 });
 
 test("the computer counts a refusal without isError as a failure, and passes the driver's code and next step on", async (t) => {

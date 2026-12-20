@@ -12,7 +12,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 import { collectDownloads, folderNames } from "./browser-download.ts";
-import { alive, CHROME_APP, cuaProfileDir, markProfileExitedCleanly } from "./browser-profile.ts";
+import { alive, CHROME_APP, cuaProfileDir, exists, markProfileExitedCleanly } from "./browser-profile.ts";
 import {
   BINDING_CODES,
   BROWSER_TOOLS,
@@ -359,7 +359,8 @@ export class BrowserController {
   async pids(): Promise<number[]> {
     const now = Date.now();
     const cached = this.#pidsCache;
-    if (cached && now - cached.at < 2_000 && cached.pids.every(alive)) return cached.pids;
+    // Signal 0 only (no ps per process): a browser that just died stays among the ids kept off for 2 s at most.
+    if (cached && now - cached.at < 2_000 && cached.pids.every(exists)) return cached.pids;
     let pids: number[];
     try {
       const { stdout } = await execFileAsync("pgrep", ["-f", "--", `--user-data-dir=${this.profileDir}`], { timeout: 2_000 });

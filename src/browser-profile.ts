@@ -44,23 +44,30 @@ export function cuaProfileDir(name: string, platform: NodeJS.Platform = process.
   return join(root, name);
 }
 
+/** Whether signal 0 reaches the process: a zombie too, without spawning anything. */
+export function exists(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Whether a process runs. A killed browser the driver has not reaped yet is a zombie: signal 0 still reaches it. On
  * macOS cua-driver 0.78.0 left the Chrome it launched unreaped after a kill (2026-12-20), so `ps` is asked there.
  */
 export function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-  } catch {
-    return false;
-  }
+  if (!exists(pid)) return false;
   if (process.platform !== "linux") {
     try {
       return !execFileSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8", timeout: 2_000 })
         .trim()
         .startsWith("Z");
-    } catch {
-      return true;
+    } catch (error) {
+      // ps exits 1 when there is no such process (it ended since the signal); anything else is not known.
+      return (error as { status?: unknown }).status !== 1;
     }
   }
   try {
