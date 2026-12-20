@@ -492,7 +492,7 @@ export const Sidebar = memo(function Sidebar({
       {!isSettings && (
         <div {...stylex.props(styles.foot)}>
           <ServerCompatBanner compat={compat} owner={showMembers === true} />
-          <UpdateBanner />
+          <UpdateBanner onOpenNotes={() => onPage({ kind: "settings", section: "about" })} />
           <div {...stylex.props(styles.footRow)}>
             <button
               type="button"

@@ -9,7 +9,8 @@ import type { DesktopDeltaInfo, DesktopReleaseInfo } from "../src/clientTypes.ts
 
 const SHA256_RE = /^[a-f0-9]{64}$/;
 const LANGUAGE_TAG_RE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
-const NOTES_LIMIT = 2000;
+/** Characters of notes per language kept: as many as a release may have (scripts/release-notes.mjs, LIMIT). */
+const NOTES_LIMIT = 4000;
 const FETCH_TIMEOUT_MS = 20_000;
 
 /**

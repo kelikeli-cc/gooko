@@ -25,8 +25,11 @@ The full specification is in `docs/i18n.md` and the canonical machine-readable g
   persisted client UI language (`src/reply-language.ts`). Clients never parse server text: what a note is about (its
   routine, who passed it on) travels in structured `details`, so text the model or the person reads can be localized.
 - **Release notes / changelog:** `docs/releases/<version>.md` (`## English`, `## 简体中文`; checked by
-  `scripts/release-notes.mjs`, see `docs/releases/README.md`). Write 1–3 user-facing sentences or short bullets in both languages (what changed for the
-  person updating—never commit hashes, PR numbers, file paths, internal refactors, or `"bug fixes and improvements"` filler).
+  `scripts/release-notes.mjs`; format and example in `docs/releases/README.md`). An optional opening sentence, then short
+  bullets, grouped under `### New` / `Improved` / `Fixed` / `Update notes` (`新增` / `改进` / `修复` / `更新须知`) when
+  there are many, the same groups in both languages. Only `**bold**` and `` `code` `` inline; anchors are
+  `- **Anchor:** …` and `- **锚点**：…` (Chinese colon outside the bold). Say what changed for the person updating:
+  never commit hashes, PR numbers, file paths, internal refactors, or `"bug fixes and improvements"` filler.
 
 ## Rules agents most often break
 

@@ -58,6 +58,13 @@ test("the public manifest: every file an https address, all of a group or none o
   assert.ok(parsePublicRelease(bare), "only the zip is required");
 });
 
+test("the notes are kept whole up to a release's limit, 4000 characters each", () => {
+  const long = "a".repeat(4000);
+  const parsed = parsePublicRelease(release(7, { notes: long, localizedNotes: { "zh-CN": `${"中".repeat(4000)}多` } }));
+  assert.equal(parsed?.notes, long);
+  assert.equal(parsed?.localizedNotes?.["zh-CN"], "中".repeat(4000));
+});
+
 test("the feed's address: the environment, else the app's package.json; https only", () => {
   const dir = mkdtempSync(join(tmpdir(), "gooko-feed-url-"));
   try {

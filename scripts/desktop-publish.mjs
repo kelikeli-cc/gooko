@@ -26,7 +26,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { isDeveloperIdSigned, isStapled, notarizeAndStapleApp, notarizeAndStapleDmg, resolveNotaryAuthArgs } from "../apps/desktop/scripts/codesign.mjs";
 import { desktopReleaseId } from "../apps/desktop/scripts/release-id.mjs";
-import { checkBuildAbove, latestReleaseTitle, listReleases, makesLatest, releaseArgs, releaseTag } from "./desktop-release.mjs";
+import { checkBuildAbove, checkRemoteTag, latestReleaseTitle, listReleases, makesLatest, releaseArgs, releaseTag } from "./desktop-release.mjs";
 import { readNotesArg, releaseNotes, releaseNotesFile } from "./release-notes.mjs";
 
 const require = createRequire(import.meta.url);
@@ -148,6 +148,7 @@ if (opts.github && !opts.dryRun) {
     tagged = execFileSync("git", ["rev-parse", "--verify", "--quiet", `refs/tags/${tag.tag}^{commit}`], { cwd: ROOT, encoding: "utf8" }).trim();
   } catch {}
   if (tagged !== head) throw new Error(`--github: ${tag.tag} is not the commit checked out (${head.slice(0, 9)})`);
+  checkRemoteTag(githubRepo, tag.tag, head);
   if (!execFileSync("git", ["branch", "-r", "--contains", head], { cwd: ROOT, encoding: "utf8" }).trim()) {
     throw new Error(`--github: push ${head.slice(0, 9)} first: the release is tagged on that commit`);
   }
@@ -284,7 +285,8 @@ if (opts.github) {
   };
   mkdirSync(GITHUB_DIR, { recursive: true });
   writeFileSync(join(GITHUB_DIR, "latest.json"), `${JSON.stringify(githubManifest, null, 2)}\n`, "utf8");
-  writeFileSync(join(GITHUB_DIR, "notes.md"), `${notes.en}\n\n---\n\n${notes.zh}\n`, "utf8");
+  // The two sections as the notes file has them: a group's ### stays under its ## on the release page.
+  writeFileSync(join(GITHUB_DIR, "notes.md"), `## English\n\n${notes.en}\n\n## 简体中文\n\n${notes.zh}\n`, "utf8");
 }
 
 if (opts.dryRun) {
@@ -322,9 +324,13 @@ if (opts.github) {
     latest: makesLatest({ version, build }, latestReleaseTitle(githubRepo)),
   });
   console.log(`==> Publishing ${githubTag} to github.com/${githubRepo} (a draft until every file is up)`);
+  // The tag may have moved while this was built: what goes up is the commit the tag names, checked before the files go
+  // up and again before the release is published (a tag moved meanwhile leaves a draft for its own run).
+  checkRemoteTag(githubRepo, githubTag, head);
   if (state === "true") gh(["release", "upload", githubTag, ...files, "--clobber"]);
   else gh(args.create);
   gh(["release", "upload", githubTag, join(GITHUB_DIR, "latest.json"), "--clobber"]);
+  checkRemoteTag(githubRepo, githubTag, head);
   // A draft from a run that broke off gets this run's title and notes too. A prerelease is never the latest: Gooko 0.1.x
   // reads the latest release only, and orders 0.2.0-beta.1 as 0.2.0.
   gh(args.publish);

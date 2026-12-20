@@ -1,6 +1,8 @@
 // Desktop app version & local-network self-update card inside Settings → Updates & about.
 
 import * as stylex from "@stylexjs/stylex";
+import { useId, useMemo, useState } from "react";
+import { ReleaseNotesView } from "@/components/ReleaseNotes";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { toast } from "@/components/ui/Toaster";
@@ -9,6 +11,7 @@ import { colors, radii, typography } from "@/theme/tokens.stylex";
 import { cancelDesktopUpdate, checkForDesktopUpdate, installDesktopUpdate, openDesktopUpdateDmg, releaseNotes, useDesktopUpdate } from "../../desktopUpdate.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
+import { foldReleaseNotes, parseReleaseNotes, releaseNotesLength } from "../../releaseNotesText.ts";
 import { SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 
@@ -59,15 +62,16 @@ const styles = stylex.create({
   notesBox: {
     paddingBlock: "10px",
     paddingInline: "16px",
-    borderTopWidth: "1px",
-    borderTopStyle: "solid",
-    borderTopColor: colors.line,
-    fontSize: "12.5px",
-    color: colors.text,
-    lineHeight: 1.5,
-    whiteSpace: "pre-wrap",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "flex-start",
+    gap: "6px",
   },
 });
+
+/** Notes longer than this many lines (releaseNotesLength) show their first FOLDED_LINES until opened. */
+const FOLD_OVER = 8;
+const FOLDED_LINES = 6;
 
 export function AppUpdateCard() {
   const t = useT();
@@ -75,7 +79,12 @@ export function AppUpdateCard() {
     if (!(await window.gooko?.openThirdPartyNotices?.())) toast.error(t("update.licensesFailed"));
   };
   const update = useDesktopUpdate();
+  const [notesOpen, setNotesOpen] = useState(false);
+  const notesId = useId();
+  const notes = update?.available && update.release ? releaseNotes(update.release).trim() : "";
+  const blocks = useMemo(() => parseReleaseNotes(notes), [notes]);
   if (!update) return null;
+  const foldable = releaseNotesLength(blocks) > FOLD_OVER;
 
   const isWorking = update.phase === "downloading" || update.phase === "verifying" || update.phase === "extracting" || update.phase === "installing";
   const pct = update.totalBytes > 0 ? Math.min(100, Math.max(0, Math.round((update.downloadedBytes / update.totalBytes) * 100))) : 0;
@@ -183,7 +192,16 @@ export function AppUpdateCard() {
           </div>
         )}
 
-        {update.available && update.release?.notes && <div {...stylex.props(styles.notesBox)}>{releaseNotes(update.release)}</div>}
+        {blocks.length > 0 && (
+          <div {...stylex.props(styles.notesBox, settingsStyles.rowDivider)}>
+            <ReleaseNotesView id={notesId} blocks={foldable && !notesOpen ? foldReleaseNotes(blocks, FOLDED_LINES) : blocks} />
+            {foldable && (
+              <Button size="sm" variant="ghost" aria-expanded={notesOpen} aria-controls={notesId} onClick={() => setNotesOpen((open) => !open)}>
+                {notesOpen ? t("update.notesShowLess") : t("update.notesShowAll")}
+              </Button>
+            )}
+          </div>
+        )}
 
         <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
           <span {...stylex.props(settingsStyles.label)}>

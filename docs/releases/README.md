@@ -90,24 +90,62 @@ The notes file may be missing in a rehearsal. It still needs the `release` envir
 
 ## Notes files
 
-One file per version, named for it (`0.2.0.md`, `0.2.0-beta.1.md`), in this layout:
+One file per version, named for it (`0.2.0.md`, `0.2.0-beta.1.md`): `## English` and then `## 简体中文`, nothing before
+them. The same Markdown goes to the release page on GitHub and to the desktop app, which shows it in Settings →
+Updates & about and its first line on the sidebar’s update card. Each language is a small subset of Markdown:
+
+- **Blocks:**
+  - An optional paragraph to open (the update card’s line) or to close.
+  - Flat `- ` lists, one paragraph per item.
+  - `### ` group headings, only when there are many items or something to know before updating: `New`, `Improved`,
+    `Fixed`, `Update notes` / `新增`, `改进`, `修复`, `更新须知`. A small release is one flat list.
+- **Inline:** text, `**bold**` and `` `code` ``. Code is for commands and tool names. A place in the app is a path in
+  words (`Settings → General`, `「设置 → 通用」`).
+- **Anchors:** an item may open with one, `- **Anchor:** …` in English and `- **锚点**：…` in Chinese. In Chinese the
+  colon goes outside the bold: GitHub shows `**锚点：**` followed by Chinese as typed.
 
 ```markdown
 ## English
 
-- What changed for the person updating, in a sentence or two.
+Added memory controls and reply language in Settings, and fixed PR follow-up across sessions.
+
+### New
+- **Memory & reply language:** Turn memory on or off and choose your assistant’s reply language in Settings → General.
+
+### Fixed
+- **PR follow-up:** Unfollowing one PR no longer stops following the others in the same session.
+
+### Update notes
+- **Host Mac:** Updating Gooko on your host Mac also updates its background server.
 
 ## 简体中文
 
-- 同样的内容，写给更新的人。
+在「设置 → 通用」新增了记忆开关与回复语言设置，并修复了跨会话跟进 PR 的问题。
+
+### 新增
+- **记忆与回复语言**：可在「设置 → 通用」中开关记忆，并指定助手的回复语言。
+
+### 修复
+- **PR 跟进**：取消跟进单个 PR 时不再停止跟进同一会话里的其他 PR。
+
+### 更新须知
+- **主机 Mac**：在主机 Mac 上更新 Gooko 时，后台服务也会随之更新。
 ```
 
-`scripts/release-notes.mjs` checks every file in every pull request (`test/desktop-release.test.ts`):
+`scripts/release-notes.mjs` reads each file as Markdown and checks it in every pull request (`test/desktop-release.test.ts`):
 
-- Both sections are there and not empty.
-- Each is under 2,000 characters.
-- English uses the typographic apostrophe (’).
-- There is no filler or hype.
+- **Shape:**
+  - Only the blocks and inline marks above. A link, an image, HTML, a table or a nested list stops it.
+  - One spelling each: `**` for bold, `- ` for items with no blank line between them, one backtick for code, plain
+    text in headings, and characters as themselves (no `\_` escapes or `&amp;` entities).
+  - The desktop app’s reader (`apps/desktop/src/releaseNotesText.ts`) must see the blocks CommonMark sees: a file it
+    would show otherwise than GitHub is refused.
+  - The groups are the same in both languages and in the same order, none twice and none empty.
+  - Each language is under 4,000 characters.
+- **Words** (in text, not in code):
+  - English uses the typographic apostrophe (’) and curly quotes.
+  - No paragraph or item is filler (“Bug fixes and improvements”).
+  - No hype, no words of the code (`IPC`, `StyleX`), no source paths and no issue or PR numbers.
 
 Tone and glossary: `docs/i18n.md`, "Release Notes & Changelog".
 
