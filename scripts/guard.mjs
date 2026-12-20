@@ -409,13 +409,16 @@ for (const path of activeFiles) {
 }
 
 // Docs: docs/<topic>.md is the live description; a feature plan is one docs/plans/YYYY-MM-DD-<slug>.md, moved to
-// docs/history/ when shipped. No loose plan/design/review files and no parallel folders.
+// docs/history/ when shipped; each desktop release's notes are docs/releases/<version>.md. No loose
+// plan/design/review files and no parallel folders.
 for (const path of activeFiles) {
   if (!path.startsWith("docs/")) continue;
   const rest = path.slice("docs/".length);
   const top = rest.includes("/") ? rest.slice(0, rest.indexOf("/")) : null;
-  if (top && !["plans", "history", "reference", "guardrails"].includes(top))
-    fail(`${path}: docs/${top}/ is not a docs folder; plans go in docs/plans/, shipped ones in docs/history/, module invariants in docs/guardrails/`);
+  if (top && !["plans", "history", "reference", "guardrails", "releases"].includes(top))
+    fail(
+      `${path}: docs/${top}/ is not a docs folder; plans go in docs/plans/, shipped ones in docs/history/, module invariants in docs/guardrails/, release notes in docs/releases/`,
+    );
   if (top !== "history" && /-(plan|design|review|checklist|handoff)\.md$/.test(rest)) fail(`${path}: one plan per feature in docs/plans/YYYY-MM-DD-<slug>.md`);
   if (top === "plans" && rest !== "plans/README.md" && !/^plans\/\d{4}-\d{2}-\d{2}-[a-z0-9-]+\.md$/.test(rest))
     fail(`${path}: name plans docs/plans/YYYY-MM-DD-<slug>.md`);

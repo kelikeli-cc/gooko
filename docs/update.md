@@ -30,9 +30,9 @@ The app's Update button and the agent's request start this same command; no mode
 The desktop app updates itself (`apps/desktop/electron/updater.ts`) from the public releases: the `latest.json` of the
 latest GitHub release (`gookoReleaseFeed` in `apps/desktop/package.json`, or `GOOKO_RELEASE_FEED` in the app's
 environment), read by the app itself (`public-release.ts`) shortly after it starts, every six hours and when asked,
-whichever server it is connected to. Every file in it is an `https://` address. `pnpm desktop:publish --github`
-publishes one: a draft release `v<version>-<build>` with its files, then its `latest.json`, then made the latest.
-Servers know nothing of desktop builds.
+whichever server it is connected to. Every file in it is an `https://` address. A pushed release tag publishes one
+(`docs/releases/README.md`): a draft release with its files, then its `latest.json`, then published. A prerelease
+(`v0.2.0-beta.1`) is never the latest, so this feed does not serve it. Servers know nothing of desktop builds.
 
 On the host Mac the app reads the public feed and downloads through the proxy Gooko is set to use for everything, if
 any (the server tells the app on its own Mac only, in its answer to `update_proxy`, and not one that needs a password

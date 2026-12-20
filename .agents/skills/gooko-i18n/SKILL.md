@@ -24,8 +24,8 @@ The full specification is in `docs/i18n.md` and the canonical machine-readable g
   (`clientError(en, zh)`). Interactive RPCs/HTTP use `client.language` / `Accept-Language`; background notices use
   persisted client UI language (`src/reply-language.ts`). Clients never parse server text: what a note is about (its
   routine, who passed it on) travels in structured `details`, so text the model or the person reads can be localized.
-- **Release notes / changelog:** `scripts/release-notes.mjs` (`--notes` / `--notes-zh` passed to `scripts/desktop-publish.mjs`
-  (`scripts/desktop-publish.mjs`). Write 1–3 user-facing sentences or short bullets in both languages (what changed for the
+- **Release notes / changelog:** `docs/releases/<version>.md` (`## English`, `## 简体中文`; checked by
+  `scripts/release-notes.mjs`, see `docs/releases/README.md`). Write 1–3 user-facing sentences or short bullets in both languages (what changed for the
   person updating—never commit hashes, PR numbers, file paths, internal refactors, or `"bug fixes and improvements"` filler).
 
 ## Rules agents most often break

@@ -8,16 +8,15 @@
 // Usage:
 //   pnpm desktop:publish --bump --install-local --notes "What changed" --notes-zh "改了什么"
 //   pnpm desktop:publish --bump --install-local --sync-host <ssh alias> --notes "…" --notes-zh "…"
-//   pnpm desktop:publish --skip-build --github --notes "…" --notes-zh "…"   # go on from a run that broke off: what
-//                                                                            # is done (DMG, notarization, stapling)
-//                                                                            # is not redone
-// Notes in both languages are required (scripts/release-notes.mjs).
-//   pnpm desktop:publish --github --notes "…" --notes-zh "…"   # a public release on GitHub (needs notarization)
 //   pnpm desktop:publish --dry-run
-// --github publishes to the repository of the app's release feed (`gookoReleaseFeed` in apps/desktop/package.json),
-// where every Gooko.app reads it (apps/desktop/electron/public-release.ts): one release per build, tagged
-// v<version>-<build>, its files uploaded before its latest.json, and made the latest only then. --install-local puts the
-// build in this Mac's /Applications; --sync-host <ssh alias> in that Mac's.
+// Notes in both languages are required (scripts/release-notes.mjs).
+// --github --tag v<version> publishes to the repository of the app's release feed (`gookoReleaseFeed` in
+// apps/desktop/package.json), where every Gooko.app reads it (apps/desktop/electron/public-release.ts). The release
+// workflow runs it (.github/workflows/release-desktop.yml, docs/releases/README.md): the tag pushed already, the
+// version and build from GOOKO_VERSION and GOOKO_BUILD, the notes from docs/releases/<version>.md. Its files go up
+// before its latest.json; then it is published, a prerelease for a beta, and the latest only when it is newer than
+// the latest. --skip-build goes on from a run that broke off: what is done (DMG, notarization, stapling) is not redone.
+// --install-local puts the build in this Mac's /Applications; --sync-host <ssh alias> in that Mac's.
 import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -26,7 +25,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { isDeveloperIdSigned, isStapled, notarizeAndStapleApp, notarizeAndStapleDmg, resolveNotaryAuthArgs } from "../apps/desktop/scripts/codesign.mjs";
-import { readNotesArg, releaseNotes } from "./release-notes.mjs";
+import { desktopReleaseId } from "../apps/desktop/scripts/release-id.mjs";
+import { checkBuildAbove, latestReleaseTitle, listReleases, makesLatest, releaseArgs, releaseTag } from "./desktop-release.mjs";
+import { readNotesArg, releaseNotes, releaseNotesFile } from "./release-notes.mjs";
 
 const require = createRequire(import.meta.url);
 const { buildDeltaPack } = require("../apps/desktop/electron/delta-update.ts");
@@ -60,6 +61,7 @@ function parseArgs(argv) {
     installLocal: false,
     syncHost: "",
     github: false,
+    tag: "",
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -73,15 +75,17 @@ function parseArgs(argv) {
       opts.syncHost = argv[++i] ?? "";
       if (!opts.syncHost || opts.syncHost.startsWith("--")) throw new Error("--sync-host needs the ssh alias of the Mac to install on");
     } else if (arg === "--github") opts.github = true;
-    else throw new Error(`unknown option: ${arg}`);
+    else if (arg === "--tag") {
+      opts.tag = argv[++i] ?? "";
+      if (!opts.tag || opts.tag.startsWith("--")) throw new Error("--tag needs the release's tag (v1.2.3, v1.2.3-beta.4)");
+    } else throw new Error(`unknown option: ${arg}`);
   }
   return opts;
 }
 
 function readDesktopPkg() {
   const pkg = JSON.parse(readFileSync(DESKTOP_PKG_PATH, "utf8"));
-  const build = Number.isInteger(pkg.gookoBuild) && pkg.gookoBuild >= 1 ? pkg.gookoBuild : 1;
-  return { version: String(pkg.version), build, feed: typeof pkg.gookoReleaseFeed === "string" ? pkg.gookoReleaseFeed : "" };
+  return { ...desktopReleaseId(pkg), feed: typeof pkg.gookoReleaseFeed === "string" ? pkg.gookoReleaseFeed : "" };
 }
 
 /** `owner/repo` of a GitHub "latest release" asset address: the repository the app reads its releases from. */
@@ -92,6 +96,7 @@ function githubRepoOf(feed) {
 }
 
 function bumpDesktopBuild() {
+  if (process.env.GOOKO_BUILD) throw new Error("--bump cannot be combined with GOOKO_BUILD");
   const raw = readFileSync(DESKTOP_PKG_PATH, "utf8");
   const { version, build } = readDesktopPkg();
   const nextBuild = build + 1;
@@ -112,26 +117,47 @@ function sha256File(filePath) {
   });
 }
 
+function githubNotesMissing() {
+  if (!opts.dryRun) throw new Error(`--github: docs/releases/${tag.version}.md is missing: the release's notes`);
+  return releaseNotes(opts);
+}
+
 const opts = parseArgs(process.argv.slice(2));
-const notes = releaseNotes(opts);
+const tag = opts.tag ? releaseTag(opts.tag) : undefined;
+if (opts.tag && !tag) throw new Error(`--tag: ${opts.tag} is not a release tag (v1.2.3, v1.2.3-beta.4)`);
+if (opts.github && !tag) throw new Error("--github needs --tag: a public release is a pushed tag (docs/releases/README.md)");
+if (tag && tag.version !== readDesktopPkg().version) {
+  throw new Error(`--tag ${tag.tag} is not this build's version, ${readDesktopPkg().version} (GOOKO_VERSION)`);
+}
+// A public release's notes are the ones kept in the repository.
+if (opts.github && (opts.notes !== null || opts.notesZh !== null)) throw new Error(`--github takes its notes from docs/releases/${tag.version}.md`);
+const notes = opts.github ? (releaseNotesFile(tag.version) ?? githubNotesMissing()) : releaseNotes(opts);
 if (!opts.dryRun && !opts.github && !opts.installLocal && !opts.syncHost) {
   console.error("error: name where the build goes: --github, --install-local and/or --sync-host <ssh alias> (or use --dry-run).");
   process.exit(1);
 }
 const githubRepo = opts.github ? githubRepoOf(readDesktopPkg().feed) : "";
-// The release's tag points at this commit, which must be on GitHub already; checked before the long build.
-const githubTarget = opts.github ? execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim() : "";
+// The release is its tag's commit, which is what is built, on GitHub already; checked before the long build.
+const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim();
 if (opts.github && !opts.dryRun) {
   if (execFileSync("git", ["status", "--porcelain", "--untracked-files=no"], { cwd: ROOT, encoding: "utf8" }).trim()) {
     throw new Error("--github: commit your changes first: a public release is built from a commit");
   }
-  if (!execFileSync("git", ["branch", "-r", "--contains", githubTarget], { cwd: ROOT, encoding: "utf8" }).trim()) {
-    throw new Error(`--github: push ${githubTarget.slice(0, 9)} first: the release is tagged on that commit`);
+  let tagged = "";
+  try {
+    tagged = execFileSync("git", ["rev-parse", "--verify", "--quiet", `refs/tags/${tag.tag}^{commit}`], { cwd: ROOT, encoding: "utf8" }).trim();
+  } catch {}
+  if (tagged !== head) throw new Error(`--github: ${tag.tag} is not the commit checked out (${head.slice(0, 9)})`);
+  if (!execFileSync("git", ["branch", "-r", "--contains", head], { cwd: ROOT, encoding: "utf8" }).trim()) {
+    throw new Error(`--github: push ${head.slice(0, 9)} first: the release is tagged on that commit`);
   }
+  const releases = listReleases(githubRepo);
+  if (releases.some((release) => release.tagName === tag.tag && !release.isDraft)) throw new Error(`--github: ${tag.tag} is published already`);
+  checkBuildAbove(readDesktopPkg().build, releases, tag.tag);
 }
 if (opts.github && opts.bump) {
-  // The release is tagged on the pushed commit: the bumped build has to be that commit.
-  throw new Error("--github cannot be combined with --bump: bump, commit and push the build first");
+  // A release's build is the release workflow's (GOOKO_BUILD, scripts/desktop-release.mjs).
+  throw new Error("--github cannot be combined with --bump: a release's build is GOOKO_BUILD");
 }
 if (opts.bump && opts.skipBuild) {
   throw new Error("--bump cannot be combined with --skip-build (built bundle would not match bumped build number)");
@@ -171,7 +197,9 @@ if (bundleVersion !== version || bundleBuild !== String(build)) {
 // it. A DMG's ticket is stapled to the DMG only, so an app put in it unstapled would need Apple's servers on its first
 // launch. A step already done (the app stapled, a DMG made from this build since, a ticket stapled) is not done
 // again: a run that broke off goes on with --skip-build.
-const notaryAuth = !opts.dryRun && isDeveloperIdSigned(APP_BUNDLE) ? resolveNotaryAuthArgs() : null;
+// A dry run notarizes when asked to (GOOKO_NOTARIZE=1): the release workflow's rehearsal does all but publish.
+const notarize = !opts.dryRun || process.env.GOOKO_NOTARIZE === "1";
+const notaryAuth = notarize && isDeveloperIdSigned(APP_BUNDLE) ? resolveNotaryAuthArgs() : null;
 if (notaryAuth && !isStapled(APP_BUNDLE)) notarizeAndStapleApp(APP_BUNDLE, notaryAuth);
 // Stapling writes the ticket into Contents/CodeResources: a DMG older than that holds the app without it.
 const ticketFile = join(APP_BUNDLE, "Contents", "CodeResources");
@@ -227,7 +255,7 @@ console.log(
 
 // The public release's manifest, with every file at its GitHub download address.
 const GITHUB_DIR = join(STAGE_DIR, "github");
-const githubTag = `v${version}-${build}`;
+const githubTag = tag?.tag ?? "";
 if (opts.github) {
   const asset = (name) => `https://github.com/${githubRepo}/releases/download/${githubTag}/${name}`;
   const githubManifest = {
@@ -261,7 +289,7 @@ if (opts.github) {
 
 if (opts.dryRun) {
   console.log(`    Dry run: staged at ${STAGE_DIR}`);
-  if (opts.github) console.log(`    GitHub: ${githubRepo} release ${githubTag} on ${githubTarget.slice(0, 9)}, manifest at ${join(GITHUB_DIR, "latest.json")}`);
+  if (opts.github) console.log(`    GitHub: ${githubRepo} release ${githubTag} on ${head.slice(0, 9)}, manifest at ${join(GITHUB_DIR, "latest.json")}`);
   process.exit(0);
 }
 
@@ -283,39 +311,23 @@ if (opts.github) {
     // Not there yet is the usual answer; anything else (signed out, offline) stops here rather than make a second one.
     if (!/release not found/i.test(String(error?.stderr ?? ""))) throw error;
   }
-  if (state === "false") throw new Error(`--github: ${githubTag} is published already; bump the build`);
+  if (state === "false") throw new Error(`--github: ${githubTag} is published already`);
+  // Asked before anything is uploaded: the release this one may replace as the latest.
+  const args = releaseArgs({
+    tag: githubTag,
+    title: `Gooko ${version} (${build})`,
+    notesFile: join(GITHUB_DIR, "notes.md"),
+    files,
+    prerelease: tag.prerelease,
+    latest: makesLatest({ version, build }, latestReleaseTitle(githubRepo)),
+  });
   console.log(`==> Publishing ${githubTag} to github.com/${githubRepo} (a draft until every file is up)`);
   if (state === "true") gh(["release", "upload", githubTag, ...files, "--clobber"]);
-  else {
-    gh([
-      "release",
-      "create",
-      githubTag,
-      ...files,
-      "--draft",
-      "--target",
-      githubTarget,
-      "--title",
-      `Gooko ${version} (${build})`,
-      "--notes-file",
-      join(GITHUB_DIR, "notes.md"),
-    ]);
-  }
+  else gh(args.create);
   gh(["release", "upload", githubTag, join(GITHUB_DIR, "latest.json"), "--clobber"]);
-  // A draft from a run that broke off gets this run's commit, title and notes too.
-  gh([
-    "release",
-    "edit",
-    githubTag,
-    "--target",
-    githubTarget,
-    "--title",
-    `Gooko ${version} (${build})`,
-    "--notes-file",
-    join(GITHUB_DIR, "notes.md"),
-    "--draft=false",
-    "--latest",
-  ]);
+  // A draft from a run that broke off gets this run's title and notes too. A prerelease is never the latest: Gooko 0.1.x
+  // reads the latest release only, and orders 0.2.0-beta.1 as 0.2.0.
+  gh(args.publish);
 }
 
 if (opts.installLocal) {
