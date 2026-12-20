@@ -298,6 +298,7 @@ test("the plan: a pushed tag of this version, its notes, on main, CI passed, a n
     releases?: Titled[];
     notes?: boolean;
     trees?: Record<string, string>;
+    mainBaseline?: number;
   };
   const make = (over: Over = {}) => {
     const calls: string[] = [];
@@ -311,6 +312,7 @@ test("the plan: a pushed tag of this version, its notes, on main, CI passed, a n
         if (args[0] === "rev-parse") return head;
         if (args[0] === "branch") return over.branches ?? "origin/main\norigin/feature";
         if (args[0] === "ls-tree") return over.trees?.[args[1]!] ?? "";
+        if (args[0] === "show") return `const BASELINE = ${over.mainBaseline ?? 14};\n`;
         throw new Error(`unexpected git ${args.join(" ")}`);
       },
       gh: (...args) => {
@@ -341,10 +343,13 @@ test("the plan: a pushed tag of this version, its notes, on main, CI passed, a n
   assert.doesNotThrow(() => plan.plan(env, make({ branches: "origin/release/0.2" }).ports));
   // A fix on a release/ branch: the migrations main has, as main has them, and no others.
   const m15 = "100644 blob aaa\tsrc/migrations/015-a.ts";
-  const fix = (headTree: string, mainTree: string) => make({ branches: "origin/release/0.2", trees: { [head]: headTree, "origin/main": mainTree } }).ports;
+  const fix = (headTree: string, mainTree: string, mainBaseline?: number) =>
+    make({ branches: "origin/release/0.2", trees: { [head]: headTree, "origin/main": mainTree }, ...(mainBaseline ? { mainBaseline } : {}) }).ports;
   assert.doesNotThrow(() => plan.plan(env, fix(m15, `${m15}\n100644 blob bbb\tsrc/migrations/016-b.ts`)));
   assert.throws(() => plan.plan(env, fix(`${m15}\n100644 blob ccc\tsrc/migrations/016-fix.ts`, m15)), /migrations main lacks \(src\/migrations\/016-fix\.ts\)/);
   assert.throws(() => plan.plan(env, fix("100644 blob changed\tsrc/migrations/015-a.ts", m15)), /migrations main lacks \(src\/migrations\/015-a\.ts\)/);
+  // Main squashed 015 into its BASELINE: the fix still has it from its release.
+  assert.doesNotThrow(() => plan.plan(env, fix(m15, "", 15)));
   fails({ ci: "0" }, /CI has not passed/);
   fails({ status: " M package.json" }, /the checkout has changes/);
   fails({ releases: [{ tagName: "v0.2.0-beta.1", name: "Gooko 0.2.0-beta.1 (208)", isDraft: false }] }, /not above v0\.2\.0-beta\.1's/);

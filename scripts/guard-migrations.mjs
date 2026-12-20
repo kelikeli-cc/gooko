@@ -2,7 +2,8 @@
 // version for good: a changed one would leave databases that ran the old one and databases that run the new one at
 // the same version with different schemas. So against every release tag (v*):
 //
-// - Each file of src/migrations/ the tag has, above HEAD's BASELINE, is at HEAD with the same content (its blob).
+// - Each file of src/migrations/ the tag has, above HEAD's BASELINE, is at HEAD with the same content (its blob). Of a
+//   tag HEAD does not contain (main's newer releases, seen from a release/ branch), HEAD only may not have one otherwise.
 // - HEAD's BASELINE is at most the schema version of the newest release (not a prerelease) HEAD contains: the people
 //   on it can update.
 //
@@ -46,8 +47,9 @@ export function migrationViolations(head, tags) {
     for (const [name, blob] of Object.entries(tag.files)) {
       const version = migrationVersion(name);
       if (version === undefined || version <= head.baseline) continue;
-      if (!(name in head.files)) out.push(`${MIGRATIONS_DIR}/${name} was published in ${tag.tag} and is gone: a published migration stays as it is`);
-      else if (head.files[name] !== blob)
+      if (!(name in head.files)) {
+        if (tag.contained) out.push(`${MIGRATIONS_DIR}/${name} was published in ${tag.tag} and is gone: a published migration stays as it is`);
+      } else if (head.files[name] !== blob)
         out.push(`${MIGRATIONS_DIR}/${name} was published in ${tag.tag} and has changed since: a published migration stays as it is; add a new one`);
     }
   }

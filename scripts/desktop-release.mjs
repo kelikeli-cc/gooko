@@ -90,11 +90,15 @@ const run =
 const git = run("git");
 const gh = run("gh");
 
-/** The migration files in `fix` (git ls-tree output) that `main` lacks or has otherwise. */
-export function hotfixMigrations(fix, main) {
+/**
+ * The migration files in `fix` (git ls-tree output) that `main` lacks or has otherwise, past `mainBaseline`: main may
+ * have retired (squashed into BASELINE) the ones a fix still has from its release.
+ */
+export function hotfixMigrations(fix, main, mainBaseline = 0) {
   const entries = (listing) => new Set(listing ? listing.split("\n").map((line) => line.split(" ").slice(2).join(" ")) : []);
   const onMain = entries(main);
-  return [...entries(fix)].filter((entry) => !onMain.has(entry)).map((entry) => entry.split("\t")[1]);
+  const version = (entry) => Number(/\/(\d+)-[^/]*$/.exec(entry)?.[1] ?? Number.POSITIVE_INFINITY);
+  return [...entries(fix)].filter((entry) => !onMain.has(entry) && version(entry) > mainBaseline).map((entry) => entry.split("\t")[1]);
 }
 
 /** Every release of `repo` (drafts too) with its tag, title and whether it is a draft. */
@@ -182,7 +186,8 @@ export function plan(env, ports = {}) {
     // A fix on a release/ branch brings no migration of its own: the next release from main would not have it, and a
     // database that ran it could not go there (docs/releases/README.md, "Fixes of a release").
     if (!branches.includes("origin/main")) {
-      const own = hotfixMigrations(gitRun("ls-tree", head, "src/migrations/"), gitRun("ls-tree", "origin/main", "src/migrations/"));
+      const mainBaseline = Number(/^const BASELINE = (\d+);$/m.exec(gitRun("show", "origin/main:src/store-migrations.ts"))?.[1] ?? 0);
+      const own = hotfixMigrations(gitRun("ls-tree", head, "src/migrations/"), gitRun("ls-tree", "origin/main", "src/migrations/"), mainBaseline);
       if (own.length) throw new Error(`${tag.tag} has migrations main lacks (${own.join(", ")}): a fix of a release changes no schema`);
     }
     const passed = ghRun(

@@ -41,6 +41,14 @@ test("a published migration stays as it is: changed, removed or renamed is refus
     guard.migrationViolations({ baseline: 14, files: { "016-b.ts": "blob-b" } }, [published]).join("\n"),
     /015-a\.ts was published in v0\.3\.0 and is gone/,
   );
+  // From a release/ branch cut before it, main's release is not contained: lacking its files is fine, having one
+  // otherwise is not.
+  const ahead = { ...published, contained: false };
+  assert.deepEqual(guard.migrationViolations({ baseline: 14, files: {} }, [ahead]), []);
+  assert.match(
+    guard.migrationViolations({ baseline: 14, files: { "015-a.ts": "other" } }, [ahead]).join("\n"),
+    /015-a\.ts was published in v0\.3\.0 and has changed/,
+  );
   // A beta's migrations ran on its testers' databases: they stay too.
   const beta = tag("v0.4.0-beta.1", { baseline: 14, files: { "015-a.ts": "blob-a", "016-b.ts": "blob-b", "017-c.ts": "blob-c" } }, { stable: false });
   assert.match(
@@ -105,5 +113,10 @@ test("in a real repository: a migration a tag has, edited afterwards, fails the 
   writeFileSync(join(repo, "src", "migrations", "016-b.ts"), "export const migration = 3;\n");
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "add");
+  git(repo, "tag", "v0.4.0");
   assert.equal(check().status, 0);
+  // A fix of v0.3.0 on its own branch: v0.4.0's 016 is not there, and need not be.
+  git(repo, "switch", "-q", "-c", "release/0.3", "v0.3.0");
+  git(repo, "commit", "-q", "--allow-empty", "-m", "fix");
+  assert.equal(check().status, 0, check().stderr);
 });

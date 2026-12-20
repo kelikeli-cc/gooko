@@ -55,7 +55,8 @@ A published release is never re-run: the plan stops it. A fix is a new version.
 A fix that can't wait for main's next release ships from a branch of the release it fixes:
 
 1. The fix lands on main first, through a pull request as usual.
-2. `release/<X.Y>` starts at the release's tag, once: `git push origin v0.2.0:refs/heads/release/0.2`.
+2. `release/<X.Y>` starts at the release's tag, once: `git push origin 'v0.2.0^{commit}:refs/heads/release/0.2'` (the tag's commit: a branch can't hold
+   the tag itself).
 3. A pull request into `release/0.2` cherry-picks the fix, runs `pnpm version:bump 0.2.1` and adds
    its notes (`docs/releases/<X.Y.Z>.md`). CI runs on it and on the push to the branch.
 4. Tag the merged commit `v0.2.1` and push it, as above.
