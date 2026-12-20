@@ -476,7 +476,9 @@ const trackedDirs = new Set(
 const inRepo = (ref) => trackedSet.has(ref.replace(/\/$/, "")) || trackedDirs.has(ref.replace(/\/$/, ""));
 const unresolved = [];
 for (const path of activeFiles) {
-  if (!path.endsWith(".md") || path.startsWith("docs/history/")) continue;
+  // History and release notes are records of their time: names in them stay as they were. The releases' README is live.
+  const record = path.startsWith("docs/history/") || (path.startsWith("docs/releases/") && path !== "docs/releases/README.md");
+  if (!path.endsWith(".md") || record) continue;
   const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/") + 1) : "";
   for (const match of readFileSync(path, "utf8").matchAll(/`([^`\s]+)`/g)) {
     const ref = match[1].replace(/[),.:;]+$/, "").replace(/:\d+$/, "");

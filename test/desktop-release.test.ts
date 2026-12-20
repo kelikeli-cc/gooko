@@ -21,10 +21,12 @@ const plan: {
     publish: string[];
   };
   plan(env: Record<string, string>, ports: Ports): { tag: string; version: string; build: string; prerelease: string };
+  checkRemoteTag(repo: string, tag: string, commit: string, gh: (...args: string[]) => string): void;
+  remoteTagCommit(repo: string, tag: string, gh: (...args: string[]) => string): string | undefined;
 } = await import(new URL("../scripts/desktop-release.mjs", import.meta.url).href);
 const notesModule: {
   RELEASE_NOTES_DIR: string;
-  parseNotesFile(text: string): { notes: string; notesZh: string };
+  parseNotesFile(text: string): { en: string; zh: string };
   releaseNotesFile(version: string, dir?: string): { en: string; zh: string } | undefined;
 } = await import(new URL("../scripts/release-notes.mjs", import.meta.url).href);
 const { desktopReleaseId }: { desktopReleaseId(pkg: object, env: Record<string, string>): { version: string; build: number } } = await import(
@@ -112,8 +114,8 @@ test("gh is told outright: a draft on the pushed tag, then published, a beta as 
 
 test("a notes file is an English and a Chinese section, checked as release notes are", () => {
   const ok = "## English\n\n- Faster.\n\n## 简体中文\n\n- 更快。\n";
-  assert.deepEqual(notesModule.parseNotesFile(ok), { notes: "- Faster.", notesZh: "- 更快。" });
-  for (const bad of ["- Faster.\n", `Intro\n${ok}`, "## 简体中文\n\n- 更快。\n\n## English\n\n- Faster.\n", `${ok}\n## Extra\n\nmore\n`]) {
+  assert.deepEqual(notesModule.parseNotesFile(ok), { en: "- Faster.", zh: "- 更快。" });
+  for (const bad of ["- Faster.\n", `Intro\n${ok}`, "## 简体中文\n\n- 更快。\n\n## English\n\n- Faster.\n", `${ok}\n## Extra\n\nmore\n`, `# Gooko\n\n${ok}`]) {
     assert.throws(() => notesModule.parseNotesFile(bad), /two sections/);
   }
   const dir = scratch("release-notes");
@@ -121,9 +123,107 @@ test("a notes file is an English and a Chinese section, checked as release notes
   writeFileSync(join(dir, "9.9.9.md"), ok);
   assert.deepEqual(notesModule.releaseNotesFile("9.9.9", dir), { en: "- Faster.", zh: "- 更快。" });
   writeFileSync(join(dir, "9.9.9.md"), "## English\n\n- It's faster.\n\n## 简体中文\n\n- 更快。\n");
-  assert.throws(() => notesModule.releaseNotesFile("9.9.9", dir), /9\.9\.9\.md: English release notes must use typographic apostrophe/);
+  assert.throws(() => notesModule.releaseNotesFile("9.9.9", dir), /9\.9\.9\.md: use the typographic apostrophe/);
   writeFileSync(join(dir, "9.9.9.md"), "## English\n\n\n## 简体中文\n\n- 更快。\n");
   assert.throws(() => notesModule.releaseNotesFile("9.9.9", dir), /both languages/);
+  writeFileSync(join(dir, "9.9.9.md"), `## English\n\n- ${"a".repeat(4001)}\n\n## 简体中文\n\n- 更快。\n`);
+  assert.throws(() => notesModule.releaseNotesFile("9.9.9", dir), /limited to 4000/);
+});
+
+const EXAMPLE = `## English
+
+Added memory controls and reply language in Settings, and fixed PR follow-up across sessions.
+
+### New
+- **Memory & reply language:** Turn memory on or off and choose your assistant’s reply language in Settings → General.
+
+### Fixed
+- **PR follow-up:** Unfollowing one PR no longer stops following the others in the same session.
+
+### Update notes
+- **Host Mac:** Updating Gooko on your host Mac also updates its background server.
+
+## 简体中文
+
+在「设置 → 通用」新增了记忆开关与回复语言设置，并修复了跨会话跟进 PR 的问题。
+
+### 新增
+- **记忆与回复语言**：可在「设置 → 通用」中开关记忆，并指定助手的回复语言。
+
+### 修复
+- **PR 跟进**：取消跟进单个 PR 时不再停止跟进同一会话里的其他 PR。
+
+### 更新须知
+- **主机 Mac**：在主机 Mac 上更新 Gooko 时，后台服务也会随之更新。
+`;
+
+test("docs/releases/README.md's example is notes the check takes", () => {
+  const readme = readFileSync(join(notesModule.RELEASE_NOTES_DIR, "README.md"), "utf8");
+  const example = /```markdown\n([\s\S]*?)\n```/.exec(readme)?.[1];
+  assert.ok(example);
+  assert.doesNotThrow(() => notesModule.parseNotesFile(example));
+  assert.equal(example, EXAMPLE.trim());
+});
+
+test("notes are a Markdown subset: paragraphs, ### groups of both languages, flat - lists, **bold** and `code`", () => {
+  const parsed = notesModule.parseNotesFile(EXAMPLE);
+  assert.match(parsed.en, /^Added memory controls[\s\S]*background server\.$/);
+  assert.match(parsed.zh, /^在「设置 → 通用」[\s\S]*随之更新。$/);
+  // Commands and tools in code; a straight apostrophe inside code is the command's own.
+  assert.doesNotThrow(() =>
+    notesModule.parseNotesFile("## English\n\n- Works with `cua-driver 0.78` and `echo 'hi'`.\n\n## 简体中文\n\n- 适配 `cua-driver 0.78`。\n"),
+  );
+
+  const both = (en: string, zh: string) => `## English\n\n${en}\n\n## 简体中文\n\n${zh}\n`;
+  const rejects = (en: string, zh: string, pattern: RegExp) => assert.throws(() => notesModule.parseNotesFile(both(en, zh)), pattern, `${en} / ${zh}`);
+  // Outside the subset.
+  rejects("- See [the docs](https://example.com).", "- 见文档。", /not link/);
+  rejects("- <b>New</b> menu.", "- 新菜单。", /not html/);
+  rejects("![shot](a.png)", "- 新菜单。", /not image/);
+  rejects("- A *new* menu.", "- 新菜单。", /not emphasis/);
+  rejects("```\ncode\n```", "- 新菜单。", /not code/);
+  rejects("> Quoted.", "- 新菜单。", /not blockquote/);
+  rejects("1. First.", "- 新菜单。", /not numbered/);
+  rejects("- Menu:\n  - nested.", "- 菜单。", /one paragraph/);
+  rejects("| a | b |\n| - | - |\n| 1 | 2 |", "- 新菜单。", /no tables/);
+  rejects("- ~~Old~~ menu.", "- 新菜单。", /does not close/);
+  rejects("#### Small", "- 新菜单。", /group heading is ###/);
+  // Groups: from the list, both languages alike, none empty or twice.
+  rejects("### Changes\n- A menu.", "### 新增\n- 菜单。", /group heading is ### and one of New, Improved, Fixed, Update notes, as plain text: ### Changes/);
+  rejects("### New\n- A menu.", "### 修复\n- 菜单。", /Chinese groups match the English ones/);
+  rejects("### New\n- A menu.\n\n### Fixed\n- A crash.", "### 修复\n- 崩溃。\n\n### 新增\n- 菜单。", /same order/);
+  rejects("### New\n- A menu.", "- 菜单。", /Chinese groups match/);
+  rejects("### New\n\n### Fixed\n- A crash.", "### 新增\n\n### 修复\n- 崩溃。", /group New is empty/);
+  rejects("### Fixed\n- A crash.\n\n### Fixed\n- Another.", "### 修复\n- 崩溃。", /there twice/);
+  rejects("- A crash.\n\n### Fixed", "- 崩溃。\n\n### 修复", /group Fixed is empty/);
+  // Words: checked in text, item by item.
+  rejects("- Bug fixes and improvements.", "- 新菜单。", /not filler/);
+  rejects("- A new menu.\n- Minor fixes.", "- 新菜单。", /not filler/);
+  rejects("- A new menu.", "- 新菜单。\n- 修复了一些已知问题。", /not filler/);
+  rejects("- Seamlessly faster.", "- 更快。", /no hype/);
+  rejects("- Faster IPC.", "- 更快。", /words of the code/);
+  rejects("- Faster `src/server.ts`.", "- 更快。", /no source paths/);
+  rejects('- The "Settings" page.', "- 设置页。", /curly quotes/);
+  // In Chinese the colon goes after the bold: inside it, CommonMark on GitHub leaves the ** as they are.
+  rejects("- **Menu:** New.", "- **菜单：**新的。", /colon goes after the bold/);
+  rejects("- **Menu:** New.", "- **菜单：** 新的。", /punctuation goes after the bold/);
+  // One spelling for each form, as the desktop app reads it.
+  rejects("- __Menu:__ New.", "- 菜单。", /bold is \*\*…\*\*/);
+  rejects("+ A menu.", "- 菜单。", /starts with "- "/);
+  rejects("* A menu.", "- 菜单。", /starts with "- "/);
+  rejects("- A menu.\n\n- A crash.", "- 菜单。", /no blank lines between/);
+  rejects("- [ ] A menu.", "- 菜单。", /no task boxes/);
+  rejects("### *New*\n- A menu.", "### 新增\n- 菜单。", /as plain text/);
+  rejects("### `New`\n- A menu.", "### 新增\n- 菜单。", /as plain text/);
+  rejects("New\n---\n- A menu.", "- 菜单。", /two sections/);
+  rejects("- Run ``a `b` c``.", "- 菜单。", /one backtick on each side/);
+  rejects("- Run ` a `.", "- 菜单。", /one backtick on each side/);
+  rejects("- A foo\\_bar menu.", "- 菜单。", /no escapes or entities/);
+  rejects("- Fish &amp; chips.", "- 菜单。", /no escapes or entities/);
+  rejects("- A ~small~ menu.", "- 菜单。", /does not close/);
+  rejects("- Fixed in #123.", "- 菜单。", /no issue or PR numbers/);
+  // What CommonMark joins, the app joins too: an item's next line, written flush or indented.
+  assert.doesNotThrow(() => notesModule.parseNotesFile(both("- A menu\nthat wraps.\n- And\n  another.", "- 菜单。")));
 });
 
 test("every file in docs/releases is a release's notes, named for its version", () => {
@@ -175,7 +275,7 @@ test("desktop:publish publishes only a tag, of this version, with the repository
 
 test("the plan: a pushed tag of this version, its notes, on main, CI passed, a new build; a rehearsal needs less", () => {
   const head = "a".repeat(40);
-  type Over = { tagged?: string; branches?: string; ci?: string; status?: string; releases?: Titled[]; notes?: boolean };
+  type Over = { tagged?: string; remote?: string; branches?: string; ci?: string; status?: string; releases?: Titled[]; notes?: boolean };
   const make = (over: Over = {}) => {
     const calls: string[] = [];
     const ports: Ports = {
@@ -192,6 +292,9 @@ test("the plan: a pushed tag of this version, its notes, on main, CI passed, a n
       gh: (...args) => {
         calls.push(`gh ${args.join(" ")}`);
         if (args[0] === "release") return JSON.stringify(over.releases ?? [{ tagName: "v0.1.1-203", name: "Gooko 0.1.1 (203)", isDraft: false }]);
+        if (args[0] === "api" && args[1]?.includes("/git/ref/tags/")) {
+          return JSON.stringify({ ref: `refs/tags/${args[1].split("/git/ref/tags/")[1]}`, object: { type: "commit", sha: over.remote ?? head } });
+        }
         if (args[0] === "api") return over.ci ?? "1";
         throw new Error(`unexpected gh ${args.join(" ")}`);
       },
@@ -209,6 +312,7 @@ test("the plan: a pushed tag of this version, its notes, on main, CI passed, a n
   fails({}, /not a release tag/, { TAG: "" });
   fails({ notes: false }, /docs\/releases\/0\.2\.0-beta\.2\.md is missing/);
   fails({ tagged: "b".repeat(40) }, /is not the commit checked out/);
+  fails({ remote: "c".repeat(40) }, /on GitHub is ccccccccc, not aaaaaaaaa/);
   fails({ branches: "origin/feature" }, /neither main nor a release\/ branch/);
   assert.doesNotThrow(() => plan.plan(env, make({ branches: "origin/release/0.2" }).ports));
   fails({ ci: "0" }, /CI has not passed/);
@@ -225,4 +329,26 @@ test("the plan: a pushed tag of this version, its notes, on main, CI passed, a n
     rehearsal.calls.filter((call) => !call.startsWith("gh release list")),
     ["git rev-parse HEAD"],
   );
+});
+
+test("the tag on GitHub is peeled to its commit; a missing one is undefined", () => {
+  const commit = "d".repeat(40);
+  const gh = (...args: string[]) => {
+    if (args[1] === "repos/acme/app/git/ref/tags/v0.2.0") return JSON.stringify({ ref: "refs/tags/v0.2.0", object: { type: "tag", sha: "t1" } });
+    if (args[1] === "repos/acme/app/git/tags/t1") return JSON.stringify({ object: { type: "commit", sha: commit } });
+    throw Object.assign(new Error("gh: Not Found (HTTP 404)"), { stderr: "gh: Not Found (HTTP 404)" });
+  };
+  assert.equal(plan.remoteTagCommit("acme/app", "v0.2.0", gh), commit);
+  assert.equal(plan.remoteTagCommit("acme/app", "v0.2.1", gh), undefined);
+  assert.doesNotThrow(() => plan.checkRemoteTag("acme/app", "v0.2.0", commit, gh));
+  assert.throws(() => plan.checkRemoteTag("acme/app", "v0.2.0", "e".repeat(40), gh), /v0\.2\.0 on GitHub is ddddddddd, not eeeeeeeee/);
+  assert.throws(() => plan.checkRemoteTag("acme/app", "v0.2.1", commit, gh), /v0\.2\.1 on GitHub is gone/);
+  // GitHub lists the tags that start with the name when there is none of it.
+  const prefix = () => JSON.stringify([{ ref: "refs/tags/v0.2.0-beta.1", object: { type: "commit", sha: commit } }]);
+  assert.equal(plan.remoteTagCommit("acme/app", "v0.2.0", prefix), undefined);
+  // Anything but a missing tag is not an answer.
+  const down = () => {
+    throw Object.assign(new Error("gh: Server Error (HTTP 500)"), { stderr: "gh: Server Error (HTTP 500)" });
+  };
+  assert.throws(() => plan.remoteTagCommit("acme/app", "v0.2.0", down), /HTTP 500/);
 });

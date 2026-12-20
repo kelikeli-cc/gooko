@@ -1,4 +1,5 @@
-// Compact sidebar footer update card built on Card / CardHeader / CardFooter.
+// Compact sidebar footer update card built on Card / CardHeader / CardFooter. It says what the release brings in one
+// line (plainReleaseSummary) and opens Settings → Updates & about for the whole notes.
 
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "@/components/ui/Button";
@@ -7,9 +8,10 @@ import { IconButton } from "@/components/ui/IconButton";
 import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconCrossMedium } from "@/icons/central";
-import { colors, radii, typography } from "@/theme/tokens.stylex";
+import { colors, motion, radii, typography } from "@/theme/tokens.stylex";
 import { cancelDesktopUpdate, dismissDesktopUpdate, installDesktopUpdate, openDesktopUpdateDmg, releaseNotes, useDesktopUpdate } from "../desktopUpdate.ts";
 import { useT } from "../i18n.ts";
+import { plainReleaseSummary } from "../releaseNotesText.ts";
 
 const styles = stylex.create({
   card: {
@@ -25,8 +27,25 @@ const styles = stylex.create({
     fontVariantNumeric: "tabular-nums",
   },
   notes: {
+    // A button that reads as the card's description: the whole notes are in Settings.
+    appearance: "none",
+    borderWidth: 0,
+    padding: 0,
+    margin: 0,
+    backgroundColor: "transparent",
+    font: "inherit",
+    textAlign: "start",
+    color: {
+      default: "inherit",
+      ":hover": colors.text,
+    },
     fontSize: "12px",
     lineHeight: "17px",
+    transitionProperty: "color",
+    transitionDuration: motion.fast,
+  },
+  // On a span: a button's own box does not take a line clamp.
+  clamp: {
     display: "-webkit-box",
     WebkitLineClamp: 2,
     WebkitBoxOrient: "vertical",
@@ -69,7 +88,7 @@ const styles = stylex.create({
   },
 });
 
-export function UpdateBanner() {
+export function UpdateBanner({ onOpenNotes }: { onOpenNotes: () => void }) {
   const t = useT();
   const update = useDesktopUpdate();
   if (!update) return null;
@@ -80,7 +99,7 @@ export function UpdateBanner() {
 
   const pct = update.totalBytes > 0 ? Math.min(100, Math.max(0, Math.round((update.downloadedBytes / update.totalBytes) * 100))) : 0;
   const versionLabel = `v${update.release.version} (${update.release.build})`;
-  const notes = releaseNotes(update.release);
+  const summary = plainReleaseSummary(releaseNotes(update.release));
 
   const headingText =
     update.phase === "downloading"
@@ -104,10 +123,12 @@ export function UpdateBanner() {
           </span>
         }
         description={
-          !isWorking && notes ? (
-            <span {...stylex.props(styles.notes)} title={notes}>
-              {notes}
-            </span>
+          !isWorking && summary ? (
+            <Tooltip content={t("update.openNotes")}>
+              <button type="button" {...stylex.props(styles.notes)} onClick={onOpenNotes}>
+                <span {...stylex.props(styles.clamp)}>{summary}</span>
+              </button>
+            </Tooltip>
           ) : undefined
         }
         action={

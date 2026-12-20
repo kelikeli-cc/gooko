@@ -94,6 +94,33 @@ export function listReleases(repo, ghRun = gh) {
   return JSON.parse(ghRun("release", "list", "--repo", repo, "--limit", "1000", "--json", "tagName,name,isDraft"));
 }
 
+/**
+ * The commit `tag` names on GitHub now (an annotated tag peeled), undefined when there is no such tag. The checkout's
+ * own tag is what was pushed when the run started; the tag may have moved since.
+ */
+export function remoteTagCommit(repo, tag, ghRun = gh) {
+  let ref;
+  try {
+    ref = JSON.parse(ghRun("api", `repos/${repo}/git/ref/tags/${tag}`));
+  } catch (error) {
+    if (/HTTP 404/.test(String(error?.stderr || error?.message || ""))) return undefined;
+    throw error;
+  }
+  // No such tag but others that start with its name: GitHub answers with those, a list.
+  if (Array.isArray(ref) || ref?.ref !== `refs/tags/${tag}`) return undefined;
+  let object = ref.object;
+  for (let depth = 0; object?.type === "tag" && depth < 5; depth += 1) object = JSON.parse(ghRun("api", `repos/${repo}/git/tags/${object.sha}`)).object;
+  return object?.type === "commit" ? object.sha : undefined;
+}
+
+/** Throws unless `tag` names `commit` on GitHub: what was built is what the tag is. */
+export function checkRemoteTag(repo, tag, commit, ghRun = gh) {
+  const now = remoteTagCommit(repo, tag, ghRun);
+  if (now !== commit) {
+    throw new Error(`${tag} on GitHub is ${now ? now.slice(0, 9) : "gone"}, not ${commit.slice(0, 9)}, the commit built: a moved tag is a new run`);
+  }
+}
+
 /** The title of `repo`'s latest release, undefined when it has none. */
 export function latestReleaseTitle(repo) {
   try {
@@ -139,6 +166,7 @@ export function plan(env, ports = {}) {
       tagged = gitRun("rev-parse", "--verify", "--quiet", `refs/tags/${tag.tag}^{commit}`);
     } catch {}
     if (tagged !== head) throw new Error(`${tag.tag} is not the commit checked out`);
+    checkRemoteTag(repo, tag.tag, head, ghRun);
     const branches = gitRun("branch", "-r", "--format=%(refname:short)", "--contains", head).split("\n");
     if (!branches.some((branch) => branch === "origin/main" || branch.startsWith("origin/release/"))) {
       throw new Error(`${tag.tag} (${head.slice(0, 9)}) is on neither main nor a release/ branch`);
