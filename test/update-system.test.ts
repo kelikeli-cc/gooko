@@ -164,6 +164,10 @@ test("git in a real checkout: plan, refusals, worktree, fast-forward and back", 
   const tagged = await planUpdate({ git: port }, { ref: "v0.2.0" });
   assert.ok(tagged.ok && tagged.plan.to === middle && tagged.plan.source === "v0.2.0");
   assert.equal(git(repo, "tag", "--list"), "v0.2.0");
+  // Named in full: the same tag.
+  const full = await planUpdate({ git: port }, { ref: "refs/tags/v0.2.1" });
+  assert.ok(full.ok && full.plan.to === b);
+  git(repo, "tag", "-d", "v0.2.1");
   // One name, never a pattern that would fetch others.
   await assert.rejects(port.fetchTag("upstream", "v*"), /not a tag name/);
   await assert.rejects(port.fetchTag("upstream", "a/../b"), /not a tag name/);
