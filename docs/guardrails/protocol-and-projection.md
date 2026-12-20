@@ -55,16 +55,19 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   transaction. A delta snapshot of a new epoch keeps them: the host already matched `entryId`, so `adoptEpoch` moves
   the rows to the new epoch.
 - **I8 Two versions meet while one side updates.** Nothing translates between them, and neither side may break. An app
-  from `MIN_CLIENT_PROTOCOL` on (`src/protocol.ts`) is sent everything; one below it gets its `welcome` and its
-  requests answered, but no snapshot and no updates (`subscribeTo` in `src/server.ts`): it cannot read them, and the
-  desktop app from before protocol 13 broke its whole window on the first one. `MIN_CLIENT_PROTOCOL` stays below
-  `PROTOCOL_VERSION` only while the change is additive for the apps of the window: a field added (optional to them),
-  none removed or retyped, and no `t`-less value (`kind`, `type`) they do not know. Each version is frozen when it ships
-  (`test/fixtures/protocol-samples-p<N>.json`, never edited after), and `test/protocol-window.test.ts` holds what the
-  server sends to every frozen version in the window; the iOS tests decode them too. A change an older app cannot read
-  raises `MIN_CLIENT_PROTOCOL` with `PROTOCOL_VERSION`. The desktop app following an older server fills in what it cannot draw without
-  (`apps/desktop/src/olderServer.ts`: a draft without `parts`, a tool call without its `step`) and translates nothing
-  else; iOS decodes a missing `step` as an unlabeled one and drops a frame it cannot decode.
+  from `MIN_CLIENT_PROTOCOL` on (`src/protocol.ts`, said in its `hello`; one that names none predates it) is sent
+  everything. One below it gets its `welcome` and its requests answered, but no snapshot, no updates and empty history
+  pages (`clientReadsConversations` in `src/server.ts`): it cannot read them, and the desktop app from before protocol
+  13 broke its whole window on the first one. `MIN_CLIENT_PROTOCOL` stays below `PROTOCOL_VERSION` only while what
+  the server sends still reads as each version of the window: a field the apps of that version always got is still
+  sent, with the same JSON type, and a closed set of values (a `kind`, a `type`, `ModelErrorKind`, `SecretScope`,
+  `DevicePlatform`…) has no value they do not know. Each version is frozen as it ships
+  (`test/fixtures/protocol-samples-p<N>.json` and `protocol-values-p<N>.json`); `test/protocol-window.test.ts` holds
+  what the server sends to every version in the window, and the iOS tests decode their samples too. A change an older
+  app cannot read raises `MIN_CLIENT_PROTOCOL` with `PROTOCOL_VERSION`. The desktop app following an older server
+  fills in what it cannot draw without (`apps/desktop/src/olderServer.ts`: a draft without `parts`, a tool call
+  without its `step`) and translates nothing else; iOS decodes a missing `step` as an unlabeled one and drops a frame
+  it cannot decode.
 - **I9 A string cut for the wire is still text.** Cut what goes to the apps with `safeSlice`
   (`src/shared/message-format.ts`) or `cutUriSafe`, never a plain `slice`: they keep UTF-16 pairs whole. JSON carries
   a lone half as an escape that iOS's decoder refuses, and the app drops the whole frame.
@@ -86,13 +89,20 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
 
 - [ ] Changed the wire format in `src/protocol.ts`? Update `apps/ios/Gooko/Network/ProtocolModels.swift` and
       regenerate the samples: `GOOKO_UPDATE_FIXTURES=1 node --test test/protocol-samples.test.ts`.
-- [ ] Raised `PROTOCOL_VERSION`? Raise `protocolVersion` in `apps/ios/Gooko/App/AppIdentity.swift` too.
+- [ ] Raised `PROTOCOL_VERSION`? Raise `protocolVersion` in `apps/ios/Gooko/App/AppIdentity.swift` too, freeze the
+      new version (`GOOKO_FREEZE_PROTOCOL=1 node --test test/protocol-window.test.ts`, again until a release has it),
+      and decide `MIN_CLIENT_PROTOCOL`: kept, if every version in the window still reads what is sent (I8); raised
+      otherwise, removing the frozen files of the versions it leaves out.
+- [ ] Added a value to a closed set (a `kind`, a `type`, an enum iOS decodes)? It is in `CLOSED_VALUES`
+      (`test/protocol-window.ts`), and an app of the window that does not know it is reason to raise
+      `MIN_CLIENT_PROTOCOL` (I8).
 - [ ] Added an entry or `customType` that clients must not see? Project it as `{ seq, id, kind: "hidden" }`. Never
       drop its `seq`.
 - [ ] Changed the cache tables, what is extracted into their columns, or a field of a cached entry the app cannot
       draw without? Raise both `CACHE_SCHEMA_VERSION` (desktop) and `cacheSchemaVersion` (iOS).
-- [ ] Made a field required, or changed the shape of one? An app that is behind is sent no conversation (I8), but
-      the desktop app must still read the server that is behind: fill it in `apps/desktop/src/olderServer.ts`.
+- [ ] Made a field required, or changed the shape of one? An app below the window is sent no conversation (I8), and
+      one in it must still read it (`test/protocol-window.test.ts`); the desktop app must still read the server that
+      is behind: fill it in `apps/desktop/src/olderServer.ts`.
 - [ ] Changed command acknowledgement? `previousCommandAck` (`src/conversation-input.ts`) must still answer
       `duplicate` for `sent`, `delivered`, and `pending` while the key is in flight.
 
@@ -106,7 +116,8 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
 
 ## Tests
 
-- `pnpm verify`: `test/protocol.test.ts`, `test/protocol-samples.test.ts`, `test/entry-projection.test.ts`,
+- `pnpm verify`: `test/protocol.test.ts`, `test/protocol-samples.test.ts`, `test/protocol-window.test.ts` (the window),
+  `test/entry-projection.test.ts`,
   `test/input-origin-p2.test.ts`, `test/desktop-history-cache.test.ts`, `test/pbt-desktop-state.test.ts`,
   `test/desktop-client.test.ts` (an older server), `test/draft-parts.test.ts`, `test/tool-summary.test.ts`,
   `test/receipts.test.ts`, `test/turn-assembly.test.ts` (the cases both apps run:

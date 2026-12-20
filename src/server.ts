@@ -128,7 +128,7 @@ const ofUser = <T extends { readonly userId: string }>(items: readonly T[], user
 interface MutableClientContext {
   readonly deviceId: string;
   language?: ClientLanguage;
-  /** The protocol the app said in its `hello` (none: an app from before the handshake, or iOS). */
+  /** The protocol the app said in its `hello` (none: an app from before the handshake, or an iOS app before 0.2.1). */
   readonly protocol?: number;
   readonly userId: string;
   readonly role: UserRole;
@@ -552,7 +552,10 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
           subscriptions.delete(message.conversation);
           return;
         case "history":
-          if (!ownsConversation(options.store, clientCtx, message.conversation)) return send({ t: "history", conversation: message.conversation, entries: [] });
+          // An app below the window reads no entries of today's (see subscribeTo); nor does one that is not the owner.
+          if (!clientReadsConversations(clientCtx.protocol) || !ownsConversation(options.store, clientCtx, message.conversation)) {
+            return send({ t: "history", conversation: message.conversation, entries: [] });
+          }
           return send({
             t: "history",
             conversation: message.conversation,

@@ -5,7 +5,7 @@ import WebSocket from "ws";
 import { ConversationHost } from "../src/conversations.ts";
 import { fitProjectedEntry, fitProjectedPage } from "../src/entry-projection.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
-import { type LiveDraft, PROTOCOL_VERSION, type ServerMessage } from "../src/protocol.ts";
+import { type LiveDraft, MIN_CLIENT_PROTOCOL, PROTOCOL_VERSION, type ServerMessage } from "../src/protocol.ts";
 import { parseMessage, startServer } from "../src/server.ts";
 import { toolStepOf } from "../src/shared/tool-step.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
@@ -175,12 +175,14 @@ test("server welcome carries host/self context and broadcasts live presence acro
   }
 });
 
-test("an app on an older protocol is welcomed and answered, but sent no conversation it could not read", async () => {
+test("an app below the protocol window is welcomed and answered, but sent no conversation it could not read", async () => {
   const dir = scratch("server-older-app");
   const home = gookoHome({ GOOKO_HOME: dir });
   prepareHome(home);
   const store = testStore(join(dir, "app.sqlite"));
   store.upsertConversation({ id: TEST_MAIN, kind: "main", cwd: dir, title: "Gooko", userId: TEST_USER, ownerConversation: TEST_MAIN });
+  const hi = { id: "u1", type: "message", timestamp: new Date().toISOString(), message: { role: "user", content: [{ type: "text", text: "hi" }] } };
+  store.appendEntries(TEST_MAIN, [hi]);
   const host = new ConversationHost(home, store, { model: "anthropic/claude-sonnet-4-6" });
   const tls = ensureTlsIdentity(join(dir, "tls"));
   const device = store.registerDevice("Mac");
@@ -209,20 +211,27 @@ test("an app on an older protocol is welcomed and answered, but sent no conversa
     { t: "subscribe", conversation: TEST_MAIN },
     { t: "request", key: "k1", method: "update_proxy", params: {} },
   ];
-  const answered = (message: ServerMessage) => message.t === "response";
+  // And a page of history after it, the last thing it is sent.
+  const paged = [...asked, { t: "history", conversation: TEST_MAIN, beforeSeq: 1000, limit: 10 }];
+  const answered = (message: ServerMessage) => message.t === "history";
   try {
-    // One protocol behind, subscribing in its hello too: the old desktop app broke on the snapshot's new shape.
-    const older = await session({ protocol: PROTOCOL_VERSION - 1, subscribe: { conversation: TEST_MAIN } }, asked, answered);
+    // Below the window, subscribing in its hello too: the old desktop app broke on the snapshot's new shape. Its
+    // history request is answered with nothing.
+    const older = await session({ protocol: MIN_CLIENT_PROTOCOL - 1, subscribe: { conversation: TEST_MAIN } }, paged, answered);
     assert.equal(older[0]?.t === "welcome" && older[0].host?.protocol, PROTOCOL_VERSION);
     assert.deepEqual(
       older.filter((m) => m.t === "snapshot" || m.t === "entry" || m.t === "live" || m.t === "error"),
       [],
     );
-    assert.equal(older.at(-1)?.t, "response");
-    // The same app on this protocol, one that names none (an app from before the handshake) and a newer one are sent it.
-    for (const protocol of [PROTOCOL_VERSION, undefined, PROTOCOL_VERSION + 1]) {
-      const current = await session(protocol === undefined ? {} : { protocol }, asked, answered);
+    assert.ok(older.some((m) => m.t === "response"));
+    assert.deepEqual(older.at(-1), { t: "history", conversation: TEST_MAIN, entries: [] });
+    // An app in the window (its oldest and this one), one that names none (an app from before the handshake) and a
+    // newer one are sent it.
+    for (const protocol of [MIN_CLIENT_PROTOCOL, PROTOCOL_VERSION, undefined, PROTOCOL_VERSION + 1]) {
+      const current = await session(protocol === undefined ? {} : { protocol }, paged, answered);
       assert.equal(current.filter((m) => m.t === "snapshot").length, 1, `protocol ${protocol}`);
+      const page = current.at(-1);
+      assert.equal(page?.t === "history" && page.entries.length, 1, `protocol ${protocol}`);
     }
   } finally {
     await server.close();

@@ -1,7 +1,8 @@
 import Foundation
 
-/// Whether the host and this app speak the same protocol version. They are updated together and nothing bridges two
-/// versions, so while one side is still behind the app says which one to update (as the desktop app's sidebar does).
+/// Whether the host and this app speak the same protocol version. They are updated separately and nothing translates
+/// between two versions, so while one side is behind the app says which one to update (as the desktop app's sidebar
+/// does); an app in the server's window (`MIN_CLIENT_PROTOCOL`) still gets its conversations meanwhile.
 public enum ServerCompat: Sendable, Equatable {
     case ok, serverOlder, appOlder
 

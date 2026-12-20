@@ -147,9 +147,10 @@ of asking a model.
   protocol version (`/p13`) and skip persisting frames when connected to a server on a different protocol version.
 - The apps and the server are updated separately and nothing translates between two versions. While one side is
   behind, each app says which to update. An app from `MIN_CLIENT_PROTOCOL` on is sent conversations as they are: the
-  server keeps what it sends additive for the apps of that window, checked against each version's frozen samples
-  (`test/protocol-window.test.ts`). An app below it is sent no conversation (it could not read it). The desktop app
-  reads an older server's conversations with what is missing filled in (`apps/desktop/src/olderServer.ts`).
+  server keeps what it sends additive for the apps of that window, checked against each version's frozen samples and
+  closed sets of values (`test/protocol-window.test.ts`). An app below it is sent no conversation (it could not read
+  it). The desktop app reads an older server's conversations with what is missing filled in
+  (`apps/desktop/src/olderServer.ts`).
 - Each projected entry is keyed by the Pi entry id (idempotent writes); streamed deltas go only to live clients; a
   stopped answer is stored as `aborted` with what was shown. What is streaming (`LiveDraft`, kept per run for
   snapshots, never stored) has the shape of a stored message (protocol `v13`): ordered `parts`, the thoughts and text
