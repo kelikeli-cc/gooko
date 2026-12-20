@@ -26,6 +26,7 @@ import { type ReadScope, SnapshotTracker, withElements } from "./computer-snapsh
 import { HostActivity } from "./host-activity.ts";
 import type { LeaseInfo, LeaseManager } from "./lease.ts";
 import { type McpCallResponse, type McpToolSchema, StdioMcpClient } from "./mcp-stdio.ts";
+import { CUA_DRIVER_INSTALL } from "./shared/cua-driver.ts";
 
 const MACOS_CUA_CANDIDATES = ["/Applications/CuaDriver.app/Contents/MacOS/cua-driver", "/opt/homebrew/bin/cua-driver", "/usr/local/bin/cua-driver"];
 /** Where the driver's Linux installer puts it (cua.ai/docs/cua-driver), before PATH. */
@@ -479,8 +480,7 @@ export class ComputerController {
       return {
         ok: false,
         code: "CUA_NOT_INSTALLED",
-        error:
-          "CuaDriver is not installed on the host Mac. Install via `brew install --cask cuadriver` and grant Accessibility + Screen Recording permissions.",
+        error: `CuaDriver is not installed on the host Mac. Your person installs it with \`${CUA_DRIVER_INSTALL}\` and grants Accessibility + Screen Recording permissions.`,
       };
     }
     const tools = (await client.listTools()).filter((t) => !SESSION_TOOLS.has(t.name) && !BROWSER_ONLY(t.name) && !RETIRED_TOOLS.has(t.name));
@@ -522,8 +522,7 @@ export class ComputerController {
       return {
         ok: false,
         code: "CUA_NOT_INSTALLED",
-        error:
-          "CuaDriver is not installed on the host Mac. Install via `brew install --cask cuadriver` and grant Accessibility + Screen Recording permissions.",
+        error: `CuaDriver is not installed on the host Mac. Your person installs it with \`${CUA_DRIVER_INSTALL}\` and grants Accessibility + Screen Recording permissions.`,
       };
     }
 

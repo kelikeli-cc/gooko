@@ -10,9 +10,10 @@ import { ownerMeets } from "../src/gooko/launch.ts";
 import { classifyModelError, readModelTest, testModel } from "../src/model-auth/test.ts";
 import type { WorkerOutput, WorkerProvider } from "../src/model-auth/types.ts";
 import { saveSettings } from "../src/settings.ts";
-import { diagnostics, doctorChecks, doctorExitCode, type OptionalTools, optionalTools, redact, TESTED_CUA_DRIVER } from "../src/setup/doctor.ts";
+import { diagnostics, doctorChecks, doctorExitCode, type OptionalTools, optionalTools, redact } from "../src/setup/doctor.ts";
 import { envProxy, setProxyHintForTests, systemProxyOn } from "../src/setup/proxy-hint.ts";
 import { setupStatus, skipStep } from "../src/setup/status.ts";
+import { CUA_DRIVER_INSTALL, TESTED_CUA_DRIVER } from "../src/shared/cua-driver.ts";
 import type { VaultStatus } from "../src/vault/status.ts";
 import { scratch, testHome, testStore } from "./helpers.ts";
 
@@ -347,7 +348,7 @@ test("doctor has a line per optional tool: there, it is ok; missing, it is infor
     const older = computer("0.73.0");
     assert.equal(older?.level, "warn");
     assert.equal(older?.detail, `CuaDriver 0.73.0 is older than the tested ${TESTED_CUA_DRIVER} — update it`);
-    assert.match(older?.hint ?? "", /cua-driver update --apply .*brew upgrade --cask cuadriver/);
+    assert.ok(older?.hint?.startsWith(`Run ${CUA_DRIVER_INSTALL},`), older?.hint);
     assert.match(computer("0.73.0", "zh-CN")?.detail ?? "", /^CuaDriver 0\.73\.0 比测试过的/);
     assert.equal(doctorExitCode([older!]), doctorExitCode([present.find((c) => c.id === "computer-control")!]));
     for (const version of [TESTED_CUA_DRIVER, "0.78.2", "0.80.0", "1.0.0", undefined]) {

@@ -11,6 +11,7 @@ import type { FilesStoreStats } from "../files/gc.ts";
 import type { GookoHome } from "../home.ts";
 import { type ClientLanguage, localizer } from "../local-text.ts";
 import { localizeModelTest } from "../model-auth/test.ts";
+import { CUA_DRIVER_INSTALL, TESTED_CUA_DRIVER } from "../shared/cua-driver.ts";
 import { readServiceInfo } from "../update/control.ts";
 import { shortRelease } from "../update/report.ts";
 import { masterKeyStoreFor } from "../vault/master-key.ts";
@@ -53,12 +54,6 @@ export interface OptionalTools {
 }
 
 const GB = 2 ** 30;
-
-/**
- * The cua-driver release Gooko is developed and tested against. Older drivers have known problems this release works
- * around or cannot fix (0.76 reconnects after the driver's daemon restarts and matches browser windows more reliably).
- */
-export const TESTED_CUA_DRIVER = "0.78.0";
 
 /** `a` is an older release than `b` (dotted numbers; anything after them, such as `-beta`, is not compared). */
 function olderRelease(a: string, b: string): boolean {
@@ -145,7 +140,7 @@ function optionalChecks(tools: OptionalTools, reinstall: string, l: (en: string,
     tools.cuaDriver,
     l("cua-driver found; Settings → Browser & computer use shows its permissions", "已找到 cua-driver；权限见「设置 → 浏览器与电脑操控」"),
     l("Optional, cua-driver not installed: agents can’t use the Mac’s apps", "可选，尚未安装 cua-driver：助手无法操作 Mac 上的应用"),
-    l("brew install --cask cuadriver, or see Settings → Browser & computer use", "运行 brew install --cask cuadriver，或看「设置 → 浏览器与电脑操控」"),
+    l(`Run ${CUA_DRIVER_INSTALL}, or see Settings → Browser & computer use`, `运行 ${CUA_DRIVER_INSTALL}，或看「设置 → 浏览器与电脑操控」`),
   );
   // An older driver still runs: a warning, with the browser and the computer's known problems behind it.
   const old = tools.cuaDriver && tools.cuaDriverVersion !== undefined && olderRelease(tools.cuaDriverVersion, TESTED_CUA_DRIVER);
@@ -175,10 +170,7 @@ function optionalChecks(tools: OptionalTools, reinstall: string, l: (en: string,
             `CuaDriver ${tools.cuaDriverVersion} is older than the tested ${TESTED_CUA_DRIVER} — update it`,
             `CuaDriver ${tools.cuaDriverVersion} 比测试过的 ${TESTED_CUA_DRIVER} 旧，请更新`,
           ),
-          hint: l(
-            `Run cua-driver update --apply (or brew upgrade --cask cuadriver when Homebrew installed it), ${restart}`,
-            `运行 cua-driver update --apply（用 Homebrew 装的则运行 brew upgrade --cask cuadriver），${restart}`,
-          ),
+          hint: l(`Run ${CUA_DRIVER_INSTALL}, ${restart}`, `运行 ${CUA_DRIVER_INSTALL}，${restart}`),
         }
       : computer,
     line(
