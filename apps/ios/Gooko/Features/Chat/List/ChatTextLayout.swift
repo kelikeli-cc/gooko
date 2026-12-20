@@ -410,6 +410,8 @@ final class ChatTextRenderer: @unchecked Sendable {
     /// Renders queued and not started yet: a drawable drawn ahead at low priority and then needed on screen moves up,
     /// or is drawn at once (`renderNow`), instead of waiting behind everything drawn ahead.
     private var queued: [ObjectIdentifier: Operation] = [:]
+    /// Completions posted to the main thread that have not run yet.
+    private var delivering = 0
 
     private init() {
         NotificationCenter.default.addObserver(
@@ -438,12 +440,30 @@ final class ChatTextRenderer: @unchecked Sendable {
         cache.object(forKey: drawable)
     }
 
-    /// Whether a render is under way or queued (its waiters may still be on their way to the main thread). The scroll
-    /// lab waits for none before letting its own time pass: how fast a machine draws is not what it checks.
+    /// Whether a render is under way or queued, or a completion has yet to run on the main thread. The scroll lab waits
+    /// for none before letting its own time pass: how fast a machine draws is not what it checks.
     var isRendering: Bool {
         lock.lock()
         defer { lock.unlock() }
-        return !inFlight.isEmpty
+        return !inFlight.isEmpty || delivering > 0
+    }
+
+    /// Runs `completions` on the main thread. The caller counted them in `delivering`, under the lock, as it took them
+    /// out of `inFlight`: no moment between the two when nothing is rendering yet a completion is still to come.
+    private func post(_ completions: [@Sendable (CGImage?) -> Void], _ image: CGImage?) {
+        DispatchQueue.main.async { [self] in
+            for completion in completions { completion(image) }
+            lock.lock()
+            delivering -= 1
+            lock.unlock()
+        }
+    }
+
+    private func post(_ completion: @escaping @Sendable (CGImage?) -> Void, _ image: CGImage?) {
+        lock.lock()
+        delivering += 1
+        lock.unlock()
+        post([completion], image)
     }
 
     /// Renders in the background unless cached or already rendering; `completion` runs on the main thread.
@@ -454,18 +474,18 @@ final class ChatTextRenderer: @unchecked Sendable {
         completion: (@Sendable (CGImage?) -> Void)? = nil
     ) {
         if let image = cache.object(forKey: drawable) {
-            if let completion { DispatchQueue.main.async { completion(image) } }
+            if let completion { post(completion, image) }
             return
         }
         guard Self.fitsBitmap(drawable, scale: scale) else {
-            if let completion { DispatchQueue.main.async { completion(nil) } }
+            if let completion { post(completion, nil) }
             return
         }
         let id = ObjectIdentifier(drawable)
         lock.lock()
         if let image = cache.object(forKey: drawable) {
             lock.unlock()
-            if let completion { DispatchQueue.main.async { completion(image) } }
+            if let completion { post(completion, image) }
             return
         }
         if inFlight[id] != nil {
@@ -488,11 +508,9 @@ final class ChatTextRenderer: @unchecked Sendable {
             if let image { cache.setObject(image, forKey: drawable, cost: image.bytesPerRow * image.height) }
             lock.lock()
             let waiters = inFlight.removeValue(forKey: id) ?? []
+            if !waiters.isEmpty { delivering += 1 }
             lock.unlock()
-            guard !waiters.isEmpty else { return }
-            DispatchQueue.main.async {
-                for waiter in waiters { waiter(image) }
-            }
+            if !waiters.isEmpty { post(waiters, image) }
         }
         queued[id] = op
         lock.unlock()
@@ -525,12 +543,9 @@ final class ChatTextRenderer: @unchecked Sendable {
         if let image { cache.setObject(image, forKey: drawable, cost: image.bytesPerRow * image.height) }
         lock.lock()
         let waiters = inFlight.removeValue(forKey: id) ?? []
+        if !waiters.isEmpty { delivering += 1 }
         lock.unlock()
-        if !waiters.isEmpty {
-            DispatchQueue.main.async {
-                for waiter in waiters { waiter(image) }
-            }
-        }
+        if !waiters.isEmpty { post(waiters, image) }
         return image
     }
 

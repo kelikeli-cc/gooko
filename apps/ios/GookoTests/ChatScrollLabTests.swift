@@ -203,6 +203,7 @@ final class ChatLab {
         controller.view.frame = window.bounds
         controller.view.layoutIfNeeded()
         controller.setInsets(top: top, bottom: bottomInset)
+        sampleIfRecording()
     }
 
     func close() {
@@ -306,13 +307,13 @@ final class ChatLab {
         let deadline = ContinuousClock.now + .seconds(10)
         while true {
             await controller.settled()
+            // Done when no render is under way and their completions have run (they may ask for more, or commit).
             guard renderer.isRendering else { break }
-            while renderer.isRendering, ContinuousClock.now < deadline {
-                try? await Task.sleep(for: .milliseconds(2))
+            guard ContinuousClock.now < deadline else {
+                Issue.record("settle: bitmaps still rendering after 10 s; blank frames from here on may be the wait's")
+                break
             }
-            // The renders' completions are queued on the main thread: after them, what they asked for in turn.
-            await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
-            if ContinuousClock.now >= deadline { break }
+            try? await Task.sleep(for: .milliseconds(2))
         }
     }
 
