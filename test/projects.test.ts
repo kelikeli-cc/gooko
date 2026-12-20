@@ -33,6 +33,7 @@ import {
   summarizeProjectChanges,
   sweepTrash,
   TRASH_DIR,
+  worktreeBranches,
   worktreeIncludePatterns,
 } from "../src/projects.ts";
 import { git, repoWithUpstream, scratch, TEST_USER, testHome, zhError } from "./helpers.ts";
@@ -122,6 +123,22 @@ test("worktrees: one session folder per session, one branch name across repos, t
   assert.equal(await changedFiles(a.path), 1);
   const branches = await listBranches(repo);
   assert.ok(branches.branches.includes("me/task"));
+});
+
+test("worktreeBranches: the repository and its worktrees on a branch, a detached one left out", async () => {
+  const root = scratch("worktree-branches");
+  const repo = repoWithUpstream(root);
+  const branch = join(root, "wt", "prize");
+  const detached = join(root, "wt", "detached");
+  git(repo, "worktree", "add", "-q", "-b", "alice/prize", branch);
+  git(repo, "worktree", "add", "-q", "--detach", detached);
+  const found = (await worktreeBranches(repo)).map((one) => ({ path: realpathSync(one.path), branch: one.branch }));
+  assert.deepEqual(found, [
+    { path: realpathSync(repo), branch: git(repo, "branch", "--show-current") },
+    { path: realpathSync(branch), branch: "alice/prize" },
+  ]);
+  // Not a repository: none, not an error.
+  assert.deepEqual(await worktreeBranches(join(root, "nowhere")), []);
 });
 
 test("trash: only a folder the ledger recorded, with the same identity, is swept", async () => {

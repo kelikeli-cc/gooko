@@ -71,6 +71,11 @@ async function handlePrFollowDialog(ctx: GookoDialogContext, row: ConversationRo
   if (result.following) return { following: true, prs: result.prs, note: FOLLOWING_NOTE };
   if (result.reason === "not_ready") return { following: false, note: "This session is not ready: nothing is followed." };
   const closed = result.closed ? ` (PR #${result.closed.number} is ${result.closed.state.toLowerCase()})` : "";
+  if (pr)
+    return {
+      following: false,
+      note: `${pr} is not an open pull request of a branch in this session's repositories (its folders and their other worktrees)${closed}: nothing is followed. Check the address; tell your person if it is right.`,
+    };
   return {
     following: false,
     note: `This session's branch has no open pull request${closed}: nothing is followed. Tell your person; open the PR first if they want it followed.`,

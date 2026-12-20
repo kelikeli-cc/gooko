@@ -202,6 +202,12 @@ function follower(
     /** Each PR as read, by its address; otherwise one PR, set with `set`. */
     snapshots?: Map<string, PrSnapshot>;
     workspaces?: SessionWorkspace[];
+    /** The session's folder and branch; `branch: undefined` for one working in a checkout without a branch of its own. */
+    cwd?: string;
+    branch?: string;
+    /** A PR by its address (`gh pr view`), and the checkouts of a repository on a branch (`git worktree list`). */
+    prByUrl?: (url: string) => PrInfo | undefined;
+    checkouts?: (repo: string) => { path: string; branch: string }[];
   } = {},
 ) {
   const root = scratch("pr-follow");
@@ -212,10 +218,10 @@ function follower(
     ownerConversation: TEST_MAIN,
     id: "s1",
     kind: "session",
-    cwd: "/w/app",
+    cwd: over.cwd ?? "/w/app",
     title: "Fix",
     status: "ready",
-    branch: "alice/fix",
+    ...("branch" in over ? (over.branch ? { branch: over.branch } : {}) : { branch: "alice/fix" }),
     ...(over.firstMessage ? { firstMessage: over.firstMessage } : {}),
     workspaces: over.workspaces ?? [
       { repo: "/r/app", name: "app", path: "/w/app", git: true, worktree: true, branch: "alice/fix", base: "upstream/main", primary: true },
@@ -231,6 +237,8 @@ function follower(
   const state = { running: over.running ?? false };
   /** Every `gh` call the follower makes: looking for the PR, reading it. */
   const gh = { find: 0, snapshot: 0 };
+  /** Where each lookup was made from: folder and branch. */
+  const finds: string[] = [];
   const gate = new WakeGate({
     isArchived: (id) => !store.conversation(id) || store.conversation(id)?.status === "archived",
     awaitingOwnerInput: () => false,
@@ -278,10 +286,13 @@ function follower(
       gh.snapshot += 1;
       return over.snapshots?.get(url) ?? current;
     },
-    findPr: async (cwd) => {
+    findPr: async (cwd, branch) => {
       gh.find += 1;
+      finds.push(`${cwd} ${branch}`);
       return over.found ? over.found(cwd) : { number: 7, url: URL, state: "OPEN", draft: false };
     },
+    ...(over.prByUrl ? { prByUrl: async (url: string) => over.prByUrl!(url) } : {}),
+    ...(over.checkouts ? { checkouts: async (repo: string) => over.checkouts!(repo) } : {}),
     now: () => now,
   });
   pump.register(pf);
@@ -290,6 +301,7 @@ function follower(
     pf,
     store,
     gh,
+    finds,
     sent,
     sentDetails,
     summaries,
@@ -477,6 +489,90 @@ test("follow turns following on only with an open PR, takes the first look at on
   await f.pf.checkAll();
   assert.deepEqual(f.gh, before);
   assert.equal(f.sent.length, 0);
+  f.pf.stop();
+});
+
+test("follow_pr finds a PR named whose branch is checked out in another worktree of the session's repository", async () => {
+  // The session works in the repository's main checkout, on its default branch; its agent put the PR's branch in a
+  // worktree of its own with git. Neither is one of the session's folders with a branch.
+  const OTHER = "https://github.com/acme/other/pull/3";
+  const f = follower({
+    followed: false,
+    cwd: "/r/app",
+    branch: undefined,
+    workspaces: [{ repo: "/r/app", name: "app", path: "/r/app", git: true, worktree: false, base: "upstream/x", primary: true }],
+    checkouts: (repo) =>
+      repo === "/r/app"
+        ? [
+            { path: "/r/app", branch: "x" },
+            { path: "/wt/app/prize", branch: "alice/prize" },
+          ]
+        : [],
+    prByUrl: (url) =>
+      url === URL
+        ? { number: 7, url: URL, state: "OPEN", draft: false, headRef: "alice/prize" }
+        : url === OTHER
+          ? { number: 3, url: OTHER, state: "OPEN", draft: false, headRef: "alice/prize" }
+          : undefined,
+    // Found from that worktree on that branch only, as `gh pr list --head` does.
+    found: (cwd) => (cwd === "/wt/app/prize" ? { number: 7, url: URL, state: "OPEN", draft: false } : undefined),
+  });
+  assert.deepEqual(await f.pf.follow("s1"), { following: false, reason: "no_open_pr" });
+  // Another repository's PR on a branch of the same name: the lookup from the worktree does not find it.
+  assert.deepEqual(await f.pf.follow("s1", OTHER), { following: false, reason: "no_open_pr" });
+  assert.equal(f.pf.enabled("s1"), false);
+
+  f.set(snap({ comments: [note(1, "ox", "old remark", T0 - 60 * MIN)] }));
+  assert.deepEqual(await f.pf.follow("s1", `${URL}/files`), { following: true, prs: [{ number: 7, url: URL }] });
+  assert.ok(f.finds.includes("/wt/app/prize alice/prize"));
+  assert.deepEqual(loadFollowState(f.store, "s1").adopted, [{ url: URL, path: "/wt/app/prize", name: "prize", branch: "alice/prize", base: "upstream/x" }]);
+  // The session's folders are as they were: archiving it never takes that worktree for one of Gooko's.
+  assert.equal(f.store.conversation("s1")?.workspaces.length, 1);
+  assert.equal(f.badges.get("s1")?.url, URL);
+
+  // Followed from there: a failing check wakes the session.
+  f.at(T0 + 30 * MIN);
+  f.set(failingAt("bbb", T0 + 20 * MIN));
+  await f.pf.checkAll();
+  assert.equal(f.sent.length, 1);
+  assert.match(f.sent[0]!, /Failing check: ci \/ lint/);
+
+  // Merged: following ends and the worktree is no longer looked at.
+  f.set(snap({ state: "MERGED" }));
+  f.at(T0 + 60 * MIN);
+  await f.pf.checkAll();
+  assert.equal(f.pf.enabled("s1"), false);
+  assert.equal(loadFollowState(f.store, "s1").adopted, undefined);
+  f.pf.stop();
+});
+
+test("a PR followed from another worktree, switched off and on again, is found there again", async () => {
+  const f = follower({
+    followed: false,
+    cwd: "/r/app",
+    branch: undefined,
+    workspaces: [{ repo: "/r/app", name: "app", path: "/r/app", git: true, worktree: false, primary: true }],
+    checkouts: () => [{ path: "/wt/app/prize", branch: "alice/prize" }],
+    prByUrl: () => ({ number: 7, url: URL, state: "OPEN", draft: false, headRef: "alice/prize" }),
+    found: (cwd) => (cwd === "/wt/app/prize" ? { number: 7, url: URL, state: "OPEN", draft: false } : undefined),
+  });
+  f.set(snap({ comments: [note(1, "ox", "old remark", T0 - 60 * MIN)] }));
+  assert.equal((await f.pf.follow("s1", URL)).following, true);
+  f.pf.setEnabled("s1", false);
+  // Off: that worktree is not looked at.
+  const before = f.gh.find;
+  await f.pf.checkAll();
+  assert.equal(f.gh.find, before);
+
+  // On again with the switch beside its badge: the PR is found there again, a new failure wakes the session.
+  f.pf.setEnabled("s1", true, URL);
+  f.at(T0 + 30 * MIN);
+  await f.pf.checkAll();
+  assert.ok(f.finds.at(-1)?.startsWith("/wt/app/prize "));
+  f.set(failingAt("bbb", T0 + 31 * MIN));
+  f.at(T0 + 45 * MIN);
+  await f.pf.checkAll();
+  assert.equal(f.sent.length, 1);
   f.pf.stop();
 });
 

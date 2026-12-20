@@ -307,6 +307,18 @@ export async function fetchPrInfo(
   return task;
 }
 
+/** A PR by its address (`gh pr view <url>`): its branch (`headRef`) and state; undefined when `gh` cannot read it. */
+export async function fetchPrByUrl(url: string, env?: NodeJS.ProcessEnv): Promise<PrInfo | undefined> {
+  if (!/^https:\/\/[^/\s]+\/[^/\s]+\/[^/\s]+\/pull\/\d+/.test(url)) return undefined;
+  const out = await run("gh", ["pr", "view", url, "--json", GH_PR_FIELDS], { timeout: 15_000, env }).catch(() => undefined);
+  if (!out) return undefined;
+  try {
+    return normalizePrData(JSON.parse(out.stdout) as RawGhPr);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Merges the session's GitHub PR via `gh pr merge` using the resolved upstream/target repo. */
 export async function mergeSessionPr(
   cwd: string,

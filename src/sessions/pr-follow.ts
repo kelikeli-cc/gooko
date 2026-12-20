@@ -34,10 +34,10 @@ import {
   rememberKeys,
   wakeMessage,
 } from "../projects/pr-watch.ts";
-import { fetchPrInfo, loadProjects, type Project } from "../projects.ts";
+import { fetchPrByUrl, fetchPrInfo, loadProjects, worktreeBranches } from "../projects.ts";
 import type { ConversationPrSummary, InputDetails, PrInfo } from "../protocol.ts";
 import type { ConversationRow, Store } from "../store.ts";
-import { sessionWorktreeList } from "./lifecycle.ts";
+import { type AdoptedFolder, findPrCheckout, type PrFolder, prFolders, samePr } from "./pr-folders.ts";
 
 /** Why a check failed, for the log: what `gh` said, not its command line (the GraphQL query fills the first lines). */
 const why = (error: unknown) => {
@@ -85,6 +85,13 @@ export interface PrFollowState {
    * no PR to choose yet (the switch, before one was opened): the open PRs the next look finds are the ones chosen.
    */
   readonly approved?: readonly string[];
+  /**
+   * Chosen PRs whose branch is checked out outside the session's own folders (a worktree its agent made with git, the
+   * repository's main checkout): where to look for them, by PR. Kept here, not in the session's folders, so archiving it
+   * never takes such a worktree for one of Gooko's. Looked at only while following is on: turned off and on again with
+   * the switch, the PR is found there again; one merged or closed is dropped.
+   */
+  readonly adopted?: readonly AdoptedFolder[];
   readonly prs: Readonly<Record<string, PrSeen>>;
   readonly wakes: readonly number[];
   readonly pendingRound?: PendingPrRound;
@@ -101,6 +108,10 @@ export interface PrFollowDeps {
   readonly prSummary?: (id: string) => ConversationPrSummary | undefined;
   readonly snapshot?: (url: string, env: NodeJS.ProcessEnv) => Promise<PrSnapshot>;
   readonly findPr?: (cwd: string, branch: string, base: string | undefined, env: NodeJS.ProcessEnv) => Promise<PrInfo | undefined>;
+  /** A PR by its address, for its branch (`fetchPrByUrl`). */
+  readonly prByUrl?: (url: string, env: NodeJS.ProcessEnv) => Promise<PrInfo | undefined>;
+  /** The checkouts of a repository on a branch (`worktreeBranches`). */
+  readonly checkouts?: (repo: string) => Promise<readonly { readonly path: string; readonly branch: string }[]>;
   /** Notifies `BackgroundPump` when a PR feedback round is ready to be claimed for `conversationId`. */
   readonly onPoke?: (conversationId: string) => void;
   readonly now?: () => number;
@@ -123,13 +134,6 @@ export type FollowResult =
     };
 
 const stateKey = (id: string) => `pr-follow:${id}`;
-
-/** A PR's address without what a browser adds (`/files`, `#discussion…`, a query): host, repository and number. */
-const prKey = (url: string) => {
-  const match = /^https?:\/\/([^/\s]+)\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)/i.exec(url.trim());
-  return (match ? `${match[1]}/${match[2]}/${match[3]}/${match[4]}` : url.trim()).toLowerCase();
-};
-const samePr = (a: string, b: string) => prKey(a) === prKey(b);
 
 /**
  * The PRs chosen (`approved`). A state from before PRs were chosen one by one followed the PRs it had looked at (`prs`);
@@ -266,14 +270,27 @@ export class PrFollower implements BackgroundSource {
       }
       // Its round may hold this PR's feedback: dropped, the next look queues the others' again.
       if (!enabled && others.length && others.length < chosen.length)
-        writeFollowState(this.#deps.store, id, { ...state, approved: others, prs, pendingRound: undefined });
+        writeFollowState(this.#deps.store, id, {
+          ...state,
+          approved: others,
+          adopted: state.adopted?.filter((one) => !samePr(one.url, pr)),
+          prs,
+          pendingRound: undefined,
+        });
       if (enabled || others.length) return;
     }
     if (enabled === (state.on === true)) return;
     if (enabled) {
       const badge = this.#deps.prSummary?.(id);
       const shown = pr ?? (badge?.state === "OPEN" ? badge.url : undefined);
-      writeFollowState(this.#deps.store, id, { ...state, on: true, approved: shown ? [shown] : undefined, prs: {}, pendingRound: undefined });
+      writeFollowState(this.#deps.store, id, {
+        ...state,
+        on: true,
+        approved: shown ? [shown] : undefined,
+        adopted: state.adopted?.filter((one) => shown && samePr(one.url, shown)),
+        prs: {},
+        pendingRound: undefined,
+      });
       this.#lookAgain(id);
       return;
     }
@@ -293,7 +310,8 @@ export class PrFollower implements BackgroundSource {
   /**
    * `follow_pr`: turns following on for the session's open PR (`pr`, the one its person said yes to; without it, every
    * open one), looked up now, and takes the first look right away so what is on the PR already is not handed over later.
-   * Without an open PR nothing changes.
+   * A PR named that none of the session's folders is on is looked for where its branch is checked out in the session's
+   * repositories (`findPrCheckout`). Without an open PR nothing changes.
    */
   async follow(id: string, pr?: string): Promise<FollowResult> {
     const row = this.#deps.store.conversation(id);
@@ -303,37 +321,58 @@ export class PrFollower implements BackgroundSource {
     const env = { ...process.env, ...toolEnv(this.#deps.home) };
     // Fresh: a PR opened a moment ago may not be in fetchPrInfo's short cache yet.
     const find = this.#deps.findPr ?? ((cwd, branch, base, toolsEnv) => fetchPrInfo(cwd, branch, base, toolsEnv, undefined, true));
-    const folders = sessionPrFolders(row, project);
-    const open: { number: number; url: string; folder?: string }[] = [];
+    const folders = prFolders(row, project, loadFollowState(this.#deps.store, id));
+    const open: { number: number; url: string; path: string }[] = [];
     let closed: { number: number; url: string; state: string } | undefined;
     for (const folder of folders) {
       const pr = await find(folder.path, folder.branch, folder.base, env).catch(() => undefined);
-      if (pr?.state === "OPEN") open.push({ number: pr.number, url: pr.url, ...(folders.length > 1 ? { folder: folder.name } : {}) });
+      if (pr?.state === "OPEN") open.push({ number: pr.number, url: pr.url, path: folder.path });
       else if (pr) closed ??= { number: pr.number, url: pr.url, state: pr.state };
     }
     // Named: that PR alone, so another open one its person was asked about (and declined) is not taken along.
-    const picked = pr ? open.filter((one) => samePr(one.url, pr)) : open;
+    let picked = pr ? open.filter((one) => samePr(one.url, pr)) : open;
+    let adopted: AdoptedFolder | undefined;
+    if (pr && !picked.length) {
+      const found = await findPrCheckout(row, pr, folders, env, {
+        prByUrl: this.#deps.prByUrl ?? fetchPrByUrl,
+        find,
+        checkouts: this.#deps.checkouts ?? worktreeBranches,
+      });
+      if (found?.folder) {
+        adopted = found.folder;
+        folders.push({ ...found.folder, primary: !folders.length });
+        picked = [{ number: found.number, url: found.folder.url, path: found.folder.path }];
+        open.push(...picked);
+      } else if (found?.closed) closed = found.closed;
+    }
     if (!picked.length) return { following: false, reason: "no_open_pr", ...(closed ? { closed } : {}) };
     // Its person said yes to these, with those chosen before; one added starts from a first look.
     const state = loadFollowState(this.#deps.store, id);
     const before = state.on === true ? (chosenPrs(state) ?? []) : [];
     const added = picked.map((one) => one.url).filter((url) => !before.some((one) => samePr(one, url)));
     const prs = state.on === true ? Object.fromEntries(Object.entries(state.prs).filter(([url]) => !added.some((one) => samePr(one, url)))) : {};
+    const kept = state.on === true ? (state.adopted ?? []).filter((one) => !adopted || !samePr(one.url, adopted.url)) : [];
+    const allAdopted = adopted ? [...kept, adopted] : kept;
     writeFollowState(this.#deps.store, id, {
       ...state,
       on: true,
       approved: [...before, ...added],
+      adopted: allAdopted.length ? allAdopted : undefined,
       prs,
       ...(state.on === true ? {} : { pendingRound: undefined }),
     });
     const now = this.#now();
     for (const folder of folders) {
-      const url = open.find((one) => one.folder === undefined || one.folder === folder.name)?.url;
+      const url = open.find((one) => one.path === folder.path)?.url;
       this.#known.set(`${id}\0${folder.path}`, { lookedAt: now, ...(url ? { url } : {}) });
     }
     const fresh = this.#deps.store.conversation(id);
     if (fresh) await this.checkSession(fresh, projects).catch((error) => console.error(`PR follow-up of ${id} failed: ${why(error)}`));
-    return { following: true, prs: picked };
+    const name = (path: string) => folders.find((folder) => folder.path === path)?.name;
+    return {
+      following: true,
+      prs: picked.map((one) => ({ number: one.number, url: one.url, ...(folders.length > 1 && name(one.path) ? { folder: name(one.path) } : {}) })),
+    };
   }
 
   /** Teardown hook on session archival: clears any pending/claimed round and scheduled GitHub check. */
@@ -484,7 +523,7 @@ export class PrFollower implements BackgroundSource {
           if (row.status !== "ready") continue;
           const project = row.project ? projects.find((p) => p.id === row.project) : undefined;
           const state = loadFollowState(this.#deps.store, row.id);
-          for (const folder of sessionPrFolders(row, project)) {
+          for (const folder of prFolders(row, project, state)) {
             const url = this.#known.get(`${row.id}\0${folder.path}`)?.url;
             if (url && followsPr(state, url)) urls.push(url);
           }
@@ -543,7 +582,7 @@ export class PrFollower implements BackgroundSource {
       const project = row.project ? projects.find((p) => p.id === row.project) : undefined;
       const rules: PrFollowRules = project?.prFollow ?? { ignoredChecks: [] };
       const env = { ...process.env, ...toolEnv(this.#deps.home) };
-      const folders = sessionPrFolders(row, project);
+      const folders = prFolders(row, project, loadFollowState(store, row.id));
       // Perform all async GitHub fetches first; assess and persist against fresh state synchronously after all awaits
       // so concurrent `delivered()` commits cannot be clobbered by a stale `prs` snapshot.
       const fetched: { readonly folder: PrFolder; readonly key: string; readonly url: string; readonly pr: PrSnapshot }[] = [];
@@ -601,7 +640,7 @@ export class PrFollower implements BackgroundSource {
       // None chosen yet (followed before there was a PR): the session's PR found merged or closed ends it too.
       const endedChosen = chosenNow ? choice.some(isEnded) : endedUrls.length > 0;
       const remaining = choice.filter((url) => !isEnded(url));
-      const fresh: PrFollowState = choice.length ? { ...latest, approved: remaining } : latest;
+      const fresh: PrFollowState = choice.length ? { ...latest, approved: remaining, adopted: latest.adopted?.filter((one) => !isEnded(one.url)) } : latest;
       for (const { folder, url, pr } of found) {
         if (pr.state === "MERGED" || pr.state === "CLOSED") continue;
         open = true;
@@ -628,7 +667,7 @@ export class PrFollower implements BackgroundSource {
       // The PR was merged or closed and no other chosen one is open or still to be looked at: following ends here, and no
       // round of it is sent any more.
       if (endedChosen && (!remaining.length || (!open && !remaining.some((url) => !Object.keys(prs).some((seen) => samePr(seen, url)))))) {
-        writeFollowState(store, row.id, { ...fresh, prs, on: false, approved: undefined, pendingRound: undefined });
+        writeFollowState(store, row.id, { ...fresh, prs, on: false, approved: undefined, adopted: undefined, pendingRound: undefined });
         for (const key of this.#known.keys()) if (key.startsWith(`${row.id}\0`)) this.#known.delete(key);
         console.log(`${new Date().toISOString()} pr-follow stopped following ${row.id}: its PR was merged or closed`);
         return;
@@ -687,24 +726,6 @@ export class PrFollower implements BackgroundSource {
     if (JSON.stringify(merged) !== JSON.stringify(current)) writeFollowState(this.#deps.store, id, merged);
     return merged;
   }
-}
-
-interface PrFolder {
-  readonly path: string;
-  readonly name: string;
-  readonly branch: string;
-  readonly base?: string;
-  readonly primary: boolean;
-}
-
-/** The session's worktrees with a branch: each may have a PR of its own. */
-export function sessionPrFolders(row: ConversationRow, project?: Project): PrFolder[] {
-  return sessionWorktreeList(row, project).flatMap((ws) => {
-    if (!ws.branch) return [];
-    const primary = Boolean(ws.primary) || ws.path === row.cwd;
-    const base = ws.base ?? (primary ? (row.base ?? project?.base) : undefined);
-    return [{ path: ws.path, name: ws.name, branch: ws.branch, primary, ...(base ? { base } : {}) }];
-  });
 }
 
 export function prSummary(pr: PrSnapshot): ConversationPrSummary {

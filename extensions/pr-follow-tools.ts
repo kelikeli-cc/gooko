@@ -20,7 +20,7 @@ export function createPrFollowTools(host: HostCall, json: JsonWrap) {
       exposure: "model-only",
       description:
         "Have Gooko follow this session's open pull request: when CI fails, a review or comment arrives or a conflict appears, it wakes this session to fix and push, answer the threads and resolve them, in your person's name. " +
-        `${ONLY_WHEN_ASKED} Pass pr, the address of the PR they said yes to; without it every open PR of the session is followed. Returns the PR it follows and the limits, or that there is no open PR (then nothing is followed).`,
+        `${ONLY_WHEN_ASKED} Pass pr, the address of the PR they said yes to (its branch may be checked out in another worktree of the session's repository); without it every open PR of the session's own branches is followed. Returns the PR it follows and the limits, or that there is no open PR (then nothing is followed).`,
       parameters: Type.Object({
         pr: Type.Optional(Type.String({ description: "The pull request's address, such as https://github.com/acme/app/pull/7" })),
       }),

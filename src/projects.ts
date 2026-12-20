@@ -37,6 +37,7 @@ export {
   syncSessionBase,
 } from "./projects/git-inspect.ts";
 export {
+  fetchPrByUrl,
   fetchPrInfo,
   mergedPrCoversBranch,
   mergeSessionPr,
@@ -83,4 +84,5 @@ export {
   refillWarmWorktree,
   sweepOrphanWarmSlots,
   warmWorktreeStale,
+  worktreeBranches,
 } from "./projects/worktrees.ts";

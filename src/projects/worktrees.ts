@@ -580,6 +580,16 @@ export async function inspectWorktree(repo: string, cwd: string, branch: string)
   return { owned: false, locked: false };
 }
 
+/** The checkouts git knows for `repo` (itself and its worktrees) that are on a branch; none when git cannot tell. */
+export async function worktreeBranches(repo: string): Promise<{ readonly path: string; readonly branch: string }[]> {
+  const list = await git(repo, ["worktree", "list", "--porcelain"]).catch(() => "");
+  return list.split("\n\n").flatMap((block) => {
+    const path = /^worktree (.+)$/m.exec(block)?.[1];
+    const branch = /^branch refs\/heads\/(.+)$/m.exec(block)?.[1];
+    return path && branch ? [{ path, branch }] : [];
+  });
+}
+
 /**
  * Whether `cwd` is a worktree git has registered for `repo`, with `branch` checked out. Only such a directory is ever
  * deleted on archive.
