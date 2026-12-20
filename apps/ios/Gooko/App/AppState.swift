@@ -79,6 +79,8 @@ public final class AppState {
     @ObservationIgnored private var unpairing = false
     @ObservationIgnored var backgroundedAt: Date?
     @ObservationIgnored var backgroundWorkTask: Task<Void, Never>?
+    /// Going away's part of `backgroundWorkTask` that the connection waits for: `away` sent, then backgrounded.
+    @ObservationIgnored var backgroundAwayTask: Task<Void, Never>?
     @ObservationIgnored var sceneActiveTask: Task<Void, Never>?
     @ObservationIgnored var clientStateTask: Task<Void, Never>?
     @ObservationIgnored var backgroundTaskId: UIBackgroundTaskIdentifier = .invalid

@@ -275,7 +275,9 @@ jobs:
       - name: Unit tests
         env:
           # A simulator the image already has, of a type every Xcode 27 image has: a new one spent four of the job's ten
-          # minutes on its first boot (booting it during the build instead slowed the build down as much).
+          # minutes on its first boot. Even this one's first boot waits on "Data Migration" for three to five minutes,
+          # most of the job; started at the job's start instead, it took the CPU from the lint and the build (4 s to 5
+          # min, 35 s to 5 min) and the job took twice as long.
           GOOKO_TEST_SIM_NAME: iPhone 17
           GOOKO_TEST_SIM_TYPE: iPhone 17
         run: >-

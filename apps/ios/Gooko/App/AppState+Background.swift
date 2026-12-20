@@ -35,11 +35,15 @@ extension AppState {
         let away = backgroundedAt.map { Date().timeIntervalSince($0) } ?? 0
         backgroundedAt = nil
         sceneActiveTask?.cancel()
+        let pendingAway = backgroundAwayTask
+        backgroundAwayTask = nil
         let pendingBackground = cancelBackgroundWork()
         guard pairing != nil, !connectionStatus.isTerminalError else { return }
         sceneActiveTask = Task { [weak self] in
             guard let self else { return }
-            await pendingBackground?.value
+            // The connection waits only for going away's `setBackgrounded(true)`, not for its cache writes: on a busy
+            // phone those can wait seconds for a thread, and the connection with them.
+            await pendingAway?.value
             guard !Task.isCancelled, self.backgroundedAt == nil else { return }
             await self.connection.setBackgrounded(false)
             if away > Self.assumeDeadAfterBackground {
@@ -47,6 +51,9 @@ extension AppState {
             } else {
                 let reconnecting = await self.connection.probeOrReconnect()
                 if !reconnecting, !Task.isCancelled, self.backgroundedAt == nil, self.connectionStatus == .connected {
+                    // After going away's own flush, cancelled but perhaps not done yet.
+                    await pendingBackground?.value
+                    guard !Task.isCancelled, self.backgroundedAt == nil else { return }
                     await self.draftStore.flushCloud()
                     guard !Task.isCancelled, self.backgroundedAt == nil, self.connectionStatus == .connected else {
                         return
@@ -82,21 +89,24 @@ extension AppState {
 
         let connection = self.connection
         let draftStore = self.draftStore
+        // Not cancelled with the rest: the connection must end up backgrounded before a return clears it.
+        let away = Task {
+            await pendingClientState?.value
+            _ = await connection.send(
+                .request(
+                    key: UUID().uuidString,
+                    method: "set_client_state",
+                    params: ["state": .string("away"), "conversationId": .null]
+                )
+            )
+            await connection.setBackgrounded(true)
+        }
+        backgroundAwayTask = away
         backgroundWorkTask = Task { [weak self] in
             defer { self?.finishBackgroundWork(generation: generation, cancelTask: false) }
 
             await withTaskGroup(of: Void.self) { group in
-                group.addTask {
-                    await pendingClientState?.value
-                    _ = await connection.send(
-                        .request(
-                            key: UUID().uuidString,
-                            method: "set_client_state",
-                            params: ["state": .string("away"), "conversationId": .null]
-                        )
-                    )
-                    await connection.setBackgrounded(true)
-                }
+                group.addTask { await away.value }
                 if let homeCacheTask {
                     group.addTask {
                         await homeCacheTask.value

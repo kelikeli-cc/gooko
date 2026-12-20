@@ -204,6 +204,40 @@ struct AppStateBackgroundTests {
         await fixture.connection.stop()
     }
 
+    @Test("Returning to foreground clears the backgrounded state at once, though going away's cache writes still wait")
+    func foregroundDoesNotWaitForCacheWrites() async throws {
+        let fixture = try makeFixture()
+        defer {
+            fixture.defaults.removePersistentDomain(forName: fixture.suite)
+            try? FileManager.default.removeItem(at: fixture.cacheURL)
+        }
+        // The cache writes wait behind this one (on a busy machine, utility work can wait seconds for a thread).
+        var release: CheckedContinuation<Void, Never>?
+        let gate = Task { @MainActor in
+            await withCheckedContinuation { release = $0 }
+        }
+        fixture.appState.homeCacheIO = Task { await gate.value }
+
+        fixture.appState.handleSceneBackground()
+        let deadline = ContinuousClock.now + .seconds(5)
+        while ContinuousClock.now < deadline, await fixture.connection.isBackgrounded == false {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(await fixture.connection.isBackgrounded)
+
+        fixture.appState.handleSceneActive()
+        let back = ContinuousClock.now + .seconds(5)
+        while ContinuousClock.now < back, await fixture.connection.isBackgrounded {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(await fixture.connection.isBackgrounded == false, "the connection waited for the cache writes")
+
+        release?.resume()
+        await gate.value
+        await fixture.appState.sceneActiveTask?.value
+        await fixture.connection.stop()
+    }
+
     @Test("Returning to foreground cancels pending background work and clears backgrounded state")
     func foregroundCancelsBackgroundWork() async throws {
         let fixture = try makeFixture()
