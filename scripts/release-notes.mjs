@@ -92,7 +92,7 @@ function checkSection(nodes, language, source) {
     }
     // GitHub reads Markdown with its own extensions (GFM): a table, an address or a bare link becomes one there.
     if (/^\s*\|.*\|\s*$/m.test(value) || /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?\s*$/m.test(value)) throw new Error(`no tables: ${value}`);
-    if (/\bhttps?:\/\/|\bwww\.[\w-]|[\w.+-]+@[\w-]+\.[\w.-]+/i.test(value)) throw new Error(`no links or addresses: ${value}`);
+    if (/\bhttps?:\/\/[\w-]+\.[\w-]|\bwww\.[\w-]|[\w.+-]+@[\w-]+\.[\w.-]+/i.test(value)) throw new Error(`no links or addresses: ${value}`);
     if (/(?:^|\s)#\d+\b/.test(value)) throw new Error(`no issue or PR numbers: ${value}`);
   };
   // Text as written: an escape (\_) or an entity (&amp;) would read as typed in the app.

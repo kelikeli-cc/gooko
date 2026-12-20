@@ -227,6 +227,8 @@ test("notes are a Markdown subset: paragraphs, ### groups of both languages, fla
   rejects("- See https://example.com/setup.", "- 菜单。", /no links or addresses/);
   rejects("- See www.example.com.", "- 菜单。", /no links or addresses/);
   rejects("- Write to help@example.com.", "- 菜单。", /no links or addresses/);
+  // A scheme alone links nowhere, on GitHub either.
+  assert.doesNotThrow(() => notesModule.parseNotesFile(both("- The address field adds https:// by itself.", "- 地址栏会自动加上 https://。")));
   // A bold anchor wrapped onto the next line is one anchor, in the check as in the app.
   assert.doesNotThrow(() => notesModule.parseNotesFile(both("- **Memory and\n  reply language:** Choose a language.", "- **记忆与\n  回复语言**：可以选择。")));
   // What CommonMark joins, the app joins too: an item's next line, written flush or indented.
