@@ -270,7 +270,7 @@ public struct SessionDetailSheet: View {
                 if pr["state"]?.stringValue == "OPEN" {
                     Toggle(
                         isOn: Binding(
-                            get: { prFollow ?? info?["prFollow"]?.boolValue ?? true },
+                            get: { prFollow ?? info?["prFollow"]?.boolValue ?? false },
                             set: { on in Task { await setPrFollow(on) } })
                     ) {
                         VStack(alignment: .leading, spacing: 2) {

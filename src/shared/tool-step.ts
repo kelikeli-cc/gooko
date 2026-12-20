@@ -283,6 +283,8 @@ export type StepVerb =
   | "archiveSession"
   | "listAssistants"
   | "requestUpdate"
+  | "followPr"
+  | "unfollowPr"
   | "checkAssistant"
   | "messageAssistant"
   | "messageMember"

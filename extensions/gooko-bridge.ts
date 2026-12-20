@@ -25,12 +25,13 @@ import { registerMcpLoadout } from "./mcp-loadout.ts";
 import { createMcpTools } from "./mcp-tools.ts";
 import { type HandedNotes, idleNotesMessage, readNotesOnOwnerTurns } from "./notes-delivery.ts";
 import { createPersonTools } from "./person-tools.ts";
+import { askToFollowAfterOpening, createPrFollowTools } from "./pr-follow-tools.ts";
 import { registerPreamble } from "./preamble.ts";
 import { createNoteProjectTool } from "./project-notes.ts";
 import { createRoutineTools, TIME_SENSITIVE_RULE } from "./routine-tools.ts";
 import { createSecretTools } from "./secret-tools.ts";
 import { applyWorkspaceContext, setupSessionWorkspaces, type WorkspaceContextReply } from "./session-workspaces.ts";
-import { refreshSkills } from "./skill-precedence.ts";
+import { refreshSkills, skillsOff } from "./skill-precedence.ts";
 import { setupSubagent } from "./subagent/index.ts";
 import { createTaskTools } from "./task-tools.ts";
 import { createWrapUpTool } from "./wrap-up-tool.ts";
@@ -136,8 +137,9 @@ const requestUpdateTool = defineTool({
   // Asks the person: the model's own call, not a script's.
   exposure: "model-only",
   description:
-    "Ask your person to update the running Gooko server to the newest commit of its install's tracked branch. This only shows them a confirmation card with the current and target commit; the update runs after he confirms it there, never from a command. " +
-    "Use it when he asks to update or deploy Gooko itself (for example after a merged PR on the Gooko repository). After calling it, end your turn; you get a note with the outcome after the restart.",
+    "Ask your person to update the running Gooko server. A server run from a git checkout moves to the newest commit of the branch that checkout tracks; a server the Gooko app installed moves to the copy of the server inside the Gooko app on this Mac (a newer app brings a newer server). " +
+    "This only shows them a confirmation card with the current and target release; the update runs after they confirm it there, never from a command. " +
+    "Use it when they ask to update Gooko itself. After calling it, end your turn; you get a note with the outcome after the restart.",
   parameters: Type.Object({}),
   async execute(_id, _params, _signal, _onUpdate, ctx) {
     try {
@@ -689,7 +691,7 @@ function registerTurnContext(pi: ExtensionAPI) {
     if (answered && Array.isArray(context?.disabledSkillPaths)) disabled = new Set(context.disabledSkillPaths);
     const options = event.systemPromptOptions;
     if (answered && context?.workspace) applyWorkspaceContext(options, context.workspace);
-    options.skills = refreshSkills(options.skills, { own, shared, cwd: ctx.cwd }, disabled);
+    options.skills = refreshSkills(options.skills, { own, shared, cwd: ctx.cwd }, skillsOff(disabled));
     if (answered && context && typeof context.memory === "string" && typeof context.projects === "string") {
       const sections = options.sections;
       if (context.owner) sections["gooko-person"] = `About your person (USER.md, shared with their assistants and coding sessions):\n${context.owner}`;
@@ -749,6 +751,9 @@ export default function gookoBridge(pi: ExtensionAPI) {
   if (process.env.GOOKO_KIND === "session") {
     setupSessionWorkspaces(pi, host, json);
     for (const tool of taskTools.session) pi.registerTool(tool);
+    // Following its PR: only when its person says so, asked once right after the PR is opened.
+    for (const tool of createPrFollowTools(host, json)) pi.registerTool(tool);
+    askToFollowAfterOpening(pi, host);
     // A project note added while it runs (dialog-projects.ts) waits for the person's next message.
     readNotesOnOwnerTurns(pi, host);
   }

@@ -9,6 +9,8 @@
   "archive_session": { "verb": "archiveSession", "forms": [{ "keys": ["session"], "as": "known", "ref": "session" }] },
   "list_assistants": { "verb": "listAssistants" },
   "request_update": { "verb": "requestUpdate" },
+  "follow_pr": { "verb": "followPr" },
+  "unfollow_pr": { "verb": "unfollowPr" },
   "get_assistant_digest": { "verb": "checkAssistant", "forms": [{ "keys": ["assistant"], "as": "known", "ref": "assistant" }] },
   "send_to_assistant": { "verb": "messageAssistant", "forms": [{ "keys": ["assistant"], "as": "known", "ref": "assistant" }] },
   "send_to_member": { "verb": "messageMember", "forms": [{ "keys": ["member"], "as": "named" }] },

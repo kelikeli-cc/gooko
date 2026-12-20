@@ -70,6 +70,11 @@ export const BRIDGE_METHODS = {
   save_project: { for: INTERACTIVE, area: "core", tool: { session: "update_project" }, namesProject: true, parentOnly: true },
   note_project: { for: INTERACTIVE, area: "core", namesProject: true, parentOnly: true },
   add_own_worktree: { for: SESSION, area: "core", tool: "add_worktree", parentOnly: true },
+  // Following the session's PR (src/sessions/pr-follow.ts): only when its person asked; the bridge asks for the state
+  // by itself after a PR is opened, to know whether to ask them.
+  follow_pr: { for: SESSION, area: "core", parentOnly: true },
+  unfollow_pr: { for: SESSION, area: "core", parentOnly: true },
+  pr_follow_state: { for: SESSION, area: "core", tool: false },
 
   // Tasks: an assistant's list, and a session's own task.
   list_tasks: { for: [...ASSISTANTS, ...RUN], area: "tasks", readOnly: true },

@@ -47,7 +47,7 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
         case startJob, checkJobs, stopJob
         case checkProject, updateProject, saveProject, removeProject, browseFolder, saveAction, deleteAction
         case saveSkill, deleteSkill, updateUserContext, requestSecret, listSecrets, listMcp, saveMcp, removeMcp,
-            browser, computer, listActions, requestUpdate, mcp, tool
+            browser, computer, listActions, requestUpdate, followPr, unfollowPr, mcp, tool
     }
     /// What a target's id names: the app shows the name it knows (a session's title…) and falls back to the id.
     public enum Ref: String, Sendable { case session, assistant, project, routine }

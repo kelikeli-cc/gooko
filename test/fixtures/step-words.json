@@ -87,6 +87,14 @@
     "running": "正在请求更新服务端",
     "done": "请求更新服务端"
   },
+  "followPr": {
+    "running": "正在开始跟进 PR",
+    "done": "开始跟进 PR"
+  },
+  "unfollowPr": {
+    "running": "正在停止跟进 PR",
+    "done": "停止跟进 PR"
+  },
   "listAssistants": {
     "running": "正在查看助手列表",
     "done": "查看助手列表"

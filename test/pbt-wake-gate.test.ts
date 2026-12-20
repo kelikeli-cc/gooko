@@ -249,6 +249,8 @@ test("BackgroundPump delivers a deferred PrFollower wake once unblocked", async 
     }),
   });
   pump.register(follower);
+  // Following is opt-in: its person turned it on.
+  follower.setEnabled("s-pr", true);
 
   try {
     follower.start();

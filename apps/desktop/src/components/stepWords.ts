@@ -10,6 +10,8 @@ type Verb = Exclude<StepVerb, "say">;
 type BareVerb =
   | "listSessions"
   | "requestUpdate"
+  | "followPr"
+  | "unfollowPr"
   | "listAssistants"
   | "designAvatars"
   | "listRoutines"
@@ -26,6 +28,8 @@ type TargetVerb = Exclude<Verb, BareVerb>;
 const BARE_VERBS = new Set<string>([
   "listSessions",
   "requestUpdate",
+  "followPr",
+  "unfollowPr",
   "listAssistants",
   "designAvatars",
   "listRoutines",
