@@ -13,6 +13,7 @@ import { FuseV1Options, FuseVersion, flipFuses } from "@electron/fuses";
 import { packager } from "@electron/packager";
 import { buildElectron, ELECTRON_MAIN_DEPS } from "./build-electron.mjs";
 import { notarizeAndStapleApp, resolveNotaryAuthArgs, resolveSignIdentity, signAppBundle } from "./codesign.mjs";
+import { desktopReleaseId } from "./release-id.mjs";
 import { bundleServer } from "./server-bundle.mjs";
 import { bundledComponents, installedPackages, NOTICES_FILE, renderNotices, vendoredMaterial, WITHOUT_LICENSE_FILE } from "./third-party-notices.mjs";
 
@@ -20,7 +21,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 /** Bundle identifiers and the launchd label: one source for the app, its helper, launchd.sh and the updater. */
 const identity = JSON.parse(readFileSync(join(root, "electron", "identity.json"), "utf8"));
-const gookoBuild = Number.isInteger(pkg.gookoBuild) && pkg.gookoBuild >= 1 ? pkg.gookoBuild : 1;
+const { version, build: gookoBuild } = desktopReleaseId(pkg);
 /**
  * The oldest macOS the app says it runs on: the app's and its helper's Info.plist, the helper's launcher (clang would
  * otherwise target the macOS it is built on) and the icon catalog. The bundled Node needs 13.5, Electron 12.
@@ -64,7 +65,7 @@ function buildEmbeddedServerHelper(appPath, icnsPath, assetsCarPath) {
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>Gooko</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>${pkg.version}</string>
+  <key>CFBundleShortVersionString</key><string>${version}</string>
   <key>CFBundleVersion</key><string>${gookoBuild}</string>
   <key>LSMinimumSystemVersion</key><string>${MIN_MACOS}</string>
   <key>LSUIElement</key><true/>
@@ -120,11 +121,7 @@ function stageRuntimeDependencies(entryFile, seeds, targetNodeModules) {
 stageRuntimeDependencies(join(electronOut, "main.cjs"), ELECTRON_MAIN_DEPS, join(stage, "node_modules"));
 writeFileSync(
   join(stage, "package.json"),
-  JSON.stringify(
-    { name: "gooko", productName: "Gooko", version: pkg.version, gookoBuild, gookoReleaseFeed: pkg.gookoReleaseFeed, main: "dist-electron/main.cjs" },
-    null,
-    2,
-  ),
+  JSON.stringify({ name: "gooko", productName: "Gooko", version, gookoBuild, gookoReleaseFeed: pkg.gookoReleaseFeed, main: "dist-electron/main.cjs" }, null, 2),
 );
 
 // Compile the Icon Composer bundle (Gooko.icon) into macOS 26+ Liquid Glass Assets.car + legacy Gooko.icns.
@@ -221,7 +218,7 @@ const helperApp = buildEmbeddedServerHelper(appBundle, iconFile, assetsCarFile);
 const serverCode = await bundleServer({
   repoRoot: join(root, "..", ".."),
   helperApp,
-  version: pkg.version,
+  version,
   build: gookoBuild,
   cacheDir: join(root, "out", ".cache"),
 });
@@ -244,7 +241,7 @@ function writeLicenses(packagerOut, appBundle, helperApp) {
   ];
   const unlisted = [...new Set(packages.filter((p) => p.texts.length === 0 && !WITHOUT_LICENSE_FILE.has(p.name)).map((p) => p.name))];
   if (unlisted.length) console.warn(`third-party notices: no license file in ${unlisted.join(", ")} (scripts/third-party-notices.mjs)`);
-  writeFileSync(join(resources, NOTICES_FILE), renderNotices({ product: "Gooko", version: `${pkg.version} (${gookoBuild})`, packages }));
+  writeFileSync(join(resources, NOTICES_FILE), renderNotices({ product: "Gooko", version: `${version} (${gookoBuild})`, packages }));
   cpSync(join(packagerOut, "LICENSE"), join(resources, "LICENSE.electron.txt"));
   cpSync(join(packagerOut, "LICENSES.chromium.html"), join(resources, "LICENSES.chromium.html"));
 }
