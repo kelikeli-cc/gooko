@@ -37,13 +37,18 @@ A follow-up waits on something that has not happened yet: a reply, a review, a r
 
 Separate from routines: a coding session can have Gooko follow its open pull request (`src/sessions/pr-follow.ts`, a
 `BackgroundSource`). A follow-up acts on GitHub in the person's name (it pushes, answers and resolves threads), so it is
-opt-in, per session, and never starts on its own.
+opt-in, per pull request, and never starts on its own: saying yes to one PR does not follow another opened later in
+another of the session's worktrees.
 
 - **Turning it on**: the person flips **Follow this PR** in the session's details (`session_pr_follow`), or tells the
   agent, which calls `follow_pr`. Right after the agent opens a PR with `gh pr create`, the command's result tells it
-  (unless the session follows already) to end that turn by asking, with `wrap_up` quick replies such as "Follow this
+  (unless the session follows that PR already) to end that turn by asking, with `wrap_up` quick replies such as "Follow this
   PR" / "Not now" in the person's language; on yes it calls `follow_pr`. It asks once per PR, not after later pushes.
-  `follow_pr` looks the PR up at once: without an open PR nothing is turned on and the agent says so.
+  `follow_pr` looks the PR up at once: without an open PR nothing is turned on and the agent says so. The PRs chosen
+  are kept by address (`approved`): `follow_pr` adds the PR it names (the agent passes the address `gh pr create`
+  printed; without one, the session's open PRs), the switch the PR shown beside it (a client that does not say: the
+  session's own PR). Turned on before a PR was opened, the open PRs the next look finds are the ones chosen. Switched
+  off beside one of several PRs followed, only that one stops; a PR followed again starts from a first look.
 - **What it watches**: from the moment it is turned on (what is on the PR already is not news), a failing check, a
   merge conflict, reviews and comments of the repository's people, and review threads. A round is handed over when the
   head's checks finished and nobody wrote for 5 minutes, at the latest 20 minutes after its first item
@@ -54,11 +59,12 @@ opt-in, per session, and never starts on its own.
   asked for one every 15 minutes and after each of its turns. A session nobody chose to follow is never looked for a PR,
   but a PR its badge shows as open is still read every 15 minutes at most (one batched query, `refreshBadges`), so a
   merge on GitHub still shows and still makes its task ready to close; nothing is done about that PR.
-- **When it ends**: `unfollow_pr`, the switch, or the PR found merged or closed with no other open PR in the session.
+- **When it ends**: `unfollow_pr`, the switch, or the PR found merged or closed with no other followed PR open or
+  still to be looked at (one chosen a moment ago).
   A round not yet sent is dropped then.
 - **State**: `pr-follow:<session>` in the kv table, with `on: true` or `on: false` written out. A state from before
   following was opt-in (no `on`) is upgraded once at start: followed if it had looked at a PR and was not switched off,
-  otherwise not.
+  otherwise not. A followed state from before PRs were chosen one by one (no `approved`) follows the PRs it had looked at.
 
 ## Daily notification limit
 

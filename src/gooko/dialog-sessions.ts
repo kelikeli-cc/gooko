@@ -42,10 +42,11 @@ export const FOLLOWING_NOTE =
   `Feedback already on the PR now is not handed over: handle it now if your person wants it handled. At most ${MAX_WAKES_PER_DAY} wake-ups a day, ${MIN_GAP_MS / 60_000} minutes apart; bots' threads alone at most ${MAX_BOT_ROUNDS} rounds per PR. ` +
   "Following ends when the PR is merged or closed, with unfollow_pr, or with the switch in the session's details. Tell your person in one sentence that you are following it.";
 
-async function handlePrFollowDialog(ctx: GookoDialogContext, row: ConversationRow, method: string): Promise<unknown> {
+async function handlePrFollowDialog(ctx: GookoDialogContext, row: ConversationRow, method: string, input: Record<string, unknown>): Promise<unknown> {
   const follower = ctx.prFollow;
   if (!follower) throw new Error("PR follow-up is not available on this server");
-  if (method === "pr_follow_state") return { on: follower.enabled(row.id) };
+  // About one PR (the one just opened): another of the session's PRs being followed does not answer for it.
+  if (method === "pr_follow_state") return { on: follower.follows(row.id, typeof input.pr === "string" && input.pr ? input.pr : undefined) };
   if (method === "unfollow_pr") {
     const was = follower.enabled(row.id);
     follower.setEnabled(row.id, false);
@@ -54,7 +55,7 @@ async function handlePrFollowDialog(ctx: GookoDialogContext, row: ConversationRo
       note: was ? "Stopped following this session's PR: Gooko no longer wakes it for PR feedback." : "This session's PR was not being followed.",
     };
   }
-  const result = await follower.follow(row.id);
+  const result = await follower.follow(row.id, typeof input.pr === "string" && input.pr.trim() ? input.pr.trim() : undefined);
   if (result.following) return { following: true, prs: result.prs, note: FOLLOWING_NOTE };
   if (result.reason === "not_ready") return { following: false, note: "This session is not ready: nothing is followed." };
   const closed = result.closed ? ` (PR #${result.closed.number} is ${result.closed.state.toLowerCase()})` : "";
@@ -81,7 +82,7 @@ export async function handleSessionDialog(
     return found;
   };
 
-  if (method === "follow_pr" || method === "unfollow_pr" || method === "pr_follow_state") return await handlePrFollowDialog(ctx, row, method);
+  if (method === "follow_pr" || method === "unfollow_pr" || method === "pr_follow_state") return await handlePrFollowDialog(ctx, row, method, input);
   switch (method) {
     case "add_own_worktree": {
       const repo = typeof input.repo === "string" ? input.repo.trim() : "";

@@ -86,7 +86,7 @@ export interface GookoRequestContext {
   readonly cancelWarmRefill: (projectId: string) => Promise<void>;
   readonly updatePrCache: (id: string, pr?: PrInfo) => void;
   readonly prSummary: (id: string) => ConversationPrSummary | undefined;
-  readonly prFollow: Pick<PrFollower, "enabled" | "setEnabled">;
+  readonly prFollow: Pick<PrFollower, "follows" | "setEnabled">;
   readonly buildSetupProgress: (row: ConversationRow, project?: Project, log?: string) => SetupProgress | undefined;
   readonly handleSetupAction: (id: string, action: "retry" | "skip" | "cancel") => Promise<{ ok: true; setup: string }>;
   readonly settingsSnapshot: (userId: string) => unknown;

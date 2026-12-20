@@ -20,10 +20,12 @@ export function createPrFollowTools(host: HostCall, json: JsonWrap) {
       exposure: "model-only",
       description:
         "Have Gooko follow this session's open pull request: when CI fails, a review or comment arrives or a conflict appears, it wakes this session to fix and push, answer the threads and resolve them, in your person's name. " +
-        `${ONLY_WHEN_ASKED} Returns the PR it follows and the limits, or that there is no open PR (then nothing is followed).`,
-      parameters: Type.Object({}),
-      async execute(_id, _params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "follow_pr", {}));
+        `${ONLY_WHEN_ASKED} Pass pr, the address of the PR they said yes to; without it every open PR of the session is followed. Returns the PR it follows and the limits, or that there is no open PR (then nothing is followed).`,
+      parameters: Type.Object({
+        pr: Type.Optional(Type.String({ description: "The pull request's address, such as https://github.com/acme/app/pull/7" })),
+      }),
+      async execute(_id, params, _signal, _onUpdate, ctx) {
+        return json(await host(ctx, "follow_pr", params.pr ? { pr: params.pr } : {}));
       },
     }),
     defineTool({
@@ -47,7 +49,7 @@ const PR_URL = /https:\/\/\S+\/pull\/\d+/;
 /** Said with the result of the command that opened a PR, when its session does not follow it yet. */
 export const ASK_TO_FOLLOW =
   "Gooko does not follow this pull request. Unless your person already said whether to, end this turn by asking them whether Gooko should follow it (wake you when CI fails, a review comes in or a conflict appears, to fix, push and answer the threads): " +
-  'call wrap_up with two replies in their language, the recommended first, such as "Follow this PR" and "Not now". If they choose to follow, call follow_pr. Ask once for this PR, not after later pushes.';
+  'call wrap_up with two replies in their language, the recommended first, such as "Follow this PR" and "Not now". If they choose to follow, call follow_pr with pr set to the address above. Ask once for this PR, not after later pushes.';
 
 /** Whether a finished bash call opened a pull request (its command ran `gh pr create` and printed the PR's address). */
 export function openedPullRequest(input: unknown, content: unknown): boolean {
@@ -57,11 +59,17 @@ export function openedPullRequest(input: unknown, content: unknown): boolean {
   return PR_URL.test(text);
 }
 
-/** Adds the question to the result of the command that opened a PR, unless the session follows it already. */
+/** The address of the PR the command printed: `gh pr create` prints it last. */
+const openedUrl = (content: unknown) => {
+  const text = Array.isArray(content) ? content.map((block) => (block?.type === "text" && typeof block.text === "string" ? block.text : "")).join("\n") : "";
+  return [...text.matchAll(new RegExp(PR_URL.source, "g"))].at(-1)?.[0];
+};
+
+/** Adds the question to the result of the command that opened a PR, unless the session follows that PR already. */
 export function askToFollowAfterOpening(pi: ExtensionAPI, host: HostCall) {
   pi.on("tool_result", async (event, ctx) => {
     if (event.isError || event.toolName !== "bash" || !openedPullRequest(event.input, event.content)) return undefined;
-    const state = await host<{ on?: boolean }>(ctx, "pr_follow_state", {}).catch(() => undefined);
+    const state = await host<{ on?: boolean }>(ctx, "pr_follow_state", { pr: openedUrl(event.content) }).catch(() => undefined);
     if (!state || state.on === true) return undefined;
     return { content: [...event.content, { type: "text" as const, text: ASK_TO_FOLLOW }] };
   });

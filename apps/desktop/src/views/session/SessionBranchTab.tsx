@@ -99,7 +99,8 @@ export const SessionBranchTab = memo(function SessionBranchTab({
     const targetId = info.id;
     setPrFollowOverride({ data, value: enabled });
     try {
-      await client.request<{ prFollow: boolean }>("session_pr_follow", { conversation: targetId, enabled });
+      // The PR shown here: following is chosen one PR at a time.
+      await client.request<{ prFollow: boolean }>("session_pr_follow", { conversation: targetId, enabled, ...(pr?.url ? { pr: pr.url } : {}) });
       if (activeIdRef.current === targetId) onRefresh();
     } catch (reason) {
       if (activeIdRef.current === targetId) {
