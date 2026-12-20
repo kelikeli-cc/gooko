@@ -179,8 +179,13 @@ struct ConversationReducerTests {
         let vm = ConversationViewModel(id: "c")
         await vm.applyCachedSnapshot(
             CachedHistorySlice(epoch: 1, total: 100, entries: (50...100).map { entry($0) }))
-        let overtaken = Task { await vm.applySnapshotOffMain(snapshot) }
-        await Task.yield()
+        // Started: run on the main actor up to its parse off it, where it waits (one yield is not sure to get it there).
+        let parsing = Flag()
+        let overtaken = Task {
+            parsing.on = true
+            return await vm.applySnapshotOffMain(snapshot)
+        }
+        while !parsing.on { await Task.yield() }
         vm.applyEntry(entry(101))
         #expect(await overtaken.value == false)
     }
@@ -466,4 +471,9 @@ struct ConversationReducerTests {
         #expect(vm.total == 1)
         #expect(vm.displayItems.count == 1)
     }
+}
+
+@MainActor
+private final class Flag {
+    var on = false
 }
