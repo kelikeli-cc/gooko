@@ -148,8 +148,10 @@ export function betaPointer(repo, ghRun = gh) {
   }
   const asset = release.assets?.find((file) => file.name === "latest.json");
   if (!asset) return {};
+  // A download that fails is thrown: not knowing what it points at, a fix of an older line must not replace it.
+  const text = ghRun("api", "-H", "Accept: application/octet-stream", `repos/${repo}/releases/assets/${asset.id}`);
   try {
-    const manifest = JSON.parse(ghRun("api", "-H", "Accept: application/octet-stream", `repos/${repo}/releases/assets/${asset.id}`));
+    const manifest = JSON.parse(text);
     return typeof manifest.version === "string" && Number.isSafeInteger(manifest.build) ? { version: manifest.version, build: manifest.build } : {};
   } catch {
     return {};
@@ -166,9 +168,13 @@ export function betaPointerCalls({ release, pointed, manifest, head }) {
     const order = compareReleases(release, pointed);
     if (order !== undefined && order <= 0) return [];
   }
-  if (pointed) return [["release", "upload", BETA_POINTER, manifest, "--clobber"]];
+  const upload = ["release", "upload", BETA_POINTER, manifest, "--clobber"];
+  if (pointed) return [upload];
+  // Made without its file, then given it: with a file, gh makes a draft first, which a failed upload would leave
+  // behind where the next run cannot find it.
   return [
-    ["release", "create", BETA_POINTER, manifest, "--title", "Gooko Beta", "--notes", BETA_POINTER_NOTES, "--prerelease", "--latest=false", "--target", head],
+    ["release", "create", BETA_POINTER, "--title", "Gooko Beta", "--notes", BETA_POINTER_NOTES, "--prerelease", "--latest=false", "--target", head],
+    upload,
   ];
 }
 

@@ -352,7 +352,7 @@ if (opts.github) {
     for (const call of calls) gh(call);
   } catch (error) {
     console.log(
-      `::warning::The Beta channel still points at an older release (${error instanceof Error ? error.message : error}). By hand: gh release download ${githubTag} -p latest.json --repo ${githubRepo}, then gh release upload beta latest.json --clobber --repo ${githubRepo}`,
+      `::warning::Couldn’t point the Beta channel at ${version} (${build}): ${error instanceof Error ? error.message : error}. By hand: docs/releases/README.md, “The Beta channel”.`,
     );
   }
 }

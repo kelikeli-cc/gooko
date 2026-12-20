@@ -278,7 +278,12 @@ export function createDesktopUpdater(deps: DesktopUpdaterDeps) {
   const feedUrl = releaseFeedUrl(deps.app.getAppPath());
   // The Beta channel reads the rolling `beta` release beside it too, and offers whichever is newer.
   const betaUrl = betaFeedUrl(feedUrl);
-  let channel: DesktopUpdateChannel = betaUrl && deps.channel?.() === "beta" ? "beta" : "stable";
+  // The channel chosen here, else the one kept (read when asked: window-state.json is loaded once the app is ready,
+  // after this updater is made).
+  let chosenChannel: DesktopUpdateChannel | undefined;
+  const channel = (): DesktopUpdateChannel => (betaUrl && (chosenChannel ?? deps.channel?.()) === "beta" ? "beta" : "stable");
+  // The channel changed while a check was reading the old one's feeds: check again once it ends.
+  let checkAgain = false;
   // Each read of the public feed takes a number; only the latest one started changes `latestRelease`.
   let publicReads = 0;
   let phase: DesktopUpdatePhase = "idle";
@@ -297,7 +302,7 @@ export function createDesktopUpdater(deps: DesktopUpdaterDeps) {
     const effectivePhase: DesktopUpdatePhase = phase === "idle" && available ? "available" : phase === "available" && !available ? "idle" : phase;
     return {
       phase: effectivePhase,
-      channel,
+      channel: channel(),
       betaOffered: Boolean(betaUrl),
       current,
       release: latestRelease,
@@ -319,6 +324,15 @@ export function createDesktopUpdater(deps: DesktopUpdaterDeps) {
     release && release.platform === current.platform && release.arch === current.arch ? release : undefined;
 
   const checkForUpdate = async (): Promise<DesktopUpdateState> => {
+    let state = await checkOnce();
+    while (checkAgain && settled()) {
+      checkAgain = false;
+      state = await checkOnce();
+    }
+    return state;
+  };
+
+  const checkOnce = async (): Promise<DesktopUpdateState> => {
     if (phase === "checking" || phase === "downloading" || phase === "verifying" || phase === "extracting" || phase === "installing") {
       return getState();
     }
@@ -351,18 +365,18 @@ export function createDesktopUpdater(deps: DesktopUpdaterDeps) {
   const readPublicFeed = async (): Promise<{ ok: boolean; error?: unknown }> => {
     if (!feedUrl) return { ok: false };
     const read = ++publicReads;
-    const urls = channel === "beta" && betaUrl ? [feedUrl, betaUrl] : [feedUrl];
+    const urls = channel() === "beta" && betaUrl ? [feedUrl, betaUrl] : [feedUrl];
     const reads = await Promise.allSettled(urls.map((url) => fetchPublicRelease({ url, fetch: (u, init) => deps.net.fetch(u, init) })));
     const failed = reads.filter((result) => result.status === "rejected");
     for (const result of failed) console.warn("public release feed:", result.reason instanceof Error ? result.reason.message : result.reason);
-    // Every feed failed: said. On the Beta channel one that answers is enough (a `beta` release not published yet
-    // answers 404, which is no release).
-    if (failed.length === reads.length) return { ok: false, error: failed[0]?.reason };
     let newest: DesktopReleaseInfo | undefined;
     for (const result of reads) {
       const release = result.status === "fulfilled" ? fits(result.value) : undefined;
       if (release && (!newest || (compareReleases(release, newest) ?? 0) > 0)) newest = release;
     }
+    // A feed failed and the others offer nothing: said, not "up to date". On the Beta channel one that offers a
+    // release is enough (a `beta` release not published yet answers 404, which is no release).
+    if (failed.length && !newest) return { ok: false, error: failed[0]?.reason };
     if (read === publicReads) latestRelease = newest;
     return { ok: true };
   };
@@ -372,14 +386,19 @@ export function createDesktopUpdater(deps: DesktopUpdaterDeps) {
    * goes back to nothing: a beta that runs stays until Stable has a newer release.
    */
   const setChannel = async (next: DesktopUpdateChannel): Promise<DesktopUpdateState> => {
-    if (next === channel || (next === "beta" && !betaUrl)) return getState();
-    channel = next;
+    if (next === channel() || (next === "beta" && !betaUrl)) return getState();
+    // Not while an update downloads or installs: it is the old channel's, and goes on.
+    if (phase !== "checking" && !settled()) return getState();
+    chosenChannel = next;
     deps.rememberChannel?.(next);
-    if (!settled()) {
+    // What the old channel offered is not this one's; a read of its feeds still under way is not taken either.
+    latestRelease = undefined;
+    publicReads += 1;
+    if (phase === "checking") {
+      checkAgain = true;
       emit();
       return getState();
     }
-    latestRelease = undefined;
     return checkForUpdate();
   };
 

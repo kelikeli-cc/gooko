@@ -15,6 +15,8 @@ export type SwitchProps = {
   placement?: "start" | "end";
   size?: "sm" | "md";
   "aria-label"?: string;
+  /** Without a `description`: the element that describes it (a settings row's hint beside the switch). */
+  "aria-describedby"?: string;
   id?: string;
   xstyle?: XStyle;
 };
@@ -32,7 +34,7 @@ export function Switch({ label, description, placement = "start", size = "md", x
       // Named by the label alone: the wrapping <label> would read the description into the name, and again as the
       // description.
       aria-labelledby={label != null && !rest["aria-label"] ? labelId : undefined}
-      aria-describedby={description != null ? descId : undefined}
+      aria-describedby={description != null ? descId : rest["aria-describedby"]}
       className={(s) => sx(styles.track, sm && styles.trackSm, s.checked && styles.trackOn)}
     >
       <Base.Thumb className={(s) => sx(styles.thumb, sm && styles.thumbSm, s.checked && (sm ? styles.thumbOnSm : styles.thumbOn))} />
