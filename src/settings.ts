@@ -250,6 +250,16 @@ function parseMemoryDream(raw: unknown): Settings["memoryDream"] {
   return { enabled: value.enabled !== false, ...(model ? { model } : {}), ...(thinking ? { thinking } : {}) };
 }
 
+/** The memory work Settings turns on and off (src/memory/): capture and the daily tidy-up call the model in the background, recall searches. */
+export const MEMORY_SWITCHES = ["memoryCapture", "memoryRecall", "memoryDream"] as const;
+type MemorySwitch = (typeof MEMORY_SWITCHES)[number];
+
+/** `key` as settings.json holds it, turned on or off: the rest of it (its model and thinking) stays as written. */
+export function memorySwitchPatch(home: Pick<GookoHome, "root">, key: MemorySwitch, enabled: boolean): Record<string, unknown> {
+  const raw = readRawSettings(join(home.root, "settings.json"))[key];
+  return { ...(raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}), enabled };
+}
+
 function parseUpdateSettings(raw: unknown): Settings["update"] {
   const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const name = (key: string) => (typeof value[key] === "string" && /^[\w./-]+$/.test(value[key]) ? value[key] : undefined);

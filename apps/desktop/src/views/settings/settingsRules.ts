@@ -86,3 +86,53 @@ export function listenOnNetworkRow(
   const fromEnv = snapshot?.listenOnNetworkSource === "env";
   return { checked: value, disabled: !owner || fromEnv, fromEnv };
 }
+
+/** The memory work the owner turns on and off, in the order Settings lists it (`settings.json`'s keys). */
+export const MEMORY_SWITCH_KEYS = ["memoryCapture", "memoryRecall", "memoryDream"] as const;
+export type MemorySwitchKey = (typeof MEMORY_SWITCH_KEYS)[number];
+
+/**
+ * The memory switches: the ones the server reports (an older one reports none), each on unless it says otherwise; the
+ * owner's to change, everyone's to see.
+ */
+export function memorySwitchRows(
+  owner: boolean,
+  settings: Partial<Record<MemorySwitchKey, { readonly enabled?: boolean }>> | undefined,
+): { readonly key: MemorySwitchKey; readonly checked: boolean; readonly disabled: boolean }[] {
+  return MEMORY_SWITCH_KEYS.flatMap((key) => {
+    const value = settings?.[key];
+    return value ? [{ key, checked: value.enabled !== false, disabled: !owner }] : [];
+  });
+}
+
+/**
+ * The reply languages Settings offers, each stored by its English name (the name `replyLanguageOf` and the assistants'
+ * prompts read: "Simplified Chinese" still reads as Chinese) and shown by its own.
+ */
+export const REPLY_LANGUAGES: readonly { readonly value: string; readonly label: string }[] = [
+  { value: "English", label: "English" },
+  { value: "Simplified Chinese", label: "简体中文" },
+  { value: "Traditional Chinese", label: "繁體中文" },
+  { value: "Japanese", label: "日本語" },
+  { value: "Korean", label: "한국어" },
+  { value: "Spanish", label: "Español" },
+  { value: "French", label: "Français" },
+  { value: "German", label: "Deutsch" },
+  { value: "Portuguese", label: "Português" },
+];
+
+/**
+ * The reply language picker: "" (automatic) first, then the list, then the stored one if the list does not have it
+ * (named by the person or their assistant, "Japanese (polite)"), so what is in effect is always one of the choices.
+ * `value` is the stored one as the list spells it.
+ */
+export function replyLanguageChoices(
+  stored: string | undefined,
+  automaticLabel: string,
+): { readonly value: string; readonly options: { readonly value: string; readonly label: string }[] } {
+  const name = stored?.trim() ?? "";
+  const listed = REPLY_LANGUAGES.find((l) => l.value.toLowerCase() === name.toLowerCase());
+  const value = listed?.value ?? name;
+  const options = [{ value: "", label: automaticLabel }, ...REPLY_LANGUAGES];
+  return { value, options: value && !listed ? [...options, { value, label: value }] : options };
+}

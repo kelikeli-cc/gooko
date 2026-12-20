@@ -1,5 +1,5 @@
-// General settings section: language, theme, link previews, hand cursor, the personal context textarea, and the host
-// (keep awake, HTTP proxy).
+// General settings section: language, theme, link previews, hand cursor, the personal context textarea and reply
+// language, memory, and the host (keep awake, HTTP proxy).
 
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -15,6 +15,8 @@ import { Icon } from "../../icon.tsx";
 import { setLinkPreviews, useLinkPreviews } from "../../linkPreviews.ts";
 import { applyPointer, POINTER_KEY, setThemeMode, type ThemeMode, useThemeMode } from "../../theme.ts";
 import { HostSettingsSection } from "./HostSettingsSection.tsx";
+import { MemorySettingsSection } from "./MemorySettingsSection.tsx";
+import { ReplyLanguageRow } from "./ReplyLanguageRow.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { TextAreaSkeleton } from "./SettingsSkeletons.tsx";
 import { SetupChecklist } from "./SetupChecklist.tsx";
@@ -164,7 +166,9 @@ export function GeneralSettingsSection({ client, controller, loadError }: Genera
       ) : (
         loadError
       )}
+      {snapshot && <ReplyLanguageRow controller={controller} />}
 
+      <MemorySettingsSection client={client} controller={controller} />
       <HostSettingsSection client={client} controller={controller} />
     </>
   );

@@ -203,7 +203,8 @@ export function authorize(store: Store, homeRoot: string, who: Principal, method
         who.role !== "owner" &&
         Object.keys(params).some(
           (k) =>
-            !["userContext", "routinesPaused", "quietHours", "aiTimeSensitive", "push"].includes(k) && !(PERSONAL_MODEL_KEYS as readonly string[]).includes(k),
+            !["userContext", "replyLanguage", "routinesPaused", "quietHours", "aiTimeSensitive", "push"].includes(k) &&
+            !(PERSONAL_MODEL_KEYS as readonly string[]).includes(k),
         )
       ) {
         throw clientError("Only the admin can change this setting", "只有管理员可以修改这项设置");

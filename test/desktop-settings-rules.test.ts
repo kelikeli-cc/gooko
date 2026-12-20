@@ -1,6 +1,7 @@
 // What the desktop settings pages show when (apps/desktop/src/views/settings/settingsRules.ts and its neighbours): solo
 // wording, the server update card, system status, the proxy's scope, phone pushes, "Disconnect", who may connect, the
-// model groups, the integrations editor and list, link previews and a routine's daily notification limit.
+// model groups, the integrations editor and list, link previews, a routine's daily notification limit, the memory
+// switches and the reply language picker.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { linkPreviewsOn } from "../apps/desktop/src/linkPreviews.ts";
@@ -11,8 +12,11 @@ import {
   checkTone,
   hasOtherPeople,
   listenOnNetworkRow,
+  memorySwitchRows,
   phonePushVisible,
   proxyScopeVisible,
+  REPLY_LANGUAGES,
+  replyLanguageChoices,
   serverUpdateCardVisible,
   serverVersionHeadline,
   sharedScopeOffered,
@@ -162,4 +166,49 @@ test("a routine's daily notification limit: 1 to 20 is kept; empty or out of ran
   assert.equal(notifyLimitParam(21), 0);
   assert.equal(notifyLimitParam(0), 0);
   assert.equal(notifyLimitParam(2.5), 0);
+});
+
+test("memory switches: the ones the server reports, on unless off, the owner's to change", () => {
+  const settings = { memoryCapture: { enabled: true }, memoryRecall: { enabled: false }, memoryDream: { enabled: true } };
+  assert.deepEqual(memorySwitchRows(true, settings), [
+    { key: "memoryCapture", checked: true, disabled: false },
+    { key: "memoryRecall", checked: false, disabled: false },
+    { key: "memoryDream", checked: true, disabled: false },
+  ]);
+  // A member sees them as they are, and cannot switch them.
+  assert.deepEqual(
+    memorySwitchRows(false, settings).map((r) => [r.checked, r.disabled]),
+    [
+      [true, true],
+      [false, true],
+      [true, true],
+    ],
+  );
+  // A server from before the switches reports none: no section.
+  assert.deepEqual(memorySwitchRows(true, {}), []);
+  assert.deepEqual(memorySwitchRows(true, undefined), []);
+  assert.deepEqual(memorySwitchRows(true, { memoryDream: {} }), [{ key: "memoryDream", checked: true, disabled: false }]);
+});
+
+test("reply language: automatic first, the list by its own names, the stored one kept when the list lacks it", () => {
+  const auto = "Automatic";
+  const none = replyLanguageChoices(undefined, auto);
+  assert.equal(none.value, "");
+  assert.deepEqual(none.options[0], { value: "", label: auto });
+  assert.deepEqual(
+    none.options.slice(1).map((o) => o.label),
+    ["English", "简体中文", "繁體中文", "日本語", "한국어", "Español", "Français", "Deutsch", "Português"],
+  );
+  // Stored by English name; the Chinese ones still read as Chinese where the server checks (src/assistant.ts).
+  for (const l of REPLY_LANGUAGES.filter((l) => l.label.includes("中文"))) assert.match(l.value, /chinese|中文/i);
+  assert.equal(REPLY_LANGUAGES.find((l) => l.label === "English")?.value, "English");
+  // One the list has, whatever its case, is that entry; nothing is added.
+  const zh = replyLanguageChoices("simplified chinese", auto);
+  assert.equal(zh.value, "Simplified Chinese");
+  assert.equal(zh.options.length, REPLY_LANGUAGES.length + 1);
+  // One the assistant saved that the list does not have stays a choice, last.
+  const own = replyLanguageChoices("Japanese (polite)", auto);
+  assert.equal(own.value, "Japanese (polite)");
+  assert.deepEqual(own.options.at(-1), { value: "Japanese (polite)", label: "Japanese (polite)" });
+  assert.equal(replyLanguageChoices("  ", auto).value, "");
 });

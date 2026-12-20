@@ -17,6 +17,10 @@ export interface Settings {
   httpProxyScope?: "all" | "conversations";
   /** Other devices may reach the server (it listens on the network), not only this Mac. */
   listenOnNetwork?: boolean;
+  /** Memory work in the background, each on unless `enabled: false` (absent from a server that does not report it). */
+  memoryCapture?: { enabled: boolean };
+  memoryRecall?: { enabled: boolean };
+  memoryDream?: { enabled: boolean };
 }
 
 export interface UsageDay {
@@ -51,6 +55,8 @@ export interface SettingsSnapshot {
   aiTimeSensitive?: boolean;
   /** Pushes to this person's phone: on at all, also while they are at a Mac, and when a task asks them something. */
   push?: PersonPushSettings;
+  /** The language this person named for replies; absent: the one they write in. */
+  replyLanguage?: string;
   /** This person put all their scheduled tasks on hold. */
   routinesPaused?: boolean;
   devices?: DeviceInfo[];
