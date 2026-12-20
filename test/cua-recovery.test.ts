@@ -617,6 +617,100 @@ test("a system password dialog on screen is said as what is known, with the brow
   assert.deepEqual(told, ["c1"]);
 });
 
+/**
+ * A driver that reads one window as 0.78 does: Markdown only unless `tree_format` asks for elements, and a `since` read
+ * gives the changed rows only (none here). Row [2] is a password field. `max_depth: 7` stands for a diff whose rows
+ * were renumbered (`reindexed:`).
+ */
+function windowDriverBinary(dir: string): string {
+  const bin = join(dir, "cua-driver");
+  const server = `
+if (process.argv[2] === "manifest") {
+  console.log(JSON.stringify({ binary_version: "0.78.0", mcp_invocation: { args: ["mcp", "--legacy-mcp"] } }));
+  process.exit(0);
+}
+let n = 0;
+const read = (a) => {
+  const snap = "s0000000" + ++n;
+  const head = "window_id=7 pid=42 elements=4 snapshot_id=" + snap;
+  const withElements = a.tree_format === "elements" || a.tree_format === "both";
+  if (a.since) {
+    const diff = a.max_depth === 7 ? "reindexed: rows renumbered" : "no change since " + a.since + "; rows and indices are as before";
+    return { structuredContent: { snapshot_id: snap, since: a.since, since_status: "no_change", tree_diff: diff, diff_counts: {}, ...(withElements ? { elements: [] } : {}) },
+      content: [{ type: "text", text: head + "\\n\\n" + diff }] };
+  }
+  const tree = '- [0] AXWindow\\n  - [1] AXStaticText = "Sign in"\\n  - [2] AXTextField [actions=[confirm]]\\n  - [3] AXButton "OK" [actions=[press]]';
+  const elements = [
+    { element_index: 2, element_token: snap + ":2", role: "AXTextField", subrole: "AXSecureTextField", frame: { x: 100, y: 100, w: 200, h: 20 } },
+    { element_index: 3, element_token: snap + ":3", role: "AXButton", label: "OK", frame: { x: 100, y: 140, w: 60, h: 20 } },
+  ];
+  return { structuredContent: { snapshot_id: snap, tree_format: a.tree_format ?? "markdown", tree_markdown: tree, ...(withElements ? { elements } : {}) },
+    content: [{ type: "text", text: head + "\\n\\n" + tree }] };
+};
+let buf = "";
+process.stdin.on("data", (chunk) => {
+  buf += chunk;
+  let i;
+  while ((i = buf.indexOf("\\n")) >= 0) {
+    const line = buf.slice(0, i);
+    buf = buf.slice(i + 1);
+    if (!line.trim()) continue;
+    const msg = JSON.parse(line);
+    if (msg.id === undefined) continue;
+    let result = {};
+    if (msg.method === "initialize") result = { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "fake", version: "0" } };
+    else if (msg.method === "tools/list")
+      result = { tools: ["list_windows", "get_window_state", "type_text"].map((name) => ({ name, inputSchema: { type: "object", properties: { session: {} } } })) };
+    else if (msg.method === "tools/call")
+      result = msg.params.name === "get_window_state" ? read(msg.params.arguments ?? {}) : { content: [{ type: "text", text: "typed" }] };
+    process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result }) + "\\n");
+  }
+});
+`;
+  writeFileSync(bin, `#!${process.execPath}\n${server}`);
+  chmodSync(bin, 0o755);
+  return bin;
+}
+
+test("a password field stays one through 0.78's Markdown reads and diff reads: typing into it is refused", async (t) => {
+  const root = scratch("cua-secure");
+  const before = process.env.GOOKO_CUA_DRIVER_BIN;
+  process.env.GOOKO_CUA_DRIVER_BIN = windowDriverBinary(root);
+  const computer = new ComputerController(new LeaseManager());
+  t.after(async () => {
+    await computer.stop();
+    if (before === undefined) delete process.env.GOOKO_CUA_DRIVER_BIN;
+    else process.env.GOOKO_CUA_DRIVER_BIN = before;
+  });
+  const win = { pid: 42, window_id: 7 };
+  const snapshotOf = (r: { data?: unknown }) => /snapshot_id=(s\d+)/.exec(JSON.stringify(r.data))?.[1];
+  const type = (token: string) => computer.callTool("c1", "type_text", { ...win, element_token: token, text: "x", delivery_mode: "background" }, root);
+
+  // The agent reads as the driver's guide says (Markdown by default): the field is still known as a password field.
+  const first = await computer.callTool("c1", "get_window_state", win, root);
+  const s1 = snapshotOf(first);
+  assert.ok(s1);
+  assert.equal((await type(`${s1}:2`)).code, "SECURE_FIELD_BLOCKED");
+  assert.equal((await computer.callTool("c1", "click", { ...win, x: 150, y: 110, background: true }, root)).code, "SECURE_FIELD_BLOCKED");
+
+  // A diff read names a new snapshot and none of the unchanged rows: row [2] is the same field under the new id.
+  const s2 = snapshotOf(await computer.callTool("c1", "get_window_state", { ...win, since: "latest" }, root));
+  assert.ok(s2 && s2 !== s1);
+  assert.equal((await type(`${s2}:2`)).code, "SECURE_FIELD_BLOCKED");
+  assert.equal((await type(`${s2}:3`)).ok, true);
+
+  // Rows renumbered: which one is the field is not known until a full read, which the next read becomes.
+  const s3 = snapshotOf(await computer.callTool("c1", "get_window_state", { ...win, since: "latest", max_depth: 7 }, root));
+  assert.ok(s3);
+  assert.equal((await type(`${s3}:3`)).code, "STALE_ELEMENT_TOKEN");
+  const full = await computer.callTool("c1", "get_window_state", { ...win, since: "latest" }, root);
+  assert.doesNotMatch(JSON.stringify(full.data), /no change since/);
+  const s4 = snapshotOf(full);
+  assert.ok(s4);
+  assert.equal((await type(`${s4}:2`)).code, "SECURE_FIELD_BLOCKED");
+  assert.equal((await type(`${s4}:3`)).ok, true);
+});
+
 test("the computer counts a refusal without isError as a failure, and passes the driver's code and next step on", async (t) => {
   const root = scratch("cua-computer");
   const bin = fakeDriverBinary(root, ["mcp", "--legacy-mcp"], false, {
