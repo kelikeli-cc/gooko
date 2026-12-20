@@ -12,7 +12,10 @@ export interface Migration {
   readonly up: (db: DatabaseSync) => void;
 }
 
-/** The version of the schema the stores' CREATE statements had when MIGRATIONS was last emptied. */
+/**
+ * The version of the schema the stores' CREATE statements had when MIGRATIONS was last emptied. Keep the line as it is,
+ * `const BASELINE = <n>;`: scripts/guard-migrations.mjs reads it from every release tag.
+ */
 const BASELINE = 14;
 
 export const MIGRATIONS: readonly Migration[] = [];

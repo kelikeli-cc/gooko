@@ -27,8 +27,8 @@ concurrency:
   # A newer push to a pull request makes the older run moot. Every push to main or a release/ branch gets a group of
   # its own: in a shared one, a waiting run would be replaced by the next push's, which plans only from its own
   # `before` and could leave the first push's macOS and iOS checks unrun; and a tag needs its commit's CI result.
-  group: ci-${{ (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))) && github.sha || github.ref }}
-  cancel-in-progress: ${{ !(github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))) }}
+  group: ci-${{ (github.ref == 'refs/heads/main' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/'))) && github.sha || github.ref }}
+  cancel-in-progress: ${{ !(github.ref == 'refs/heads/main' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/'))) }}
 
 jobs:
   plan:
