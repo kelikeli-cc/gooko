@@ -21,6 +21,7 @@ import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx"
 import { TextAreaSkeleton } from "./SettingsSkeletons.tsx";
 import { SetupChecklist } from "./SetupChecklist.tsx";
 import { settingsStyles } from "./settings.styles.ts";
+import { serverSaves } from "./settingsRules.ts";
 import type { SettingsSnapshotController } from "./useSettingsSnapshot.ts";
 
 export interface GeneralSettingsSectionProps {
@@ -166,7 +167,7 @@ export function GeneralSettingsSection({ client, controller, loadError }: Genera
       ) : (
         loadError
       )}
-      {snapshot && <ReplyLanguageRow controller={controller} />}
+      {serverSaves(snapshot, "replyLanguage") && <ReplyLanguageRow controller={controller} />}
 
       <MemorySettingsSection client={client} controller={controller} />
       <HostSettingsSection client={client} controller={controller} />
