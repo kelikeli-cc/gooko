@@ -18,7 +18,7 @@ import { parseArgs } from "node:util";
 
 const REPO_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
-// A path ending in "/" matches everything under it; any other matches that file only.
+// A path ending in "/" matches everything under it, one ending in "*" every path it begins; any other that file only.
 
 /** The protocol, push routing, the message queue, runs and attention: the modules test/e2e and test/models are written for. */
 const STATEFUL = [

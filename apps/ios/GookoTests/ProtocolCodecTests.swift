@@ -14,6 +14,13 @@ struct ProtocolCodecTests {
         #expect(["en", "zh-Hans"].contains(dict["language"] as? String ?? ""))
     }
 
+    @Test("Says its protocol version in hello: the server sends conversations only to an app in its window")
+    func helloCarriesProtocol() throws {
+        let data = try JSONEncoder().encode(ClientMessage.hello(token: "tok_123", platform: .ios))
+        let dict = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(dict["protocol"] as? Int == AppIdentity.protocolVersion)
+    }
+
     @Test("Decodes welcome message with self, host, and conversations")
     func decodesWelcome() throws {
         let json = """

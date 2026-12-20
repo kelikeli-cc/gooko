@@ -1,23 +1,22 @@
 // The protocol window (MIN_CLIENT_PROTOCOL, src/protocol.ts): an app from MIN_CLIENT_PROTOCOL on is sent conversations,
-// so what the server sends now must read as each version in the window did. Each version's samples are frozen when it
-// ships, in test/fixtures/protocol-samples-p<N>.json (a copy of test/fixtures/protocol-samples.json then), and never
-// edited after; the iOS tests decode them as well (the app reading a server of an older version). Against each:
+// so what the server sends now must read as each version in the window did (test/protocol-window.ts says how). Each
+// version is frozen as it ships: its samples (test/fixtures/protocol-samples-p<N>.json, a copy of
+// protocol-samples.json) and its closed values (protocol-values-p<N>.json, CLOSED_VALUES). The current version's may be
+// frozen again until a release has it; after that its files are never edited, and a version that leaves the window
+// (MIN_CLIENT_PROTOCOL raised past it) has its files removed. The iOS tests decode the frozen samples as well.
 //
-// - Every frozen sample is still sent, under its name, with every field it had, of the same JSON type.
-// - A `t`, `kind` or `type` is the value the frozen sample had, and where one is read (the same place in the same
-//   message) it takes no value that version did not know. A new message (`t`) is fine: both apps skip one they do not
-//   know.
-//
-// Shipping a protocol version: GOOKO_FREEZE_PROTOCOL=1 node --test test/protocol-window.test.ts writes its file.
+// Freezing the current version: GOOKO_FREEZE_PROTOCOL=1 node --test test/protocol-window.test.ts
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { clientReadsConversations, MIN_CLIENT_PROTOCOL, PROTOCOL_VERSION } from "../src/protocol.ts";
-import { type Json, type Sample, unreadable } from "./protocol-window.ts";
+import { CLOSED_VALUES, type Json, type Sample, unreadable } from "./protocol-window.ts";
 
-const CURRENT = new URL("./fixtures/protocol-samples.json", import.meta.url);
-const frozen = (version: number) => new URL(`./fixtures/protocol-samples-p${version}.json`, import.meta.url);
-const read = (url: URL) => JSON.parse(readFileSync(url, "utf8")) as Sample[];
+const FIXTURES = new URL("./fixtures/", import.meta.url);
+const CURRENT = new URL("protocol-samples.json", FIXTURES);
+const samplesOf = (version: number) => new URL(`protocol-samples-p${version}.json`, FIXTURES);
+const valuesOf = (version: number) => new URL(`protocol-values-p${version}.json`, FIXTURES);
+const read = <T>(url: URL) => JSON.parse(readFileSync(url, "utf8")) as T;
 
 test("an app is sent conversations from MIN_CLIENT_PROTOCOL on; below it, none", () => {
   assert.ok(MIN_CLIENT_PROTOCOL <= PROTOCOL_VERSION);
@@ -34,52 +33,74 @@ test("an app is sent conversations from MIN_CLIENT_PROTOCOL on; below it, none",
 });
 
 test("what the server sends reads as every protocol version in the window", () => {
-  if (process.env.GOOKO_FREEZE_PROTOCOL === "1" && !existsSync(frozen(PROTOCOL_VERSION))) {
-    writeFileSync(frozen(PROTOCOL_VERSION), readFileSync(CURRENT));
+  if (process.env.GOOKO_FREEZE_PROTOCOL === "1") {
+    writeFileSync(samplesOf(PROTOCOL_VERSION), readFileSync(CURRENT));
+    writeFileSync(valuesOf(PROTOCOL_VERSION), `${JSON.stringify(CLOSED_VALUES, null, 2)}\n`);
   }
-  const now = read(CURRENT);
+  const now = { samples: read<Sample[]>(CURRENT), values: CLOSED_VALUES };
   for (let version = MIN_CLIENT_PROTOCOL; version <= PROTOCOL_VERSION; version += 1) {
-    assert.ok(existsSync(frozen(version)), `protocol ${version} is in the window and has no frozen samples: GOOKO_FREEZE_PROTOCOL=1 when it ships`);
-    assert.deepEqual(unreadable(read(frozen(version)), now), [], `an app on protocol ${version} could not read these`);
+    for (const file of [samplesOf(version), valuesOf(version)]) {
+      assert.ok(existsSync(file), `protocol ${version} is in the window and has no ${file.pathname.split("/").at(-1)}: GOOKO_FREEZE_PROTOCOL=1 as it ships`);
+    }
+    const before = { samples: read<Sample[]>(samplesOf(version)), values: read<Record<string, string[]>>(valuesOf(version)) };
+    assert.deepEqual(unreadable(before, now), [], `an app on protocol ${version} could not read these`);
+  }
+  // Out of the window, out of the fixtures: the iOS tests decode every frozen version there is.
+  for (const name of readdirSync(FIXTURES)) {
+    const version = Number(/^protocol-(?:samples|values)-p(\d+)\.json$/.exec(name)?.[1]);
+    if (version) assert.ok(version >= MIN_CLIENT_PROTOCOL && version <= PROTOCOL_VERSION, `${name} is outside the window: remove it`);
   }
 });
 
-test("the window's check catches what an older app could not read", () => {
+test("the window's check catches what an older app could not read, and lets what it can through", () => {
   const before: Sample[] = [
-    { name: "snapshot", message: { t: "snapshot", entries: [{ kind: "user", text: "hi", at: 1 }], total: 1 } },
-    { name: "state", message: { t: "state", running: false } },
-  ];
-  const same = structuredClone(before);
-  assert.deepEqual(unreadable(before, same), []);
-  // Added: a field, a message, a known kind in another item. All readable.
-  const added: Sample[] = [
+    { name: "snapshot", message: { t: "snapshot", entries: [{ kind: "user", text: "hi", at: 1, cost: 0.5 }], total: 1, files: { aaa: { size: 1 } } } },
     {
-      name: "snapshot",
-      message: {
-        t: "snapshot",
-        entries: [
-          { kind: "user", text: "hi", at: 1, extra: [1] },
-          { kind: "user", text: "" },
-        ],
-        total: 1,
-        more: true,
-      },
+      name: "snapshot, a reply",
+      message: { t: "snapshot", entries: [{ kind: "assistant", parts: [], stop: { kind: "error", errorKind: "quota" } }], total: 1 },
     },
-    { name: "state", message: { t: "state", running: false } },
-    { name: "something new", message: { t: "new_message", kind: "anything" } },
+    { name: "state", message: { t: "state", running: false, note: "x" } },
+    { name: "state, quiet", message: { t: "state", running: true } },
   ];
-  assert.deepEqual(unreadable(before, added), []);
-  const broken = (message: Json, name = "snapshot") => unreadable(before, [...before.filter((s) => s.name !== name), { name, message }]);
-  assert.deepEqual(broken({ t: "snapshot", entries: [{ kind: "user", at: 1 }], total: 1 }), ["snapshot.entries.0.text: gone"]);
-  assert.deepEqual(broken({ t: "snapshot", entries: [{ kind: "user", text: "hi", at: "1" }], total: 1 }), ["snapshot.entries.0.at: was number, now string"]);
-  assert.deepEqual(broken({ t: "snapshot", entries: [{ kind: "user", text: "hi", at: 1 }], total: null }), ["snapshot.total: was number, now null"]);
-  assert.deepEqual(broken({ t: "snapshot", entries: [], total: 1 }), ["snapshot.entries: had 1 items, now 0"]);
-  assert.deepEqual(broken({ t: "snapshot", entries: [{ kind: "agent", text: "hi", at: 1 }], total: 1 }), [
-    'snapshot.entries.0.kind: was "user", now "agent"',
-    'snapshot.entries.[].kind: "agent" is new',
+  const values = { "EntryStop.kind": ["aborted", "error"], ModelErrorKind: ["quota"] };
+  const check = (samples: Sample[], nowValues: Record<string, string[]> = values) => unreadable({ samples: before, values }, { samples, values: nowValues });
+  const replace = (name: string, message: Json) => before.map((sample) => (sample.name === name ? { name, message } : sample));
+  assert.deepEqual(check(structuredClone(before)), []);
+  // Added: a field, a message, an item, a sample, an entry of every kind it knew; a file by another id; an integer
+  // where it had fractions; a new value in a set the older app does not have.
+  const added: Sample[] = [
+    ...replace("snapshot", {
+      t: "snapshot",
+      entries: [
+        { kind: "user", text: "hi", at: 1, cost: 1, extra: [1] },
+        { kind: "user", text: "", at: 2, cost: 0.1 },
+      ],
+      total: 1,
+      more: true,
+      files: { bbb: { size: 2, name: "x" } },
+    }),
+    { name: "something new", message: { t: "new_message", kind: "anything" } },
+    { name: "state, again", message: { t: "state", running: false } },
+  ];
+  assert.deepEqual(check(added, { ...values, "NewSet.kind": ["x"] }), []);
+  // A field gone, or retyped, in a frozen sample or in an item or sample it did not have.
+  assert.deepEqual(check(replace("snapshot", { t: "snapshot", entries: [{ kind: "user", at: 1, cost: 0.5 }], total: 1 })), [
+    "snapshot.entries[]#user.text: gone",
   ]);
-  // A new kind in an item the older app reads, though every frozen sample is still as it was.
-  const newKind = [...before, { name: "another", message: { t: "snapshot", entries: [{ kind: "poll" }], total: 1 } }];
-  assert.deepEqual(unreadable(before, newKind), ['snapshot.entries.[].kind: "poll" is new']);
-  assert.deepEqual(unreadable(before, [before[0]!]), ['"state": no longer sent (or renamed)']);
+  assert.deepEqual(check([...before, { name: "more", message: { t: "snapshot", entries: [{ kind: "user", text: "", at: 1.5, cost: 1 }], total: 1 } }]), [
+    "snapshot.entries[]#user.at: was integer, now number",
+  ]);
+  assert.deepEqual(check(replace("snapshot", { t: "snapshot", entries: [], total: null })), ["snapshot.total: was integer, now null"]);
+  assert.deepEqual(check(replace("snapshot", { t: "snapshot", entries: [], total: 1, files: { c: { size: "1" } } })), [
+    "snapshot.files{}.size: was integer, now string",
+  ]);
+  // An optional field (not in every frozen sample at its place) may be left out, not retyped.
+  assert.deepEqual(check(replace("state", { t: "state", running: false })), []);
+  assert.deepEqual(check(replace("state", { t: "state", running: false, note: 1 })), ["state.note: was string, now integer"]);
+  // A value the older app does not know.
+  assert.deepEqual(check(structuredClone(before), { "EntryStop.kind": ["aborted", "error", "length"], ModelErrorKind: ["quota", "billing"] }), [
+    'EntryStop.kind: "length" is new',
+    'ModelErrorKind: "billing" is new',
+  ]);
+  assert.deepEqual(check(before.filter((sample) => sample.name !== "state")), ['"state": no longer sent (or renamed)']);
 });

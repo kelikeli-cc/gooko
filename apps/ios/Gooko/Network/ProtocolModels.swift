@@ -399,6 +399,7 @@ public enum ClientMessage: Sendable, Encodable {
     private enum CodingKeys: String, CodingKey {
         case t, token, platform, subscribe, state, conversationId, code, name, conversation, since, beforeSeq, limit,
             key, command, method, params, language
+        case protocolVersion = "protocol"
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -409,6 +410,8 @@ public enum ClientMessage: Sendable, Encodable {
             try c.encode("hello", forKey: .t)
             try c.encode(token, forKey: .token)
             try c.encode(platform, forKey: .platform)
+            // The server sends conversations only to an app in its protocol window (src/protocol.ts).
+            try c.encode(AppIdentity.protocolVersion, forKey: .protocolVersion)
             try c.encodeIfPresent(subscribe, forKey: .subscribe)
             try c.encodeIfPresent(state, forKey: .state)
             try c.encodeIfPresent(conversationId, forKey: .conversationId)

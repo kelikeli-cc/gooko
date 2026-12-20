@@ -496,14 +496,17 @@ export const PROTOCOL_VERSION = 15;
 /**
  * The oldest app protocol the server still sends conversations to (docs/guardrails/protocol-and-projection.md, I8). An
  * app below it is welcomed and answered, but sent no conversation: it could not read one. Kept below PROTOCOL_VERSION
- * only while what the server sends still reads as every version from it: fields only added (optional for the apps),
- * none removed, retyped or given a value an older app does not know; `test/protocol-window.test.ts` holds the server to
- * the frozen samples of each version in the window (`test/fixtures/protocol-samples-p<N>.json`). Raise it, up to
- * PROTOCOL_VERSION, for a change an older app cannot read.
+ * only while what the server sends still reads as every version from it: fields the apps always got still sent, with
+ * the same JSON type, and no value of a closed set they do not know. `test/protocol-window.test.ts` holds the server
+ * to each version's frozen samples and values (`test/fixtures/protocol-samples-p<N>.json`, `protocol-values-p<N>.json`).
+ * Raise it, up to PROTOCOL_VERSION, for a change an older app cannot read.
  */
 export const MIN_CLIENT_PROTOCOL = 15;
 
-/** Whether an app that says `protocol` in its `hello` is sent conversations; one that names none predates the handshake. */
+/**
+ * Whether an app that says `protocol` in its `hello` is sent conversations (snapshots, updates, history). One that names
+ * none predates the handshake (the desktop app before it, the iOS app before 0.2.1), and is sent them as before.
+ */
 export function clientReadsConversations(protocol: number | undefined, min: number = MIN_CLIENT_PROTOCOL): boolean {
   return protocol === undefined || protocol >= min;
 }
