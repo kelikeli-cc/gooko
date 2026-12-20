@@ -24,7 +24,8 @@ host Mac
 │                                                                             │
 │ Pi children × N  (cwd = a worktree, a project folder or an assistant home)  │
 └─────────────────────────────────────────────────────────────────────────────┘
-        ▲ LAN, or any private network the owner sets up (Gooko does no networking of its own)
+        ▲ LAN, or any private network the owner sets up (Gooko does no networking of its own);
+        │ loopback only until the owner pairs another device or turns on listenOnNetwork
 ┌───────┴──────────────────────────┐   ┌──────────────────────────────┐
 │ desktop app (Electron, apps/desktop)│   │ iOS app (SwiftUI, apps/ios)   │
 └──────────────────────────────────┘   └──────────────────────────────┘
@@ -44,7 +45,7 @@ These shape the code; change them only on purpose.
 | 3 | The bridge uses Pi's extension UI sub-protocol | Only the server holds a child's stdio, so commands the agent runs cannot reach the channel: no socket, no capability token |
 | 4 | Full access by default | Conversations run with the same rights as Pi in a terminal: no sandbox, no command gate, no approvals. The base prompt asks the agent to check with the owner before force pushes, deleting remote branches, merging PRs, commenting on other people's PRs or changing Gooko's own configuration. See `SECURITY.md` |
 | 5 | Repository content is loaded as text, never as code | A session loads the repository's `AGENTS.md`/`CLAUDE.md`, skills and prompt templates; it refuses `.pi/extensions`, `.pi/settings.json`, `.pi/mcp.json` and `.pi/SYSTEM.md` (`src/project.ts`) |
-| 6 | Every client call needs a device token, loopback included | Without a sandbox an agent can reach local ports |
+| 6 | Every client call needs a device token, loopback included; the server listens on loopback until the owner lets other devices in | Without a sandbox an agent can reach local ports; a host whose owner only uses it from that Mac is not on the network at all. Pairing another device turns `listenOnNetwork` on, an install from before the setting kept every interface, `GOOKO_BIND` overrides it, and a change moves the listener without dropping connections (`src/settings.ts`, `src/server-listen.ts`) |
 | 7 | Self-signed TLS with a pinned fingerprint | Clients reach the host by LAN address, `.local` name or a private-network address; they pin the certificate's SHA-256 from the pairing link instead of checking host names (`src/tls.ts`, `src/pairing.ts`) |
 | 8 | Several people can share one host | Product-level privacy, not OS isolation: see `docs/multi-user.md` |
 | 9 | A project has memory; a session does not | A session ends with its task, so what it learned that the repository cannot hold (pitfalls of this host, how outside services behave, why something was decided) belongs to its project: `~/.gooko/projects/<id>/memory/notes.md` (`src/projects/notes.ts`), its person's, never in the repository. Notes are appended via `note_project` and read as files on demand, not placed in the system prompt, so they rank with repository text (decision 5); see `docs/memory.md`. A session an assistant opens for work that is not code (no project) is given that assistant's memory index to read and changes none of it: what is worth keeping goes back in its reply, for the assistant to note |

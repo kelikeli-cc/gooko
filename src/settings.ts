@@ -6,7 +6,7 @@ import { isAbsolute, join } from "node:path";
 import { writeFileAtomic } from "./atomic-write.ts";
 import { clientError } from "./client-errors.ts";
 import type { GookoHome } from "./home.ts";
-import { normalizeServerUrl } from "./pairing.ts";
+import { isLoopbackBind, normalizeServerUrl } from "./pairing.ts";
 import { personDir } from "./people.ts";
 import type { AutomationControlSettings, KeepAwakeMode, McpRoleScope, PersonPushSettings, QuietHoursSettings } from "./protocol.ts";
 import { supportedThinkingLevels, THINKING_LEVELS } from "./shared/thinking.ts";
@@ -55,6 +55,13 @@ export interface Settings {
   readonly computerControl: AutomationControlSettings;
   /** Host sleep prevention mode (macOS caffeinate -i -s): off, while runs are active, or always. */
   readonly keepAwake: KeepAwakeMode;
+  /**
+   * Whether the client API listens on every network interface (other devices can reach it, each still pairing) or on
+   * loopback only (this Mac alone). A new home starts with false, a home from before the setting keeps true
+   * (`pinListenOnNetwork`); pairing another device turns it on (`openForPairing`). `GOOKO_BIND` overrides it: then this
+   * says whether that address is reachable from other devices, and Settings cannot change it.
+   */
+  readonly listenOnNetwork: boolean;
   /** What a self-update tracks instead of the install checkout's upstream (src/update). */
   readonly update: { readonly remote?: string; readonly branch?: string };
   /**
@@ -220,6 +227,9 @@ export function loadSettings(home: Pick<GookoHome, "root">, env: NodeJS.ProcessE
     browserControl: parseAutomationControl(raw.browserControl),
     computerControl: parseAutomationControl(raw.computerControl),
     keepAwake: raw.keepAwake === "off" || raw.keepAwake === "running" || raw.keepAwake === "always" ? raw.keepAwake : "running",
+    // Absent: a home from before the setting that was never pinned (or an unreadable file), which listened on every
+    // interface. A new home has it written as false before anything else (pinListenOnNetwork).
+    listenOnNetwork: env.GOOKO_BIND !== undefined ? !isLoopbackBind(env.GOOKO_BIND) : raw.listenOnNetwork !== false,
     update: parseUpdateSettings(raw.update),
     memoryDream: parseMemoryDream(raw.memoryDream),
     memoryRecall: parseMemoryRecall(raw.memoryRecall),
@@ -300,6 +310,56 @@ export function pinFolderDefaults(home: GookoHome, exists: (path: string) => boo
   if (!("worktreeRoot" in raw)) patch.worktreeRoot = `${roots[0] ?? "~/Developer"}/gooko-worktrees`;
   if (!("browseRoots" in raw)) patch.browseRoots = roots.length > 0 ? roots : ["~"];
   if (Object.keys(patch).length > 0) saveSettings(home, patch);
+}
+
+/** Every interface: other devices on the network can reach the server. */
+export const NETWORK_BIND = "0.0.0.0";
+/** This Mac alone (the host's own app connects to 127.0.0.1). */
+export const LOOPBACK_BIND = "127.0.0.1";
+
+/** Where the client API listens and what decides it: `GOOKO_BIND` in the environment, else `listenOnNetwork`. */
+export interface ListenAddress {
+  readonly address: string;
+  readonly source: "env" | "settings";
+}
+
+export function listenAddress(home: Pick<GookoHome, "root">, env: NodeJS.ProcessEnv = process.env): ListenAddress {
+  if (env.GOOKO_BIND !== undefined) return { address: env.GOOKO_BIND, source: "env" };
+  return { address: loadSettings(home, env).listenOnNetwork ? NETWORK_BIND : LOOPBACK_BIND, source: "settings" };
+}
+
+/**
+ * Writes `listenOnNetwork` once, before the server or a command opens the database: false for a new home (no
+ * settings.json and no server/app.sqlite yet), true for a home that has either but not the key (it listened on every
+ * interface before the setting existed, and devices may reach it from elsewhere). A settings file that does not read
+ * is left alone (it reads as true).
+ */
+export function pinListenOnNetwork(home: GookoHome, exists: (path: string) => boolean = existsSync): void {
+  const file = join(home.root, "settings.json");
+  if (exists(file)) {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(readFileSync(file, "utf8"));
+    } catch {
+      return;
+    }
+    if (!raw || typeof raw !== "object" || Array.isArray(raw) || "listenOnNetwork" in raw) return;
+    saveSettings(home, { listenOnNetwork: true });
+    return;
+  }
+  saveSettings(home, { listenOnNetwork: exists(join(home.root, "server", "app.sqlite")) });
+}
+
+/**
+ * Before a pairing link for a device that is not this Mac: a server kept on loopback by the setting starts listening
+ * on the network (`listenOnNetwork: true`; the running server applies it). `GOOKO_BIND` is left as it is. Returns
+ * where the server is to listen now and whether this turned it on.
+ */
+export function openForPairing(home: GookoHome, env: NodeJS.ProcessEnv = process.env): ListenAddress & { readonly turnedOn: boolean } {
+  const now = listenAddress(home, env);
+  if (now.source === "env" || !isLoopbackBind(now.address)) return { ...now, turnedOn: false };
+  saveSettings(home, { listenOnNetwork: true });
+  return { ...listenAddress(home, env), turnedOn: true };
 }
 
 /** Merges `patch` into settings.json (unknown keys kept). */

@@ -44,7 +44,7 @@ The dedicated browser keeps one Chrome profile per person in
 
 ## Uninstall the app
 
-1. In the app: Settings → Host & devices → **Remove this Mac's server**. It stops the service, removes its LaunchAgent
+1. In the app: Settings → Devices → Advanced → **Remove this Mac's server**. It stops the service, removes its LaunchAgent
    (`~/Library/LaunchAgents/com.yikzero.gooko.server.plist`) and the copy of the server in `~/.gooko/server/`, and
    keeps your data. The label comes from `apps/desktop/electron/identity.json`.
 2. Quit Gooko and move it from Applications to the Trash.
@@ -79,19 +79,19 @@ own is up to them.
 ## Environment variables
 
 Settings for the server go in `~/.gooko/server/gooko.env`, one `KEY=value` per line, read when the service starts:
-restart it after a change (Settings → Host & devices → Repair background service, or `scripts/launchd.sh restart`).
+restart it after a change (Settings → Devices → Advanced → Repair background service, or `scripts/launchd.sh restart`).
 
 | Variable | Meaning | Default |
 |---|---|---|
 | `GOOKO_HTTP_PROXY` | HTTP proxy for model requests; while set, Settings shows it and cannot change it | none (Settings) |
 | `GOOKO_PORT` | port of the client API (wss) | `4801` |
-| `GOOKO_BIND` | address it listens on; `127.0.0.1` keeps it to the host | `0.0.0.0` (every interface) |
+| `GOOKO_BIND` | address it listens on, instead of the host setting below; while set, Settings shows it and cannot change it, and pairing does not change it | none: the setting (`127.0.0.1` on a new install, `0.0.0.0` on one from before the setting) |
 | `GOOKO_IDLE_MINUTES` | a conversation's Pi process is stopped after this long idle | `30` |
 | `GOOKO_LONG_TERM_IDLE_MINUTES` | the same for the long-lived conversations of Gooko and the assistants | `65` |
 | `GOOKO_MAX_PROCESSES` | Pi processes at once; at the limit the least recently used idle one is stopped | `8` |
 | `GOOKO_MAX_RUNNING_SESSIONS` | coding sessions running at once, per person; more wait their turn | `3` |
 | `GOOKO_MODEL` | model (`provider/model`) used instead of the one chosen in Settings | none |
-| `GOOKO_PUBLIC_URLS` | extra addresses for pairing links, comma-separated (`wss://host:4801`); Settings → Host & devices → Remote access URLs does the same | none |
+| `GOOKO_PUBLIC_URLS` | extra addresses for pairing links, comma-separated (`wss://host:4801`); Settings → Devices → Advanced → Remote access URLs does the same | none |
 | `GOOKO_REQUIRE_MOUNT` | a volume that must be mounted before the server starts (code on an external drive); launchd tries again until it is | none |
 | `GOOKO_VAULT_KEY` | the vault master key (64 hex digits) instead of the Keychain | none |
 | `GOOKO_VAULT_KEY_FILE` | a file holding that key (mode 600; relative to `~/.gooko/server/`) | `server/vault.key` if it exists, else the Keychain |
@@ -125,7 +125,7 @@ Gooko connects to model providers and GitHub directly. First-run setup asks abou
 reason: macOS's network settings have a proxy turned on (`scutil --proxy`), the server was started with
 `HTTPS_PROXY`, `HTTP_PROXY` or `ALL_PROXY` set, or the test message could not reach the provider. The step offers
 the system's proxy, another address or none, and Gooko's proxy setting stays empty unless you choose one there.
-Without such a reason setup goes straight to the sign-in. Either way the proxy is in Settings → Host & devices → HTTP
+Without such a reason setup goes straight to the sign-in. Either way the proxy is in Settings → General → HTTP
 proxy. Once one is set, model requests always go through it, and so do the commands a conversation runs; a switch
 beside it, off unless you turn it on, sends Gooko's own requests (GitHub checks, updates, push notifications) through
 it too.
@@ -177,8 +177,8 @@ does that. To keep the server stopped without uninstalling: `launchctl disable g
 A packaged app (`pnpm desktop:package`) carries the server, its own Node and Pi's search tools: on a Mac where no
 server runs, **Use on this Mac → Install and start** sets that copy up as the background service, with no
 checkout, Node or pnpm. It copies `Gooko Server.app` to `~/.gooko/server/` and writes the same LaunchAgent; Settings
-→ Host & devices → Remove this Mac's server takes it away again (the data stays), and Repair background service
-installs it again. A service installed from a checkout is never touched by the app.
+→ Devices → Advanced → Remove this Mac's server takes it away again (the data stays), and Repair background service
+there installs it again. A service installed from a checkout is never touched by the app.
 
 The first time the owner connects on the host, the app walks through what is still missing: Apple's command line
 tools (git), the network (only when a proxy seems needed), a model sign-in and a test message. Anything skipped
@@ -189,16 +189,25 @@ stays in Settings → General.
 - **Desktop app on the host**: `pnpm desktop:dev` (or a packaged build, `pnpm desktop:package`), then choose
   **Use on this Mac**.
 - **Other devices**: print a pairing link on the host and open it on the other device, or scan its QR code from the
-  desktop app (Settings → Host & devices → Pair new device):
+  desktop app (Settings → Devices → Pair new device):
 
   ```bash
   node src/cli.ts pair
   ```
 
-  Devices outside your LAN need a private network to the host. A mesh VPN address in `100.64.0.0/10` (Tailscale) is
-  found by itself: new pairing links carry it, and a device paired before learns it the next time it connects. Any
-  other way in (a WireGuard address, a tunnel, your own domain) goes in Settings → Host & devices → Remote access
-  URLs.
+  A new install listens on the host alone (`127.0.0.1`), so nothing else on the network can reach it until you want
+  another device to. Making a pairing link for another device (either way above, or inviting a member) turns on the
+  host setting `listenOnNetwork` (`~/.gooko/settings.json`), and the server then listens on every interface, at once
+  and without dropping the apps already connected. The host's own app ("Use on this Mac") does not turn it on. Turn it
+  off again in Settings → Devices (Allow other devices to connect) to keep the server to the host; devices paired before can't connect while it
+  is off. An install from before this setting keeps listening on every interface. `GOOKO_BIND` in `gooko.env`
+  overrides the setting; when it keeps the server on `127.0.0.1`, a pairing link is refused with that reason unless a
+  remote access URL (below) leads to the host.
+
+  Devices outside your LAN need a private network to the host. A mesh VPN address in `100.64.0.0/10` (the range most
+  mesh VPNs hand out) is found by itself: new pairing links carry it, and a device paired before learns it the next time it connects. Any
+  other way in (a WireGuard address, a tunnel, your own domain) goes in Settings → Devices → Advanced → Remote
+  access URLs.
 - **iPhone**: build it yourself, see `apps/ios/README.md`.
 
 ### When something is wrong

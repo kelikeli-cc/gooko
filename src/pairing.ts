@@ -10,7 +10,7 @@ import { writeFileAtomic } from "./atomic-write.ts";
 const EXCLUDED_NIC = /^(bridge|utun|awdl|llw|vmenet|anpi)/;
 
 /**
- * 100.64.0.0/10, the range a mesh VPN (Tailscale and the like) gives each of its devices. On macOS such an address
+ * 100.64.0.0/10 (shared address space), the range a mesh VPN commonly gives each of its devices. On macOS such an address
  * sits on a `utun` interface, next to the tunnels that are left out: it is the one a paired device reaches from
  * outside the home network, so it is kept.
  */
@@ -56,7 +56,7 @@ export function isLoopback(address: string | undefined): boolean {
 
 /**
  * True when a direct socket connection originates from this host itself: loopback OR one of this host's own
- * network interface addresses (e.g. local desktop app connecting via LAN/Tailscale IP). A tunnel that ends on the
+ * network interface addresses (e.g. local desktop app connecting via a LAN or mesh VPN address). A tunnel that ends on the
  * host (a VPN server, a reverse proxy, a relay client) gives a remote device the same address, so this alone never
  * makes a connection local: `isLocalConnection` also asks for the local secret. Never use it for `pair_local`
  * authentication either: `checkLocalPair` keeps the stricter `isLoopback` check.
@@ -117,26 +117,56 @@ export function collectHostLanAddresses(interfaces: NodeJS.Dict<NetworkInterface
   return [...lan, ...mesh];
 }
 
-/** The addresses of `collectHostLanAddresses` as `wss://` URLs, plus the host's `.local` name. */
+/** A listen address that only this host can reach: 127.0.0.0/8, ::1 or `localhost`. */
+export function isLoopbackBind(address: string): boolean {
+  const host = address
+    .trim()
+    .replace(/^\[(.*)\]$/, "$1")
+    .toLowerCase();
+  return host === "localhost" || host === "::1" || /^127(?:\.\d{1,3}){3}$/.test(normalizeIp(host) ?? "");
+}
+
+/** A listen address that takes every interface (`0.0.0.0`, `::`; empty is what Node does with no host). */
+const isAnyBind = (address: string) => ["", "0.0.0.0", "::", "[::]"].includes(address.trim());
+
+/**
+ * The addresses of `collectHostLanAddresses` a device can reach the server at when it listens on `bind`: all of them
+ * on every interface, none on loopback, and the one address when it is bound to just that.
+ */
+export function reachableLanAddresses(bind: string, interfaces: NodeJS.Dict<NetworkInterfaceInfo[]> = networkInterfaces()): string[] {
+  const all = collectHostLanAddresses(interfaces);
+  if (isAnyBind(bind)) return all;
+  return all.filter((ip) => ip === normalizeIp(bind));
+}
+
+/**
+ * The addresses of `reachableLanAddresses` as `wss://` URLs, plus the host's `.local` name (which resolves to whichever
+ * interface the device shares, so only while the server listens on all of them).
+ */
 export function collectLanUrls(
   port: number,
   interfaces: NodeJS.Dict<NetworkInterfaceInfo[]> = networkInterfaces(),
   localHostName: string | undefined = macLocalHostName(),
+  bind = "0.0.0.0",
 ): string[] {
-  const urls = new Set<string>(collectHostLanAddresses(interfaces).map((ip) => `wss://${ip}:${port}`));
-  if (localHostName?.trim()) urls.add(`wss://${localHostName.trim().toLowerCase()}.local:${port}`);
+  const urls = new Set<string>(reachableLanAddresses(bind, interfaces).map((ip) => `wss://${ip}:${port}`));
+  if (isAnyBind(bind) && localHostName?.trim()) urls.add(`wss://${localHostName.trim().toLowerCase()}.local:${port}`);
   return [...urls];
 }
 
-/** Full ordered, deduplicated list of server URLs for a pairing link: LAN + mesh VPN + settings.publicUrls + GOOKO_PUBLIC_URLS. */
+/**
+ * Full ordered, deduplicated list of server URLs for a pairing link: the LAN and mesh VPN addresses the server listens
+ * on (`bind`), then settings.publicUrls and GOOKO_PUBLIC_URLS (a tunnel or proxy can end on this host's loopback).
+ */
 export function pairingUrls(
   port: number,
   publicUrls: readonly string[] = [],
   env: NodeJS.ProcessEnv = process.env,
   interfaces?: NodeJS.Dict<NetworkInterfaceInfo[]>,
   localHostName?: string,
+  bind = "0.0.0.0",
 ): string[] {
-  const urls = new Set<string>(collectLanUrls(port, interfaces, localHostName));
+  const urls = new Set<string>(isLoopbackBind(bind) ? [] : collectLanUrls(port, interfaces, localHostName, bind));
   const extra = [...publicUrls, ...(env.GOOKO_PUBLIC_URLS ?? "").split(",")];
   for (const raw of extra) {
     const normalized = normalizeServerUrl(raw);
