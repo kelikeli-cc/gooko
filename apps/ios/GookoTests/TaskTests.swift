@@ -253,10 +253,9 @@ struct TaskTests {
         defer { try? FileManager.default.removeItem(at: cache) }
         let board = TaskBoard()
         board.set([task("a", .parked, project: "app")], [], cache: cache)
-        // The file is written off the main thread: wait for it.
-        for _ in 0..<100 where !FileManager.default.fileExists(atPath: cache.path) {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        // The file is written off the main thread, at utility priority: wait for that write, not for a while (a busy
+        // machine can take seconds to run it).
+        await board.pendingWrite?.value
         let next = TaskBoard()
         next.restore(cache)
         #expect(next.tasks.map(\.id) == ["a"])
@@ -271,9 +270,7 @@ struct TaskTests {
         live.restore(cache)
         #expect(live.tasks.map(\.id) == ["b"])
         board.clear(cache)
-        for _ in 0..<100 where FileManager.default.fileExists(atPath: cache.path) {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        await board.pendingWrite?.value
         #expect(board.tasks.isEmpty)
         #expect(!FileManager.default.fileExists(atPath: cache.path))
     }
