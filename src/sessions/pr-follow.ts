@@ -124,7 +124,12 @@ export type FollowResult =
 
 const stateKey = (id: string) => `pr-follow:${id}`;
 
-const samePr = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+/** A PR's address without what a browser adds (`/files`, `#discussion…`, a query): host, repository and number. */
+const prKey = (url: string) => {
+  const match = /^https?:\/\/([^/\s]+)\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)/i.exec(url.trim());
+  return (match ? `${match[1]}/${match[2]}/${match[3]}/${match[4]}` : url.trim()).toLowerCase();
+};
+const samePr = (a: string, b: string) => prKey(a) === prKey(b);
 
 /**
  * The PRs chosen (`approved`). A state from before PRs were chosen one by one followed the PRs it had looked at (`prs`);

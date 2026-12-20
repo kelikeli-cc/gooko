@@ -33,10 +33,12 @@ export function createPrFollowTools(host: HostCall, json: JsonWrap) {
       label: "Stop following pull request",
       exposure: "model-only",
       description:
-        "Stop Gooko following this session's pull request: no more wake-ups for its checks, reviews or conflicts. Use it when your person asks to stop.",
-      parameters: Type.Object({}),
-      async execute(_id, _params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "unfollow_pr", {}));
+        "Stop Gooko following this session's pull request: no more wake-ups for its checks, reviews or conflicts. Use it when your person asks to stop. Pass pr, its address, to stop only that one of several; without it every PR of the session stops.",
+      parameters: Type.Object({
+        pr: Type.Optional(Type.String({ description: "The pull request's address, such as https://github.com/acme/app/pull/7" })),
+      }),
+      async execute(_id, params, _signal, _onUpdate, ctx) {
+        return json(await host(ctx, "unfollow_pr", params.pr ? { pr: params.pr } : {}));
       },
     }),
   ];
