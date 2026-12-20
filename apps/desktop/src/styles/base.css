@@ -112,6 +112,15 @@
   }
 }
 
+/* Freeze CSS transitions for one frame while toggling light/dark theme so every control swaps in lockstep.
+   Explicitly list ::before/::after rather than using :is(), because CSS Selectors 4 drops pseudo-elements inside :is(). */
+html[data-theme-switching],
+html[data-theme-switching] *,
+html[data-theme-switching] *::before,
+html[data-theme-switching] *::after {
+  transition: none !important;
+}
+
 /* Reduce motion: whatever moves or slides arrives at once, wherever it is styled; a spinner keeps turning, slowly
    (components/ui/Spinner.tsx), as it says that something runs. !important wins over the normal rules of every layer. */
 @media (prefers-reduced-motion: reduce) {

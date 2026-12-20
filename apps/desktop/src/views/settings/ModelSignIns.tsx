@@ -169,12 +169,14 @@ export function ModelSignIns({ client, onChanged }: { client: GookoClient; onCha
               <b {...stylex.props(settingsStyles.labelTitle)}>{t("modelAuth.piLink")}</b>
               <small {...stylex.props(settingsStyles.labelDesc, link.dangling && settingsStyles.errorText)}>{linkDesc}</small>
             </span>
-            <Switch
-              aria-label={t("modelAuth.piLink")}
-              checked={link.linked}
-              disabled={busy === "pi"}
-              onCheckedChange={() => void act("pi", { action: link.linked ? "unlink_pi" : "link_pi" })}
-            />
+            <span {...stylex.props(settingsStyles.control)}>
+              <Switch
+                aria-label={t("modelAuth.piLink")}
+                checked={link.linked}
+                disabled={busy === "pi"}
+                onCheckedChange={() => void act("pi", { action: link.linked ? "unlink_pi" : "link_pi" })}
+              />
+            </span>
           </div>
         </section>
       )}

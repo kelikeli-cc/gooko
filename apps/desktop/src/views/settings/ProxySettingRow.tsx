@@ -5,7 +5,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Switch } from "@/components/ui/Switch";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { TextField } from "@/components/ui/TextField";
 import { sharedStyles } from "@/theme/shared.styles";
 import type { GookoClient } from "../../client.ts";
@@ -182,6 +182,8 @@ export function ProxySettingRow({ client, owner, disabled = false, snapshot, app
 }
 
 /** Whether the server's own requests (git, updates, push) take the proxy too: the owner's to choose, also while GOOKO_HTTP_PROXY decides the address. */
+type ProxyScope = "conversations" | "all";
+
 export function ProxyScopeRow({
   client,
   disabled = false,
@@ -195,7 +197,7 @@ export function ProxyScopeRow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const mountedRef = useRef(true);
-  const everything = snapshot?.settings.httpProxyScope === "all";
+  const scope: ProxyScope = snapshot?.settings.httpProxyScope === "all" ? "all" : "conversations";
 
   useEffect(() => {
     mountedRef.current = true;
@@ -204,13 +206,14 @@ export function ProxyScopeRow({
     };
   }, []);
 
-  const setEverything = async (next: boolean) => {
+  const setScope = async (next: ProxyScope) => {
+    if (next === scope) return;
     setBusy(true);
     setError("");
     try {
       await enqueuePatch(async () => {
         try {
-          const updated = await client.request<SettingsSnapshot>("save_settings", { httpProxyScope: next ? "all" : "conversations" });
+          const updated = await client.request<SettingsSnapshot>("save_settings", { httpProxyScope: next });
           applySnapshot(updated);
           if (mountedRef.current) showToast(t("settings.saved"));
           return true;
@@ -228,15 +231,22 @@ export function ProxyScopeRow({
     <>
       <div {...stylex.props(settingsStyles.row, divided && settingsStyles.rowDivider)}>
         <span {...stylex.props(settingsStyles.label)}>
-          <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.httpProxyAll")}</b>
-          <small {...stylex.props(settingsStyles.labelDesc)}>{t("settings.httpProxyAllHint")}</small>
+          <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.httpProxyScopeTitle")}</b>
+          <small {...stylex.props(settingsStyles.labelDesc)}>
+            {scope === "all" ? t("settings.httpProxyScopeAllDesc") : t("settings.httpProxyScopeConversationsDesc")}
+          </small>
         </span>
         <span {...stylex.props(settingsStyles.control)}>
-          <Switch
-            aria-label={t("settings.httpProxyAll")}
-            checked={everything}
+          <SegmentedControl<ProxyScope>
+            size="sm"
+            aria-label={t("settings.httpProxyScopeTitle")}
+            value={scope}
             disabled={disabled || busy}
-            onCheckedChange={(next) => void setEverything(next)}
+            options={[
+              { value: "conversations", label: t("settings.httpProxyScopeConversations") },
+              { value: "all", label: t("settings.httpProxyScopeAll") },
+            ]}
+            onChange={(next) => void setScope(next)}
           />
         </span>
       </div>

@@ -4,6 +4,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
 import { colors, layout } from "@/theme/tokens.stylex";
@@ -104,24 +105,31 @@ export function NotificationsSettingsSection({
   return (
     <>
       <SettingsPageHeader title={t("settings.notifications")} />
-      <section {...stylex.props(settingsStyles.card)} aria-label={t("settings.notifications")}>
-        {hasDesktopNotifications && (
-          <div {...stylex.props(settingsStyles.row)}>
-            <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>{t("notify.desktopTitle")}</b>
-              <small {...stylex.props(settingsStyles.labelDesc)}>{t("notify.desktopDesc")}</small>
-            </span>
-            <div {...stylex.props(settingsStyles.control)}>
-              <Switch
-                aria-label={t("notify.desktopTitle")}
-                disabled={desktopNotifications === undefined}
-                checked={desktopNotifications ?? true}
-                onCheckedChange={(next) => saveDesktopNotifications(next)}
-              />
+      {hasDesktopNotifications && (
+        <>
+          <SettingsSectionHeader title={t("notify.thisMacSection")} first />
+          <section {...stylex.props(settingsStyles.card)} aria-label={t("notify.thisMacSection")}>
+            <div {...stylex.props(settingsStyles.row)}>
+              <span {...stylex.props(settingsStyles.label)}>
+                <b {...stylex.props(settingsStyles.labelTitle)}>{t("notify.desktopTitle")}</b>
+                <small {...stylex.props(settingsStyles.labelDesc)}>{t("notify.desktopDesc")}</small>
+              </span>
+              <div {...stylex.props(settingsStyles.control)}>
+                <Switch
+                  aria-label={t("notify.desktopTitle")}
+                  disabled={desktopNotifications === undefined}
+                  checked={desktopNotifications ?? true}
+                  onCheckedChange={(next) => saveDesktopNotifications(next)}
+                />
+              </div>
             </div>
-          </div>
-        )}
-        <div {...stylex.props(settingsStyles.row, hasDesktopNotifications && settingsStyles.rowDivider)}>
+          </section>
+        </>
+      )}
+
+      <SettingsSectionHeader title={t("notify.allDevicesSection")} first={!hasDesktopNotifications} />
+      <section {...stylex.props(settingsStyles.card)} aria-label={t("notify.allDevicesSection")}>
+        <div {...stylex.props(settingsStyles.row)}>
           <span {...stylex.props(settingsStyles.label)}>
             <b {...stylex.props(settingsStyles.labelTitle)}>{t("notify.quietHoursTitle")}</b>
             <small {...stylex.props(settingsStyles.labelDesc)}>{t("notify.quietHoursDesc")}</small>
@@ -198,15 +206,25 @@ export function NotificationsSettingsSection({
           <section {...stylex.props(settingsStyles.card)} aria-label={t("notify.phoneSection")}>
             <div {...stylex.props(settingsStyles.row)}>
               <span {...stylex.props(settingsStyles.label)}>
-                <b {...stylex.props(settingsStyles.labelTitle)}>{t("notify.alwaysPhoneTitle")}</b>
-                <small {...stylex.props(settingsStyles.labelDesc)}>{t("notify.alwaysPhoneDesc")}</small>
+                <b {...stylex.props(settingsStyles.labelTitle)}>{t("notify.phoneDeliveryTitle")}</b>
+                <small {...stylex.props(settingsStyles.labelDesc)}>
+                  {push.alwaysPushToPhone ? t("notify.phoneDeliveryAlwaysDesc") : t("notify.phoneDeliveryAwayDesc")}
+                </small>
               </span>
               <div {...stylex.props(settingsStyles.control)}>
-                <Switch
-                  aria-label={t("notify.alwaysPhoneTitle")}
+                <SegmentedControl<"away" | "always">
+                  size="sm"
+                  aria-label={t("notify.phoneDeliveryTitle")}
                   disabled={pushPicked !== undefined}
-                  checked={push.alwaysPushToPhone}
-                  onCheckedChange={(next) => void savePush({ alwaysPushToPhone: next })}
+                  value={push.alwaysPushToPhone ? "always" : "away"}
+                  options={[
+                    { value: "away", label: t("notify.phoneDeliveryAway") },
+                    { value: "always", label: t("notify.phoneDeliveryAlways") },
+                  ]}
+                  onChange={(next) => {
+                    const always = next === "always";
+                    if (always !== push.alwaysPushToPhone) void savePush({ alwaysPushToPhone: always });
+                  }}
                 />
               </div>
             </div>
