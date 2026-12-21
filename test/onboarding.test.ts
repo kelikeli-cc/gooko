@@ -1,9 +1,10 @@
-// A person's getting-started guide (src/setup/onboarding.ts): who gets one, what counts as done, and that it never
-// moves back.
+// A person's getting-started guide (src/setup/onboarding.ts, the sidebar card's steps): who gets one, what counts as
+// done, and that it never moves back.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { guideSteps } from "../apps/desktop/src/views/setup/guideSteps.ts";
 import { saveUserContext } from "../src/assistant.ts";
 import { mainOf } from "../src/people.ts";
 import { removeProjectConfig, saveProject } from "../src/projects/config.ts";
@@ -84,4 +85,22 @@ test("a session of theirs counts as a first task", () => {
   store.upsertConversation({ id: "s1", kind: "session", cwd: root, title: "Fix", userId: TEST_USER, ownerConversation: mainOf(TEST_USER) });
   assert.equal(readOnboarding(deps, TEST_USER).done.task, true);
   assert.equal(readOnboarding(deps, "u-other").done.task, false);
+});
+
+test("the sidebar guide: the owner's model step follows setup, and what this window already sees counts as done", () => {
+  const state = foldOnboarding(undefined, none);
+  const ids = (owner: boolean) => guideSteps(state, { owner, hasProjects: false, hasTask: false }).map((s) => s.id);
+  assert.deepEqual(ids(true), ["model", "profile", "project", "task"]);
+  assert.deepEqual(ids(false), ["profile", "project", "task"], "a member has no models to set up");
+  const model = (steps: string[], skipped: string[] = []) =>
+    guideSteps(state, { owner: true, setup: { steps: steps as never, skipped: skipped as never }, hasProjects: false, hasTask: false })[0]!.done;
+  assert.equal(model([]), true);
+  assert.equal(model(["test"]), false, "signed in but never answered");
+  assert.equal(model([], ["model"]), false, "skipped is not done");
+  // A project made on another device shows before the server is asked again.
+  const live = guideSteps(state, { owner: false, hasProjects: true, hasTask: true });
+  assert.deepEqual(
+    live.map((s) => s.done),
+    [false, true, true],
+  );
 });

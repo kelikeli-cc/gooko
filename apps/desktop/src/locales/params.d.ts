@@ -7,6 +7,8 @@ export interface MessageParams {
   "starter.project.prompt": { readonly path: string | number };
   "starter.project.folderPermHint": { readonly name: string | number };
   "starter.task.desc": { readonly name: string | number };
+  "guide.progress": { readonly done: string | number; readonly total: string | number };
+  "guide.step.profile": { readonly name: string | number };
   "onboarding.remoteCliHint": { readonly command: string | number };
   "nav.projectMenu": { readonly project: string | number };
   "chat.processTools": { readonly count: number };

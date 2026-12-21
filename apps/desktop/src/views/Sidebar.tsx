@@ -2,7 +2,18 @@
 // restored 32px-avatar Assistants block, and a pure unbroken Projects tree (SidebarTasks.tsx).
 
 import * as stylex from "@stylexjs/stylex";
-import { memo, type PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, ViewTransition } from "react";
+import {
+  memo,
+  type ReactNode,
+  type PointerEvent as ReactPointerEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  ViewTransition,
+} from "react";
 import { Badge, type BadgeTone } from "@/components/ui/Badge";
 import { IconButton } from "@/components/ui/IconButton";
 import { ContextMenu, type ContextMenuItem } from "@/components/ui/Menu";
@@ -100,6 +111,8 @@ export interface SidebarProps {
   onResizeStep: (delta: number) => void;
   /** The pointer (or focus) rests on a conversation: load it ahead of the click. */
   onPrefetch?: (id: string) => void;
+  /** The getting-started guide, at the foot above Settings. */
+  guide?: ReactNode;
 }
 
 export const Sidebar = memo(function Sidebar({
@@ -138,6 +151,7 @@ export const Sidebar = memo(function Sidebar({
   onResizeStart,
   onResizeReset,
   onResizeStep,
+  guide,
   onPrefetch,
 }: SidebarProps) {
   // Resting on a conversation for a moment loads it (passing over the list doesn't), so it opens with its messages.
@@ -493,6 +507,7 @@ export const Sidebar = memo(function Sidebar({
         <div {...stylex.props(styles.foot)}>
           <ServerCompatBanner compat={compat} owner={showMembers === true} />
           <UpdateBanner onOpenNotes={() => onPage({ kind: "settings", section: "about" })} />
+          {guide}
           <div {...stylex.props(styles.footRow)}>
             <button
               type="button"

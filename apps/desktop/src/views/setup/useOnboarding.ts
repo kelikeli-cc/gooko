@@ -1,7 +1,7 @@
 // The person's getting-started guide as the server keeps it (src/setup/onboarding.ts), asked again when something it
 // counts may have changed here: connecting, a first project, a first session, the end of a turn in their main
 // conversation (Gooko may have saved their profile). A server from before it answers with an error: no guide.
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { OnboardingState } from "../../../../../src/setup/types.ts";
 import { isMainId } from "../../../../../src/shared/conversation-ids.ts";
 import { type GookoClient, useClient } from "../../client.ts";
@@ -27,4 +27,13 @@ export function useOnboarding(client: GookoClient): OnboardingState | undefined 
     placeholderData: (previous) => previous,
   });
   return data;
+}
+
+/** Closes the guide on every device of the person's. */
+export function useDismissOnboarding(client: GookoClient) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => client.request<OnboardingState>("dismiss_onboarding"),
+    onSuccess: (next) => queryClient.setQueriesData({ queryKey: ONBOARDING_KEY }, next),
+  });
 }

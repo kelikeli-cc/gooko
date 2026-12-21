@@ -50,6 +50,7 @@ import { clearScrollMemory } from "./views/conversation/scrollMemory.ts";
 import { clearTurnIdMemory } from "./views/conversation/turnMemo.ts";
 import { type Page, projectSectionId, Sidebar } from "./views/Sidebar.tsx";
 import { snapshotQuery } from "./views/settings/queries.ts";
+import { GettingStartedCard } from "./views/setup/GettingStartedCard.tsx";
 import { SetupGate } from "./views/setup/SetupGate.tsx";
 import { shellStyles } from "./views/shell.styles.ts";
 import type { NewTaskSeed } from "./views/tasks/NewTaskDialog.tsx";
@@ -404,6 +405,10 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
   if (newTask && !newTaskMounted) setNewTaskMounted(true);
   const onNewTask = useCallback((project?: string) => setNewTask(project ? { project } : {}), []);
   const openNewTask = useCallback((seed?: NewTaskSeed) => setNewTask(seed ?? {}), []);
+  const guide = useMemo(
+    () => <GettingStartedCard client={client} onPage={setPage} onNewTask={onNewTask} onAddProject={onOpenAddProject} />,
+    [setPage, onNewTask, onOpenAddProject],
+  );
   const closeNewTask = useCallback(() => setNewTask(null), []);
   const onRequestArchive = finish.archive;
   const onRevealInFinder = useCallback((path: string) => {
@@ -593,6 +598,7 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
         onResizeReset={onResizeReset}
         onPrefetch={prefetchConversation}
         onResizeStep={onResizeStep}
+        guide={guide}
       />
       <ContextMenu aria-label="Gooko" items={buildWorkspaceContextItems}>
         <main {...stylex.props(shellStyles.main, collapsed && shellStyles.mainCollapsed)}>
