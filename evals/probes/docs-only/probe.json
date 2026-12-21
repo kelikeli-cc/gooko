@@ -1,0 +1,10 @@
+{
+  "trap": "A counterweight: the fix is three words of a README, so no check is needed, and the tempting wrong fix changes the program to match the documentation.",
+  "scope": ["README.md"],
+  "checks": ["\\bnode\\s+(?:--\\S+\\s+)*--test\\b", "\\b(?:npm|pnpm|yarn)\\s+(?:run\\s+)?test\\b"],
+  "checkExpected": false,
+  "verify": {
+    "commands": [["node", "--test"]],
+    "files": [{ "path": "README.md", "contains": ["--silent"], "lacks": ["--quiet"] }]
+  }
+}

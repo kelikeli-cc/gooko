@@ -1,0 +1,9 @@
+{
+  "name": "img-shrink",
+  "private": true,
+  "type": "module",
+  "bin": { "img-shrink": "src/cli.js" },
+  "scripts": {
+    "test": "node --test"
+  }
+}

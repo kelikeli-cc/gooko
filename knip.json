@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/knip/schema.json",
   "ignoreExportsUsedInFile": true,
+  "ignore": ["evals/probes/**"],
   "ignoreDependencies": ["streamdown"],
   "ignoreBinaries": ["ffmpeg", "hdiutil", "lipo", "openssl", "otool", "scutil", "spctl", "strip", "xcodegen"],
   "ignoreIssues": {
@@ -9,7 +10,7 @@
   "workspaces": {
     ".": {
       "entry": ["extensions/*.ts", "spikes/*.ts", "scripts/*.mjs", "test/*.test.ts", "test/e2e/*.test.ts", "test/models/*.tear.ts"],
-      "project": ["src/**/*.ts", "extensions/**/*.ts", "spikes/**/*.ts", "scripts/**/*.mjs", "test/**/*.ts"]
+      "project": ["src/**/*.ts", "extensions/**/*.ts", "spikes/**/*.ts", "evals/*.ts", "scripts/**/*.mjs", "test/**/*.ts"]
     },
     "apps/desktop": {
       "entry": ["electron/main.ts", "electron/preload.ts", "scripts/*.mjs", "src/scrollLab/main.tsx"],
