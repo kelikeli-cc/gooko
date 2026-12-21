@@ -56,3 +56,22 @@ test("a stopped reply names its tool, and what reads it back gets the prose with
   assert.equal(projectedStop.kind, "assistant");
   assert.deepEqual(projectedStop.stop, { kind: "aborted", leakedToolCall: "ask_user" });
 });
+
+test("a call is found by where it opens, whatever fence lines it or the reply before it holds", () => {
+  const fence = "```";
+  const bash = (command: string) => `<invoke name="bash">\n<parameter name="command">${command}</parameter>\n</invoke>`;
+  // A heredoc writing Markdown holds one fence line: the call's own body, not a block around what follows.
+  const heredoc = bash(`cat >> NOTES.md <<'EOF'\n${fence}\nEOF`);
+  assert.equal(findLeakedToolCall(`Adding the note.\n\n${heredoc}`, isTool), "bash");
+  // So does a call of a tool this conversation does not have, written before one it has.
+  assert.equal(findLeakedToolCall(`${heredoc.replace("bash", "shell")}\n\n${bash("ls")}`, isTool), "bash");
+  // A fence never closed, then the same call again and again: the loop the extension stops.
+  const unclosed = `Here is the diff:\n${fence}diff\n- a\n+ b\n\nNow applying.\n\n${bash("ls")}`;
+  assert.equal(findLeakedToolCall(`${unclosed}\n\n${bash("ls")}\n\n${bash("ls")}`, isTool), "bash");
+  // Once or twice, or different calls, in a block still open is a code block still streaming in; a closed block is code.
+  assert.equal(findLeakedToolCall(unclosed, isTool), undefined);
+  assert.equal(findLeakedToolCall(`${unclosed}\n\n${bash("ls")}`, isTool), undefined);
+  assert.equal(findLeakedToolCall(`Example:\n${fence}xml\n${bash("ls")}\n${bash("pwd")}`, isTool), undefined);
+  assert.equal(findLeakedToolCall(`Example:\n${fence}xml\n${bash("ls")}\n${bash("ls")}\n${bash("ls")}\n${fence}\nThat is all.`, isTool), undefined);
+  assert.equal(findLeakedToolCall(`Run \`${bash("ls").split("\n")[0]}\` and the rest:\n</invoke>`, isTool), undefined);
+});

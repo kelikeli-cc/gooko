@@ -6,10 +6,10 @@ import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { type ClientLanguage, clientError, type LocalText, pick } from "../client-errors.ts";
 import { type GookoHome, piEnv, proxyFor } from "../home.ts";
+import { jsonLines } from "../jsonl.ts";
 import { repairPiLink } from "./pi-link.ts";
 import type { LoginPrompt, ModelLoginView, WorkerOutput, WorkerProvider } from "./types.ts";
 
@@ -154,7 +154,10 @@ export class ModelAuthManager {
     };
     login.timer.unref();
     this.#login = login;
-    if (child.stdout) createInterface({ input: child.stdout }).on("line", (line) => this.#read(login, line));
+    child.stdout?.on(
+      "data",
+      jsonLines((line) => this.#read(login, line)),
+    );
     child.on("close", (code) => {
       clearTimeout(login.timer);
       login.refreshing = false;
