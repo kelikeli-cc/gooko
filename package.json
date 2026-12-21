@@ -63,8 +63,8 @@
     "eval": "node evals/cli.ts"
   },
   "dependencies": {
-    "@earendil-works/pi-coding-agent": "1.10.0",
-    "@earendil-works/pi-mcp": "1.10.0",
+    "@earendil-works/pi-coding-agent": "1.11.0",
+    "@earendil-works/pi-mcp": "1.11.0",
     "croner": "11.1.0",
     "mdast-util-from-markdown": "2.1.0",
     "smol-toml": "1.9.1",
