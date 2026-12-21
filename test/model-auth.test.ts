@@ -3,6 +3,7 @@ import { linkSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, writeFi
 import { join } from "node:path";
 import { test } from "node:test";
 import type { ConversationHost } from "../src/conversations.ts";
+import { jsonLines } from "../src/jsonl.ts";
 import { failingSignIns, ModelAuthLive } from "../src/model-auth/live.ts";
 import { ModelAuthManager } from "../src/model-auth/manager.ts";
 import { hostPiAuth, linkPiAuth, piLinkState, repairPiLink, unlinkPiAuth } from "../src/model-auth/pi-link.ts";
@@ -43,6 +44,33 @@ test("an API key login asks for the key, stores it in Gooko's Pi directory and c
   assert.deepEqual(changes, ["deepseek", "deepseek"]);
   assert.equal(readAuth(home.piDir).deepseek, undefined);
   await assert.rejects(auth.logout("../x"), zhError(/没有这个模型服务商/));
+});
+
+test("an answer holding U+2028 reaches the sign-in whole, and a line of the worker's comes back whole", async () => {
+  // readline ends a line at U+2028 too, which JSON.stringify leaves raw: the key arrived as two lines that do not parse.
+  const home = testHome(scratch("model-auth-u2028"));
+  const auth = new ModelAuthManager(home, () => undefined);
+  const started = await auth.start("deepseek", "api_key");
+  const key = "sk-test\u2028key\u2029end";
+  const done = await auth.answer(started.loginId, started.prompt!.id, key);
+  assert.equal(done.state, "done");
+  assert.equal(readAuth(home.piDir).deepseek?.key, key);
+  await until(() => !auth.status(started.loginId).refreshing, "the model list fetch");
+
+  const lines: string[] = [];
+  const read = jsonLines((line) => lines.push(line));
+  const record = Buffer.from(`${JSON.stringify({ t: "prompt", text: "粘贴\u2028地址" })}\r\n\n${JSON.stringify({ t: "done" })}\n`);
+  // Cut inside a Chinese character and inside the U+2028.
+  for (const cut of [
+    [0, 23],
+    [23, 30],
+    [30, record.length],
+  ])
+    read(record.subarray(cut[0], cut[1]));
+  assert.deepEqual(
+    lines.map((line) => JSON.parse(line)),
+    [{ t: "prompt", text: "粘贴\u2028地址" }, { t: "done" }],
+  );
 });
 
 test("what is listed as signed in is what a conversation's Pi would see: not the server's own environment", async () => {
