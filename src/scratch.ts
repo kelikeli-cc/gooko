@@ -21,7 +21,11 @@ export function scratchDir(home: GookoHome, conversationId: string): string {
   return join(home.sessionsDir, conversationId, "tmp");
 }
 
-/** Adds the search tools, the conversation's TMPDIR (created here) and the scratch rule to a launch. */
+/**
+ * Adds the search tools, the conversation's TMPDIR (created here) and the scratch rule to a launch. A launch that
+ * takes every tool away (`--no-tools`, the memory capture) gets the TMPDIR only: `--tools +grep` after it would hand
+ * the search tools back, and a rule about scratch files is nothing to a model that cannot write one.
+ */
 export function withScratch<L extends { readonly args: readonly string[]; readonly appendSystemPrompt: string; readonly env?: Record<string, string> }>(
   home: GookoHome,
   conversationId: string,
@@ -35,12 +39,14 @@ export function withScratch<L extends { readonly args: readonly string[]; readon
   }
   const dir = join(conversationSessionDir(home, conversationId), "tmp");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const env = { ...launch.env, TMPDIR: dir };
+  if (launch.args.includes("--no-tools")) return { ...launch, env };
   return {
     ...launch,
     // A launch that names its own tools (the memory tidy-up) keeps exactly those: a later `--tools` would replace them.
     args: launch.args.includes("--tools") ? launch.args : [...launch.args, ...SEARCH_TOOL_ARGS],
     appendSystemPrompt: `${launch.appendSystemPrompt}\n\n${scratchRule(dir)}`,
-    env: { ...launch.env, TMPDIR: dir },
+    env,
   };
 }
 

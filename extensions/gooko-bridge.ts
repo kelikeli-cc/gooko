@@ -287,7 +287,7 @@ const getProjectTool = defineTool({
   name: "get_project",
   label: "Get project settings",
   description:
-    "Read a project's full settings: Git/worktree defaults, each source folder's copyFiles patterns and setup/archive scripts (with sharedWith when a script file is used elsewhere), the start script, env variables, instructions, actions, and project notes metadata.",
+    "Read a project's full settings: Git/worktree defaults, each source folder's copyFiles patterns and setup/archive scripts (with sharedWith when a script file is used elsewhere), the start script, env variables, instructions, and project notes metadata.",
   parameters: Type.Object({
     project: Type.String({ description: "Project id (see <gooko-projects>)" }),
   }),

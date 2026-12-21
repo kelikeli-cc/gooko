@@ -1,6 +1,6 @@
 ---
 name: project-setup
-description: Add or configure a Gooko project's source folders, primary folder, per-folder setup/archive scripts, copyFiles, start script, env, and instructions, and verify that a new session worktree prepares cleanly. Use when onboarding a repository or fixing slow/broken worktree setup (save_project, update_project); for auditing existing projects or creating /actions, see project-curator.
+description: Add or configure a Gooko project's source folders, primary folder, per-folder setup/archive scripts, copyFiles, start script, env, and instructions, and verify that a new session worktree prepares cleanly. Use when onboarding a repository or fixing slow/broken worktree setup (save_project, update_project); for auditing existing projects or turning repeated workflows into project skills, see project-curator.
 ---
 
 # Setting up a Gooko project
@@ -10,7 +10,7 @@ working directory. Other folders are references (main checkouts, read-only by co
 them, worktrees next to the primary one, on the same branch name. Each git folder has its own setup script, archive
 script and copied ignored files; the start script, env and instructions belong to the project.
 
-Tools: main and assistants use `browse_folders`, `get_project`, `save_project`; a session uses `get_project` and
+Tools: main and assistants use `get_project`, `save_project`; a session uses `get_project` and
 `update_project` for its own project (scripts, copied files, env, instructions; not folders).
 
 ## 1. Look before you write

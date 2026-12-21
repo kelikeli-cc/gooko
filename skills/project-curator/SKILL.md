@@ -1,11 +1,11 @@
 ---
 name: project-curator
-description: Audit existing Gooko project settings/instructions and distill repeated workflows into project /actions (save_action, delete_action). Use for periodic project audits or turning recurring session tasks into slash commands; for initial project onboarding or broken worktree setup scripts, use project-setup.
+description: Audit existing Gooko project settings/instructions and distill repeated workflows into project skills. Use for periodic project audits or turning recurring session tasks into a skill the project's sessions load on demand; for initial project onboarding or broken worktree setup scripts, use project-setup.
 ---
 
 # Project Curator
 
-Maintain project configurations under `~/.gooko/projects/<id>/` via the project tools (`get_project`, `save_project`, `save_action`, `delete_action`, `note_project`). Every save is automatically versioned in `~/.gooko/projects` git history.
+Maintain project configurations under `~/.gooko/projects/<id>/` via the project tools (`get_project`, `save_project`, `note_project`) and the project's `skills/` folder. Every save through a tool is automatically versioned in `~/.gooko/projects` git history.
 
 ## Where Project Knowledge Lives
 
@@ -24,7 +24,7 @@ Boundary with personal `memory/`: facts true for one project only belong in proj
 
 When your person asks to configure a newly added project or review an existing one:
 
-1. Call `get_project` first to inspect the current config, scripts, `sharedWith`, `copyFiles`, `env`, `instructions`, and `actions`.
+1. Call `get_project` first to inspect the current config, scripts, `sharedWith`, `copyFiles`, `env` and `instructions`.
 2. Inspect the project's repository (`path`) with read-only commands:
    - Toolchains & package managers: `mise.toml`, `.nvmrc`, `package.json`, `pnpm-lock.yaml`, `yarn.lock`, `Cargo.toml`, `pyproject.toml`, `go.mod`.
    - Local untracked config: `.gitignore`, `.env.example`, `.env.local` (list names only, never print secret values).
@@ -37,8 +37,8 @@ When your person asks to configure a newly added project or review an existing o
    - **`archive_script`**: only when worktrees create external state to clean up (local containers, scratch DBs, ports); leave empty otherwise.
    - **`env_set`**: non-secret runtime knobs only (e.g. `NODE_OPTIONS`). Never store tokens, API keys, or reserved Gooko/proxy vars.
    - **`instructions`**: keep under ~15 lines. Only standing repo-wide rules every turn needs (verification command, PR target, forbidden areas). Do not duplicate what is already in the repo's `AGENTS.md`.
-   - **`actions`**: 2-4 high-frequency slash commands (e.g. `/verify`, `/review`, `/pr`) with clear `description`, `argument_hint`, and `$1`/`$@` placeholders.
-4. Wait for your person's confirmation before writing changes, then apply via `save_project` / `save_action` and summarize the diff in 2-4 lines.
+   - **Project skills**: 2-4 high-frequency procedures (e.g. `verify`, `review`, `release`), each a `SKILL.md` whose `description` says when to load it (section 3).
+4. Wait for your person's confirmation before writing changes, then apply via `save_project` (and the skill files of section 3) and summarize the diff in 2-4 lines.
 
 ## 2. Diagnose Worktree Setup Failures
 
@@ -49,10 +49,10 @@ When a session fails during setup:
 3. If `scripts.setup.sharedWith` is non-empty, tell your person which other projects share that script and confirm before editing it.
 4. Fix the root cause via `save_project` and report what changed.
 
-## 3. Distill Repeated Workflows into Actions
+## 3. Distill Repeated Workflows into Project Skills
 
 When you notice your person repeatedly asking sessions of a project to run the same multi-step workflow (e.g. release checks, changelog updates, specific test suites, PR checklists):
 
-1. Suggest creating a project action (`/<name>`) instead of bloating `instructions`.
-2. Keep action names short (`^[a-z0-9][a-z0-9-]*$`, avoiding Pi built-ins like `model`, `compact`, `settings`, `quit`, `share`, `export`).
-3. Confirm with your person before creating or deleting an action unless they explicitly asked for it.
+1. Suggest a project skill instead of bloating `instructions`: `~/.gooko/projects/<id>/skills/<name>/SKILL.md`, with `name` and a one-sentence `description` (what it does and when to load it) in its frontmatter and the steps as its body. The project's sessions and routines see the description and read the body on demand; your person can also call it with `/skill:<name>`.
+2. Keep names short (lowercase letters, digits and hyphens) and different from the skills already listed in `<skills>`.
+3. Confirm with your person before creating, overwriting or deleting a project skill unless they explicitly asked for it.

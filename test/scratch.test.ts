@@ -11,7 +11,7 @@ import { gookoHome, prepareHome } from "../src/home.ts";
 import { personGookoDir } from "../src/people.ts";
 import type { ScheduleInfo } from "../src/protocol.ts";
 import { executeRoutineRun, type RoutineContext } from "../src/routines/run.ts";
-import { pruneScratch, removeScratch, scratchDir, scratchRule } from "../src/scratch.ts";
+import { pruneScratch, removeScratch, SEARCH_TOOL_ARGS, scratchDir, scratchRule, withScratch } from "../src/scratch.ts";
 import { scratch, TEST_USER, testHome, testStore } from "./helpers.ts";
 
 const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-pi.mjs", import.meta.url));
@@ -65,6 +65,24 @@ test("every kind of conversation starts Pi with grep, find and ls added and a TM
     await host.drainAll(1000);
     store.close();
   }
+});
+
+test("a launch without tools stays without them, and one that names its tools keeps exactly those", () => {
+  const home = testHome(scratch("scratch-toolless"));
+  const brief = "You have no tools; read only what is given.";
+  // The memory capture: `--tools +grep,+find,+ls` after `--no-tools` gave it the three search tools back.
+  const capture = withScratch(home, "run-capture-1", { args: ["--no-approve", "--no-tools"], appendSystemPrompt: brief });
+  assert.deepEqual(capture.args, ["--no-approve", "--no-tools"]);
+  assert.equal(capture.appendSystemPrompt, brief, "no rule about scratch files for a model that cannot write one");
+  assert.equal(capture.env.TMPDIR, scratchDir(home, "run-capture-1"));
+  assert.ok(existsSync(capture.env.TMPDIR));
+
+  const tidy = withScratch(home, "run-dream-1", { args: ["--no-approve", "--tools", "read,edit,write,ls"], appendSystemPrompt: brief });
+  assert.deepEqual(tidy.args, ["--no-approve", "--tools", "read,edit,write,ls"]);
+  assert.ok(tidy.appendSystemPrompt.endsWith(scratchRule(scratchDir(home, "run-dream-1"))));
+
+  const other = withScratch(home, "main_u1", { args: ["--no-approve"], appendSystemPrompt: brief });
+  assert.deepEqual(other.args, ["--no-approve", ...SEARCH_TOOL_ARGS]);
 });
 
 test("the scratch rule sends throwaway files to $TMPDIR, by its path too, and does not forbid bash for reading", () => {
