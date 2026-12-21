@@ -2,12 +2,10 @@
 // DecisionCard, and Composer — isolating 60fps streaming updates from ConversationHeader and SessionDetails.
 
 import * as stylex from "@stylexjs/stylex";
-import { type DragEvent, type ReactNode, type RefObject, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { mediaStyles } from "@/components/media.styles";
+import { type ReactNode, type RefObject, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/Toaster";
-import { IconArrowUpWall } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
-import type { AnswerItem } from "../../../../../src/protocol.ts";
+import type { AnswerItem, ProjectedEntry } from "../../../../../src/protocol.ts";
 import { isLongTermId } from "../../../../../src/shared/conversation-ids.ts";
 import {
   type AvatarSpec,
@@ -28,7 +26,6 @@ import { SetupProgressCard } from "../../components/SetupProgressCard.tsx";
 import { draftStore } from "../../drafts.ts";
 import { isRenderableInlineImageMime, isVideoMime } from "../../files/resolver.ts";
 import { useT } from "../../i18n.ts";
-import { Icon } from "../../icon.tsx";
 import type { ModelChoices } from "../../models.ts";
 import { isRunConversation } from "../../navigation.ts";
 import { Composer, type ComposerHandle, type SendHow } from "../Composer.tsx";
@@ -36,16 +33,20 @@ import { Conversation, type ConversationHandle } from "../Conversation.tsx";
 import { McpSignInDock } from "../mcp/McpSignInDock.tsx";
 import { RoutineSecretWarning } from "../routines/RoutineSecretWarning.tsx";
 import type { SettingsSection } from "../Sidebar.tsx";
+import { StarterCards } from "../setup/StarterCards.tsx";
 import { conversationStyles } from "./conversation.styles.ts";
 import { QueueDock } from "./QueueDock.tsx";
 import { SecretRequestCard } from "./SecretRequestCard.tsx";
 import { lastSeq, type SendingMessage, stillSending, withHandoff } from "./sendingEcho.ts";
 import { useDecisionDock } from "./useDecisionDock.ts";
+import { FileDropOverlay, useFileDrop } from "./useFileDrop.tsx";
 
 const EMPTY_QUEUE: readonly QueuedMessage[] = [];
 const EMPTY_HANDOFF: readonly HandoffMessage[] = [];
 const NO_IDS: ReadonlySet<string> = new Set();
 const NO_SIGN_INS: readonly McpSignInNotice[] = [];
+/** The person's own message (not another assistant's, not an answer to a card). */
+const ownMessage = (entry: ProjectedEntry) => entry.kind === "user" && !entry.peer && !entry.answers;
 
 /** A message the host holds, as the queue shows one (it is not in the agent's queue yet: nothing to edit). */
 const waitingItem = (item: HandoffMessage): QueuedMessage => ({
@@ -114,7 +115,6 @@ export function ConversationChatColumn({
   const view = useConversationView(client, id);
   const isTask = useClient(client, () => client.tasks.some((task) => task.sessionId === id && task.attention !== "done"));
   const [notice, setNotice] = useState("");
-  const [dragDepth, setDragDepth] = useState(0);
   const [setupBusy, setSetupBusy] = useState<"retry" | "skip" | "cancel" | null>(null);
   const [editingQueueItem, setEditingQueueItem] = useState<QueuedMessage | null>(null);
   const [busyQueueId, setBusyQueueId] = useState<string | null>(null);
@@ -128,24 +128,6 @@ export function ConversationChatColumn({
   useLayoutEffect(() => {
     activeIdRef.current = id;
   }, [id]);
-
-  // Clear drag indicator if drag ends outside the window or Esc is pressed.
-  const dragActive = dragDepth > 0;
-  useEffect(() => {
-    if (!dragActive) return;
-    const clear = () => setDragDepth(0);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setDragDepth(0);
-    };
-    window.addEventListener("blur", clear);
-    window.addEventListener("dragend", clear);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("blur", clear);
-      window.removeEventListener("dragend", clear);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [dragActive]);
 
   const uploadFile = useCallback((file: File, onProgress: (p: number) => void) => client.uploadFile(id, file, onProgress), [client, id]);
   const isArchived = Boolean(archived || info?.setup === "archived" || view.archivedInfo?.setup === "archived");
@@ -367,19 +349,6 @@ export function ConversationChatColumn({
       handleQueueReorder,
       handleQueueClearAll,
     ],
-  );
-
-  const composerAbove = useMemo(
-    () =>
-      !hasModels ? (
-        <>
-          <NoModelNotice client={client} onOpenModels={handleOpenModels} />
-          {queueShelf}
-        </>
-      ) : (
-        queueShelf
-      ),
-    [hasModels, client, handleOpenModels, queueShelf],
   );
 
   const hasUnsent = Boolean(info?.unsentMessage || info?.unsentFiles?.length);
@@ -623,43 +592,26 @@ export function ConversationChatColumn({
     },
   });
 
-  const hasFiles = (e: DragEvent) => canAttach && Array.from(e.dataTransfer?.types ?? []).includes("Files");
-  const onDragEnter = (e: DragEvent) => {
-    if (!hasFiles(e)) return;
-    e.preventDefault();
-    setDragDepth((d) => d + 1);
-  };
-  const onDragOver = (e: DragEvent) => {
-    if (!hasFiles(e)) return;
-    e.preventDefault();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
-  };
-  const onDragLeave = (e: DragEvent) => {
-    if (!hasFiles(e)) return;
-    e.preventDefault();
-    setDragDepth((d) => Math.max(0, d - 1));
-  };
-  const onDrop = (e: DragEvent) => {
-    if (!hasFiles(e)) return;
-    e.preventDefault();
-    setDragDepth(0);
-    if (e.dataTransfer.files?.length) {
-      composerRef.current?.addFiles(e.dataTransfer.files);
-    }
-  };
+  const drop = useFileDrop(canAttach, (files) => composerRef.current?.addFiles(files));
+
+  // A person's main conversation before they first write in it: ways to start (shown only to someone the server gives a guide).
+  const starters =
+    info?.kind === "main" && hasModels && !isArchived && !running && outgoing.length === 0 && followUps.length === 0 && !view.entries.some(ownMessage);
+  const composerAbove = (
+    <>
+      {!hasModels && <NoModelNotice client={client} onOpenModels={handleOpenModels} resumeSetup />}
+      {starters && (
+        <StarterCards client={client} onPrompt={(text) => void send(text, "prompt")} onPrefill={(text) => composerRef.current?.insertPrefix(text)} />
+      )}
+      {queueShelf}
+    </>
+  );
 
   const isSetupStage = (info?.setup === "preparing" || info?.setup === "failed") && view.entries.length === 0;
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: file drop target wrapping the chat column
-    <div
-      {...stylex.props(conversationStyles.pageCol)}
-      data-chat-column=""
-      onDragEnter={onDragEnter}
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
-    >
+    // A file drop target wrapping the chat column (useFileDrop).
+    <div {...stylex.props(conversationStyles.pageCol)} data-chat-column="" {...drop.handlers}>
       {searchBar}
       {isSetupStage ? (
         <div {...stylex.props(conversationStyles.setupStage)}>
@@ -705,19 +657,7 @@ export function ConversationChatColumn({
                 : undefined
             }
           />
-          {dragDepth > 0 && canAttach && (
-            <div {...stylex.props(mediaStyles.dropOverlay)} aria-hidden="true">
-              <div {...stylex.props(mediaStyles.dropFrame)}>
-                <div {...stylex.props(mediaStyles.dropHint)}>
-                  <span {...stylex.props(mediaStyles.dropHintIcon)}>
-                    <Icon icon={IconArrowUpWall} size={20} />
-                  </span>
-                  <b {...stylex.props(mediaStyles.dropHintTitle)}>{t("composer.attach")}</b>
-                  <span {...stylex.props(mediaStyles.dropHintDesc)}>{t("composer.dropHint")}</span>
-                </div>
-              </div>
-            </div>
-          )}
+          {drop.dragging && <FileDropOverlay />}
           {!isArchived &&
             routineSecretNotices.map((notice) => (
               <div key={notice.routine} {...stylex.props(conversationStyles.decisionDock)}>

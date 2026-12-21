@@ -3,6 +3,10 @@ export interface MessageParams {
   "onboarding.localWaitingMountShort": { readonly mount: string | number };
   "onboarding.localWaitingMount": { readonly mount: string | number };
   "setup.checklistSkipped": { readonly step: string | number };
+  "starter.project.desc": { readonly name: string | number };
+  "starter.project.prompt": { readonly path: string | number };
+  "starter.project.folderPermHint": { readonly name: string | number };
+  "starter.task.desc": { readonly name: string | number };
   "onboarding.remoteCliHint": { readonly command: string | number };
   "nav.projectMenu": { readonly project: string | number };
   "chat.processTools": { readonly count: number };

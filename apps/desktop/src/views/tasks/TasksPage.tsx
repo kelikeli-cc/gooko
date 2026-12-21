@@ -27,6 +27,7 @@ import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { ago } from "../../time.ts";
 import { settingsStyles } from "../settings/settings.styles.ts";
+import { useOnboarding } from "../setup/useOnboarding.ts";
 import { type DismissReason, SuggestionCardDialog } from "./SuggestionCardDialog.tsx";
 import { SuggestionRow } from "./SuggestionRow.tsx";
 import { TaskCardDialog } from "./TaskCardDialog.tsx";
@@ -88,6 +89,9 @@ export function TasksPage({
   const [suggestionCard, setSuggestionCard] = useState<string>();
   const [runningOpen, setRunningOpen] = useState(false);
   const [allSuggestions, setAllSuggestions] = useState(false);
+  // Someone new, with nothing yet: what will land here, rather than "all caught up".
+  const onboarding = useOnboarding(client);
+  const firstRun = tasks.length === 0 && Boolean(onboarding?.eligible);
 
   useEffect(() => {
     if (showDone) setFilter("done");
@@ -250,7 +254,11 @@ export function TasksPage({
         </section>
       )}
       {sections.length === 0 && suggestions.length === 0 ? (
-        <EmptyState bare icon={IconCheckCircle2} title={t("tasks.inboxEmpty")} text={t("tasks.inboxEmptyHint")} xstyle={styles.empty} />
+        firstRun ? (
+          <EmptyState bare icon={IconCheckCircle2} title={t("tasks.inboxFirstRun")} text={t("tasks.inboxFirstRunHint")} xstyle={styles.empty} />
+        ) : (
+          <EmptyState bare icon={IconCheckCircle2} title={t("tasks.inboxEmpty")} text={t("tasks.inboxEmptyHint")} xstyle={styles.empty} />
+        )
       ) : (
         <>
           {sections.map((section) => (

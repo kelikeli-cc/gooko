@@ -50,7 +50,7 @@ import { createMainPresenceTracker, registerPresenceIpc } from "./presence.ts";
 import { registerRendererRecovery } from "./renderer-recovery.ts";
 import { registerServerInstallIpc, watchServerUpdates } from "./server-install.ts";
 import { type RevokeOutcome, requestUpdateProxy, revokeDeviceOnServer } from "./server-requests.ts";
-import { registerSetupIpc } from "./setup.ts";
+import { pickFolder, registerSetupIpc } from "./setup.ts";
 import { registerSystemClockIpc } from "./system-clock.ts";
 import * as realTransport from "./transport.ts";
 import { type Pairing, PROTOCOL_VERSION } from "./transport.ts";
@@ -488,7 +488,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     },
   });
   const serverInstallChannels = registerServerInstallIpc({ ipcMain, app, trusted, inspectLocal, getWindow: () => win });
-  const setupChannels = registerSetupIpc({ ipcMain, trusted, session });
+  const setupChannels = registerSetupIpc({ ipcMain, trusted, session, isLocalSession, chooseFolder: () => pickFolder(dialog, win) });
   const onLocalConnect = handleIpc(ipcMain, {
     "gooko:localConnect": async (event) => {
       if (!trusted(event)) throw new Error("untrusted sender");

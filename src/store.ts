@@ -44,6 +44,7 @@ import {
   queryCommandsForRun,
   queryConversationCommandMessage,
   queryInterruptedMessages,
+  queryOwnerWrote,
   queryPersistedBackgroundIds,
   queryQueuedCommands,
   queryUndeliveredCommands,
@@ -1037,6 +1038,9 @@ export class Store {
   }
 
   /** Queued commands recorded for `conversationId`, used to recover origin/intent/details when reconciling Pi's string queue. */
+  ownerWrote(conversationId: string): boolean {
+    return queryOwnerWrote(this.#db, conversationId);
+  }
   queuedCommands(conversationId: string): QueuedCommandRow[] {
     return queryQueuedCommands(this.#db, conversationId);
   }

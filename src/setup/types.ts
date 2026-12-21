@@ -56,6 +56,27 @@ export interface SetupStatus {
   readonly skipped: readonly SetupStep[];
 }
 
+/**
+ * A person's getting-started guide in the apps (src/setup/onboarding.ts): whether they get one, whether they closed it,
+ * and what they have done so far. Kept per person on the server, so every device of theirs shows the same, and `done`
+ * only grows: removing the one project does not uncheck it.
+ */
+export interface OnboardingState {
+  /** Decided once, the first time it is read: a person who had already written or added a project gets no guide. */
+  readonly eligible: boolean;
+  /** Closed on one of their devices. */
+  readonly dismissed: boolean;
+  /** They have written in their main conversation themselves (a greeting, a routine or a briefing does not count). */
+  readonly wrote: boolean;
+  readonly done: {
+    /** Their USER.md has content. */
+    readonly profile: boolean;
+    readonly project: boolean;
+    /** A session or a task of theirs. */
+    readonly task: boolean;
+  };
+}
+
 /** One line of `doctor` (doctor.ts). */
 export interface DoctorCheck {
   readonly id: string;

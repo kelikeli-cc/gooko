@@ -382,6 +382,14 @@ export function SidebarTasks({
             ? folder(group.id, projectById.get(group.id)?.title ?? group.id, group.tasks, group.parked, projectById.get(group.id))
             : folder(group.id, t("nav.noProject"), group.tasks, group.parked, undefined),
         )
+      ) : projects.length === 0 ? (
+        // Nothing here yet: the way to add a first project is in sight, not only on hover.
+        <button type="button" data-tree-item="" {...stylex.props(styles.navItem, local.addFirst)} onClick={onAddProject}>
+          <span {...stylex.props(styles.folderLead)} aria-hidden="true">
+            <Icon icon={IconFolderAddRight} size={16} className={stylex.props(styles.folderIcon).className} />
+          </span>
+          <span {...stylex.props(styles.navTitle)}>{t("nav.addProjectMenu")}</span>
+        </button>
       ) : (
         <div {...stylex.props(styles.folderEmpty)}>{t("nav.empty")}</div>
       )}
@@ -438,4 +446,5 @@ const local = stylex.create({
   parkedLabel: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   chevron: { flexShrink: 0, color: colors.hint },
   doneRow: { marginTop: 6, color: colors.muted },
+  addFirst: { color: colors.muted },
 });

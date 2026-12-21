@@ -143,6 +143,7 @@
     "settings": "Settings sidebar groups, page titles, general/appearance/model/project/usage/device settings",
     "setup": "First-run guided setup steps (Git tools, network proxy, model sign-in, test message) and checklist",
     "skills": "Settings → Skills: reusable Markdown instruction sets (agentskills.io)",
+    "starter": "Main conversation before the person first writes: the ways-to-start cards on the composer shelf and the project folder picker",
     "status": "Top connection status indicator",
     "tasks": "Tasks page and the task pill in a session's header: what was handed to an assistant or kept as the person's own to-do, grouped by where it stands",
     "tool": "Tool call detail box (arguments, result, status, copy buttons)",

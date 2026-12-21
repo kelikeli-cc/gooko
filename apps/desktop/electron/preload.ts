@@ -39,6 +39,7 @@ const bridge: Required<DesktopBridge> = {
   openSystemSettings: (pane) => ask("gooko:openSystemSettings", pane),
   openLocalPath: (targetPath) => ask("gooko:openLocalPath", targetPath),
   revealInFinder: (targetPath) => ask("gooko:revealInFinder", targetPath),
+  pickDirectory: () => ask("gooko:pickDirectory"),
   openInApp: (targetPath, appName) => ask("gooko:openInApp", targetPath, appName),
   openInApps: () => ask("gooko:openInApps"),
   openMediaInApp: (payload) => ask("gooko:openMediaInApp", payload),

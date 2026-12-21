@@ -84,6 +84,8 @@ export interface DesktopBridge {
   openSystemSettings?(pane: "accessibility" | "screenRecording"): Promise<boolean>;
   openLocalPath?(path: string): Promise<boolean>;
   revealInFinder?(path: string): Promise<boolean>;
+  /** Asks for a folder with the system's own picker; only when the server is on this Mac (the path must be the host's). */
+  pickDirectory?(): Promise<string | undefined>;
   openInApp?(path: string, app: OpenInAppKey): Promise<boolean>;
   /** The apps of the "Open in" menu this Mac has, in menu order; none when the server is on another machine. */
   openInApps?(): Promise<OpenInAppInfo[]>;
@@ -156,6 +158,7 @@ export interface IpcInvokeMap {
   "gooko:openSystemSettings": Asks<"openSystemSettings">;
   "gooko:openLocalPath": Asks<"openLocalPath">;
   "gooko:revealInFinder": Asks<"revealInFinder">;
+  "gooko:pickDirectory": Asks<"pickDirectory">;
   "gooko:openInApp": Asks<"openInApp">;
   "gooko:openInApps": Asks<"openInApps">;
   "gooko:openMediaInApp": Asks<"openMediaInApp">;

@@ -86,6 +86,8 @@ export const METHODS = {
   setup_status: { area: "settings", access: "owner" },
   setup_skip: { area: "settings", access: "owner" },
   setup_doctor: { area: "settings", access: "owner" },
+  onboarding_status: { area: "settings", access: "self" },
+  dismiss_onboarding: { area: "settings", access: "self", mutating: true },
   browser_open_login: { area: "settings", access: "self" },
   browser_stop: { area: "settings", access: "self" },
   computer_check_permissions: { area: "settings", access: "self" },

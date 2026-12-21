@@ -313,6 +313,11 @@ export class GookoClient {
     return (await this.#bridge?.revealInFinder?.(path)) ?? false;
   }
 
+  /** A folder chosen in Finder; undefined when cancelled or when the server is on another Mac. */
+  async pickDirectory(): Promise<string | undefined> {
+    return await this.#bridge?.pickDirectory?.();
+  }
+
   async openInApp(path: string, app: OpenInAppKey): Promise<boolean> {
     return (await this.#bridge?.openInApp?.(path, app)) ?? false;
   }

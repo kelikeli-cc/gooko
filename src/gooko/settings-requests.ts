@@ -31,6 +31,7 @@ import {
   THINKING_LEVELS,
 } from "../settings.ts";
 import { diagnostics, doctorChecks, optionalTools } from "../setup/doctor.ts";
+import { dismissOnboarding, readOnboarding } from "../setup/onboarding.ts";
 import { setupStatus, skipStep } from "../setup/status.ts";
 import type { MethodsIn } from "../shared/methods.ts";
 import type { Store } from "../store.ts";
@@ -249,6 +250,8 @@ async function followDefaults(ctx: GookoRequestContext, changes: readonly (reado
   ctx.modelsReady();
 }
 
+const onboardingDeps = (ctx: GookoRequestContext) => ({ home: ctx.home, store: ctx.store, taskCount: (userId: string) => ctx.tasks.list(userId).length });
+
 /** Settings, the first-run checks, model sign-ins, and the managed browser and computer control. */
 export async function handleSettingsRequest(ctx: GookoRequestContext, method: MethodsIn<"settings">, { params, client }: RequestCall): Promise<unknown> {
   const { str, bool, need } = makeParamHelpers(params);
@@ -276,6 +279,10 @@ export async function handleSettingsRequest(ctx: GookoRequestContext, method: Me
     case "setup_skip":
       skipStep(ctx.store, need("step"), params.skip !== false);
       return setupStatus({ home: ctx.home, store: ctx.store, providers: () => ctx.modelAuth.providers(), language: client.language });
+    case "onboarding_status":
+      return readOnboarding(onboardingDeps(ctx), client.userId);
+    case "dismiss_onboarding":
+      return dismissOnboarding(onboardingDeps(ctx), client.userId);
     case "setup_doctor": {
       // The server's own view (its PATH, its environment); `export`: the diagnostics file's text too.
       const status = await setupStatus({ home: ctx.home, store: ctx.store, providers: () => ctx.modelAuth.providers() });

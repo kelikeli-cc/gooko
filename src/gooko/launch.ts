@@ -155,6 +155,16 @@ export function firstMeeting(home: GookoHome, userId: string): string | undefine
   ].join("\n");
 }
 
+/**
+ * No cua-driver on the host, so no browser or computer tools: said once, so a request for them gets pointed to where it is
+ * installed instead of a guess. Nothing is asked of the person on day one (they opt in later).
+ */
+export function automationMissing(member: boolean): string {
+  return member
+    ? "Browser and computer control are not set up on this Mac (cua-driver is not installed). If your person asks for them, say the admin can set them up in Gooko's Settings → Browser & computer use."
+    : "Browser and computer control are not set up on this Mac (cua-driver is not installed). If your person asks for them, point them to Gooko's Settings → Browser & computer use, where they can install it.";
+}
+
 const OWNER_MEETS_KEY = "setup.ownerFirstMeeting";
 
 /**
@@ -262,6 +272,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
         `You are ${readIdentity(ctx.home, row.userId).name}, the long-term assistant of the person you talk to here in Gooko, in your main conversation. Your home directory is ${gookoDir} (your memory is in memory/ there).`,
         member || ownerMeets(ctx.store) ? firstMeeting(ctx.home, row.userId) : undefined,
         sharedDataHint,
+        driver ? undefined : automationMissing(member),
         own.note,
         BASE_RULES,
         ASSISTANT_DELEGATION_RULES,
@@ -292,6 +303,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
       appendSystemPrompt: [
         `You are ${name}, one of the assistants inside Gooko.${desc} Your isolated home directory is ${row.cwd} (your private memory is in memory/ there).`,
         sharedDataHint,
+        driver ? undefined : automationMissing(member),
         own.note,
         BASE_RULES,
         ASSISTANT_DELEGATION_RULES,

@@ -97,7 +97,10 @@ test("the browser and computer tools are offered only when cua-driver is install
   const missing = await launch(false);
   assert.equal(missing.env?.GOOKO_BROWSER_ENABLED, "0");
   assert.equal(missing.env?.GOOKO_COMPUTER_ENABLED, "0");
+  // Without the driver the prompt says where it is set up, so a request for it is pointed there.
+  assert.match(missing.appendSystemPrompt ?? "", /cua-driver is not installed[^\n]*Settings → Browser & computer use, where they can install it/);
   const present = await launch(true);
+  assert.doesNotMatch(present.appendSystemPrompt ?? "", /cua-driver is not installed/);
   assert.equal(present.env?.GOOKO_BROWSER_ENABLED, "1");
   assert.equal(present.env?.GOOKO_COMPUTER_ENABLED, "1");
   saveSettings(home, { computerControl: { enabled: false, scopes: { main: true, session: true, run: false } } });
