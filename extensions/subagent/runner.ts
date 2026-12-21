@@ -2,21 +2,16 @@
 // - Per-conversation concurrency semaphore with direct slot handoff (zero microtask over-admission)
 // - Single `runSessionId` reused across turns with `cacheRetention: "short"`
 // - Limits that only stop a runaway, not normal work: 40 turns, context up to min(70% window, 400k), 10 minutes, then
-//   a wrap-up at `low` thinking (90s). A run that cannot wrap up hands back what it found instead of nothing.
+//   a wrap-up at `low` thinking (90s). A run that cannot wrap up hands back what it found instead of nothing. A final
+//   reply with no text or cut at the output limit takes the same wrap-up, and what a run that did not finish hands back
+//   opens with a line saying so and why: the calling model reads the text, not `details`.
 // - Provider-safe wrap-up synthesis (keeps tools declared for cache hit & Anthropic/Bedrock compatibility; falls back to serialized transcript if model still emits tool calls)
 // - Multimodal guard (omits images for non-vision models; caps inline images at 3)
 // - Streams concise single-line progress via `onUpdate` and returns combined `Usage` on the tool result.
 
 import { randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
-import {
-  type ExtensionAPI,
-  type ExtensionToolContext,
-  estimateTokens,
-  serializeConversation,
-  truncateHead,
-  truncateTail,
-} from "@earendil-works/pi-coding-agent";
+import { type ExtensionAPI, type ExtensionToolContext, estimateTokens, truncateTail } from "@earendil-works/pi-coding-agent";
 import { ConcurrencySemaphore, createTimedSignal, raceWithAbort } from "./concurrency.ts";
 
 export { ConcurrencySemaphore };
@@ -34,24 +29,28 @@ import {
   type SubagentThinkingLevel,
   type SubagentUsage,
 } from "./models.ts";
+import {
+  buildFallbackTranscript,
+  capFinalText,
+  formatToolContentForSubagent,
+  oneLine,
+  SUBAGENT_MAX_FINAL_BYTES,
+  SUBAGENT_MAX_FINAL_LINES,
+  type UnfinishedReason,
+  unfinishedWhy,
+} from "./output.ts";
 import { type MultiUserPrivacy, readMultiUserPrivacy, resolveCanonicalPath } from "./paths.ts";
-import { buildSubagentToolPool, type DeclaredTool, type SubagentType, type ToolContentBlock } from "./tools.ts";
+import { buildSubagentToolPool, type DeclaredTool, type SubagentType } from "./tools.ts";
 
 export const SUBAGENT_MAX_CONCURRENCY = 4;
 export const SUBAGENT_DEFAULT_MAX_TURNS = 40;
 export const SUBAGENT_SOFT_TIMEOUT_MS = 600_000;
 export const SUBAGENT_WRAPUP_TIMEOUT_MS = 90_000;
-export const SUBAGENT_MAX_TOOL_RESULT_BYTES = 20 * 1024;
-export const SUBAGENT_MAX_TOOL_RESULT_LINES = 600;
-export const SUBAGENT_MAX_FINAL_BYTES = 24 * 1024;
-export const SUBAGENT_MAX_FINAL_LINES = 600;
 export const SUBAGENT_MAX_INLINE_IMAGES = 3;
 export const SUBAGENT_CONTEXT_BUDGET_CAP = 400_000;
 export const SUBAGENT_CONTEXT_BUDGET_RATIO = 0.7;
 const SUBAGENT_SDK_MAX_RETRIES = 1;
 const SUBAGENT_SDK_MAX_RETRY_DELAY_MS = 5_000;
-const FALLBACK_TOOL_RESULT_BYTES = 3 * 1024;
-const FALLBACK_TRANSCRIPT_BYTES = 48 * 1024;
 
 export interface SubagentToolCallTrace {
   readonly name: string;
@@ -69,7 +68,7 @@ export interface SubagentResultDetails {
   readonly thinking?: SubagentThinkingLevel;
   readonly turns: number;
   readonly durationMs: number;
-  readonly stopReason?: "completed" | "turn_limit" | "context_limit" | "soft_timeout" | "aborted" | "error";
+  readonly stopReason?: "completed" | "turn_limit" | "context_limit" | "soft_timeout" | "output_limit" | "no_output" | "aborted" | "error";
   readonly usage: SubagentUsage;
   readonly toolCalls: readonly SubagentToolCallTrace[];
   /** Stopped at a limit and could not summarize: the text is what it found, unsummarized. */
@@ -211,66 +210,6 @@ function displayToolName(name: string): string {
   return name;
 }
 
-function formatToolContentForSubagent(blocks: readonly ToolContentBlock[], supportsImages: boolean, imageBudget: { remaining: number }): ToolContentBlock[] {
-  const out: ToolContentBlock[] = [];
-  for (const block of blocks) {
-    if (block.type === "image") {
-      if (!supportsImages) {
-        out.push({ type: "text", text: "[image omitted: model does not support image input]" });
-      } else if (imageBudget.remaining <= 0) {
-        out.push({ type: "text", text: "[image omitted: per-subagent inline image cap reached]" });
-      } else {
-        imageBudget.remaining -= 1;
-        out.push(block);
-      }
-      continue;
-    }
-    const truncated = truncateHead(block.text, { maxBytes: SUBAGENT_MAX_TOOL_RESULT_BYTES, maxLines: SUBAGENT_MAX_TOOL_RESULT_LINES });
-    const text = truncated.truncated ? `${truncated.content}\n\n[Truncated: ${truncated.totalBytes - truncated.outputBytes} bytes omitted]` : truncated.content;
-    out.push({ type: "text", text });
-  }
-  return out.length > 0 ? out : [{ type: "text", text: "(empty result)" }];
-}
-
-function capFinalText(text: string): string {
-  const trimmed = text.trim();
-  if (!trimmed) return "(subagent produced no output)";
-  const truncated = truncateHead(trimmed, { maxBytes: SUBAGENT_MAX_FINAL_BYTES, maxLines: SUBAGENT_MAX_FINAL_LINES });
-  return truncated.truncated
-    ? `${truncated.content}\n\n[Subagent output truncated: ${truncated.totalBytes - truncated.outputBytes} bytes omitted]`
-    : truncated.content;
-}
-
-/**
- * Builds a bounded fallback transcript preserving the original user task + the most recent findings (tail),
- * compacting each toolResult first so one large early output never crowds out later turns.
- */
-export function buildFallbackTranscript(messages: StreamMessages): string {
-  const [first, ...rest] = messages;
-  const taskBlock = first ? truncateHead(serializeConversation([first]), { maxBytes: 4 * 1024, maxLines: 120 }).content : "";
-  if (rest.length === 0) return taskBlock;
-  const compacted = rest.map((msg) => {
-    if (msg.role !== "toolResult" || !Array.isArray(msg.content)) return msg;
-    const content = msg.content.map((block) => {
-      if (typeof block === "object" && block !== null && "type" in block && block.type === "text" && "text" in block && typeof block.text === "string") {
-        const cut = truncateHead(block.text, { maxBytes: FALLBACK_TOOL_RESULT_BYTES, maxLines: 80 });
-        return cut.truncated ? { ...block, text: `${cut.content}\n[…${cut.totalBytes - cut.outputBytes} bytes omitted]` } : block;
-      }
-      return block;
-    });
-    return { ...msg, content };
-  }) as StreamMessages;
-  const bodyBudget = Math.max(8 * 1024, FALLBACK_TRANSCRIPT_BYTES - Buffer.byteLength(taskBlock, "utf8") - 128);
-  const body = truncateTail(serializeConversation(compacted), { maxBytes: bodyBudget, maxLines: 1000 }).content;
-  return taskBlock ? `${taskBlock}\n\n${body}` : body;
-}
-
-/** An error or reason as one short line, for a header. */
-function oneLine(text: string): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  return flat.length > 240 ? `${flat.slice(0, 239)}…` : flat;
-}
-
 function contextBudgetFor(model: SubagentModel, override?: number): number {
   if (typeof override === "number" && override > 0) return override;
   const windowSize = typeof model.contextWindow === "number" && model.contextWindow > 0 ? model.contextWindow : 128_000;
@@ -304,6 +243,8 @@ export async function runSubagent(options: {
   readonly semaphore: ConcurrencySemaphore;
   readonly limits?: SubagentRunLimits;
   readonly privacy?: MultiUserPrivacy;
+  /** Where an over-long final answer is saved whole; defaults to TMPDIR, which Gooko sets to the conversation's scratch folder. Empty: nowhere. */
+  readonly scratchDir?: string;
 }): Promise<SubagentRunResult> {
   const startedAt = Date.now();
   const label = options.input.label.trim().slice(0, 60) || "Subagent";
@@ -442,7 +383,9 @@ export async function runSubagent(options: {
     };
 
     let finalText = "";
-    let wrapUpReason: "turn_limit" | "context_limit" | "soft_timeout" | "error" | undefined;
+    let wrapUpReason: UnfinishedReason | undefined;
+    // A final answer cut at the output limit: what is handed back when the wrap-up cannot answer again.
+    let cutAnswer = "";
     let midLoopError: string | undefined;
     let lastObservedInputTokens = 0;
 
@@ -505,6 +448,15 @@ export async function runSubagent(options: {
       const calls = extractToolCalls(reply);
       if (calls.length === 0) {
         finalText = extractReplyText(reply);
+        // An answer cut at the output limit, or a reply with no text (thinking took the whole output), is not the end
+        // of the work: it takes the wrap-up below like a run stopped at a limit.
+        if (reply.stopReason === "length") {
+          cutAnswer = finalText;
+          finalText = "";
+          wrapUpReason = "output_limit";
+        } else if (!finalText) {
+          wrapUpReason = "no_output";
+        }
         break;
       }
 
@@ -562,7 +514,7 @@ export async function runSubagent(options: {
               isError: true,
             }));
             const durationMs = Date.now() - callStarted;
-            const formatted = formatToolContentForSubagent(outcome.content, supportsImages, imageBudget);
+            const formatted = formatToolContentForSubagent(outcome.content, supportsImages, imageBudget, outcome.bounded === true);
             const errorText = outcome.isError
               ? formatted
                   .flatMap((b) => (b.type === "text" ? [b.text] : []))
@@ -624,7 +576,8 @@ export async function runSubagent(options: {
       if (options.signal?.aborted) {
         return fail("Subagent aborted.", "aborted", { model: modelRef, thinking });
       }
-      if (toolCalls.length === 0) {
+      // A reply without an answer is asked again even before any tool call: the task alone may be enough to answer.
+      if (toolCalls.length === 0 && wrapUpReason !== "output_limit" && wrapUpReason !== "no_output") {
         return fail("Subagent timed out before completing any lookup.", wrapUpReason, { model: modelRef, thinking });
       }
       emitProgress("Summarizing findings…");
@@ -635,7 +588,11 @@ export async function runSubagent(options: {
             ? "Context budget reached."
             : wrapUpReason === "error"
               ? `An upstream error interrupted further work (${midLoopError ?? "model error"}).`
-              : "Tool-call turn limit reached.";
+              : wrapUpReason === "output_limit"
+                ? "Your last reply was cut off at the output token limit."
+                : wrapUpReason === "no_output"
+                  ? "Your last reply had no answer text."
+                  : "Tool-call turn limit reached.";
       const findings = buildFallbackTranscript(messages);
       messages.push({
         role: "user",
@@ -707,9 +664,20 @@ export async function runSubagent(options: {
       } finally {
         wrapTimed.dispose();
       }
-      if (!finalText) {
+      const notFinished = `Subagent not finished: ${unfinishedWhy(wrapUpReason, { maxTurns, softTimeoutMs, midLoopError })}.`;
+      if (finalText && wrapUpReason === "no_output") {
+        // It had stopped looking and only failed to write: the answer it gives when asked again is the finished answer.
+      } else if (finalText && wrapUpReason === "output_limit") {
+        finalText = `[The subagent's first answer was cut off at the model's output limit; this is the shorter one it wrote in its place.]\n\n${finalText}`;
+      } else if (finalText) {
+        // The calling model reads only this text, not `details`: a summary of a run cut short must not read as the whole job.
+        finalText = `[${notFinished} Below is its summary of what it found by then; what it did not get to is not covered.]\n\n${finalText}`;
+      } else if (cutAnswer) {
         partial = true;
-        const header = `[${oneLine(reasonText)} The subagent could not summarize (${oneLine(wrapErr ?? "no summary")}). What it found, unsummarized, most recent last:]`;
+        finalText = `[${notFinished} It could not answer again (${oneLine(wrapErr ?? "no answer")}). Its answer as far as it got:]\n\n${cutAnswer}`;
+      } else {
+        partial = true;
+        const header = `[${notFinished} It could not summarize (${oneLine(wrapErr ?? "no summary")}). What it found, unsummarized, most recent last:]`;
         // Room for the header, so the cap on the final text never cuts the newest findings.
         const body = truncateTail(findings, {
           maxBytes: SUBAGENT_MAX_FINAL_BYTES - Buffer.byteLength(header, "utf8") - 16,
@@ -720,7 +688,7 @@ export async function runSubagent(options: {
     }
 
     const stopReason: SubagentResultDetails["stopReason"] = wrapUpReason ?? "completed";
-    const capped = capFinalText(finalText);
+    const capped = capFinalText(finalText, options.scratchDir ?? process.env.TMPDIR, label);
     const details: SubagentResultDetails = {
       ok: true,
       label,

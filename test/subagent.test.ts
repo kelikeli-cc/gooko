@@ -8,8 +8,9 @@ import type { ExtensionAPI, ExtensionToolContext } from "@earendil-works/pi-codi
 import { Type } from "typebox";
 import { setupSubagent } from "../extensions/subagent/index.ts";
 import { clampThinkingLevel, reasoningOptionFor, resolveSubagentModel } from "../extensions/subagent/models.ts";
+import { buildFallbackTranscript } from "../extensions/subagent/output.ts";
 import type { MultiUserPrivacy } from "../extensions/subagent/paths.ts";
-import { buildFallbackTranscript, ConcurrencySemaphore, runSubagent } from "../extensions/subagent/runner.ts";
+import { ConcurrencySemaphore, runSubagent } from "../extensions/subagent/runner.ts";
 import { buildSubagentToolPool, MCP_DIRECT_LIMIT } from "../extensions/subagent/tools.ts";
 import { projectEntry } from "../src/entry-projection.ts";
 import { contextTokens } from "../src/memory/recall.ts";
@@ -728,7 +729,11 @@ test("runSubagent switches to tools:[] wrap-up on soft timeout instead of dumpin
     assert.equal(result.details.ok, true);
     assert.equal(result.details.stopReason, "soft_timeout");
     assert.equal(seenToolCounts[1], seenToolCounts[0]);
-    assert.equal(result.content[0]?.text, "Concise timeout summary.");
+    // What the calling model reads says the run did not finish, and why, before the summary (it does not read `details`).
+    assert.equal(
+      result.content[0]?.text,
+      "[Subagent not finished: it ran out of time (1 s). Below is its summary of what it found by then; what it did not get to is not covered.]\n\nConcise timeout summary.",
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -777,7 +782,10 @@ test("runSubagent falls back to serialized tool-free summary if model emits tool
     assert.equal(result.details.stopReason, "turn_limit");
     assert.equal(seenToolCounts.length, 3);
     assert.equal(seenToolCounts[2], 0); // serialized fallback has zero tool_use blocks and omits tools
-    assert.equal(result.content[0]?.text, "Serialized fallback synthesis.");
+    assert.equal(
+      result.content[0]?.text,
+      "[Subagent not finished: it reached its limit of 1 turn. Below is its summary of what it found by then; what it did not get to is not covered.]\n\nSerialized fallback synthesis.",
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -916,7 +924,10 @@ test("a wrap-up stopped by the person is an abort, a wrap-up that throws still g
     });
     assert.equal(thrown.details.ok, true);
     assert.equal(thrown.details.partial, undefined);
-    assert.equal(thrown.content[0]?.text, "Summary from the transcript.");
+    assert.equal(
+      thrown.content[0]?.text,
+      "[Subagent not finished: it reached its limit of 1 turn. Below is its summary of what it found by then; what it did not get to is not covered.]\n\nSummary from the transcript.",
+    );
     assert.deepEqual(reasonings, ["minimal", "minimal", "minimal"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -1340,6 +1351,208 @@ test("runSubagent handles active abort, truncated length toolCall, wrap-up pream
     assert.equal(observedImagesInTurn2, 3);
     assert.equal(imgRes.details.ok, true);
     assert.equal(imgRes.usage?.totalTokens, 1320);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** The text of every tool result the model was sent, by tool name, as of the call that reads them. */
+function toolResultTexts(messages: Parameters<ExtensionToolContext["modelRegistry"]["streamSimple"]>[1]["messages"]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const msg of messages) {
+    if (msg.role !== "toolResult") continue;
+    const text = msg.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n");
+    out.set(msg.toolCallId, text);
+  }
+  return out;
+}
+
+test("a subagent's own bash and read results reach it as Pi bounded them: the end of a command's output and the way to read on survive; a bridged tool's huge result is still capped", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "gooko-subagent-bounds-"));
+  try {
+    writeFileSync(join(dir, "big.diff"), Array.from({ length: 3000 }, (_, i) => `diff line ${i + 1}`).join("\n"));
+    const model = makeModel({ provider: "anthropic", id: "claude-sonnet-4-6" });
+    let seen = new Map<string, string>();
+    let callIdx = 0;
+    const registry = makeFakeRegistry([model], async (m, context) => {
+      callIdx += 1;
+      if (callIdx === 1) {
+        return makeAssistantReply({
+          model: m,
+          content: [
+            { type: "toolCall", id: "short", name: "bash", arguments: { command: "seq 1 1500; echo 'FAIL: 3 tests failed'" } },
+            { type: "toolCall", id: "long", name: "bash", arguments: { command: "seq 1 5000; echo 'FAIL: 4 tests failed'" } },
+            { type: "toolCall", id: "read", name: "read", arguments: { path: "big.diff" } },
+            { type: "toolCall", id: "dump", name: "dump", arguments: {} },
+          ],
+          stopReason: "toolUse",
+        });
+      }
+      seen = toolResultTexts(context.messages);
+      return makeAssistantReply({ model: m, content: [{ type: "text", text: "Read it all." }] });
+    });
+    const result = await runSubagent({
+      pi: makeFakePi([]),
+      ctx: {
+        cwd: dir,
+        model,
+        modelRegistry: registry,
+        tools: [{ name: "dump", label: "Dump", description: "Dump", parameters: Type.Object({}) }] as unknown as ExtensionToolContext["tools"],
+        executeTool: async (name) => ({
+          toolCall: { type: "toolCall", id: "p/1", name, arguments: {} },
+          result: { content: [{ type: "text", text: `DUMP_START\n${"y".repeat(200_000)}\nDUMP_END` }], details: {} },
+          isError: false,
+        }),
+      },
+      input: { label: "Bounds", task: "Run the tests and review big.diff" },
+      semaphore: new ConcurrencySemaphore(4),
+    });
+    assert.equal(result.content[0]?.text, "Read it all.");
+
+    // Under Pi's own bound (2,000 lines, 50 KB) the whole output arrives, its last line included.
+    const short = seen.get("short") ?? "";
+    assert.match(short, /^1\n/);
+    assert.match(short, /\n1500\nFAIL: 3 tests failed/);
+    // Over it, Pi keeps the tail and says where the full output is.
+    const long = seen.get("long") ?? "";
+    assert.match(long, /FAIL: 4 tests failed/);
+    assert.match(long, /\[Showing lines \d+-\d+ of \d+\. Full output: [^\]]+\]$/);
+    // A long read ends where Pi stopped it and says how to continue.
+    const read = seen.get("read") ?? "";
+    assert.match(read, /diff line 2000\n/);
+    assert.match(read, /Use offset=2001 to continue\.\]$/);
+    // A tool of the conversation's has no bound of its own: the subagent's cap still applies.
+    const dump = seen.get("dump") ?? "";
+    assert.match(dump, /^DUMP_START/);
+    assert.ok(Buffer.byteLength(dump) < 21 * 1024, `bridged result is ${Buffer.byteLength(dump)} bytes`);
+    assert.match(dump, /\[Truncated: \d+ bytes omitted\]$/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a final reply with no text or cut at the output limit is not handed back as the answer: the subagent is asked again, and a cut answer nothing replaced is marked", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "gooko-subagent-unfinished-"));
+  try {
+    const model = makeModel({ provider: "anthropic", id: "claude-sonnet-4-6" });
+    const lookup = [
+      { name: "lookup", label: "Lookup", description: "Look up", parameters: Type.Object({ q: Type.String() }) },
+    ] as unknown as ExtensionToolContext["tools"];
+    const executeTool: ExtensionToolContext["executeTool"] = async (name) => ({
+      toolCall: { type: "toolCall", id: "p/1", name, arguments: {} },
+      result: { content: [{ type: "text", text: "FOUND_IT: the release shipped on Tuesday" }], details: {} },
+      isError: false,
+    });
+    const run = (finalReply: (m: FakeModel) => StreamResult, wrapUp: (m: FakeModel, prompt: string) => Promise<StreamResult>) => {
+      let n = 0;
+      return runSubagent({
+        pi: makeFakePi([]),
+        ctx: {
+          cwd: dir,
+          model,
+          tools: lookup,
+          executeTool,
+          modelRegistry: makeFakeRegistry([model], async (m, context, options) => {
+            n += 1;
+            if (n === 1)
+              return makeAssistantReply({
+                model: m,
+                content: [{ type: "toolCall", id: "tc-1", name: "lookup", arguments: { q: "x" } }],
+                stopReason: "toolUse",
+              });
+            if (n === 2) return finalReply(m);
+            const last = context.messages.at(-1);
+            const prompt = last && Array.isArray(last.content) ? last.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("") : "";
+            if (options?.signal?.aborted) return makeAssistantReply({ model: m, content: [], stopReason: "aborted" });
+            return await wrapUp(m, prompt);
+          }),
+        },
+        input: { label: "Look", task: "Find the release day" },
+        semaphore: new ConcurrencySemaphore(4),
+        limits: { wrapUpTimeoutMs: 600 },
+      });
+    };
+    const summary = (m: FakeModel) => makeAssistantReply({ model: m, content: [{ type: "text", text: "Summary: shipped Tuesday." }] });
+
+    // 1. Thinking ate the whole output budget: no text. Before, "(subagent produced no output)", completed.
+    const wrapPrompts: string[] = [];
+    const thinkingOnly = await run(
+      (m) => makeAssistantReply({ model: m, content: [{ type: "thinking", thinking: "Long reasoning…" }], stopReason: "length" }),
+      async (m, prompt) => {
+        wrapPrompts.push(prompt);
+        return summary(m);
+      },
+    );
+    assert.equal(thinkingOnly.details.stopReason, "output_limit");
+    assert.equal(thinkingOnly.details.partial, undefined);
+    const [noticeLine, ...rest] = (thinkingOnly.content[0]?.text ?? "").split("\n");
+    // The work was done and only the writing was cut: the second answer is said to be a second answer, not a partial run.
+    assert.match(noticeLine ?? "", /^\[The subagent's first answer was cut off at the model's output limit;/);
+    assert.doesNotMatch(noticeLine ?? "", /not finished/);
+    assert.equal(rest.join("\n"), "\nSummary: shipped Tuesday.");
+    assert.match(wrapPrompts[0] ?? "", /cut off at the output token limit/);
+
+    // 2. A final reply with no text that ended normally.
+    const empty = await run(
+      (m) => makeAssistantReply({ model: m, content: [{ type: "thinking", thinking: "Done." }] }),
+      async (m) => summary(m),
+    );
+    assert.equal(empty.details.stopReason, "no_output");
+    assert.equal(empty.content[0]?.text, "Summary: shipped Tuesday.");
+
+    // 3. A final answer cut mid-sentence, and the wrap-up cannot answer: the answer as far as it got, marked.
+    const cut = await run(
+      (m) => makeAssistantReply({ model: m, content: [{ type: "text", text: "Findings: 1) shipped Tuesday. 2) the sec" }], stopReason: "length" }),
+      async (m) => makeAssistantReply({ model: m, content: [], stopReason: "error", errorMessage: "overloaded" }),
+    );
+    assert.equal(cut.details.stopReason, "output_limit");
+    assert.equal(cut.details.partial, true);
+    assert.match(
+      cut.content[0]?.text ?? "",
+      /^\[Subagent not finished: its final answer was cut off at the model's output limit[^\n]*overloaded[^\n]*\]\n\nFindings: 1\) shipped Tuesday\. 2\) the sec$/,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an over-long final answer is cut, and the whole of it is saved in the conversation's scratch folder for the caller to read", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "gooko-subagent-longfinal-"));
+  const scratch = join(dir, "scratch");
+  mkdirSync(scratch);
+  try {
+    const model = makeModel({ provider: "anthropic", id: "claude-sonnet-4-6" });
+    const answer = Array.from({ length: 900 }, (_, i) => `finding ${i + 1}`).join("\n");
+    const run = (scratchDir: string) =>
+      runSubagent({
+        pi: makeFakePi([]),
+        ctx: {
+          cwd: dir,
+          model,
+          tools: [],
+          executeTool: async () => {
+            throw new Error("unexpected");
+          },
+          modelRegistry: makeFakeRegistry([model], async (m) => makeAssistantReply({ model: m, content: [{ type: "text", text: answer }] })),
+        },
+        input: { label: "Long / answer", task: "List everything" },
+        semaphore: new ConcurrencySemaphore(4),
+        scratchDir,
+      });
+
+    const saved = await run(scratch);
+    const text = saved.content[0]?.text ?? "";
+    assert.match(text, /^finding 1\n/);
+    assert.ok(!text.includes("finding 900"));
+    const named = /The whole answer is in (\S+): read it from line (\d+) \(offset=\2\)\.\]$/.exec(text);
+    assert.ok(named, text.slice(-300));
+    assert.equal(join(named[1] ?? "", ".."), scratch);
+    assert.equal(readFileSync(named[1] ?? "", "utf8"), answer);
+    assert.equal(text.split("\n").at(Number(named[2]) - 2), `finding ${Number(named[2]) - 1}`, "the line it names follows the last one shown");
+
+    // No scratch folder: the cut stays as it was.
+    const unsaved = await run("");
+    assert.match(unsaved.content[0]?.text ?? "", /\n\n\[Subagent output truncated: \d+ bytes omitted\]$/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
