@@ -44,7 +44,9 @@ Pick the level from what your person said and from the change; say which you use
   (the PR's worktree for a PR), each with the diff file,
   the PR title and description, the rule files above and the brief below:
   - A, behavior: logic, edge cases (empty, missing, concurrent, repeated), state kept consistent, regressions in
-    callers (`rg` the changed functions; `git log -L` or blame where the history matters).
+    callers (`rg` the changed functions; `git log -L` or blame where the history matters). For each value the change
+    adds to something others read (a case of a type, a message kind, a field, an error), open the code that reads it,
+    which is often outside the diff, and see that it handles the new one instead of dropping it or falling to a default.
   - B, rules and safety: clear breaks of the rule files (quote the rule), secrets, injection, who may see or change
     what, and whether the tests exercise the changed path.
 - **Deep** (asked for a thorough or deep review, or the change touches sign-in, secrets, permissions, several people's
@@ -57,8 +59,9 @@ Each reviewer gets this brief: read the whole changed files and the callers that
 at what the change introduced or now breaks; return each candidate as `file:line`, a one-sentence summary, how it
 goes wrong (the input or sequence, and what happens), and the rule quoted when it is a rule break. Never report:
 style, naming or formatting; what lint, types or CI already catch; pre-existing problems the change does not touch;
-"could fail in some configuration" without a path; general wishes such as more tests or more comments unless a rule
-file asks for them.
+"could fail in some configuration" without a path; care the code around the change does not take either (a check, a
+retry, a validation no neighbour has); general wishes such as more tests or more comments unless a rule file asks for
+them.
 
 ## Check every finding before you report it
 
@@ -78,7 +81,8 @@ In your person's language, most severe first:
 
 Each: `file:line`, one sentence on the problem, how it happens, and what to change. Nothing found: say so, and what you
 checked (the level, and bugs, rules, security). Say what you could not check (a file you could not read, a path you
-could not follow).
+could not follow). Where the description claims a whole set (every caller, each platform, all the tests), check the
+set; one you only sampled is reported as not checked.
 
 Then stop. Change code only when your person asked you to fix; then fix the Important findings, run the project's
 checks, and say what changed. Post on the PR only when they asked: one comment per finding, inline on its line

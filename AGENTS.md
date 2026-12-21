@@ -13,6 +13,9 @@ and is not in git. Reviewing a change: `REVIEW.md`.
 - A bug fix comes with a test or a Tear replay token that fails without the fix.
 - Never delete a test, weaken its assertions or add `skip`/`only` to get green (`scripts/guard-tests.mjs`). A test that
   is wrong is changed in a commit saying why (`Test-Change-Approved: <reason>`).
+- A new test names the failure it catches: something that would go wrong for a person or a caller. The suite only
+  grows, so do not add one that reads source text, that pins wording nothing parses (a prompt sentence, a label, a
+  default), or that holds again at another level what a test already holds.
 
 ## Guardrails
 

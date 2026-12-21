@@ -13,6 +13,12 @@ Sources looked at while shaping Gooko, with what was taken from each. The decisi
 | Cindy ([desktop screenshot](https://cindy.app/product/showcase/desktop-feedback-en.webp)) | Sidebar: New, the assistant as a teammate with its last message, pinned sessions, sessions grouped by folder with relative times; conversation in the middle; files panel on the right | The sidebar and page layout |
 | An earlier private tool | Slack-driven task orchestration with in-app verification | Its launchd service, worktree preparation and simulator handling |
 
+## Agent harnesses
+
+| Source | What it does | Taken into Gooko |
+|---|---|---|
+| [oh-my-pi](https://github.com/can1357/oh-my-pi) (a fork of Pi; read 2026-12-21) | An advisor model that reads a run and sends notes back; a benchmark of small tasks with a planted trap, scored from the tool calls; a per-tool error count in its statistics; rules on tests and on agent-written pull requests | The settle check of a session, once and at the end of a run, through Pi's own `agent_before_settle` (`extensions/settle-check.ts`); the behaviour benchmark (`evals/`, `docs/testing.md`); what fails in `pnpm usage:report`; the test rule in `AGENTS.md` and `REVIEW.md`, the agent paragraph in `CONTRIBUTING.md`. Ideas only: no code or prompt text was copied |
+
 ## UI kit
 
 - Base UI (`@base-ui/react`, [llms.txt](https://base-ui.com/llms.txt)): unstyled components with the behavior
