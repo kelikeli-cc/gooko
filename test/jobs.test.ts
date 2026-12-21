@@ -587,6 +587,12 @@ test("the log filter redacts a secret however the output reaching it is cut", as
   const word = "密钥".repeat(8);
   const encoded = encodeURIComponent(word);
   assert.equal(await filterLog({ WORD: word }, [`${long}${encoded.slice(0, 130)}`, `${encoded.slice(130)}\n`]), `${long}[REDACTED:WORD]\n`);
+  // Its hex form, twice as long as the secret and longer than its other forms, cut by the command's own writes.
+  const hex = Buffer.from("sample-value-forty-characters-long-00001").toString("hex");
+  assert.equal(
+    await filterLog({ HEX_TOKEN: "sample-value-forty-characters-long-00001" }, [`${long}${hex.slice(0, 70)}`, `${hex.slice(70)}\n`]),
+    `${long}[REDACTED:HEX_TOKEN]\n`,
+  );
   // One of several lines, each too short to be redacted alone, printed a line at a time.
   const pair = "user-ab\npw-0x9!";
   assert.equal(await filterLog({ PAIR: pair }, ["before\nuser-ab\n", "pw-0x9!\nafter\n"]), "before\n[REDACTED:PAIR]\nafter\n");

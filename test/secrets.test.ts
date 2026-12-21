@@ -81,6 +81,41 @@ describe("SecretVault & output redaction", () => {
     assert.equal(res.redactedCount >= 5, true);
   });
 
+  it("redacts a secret inside a longer Base64, Base64url or hex run, whatever comes before it", () => {
+    // `curl -u bob:$TOKEN` prints the Base64 of "bob:<token>": the token's encoding there depends on how many bytes
+    // come first. Every prefix length 0-5 covers each of the three byte alignments twice; the tail moves its end.
+    const token = "fake+token/with~mixed>bytes?";
+    const secrets = [{ name: "API_TOKEN", value: token }];
+    for (const encoding of ["base64", "base64url", "hex"] as const) {
+      for (const prefix of ["", "b", "bo", "bob", "bob:", "alice"]) {
+        for (const tail of ["", "!", "!!", "@example.com"]) {
+          const blob = Buffer.from(`${prefix}${token}${tail}`).toString(encoding);
+          for (const encoded of encoding === "hex" ? [blob, blob.toUpperCase()] : [blob]) {
+            const res = redactSecrets(`Authorization: Basic ${encoded}`, secrets);
+            const where = `${encoding} after ${JSON.stringify(prefix)}, before ${JSON.stringify(tail)}`;
+            assert.equal(res.redactedCount, 1, where);
+            // Around the mark, only the prefix and tail and the few characters that share bits with them.
+            const left = res.text.slice("Authorization: Basic ".length).replace("[REDACTED:API_TOKEN]", "");
+            assert.ok(left.length <= encoded.length - 2 * token.length * (encoding === "hex" ? 1 : 2 / 3) + 4, where);
+          }
+        }
+      }
+    }
+    // The shortest secret redacted (8 characters) still gives cores long enough to use; ordinary text is left alone.
+    const short = [{ name: "PIN8", value: "q7#Lm2!x" }];
+    for (const prefix of ["", "b", "bo"]) {
+      const blob = Buffer.from(`${prefix}q7#Lm2!x tail`).toString("base64");
+      assert.ok(redactSecrets(blob, short).text.includes("[REDACTED:PIN8]"), `8 characters after ${prefix.length} bytes`);
+    }
+    const ordinary = [
+      `Authorization: Basic ${Buffer.from("bob:ordinary-password").toString("base64")}`,
+      Buffer.from("a long run of ordinary bytes that holds no secret at all").toString("base64"),
+      Buffer.from("deadbeef cafe 0123456789abcdef").toString("hex"),
+      "commit 3f2a9c1d8e7b6a5f4e3d2c1b0a9f8e7d6c5b4a3f",
+    ].join("\n");
+    assert.deepEqual(redactSecrets(ordinary, [...secrets, ...short]), { text: ordinary, redactedCount: 0, redactedNames: [] });
+  });
+
   it("isolates temporary secrets per conversation, honors 1-hour expiry, and never writes values to secrets.json", () => {
     let now = 1_000_000;
     const kc = makeMemoryKeychain();
