@@ -79,6 +79,30 @@ It lists, by conversation kind: requests and the four kinds of tokens, the distr
 request, which requests wrote a large stretch of context into the cache again and why, compactions, calls per tool,
 and an estimate of what takes up the context.
 
+### Step 1b: read what the model is actually sent (no model, about half a minute)
+
+The audit above reads files; this reads the wire. `test/e2e/prompt-wire.test.ts` starts a whole Gooko in a throwaway
+home (`test/e2e/prompt-lab.ts`): the real server object, real `pi --mode rpc` children and the real bridge, with Pi's
+own `anthropic` provider pointed at a stand-in for the Messages API (`test/fixtures/mock-anthropic.ts`). Each prompt
+source carries a marker (`LAB-USER-MD`, `LAB-SOUL-MD`, `LAB-SKILL-DESC project`, `LAB-MCP-DESC deferred`, ...), so the
+test can say of any request which parts it carries and how often. The stand-in meters the prompt cache the way the API
+does (a prefix is written at each `cache_control` marker and read when a later request begins with the same blocks),
+so a change that rewrites the head of a conversation's requests shows as a request that no longer reads what the one
+before it wrote.
+
+To read the requests yourself, name a folder:
+
+```bash
+GOOKO_PROMPT_WIRE=/tmp/wire node --test test/e2e/prompt-wire.test.ts
+```
+
+Each lab writes its requests there as Markdown (`<lab>/001.md`, ...: parameters, tools by name and size, the system
+prompt and every message in full, cache markers where they sit) and an `index.md` with what each request read from
+the cache and wrote to it. A new prompt source gets a marker in `prompt-lab.ts` and a line in the test.
+
+What the lab does not show: providers other than Anthropic (their requests and caches differ), and what a real model
+does with the prompt (Step 3).
+
 ### Step 2: settle code and rules first, then ablate
 
 Handle the findings in this order. **Never add a new paragraph of prompt only to guard against one bug.**
@@ -208,3 +232,38 @@ link of an app Gooko knows now wins over an id written by hand (`src/tasks/sourc
 Re-ran `node spikes/suggestions.ts` and `node spikes/tasks.ts` (opus) afterwards. One sentence of a task session's
 opening note that repeats the brief was not deleted: a test asserts it is there, and it would save fewer than twenty
 tokens.
+
+### 2026-12-21: what reaches the model, read off the wire
+
+The first run of the lab of Step 1b, over a main conversation, another assistant, an owner's session, a session and a
+task session Gooko opened, a routine run, a subagent, a memory capture, a compaction, automatic memory recall, an MCP
+server added and removed, a change of thinking level and of model, and a key of the kind a Claude subscription gives.
+
+Complete: every kind is sent the parts meant for it, once (the table of expectations is the test). Cache: no request
+in any of these missed what the one before it wrote. A changed `USER.md` or memory index and tools found by
+`tool_search` are appended after the cached prefix (Pi's "Updated system prompt section" message, `tool_addition`
+blocks), a new Pi process rebuilds the same head byte for byte, and after a compaction the tools and the system prompt
+are still read. Only a change of model starts a cache of its own (the API keys it by model); changing back reads the
+old one. The summary request of a compaction is sent without the cache, by design. Main and the assistants keep their
+cache for an hour, sessions, routine runs and subagents for five minutes; no request carries more than four markers.
+
+Fixed:
+
+- The memory capture's child is started with `--no-tools`, and `src/scratch.ts` added `--tools +grep,+find,+ls` after
+  it: a conversation told "You have no tools" had the three search tools and a rule about scratch files. A launch
+  with `--no-tools` now gets its TMPDIR only.
+- `skills/project-curator` (its description is in every conversation's `<skills>`), `skills/project-setup`,
+  `get_project`'s description and `templates/assistant/AGENTS.md` named tools and a feature that no longer exist
+  (`save_action`, `delete_action`, `browse_folders`, project actions). They now point at project skills.
+
+Left as they are, to decide:
+
+- A routine scoped to a project is not given the repository's own skills (`.agents/skills`, `.pi/skills`,
+  `.claude/skills`); a session there is. Its `AGENTS.md` reaches both.
+- An MCP server's `instructions` are not sent when the server has a description (Pi shows them through `api()` for a
+  code-mode server only), so a server that explains its tools there explains them to nobody.
+- A code-mode or searched server that has not connected by a process's first request is listed as "(connecting ...)"
+  and corrected by an appended message a turn later: no cache miss, some noise after every restart. For a session
+  whose first message is sent as it opens, the "connecting" text is part of its system prompt for good.
+- Every session and routine run lists `profile-curator`, `project-curator` and `routine-recipes`, whose tools they do
+  not have (about 1.5 KB).

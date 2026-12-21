@@ -17,6 +17,9 @@ test("verify:changed maps changed paths to the checks they call for, locally and
     [["src/protocol.ts"], ["verify", "e2e", "tear", "ios", "macos"], { ios: true, macos_tests: true, desktop_app: true }],
     [["src/attention/store.ts"], ["verify", "e2e", "tear", "macos"], { macos_tests: true, desktop_app: true }],
     [["apps/desktop/src/client.ts"], ["verify", "e2e", "tear"], { desktop_app: true }],
+    // What a model is sent: the wire test (test/e2e/prompt-wire.test.ts) is among the real-Pi ones.
+    [["extensions/gooko-bridge.ts"], ["verify", "e2e", "macos"], { macos_tests: true, desktop_app: true }],
+    [["src/gooko/launch.ts"], ["verify", "e2e", "macos"], { macos_tests: true, desktop_app: true }],
     [["apps/ios/Gooko/App.swift"], ["verify", "ios"], { ios: true }],
     [["apps/ios/GookoTests/ReducerTests.swift"], ["verify", "guard-tests", "ios"], { ios: true }],
     // The script that runs them, locally and in CI.
