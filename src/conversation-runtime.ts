@@ -5,7 +5,7 @@ import { REFUSALS, refusalError } from "./command-refusals.ts";
 import type { CommandActor } from "./conversation-fit.ts";
 import { Handoff } from "./conversation-handoff.ts";
 import type { TrackedQueuedItem } from "./conversation-queue.ts";
-import { fitPendingNotes, type QueueMutation, reconcileQueueWithPi, toPublicQueue } from "./conversation-queue.ts";
+import { cancelTextOf, fitPendingNotes, type QueueMutation, reconcileQueueWithPi, settleQueuedInFlight, toPublicQueue } from "./conversation-queue.ts";
 import {
   activeRunOf,
   awaitsItsMessage,
@@ -101,6 +101,10 @@ export interface Runtime {
   inFlightPromptRunId?: string;
   /** Active run id at the instant `inFlightPrompt` was sent to Pi (scopes mid-RPC settle handoff & queued binding). */
   inFlightPromptSentDuringRunId?: string;
+  /** Pi's queue of `inFlightPrompt`'s mode when it was sent: what Pi took since is its (expanded) string. */
+  inFlightSentAgainst?: readonly string[];
+  /** Pi's queue as its latest `queue_update` showed it, kept while a queue mutation ignores those for `queuedItems`. */
+  piQueue: { readonly steering: readonly string[]; readonly followUp: readonly string[] };
   mutatingQueue: boolean;
   /** Client connection that most recently sent a user prompt/steer/follow-up to this conversation. */
   lastClient?: ClientContext;
@@ -137,6 +141,7 @@ export function createRuntime(id: string, retired: boolean): Runtime {
     queuedKeys: [],
     queuedItems: [],
     handoff: new Handoff(),
+    piQueue: { steering: [], followUp: [] },
     mutatingQueue: false,
     listeners: new Set(),
     appliedAttentionKeys: new Set(),
@@ -174,6 +179,8 @@ export function clearRuntimeForExit(runtime: Runtime): boolean {
     inFlightPrompt: undefined,
     inFlightPromptRunId: undefined,
     inFlightPromptSentDuringRunId: undefined,
+    inFlightSentAgainst: undefined,
+    piQueue: { steering: [], followUp: [] },
     mutatingQueue: false,
     queuedUnmarkedOwnerChats: 0,
   });
@@ -382,7 +389,8 @@ export async function clearQueueAndCancelForAbort(
   const waiting = reconciled.filter((item) => item.fromPerson);
   const dropped = waiting.length > 0 ? toPublicQueue(waiting) : undefined;
   const allKeys = [...new Set([...runtime.queuedKeys, ...reconciled.map((item) => item.commandKey).filter(Boolean)])];
-  store.cancelQueued(id, [...(cleared.steering ?? []), ...(cleared.followUp ?? [])], allKeys);
+  // One per string Pi dropped; an item Pi held expanded is cancelled by the text its command was stored with.
+  store.cancelQueued(id, reconciled.map(cancelTextOf), allKeys);
   runtime.queuedKeys = [];
   runtime.queuedItems = [];
   runtime.queuedUnmarkedOwnerChats = 0;
@@ -460,7 +468,7 @@ export function adoptQueueUpdate(
   onRunningChanged?: () => void,
 ): void {
   const inFlight = runtime.inFlightPrompt;
-  runtime.queuedItems = reconcileQueueWithPi(runtime.queuedItems, steering, followUp, inFlight, recover);
+  runtime.queuedItems = reconcileQueueWithPi(runtime.queuedItems, steering, followUp, inFlight, recover, runtime.inFlightSentAgainst);
   runtime.queuedKeys = runtime.queuedItems.map((item) => item.commandKey).filter(Boolean);
   if (inFlight && runtime.queuedItems.some((item) => item.id === inFlight.id)) {
     if (runtime.inFlightPromptRunId && cancelStartingRun(runtime.runs, { id: runtime.inFlightPromptRunId })) onRunningChanged?.();
@@ -469,6 +477,35 @@ export function adoptQueueUpdate(
     runtime.inFlightPromptRunId = undefined;
     runtime.inFlightPromptSentDuringRunId = undefined;
   }
+}
+
+/** A prompt goes to Pi: it is in flight until Pi answers. Returns its mode's queue as Pi last showed it. */
+export function sendInFlight(runtime: Runtime, item: TrackedQueuedItem, runId: string | undefined, sentDuringRunId: string | undefined): readonly string[] {
+  const sentAgainst = [...(item.mode === "steer" ? runtime.piQueue.steering : runtime.piQueue.followUp)];
+  Object.assign(runtime, {
+    inFlightPrompt: item,
+    inFlightPromptRunId: runId,
+    inFlightPromptSentDuringRunId: sentDuringRunId,
+    inFlightSentAgainst: sentAgainst,
+  });
+  return sentAgainst;
+}
+
+export function clearInFlight(runtime: Runtime): void {
+  Object.assign(runtime, {
+    inFlightPrompt: undefined,
+    inFlightPromptRunId: undefined,
+    inFlightPromptSentDuringRunId: undefined,
+    inFlightSentAgainst: undefined,
+  });
+}
+
+/** Pi answered "queued" for `item` (`settleQueuedInFlight`). True when the queue changed. */
+export function settleQueuedPrompt(runtime: Runtime, item: TrackedQueuedItem, sentAgainst: readonly string[]): boolean {
+  const settled = settleQueuedInFlight(runtime.queuedItems, item, sentAgainst);
+  if (settled.length === runtime.queuedItems.length && settled.every((one, at) => one === runtime.queuedItems[at])) return false;
+  runtime.queuedItems = settled;
+  return true;
 }
 
 /** Cancels a `background` starting run, or hands it over to an in-flight user prompt that does not yet own a run. */

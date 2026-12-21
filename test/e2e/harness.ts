@@ -33,6 +33,8 @@ export interface RealPi {
 export interface RealPiSetup {
   readonly options?: Partial<HostOptions>;
   readonly hooks?: (host: ConversationHost, store: Store) => Omit<HostHooks, "launch">;
+  /** More Pi arguments for the launch (a `--skill` directory). */
+  readonly args?: readonly string[];
 }
 
 export async function realPi(name: string, extensions: readonly string[] = [], setup: RealPiSetup = {}): Promise<RealPi> {
@@ -43,7 +45,7 @@ export async function realPi(name: string, extensions: readonly string[] = [], s
   const repo = join(root, "repo");
   execFileSync("git", ["init", "-q", "-b", "main", repo]);
   const host = new ConversationHost(home, store, { model: "gooko-scripted/default", stopTimeoutMs: 5_000, ...setup.options });
-  const args = ["--no-approve", "-e", fixture("scripted-provider-ext.ts"), ...extensions.flatMap((ext) => ["-e", fixture(ext)])];
+  const args = ["--no-approve", "-e", fixture("scripted-provider-ext.ts"), ...extensions.flatMap((ext) => ["-e", fixture(ext)]), ...(setup.args ?? [])];
   host.setHooks({ ...setup.hooks?.(host, store), launch: async () => ({ args, appendSystemPrompt: `Scripted E2E: ${name}.` }) });
   const owner = store.accounts.owner().id;
   ensurePersonPiDir(home, owner);
