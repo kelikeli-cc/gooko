@@ -481,6 +481,7 @@ test("job_status and job_log_read suppress duplicate completion wakes once the f
   const view = handleJobDialog(jobs, h.row(), "job_status", { id: j1.id }) as Record<string, unknown>;
   assert.equal(view.state, "exited");
   assert.equal(view.exit_code, 0);
+  assert.match(String(view.notice), /^nothing pending: seen with job_status/);
   await sleep(220);
   assert.equal(h.sent.length, 0, "job_status already returned the finished state; no stale wake should fire");
 
@@ -530,6 +531,12 @@ test("finished jobs defer while busy or awaiting owner input (ask_user / request
   assert.equal(h.sent.length, 0, "must not push job wake into a busy turn's Pi queue");
   assert.equal(jobs.pendingCount(h.row()), 1);
   assert.equal(jobs.listForClient(h.row()).find((item) => item.id === j1.id)?.pendingDelivery, true);
+  // job_status says when it started and ended, and that the message saying so still waits for the turn to end.
+  const listed = () => (handleJobDialog(jobs, h.row(), "job_status", {}) as { jobs: Record<string, unknown>[] }).jobs.find((job) => job.id === j1.id)!;
+  const at = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}( \S+)?$/;
+  assert.match(String(listed().started_at), at);
+  assert.match(String(listed().ended_at), at);
+  assert.match(String(listed().notice), /^waiting: delivered once this conversation is idle/);
 
   // 2. Turn finishes with an unanswered ask_user / pending secret: still deferred, ask_user stays intact!
   h.state.busy = false;
@@ -546,6 +553,8 @@ test("finished jobs defer while busy or awaiting owner input (ask_user / request
   assert.ok(h.sent[0]!.message.includes("Install deps"));
   assert.equal(jobs.pendingCount(h.row()), 0);
   assert.equal(jobs.listForClient(h.row()).find((item) => item.id === j1.id)?.pendingDelivery, undefined);
+  assert.match(String(listed().notice), /^delivered \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
+  assert.equal((JSON.parse(readFileSync(j1.logPath.replace(/\.log$/, ".json"), "utf8")) as JobRecord).noticeAt, h.state.clock);
 
   // 4. Archiving a conversation with a deferred job (+ awaiting ask_user) clears pendingCount and stops retrying.
   h.state.awaiting = true;

@@ -54,6 +54,8 @@ export interface JobRecord {
   told?: boolean;
   /** Claimed by `BackgroundPump` for delivery; turns into `told = true` once its custom message lands in `entries`. */
   claimed?: boolean;
+  /** When the message saying it ended landed in its conversation. */
+  noticeAt?: number;
 }
 
 export interface StartJob {
@@ -435,6 +437,7 @@ export class Jobs implements BackgroundSource {
     for (const job of this.#ofConversation(conversationId)) {
       if (!wanted.has(job.id) || (job.told && !job.claimed)) continue;
       job.told = true;
+      job.noticeAt = this.#now();
       delete job.claimed;
       this.#save(job);
       changed = true;
@@ -644,13 +647,31 @@ export function jobView(job: JobRecord, now: number, withTail: boolean): Record<
     state: job.state,
     ...(job.exitCode !== undefined ? { exit_code: job.exitCode } : {}),
     ...(job.reason ? { reason: job.reason } : {}),
+    started_at: hostTime(job.startedAt),
+    ...(job.endedAt !== undefined ? { ended_at: hostTime(job.endedAt) } : {}),
     ran_for: formatDuration((job.endedAt ?? now) - job.startedAt),
     ...(job.state === "running" ? { stops_after: formatDuration(job.timeoutMs) } : {}),
+    ...(job.state === "running" ? {} : { notice: noticeState(job) }),
     notify: job.notify,
     ...(job.secrets ? { secrets: job.secrets } : {}),
     log_path: job.logPath,
     ...(tail !== undefined ? { last_lines: tail } : {}),
   };
+}
+
+/** A time on the host's clock, as the person there reads it: `2026-12-21 19:47:15 Asia/Singapore`. */
+function hostTime(at: number): string {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const local = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "medium" }).format(at);
+  return tz ? `${local} ${tz}` : local;
+}
+
+/** Whether the message saying it ended reached the conversation: it waits while a turn runs, queued messages included. */
+function noticeState(job: JobRecord): string {
+  if (job.noticeAt !== undefined) return `delivered ${hostTime(job.noticeAt)}`;
+  if (job.claimed) return "being delivered";
+  if (!job.told) return "waiting: delivered once this conversation is idle (not while a turn runs, messages queued behind it included)";
+  return "nothing pending: seen with job_status, stop_job or its log, not asked for (notify), or delivered before Gooko restarted";
 }
 
 const jobsDir = (home: GookoHome, userId: string, conversationId: string) => {
