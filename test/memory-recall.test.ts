@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { setupLongTermMemory } from "../extensions/long-term-memory.ts";
+import { recalledKeysOf, setupLongTermMemory } from "../extensions/long-term-memory.ts";
 import { handleGookoDialog } from "../src/gooko/dialog.ts";
 import { autoRecall } from "../src/memory/recall.ts";
 import {
@@ -275,10 +275,12 @@ test("setupLongTermMemory auto-recalls only on RPC user turns, deduplicates with
 
   // First user turn triggers recall and records returned key.
   const first = (await beforeStart[0]!({ messageType: "user", prompt: "check OK-12345" }, rpcCtx)) as {
-    message?: { customType: string; content: string; display: boolean };
+    message?: { customType: string; content: string; display: boolean; details?: unknown };
   };
   assert.equal(first?.message?.customType, "gooko-memory-recall");
   assert.equal(first?.message?.display, false);
+  // The keys ride on the hidden message, for a restarted process to read back.
+  assert.deepEqual(first?.message?.details, { keys: ["k1"] });
   assert.match(first?.message?.content ?? "", /memory\/ops\.md:4/);
   assert.deepEqual(calls[0]!.payload, { text: "check OK-12345", exclude: [] });
 
@@ -294,6 +296,75 @@ test("setupLongTermMemory auto-recalls only on RPC user turns, deduplicates with
   };
   assert.equal(afterCompact?.message?.customType, "gooko-memory-recall");
   assert.deepEqual(calls[2]!.payload, { text: "check OK-12345 after compact", exclude: [] });
+});
+
+test("recalledKeysOf counts the recall messages on the branch after its last compaction, with their keys", () => {
+  const recall = (keys?: unknown) => ({
+    type: "custom_message",
+    customType: "gooko-memory-recall",
+    display: false,
+    ...(keys === undefined ? {} : { details: { keys } }),
+  });
+  assert.deepEqual([...recalledKeysOf([])], []);
+  assert.deepEqual(
+    [
+      ...recalledKeysOf([
+        recall(["before-1"]),
+        { type: "message" },
+        { type: "compaction" },
+        recall(["old-2"]),
+        { type: "compaction" },
+        recall(["a", "b"]),
+        // Written before keys were stored: not counted.
+        recall(),
+        recall("not a list"),
+        recall(["c", 7]),
+        // Another hidden message with keys of its own.
+        { type: "custom_message", customType: "gooko-notes", details: { keys: ["notes-key"] } },
+        { type: "custom", customType: "gooko-memory-recall", data: { keys: ["custom-entry"] } } as { type: string },
+        recall(["a"]),
+      ]),
+    ],
+    ["a", "b", "c"],
+  );
+});
+
+test("a resumed conversation does not recall again what the session already carries since its last compaction", async () => {
+  const handlers = new Map<string, ((...args: unknown[]) => unknown)[]>();
+  const fakePi = {
+    on(event: string, fn: (...args: unknown[]) => unknown) {
+      handlers.set(event, [...(handlers.get(event) ?? []), fn]);
+      return () => {};
+    },
+    registerCommand() {},
+    registerTool() {},
+    sendMessage() {},
+  } as unknown as ExtensionAPI;
+  const excluded: string[][] = [];
+  const fakeHost = async <T>(_ctx: ExtensionContext, method: string, payload: unknown): Promise<T | undefined> => {
+    if (method !== "memory_recall") return undefined;
+    const { exclude } = payload as { exclude: string[] };
+    excluded.push(exclude);
+    return { text: `${RECALL_HEADER}\n1. memory/ops.md:9 — new`, keys: ["k3"] } as T;
+  };
+  setupLongTermMemory(fakePi, fakeHost, (value) => ({ content: [], details: value }));
+  // The first process wrote these; this one is a fresh Pi started on the same session file.
+  let branch: unknown[] = [
+    { type: "custom_message", customType: "gooko-memory-recall", details: { keys: ["k0"] } },
+    { type: "compaction", summary: "…" },
+    { type: "custom_message", customType: "gooko-memory-recall", details: { keys: ["k1", "k2"] } },
+  ];
+  const ctx = { mode: "rpc", cwd: scratch("bridge-recall-resume"), sessionManager: { getBranch: () => branch } } as unknown as ExtensionContext;
+  for (const fn of handlers.get("session_start")!) await fn({ reason: "startup" }, ctx);
+  await handlers.get("before_agent_start")![0]!({ messageType: "user", prompt: "check OK-12345" }, ctx);
+  assert.deepEqual(excluded[0], ["k1", "k2"]);
+  await handlers.get("before_agent_start")![0]!({ messageType: "user", prompt: "check OK-12345 again" }, ctx);
+  assert.deepEqual(excluded[1], ["k1", "k2", "k3"]);
+  // Moving to another branch of the session (/tree) reads that branch instead.
+  branch = [{ type: "custom_message", customType: "gooko-memory-recall", details: { keys: ["other"] } }];
+  for (const fn of handlers.get("session_tree")!) await fn({}, ctx);
+  await handlers.get("before_agent_start")![0]!({ messageType: "user", prompt: "check OK-12345 there" }, ctx);
+  assert.deepEqual(excluded[2], ["other"]);
 });
 
 test("gooko-bridge registers auto-recall after notes/flush and before reply-language and preamble", () => {

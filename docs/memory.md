@@ -32,7 +32,11 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
    words, IDF and BM25; below that, nothing comes. At most 4 passages, at most 600 characters each and 2,400 in all,
    at most 2 per file, are attached to that turn as a hidden trailing message (`gooko-memory-recall`; the system
    prompt is not changed, which protects the cache). The same passage comes at most once per compaction cycle (the
-   record resets after a compaction). `memoryRecall.enabled: false` in settings turns it off (on by default; the owner's switch in Settings →
+   record resets after a compaction). The record is kept on the session itself, so it outlives the Pi process: each
+   recall message carries the keys of its passages (`details.keys`, not sent to the model), and when Pi starts on a
+   session (a conversation resumed after its idle process was stopped, a reload) or moves to another branch of it,
+   the record is read back from the recall messages after the branch's last compaction (`recalledKeysOf`; recall
+   messages from before 2026-12-21 carry no keys and do not count). `memoryRecall.enabled: false` in settings turns it off (on by default; the owner's switch in Settings →
    General → Memory).
 2. **What to remember is captured once the conversation is quiet** (`src/memory/capture.ts`). After the person has
    sent a new message, once the conversation has been idle for 3 minutes, or once 10 new messages from the person
