@@ -89,6 +89,11 @@ and teardown code in `src/gooko.ts`.
 - **A prompt arriving while a background run fails.** When `send_message` fails and the background run is cancelled,
   `cancelOrClaimBackgroundRun` must hand the run to a waiting `inFlightPrompt` (its kind becomes `prompt`) instead of
   dropping it.
+- **Pi queues a `/` prompt expanded.** A skill command or prompt template is queued as Pi's expansion (the whole
+  SKILL.md, its host path included), not as sent. `reconcileQueueWithPi` takes that string as the in-flight message's
+  only when it is the one new string in that queue since the send (`inFlightSentAgainst`), and `settleQueuedInFlight`
+  gives it up if a second one came before Pi answered. The item keeps the person's text; cancelling matches the stored
+  command on `sentMessage` (`cancelTextOf`).
 - **`onUnblocked` firing too early.** Code that resolves a secret and then queues a resume command passes
   `deferUnblocked: true` and calls `notifyUnblockedIfClear` after the command is queued (`src/vault/requests.ts`).
 
