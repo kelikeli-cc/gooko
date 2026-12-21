@@ -1,4 +1,4 @@
-// What a session loads from its repository. Pi loads AGENTS.md / CLAUDE.md on its own (no project trust needed). Pi's
+// What a session, or a routine scoped to a project, loads from its repository. Pi loads AGENTS.md / CLAUDE.md on its own (no project trust needed). Pi's
 // trust-gated project resources are refused (`--no-approve`); the plain-text ones among them are passed back in
 // explicitly, the executable ones stay out:
 //   loaded:  skills (.agents/skills, .pi/skills, .claude/skills), prompt templates (.pi/prompts), .pi/APPEND_SYSTEM.md

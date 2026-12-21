@@ -69,3 +69,21 @@ test("the built-in host-automation skill is left out only when the conversation 
   assert.deepEqual([...skillsOff(mine, { GOOKO_BROWSER_ENABLED: "0", GOOKO_COMPUTER_ENABLED: "0" })], ["/me/notes/SKILL.md", HOST_AUTOMATION_SKILL]);
   assert.equal(skillsOff(mine, { GOOKO_BROWSER_ENABLED: "1" }), mine);
 });
+
+test("a built-in skill is listed only where the conversation has the tools it is written for", () => {
+  const builtin = loadSkillsFromDir({ dir: dirname(dirname(HOST_AUTOMATION_SKILL)), source: "path" }).skills;
+  const all = builtin.map((s) => s.name).sort();
+  const names = (kind: string) =>
+    refreshSkills(builtin, { cwd: "/nowhere" }, skillsOff(new Set(), { GOOKO_KIND: kind }))
+      .map((s) => s.name)
+      .sort();
+  const without = (...gone: string[]) => all.filter((name) => !gone.includes(name));
+  for (const gone of ["profile-curator", "routine-recipes", "project-curator", "project-setup"]) assert.ok(all.includes(gone), `${gone} is a built-in skill`);
+  // Gooko and the other assistants keep the profile, memory, routines and projects.
+  assert.deepEqual(names("main"), all);
+  assert.deepEqual(names("assistant"), all);
+  // A session sets up and audits its own project (`update_project`), and keeps no profile or routines.
+  assert.deepEqual(names("session"), without("profile-curator", "routine-recipes"));
+  // A routine run saves no routine and sets up no project; the weekly check-up follows the two curator skills.
+  assert.deepEqual(names("run"), without("routine-recipes", "project-setup"));
+});

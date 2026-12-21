@@ -11,13 +11,30 @@ import { loadSkillsFromDir, type Skill } from "@earendil-works/pi-coding-agent";
 /** Gooko's built-in skill for the host browser and computer tools. */
 export const HOST_AUTOMATION_SKILL = fileURLToPath(new URL("../skills/host-automation/SKILL.md", import.meta.url));
 
+const builtIn = (name: string) => fileURLToPath(new URL(`../skills/${name}/SKILL.md`, import.meta.url));
+
 /**
- * The skills turned off for this conversation: the person's (`disabled`) plus the host-automation skill when it has
- * neither the browser nor the computer tools (its role leaves both out, or cua-driver is not installed: src/gooko/launch.ts).
+ * Built-in skills written for tools a kind of conversation does not have: a session keeps no profile, memory or
+ * routines (`save_user_context`, `save_schedule`); a routine run saves no routine and sets up no project
+ * (`save_project`, `update_project`). Listing them there costs prompt and sends the model after tools it cannot call.
+ * A run keeps the two curator skills: the weekly check-up follows them, read-only (src/routines/builtins.ts).
+ */
+const NOT_FOR: Readonly<Record<string, readonly string[]>> = {
+  session: ["profile-curator", "routine-recipes"].map(builtIn),
+  run: ["routine-recipes", "project-setup"].map(builtIn),
+};
+
+/**
+ * The skills turned off for this conversation: the person's (`disabled`), the host-automation skill when it has
+ * neither the browser nor the computer tools (its role leaves both out, or cua-driver is not installed:
+ * src/gooko/launch.ts), and the built-in ones its kind has no tools for.
  */
 export function skillsOff(disabled: ReadonlySet<string>, env: NodeJS.ProcessEnv = process.env): ReadonlySet<string> {
-  if (env.GOOKO_BROWSER_ENABLED !== "0" || env.GOOKO_COMPUTER_ENABLED !== "0") return disabled;
-  return new Set([...disabled, HOST_AUTOMATION_SKILL]);
+  const more = [
+    ...(env.GOOKO_BROWSER_ENABLED === "0" && env.GOOKO_COMPUTER_ENABLED === "0" ? [HOST_AUTOMATION_SKILL] : []),
+    ...(NOT_FOR[env.GOOKO_KIND ?? ""] ?? []),
+  ];
+  return more.length === 0 ? disabled : new Set([...disabled, ...more]);
 }
 
 const safeReal = (p: string) => {

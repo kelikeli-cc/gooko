@@ -325,6 +325,8 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
         : heldNotesPath(ctx.home, row.userId);
     const runHome = specialist ? assistantDir(ctx.home, row.userId, specialist.id) : gookoDir;
     const mcpArgs = mcpArgsFor(row.kind);
+    // A routine in a project works in its folder: what a session there reads from the repository, it reads too.
+    const resources = project ? projectResources(row.cwd) : undefined;
     const actor = specialist ? specialist.name : readIdentity(ctx.home, row.userId).name;
     const language = replyLanguageOf(ctx.home, ctx.store, row.userId);
     const runBrief = [
@@ -348,7 +350,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
       .filter(Boolean)
       .join("\n");
     return {
-      args: ["--no-approve", "--skill", join(gookoDir, "skills"), ...sharedSkillArgs(ctx.home, project?.id), ...mcpArgs],
+      args: [...(resources?.args ?? ["--no-approve"]), "--skill", join(gookoDir, "skills"), ...sharedSkillArgs(ctx.home, project?.id), ...mcpArgs],
       appendSystemPrompt: [
         runBrief,
         RUN_BASE_RULES,
@@ -357,6 +359,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
         `<gooko-memory>\nFiles in your memory/ (title — path). Read the ones relevant to the task.\n${memoryIndex(runHome)}\n</gooko-memory>`,
         `<gooko-projects>\n${buildProjectsSummary(ctx.home, ownProjects)}\n</gooko-projects>`,
         project?.instructions,
+        resources?.appendSystemPrompt,
       ]
         .filter(Boolean)
         .join("\n\n"),
