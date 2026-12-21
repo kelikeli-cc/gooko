@@ -8,7 +8,11 @@ import { randomUUID } from "node:crypto";
 import { convertToLlm, type ExtensionAPI, type ExtensionContext, serializeConversation } from "@earendil-works/pi-coding-agent";
 import { safeSlice } from "../src/shared/message-format.ts";
 import { THINKING_LEVELS, type ThinkingLevel } from "../src/shared/thinking.ts";
+import { withResultEnds } from "./result-ends.ts";
 import { clampThinkingLevel, formatModelRef, reasoningOptionFor, resolveSubagentModel, type SubagentModel } from "./subagent/models.ts";
+
+/** A long tool result's start and end (extensions/result-ends.ts): what the check needs of one is at its end. */
+export { RESULT_HEAD_CHARS, RESULT_TAIL_CHARS } from "./result-ends.ts";
 
 type Messages = Parameters<typeof convertToLlm>[0];
 type Message = Messages[number];
@@ -28,12 +32,6 @@ export interface SettleCheckConfig {
 export const REQUEST_CHARS = 6_000;
 export const RUN_HEAD_CHARS = 4_000;
 export const RUN_TAIL_CHARS = 36_000;
-/**
- * A tool result's share: its start and its end. Pi's `serializeConversation` keeps only the first 2,000 characters of
- * one, and what the check needs is at the end: a test run's totals, a command's exit code.
- */
-export const RESULT_HEAD_CHARS = 500;
-export const RESULT_TAIL_CHARS = 1_300;
 /** How long the run's settling waits for the check before it settles without it. */
 export const CHECK_TIMEOUT_MS = 45_000;
 const MAX_POINTS = 4;
@@ -104,18 +102,6 @@ function headAndTail(text: string, head: number, tail: number): { text: string; 
     text: `${safeSlice(text, 0, head)}\n\n[… ${cutChars} characters of the run cut here …]\n\n${safeSlice(text, text.length - tail)}`,
     cut: true,
   };
-}
-
-/** The run's tool results with the text of each long one cut to its start and end (`RESULT_HEAD_CHARS`, `RESULT_TAIL_CHARS`). */
-function withResultEnds(messages: Messages): Messages {
-  return messages.map((m) => {
-    if (m.role !== "toolResult") return m;
-    const text = textOf(m.content);
-    if (text.length <= RESULT_HEAD_CHARS + RESULT_TAIL_CHARS) return m;
-    const cut = text.length - RESULT_HEAD_CHARS - RESULT_TAIL_CHARS;
-    const kept = `${safeSlice(text, 0, RESULT_HEAD_CHARS)}\n[… ${cut} characters left out …]\n${safeSlice(text, text.length - RESULT_TAIL_CHARS)}`;
-    return { ...m, content: [{ type: "text", text: kept }] };
-  });
 }
 
 /** The checker's one message: the person's request(s), then the run, bounded by the budgets above. */

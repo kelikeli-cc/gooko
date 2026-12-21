@@ -106,9 +106,9 @@ test("a coding session is compacted after a run that left its context past the s
   } as unknown as ExtensionAPI);
   const asked: { customInstructions?: string; onComplete?: () => void; onError?: (error: Error) => void }[] = [];
   const notices: string[] = [];
-  const after = (tokens: number | null, contextWindow = 1_000_000, mode = "rpc") =>
+  const after = (tokens: number | null, contextWindow = 1_000_000, mode = "rpc", aborted = false) =>
     settled?.(
-      {},
+      { aborted },
       {
         mode,
         getContextUsage: () => ({ tokens, contextWindow, percent: null }),
@@ -121,6 +121,8 @@ test("a coding session is compacted after a run that left its context past the s
   after(399_999);
   after(null);
   after(500_000, 1_000_000, "tui");
+  // Stopped by its person, who is about to say what next: not kept waiting behind a summary.
+  after(500_000, 1_000_000, "rpc", true);
   assert.equal(asked.length, 0);
 
   after(400_000);

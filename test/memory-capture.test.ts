@@ -13,6 +13,7 @@ import {
   CaptureRunner,
   captureBrief,
   captureMessage,
+  captureWatermark,
   countPersonMessagesSince,
   extractCaptureTranscript,
   formatCaptureTranscript,
@@ -200,10 +201,11 @@ test("extractCaptureTranscript keeps person, peer assistant, and final assistant
   assert.match(formatted, /Ops \(another assistant\): Check deploy status/);
   assert.doesNotMatch(formatted, /Old message|Let me read|huge file|Routine prompt|Error reply/);
 
-  // Character budget keeps the newest turns when older ones exceed maxChars.
+  // Past the character budget the oldest turns are kept: the newer ones are what the next capture reads.
   const tight = formatCaptureTranscript(transcript.messages, "Gooko", { maxChars: 60 });
   assert.ok(tight.length <= 60);
-  assert.match(tight, /Ops \(another assistant\)/);
+  assert.match(tight, /Person: 请用简洁中文回复/);
+  assert.doesNotMatch(tight, /Ops \(another assistant\)/);
 
   // Brief reuses MEMORY_WORTH and names language, grounding, and person's name when known.
   const brief = captureBrief("Gooko", "2026-12-07", "Simplified Chinese", "Alice");
@@ -429,6 +431,58 @@ test("CaptureRunner limits first capture without a watermark to the last 24 hour
   assert.ok(seenArgs?.includes("--no-tools"), `expected --no-tools in ${JSON.stringify(seenArgs)}`);
 
   await launchRunner.stop();
+  await runner.stop();
+  store.close();
+});
+
+test("a capture never moves its mark past a message the model was not shown: the rest is captured next, oldest first", async () => {
+  const clock = Date.UTC(2026, 11, 7, 20, 0, 0);
+  const jobs: CaptureJob[] = [];
+  const { store, runner } = captureSetup(
+    "capture-backlog",
+    async (job) => {
+      jobs.push(job);
+      return { ok: true, reply: "- (none)" };
+    },
+    { quietMs: 0, cooldownMs: 600_000, now: () => clock },
+  );
+  // Ten person messages, each answered at length: some 26,000 characters in all, over one capture's 16,000.
+  const said = Array.from({ length: 10 }, (_, i) => `person message number ${i + 1} worth keeping`);
+  store.appendEntries(
+    TEST_MAIN,
+    said.flatMap((text, i) => [
+      userMsg(`p${i}`, text, clock - 60 * 60_000 + i * 60_000),
+      assistantMsg(`r${i}`, `reply ${i + 1}: ${"long answer ".repeat(200)}`, clock - 60 * 60_000 + i * 60_000 + 1_000),
+    ]),
+  );
+  const seqOf = (id: string) => store.entries(TEST_MAIN, 100).find((row) => (row.entry as { id: string }).id === id)!.seq;
+
+  // The transcript starts at the oldest; past the budget, the mark stops at the last message shown and more is left.
+  const transcript = extractCaptureTranscript(store, TEST_MAIN, 0);
+  const rendered = formatCaptureTranscript(transcript.messages, "Gooko");
+  assert.match(rendered, /person message number 1 worth keeping/);
+  assert.doesNotMatch(rendered, /person message number 10 worth/);
+  const mark = captureWatermark(transcript, rendered);
+  assert.equal(mark.more, true);
+  assert.ok(mark.seq < seqOf("p9"));
+
+  runner.tick(clock);
+  await runner.whenIdle();
+  assert.ok(jobs.length >= 2, `the rest is captured right after, cooldown or not (${jobs.length} runs)`);
+  for (const [i, text] of said.entries()) {
+    assert.equal(jobs.filter((job) => job.message.includes(text)).length, 1, `message ${i + 1} is shown to exactly one capture`);
+  }
+  assert.ok(jobs[0]!.message.includes(said[0]!), "oldest first");
+  assert.equal(Number(store.kvGet(`capture:seq:${TEST_MAIN}`)), seqOf("r9"), "once all is read, the mark is at the newest entry");
+
+  // Nothing new: no more runs.
+  runner.tick(clock + 20 * 60_000);
+  await runner.whenIdle();
+  const runs = jobs.length;
+  runner.tick(clock + 40 * 60_000);
+  await runner.whenIdle();
+  assert.equal(jobs.length, runs);
+
   await runner.stop();
   store.close();
 });
