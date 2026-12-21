@@ -9,6 +9,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { thresholds } from "../../extensions/long-term-memory.ts";
+import { SUMMARY_SYSTEM_PROMPT } from "../../extensions/long-term-summary.ts";
 import { saveAssistant, saveUserContext } from "../../src/assistant.ts";
 import { ConversationHost } from "../../src/conversations.ts";
 import { Gooko } from "../../src/gooko.ts";
@@ -18,8 +20,8 @@ import { personalMcp, sharedMcp, writeEffectiveMcp } from "../../src/mcp/layers.
 import { mainOf, personGookoDir } from "../../src/people.ts";
 import { saveProject } from "../../src/projects.ts";
 import type { ServerMessage } from "../../src/protocol.ts";
-import { Store } from "../../src/store.ts";
-import { MockAnthropic, type WireRequest } from "../fixtures/mock-anthropic.ts";
+import { type ConversationRow, Store } from "../../src/store.ts";
+import { CONVERSATION_HEADER, MockAnthropic, systemText, type WireRequest } from "../fixtures/mock-anthropic.ts";
 import { git, tmpRoot } from "../helpers.ts";
 
 export const LAB_MCP = fileURLToPath(new URL("../fixtures/lab-mcp.mjs", import.meta.url));
@@ -46,8 +48,12 @@ export interface PromptLab {
   /** The lab's project (a git repository with an AGENTS.md and a skill of its own). */
   readonly project: string;
   readonly repo: string;
-  /** Sends the person's message and waits until the conversation settled; the requests it made. */
+  /** Sends the person's message and waits until the conversation settled; the requests that conversation made. */
   say(conversation: string, message: string, ms?: number): Promise<WireRequest[]>;
+  /** Does `action` and waits for what it set going: the first request of the conversation of `kind` that was not there before. */
+  started(kind: ConversationRow["kind"], action: () => Promise<unknown>): Promise<WireRequest>;
+  /** Makes the conversation long enough for Gooko to compact it, and waits for that; the summary's request. */
+  compact(conversation: string): Promise<WireRequest>;
   /** Stops a conversation's Pi child, so its next message starts a new one (what an hour's idleness does). */
   restart(conversation: string): Promise<void>;
   /** Resolves once no conversation runs and no request arrived for a while: what a message set going elsewhere is done. */
@@ -94,14 +100,14 @@ function writeWire(name: string, requests: readonly WireRequest[]): void {
   if (!base) return;
   const dir = join(base, name);
   mkdirSync(dir, { recursive: true });
-  const index = ["| # | system prompt begins | tools | read | written | fresh |", "|---|---|---|---|---|---|"];
+  const index = ["| # | conversation | system prompt begins | tools | read | written | fresh |", "|---|---|---|---|---|---|---|"];
   for (const request of requests) {
     const file = `${String(request.n).padStart(3, "0")}.md`;
     writeFileSync(join(dir, file), renderWire(request));
     const system = request.body.system as Block[] | string | undefined;
     const begins = (typeof system === "string" ? system : (system?.at(-1)?.text ?? "")).slice(0, 60).replace(/[|\n]/g, " ");
     index.push(
-      `| [${request.n}](${file}) | ${begins} | ${(request.body.tools as unknown[] | undefined)?.length ?? 0} | ${request.cache.read} | ${request.cache.write} | ${request.cache.fresh} |`,
+      `| [${request.n}](${file}) | ${request.conversation ?? ""} | ${begins} | ${(request.body.tools as unknown[] | undefined)?.length ?? 0} | ${request.cache.read} | ${request.cache.write} | ${request.cache.fresh} |`,
     );
   }
   writeFileSync(join(dir, "index.md"), `${index.join("\n")}\n`);
@@ -117,11 +123,10 @@ export async function promptLab(name: string, options: LabOptions = {}): Promise
   const home = gookoHome({ GOOKO_HOME: root });
   prepareHome(home);
   const api = await new MockAnthropic().start();
-  // Pi's own `anthropic` provider and model, sent to the stand-in instead of api.anthropic.com.
-  writeFileSync(
-    join(home.piDir, "models.json"),
-    `${JSON.stringify({ providers: { anthropic: { baseUrl: api.url, apiKey: options.apiKey ?? "lab-key" } } })}\n`,
-  );
+  // Pi's own `anthropic` provider and model, sent to the stand-in instead of api.anthropic.com. Each Pi process says
+  // whose it is: the host gives it its conversation's id in the environment, and Pi reads header values from there.
+  const anthropic = { baseUrl: api.url, apiKey: options.apiKey ?? "lab-key", headers: { [CONVERSATION_HEADER]: "$GOOKO_CONVERSATION" } };
+  writeFileSync(join(home.piDir, "models.json"), `${JSON.stringify({ providers: { anthropic } })}\n`);
   writeFileSync(join(root, "settings.json"), `${JSON.stringify({ model: LAB_MODEL, worktreeRoot: join(root, "worktrees") })}\n`);
 
   const store = new Store(join(root, "app.sqlite"));
@@ -163,7 +168,7 @@ export async function promptLab(name: string, options: LabOptions = {}): Promise
   writeFileSync(join(gookoDir, "memory", "travel.md"), "# LAB-MEMORY-TITLE travel plans\n\n- LAB-MEMORY-BODY Lisbon in May.\n");
   const project = await saveProject(home, {
     userId: owner,
-    title: "Lab project",
+    title: "LAB-PROJECT-TITLE lab",
     folders: [repo],
     worktree: false,
     instructions: "LAB-PROJECT-INSTRUCTIONS keep changes small.",
@@ -198,7 +203,19 @@ export async function promptLab(name: string, options: LabOptions = {}): Promise
     const ack = await host.command(`lab-${name}-${++key}`, conversation, { type: "prompt", message }, client);
     if (ack.t === "ack" && ack.status !== "accepted") throw new Error(`refused: ${JSON.stringify(ack)}`);
     await done;
-    return api.requests.slice(before);
+    return api.requests.slice(before).filter((request) => request.conversation === conversation);
+  };
+  const quiet = async (ms = 60_000) => {
+    const end = Date.now() + ms;
+    let seen = -1;
+    let still = 0;
+    while (still < 8) {
+      if (Date.now() > end) throw new Error("the lab never went quiet");
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      const running = store.listConversations().some((row) => host.isRunning(row.id));
+      still = !running && api.requests.length === seen ? still + 1 : 0;
+      seen = api.requests.length;
+    }
   };
   return {
     root,
@@ -215,17 +232,30 @@ export async function promptLab(name: string, options: LabOptions = {}): Promise
     restart: async (conversation) => {
       await host.recycle(conversation);
     },
-    quiet: async (ms = 60_000) => {
-      const end = Date.now() + ms;
-      let seen = -1;
-      let still = 0;
-      while (still < 8) {
-        if (Date.now() > end) throw new Error("the lab never went quiet");
-        await new Promise((resolve) => setTimeout(resolve, 250));
-        const running = store.listConversations().some((row) => host.isRunning(row.id));
-        still = !running && api.requests.length === seen ? still + 1 : 0;
-        seen = api.requests.length;
-      }
+    quiet,
+    started: async (kind, action) => {
+      const known = new Set(api.requests.map((request) => request.conversation));
+      const find = () =>
+        api.requests.find((request) => request.conversation && !known.has(request.conversation) && store.conversation(request.conversation)?.kind === kind);
+      await action();
+      await api.until(() => find() !== undefined, `a new ${kind} conversation's first request`);
+      await quiet();
+      return find()!;
+    },
+    compact: async (conversation) => {
+      const isSummary = (request: WireRequest) => request.conversation === conversation && systemText(request).includes(SUMMARY_SYSTEM_PROMPT);
+      const before = api.requests.length;
+      api.reply = (request) => (isSummary(request) ? "## Open\n- LAB-CHECKPOINT nothing open\n\n## To remember\n- (none)" : undefined);
+      // Pi keeps the newest messages as they are (about 20k tokens): these turns are what there is to summarize.
+      for (let i = 0; i < 6; i += 1) await say(conversation, `LAB-FILLER ${i} ${"lorem ipsum dolor sit amet ".repeat(1500)}`);
+      // The next answer reports a context at Gooko's threshold for the largest window: it compacts once the turn is over.
+      api.inflateNext = thresholds(Number.POSITIVE_INFINITY).compactAt;
+      await say(conversation, "LAB-FILLER the turn that makes it long");
+      const find = () => api.requests.slice(before).find(isSummary);
+      await api.until(() => find() !== undefined, "the summary's request");
+      await quiet();
+      api.reply = undefined;
+      return find()!;
     },
     close: async () => {
       writeWire(name, api.requests);

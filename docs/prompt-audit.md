@@ -256,14 +256,21 @@ Fixed:
   `get_project`'s description and `templates/assistant/AGENTS.md` named tools and a feature that no longer exist
   (`save_action`, `delete_action`, `browse_folders`, project actions). They now point at project skills.
 
-Left as they are, to decide:
+Decided the same day:
 
-- A routine scoped to a project is not given the repository's own skills (`.agents/skills`, `.pi/skills`,
-  `.claude/skills`); a session there is. Its `AGENTS.md` reaches both.
-- An MCP server's `instructions` are not sent when the server has a description (Pi shows them through `api()` for a
-  code-mode server only), so a server that explains its tools there explains them to nobody.
+- A routine scoped to a project now reads from the repository what a session there reads (its skills in
+  `.agents/skills`, `.pi/skills` and `.claude/skills`, and `.pi/APPEND_SYSTEM.md`); before, only its `AGENTS.md`.
+- A built-in skill is listed only where the conversation has the tools it is written for
+  (`extensions/skill-precedence.ts`): a session no longer lists `profile-curator` and `routine-recipes`, a routine run
+  no longer lists `routine-recipes` and `project-setup`. A run keeps the two curator skills, which the weekly check-up
+  follows read-only; that routine's prompt no longer asks for project actions.
+
+Left as they are, each for a reason:
+
+- Of an MCP server's `instructions` one line is sent, and only when the server has no description: Pi lists a server
+  by one line, the configured description first (a code-mode server's are read in full with `api()`). The description
+  is the person's own, so it wins.
 - A code-mode or searched server that has not connected by a process's first request is listed as "(connecting ...)"
-  and corrected by an appended message a turn later: no cache miss, some noise after every restart. For a session
-  whose first message is sent as it opens, the "connecting" text is part of its system prompt for good.
-- Every session and routine run lists `profile-curator`, `project-curator` and `routine-recipes`, whose tools they do
-  not have (about 1.5 KB).
+  and corrected by an appended message a turn later, and for a session whose first message is sent as it opens the
+  "connecting" text stays in its system prompt. Pi waits at a first request only for servers whose tools it must
+  declare; waiting for the others would hold every first message back for a line of text, and nothing misses the cache.

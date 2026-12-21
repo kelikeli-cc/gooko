@@ -3,6 +3,10 @@
 // the markers in the newest user text (the same ones as test/fixtures/scripted-provider-ext.ts), and meters the prompt
 // cache the way the API does: a prefix is written at each `cache_control` marker and read back when a later request
 // has the same blocks up to a marker (or up to 20 blocks before one).
+//
+// What is known here about the shape of a request is the Messages API's, and the few things Pi does with it: the
+// readers below (`systemText`, `toolNames`, `conversationText`, `addedTools`) are the one place to change when either
+// changes. The cache meter hashes blocks as they come and knows nothing of what they hold.
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
@@ -29,8 +33,13 @@ export interface CacheMeter {
   readonly fresh: number;
 }
 
+/** The header a lab makes Pi send with the conversation's id (`models.json`, test/e2e/prompt-lab.ts). */
+export const CONVERSATION_HEADER = "x-lab-conversation";
+
 export interface WireRequest {
   readonly n: number;
+  /** The conversation whose Pi process sent it, when the lab had it say so. */
+  readonly conversation?: string;
   readonly path: string;
   readonly headers: Readonly<Record<string, string>>;
   readonly body: Json;
@@ -142,7 +151,7 @@ export class MockAnthropic {
   readonly #cached = new Map<string, Set<string>>();
   #calls = 0;
   /** Answers a request with this text when it returns one, instead of the scripted reply (a summary request's checkpoint). */
-  reply: ((body: Json) => string | undefined) | undefined;
+  reply: ((request: WireRequest) => string | undefined) | undefined;
   /** Added to the context size the next answer reports, once: what makes Pi take a conversation for a long one. */
   inflateNext = 0;
   readonly #waiters = new Set<() => void>();
@@ -219,13 +228,15 @@ export class MockAnthropic {
     const blocks = wireBlocks(body);
     const cache = this.#meter(body, blocks);
     const headers = Object.fromEntries(
-      Object.entries(req.headers).flatMap(([name, value]) => (/^(anthropic-|x-session|user-agent$|x-app$)/.test(name) ? [[name, String(value)]] : [])),
+      Object.entries(req.headers).flatMap(([name, value]) => (/^(anthropic-|x-lab-|user-agent$|x-app$)/.test(name) ? [[name, String(value)]] : [])),
     );
-    this.requests.push({ n: this.requests.length + 1, path, headers, body, blocks, cache });
+    const conversation = headers[CONVERSATION_HEADER];
+    const request: WireRequest = { n: this.requests.length + 1, ...(conversation ? { conversation } : {}), path, headers, body, blocks, cache };
+    this.requests.push(request);
     for (const check of [...this.#waiters]) check();
 
     const { text, afterToolResult, toolResults } = newestUser(body);
-    const fixed = this.reply?.(body);
+    const fixed = this.reply?.(request);
     const calls = afterToolResult || fixed !== undefined ? [] : scriptedCalls(text);
     const inflate = this.inflateNext;
     this.inflateNext = 0;
@@ -281,4 +292,36 @@ export class MockAnthropic {
 export function firstChange(previous: WireRequest, next: WireRequest): string | undefined {
   const at = previous.blocks.findIndex((block, i) => next.blocks[i]?.prefix !== block.prefix);
   return at < 0 ? undefined : (next.blocks[at]?.at ?? `(ends before ${previous.blocks[at]!.at})`);
+}
+
+type Block = { readonly type?: string; readonly text?: string; readonly tool?: { readonly name?: string; readonly definition?: { readonly name?: string } } };
+
+const blocksOf = (content: unknown): Block[] =>
+  typeof content === "string" ? [{ type: "text", text: content }] : Array.isArray(content) ? (content as Block[]) : [];
+
+/** The system prompt as one text, however many blocks it came in. */
+export function systemText(request: WireRequest): string {
+  return blocksOf(request.body.system)
+    .map((block) => block.text ?? "")
+    .join("\n");
+}
+
+/** The names of the tools the request declares (not the ones added along the way: `addedTools`). */
+export function toolNames(request: WireRequest): string[] {
+  return (Array.isArray(request.body.tools) ? (request.body.tools as { name: string }[]) : []).map((tool) => tool.name);
+}
+
+/** Everything after the system prompt, whoever said it: texts as they are, tool calls, results and other blocks as JSON. */
+export function conversationText(request: WireRequest): string {
+  return (Array.isArray(request.body.messages) ? (request.body.messages as { content?: unknown }[]) : [])
+    .flatMap((message) => blocksOf(message.content))
+    .map((block) => (block.type === "text" ? (block.text ?? "") : JSON.stringify(block)))
+    .join("\n");
+}
+
+/** The tools that joined the conversation where it stood (`tool_addition` blocks) instead of the declared tools. */
+export function addedTools(request: WireRequest): string[] {
+  return (Array.isArray(request.body.messages) ? (request.body.messages as { content?: unknown }[]) : [])
+    .flatMap((message) => blocksOf(message.content))
+    .flatMap((block) => (block.type === "tool_addition" ? [block.tool?.definition?.name ?? block.tool?.name ?? ""] : []));
 }
