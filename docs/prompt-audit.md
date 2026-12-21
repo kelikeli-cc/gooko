@@ -77,7 +77,12 @@ node scripts/usage-report.mjs --home ~/.gooko --user <your userId> --days 7
 
 It lists, by conversation kind: requests and the four kinds of tokens, the distribution of context size at each
 request, which requests wrote a large stretch of context into the cache again and why, compactions, calls per tool,
-and an estimate of what takes up the context.
+and an estimate of what takes up the context. It also lists which tools fail: per kind and tool, the results and how
+many failed (flagged as an error by Pi, or a Gooko tool's `{"ok": false}`, as the conversation shows them), the tools
+with the most failures first and the rate beside the count, so one failure of a tool called once does not top the
+list. And, per model, how its replies ended (Pi's `stopReason`: a normal stop, tool use, the output limit, an error,
+stopped by the person), with the error and abort rates; a request that failed before any tokens were counted is
+counted there too.
 
 ### Step 1b: read what the model is actually sent (no model, about half a minute)
 
