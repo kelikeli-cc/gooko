@@ -22,6 +22,8 @@ How to review:
   changed without its page changing in the same commit is a finding.
 - If a bug is part of a pattern, say so, so every case gets fixed.
 - A bug fix comes with a test or a Tear replay token. Read it: one that would pass without the fix does not count.
+- A new test that would still pass with the behavior it names broken, that asserts source text or wording nothing
+  parses, or that repeats at another level what a test already holds, is a finding: it cannot be removed later.
 - Report a change to what decides a pass even when it looks harmless: `scripts/guard*.mjs`,
   `scripts/verify-changed.mjs`, `scripts/prompt-audit.mjs`, `scripts/biome/`, `.github/workflows/`, `lefthook.yml`,
   `biome.json`, `knip.json`, `.gitleaks.toml`, a test deleted or asserting less.

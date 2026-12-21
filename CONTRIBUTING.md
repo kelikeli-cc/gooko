@@ -20,6 +20,10 @@ organised. `AGENTS.md` holds the rules coding agents follow here, and they apply
 ## Pull requests
 
 - One change per pull request, with a short description of what and why and how you checked it.
+- Changes written with a coding agent are welcome under the same rules. Read the diff before you open the pull
+  request, and write at least a sentence of the description yourself: what the change does and why you want it. "The
+  checks pass" is not how you checked it: say what you ran or used and what you saw (the bug before and gone after,
+  the feature in use). A pull request nobody has read is closed.
 - Commit messages: `type: description` or `type(scope): description` (`feat`, `fix`, `chore`, `docs`, `test`,
   `refactor`, `perf`, `build`, `ci`, `ui`, `copy`); the commit hook checks it.
 - Keep the repository generic: no real names, hostnames, private IPs, home paths or company and project names in
