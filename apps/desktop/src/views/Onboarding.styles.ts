@@ -1,5 +1,23 @@
 import * as stylex from "@stylexjs/stylex";
-import { colors, radii, shadows, typography } from "@/theme/tokens.stylex";
+import { choiceHoverMarker } from "@/theme/markers.stylex";
+import { colors, layout, motion, radii, shadows, typography } from "@/theme/tokens.stylex";
+
+const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
+
+const cardEnter = stylex.keyframes({
+  from: { opacity: 0, transform: "translateY(6px) scale(0.985)" },
+  to: { opacity: 1, transform: "none" },
+});
+
+const paneForward = stylex.keyframes({
+  from: { opacity: 0, transform: "translateX(10px)" },
+  to: { opacity: 1, transform: "translateX(0)" },
+});
+
+const paneBack = stylex.keyframes({
+  from: { opacity: 0, transform: "translateX(-10px)" },
+  to: { opacity: 1, transform: "translateX(0)" },
+});
 
 export const styles = stylex.create({
   page: {
@@ -25,6 +43,10 @@ export const styles = stylex.create({
     backgroundColor: colors.panel,
     boxShadow: shadows.card,
     WebkitAppRegion: "no-drag",
+    animationName: { default: cardEnter, [REDUCED_MOTION]: "none" },
+    animationDuration: motion.panel,
+    animationTimingFunction: layout.ease,
+    animationFillMode: "both",
   },
   head: {
     display: "flex",
@@ -81,15 +103,16 @@ export const styles = stylex.create({
     gap: 12,
     width: "100%",
     padding: 14,
-    borderWidth: 0,
+    borderWidth: "0.5px",
+    borderStyle: "solid",
+    borderColor: colors.line,
     borderRadius: radii.md,
     backgroundColor: colors.tray,
-    boxShadow: `0 0 0 0.5px ${colors.line}`,
     textAlign: "left",
     color: colors.ink,
-    transitionProperty: "background-color",
-    transitionDuration: "140ms",
-    transitionTimingFunction: "ease",
+    transitionProperty: "background-color, border-color, transform",
+    transitionDuration: motion.fast,
+    transitionTimingFunction: layout.ease,
     opacity: {
       default: null,
       ":disabled": 0.6,
@@ -100,9 +123,13 @@ export const styles = stylex.create({
       default: colors.tray,
       ":hover": colors.hover,
     },
-    boxShadow: {
-      default: `0 0 0 0.5px ${colors.line}`,
-      ":hover": `0 0 0 0.5px ${colors.lineStrong}`,
+    borderColor: {
+      default: colors.line,
+      ":hover": colors.lineStrong,
+    },
+    transform: {
+      default: "none",
+      ":active": "scale(0.99)",
     },
   },
   choiceIcon: {
@@ -113,7 +140,9 @@ export const styles = stylex.create({
     flexShrink: 0,
     borderRadius: radii.md,
     backgroundColor: colors.card,
-    boxShadow: `0 0 0 0.5px ${colors.line}`,
+    borderWidth: "0.5px",
+    borderStyle: "solid",
+    borderColor: colors.line,
     color: colors.ink,
   },
   choiceBody: {
@@ -140,13 +169,94 @@ export const styles = stylex.create({
     lineHeight: 1.4,
   },
   choiceArrow: {
-    color: colors.faint,
+    color: {
+      default: colors.faint,
+      [stylex.when.ancestor(":hover", choiceHoverMarker)]: colors.muted,
+    },
+    transform: {
+      default: "translateX(0)",
+      [stylex.when.ancestor(":hover", choiceHoverMarker)]: "translateX(2px)",
+    },
+    transitionProperty: "transform, color",
+    transitionDuration: motion.fast,
+    transitionTimingFunction: layout.ease,
     flexShrink: 0,
   },
   pane: {
     display: "flex",
     flexDirection: "column",
     gap: 12,
+  },
+  paneForward: {
+    animationName: { default: paneForward, [REDUCED_MOTION]: "none" },
+    animationDuration: motion.base,
+    animationTimingFunction: layout.ease,
+    animationFillMode: "both",
+  },
+  paneBack: {
+    animationName: { default: paneBack, [REDUCED_MOTION]: "none" },
+    animationDuration: motion.base,
+    animationTimingFunction: layout.ease,
+    animationFillMode: "both",
+  },
+  remoteSteps: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 7,
+    margin: 0,
+    padding: 12,
+    listStyleType: "none",
+    borderRadius: radii.md,
+    backgroundColor: colors.tray,
+    borderWidth: "0.5px",
+    borderStyle: "solid",
+    borderColor: colors.line,
+  },
+  remoteStep: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: 8,
+    fontSize: 12,
+    lineHeight: 1.45,
+    color: colors.text,
+  },
+  remoteNum: {
+    display: "grid",
+    placeItems: "center",
+    width: 17,
+    height: 17,
+    marginTop: 1,
+    flexShrink: 0,
+    borderRadius: "50%",
+    backgroundColor: colors.card,
+    borderWidth: "0.5px",
+    borderStyle: "solid",
+    borderColor: colors.lineStrong,
+    fontSize: 10.5,
+    fontWeight: 550,
+    fontVariantNumeric: "tabular-nums",
+    color: colors.muted,
+  },
+  confirmFold: {
+    display: "grid",
+    gridTemplateRows: "0fr",
+    opacity: 0,
+    transitionProperty: "grid-template-rows, opacity",
+    transitionDuration: motion.panel,
+    transitionTimingFunction: layout.ease,
+  },
+  confirmFoldOpen: {
+    gridTemplateRows: "1fr",
+    opacity: 1,
+  },
+  confirmFoldInner: {
+    overflow: "hidden",
+  },
+  networkTip: {
+    margin: 0,
+    fontSize: 12,
+    lineHeight: 1.45,
+    color: colors.muted,
   },
   back: {
     display: "inline-flex",

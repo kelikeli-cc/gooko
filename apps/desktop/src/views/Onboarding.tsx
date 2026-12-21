@@ -22,6 +22,7 @@ import {
   IconShield,
   IconStorage,
 } from "@/icons/central";
+import { choiceHoverMarker } from "@/theme/markers.stylex";
 import { sharedStyles } from "@/theme/shared.styles";
 import gookoAvatarUrl from "../assets/gooko-avatar.svg";
 import type { ConnectionStatus, GookoClient, LocalInstallStep, LocalServerStatus, SafePairLink } from "../client.ts";
@@ -45,6 +46,7 @@ const SECURITY_URL = "https://github.com/yikZero/gooko/blob/main/SECURITY.md";
 export function Onboarding({ client, status, pendingPairLink }: { client: GookoClient; status: ConnectionStatus; pendingPairLink?: SafePairLink }) {
   const t = useT();
   const [step, setStep] = useState<Step>(() => (pendingPairLink ? "remote" : "choose"));
+  const [navDir, setNavDir] = useState<"forward" | "back" | null>(null);
   const [local, setLocal] = useState<LocalServerStatus>();
   const [checkingLocal, setCheckingLocal] = useState(true);
   const [localBusy, setLocalBusy] = useState(false);
@@ -99,6 +101,7 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
     setLink(pendingPairLink.link);
     setRemoteError("");
     setFromExternal(true);
+    setNavDir("forward");
     setStep("remote");
   }, [pendingPairLink]);
 
@@ -164,6 +167,7 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
       client.consumePairLink();
       setFromExternal(false);
     }
+    setNavDir("back");
     setStep("choose");
   };
 
@@ -176,11 +180,16 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
         client.consumePairLink();
         setFromExternal(false);
       }
+      setNavDir("back");
       setStep("choose");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [step, localBusy, remoteBusy, fromExternal, client]);
+
+  const showNetworkTip =
+    Boolean(remoteError) && tried.some((a) => a.why === "pair.tried.unreachable" || a.why === "pair.tried.timeout" || a.why === "pair.tried.notFound");
+  const stepAnim = navDir === "forward" ? styles.paneForward : navDir === "back" ? styles.paneBack : null;
 
   const [cliBefore, cliAfter] = t("onboarding.remoteCliHint", { command: "\u0000" }).split("\u0000");
 
@@ -205,6 +214,7 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
             <Avatar name="Gooko" seed="gooko" shape="square" size={48} src={gookoAvatarUrl} aria-hidden="true" />
             <div {...stylex.props(styles.titleGroup)}>
               <h1 {...stylex.props(styles.title)}>{t("onboarding.title")}</h1>
+              <p {...stylex.props(styles.subtitle)}>{t("onboarding.subtitle")}</p>
             </div>
           </div>
         ) : (
@@ -227,14 +237,17 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
         )}
 
         {step === "choose" && (
-          <div {...stylex.props(styles.choices)}>
+          <div key="choose" {...stylex.props(styles.choices, stepAnim)}>
             <button
               type="button"
               data-shot="ob-choice"
-              {...stylex.props(styles.choice, !localBusy && styles.choiceInteractive)}
+              {...stylex.props(styles.choice, !localBusy && styles.choiceInteractive, !localBusy && choiceHoverMarker)}
               onClick={() => {
                 if (local?.running) void connectLocal();
-                else setStep("local");
+                else {
+                  setNavDir("forward");
+                  setStep("local");
+                }
               }}
               disabled={localBusy}
             >
@@ -272,9 +285,11 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
             <button
               type="button"
               data-shot="ob-choice"
-              {...stylex.props(styles.choice, styles.choiceInteractive)}
+              {...stylex.props(styles.choice, styles.choiceInteractive, choiceHoverMarker)}
               onClick={() => {
                 setRemoteError("");
+                setTried([]);
+                setNavDir("forward");
                 setStep("remote");
               }}
             >
@@ -303,7 +318,7 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
         )}
 
         {step === "local" && (
-          <div {...stylex.props(styles.pane)}>
+          <div key="local" {...stylex.props(styles.pane, stepAnim)}>
             {checkingLocal && !local ? (
               <div {...stylex.props(styles.checking)}>
                 <Spinner size={14} />
@@ -402,7 +417,30 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
         )}
 
         {step === "remote" && (
-          <div {...stylex.props(styles.pane)}>
+          <div key="remote" {...stylex.props(styles.pane, stepAnim)}>
+            <p {...stylex.props(styles.desc)}>{t("onboarding.remoteHostNote")}</p>
+
+            <ol {...stylex.props(styles.remoteSteps)}>
+              <li {...stylex.props(styles.remoteStep)}>
+                <span {...stylex.props(styles.remoteNum)} aria-hidden="true">
+                  1
+                </span>
+                <span>{t("onboarding.remoteStep1")}</span>
+              </li>
+              <li {...stylex.props(styles.remoteStep)}>
+                <span {...stylex.props(styles.remoteNum)} aria-hidden="true">
+                  2
+                </span>
+                <span>{t("onboarding.remoteStep2")}</span>
+              </li>
+              <li {...stylex.props(styles.remoteStep)}>
+                <span {...stylex.props(styles.remoteNum)} aria-hidden="true">
+                  3
+                </span>
+                <span>{t("onboarding.remoteStep3")}</span>
+              </li>
+            </ol>
+
             {fromExternal && parsedLink && (
               <div {...stylex.props(styles.banner, styles.infoBanner)}>
                 <Icon icon={IconChainLink1} size={14} />
@@ -454,35 +492,41 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
               error={remoteError || (invalidDraft ? t("pair.badLink") : undefined)}
             />
 
-            {parsedLink && (
-              <div {...stylex.props(styles.confirmBox)}>
-                <div {...stylex.props(styles.confirmHead)}>
-                  <Icon icon={IconShield} size={14} className={stylex.props(styles.confirmHeadIcon).className} />
-                  <span>{t("onboarding.confirmTitle")}</span>
-                </div>
-                <div {...stylex.props(styles.confirmRow)}>
-                  <span {...stylex.props(styles.confirmLabel)}>{t("onboarding.confirmAddresses")}</span>
-                  <div {...stylex.props(styles.urlList)}>
-                    {parsedLink.urls.map((url) => {
-                      const why = remoteError ? tried.find((a) => a.url === url)?.why : undefined;
-                      return (
-                        <span key={url} {...stylex.props(styles.urlTried)}>
-                          <code {...stylex.props(sharedStyles.mono, styles.urlChip)}>{url}</code>
-                          {why && <span {...stylex.props(styles.urlWhy)}>{t(why)}</span>}
-                        </span>
-                      );
-                    })}
+            <div {...stylex.props(styles.confirmFold, Boolean(parsedLink) && styles.confirmFoldOpen)} aria-hidden={!parsedLink || undefined}>
+              <div {...stylex.props(styles.confirmFoldInner)}>
+                {parsedLink && (
+                  <div {...stylex.props(styles.confirmBox)}>
+                    <div {...stylex.props(styles.confirmHead)}>
+                      <Icon icon={IconShield} size={14} className={stylex.props(styles.confirmHeadIcon).className} />
+                      <span>{t("onboarding.confirmTitle")}</span>
+                    </div>
+                    <div {...stylex.props(styles.confirmRow)}>
+                      <span {...stylex.props(styles.confirmLabel)}>{t("onboarding.confirmAddresses")}</span>
+                      <div {...stylex.props(styles.urlList)}>
+                        {parsedLink.urls.map((url) => {
+                          const why = remoteError ? tried.find((a) => a.url === url)?.why : undefined;
+                          return (
+                            <span key={url} {...stylex.props(styles.urlTried)}>
+                              <code {...stylex.props(sharedStyles.mono, styles.urlChip)}>{url}</code>
+                              {why && <span {...stylex.props(styles.urlWhy)}>{t(why)}</span>}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div {...stylex.props(styles.confirmRow)}>
+                      <span {...stylex.props(styles.confirmLabel)}>{t("onboarding.confirmFingerprint")}</span>
+                      <code {...stylex.props(sharedStyles.mono, styles.confirmFp)} title={parsedLink.fp}>
+                        {shortFingerprint(parsedLink.fp)}
+                      </code>
+                      <p {...stylex.props(styles.confirmNote)}>{t("onboarding.confirmFingerprintHint")}</p>
+                    </div>
                   </div>
-                </div>
-                <div {...stylex.props(styles.confirmRow)}>
-                  <span {...stylex.props(styles.confirmLabel)}>{t("onboarding.confirmFingerprint")}</span>
-                  <code {...stylex.props(sharedStyles.mono, styles.confirmFp)} title={parsedLink.fp}>
-                    {shortFingerprint(parsedLink.fp)}
-                  </code>
-                  <p {...stylex.props(styles.confirmNote)}>{t("onboarding.confirmFingerprintHint")}</p>
-                </div>
+                )}
               </div>
-            )}
+            </div>
+
+            {showNetworkTip && <p {...stylex.props(styles.networkTip)}>{t("onboarding.remoteTailscaleTip")}</p>}
 
             <div data-shot="ob-actions" {...stylex.props(styles.actions)}>
               {parsedLink && (
@@ -492,6 +536,7 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
                   onClick={() => {
                     setLink("");
                     setRemoteError("");
+                    setTried([]);
                     if (fromExternal) {
                       client.consumePairLink();
                       setFromExternal(false);
@@ -507,7 +552,6 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
             </div>
 
             <div {...stylex.props(styles.remoteGuide)}>
-              <p {...stylex.props(styles.remoteGuideParagraph)}>{t("onboarding.remoteUiHint")}</p>
               {/* No device paired yet: pair from the host Mac's own app, or, on a host without the app, from its checkout. Folded: most people never need it. */}
               <details {...stylex.props(styles.devFold)}>
                 <summary {...stylex.props(styles.devFoldSummary)}>{t("onboarding.remoteCliTitle")}</summary>

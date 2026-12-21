@@ -5,14 +5,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
+import { Tick } from "@/components/ui/floating";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { IconArrowRotateClockwise, IconCheckmark1, IconShield, IconSquareBehindSquare1 } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import { colors, radii } from "@/theme/tokens.stylex";
-import type { GookoClient } from "../client.ts";
+import { type GookoClient, useClient } from "../client.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { pairingErrorMessage, shortFingerprint } from "../pairing.ts";
+import { findNewlyPairedDeviceId } from "../views/settings/pairDeviceDiff.ts";
 import { QrCode } from "./QrCode.tsx";
 
 interface PairingOffer {
@@ -35,23 +37,31 @@ export function PairDeviceDialog({
   onOpenChange,
   client,
   member,
+  knownDeviceIds,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   client: GookoClient;
   /** A member's invite instead of a device of the owner's own: the link pairs a device of theirs. */
   member?: { readonly id: string; readonly name: string };
+  /** Device ids already paired before this dialog opened, so reconnecting devices never false-trigger "paired". */
+  knownDeviceIds?: readonly string[];
 }) {
   const t = useT();
+  const onlineDevices = useClient(client, () => client.onlineDevices);
   const [offer, setOffer] = useState<PairingOffer>();
   const [deadline, setDeadline] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const [baselineIds, setBaselineIds] = useState<readonly string[] | undefined>();
+  const [pairedDeviceId, setPairedDeviceId] = useState<string | undefined>();
   const reqId = useRef(0);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const mountedRef = useRef(true);
+  const knownDeviceIdsRef = useRef(knownDeviceIds);
+  knownDeviceIdsRef.current = knownDeviceIds;
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -86,8 +96,11 @@ export function PairDeviceDialog({
   }, [client, t, member]);
 
   useEffect(() => {
-    if (open) void generate();
-    else {
+    if (open) {
+      setBaselineIds(knownDeviceIdsRef.current ? [...knownDeviceIdsRef.current] : undefined);
+      setPairedDeviceId(undefined);
+      void generate();
+    } else {
       reqId.current += 1;
       clearTimeout(copyTimer.current);
       setOffer(undefined);
@@ -95,8 +108,16 @@ export function PairDeviceDialog({
       setError("");
       setCopied(false);
       setLoading(false);
+      setBaselineIds(undefined);
+      setPairedDeviceId(undefined);
     }
   }, [open, generate]);
+
+  useEffect(() => {
+    if (!open || pairedDeviceId) return;
+    const found = findNewlyPairedDeviceId(baselineIds, onlineDevices, Boolean(member));
+    if (found) setPairedDeviceId(found);
+  }, [open, pairedDeviceId, baselineIds, onlineDevices, member]);
 
   const remaining = offer ? Math.max(0, deadline - now) : 0;
   const expired = Boolean(offer) && remaining <= 0;
@@ -161,6 +182,17 @@ export function PairDeviceDialog({
               </div>
             )}
           </div>
+
+          {pairedDeviceId && (
+            <div {...stylex.props(styles.pairedBanner)} role="status">
+              <span {...stylex.props(styles.pairedTick)} aria-hidden="true">
+                <Tick />
+              </span>
+              <StatusText tone="ok" dot={false}>
+                {t("devices.pairDone")}
+              </StatusText>
+            </div>
+          )}
 
           <div {...stylex.props(styles.status)}>
             <StatusText tone={expired ? "danger" : remaining < 90_000 ? "warn" : "muted"}>
@@ -244,6 +276,16 @@ const styles = stylex.create({
     justifyContent: "center",
     gap: 10,
     flexWrap: "wrap",
+  },
+  pairedBanner: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
+  },
+  pairedTick: {
+    display: "grid",
+    placeItems: "center",
+    color: colors.ok,
   },
   fingerprint: {
     fontSize: 11.5,

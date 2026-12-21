@@ -2,7 +2,6 @@
 export interface MessageParams {
   "onboarding.localWaitingMountShort": { readonly mount: string | number };
   "onboarding.localWaitingMount": { readonly mount: string | number };
-  "setup.progress": { readonly n: string | number; readonly total: string | number };
   "setup.checklistSkipped": { readonly step: string | number };
   "onboarding.remoteCliHint": { readonly command: string | number };
   "nav.projectMenu": { readonly project: string | number };

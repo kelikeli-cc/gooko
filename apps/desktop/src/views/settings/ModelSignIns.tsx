@@ -24,7 +24,7 @@ import { CardSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 import { useHasOtherPeople } from "./useHasOtherPeople.ts";
 
-export function ModelSignIns({ client, onChanged }: { client: GookoClient; onChanged: () => void }) {
+export function ModelSignIns({ client, onChanged, embedded = false }: { client: GookoClient; onChanged: () => void; embedded?: boolean }) {
   // Alone on the host, "everyone" is just them.
   const hasOthers = useHasOtherPeople(client);
   const t = useT();
@@ -87,22 +87,53 @@ export function ModelSignIns({ client, onChanged }: { client: GookoClient; onCha
 
   const signedIn = list?.providers.filter((p) => p.configured || p.stored) ?? [];
   const link = list?.piLink;
-  const linkDesc = link?.dangling ? t("modelAuth.piLinkGone") : link?.linked ? t("modelAuth.piLinkOn") : t("modelAuth.piLinkOff");
+  const linkDesc = link?.dangling
+    ? t("modelAuth.piLinkGone")
+    : link?.linked
+      ? t("modelAuth.piLinkOn")
+      : embedded && signedIn.length === 0
+        ? t("setup.piLinkRecommended")
+        : t("modelAuth.piLinkOff");
+
+  const addBtn = list ? (
+    <Button size="sm" variant={signedIn.length ? "secondary" : "primary"} icon={<Icon icon={IconPlusLarge} size={14} />} onClick={() => setDialog({})}>
+      {t("modelAuth.add")}
+    </Button>
+  ) : undefined;
+
+  const piLinkCard = list && link?.available && (
+    <section {...stylex.props(settingsStyles.card)}>
+      <div {...stylex.props(settingsStyles.row)}>
+        <span {...stylex.props(settingsStyles.label)}>
+          <b {...stylex.props(settingsStyles.labelTitle)}>{t("modelAuth.piLink")}</b>
+          <small {...stylex.props(settingsStyles.labelDesc, link.dangling && settingsStyles.errorText)}>{linkDesc}</small>
+        </span>
+        <span {...stylex.props(settingsStyles.control)}>
+          <Switch
+            aria-label={t("modelAuth.piLink")}
+            checked={link.linked}
+            disabled={busy === "pi"}
+            onCheckedChange={() => void act("pi", { action: link.linked ? "unlink_pi" : "link_pi" })}
+          />
+        </span>
+      </div>
+    </section>
+  );
+
+  // In first-run setup with no providers signed in yet, promote Pi sign-in linking ahead of the empty list.
+  const promotePi = embedded && signedIn.length === 0 && Boolean(link?.available);
 
   return (
     <>
-      <SettingsSectionHeader
-        title={t("modelAuth.section")}
-        description={t(hasOthers ? "modelAuth.sectionHint" : "modelAuth.sectionHintSolo")}
-        first
-        action={
-          list ? (
-            <Button size="sm" variant={signedIn.length ? "secondary" : "primary"} icon={<Icon icon={IconPlusLarge} size={14} />} onClick={() => setDialog({})}>
-              {t("modelAuth.add")}
-            </Button>
-          ) : undefined
-        }
-      />
+      {!embedded && (
+        <SettingsSectionHeader
+          title={t("modelAuth.section")}
+          description={t(hasOthers ? "modelAuth.sectionHint" : "modelAuth.sectionHintSolo")}
+          first
+          action={addBtn}
+        />
+      )}
+      {promotePi && piLinkCard}
       {error && !list ? (
         <section {...stylex.props(settingsStyles.card)}>
           <div {...stylex.props(settingsStyles.row)}>
@@ -125,6 +156,7 @@ export function ModelSignIns({ client, onChanged }: { client: GookoClient; onCha
                 <b {...stylex.props(settingsStyles.labelTitle)}>{t("modelAuth.none")}</b>
                 <small {...stylex.props(settingsStyles.labelDesc)}>{t("modelAuth.noneHint")}</small>
               </span>
+              {embedded && <span {...stylex.props(settingsStyles.control)}>{addBtn}</span>}
             </div>
           )}
           {signedIn.map((p, i) => (
@@ -160,26 +192,17 @@ export function ModelSignIns({ client, onChanged }: { client: GookoClient; onCha
               </span>
             </div>
           ))}
+          {embedded && signedIn.length > 0 && (
+            <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
+              <span {...stylex.props(settingsStyles.label)}>
+                <small {...stylex.props(settingsStyles.labelDesc)}>{t("modelAuth.sectionHintSolo")}</small>
+              </span>
+              <span {...stylex.props(settingsStyles.control)}>{addBtn}</span>
+            </div>
+          )}
         </section>
       )}
-      {list && link?.available && (
-        <section {...stylex.props(settingsStyles.card)}>
-          <div {...stylex.props(settingsStyles.row)}>
-            <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>{t("modelAuth.piLink")}</b>
-              <small {...stylex.props(settingsStyles.labelDesc, link.dangling && settingsStyles.errorText)}>{linkDesc}</small>
-            </span>
-            <span {...stylex.props(settingsStyles.control)}>
-              <Switch
-                aria-label={t("modelAuth.piLink")}
-                checked={link.linked}
-                disabled={busy === "pi"}
-                onCheckedChange={() => void act("pi", { action: link.linked ? "unlink_pi" : "link_pi" })}
-              />
-            </span>
-          </div>
-        </section>
-      )}
+      {!promotePi && piLinkCard}
       {dialog && list && (
         <ModelLoginDialog
           client={client}

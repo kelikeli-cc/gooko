@@ -434,6 +434,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
           }
         }}
         client={client}
+        knownDeviceIds={snapshot ? devices.map((d) => d.id) : undefined}
       />
 
       <AlertDialog
