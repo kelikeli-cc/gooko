@@ -65,12 +65,40 @@ export function compactAfterRuns(pi: ExtensionAPI): void {
   });
 }
 
+/** The hidden message a turn's automatic recall attaches; its `details.keys` are the passages it carried. */
+export const RECALL_MESSAGE = "gooko-memory-recall";
+
+/**
+ * The passages already recalled in this compaction cycle, from the session itself: the keys of the recall messages on
+ * the current branch after its last compaction. The record has to outlive the process: a conversation's Pi is stopped
+ * when idle and resumed on the same session, with the earlier recall messages still in its context. A recall message
+ * written before keys were stored on it has none and is not counted.
+ */
+export function recalledKeysOf(branch: readonly { type: string; customType?: unknown; details?: unknown }[]): Set<string> {
+  const keys = new Set<string>();
+  for (const entry of branch) {
+    if (entry.type === "compaction") keys.clear();
+    if (entry.type !== "custom_message" || entry.customType !== RECALL_MESSAGE) continue;
+    const stored = (entry.details as { keys?: unknown } | undefined)?.keys;
+    if (!Array.isArray(stored)) continue;
+    for (const key of stored) if (typeof key === "string") keys.add(key);
+  }
+  return keys;
+}
+
 type Host = <T>(ctx: ExtensionContext, method: string, payload: unknown) => Promise<T | undefined>;
 type Json = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
 
 export function setupLongTermMemory(pi: ExtensionAPI, host: Host, json: Json): void {
   let compacting: Promise<void> | undefined;
-  const recalledKeys = new Set<string>();
+  // What this compaction cycle has recalled. Rebuilt from the session whenever Pi starts on one (a resumed child, a
+  // reload, a switch or a fork) or moves to another branch of it, so a passage still in the context is not sent again.
+  let recalledKeys = new Set<string>();
+  const rebuildRecalled = (_event: unknown, ctx: ExtensionContext) => {
+    recalledKeys = recalledKeysOf(ctx.sessionManager.getBranch());
+  };
+  pi.on("session_start", rebuildRecalled);
+  pi.on("session_tree", rebuildRecalled);
   const runCompact = (ctx: ExtensionContext): Promise<void> => {
     if (compacting) return compacting;
     const job = new Promise<void>((resolve, reject) => {
@@ -180,12 +208,15 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: Host, json: Json): v
       exclude: [...recalledKeys],
     }).catch(() => undefined);
     if (!reply?.text) return undefined;
-    for (const key of reply.keys ?? []) recalledKeys.add(key);
+    const keys = (reply.keys ?? []).filter((key) => typeof key === "string");
+    for (const key of keys) recalledKeys.add(key);
     return {
       message: {
-        customType: "gooko-memory-recall",
+        customType: RECALL_MESSAGE,
         content: reply.text,
         display: false,
+        // Not sent to the model: what a restarted process reads back (recalledKeysOf).
+        details: { keys },
       },
     };
   });
