@@ -31,6 +31,7 @@ import { createNoteProjectTool } from "./project-notes.ts";
 import { createRoutineTools, TIME_SENSITIVE_RULE } from "./routine-tools.ts";
 import { createSecretTools } from "./secret-tools.ts";
 import { applyWorkspaceContext, setupSessionWorkspaces, type WorkspaceContextReply } from "./session-workspaces.ts";
+import { settleCheck } from "./settle-check.ts";
 import { refreshSkills, skillsOff } from "./skill-precedence.ts";
 import { setupSubagent } from "./subagent/index.ts";
 import { createTaskTools } from "./task-tools.ts";
@@ -790,7 +791,11 @@ export default function gookoBridge(pi: ExtensionAPI) {
   else if (process.env.GOOKO_KIND === "assistant") setupAssistantConversation(pi, { isMain: false });
   if (process.env.GOOKO_KIND === "main" || process.env.GOOKO_KIND === "assistant") setupLongTermMemory(pi, host, json);
   else if (process.env.GOOKO_KIND === "run") runConversation(pi);
-  else if (process.env.GOOKO_KIND === "session") compactAfterRuns(pi);
+  else if (process.env.GOOKO_KIND === "session") {
+    compactAfterRuns(pi);
+    // A second read of a run that changed something, before it settles (off unless the owner turned it on).
+    settleCheck(pi, host);
+  }
 
   let lastClientSig: string | undefined;
   // Re-inject client context after compaction since compaction drops older hidden custom messages.

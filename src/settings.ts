@@ -74,6 +74,12 @@ export interface Settings {
   readonly memoryRecall: { readonly enabled: boolean };
   /** Background memory capture from quiet conversations (src/memory/capture.ts): on unless `enabled: false`. */
   readonly memoryCapture: { readonly enabled: boolean; readonly model?: string; readonly thinking?: string };
+  /**
+   * A second read of a coding session's run before it settles (extensions/settle-check.ts): off unless `enabled: true`;
+   * by default on the session's own model with low thinking. One more model request for each run that changed
+   * something, and the session may go back to work once.
+   */
+  readonly settleCheck: { readonly enabled: boolean; readonly model?: string; readonly thinking?: string };
   /** Instance-level APNs direct push configuration (non-secret identifiers; .p8 key is sealed in server vault). */
   readonly push?: { readonly keyId: string; readonly teamId: string; readonly defaultTopic: string };
 }
@@ -237,6 +243,7 @@ export function loadSettings(home: Pick<GookoHome, "root">, env: NodeJS.ProcessE
     memoryDream: parseMemoryDream(raw.memoryDream),
     memoryRecall: parseMemoryRecall(raw.memoryRecall),
     memoryCapture: parseMemoryDream(raw.memoryCapture),
+    settleCheck: parseModelSwitch(raw.settleCheck, false),
     ...(parseInstancePush(raw.push) ? { push: parseInstancePush(raw.push) } : {}),
   };
 }
@@ -247,18 +254,26 @@ function parseMemoryRecall(raw: unknown): Settings["memoryRecall"] {
 }
 
 function parseMemoryDream(raw: unknown): Settings["memoryDream"] {
+  return parseModelSwitch(raw, true);
+}
+
+/** Work on the model that can be switched off or on, with its own model and thinking; `enabled` unless written otherwise. */
+function parseModelSwitch(raw: unknown, onByDefault: boolean): { readonly enabled: boolean; readonly model?: string; readonly thinking?: string } {
   const value = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   const model = typeof value.model === "string" && /^[^/\s]+\/\S+$/.test(value.model) ? value.model : undefined;
   const thinking = THINKING_LEVELS.find((level) => level === value.thinking);
-  return { enabled: value.enabled !== false, ...(model ? { model } : {}), ...(thinking ? { thinking } : {}) };
+  const enabled = onByDefault ? value.enabled !== false : value.enabled === true;
+  return { enabled, ...(model ? { model } : {}), ...(thinking ? { thinking } : {}) };
 }
 
 /** The memory work Settings turns on and off (src/memory/): capture and the daily tidy-up call the model in the background, recall searches. */
 export const MEMORY_SWITCHES = ["memoryCapture", "memoryRecall", "memoryDream"] as const;
-type MemorySwitch = (typeof MEMORY_SWITCHES)[number];
+/** Everything the owner turns on and off as `{ enabled }` in Settings: the memory work and the sessions' settle check. */
+export const HOST_SWITCHES = [...MEMORY_SWITCHES, "settleCheck"] as const;
+type HostSwitch = (typeof HOST_SWITCHES)[number];
 
 /** `key` as settings.json holds it, turned on or off: the rest of it (its model and thinking) stays as written. */
-export function memorySwitchPatch(home: Pick<GookoHome, "root">, key: MemorySwitch, enabled: boolean): Record<string, unknown> {
+export function hostSwitchPatch(home: Pick<GookoHome, "root">, key: HostSwitch, enabled: boolean): Record<string, unknown> {
   const raw = readRawSettings(join(home.root, "settings.json"))[key];
   return { ...(raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}), enabled };
 }

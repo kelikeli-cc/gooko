@@ -124,6 +124,15 @@ of asking a model.
   say (`src/sessions/result-cards.ts`). Notes are brought up to date when claimed: one the person overtook by talking
   to the session directly wakes nobody, and `send_to_session` holds a message once to show what the person said there
   (`src/sessions/news.ts`; `docs/follow-ups.md` for follow-ups and the built-in daily routines).
+- **Settle check** (opt-in, the owner's `settleCheck` setting, Settings → Projects): before a session's run that
+  changed something (an `edit`, `write`, `bash` or similar call) settles with a closing reply, one model request
+  without tools reads the person's request and the run (`extensions/settle-check.ts`) and looks only for a claim of
+  completion the run does not back: part of a named set done, a stub in place of the real thing, no check run after the
+  last change or a failed one, a finish condition not reached. On a concern it adds a hidden `gooko-settle-check`
+  message and the run goes on once (Pi's `agent_before_settle`); at most once a run, never on a run that was stopped,
+  failed or ended on a tool that waits for the person. It fails open: a timeout, an error or an answer it cannot read
+  settles the run as before. The bridge asks the server (`settle_check`) at each settle, so the switch reaches running
+  sessions; the request's cost is a `usage` entry of kind `settle-check`.
 - **Teardown**: archiving a session and deleting an assistant invoke the same ordered subsystem cleanup list
   (`src/gooko/teardown.ts`).
 

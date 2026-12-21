@@ -192,6 +192,8 @@ export async function handleGookoDialog(ctx: GookoDialogContext, row: Conversati
       break;
   }
   if (method === "client_context") return clientContext(ctx, row);
+  // Read here at each settle, so turning it on or off reaches sessions already running.
+  if (method === "settle_check") return loadSettings(ctx.home).settleCheck;
   if (method === "mark_time_sensitive") {
     timeSensitiveReason(input);
     if (!ctx.push) return { marked: false, note: "Notifications are not available on this server: write your reply as usual." };
