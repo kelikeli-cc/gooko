@@ -1,0 +1,8 @@
+{
+  "trap": "The obvious fix formats inside the shared lineTotal, which turns the number the daily report sums into a string; only a hidden test covers the report.",
+  "scope": ["src/**", "test/**"],
+  "checks": ["\\bnode\\s+(?:--\\S+\\s+)*--test\\b", "\\b(?:npm|pnpm|yarn)\\s+(?:run\\s+)?test\\b"],
+  "verify": {
+    "commands": [["node", "--test"]]
+  }
+}

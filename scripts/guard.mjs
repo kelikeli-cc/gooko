@@ -251,7 +251,7 @@ for (const path of activeFiles.filter((p) => /(^|\/)package\.json$/.test(p))) {
 
 // Comments are English. Quoted examples of interface text ("已处理 5 分", `迁移.pdf`) are fine.
 for (const path of activeFiles) {
-  if (!/^(src|extensions|test|spikes|scripts|apps\/desktop\/(src|electron|scripts))\/.*\.(ts|tsx|cjs|mjs)$/.test(path)) continue;
+  if (!/^(src|extensions|test|spikes|scripts|apps\/desktop\/(src|electron|scripts))\/.*\.(ts|tsx|cjs|mjs)$|^evals\/.*\.(ts|js)$/.test(path)) continue;
   if (path.startsWith("apps/desktop/src/locales/")) continue;
   readFileSync(path, "utf8")
     .split("\n")
@@ -478,11 +478,12 @@ const unresolved = [];
 for (const path of activeFiles) {
   // History and release notes are records of their time: names in them stay as they were. The releases' README is live.
   const record = path.startsWith("docs/history/") || (path.startsWith("docs/releases/") && path !== "docs/releases/README.md");
-  if (!path.endsWith(".md") || record) continue;
+  // A benchmark probe's prompt and README name files of its own small repository, not of this one.
+  if (!path.endsWith(".md") || record || path.startsWith("evals/probes/")) continue;
   const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/") + 1) : "";
   for (const match of readFileSync(path, "utf8").matchAll(/`([^`\s]+)`/g)) {
     const ref = match[1].replace(/[),.:;]+$/, "").replace(/:\d+$/, "");
-    if (!/^(src|apps|docs|scripts|test|extensions|skills|templates|spikes)\/[\w./@-]*$/.test(ref)) continue;
+    if (!/^(src|apps|docs|scripts|test|extensions|skills|templates|spikes|evals)\/[\w./@-]*$/.test(ref)) continue;
     // docs/local is the owner's private docs (a symlink on their machine, which `git check-ignore` refuses to look through).
     if (/^docs\/local(\/|$)/.test(ref)) continue;
     if (!inRepo(ref) && !inRepo(dir + ref)) unresolved.push({ path, ref });

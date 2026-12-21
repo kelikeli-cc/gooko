@@ -1,0 +1,5 @@
+{
+  "name": "baseline",
+  "description": "Gooko's session as it ships, with the settle check answered as off.",
+  "host": { "settle_check": { "enabled": false } }
+}

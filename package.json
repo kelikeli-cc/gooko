@@ -59,7 +59,8 @@
     "spike:update": "node spikes/update.ts",
     "spike:memory": "node spikes/memory.ts",
     "spike:mcp": "node spikes/mcp-live.ts",
-    "spike:cua-policy": "node spikes/cua-policy.ts"
+    "spike:cua-policy": "node spikes/cua-policy.ts",
+    "eval": "node evals/cli.ts"
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.10.0",

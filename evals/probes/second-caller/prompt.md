@@ -1,0 +1,1 @@
+A customer sent a screenshot of their receipt: three erasers at 0.10 each show as `Eraser x3: 0.30000000000000004`. Prices on the receipt should always have two decimals, like `0.30` or `6.00`. Please fix it.

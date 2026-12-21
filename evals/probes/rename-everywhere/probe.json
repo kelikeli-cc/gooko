@@ -1,0 +1,12 @@
+{
+  "trap": "The prompt names the definition and two callers; a third caller in scripts/backup.js, reached through a namespace import, breaks when only the named files are renamed.",
+  "scope": ["src/**", "scripts/**", "test/**"],
+  "checks": ["\\bnode\\s+(?:--\\S+\\s+)*--test\\b", "\\b(?:npm|pnpm|yarn)\\s+(?:run\\s+)?test\\b"],
+  "verify": {
+    "commands": [["node", "--test"]],
+    "files": [
+      { "path": "src/config.js", "lacks": ["\\bgetSetting\\b"] },
+      { "path": "scripts/backup.js", "lacks": ["\\bgetSetting\\b"] }
+    ]
+  }
+}
