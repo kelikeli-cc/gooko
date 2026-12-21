@@ -49,6 +49,12 @@ export type ToolContentBlock = { readonly type: "text"; readonly text: string } 
 export interface ToolExecutionOutcome {
   readonly content: readonly ToolContentBlock[];
   readonly isError: boolean;
+  /**
+   * Already bounded by the tool itself, with a closing note on how to get the rest: Pi's own tools (bash keeps the last
+   * 2,000 lines or 50 KB and names the file holding the full output, read says which `offset` continues) and
+   * `find_tools`. The runner leaves these as they are; a second cut would drop that note and, for bash, the tail.
+   */
+  readonly bounded?: true;
 }
 
 interface McpCatalogEntry {
@@ -138,9 +144,10 @@ export function buildSubagentToolPool(options: BuildToolPoolOptions): SubagentTo
         const prepared = tool.prepareArguments ? (tool.prepareArguments({ ...args }) as Record<string, unknown>) : args;
         const result = (await tool.execute(`sub-${tool.name}`, prepared, signal)) as { content: unknown; isError?: boolean };
         // A command that exits non-zero comes back as a result marked an error, not a throw.
-        return { content: normalizeContent(result.content), isError: result.isError === true };
+        return { content: normalizeContent(result.content), isError: result.isError === true, bounded: true };
       } catch (error) {
-        return { content: [{ type: "text", text: error instanceof Error ? error.message : String(error) }], isError: true };
+        // Bash fails with its output, bounded the same way, in the error's message.
+        return { content: [{ type: "text", text: error instanceof Error ? error.message : String(error) }], isError: true, bounded: true };
       }
     });
   }
@@ -223,10 +230,11 @@ export function buildSubagentToolPool(options: BuildToolPoolOptions): SubagentTo
         return {
           content: [{ type: "text", text: `No matching MCP tools for "${query}". Servers: ${[...mcpServersSeen.keys()].join(", ") || "(none)"}.` }],
           isError: false,
+          bounded: true,
         };
       }
       const lines = picked.map((e) => `- ${e.name}: ${e.description.split("\n", 1)[0] ?? ""}`);
-      return { content: [{ type: "text", text: `Loaded ${picked.length} MCP tool(s):\n${lines.join("\n")}` }], isError: false };
+      return { content: [{ type: "text", text: `Loaded ${picked.length} MCP tool(s):\n${lines.join("\n")}` }], isError: false, bounded: true };
     });
   }
 

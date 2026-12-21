@@ -81,8 +81,9 @@ In your person's language, most severe first:
 
 Each: `file:line`, one sentence on the problem, how it happens, and what to change. Nothing found: say so, and what you
 checked (the level, and bugs, rules, security). Say what you could not check (a file you could not read, a path you
-could not follow). Where the description claims a whole set (every caller, each platform, all the tests), check the
-set; one you only sampled is reported as not checked.
+could not follow, what a reviewer whose result opens with "Subagent not finished" did not get to). Where the
+description claims a whole set (every caller, each platform, all the tests), check the set; one you only sampled is
+reported as not checked.
 
 Then stop. Change code only when your person asked you to fix; then fix the Important findings, run the project's
 checks, and say what changed. Post on the PR only when they asked: one comment per finding, inline on its line
