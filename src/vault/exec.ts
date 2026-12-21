@@ -35,10 +35,61 @@ export interface RunWithSecretsResult {
 }
 
 /**
+ * The Base64 text that stands for `bytes` wherever they sit in a longer encoded run: encoded after 0, 1 and 2 other
+ * bytes, less the characters at each end that share bits with the bytes around them. `curl -u bob:$TOKEN` prints the
+ * token inside the Base64 of "bob:<token>", and only one alignment in three matches the token's own encoding.
+ * For n bytes after k others, characters ceil(8k/6) to floor(8(k+n)/6) hold the bytes' bits alone: at least
+ * 4n/3 - 2 of them, 10 for the shortest secret redacted (8 characters), so every core passes MIN_REDACT_LEN.
+ */
+function alignedBase64(bytes: Buffer, encoding: "base64" | "base64url"): string[] {
+  const cores: string[] = [];
+  for (let k = 0; k < 3; k++) {
+    const encoded = Buffer.concat([Buffer.alloc(k), bytes]).toString(encoding);
+    cores.push(encoded.slice(Math.ceil((8 * k) / 6), Math.floor((8 * (k + bytes.length)) / 6)));
+  }
+  return cores;
+}
+
+/**
+ * Every form of a secret redactSecrets looks for, in no order; empty for one too short to redact. For a secret of
+ * several lines, each long line is a candidate too. Each candidate gives its raw text, URL encoding, JSON escaping,
+ * Base64 and Base64url (whole, unpadded, and as it reads inside a longer run at each byte alignment) and hex in both
+ * cases. Some may be shorter than MIN_REDACT_LEN: redactSecrets drops those.
+ */
+export function secretNeedles(value: string): string[] {
+  const raw = value.trim();
+  if (raw.length < MIN_REDACT_LEN) return [];
+  const candidates: string[] = [raw];
+  if (raw.includes("\n")) {
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmedLine = line.trim();
+      if (trimmedLine.length >= MIN_MULTILINE_LINE_LEN && !PEM_MARKER_RE.test(trimmedLine)) {
+        candidates.push(trimmedLine);
+      }
+    }
+  }
+  const needles: string[] = [];
+  for (const candidate of candidates) {
+    needles.push(candidate);
+    try {
+      needles.push(encodeURIComponent(candidate));
+    } catch {}
+    const bytes = Buffer.from(candidate, "utf8");
+    const b64 = bytes.toString("base64");
+    needles.push(b64, b64.replace(/=+$/, ""), bytes.toString("base64url"));
+    needles.push(...alignedBase64(bytes, "base64"), ...alignedBase64(bytes, "base64url"));
+    const hex = bytes.toString("hex");
+    needles.push(hex, hex.toUpperCase());
+    needles.push(JSON.stringify(candidate).slice(1, -1));
+  }
+  return needles;
+}
+
+/**
  * Best-effort redaction for command stdout/stderr against the exact secrets injected into that command.
  * Follows GitHub Actions / 1Password `op run` hardening:
  * - Skips global substring replacement for very short secrets (< 8 chars) to avoid corrupting normal logs/JSON.
- * - Matches raw value plus URL-encoded, Base64 (padded + unpadded), and JSON-escaped derivatives.
+ * - Matches the forms `secretNeedles` lists: raw, URL-encoded, Base64 and Base64url at any alignment, hex, JSON-escaped.
  * - Handles multiline secrets (e.g. PEM keys) by redacting the full block plus high-entropy lines (>= 16 chars),
  *   skipping generic `-----BEGIN ...-----` markers.
  * - Replaces longest needles first so shorter fragments never split a longer match.
@@ -49,39 +100,11 @@ export function redactSecrets(input: string, secrets: readonly { readonly name: 
   }
   const needles: { needle: string; name: string }[] = [];
   const seenNeedle = new Set<string>();
-
-  const addNeedle = (needle: string, name: string, minLen = MIN_REDACT_LEN) => {
-    if (needle.length < minLen || seenNeedle.has(needle)) return;
-    seenNeedle.add(needle);
-    needles.push({ needle, name });
-  };
-
   for (const secret of secrets) {
-    const raw = secret.value.trim();
-    if (raw.length < MIN_REDACT_LEN) continue;
-
-    const candidates: string[] = [raw];
-    if (raw.includes("\n")) {
-      for (const line of raw.split(/\r?\n/)) {
-        const trimmedLine = line.trim();
-        if (trimmedLine.length >= MIN_MULTILINE_LINE_LEN && !PEM_MARKER_RE.test(trimmedLine)) {
-          candidates.push(trimmedLine);
-        }
-      }
-    }
-
-    for (const candidate of candidates) {
-      addNeedle(candidate, secret.name);
-      try {
-        const urlEncoded = encodeURIComponent(candidate);
-        if (urlEncoded !== candidate) addNeedle(urlEncoded, secret.name);
-      } catch {}
-      const b64 = Buffer.from(candidate, "utf8").toString("base64");
-      addNeedle(b64, secret.name);
-      const b64NoPad = b64.replace(/=+$/, "");
-      if (b64NoPad !== b64) addNeedle(b64NoPad, secret.name);
-      const jsonEscaped = JSON.stringify(candidate).slice(1, -1);
-      if (jsonEscaped !== candidate) addNeedle(jsonEscaped, secret.name);
+    for (const needle of secretNeedles(secret.value)) {
+      if (needle.length < MIN_REDACT_LEN || seenNeedle.has(needle)) continue;
+      seenNeedle.add(needle);
+      needles.push({ needle, name: secret.name });
     }
   }
 
