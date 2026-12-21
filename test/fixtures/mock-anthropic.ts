@@ -237,7 +237,8 @@ export class MockAnthropic {
 
     const { text, afterToolResult, toolResults } = newestUser(body);
     const fixed = this.reply?.(request);
-    const calls = afterToolResult || fixed !== undefined ? [] : scriptedCalls(text);
+    const hasTools = Array.isArray(body.tools) && body.tools.length > 0;
+    const calls = afterToolResult || fixed !== undefined || !hasTools ? [] : scriptedCalls(text);
     const inflate = this.inflateNext;
     this.inflateNext = 0;
     const delay = afterToolResult ? 0 : Number(/\[DELAY:(\d+)\]/.exec(text)?.[1] ?? 0);

@@ -15,7 +15,8 @@ const builtIn = (name: string) => fileURLToPath(new URL(`../skills/${name}/SKILL
 
 /**
  * Built-in skills written for tools a kind of conversation does not have: a session keeps no profile, memory or
- * routines (`save_user_context`, `save_schedule`); a routine run saves no routine and sets up no project
+ * routines (`save_user_context`, `save_schedule`), and one without a project has no project tools either
+ * (`get_project`, `update_project`, `note_project`); a routine run saves no routine and sets up no project
  * (`save_project`, `update_project`). Listing them there costs prompt and sends the model after tools it cannot call.
  * A run keeps the two curator skills: the weekly check-up follows them, read-only (src/routines/builtins.ts).
  */
@@ -23,6 +24,8 @@ const NOT_FOR: Readonly<Record<string, readonly string[]>> = {
   session: ["profile-curator", "routine-recipes"].map(builtIn),
   run: ["routine-recipes", "project-setup"].map(builtIn),
 };
+
+const PROJECT_SKILLS: readonly string[] = ["project-curator", "project-setup"].map(builtIn);
 
 /**
  * The skills turned off for this conversation: the person's (`disabled`), the host-automation skill when it has
@@ -33,6 +36,7 @@ export function skillsOff(disabled: ReadonlySet<string>, env: NodeJS.ProcessEnv 
   const more = [
     ...(env.GOOKO_BROWSER_ENABLED === "0" && env.GOOKO_COMPUTER_ENABLED === "0" ? [HOST_AUTOMATION_SKILL] : []),
     ...(NOT_FOR[env.GOOKO_KIND ?? ""] ?? []),
+    ...(env.GOOKO_KIND === "session" && !env.GOOKO_PROJECT ? PROJECT_SKILLS : []),
   ];
   return more.length === 0 ? disabled : new Set([...disabled, ...more]);
 }

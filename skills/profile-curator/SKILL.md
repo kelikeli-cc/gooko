@@ -15,7 +15,7 @@ Each fact lives in one layer: a fact in two places drifts apart, and every line 
 |---|---|---|---|
 | `USER.md` (your person's profile, `save_user_context`) | Main conversation and every coding session | Durable, cross-project facts about your person: role, primary stack, global coding/commit/UI-copy style, communication preferences | About 60 lines (~3,000 chars); edit sparingly to keep prompt caches warm |
 | `memory/*.md` (`memory/` in your home) | The conversation whose home it is (Gooko's, or one assistant's) and the routines that run as it | People, active projects, historical decisions, promises, dated/temporary context, detailed preferences | One topic per file, short & current, `# Title` on line 1 |
-| Project `instructions` / `actions` | Single project's sessions only | Repo-specific build/test commands, PR conventions, domain rules | Managed via the `project-curator` skill |
+| Project `instructions` / skills | Single project's sessions and routines | Repo-specific build/test commands, PR conventions, domain rules | Managed via the `project-curator` skill |
 
 Never store passwords, tokens, API keys, or private credentials in any of these files.
 

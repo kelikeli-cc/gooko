@@ -5,7 +5,7 @@ description: Audit existing Gooko project settings/instructions and distill repe
 
 # Project Curator
 
-Maintain project configurations under `~/.gooko/projects/<id>/` via the project tools (`get_project`, `save_project`, `note_project`) and the project's `skills/` folder. Every save through a tool is automatically versioned in `~/.gooko/projects` git history.
+Maintain project configurations under `~/.gooko/projects/<id>/` via the project tools (`get_project`, `save_project` — or `update_project` in a session — and `note_project`) and the project's `skills/` folder. Every save through a tool is automatically versioned in `~/.gooko/projects` git history.
 
 ## Where Project Knowledge Lives
 
@@ -38,7 +38,7 @@ When your person asks to configure a newly added project or review an existing o
    - **`env_set`**: non-secret runtime knobs only (e.g. `NODE_OPTIONS`). Never store tokens, API keys, or reserved Gooko/proxy vars.
    - **`instructions`**: keep under ~15 lines. Only standing repo-wide rules every turn needs (verification command, PR target, forbidden areas). Do not duplicate what is already in the repo's `AGENTS.md`.
    - **Project skills**: 2-4 high-frequency procedures (e.g. `verify`, `review`, `release`), each a `SKILL.md` whose `description` says when to load it (section 3).
-4. Wait for your person's confirmation before writing changes, then apply via `save_project` (and the skill files of section 3) and summarize the diff in 2-4 lines.
+4. Wait for your person's confirmation before writing changes, then apply via `save_project` (or `update_project` in a session) and the skill files of section 3, and summarize the diff in 2-4 lines.
 
 ## 2. Diagnose Worktree Setup Failures
 
@@ -47,7 +47,7 @@ When a session fails during setup:
 1. Read the session's `prepare.log` and call `get_project`.
 2. Check if the failure comes from `copyFiles` limits/patterns, missing toolchains in `mise`, lockfile drift, or a bug in `setup.sh`.
 3. If `scripts.setup.sharedWith` is non-empty, tell your person which other projects share that script and confirm before editing it.
-4. Fix the root cause via `save_project` and report what changed.
+4. Fix the root cause via `save_project` (or `update_project` in a session) and report what changed.
 
 ## 3. Distill Repeated Workflows into Project Skills
 

@@ -91,7 +91,7 @@ function defaultSpecialistAgents(name: string): string {
     "",
     "- Keep private domain notes in `memory/` (one topic per Markdown file, `# Title` on line 1, updated in place); never duplicate `<gooko-person>` (`USER.md`) or store secrets.",
     "- Note only what will make you act better later: preferences and corrections, lasting decisions, stable facts, pitfalls, where to find things. Not how far a task has got or choices for a single ticket or PR, snapshots that will change, or what can be looked up again. Search `memory/` before writing; one fact lives in one place. A line ending in `[#812]` came from that message (`read_history`).",
-    "- Put reusable workflows in shared skills (`save_skill`), not in `SOUL.md` or `AGENTS.md`; confirm with your person before overwriting or deleting an existing skill, routine, or project action.",
+    "- Put reusable workflows in shared skills (`save_skill`), not in `SOUL.md` or `AGENTS.md`; confirm with your person before overwriting or deleting an existing skill or routine.",
     "- Focus on your assigned domain; hand off cross-domain work via `send_to_assistant` (`<gooko-assistants>`).",
     "",
   ].join("\n");

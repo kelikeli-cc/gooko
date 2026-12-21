@@ -81,6 +81,7 @@ test("prompt wire: the main conversation is given every part once, and nothing i
     "LAB-ASSISTANT-DESC": 1,
     "LAB-PROJECT-TITLE": 1,
     "LAB-PROJECT-INSTRUCTIONS": 0,
+    "LAB-REPO-APPEND-SYSTEM-MD": 0,
     "LAB-MCP-DESC shared": 1,
     "LAB-MCP-DESC deferred": 1,
     "LAB-MCP-DESC codemode": 1,
@@ -157,14 +158,17 @@ test("prompt wire: the main conversation is given every part once, and nothing i
   });
   writeEffectiveMcp(lab.home, lab.owner);
   await lab.restart(lab.main);
-  const [added] = await next("an MCP server added", "after a server was added");
-  assert.equal(addedTools(added!).filter((tool) => tool.includes("labnew")).length, 2);
 
-  // After enough of the person's messages a memory capture reads what was said. It is given the words, and no tool
-  // to go looking with.
+  // Adding the server above and any remaining turns up to `CAPTURE_BATCH_MESSAGES` cross the threshold and trigger a
+  // memory capture. Watch from before that threshold turn so `started` cannot miss a capture that already launched.
+  let added: WireRequest | undefined;
   const capture = await lab.started("run", async () => {
+    assert.ok(sent < CAPTURE_BATCH_MESSAGES, "the lab crossed the capture threshold before watching for it");
+    [added] = await next("an MCP server added", "after a server was added");
     while (sent < CAPTURE_BATCH_MESSAGES) await next("one more turn", `message ${sent + 1}`);
   });
+  assert.ok(added);
+  assert.equal(addedTools(added).filter((tool) => tool.includes("labnew")).length, 2);
   assert.deepEqual(toolNames(capture), []);
   carries(capture, { "LAB-USER-MD": 0, "LAB-SOUL-MD": 0, "LAB-SKILL-DESC": 0, "LAB-MCP-DESC": 0 });
   assert.match(conversationText(capture), /LAB-FIRST-WORDS/);
@@ -205,6 +209,7 @@ test("prompt wire: a session is given the project, the repository and its person
   carries(first, {
     "LAB-PROJECT-INSTRUCTIONS": 1,
     "LAB-REPO-AGENTS-MD": 1,
+    "LAB-REPO-APPEND-SYSTEM-MD": 1,
     "LAB-USER-MD": 1,
     "LAB-SKILL-DESC own": 1,
     "LAB-SKILL-DESC shared": 1,
@@ -233,7 +238,13 @@ test("prompt wire: work handed on arrives with its brief, and a routine run with
   // A session Gooko opens: the brief, and under it what the person said, word for word.
   const open = { project: lab.project, title: "Delegated work", message: "LAB-BRIEF do the delegated thing", task: "new" };
   const session = await lab.started("session", () => lab.say(lab.main, `LAB-PERSON-WORDS please open one [TOOLJSON:create_session:${JSON.stringify(open)}]`));
-  carries(session, { "LAB-PROJECT-INSTRUCTIONS": 1, "LAB-REPO-AGENTS-MD": 1, "LAB-USER-MD": 1, "LAB-SKILL-DESC repository": 1 });
+  carries(session, {
+    "LAB-PROJECT-INSTRUCTIONS": 1,
+    "LAB-REPO-AGENTS-MD": 1,
+    "LAB-REPO-APPEND-SYSTEM-MD": 1,
+    "LAB-USER-MD": 1,
+    "LAB-SKILL-DESC repository": 1,
+  });
   assert.match(conversationText(session), /^LAB-BRIEF do the delegated thing$/m);
   assert.match(conversationText(session), /^> LAB-PERSON-WORDS please open one/m, "the person's own words come along, quoted");
   cacheMarkers(session, "5m");
@@ -248,6 +259,7 @@ test("prompt wire: work handed on arrives with its brief, and a routine run with
     "LAB-MEMORY-TITLE": 1,
     "LAB-PROJECT-INSTRUCTIONS": 1,
     "LAB-REPO-AGENTS-MD": 1,
+    "LAB-REPO-APPEND-SYSTEM-MD": 1,
     "LAB-SKILL-DESC own": 1,
     "LAB-SKILL-DESC shared": 1,
     "LAB-SKILL-DESC project": 1,

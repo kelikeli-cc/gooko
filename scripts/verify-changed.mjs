@@ -35,7 +35,7 @@ const STATEFUL = [
 ];
 
 /** What a conversation's model is sent and how its Pi child is started: test/e2e/prompt-wire.test.ts reads both off the wire. */
-const PROMPT = ["extensions/", "src/gooko/launch.ts", "src/prompt.ts", "src/scratch.ts", "src/mcp/", "src/memory/capture.ts"];
+const PROMPT = ["extensions/", "src/gooko/launch.ts", "src/project.ts", "src/prompt.ts", "src/scratch.ts", "src/mcp/", "src/memory/capture.ts"];
 
 /** The iOS app, and what its tests read from the rest of the repository. */
 const IOS = [
@@ -71,7 +71,11 @@ export const CHECKS = [
     // The working tree against HEAD, and the branch's own commits against where it left the base.
     command: ({ mergeBase, ahead }) => ["node scripts/guard-tests.mjs", ...(ahead ? [`node scripts/guard-tests.mjs --base ${mergeBase}`] : [])],
   },
-  { id: "e2e", paths: [...STATEFUL, ...PROMPT, "test/e2e/"], command: () => ["pnpm test:e2e"] },
+  {
+    id: "e2e",
+    paths: [...STATEFUL, ...PROMPT, "test/e2e/", "test/fixtures/mock-anthropic.ts", "test/fixtures/lab-mcp.mjs"],
+    command: () => ["pnpm test:e2e"],
+  },
   { id: "tear", paths: [...STATEFUL, "test/models/"], command: () => ["pnpm test:tear"], needs: "bun" },
   {
     id: "scroll",

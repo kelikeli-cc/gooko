@@ -139,6 +139,8 @@ export async function promptLab(name: string, options: LabOptions = {}): Promise
   const repo = join(root, "repo");
   git(root, "init", "-q", "-b", "main", repo);
   writeFileSync(join(repo, "AGENTS.md"), "# Repository rules\n\nLAB-REPO-AGENTS-MD run the linter before committing.\n");
+  mkdirSync(join(repo, ".pi"), { recursive: true });
+  writeFileSync(join(repo, ".pi", "APPEND_SYSTEM.md"), "LAB-REPO-APPEND-SYSTEM-MD keep logs quiet.\n");
   skill(join(repo, ".agents", "skills"), "lab-repo-skill", "LAB-SKILL-DESC repository");
   git(repo, "add", "-A");
   git(repo, "commit", "-qm", "init");
@@ -158,7 +160,10 @@ export async function promptLab(name: string, options: LabOptions = {}): Promise
 
   // Before Gooko starts: it makes a conversation for every assistant it finds.
   saveAssistant(home, { userId: owner, name: "Nova", description: "LAB-ASSISTANT-DESC research", soul: "# Nova\n\nLAB-NOVA-SOUL-MD curious.\n" });
-  const host = new ConversationHost(home, store, { model: LAB_MODEL, stopTimeoutMs: 5_000 });
+  // Keep the developer's own ~/.agents/skills out of the lab's requests and wire dumps.
+  const hostHome = join(root, "home");
+  mkdirSync(hostHome, { recursive: true });
+  const host = new ConversationHost(home, store, { model: LAB_MODEL, stopTimeoutMs: 5_000, env: { HOME: hostHome } });
   const gooko = new Gooko(home, store, host, { autoGreet: false, scheduler: false, wakeDebounceMs: 50 });
   writeEffectiveMcp(home, owner);
   const gookoDir = personGookoDir(home, owner);
