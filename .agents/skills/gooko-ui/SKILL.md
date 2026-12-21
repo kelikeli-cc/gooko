@@ -84,6 +84,7 @@ Pick the first that fits (`docs/design-system.md` §9):
 
 ## Check
 
-- `pnpm --filter @gooko/desktop check` (`tsc` + `tsconfig.electron.json`), `npx biome check --write apps/desktop/src`,
-  `pnpm --filter @gooko/desktop build`, `pnpm i18n:check`, and `pnpm verify` at the root.
-- Look at it: build, open the app, and check light and dark, keyboard (Tab, arrows, Esc) and a narrow window.
+- While working: `pnpm verify:desktop` (types, biome, guard, i18n); `npx biome check --write apps/desktop/src` fixes
+  formatting. When done: `pnpm verify:changed` once; it already runs `pnpm verify`, so do not run the parts again.
+- Look at it only when the look or the interaction changed: build, open the app, and check the states the change
+  touches (light and dark, keyboard, a narrow window, as they apply).

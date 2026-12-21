@@ -63,5 +63,6 @@ The full specification is in `docs/i18n.md` and the canonical machine-readable g
 - Batch translating a new language: `node scripts/i18n.mjs missing <lang> --json` emits the AI-friendly glossary batch
   with `rules`, `doNotTranslate`, `terms` + `avoid`, and per-item `placeholders`; merge back with
   `pnpm i18n:merge <lang> <file>`.
-- Before finishing: run `pnpm verify` (covers TypeScript, Biome incl. `scripts/biome/visible-text.grit`, `scripts/guard.mjs`,
-  `scripts/i18n.mjs check`, and all tests).
+- Before finishing: run `pnpm verify:changed` once. It runs `pnpm verify` (TypeScript, Biome incl.
+  `scripts/biome/visible-text.grit`, `scripts/guard.mjs`, `scripts/i18n.mjs check`, and all tests) and what the changed
+  paths call for, such as the iOS tests.
