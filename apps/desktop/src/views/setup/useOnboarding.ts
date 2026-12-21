@@ -34,6 +34,9 @@ export function useDismissOnboarding(client: GookoClient) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => client.request<OnboardingState>("dismiss_onboarding"),
+    // A read already on its way would answer from before the close.
+    onMutate: () => queryClient.cancelQueries({ queryKey: ONBOARDING_KEY }),
     onSuccess: (next) => queryClient.setQueriesData({ queryKey: ONBOARDING_KEY }, next),
+    onError: (reason) => client.showError(reason instanceof Error ? reason.message : String(reason)),
   });
 }

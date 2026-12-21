@@ -182,10 +182,13 @@ export function queryConversationCommandMessage(db: DatabaseSync, conversationId
   return row ? extractCommandUserPayload(row.command).message : undefined;
 }
 
-/** The person wrote in this conversation at least once themselves: a chat message, not a trigger, a peer or an answer. */
+/**
+ * The person wrote in this conversation at least once themselves: a chat message, not a trigger, a peer or an answer,
+ * and not one that was refused or taken back before it was sent.
+ */
 export function queryOwnerWrote(db: DatabaseSync, conversationId: string): boolean {
   const sql =
-    "SELECT 1 FROM commands WHERE conversation_id = ? AND (origin IS NULL OR origin = 'owner') AND (intent IS NULL OR intent = 'chat') AND json_extract(command, '$.type') IN ('prompt', 'steer', 'follow_up') LIMIT 1";
+    "SELECT 1 FROM commands WHERE conversation_id = ? AND (origin IS NULL OR origin = 'owner') AND (intent IS NULL OR intent = 'chat') AND json_extract(command, '$.type') IN ('prompt', 'steer', 'follow_up') AND state NOT IN ('failed', 'cancelled', 'dismissed') LIMIT 1";
   return db.prepare(sql).get(conversationId) !== undefined;
 }
 

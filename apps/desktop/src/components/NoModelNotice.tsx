@@ -34,6 +34,8 @@ export function NoModelNotice({ client, onOpenModels, resumeSetup }: { client: G
     try {
       await client.request("setup_skip", { step: "model", skip: false });
       reopenSetup();
+    } catch (reason) {
+      client.showError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setResuming(false);
     }

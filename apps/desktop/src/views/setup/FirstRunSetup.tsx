@@ -4,6 +4,7 @@
 // testing, lock it once connected, and enter the workspace when the owner clicks Open Gooko.
 
 import * as stylex from "@stylexjs/stylex";
+import { noop } from "@tanstack/react-query";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Avatar } from "@/components/ui/Avatar";
@@ -83,7 +84,7 @@ const local = stylex.create({
     borderStyle: "solid",
     borderColor: colors.lineStrong,
     color: colors.muted,
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: 550,
     fontVariantNumeric: "tabular-nums",
     transitionProperty: "background-color, border-color, color",
@@ -111,6 +112,7 @@ const local = stylex.create({
     color: colors.strong,
     fontWeight: 550,
   },
+  stepItemGrow: { flexGrow: 1, flexShrink: 1 },
   connector: {
     position: "relative",
     flex: 1,
@@ -231,7 +233,10 @@ export function FirstRunSetup({ client, status, steps, onStatus, onLater }: Prop
     return next;
   }, [client, onStatus]);
 
-  const titleKey: PlainMessageKey = step === "test" ? "setup.modelChooseTitle" : STEP_TITLES[step];
+  // Signing in happens inside the step without a new status, so the step tells the title when it moves on to choosing.
+  const [modelSignedIn, setModelSignedIn] = useState<boolean>();
+  const choosing = visibleStep === "model" && (modelSignedIn ?? step === "test");
+  const titleKey: PlainMessageKey = choosing ? "setup.modelChooseTitle" : STEP_TITLES[step];
 
   return (
     <div {...stylex.props(styles.page)}>
@@ -251,7 +256,7 @@ export function FirstRunSetup({ client, status, steps, onStatus, onLater }: Prop
               const done = i < currentIndex;
               const current = i === currentIndex;
               return (
-                <li key={s} aria-current={current ? "step" : undefined} {...stylex.props(local.stepItem)}>
+                <li key={s} aria-current={current ? "step" : undefined} {...stylex.props(local.stepItem, i < shown.length - 1 && local.stepItemGrow)}>
                   <span {...stylex.props(local.stepCircle, current && local.stepCircleCurrent, done && local.stepCircleDone)} aria-hidden="true">
                     {done ? <Tick /> : i + 1}
                   </span>
@@ -272,7 +277,15 @@ export function FirstRunSetup({ client, status, steps, onStatus, onLater }: Prop
             <NetworkStep client={client} status={status} reason={status.network.reason ?? (back === "network" ? "test" : undefined)} onDone={refresh} />
           )}
           {visibleStep === "model" && (
-            <ModelVerifyStep client={client} status={status} onStatus={onStatus} onDone={refresh} onBack={setBack} onLater={onLater} />
+            <ModelVerifyStep
+              client={client}
+              status={status}
+              onStatus={onStatus}
+              onDone={refresh}
+              onBack={setBack}
+              onLater={onLater}
+              onSignedIn={setModelSignedIn}
+            />
           )}
         </div>
       </div>
@@ -452,6 +465,7 @@ function ModelVerifyStep({
   onDone,
   onBack,
   onLater,
+  onSignedIn,
 }: {
   client: GookoClient;
   status: SetupStatus;
@@ -459,9 +473,12 @@ function ModelVerifyStep({
   onDone: () => Promise<SetupStatus>;
   onBack: (step: SetupStep) => void;
   onLater: () => void;
+  onSignedIn: (signedIn: boolean) => void;
 }) {
   const t = useT();
   const [state, dispatch] = useReducer(reduceModelVerify, status.models, initialModelVerifyState);
+  const signedIn = state.phase !== "unsigned";
+  useEffect(() => onSignedIn(signedIn), [onSignedIn, signedIn]);
   const [models, setModels] = useState<PickerModelChoice[]>([]);
   const [finishing, setFinishing] = useState(false);
   const [authTick, setAuthTick] = useState(0);
@@ -476,16 +493,20 @@ function ModelVerifyStep({
     };
   }, []);
 
+  // Only the newest list and the newest test count: a sign-in change or a second try makes an earlier answer stale.
+  const listSeq = useRef(0);
+  const testSeq = useRef(0);
   const refreshModels = useCallback(
     (meta: SetupStatus["models"]) => {
+      const seq = ++listSeq.current;
       void client.request<{ models: PickerModelChoice[] }>("list_models", { all: true }).then(
         (answer) => {
-          if (!mountedRef.current) return;
+          if (!mountedRef.current || seq !== listSeq.current) return;
           setModels(answer.models);
           dispatch({ type: "models_loaded", models: answer.models, main: meta.main, mainReachable: meta.mainReachable });
         },
         (reason) => {
-          if (!mountedRef.current) return;
+          if (!mountedRef.current || seq !== listSeq.current) return;
           dispatch({ type: "models_load_failed", error: errorText(reason) });
         },
       );
@@ -496,13 +517,15 @@ function ModelVerifyStep({
   const handleAuthChanged = useCallback(() => {
     void client.request<SetupStatus>("setup_status").then((next) => {
       if (!mountedRef.current) return;
+      // A test still on its way was for the sign-ins as they were.
+      testSeq.current += 1;
       latestModelsMeta.current = next.models;
       savedModelRef.current = next.models.main;
       const signedIn = hasAnySignIn(next.models);
       dispatch({ type: "auth_changed", signedIn, main: next.models.main, mainReachable: next.models.mainReachable });
       if (signedIn) setAuthTick((n) => n + 1);
       else setModels([]);
-    });
+    }, noop);
   }, [client]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `authTick` re-fetches models after each sign-in change
@@ -513,6 +536,8 @@ function ModelVerifyStep({
 
   const runTest = useCallback(
     async (ref: string) => {
+      const seq = ++testSeq.current;
+      const current = () => mountedRef.current && seq === testSeq.current;
       dispatch({ type: "test_started", model: ref });
       try {
         if (ref !== savedModelRef.current) {
@@ -521,14 +546,14 @@ function ModelVerifyStep({
         }
         // The worker may take 30 s to start and 45 s to answer.
         const tested = await client.request<ModelTest>("model_auth", { action: "test", model: ref }, undefined, 100_000);
-        if (!mountedRef.current) return;
+        if (!current()) return;
         if (tested.ok) {
           dispatch({ type: "test_succeeded", model: ref, result: tested });
         } else {
           dispatch({ type: "test_failed", result: tested, error: "" });
         }
       } catch (reason) {
-        if (!mountedRef.current) return;
+        if (!current()) return;
         dispatch({ type: "test_failed", error: errorText(reason) });
       }
     },
@@ -560,6 +585,8 @@ function ModelVerifyStep({
   const isTesting = state.phase === "testing";
   const isFailed = state.phase === "failed";
   const isVerified = state.phase === "verified";
+  // The model list never came: trying again asks for it, not for a test of nothing.
+  const listFailed = isFailed && !state.result && models.length === 0;
 
   return (
     <div {...stylex.props(styles.pane)}>
@@ -631,7 +658,11 @@ function ModelVerifyStep({
                 {t("setup.testCheckNetwork")}
               </Button>
             )}
-            <Button loading={isTesting} disabled={!state.model} onClick={() => void runTest(state.model)}>
+            <Button
+              loading={isTesting}
+              disabled={!state.model && !listFailed}
+              onClick={() => (listFailed ? setAuthTick((n) => n + 1) : void runTest(state.model))}
+            >
               {isTesting ? t("setup.modelVerifyChecking") : isFailed ? t("setup.testRetry") : t("setup.modelVerifyAction")}
             </Button>
           </>

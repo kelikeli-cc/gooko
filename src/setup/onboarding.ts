@@ -36,10 +36,11 @@ function parse(raw: string | undefined): OnboardingState | undefined {
 
 /**
  * The next state from the kept one and what is true now. A person seen for the first time gets a guide only if they have
- * not started yet: an install used before this guide existed shows none to its people.
+ * not started yet (written, told Gooko about themselves, added a project or a task): an install used before this guide
+ * existed shows none to its people.
  */
 export function foldOnboarding(prev: OnboardingState | undefined, facts: OnboardingFacts): OnboardingState {
-  const eligible = prev?.eligible ?? !(facts.wrote || facts.project || facts.task);
+  const eligible = prev?.eligible ?? !(facts.wrote || facts.profile || facts.project || facts.task);
   return {
     eligible,
     dismissed: prev?.dismissed ?? false,
@@ -71,7 +72,10 @@ export function onboardingFacts(deps: OnboardingDeps, userId: string): Onboardin
 /** The person's guide as it stands, kept if it moved. */
 export function readOnboarding(deps: OnboardingDeps, userId: string): OnboardingState {
   const raw = deps.store.kvGet(keyOf(userId));
-  const next = foldOnboarding(parse(raw), onboardingFacts(deps, userId));
+  const prev = parse(raw);
+  // No guide, or nothing left that it shows: what they do from now on changes nothing.
+  if (prev && (!prev.eligible || (prev.dismissed && prev.wrote))) return prev;
+  const next = foldOnboarding(prev, onboardingFacts(deps, userId));
   const text = JSON.stringify(next);
   if (text !== raw) deps.store.kvSet(keyOf(userId), text);
   return next;

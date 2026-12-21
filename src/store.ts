@@ -1037,10 +1037,10 @@ export class Store {
     return queryCommandMetaBatch(this.#db, keys);
   }
 
-  /** Queued commands recorded for `conversationId`, used to recover origin/intent/details when reconciling Pi's string queue. */
   ownerWrote(conversationId: string): boolean {
     return queryOwnerWrote(this.#db, conversationId);
   }
+  /** Queued commands recorded for `conversationId`, used to recover origin/intent/details when reconciling Pi's string queue. */
   queuedCommands(conversationId: string): QueuedCommandRow[] {
     return queryQueuedCommands(this.#db, conversationId);
   }

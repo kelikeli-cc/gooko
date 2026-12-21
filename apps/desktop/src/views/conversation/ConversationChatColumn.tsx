@@ -34,6 +34,7 @@ import { McpSignInDock } from "../mcp/McpSignInDock.tsx";
 import { RoutineSecretWarning } from "../routines/RoutineSecretWarning.tsx";
 import type { SettingsSection } from "../Sidebar.tsx";
 import { StarterCards } from "../setup/StarterCards.tsx";
+import { useOnboarding } from "../setup/useOnboarding.ts";
 import { conversationStyles } from "./conversation.styles.ts";
 import { QueueDock } from "./QueueDock.tsx";
 import { SecretRequestCard } from "./SecretRequestCard.tsx";
@@ -595,16 +596,34 @@ export function ConversationChatColumn({
   const drop = useFileDrop(canAttach, (files) => composerRef.current?.addFiles(files));
 
   // A person's main conversation before they first write in it: ways to start (shown only to someone the server gives a guide).
+  // Memoized as a whole: the composer is memo'd and this column renders on every streamed token.
+  const isMain = info?.kind === "main";
+  const wrote = useMemo(() => isMain && view.entries.some(ownMessage), [isMain, view.entries]);
+  const onboarding = useOnboarding(client);
   const starters =
-    info?.kind === "main" && hasModels && !isArchived && !running && outgoing.length === 0 && followUps.length === 0 && !view.entries.some(ownMessage);
-  const composerAbove = (
-    <>
-      {!hasModels && <NoModelNotice client={client} onOpenModels={handleOpenModels} resumeSetup />}
-      {starters && (
-        <StarterCards client={client} onPrompt={(text) => void send(text, "prompt")} onPrefill={(text) => composerRef.current?.insertPrefix(text)} />
-      )}
-      {queueShelf}
-    </>
+    isMain &&
+    Boolean(onboarding?.eligible && !onboarding.wrote) &&
+    hasModels &&
+    !isArchived &&
+    !running &&
+    outgoing.length === 0 &&
+    followUps.length === 0 &&
+    !wrote;
+  const onStarterPrompt = useCallback((text: string) => void send(text, "prompt"), [send]);
+  const onStarterPrefill = useCallback((text: string) => composerRef.current?.insertPrefix(text), []);
+  const composerAbove = useMemo(
+    () =>
+      // Nothing at all: no shelf behind the composer.
+      hasModels && !starters ? (
+        queueShelf
+      ) : (
+        <>
+          {!hasModels && <NoModelNotice client={client} onOpenModels={handleOpenModels} resumeSetup />}
+          {starters && <StarterCards client={client} onPrompt={onStarterPrompt} onPrefill={onStarterPrefill} />}
+          {queueShelf}
+        </>
+      ),
+    [hasModels, client, handleOpenModels, starters, onStarterPrompt, onStarterPrefill, queueShelf],
   );
 
   const isSetupStage = (info?.setup === "preparing" || info?.setup === "failed") && view.entries.length === 0;

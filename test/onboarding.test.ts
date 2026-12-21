@@ -25,6 +25,7 @@ const none = { wrote: false, profile: false, project: false, task: false };
 test("a person who has not started gets a guide; one who already wrote or added a project does not, for good", () => {
   assert.equal(foldOnboarding(undefined, none).eligible, true);
   assert.equal(foldOnboarding(undefined, { ...none, wrote: true }).eligible, false);
+  assert.equal(foldOnboarding(undefined, { ...none, profile: true }).eligible, false);
   assert.equal(foldOnboarding(undefined, { ...none, project: true }).eligible, false);
   assert.equal(foldOnboarding(undefined, { ...none, task: true }).eligible, false);
   // Decided once: doing things later keeps the guide (that is what it is for), and an old install never gets one.
@@ -52,6 +53,11 @@ test("the guide is kept per person on the server; only the person's own chat mes
   store.recordCommand("k-peer", main, { type: "prompt", message: "hi" }, { origin: "assistant:x", intent: "peer" });
   store.recordCommand("k-answer", main, { type: "answer", request: "r", answers: [] }, { origin: "owner", intent: "answer" });
   store.recordCommand("k-abort", main, { type: "abort" });
+  // Nor is a message that was refused, or taken back before it went.
+  store.recordCommand("k-refused", main, { type: "prompt", message: "hello?" }, { origin: "owner", intent: "chat" });
+  store.setCommandState("k-refused", "failed", "no model");
+  store.recordCommand("k-taken-back", main, { type: "follow_up", message: "and" }, { origin: "owner", intent: "chat" });
+  store.setCommandState("k-taken-back", "cancelled");
   assert.equal(readOnboarding(deps, TEST_USER).wrote, false);
   store.recordCommand("k-chat", main, { type: "prompt", message: "hello" }, { origin: "owner", intent: "chat" });
   assert.equal(readOnboarding(deps, TEST_USER).wrote, true);

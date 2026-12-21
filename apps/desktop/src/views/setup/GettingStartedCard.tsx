@@ -73,8 +73,9 @@ const styles = stylex.create({
     textAlign: "start",
     transitionProperty: "background-color",
     transitionDuration: motion.fast,
+    transitionTimingFunction: layout.ease,
   },
-  rowDone: { backgroundColor: "transparent", color: colors.muted, opacity: 0.55 },
+  rowDone: { backgroundColor: "transparent", color: colors.muted },
   mark: {
     display: "grid",
     placeItems: "center",
@@ -88,7 +89,7 @@ const styles = stylex.create({
   },
   markDone: { borderColor: colors.button, backgroundColor: colors.button, color: colors.onButton },
   label: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  optional: { display: "flex", flexDirection: "column", gap: 2, paddingInline: 6, fontSize: 11.5, color: colors.hint },
+  optional: { display: "flex", flexDirection: "column", gap: 2, paddingInline: 6, fontSize: 11.5, color: colors.muted },
   links: { display: "flex", flexWrap: "wrap", columnGap: 12, rowGap: 2 },
   link: {
     padding: 0,
@@ -98,6 +99,7 @@ const styles = stylex.create({
     color: { default: colors.muted, ":hover": colors.text },
     transitionProperty: "color",
     transitionDuration: motion.fast,
+    transitionTimingFunction: layout.ease,
   },
 });
 
@@ -130,12 +132,15 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
   };
   const go: Record<GuideStepId, () => void> = {
     model: () => {
-      if (setup?.skipped.includes("model")) void client.request("setup_skip", { step: "model", skip: false }).then(reopenSetup);
+      if (setup?.skipped.includes("model"))
+        void client
+          .request("setup_skip", { step: "model", skip: false })
+          .then(reopenSetup, (reason) => client.showError(reason instanceof Error ? reason.message : String(reason)));
       else onPage({ kind: "settings", section: "models" });
     },
     profile: () => mainId && onPage({ kind: "conversation", id: mainId }),
-    project: onAddProject,
-    task: onNewTask,
+    project: () => onAddProject(),
+    task: () => onNewTask(),
   };
 
   return (
@@ -143,11 +148,19 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
       <CardHeader
         titleAs="p"
         title={
-          <button type="button" aria-expanded={open} {...stylex.props(styles.toggle)} onClick={toggle}>
-            <Icon icon={open ? IconChevronDownMedium : IconChevronRightMedium} size={11} className={stylex.props(styles.chevron).className} />
-            <span>{allDone ? t("guide.done") : t("guide.title")}</span>
-            <span {...stylex.props(styles.count)}>{t("guide.progress", { done, total: steps.length })}</span>
-          </button>
+          allDone ? (
+            // Nothing left to open: the title says so, and closing is all there is to do.
+            <span {...stylex.props(styles.toggle)}>
+              <span>{t("guide.done")}</span>
+              <span {...stylex.props(styles.count)}>{t("guide.progress", { done, total: steps.length })}</span>
+            </span>
+          ) : (
+            <button type="button" aria-expanded={open} {...stylex.props(styles.toggle)} onClick={toggle}>
+              <Icon icon={open ? IconChevronDownMedium : IconChevronRightMedium} size={11} className={stylex.props(styles.chevron).className} />
+              <span>{t("guide.title")}</span>
+              <span {...stylex.props(styles.count)}>{t("guide.progress", { done, total: steps.length })}</span>
+            </button>
+          )
         }
         action={
           <Tooltip content={t("guide.dismiss")}>

@@ -91,7 +91,7 @@ export function TasksPage({
   const [allSuggestions, setAllSuggestions] = useState(false);
   // Someone new, with nothing yet: what will land here, rather than "all caught up".
   const onboarding = useOnboarding(client);
-  const firstRun = tasks.length === 0 && Boolean(onboarding?.eligible);
+  const firstRun = tasks.length === 0 && Boolean(onboarding?.eligible && !onboarding.dismissed && !onboarding.done.task);
 
   useEffect(() => {
     if (showDone) setFilter("done");

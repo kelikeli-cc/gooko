@@ -1,6 +1,7 @@
 // Three ways to start, on the composer's shelf in a person's main conversation until they first write there: hand Gooko
 // a project folder to set up, start a scheduled task, start a task. Gooko's greeting already asks who they are, so
-// there is no card for that. Shown only to someone the server gives a guide (src/setup/onboarding.ts).
+// there is no card for that. ConversationChatColumn shows them only to someone the server gives a guide
+// (src/setup/onboarding.ts).
 
 import * as stylex from "@stylexjs/stylex";
 import { use, useState } from "react";
@@ -13,7 +14,6 @@ import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { NewTaskActionContext } from "../tasks/newTaskContext.ts";
 import { ProjectFolderDialog } from "./ProjectFolderDialog.tsx";
-import { useOnboarding } from "./useOnboarding.ts";
 
 const styles = stylex.create({
   tray: {
@@ -78,10 +78,8 @@ interface Props {
 export function StarterCards({ client, onPrompt, onPrefill }: Props) {
   const t = useT();
   const { name } = useGookoIdentity();
-  const onboarding = useOnboarding(client);
   const newTask = use(NewTaskActionContext);
   const [picking, setPicking] = useState(false);
-  if (!onboarding?.eligible || onboarding.wrote) return null;
 
   const cards = [
     { key: "project", title: t("starter.project.title"), desc: t("starter.project.desc", { name }), onClick: () => setPicking(true) },

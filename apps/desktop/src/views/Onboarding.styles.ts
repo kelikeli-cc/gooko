@@ -232,7 +232,7 @@ export const styles = stylex.create({
     borderWidth: "0.5px",
     borderStyle: "solid",
     borderColor: colors.lineStrong,
-    fontSize: 10.5,
+    fontSize: 11.5,
     fontWeight: 550,
     fontVariantNumeric: "tabular-nums",
     color: colors.muted,

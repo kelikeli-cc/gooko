@@ -95,6 +95,15 @@ export function PairDeviceDialog({
     }
   }, [client, t, member]);
 
+  // A new link after a device paired: that device is known now, and the next one is told apart from it.
+  const regenerate = () => {
+    if (pairedDeviceId) {
+      setBaselineIds((known) => (known ? [...known, pairedDeviceId] : known));
+      setPairedDeviceId(undefined);
+    }
+    void generate();
+  };
+
   useEffect(() => {
     if (open) {
       setBaselineIds(knownDeviceIdsRef.current ? [...knownDeviceIdsRef.current] : undefined);
@@ -153,7 +162,7 @@ export function PairDeviceDialog({
       closeLabel={t("common.close")}
       footer={
         <>
-          <Button variant="secondary" icon={<Icon icon={IconArrowRotateClockwise} size={14} />} loading={loading} onClick={() => void generate()}>
+          <Button variant="secondary" icon={<Icon icon={IconArrowRotateClockwise} size={14} />} loading={loading} onClick={regenerate}>
             {t("devices.pairRegenerate")}
           </Button>
           <Button onClick={() => onOpenChange(false)}>{t("common.close")}</Button>
@@ -176,7 +185,7 @@ export function PairDeviceDialog({
             <QrCode value={offer.link} size={184} label={t("devices.pairQrLabel")} expired={expired} />
             {expired && (
               <div {...stylex.props(styles.qrOverlay)}>
-                <Button size="sm" icon={<Icon icon={IconArrowRotateClockwise} size={14} />} onClick={() => void generate()}>
+                <Button size="sm" icon={<Icon icon={IconArrowRotateClockwise} size={14} />} onClick={regenerate}>
                   {t("devices.pairRegenerate")}
                 </Button>
               </div>

@@ -137,3 +137,27 @@ test("findNewlyPairedDeviceId ignores reconnecting known devices and member invi
   assert.equal(findNewlyPairedDeviceId(["d1"], [{ deviceId: "d1" }, { deviceId: "d3" }], true), undefined);
   assert.equal(findNewlyPairedDeviceId(undefined, [{ deviceId: "d3" }], false), undefined);
 });
+
+test("a sign-in change during a test, or a model list landing or failing then, never decides the test; a failed list recovers", () => {
+  const testing = reduceModelVerify(initialModelVerifyState({ providers: ["anthropic"], main: "anthropic/claude-sonnet-4-6", mainReachable: true }), {
+    type: "test_started",
+    model: "anthropic/claude-sonnet-4-6",
+  });
+  assert.equal(testing.phase, "testing");
+  // The list failing or landing meanwhile leaves the test to decide.
+  assert.deepEqual(reduceModelVerify(testing, { type: "models_load_failed", error: "boom" }), testing);
+  assert.deepEqual(reduceModelVerify(testing, { type: "models_loaded", models: MODELS, main: "openai/gpt-5", mainReachable: true }), testing);
+  // Sign-ins changed: back to picking (the step drops the old answer).
+  const changed = reduceModelVerify(testing, { type: "auth_changed", signedIn: true, main: "anthropic/claude-sonnet-4-6", mainReachable: true });
+  assert.equal(changed.phase, "pick_model");
+  assert.equal(changed.model, "anthropic/claude-sonnet-4-6");
+
+  // The list failed with nothing picked; on a retry it lands and the step is back to picking.
+  const unreachable = initialModelVerifyState({ providers: ["openai"], main: "anthropic/claude-sonnet-4-6", mainReachable: false });
+  const failed = reduceModelVerify(unreachable, { type: "models_load_failed", error: "boom" });
+  assert.equal(failed.phase, "failed");
+  const back = reduceModelVerify(failed, { type: "models_loaded", models: MODELS, main: "anthropic/claude-sonnet-4-6", mainReachable: false });
+  assert.equal(back.phase, "pick_model");
+  assert.equal(back.error, "");
+  assert.equal(back.model, "openai/gpt-5");
+});

@@ -3,7 +3,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { AlertDialog } from "@/components/ui/Dialog";
 import { IconButton } from "@/components/ui/IconButton";
@@ -120,8 +120,11 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
     </section>
   );
 
-  // In first-run setup with no providers signed in yet, promote Pi sign-in linking ahead of the empty list.
-  const promotePi = embedded && signedIn.length === 0 && Boolean(link?.available);
+  // In first-run setup with no providers signed in yet, promote Pi sign-in linking ahead of the empty list. Decided once
+  // the list is known: turning the link on signs in, and the card stays where it was clicked.
+  const promoteDecided = useRef<boolean | undefined>(undefined);
+  if (promoteDecided.current === undefined && list) promoteDecided.current = embedded && signedIn.length === 0 && Boolean(link?.available);
+  const promotePi = promoteDecided.current ?? false;
 
   return (
     <>

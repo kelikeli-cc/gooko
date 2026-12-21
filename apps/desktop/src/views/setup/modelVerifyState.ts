@@ -85,6 +85,8 @@ export function reduceModelVerify(state: ModelVerifyState, event: ModelVerifyEve
         }
         return { phase: "pick_model", model: "", autoTestPending: false, error: "" };
       }
+      // Sign-ins changed under a running test: its answer no longer counts (the step drops it), so pick or test again.
+      if (state.phase === "testing") return { ...state, phase: "pick_model", autoTestPending: false, result: undefined, error: "" };
       // Re-authenticated after an auth failure: clear stale error and let the user pick or retry.
       if (state.phase === "failed") {
         const nextModel = state.model || (event.mainReachable ? event.main : "");
@@ -94,19 +96,23 @@ export function reduceModelVerify(state: ModelVerifyState, event: ModelVerifyEve
     }
 
     case "models_loaded": {
-      if (state.phase === "unsigned" || state.phase === "verified") return state;
+      // A test on its way keeps its model; the list landing meanwhile changes nothing it shows.
+      if (state.phase === "unsigned" || state.phase === "verified" || state.phase === "testing") return state;
+      // The list failed before and came on a retry: back to picking.
+      const base: ModelVerifyState = state.phase === "failed" && !state.result ? { ...state, phase: "pick_model", error: "" } : state;
       const refs = new Set(event.models.map(modelRefOf));
-      if (state.model && refs.has(state.model)) return state;
+      if (base.model && refs.has(base.model)) return base;
       if (event.mainReachable && event.main && refs.has(event.main)) {
-        return { ...state, model: event.main };
+        return { ...base, model: event.main };
       }
       // Pre-fill the picker in UI state only (never auto-saved or auto-tested).
       const first = event.models[0];
-      return { ...state, model: first ? modelRefOf(first) : "", autoTestPending: false };
+      return { ...base, model: first ? modelRefOf(first) : "", autoTestPending: false };
     }
 
     case "models_load_failed": {
-      if (state.phase === "unsigned" || state.phase === "verified") return state;
+      // The test of the default model can still pass without the list: it decides.
+      if (state.phase === "unsigned" || state.phase === "verified" || state.phase === "testing") return state;
       return { ...state, phase: "failed", autoTestPending: false, result: undefined, error: event.error };
     }
 
