@@ -75,6 +75,8 @@ export const BRIDGE_METHODS = {
   follow_pr: { for: SESSION, area: "core", parentOnly: true },
   unfollow_pr: { for: SESSION, area: "core", parentOnly: true },
   pr_follow_state: { for: SESSION, area: "core", tool: false },
+  // Whether to check a run before it settles, and on which model (extensions/settle-check.ts): asked at each settle.
+  settle_check: { for: SESSION, area: "core", tool: false },
 
   // Tasks: an assistant's list, and a session's own task.
   list_tasks: { for: [...ASSISTANTS, ...RUN], area: "tasks", readOnly: true },

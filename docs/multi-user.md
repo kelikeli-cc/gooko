@@ -28,7 +28,7 @@ not isolation by the operating system: every agent runs as the same macOS user a
       pi/                Pi agent directory: mcp.json (written by Gooko), mcp-auth.json; auth.json links to ~/.gooko/pi/auth.json
     pi/auth.json         model subscription sign-ins: one for the whole install
     server/bin/secret-get the command MCP servers run to read a secret (rewritten at every server start)
-    settings.json        install settings (worktree root, scanned folders, proxy, public addresses, browser and computer switches, keep awake, model list)
+    settings.json        install settings (worktree root, scanned folders, proxy, public addresses, browser and computer switches, keep awake, model list, memory switches, settle check)
     shared/skills/       shared skills
     shared/mcp/mcp.json  shared MCP servers
     projects/<id>/       projects (whose: the `user` in project.json)

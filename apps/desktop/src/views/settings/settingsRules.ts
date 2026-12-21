@@ -118,6 +118,18 @@ export function memorySwitchRows(
 }
 
 /**
+ * The sessions' settle check (a second read of a task's run before it finishes): shown only when the server reports it
+ * (one from before it reports nothing), off unless it says on; the owner's to change, everyone's to see.
+ */
+export function settleCheckRow(
+  owner: boolean,
+  settings: { readonly settleCheck?: { readonly enabled?: boolean } } | undefined,
+): { readonly checked: boolean; readonly disabled: boolean } | undefined {
+  const value = settings?.settleCheck;
+  return value ? { checked: value.enabled === true, disabled: !owner } : undefined;
+}
+
+/**
  * The reply languages Settings offers, each stored by its English name (the name `replyLanguageOf` and the assistants'
  * prompts read: "Simplified Chinese" still reads as Chinese) and shown by its own.
  */

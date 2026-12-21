@@ -21,6 +21,8 @@ export interface Settings {
   memoryCapture?: { enabled: boolean };
   memoryRecall?: { enabled: boolean };
   memoryDream?: { enabled: boolean };
+  /** A second read of a task's run before it finishes, off unless `enabled` (absent from a server that does not report it). */
+  settleCheck?: { enabled: boolean };
 }
 
 export interface UsageDay {

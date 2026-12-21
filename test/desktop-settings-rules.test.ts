@@ -20,6 +20,7 @@ import {
   serverSaves,
   serverUpdateCardVisible,
   serverVersionHeadline,
+  settleCheckRow,
   sharedScopeOffered,
   splitChecks,
 } from "../apps/desktop/src/views/settings/settingsRules.ts";
@@ -189,6 +190,17 @@ test("memory switches: the ones the server reports, on unless off, the owner's t
   assert.deepEqual(memorySwitchRows(true, {}), []);
   assert.deepEqual(memorySwitchRows(true, undefined), []);
   assert.deepEqual(memorySwitchRows(true, { memoryDream: {} }), [{ key: "memoryDream", checked: true, disabled: false }]);
+});
+
+test("the settle check: shown only when the server reports it, off unless on, the owner's to change", () => {
+  assert.deepEqual(settleCheckRow(true, { settleCheck: { enabled: true } }), { checked: true, disabled: false });
+  assert.deepEqual(settleCheckRow(true, { settleCheck: { enabled: false } }), { checked: false, disabled: false });
+  assert.deepEqual(settleCheckRow(true, { settleCheck: {} }), { checked: false, disabled: false });
+  // A member sees it as it is, and cannot switch it.
+  assert.deepEqual(settleCheckRow(false, { settleCheck: { enabled: true } }), { checked: true, disabled: true });
+  // A server from before it reports nothing: no row.
+  assert.equal(settleCheckRow(true, {}), undefined);
+  assert.equal(settleCheckRow(true, undefined), undefined);
 });
 
 test("memory switches and reply language show only for a server that saves them, not one that only reports them", () => {

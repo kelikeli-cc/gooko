@@ -53,6 +53,11 @@ export const CUSTOM_MESSAGE_POLICIES = {
     inSession: "hidden",
     why: "Pre-compaction memory flush nudge for the model only",
   },
+  "gooko-settle-check": {
+    inAssistant: "hidden",
+    inSession: "hidden",
+    why: "Points a second read of a session's run raised before it settled, for the session's model only",
+  },
   "gooko-greet": {
     inAssistant: "hidden",
     inSession: "hidden",
