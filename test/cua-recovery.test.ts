@@ -442,6 +442,42 @@ test("a binding that went wrong while the browser runs is bound again, and the t
   assert.deepEqual([state.launches, state.ends], [1, 0]);
 });
 
+test("a running browser whose last window was closed is started again at once, not waited on", async (t) => {
+  // Chrome on macOS keeps running when its last window is closed (by the person, or a page): the binding goes stale and
+  // `list_windows` lists nothing, not even a minimized window. No window comes back by itself.
+  const profileDir = join(scratch("windowless"), "p");
+  const windowless = browserProcess([`--user-data-dir=${profileDir}`]);
+  t.after(() => kill(windowless));
+  await sleep(100);
+  const processes = [browserProcess()];
+  t.after(() => Promise.all(processes.map(kill)));
+  const { driver, state } = fakeDriver({ processes });
+  const browser = new BrowserController("u-windowless", driver, new LeaseManager(), { bindWaitMs: 60_000, profileDir });
+  assert.equal((await browser.callTool("c1", "open", { url: "https://example.com/a" }, "/tmp")).ok, true);
+  assert.equal(state.launches, 0, "the browser on the profile was bound as it is");
+
+  state.on = (tool, args) => {
+    if (tool === "browser_navigate" && args.target_id === "bt-1") {
+      return { ok: false, refused: true, code: "browser_binding_stale", text: "refused (browser_binding_stale): macOS window 7 is no longer available" };
+    }
+    if (tool === "list_windows" && args.pid === windowless.pid) return { ok: true, text: "Found 0 windows:", data: { windows: [] } };
+    return undefined;
+  };
+  state.calls.length = 0;
+  const opened = await within(browser.callTool("c1", "open", { url: "https://example.com/b" }, "/tmp"), 5_000, "the open after the window closed");
+  assert.equal(opened.ok, true, opened.error);
+  assert.deepEqual(opened.restarted, { previous_urls: ["https://example.com/"] });
+  assert.deepEqual([state.launches, state.ends], [1, 0]);
+  await within(
+    windowless.exitCode !== null || windowless.signalCode !== null ? Promise.resolve() : new Promise((resolve) => windowless.once("exit", resolve)),
+    2_000,
+    "the windowless browser's exit",
+  );
+  assert.equal(windowless.signalCode, "SIGTERM");
+  const navigated = state.calls.filter(([tool]) => tool === "browser_navigate").at(-1)?.[1];
+  assert.equal(navigated?.url, "https://example.com/b");
+});
+
 test("a tab an action opens is said and becomes the default; with no tab marked active, the new one is taken", async (t) => {
   const processes = [browserProcess()];
   t.after(() => Promise.all(processes.map(kill)));
