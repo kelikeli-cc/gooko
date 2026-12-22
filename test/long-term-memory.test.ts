@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { HISTORY_HINT_MESSAGE, hintDue } from "../extensions/history-hint.ts";
 import { compactAfterRuns, rememberedLines, thresholds } from "../extensions/long-term-memory.ts";
 import { contextTokens, createTidyRunner, formatLocalTimestamp, readHistory, recallHistory, TIDY_AFTER_MS, tidyDue } from "../src/memory/recall.ts";
 import { mainOf } from "../src/people.ts";
@@ -140,6 +141,17 @@ test("a coding session is compacted after a run that left its context past the s
   // A smaller window is compacted earlier.
   after(150_000, 200_000);
   assert.equal(asked.length, 3);
+});
+
+test("a session is told where its original messages are once after each compaction, also when it was restarted", () => {
+  const compaction = { type: "compaction" };
+  const hint = { type: "custom_message", customType: HISTORY_HINT_MESSAGE };
+  const reply = { type: "message" };
+  assert.equal(hintDue([reply]), false);
+  // Compacted in the middle of a run: the replies after it do not make up for the hint.
+  assert.equal(hintDue([reply, compaction, reply]), true);
+  assert.equal(hintDue([compaction, hint, reply]), false);
+  assert.equal(hintDue([compaction, hint, reply, compaction]), true);
 });
 
 test("localDate and formatLocalTimestamp use local calendar time", () => {

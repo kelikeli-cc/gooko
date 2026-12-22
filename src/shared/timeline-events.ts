@@ -53,6 +53,11 @@ export const CUSTOM_MESSAGE_POLICIES = {
     inSession: "hidden",
     why: "Pre-compaction memory flush nudge for the model only",
   },
+  "gooko-history-hint": {
+    inAssistant: "hidden",
+    inSession: "hidden",
+    why: "Tells a compacted session's model where the original messages are",
+  },
   "gooko-settle-check": {
     inAssistant: "hidden",
     inSession: "hidden",

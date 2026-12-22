@@ -18,6 +18,7 @@ import {
 } from "./client-context.ts";
 import { registerDescribedBash } from "./described-bash.ts";
 import { confineToCwd } from "./dream-guard.ts";
+import { hintAtHistory } from "./history-hint.ts";
 import { createJobTools, tellEndedJobs } from "./job-tools.ts";
 import { stopLeakedToolCalls } from "./leaked-tool-call.ts";
 import { compactAfterRuns, setupLongTermMemory, thresholds } from "./long-term-memory.ts";
@@ -787,6 +788,7 @@ export default function gookoBridge(pi: ExtensionAPI) {
   else if (process.env.GOOKO_KIND === "run") runConversation(pi);
   else if (process.env.GOOKO_KIND === "session") {
     compactAfterRuns(pi);
+    hintAtHistory(pi);
     // A second read of a run that changed something, before it settles (off unless the owner turned it on).
     settleCheck(pi, host);
   }

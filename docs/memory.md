@@ -135,7 +135,9 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
    unresolved items pile up, the longer the summary: when summaries grow, look there first.
 5. **The original words can be found again**: an assistant has `recall_history` (search the original text in this
    conversation or in all of its person's conversations) and `read_history` (read around a position). It can search
-   only its own person's conversations. The last line of the summary points to these two tools.
+   only its own person's conversations. The last line of the summary points to these two tools. A coding
+   session has neither: its first turn after a compaction carries a hidden line that names Pi's session file, which
+   bash can search (`extensions/history-hint.ts`).
 6. **Notes get tidied** (`src/memory/dream.ts`): the notes in `conversation-notes.md` are filed into topic files in
    `memory/` from time to time; see below.
 
