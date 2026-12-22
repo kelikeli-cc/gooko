@@ -1,6 +1,6 @@
 {
   "name": "gooko",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "private": true,
   "description": "A private agent workstation for your Mac, built on Pi: a long-lived assistant with memory, coding sessions and routines on a Mac you keep on.",
   "license": "Apache-2.0",
