@@ -60,7 +60,9 @@ async function handlePrFollowDialog(ctx: GookoDialogContext, row: ConversationRo
       return { following: true, note: `${pr} was not being followed. The session's other followed PRs stay followed.` };
     return {
       following: false,
-      note: was ? "Stopped following this session's PR: Gooko no longer wakes it for PR feedback." : "This session's PR was not being followed.",
+      note: was
+        ? "Stopped following this session's PR: Gooko no longer wakes it for PR feedback."
+        : "This session's PR was not being followed, and Gooko will not start following it by itself.",
     };
   }
   const result = await follower.follow(row.id, pr);

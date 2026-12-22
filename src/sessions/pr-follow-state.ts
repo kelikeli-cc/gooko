@@ -38,8 +38,13 @@ export interface PrFollowState {
    * the switch, the PR is found there again; one merged or closed is dropped.
    */
   readonly adopted?: readonly AdoptedFolder[];
-  /** PRs its person stopped following (or said not to follow), by address: never followed on Gooko's own again. */
+  /**
+   * PRs its person stopped following (or said not to follow), by address: never followed on Gooko's own again. Always
+   * written; a stored state without it is from before, and is given it once at start (`migrateLegacyStates`).
+   */
   readonly declined?: readonly string[];
+  /** Turned off without naming a PR: none of the session's is followed on Gooko's own, until one is turned on. */
+  readonly declinedAll?: boolean;
   readonly prs: Readonly<Record<string, PrSeen>>;
   readonly wakes: readonly number[];
   readonly pendingRound?: PendingPrRound;
@@ -82,7 +87,7 @@ export function loadFollowState(store: Store, id: string): PrFollowState {
 /** Stores a state with `on` spelled out, so no later read has to infer it. */
 export function writeFollowState(store: Store, id: string, state: PrFollowState): void {
   const { off: _legacy, ...rest } = state;
-  store.kvSet(stateKey(id), JSON.stringify({ ...rest, on: rest.on === true }));
+  store.kvSet(stateKey(id), JSON.stringify({ ...rest, on: rest.on === true, declined: rest.declined ?? [] }));
 }
 
 /**
@@ -96,30 +101,30 @@ export function upgradedFollowState(state: PrFollowState): PrFollowState {
   return followed ? { ...state, on: true } : { ...state, on: false, pendingRound: undefined };
 }
 
-/** Upgrades the stored states of these sessions that have no `on` yet (`upgradedFollowState`). */
+/**
+ * Upgrades the stored states of these sessions that have no `on` yet (`upgradedFollowState`), or no `declined`: one that
+ * is off with a PR it had looked at was switched off for it (or that PR ended, and it makes no difference).
+ */
 export function migrateLegacyStates(store: Store, ids: readonly string[]): void {
   for (const id of ids) {
     const raw = store.kvGet(stateKey(id));
     if (!raw) continue;
     const state = loadFollowState(store, id);
-    if (typeof state.on === "boolean") continue;
-    writeFollowState(store, id, upgradedFollowState(state));
+    if (typeof state.on === "boolean" && state.declined) continue;
+    const next = typeof state.on === "boolean" ? state : upgradedFollowState(state);
+    writeFollowState(store, id, next.on || next.declined ? next : { ...next, declined: Object.keys(next.prs) });
   }
 }
 
-/**
- * Whether its person turned this PR down. A PR looked at in a state that is off was switched off before that was
- * written down by address.
- */
+/** Whether its person turned this PR down, by itself or with all of the session's. */
 export function declinedPr(state: PrFollowState, url: string): boolean {
-  return Boolean(state.declined?.some((one) => samePr(one, url))) || (state.on !== true && Object.keys(state.prs).some((one) => samePr(one, url)));
+  return state.declinedAll === true || Boolean(state.declined?.some((one) => samePr(one, url)));
 }
 
-/** The state with these PRs turned down (`declined`), or no longer so. */
+/** The state with these PRs turned down (`declined`), or no longer so: one turned on ends a no to all of them. */
 export function markDeclined(state: PrFollowState, urls: readonly string[], declined: boolean): PrFollowState {
   const others = (state.declined ?? []).filter((one) => !urls.some((url) => samePr(one, url)));
-  const next = declined ? [...others, ...urls] : others;
-  return { ...state, declined: next.length ? next : undefined };
+  return declined ? { ...state, declined: [...others, ...urls] } : { ...state, declined: others, declinedAll: undefined };
 }
 
 /** Whether the session follows a PR other than this one (its own, as its badge shows it): that one is still open. */

@@ -212,9 +212,16 @@ test("cleanup: a finished task's session goes with its merged PR (branch too) or
   // Its task lets go of an archived session (it stays finished).
   assert.deepEqual([tasks.get(merged.id)?.sessionId, tasks.get(merged.id)?.pastSessions, tasks.get(merged.id)?.doneBy], [null, ["s-merged"], "person"]);
   running.delete("s-busy");
+  // Asked whether another worktree's pull request is open: one is, so it stays.
+  watch.hasOpenPr = async (id) => id === "s-second";
+  const second = tasks.forSession(store.conversation(session("s-second", 2 * DAY))!);
+  info.set("s-second", { pr: { number: 12, url: "https://github.com/acme/app/pull/12", state: "MERGED", draft: false } });
+  tasks.close(second.id, "person");
+  store.tasks.update(second.id, { doneAt: Date.now() - DAY });
   watch.sync();
   await settle();
   assert.deepEqual(archived.at(-1), { id: "s-busy", deleteBranch: true });
+  assert.deepEqual([store.conversation("s-second")?.status, tasks.get(second.id)?.sessionId], ["ready", "s-second"]);
   watch.stop();
   store.close();
 });

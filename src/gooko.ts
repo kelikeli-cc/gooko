@@ -456,10 +456,10 @@ export class Gooko {
       onWatchResult: (schedule, summary) => this.tasks.followUpCame(schedule, summary),
     });
     this.#prFollow = new PrFollower({
-      ...{ home, store, host, prSummary: (id: string) => this.#prCache.get(id) },
-      onPoke: (id) => this.#pump.poke(id),
+      ...{ home, store, host, prSummary: (id: string) => this.#prCache.get(id), onPoke: (id: string) => this.#pump.poke(id) },
       setPrSummary: (id, pr) => updatePrSummary(store, this.#prCache, id, pr) && host.listChanged(),
     });
+    this.tasks.hasOpenPr = (id) => this.#prFollow.hasOpenPr(id);
     this.#background = new Jobs({ home, store, host, held: () => this.#draining, onChange: () => host.listChanged(), onPoke: (id) => this.#pump.poke(id) });
     this.#pump.register(this.#notesSource).register(this.#background).register(this.#prFollow);
     this.#store.startSearchBackfill(this.#stopController.signal);
