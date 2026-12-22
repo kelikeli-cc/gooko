@@ -94,6 +94,12 @@ public struct ConnectionSettingsView: View {
             } label: {
                 SettingsRowLabel(title: L10n.t("notify.title"), systemImage: "bell")
             }
+
+            NavigationLink {
+                RoutinesView(appState: appState)
+            } label: {
+                SettingsRowLabel(title: L10n.t("routines.title"), systemImage: "clock")
+            }
         }
     }
 

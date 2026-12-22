@@ -1,15 +1,6 @@
 import SwiftUI
 
-private struct ChangedFileSummary: Identifiable, Equatable {
-    var id: String { path }
-    let status: String
-    let path: String
-    let added: Int
-    let removed: Int
-    let binary: Bool
-}
-
-/// Mobile-first Session overview: calm workspace metadata, compact PR summary card, changed files,
+/// Mobile-first Session overview: calm workspace metadata, what it changed, compact PR summary card,
 /// 1-tap PR merge confirmation, and safe archive confirmation.
 public struct SessionDetailSheet: View {
     let appState: AppState
@@ -19,9 +10,7 @@ public struct SessionDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var info: JSONValue?
-    @State private var changedFiles: [ChangedFileSummary] = []
-    @State private var diffTotalAdded = 0
-    @State private var diffTotalRemoved = 0
+    @State private var changes: [SessionDiff.Scope: SessionDiff] = [:]
     @State private var loadingInfo = true
     @State private var loadingDiff = true
     @State private var actionBusy = false
@@ -69,10 +58,6 @@ public struct SessionDetailSheet: View {
                 }
 
                 pullRequestSection
-
-                if conversation.setup == "ready" {
-                    diffSection
-                }
 
                 if let errorMessage {
                     Section {
@@ -193,7 +178,7 @@ public struct SessionDetailSheet: View {
         let setupErr = info?["error"]?.stringValue ?? conversation.error
         let showSetup = conversation.setup != "ready"
 
-        if branch != nil || base != nil || showSetup || (loadingInfo && info == nil) {
+        if branch != nil || base != nil || showSetup || !changes.isEmpty || (loadingInfo && info == nil) {
             Section {
                 if let branch, !branch.isEmpty {
                     infoRow(L10n.t("session.detail.branch")) {
@@ -230,6 +215,7 @@ public struct SessionDetailSheet: View {
                         .font(GookoFont.meta)
                         .foregroundStyle(.red)
                 }
+                changesRows
             } header: {
                 sectionHeader(L10n.t("session.detail.workspaceHeader"))
             }
@@ -407,69 +393,42 @@ public struct SessionDetailSheet: View {
         .font(GookoFont.metaDigitsMedium)
     }
 
-    private var diffSection: some View {
-        Section {
-            if loadingDiff && changedFiles.isEmpty {
-                ForEach(0..<3, id: \.self) { index in
-                    HStack(spacing: 10) {
-                        SkeletonBar(width: 14, height: 14, radius: 4)
-                        SkeletonBar(width: [176, 134, 158][index], height: 13)
-                        Spacer(minLength: 6)
-                        SkeletonBar(width: 44, height: 12)
-                    }
-                    .padding(.vertical, 2)
+    /// What the session changed, one row for what its branch has and one for what is not committed: on the way to the
+    /// merge button, and out of the way of it.
+    @ViewBuilder
+    private var changesRows: some View {
+        if conversation.setup == "ready" {
+            if loadingDiff && changes.isEmpty {
+                infoRow(L10n.t("changes.title")) { SkeletonBar(width: 96, height: 13) }
+            } else if changes.values.allSatisfy(\.files.isEmpty), !changes.isEmpty {
+                infoRow(L10n.t("changes.title")) {
+                    Text(L10n.t("changes.none")).font(GookoFont.secondary).foregroundStyle(.secondary)
                 }
-            } else if changedFiles.isEmpty {
-                Text(L10n.t("session.detail.cleanWorkspace"))
-                    .font(GookoFont.secondary)
-                    .foregroundStyle(.secondary)
             } else {
-                ForEach(changedFiles.prefix(20)) { file in
-                    HStack(spacing: 8) {
-                        Text(file.status)
-                            .font(GookoFont.metaMonoSemibold)
-                            .foregroundStyle(fileStatusColor(file.status))
-                            .frame(width: 14)
-                        Text(file.path)
-                            .font(GookoFont.secondaryMono)
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .truncationMode(.head)
-                        Spacer(minLength: 6)
-                        if file.binary {
-                            Text("BIN")
-                                .font(GookoFont.metaMono)
-                                .foregroundStyle(.secondary)
-                        } else {
-                            HStack(spacing: 4) {
-                                if file.added > 0 {
-                                    Text("+\(file.added)").foregroundStyle(.green)
-                                }
-                                if file.removed > 0 {
-                                    Text("-\(file.removed)").foregroundStyle(.red)
-                                }
-                            }
-                            .font(GookoFont.metaDigits)
-                        }
-                    }
-                }
-                if changedFiles.count > 20 {
-                    Text(L10n.plural("session.detail.moreFiles", count: changedFiles.count - 20))
-                        .font(GookoFont.meta)
-                        .foregroundStyle(.secondary)
-                }
+                changesRow(.branch, title: L10n.t("changes.title"))
+                changesRow(.working, title: L10n.t("changes.uncommitted"))
             }
-        } header: {
-            sectionHeader(diffSectionHeader)
         }
     }
 
-    private var diffSectionHeader: String {
-        if changedFiles.isEmpty {
-            return L10n.t("session.detail.uncommitted")
+    @ViewBuilder
+    private func changesRow(_ scope: SessionDiff.Scope, title: String) -> some View {
+        if let diff = changes[scope], !diff.files.isEmpty {
+            NavigationLink {
+                SessionChangesView(
+                    appState: appState, conversationId: conversation.id, scope: scope, title: title, diff: diff)
+            } label: {
+                infoRow(title) {
+                    HStack(spacing: 8) {
+                        Text(L10n.plural("changes.files", count: diff.files.count))
+                            .font(GookoFont.secondaryDigits)
+                            .foregroundStyle(.secondary)
+                        DiffCounts(added: diff.totalAdded, removed: diff.totalRemoved)
+                    }
+                    .lineLimit(1)
+                }
+            }
         }
-        return L10n.plural(
-            "session.detail.uncommittedSummary", count: changedFiles.count, diffTotalAdded, diffTotalRemoved)
     }
 
     private var archiveSheet: some View {
@@ -494,7 +453,7 @@ public struct SessionDetailSheet: View {
         errorMessage = nil
 
         async let infoLoad: Void = loadSessionInfo()
-        async let diffLoad: Void = loadSessionDiff()
+        async let diffLoad: Void = loadChanges()
         _ = await (infoLoad, diffLoad)
     }
 
@@ -530,37 +489,23 @@ public struct SessionDetailSheet: View {
         }
     }
 
-    private func loadSessionDiff() async {
-        guard conversation.setup == "ready" else {
-            loadingDiff = false
-            return
-        }
+    private func loadChanges() async {
         defer { loadingDiff = false }
+        guard conversation.setup == "ready" else { return }
+        async let branch = loadChanges(.branch)
+        async let working = loadChanges(.working)
+        changes = await [.branch: branch, .working: working].compactMapValues { $0 }
+    }
+
+    private func loadChanges(_ scope: SessionDiff.Scope) async -> SessionDiff? {
         do {
-            let diff = try await appState.request(
-                method: "session_diff",
-                params: [
-                    "conversation": .string(conversation.id),
-                    "scope": .string("working"),
-                ],
-                timeout: .seconds(25)
-            )
-            diffTotalAdded = diff?["totalAdded"]?.intValue ?? 0
-            diffTotalRemoved = diff?["totalRemoved"]?.intValue ?? 0
-            changedFiles = (diff?["files"]?.arrayValue ?? []).compactMap { item in
-                guard let path = item["path"]?.stringValue else { return nil }
-                return ChangedFileSummary(
-                    status: item["status"]?.stringValue ?? "M",
-                    path: path,
-                    added: item["added"]?.intValue ?? 0,
-                    removed: item["removed"]?.intValue ?? 0,
-                    binary: item["binary"]?.boolValue == true
-                )
-            }
+            return try await appState.fetch(
+                SessionDiff.self, method: "session_diff",
+                params: ["conversation": .string(conversation.id), "scope": .string(scope.rawValue)],
+                timeout: .seconds(25))
         } catch {
-            if errorMessage == nil {
-                errorMessage = error.localizedDescription
-            }
+            if errorMessage == nil { errorMessage = error.localizedDescription }
+            return changes[scope]
         }
     }
 
@@ -701,14 +646,6 @@ public struct SessionDetailSheet: View {
         case "MERGEABLE": .green
         case "CONFLICTING": .red
         default: .secondary
-        }
-    }
-
-    private func fileStatusColor(_ status: String) -> Color {
-        switch status {
-        case "A", "?": .green
-        case "D": .red
-        default: .orange
         }
     }
 }

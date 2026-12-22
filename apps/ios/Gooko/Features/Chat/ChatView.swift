@@ -389,6 +389,9 @@ public struct ChatView: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 6) {
+                    ChatJobsPill(
+                        appState: appState, conversationId: conversationId,
+                        running: isArchived ? 0 : conversationInfo?.runningJobs ?? 0, isTyping: isInputFocused)
                     if !viewModel.interrupted.isEmpty {
                         interruptedBanner
                             .padding(.horizontal, 16)
