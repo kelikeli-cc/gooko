@@ -1,6 +1,5 @@
-// The one way a task starts: borderless composer, one flat inline property
-// bar (project, due date, branch/worktree, extra dirs, attachments, model), and two outcomes: start it now, or only
-// note it. Who follows it up is not asked: the assistant whose conversation it came from, else the person's Gooko.
+// The one way a task starts: borderless composer, one line of what it is set to (project, branch/worktree, extra
+// dirs, due date), and under it the attachments and the model beside two outcomes: start it now, or only note it. Who follows it up is not asked: the assistant whose conversation it came from, else the person's Gooko.
 import * as stylex from "@stylexjs/stylex";
 import { type ClipboardEvent, type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ModelPicker } from "@/components/ModelPicker";
@@ -338,6 +337,45 @@ export function NewTaskDialog({
       error={error}
       footer={
         <>
+          {starts && (
+            <div {...stylex.props(styles.footLead)}>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                hidden
+                onChange={(e) => {
+                  if (e.target.files?.length) addFiles(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+              <Tooltip content={t("composer.attach")}>
+                <button
+                  type="button"
+                  aria-label={t("composer.attach")}
+                  {...stylex.props(newTaskPillStyles.pill, newTaskPillStyles.pillIconOnly)}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Icon icon={IconPaperclip1} size={14} className={stylex.props(newTaskPillStyles.pillIcon).className} />
+                </button>
+              </Tooltip>
+              {models.models.length > 0 && (
+                <ModelPicker
+                  models={models.models}
+                  value={selectedModel}
+                  onChange={(id) => {
+                    setModel(id);
+                    const nextModel = models.models.find((m) => m.id === id);
+                    setThinking((prev) => clampThinking(prev ?? models.thinking, nextModel));
+                  }}
+                  thinking={picker.thinking}
+                  onThinkingChange={(on) => setThinking(toLevel(on, picker.effort, selectedPickerModel))}
+                  effort={picker.effort}
+                  onEffortChange={(next) => setThinking(toLevel(true, next, selectedPickerModel))}
+                />
+              )}
+            </div>
+          )}
           <span {...stylex.props(styles.footHint)}>{follower !== homeId ? t("tasks.followedBy", { name: listName(follower) }) : null}</span>
           <Tooltip content={t("tasks.addAnotherHint")} shortcut="⌘⇧↩">
             <Button
@@ -449,7 +487,7 @@ export function NewTaskDialog({
             trigger={({ open, triggerProps }) => (
               <button
                 type="button"
-                {...stylex.props(newTaskPillStyles.pill, Boolean(project) && newTaskPillStyles.pillActive, open && newTaskPillStyles.pillOpen)}
+                {...stylex.props(newTaskPillStyles.pill, newTaskPillStyles.pillActive, open && newTaskPillStyles.pillOpen)}
                 {...triggerProps}
               >
                 <Icon icon={project ? IconFolder1 : IconHome} size={13} className={stylex.props(newTaskPillStyles.pillIcon).className} />
@@ -458,6 +496,10 @@ export function NewTaskDialog({
               </button>
             )}
           />
+
+          {starts && project && (
+            <NewTaskBranchControls key={project.id} client={client} project={project} projects={projects} options={runOptions} onChange={setRunOptions} />
+          )}
 
           <DropdownMenu
             aria-label={t("tasks.dueDate")}
@@ -473,7 +515,7 @@ export function NewTaskDialog({
                 type="button"
                 {...stylex.props(
                   newTaskPillStyles.pill,
-                  !dueOn && newTaskPillStyles.pillGhost,
+                  newTaskPillStyles.pillWhole,
                   Boolean(dueOn) && newTaskPillStyles.pillActive,
                   open && newTaskPillStyles.pillOpen,
                 )}
@@ -485,50 +527,6 @@ export function NewTaskDialog({
               </button>
             )}
           />
-
-          {starts && project && (
-            <NewTaskBranchControls key={project.id} client={client} project={project} projects={projects} options={runOptions} onChange={setRunOptions} />
-          )}
-
-          {starts && (
-            <div {...stylex.props(styles.barTrail)}>
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                hidden
-                onChange={(e) => {
-                  if (e.target.files?.length) addFiles(e.target.files);
-                  e.target.value = "";
-                }}
-              />
-              {models.models.length > 0 && (
-                <ModelPicker
-                  models={models.models}
-                  value={selectedModel}
-                  onChange={(id) => {
-                    setModel(id);
-                    const nextModel = models.models.find((m) => m.id === id);
-                    setThinking((prev) => clampThinking(prev ?? models.thinking, nextModel));
-                  }}
-                  thinking={picker.thinking}
-                  onThinkingChange={(on) => setThinking(toLevel(on, picker.effort, selectedPickerModel))}
-                  effort={picker.effort}
-                  onEffortChange={(next) => setThinking(toLevel(true, next, selectedPickerModel))}
-                />
-              )}
-              <Tooltip content={t("composer.attach")}>
-                <button
-                  type="button"
-                  aria-label={t("composer.attach")}
-                  {...stylex.props(newTaskPillStyles.pill, newTaskPillStyles.pillGhost, newTaskPillStyles.pillIconOnly)}
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <Icon icon={IconPaperclip1} size={14} className={stylex.props(newTaskPillStyles.pillIcon).className} />
-                </button>
-              </Tooltip>
-            </div>
-          )}
         </div>
       </div>
     </Dialog>
@@ -604,24 +602,30 @@ const styles = stylex.create({
     backgroundColor: "transparent",
     color: { default: colors.muted, ":hover": colors.strong },
   },
+  // What the task is set to, on one line: long names give way, nothing wraps.
   bar: {
     display: "flex",
-    flexWrap: "wrap",
     alignItems: "center",
     gap: 4,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopStyle: "solid",
-    borderTopColor: colors.line,
+    minWidth: 0,
+    paddingBottom: 12,
+    // The dialog's own space over its footer, taken back: as much under the line as over it.
+    marginBottom: -8,
+    borderBottomWidth: 1,
+    borderBottomStyle: "solid",
+    borderBottomColor: colors.line,
   },
-  barTrail: {
-    marginInlineStart: "auto",
+  // What goes with the message, in line with the text over it (the button's own inset taken back).
+  footLead: {
     display: "inline-flex",
     alignItems: "center",
     gap: 2,
+    minWidth: 0,
+    marginInlineStart: -6,
   },
+  // Takes what is left and no more, so a long name never pushes the buttons to a second line.
   footHint: {
-    marginInlineEnd: "auto",
+    flex: "1 1 0",
     minWidth: 0,
     overflow: "hidden",
     textOverflow: "ellipsis",

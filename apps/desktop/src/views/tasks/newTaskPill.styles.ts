@@ -22,31 +22,26 @@ export const newTaskPillStyles = stylex.create({
     height: 26,
     paddingBlock: 0,
     paddingInline: 8,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: { default: "transparent", ":hover": colors.line },
+    borderWidth: 0,
     borderRadius: radii.sm,
-    backgroundColor: { default: colors.chip, ":hover": colors.chipHover },
+    backgroundColor: { default: "transparent", ":hover": colors.hover },
     color: { default: colors.muted, ":hover": colors.strong },
     fontSize: 12,
     whiteSpace: "nowrap",
-    transitionProperty: "background-color, border-color, color",
+    transitionProperty: "background-color, color",
     transitionDuration: motion.fast,
   },
+  /** It holds a choice; without one it is only words until hovered. */
   pillActive: {
     backgroundColor: { default: colors.chip, ":hover": colors.chipHover },
-    borderColor: colors.line,
     color: colors.ink,
   },
   pillOpen: {
     backgroundColor: colors.chipHover,
-    borderColor: colors.lineStrong,
     color: colors.strong,
   },
-  pillGhost: {
-    backgroundColor: { default: "transparent", ":hover": colors.hover },
-    borderColor: "transparent",
-  },
+  /** Short words that stay whole when the line runs out of room. */
+  pillWhole: { flex: "none" },
   pillIconOnly: {
     width: 26,
     paddingInline: 0,
