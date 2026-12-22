@@ -165,6 +165,8 @@ struct HomeDestination: View {
         case .project(let projectId):
             ProjectSessionsView(
                 appState: appState, projectId: projectId, onOpenConversation: { path.append(.conversation($0)) })
+        case .tasks(let shelf):
+            TaskShelfView(appState: appState, shelf: shelf, onOpenConversation: { path.append(.conversation($0)) })
         case .conversation(let conversationId, let jumpSeq, let archived, let archivedTitle):
             ChatView(
                 appState: appState,

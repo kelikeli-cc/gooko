@@ -133,6 +133,7 @@ struct TaskRows: View {
     let listName: (String) -> String
     /// What a row says about where it is filed (a project, an assistant), if anything.
     var filed: (TaskInfo) -> String? = { _ in nil }
+    var marked = true
     let onOpenConversation: (String) -> Void
 
     var body: some View {
@@ -144,12 +145,14 @@ struct TaskRows: View {
             Button {
                 if let session { onOpenConversation(session) } else { desk.detail = task }
             } label: {
-                TaskRow(task: task, line: TaskText.line(task, listName: listName(task.list)), who: filed(task))
+                TaskRow(
+                    task: task, line: TaskText.line(task, listName: listName(task.list)), who: filed(task),
+                    marked: marked)
             }
             .buttonStyle(.pressable)
-            // Where it stands is said whatever the heading above it says (a project's page has none).
+            // Where it stands is said: a mark is only drawn.
             .accessibilityValue(TaskText.word(task.reason))
-            .gookoListRow(leading: TaskRow.leadingInset, separatorFrom: TaskRow.textLeadingOffset)
+            .gookoListRow(leading: TaskRow.leadingInset, separatorFrom: marked ? TaskRow.textLeadingOffset : 0)
             // Right: done (finishing deletes nothing, so a swipe all the way is enough), or back from done.
             .swipeActions(edge: .leading, allowsFullSwipe: true) {
                 if isConnected {

@@ -161,36 +161,32 @@ extension AppState {
     public var suggestions: [SuggestionInfo] { board.suggestions }
 }
 
-/// One section of the "For you" list: its tasks, in order.
-public struct TaskZoneGroup: Identifiable, Equatable, Sendable {
-    public let attention: TaskAttention
-    public let tasks: [TaskInfo]
-    public var id: TaskAttention { attention }
-}
-
 /// The list (the "For you" tab, the desktop's page): what needs the person
 /// now, what is set aside, what is done. Where each task goes is the server's `attention`; only the order is here.
 public enum TaskInbox {
-    /// The tab's three filters.
-    public enum Filter: String, CaseIterable, Identifiable, Sendable {
-        case waiting, parked, done
-        public var id: String { rawValue }
+    /// What needs nothing from the person, a page each behind "For you".
+    public enum Shelf: String, CaseIterable, Sendable {
+        case running, parked, done
     }
 
-    /// The sections of "For you", top to bottom.
+    /// What "For you" holds, most pressing first.
     public static let waitingZones: [TaskAttention] = [.blocked, .yours, .news]
     /// How many suggestions show before a row offers the rest.
     public static let suggestionsShown = 3
 
-    /// "For you": the sections that have tasks, in order.
-    public static func waiting(_ tasks: [TaskInfo]) -> [TaskZoneGroup] {
-        waitingZones.compactMap { zone in
-            let inZone = tasks.filter { $0.attention == zone }.sorted(by: before)
-            return inZone.isEmpty ? nil : TaskZoneGroup(attention: zone, tasks: inZone)
+    public static func waiting(_ tasks: [TaskInfo]) -> [TaskInfo] {
+        waitingZones.flatMap { zone in tasks.filter { $0.attention == zone }.sorted(by: before) }
+    }
+
+    public static func on(_ shelf: Shelf, _ tasks: [TaskInfo]) -> [TaskInfo] {
+        switch shelf {
+        case .running: running(tasks)
+        case .parked: parked(tasks)
+        case .done: done(tasks)
         }
     }
 
-    /// The tasks at work right now (one row at the top of "For you", opened on a tap).
+    /// The tasks at work right now.
     public static func running(_ tasks: [TaskInfo]) -> [TaskInfo] {
         tasks.filter { $0.attention == .running }.sorted(by: before)
     }

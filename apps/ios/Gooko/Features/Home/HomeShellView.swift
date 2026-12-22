@@ -3,6 +3,8 @@ import SwiftUI
 enum HomeRoute: Hashable {
     /// A project's page (Home's second level), or `TaskMap.noProjectId` for what is in none.
     case project(String)
+    /// What is running, set aside or done ("For you").
+    case tasks(TaskInbox.Shelf)
     case conversation(String, jumpSeq: Int? = nil, archived: Bool = false, archivedTitle: String? = nil)
 }
 

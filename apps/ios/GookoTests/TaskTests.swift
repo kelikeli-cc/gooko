@@ -40,13 +40,10 @@ struct TaskTests {
             unread: unread, unsentMessage: nil, updatedAt: updatedAt, preview: nil, lastClientDeviceId: nil, pr: nil)
     }
 
-    @Test("For you lists three places in order, stopped on the person first; a place with nothing is not there")
+    @Test("For you lists what waits on the person: stopped on them, then their turn, then news; the rest is not in it")
     func sections() {
         let tasks = TaskAttention.allCases.map { task($0.rawValue, $0) }
-        let groups = TaskInbox.waiting(tasks)
-        #expect(groups.map(\.attention) == [.blocked, .yours, .news])
-        #expect(groups.map { $0.tasks.map(\.id) } == [["blocked"], ["yours"], ["news"]])
-        #expect(TaskInbox.waiting([task("a", .news)]).map(\.attention) == [.news])
+        #expect(TaskInbox.waiting(tasks).map(\.id) == ["blocked", "yours", "news"])
         #expect(TaskInbox.waiting([task("r", .running), task("p", .parked), task("d", .done)]).isEmpty)
         #expect(TaskInbox.waiting([]).isEmpty)
     }
@@ -60,7 +57,7 @@ struct TaskTests {
             task("low", .yours, priority: "low", updatedAt: 9),
         ]
         // Low priority is not pushed down: only high is lifted.
-        #expect(TaskInbox.waiting(yours).first?.tasks.map(\.id) == ["urgent", "low", "fresh", "old"])
+        #expect(TaskInbox.waiting(yours).map(\.id) == ["urgent", "low", "fresh", "old"])
         // Same time, same priority: by id, so the order never flickers.
         #expect(TaskInbox.parked([task("b", .parked), task("a", .parked)]).map(\.id) == ["a", "b"])
 
@@ -83,8 +80,7 @@ struct TaskTests {
             task("mine", .quiet, .mine),
             task("done", .done, project: "app", sessionId: "s-done"),
         ]
-        #expect(TaskInbox.waiting(tasks).map(\.attention) == [.blocked])
-        #expect(TaskInbox.waiting(tasks).first?.tasks.map(\.id) == ["ask", "err"])
+        #expect(TaskInbox.waiting(tasks).map(\.id) == ["ask", "err"])
         #expect(TaskInbox.running(tasks).map(\.id) == ["checks", "run"])
         #expect(TaskInbox.parked(tasks).map(\.id) == ["held"])
         #expect(TaskInbox.done(tasks).map(\.id) == ["done"])
@@ -287,7 +283,7 @@ struct TaskTests {
         #expect(TaskInbox.badgeCount(tasks.filter { $0.attention != .blocked }) == 0)
         #expect(TaskInbox.badgeCount([]) == 0)
         // For you holds the rest that needs the person: their turn and news, every reason of them.
-        #expect(TaskInbox.waiting(tasks).map { $0.tasks.count } == [2, 4, 1])
+        #expect(TaskInbox.waiting(tasks).count == 7)
     }
 
     @Test("The app icon's badge: unread Gooko and assistants, plus tasks stopped on the person; never sessions")
@@ -425,9 +421,6 @@ struct TaskTests {
             // Done: by hand, its note; on its own, that it was.
             #expect(line(.done, .done) { $0.doneNote = "PR #12 merged" } == "PR #12 merged")
             #expect(line(.done, .done) { $0.auto = true } == "Finished automatically")
-            // A heading for each section of For you.
-            #expect(
-                TaskInbox.waitingZones.map { TaskText.zoneTitle($0) } == ["Stuck on you", "Your turn", "New replies"])
             // Back from done: restored when it finished on its own, reopened otherwise.
             var auto = task("a", .done)
             auto.auto = true
