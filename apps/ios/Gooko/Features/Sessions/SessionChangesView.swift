@@ -48,7 +48,11 @@ struct SessionChangesView: View {
                         }
                     }
                     Spacer(minLength: 6)
-                    DiffCounts(added: file.added, removed: file.removed)
+                    if file.binary == true {
+                        Text("BIN").font(GookoFont.metaMono).foregroundStyle(.secondary)
+                    } else {
+                        DiffCounts(added: file.added, removed: file.removed)
+                    }
                 }
             }
         }
@@ -77,6 +81,10 @@ private struct FileChangesView: View {
     @State private var lines: [DiffLine] = []
     @State private var note: String?
     @State private var loading = true
+    @State private var failed = false
+    @State private var retries = 0
+    /// Of the longest line number.
+    @State private var digits = 2
     @ScaledMetric(relativeTo: .caption) private var digitWidth: CGFloat = 7.5
 
     private var file: SessionDiff.File { files[index] }
@@ -85,7 +93,7 @@ private struct FileChangesView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(lines) { line in
-                    DiffLineRow(line: line, gutter: gutter)
+                    DiffLineRow(line: line, gutter: CGFloat(digits) * digitWidth)
                 }
                 if let note {
                     Text(note)
@@ -121,18 +129,16 @@ private struct FileChangesView: View {
                 }
             }
         }
-        .task(id: index) { await load() }
-    }
-
-    /// As wide as the longest line number.
-    private var gutter: CGFloat {
-        let widest = lines.lazy.compactMap(\.number).max() ?? 0
-        return CGFloat(max(2, String(widest).count)) * digitWidth
+        .task(id: [index, retries]) { await load() }
+        .onChange(of: appState.connectionStatus == .connected) { _, connected in
+            if connected && failed { retries += 1 }
+        }
     }
 
     private func load() async {
         lines = []
         note = nil
+        failed = false
         loading = true
         do {
             let diff = try await appState.fetch(
@@ -149,13 +155,17 @@ private struct FileChangesView: View {
                 note = L10n.t("changes.binary")
             } else {
                 let patch = diff.patch ?? ""
-                lines = await Task.detached { DiffLine.parse(patch) }.value
+                let parsed = await Task.detached { DiffLine.parse(patch) }.value
                 guard !Task.isCancelled else { return }
+                let widest = parsed.lazy.compactMap(\.number).max() ?? 0
+                digits = max(2, String(widest).count)
+                lines = parsed
                 note = lines.isEmpty ? L10n.t("changes.empty") : diff.truncated == true ? L10n.t("changes.cut") : nil
             }
         } catch {
             guard !Task.isCancelled else { return }
             note = error.localizedDescription
+            failed = true
         }
         loading = false
     }

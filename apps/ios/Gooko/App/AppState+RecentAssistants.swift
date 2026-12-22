@@ -27,6 +27,11 @@ extension AppState {
         RecentAssistants.launch(recent: recentAssistantIds, assistants: conversations.homeAssistants)
     }
 
+    func forgetRecentAssistants() {
+        recentAssistantIds = []
+        UserDefaults.standard.removeObject(forKey: RecentAssistants.defaultsKey)
+    }
+
     /// A chat came on screen.
     func noteOpened(_ id: String) {
         guard recentAssistantIds.first != id, conversations.homeAssistants.contains(where: { $0.id == id }) else {

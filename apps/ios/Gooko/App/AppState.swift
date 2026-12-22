@@ -295,6 +295,7 @@ public final class AppState {
         pushManager.clearLocalState()
         pendingDeepLinkConversationId = nil
         PushBridge.shared.consumePendingConversationId()
+        forgetRecentAssistants()
         pairing = nil
         activeURL = nil; activeRouteKind = nil; rttMs = nil
         conversations = []; projects = []; assistants = []; board.clear(cacheURL?.appendingPathExtension("tasks"))

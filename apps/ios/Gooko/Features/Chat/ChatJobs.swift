@@ -16,8 +16,8 @@ struct ChatJobsPill: View {
                 showJobs = true
             } label: {
                 HStack(spacing: 7) {
-                    QuietActivityDot().accessibilityHidden(true)
-                    Text(L10n.plural("jobs.running", count: running))
+                    if running > 0 { QuietActivityDot().accessibilityHidden(true) }
+                    Text(running > 0 ? L10n.plural("jobs.running", count: running) : L10n.t("jobs.title"))
                         .font(GookoFont.metaMedium)
                         .foregroundStyle(.secondary)
                         .contentTransition(.numericText())
@@ -48,12 +48,17 @@ private struct ChatJobsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var jobs: [BackgroundJob]?
     @State private var stopping: Set<String> = []
+    /// Why there is no list yet.
     @State private var errorMessage: String?
+    /// Why the last stop did not happen; there until the next one.
+    @State private var stopError: String?
+    /// Counts the stops, so a list asked for before one does not bring back what it stopped.
+    @State private var stops = 0
 
     var body: some View {
         NavigationStack {
             List {
-                if let errorMessage {
+                if let errorMessage = stopError ?? errorMessage {
                     Text(errorMessage)
                         .font(GookoFont.meta)
                         .foregroundStyle(.red)
@@ -85,7 +90,8 @@ private struct ChatJobsSheet: View {
             }
             .navigationDestination(for: String.self) { id in
                 if let job = jobs?.first(where: { $0.id == id }) {
-                    ChatJobDetail(job: job, stopping: stopping.contains(id), onStop: { stop(id) })
+                    ChatJobDetail(
+                        job: job, stopping: stopping.contains(id), errorMessage: stopError, onStop: { stop(id) })
                 } else {
                     ContentUnavailableView(L10n.t("jobs.empty"), systemImage: "terminal")
                 }
@@ -94,32 +100,46 @@ private struct ChatJobsSheet: View {
         .presentationDetents([.medium, .large])
         .task {
             while !Task.isCancelled {
-                await load(method: "list_jobs", params: [:])
+                await load()
                 try? await Task.sleep(for: .seconds(2.5))
             }
         }
     }
 
-    private func load(method: String, params: [String: JSONValue]) async {
+    private func load() async {
+        let before = stops
         do {
-            jobs = try await appState.fetch(
-                BackgroundJobList.self, method: method,
-                params: params.merging(["conversation": .string(conversationId)]) { $1 }
-            ).jobs
+            let fresh = try await request("list_jobs", [:])
+            guard before == stops else { return }
+            jobs = fresh
             errorMessage = nil
         } catch {
-            // A list already here stays through a dropped connection; what failed on a tap is said.
-            if !Task.isCancelled, jobs == nil || method == "stop_job" { errorMessage = error.localizedDescription }
+            // A list already here stays through a dropped connection.
+            if !Task.isCancelled && jobs == nil { errorMessage = error.localizedDescription }
         }
     }
 
     private func stop(_ id: String) {
         guard stopping.insert(id).inserted else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        stopError = nil
         Task {
-            await load(method: "stop_job", params: ["jobId": .string(id)])
+            do {
+                let fresh = try await request("stop_job", ["jobId": .string(id)])
+                stops += 1
+                jobs = fresh
+            } catch {
+                stopError = error.localizedDescription
+            }
             stopping.remove(id)
         }
+    }
+
+    private func request(_ method: String, _ params: [String: JSONValue]) async throws -> [BackgroundJob] {
+        try await appState.fetch(
+            BackgroundJobList.self, method: method,
+            params: params.merging(["conversation": .string(conversationId)]) { $1 }
+        ).jobs
     }
 }
 
@@ -163,6 +183,7 @@ private struct ChatJobRow: View {
 private struct ChatJobDetail: View {
     let job: BackgroundJob
     let stopping: Bool
+    let errorMessage: String?
     let onStop: () -> Void
 
     var body: some View {
@@ -191,6 +212,8 @@ private struct ChatJobDetail: View {
                     Button(L10n.t("jobs.stop"), role: .destructive, action: onStop)
                         .font(GookoFont.body)
                         .disabled(stopping)
+                } footer: {
+                    if let errorMessage { Text(errorMessage).font(GookoFont.meta).foregroundStyle(.red) }
                 }
             }
         }

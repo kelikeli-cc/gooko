@@ -400,7 +400,7 @@ public struct SessionDetailSheet: View {
         if conversation.setup == "ready" {
             if loadingDiff && changes.isEmpty {
                 infoRow(L10n.t("changes.title")) { SkeletonBar(width: 96, height: 13) }
-            } else if changes.values.allSatisfy(\.files.isEmpty), !changes.isEmpty {
+            } else if changes.count == 2, changes.values.allSatisfy(\.files.isEmpty) {
                 infoRow(L10n.t("changes.title")) {
                     Text(L10n.t("changes.none")).font(GookoFont.secondary).foregroundStyle(.secondary)
                 }

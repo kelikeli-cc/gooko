@@ -52,11 +52,14 @@ struct RoutinesView: View {
                     .foregroundStyle(.red)
             }
             section(
-                all.filter(\.enabled).sorted { ($0.nextRunAt ?? .infinity) < ($1.nextRunAt ?? .infinity) },
+                all.filter { $0.enabled || $0.isRunning }.sorted {
+                    ($0.nextRunAt ?? .infinity) < ($1.nextRunAt ?? .infinity)
+                },
                 footer: allPaused ? L10n.t("routines.allPaused") : nil)
             section(
-                all.filter { !$0.enabled && !$0.hasEnded(now: now) }, header: L10n.t("routines.paused"))
-            section(ended, header: L10n.t("routines.ended"), ended: true)
+                all.filter { !$0.enabled && !$0.isRunning && !$0.hasEnded(now: now) }, header: L10n.t("routines.paused")
+            )
+            section(ended, header: L10n.t("routines.ended"))
         }
         .listStyle(.insetGrouped)
         .overlay {
@@ -70,19 +73,19 @@ struct RoutinesView: View {
         .navigationTitle(L10n.t("routines.title"))
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
-        // Also on the way back from one: its switch may have moved there.
-        .onAppear { Task { await load() } }
+        // Also on the way back from one (its switch may have moved there), and when the connection is back.
+        .task(id: appState.connectionStatus == .connected) { await load() }
     }
 
     @ViewBuilder
-    private func section(_ rows: [Routine], header: String? = nil, footer: String? = nil, ended: Bool = false)
+    private func section(_ rows: [Routine], header: String? = nil, footer: String? = nil)
         -> some View
     {
         if !rows.isEmpty {
             Section {
                 ForEach(rows) { routine in
                     NavigationLink {
-                        RoutineDetailView(appState: appState, routine: routine, hasEnded: ended)
+                        RoutineDetailView(appState: appState, routine: routine, allPaused: allPaused)
                     } label: {
                         row(routine)
                     }
@@ -129,7 +132,7 @@ struct RoutinesView: View {
             allPaused = (try? await settings)?["routinesPaused"]?.boolValue == true
             errorMessage = nil
         } catch {
-            if routines == nil { errorMessage = error.localizedDescription }
+            if routines == nil && !Task.isCancelled { errorMessage = error.localizedDescription }
         }
     }
 }
@@ -137,10 +140,11 @@ struct RoutinesView: View {
 private struct RoutineDetailView: View {
     let appState: AppState
     @State var routine: Routine
-    let hasEnded: Bool
+    let allPaused: Bool
     @State private var runs: [RoutineRun]?
     /// "Run now" was tapped: the newest run at that moment. The one asked for may wait for another task's to finish.
     @State private var askedAfter: Int?
+    @State private var switching = false
     @State private var errorMessage: String?
 
     private var newestRun: Int { runs?.first?.id ?? 0 }
@@ -149,12 +153,13 @@ private struct RoutineDetailView: View {
     var body: some View {
         List {
             Section {
-                if !hasEnded && routine.kind != "manual" {
+                if !routine.hasEnded(now: Date()) && routine.kind != "manual" {
                     Toggle(
                         L10n.t("routines.enabled"),
                         isOn: Binding(get: { routine.enabled }, set: { on in Task { await set(on) } })
                     )
                     .font(GookoFont.body)
+                    .disabled(switching)
                 }
                 Button {
                     Task { await runNow() }
@@ -166,10 +171,12 @@ private struct RoutineDetailView: View {
                     }
                     .font(GookoFont.body)
                 }
-                .disabled(isRunning)
+                .disabled(isRunning || runs == nil)
             } footer: {
                 if let errorMessage {
                     Text(errorMessage).font(GookoFont.meta).foregroundStyle(.red)
+                } else if routine.enabled && allPaused {
+                    Text(L10n.t("routines.allPaused")).font(GookoFont.meta)
                 } else if routine.enabled, let upcoming = routine.upcoming, !upcoming.isEmpty {
                     // Two in a row say how often, too.
                     let times = upcoming.prefix(2).map { RoutineText.when($0) }
@@ -207,7 +214,9 @@ private struct RoutineDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
         // Follows a run while one is going.
-        .task(id: isRunning) {
+        .task(id: [isRunning, appState.connectionStatus == .connected]) {
+            // What was asked for may be lost with the host; its list says when the connection is back.
+            if appState.connectionStatus != .connected { askedAfter = nil }
             repeat {
                 await load()
                 try? await Task.sleep(for: .seconds(2.5))
@@ -240,7 +249,13 @@ private struct RoutineDetailView: View {
             async let list = appState.fetch(RoutineList.self, method: "list_schedules")
             async let past = appState.fetch(RoutineRunList.self, method: "schedule_runs", params: id)
             let (all, recent) = try await (list.schedules, past.runs)
-            if let fresh = all.first(where: { $0.id == routine.id }) { routine = fresh }
+            guard !Task.isCancelled else { return }
+            if let fresh = all.first(where: { $0.id == routine.id }) {
+                if !switching { routine = fresh }
+            } else {
+                askedAfter = nil
+            }
+            if runs == nil { errorMessage = nil }
             runs = recent
         } catch {
             if runs == nil && !Task.isCancelled { errorMessage = error.localizedDescription }
@@ -248,26 +263,32 @@ private struct RoutineDetailView: View {
     }
 
     private func set(_ enabled: Bool) async {
+        // The switch moves at once, and back if the host did not take it.
+        switching = true
         routine.enabled = enabled
-        await act("set_schedule_enabled", ["enabled": .bool(enabled)])
+        if await !act("set_schedule_enabled", ["enabled": .bool(enabled)]) { routine.enabled = !enabled }
+        switching = false
+        await load()
     }
 
     private func runNow() async {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        // Followed from here by the task above.
         askedAfter = newestRun
-        await act("run_schedule", [:])
-        if errorMessage != nil { askedAfter = nil }
+        if await !act("run_schedule", [:]) { askedAfter = nil }
     }
 
-    private func act(_ method: String, _ params: [String: JSONValue]) async {
+    /// Whether the host took it.
+    private func act(_ method: String, _ params: [String: JSONValue]) async -> Bool {
         errorMessage = nil
         do {
             _ = try await appState.request(
                 method: method, params: params.merging(["id": .string(routine.id)]) { $1 })
+            return true
         } catch {
             errorMessage = error.localizedDescription
+            return false
         }
-        await load()
     }
 }
 

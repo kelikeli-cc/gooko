@@ -283,7 +283,11 @@ struct TaskTests {
         #expect(TaskInbox.badgeCount(tasks.filter { $0.attention != .blocked }) == 0)
         #expect(TaskInbox.badgeCount([]) == 0)
         // For you holds the rest that needs the person: their turn and news, every reason of them.
-        #expect(TaskInbox.waiting(tasks).count == 7)
+        #expect(
+            TaskAttention.allCases.map { zone in TaskInbox.waiting(tasks).count { $0.attention == zone } }.filter {
+                $0 > 0
+            }
+                == [2, 4, 1])
     }
 
     @Test("The app icon's badge: unread Gooko and assistants, plus tasks stopped on the person; never sessions")

@@ -82,8 +82,12 @@ struct RootTabsView: View {
             tab = target
         }
         .onChange(of: appState.launchConversationId) { _, id in
-            guard untouchedSinceLaunch, let id, tab == .home, homePath.isEmpty, !showSettings, newTaskSeed == nil,
-                appState.pendingDeepLinkConversationId == nil
+            // Also in place of what the launch opened, when that assistant turns out to be gone.
+            guard untouchedSinceLaunch, let id, tab == .home, homePath.isEmpty || homePath == launchPath,
+                !showSettings, newTaskSeed == nil, appState.pendingDeepLinkConversationId == nil,
+                !launchPath.contains(where: { route in
+                    appState.conversations.homeAssistants.contains { route == .conversation($0.id) }
+                })
             else { return }
             launchPath = [.conversation(id)]
             withTransaction(\.disablesAnimations, true) { homePath = launchPath }

@@ -130,9 +130,11 @@ public struct ChatView: View {
         )
     }
 
-    /// On the back button. Not the assistants when the bar has their dots.
+    /// On the back button. Not the assistants when the bar has their dots, nor finished tasks, which Home says nothing of.
     private var otherUnreadCount: Int {
-        let shown = otherAssistant == nil ? [] : appState.conversations.homeAssistants.map(\.id)
+        let shown =
+            appState.tasks.filter(\.isDone).compactMap(\.sessionId)
+            + (otherAssistant == nil ? [] : appState.conversations.homeAssistants.map(\.id))
         return appState.conversations.count {
             $0.unread && $0.id != conversationId && $0.setup != "archived" && !shown.contains($0.id)
         }
