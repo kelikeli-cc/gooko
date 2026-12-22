@@ -67,7 +67,7 @@ function expectedPlace(task: TaskMarks, facts: SessionFacts, now: number): [Task
   if (assistant && task.proposedDone) return ["yours", "ready"];
   if (task.wokeAt || (task.parkedAt && timeCame)) return ["yours", "woke"];
   if (!assistant) return task.dueOn && task.dueOn <= localDay(now) ? ["yours", "due"] : ["quiet", "mine"];
-  if (facts.phase === "running" || facts.checksPending || facts.handingBack) return ["running", "running"];
+  if (facts.phase === "running" || facts.handingBack) return ["running", "running"];
   if (facts.phase === "idle") return facts.unread ? ["news", "reply"] : ["quiet", "idle"];
   return ["quiet", "no_session"];
 }
@@ -162,12 +162,13 @@ test("the order, row by row: what each place says on its row", () => {
   });
   assert.deepEqual(at({ owner: "person", dueOn: TODAY }), { attention: "yours", reason: "due" });
   assert.deepEqual(at({ owner: "person", dueOn: YESTERDAY }), { attention: "yours", reason: "due" });
-  // running: its session, its pull request's checks, a result on its way to the assistant; before a new reply.
+  // running: its session, a result on its way to the assistant; before a new reply.
   assert.deepEqual(at(mine, factsOf("running", { activity: "queued" })), { attention: "running", reason: "running", activity: "queued" });
-  assert.deepEqual(at(mine, { phase: "idle", unread: true, checksPending: true }), { attention: "running", reason: "running", activity: "checks" });
   assert.deepEqual(at(mine, { phase: "idle", handingBack: true }), { attention: "running", reason: "running", activity: "handing_back" });
-  // news, then quiet.
+  // news, then quiet; its pull request's checks hide no reply and are only said.
   assert.deepEqual(at(mine, { phase: "idle", unread: true }), { attention: "news", reason: "reply" });
+  assert.deepEqual(at(mine, { phase: "idle", unread: true, checksPending: true }), { attention: "news", reason: "reply" });
+  assert.deepEqual(at(mine, { phase: "idle", checksPending: true }), { attention: "quiet", reason: "idle", activity: "checks" });
   assert.deepEqual(at(mine), { attention: "quiet", reason: "idle" });
   assert.deepEqual(at(mine, { phase: "none" }), { attention: "quiet", reason: "no_session" });
   assert.deepEqual(at({ owner: "person", dueOn: TOMORROW }), { attention: "quiet", reason: "mine" });
@@ -205,8 +206,8 @@ propTest(
       const status = attentionOf(task, facts, NOW);
       assert.ok(REASONS[status.attention].includes(status.reason), JSON.stringify(status));
       assert.deepEqual([status.attention, status.reason], expectedPlace(task, facts, NOW));
-      // Only what is running says what keeps it busy; nothing done or parked shows the session's line.
-      assert.equal(status.activity !== undefined, status.attention === "running");
+      // Only what is running says what keeps it busy, and what is idle that checks run; nothing done or parked shows the session's line.
+      assert.equal(status.activity !== undefined, status.attention === "running" || (status.reason === "idle" && facts.checksPending === true));
       if (status.attention === "parked") assert.ok(!status.line || status.line === task.needsText);
     },
   ),
@@ -465,7 +466,7 @@ test("what changed since last looked at: the first look only takes stock; what t
   assert.deepEqual(tasks.owners(), ["u1"]);
 });
 
-test("its pull request's checks and a result on its way keep a stopped task running; a question or a to-do still comes first", () => {
+test("a result on its way keeps a stopped task running, its pull request's checks do not; a question or a to-do still comes first", () => {
   const review = attentionOf(
     { owner: "assistant", needsKind: "review", needsText: "Merge PR" },
     sessionFacts({ exists: true, running: false, unread: true, checksPending: true, handingBack: true }),
@@ -488,7 +489,7 @@ test("its pull request's checks and a result on its way keep a stopped task runn
   assert.deepEqual(ready, { attention: "yours", reason: "ready", line: "PR merged" });
 
   const checks = attentionOf({ owner: "assistant" }, sessionFacts({ exists: true, running: false, unread: true, checksPending: true }), NOW);
-  assert.deepEqual(checks, { attention: "running", reason: "running", activity: "checks" });
+  assert.deepEqual(checks, { attention: "news", reason: "reply" });
 });
 
 test("a park ends: its person takes it back, writes in its session, or its time comes; one more reply does not end it", () => {

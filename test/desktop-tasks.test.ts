@@ -321,7 +321,9 @@ test("every reason has its words in both languages, and a row says the server's 
   assert.equal(line({ attention: "yours", reason: "woke" }), "Time’s up");
   assert.equal(line({ attention: "news", reason: "reply", line: "The comparison is done" }), "The comparison is done");
   // A running task says what keeps it busy.
-  assert.equal(line({ attention: "running", reason: "running", activity: "checks" }), "Waiting for checks");
+  assert.equal(line({ attention: "running", reason: "running", activity: "jobs" }), "Running a command");
+  // An idle one whose pull request's checks run says so, before what it is about.
+  assert.equal(line({ attention: "quiet", reason: "idle", activity: "checks", summary: "Fix the export" }), "Waiting for checks");
   assert.equal(line({ attention: "running", reason: "running", activity: "handing_back", list: "assistant_u1_a1" }), "Handing back to Pip");
   // Set aside: its note, how long, until when.
   assert.equal(

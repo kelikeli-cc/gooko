@@ -21,7 +21,7 @@ export const REASON_KEY = {
   done: "tasks.reason.done",
 } as const satisfies Record<TaskReason, PlainMessageKey>;
 
-/** What keeps a running task busy. */
+/** What keeps a running task busy, or what an idle one waits for (`checks`). */
 const ACTIVITY_KEY = {
   running: "tasks.state.running",
   queued: "tasks.state.queued",
@@ -38,9 +38,9 @@ export interface ReasonTextOptions {
   readonly listName: (list: string) => string;
 }
 
-/** The words for where a task stands: its reason's word, or what is busy for one that runs. */
+/** The words for where a task stands: its reason's word, or what is busy for one that runs or waits for its checks. */
 export function reasonWord(task: TaskInfo, t: Translate, opts: Pick<ReasonTextOptions, "listName">): string {
-  if (task.reason === "running" && task.activity)
+  if ((task.reason === "running" || task.reason === "idle") && task.activity)
     return task.activity === "handing_back" ? t("tasks.state.handingBack", { name: opts.listName(task.list) }) : t(ACTIVITY_KEY[task.activity]);
   return t(REASON_KEY[task.reason]);
 }
@@ -73,6 +73,7 @@ export function reasonText(task: TaskInfo, t: Translate, opts: ReasonTextOptions
     case "running":
       return word;
     case "idle":
+      return task.activity ? word : task.line || task.summary || word;
     case "mine":
       return task.line || task.summary || word;
     case "done":
