@@ -292,19 +292,26 @@ export class Tasks {
    * The pull request of the task's session is merged (and no other of it is open): finished, for its person, unless
    * something says otherwise (it is set aside, its assistant asked its person for something, or its session is doing
    * something). One whose session left its person a to-do is ready to close first, and finished a day later (autoDone):
-   * the line is most often the ask to merge, but may name what comes after it. Once for a pull request: when its person takes it back or asks for more, the same merge
-   * does not settle it again.
+   * the line is most often the ask to merge, but may name what comes after it. One already marked ready by its assistant or its session is finished, with
+   * the line they gave it. Once for a pull request: when its person takes it back or asks for more, the same merge does
+   * not settle it again.
    */
   prMerged(sessionId: string, pr: number, note = `PR #${pr} merged`): TaskView | undefined {
     const task = this.#store.ofSession(sessionId);
-    if (!task || task.doneAt || task.owner !== "assistant" || task.proposedDone || task.autoDonePr === pr) return undefined;
+    if (!task || task.doneAt || task.owner !== "assistant" || task.autoDonePr === pr) return undefined;
+    const marked = task.proposedDone && task.markedBy !== "server";
+    if (task.proposedDone && !marked) return undefined;
     // Set aside: it waits on someone, or its person said later. Once that ends, the merge is seen again.
     if (task.parkedAt) return undefined;
     // Stopped with nothing open, or on its session's to-do line (most often the very ask to merge it).
     const sessionTodo = task.needsKind === "review" && (task.markedBy === "session" || task.markedBy === "session_person");
     if (task.needsKind && !sessionTodo) return undefined;
     if (this.#facts(sessionId).phase !== "idle") return undefined;
-    const ready = this.#store.update(task.id, { ...this.#cleared(), proposedDone: true, doneNote: note, autoDonePr: pr, markedBy: "server" }, this.#now())!;
+    const ready = this.#store.update(
+      task.id,
+      { ...this.#cleared(), proposedDone: true, doneNote: (marked && task.doneNote) || note, autoDonePr: pr, markedBy: "server" },
+      this.#now(),
+    )!;
     return sessionTodo ? this.view(ready) : this.close(task.id, DONE_BY_SERVER);
   }
 

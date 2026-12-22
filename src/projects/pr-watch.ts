@@ -189,7 +189,8 @@ export function stalledFeedback(pr: PrSnapshot, seen: PrSeen, now: number, rules
   if (pr.state !== "OPEN" || seen.ids.includes(stallKey(pr.head))) return undefined;
   const words = [...pr.comments, ...pr.reviews, ...pr.threads.flatMap((thread) => thread.comments)].map((note) => note.at);
   if (!stalledSince(Math.max(pr.createdAt, seen.headAt ?? now, ...words), now)) return undefined;
-  const { feedback } = assessPr(pr, { ...seen, ids: [] }, now, rules);
+  // It waited long enough already: a check that never reports does not hold it back.
+  const { feedback } = assessPr(pr, { ...seen, ids: [], waitingSince: 0 }, now, rules);
   if (!feedback || !(feedback.threads.length || feedback.failing.length || feedback.conflict)) return undefined;
   // People's comments and reviews stay out: they were handed over, and whether they were answered cannot be told here.
   return { ...feedback, comments: [], reviews: [], stalled: true, keys: [...feedback.keys, stallKey(pr.head)] };

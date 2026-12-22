@@ -355,6 +355,10 @@ test("a merged pull request finishes a task, or makes it ready to close, only wh
   // More work in it (its assistant sent some) opens it again, and the same merge does not finish it twice.
   tasks.turnStarted("s1");
   assert.deepEqual([place(tasks.get(task.id)), tasks.prMerged("s1", 13)], ["quiet:idle", undefined]);
+  // Marked ready before the merge, by its assistant: finished by it, keeping the line it was given.
+  tasks.update(task.id, { proposedDone: true, doneNote: "登录修好了" });
+  const ready = tasks.prMerged("s1", 14);
+  assert.deepEqual([place(ready), ready?.status.line], ["done:done", "登录修好了"]);
   assert.equal(tasks.prMerged("s-unknown", 1), undefined);
 });
 

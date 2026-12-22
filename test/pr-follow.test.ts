@@ -20,7 +20,7 @@ import {
 import type { Project } from "../src/projects.ts";
 import type { ConversationPrSummary, InputDetails, PrInfo, SessionWorkspace } from "../src/protocol.ts";
 import { BADGE_REFRESH_MS, DISCOVER_MS, MAX_WAKES_PER_DAY, MIN_GAP_MS, PrFollower } from "../src/sessions/pr-follow.ts";
-import { loadFollowState } from "../src/sessions/pr-follow-state.ts";
+import { autoFollows, loadFollowState } from "../src/sessions/pr-follow-state.ts";
 import { handleSessionRequest } from "../src/sessions/requests.ts";
 import { savePersonSettings } from "../src/settings.ts";
 import { cleanupCandidates } from "../src/tasks/cleanup.ts";
@@ -893,10 +893,11 @@ test("upgrade: a session followed under always-on with a PR stays followed, writ
   f.store.kvSet("pr-follow:s5", JSON.stringify({ on: false, prs: { [URL]: seen }, wakes: [] }));
   f.pf.reconcileOnBoot();
   const stored = (id: string) => JSON.parse(f.store.kvGet(`pr-follow:${id}`)!) as Record<string, unknown>;
-  assert.deepEqual(stored("s2"), { prs: { [URL]: seen }, wakes: [T0], on: true });
-  assert.deepEqual(stored("s3"), { prs: { [URL]: seen }, wakes: [], on: false });
-  assert.deepEqual(stored("s4"), { prs: {}, wakes: [], on: false });
-  assert.deepEqual(stored("s5"), { on: false, prs: { [URL]: seen }, wakes: [] });
+  assert.deepEqual(stored("s2"), { prs: { [URL]: seen }, wakes: [T0], on: true, declined: [] });
+  // What was switched off then is written down as turned down: following another PR later must not bring it back.
+  assert.deepEqual(stored("s3"), { prs: { [URL]: seen }, wakes: [], on: false, declined: [URL] });
+  assert.deepEqual(stored("s4"), { prs: {}, wakes: [], on: false, declined: [] });
+  assert.deepEqual(stored("s5"), { on: false, prs: { [URL]: seen }, wakes: [], declined: [URL] });
   assert.deepEqual(
     rows.map((id) => f.pf.enabled(id)),
     [true, false, false, false],
@@ -953,15 +954,15 @@ test("an unfollowed session's open PR badge is read again now and then, and only
 
 test("PRs followed without asking: one the session opened is taken up after its turn, with what came while it ran", async () => {
   const f = follower({ followed: false });
-  const project = { id: "app", folders: [], prFollow: { ignoredChecks: [], auto: true } } as unknown as Project;
   const settle = async (at: number) => {
     f.at(at);
-    await f.pf.checkAfterTurn(f.store.conversation("s1")!, project);
+    await f.pf.checkAfterTurn(f.store.conversation("s1")!);
   };
   const remark = { comments: [note(1, "ox", "please rename this", T0 - 10 * MIN)] };
   // Neither the project nor its person chose it: not even looked for.
-  await f.pf.checkAfterTurn(f.store.conversation("s1")!);
+  await settle(T0);
   assert.deepEqual([f.gh.find, f.pf.enabled("s1")], [0, false]);
+  savePersonSettings(f.home, TEST_USER, { autoFollowPrs: true });
   // Someone else's PR on the branch (checked out to review it), or a draft: left alone.
   f.set(snap({ author: "bob", ...remark }));
   await settle(T0);
@@ -980,13 +981,9 @@ test("PRs followed without asking: one the session opened is taken up after its 
   assert.equal(f.pf.follows("s1", URL), true);
 });
 
-test("PRs followed without asking: an older open PR is taken up by its badge, its old remarks not news; the project's no wins", async () => {
+test("PRs followed without asking: an older open PR is taken up by its badge, its old remarks not news", async () => {
   const f = follower({ followed: false });
   savePersonSettings(f.home, TEST_USER, { autoFollowPrs: true });
-  const row = f.store.conversation("s1")!;
-  const off = { id: "app", folders: [], prFollow: { ignoredChecks: [], auto: false } } as unknown as Project;
-  await f.pf.checkAfterTurn(row, off);
-  assert.deepEqual([f.gh.find, f.pf.enabled("s1")], [0, false]);
   f.badges.set("s1", { number: 7, url: URL, state: "OPEN", draft: false });
   f.set(snap({ createdAt: T0 - 5 * 24 * 60 * MIN, comments: [note(1, "ox", "old remark", T0 - 60 * MIN)] }));
   await f.pf.refreshBadges();
@@ -1009,14 +1006,105 @@ test("a followed PR nothing moved on for two working days is handed over once mo
   await f.check();
   assert.equal(f.sent.length, 1);
   assert.match(f.sent[0]!, /Nothing moved on it for 2 working days[\s\S]*Failing check: ci \/ lint/);
-  // Once for a head.
+  // Once for a head; a check that never reports does not hold the next one's back.
   f.at(T0 + 9 * DAY);
   await f.check();
   assert.equal(f.sent.length, 1);
+  const pending = check("ci / gate", "PENDING", Number.MAX_SAFE_INTEGER);
+  const conflicted = follower();
+  conflicted.set(snap({ mergeable: "CONFLICTING", checks: [pending] }));
+  await conflicted.check();
+  conflicted.at(T0 + 9 * DAY);
+  await conflicted.check();
+  assert.equal(conflicted.sent.length, 1);
   // Green and waiting for a review: other people's, so nobody is woken.
   const waits = follower();
   await waits.check();
   waits.at(T0 + 9 * DAY);
   await waits.check();
   assert.equal(waits.sent.length, 0);
+});
+
+test("the project's own word on following PRs wins over its person's", () => {
+  const f = follower({ followed: false });
+  const project = (auto?: boolean) => ({ prFollow: { ignoredChecks: [], ...(auto === undefined ? {} : { auto }) } }) as unknown as Project;
+  const row = f.store.conversation("s1")!;
+  const says = () => [undefined, true, false].map((auto) => autoFollows(f.home, row, project(auto)));
+  assert.deepEqual(says(), [false, true, false]);
+  savePersonSettings(f.home, TEST_USER, { autoFollowPrs: true });
+  assert.deepEqual(says(), [true, true, false]);
+});
+
+const SECOND = "https://github.com/acme/app/pull/8";
+const twoWorktrees = [
+  { repo: "/r/app", name: "app", path: "/w/app", git: true, worktree: true, branch: "alice/fix", base: "upstream/main", primary: true },
+  { repo: "/r/lib", name: "lib", path: "/w/lib", git: true, worktree: true, branch: "alice/lib", base: "upstream/main" },
+] as SessionWorkspace[];
+
+test("told not to follow before the PR is known here, the session's PRs are not taken up until one is turned on", async () => {
+  const f = follower({ followed: false });
+  savePersonSettings(f.home, TEST_USER, { autoFollowPrs: true });
+  // `unfollow_pr` without an address, in the turn that opened the PR: there is no badge and nothing is followed yet.
+  f.pf.setEnabled("s1", false);
+  await f.pf.checkAfterTurn(f.store.conversation("s1")!);
+  assert.equal(f.pf.enabled("s1"), false);
+  assert.equal((await f.pf.follow("s1", URL)).following, true);
+  assert.equal(f.pf.follows("s1", URL), true);
+});
+
+test("a PR opened from the branch of one just merged is followed on, and one closed and reopened is taken up again", async () => {
+  const snapshots = new Map([
+    [URL, snap()],
+    [SECOND, snap({ number: 8, url: SECOND })],
+  ]);
+  let current = { number: 7, url: URL, state: "OPEN", draft: false };
+  const f = follower({ followed: false, snapshots, found: () => current });
+  savePersonSettings(f.home, TEST_USER, { autoFollowPrs: true });
+  const settle = () => f.pf.checkAfterTurn(f.store.conversation("s1")!);
+  await settle();
+  snapshots.set(URL, snap({ state: "MERGED" }));
+  current = { number: 8, url: SECOND, state: "OPEN", draft: false };
+  await settle();
+  assert.deepEqual([f.pf.follows("s1", SECOND), f.pf.follows("s1", URL)], [true, false]);
+  snapshots.set(SECOND, snap({ number: 8, url: SECOND, state: "CLOSED" }));
+  await f.check();
+  assert.equal(f.pf.enabled("s1"), false);
+  snapshots.set(SECOND, snap({ number: 8, url: SECOND }));
+  await settle();
+  assert.equal(f.pf.follows("s1", SECOND), true);
+});
+
+test("a followed PR whose branch no folder is on any more is still read, so its merge is seen", async () => {
+  const snapshots = new Map([[SECOND, snap({ number: 8, url: SECOND })]]);
+  const f = follower({ followed: false, snapshots, found: () => undefined });
+  f.pf.setEnabled("s1", true, SECOND);
+  await f.check();
+  assert.equal(f.pf.follows("s1", SECOND), true);
+  snapshots.set(SECOND, snap({ number: 8, url: SECOND, state: "MERGED" }));
+  await f.check();
+  assert.equal(f.pf.enabled("s1"), false);
+});
+
+test("a second worktree's open PR nobody follows is known to the cleanup, and a draft marked ready is taken up beside another", async () => {
+  const snapshots = new Map([
+    [URL, snap({ state: "DRAFT" })],
+    [SECOND, snap({ number: 8, url: SECOND })],
+  ]);
+  let second = "OPEN";
+  const f = follower({
+    followed: false,
+    snapshots,
+    workspaces: twoWorktrees,
+    found: (cwd) => (cwd === "/w/app" ? { number: 7, url: URL, state: "OPEN", draft: true } : { number: 8, url: SECOND, state: second, draft: false }),
+  });
+  assert.equal(await f.pf.hasOpenPr("s1"), true);
+  savePersonSettings(f.home, TEST_USER, { autoFollowPrs: true });
+  await f.pf.checkAfterTurn(f.store.conversation("s1")!);
+  assert.deepEqual([f.pf.follows("s1", URL), f.pf.follows("s1", SECOND)], [false, true]);
+  snapshots.set(URL, snap());
+  await f.check();
+  assert.equal(f.pf.follows("s1", URL), true);
+  const merged = follower({ workspaces: twoWorktrees, found: () => ({ number: 8, url: SECOND, state: "MERGED", draft: false }) });
+  second = "MERGED";
+  assert.equal(await merged.pf.hasOpenPr("s1"), false);
 });
