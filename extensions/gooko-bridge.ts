@@ -25,7 +25,7 @@ import { registerMcpLoadout } from "./mcp-loadout.ts";
 import { createMcpTools } from "./mcp-tools.ts";
 import { type HandedNotes, idleNotesMessage, readNotesOnOwnerTurns } from "./notes-delivery.ts";
 import { createPersonTools } from "./person-tools.ts";
-import { askToFollowAfterOpening, createPrFollowTools } from "./pr-follow-tools.ts";
+import { createPrFollowTools } from "./pr-follow-tools.ts";
 import { registerPreamble } from "./preamble.ts";
 import { createNoteProjectTool } from "./project-notes.ts";
 import { createRoutineTools, TIME_SENSITIVE_RULE } from "./routine-tools.ts";
@@ -755,9 +755,8 @@ export default function gookoBridge(pi: ExtensionAPI) {
   if (process.env.GOOKO_KIND === "session") {
     setupSessionWorkspaces(pi, host, json);
     for (const tool of taskTools.session) pi.registerTool(tool);
-    // Following its PR: only when its person says so, asked once right after the PR is opened.
+    // Following its PR: only when its person says so.
     for (const tool of createPrFollowTools(host, json)) pi.registerTool(tool);
-    askToFollowAfterOpening(pi, host);
     // A project note added while it runs (dialog-projects.ts) waits for the person's next message.
     readNotesOnOwnerTurns(pi, host);
   }

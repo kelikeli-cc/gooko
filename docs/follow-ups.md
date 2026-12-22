@@ -41,9 +41,10 @@ opt-in, per pull request, and never starts on its own: saying yes to one PR does
 another of the session's worktrees.
 
 - **Turning it on**: the person flips **Follow this PR** in the session's details (`session_pr_follow`), or tells the
-  agent, which calls `follow_pr`. Right after the agent opens a PR with `gh pr create`, the command's result tells it
-  (unless the session follows that PR already) to end that turn by asking, with `wrap_up` quick replies such as "Follow this
-  PR" / "Not now" in the person's language; on yes it calls `follow_pr`. It asks once per PR, not after later pushes.
+  agent, which calls `follow_pr`. When the agent has opened a PR, the tool's description has it end that turn by asking,
+  with `wrap_up` quick replies such as "Follow this PR" / "Not now" in the person's language; on yes it calls
+  `follow_pr`. It asks once per PR, not after later pushes. Gooko does not watch the agent's commands for a PR: one the
+  agent forgot to ask about is not followed until the person says so.
   `follow_pr` looks the PR up at once: without an open PR nothing is turned on and the agent says so. The PRs chosen
   are kept by address (`approved`): `follow_pr` adds the PR it names (the agent passes the address `gh pr create`
   printed; without one, the session's open PRs), the switch the PR shown beside it (a client that does not say: the

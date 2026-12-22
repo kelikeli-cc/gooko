@@ -74,7 +74,6 @@ export const BRIDGE_METHODS = {
   // by itself after a PR is opened, to know whether to ask them.
   follow_pr: { for: SESSION, area: "core", parentOnly: true },
   unfollow_pr: { for: SESSION, area: "core", parentOnly: true },
-  pr_follow_state: { for: SESSION, area: "core", tool: false },
   // Whether to check a run before it settles, and on which model (extensions/settle-check.ts): asked at each settle.
   settle_check: { for: SESSION, area: "core", tool: false },
 
