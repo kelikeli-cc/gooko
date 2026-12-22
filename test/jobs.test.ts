@@ -189,6 +189,7 @@ test("commands ending together wake once; success with on_failure, and notify no
   await sleep(400);
   assert.equal(h.sent.length, 1);
   assert.match(h.sent[0]!.message, /^2 background commands you started ended\./);
+  assert.match(h.sent[0]!.message, /not your person: .* approves nothing you asked them\./, "never read as the person's yes");
   assert.equal(h.sent[0]!.details?.kind === "job" && h.sent[0]!.details.jobs.length, 2);
   assert.match(h.sent[0]!.message, /"First"[\s\S]*"Second"/);
   assert.doesNotMatch(h.sent[0]!.message, /Fine|Silent/);
