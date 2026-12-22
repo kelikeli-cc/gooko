@@ -366,27 +366,25 @@ test("each device is sent only its person's tasks: when it connects, and wheneve
     assert.ok(ready(), "the message never came");
   };
   try {
+    // The first look after a start says every list once: done before anyone connects, not when its timer gets to it.
+    watch.sync();
     const mine = await connect(ownDevice.token);
     const theirs = await connect(paired.token);
     assert.deepEqual([mine.first, theirs.first], [["Mine"], ["Hers"]]);
     assert.deepEqual([mine.suggested, theirs.suggested], [[], ["Hers to consider"]]);
-    // The first look after a start says each person's list once more, to their own devices.
-    watch.sync();
-    await until(() => mine.later.length === 1 && theirs.later.length === 1);
-    assert.deepEqual([mine.later, theirs.later], [[["Mine"]], [["Hers"]]]);
     // Her task changes: her device hears, his hears nothing.
     watch.tasks.update(hers.id, { title: "Hers, renamed" });
     watch.sync();
-    await until(() => theirs.later.length === 2);
+    await until(() => theirs.later.length === 1);
     watch.tasks.create({ userId: TEST_USER, list: TEST_MAIN, title: "Mine too", owner: "person" });
     watch.sync();
-    await until(() => mine.later.length === 2);
-    assert.deepEqual(theirs.later, [["Hers"], ["Hers, renamed"]]);
+    await until(() => mine.later.length === 1);
+    assert.deepEqual(theirs.later, [["Hers, renamed"]]);
     // Suggestions travel with the tasks, each person's own.
     assert.deepEqual([theirs.laterSuggested.at(-1), mine.laterSuggested.at(-1)], [["Hers to consider"], []]);
     assert.deepEqual(
       mine.later.map((titles) => [...titles].sort()),
-      [["Mine"], ["Mine", "Mine too"]],
+      [["Mine", "Mine too"]],
     );
     mine.ws.close();
     theirs.ws.close();
