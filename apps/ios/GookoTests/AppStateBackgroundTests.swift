@@ -234,7 +234,9 @@ struct AppStateBackgroundTests {
 
         release?.resume()
         await gate.value
-        await fixture.appState.sceneActiveTask?.value
+        // Not waited for: past the connection it asks for the notification settings, which a simulator just booted
+        // answers after minutes.
+        fixture.appState.sceneActiveTask?.cancel()
         await fixture.connection.stop()
     }
 
@@ -269,10 +271,16 @@ struct AppStateBackgroundTests {
         // The first one's `setBackgrounded(true)` now comes.
         release?.resume()
         await gate.value
-        await fixture.appState.sceneActiveTask?.value
+        // Both goings away are done, then the return that waited for them (its connection part: see above).
+        await fixture.appState.backgroundAwayTask?.value
+        let back = ContinuousClock.now + .seconds(5)
+        while ContinuousClock.now < back, await fixture.connection.isBackgrounded {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
         try? await Task.sleep(for: .milliseconds(200))
         #expect(await fixture.connection.isBackgrounded == false, "a late going away backgrounded the connection again")
 
+        fixture.appState.sceneActiveTask?.cancel()
         await fixture.connection.stop()
     }
 
