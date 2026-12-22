@@ -132,6 +132,8 @@ export class TaskWatch {
   readonly #host: Host;
   readonly #notify: (event: PushNotifyEvent) => void;
   /** The sessions seen running at the last list change, to tell a turn's start and end. */
+  /** Whether a session has a pull request open that its badge does not show (PrFollower.hasOpenPr): the cleanup leaves it then. */
+  hasOpenPr?: (sessionId: string) => Promise<boolean>;
   readonly #running = new Set<string>();
   /** Sessions being archived (for the task an assistant dropped, or by the cleanup rule), and the ones whose archive just failed. */
   readonly #puttingAway = new Set<string>();
@@ -240,20 +242,24 @@ export class TaskWatch {
    * request was merged), by the usual rules, once nothing runs in it (a turn, its setup, a command it started:
    * archiving would stop those). True once it is dealt with; false while it has to wait.
    */
-  #putAway(sessionId: string, deleteBranch = false): boolean {
+  #putAway(sessionId: string, deleteBranch = false, cleanup = false): boolean {
     const row = this.#store.conversation(sessionId);
     if (!row || row.status === "archived" || this.#puttingAway.has(sessionId)) return true;
     if (this.#host.isRunning(sessionId) || sessionFactsOf(this.#store, this.#host, sessionId).phase === "running") return false;
     this.#puttingAway.add(sessionId);
-    void this.#archive?.(sessionId, deleteBranch ? { deleteBranch: true } : undefined)
-      .then(() => {
+    const later = () => void setTimeout(() => this.#puttingAway.delete(sessionId), 3_000_000).unref();
+    void (cleanup && this.hasOpenPr ? this.hasOpenPr(sessionId) : Promise.resolve(false))
+      .then(async (open) => {
+        // Another pull request of it is still open: it stays, and is asked about again with a later look.
+        if (open) return later();
+        await this.#archive?.(sessionId, deleteBranch ? { deleteBranch: true } : undefined);
         this.#puttingAway.delete(sessionId);
         this.tasks.sessionGone(sessionId);
       })
       // Said once and left for a while (the look every hour tries again): until then its task still names it.
       .catch((error) => {
         console.error(`putting away a session (${sessionId}) failed:`, error);
-        setTimeout(() => this.#puttingAway.delete(sessionId), 3_000_000).unref();
+        later();
       });
     return true;
   }
@@ -410,7 +416,7 @@ export class TaskWatch {
       }
     }
     // The one cleanup rule (D6): a session of no open task goes a day after its pull request is merged or after 30 silent days.
-    for (const { session, reason } of cleanupCandidates(this.#store, prOf, now)) this.#putAway(session.id, reason === "merged");
+    for (const { session, reason } of cleanupCandidates(this.#store, prOf, now)) this.#putAway(session.id, reason === "merged", true);
     this.#armParkTimer();
   }
 

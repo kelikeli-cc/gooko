@@ -55,7 +55,8 @@ worktrees), or for every PR, which the person chooses once.
   Gooko looks for open PRs on the session's branches and takes them up by itself (`#takeUp`), and one its badge shows as
   open is taken up when the badge is read: so also the PRs open when it was switched on, and a draft once it is ready
   for review. Never one another account opened (a colleague's branch checked out to review), nor one the person stopped
-  following (`declined`: by the switch or `unfollow_pr`) until they turn it on again. What is on a PR a day old at most
+  following (`declined`: by the switch or `unfollow_pr`) until they turn it on again; `unfollow_pr` without an address
+  is a no to all of the session's (`declinedAll`), as the PR may have been opened a moment ago. What is on a PR a day old at most
   is news, as reviews may have come while the turn that opened it ran. The agent is told not to ask
   (`GOOKO_PR_FOLLOW=auto`, read when its process starts).
 - **A PR that stalls**: a followed one nothing moved on for two working days (no push, no word) is handed over once more
@@ -76,10 +77,11 @@ worktrees), or for every PR, which the person chooses once.
   other it follows is open, its task is finished by the server, without a notification. One whose session left a to-do
   is ready to close first and finished a day later: the line is most often the ask to merge, but may name what comes
   after it. Another turn in the session opens the task again. The session is archived a day after its last word and its
-  task's end, never while a PR of it is open.
+  task's end, never while a PR of it is open, followed or not (`hasOpenPr` asks GitHub for its other worktrees).
 - **When it ends**: `unfollow_pr` (named, that PR alone), the switch, or the PR found merged or closed with no other
   followed PR open or still to be looked at (one chosen a moment ago).
-  A round not yet sent is dropped then.
+  A round not yet sent is dropped then. A chosen PR that none of the session's folders is on any more is read by its
+  address, so its end is seen too.
 - **State**: `pr-follow:<session>` in the kv table, with `on: true` or `on: false` written out. A state from before
   following was opt-in (no `on`) is upgraded once at start: followed if it had looked at a PR and was not switched off,
   otherwise not. A followed state from before PRs were chosen one by one (no `approved`) follows the PRs it had looked at.
