@@ -26,7 +26,7 @@ import { personDir } from "../people.ts";
 import type { BackgroundJobInfo } from "../protocol.ts";
 import { isConversationId } from "../shared/conversation-ids.ts";
 import type { ConversationRow, Store } from "../store.ts";
-import { exitPath, isAlive, isJobProcess, JOB_ID, logTail, MAX_LOG_BYTES, readExit, recordPath, signalGroup, wrapperArgs } from "./command.ts";
+import { commandGroups, exitPath, isAlive, isJobProcess, JOB_ID, logTail, MAX_LOG_BYTES, readExit, recordPath, signalGroup, wrapperArgs } from "./command.ts";
 import { buildJobsEndedMessage, formatDuration, jobOutcomeDetail } from "./format.ts";
 
 export type JobState = "running" | "exited" | "stopped" | "timed_out" | "lost";
@@ -155,7 +155,7 @@ export class Jobs implements BackgroundSource {
     this.#stopped = true;
     this.#mergeDueAt.clear();
     if (this.#poll) clearInterval(this.#poll);
-    for (const pid of this.#ending) signalGroup(pid, "SIGKILL");
+    for (const group of this.#ending) signalGroup(group, "SIGKILL");
     this.#ending.clear();
   }
 
@@ -352,6 +352,7 @@ export class Jobs implements BackgroundSource {
   async stopConversation(conversationId: string): Promise<void> {
     const mine = this.#ofConversation(conversationId);
     const running = mine.filter((job) => job.state === "running");
+    const groups = running.length ? commandGroups(running.map((job) => job.pid)) : [];
     for (const job of running) this.#end(job, "stopped", undefined, STOPPED_BY_ARCHIVE, true);
     let clearedDeferred = false;
     for (const job of mine) {
@@ -365,7 +366,7 @@ export class Jobs implements BackgroundSource {
     if (clearedDeferred) this.#deps.onChange?.(conversationId);
     this.#mergeDueAt.delete(conversationId);
     const end = Date.now() + KILL_AFTER_MS + 1000;
-    while (running.some((job) => isAlive(-job.pid)) && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 100));
+    while (groups.some((group) => isAlive(-group)) && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 100));
   }
 
   /** Refreshes a single job on-demand so `job_status` sees an exit immediately without waiting for the 2 s poll. */
@@ -658,13 +659,12 @@ export class Jobs implements BackgroundSource {
     }
   }
 
-  /** Ends a job's process group: asked first, then made to. */
+  /** Ends a job and what it started: asked first, then made to. */
   #kill(pid: number): void {
-    if (!signalGroup(pid, "SIGTERM")) return;
-    this.#ending.add(pid);
+    const groups = commandGroups([pid]).filter((group) => signalGroup(group, "SIGTERM"));
+    for (const group of groups) this.#ending.add(group);
     setTimeout(() => {
-      this.#ending.delete(pid);
-      signalGroup(pid, "SIGKILL");
+      for (const group of groups) if (this.#ending.delete(group)) signalGroup(group, "SIGKILL");
     }, KILL_AFTER_MS).unref();
   }
 

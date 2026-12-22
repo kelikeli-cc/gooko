@@ -11,7 +11,7 @@ import { constants } from "node:os";
 import { join } from "node:path";
 import { setImmediate as nextLoop, setTimeout as sleep } from "node:timers/promises";
 import type { BashOperations } from "@earendil-works/pi-coding-agent";
-import { exitPath, isAlive, killGroup, logTail, MAX_LOG_BYTES, readExit, recordPath, wrapperArgs } from "../src/jobs/command.ts";
+import { exitPath, isAlive, killCommand, logTail, MAX_LOG_BYTES, readExit, recordPath, wrapperArgs } from "../src/jobs/command.ts";
 
 /** How long a command may hold the conversation. */
 const FOREGROUND_MS = 60_000;
@@ -80,7 +80,7 @@ function endWithPi(pid: number, logPath: string): void {
   if (endsWithPi) return;
   endsWithPi = true;
   process.on("exit", () => {
-    for (const [each, log] of ours) if (!taken(log)) killGroup(each);
+    for (const [each, log] of ours) if (!taken(log)) killCommand(each);
   });
 }
 
@@ -107,7 +107,7 @@ export function movingBashOperations(options: MoveOptions, call: MoveCall): Bash
       let killed = false;
       const kill = () => {
         killed = true;
-        if (child?.pid) killGroup(child.pid);
+        if (child?.pid) killCommand(child.pid);
       };
       signal?.addEventListener("abort", kill, { once: true });
       try {
@@ -237,7 +237,7 @@ function watchLeftover(pid: number, logPath: string, maxBytes: number): void {
     try {
       const alive = isAlive(-pid);
       if (alive && statSync(logPath).size <= maxBytes) return;
-      if (alive) killGroup(pid);
+      if (alive) killCommand(pid);
       clearInterval(timer);
       removeLog(logPath);
     } catch {

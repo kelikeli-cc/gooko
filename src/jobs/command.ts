@@ -69,7 +69,34 @@ export function isAlive(pid: number): boolean {
   }
 }
 
-/** Signals a command's process group; false when it is gone. */
+/**
+ * The process groups of these commands and of all that descends from them. A command's own group is not all of it: a
+ * shell with job control (`set -m`) and Node's `detached` put what they start in groups of their own. Only what still
+ * hangs from the command by its parents is found, so ask before signalling anything. The commands are session leaders
+ * (`detached`): a descendant's group is always one of theirs.
+ */
+export function commandGroups(pids: readonly number[]): number[] {
+  const groups = new Set(pids);
+  let table: number[][];
+  try {
+    const out = execFileSync("ps", ["-axo", "pid=,ppid=,pgid="], { encoding: "utf8", timeout: 5000 });
+    table = out.split("\n").map((line) => line.trim().split(/\s+/).map(Number));
+  } catch {
+    return [...groups];
+  }
+  const children = Map.groupBy(table, ([, ppid]) => ppid);
+  const seen = new Set(pids);
+  for (const parent of seen) {
+    for (const [pid, , pgid] of children.get(parent) ?? []) {
+      if (!pid || !pgid) continue;
+      seen.add(pid);
+      groups.add(pgid);
+    }
+  }
+  return [...groups];
+}
+
+/** Signals a process group; false when it is gone. */
 export function signalGroup(pid: number, signal: NodeJS.Signals): boolean {
   try {
     process.kill(-pid, signal);
@@ -80,12 +107,14 @@ export function signalGroup(pid: number, signal: NodeJS.Signals): boolean {
 }
 
 /**
- * Ends a command's process group at once. macOS signals the members one by one, and a killed child can wake its shell to
- * start the next part of the command (`a; b`): stopped first, as Pi does.
+ * Ends a command and what it started at once. macOS signals the members of a group one by one, and a killed child can
+ * wake its shell to start the next part of the command (`a; b`): stopped first, as Pi does.
  */
-export function killGroup(pid: number): void {
+export function killCommand(pid: number): void {
   if (process.platform === "darwin") signalGroup(pid, "SIGSTOP");
-  signalGroup(pid, "SIGKILL");
+  const groups = commandGroups([pid]);
+  if (process.platform === "darwin") for (const group of groups) signalGroup(group, "SIGSTOP");
+  for (const group of groups) signalGroup(group, "SIGKILL");
 }
 
 /** Whether `pid` is the wrapper of the job with this log: its command line ends with the job's exit file. */

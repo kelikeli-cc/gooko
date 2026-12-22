@@ -224,6 +224,36 @@ test("stop_job ends the command and what it started, and does not wake anyone", 
   assert.equal(h.sent.length, 0);
 });
 
+/** Starts one child under job control and one detached by Node, each in a process group of its own; their pids go to a.pid and b.pid. */
+const OWN_GROUPS = `set -m; sleep 60 & echo $! > a.pid; exec "${process.execPath}" -e '
+  const child = require("node:child_process").spawn("sleep", ["60"], { detached: true, stdio: "ignore" });
+  require("node:fs").writeFileSync("b.pid", String(child.pid));
+  setInterval(() => {}, 1000);'`;
+
+test("stopping a command, or archiving its conversation, also ends what it started in process groups of its own", async (t) => {
+  const h = setup(t, "jobs-own-groups");
+  const jobs = h.make();
+  jobs.start();
+  const start = async () => {
+    const pidOf = (name: string) => (existsSync(join(h.work, name)) ? Number(readFileSync(join(h.work, name), "utf8")) : 0);
+    for (const name of ["a.pid", "b.pid"]) rmSync(join(h.work, name), { force: true });
+    const job = jobs.run(h.row(), { command: OWN_GROUPS, description: "Serve" });
+    await until("its children", () => pidOf("a.pid") > 0 && pidOf("b.pid") > 0);
+    const children = [pidOf("a.pid"), pidOf("b.pid")];
+    t.after(() => {
+      for (const pid of children) if (alive(pid)) process.kill(pid, "SIGKILL");
+    });
+    assert.ok(children.every(alive));
+    return { job, children };
+  };
+  const stopped = await start();
+  jobs.halt(h.row(), stopped.job.id);
+  await until("the children are gone", () => !stopped.children.some(alive), 3000);
+  const archived = await start();
+  await jobs.stopConversation("s1");
+  assert.ok(!archived.children.some(alive), "archiving waits for them");
+});
+
 test("a command past its time limit is stopped and says so; one of an archived conversation just stops", async (t) => {
   const h = setup(t, "jobs-limits");
   const jobs = h.make();

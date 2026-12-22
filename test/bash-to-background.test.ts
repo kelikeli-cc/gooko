@@ -229,6 +229,15 @@ test("Stop ends a command that is still in the foreground, also while it is bein
   assert.equal(alive(pid), false);
   assert.deepEqual(files(early.dir), []);
 
+  // Also what it started in a process group of its own.
+  const own = setup(t, "bash-stop-own", { foregroundMs: 20_000 });
+  const stopOwn = new AbortController();
+  setTimeout(() => stopOwn.abort(), 400);
+  const child = Number(/child=(\d+)/.exec((await own.run("set -m; sleep 30 & echo child=$!; wait", { signal: stopOwn.signal })).text)?.[1]);
+  assert.ok(child > 0);
+  for (const until = Date.now() + 2000; alive(child) && Date.now() < until; ) await sleep(20);
+  assert.equal(alive(child), false);
+
   const during = new AbortController();
   const late = setup(t, "bash-stop-late", { onHandOver: async () => during.abort() });
   assert.match((await late.run("sleep 30", { signal: during.signal })).text, /aborted/);
