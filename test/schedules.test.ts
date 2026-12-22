@@ -830,3 +830,37 @@ test("every built-in routine carries supersedes hashes without colliding with it
     assert.equal(tpl.supersedes?.includes(digest(tpl.prompt)), false, `${tpl.id} must not supersede its current prompt`);
   }
 });
+
+test("a routine held after it was queued stays due, and runs once when it is let go", async () => {
+  const { dir, store, cleanup } = tempStore();
+  try {
+    const ran: string[] = [];
+    let held = false;
+    const scheduler = new RoutineScheduler(store, {
+      precheckEnv: async () => ({ cwd: dir, env: process.env }),
+      executeRun: async (schedule) => {
+        ran.push(schedule.id);
+        held = ran.length === 1;
+        return { status: "ok", summary: "ok", conversationId: `run-${schedule.id}`, notified: false };
+      },
+      isHeld: () => held,
+    });
+    const due = Date.now() - 10_000;
+    for (const [index, id] of ["first-held", "second-held"].entries()) {
+      const saved = validateScheduleInput({ userId: TEST_USER, id, name: id, kind: "cron", cronExpr: "0 0 1 1 *", prompt: "check" });
+      store.upsertSchedule({ ...saved, enabled: true, nextRunAt: due + index });
+    }
+    await scheduler.tick();
+    await scheduler.tick();
+    assert.deepEqual(ran, ["first-held"]);
+    assert.equal(store.getSchedule("second-held")?.nextRunAt, due + 1);
+    assert.equal(store.listScheduleRuns("second-held", 5).length, 0);
+    held = false;
+    await scheduler.tick();
+    await scheduler.tick();
+    assert.deepEqual(ran, ["first-held", "second-held"]);
+    await scheduler.stop();
+  } finally {
+    cleanup();
+  }
+});

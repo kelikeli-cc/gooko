@@ -294,6 +294,8 @@ export interface RoutineExecutor {
   onWatchResult?(schedule: ScheduleInfo, summary: string): void;
   /** This person put all their scheduled tasks on hold. */
   isPaused?(userId: string): boolean;
+  /** This routine cannot run now (its model's login expired): it stays due and catches up once when it can. */
+  isHeld?(schedule: ScheduleInfo): boolean;
   /** The language of a person, for the run statuses Gooko writes itself. */
   languageOf?(userId: string): ClientLanguage;
 }
@@ -538,6 +540,10 @@ export class RoutineScheduler {
       // Edited while it waited in the queue (moved later, or made manual): its slot is gone.
       if (!manual && (fresh.nextRunAt === null || fresh.nextRunAt > Date.now())) {
         return { runId: 0, status: "skipped", summary: say("The scheduled task was rescheduled", "任务已改期") };
+      }
+      // Asked here, not in `tick`: the run queued before this one may be what found the login expired.
+      if (!manual && fresh.prompt && this.#executor.isHeld?.(fresh)) {
+        return { runId: 0, status: "skipped", summary: say("Waiting for a model sign-in", "等待重新登录模型") };
       }
       schedule = fresh;
       startedAt = Date.now();

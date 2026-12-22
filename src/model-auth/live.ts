@@ -1,15 +1,19 @@
 // The owner's model sign-ins in the running server: after a change the model list is asked again and every
 // conversation's Pi process restarts with the new sign-ins (a running turn first finishes); a few times a day the
-// subscription logins are checked, and one that fails two checks in a row (not just a Mac waking up offline) leaves a
-// note in the owner's main conversation.
-import { readFileSync, writeFileSync } from "node:fs";
+// subscription logins are checked, and one that fails two checks in a row (not just a Mac waking up offline) is told to
+// the owner. A turn its provider refused because the login expired tells them at once, and holds the scheduled tasks on
+// that provider until the sign-ins change.
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pick } from "../client-errors.ts";
 import type { ConversationHost } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import { mainOf } from "../people.ts";
+import { pushEvent } from "../push/notice.ts";
+import type { PushService } from "../push/service.ts";
 import { personLanguage } from "../reply-language.ts";
-import type { Store } from "../store.ts";
+import type { ConversationRow, NoteDetails, Store } from "../store.ts";
+import { expiredSignIn } from "./expired.ts";
 import { ModelAuthManager } from "./manager.ts";
 import { hostPiAuth } from "./pi-link.ts";
 
@@ -20,6 +24,8 @@ const FIRST_CHECK_MS = 5 * 60_000;
 interface Alerts {
   failures: Record<string, number>;
   told: string[];
+  /** Logins their provider called expired, and when the refused request began. */
+  expired: Record<string, number>;
 }
 
 const alertsFile = (home: Pick<GookoHome, "root">) => join(home.root, "server", "model-auth-alerts.json");
@@ -27,32 +33,36 @@ const alertsFile = (home: Pick<GookoHome, "root">) => join(home.root, "server", 
 function readAlerts(home: Pick<GookoHome, "root">): Alerts {
   try {
     const raw = JSON.parse(readFileSync(alertsFile(home), "utf8")) as Partial<Alerts>;
-    return { failures: raw.failures ?? {}, told: Array.isArray(raw.told) ? raw.told : [] };
+    return { failures: raw.failures ?? {}, told: Array.isArray(raw.told) ? raw.told : [], expired: raw.expired ?? {} };
   } catch {
-    return { failures: {}, told: [] };
+    return { failures: {}, told: [], expired: {} };
   }
 }
 
 /** Providers whose sign-in stopped working (the owner was told), for Settings. */
 export const failingSignIns = (home: Pick<GookoHome, "root">): readonly string[] => readAlerts(home).told;
 
+type NoteTo = (conversation: string, subject: string, text: string, details: NoteDetails) => void;
+
 export class ModelAuthLive {
   readonly manager: ModelAuthManager;
   readonly #home: GookoHome;
   readonly #store: Store;
-  readonly #noteTo: (conversation: string, subject: string, text: string) => void;
+  readonly #host: ConversationHost;
+  readonly #push: Pick<PushService, "notify">;
+  readonly #noteTo: NoteTo;
   #timer?: NodeJS.Timeout;
   #stopped = false;
 
   constructor(
-    home: GookoHome,
-    store: Store,
-    host: ConversationHost,
-    noteTo: (conversation: string, subject: string, text: string) => void,
+    { home, store, host, push }: { home: GookoHome; store: Store; host: ConversationHost; push: Pick<PushService, "notify"> },
+    noteTo: NoteTo,
     changed: () => void = () => undefined,
   ) {
     this.#home = home;
     this.#store = store;
+    this.#host = host;
+    this.#push = push;
     this.#noteTo = noteTo;
     this.manager = new ModelAuthManager(home, (change) => {
       host.forgetModels();
@@ -60,7 +70,7 @@ export class ModelAuthLive {
       changed();
       // Signed in (or out) again: an earlier failure of it is over. Another sign-in file: all of them are.
       if (change.provider) this.#forget(change.provider);
-      else this.#save({ failures: {}, told: [] });
+      else this.#save({ failures: {}, told: [], expired: {} });
       if (change.link === "repaired")
         this.#tell(
           `Pi’s sign-in file on the host (${hostPiAuth()}) is gone, so Gooko went back to its own sign-ins. Sign in again in Settings → Models & providers if none work.`,
@@ -89,6 +99,44 @@ export class ModelAuthLive {
     this.manager.stop();
   }
 
+  /** Entries a conversation just stored: a reply refused because its provider's login expired is told at once. */
+  stored(_row: Pick<ConversationRow, "id" | "kind">, entries: readonly unknown[]): void {
+    for (const entry of entries) {
+      const refused = expiredSignIn(entry);
+      // Signed in again since that request began: what it was refused with is gone.
+      if (!refused || this.#signInsChangedSince(refused.at)) continue;
+      const { failures, told, expired } = readAlerts(this.#home);
+      const known = told.includes(refused.provider);
+      this.#save({ failures, told: known ? told : [...told, refused.provider], expired: { ...expired, [refused.provider]: refused.at } });
+      if (!known) void this.#tellExpired(refused.provider);
+    }
+  }
+
+  /**
+   * Whether a scheduled task on this model waits: its login expired and the sign-ins are still the same. Read from the
+   * file, so a sign-in the server did not see (`gooko auth login`) lets it go on too.
+   */
+  holds(model: string | undefined): boolean {
+    const at = readAlerts(this.#home).expired[model?.split("/")[0] ?? ""];
+    return at !== undefined && !this.#signInsChangedSince(at);
+  }
+
+  #signInsChangedSince(at: number): boolean {
+    try {
+      return statSync(join(this.#home.piDir, "auth.json")).mtimeMs > at;
+    } catch {
+      return true;
+    }
+  }
+
+  async #tellExpired(provider: string): Promise<void> {
+    const name = (await this.manager.providers().catch(() => [])).find((p) => p.id === provider)?.name ?? provider;
+    this.#tell(
+      `Your ${name} sign-in has expired. Sign in again in Settings → Models & providers. Scheduled tasks that use it wait until then.`,
+      `${name} 的登录已过期，请前往「设置 → 模型与服务商」重新登录。用到它的定时任务会等你登录后再运行。`,
+    );
+  }
+
   /** Notes each login that failed two checks in a row, once: until it works again. */
   async check(): Promise<void> {
     await this.manager.repairLink();
@@ -110,20 +158,29 @@ export class ModelAuthLive {
       );
     }
     const told = [...before.told.filter((provider) => failing.includes(provider) || skipped.includes(provider)), ...fresh];
-    this.#save({ failures, told });
+    const expired = Object.fromEntries(Object.entries(before.expired).filter(([provider]) => failing.includes(provider) || skipped.includes(provider)));
+    this.#save({ failures, told, expired });
   }
 
   #tell(en: string, zh: string): void {
     if (this.#stopped) return;
     const owner = this.#store.accounts.owner().id;
-    this.#noteTo(mainOf(owner), "model-sign-in", pick({ en, zh }, personLanguage(this.#home, this.#store, owner)));
+    const main = mainOf(owner);
+    const language = personLanguage(this.#home, this.#store, owner);
+    const title = pick({ en: "Model sign-in", zh: "模型登录" }, language);
+    const text = pick({ en, zh }, language);
+    // As a routine's finding, the one kind of note whose words show without opening it.
+    this.#noteTo(main, "model-sign-in", text, { kind: "routine", routine: title });
+    if (this.#store.setUnread(main, true)) this.#host.listChanged();
+    void this.#push.notify(pushEvent({ home: this.#home, store: this.#store }, owner, main, { title, body: text, kind: "routine" })).catch(() => undefined);
   }
 
   #forget(provider: string): void {
     const alerts = readAlerts(this.#home);
-    if (!(provider in alerts.failures) && !alerts.told.includes(provider)) return;
+    if (!(provider in alerts.failures) && !alerts.told.includes(provider) && !(provider in alerts.expired)) return;
     delete alerts.failures[provider];
-    this.#save({ failures: alerts.failures, told: alerts.told.filter((p) => p !== provider) });
+    delete alerts.expired[provider];
+    this.#save({ ...alerts, told: alerts.told.filter((p) => p !== provider) });
   }
 
   #save(alerts: Alerts): void {

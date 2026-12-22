@@ -103,6 +103,7 @@ import {
   executeRoutineRun,
   failureStreakNote,
   type RoutineContext,
+  routineModel,
   routinePrecheckEnv,
   routineTargetConversation,
   saveRoutineSchedule,
@@ -242,10 +243,8 @@ export class Gooko {
     if (options.scheduler !== false) this.push.sweepOrphans();
     this.#mcp = createMcpLive(home, store, host, (id, subject, text) => this.#noteTo(id, subject, text, { wake: true }));
     this.#modelAuth = new ModelAuthLive(
-      home,
-      store,
-      host,
-      (id, subject, text) => this.#noteTo(id, subject, text, false),
+      { home, store, host, push: this.push },
+      (id, subject, text, details) => this.#noteTo(id, subject, text, { details }),
       () => this.#greeter.poke(),
     );
     const signedIn = async () => (await this.#modelAuth.manager.providers()).filter((p) => p.configured).map((p) => p.id);
@@ -432,6 +431,7 @@ export class Gooko {
       precheckEnv: (schedule) => routinePrecheckEnv(this.#routineCtx(), schedule),
       languageOf: (userId) => personLanguage(this.#home, this.#store, userId),
       isPaused: (userId) => loadPersonSettings(this.#home, userId).routinesPaused,
+      isHeld: (schedule) => this.#modelAuth.holds(routineModel(this.#routineCtx(), schedule)),
       executeRun: (schedule, run) => executeRoutineRun(this.#routineCtx(), schedule, run),
       deliveryTarget: (schedule) => routineTargetConversation(this.#home, schedule),
       deliver: (schedule, _runId, _result) => {
@@ -1110,7 +1110,7 @@ export class Gooko {
   /** Notes and routine results count as delivered once stored in the conversation. */
   #stored(row: ConversationRow, entries: readonly unknown[]): void {
     this.#pump.onEntriesPersisted(row.id, entries);
-    this.#mcp.stored(row, entries);
+    for (const signIns of [this.#mcp, this.#modelAuth]) signIns.stored(row, entries);
     const runs = this.#upkeep.stored(row, entries);
     if (runs.length > 0) notifyPushForStored({ home: this.#home, store: this.#store, push: this.push, row, runs });
   }

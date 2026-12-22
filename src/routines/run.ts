@@ -181,6 +181,12 @@ export async function routinePrecheckEnv(
   };
 }
 
+/** The model a run of this routine uses: its own, its assistant's, or the person's default. */
+export function routineModel(ctx: Pick<RoutineContext, "home">, schedule: ScheduleInfo): string | undefined {
+  const specialist = schedule.assistant ? readAssistant(ctx.home, schedule.userId, schedule.assistant) : undefined;
+  return schedule.model ?? specialist?.model ?? assistantDefaults(settingsFor(ctx.home, schedule.userId)).model;
+}
+
 export async function executeRoutineRun(
   ctx: RoutineContext,
   schedule: ScheduleInfo,
@@ -209,7 +215,7 @@ export async function executeRoutineRun(
     origin: "gooko",
     project: project?.id,
     status: "ready",
-    model: schedule.model ?? specialist?.model ?? assistantDefaults(settings).model,
+    model: routineModel(ctx, schedule),
     thinking: schedule.thinking ?? specialist?.thinking ?? assistantDefaults(settings).thinking,
   });
   const timeoutMinutes = schedule.timeoutMinutes;

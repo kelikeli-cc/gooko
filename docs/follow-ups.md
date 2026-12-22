@@ -84,6 +84,8 @@ Each person can pause all of their own scheduled tasks (the switch in Settings â
 `routinesPaused` in their personal settings). While paused, a repeating task lets its times pass and does not catch up
 with a burst after resuming; one-off tasks and follow-ups stay pending and run after resuming; running a task by hand
 is not affected. An assistant is told about the pause by `list_schedules` and when it saves a task.
+A task whose model's login has expired stays due instead, and runs once after the owner signs in again
+(`src/model-auth/live.ts`).
 
 ## Built-in routines
 
