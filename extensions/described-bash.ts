@@ -51,7 +51,7 @@ export function registerDescribedBash(pi: ExtensionAPI, moving?: Moving) {
   pi.registerTool({
     ...bash,
     ...(moving
-      ? { description: `${bash.description} One that takes longer than a minute goes on in the background: you get its job id, and a message when it ends.` }
+      ? { description: `${bash.description} One that takes longer than a minute goes on in the background: you get its job id, and are told when it ends.` }
       : {}),
     executionMode: "sequential",
     parameters: Type.Object({

@@ -294,7 +294,10 @@ person's conversations, which were still 5.5.
   sleeps and loops. About half of those watched a log or a process, often a dev server started with `start_job`: it never ends, so its job never
   wakes the session, and nothing said how to wait for it. The description now does: a second job that ends when the
   line appears. On a throwaway probe of just this (four runs each), three waited about four minutes in bash before,
-  none after.
+  none after. On a longer task it still polled in bash, each time just under the minute, and the notice of what it had
+  read there came once the turn was over, as a turn of its own ("already handled"). So a running turn is now told with
+  its next tool result, and `job_status` can wait (`wait_seconds`), after Anthropic's
+  [async tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/async-tools).
 
 Not added, for want of the behavior: the guide's texts against needless check-ins (it also loosens other rules),
 for focused research, for full detail and for word limits.

@@ -555,6 +555,19 @@
       "en": ["Checking background commands", "Checked background commands"]
     },
     {
+      "name": "job_status",
+      "args": {
+        "id": "job_1a2b3c4d",
+        "wait_seconds": 240
+      },
+      "step": {
+        "verb": "waitJobs",
+        "activity": "generic"
+      },
+      "zh": ["正在等后台命令结束", "等后台命令结束"],
+      "en": ["Waiting for a background command", "Waited for a background command"]
+    },
+    {
       "name": "stop_job",
       "args": {
         "id": "job_1a2b3c4d"

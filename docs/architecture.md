@@ -115,7 +115,9 @@ of asking a model.
   or maintaining separate retry loops. When a conversation is idle, has no open attention, and (for sessions) has a
   free turn slot (`src/gooko/wake-gate.ts`), `/gooko-wake` atomically acquires the slot and pulls/coalesces ready
   sources into one custom-message turn; unpersisted claims release on `send_message` error, settle, process exit, or
-  boot reconciliation.
+  boot reconciliation. A background command that ends while a turn runs does not wait for that: the turn's next tool
+  result carries it (`tellEndedJobs`, `extensions/job-tools.ts`), and a turn with nothing left to do can wait for one
+  with `job_status` (`wait_seconds`, `src/jobs/wait.ts`).
 - **Waking assistants**: a session an assistant started and asked to report back writes an action note when it stops
   (work handed out in one turn waits for the rest of that turn's, at most 10 minutes), and so does a session reply that
   names it with @; `BackgroundPump` wakes the assistant when ready. Notes that do not wake (a session failed to start,

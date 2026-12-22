@@ -18,7 +18,7 @@ import {
 } from "./client-context.ts";
 import { registerDescribedBash } from "./described-bash.ts";
 import { confineToCwd } from "./dream-guard.ts";
-import { createJobTools } from "./job-tools.ts";
+import { createJobTools, tellEndedJobs } from "./job-tools.ts";
 import { stopLeakedToolCalls } from "./leaked-tool-call.ts";
 import { compactAfterRuns, setupLongTermMemory, thresholds } from "./long-term-memory.ts";
 import { registerMcpLoadout } from "./mcp-loadout.ts";
@@ -721,22 +721,14 @@ function runConversation(pi: ExtensionAPI) {
 
 export default function gookoBridge(pi: ExtensionAPI) {
   // Propagate bridge tool failures (`{ ok: false }` / `{ error }`) as Pi toolResult `isError: true` while preserving images and details.
-  // Also mark finished background-job logs as observed when read to EOF so stale completion wakes do not fire later.
-  const JOB_LOG_RE = /(?:^|\/)jobs\/[^/]+\/job_[0-9a-f]+\.log$/;
-  pi.on("tool_result", (event, ctx) => {
-    if (!event.isError && event.toolName === "read" && process.env.GOOKO_KIND !== "run" && process.env.GOOKO_DREAM !== "1") {
-      const inp = event.input as { path?: unknown; limit?: unknown } | undefined;
-      const truncated = (event.details as { truncation?: { truncated?: boolean } } | undefined)?.truncation?.truncated === true;
-      if (typeof inp?.path === "string" && inp.limit === undefined && !truncated && JOB_LOG_RE.test(inp.path.trim())) {
-        void host(ctx, "job_log_read", { path: inp.path.trim(), readAt: Date.now() }).catch(() => undefined);
-      }
-    }
+  pi.on("tool_result", (event) => {
     if (!event.isError && isFailedBridgeDetails(event.details)) return { isError: true };
     return undefined;
   });
   // Only where the server gave a folder for it: a run and a dream have no later turn that could hear of the end.
   const jobsDir = process.env.GOOKO_DREAM === "1" ? undefined : process.env.GOOKO_JOBS_DIR;
   const foregroundMs = Number(process.env.GOOKO_BASH_FOREGROUND_MS) || undefined;
+  if (jobsDir) tellEndedJobs(pi, host);
   registerDescribedBash(pi, jobsDir ? { dir: jobsDir, host, ...(foregroundMs ? { foregroundMs, steeredMs: Math.min(foregroundMs, 5000) } : {}) } : undefined);
   stopLeakedToolCalls(pi);
   registerMcpLoadout(pi);

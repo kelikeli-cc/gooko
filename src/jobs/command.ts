@@ -1,6 +1,7 @@
 // How a background command is run and followed: a wrapper in a process group of its own, its output in a log file, its
 // exit code in a file beside it. The server starts one with it (src/jobs/jobs.ts), and so does the bash tool in each
 // Pi (extensions/bash-to-background.ts), so a command that takes long can go from one to the other as it runs.
+import { execFileSync } from "node:child_process";
 import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 
 /** Runs the command as Pi's bash tool does, and leaves its exit code where the server looks for it. The wrapper's own
@@ -85,4 +86,15 @@ export function signalGroup(pid: number, signal: NodeJS.Signals): boolean {
 export function killGroup(pid: number): void {
   if (process.platform === "darwin") signalGroup(pid, "SIGSTOP");
   signalGroup(pid, "SIGKILL");
+}
+
+/** Whether `pid` is the wrapper of the job with this log: its command line ends with the job's exit file. */
+export function isJobProcess(pid: number, logPath: string): boolean {
+  try {
+    return execFileSync("ps", ["-ww", "-o", "command=", "-p", String(pid)], { encoding: "utf8", timeout: 5000 })
+      .trimEnd()
+      .endsWith(` ${exitPath(logPath)}`);
+  } catch {
+    return false;
+  }
 }

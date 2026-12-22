@@ -43,6 +43,7 @@ import {
   queryCommandMetaBatch,
   queryCommandsForRun,
   queryConversationCommandMessage,
+  queryHasToolResult,
   queryInterruptedMessages,
   queryPersistedBackgroundIds,
   queryQueuedCommands,
@@ -1097,6 +1098,9 @@ export class Store {
     return queryPersistedBackgroundIds(this.#db, conversationId, customType);
   }
 
+  hasToolResult(conversationId: string, callId: string): boolean {
+    return queryHasToolResult(this.#db, conversationId, callId);
+  }
   dismissInterrupted(conversationId: string): void {
     this.#db.exec("BEGIN IMMEDIATE");
     try {

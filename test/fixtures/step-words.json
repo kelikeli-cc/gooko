@@ -239,6 +239,10 @@
     "running": "正在查看后台命令 {target}",
     "done": "查看后台命令 {target}"
   },
+  "waitJobs": {
+    "running": "正在等后台命令结束",
+    "done": "等后台命令结束"
+  },
   "stopJob": {
     "running": "正在停止后台命令 {target}",
     "done": "停止后台命令 {target}"

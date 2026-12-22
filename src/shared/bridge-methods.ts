@@ -108,6 +108,8 @@ export const BRIDGE_METHODS = {
   start_job: { for: INTERACTIVE, area: "jobs", parentOnly: true },
   job_status: { for: INTERACTIVE, area: "jobs", parentOnly: true },
   stop_job: { for: INTERACTIVE, area: "jobs", parentOnly: true },
+  job_wait: { for: INTERACTIVE, area: "jobs", tool: false },
+  jobs_ended: { for: INTERACTIVE, area: "jobs", tool: false },
   job_log_read: { for: INTERACTIVE, area: "jobs", tool: false },
   adopt_job: { for: INTERACTIVE, area: "jobs", tool: false },
 

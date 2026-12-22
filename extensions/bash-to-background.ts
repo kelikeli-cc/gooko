@@ -62,7 +62,7 @@ export class MovedToBackground extends Error {
     const soFar = logTail(logPath, 40, 4000);
     this.text = [
       `Still running after ${Math.round(ranMs / 1000)} seconds, so it goes on in the background as ${id}: the same process, not started again. It has no result yet.`,
-      `You get a message with its exit code and last lines when it ends${stopsAfter ? ` (it is stopped after ${stopsAfter})` : ""}. Do not run it again or wait for it in bash: go on with work that does not depend on it, or end your turn and say what you are waiting for.`,
+      `You are told its exit code and last lines when it ends${stopsAfter ? ` (it is stopped after ${stopsAfter})` : ""}. Do not run it again or wait for it in bash: go on with work that does not depend on it; with none left, wait with job_status (wait_seconds) if it should end within minutes, or end your turn and say what you are waiting for.`,
       `Log: ${logPath}`,
       soFar ? `Output so far:\n${soFar}` : "No output so far.",
     ].join("\n");

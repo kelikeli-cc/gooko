@@ -202,6 +202,8 @@
   "chat.step.done.startJob": "Started background command {target}",
   "chat.step.running.checkJobs": "Checking background commands {target}",
   "chat.step.done.checkJobs": "Checked background commands {target}",
+  "chat.step.running.waitJobs": "Waiting for a background command",
+  "chat.step.done.waitJobs": "Waited for a background command",
   "chat.step.running.stopJob": "Stopping background command {target}",
   "chat.step.done.stopJob": "Stopped background command {target}",
   "chat.step.running.checkRuns": "Checking runs {target}",

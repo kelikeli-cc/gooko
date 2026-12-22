@@ -13,7 +13,7 @@
 // - When it ends it wakes the conversation as the system, with its exit code and last lines. Several ending within a
 //   few seconds go in one message; a conversation in the middle of a turn gets it once that turn ends.
 
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
@@ -26,10 +26,8 @@ import { personDir } from "../people.ts";
 import type { BackgroundJobInfo } from "../protocol.ts";
 import { isConversationId } from "../shared/conversation-ids.ts";
 import type { ConversationRow, Store } from "../store.ts";
-import { exitPath, isAlive, JOB_ID, logTail, MAX_LOG_BYTES, readExit, recordPath, signalGroup, wrapperArgs } from "./command.ts";
+import { exitPath, isAlive, isJobProcess, JOB_ID, logTail, MAX_LOG_BYTES, readExit, recordPath, signalGroup, wrapperArgs } from "./command.ts";
 import { buildJobsEndedMessage, formatDuration, jobOutcomeDetail } from "./format.ts";
-
-export { formatDuration };
 
 export type JobState = "running" | "exited" | "stopped" | "timed_out" | "lost";
 export type JobNotify = "on_complete" | "on_failure" | "none";
@@ -57,6 +55,8 @@ export interface JobRecord {
   told?: boolean;
   /** Claimed by `BackgroundPump` for delivery; turns into `told = true` once its custom message lands in `entries`. */
   claimed?: boolean;
+  /** The tool call whose result carries the news instead of a message: told once that result is stored. */
+  claimedCall?: string;
   /** When the message saying it ended landed in its conversation. */
   noticeAt?: number;
 }
@@ -92,6 +92,8 @@ export interface JobsDeps {
   readonly store: Store;
   readonly host: Pick<ConversationHost, "launchEnv">;
   readonly now?: () => number;
+  /** Whether Gooko holds new work, about to restart. */
+  readonly held?: () => boolean;
   readonly pollMs?: number;
   /** How long to wait for others ending too before waking a conversation. */
   readonly mergeMs?: number;
@@ -155,6 +157,11 @@ export class Jobs implements BackgroundSource {
     if (this.#poll) clearInterval(this.#poll);
     for (const pid of this.#ending) signalGroup(pid, "SIGKILL");
     this.#ending.clear();
+  }
+
+  /** A turn that waits for a command ends its wait (`waitForEnd`). */
+  get held(): boolean {
+    return this.#stopped || this.#deps.held?.() === true;
   }
 
   /** Process groups of the commands running now (the reaper leaves them alone). */
@@ -466,13 +473,8 @@ export class Jobs implements BackgroundSource {
   /** `BackgroundSource.claim`: marks all finished untold jobs of `conversationId` as claimed and builds the wake payload. */
   claim(conversationId: string): BackgroundClaim | undefined {
     if (!this.pending(conversationId)) return undefined;
-    const ended = this.#unclaimedEnded(conversationId);
+    const ended = this.#claimEnded(conversationId);
     if (ended.length === 0) return undefined;
-    this.#mergeDueAt.delete(conversationId);
-    for (const job of ended) {
-      job.claimed = true;
-      this.#save(job);
-    }
     const outcomes = ended.map((job) => jobOutcomeDetail(job, logTail));
     return {
       intent: "job",
@@ -482,6 +484,51 @@ export class Jobs implements BackgroundSource {
       commandDetails: { kind: "job", jobs: outcomes, failed: outcomes.some((j) => j.failed) },
       ids: ended.map((job) => job.id),
     };
+  }
+
+  #claimEnded(conversationId: string, callId?: string): JobRecord[] {
+    const ended = this.#unclaimedEnded(conversationId);
+    this.#mergeDueAt.delete(conversationId);
+    for (const job of ended) {
+      job.claimed = true;
+      if (callId) job.claimedCall = callId;
+      else delete job.claimedCall;
+      this.#save(job);
+    }
+    return ended;
+  }
+
+  /** What ended while a turn runs, to go with the result of its call `callId`: the turn need not be over to hear of it. */
+  claimForCall(conversationId: string, callId: string): string | undefined {
+    if (this.#stopped || this.#deps.store.conversation(conversationId)?.status === "archived") return undefined;
+    this.refreshConversation(conversationId);
+    const ended = this.#claimEnded(conversationId, callId);
+    if (ended.length === 0) return undefined;
+    return buildJobsEndedMessage(
+      ended.map((job) => jobOutcomeDetail(job, logTail)),
+      true,
+    );
+  }
+
+  /** `BackgroundSource.callStored`: also one let go before its result was stored after all. */
+  callStored(conversationId: string, callId: string): void {
+    const carried = this.#ofConversation(conversationId).filter((job) => !job.told && job.claimedCall === callId);
+    if (carried.length > 0)
+      this.delivered(
+        conversationId,
+        carried.map((job) => job.id),
+      );
+  }
+
+  /** `BackgroundSource.releaseCalls`: those whose result never got stored are to be told again. */
+  releaseCalls(conversationId: string): number {
+    const lost = this.#ofConversation(conversationId).filter((job) => job.claimed && job.claimedCall !== undefined);
+    if (lost.length > 0)
+      this.release(
+        conversationId,
+        lost.map((job) => job.id),
+      );
+    return lost.length;
   }
 
   /** `BackgroundSource.delivered`: marks claimed jobs as `told` once their `gooko-job` entry lands in `entries`. */
@@ -536,7 +583,7 @@ export class Jobs implements BackgroundSource {
       const persisted = this.#deps.store.persistedBackgroundIds(convId, "gooko-job");
       for (const job of claimedJobs) {
         delete job.claimed;
-        if (persisted.has(job.id)) job.told = true;
+        if (persisted.has(job.id) || (job.claimedCall && this.#deps.store.hasToolResult(convId, job.claimedCall))) job.told = true;
         this.#save(job);
       }
       this.#deps.onChange?.(convId);
@@ -705,44 +752,6 @@ function worthTelling(job: JobRecord): boolean {
   return job.notify === "on_complete" || job.state !== "exited" || job.exitCode !== 0;
 }
 
-/** What the model sees of a job (job_status, start_job). */
-export function jobView(job: JobRecord, now: number, withTail: boolean): Record<string, unknown> {
-  const tail = withTail ? logTail(job.logPath, 30, 3000) : undefined;
-  return {
-    id: job.id,
-    description: job.description,
-    command: job.command,
-    cwd: job.cwd,
-    state: job.state,
-    ...(job.exitCode !== undefined ? { exit_code: job.exitCode } : {}),
-    ...(job.reason ? { reason: job.reason } : {}),
-    started_at: hostTime(job.startedAt),
-    ...(job.endedAt !== undefined ? { ended_at: hostTime(job.endedAt) } : {}),
-    ran_for: formatDuration((job.endedAt ?? now) - job.startedAt),
-    ...(job.state === "running" ? { stops_after: formatDuration(job.timeoutMs) } : {}),
-    ...(job.state === "running" ? {} : { notice: noticeState(job) }),
-    notify: job.notify,
-    ...(job.secrets ? { secrets: job.secrets } : {}),
-    log_path: job.logPath,
-    ...(tail !== undefined ? { last_lines: tail } : {}),
-  };
-}
-
-/** A time on the host's clock, as the person there reads it: `2026-12-21 19:47:15 Asia/Singapore`. */
-function hostTime(at: number): string {
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const local = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "medium" }).format(at);
-  return tz ? `${local} ${tz}` : local;
-}
-
-/** Whether the message saying it ended reached the conversation: it waits while a turn runs, queued messages included. */
-function noticeState(job: JobRecord): string {
-  if (job.noticeAt !== undefined) return `delivered ${hostTime(job.noticeAt)}`;
-  if (job.claimed) return "being delivered";
-  if (!job.told) return "waiting: delivered once this conversation is idle (not while a turn runs, messages queued behind it included)";
-  return "nothing pending: seen with job_status, stop_job or its log, not asked for (notify), or delivered before Gooko restarted";
-}
-
 /** Where a conversation's commands leave their logs, exit codes and records. */
 export const jobsDir = (home: GookoHome, userId: string, conversationId: string) => {
   if (!isConversationId(conversationId)) throw clientError("Invalid conversation folder", "无效的对话目录");
@@ -777,16 +786,5 @@ function safeList(dir: string): string[] {
     return existsSync(dir) ? readdirSync(dir) : [];
   } catch {
     return [];
-  }
-}
-
-/** Whether `pid` is the wrapper of the job with this log: its command line ends with the job's exit file. */
-export function isJobProcess(pid: number, logPath: string): boolean {
-  try {
-    return execFileSync("ps", ["-ww", "-o", "command=", "-p", String(pid)], { encoding: "utf8", timeout: 5000 })
-      .trimEnd()
-      .endsWith(` ${exitPath(logPath)}`);
-  } catch {
-    return false;
   }
 }

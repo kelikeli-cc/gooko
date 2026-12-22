@@ -77,6 +77,14 @@ and teardown code in `src/gooko.ts`.
   turn that job starts reports the result; until then its owner gets an `info` note and its batch waits. A job that ends
   without such a turn while the conversation is idle (the person stops it in the app) must report and release
   `followUp` itself (`stopJobFor` in `src/gooko/settled.ts`).
+- **I14 A command's end is told once, in the turn if one runs.** While a turn runs, `jobs_ended` (asked at the end of
+  every tool call, `extensions/job-tools.ts`) claims what ended for that call (`claimedCall`); it counts as told only
+  once that call's result is stored (`callStored`). A result never stored gives it back (`releaseCalls`, on `settled`,
+  `exit` and `retired`), but not on the `settled` of an older turn while a newer one runs. What no tool result
+  carried is the pump's, as before.
+- **I15 A wait holds nothing back.** `job_status` with `wait_seconds` ends when a command ends, a message waits in Pi's
+  queue, the turn is stopped, its limit is up (`MAX_WAIT_SECONDS`) or Gooko holds new work (`Jobs.held`: an update must
+  not wait for it). It lives in memory only.
 
 ## Before you change it
 
@@ -110,7 +118,7 @@ and teardown code in `src/gooko.ts`.
 ## Tests
 
 - `pnpm verify`: `test/attention.test.ts`, `test/background-pump.test.ts`, `test/bash-to-background.test.ts`, `test/conversation-runs.test.ts`,
-  `test/conversation-handoff.test.ts`, `test/queue.test.ts`, `test/wakeup.test.ts`, `test/pbt-wake-gate.test.ts`
+  `test/conversation-handoff.test.ts`, `test/jobs.test.ts`, `test/job-tools.test.ts`, `test/queue.test.ts`, `test/wakeup.test.ts`, `test/pbt-wake-gate.test.ts`
 - `pnpm test:tear`: `test/models/attention.tear.ts`, `test/models/wake-gate.tear.ts`,
   `test/models/background-pump.tear.ts`, `test/models/conversation-runs.tear.ts`,
   `test/models/message-queue.tear.ts`

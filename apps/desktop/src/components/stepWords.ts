@@ -16,6 +16,7 @@ type BareVerb =
   | "designAvatars"
   | "listRoutines"
   | "listTasks"
+  | "waitJobs"
   | "closeTask"
   | "archiveTask"
   | "dismissSuggestion"
@@ -34,6 +35,7 @@ const BARE_VERBS = new Set<string>([
   "designAvatars",
   "listRoutines",
   "listTasks",
+  "waitJobs",
   "closeTask",
   "archiveTask",
   "dismissSuggestion",

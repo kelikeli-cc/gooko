@@ -277,6 +277,12 @@ export function queryPersistedBackgroundIds(db: DatabaseSync, conversationId: st
   return ids;
 }
 
+export function queryHasToolResult(db: DatabaseSync, conversationId: string, callId: string): boolean {
+  const sql =
+    "SELECT EXISTS(SELECT 1 FROM entries WHERE conversation_id = ? AND role = 'toolResult' AND json_extract(entry, '$.message.toolCallId') = ?) AS found";
+  return (db.prepare(sql).get(conversationId, callId) as { found: number }).found === 1;
+}
+
 export function queryInterruptedMessages(db: DatabaseSync, conversationId: string): string[] {
   return (
     db

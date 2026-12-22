@@ -460,7 +460,7 @@ export class Gooko {
       onPoke: (id) => this.#pump.poke(id),
       setPrSummary: (id, pr) => updatePrSummary(store, this.#prCache, id, pr) && host.listChanged(),
     });
-    this.#background = new Jobs({ home, store, host, onChange: () => host.listChanged(), onPoke: (id) => this.#pump.poke(id) });
+    this.#background = new Jobs({ home, store, host, held: () => this.#draining, onChange: () => host.listChanged(), onPoke: (id) => this.#pump.poke(id) });
     this.#pump.register(this.#notesSource).register(this.#background).register(this.#prFollow);
     this.#store.startSearchBackfill(this.#stopController.signal);
     // Wire attention callbacks & start expiry timer BEFORE background sources start or boot-reconcile.

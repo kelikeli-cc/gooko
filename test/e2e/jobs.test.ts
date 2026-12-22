@@ -174,3 +174,51 @@ test("real Pi E2E bash: a command that takes long frees the turn, what follows i
     await close();
   }
 });
+
+test("real Pi E2E background command: one that ends while the turn runs is told in that turn, and wakes nobody after", { timeout: 90_000 }, async () => {
+  const { store, host, jobs, conv, entries, text, settled, close } = await lab("in-turn");
+  try {
+    jobs.start();
+    const job = JSON.stringify({ command: "echo checked; exit 3", description: "Quick check" });
+    const other = JSON.stringify({ command: "sleep 1.5; echo other work" });
+    const first = settled();
+    assert.equal((await host.command("go", conv, { type: "prompt", message: `[TOOLJSON:start_job:${job}] [TOOLJSON:bash:${other}]` })).t, "ack");
+    await within(first, 30_000, "the turn");
+    // Past the time others that may end too are waited for, and a wake-up's turn.
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    const results = entries().filter((entry) => entry.message?.role === "toolResult");
+    const said = results.filter((entry) => text(entry).includes("A background command you started ended"));
+    assert.equal(said.length, 1);
+    assert.match(text(said[0]!), /Quick check.*exited with code 3.*checked/);
+    assert.equal(store.entries(conv, 500).filter((row) => row.intent === "job").length, 0, "no message of its own");
+    assert.equal(jobs.pendingCount(store.conversation(conv)!), 0);
+  } finally {
+    await close();
+  }
+});
+
+test("real Pi E2E job_status with wait_seconds: comes back when the command ends, or when the person writes", { timeout: 90_000 }, async () => {
+  const { store, host, jobs, conv, entries, text, settled, close } = await lab("wait");
+  try {
+    jobs.start();
+    const start = (seconds: number, description: string) => `[TOOLJSON:start_job:${JSON.stringify({ command: `sleep ${seconds}; echo done`, description })}]`;
+    const wait = `[TOOLJSON:job_status:${JSON.stringify({ wait_seconds: 60 })}]`;
+    const waited = () => entries().filter((entry) => entry.message?.role === "toolResult" && entry.message.toolName === "job_status");
+    const first = settled();
+    await host.command("one", conv, { type: "prompt", message: `${start(2, "Short")} ${wait}` });
+    await within(first, 30_000, "the turn that waits");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.match(text(waited()[0]!), /A background command you started ended.*Short/);
+
+    const second = settled();
+    await host.command("two", conv, { type: "prompt", message: `${start(40, "Long")} ${wait}` });
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    await host.command("three", conv, { type: "prompt", message: "how is it going?" });
+    await within(second, 20_000, "the turn its person wrote into");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.match(text(waited()[1]!), /a message for you came in/);
+    assert.equal(jobs.runningCount(store.conversation(conv)!), 1, "the command goes on");
+  } finally {
+    await close();
+  }
+});

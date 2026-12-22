@@ -307,6 +307,7 @@ export type StepVerb =
   | "runRoutine"
   | "startJob"
   | "checkJobs"
+  | "waitJobs"
   | "stopJob"
   | "checkRuns"
   | "checkRun"
@@ -394,6 +395,7 @@ export function describeToolStep(name: string, args: unknown): ToolStepLabel {
     const risks = shellRisks(record ? (stringField(record, ["command"]) ?? "") : "");
     return risks.length ? { ...label, risks } : label;
   }
+  if (lower === "job_status" && Number(record?.wait_seconds) > 0) return { verb: "waitJobs" };
   return describeGookoTool(lower, record) ?? describeMcp(name.trim(), record) ?? { verb: "tool", subject: name.trim(), ...readableTarget(record) };
 }
 

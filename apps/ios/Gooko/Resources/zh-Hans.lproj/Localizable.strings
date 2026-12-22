@@ -674,6 +674,8 @@
 "tool.verb.startJob.running" = "正在后台运行 %@";
 "tool.verb.checkJobs.done" = "查看后台命令 %@";
 "tool.verb.checkJobs.running" = "正在查看后台命令 %@";
+"tool.verb.waitJobs.done" = "等后台命令结束";
+"tool.verb.waitJobs.running" = "正在等后台命令结束";
 "tool.verb.stopJob.done" = "停止后台命令 %@";
 "tool.verb.stopJob.running" = "正在停止后台命令 %@";
 "tool.verb.notify.done" = "通知你%@";

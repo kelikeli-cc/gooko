@@ -674,6 +674,8 @@
 "tool.verb.startJob.running" = "Starting background command %@";
 "tool.verb.checkJobs.done" = "Check background commands %@";
 "tool.verb.checkJobs.running" = "Checking background commands %@";
+"tool.verb.waitJobs.done" = "Wait for a background command";
+"tool.verb.waitJobs.running" = "Waiting for a background command";
 "tool.verb.stopJob.done" = "Stop background command %@";
 "tool.verb.stopJob.running" = "Stopping background command %@";
 "tool.verb.notify.done" = "Notify you %@";

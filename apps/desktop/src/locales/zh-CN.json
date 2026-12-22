@@ -202,6 +202,8 @@
   "chat.step.done.startJob": "后台运行 {target}",
   "chat.step.running.checkJobs": "正在查看后台命令 {target}",
   "chat.step.done.checkJobs": "查看后台命令 {target}",
+  "chat.step.running.waitJobs": "正在等后台命令结束",
+  "chat.step.done.waitJobs": "等后台命令结束",
   "chat.step.running.stopJob": "正在停止后台命令 {target}",
   "chat.step.done.stopJob": "停止后台命令 {target}",
   "chat.step.running.checkRuns": "正在查看运行记录{target}",

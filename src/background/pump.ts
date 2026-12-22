@@ -197,9 +197,12 @@ export class BackgroundPump {
     for (const raw of entries) {
       const entry = raw as {
         type?: unknown;
+        message?: { role?: unknown; toolCallId?: unknown };
         customType?: unknown;
         details?: { commandKey?: unknown; deliveryIds?: unknown; noteIds?: unknown };
       } | null;
+      const callId = entry?.message?.role === "toolResult" ? entry.message.toolCallId : undefined;
+      if (typeof callId === "string") for (const source of this.#sources) source.callStored?.(conversationId, callId);
       if (entry?.type !== "custom_message") continue;
       const cmdKey = typeof entry.details?.commandKey === "string" ? entry.details.commandKey : undefined;
       if (tracked && cmdKey) {
@@ -249,6 +252,7 @@ export class BackgroundPump {
         released += 1;
       }
     }
+    if (reason === "settled" || reason === "exit" || reason === "retired") released += this.#releaseCalls(conversationId, reason);
     if (reason === "send_message_error" || reason === "wake_failed" || reason === "retired") {
       this.#deps.cancelBackgroundRunIfStarting(conversationId);
     }
@@ -262,6 +266,12 @@ export class BackgroundPump {
       }
     }
     return released;
+  }
+
+  /** What went with a tool call that will not be stored any more. A turn that began before this one settled keeps its own. */
+  #releaseCalls(conversationId: string, reason: BackgroundReleaseReason): number {
+    if (reason === "settled" && this.#deps.gate.running(conversationId)) return 0;
+    return this.#sources.reduce((count, source) => count + (source.releaseCalls?.(conversationId) ?? 0), 0);
   }
 
   /** True when `conversationId` currently holds claimed-but-not-yet-persisted background deliveries. */
