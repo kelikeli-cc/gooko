@@ -172,6 +172,10 @@ export function isRuntimeBusy(r: Runtime | undefined, allowOnePending = false): 
 export function clearRuntimeForExit(runtime: Runtime): boolean {
   clearTimeout(runtime.idleTimer);
   runtime.idleTimer = undefined;
+  // A line held for the running tool is of the process that is gone, and at shutdown the store closes next.
+  clearTimeout(runtime.tailTimer);
+  runtime.tailTimer = undefined;
+  runtime.heldTail = undefined;
   Object.assign(runtime, {
     process: "none" as ProcessPhase,
     retry: undefined,

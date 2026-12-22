@@ -343,3 +343,15 @@ test("holdToolTail sends the newest held-back line once the throttle window has 
   t.mock.timers.tick(400);
   assert.equal(sent.join(), "three");
 });
+
+test("a tool line held back goes with its Pi process: nothing is sent after it ended", async (t) => {
+  const { holdToolTail } = await import("../src/conversation-fit.ts");
+  const { clearRuntimeForExit, createRuntime } = await import("../src/conversation-runtime.ts");
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const sent: unknown[] = [];
+  const runtime = createRuntime("s1", false);
+  holdToolTail(runtime as { heldTail?: unknown }, "last line", (line) => sent.push(line));
+  clearRuntimeForExit(runtime);
+  t.mock.timers.tick(1000);
+  assert.deepEqual(sent, []);
+});
