@@ -17,9 +17,12 @@ import {
   type PrSeen,
   QUIET_MS,
 } from "../src/projects/pr-watch.ts";
+import type { Project } from "../src/projects.ts";
 import type { ConversationPrSummary, InputDetails, PrInfo, SessionWorkspace } from "../src/protocol.ts";
-import { BADGE_REFRESH_MS, DISCOVER_MS, loadFollowState, MAX_WAKES_PER_DAY, MIN_GAP_MS, PrFollower } from "../src/sessions/pr-follow.ts";
+import { BADGE_REFRESH_MS, DISCOVER_MS, MAX_WAKES_PER_DAY, MIN_GAP_MS, PrFollower } from "../src/sessions/pr-follow.ts";
+import { loadFollowState } from "../src/sessions/pr-follow-state.ts";
 import { handleSessionRequest } from "../src/sessions/requests.ts";
+import { savePersonSettings } from "../src/settings.ts";
 import { cleanupCandidates } from "../src/tasks/cleanup.ts";
 import { repoWithUpstream, scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
 
@@ -47,6 +50,8 @@ function snap(over: Partial<PrSnapshot> = {}): PrSnapshot {
     mergeable: "MERGEABLE",
     reviewDecision: "REVIEW_REQUIRED",
     viewer: "me",
+    author: "me",
+    createdAt: T0 - 60 * MIN,
     complete: true,
     checks: [check("ci / lint", "SUCCESS")],
     threads: [],
@@ -301,6 +306,7 @@ function follower(
   if (over.followed ?? true) pf.setEnabled("s1", true);
   return {
     pf,
+    home,
     store,
     gh,
     finds,
@@ -917,9 +923,10 @@ test("an unfollowed session's open PR badge is read again now and then, and only
   assert.equal(f.gh.snapshot, 1);
   assert.equal(f.gh.find, 0);
   assert.equal(f.badges.get("s1")?.state, "MERGED");
-  // What reads the badge sees the merge: the task's rule (`state === "MERGED"`) and the session cleanup.
+  // What reads the badge sees the merge: the task's rule (`state === "MERGED"`) and the session cleanup, a day later.
+  const dayLater = f.store.conversation("s1")!.createdAt + 24 * 60 * MIN;
   assert.deepEqual(
-    cleanupCandidates(f.store, (id) => f.badges.get(id), T0 + 30 * MIN).map((c) => [c.session.id, c.reason]),
+    cleanupCandidates(f.store, (id) => f.badges.get(id), dayLater).map((c) => [c.session.id, c.reason]),
     [["s1", "merged"]],
   );
   // Nothing else: no state, no round, no wake, not followed.
@@ -942,4 +949,74 @@ test("an unfollowed session's open PR badge is read again now and then, and only
   assert.equal(f.gh.snapshot, 2);
   assert.equal(f.sent.length, 0);
   f.pf.stop();
+});
+
+test("PRs followed without asking: one the session opened is taken up after its turn, with what came while it ran", async () => {
+  const f = follower({ followed: false });
+  const project = { id: "app", folders: [], prFollow: { ignoredChecks: [], auto: true } } as unknown as Project;
+  const settle = async (at: number) => {
+    f.at(at);
+    await f.pf.checkAfterTurn(f.store.conversation("s1")!, project);
+  };
+  const remark = { comments: [note(1, "ox", "please rename this", T0 - 10 * MIN)] };
+  // Neither the project nor its person chose it: not even looked for.
+  await f.pf.checkAfterTurn(f.store.conversation("s1")!);
+  assert.deepEqual([f.gh.find, f.pf.enabled("s1")], [0, false]);
+  // Someone else's PR on the branch (checked out to review it), or a draft: left alone.
+  f.set(snap({ author: "bob", ...remark }));
+  await settle(T0);
+  f.set(snap({ state: "DRAFT", ...remark }));
+  await settle(T0);
+  assert.equal(f.pf.enabled("s1"), false);
+  f.set(snap(remark));
+  await settle(T0);
+  assert.deepEqual([f.pf.follows("s1", URL), f.sent.length], [true, 1]);
+  assert.match(f.sent[0]!, /please rename this/);
+  // Turned off by its person: no later turn or look takes it up again, until they turn it on.
+  f.pf.setEnabled("s1", false, URL);
+  await settle(T0 + 60 * MIN);
+  assert.equal(f.pf.enabled("s1"), false);
+  f.pf.setEnabled("s1", true, URL);
+  assert.equal(f.pf.follows("s1", URL), true);
+});
+
+test("PRs followed without asking: an older open PR is taken up by its badge, its old remarks not news; the project's no wins", async () => {
+  const f = follower({ followed: false });
+  savePersonSettings(f.home, TEST_USER, { autoFollowPrs: true });
+  const row = f.store.conversation("s1")!;
+  const off = { id: "app", folders: [], prFollow: { ignoredChecks: [], auto: false } } as unknown as Project;
+  await f.pf.checkAfterTurn(row, off);
+  assert.deepEqual([f.gh.find, f.pf.enabled("s1")], [0, false]);
+  f.badges.set("s1", { number: 7, url: URL, state: "OPEN", draft: false });
+  f.set(snap({ createdAt: T0 - 5 * 24 * 60 * MIN, comments: [note(1, "ox", "old remark", T0 - 60 * MIN)] }));
+  await f.pf.refreshBadges();
+  assert.equal(f.pf.follows("s1", URL), true);
+  await f.check();
+  assert.equal(f.sent.length, 0);
+});
+
+test("a followed PR nothing moved on for two working days is handed over once more, only when the session could settle something", async () => {
+  const f = follower();
+  const DAY = 24 * 60 * MIN;
+  // T0 is a Sunday. The failure was there when following started, so it was never news.
+  const stuck = failingAt("aaa", T0 - 60 * MIN);
+  f.set(stuck);
+  await f.check();
+  f.at(T0 + 2 * DAY);
+  await f.check();
+  assert.equal(f.sent.length, 0, "Sunday does not count");
+  f.at(T0 + 3 * DAY);
+  await f.check();
+  assert.equal(f.sent.length, 1);
+  assert.match(f.sent[0]!, /Nothing moved on it for 2 working days[\s\S]*Failing check: ci \/ lint/);
+  // Once for a head.
+  f.at(T0 + 9 * DAY);
+  await f.check();
+  assert.equal(f.sent.length, 1);
+  // Green and waiting for a review: other people's, so nobody is woken.
+  const waits = follower();
+  await waits.check();
+  waits.at(T0 + 9 * DAY);
+  await waits.check();
+  assert.equal(waits.sent.length, 0);
 });

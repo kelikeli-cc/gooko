@@ -8,7 +8,7 @@ import { clientError } from "../client-errors.ts";
 import { gitAvailable } from "../git-available.ts";
 import type { GookoHome } from "../home.ts";
 import type { ProjectDetail, ProjectFolderDetail, ProjectInfo, ProjectScriptDetail } from "../protocol.ts";
-import { expandPath, loadSettings } from "../settings.ts";
+import { expandPath, loadPersonSettings, loadSettings } from "../settings.ts";
 import {
   canonicalPath,
   folderKeyBase,
@@ -241,7 +241,7 @@ function parsePrFollow(raw: unknown): Project["prFollow"] {
     ? obj.ignoredChecks.filter((name): name is string => typeof name === "string" && name.trim() !== "").map((name) => name.trim())
     : [];
   const instructions = typeof obj.instructions === "string" && obj.instructions.trim() ? obj.instructions.trim().slice(0, 2000) : undefined;
-  return { ignoredChecks, ...(instructions ? { instructions } : {}) };
+  return { ignoredChecks, ...(instructions ? { instructions } : {}), ...(typeof obj.auto === "boolean" ? { auto: obj.auto } : {}) };
 }
 
 /** The project's source folder that `path` is (or the worktree of, given its repository path). */
@@ -314,9 +314,11 @@ export function getProjectDetail(
     instructions: project.instructions,
     scripts: { start: scriptDetail(projects, project.start, { project: project.id, kind: "start" }) },
     notes: projectNotesMeta(home, project.id),
+    ...(project.prFollow.auto === undefined ? {} : { autoFollowPrs: project.prFollow.auto }),
     inherited: {
       branchPrefix: settings.branchPrefix,
       worktreeRoot: settings.worktreeRoot,
+      autoFollowPrs: loadPersonSettings(home, project.userId).autoFollowPrs,
     },
   };
 }
@@ -510,6 +512,13 @@ export async function saveProject(home: GookoHome, input: ProjectInput, env?: No
       } else {
         raw[key] = value;
       }
+    }
+
+    if (input.autoFollowPrs !== undefined) {
+      const { auto: _auto, ...rules } = raw.prFollow && typeof raw.prFollow === "object" ? (raw.prFollow as Record<string, unknown>) : {};
+      const prFollow = input.autoFollowPrs === null ? rules : { ...rules, auto: input.autoFollowPrs };
+      if (Object.keys(prFollow).length) raw.prFollow = prFollow;
+      else delete raw.prFollow;
     }
 
     const target = folders[targetIndex]!;

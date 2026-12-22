@@ -430,6 +430,24 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
                   )}
                 </div>
               )}
+              {detail.inherited.autoFollowPrs !== undefined && (
+                <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
+                  <span {...stylex.props(settingsStyles.label)}>
+                    <b {...stylex.props(settingsStyles.labelTitle)}>{t("project.autoFollowPrs")}</b>
+                  </span>
+                  <Select
+                    xstyle={settingsStyles.selectModel}
+                    aria-label={t("project.autoFollowPrs")}
+                    value={detail.autoFollowPrs === undefined ? "inherit" : detail.autoFollowPrs ? "on" : "off"}
+                    options={[
+                      { value: "inherit", label: t(detail.inherited.autoFollowPrs ? "project.autoFollowInheritOn" : "project.autoFollowInheritOff") },
+                      { value: "on", label: t("project.autoFollowOn") },
+                      { value: "off", label: t("project.autoFollowOff") },
+                    ]}
+                    onChange={(value) => void patchProject({ autoFollowPrs: value === "inherit" ? null : value === "on" }, undefined, true)}
+                  />
+                </div>
+              )}
               <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
                 <span {...stylex.props(settingsStyles.label)}>
                   <b {...stylex.props(settingsStyles.labelTitle)}>

@@ -33,6 +33,9 @@ export interface PrSnapshot {
   readonly reviewDecision: string | null;
   /** The account `gh` is logged in with: what it writes is the session's own. */
   readonly viewer: string;
+  /** Who opened it. */
+  readonly author: string;
+  readonly createdAt: number;
   /** False when a list hit its page size: some checks or threads may be missing. */
   readonly complete: boolean;
   readonly checks: readonly PrCheckRun[];
@@ -92,6 +95,8 @@ interface RawPr {
   url: string;
   state: string;
   isDraft: boolean;
+  author?: { login: string } | null;
+  createdAt?: string;
   mergeable: string;
   reviewDecision?: string | null;
   headRefOid: string;
@@ -131,6 +136,8 @@ function rawToSnapshot(pr: RawPr, viewer: string): PrSnapshot {
     mergeable: pr.mergeable,
     reviewDecision: pr.reviewDecision ?? null,
     viewer,
+    author: pr.author?.login ?? "",
+    createdAt: Date.parse(pr.createdAt ?? "") || 0,
     // The threads are read from the newest (last:100): older ones beyond them are what a partial answer misses.
     complete: !rollup?.contexts.pageInfo.hasNextPage && !pr.reviewThreads.pageInfo.hasPreviousPage,
     checks: (rollup?.contexts.nodes ?? []).map((node) => {
@@ -196,7 +203,7 @@ export async function fetchPrSnapshotsBatch(urls: readonly string[], env?: NodeJ
 
 const NOTE = "databaseId author{login __typename} authorAssociation body url";
 const PR_FIELDS = `
-  number url state isDraft mergeable headRefOid reviewDecision
+  number url state isDraft author{login} createdAt mergeable headRefOid reviewDecision
   reviewThreads(last:100){pageInfo{hasPreviousPage} nodes{id isResolved path line comments(last:10){nodes{${NOTE} createdAt}}}}
   comments(last:50){nodes{${NOTE} createdAt}}
   reviews(last:30){nodes{${NOTE} state submittedAt}}

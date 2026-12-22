@@ -57,6 +57,8 @@ export interface SettingsSnapshot {
   quietHours?: QuietHours;
   /** An assistant may mark a notification time-sensitive on its own judgment (default on). */
   aiTimeSensitive?: boolean;
+  /** This person's pull requests are followed without asking (default off); absent: an older server. */
+  autoFollowPrs?: boolean;
   /** Pushes to this person's phone: on at all, also while they are at a Mac, and when a task asks them something. */
   push?: PersonPushSettings;
   /** The language this person named for replies; absent: the one they write in. */

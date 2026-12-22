@@ -1,6 +1,6 @@
 // What the server tidies up by itself: an assistant's
 // task nothing moved on for a week is finished, a session of no open task is archived once its pull request is merged
-// or after 30 silent days, a follow-up about a task writes what it found on it, and the app icon's count follows the
+// for a day, or after 30 silent days, a follow-up about a task writes what it found on it, and the app icon's count follows the
 // tasks stopped on their person.
 
 import assert from "node:assert/strict";
@@ -11,7 +11,7 @@ import type { ConversationInfo } from "../src/protocol.ts";
 import type { PushNotifyEvent } from "../src/push/routing.ts";
 import { handleRoutineDialog } from "../src/routines/dialog.ts";
 import { saveRoutineSchedule, watchExpiredNote } from "../src/routines/run.ts";
-import { AUTO_DONE_AFTER_MS, autoDone, SESSION_SILENT_MS, sessionCleanup } from "../src/tasks/cleanup.ts";
+import { AUTO_DONE_AFTER_MS, autoDone, MERGED_KEEP_MS, SESSION_SILENT_MS, sessionCleanup } from "../src/tasks/cleanup.ts";
 import { taskInfoOf } from "../src/tasks/requests.ts";
 import { DONE_BY_SERVER, localDay, type TaskStatus } from "../src/tasks/state.ts";
 import { TaskWatch } from "../src/tasks/watch.ts";
@@ -61,12 +61,19 @@ test("auto-complete: an assistant's quiet or ready task after 7 days; never with
     assert.equal(autoDone(open(status(attention, reason)), still, NOW), false, `${attention}/${reason}`);
 });
 
-test("the one cleanup rule: a session of no open task goes when its pull request is merged or after 30 silent days", () => {
-  assert.equal(sessionCleanup({ ofOpenTask: false, prMerged: true, lastActivity: NOW }, NOW), "merged");
-  assert.equal(sessionCleanup({ ofOpenTask: false, prMerged: false, lastActivity: NOW - SESSION_SILENT_MS }, NOW), "silent");
-  assert.equal(sessionCleanup({ ofOpenTask: false, prMerged: false, lastActivity: NOW - 29 * DAY }, NOW), undefined);
+test("the one cleanup rule: a session of no open task goes a day after its pull request is merged or after 30 silent days", () => {
+  const none = { open: false, merged: false };
+  const merged = { open: false, merged: true };
+  assert.equal(sessionCleanup({ ofOpenTask: false, prs: merged, lastActivity: NOW - MERGED_KEEP_MS }, NOW), "merged");
+  // Its last word, or its task's end, is less than a day ago: its person may still go on in it.
+  assert.equal(sessionCleanup({ ofOpenTask: false, prs: merged, lastActivity: NOW - DAY + 1 }, NOW), undefined);
+  assert.equal(sessionCleanup({ ofOpenTask: false, prs: merged, lastActivity: NOW - 5 * DAY, lastMoved: NOW - DAY + 1 }, NOW), undefined);
+  assert.equal(sessionCleanup({ ofOpenTask: false, prs: none, lastActivity: NOW - SESSION_SILENT_MS }, NOW), "silent");
+  assert.equal(sessionCleanup({ ofOpenTask: false, prs: none, lastActivity: NOW - 29 * DAY }, NOW), undefined);
+  // One with a pull request open is never archived by it, however long nobody wrote.
+  assert.equal(sessionCleanup({ ofOpenTask: false, prs: { open: true, merged: false }, lastActivity: NOW - 90 * DAY }, NOW), undefined);
   // A session an open task stands on is never archived by it, merged or silent.
-  assert.equal(sessionCleanup({ ofOpenTask: true, prMerged: true, lastActivity: NOW - 90 * DAY }, NOW), undefined);
+  assert.equal(sessionCleanup({ ofOpenTask: true, prs: merged, lastActivity: NOW - 90 * DAY }, NOW), undefined);
 });
 
 /** A store, a host whose facts the test sets, and a watch that archives by setting the status (and records how). */
@@ -115,6 +122,7 @@ test("the watch finishes a week-old quiet or ready task by itself, says nothing,
   const { store, watch, tasks, info, running, sent, session, untouched, settle } = setup("cleanup-auto");
   const quiet = tasks.forSession(store.conversation(session("s-quiet", 8 * DAY))!);
   const ready = tasks.forSession(store.conversation(session("s-ready", 8 * DAY))!);
+  tasks.turnEnded("s-ready", "合并 PR");
   info.set("s-ready", { pr: { number: 4, url: "https://example.com/pr/4", state: "MERGED", draft: false } });
   watch.sync();
   assert.equal(tasks.get(ready.id)?.status.reason, "ready");
@@ -132,6 +140,8 @@ test("the watch finishes a week-old quiet or ready task by itself, says nothing,
   const mine = tasks.create({ userId: TEST_USER, list: TEST_MAIN, title: "续签域名", owner: "person" });
   for (const task of [quiet, ready, withPr, busy, fresh, todo, parked, unread, mine]) untouched(task.id, 8 * DAY);
   untouched(fresh.id, 2 * DAY);
+  // Ready by a merge: a day is enough.
+  untouched(ready.id, DAY);
   watch.sync();
   const doneBy = (id: string) => tasks.get(id)?.doneBy ?? null;
   assert.deepEqual(
@@ -144,7 +154,11 @@ test("the watch finishes a week-old quiet or ready task by itself, says nothing,
   tasks.reopen(quiet.id);
   watch.sync();
   assert.equal(tasks.get(quiet.id)?.doneAt, null);
-  // The ready one's session goes with it (its pull request was merged): the cleanup rule, below.
+  // The ready one's session stays a day after it (its pull request was merged): the cleanup rule, below.
+  await settle();
+  assert.equal(store.conversation("s-ready")?.status, "ready");
+  store.tasks.update(ready.id, { doneAt: Date.now() - DAY });
+  watch.sync();
   await settle();
   assert.equal(store.conversation("s-ready")?.status, "archived");
   watch.stop();
@@ -153,7 +167,7 @@ test("the watch finishes a week-old quiet or ready task by itself, says nothing,
 
 test("cleanup: a finished task's session goes with its merged PR (branch too) or after 30 silent days; an open task's never; one running waits", async () => {
   const { store, watch, tasks, info, running, archived, session, settle } = setup("cleanup-sessions");
-  const merged = tasks.forSession(store.conversation(session("s-merged"))!);
+  const merged = tasks.forSession(store.conversation(session("s-merged", 2 * DAY))!);
   info.set("s-merged", { pr: { number: 7, url: "https://example.com/pr/7", state: "MERGED", draft: false } });
   const silent = tasks.forSession(store.conversation(session("s-silent", 31 * DAY))!);
   const recent = tasks.forSession(store.conversation(session("s-recent", 20 * DAY))!);
@@ -166,10 +180,20 @@ test("cleanup: a finished task's session goes with its merged PR (branch too) or
   session("s-old", 45 * DAY);
   session("s-none-new", DAY, { followUp: true });
   // Finished, merged, but a turn still runs in it: it waits for the turn.
-  const busy = tasks.forSession(store.conversation(session("s-busy"))!);
+  const busy = tasks.forSession(store.conversation(session("s-busy", 2 * DAY))!);
   info.set("s-busy", { pr: { number: 9, url: "https://example.com/pr/9", state: "MERGED", draft: false } });
   running.add("s-busy");
-  for (const task of [merged, silent, recent, busy]) tasks.close(task.id, "person");
+  // Merged, but another pull request it follows is still open: its task is not finished, and once it is, it stays.
+  const another = tasks.forSession(store.conversation(session("s-another", 2 * DAY))!);
+  info.set("s-another", { pr: { number: 10, url: "https://github.com/acme/app/pull/10", state: "MERGED", draft: false } });
+  const follows = { on: true, approved: ["https://github.com/acme/app/pull/11"], prs: {}, wakes: [] };
+  store.kvSet("pr-follow:s-another", JSON.stringify(follows));
+  watch.sync();
+  assert.equal(tasks.get(another.id)?.status.attention, "quiet");
+  for (const task of [merged, silent, recent, busy, another]) {
+    tasks.close(task.id, "person");
+    store.tasks.update(task.id, { doneAt: Date.now() - DAY });
+  }
   watch.sync();
   await settle();
   assert.deepEqual(
@@ -182,8 +206,8 @@ test("cleanup: a finished task's session goes with its merged PR (branch too) or
     ],
   );
   assert.deepEqual(
-    ["s-recent", "s-open-merged", "s-none-new", "s-busy"].map((id) => store.conversation(id)?.status),
-    ["ready", "ready", "ready", "ready"],
+    ["s-recent", "s-open-merged", "s-none-new", "s-busy", "s-another"].map((id) => store.conversation(id)?.status),
+    ["ready", "ready", "ready", "ready", "ready"],
   );
   // Its task lets go of an archived session (it stays finished).
   assert.deepEqual([tasks.get(merged.id)?.sessionId, tasks.get(merged.id)?.pastSessions, tasks.get(merged.id)?.doneBy], [null, ["s-merged"], "person"]);

@@ -99,6 +99,7 @@ export async function handleProjectRequest(ctx: GookoRequestContext, method: Met
           copyFiles: strings("copyFiles"),
           env,
           instructions: str("instructions"),
+          ...(params.autoFollowPrs === null ? { autoFollowPrs: null } : { autoFollowPrs: bool("autoFollowPrs") }),
         },
         { ...process.env, ...toolEnv(ctx.home) },
       );
