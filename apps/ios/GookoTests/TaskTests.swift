@@ -124,7 +124,8 @@ struct TaskTests {
         #expect(items[0].tasks.map(\.id) == ["ask", "news", "run"])
         #expect(items[0].parked.map(\.id) == ["later"])
         #expect(items[0].lead?.id == "ask")
-        #expect(items[0].updatedAt == 9)
+        // Not the 9 of the one set aside, which would put another task's time beside the title and move the project up.
+        #expect(items[0].updatedAt == 5)
         #expect(items[0].unreadSessionIds == ["s-ask", "s-news"])
         #expect(items[1].count == 0 && items[2].count == 0 && items[3].count == 0)
         // A finished task's session is not the map's: nothing unread is counted for it.
@@ -140,8 +141,8 @@ struct TaskTests {
         let resting = HomeProjectItem.build(
             projects: projects, tasks: [task("p", .parked, updatedAt: 3, project: "docs")], conversations: [],
             noProjectTitle: "No project")
-        #expect(resting.map(\.id) == ["docs", "app", "blog", "web"])
-        #expect(resting[0].lead == nil && resting[0].count == 1)
+        #expect(resting.map(\.id) == ["app", "blog", "docs", "web"])
+        #expect(resting[2].lead == nil && resting[2].count == 1)
 
         #expect(
             HomeRoute.home(for: "s-run", project: "app", isSession: true, projects: ["app"]) == [

@@ -361,7 +361,7 @@ struct TasksView: View {
     }
 }
 
-/// A task's mark, the same on the list and on the map: a red dot for what has stopped on the person, a ring for their
+/// A task's mark, the same on the list and on a project's page: a red dot for what has stopped on the person, a ring for their
 /// turn, a small blue dot for a reply they have not read, a breathing dot for work under way, nothing for the rest.
 struct TaskMark: View {
     let attention: TaskAttention

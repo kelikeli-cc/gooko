@@ -23,7 +23,6 @@ struct HomeShellView: View {
             projects: appState.projects.map { ($0.id, $0.title) }, tasks: appState.tasks,
             conversations: appState.conversations, noProjectTitle: L10n.t("home.noProject"))
         let isConnected = appState.connectionStatus == .connected
-        let hasUnread = appState.conversations.contains { $0.setup != "archived" && $0.unread }
 
         NavigationStack(path: $path) {
             List {
@@ -107,20 +106,7 @@ struct HomeShellView: View {
                         .accessibilityHint(L10n.t("home.reconnectHint"))
                     }
                 }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    if hasUnread {
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            let ids = appState.conversations
-                                .filter { $0.setup != "archived" && $0.unread }
-                                .map(\.id)
-                            appState.markAllRead(conversations: ids)
-                        } label: {
-                            Image(systemName: "text.badge.checkmark")
-                        }
-                        .disabled(!isConnected)
-                        .accessibilityLabel(L10n.t("home.markAllRead"))
-                    }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button(action: onOpenSettings) {
                         Image(systemName: "gearshape")
                     }

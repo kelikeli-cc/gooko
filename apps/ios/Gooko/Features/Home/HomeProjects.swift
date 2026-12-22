@@ -18,8 +18,8 @@ struct HomeProjectItem: Identifiable, Equatable {
     var count: Int { tasks.count + parked.count }
     /// The task that most needs the person, if any is not set aside.
     var lead: TaskInfo? { tasks.first }
-    /// When anything in it last changed (ms); 0 when it is empty.
-    var updatedAt: Double { (tasks + parked).map(\.updatedAt).max() ?? 0 }
+    /// When any of its tasks last changed (ms); 0 without one. Those set aside do not count: they are out of the way.
+    var updatedAt: Double { tasks.map(\.updatedAt).max() ?? 0 }
 
     /// `projects`: id and title of each configured project. `noProjectTitle`: what "No project" is called.
     static func build(
@@ -53,8 +53,8 @@ struct HomeProjectItem: Identifiable, Equatable {
     }
 }
 
-/// A project row on Home, shaped like an assistant's: a folder badge the size of its avatar, the name and when anything in
-/// it last changed, then one line of what is in it.
+/// A project row on Home, shaped like an assistant's: a folder badge the size of its avatar, the name, then the task
+/// that most needs the person: its mark, its time and its title.
 struct HomeProjectRow: View {
     let item: HomeProjectItem
 
@@ -98,20 +98,32 @@ struct HomeProjectRow: View {
         return L10n.t("home.project.empty")
     }
 
-    /// The mark of the task it speaks for, then when anything in it last changed (as an assistant's row shows its last
-    /// message). How many tasks it holds shows inside, not here.
+    /// The mark and the time of the task named under it. How many tasks it holds shows inside, not here.
+    @ViewBuilder
     private var trailing: some View {
-        HStack(spacing: 6) {
-            if let lead = item.lead {
-                TaskMark(attention: lead.attention)
-            }
-            if item.updatedAt > 0 {
-                Text(ConversationRow.compactRelativeTime(fromMillis: item.updatedAt))
+        if let lead = item.lead {
+            HStack(spacing: 6) {
+                if let color = Self.markColor(lead.attention) {
+                    Circle().fill(color)
+                        .frame(width: 7, height: 7)
+                        .accessibilityHidden(true)
+                }
+                Text(ConversationRow.compactRelativeTime(fromMillis: lead.updatedAt))
                     .font(GookoFont.metaDigits)
                     .foregroundStyle(.secondary)
             }
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
         }
-        .lineLimit(1)
-        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    /// Only what asks for the person has a mark here, simpler than `TaskMark` as no words explain it: red for what has
+    /// stopped on them, blue for something to look at (an assistant's unread dot). Work under way needs nothing.
+    static func markColor(_ attention: TaskAttention) -> Color? {
+        switch attention {
+        case .blocked: .red
+        case .yours, .news: .blue
+        case .running, .quiet, .parked, .done: nil
+        }
     }
 }
