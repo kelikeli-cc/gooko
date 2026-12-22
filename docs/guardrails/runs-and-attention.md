@@ -72,6 +72,11 @@ and teardown code in `src/gooko.ts`.
   end; from then on only the job does, also when the command ended or was stopped while it was being handed over (Stop
   then goes through `stop_job`, which tells nothing). The command runs from its start under the job's wrapper with its
   output in the job's log, so nothing about the process changes when it is handed over.
+- **I13 Delegated work that waits for a command is not done.** A delegated turn that ends well while a job of its
+  conversation is sure to wake it (`Jobs.awaited`: running with `on_complete`, or ended untold) keeps `followUp`, so the
+  turn that job starts reports the result; until then its owner gets an `info` note and its batch waits. A job that ends
+  without such a turn while the conversation is idle (the person stops it in the app) must report and release
+  `followUp` itself (`stopJobFor` in `src/gooko/settled.ts`).
 
 ## Before you change it
 

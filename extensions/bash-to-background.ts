@@ -6,11 +6,12 @@
 // it over moves no process and breaks no pipe. One that ends before that leaves nothing behind.
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, truncateSync } from "node:fs";
+import { constants } from "node:os";
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
+import { setImmediate as nextLoop, setTimeout as sleep } from "node:timers/promises";
 import type { BashOperations } from "@earendil-works/pi-coding-agent";
-import { exitPath, isAlive, logTail, readExit, signalGroup, wrapperArgs } from "../src/jobs/command.ts";
+import { exitPath, isAlive, killGroup, logTail, MAX_LOG_BYTES, readExit, wrapperArgs } from "../src/jobs/command.ts";
 
 /** How long a command may hold the conversation. */
 const FOREGROUND_MS = 60_000;
@@ -21,6 +22,9 @@ const LIMIT_NEAR_MS = 10_000;
 /** After the server left it here (too many run already), it is asked again this much later. */
 const ASK_AGAIN_MS = 30_000;
 const TICK_MS = 100;
+/** Read of the log in one go. */
+const READ_BYTES = 1024 * 1024;
+const LEFTOVER_MS = 60_000;
 
 export interface HandOver {
   readonly id: string;
@@ -36,6 +40,7 @@ export interface MoveOptions {
   readonly dir: string;
   readonly foregroundMs?: number;
   readonly steeredMs?: number;
+  readonly maxLogBytes?: number;
 }
 
 export interface MoveCall {
@@ -72,13 +77,14 @@ function endWithPi(pid: number): void {
   if (endsWithPi) return;
   endsWithPi = true;
   process.on("exit", () => {
-    for (const each of ours) signalGroup(each, "SIGKILL");
+    for (const each of ours) killGroup(each);
   });
 }
 
 export function movingBashOperations(options: MoveOptions, call: MoveCall): BashOperations {
   const foregroundMs = options.foregroundMs ?? FOREGROUND_MS;
   const steeredMs = options.steeredMs ?? STEERED_MS;
+  const maxLogBytes = options.maxLogBytes ?? MAX_LOG_BYTES;
   return {
     async exec(command, cwd, { onData, signal, timeout, env }) {
       if (timeout !== undefined && (!Number.isFinite(timeout) || timeout <= 0)) throw new Error("Invalid timeout: must be a finite number of seconds");
@@ -88,55 +94,71 @@ export function movingBashOperations(options: MoveOptions, call: MoveCall): Bash
       mkdirSync(options.dir, { recursive: true });
       const id = `job_${randomBytes(4).toString("hex")}`;
       const logPath = join(options.dir, `${id}.log`);
-      const out = openSync(logPath, "a");
-      const log = openSync(logPath, "r");
-      const buffer = Buffer.alloc(64 * 1024);
-      /** Passes on what the log has that was not read yet; whether there was any. */
-      const read = (): boolean => {
-        let any = false;
-        for (let n = readSync(log, buffer, 0, buffer.length, null); n > 0; n = readSync(log, buffer, 0, buffer.length, null)) {
-          any = true;
-          onData(Buffer.from(buffer.subarray(0, n)));
-        }
-        return any;
-      };
       const startedAt = Date.now();
       const ran = () => Date.now() - startedAt;
-      let child: ChildProcess;
-      try {
-        child = spawn("/bin/bash", wrapperArgs(command, logPath), { cwd, env, detached: true, stdio: ["ignore", out, out] });
-      } finally {
-        closeSync(out);
-      }
-      let ended = false;
-      const end = new Promise<void>((resolve, reject) => {
-        child.once("exit", () => {
-          ended = true;
-          resolve();
-        });
-        child.once("error", reject);
-      });
-      const pid = child.pid;
-      const kill = () => {
-        if (pid) signalGroup(pid, "SIGKILL");
-      };
-      signal?.addEventListener("abort", kill, { once: true });
+      let child: ChildProcess | undefined;
+      let log: number | undefined;
       let moved = false;
       let timedOut = false;
-      let askAt = 0;
+      let killed = false;
+      const kill = () => {
+        killed = true;
+        if (child?.pid) killGroup(child.pid);
+      };
+      signal?.addEventListener("abort", kill, { once: true });
       try {
-        if (!pid)
+        const out = openSync(logPath, "a");
+        try {
+          log = openSync(logPath, "r");
+          child = spawn("/bin/bash", wrapperArgs(command, logPath), { cwd, env, detached: true, stdio: ["ignore", out, out] });
+        } finally {
+          closeSync(out);
+        }
+        const from = log;
+        const buffer = Buffer.alloc(64 * 1024);
+        /** Passes on what the log has that was not read yet, a part at a time: a file does not hold a fast command back
+         * as a pipe does, and Pi has to go on meanwhile. How much it was. */
+        const read = (): number => {
+          let total = 0;
+          while (total < READ_BYTES) {
+            const n = readSync(from, buffer, 0, buffer.length, null);
+            if (n <= 0) break;
+            total += n;
+            onData(Buffer.from(buffer.subarray(0, n)));
+          }
+          return total;
+        };
+        const { pid } = child;
+        let ended = false;
+        const end = new Promise<void>((resolve, reject) => {
+          child?.once("exit", () => {
+            ended = true;
+            resolve();
+          });
+          child?.once("error", reject);
+        });
+        if (!pid) {
           await end; // could not be started: rejects with why
-        else endWithPi(pid);
+          throw new Error("The command could not be started");
+        }
+        endWithPi(pid);
+        let askAt = 0;
+        let more = false;
         while (!ended) {
-          await Promise.race([end, sleep(TICK_MS)]);
-          read();
-          if (ended || !pid || signal?.aborted || timedOut) continue;
+          await Promise.race([end, more ? nextLoop() : sleep(TICK_MS)]);
+          more = read() >= READ_BYTES;
+          if (ended || signal?.aborted || timedOut) continue;
           const at = ran();
           if (timeoutMs !== undefined && at >= timeoutMs) {
             timedOut = true;
             kill();
             continue;
+          }
+          if (fstatSync(from).size > maxLogBytes) {
+            kill();
+            await end;
+            onData(Buffer.from(`\n[Stopped: it printed more than ${Math.round(maxLogBytes / 1024 / 1024)} MB]\n`));
+            return { exitCode: exitCodeOf(child, logPath) };
           }
           const due = at >= foregroundMs || (at >= steeredMs && call.steered());
           if (!due || at < askAt || (timeoutMs !== undefined && timeoutMs - at < LIMIT_NEAR_MS)) continue;
@@ -150,24 +172,59 @@ export function movingBashOperations(options: MoveOptions, call: MoveCall): Bash
           if (signal?.aborted) await call.stop(id).catch(() => undefined);
           else throw new MovedToBackground(id, logPath, ran(), answer.stopsAfter);
         }
-        // As Pi: what the command left running may still have something to say, until it falls quiet.
-        while (!signal?.aborted && !timedOut && ran() < foregroundMs && pid && isAlive(-pid)) {
+        // As Pi: what the command left running may still have something to say, until it falls quiet or the time is up.
+        const endedAt = ran();
+        while (!signal?.aborted && !timedOut && ran() - endedAt < foregroundMs && isAlive(-pid)) {
           await sleep(TICK_MS);
           if (!read()) break;
+          if (timeoutMs !== undefined && ran() >= timeoutMs) {
+            timedOut = true;
+            kill();
+          }
         }
-        read();
+        // The rest of what there is by now.
+        for (let left = fstatSync(from).size; left > 0; await nextLoop()) {
+          const n = read();
+          if (!n) break;
+          left -= n;
+        }
         if (signal?.aborted) throw new Error("aborted");
         if (timedOut) throw new Error(`timeout:${timeout}`);
-        return { exitCode: readExit(logPath) ?? child.exitCode ?? 1 };
+        return { exitCode: exitCodeOf(child, logPath) };
       } finally {
         signal?.removeEventListener("abort", kill);
-        closeSync(log);
-        if (pid) ours.delete(pid);
-        if (moved) child.unref();
-        else for (const path of [logPath, exitPath(logPath)]) rmSync(path, { force: true });
+        if (log !== undefined) closeSync(log);
+        if (child?.pid) ours.delete(child.pid);
+        if (moved) child?.unref();
+        else if (!killed && child?.pid && isAlive(-child.pid)) watchLeftover(child.pid, logPath, maxLogBytes);
+        else removeLog(logPath);
       }
     },
   };
+}
+
+const removeLog = (logPath: string): void => {
+  for (const path of [logPath, exitPath(logPath)]) rmSync(path, { force: true });
+};
+
+/** Its shell's, or as shells say it for one a signal ended (128 and the signal's number). */
+function exitCodeOf(child: ChildProcess, logPath: string): number {
+  return readExit(logPath) ?? child.exitCode ?? (child.signalCode ? 128 + (constants.signals[child.signalCode] ?? 0) : 1);
+}
+
+/** A command left something running (`server &`) that writes on into its log: emptied when it grows too big, gone with it. */
+function watchLeftover(pid: number, logPath: string, maxBytes: number): void {
+  const timer = setInterval(() => {
+    try {
+      if (!isAlive(-pid)) {
+        clearInterval(timer);
+        removeLog(logPath);
+      } else if (statSync(logPath).size > maxBytes) truncateSync(logPath);
+    } catch {
+      clearInterval(timer); // its folder is gone
+    }
+  }, LEFTOVER_MS);
+  timer.unref();
 }
 
 /** The job of this conversation that runs this very command in this folder, if one does. */

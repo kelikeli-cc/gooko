@@ -4,8 +4,12 @@
 import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 
 /** Runs the command as Pi's bash tool does, and leaves its exit code where the server looks for it. The wrapper's own
- * messages ("Killed: 9 /bin/bash -c ...") stay out of the output. */
-const WRAPPER = 'exec 3>&2 2>/dev/null; /bin/bash -c "$1" 2>&3 3>&-; code=$?; printf "%s\\n" "$code" > "$2.tmp" && mv -f "$2.tmp" "$2"';
+ * messages ("Killed: 9 /bin/bash -c ...") stay out of the output, and it outlives a command that signals its whole
+ * group (`trap 'kill 0' EXIT`) to write that code. */
+const WRAPPER = 'trap : TERM INT HUP; exec 3>&2 2>/dev/null; /bin/bash -c "$1" 2>&3 3>&-; code=$?; printf "%s\\n" "$code" > "$2.tmp" && mv -f "$2.tmp" "$2"';
+
+/** A log past this is a command gone wrong (a loop printing): it is stopped. */
+export const MAX_LOG_BYTES = 200 * 1024 * 1024;
 
 export const JOB_ID = /^job_[0-9a-f]{8}$/;
 
@@ -72,4 +76,13 @@ export function signalGroup(pid: number, signal: NodeJS.Signals): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * Ends a command's process group at once. macOS signals the members one by one, and a killed child can wake its shell to
+ * start the next part of the command (`a; b`): stopped first, as Pi does.
+ */
+export function killGroup(pid: number): void {
+  if (process.platform === "darwin") signalGroup(pid, "SIGSTOP");
+  signalGroup(pid, "SIGKILL");
 }

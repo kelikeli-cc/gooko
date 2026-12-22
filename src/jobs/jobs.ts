@@ -26,7 +26,7 @@ import { personDir } from "../people.ts";
 import type { BackgroundJobInfo } from "../protocol.ts";
 import { isConversationId } from "../shared/conversation-ids.ts";
 import type { ConversationRow, Store } from "../store.ts";
-import { exitPath, isAlive, JOB_ID, logTail, readExit, recordPath, signalGroup, wrapperArgs } from "./command.ts";
+import { exitPath, isAlive, JOB_ID, logTail, MAX_LOG_BYTES, readExit, recordPath, signalGroup, wrapperArgs } from "./command.ts";
 import { buildJobsEndedMessage, formatDuration, jobOutcomeDetail } from "./format.ts";
 
 export { formatDuration };
@@ -69,7 +69,7 @@ export interface AdoptJob {
   readonly description: string;
   readonly cwd: string;
   readonly startedAt: number;
-  /** From its start; the default of start_job without one. */
+  /** From its start; without one, the default of start_job from now. */
   readonly timeoutMs?: number;
 }
 
@@ -107,8 +107,6 @@ export interface JobsDeps {
 export const MAX_RUNNING_PER_CONVERSATION = 10;
 export const DEFAULT_TIMEOUT_MINUTES = 30;
 export const MAX_TIMEOUT_MINUTES = 8 * 60;
-/** A log past this is a command gone wrong (a loop printing): it is stopped. */
-const MAX_LOG_BYTES = 200 * 1024 * 1024;
 const POLL_MS = 2000;
 const KILL_AFTER_MS = 5000;
 const MERGE_MS = 5000;
@@ -246,6 +244,7 @@ export class Jobs implements BackgroundSource {
     const logPath = join(jobsDir(this.#deps.home, row.userId, row.id), `${input.id}.log`);
     if (readExit(logPath) !== undefined || !(this.#deps.isJob ?? isJobProcess)(input.pid, logPath)) return undefined;
     const now = this.#now();
+    const startedAt = Math.min(now, input.startedAt);
     const command = input.command.trim();
     const job: JobRecord = {
       id: input.id,
@@ -256,8 +255,8 @@ export class Jobs implements BackgroundSource {
       cwd: input.cwd,
       logPath,
       pid: input.pid,
-      startedAt: Math.min(now, input.startedAt),
-      timeoutMs: Math.min(MAX_TIMEOUT_MINUTES * 60_000, input.timeoutMs ?? DEFAULT_TIMEOUT_MINUTES * 60_000),
+      startedAt,
+      timeoutMs: Math.min(MAX_TIMEOUT_MINUTES * 60_000, input.timeoutMs ?? now - startedAt + DEFAULT_TIMEOUT_MINUTES * 60_000),
       notify: "on_complete",
       state: "running",
     };
@@ -284,6 +283,11 @@ export class Jobs implements BackgroundSource {
       if (job.conversationId === row.id && job.userId === row.userId && job.state !== "running" && !job.told) count += 1;
     }
     return count;
+  }
+
+  /** Whether the end of a command is sure to start this conversation's next turn (a server kept with `on_failure` is not waited for). */
+  awaited(row: ConversationRow): boolean {
+    return this.list(row).some((job) => (job.state === "running" ? job.notify === "on_complete" : !job.told));
   }
 
   /** Every running job, then up to six in all with those pending delivery and those that ended in the last 10 min. */

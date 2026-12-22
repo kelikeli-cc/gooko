@@ -1,12 +1,14 @@
 // A bash command that takes long goes on as a job (extensions/bash-to-background.ts, `Jobs.adopt`): the registered tool
 // with real processes and a real Jobs; the bridge's answer goes straight to the job methods of the server.
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createBashToolDefinition, type ExtensionAPI, type ExtensionContext, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { registerDescribedBash } from "../extensions/described-bash.ts";
+import { wrapperArgs } from "../src/jobs/command.ts";
 import { handleJobDialog } from "../src/jobs/dialog.ts";
 import { Jobs, jobsDir, MAX_RUNNING_PER_CONVERSATION } from "../src/jobs/jobs.ts";
 import { scratch, TEST_USER, testHome, testStore } from "./helpers.ts";
@@ -17,7 +19,11 @@ interface Outcome {
   readonly isError: boolean;
 }
 
-function setup(t: TestContext, name: string, options: { foregroundMs?: number; steeredMs?: number; onHandOver?: () => Promise<void> } = {}) {
+function setup(
+  t: TestContext,
+  name: string,
+  options: { foregroundMs?: number; steeredMs?: number; maxLogBytes?: number; onHandOver?: () => Promise<void> } = {},
+) {
   const root = scratch(name);
   const home = testHome(root);
   const store = testStore(join(root, "app.sqlite"));
@@ -48,6 +54,7 @@ function setup(t: TestContext, name: string, options: { foregroundMs?: number; s
       dir,
       foregroundMs: options.foregroundMs ?? 400,
       steeredMs: options.steeredMs ?? 100,
+      ...(options.maxLogBytes ? { maxLogBytes: options.maxLogBytes } : {}),
       host: async <T>(_ctx: ExtensionContext, method: string, payload: unknown) => {
         asked.push(method);
         const answer = handleJobDialog(jobs, row(), method, payload as Record<string, unknown>) as T;
@@ -58,7 +65,20 @@ function setup(t: TestContext, name: string, options: { foregroundMs?: number; s
   );
   const emit = (event: string, data: Record<string, unknown> = {}) =>
     (handlers.get(event) ?? []).map((handler) => handler(data)).find((answer) => answer !== undefined);
-  const ctx = { cwd, sessionManager: { getSessionId: () => "pi-1", getSessionFile: () => undefined } } as unknown as ExtensionContext;
+  let queued = 0;
+  const steer = () => {
+    queued += 1;
+    emit("input", { streamingBehavior: "steer" });
+  };
+  const steerRead = () => {
+    queued -= 1;
+    emit("message_start", { message: { role: "user" } });
+  };
+  const ctx = {
+    cwd,
+    hasPendingMessages: () => queued > 0,
+    sessionManager: { getSessionId: () => "pi-1", getSessionFile: () => undefined },
+  } as unknown as ExtensionContext;
   const run = async (command: string, extra: { timeout?: number; id?: string; signal?: AbortSignal; tool?: ToolDefinition } = {}): Promise<Outcome> => {
     try {
       const result = await (extra.tool ?? tool).execute(
@@ -103,7 +123,7 @@ function setup(t: TestContext, name: string, options: { foregroundMs?: number; s
     }
     return out;
   };
-  return { root, cwd, dir, run, emit, asked, told, restart, jobs: () => jobs, list: () => jobs.list(row()) };
+  return { root, cwd, dir, run, emit, steer, steerRead, asked, told, restart, jobs: () => jobs, list: () => jobs.list(row()) };
 }
 
 const files = (dir: string) => (existsSync(dir) ? readdirSync(dir) : []);
@@ -131,7 +151,6 @@ test("a command that ends in time answers as Pi's own bash does and leaves nothi
     "cat; echo $0; pwd",
     "seq 1 5000 | tail -2500 | head -3",
     "(sleep 0.05; echo late) & echo first",
-    "sleep 3 > /dev/null 2>&1 & echo started",
     "echo 你好 | sed 's/好/们/'",
     "nosuchcommand",
   ]) {
@@ -139,6 +158,9 @@ test("a command that ends in time answers as Pi's own bash does and leaves nothi
   }
   assert.deepEqual(await run("echo x; sleep 5", { timeout: 0.3 }), await run("echo x; sleep 5", { timeout: 0.3, tool: pi }));
   assert.deepEqual(files(dir), []);
+  // What a command leaves running keeps its log: it may still write there.
+  assert.deepEqual(await run("sleep 3 & echo started"), { text: "started\n", isError: false });
+  assert.equal(files(dir).filter((name) => name.endsWith(".log")).length, 1);
   assert.deepEqual(asked, []);
 });
 
@@ -207,16 +229,24 @@ test("Stop ends a command that is still in the foreground, also while it is bein
 });
 
 test("a message to be read now frees the conversation sooner; one to be read later does not", async (t) => {
-  const { run, emit, list } = setup(t, "bash-steer", { foregroundMs: 1500, steeredMs: 200 });
+  const { run, emit, steer, steerRead, list } = setup(t, "bash-steer", { foregroundMs: 1500, steeredMs: 200 });
   emit("input", { streamingBehavior: "followUp" });
   assert.match((await run("sleep 0.6; echo waited")).text, /^waited/);
   const started = Date.now();
-  setTimeout(() => emit("input", { streamingBehavior: "steer" }), 300);
+  setTimeout(() => {
+    steer();
+    steer();
+  }, 300);
   assert.match((await run("sleep 5")).text, /goes on in the background/);
   assert.ok(Date.now() - started < 1200);
   assert.equal(list().length, 1);
-  // Read at the start of the next turn: the next command has its full time again.
+  // Pi hands over one a turn: the other still waits.
   emit("turn_start");
+  steerRead();
+  assert.match((await run("sleep 6")).text, /goes on in the background/);
+  // Both read: the next command has its full time again.
+  emit("turn_start");
+  steerRead();
   assert.match((await run("sleep 0.6; echo again")).text, /^again/);
 });
 
@@ -267,4 +297,52 @@ test("the server takes over only a process that writes to that log, and clears l
   utimesSync(join(dir, "job_0000000a.log"), old, old);
   restart();
   assert.deepEqual(files(dir), ["job_0000000b.log"]);
+});
+
+test("a command that prints without end does not hold Pi: its time limit, the size limit and Stop still end it", async (t) => {
+  const limit = setup(t, "bash-flood", { foregroundMs: 20_000 });
+  let ticks = 0;
+  const timer = setInterval(() => {
+    ticks += 1;
+  }, 10);
+  t.after(() => clearInterval(timer));
+  assert.match((await limit.run("cat /dev/zero | tr '\\0' 'x'", { timeout: 0.5 })).text, /timed out after 0\.5 seconds$/);
+  assert.ok(ticks >= 10, `Pi went on (${ticks} ticks)`);
+  assert.deepEqual(files(limit.dir), []);
+  const size = setup(t, "bash-flood-size", { foregroundMs: 20_000, maxLogBytes: 3 * 1024 * 1024 });
+  const big = await size.run("yes");
+  assert.equal(big.isError, true);
+  assert.match(big.text, /\[Stopped: it printed more than 3 MB\][\s\S]*exited with code 137$/);
+});
+
+test("its time limit also ends what its shell left printing", async (t) => {
+  const { cwd, run } = setup(t, "bash-left-printing", { foregroundMs: 20_000 });
+  const out = await run("(while true; do echo tick; sleep 0.02; done) & echo $! > pid", { timeout: 0.6 });
+  assert.equal(out.isError, true);
+  assert.match(out.text, /timed out after 0\.6 seconds/);
+  const pid = Number(readFileSync(join(cwd, "pid"), "utf8"));
+  for (const until = Date.now() + 2000; alive(pid) && Date.now() < until; ) await sleep(20);
+  assert.equal(alive(pid), false);
+});
+
+test("a command that signals its own group keeps its exit code; one that cannot be started leaves nothing", async (t) => {
+  const { dir, run } = setup(t, "bash-own-group", { foregroundMs: 20_000 });
+  assert.match((await run("trap 'exit 5' TERM; kill 0; sleep 1")).text, /exited with code 5$/);
+  assert.match((await run("kill 0; sleep 1")).text, /exited with code 143$/);
+  assert.match((await run("kill -9 0")).text, /exited with code 137$/);
+  assert.equal((await run("echo a\0b")).isError, true);
+  assert.deepEqual(files(dir), []);
+});
+
+test("one that waited in the foreground for room gets the default time from when it is taken over", async (t) => {
+  const { dir, jobs, root } = setup(t, "bash-late-adopt");
+  const row = { id: "s1", userId: TEST_USER, cwd: root, status: "ready" } as unknown as Parameters<Jobs["adopt"]>[0];
+  mkdirSync(dir, { recursive: true });
+  const logPath = join(dir, "job_0000000c.log");
+  const child = spawn("/bin/bash", wrapperArgs("sleep 20", logPath), { detached: true, stdio: "ignore" });
+  const ranFor = 35 * 60_000;
+  const job = jobs().adopt(row, { id: "job_0000000c", pid: child.pid!, command: "sleep 20", description: "", cwd: root, startedAt: Date.now() - ranFor });
+  assert.ok(job && job.timeoutMs >= ranFor + 30 * 60_000);
+  jobs().check();
+  assert.equal(job.state, "running");
 });

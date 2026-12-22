@@ -56,7 +56,7 @@ import { ensurePersonGooko } from "./gooko/person.ts";
 import { handleGookoRequest } from "./gooko/requests.ts";
 import { settleAfterRestart } from "./gooko/restart.ts";
 import { settingsSnapshot } from "./gooko/settings-requests.ts";
-import { reportAssistantSettlement, reportSessionSettlement } from "./gooko/settled.ts";
+import { hasOtherActiveFollowUp, reportAssistantSettlement, reportSessionSettlement, type SettlementReportDeps, stopJobFor } from "./gooko/settled.ts";
 import { ConversationTeardown } from "./gooko/teardown.ts";
 import { UpkeepCoordinator } from "./gooko/upkeep.ts";
 import { WakeGate } from "./gooko/wake-gate.ts";
@@ -617,6 +617,7 @@ export class Gooko {
         host: this.#host,
         runner: this.#runner,
         background: this.#background,
+        stopJob: (row, jobId) => stopJobFor(this.#reportDeps(), row, this.#host.isRunning(row.id), () => this.#background.halt(row, jobId)),
         scheduler: this.#scheduler,
         mcpLogin: this.#mcp.login,
         mcp: this.#mcp,
@@ -987,13 +988,8 @@ export class Gooko {
   }
 
   #hasOtherActiveFollowUp(excludeId: string, ownerConversation: string): boolean {
-    const siblings = this.#batches.siblings(excludeId); // handed out in the same turn
-    if (this.#store.hasPendingFollowUpSession(ownerConversation, excludeId, siblings)) return true;
-    for (const c of siblings.map((id) => this.#store.conversation(id))) {
-      if (!c || c.status === "archived" || !c.followUp || c.ownerConversation !== ownerConversation) continue;
-      if (c.status === "preparing" || this.#host.isRunning(c.id)) return true;
-    }
-    return false;
+    const working = (c: ConversationRow) => this.#host.isRunning(c.id) || this.#background.awaited(c);
+    return hasOtherActiveFollowUp(this.#store, this.#batches.siblings(excludeId), working, excludeId, ownerConversation);
   }
 
   /** A result waits for the rest of its batch: wake `ownerConversation` anyway once it has waited long enough. */
@@ -1059,6 +1055,20 @@ export class Gooko {
     );
   }
 
+  #reportDeps(): SettlementReportDeps {
+    return {
+      home: this.#home,
+      store: this.#store,
+      consecutiveErrorWakes: this.#consecutiveErrorWakes,
+      hasOtherActiveFollowUp: (excludeId: string, owner: string) => this.#hasOtherActiveFollowUp(excludeId, owner),
+      waitForBatch: (owner: string) => this.#waitForBatch(owner),
+      awaitsJob: (each: ConversationRow) => this.#background.awaited(each),
+      wakeOwnerIfUnblocked: (owner: string, excludeId: string) => this.#wakeOwnerIfUnblocked(owner, excludeId),
+      noteTo: (target: string, subject: string, text: string, opts: { wake?: boolean; urgent?: boolean; priority?: NotePriority; details?: NoteDetails }) =>
+        this.#noteTo(target, subject, text, opts),
+    };
+  }
+
   #settled(row: ConversationRow, run: SettledRun): void {
     this.#leases.releaseAll(row.id);
     this.#computer.releaseConversation(row.id);
@@ -1073,16 +1083,6 @@ export class Gooko {
     const intentionalAbort = manualAbort || (run.aborted && run.abortedBy?.kind === "assistant");
     const pushCtx = { home: this.#home, store: this.#store, host: this.#host, push: this.push, row, run, continuing, pendingSecret };
     notifyPushForSettled({ ...pushCtx, manualAbort: intentionalAbort });
-    const reportDeps = {
-      home: this.#home,
-      store: this.#store,
-      consecutiveErrorWakes: this.#consecutiveErrorWakes,
-      hasOtherActiveFollowUp: (excludeId: string, owner: string) => this.#hasOtherActiveFollowUp(excludeId, owner),
-      waitForBatch: (owner: string) => this.#waitForBatch(owner),
-      wakeOwnerIfUnblocked: (owner: string, excludeId: string) => this.#wakeOwnerIfUnblocked(owner, excludeId),
-      noteTo: (target: string, subject: string, text: string, opts: { wake?: boolean; urgent?: boolean; priority?: NotePriority; details?: NoteDetails }) =>
-        this.#noteTo(target, subject, text, opts),
-    };
     if (row.kind === "main" || row.kind === "assistant") {
       this.#batches.turnEnded(row.id);
       this.#batches.woken(row.id);
@@ -1093,7 +1093,7 @@ export class Gooko {
       if (continuing) return;
       this.#upkeep.capture.conversationSettled(row);
       const repliedToOwner = this.#batches.takeReplied(row.id, row.ownerConversation);
-      reportAssistantSettlement(reportDeps, row, run, { manualAbort, pendingSecret, repliedToOwner });
+      reportAssistantSettlement(this.#reportDeps(), row, run, { manualAbort, pendingSecret, repliedToOwner });
       return;
     }
     if (row.kind !== "session") return;
@@ -1104,7 +1104,7 @@ export class Gooko {
       this.#prFollow.settled(row.id);
     }
     if (!this.#draining) refreshPrBadge(this.#home, this.#store, row, (id, pr) => this.#updatePrCache(id, pr));
-    reportSessionSettlement(reportDeps, row, run, { intentionalAbort, pendingSecret });
+    reportSessionSettlement(this.#reportDeps(), row, run, { intentionalAbort, pendingSecret });
   }
 
   /** Notes and routine results count as delivered once stored in the conversation. */

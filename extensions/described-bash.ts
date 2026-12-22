@@ -21,15 +21,21 @@ interface Moving extends MoveOptions {
  */
 export function registerDescribedBash(pi: ExtensionAPI, moving?: Moving) {
   const bash = createBashToolDefinition(process.cwd());
-  let steered = false;
+  /** Messages to be read now that the model has not got yet: Pi hands them over one a turn. */
+  let steers = 0;
   let movedId: string | undefined;
   if (moving) {
     pi.on("input", (event) => {
-      if (event.streamingBehavior === "steer") steered = true;
+      if (event.streamingBehavior === "steer") steers += 1;
       return undefined;
     });
+    pi.on("message_start", (event) => {
+      if (event.message.role === "user" && steers > 0) steers -= 1;
+    });
+    pi.on("agent_end", () => {
+      steers = 0;
+    });
     pi.on("turn_start", () => {
-      steered = false;
       movedId = undefined;
     });
     // What follows a command in its message was written for its result.
@@ -69,7 +75,7 @@ export function registerDescribedBash(pi: ExtensionAPI, moving?: Moving) {
         );
       }
       const call: MoveCall = {
-        steered: () => steered,
+        steered: () => steers > 0 && ctx.hasPendingMessages(),
         handOver: (command) => moving.host(ctx, "adopt_job", { ...command, description: description ?? "" }),
         stop: (id) => moving.host(ctx, "stop_job", { id }),
       };

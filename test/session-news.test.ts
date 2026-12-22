@@ -244,6 +244,69 @@ test("delegated results wait only for the work handed out in the same turn", asy
   assert.deepEqual(h.wakes, [], "a was not what b waits for");
 });
 
+test("delegated work that waits for a background command reports once that command's turn is done", async (t) => {
+  const root = scratch("session-news-job");
+  const h = harness(root);
+  h.host.launchEnv = () => ({ PATH: process.env.PATH ?? "/usr/bin:/bin" });
+  t.after(async () => {
+    await h.gooko.stop();
+    await h.gooko.dispose();
+    h.store.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+  const SYSTEM: CommandActor = { kind: "system" };
+  const start = async (id: string, command: string, notify?: string) =>
+    ((await h.dialog(id, "start_job", { command, description: `Run ${id}`, ...(notify ? { notify } : {}) })) as { id: string }).id;
+  const notes = () => h.store.pendingNotes(TEST_MAIN).map((note) => [note.priority, note.text] as const);
+  for (const id of ["a", "b"]) {
+    session(h.store, id);
+    await h.dialog(TEST_MAIN, "send_to_session", { session: id, message: `do ${id}` });
+  }
+  h.settle(TEST_MAIN, { actors: [{ kind: "owner" }] });
+
+  // a ends its turn while its tests run; b, handed out with it, waits for a.
+  const tests = await start("a", "sleep 0.2");
+  h.store.appendEntries("a", [reply("waiting for the tests")]);
+  h.settle("a", { actors: [GOOKO] });
+  assert.equal(h.store.conversation("a")?.followUp, true);
+  assert.equal(notes().length, 1);
+  assert.equal(notes()[0]![0], "info");
+  assert.match(notes()[0]![1], /is not done: it waits for a background command[\s\S]*waiting for the tests/);
+  h.store.appendEntries("b", [reply("b done")]);
+  h.settle("b", { actors: [GOOKO] });
+  assert.deepEqual(h.wakes, []);
+
+  // The command ends and a's next turn, started by Gooko, has the result.
+  for (let state = "running"; state === "running"; await new Promise((resolve) => setTimeout(resolve, 50)))
+    state = ((await h.dialog("a", "job_status", { id: tests })) as { state: string }).state;
+  h.store.appendEntries("a", [reply("a done")]);
+  h.settle("a", { actors: [SYSTEM] });
+  assert.equal(h.store.conversation("a")?.followUp, false);
+  assert.deepEqual(h.wakes, [TEST_MAIN]);
+  assert.equal(notes().filter(([priority, text]) => priority === "action" && text.includes("a done")).length, 1);
+
+  // A server it keeps running is not waited for; one its person stops is reported, as no turn comes.
+  h.wakes.length = 0;
+  h.store.markNotesDelivered(((await h.dialog(TEST_MAIN, "notes", {})) as { ids: number[] }).ids);
+  await h.dialog(TEST_MAIN, "send_to_session", { session: "b", message: "serve" });
+  const server = await start("b", "sleep 30", "on_failure");
+  h.settle("b", { actors: [GOOKO] });
+  assert.deepEqual(h.wakes, [TEST_MAIN]);
+  h.wakes.length = 0;
+  h.store.markNotesDelivered(((await h.dialog(TEST_MAIN, "notes", {})) as { ids: number[] }).ids);
+  await h.dialog(TEST_MAIN, "send_to_session", { session: "a", message: "again" });
+  const long = await start("a", "sleep 30");
+  h.settle("a", { actors: [GOOKO] });
+  assert.deepEqual(h.wakes, []);
+  const client = { userId: TEST_USER } as Parameters<Gooko["handle"]>[3];
+  await h.gooko.handle("stop_job", { conversation: "b", jobId: server }, "k-stop-b", client);
+  assert.deepEqual(h.wakes, []);
+  await h.gooko.handle("stop_job", { conversation: "a", jobId: long }, "k-stop-a", client);
+  assert.deepEqual(h.wakes, [TEST_MAIN]);
+  assert.equal(h.store.conversation("a")?.followUp, false);
+  assert.match(notes().at(-1)![1], /stands still: your person stopped the background command it waited for \("Run a"\)/);
+});
+
 test("a session's settled turn writes the to-do line it ended on as its task's mark, saying whose turn it was (D29)", async (t) => {
   const root = scratch("session-news-todo");
   const h = harness(root);

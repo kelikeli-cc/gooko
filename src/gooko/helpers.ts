@@ -198,6 +198,8 @@ export interface AssistantSettlementDecision {
   readonly nextFollowUp: boolean;
   readonly waitForBatch: boolean;
   readonly unblockSiblings: boolean;
+  /** It goes on when a background command ends: the owner hears so, and gets the result then. */
+  readonly waiting?: boolean;
 }
 
 /** Pure wake-up & receipt-dedupe decision for a delegated assistant conversation settling. */
@@ -211,12 +213,17 @@ export function evaluateAssistantSettlement(input: {
   readonly urgent: boolean;
   readonly hasOtherActiveFollowUp: boolean;
   readonly repliedToOwner: boolean;
+  /** A background command runs, or ended untold, whose end starts its next turn. */
+  readonly awaitsJob?: boolean;
 }): AssistantSettlementDecision {
   if (input.manualAbort) {
     return { sendNote: true, wake: false, urgent: false, priority: "info", nextFollowUp: false, waitForBatch: false, unblockSiblings: true };
   }
   const awaitingOwner = input.hasPendingQuestions || Boolean(input.hasPendingSecret);
   const cleanCompletion = !input.aborted && !input.exited && !input.hasError && !awaitingOwner;
+  if (cleanCompletion && input.awaitsJob) {
+    return { sendNote: true, wake: false, urgent: false, priority: "info", nextFollowUp: true, waitForBatch: false, unblockSiblings: false, waiting: true };
+  }
   if (cleanCompletion && input.repliedToOwner) {
     return { sendNote: false, wake: false, urgent: false, priority: "action", nextFollowUp: false, waitForBatch: false, unblockSiblings: true };
   }
@@ -248,6 +255,7 @@ export interface SessionSettlementDecision {
  * - `followUp` acts as a single-delegation lease (auto-disarms on clean completion, owner takeover, or manual Stop).
  * - Owner-led turns (including owner-triggered `ask_user` cards and manual Stop) write `info` notes and never wake.
  * - Answering a delegated `ask_user` (`decisionAnswerContinuation`) preserves the active lease until task completion.
+ * - A turn that ended waiting for a background command keeps the lease: its result comes from the turn that command's end starts.
  * - Repeated errors/crashes are capped by a circuit breaker (`MAX_CONSECUTIVE_ERROR_WAKES`).
  */
 export function evaluateSessionSettlement(input: {
@@ -263,6 +271,8 @@ export function evaluateSessionSettlement(input: {
   readonly hasPendingSecret?: boolean;
   readonly hasOtherActiveFollowUp: boolean;
   readonly consecutiveErrorWakes: number;
+  /** A background command runs, or ended untold, whose end starts its next turn. */
+  readonly awaitsJob?: boolean;
 }): SessionSettlementDecision {
   const {
     ownerConversation,
@@ -377,6 +387,19 @@ export function evaluateSessionSettlement(input: {
       nextFollowUp: true,
       unblockSiblings: false,
       reason: hasPendingQuestions ? "delegated_ask_user" : "delegated_secret_request",
+      resetErrorBreaker: true,
+      incrementErrorBreaker: false,
+    };
+  }
+
+  if (input.awaitsJob) {
+    return {
+      wake: false,
+      urgent: false,
+      notePriority: "info",
+      nextFollowUp: true,
+      unblockSiblings: false,
+      reason: "delegated_waiting",
       resetErrorBreaker: true,
       incrementErrorBreaker: false,
     };
