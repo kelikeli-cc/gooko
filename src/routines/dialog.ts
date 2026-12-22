@@ -62,6 +62,10 @@ export async function handleRoutineDialog(
   selfSlug: string | undefined,
   method: string,
   input: Record<string, unknown>,
+  /** The list of an assistant named by its id or name, for a suggestion that is another's work. */
+  listOf: (assistant: string) => string = (assistant) => {
+    throw clientError(`No such assistant: ${assistant}`, `没有这个助手：${assistant}`);
+  },
 ): Promise<unknown> {
   const text = (key: string, required = true) => {
     const value = input[key];
@@ -87,7 +91,7 @@ export async function handleRoutineDialog(
       const hang = (): { suggestion?: Record<string, unknown> } => {
         if (!input.suggestion || typeof input.suggestion !== "object" || Array.isArray(input.suggestion)) return {};
         try {
-          return { suggestion: hangSuggestion(ctx.store.suggestions, row, active?.schedule.id, input.suggestion as Record<string, unknown>) };
+          return { suggestion: hangSuggestion(ctx.store.suggestions, row, active?.schedule.id, input.suggestion as Record<string, unknown>, listOf) };
         } catch (error) {
           return { suggestion: { suggested: false, reason: error instanceof Error ? error.message : String(error) } };
         }

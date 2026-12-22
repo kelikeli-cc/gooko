@@ -49,6 +49,12 @@ const suggestionFields = {
     }),
   ),
   priority: Type.Optional(Type.Union([Type.Literal("high"), Type.Literal("medium"), Type.Literal("low")])),
+  list: Type.Optional(
+    Type.String({
+      description:
+        "Gooko and its routines only: the assistant whose area this work is in (its id or name, see <gooko-assistants>). It goes on that assistant's list, and that assistant's session does it when your person starts it. Leave out for your own",
+    }),
+  ),
 };
 
 /**
