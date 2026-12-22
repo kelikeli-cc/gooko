@@ -150,12 +150,17 @@ export function movingBashOperations(options: MoveOptions, call: MoveCall): Bash
           flooded = fstatSync(from).size > maxLogBytes;
           return flooded;
         };
-        /** Reads what there is by now, to the end. */
+        /** Reads what there is by now, to the end; nothing more of a flood, which can be gigabytes. */
         const drain = async () => {
-          for (let left = fstatSync(from).size; left > 0 && !signal?.aborted; await nextLoop()) {
+          const size = fstatSync(from).size;
+          for (let left = size; left > 0 && !signal?.aborted && !flooded; await nextLoop()) {
             const n = read();
             if (!n) break;
             left -= n;
+            // What its shell left printing writes faster than this reads: ended now, not once this is through.
+            if (killed || fstatSync(from).size <= Math.max(size, maxLogBytes)) continue;
+            flooded = true;
+            kill();
           }
         };
         let askAt = 0;

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createBashToolDefinition, type ExtensionAPI, type ExtensionContext, type ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { movingBashOperations } from "../extensions/bash-to-background.ts";
 import { registerDescribedBash } from "../extensions/described-bash.ts";
 import { wrapperArgs } from "../src/jobs/command.ts";
 import { handleJobDialog } from "../src/jobs/dialog.ts";
@@ -326,6 +327,21 @@ test("what a command leaves printing is ended at the size limit; output written 
   assert.deepEqual(files(dir), []);
   // 25 MB, then a quiet child: done well before the limit.
   assert.equal((await run("sleep 5 & head -c 25000000 /dev/zero | tr '\\0' 'x'", { timeout: 2 })).isError, false);
+});
+
+test("a flood is not read to its end: what its shell left printing writes faster than Pi takes it in", async (t) => {
+  const { cwd, dir } = setup(t, "bash-fast-flood");
+  const MB = 1024 * 1024;
+  const operations = movingBashOperations({ dir, maxLogBytes: 5 * MB }, { steered: () => false, handOver: async () => undefined, stop: async () => undefined });
+  const slow = new Int32Array(new SharedArrayBuffer(4));
+  let passedOn = 0;
+  const onData = (data: Buffer) => {
+    passedOn += data.length;
+    Atomics.wait(slow, 0, 0, 2); // about 30 MB a second
+    if (passedOn > 50 * MB) throw new Error("read on through the flood");
+  };
+  assert.equal((await operations.exec("yes &", cwd, { onData })).exitCode, 137);
+  assert.ok(passedOn < 10 * MB, `${Math.round(passedOn / MB)} MB`);
 });
 
 test("a hand-over whose answer is lost is one all the same: the server tells, the call does not", async (t) => {
