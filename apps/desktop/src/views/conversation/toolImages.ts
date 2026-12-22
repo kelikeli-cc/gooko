@@ -15,14 +15,15 @@ function isInlineImageMime(mediaType: string): boolean {
   return mime.startsWith("image/") && mime !== "image/svg+xml";
 }
 
+/** The pictures of one call's result that no earlier call of the turn (`seenFileIds`) showed. */
 export function collectCallImages(
   call: { readonly callId: string; readonly name: string; readonly args: unknown },
   results: ReadonlyMap<string, ProjectedToolResultEntry>,
   seenFileIds: Set<string>,
-  out: ToolImage[],
-): void {
+): ToolImage[] {
+  const out: ToolImage[] = [];
   const res = results.get(call.callId);
-  if (!res?.files?.length) return;
+  if (!res?.files?.length) return out;
   const readArgs = call.name === "read" ? (call.args as { path?: unknown } | undefined) : undefined;
   const readPath = typeof readArgs?.path === "string" ? readArgs.path : undefined;
 
@@ -39,6 +40,7 @@ export function collectCallImages(
       source: item.source,
     });
   }
+  return out;
 }
 
 /**

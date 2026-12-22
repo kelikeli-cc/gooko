@@ -446,8 +446,8 @@
 "process.usingTools" = "Running tools…";
 "process.thinking" = "Thinking…";
 "process.processed" = "Worked %@";
-"process.thoughtAndTools.one" = "Thought, %lld tool";
-"process.thoughtAndTools.other" = "Thought, %lld tools";
+"process.thoughtAndTools.one" = "Thought, used %lld tool";
+"process.thoughtAndTools.other" = "Thought, used %lld tools";
 "process.usedTools.one" = "Used %lld tool";
 "process.usedTools.other" = "Used %lld tools";
 "process.images.one" = "%lld image";

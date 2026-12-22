@@ -405,7 +405,7 @@ struct ChatListTests {
             #expect(images(ChatRowLayoutEngine.layout(row(folded: false), context: context())) == 1)
             let closed = ChatRowLayoutEngine.layout(row(folded: true), context: context())
             #expect(images(closed) == 0)
-            #expect(texts(closed).contains { $0.hasSuffix(" · 1 张图") })
+            #expect(texts(closed).contains { $0.hasSuffix(" · 1 张图片") })
             #expect(images(ChatRowLayoutEngine.layout(row(folded: true), context: context(expanded: ["proc:p"]))) == 1)
             let leaked = ChatRowLayoutEngine.layout(
                 row(folded: false, stop: .aborted(leakedToolCall: "ask_user")), context: context())

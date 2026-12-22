@@ -810,7 +810,9 @@ function desktopTurn(input: TurnCase["input"]): Turn {
     });
     return steps.length > 0 ? [{ kind: "process", steps }] : [];
   });
-  const images = shown.flatMap((segment) => (segment.kind === "process" ? (segment.images ?? []).map((image) => image.file.id) : []));
+  const images = shown.flatMap((segment) =>
+    segment.kind === "process" ? segment.steps.flatMap((step) => (step.kind === "tool" ? (step.images ?? []).map((image) => image.file.id) : [])) : [],
+  );
   const stop = turnStopNote(base, false)?.kind;
   const asks = base.askedBatches.map((batch) => batch.callId);
   const answers = base.answeredInTurn;
@@ -841,6 +843,26 @@ test("the turn cases the apps run are the ones written here", () => {
 
 test("the desktop app puts every case's turn together as the fixture says", () => {
   for (const c of cases) assert.deepEqual(desktopTurn(c.input), c.turn, c.name);
+});
+
+test("a tool's picture is with the call that made it, the same while the turn runs and once it settled", () => {
+  const { input } = cases.find((c) => c.turn.images?.includes(shotB.id))!;
+  const made = (streaming: boolean) => {
+    const entries = input.entries.filter((entry): entry is AssistantEntry => entry.kind === "assistant");
+    const results = new Map(input.entries.flatMap((entry) => (entry.kind === "tool_result" ? [[entry.callId, entry] as const] : [])));
+    const base = assembleTurnBase({ entries, results, streaming });
+    return visibleTurnSegments(base, mergeTurnDraft(base, { streaming }).segments).flatMap((segment) =>
+      segment.kind === "process"
+        ? segment.steps.flatMap((step) => (step.kind === "tool" ? [[step.id, (step.images ?? []).map((image) => image.file.id)] as const] : []))
+        : [],
+    );
+  };
+  // c1 made both, c2 the second one again; the answer embeds the first.
+  assert.deepEqual(made(false), [
+    ["c1", [shotB.id]],
+    ["c2", []],
+  ]);
+  assert.deepEqual(made(true), made(false));
 });
 
 test("a tool's time: measured within a day, else the stored times when they say something", () => {

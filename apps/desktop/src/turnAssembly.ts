@@ -47,11 +47,6 @@ export type ProcessStep =
       thought?: NarrationThought;
     }
   | {
-      kind: "images";
-      key: string;
-      images: readonly ProcessImage[];
-    }
-  | {
       kind: "tool";
       key: string;
       id: string;
@@ -72,11 +67,12 @@ export type ProcessStep =
       interrupted?: boolean;
       /** The calls it made to other tools (a codemode script's), shown in its details. */
       nested?: NestedCalls;
+      /** The pictures it made or read, shown under its row (`visibleTurnSegments` takes out what the answer embeds). */
+      images?: readonly ProcessImage[];
     };
 
 export type TurnSegment =
-  | { kind: "process"; key: string; steps: ProcessStep[]; images?: ProcessImage[] }
-  | { kind: "text"; key: string; text: string; files?: Readonly<Record<string, FileObject>> };
+  { kind: "process"; key: string; steps: ProcessStep[] } | { kind: "text"; key: string; text: string; files?: Readonly<Record<string, FileObject>> };
 
 /** The tools running now, by call (`runningToolsOf`). */
 export type RunningTools = ReadonlyMap<string, DraftToolCall>;
@@ -108,15 +104,13 @@ export function runningToolsOf(parts: LiveDraft["parts"] | undefined, previous: 
 class TurnSegments {
   #closed: TurnSegment[];
   #steps: ProcessStep[];
-  #images: ProcessImage[];
   /** Still the stored turn's own arrays: copied before the first change. */
   #closedShared: boolean;
   #stepsShared: boolean;
 
-  constructor(after?: Pick<TurnBase, "baseSegments" | "trailingSteps" | "trailingImages">) {
+  constructor(after?: Pick<TurnBase, "baseSegments" | "trailingSteps">) {
     this.#closed = after?.baseSegments ?? [];
     this.#steps = after?.trailingSteps ?? [];
-    this.#images = after?.trailingImages ?? [];
     this.#closedShared = this.#stepsShared = after !== undefined;
   }
 
@@ -125,13 +119,9 @@ class TurnSegments {
     return this.#closed;
   }
 
-  /** The steps and pictures after the last text. */
+  /** The steps after the last text. */
   get steps(): ProcessStep[] {
     return this.#steps;
-  }
-
-  get images(): ProcessImage[] {
-    return this.#images;
   }
 
   step(step: ProcessStep): void {
@@ -169,10 +159,9 @@ class TurnSegments {
   }
 
   #close(): void {
-    if (this.#steps.length === 0 && this.#images.length === 0) return;
-    this.#own().push({ kind: "process", key: `proc-${this.#closed.length}`, steps: this.#steps, images: this.#images.length > 0 ? this.#images : undefined });
+    if (this.#steps.length === 0) return;
+    this.#own().push({ kind: "process", key: `proc-${this.#closed.length}`, steps: this.#steps });
     this.#steps = [];
-    this.#images = [];
     this.#stepsShared = false;
   }
 }
@@ -196,9 +185,8 @@ export interface TurnBase {
   readonly embeddedFileIds: ReadonlySet<string>;
   readonly embeddedSourcePaths: ReadonlySet<string>;
   readonly turnFiles: Readonly<Record<string, FileObject>>;
-  /** Steps and pictures after the last text: the draft's steps join them. */
+  /** Steps after the last text: the draft's steps join them. */
   readonly trailingSteps: ProcessStep[];
-  readonly trailingImages: ProcessImage[];
   readonly seenToolIds: ReadonlySet<string>;
   readonly baseText: string;
   /** `ask_user` calls that asked something, shown as cards instead of steps. */
@@ -273,6 +261,7 @@ export function assembleTurnBase({ entries, results, runningTools, streaming, tr
           lastAt = Math.max(lastAt ?? 0, result.timestamp);
         }
         const running = runningTools?.get(part.callId);
+        const images = collectCallImages(part, results, seenImagePaths);
         const step: ProcessStep = {
           kind: "tool",
           key: part.callId,
@@ -288,10 +277,10 @@ export function assembleTurnBase({ entries, results, runningTools, streaming, tr
           ...(running?.tail ? { tail: running.tail } : {}),
           nested: result?.nestedCalls,
           interrupted: result?.aborted || undefined,
+          ...(images.length > 0 ? { images } : {}),
         };
         run.step(step);
         calls.push(step);
-        collectCallImages(part, results, seenImagePaths, run.images);
       } else if (part.type === "text" && part.text.trim()) {
         const text = part.text;
         textParts.push(text);
@@ -323,7 +312,6 @@ export function assembleTurnBase({ entries, results, runningTools, streaming, tr
     embeddedSourcePaths,
     turnFiles,
     trailingSteps: run.steps,
-    trailingImages: run.images,
     seenToolIds: callIds,
     baseText: textParts.join("\n"),
     askedBatches,
@@ -387,21 +375,21 @@ export function mergeTurnDraft(base: TurnBase, { streaming, draftParts, startedA
   return { segments: run.all(), assistantText: text.trim() };
 }
 
-/** A segment's tool pictures without the ones the answer's Markdown embeds itself (the same array when none goes). */
-function visibleToolImages(base: Pick<TurnBase, "embeddedFileIds" | "embeddedSourcePaths">, images?: ProcessImage[]): ProcessImage[] | undefined {
-  if (!images || images.length === 0) return undefined;
-  const filtered = images.filter((img) => !shownInAnswer(img, base.embeddedFileIds, base.embeddedSourcePaths));
-  if (filtered.length === images.length) return images;
-  return filtered.length > 0 ? filtered : undefined;
-}
-
-/** The segments as shown: each process segment with only the pictures the answer does not show itself. */
+/** The segments as shown: each call with only the pictures the answer's Markdown does not embed itself (the same objects when none goes). */
 export function visibleTurnSegments(base: Pick<TurnBase, "embeddedFileIds" | "embeddedSourcePaths">, segments: readonly TurnSegment[]): readonly TurnSegment[] {
-  if (!segments.some((seg) => seg.kind === "process" && seg.images && seg.images.length > 0)) return segments;
+  const { embeddedFileIds, embeddedSourcePaths } = base;
+  if (embeddedFileIds.size === 0) return segments;
   return segments.map((seg) => {
     if (seg.kind !== "process") return seg;
-    const nextImages = visibleToolImages(base, seg.images);
-    return nextImages === seg.images ? seg : { ...seg, images: nextImages };
+    let changed = false;
+    const steps = seg.steps.map((step) => {
+      if (step.kind !== "tool" || !step.images) return step;
+      const images = step.images.filter((image) => !shownInAnswer(image, embeddedFileIds, embeddedSourcePaths));
+      if (images.length === step.images.length) return step;
+      changed = true;
+      return { ...step, images: images.length > 0 ? images : undefined };
+    });
+    return changed ? { ...seg, steps } : seg;
   });
 }
 

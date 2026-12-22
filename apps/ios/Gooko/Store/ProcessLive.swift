@@ -278,9 +278,21 @@ public enum ProcessLive {
         return nil
     }
 
-    /// Whether the line's slot is laid out under the steps: for as long as the turn is live and its block is open, with
-    /// or without words in it, so the conversation does not move each time the line has something to say or not.
-    public static func hasStatusSlot(live: Bool, open: Bool) -> Bool { live && open }
+    /// Whether the line's slot is laid out under the steps: while the turn is live and its block open, from the first
+    /// thought on (`lead`: the one its stored part ends on). All the line says comes from a thought, so steps without
+    /// one leave no empty line; once there is one the slot stays, so the conversation grows by it once and never moves
+    /// as its words change. Matches Desktop `statusSlot`.
+    public static func hasStatusSlot(live: Bool, open: Bool, steps: [ProcessStep], lead: String? = nil) -> Bool {
+        guard live, open else { return false }
+        return lead != nil
+            || steps.contains { step in
+                switch step {
+                case .thinking: true
+                case .tool(_, _, _, _, _, _, let detail): detail?.thought?.isEmpty == false
+                case .narration: false
+                }
+            }
+    }
 
     /// The heading of a thought folded onto its call: "Thought for 5s" once it took a second (Desktop `thoughtLabel`).
     public static func thoughtTitle(_ ms: Int?) -> String {

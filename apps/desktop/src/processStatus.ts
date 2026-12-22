@@ -22,7 +22,7 @@ export function toolTailLine(step: TailStep, now: number): string | undefined {
 type StatusStep =
   | { readonly kind: "thinking"; readonly text: string; readonly streaming?: boolean; readonly startedAt?: number }
   | { readonly kind: "tool"; readonly status: "running" | "success" | "error"; readonly thought?: { readonly text: string } }
-  | { readonly kind: "narration" | "images" | "trigger" };
+  | { readonly kind: "narration" | "trigger" };
 
 export type ProcessStatus =
   /** What the thought is about: its heading or first sentence. */
@@ -76,9 +76,10 @@ export function processStatus(steps: readonly StatusStep[], active: boolean, now
 }
 
 /**
- * Whether the line's slot is laid out under the timeline: for as long as the turn is live and the timeline is open,
- * with or without words in it, so the conversation does not move each time the line has something to say or not.
+ * Whether the line's slot is laid out under the timeline: while the turn is live and the timeline open, from the first
+ * thought among its steps on. All the line says comes from a thought, so steps without one leave no empty line; and
+ * once there is one the slot stays, so the conversation grows by that line once and never moves as its words change.
  */
-export function statusSlot(live: boolean, open: boolean): boolean {
-  return live && open;
+export function statusSlot(live: boolean, open: boolean, steps: readonly StatusStep[]): boolean {
+  return live && open && steps.some((step) => step.kind === "thinking" || (step.kind === "tool" && step.thought !== undefined));
 }

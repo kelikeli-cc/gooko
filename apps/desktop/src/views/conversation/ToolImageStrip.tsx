@@ -6,8 +6,8 @@ import { mediaStyles } from "@/components/media.styles";
 import { overlay } from "@/theme/tokens.stylex";
 import type { GookoClient } from "../../client.ts";
 import { ChatImage } from "../../components/ChatImage.tsx";
-import type { ProcessImage } from "../../components/TurnProcess.tsx";
 import { useT } from "../../i18n.ts";
+import type { ProcessImage } from "../../turnAssembly.ts";
 import { usePersistedOpen } from "./expandState.tsx";
 
 const IMAGE_STRIP_COLLAPSED_MAX = 4;
@@ -16,10 +16,12 @@ export const ToolImageStrip = memo(function ToolImageStrip({
   images,
   client,
   stateKey,
+  xstyle,
 }: {
   images: readonly ProcessImage[];
   client: GookoClient;
   stateKey?: string;
+  xstyle?: stylex.StyleXStyles;
 }) {
   const t = useT();
   const [expanded, setExpanded] = usePersistedOpen(stateKey);
@@ -30,7 +32,7 @@ export const ToolImageStrip = memo(function ToolImageStrip({
   const showAll = () => setExpanded(true);
   const moreLabel = t("media.showMoreImages", { count: hidden });
   return (
-    <div {...stylex.props(mediaStyles.imgStrip)}>
+    <div {...stylex.props(mediaStyles.imgStrip, xstyle)}>
       {visible.map((img, index) => {
         const more = hidden > 0 && index === visible.length - 1;
         return (
