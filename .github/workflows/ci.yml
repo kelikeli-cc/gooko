@@ -38,7 +38,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      # What `desktop-release.mjs passed` looks up: the pull request a push was merged from, and its CI run.
+      # What `ci-passed.mjs` looks up: the pull request a push was merged from, and its CI run.
       actions: read
       checks: read
       issues: read
@@ -78,7 +78,7 @@ jobs:
             exit 0
           fi
           # The same strict question a release asks (ciPassed). No, or no answer: they run.
-          if [ "$EVENT" = push ] && node scripts/desktop-release.mjs passed; then
+          if [ "$EVENT" = push ] && node scripts/ci-passed.mjs; then
             printf '%s\n' macos_tests=false desktop_app=false ios=false | tee -a "$GITHUB_OUTPUT"
             exit 0
           fi

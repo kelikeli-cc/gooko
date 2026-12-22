@@ -30,6 +30,8 @@ const plan: {
     manifest: string;
     head: string;
   }): string[][];
+} = await import(new URL("../scripts/desktop-release.mjs", import.meta.url).href);
+const passed: {
   CI_JOBS: string[];
   CI_PLANNED_STEPS: Record<string, [string, string][]>;
   ciPassed(options: {
@@ -39,7 +41,7 @@ const plan: {
     ghRun(...args: string[]): string;
     ciJobs(base: string): Record<"ios" | "macos_tests" | "desktop_app", boolean>;
   }): string;
-} = await import(new URL("../scripts/desktop-release.mjs", import.meta.url).href);
+} = await import(new URL("../scripts/ci-passed.mjs", import.meta.url).href);
 const notesModule: {
   RELEASE_NOTES_DIR: string;
   parseNotesFile(text: string): { en: string; zh: string };
@@ -506,7 +508,7 @@ test("CI passed: the commit's own result, or the same tree's run of the pull req
   };
   const bases: string[] = [];
   const check = (world: World = {}) =>
-    plan.ciPassed({
+    passed.ciPassed({
       repo: "acme/app",
       head,
       gitRun: (...args: string[]) => {
@@ -603,6 +605,6 @@ test("the CI jobs and steps a release looks for are in the CI workflow", () => {
   const workflow = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
   const named = (name: string) => workflow.includes(`name: ${name}\n`);
   // The two unit test shards are one job of a matrix.
-  for (const job of plan.CI_JOBS) assert.ok(named(job) || (job.startsWith("Unit tests (") && named("Unit tests (${{ matrix.shard }}/2)")), job);
-  for (const [job, step] of Object.values(plan.CI_PLANNED_STEPS).flat()) assert.ok(named(job) && named(step), `${job}: ${step}`);
+  for (const job of passed.CI_JOBS) assert.ok(named(job) || (job.startsWith("Unit tests (") && named("Unit tests (${{ matrix.shard }}/2)")), job);
+  for (const [job, step] of Object.values(passed.CI_PLANNED_STEPS).flat()) assert.ok(named(job) && named(step), `${job}: ${step}`);
 });
