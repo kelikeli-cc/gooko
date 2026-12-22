@@ -279,7 +279,8 @@ export const TurnProcess = memo(function TurnProcess({
               {runs.map((run, index) => {
                 const step = run.items[0]!;
                 if (step.kind === "trigger") {
-                  if (!hasOtherSteps && triggerSteps.length === 1) {
+                  // Its detail stands open only in a settled turn: live, it would fold to a row as soon as a step follows.
+                  if (!active && !hasOtherSteps && triggerSteps.length === 1) {
                     return <TriggerDetailContent key={step.key} trigger={step.trigger} client={client} />;
                   }
                   return <TriggerRow key={step.key} step={step} client={client} scopeKey={scopeKey} />;
