@@ -157,7 +157,7 @@ describe("timeline-events policy registry", () => {
 });
 
 describe("buildSystemTrigger", () => {
-  it("builds single and multiple background job triggers from structured details and degrades D21 legacy rows", () => {
+  it("builds single and multiple background job triggers from structured details and degrades legacy rows without them", () => {
     const sender = { kind: "system" as const, id: "jobs", conversationId: "main", name: "后台命令" };
     assert.equal(isSystemSender(sender), true);
     const okTrigger = buildSystemTrigger({
@@ -216,7 +216,7 @@ describe("buildSystemTrigger", () => {
     assert.equal(failedTrigger.failed, true);
     assert.equal(failedTrigger.jobs[0]!.exitCode, 1);
 
-    // Pre-P2 row without details (D21): generic one-line fallback with rawBody preserved.
+    // An old row without details: generic one-line fallback with rawBody preserved.
     const legacy = buildSystemTrigger({ intent: "job", name: "Background command", rawBody: "old job body" });
     assert.equal(legacy.kind, "jobs");
     assert.equal(legacy.jobs.length, 0);
@@ -275,7 +275,7 @@ describe("linkSystemTriggers", () => {
     assert.equal(idle.liveTriggers.length, 0);
   });
 
-  it("registers P4 gooko-job and gooko-pr-follow custom_message types as turn-trigger", () => {
+  it("registers gooko-job and gooko-pr-follow custom_message types as turn-trigger", () => {
     assert.equal(CUSTOM_MESSAGE_POLICIES["gooko-job"]?.inAssistant, "turn-trigger");
     assert.equal(CUSTOM_MESSAGE_POLICIES["gooko-job"]?.inSession, "turn-trigger");
     assert.equal(CUSTOM_MESSAGE_POLICIES["gooko-pr-follow"]?.inAssistant, "turn-trigger");

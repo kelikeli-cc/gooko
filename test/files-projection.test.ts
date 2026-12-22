@@ -14,7 +14,7 @@ import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts
 const TINY_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 
 test("FileScanQueue cleans up #inFlight so pending entries rescan when target appears, bumping mediaRev and search entities", async (t) => {
-  const dir = scratch("p1-scan-rescan-");
+  const dir = scratch("files-scan-rescan-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const home = testHome(dir);
   const store = testStore(join(dir, "app.sqlite"));
@@ -64,7 +64,7 @@ test("FileScanQueue cleans up #inFlight so pending entries rescan when target ap
 });
 
 test("parseGookoFsUri rejects arbitrary injected fragments and rewriteAssistantMarkdown guards dir/role mismatches", (t) => {
-  const dir = scratch("p1-fs-uri-");
+  const dir = scratch("files-fs-uri-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const home = testHome(dir);
   const store = testStore(join(dir, "app.sqlite"));
@@ -104,7 +104,7 @@ test("parseGookoFsUri rejects arbitrary injected fragments and rewriteAssistantM
 });
 
 test("runResultCard truncates safely at MAX_REPLY and surfaces cut-off screenshots in galleryIds", (t) => {
-  const dir = scratch("p1-card-cut-");
+  const dir = scratch("files-card-cut-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const store = testStore(join(dir, "app.sqlite"));
   t.after(() => store.close());
@@ -154,7 +154,7 @@ test("runResultCard truncates safely at MAX_REPLY and surfaces cut-off screensho
 });
 
 test("setCommandState, dismissInterrupted, and lazy draft LWW clean up __cmd refs and converge cleanly", (t) => {
-  const dir = scratch("p1-cmd-cleanup-");
+  const dir = scratch("files-cmd-cleanup-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const home = testHome(dir);
   const store = testStore(join(dir, "app.sqlite"));

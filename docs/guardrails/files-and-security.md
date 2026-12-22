@@ -82,7 +82,7 @@ Read this before changing `src/files/`, the desktop file proxy (`apps/desktop/el
 ## Tests
 
 - `pnpm verify`: `test/files-core.test.ts`, `test/files-http.test.ts`, `test/files-markdown-rewrite.test.ts`,
-  `test/files-p1-projection.test.ts`, `test/heic.test.ts`, `test/video.test.ts`, `test/avatar-store.test.ts`;
+  `test/files-projection.test.ts`, `test/heic.test.ts`, `test/video.test.ts`, `test/avatar-store.test.ts`;
   pinned HTTPS and the desktop disk cache in `test/transport-perf.test.ts`; the "Open in" apps in
   `test/desktop-open-in.test.ts`.
 - `pnpm verify:ios`: `apps/ios/GookoTests/FileCacheAndURITests.swift`.

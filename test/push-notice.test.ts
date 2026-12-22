@@ -50,7 +50,7 @@ function setup() {
 
 const mac = { deviceId: "mac-1", platform: "macos" as const };
 
-test("an in-turn card carries the turn's own device when its person drove the turn, and none for a background wake (F4)", () => {
+test("an in-turn card carries the turn's own device when its person drove the turn, and none for a background wake", () => {
   const { home, store, open, push, pushed, cleanup } = setup();
   try {
     const row = store.conversation(TEST_MAIN)!;
@@ -74,7 +74,7 @@ test("an in-turn card carries the turn's own device when its person drove the tu
   }
 });
 
-test("a card raised in a turn marked time-sensitive is an emergency, and the parked turn does not raise it again (F2)", async () => {
+test("a card raised in a turn marked time-sensitive is an emergency, and the parked turn does not raise it again", async () => {
   const { home, store, open, cleanup } = setup();
   const { push, alerts, events, settle, close } = phonePush(home, store);
   try {
@@ -108,7 +108,7 @@ test("a card raised in a turn marked time-sensitive is an emergency, and the par
   }
 });
 
-test("a turn marked after its card went out ordinary raises the emergency when it parks on that card (F2)", async () => {
+test("a turn marked after its card went out ordinary raises the emergency when it parks on that card", async () => {
   const { home, store, open, cleanup } = setup();
   const { push, alerts, events, settle, close } = phonePush(home, store);
   try {

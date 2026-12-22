@@ -119,7 +119,7 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
 
 - `pnpm verify`: `test/protocol.test.ts`, `test/protocol-samples.test.ts`, `test/protocol-window.test.ts` (the window),
   `test/entry-projection.test.ts`,
-  `test/input-origin-p2.test.ts`, `test/desktop-history-cache.test.ts`, `test/pbt-desktop-state.test.ts`,
+  `test/input-origin.test.ts`, `test/desktop-history-cache.test.ts`, `test/pbt-desktop-state.test.ts`,
   `test/desktop-client.test.ts` (an older server), `test/draft-parts.test.ts`, `test/tool-summary.test.ts`,
   `test/receipts.test.ts`, `test/turn-assembly.test.ts` (the cases both apps run:
   `test/fixtures/turn-assembly.json`)

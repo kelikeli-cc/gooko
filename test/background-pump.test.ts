@@ -1,4 +1,4 @@
-// Unit & integration tests for P4 unified background delivery (`BackgroundPump`, 4 release events, slot cap, projection).
+// Unit & integration tests for background delivery (`BackgroundPump`, 4 release events, slot cap, projection).
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -81,9 +81,9 @@ function makeMemorySource(intent: "job" | "pr_follow", customType: "gooko-job" |
   return source;
 }
 
-describe("P4 BackgroundPump unified delivery, release events, slot cap & projection", () => {
+describe("BackgroundPump delivery, release events, slot cap & projection", () => {
   it("coalesces multiple ready sources into one wake_claim batch and confirms each via onEntriesPersisted", () => {
-    const dir = scratch("p4-coalesce");
+    const dir = scratch("pump-coalesce");
     const store = testStore(join(dir, "app.sqlite"));
     try {
       store.upsertConversation({
@@ -205,7 +205,7 @@ describe("P4 BackgroundPump unified delivery, release events, slot cap & project
       assert.equal(cancelledKeys.length, 1);
       assert.equal(pump.hasInFlightClaims("s1"), false);
       if (reason === "send_message_error") {
-        assert.equal(starting, false, "send_message_error must clear startingRun (Invariant #11)");
+        assert.equal(starting, false, "send_message_error must clear startingRun");
       }
       pump.dispose();
     }
@@ -266,8 +266,8 @@ describe("P4 BackgroundPump unified delivery, release events, slot cap & project
     pump.dispose();
   });
 
-  it("reconciles claimed Jobs and PrFollower state against persisted entries on boot (event #4)", async () => {
-    const dir = scratch("p4-boot-reconcile");
+  it("reconciles claimed Jobs and PrFollower state against persisted entries on boot", async () => {
+    const dir = scratch("pump-boot-reconcile");
     const home = testHome(dir);
     const store = testStore(join(dir, "app.sqlite"));
     const T0 = Date.UTC(2026, 10, 1, 10);
@@ -373,7 +373,7 @@ describe("P4 BackgroundPump unified delivery, release events, slot cap & project
   });
 
   it("decorates persisted gooko-job and gooko-pr-follow custom_messages with structured from & details via commands", () => {
-    const dir = scratch("p4-projection");
+    const dir = scratch("pump-projection");
     const home = testHome(dir);
     const store = testStore(join(dir, "app.sqlite"));
     try {
@@ -455,7 +455,7 @@ describe("P4 BackgroundPump unified delivery, release events, slot cap & project
   });
 
   it("commits PrFollower pendingRound when late boot sync delivers it and never clobbers delivered() during async checkSession", async () => {
-    const dir = scratch("p4-pr-races");
+    const dir = scratch("pump-pr-races");
     const home = testHome(dir);
     const store = testStore(join(dir, "app.sqlite"));
     const T0 = Date.UTC(2026, 10, 1, 10);
@@ -668,7 +668,7 @@ describe("P4 BackgroundPump unified delivery, release events, slot cap & project
   });
 
   it("formats NotesBackgroundSource wake prompt with CARDS_SHOWN + local time and demotes owner-overtaken notes", () => {
-    const dir = scratch("p4-notes-source");
+    const dir = scratch("pump-notes-source");
     const store = testStore(join(dir, "app.sqlite"));
     try {
       store.upsertConversation({
@@ -752,7 +752,7 @@ describe("P4 BackgroundPump unified delivery, release events, slot cap & project
   });
 
   it("ConversationHost rejects unready Pi in beginBackgroundRun, never swallows repeat send_message errors, and records system actor", async () => {
-    const dir = scratch("p4-host-integration");
+    const dir = scratch("pump-host-integration");
     const home = testHome(dir);
     const store = testStore(join(dir, "app.sqlite"));
     const scriptPath = join(dir, "scripted-pi.mjs");
@@ -802,7 +802,7 @@ describe("P4 BackgroundPump unified delivery, release events, slot cap & project
         id: "s-host",
         kind: "session",
         cwd: dir,
-        title: "Host P4",
+        title: "Host",
         status: "ready",
       });
       store.setSessionFile("s-host", sessionFile);
@@ -828,8 +828,8 @@ describe("P4 BackgroundPump unified delivery, release events, slot cap & project
       // 2. Successful background turn (`beginBackgroundRun` + command bound to run_id + `agent_start` + `agent_settled`) records `{ kind: "system" }` actor!
       const bgRunId2 = host.beginBackgroundRun("s-host");
       assert.ok(bgRunId2);
-      store.recordCommand("bg-cmd-p4", "s-host", { type: "prompt", message: "job done" }, { origin: "system", intent: "job", runId: bgRunId2 });
-      store.setCommandState("bg-cmd-p4", "sent", undefined, "started");
+      store.recordCommand("bg-cmd-2", "s-host", { type: "prompt", message: "job done" }, { origin: "system", intent: "job", runId: bgRunId2 });
+      store.setCommandState("bg-cmd-2", "sent", undefined, "started");
       assert.equal(await host.internal("s-host", "/trigger-bg-turn"), true);
       for (let i = 0; i < 40 && settledActors.length < 1; i += 1) await new Promise((r) => setTimeout(r, 15));
       assert.deepEqual(settledActors, [["system"]]);

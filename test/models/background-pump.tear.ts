@@ -1,4 +1,4 @@
-// Tear model E (P4): Unified BackgroundPump + WakeGate + AttentionStore + per-person session slot cap.
+// Tear model E: Unified BackgroundPump + WakeGate + AttentionStore + per-person session slot cap.
 // Exercises real production `BackgroundPump`, `WakeGate`, and `AttentionStore` with two-phase async `/gooko-wake` RPCs,
 // real scheduled retry timers (ZERO artificial polling), partial multi-message persistence, and per-step Invariant #11!
 //
@@ -572,7 +572,7 @@ const bgHost = host<BackgroundPumpModelApp, Act, void, Snap>({
 
 export default test<Act, RefState, { bg: typeof bgHost }>({
   id: "background-pump",
-  description: "P4 BackgroundPump unified delivery, async wake races, session slot cap, 4 release events, and real timer liveness",
+  description: "BackgroundPump delivery, async wake races, session slot cap, 4 release events, and real timer liveness",
   maxSteps: 35,
   bug: BUG,
   hosts: { bg: bgHost },

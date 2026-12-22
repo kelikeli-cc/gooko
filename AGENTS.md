@@ -16,6 +16,7 @@ and is not in git. Reviewing a change: `REVIEW.md`.
 - A new test names the failure it catches: something that would go wrong for a person or a caller. The suite only
   grows, so do not add one that reads source text, that pins wording nothing parses (a prompt sentence, a label, a
   default), or that holds again at another level what a test already holds.
+- Test files and titles say what they test, never a plan's numbering (`-p5`, `P0-1`, `D16`): the plan is gone later.
 
 ## Guardrails
 

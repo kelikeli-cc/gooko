@@ -270,7 +270,7 @@ test("the marks of a stop are cleared by the next turn and take each other off; 
   assert.throws(() => tasks.update("task_nope", { title: "x" }), /no such task/);
 });
 
-test("the to-do line a turn ends on is the task's mark, and whatever is written after it replaces it (D29)", () => {
+test("the to-do line a turn ends on is the task's mark, and whatever is written after it replaces it", () => {
   const { tasks, phase } = setup();
   phase.set("s1", { phase: "idle", unread: true });
   const made = tasks.create({ userId: "u1", list: "main_u1", title: "改按钮", sessionId: "s1" });

@@ -307,7 +307,7 @@ test("delegated work that waits for a background command reports once that comma
   assert.match(notes().at(-1)![1], /stands still: your person stopped the background command it waited for \("Run a"\)/);
 });
 
-test("a session's settled turn writes the to-do line it ended on as its task's mark, saying whose turn it was (D29)", async (t) => {
+test("a session's settled turn writes the to-do line it ended on as its task's mark, saying whose turn it was", async (t) => {
   const root = scratch("session-news-todo");
   const h = harness(root);
   t.after(async () => {
@@ -701,7 +701,7 @@ test("delegated assistant skips duplicate completion card when it already replie
   h.store.setFollowUp("sib", true);
   assert.equal(((await h.dialog("sib", "client_context", {})) as { delegatedFollowUp?: string }).delegatedFollowUp, undefined);
 
-  // 6. P4 background wake custom_messages (gooko-job, gooko-pr-follow) terminate the prior owner turn for personSaidThisTurn.
+  // 6. Background wake custom_messages (gooko-job, gooko-pr-follow) terminate the prior owner turn for personSaidThisTurn.
   h.store.appendEntries("sib", [
     user("Please run build", Date.now()),
     { id: "bg-job-1", type: "custom_message", customType: "gooko-job", content: "Background command finished", display: true } as { id: string },

@@ -109,7 +109,7 @@ and teardown code in `src/gooko.ts`.
 
 ## Tests
 
-- `pnpm verify`: `test/attention-p3.test.ts`, `test/background-pump-p4.test.ts`, `test/bash-to-background.test.ts`, `test/conversation-runs-p5.test.ts`,
+- `pnpm verify`: `test/attention.test.ts`, `test/background-pump.test.ts`, `test/bash-to-background.test.ts`, `test/conversation-runs.test.ts`,
   `test/conversation-handoff.test.ts`, `test/queue.test.ts`, `test/wakeup.test.ts`, `test/pbt-wake-gate.test.ts`
 - `pnpm test:tear`: `test/models/attention.tear.ts`, `test/models/wake-gate.tear.ts`,
   `test/models/background-pump.tear.ts`, `test/models/conversation-runs.tear.ts`,

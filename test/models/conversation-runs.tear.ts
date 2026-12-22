@@ -1,4 +1,4 @@
-// Tear model F (P5): Two-axis `ProcessPhase` + `Run[]` lifecycle model (zero `node:sqlite` imports).
+// Tear model F: Two-axis `ProcessPhase` + `Run[]` lifecycle model (zero `node:sqlite` imports).
 // Drives the real production `src/conversation-runs.ts` state machine + `computeConversationStatus` + `AttentionStore`
 // across overlapping Run N settling / Run N+1 starting, all `starting` exit paths, session slot caps,
 // process startup/close failures, and conversation retirement.
@@ -566,7 +566,7 @@ const runsHost = host<ConversationRunsModelApp, Act, void, Snap>({
 
 export default test<Act, RefState, { runs: typeof runsHost }>({
   id: "conversation-runs",
-  description: "P5 ProcessPhase + Run[] lifecycle: overlap isolation (#6), no idle flash (#7), retire cleanup (#8), slot cap (#10), starting exit (#11)",
+  description: "ProcessPhase + Run[] lifecycle: overlap isolation, no idle flash, retire cleanup, slot cap, starting exit",
   maxSteps: 36,
   bug: BUG,
   hosts: { runs: runsHost },
