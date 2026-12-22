@@ -297,7 +297,9 @@ person's conversations, which were still 5.5.
   none after. On a longer task it still polled in bash, each time just under the minute, and the notice of what it had
   read there came once the turn was over, as a turn of its own ("already handled"). So a running turn is now told with
   its next tool result, and `job_status` can wait (`wait_seconds`), after Anthropic's
-  [async tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/async-tools).
+  [async tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/async-tools). Four runs of
+  a task with two slow checks (90 s and 150 s): each waited with it, none polled in bash, none started a turn over
+  news it already had.
 
 Not added, for want of the behavior: the guide's texts against needless check-ins (it also loosens other rules),
 for focused research, for full detail and for word limits.

@@ -52,7 +52,7 @@ async function wait(host: HostCall, ctx: ExtensionContext, id: string | undefine
     while (!settled) {
       if (signal?.aborted) throw new Error("aborted");
       if (ctx.hasPendingMessages())
-        return "Stopped waiting: a message for you came in. If you do not see it yet, end your turn and you get it. Answer it before you wait again.";
+        return "Stopped waiting: a message for you came in. If you do not see it yet, end your turn with one short line, no summary: you get it next. Answer it before you wait again.";
       await Promise.race([done, sleep(LOOK_MS)]);
     }
     const outcome = await done;
