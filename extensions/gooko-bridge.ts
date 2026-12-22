@@ -748,8 +748,7 @@ export default function gookoBridge(pi: ExtensionAPI) {
   if (process.env.GOOKO_KIND === "session") {
     setupSessionWorkspaces(pi, host, json);
     for (const tool of taskTools.session) pi.registerTool(tool);
-    // Following its PR: only when its person says so.
-    for (const tool of createPrFollowTools(host, json)) pi.registerTool(tool);
+    for (const tool of createPrFollowTools(host, json, process.env.GOOKO_PR_FOLLOW === "auto")) pi.registerTool(tool);
     // A project note added while it runs (dialog-projects.ts) waits for the person's next message.
     readNotesOnOwnerTurns(pi, host);
   }

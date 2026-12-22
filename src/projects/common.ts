@@ -70,8 +70,8 @@ export interface Project {
   readonly start?: string;
   readonly env: Readonly<Record<string, string>>;
   readonly instructions?: string;
-  /** project.json `prFollow`: checks that are process gates, and how the team wants PR feedback handled. */
-  readonly prFollow: { readonly ignoredChecks: readonly string[]; readonly instructions?: string };
+  /** project.json `prFollow`: checks that are process gates, how the team wants PR feedback handled, and `auto`: whether its PRs are followed without asking (unset: its person's setting). */
+  readonly prFollow: { readonly ignoredChecks: readonly string[]; readonly instructions?: string; readonly auto?: boolean };
 }
 
 /** What the app or Gooko edits (all optional except folders on creation). */
@@ -104,6 +104,8 @@ export interface ProjectInput {
   readonly copyFiles?: readonly string[];
   readonly env?: Record<string, string>;
   readonly instructions?: string;
+  /** Whether its PRs are followed without asking; null: as its person set for all projects. */
+  readonly autoFollowPrs?: boolean | null;
 }
 
 export const projectsRoot = (home: Pick<GookoHome, "root">) => join(home.root, "projects");

@@ -491,12 +491,12 @@ test("a task that newly needs its person is notified once; a session about to wa
   assert.equal(sent.length, 1);
   assert.equal(tasks.get(task.id)?.status.reason, "question");
 
-  // The pull request is merged while it sits idle: ready to close, which waits on the task list without a sound.
+  // The pull request is merged while it sits idle: finished, without a sound.
   add(id, person("合并"), said("合并了。"));
   info.set(id, { pr: { number: 9, url: "https://example.com/pr/9", state: "MERGED", draft: false } });
   watch.sync();
   watch.sync();
-  assert.deepEqual([tasks.get(task.id)?.status.reason, tasks.get(task.id)?.status.line, sent.length], ["ready", "PR #9 merged", 1]);
+  assert.deepEqual([tasks.get(task.id)?.status.reason, tasks.get(task.id)?.status.line, sent.length], ["done", "PR #9 merged", 1]);
 
   // An error stops it: said. Set aside, waiting on someone else: not.
   watch.turnStarted(id);
@@ -792,7 +792,7 @@ test("what else tells the person: an assistant's question on a task, a turn that
   assert.deepEqual([tasks.get(never.id)?.status.reason, tasks.get(never.id)?.status.line, sent.length], ["failed", "初始化失败", 3]);
 
   // After a restart stock is taken at once: the first thing that then happens is news, if it is news at all (a merged
-  // pull request only waits on the task list; a question is said).
+  // pull request only finishes its task; a question is said).
   const merged = session(biscuit.id);
   const shipping = tasks.create({ userId: TEST_USER, list: biscuit.id, title: "发版", sessionId: merged });
   add(merged, person("发"), said("PR 开好了。"));
@@ -801,7 +801,8 @@ test("what else tells the person: an assistant's question on a task, a turn that
   info.set(merged, { pr: { number: 7, url: "https://example.com/pr/7", state: "MERGED", draft: false } });
   restarted.sync();
   // The server's own words for it are in the person's language.
-  assert.deepEqual([restarted.tasks.get(shipping.id)?.status.reason, restarted.tasks.get(shipping.id)?.status.line, told.length], ["ready", "PR #7 已合并", 0]);
+  assert.deepEqual([restarted.tasks.get(shipping.id)?.status.reason, restarted.tasks.get(shipping.id)?.status.line, told.length], ["done", "PR #7 已合并", 0]);
+  restarted.turnStarted(merged);
   restarted.tasks.update(shipping.id, { needsKind: "input", needsText: "发哪个渠道？" });
   restarted.sync();
   assert.deepEqual([restarted.tasks.get(shipping.id)?.status.reason, told.map((e) => e.body)], ["question", ["等你回答：发哪个渠道？"]]);

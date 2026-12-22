@@ -16,6 +16,7 @@ import { replyLanguageOf } from "../reply-language.ts";
 import { heldNotesPath, pruneHeldNotes, takeHeldNotes } from "../routines/held.ts";
 import { routineDir } from "../routines/run.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
+import { autoFollows } from "../sessions/pr-follow-state.ts";
 import { loadPersonSettings, loadSettings } from "../settings.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { evidenceDir, sharedSkillArgs, withAutomation } from "../tools.ts";
@@ -462,6 +463,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
       ...place,
       ...(project ? { GOOKO_PROJECT: project.id } : {}),
       ...(taskSession ? { GOOKO_TASK_SESSION: "1" } : {}),
+      ...(autoFollows(ctx.home, row, project) ? { GOOKO_PR_FOLLOW: "auto" } : {}),
       PATH: withAutomation(await toolPath(row.cwd)),
       GOOKO_EVIDENCE_DIR: evidenceDir(ctx.home, row.id),
     },

@@ -68,6 +68,7 @@ export function settingsSnapshot(home: GookoRequestContext["home"], store: Store
     routinesPaused: own.routinesPaused,
     quietHours: own.quietHours,
     aiTimeSensitive: own.aiTimeSensitive,
+    autoFollowPrs: own.autoFollowPrs,
     // The language they named for replies; absent: the one they write in.
     ...(own.replyLanguage ? { replyLanguage: own.replyLanguage } : {}),
     push: own.push,
@@ -189,6 +190,8 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: Read
   }
   const aiTimeSensitive = typed("aiTimeSensitive", "boolean") as boolean | undefined;
   if (aiTimeSensitive !== undefined) savePersonSettings(ctx.home, client.userId, { aiTimeSensitive });
+  const autoFollowPrs = typed("autoFollowPrs", "boolean") as boolean | undefined;
+  if (autoFollowPrs !== undefined) savePersonSettings(ctx.home, client.userId, { autoFollowPrs });
   const pushRaw = typed("push", "object") as { enabled?: unknown; alwaysPushToPhone?: unknown; sessionAskUser?: unknown } | undefined;
   if (pushRaw !== undefined) {
     const curPush = loadPersonSettings(ctx.home, client.userId).push;
