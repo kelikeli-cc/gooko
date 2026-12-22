@@ -92,6 +92,8 @@ test("what Bob's conversations start with holds none of Alice's: his home, skill
   // His routine run speaks as his assistant, by the name he gave it.
   saveIdentity(home, bob, { name: "Sprocket" });
   assert.match((await buildLaunch(ctx, store.conversation("run-bob")!)).appendSystemPrompt ?? "", /You are Sprocket running a scheduled background routine/);
+  // It knows her own assistants by id, to put work on the right one's list.
+  assert.ok((await buildLaunch(ctx, store.conversation("run-bob")!)).appendSystemPrompt?.includes(`- ${sprout.id} (Sprout)`));
   assert.ok(!readFileSync(join(personPiDir(home, bob), "mcp.json"), "utf8").includes("alice-mail"), "his MCP server is not in hers");
   // Every turn's context (the bridge asks for it): her projects and assistants only.
   const dialogCtx = { home, store, assistants: () => [pebble, sprout] };

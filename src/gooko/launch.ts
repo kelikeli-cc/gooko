@@ -2,7 +2,7 @@
 
 import { realpathSync } from "node:fs";
 import { basename, join } from "node:path";
-import { assistantDir, assistantSlugFromId, memoryIndex, ownerPromptBlock, readAssistant, readUserContext } from "../assistant.ts";
+import { assistantDir, assistantSlugFromId, listAssistants, memoryIndex, ownerPromptBlock, readAssistant, readUserContext } from "../assistant.ts";
 import { findCuaDriverBinary } from "../computer-control.ts";
 import type { Launch } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
@@ -36,6 +36,15 @@ export function buildAssistantsSummary(assistants: readonly AssistantInfo[], exc
   const lines = entries.map((e) => `- ${e.id} (${e.name})${e.description ? ` — ${e.description}` : ""}`);
   const manageHint = isMainId(excludeConversationId) ? " You can also create or update the other assistants via save_assistant." : "";
   return `${lines.join("\n")}\n(Each line: id (name). Use send_to_assistant to hand off or delegate tasks to another assistant, or get_assistant_digest to inspect its status/reply.${manageHint})`;
+}
+
+/** What a routine of the person's Gooko knows of the other assistants: whose area is what, to suggest work for. It cannot message them. */
+function assistantsForRun(home: GookoHome, userId: string): string | undefined {
+  const lines = listAssistants(home)
+    .filter((a) => a.userId === userId)
+    .map((a) => `- ${a.id} (${a.name})${a.description ? ` — ${a.description}` : ""}`);
+  if (lines.length === 0) return undefined;
+  return `<gooko-assistants>\nYour person's other assistants, each line: id (name) — its area. Give a suggestion for work in one's area that assistant's id as \`list\`.\n${lines.join("\n")}\n</gooko-assistants>`;
 }
 
 /**
@@ -358,6 +367,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
         `<soul>\n${specialist ? readTrimmed(join(runHome, "SOUL.md")) : soulForPrompt(readTrimmed(join(runHome, "SOUL.md")), readIdentity(ctx.home, row.userId).name)}\n</soul>`,
         ownerPromptBlock(ctx.home, row.userId),
         `<gooko-memory>\nFiles in your memory/ (title — path). Read the ones relevant to the task.\n${memoryIndex(runHome)}\n</gooko-memory>`,
+        specialist ? undefined : assistantsForRun(ctx.home, row.userId),
         `<gooko-projects>\n${buildProjectsSummary(ctx.home, ownProjects)}\n</gooko-projects>`,
         project?.instructions,
         resources?.appendSystemPrompt,

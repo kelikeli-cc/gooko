@@ -693,6 +693,26 @@ test("suggestions through the tools: hung out by a routine or an assistant, take
   });
   assert.deepEqual([same.existing, same.task.id], [true, made.task.id]);
 
+  // Work in another assistant's area, found by Gooko's routine: it waits on that assistant's list, so starting it is
+  // that assistant's session. One that already waited on Gooko's own list goes over; nobody else may name a list.
+  const gookoRun = run("run-area", main.id);
+  const source = { link: "https://github.com/acme/app/issues/77" };
+  const first = await call<{ id: string }>(gookoRun, "suggest_task", { title: "Fix the crash", source });
+  assert.equal(store.suggestions.get(first.id)?.list, main.id);
+  const moved = await call<{ id: string }>(gookoRun, "suggest_task", { title: "Fix the crash", source, list: "Biscuit" });
+  assert.deepEqual([moved.id, store.suggestions.get(moved.id)?.list], [first.id, biscuit.id]);
+  // Said again without naming anyone, it stays theirs.
+  await call(gookoRun, "suggest_task", { title: "Fix the crash", source });
+  assert.equal(store.suggestions.get(first.id)?.list, biscuit.id);
+  const beside = await call<{ suggestion: { id: string } }>(gookoRun, "notify_owner", {
+    title: "Export fails",
+    body: "Since this morning.",
+    suggestion: { title: "Look into the failing export", list: "Biscuit" },
+  });
+  assert.equal(store.suggestions.get(beside.suggestion.id)?.list, biscuit.id);
+  await assert.rejects(() => call(watchRun, "suggest_task", { title: "Plan the trip", list: "main" }), zhError(/只有 Gooko 能把建议/));
+  await assert.rejects(() => call(gookoRun, "suggest_task", { title: "Plan the trip", list: "Nobody" }));
+
   // A finding that comes with work: the notification goes out, and the work is hung out beside it.
   const told = await call<{ notified: boolean; suggestion: { suggested: boolean; id: string } }>(run("run-2", main.id), "notify_owner", {
     title: "Deploy failed twice",

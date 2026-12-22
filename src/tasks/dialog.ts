@@ -98,10 +98,11 @@ export function taskCardForBrief(task: TaskView): string {
 }
 
 /** A waiting suggestion as the one that may take it back reads it. */
-export function suggestionForModel(suggestion: SuggestionRow, now: number, routineId?: string): Record<string, unknown> {
+export function suggestionForModel(suggestion: SuggestionRow, now: number, routineId?: string, listName?: string): Record<string, unknown> {
   return {
     id: suggestion.id,
     title: suggestion.title,
+    ...(listName ? { list: listName } : {}),
     ...(suggestion.why ? { why: suggestion.why } : {}),
     ...(suggestion.noticed ? { noticed: suggestion.noticed } : {}),
     ...(suggestion.sourceLink ? { source: suggestion.sourceLink } : suggestion.sourceKey ? { source: suggestion.sourceKey } : {}),
@@ -132,13 +133,16 @@ function sourceInput(raw: unknown): SourceInput | string | undefined {
 
 /**
  * Hangs out the suggestion a tool call describes (`suggest_task`, or `notify_owner` with one), on the caller's list: a
- * routine's goes on the list of the conversation it runs for. The answer says what became of it, in the caller's words.
+ * routine's goes on the list of the conversation it runs for. A person's Gooko and its routines may name the assistant
+ * whose work it is (`list`), so the session that starts on it is that assistant's. The answer says what became of it, in
+ * the caller's words.
  */
 export function hangSuggestion(
   suggestions: Suggestions,
   row: ConversationRow,
   routineId: string | undefined,
   input: Record<string, unknown>,
+  listOf: (assistant: string) => string,
 ): Record<string, unknown> {
   const text = (key: string) => (typeof input[key] === "string" && (input[key] as string).trim() ? (input[key] as string).trim() : undefined);
   const title = text("title");
@@ -147,9 +151,14 @@ export function hangSuggestion(
   if (priority && !["high", "medium", "low"].includes(priority)) throw new Error("priority is high, medium or low");
   const source = sourceOf(sourceInput(input.source));
   const sourceUpdatedAt = timeOf(input.source_updated_at);
+  const mine = row.kind === "run" ? row.ownerConversation : row.id;
+  const named = text("list");
+  const list = named ? listOf(named) : mine;
+  if (list !== mine && !isMainId(mine)) throw clientError("Only Gooko suggests work for another assistant’s list", "只有 Gooko 能把建议放到别的助手的列表");
   const outcome = suggestions.suggest({
     userId: row.userId,
-    list: row.kind === "run" ? row.ownerConversation : row.id,
+    list,
+    ...(list !== mine ? { movesFrom: mine } : {}),
     title,
     ...(text("why") ? { why: text("why")! } : {}),
     ...(text("noticed") ? { noticed: text("noticed")! } : {}),
@@ -282,11 +291,13 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
       const waiting = input.suggestions === true ? ctx.suggestions.waiting(row.userId, everything ? {} : { list }) : undefined;
       return {
         tasks: found.map((task) => taskForModel(task, everything ? ctx.listName(task.list) : undefined)),
-        ...(waiting ? { suggestions: waiting.map((s) => suggestionForModel(s, Date.now(), ctx.routineOf(row))) } : {}),
+        ...(waiting
+          ? { suggestions: waiting.map((s) => suggestionForModel(s, Date.now(), ctx.routineOf(row), everything ? ctx.listName(s.list) : undefined)) }
+          : {}),
       };
     }
     case "suggest_task":
-      return hangSuggestion(ctx.suggestions, row, ctx.routineOf(row), input);
+      return hangSuggestion(ctx.suggestions, row, ctx.routineOf(row), input, (assistant) => ctx.listOf(row, assistant));
     case "dismiss_suggestion": {
       const suggestion = ctx.suggestions.get(text("id") ?? "");
       const mine = row.kind === "run" ? row.ownerConversation : row.id;
