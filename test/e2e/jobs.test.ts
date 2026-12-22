@@ -25,14 +25,15 @@ interface Entry {
   readonly message?: { readonly role?: string; readonly toolName?: string; readonly content?: unknown };
 }
 
-test("real Pi E2E background command: started through the bridge with Pi's environment, its end told after the running turn", { timeout: 90_000 }, async () => {
-  const root = mkdtempSync(join(tmpRoot(), "gooko-e2e-jobs-"));
+/** A session on a real Pi whose bridge reaches a real Jobs. */
+async function lab(name: string, env: Record<string, string> = {}) {
+  const root = mkdtempSync(join(tmpRoot(), `gooko-e2e-${name}-`));
   const home = gookoHome({ GOOKO_HOME: root });
   prepareHome(home);
   const store = new Store(join(root, "app.sqlite"));
   const repo = join(root, "repo");
   execFileSync("git", ["init", "-q", "-b", "main", repo]);
-  const host = new ConversationHost(home, store, { model: "gooko-scripted/default", stopTimeoutMs: 5_000 });
+  const host = new ConversationHost(home, store, { model: "gooko-scripted/default", stopTimeoutMs: 5_000, env });
   const gate = new WakeGate({
     isArchived: (id) => !store.conversation(id) || store.conversation(id)?.status === "archived",
     awaitingOwnerInput: (id) => store.attention.hasOpen(id),
@@ -57,7 +58,7 @@ test("real Pi E2E background command: started through the bridge with Pi's envir
     backgroundRelease: (id, reason) => pump.releaseUnpersisted(id, reason),
     slotFreed: (userId) => pump.slotFreed(userId),
   });
-  const conv = "e2e-jobs-conv";
+  const conv = `e2e-${name}-conv`;
   const owner = store.accounts.owner().id;
   ensurePersonPiDir(home, owner);
   host.create(conv, "session", repo, "E2E Jobs", owner);
@@ -69,11 +70,28 @@ test("real Pi E2E background command: started through the bridge with Pi's envir
   const entries = () => store.entries(conv, 500).map((row) => row.entry as Entry);
   const text = (entry: Entry) => JSON.stringify(entry.message?.content ?? "");
 
-  try {
-    jobs.start();
-    const first = new Promise<void>((resolve) => {
+  /** Resolves when the turn that runs next (or now) has settled. */
+  const settled = () =>
+    new Promise<void>((resolve) => {
       settle = resolve;
     });
+  const close = async () => {
+    stopped = true;
+    pump.dispose();
+    jobs.stop();
+    unwatch();
+    await host.drainAll(5_000);
+    store.close();
+    rmSync(root, { recursive: true, force: true });
+  };
+  return { store, host, jobs, conv, entries, text, settled, close };
+}
+
+test("real Pi E2E background command: started through the bridge with Pi's environment, its end told after the running turn", { timeout: 90_000 }, async () => {
+  const { store, host, jobs, conv, entries, text, settled, close } = await lab("jobs");
+  try {
+    jobs.start();
+    const first = settled();
     const call = JSON.stringify({ command: "echo kind=$GOOKO_KIND job=$GOOKO_JOB_ID; sleep 1.5; exit 5", description: "E2E job" });
     assert.deepEqual(await host.command("start", conv, { type: "prompt", message: `[TOOLJSON:start_job:${call}]` }), {
       t: "ack",
@@ -122,12 +140,37 @@ test("real Pi E2E background command: started through the bridge with Pi's envir
     const log = readFileSync(jobs.list(store.conversation(conv)!)[0]!.logPath, "utf8");
     assert.equal(log.trim(), `kind=session job=${id}`);
   } finally {
-    stopped = true;
-    pump.dispose();
-    jobs.stop();
-    unwatch();
-    await host.drainAll(5_000);
-    store.close();
-    rmSync(root, { recursive: true, force: true });
+    await close();
+  }
+});
+
+test("real Pi E2E bash: a command that takes long frees the turn, what follows it waits, and its end comes as a message", { timeout: 90_000 }, async () => {
+  const { store, host, jobs, conv, entries, text, settled, close } = await lab("bash", { GOOKO_BASH_FOREGROUND_MS: "700" });
+  try {
+    jobs.start();
+    const first = settled();
+    const slow = JSON.stringify({ command: "echo begun; sleep 4; echo finished; exit 6", description: "Slow check" });
+    const after = JSON.stringify({ command: "echo too early" });
+    assert.equal((await host.command("start", conv, { type: "prompt", message: `[TOOLJSON:bash:${slow}] [TOOLJSON:bash:${after}]` })).t, "ack");
+    await within(first, 30_000, "the turn with the slow command");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const row = store.conversation(conv)!;
+    const [job] = jobs.list(row);
+    assert.deepEqual([job?.state, job?.description, jobs.runningCount(row)], ["running", "Slow check", 1], "the turn ended before the command");
+    const results = entries().filter((entry) => entry.message?.role === "toolResult");
+    assert.match(text(results[0]!), new RegExp(`goes on in the background as ${job!.id}.*begun`));
+    assert.match(text(results[1]!), /Not run: the command before it/);
+
+    const deadline = Date.now() + 30_000;
+    const news = () => store.entries(conv, 500).filter((each) => (each.entry as { type?: string }).type === "custom_message" && each.intent === "job");
+    while (news().length === 0) {
+      if (Date.now() > deadline) throw new Error("timed out waiting for the end to be told");
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    assert.equal(news().length, 1, "told once");
+    assert.match(JSON.stringify(news()[0]!.entry), new RegExp(`${job!.id}.*Slow check.*exited with code 6.*finished`));
+  } finally {
+    await close();
   }
 });

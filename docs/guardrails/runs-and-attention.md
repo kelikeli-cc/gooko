@@ -3,7 +3,7 @@
 ## Scope
 
 Read this before changing `src/conversation-runs.ts`, `src/conversation-runtime.ts`, `src/conversation-queue.ts`,
-`src/conversations.ts`, anything in `src/attention/` or `src/background/`, `src/gooko/wake-gate.ts`, or the start, hold
+`src/conversations.ts`, anything in `src/attention/`, `src/background/` or `src/jobs/`, `extensions/bash-to-background.ts`, `src/gooko/wake-gate.ts`, or the start, hold
 and teardown code in `src/gooko.ts`.
 
 ## Vocabulary
@@ -67,6 +67,11 @@ and teardown code in `src/gooko.ts`.
   that card is the call's result: the `answer` command is claimed, committed and recorded `sent` with disposition
   `handled` on the current run, with no input for Pi, all in one synchronous stretch after `recordCommand`. Nothing
   waits across a restart or a Pi exit: the card stays open, parked.
+- **I12 A command handed over has one teller.** A `bash` command that runs for a minute becomes a job of the same
+  process (`Jobs.adopt`, asked by `extensions/bash-to-background.ts`). Until `adopt` returns a job the call tells its
+  end; from then on only the job does, also when the command ended or was stopped while it was being handed over (Stop
+  then goes through `stop_job`, which tells nothing). The command runs from its start under the job's wrapper with its
+  output in the job's log, so nothing about the process changes when it is handed over.
 
 ## Before you change it
 
@@ -99,9 +104,9 @@ and teardown code in `src/gooko.ts`.
 
 ## Tests
 
-- `pnpm verify`: `test/attention-p3.test.ts`, `test/background-pump-p4.test.ts`, `test/conversation-runs-p5.test.ts`,
+- `pnpm verify`: `test/attention-p3.test.ts`, `test/background-pump-p4.test.ts`, `test/bash-to-background.test.ts`, `test/conversation-runs-p5.test.ts`,
   `test/conversation-handoff.test.ts`, `test/queue.test.ts`, `test/wakeup.test.ts`, `test/pbt-wake-gate.test.ts`
 - `pnpm test:tear`: `test/models/attention.tear.ts`, `test/models/wake-gate.tear.ts`,
   `test/models/background-pump.tear.ts`, `test/models/conversation-runs.tear.ts`,
   `test/models/message-queue.tear.ts`
-- `pnpm test:e2e`: `test/e2e/queue.test.ts`
+- `pnpm test:e2e`: `test/e2e/queue.test.ts`, `test/e2e/jobs.test.ts`

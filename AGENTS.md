@@ -25,7 +25,7 @@ Before changing one of these, read its page in `docs/guardrails/`: the invariant
 | --- | --- |
 | `src/protocol.ts`, `src/entry-projection.ts`, a client's history cache or merge | `docs/guardrails/protocol-and-projection.md` |
 | `src/files/`, the desktop file proxy or OS bridge, the iOS file cache | `docs/guardrails/files-and-security.md` |
-| `src/conversation-runs.ts`, `src/attention/`, `src/background/`, `src/gooko/wake-gate.ts` | `docs/guardrails/runs-and-attention.md` |
+| `src/conversation-runs.ts`, `src/attention/`, `src/background/`, `src/jobs/`, `src/gooko/wake-gate.ts` | `docs/guardrails/runs-and-attention.md` |
 | `src/push/`, desktop presence, the iOS notification service extension | `docs/guardrails/push-and-presence.md` |
 | `apps/desktop/src/views/Conversation.tsx`, the iOS chat list | `docs/guardrails/scroll-and-chat-list.md` |
 | `apps/desktop/electron/`, `src/update/`, `scripts/launchd.sh` | `docs/guardrails/electron-and-updater.md` |

@@ -1,10 +1,10 @@
-// The bridge's background-command tools (`start_job`, `job_status`, `stop_job`), answered for one conversation.
+// The bridge's background-command methods (`start_job`, `job_status`, `stop_job`, `adopt_job`), answered for one conversation.
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { clientError } from "../client-errors.ts";
 import type { ConversationRow } from "../store.ts";
 import { MIN_REDACT_LEN } from "../vault/exec.ts";
-import { DEFAULT_TIMEOUT_MINUTES, type JobNotify, type JobSecret, type Jobs, jobView, MAX_TIMEOUT_MINUTES } from "./jobs.ts";
+import { DEFAULT_TIMEOUT_MINUTES, formatDuration, type JobNotify, type JobSecret, type Jobs, jobView, MAX_TIMEOUT_MINUTES } from "./jobs.ts";
 
 /** The secrets this conversation may inject, by the rules of `run_with_secrets` (src/vault/dialog.ts). */
 export type ResolveJobSecrets = (
@@ -57,6 +57,20 @@ export function handleJobDialog(
           ? "You will not be told when it ends: check it with job_status."
           : `You get a message when it ends${job.notify === "on_failure" ? " without success" : ""}; until then, go on with other work or end your turn.`;
       return { ...jobView(job, now, false), note: `Started in the background. Its output goes to log_path (read it any time). ${told}` };
+    }
+    // Not a tool: the bash tool hands over a command that takes long (extensions/bash-to-background.ts).
+    case "adopt_job": {
+      const number = (key: string) => (typeof input[key] === "number" && Number.isFinite(input[key]) ? (input[key] as number) : undefined);
+      const job = jobs.adopt(row, {
+        id: text("id"),
+        pid: number("pid") ?? 0,
+        command: text("command"),
+        description: text("description"),
+        cwd: text("cwd"),
+        startedAt: number("startedAt") ?? now,
+        timeoutMs: number("timeoutMs"),
+      });
+      return job ? { adopted: true, stopsAfter: formatDuration(job.timeoutMs) } : { adopted: false };
     }
     case "job_status": {
       const id = text("id");

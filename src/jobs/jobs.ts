@@ -8,12 +8,14 @@
 //   on watching.
 // - It carries GOOKO_CONVERSATION: archiving the conversation stops it (src/reaper.ts); while it runs, the reaper's
 //   idle sweep leaves its process group alone (`pgids`).
+// - The bash tool runs its commands the same way and hands over one that takes long (`adopt`): from then on it is a job
+//   like any other (extensions/bash-to-background.ts).
 // - When it ends it wakes the conversation as the system, with its exit code and last lines. Several ending within a
 //   few seconds go in one message; a conversation in the middle of a turn gets it once that turn ends.
 
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { BackgroundClaim, BackgroundSource } from "../background/source.ts";
@@ -24,6 +26,7 @@ import { personDir } from "../people.ts";
 import type { BackgroundJobInfo } from "../protocol.ts";
 import { isConversationId } from "../shared/conversation-ids.ts";
 import type { ConversationRow, Store } from "../store.ts";
+import { exitPath, isAlive, JOB_ID, logTail, readExit, recordPath, signalGroup, wrapperArgs } from "./command.ts";
 import { buildJobsEndedMessage, formatDuration, jobOutcomeDetail } from "./format.ts";
 
 export { formatDuration };
@@ -58,6 +61,18 @@ export interface JobRecord {
   noticeAt?: number;
 }
 
+/** A command the bash tool started and that still runs. */
+export interface AdoptJob {
+  readonly id: string;
+  readonly pid: number;
+  readonly command: string;
+  readonly description: string;
+  readonly cwd: string;
+  readonly startedAt: number;
+  /** From its start; the default of start_job without one. */
+  readonly timeoutMs?: number;
+}
+
 export interface StartJob {
   readonly command: string;
   readonly description: string;
@@ -88,7 +103,8 @@ export interface JobsDeps {
   readonly onPoke?: (conversationId: string) => void;
 }
 
-export const MAX_RUNNING_PER_CONVERSATION = 4;
+/** Counts those started with start_job and those the bash tool handed over. */
+export const MAX_RUNNING_PER_CONVERSATION = 10;
 export const DEFAULT_TIMEOUT_MINUTES = 30;
 export const MAX_TIMEOUT_MINUTES = 8 * 60;
 /** A log past this is a command gone wrong (a loop printing): it is stopped. */
@@ -99,9 +115,9 @@ const MERGE_MS = 5000;
 /** Ended jobs, their logs too, are kept this long, and at most this many per conversation. */
 const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 const KEEP_PER_CONVERSATION = 30;
-/** Runs the command as Pi's bash tool does, and leaves its exit code where the server looks for it. */
-const WRAPPER = '/bin/bash -c "$1"; code=$?; printf "%s\\n" "$code" > "$2.tmp" && mv -f "$2.tmp" "$2"';
-/** The same, its output through the filter that redacts its secrets (src/jobs/redact-log.ts): node and the filter's path
+/** A log with no record is of a command the bash tool ran, whose Pi died before it could remove it. */
+const KEEP_UNRECORDED_MS = 24 * 60 * 60 * 1000;
+/** The wrapper of `wrapperArgs`, its output through the filter that redacts its secrets (src/jobs/redact-log.ts): node and the filter's path
  * come before the exit file, still the last argument (what a restarted server knows it by). */
 const REDACTED_WRAPPER =
   '/bin/bash -c "$1" 2>&1 | /usr/bin/env -u NODE_OPTIONS -u NODE_PATH "$2" "$3"; code=${PIPESTATUS[0]}; printf "%s\\n" "$code" > "$4.tmp" && mv -f "$4.tmp" "$4"';
@@ -175,7 +191,7 @@ export class Jobs implements BackgroundSource {
     try {
       const argv = secrets.length
         ? ["-c", REDACTED_WRAPPER, "gooko-job", command, process.execPath, REDACT_LOG, exitPath(logPath)]
-        : ["-c", WRAPPER, "gooko-job", command, exitPath(logPath)];
+        : wrapperArgs(command, logPath);
       const named = secrets.length
         ? { ...Object.fromEntries(secrets.map((s) => [s.name, s.value])), GOOKO_JOB_SECRETS: secrets.map((s) => s.name).join(",") }
         : {};
@@ -218,6 +234,40 @@ export class Jobs implements BackgroundSource {
     return job;
   }
 
+  /**
+   * Takes over a command the bash tool of this conversation's Pi started, as it runs. Undefined when it stays there: too
+   * many run already, it has just ended, or it is not one of this conversation's. Once this returned the job, its end
+   * is told here and nowhere else.
+   */
+  adopt(row: ConversationRow, input: AdoptJob): JobRecord | undefined {
+    if (this.#stopped || row.status === "archived" || !JOB_ID.test(input.id) || this.#jobs.has(input.id)) return undefined;
+    if (!Number.isInteger(input.pid) || input.pid <= 1) return undefined;
+    if (this.#ofConversation(row.id).filter((job) => job.state === "running").length >= MAX_RUNNING_PER_CONVERSATION) return undefined;
+    const logPath = join(jobsDir(this.#deps.home, row.userId, row.id), `${input.id}.log`);
+    if (readExit(logPath) !== undefined || !(this.#deps.isJob ?? isJobProcess)(input.pid, logPath)) return undefined;
+    const now = this.#now();
+    const command = input.command.trim();
+    const job: JobRecord = {
+      id: input.id,
+      userId: row.userId,
+      conversationId: row.id,
+      description: (input.description.trim() || command).replace(/\s+/g, " ").slice(0, 120),
+      command,
+      cwd: input.cwd,
+      logPath,
+      pid: input.pid,
+      startedAt: Math.min(now, input.startedAt),
+      timeoutMs: Math.min(MAX_TIMEOUT_MINUTES * 60_000, input.timeoutMs ?? DEFAULT_TIMEOUT_MINUTES * 60_000),
+      notify: "on_complete",
+      state: "running",
+    };
+    this.#save(job);
+    this.#jobs.set(job.id, job);
+    this.#prune(row.id);
+    this.#deps.onChange?.(row.id);
+    return job;
+  }
+
   /** Number of currently running background commands owned by this conversation's person. */
   runningCount(row: ConversationRow): number {
     let count = 0;
@@ -236,14 +286,14 @@ export class Jobs implements BackgroundSource {
     return count;
   }
 
-  /** Running jobs, pending-delivery finished jobs, plus recently finished ones (last 10 min) with log tail. */
+  /** Every running job, then up to six in all with those pending delivery and those that ended in the last 10 min. */
   listForClient(row: ConversationRow): BackgroundJobInfo[] {
     const now = this.#now();
     const recentCutoff = now - 10 * 60_000;
     const mine = this.list(row).filter((job) => job.state === "running" || !job.told || (job.endedAt ?? job.startedAt) >= recentCutoff);
     const rank = (j: JobRecord) => (j.state === "running" ? 0 : !j.told ? 1 : 2);
     mine.sort((a, b) => rank(a) - rank(b) || b.startedAt - a.startedAt);
-    return mine.slice(0, 6).map((job) => {
+    return mine.slice(0, Math.max(6, mine.filter((job) => job.state === "running").length)).map((job) => {
       const tail = logTail(job.logPath, 10, 1200);
       return {
         id: job.id,
@@ -577,7 +627,7 @@ export class Jobs implements BackgroundSource {
             const job = JSON.parse(readFileSync(join(dir, name), "utf8")) as JobRecord;
             // Only what this server would have written there: its own paths are made again, not taken from the file.
             const fits =
-              /^job_[0-9a-f]{8}$/.test(job.id) &&
+              JOB_ID.test(job.id) &&
               name === `${job.id}.json` &&
               job.userId === userId &&
               job.conversationId === conversation &&
@@ -590,6 +640,7 @@ export class Jobs implements BackgroundSource {
           }
         }
         this.#prune(conversation);
+        this.#dropUnrecorded(dir);
       }
     }
     this.reconcileOnBoot();
@@ -620,6 +671,20 @@ export class Jobs implements BackgroundSource {
       if (index < KEEP_PER_CONVERSATION && now - (job.endedAt ?? job.startedAt) < KEEP_MS) continue;
       this.#jobs.delete(job.id);
       for (const path of [job.logPath, exitPath(job.logPath), recordPath(job.logPath)]) rmSync(path, { force: true });
+    }
+  }
+
+  #dropUnrecorded(dir: string): void {
+    const names = new Set(safeList(dir));
+    for (const name of names) {
+      const id = /^(job_[0-9a-f]{8})\.(?:log|exit)$/.exec(name)?.[1];
+      if (!id || names.has(`${id}.json`)) continue;
+      const path = join(dir, name);
+      try {
+        if (Date.now() - statSync(path).mtimeMs > KEEP_UNRECORDED_MS) rmSync(path, { force: true });
+      } catch {
+        // gone in the meantime
+      }
     }
   }
 
@@ -674,57 +739,16 @@ function noticeState(job: JobRecord): string {
   return "nothing pending: seen with job_status, stop_job or its log, not asked for (notify), or delivered before Gooko restarted";
 }
 
-const jobsDir = (home: GookoHome, userId: string, conversationId: string) => {
+/** Where a conversation's commands leave their logs, exit codes and records. */
+export const jobsDir = (home: GookoHome, userId: string, conversationId: string) => {
   if (!isConversationId(conversationId)) throw clientError("Invalid conversation folder", "无效的对话目录");
   return join(personDir(home, userId), "jobs", conversationId);
 };
-const exitPath = (logPath: string) => logPath.replace(/\.log$/, ".exit");
-const recordPath = (logPath: string) => logPath.replace(/\.log$/, ".json");
-
-function readExit(logPath: string): number | undefined {
-  try {
-    const code = Number.parseInt(readFileSync(exitPath(logPath), "utf8").trim(), 10);
-    return Number.isInteger(code) ? code : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 function exitMtimeMs(logPath: string): number | undefined {
   try {
     return statSync(exitPath(logPath)).mtimeMs;
   } catch {
     return undefined;
-  }
-}
-
-// biome-ignore lint/suspicious/noControlCharactersInRegex: terminal escape sequences (colours, cursor moves) are not output anyone reads
-const TERMINAL_ESCAPES = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
-
-/** The last lines of a log, from its last 16 KB. */
-export function logTail(logPath: string, lines: number, chars: number): string {
-  let fd: number | undefined;
-  try {
-    fd = openSync(logPath, "r");
-    const size = statSync(logPath).size;
-    const length = Math.min(size, 16 * 1024);
-    const buf = Buffer.alloc(length);
-    const read = readSync(fd, buf, 0, length, size - length);
-    const text = buf
-      .subarray(0, read)
-      .toString("utf8")
-      .replace(TERMINAL_ESCAPES, "")
-      .replace(/\r(?!\n)/g, "\n");
-    const tail = text
-      .split("\n")
-      .filter((line, index, all) => index < all.length - 1 || line)
-      .slice(-lines)
-      .join("\n");
-    return tail.length > chars ? `…${tail.slice(-chars)}` : tail;
-  } catch {
-    return "";
-  } finally {
-    if (fd !== undefined) closeSync(fd);
   }
 }
 
@@ -749,26 +773,6 @@ function safeList(dir: string): string[] {
     return existsSync(dir) ? readdirSync(dir) : [];
   } catch {
     return [];
-  }
-}
-
-/** Whether a process (or, given a negative pid, a process group) is still there. */
-function isAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
-  }
-}
-
-/** Signals a job's process group; false when it is gone. */
-function signalGroup(pid: number, signal: NodeJS.Signals): boolean {
-  try {
-    process.kill(-pid, signal);
-    return true;
-  } catch {
-    return false;
   }
 }
 

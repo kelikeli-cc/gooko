@@ -43,6 +43,7 @@ import { fitProjectedEntry, fitProjectedPage, projectEntries } from "./entry-pro
 import { loadPiImagesForFiles } from "./files/ingest.ts";
 import { FileProjectionScanner } from "./files/projection.ts";
 import { conversationSessionDir, type GookoHome, piEnv, userEnv } from "./home.ts";
+import { jobsDir } from "./jobs/jobs.ts";
 import { LiveDeltaCoalescer } from "./live-coalesce.ts";
 import { mainOf, personHome } from "./people.ts";
 import { type CommandBody, type PiEvent, PiProcess } from "./pi/rpc.ts";
@@ -1086,6 +1087,8 @@ export class ConversationHost {
         ...piEnv(personHome(this.#home, row.userId)),
         GOOKO_CONVERSATION: id,
         GOOKO_KIND: row.kind,
+        // Where its bash tool runs commands so that one can go on in the background; a run has no later turn to hear of it.
+        ...(row.kind === "run" ? {} : { GOOKO_JOBS_DIR: jobsDir(this.#home, row.userId, id) }),
         ...this.#options.env,
       },
       ...(this.#options.prepare ? { prepare: this.#options.prepare } : {}),

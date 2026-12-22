@@ -1,0 +1,75 @@
+// How a background command is run and followed: a wrapper in a process group of its own, its output in a log file, its
+// exit code in a file beside it. The server starts one with it (src/jobs/jobs.ts), and so does the bash tool in each
+// Pi (extensions/bash-to-background.ts), so a command that takes long can go from one to the other as it runs.
+import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
+
+/** Runs the command as Pi's bash tool does, and leaves its exit code where the server looks for it. The wrapper's own
+ * messages ("Killed: 9 /bin/bash -c ...") stay out of the output. */
+const WRAPPER = 'exec 3>&2 2>/dev/null; /bin/bash -c "$1" 2>&3 3>&-; code=$?; printf "%s\\n" "$code" > "$2.tmp" && mv -f "$2.tmp" "$2"';
+
+export const JOB_ID = /^job_[0-9a-f]{8}$/;
+
+/** Arguments of `/bin/bash` for a command with this log. The exit file comes last: it is how the process is known. */
+export const wrapperArgs = (command: string, logPath: string): string[] => ["-c", WRAPPER, "gooko-job", command, exitPath(logPath)];
+
+export const exitPath = (logPath: string) => logPath.replace(/\.log$/, ".exit");
+export const recordPath = (logPath: string) => logPath.replace(/\.log$/, ".json");
+
+export function readExit(logPath: string): number | undefined {
+  try {
+    const code = Number.parseInt(readFileSync(exitPath(logPath), "utf8").trim(), 10);
+    return Number.isInteger(code) ? code : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// biome-ignore lint/suspicious/noControlCharactersInRegex: terminal escape sequences (colours, cursor moves) are not output anyone reads
+const TERMINAL_ESCAPES = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
+
+/** The last lines of a log, from its last 16 KB. */
+export function logTail(logPath: string, lines: number, chars: number): string {
+  let fd: number | undefined;
+  try {
+    fd = openSync(logPath, "r");
+    const size = statSync(logPath).size;
+    const length = Math.min(size, 16 * 1024);
+    const buf = Buffer.alloc(length);
+    const read = readSync(fd, buf, 0, length, size - length);
+    const text = buf
+      .subarray(0, read)
+      .toString("utf8")
+      .replace(TERMINAL_ESCAPES, "")
+      .replace(/\r(?!\n)/g, "\n");
+    const tail = text
+      .split("\n")
+      .filter((line, index, all) => index < all.length - 1 || line)
+      .slice(-lines)
+      .join("\n");
+    return tail.length > chars ? `…${tail.slice(-chars)}` : tail;
+  } catch {
+    return "";
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
+/** Whether a process (or, given a negative pid, a process group) is still there. */
+export function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/** Signals a command's process group; false when it is gone. */
+export function signalGroup(pid: number, signal: NodeJS.Signals): boolean {
+  try {
+    process.kill(-pid, signal);
+    return true;
+  } catch {
+    return false;
+  }
+}

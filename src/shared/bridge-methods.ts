@@ -110,6 +110,7 @@ export const BRIDGE_METHODS = {
   job_status: { for: INTERACTIVE, area: "jobs", parentOnly: true },
   stop_job: { for: INTERACTIVE, area: "jobs", parentOnly: true },
   job_log_read: { for: INTERACTIVE, area: "jobs", tool: false },
+  adopt_job: { for: INTERACTIVE, area: "jobs", tool: false },
 
   // Secrets: a routine uses what its person gave it and cannot ask for more.
   list_available_secrets: { for: WORKING, area: "secrets", parentOnly: true },

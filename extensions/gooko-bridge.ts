@@ -734,7 +734,10 @@ export default function gookoBridge(pi: ExtensionAPI) {
     if (!event.isError && isFailedBridgeDetails(event.details)) return { isError: true };
     return undefined;
   });
-  registerDescribedBash(pi);
+  // Only where the server gave a folder for it: a run and a dream have no later turn that could hear of the end.
+  const jobsDir = process.env.GOOKO_DREAM === "1" ? undefined : process.env.GOOKO_JOBS_DIR;
+  const foregroundMs = Number(process.env.GOOKO_BASH_FOREGROUND_MS) || undefined;
+  registerDescribedBash(pi, jobsDir ? { dir: jobsDir, host, ...(foregroundMs ? { foregroundMs, steeredMs: Math.min(foregroundMs, 5000) } : {}) } : undefined);
   stopLeakedToolCalls(pi);
   registerMcpLoadout(pi);
   if (process.env.GOOKO_DREAM === "1") confineToCwd(pi);

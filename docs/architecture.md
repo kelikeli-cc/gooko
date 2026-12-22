@@ -185,7 +185,9 @@ their base branch, worktree switch, files to copy, setup and archive scripts; sc
 `GOOKO_*` variables naming its folders; each person's Gooko and assistants get a block too, so a preview they start
 never sits in a session's block. A session idle for six hours loses the background processes it left behind: its
 own, and listeners on its block that no other conversation started (`src/reaper.ts`); background commands it started
-with `start_job` (`src/jobs/jobs.ts`) keep running until they end, time out or the session is archived. Archiving runs each worktree's
+with `start_job` (`src/jobs/jobs.ts`), and `bash` commands that ran for a minute and became one of those
+(`extensions/bash-to-background.ts`: the same process, at most 10 of both kinds at once in a conversation), keep running until
+they end, time out or the session is archived. Archiving runs each worktree's
 archive script, checks for leftover processes and removes a worktree only when it has nothing uncommitted. See `src/projects.ts` and `src/sessions/layout.ts`.
 
 ## Routines
