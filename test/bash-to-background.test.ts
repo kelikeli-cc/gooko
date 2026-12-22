@@ -141,13 +141,10 @@ test("a command that ends in time answers as Pi's own bash does and leaves nothi
   const pi = createBashToolDefinition(cwd) as unknown as ToolDefinition;
   assert.deepEqual(await run("echo out; exit 3"), { text: "out\n\n\nCommand exited with code 3", isError: true });
   for (const command of [
-    "echo out; echo err >&2",
     "printf 'no newline'",
     "true",
     "echo before; exit 3",
     "kill -9 $$",
-    // Linux opens the log anew for these and cuts it off; a Mac, where Gooko runs, writes on.
-    ...(process.platform === "darwin" ? ["echo a > /dev/stderr; echo b > /dev/stdout; echo c"] : []),
     "cat; echo $0; pwd",
     "seq 1 5000 | tail -2500 | head -3",
     "(sleep 0.05; echo late) & echo first",
@@ -156,6 +153,10 @@ test("a command that ends in time answers as Pi's own bash does and leaves nothi
   ]) {
     assert.deepEqual(await run(command), await run(command, { tool: pi }), command);
   }
+  // Both outputs, in the order they were written. Not held against Pi's: it reads two pipes, whose order is chance.
+  assert.deepEqual(await run("echo out; echo err >&2; echo end"), { text: "out\nerr\nend\n", isError: false });
+  // Linux opens the log anew for these and cuts it off; a Mac, where Gooko runs, writes on.
+  if (process.platform === "darwin") assert.deepEqual(await run("echo a > /dev/stderr; echo b > /dev/stdout; echo c"), { text: "a\nb\nc\n", isError: false });
   assert.deepEqual(await run("echo x; sleep 5", { timeout: 0.3 }), await run("echo x; sleep 5", { timeout: 0.3, tool: pi }));
   assert.deepEqual(files(dir), []);
   // What a command leaves running keeps its log: it may still write there.
