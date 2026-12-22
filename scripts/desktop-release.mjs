@@ -381,12 +381,18 @@ export function plan(env, ports = {}) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  if (process.argv[2] !== "plan") {
-    console.error("usage: node scripts/desktop-release.mjs plan   (TAG, RUN_NUMBER, REHEARSAL and GITHUB_REPOSITORY from the environment)");
+  const command = process.argv[2];
+  if (command !== "plan" && command !== "passed") {
+    console.error("usage: node scripts/desktop-release.mjs plan     (TAG, RUN_NUMBER, REHEARSAL and GITHUB_REPOSITORY from the environment)");
+    console.error("       node scripts/desktop-release.mjs passed   whether HEAD passed CI already (GITHUB_REPOSITORY): CI's own plan asks it for a push");
     process.exit(2);
   }
   try {
-    plan(process.env);
+    if (command === "plan") plan(process.env);
+    else {
+      const head = git("rev-parse", "HEAD");
+      console.log(`CI passed: ${ciPassed({ repo: process.env.GITHUB_REPOSITORY, head, gitRun: git, ghRun: gh, ciJobs: ciJobsSince })}`);
+    }
   } catch (error) {
     console.error(`error: ${error.message}`);
     process.exit(1);

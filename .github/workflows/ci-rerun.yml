@@ -1,0 +1,56 @@
+# Runs CI's failed jobs again when all that failed is that GitHub had no runner for them: a macOS job nobody picked up
+# within 15 minutes ends as cancelled, and "CI result" fails with it. Twice at most. A run with any job that did run
+# and failed, or that a newer push cancelled, is left as it is.
+name: Rerun CI that got no runner
+
+on:
+  # Runs from main's copy of this file with nothing checked out: no code of the run it looks at is executed.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  rerun:
+    name: Rerun
+    if: ${{ github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3 && github.event.workflow_run.head_repository.full_name == github.repository }}
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      actions: write # the run's jobs, and running them again
+      checks: read # why a job ended (its annotations)
+    steps:
+      - name: Run the jobs without a runner again
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          jobs="$(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.name != "CI result" and (.conclusion | IN("success", "skipped") | not)) | {id, name, waited: (.conclusion == "cancelled" and .runner_id == 0)}]')"
+          if ! jq -e 'length > 0 and all(.waited)' <<<"$jobs" >/dev/null; then
+            echo "Left as it is, a job ran and failed: $(jq -c 'map(select(.waited | not) | .name)' <<<"$jobs")"
+            exit 0
+          fi
+          for id in $(jq -r '.[].id' <<<"$jobs"); do
+            if [[ "$(gh api "repos/$REPO/check-runs/$id/annotations" --jq '.[].message')" != *"not acquired by Runner"* ]]; then
+              echo "Left as it is: job $id was cancelled for another reason"
+              exit 0
+            fi
+          done
+          # An older run of a pull request would cancel the newer one: they share a concurrency group.
+          if [ "$EVENT" = pull_request ]; then
+            newest="$(gh api -X GET "repos/$REPO/actions/workflows/ci.yml/runs" -f event=pull_request -f branch="$BRANCH" -f per_page=1 --jq '.workflow_runs[0].id')"
+            if [ "$newest" != "$RUN_ID" ]; then
+              echo "Left as it is: run $newest is newer"
+              exit 0
+            fi
+          fi
+          echo "No runner for $(jq -c 'map(.name)' <<<"$jobs"): running again (attempt $((ATTEMPT + 1)))"
+          gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs"

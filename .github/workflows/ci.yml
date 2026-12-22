@@ -3,7 +3,8 @@
 # - Static checks, unit tests (2 shards) and the e2e and model tests run on ubuntu-latest every time.
 # - The macOS tests and desktop app, and the iOS tests, run on macOS runners only when the changed paths call for them:
 #   the `plan` job asks scripts/verify-changed.mjs, the table `pnpm verify:changed` runs from. A push is compared with
-#   the commit its branch was on before it (a new branch: everything); a manual run runs everything.
+#   the commit its branch was on before it (a new branch: everything); a manual run runs everything. A push whose very
+#   tree passed them in the pull request it was merged from leaves them out: macOS runners are the scarce ones.
 # - "CI result" is the one required check: it passes when every job that ran passed.
 name: CI
 
@@ -35,6 +36,13 @@ jobs:
     name: Plan
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    permissions:
+      contents: read
+      # What `desktop-release.mjs passed` looks up: the pull request a push was merged from, and its CI run.
+      actions: read
+      checks: read
+      issues: read
+      pull-requests: read
     outputs:
       macos_tests: ${{ steps.filter.outputs.macos_tests }}
       desktop_app: ${{ steps.filter.outputs.desktop_app }}
@@ -54,6 +62,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           everything() {
             printf '%s\n' macos_tests=true desktop_app=true ios=true | tee -a "$GITHUB_OUTPUT"
@@ -66,6 +75,11 @@ jobs:
           # A new branch, or a force push from a commit this checkout does not have: nothing to compare with.
           if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
             everything
+            exit 0
+          fi
+          # The same strict question a release asks (ciPassed). No, or no answer: they run.
+          if [ "$EVENT" = push ] && node scripts/desktop-release.mjs passed; then
+            printf '%s\n' macos_tests=false desktop_app=false ios=false | tee -a "$GITHUB_OUTPUT"
             exit 0
           fi
           node scripts/verify-changed.mjs --base "$base" --github-output
