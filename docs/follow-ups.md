@@ -116,7 +116,8 @@ and turned on in Settings → Schedules (`BUILTIN_SCHEDULES`, `src/routines/buil
 
 Both only read: integrations, `gh` and the task list. They send no messages, post no comments and change nothing; a
 step they could take becomes a suggestion (`suggest_task`), not part of a notification. They see only the apps that
-are already connected.
+are already connected. Work in another assistant's area goes on that assistant's list (`list`), so starting it opens a
+session of that assistant; only Gooko and its routines may name another.
 
 The daytime check keeps no record of what it has said. The server allows one suggestion per source and refuses, with
 the reason, a suggestion for a source that is already a task, for one the person dismissed (for a quiet period), and

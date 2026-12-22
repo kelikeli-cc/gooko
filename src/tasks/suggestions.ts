@@ -49,6 +49,8 @@ export interface SuggestionRow {
 export interface NewSuggestion {
   readonly userId: string;
   readonly list: string;
+  /** The caller's own list when it names another's: a suggestion for the same source that waits there moves to `list`. */
+  readonly movesFrom?: string;
   readonly title: string;
   readonly why?: string;
   readonly noticed?: string;
@@ -254,17 +256,19 @@ export class Suggestions {
     ) as Sql | undefined;
     if (waiting) {
       // On another assistant's list: theirs to word and to take back. It waits; that is all this caller needs to know.
-      if (String(waiting.list) !== input.list) return { suggestion: toRow(waiting), updated: true };
+      // One on the caller's own list that it now names another assistant for goes over to that one.
+      if (String(waiting.list) !== input.list && String(waiting.list) !== input.movesFrom) return { suggestion: toRow(waiting), updated: true };
       // Kept where it is, with its own time left: said again is not a reason to wait on the person longer. What this
       // call leaves out stays as it was, and its source never moves back in time.
       this.#db
         .prepare(
-          `UPDATE task_suggestions SET title = ?, why = COALESCE(NULLIF(?, ''), why), noticed = COALESCE(NULLIF(?, ''), noticed),
+          `UPDATE task_suggestions SET list = ?, title = ?, why = COALESCE(NULLIF(?, ''), why), noticed = COALESCE(NULLIF(?, ''), noticed),
              plan = COALESCE(NULLIF(?, ''), plan), priority = COALESCE(?, priority), source_link = COALESCE(?, source_link),
              source_updated_at = CASE WHEN ? IS NULL THEN source_updated_at ELSE MAX(COALESCE(source_updated_at, 0), ?) END, updated_at = ?
            WHERE id = ?`,
         )
         .run(
+          input.list,
           fields.title,
           fields.why,
           fields.noticed,

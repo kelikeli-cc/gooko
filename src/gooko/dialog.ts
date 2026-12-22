@@ -162,7 +162,7 @@ export async function handleGookoDialog(ctx: GookoDialogContext, row: Conversati
     case "secrets":
       return await handleSecretDialog(ctx, row, method, input);
     case "routines":
-      return await handleRoutineDialog(ctx, row, selfSlug, method, input);
+      return await handleRoutineDialog(ctx, row, selfSlug, method, input, listByName);
     case "mcp":
       return await handleMcpDialog(ctx, row, method, input);
     case "avatar":
