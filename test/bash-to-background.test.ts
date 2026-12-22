@@ -306,7 +306,9 @@ test("a command that prints without end does not hold Pi: its time limit, the si
     ticks += 1;
   }, 10);
   t.after(() => clearInterval(timer));
-  assert.match((await limit.run("cat /dev/zero | tr '\\0' 'x'", { timeout: 0.5 })).text, /timed out after 0\.5 seconds$/);
+  // At most 50 MB in that time, however fast the disk: the size limit is not what ends this one.
+  const paced = "while :; do head -c 2000000 /dev/zero | tr '\\0' 'x'; sleep 0.02; done";
+  assert.match((await limit.run(paced, { timeout: 0.5 })).text, /timed out after 0\.5 seconds$/);
   assert.ok(ticks >= 10, `Pi went on (${ticks} ticks)`);
   assert.deepEqual(files(limit.dir), []);
   const size = setup(t, "bash-flood-size", { foregroundMs: 20_000, maxLogBytes: 3 * 1024 * 1024 });
