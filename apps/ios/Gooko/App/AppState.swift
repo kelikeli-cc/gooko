@@ -94,7 +94,8 @@ public final class AppState {
     @ObservationIgnored private var pairingTask: Task<Void, Never>?
     @ObservationIgnored private var pairingGeneration: UInt64 = 0
     @ObservationIgnored var pendingPiggybackedSubscribeId: String?
-    /// The conversation the chat's title menu just switched to: it fades in where it stands (`ChatSwitchFade`).
+    var recentAssistantIds = UserDefaults.standard.stringArray(forKey: RecentAssistants.defaultsKey) ?? []
+    /// The conversation a chat's bar just switched to: it fades in where it stands (`ChatSwitchFade`).
     @ObservationIgnored var switchFadeConversationId: String?
     /// Per-conversation in-flight `mark_read` watermarks so intermediate broadcasts don't flicker or swallow newer replies.
     @ObservationIgnored var pendingMarkReads: [String: PendingMarkRead] = [:]

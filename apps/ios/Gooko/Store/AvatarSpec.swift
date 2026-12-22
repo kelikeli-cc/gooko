@@ -124,3 +124,24 @@ struct AvatarPicture<Initials: View>: View {
         }
     }
 }
+
+/// An assistant as a circle: its picture, or its initial. `spec` is the assistant's own (Gooko's is its conversation's).
+struct AssistantAvatar: View {
+    let conversation: ConversationInfo
+    let spec: AvatarSpec?
+    var font = GookoFont.bodySemibold
+
+    var body: some View {
+        let isMain = conversation.kind == "main"
+        let initial = conversation.title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1).uppercased()
+        AvatarPicture(spec: isMain ? conversation.avatar : spec, isMain: isMain) {
+            Text(initial.isEmpty ? "A" : initial)
+                .font(font)
+                .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(uiColor: ChatPalette.assistantBubbleFill))
+        }
+        .clipShape(Circle())
+        .overlay { Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5) }
+    }
+}

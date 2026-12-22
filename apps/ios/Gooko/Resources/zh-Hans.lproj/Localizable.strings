@@ -315,6 +315,7 @@
 "chat.searchInChatA11y" = "在对话中搜索";
 "chat.sessionDetailA11y" = "会话详情";
 "chat.switcher.a11yHint" = "切换到其他助手、待处理或新建任务";
+"chat.switcher.to" = "切换到 %@";
 "chat.switcher.draft" = "草稿";
 "chat.switcher.forYou.one" = "%lld 项待处理";
 "chat.switcher.forYou.other" = "%lld 项待处理";

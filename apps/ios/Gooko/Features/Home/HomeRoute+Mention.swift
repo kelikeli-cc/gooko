@@ -10,14 +10,14 @@ extension HomeRoute {
         return path + [.conversation(target)]
     }
 
-    /// Home's stack at a cold launch: straight into the person's Gooko (Home one swipe back), unless a notification or a
-    /// link is about to open another conversation, or there is no Gooko yet (no cached list).
-    static func launch(mainId: String?, pendingDeepLink: String?) -> [HomeRoute] {
-        guard pendingDeepLink == nil, let mainId else { return [] }
-        return [.conversation(mainId)]
+    /// Home's stack at a cold launch: straight into the assistant last talked with (Home one swipe back), unless a
+    /// notification or a link is about to open another conversation, or there is none yet (no cached list).
+    static func launch(assistantId: String?, pendingDeepLink: String?) -> [HomeRoute] {
+        guard pendingDeepLink == nil, let assistantId else { return [] }
+        return [.conversation(assistantId)]
     }
 
-    /// The stack after switching conversations from the chat's title menu: back to the target when it is already in the
+    /// The stack after switching conversations from a chat's bar: back to the target when it is already in the
     /// stack, else the conversation on top is swapped for it (switching never grows the stack, and Back still leads
     /// where it did).
     static func switching(_ path: [HomeRoute], to target: String) -> [HomeRoute] {

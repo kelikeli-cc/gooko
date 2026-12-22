@@ -428,18 +428,7 @@ struct ConversationRow: View {
     }
 
     private var assistantAvatarView: some View {
-        let isMain = conversation.kind == "main"
-        return AvatarPicture(spec: isMain ? conversation.avatar : assistantAvatar, isMain: isMain) {
-            Text(Self.monogram(for: conversation.title))
-                .font(GookoFont.bodySemibold)
-                .foregroundStyle(.primary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(uiColor: ChatPalette.assistantBubbleFill))
-        }
-        .clipShape(Circle())
-        .overlay {
-            Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-        }
+        AssistantAvatar(conversation: conversation, spec: assistantAvatar)
     }
 
     /// Quiet top-right metadata for assistant rows: activity pulse or unread dot + relative timestamp.
@@ -474,12 +463,6 @@ struct ConversationRow: View {
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
         }
-    }
-
-    private static func monogram(for title: String) -> String {
-        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return "A" }
-        return String(trimmed.prefix(1)).uppercased()
     }
 
     static func plainPreview(_ raw: String) -> String {

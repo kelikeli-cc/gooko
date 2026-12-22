@@ -315,6 +315,7 @@
 "chat.searchInChatA11y" = "Search in chat";
 "chat.sessionDetailA11y" = "Session details";
 "chat.switcher.a11yHint" = "Switch to another assistant, the inbox or a new task";
+"chat.switcher.to" = "Switch to %@";
 "chat.switcher.draft" = "Draft";
 "chat.switcher.forYou.one" = "%lld waiting on you";
 "chat.switcher.forYou.other" = "%lld waiting on you";

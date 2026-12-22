@@ -9,6 +9,9 @@ struct ChatTitleItem: View {
     let assistant: AssistantInfo?
     let archivedTitle: String?
     let isArchived: Bool
+    /// The assistant with a button of its own beside this title (`ChatSwitchButton`), if any.
+    let other: ConversationInfo?
+    let onSearch: () -> Void
     /// Before a sheet covers the chat: the composer lets go of the keyboard.
     let onLeave: () -> Void
     let onOpenDetail: () -> Void
@@ -20,6 +23,8 @@ struct ChatTitleItem: View {
         let isAssistantChat = info?.kind == "main" || info?.kind == "assistant"
         if isAssistantChat && !isArchived, let switchConversation {
             let assistants = appState.conversations.homeAssistants
+            // The one with a button shows its own news there.
+            let hasNews = assistants.contains { $0.unread && $0.id != conversationId && $0.id != other?.id }
             Menu {
                 ChatSwitcherMenu(
                     assistants: assistants,
@@ -30,6 +35,7 @@ struct ChatTitleItem: View {
                         }),
                     blocking: TaskInbox.badgeCount(appState.tasks),
                     onSwitch: { switchConversation($0) },
+                    onSearch: other == nil ? nil : onSearch,
                     onOpenInbox: { openTab(.inbox) },
                     onNewTask: {
                         // The root's sheet: a link closes it, and the task opens under its project on Home.
@@ -40,11 +46,14 @@ struct ChatTitleItem: View {
                 )
             } label: {
                 ChatHeaderTitlePill(
-                    info: info, assistant: assistant, archivedTitle: archivedTitle, isArchived: isArchived, isMenu: true
+                    info: info, assistant: assistant, archivedTitle: archivedTitle, isArchived: isArchived,
+                    isMenu: true,
+                    hasNews: hasNews
                 )
             }
             .buttonStyle(.plain)
             .accessibilityLabel(info?.title ?? L10n.t("chat.fallbackTitle"))
+            .accessibilityValue(hasNews ? L10n.t("home.unreadA11y") : "")
             .accessibilityHint(L10n.t("chat.switcher.a11yHint"))
         } else {
             let canOpenDetail = info?.kind == "session" && !isArchived
@@ -64,6 +73,68 @@ struct ChatTitleItem: View {
     }
 }
 
+/// Back, with how many other conversations have something unread.
+struct ChatBackButton: View {
+    let unread: Int
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: "chevron.left")
+                    .font(GookoFont.bodySemibold)
+                Text(unread > 99 ? "99+" : "\(unread)")
+                    .font(GookoFont.badgeSemibold)
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, unread > 9 ? 5.5 : 0)
+                    .frame(minWidth: 20, minHeight: 20)
+                    .background(Color.blue, in: Capsule())
+            }
+        }
+        .accessibilityLabel(L10n.t("chat.backWithUnread", unread))
+    }
+}
+
+/// Beside the title of an assistant's chat: the assistant last talked with before this one, a tap away, with a dot when it
+/// has something unread. The rest are in the title's menu.
+struct ChatSwitchButton: View {
+    let other: ConversationInfo
+    let spec: AvatarSpec?
+    @Environment(\.switchConversation) private var switchConversation
+
+    var body: some View {
+        Button {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            switchConversation?(other.id)
+        } label: {
+            // Set in the glass as the title's own picture is.
+            AssistantAvatar(conversation: other, spec: spec, font: GookoFont.secondarySemibold)
+                .frame(width: 32, height: 32)
+                // The dot stands clear of the picture, whatever its color.
+                .mask {
+                    Rectangle()
+                        .overlay(alignment: .topTrailing) {
+                            if other.unread {
+                                Circle().frame(width: 13, height: 13).offset(x: 2, y: -2).blendMode(.destinationOut)
+                            }
+                        }
+                        .compositingGroup()
+                }
+                .overlay(alignment: .topTrailing) {
+                    if other.unread { Circle().fill(.blue).frame(width: 9, height: 9) }
+                }
+                .frame(width: 44, height: 44)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .overlay { Circle().strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5) }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(L10n.t("chat.switcher.to", other.title))
+        .accessibilityValue(other.unread ? L10n.t("home.unreadA11y") : "")
+    }
+}
+
 /// The title menu of an assistant's chat: every assistant (the one on screen ticked, with what is going on in each), then
 /// the inbox and a new task, so moving on never needs Home first.
 struct ChatSwitcherMenu: View {
@@ -74,6 +145,8 @@ struct ChatSwitcherMenu: View {
     /// What has stopped on the person (the inbox tab's red badge).
     let blocking: Int
     let onSwitch: (String) -> Void
+    /// Search in this chat, when the bar has no button for it.
+    let onSearch: (() -> Void)?
     let onOpenInbox: () -> Void
     let onNewTask: () -> Void
 
@@ -96,6 +169,7 @@ struct ChatSwitcherMenu: View {
         // Text only, no icons: an icon here would push these titles past the assistants' (the menu keeps a checkmark
         // column in front of every item).
         Section {
+            if let onSearch { Button(L10n.t("chat.searchInChatA11y"), action: onSearch) }
             Button(action: onOpenInbox) {
                 Text(L10n.t("home.inbox"))
                 if blocking > 0 {
@@ -115,7 +189,7 @@ struct ChatSwitcherMenu: View {
     }
 }
 
-/// A chat the title menu switched to fades in where it stands (the switch itself is not animated: no push, nothing
+/// A chat switched to from another one's bar fades in where it stands (the switch itself is not animated: no push, nothing
 /// moves). Over the chat's own canvas, so the fade never shows another background through it.
 struct ChatSwitchFade: ViewModifier {
     let onShown: () -> Void
