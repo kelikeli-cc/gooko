@@ -15,7 +15,7 @@ import type { PushNotifyEvent } from "../push/routing.ts";
 import { clientUiLanguage, noteOwnMessage } from "../reply-language.ts";
 import { loadPersonSettings } from "../settings.ts";
 import type { Kind, Store } from "../store.ts";
-import { autoDoneCandidates, cleanupCandidates } from "./cleanup.ts";
+import { autoDoneCandidates, cleanupCandidates, sessionPrs } from "./cleanup.ts";
 import { DONE_BY_SERVER, parkDue, type SessionFacts, sessionFacts } from "./state.ts";
 import type { SuggestionRow } from "./suggestions.ts";
 import { Tasks, type TaskTransition, type TaskView } from "./tasks.ts";
@@ -360,11 +360,12 @@ export class TaskWatch {
         }
         // Finished: nothing goes with it (its session is put away by a rule of its own, or by its person).
         if (task.doneAt) continue;
-        const pr = this.#host.conversationInfo(task.sessionId)?.pr;
-        if (pr?.state === "MERGED")
+        const pr = prOf(task.sessionId);
+        // Another pull request of the session is still open: the work goes on there.
+        if (pr && sessionPrs(this.#store, task.sessionId, pr).merged)
           this.tasks.prMerged(task.sessionId, pr.number, say(clientUiLanguage(this.#store, userId), `PR #${pr.number} merged`, `PR #${pr.number} 已合并`));
       }
-      // A week with nothing moving on an assistant's task finishes it for its person (D7): silently, since finishing
+      // A week with nothing moving on an assistant's task (a day, ready by a merge) finishes it for its person (D7): silently, since finishing
       // deletes nothing and 「恢复」 takes it back.
       for (const { task } of autoDoneCandidates(this.#store, this.tasks, userId, prOf, now)) this.tasks.close(task.id, DONE_BY_SERVER);
       const woke = this.#settleParks(userId);
@@ -408,7 +409,7 @@ export class TaskWatch {
         this.#notify(event);
       }
     }
-    // The one cleanup rule (D6): a session of no open task goes once its pull request is merged or after 30 silent days.
+    // The one cleanup rule (D6): a session of no open task goes a day after its pull request is merged or after 30 silent days.
     for (const { session, reason } of cleanupCandidates(this.#store, prOf, now)) this.#putAway(session.id, reason === "merged");
     this.#armParkTimer();
   }

@@ -752,9 +752,13 @@ export interface ProjectDetail {
     readonly start: ProjectScriptDetail;
   };
   readonly notes?: ProjectNotesInfo;
+  /** Whether its pull requests are followed without asking; absent: as `inherited` says. */
+  readonly autoFollowPrs?: boolean;
   readonly inherited: {
     readonly branchPrefix: string;
     readonly worktreeRoot: string;
+    /** Absent: a server from before, which cannot save it either. */
+    readonly autoFollowPrs?: boolean;
   };
 }
 

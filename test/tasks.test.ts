@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { gen, property } from "@anomaly/tear/pbt";
 import { propTest } from "@anomaly/tear/pbt/node";
 import type { TaskAttention, TaskReason } from "../src/protocol.ts";
-import { attentionOf, localDay, type SessionFacts, type SessionPhase, sessionFacts, type TaskMarks } from "../src/tasks/state.ts";
+import { attentionOf, DONE_BY_SERVER, localDay, type SessionFacts, type SessionPhase, sessionFacts, type TaskMarks } from "../src/tasks/state.ts";
 import { TaskStore } from "../src/tasks/store.ts";
 import { DONE_VISIBLE_MS, Tasks } from "../src/tasks/tasks.ts";
 
@@ -318,7 +318,7 @@ test("the to-do line a turn ends on is the task's mark, and whatever is written 
   assert.equal(tasks.get(made.id)?.needsKind, null);
 });
 
-test("a merged pull request makes a task ready to close only when nothing says otherwise", () => {
+test("a merged pull request finishes a task, or makes it ready to close, only when nothing says otherwise", () => {
   const { tasks, phase } = setup();
   const task = tasks.create({ userId: "u1", list: "main_u1", title: "修登录", sessionId: "s1" });
   phase.set("s1", { phase: "running", activity: "running" });
@@ -336,7 +336,7 @@ test("a merged pull request makes a task ready to close only when nothing says o
   tasks.unpark(task.id);
   tasks.update(task.id, { needsKind: "review", needsText: "看下发布说明" });
   assert.equal(tasks.prMerged("s1", 12), undefined, "its assistant gave its person something to look at");
-  // Stopped on its session's to-do line, most often the very ask to merge: the merge settles it.
+  // Stopped on its session's to-do line, most often the very ask to merge: ready, not finished, as it may name more.
   tasks.turnEnded("s1", "合并 PR");
   const merged = tasks.prMerged("s1", 12);
   assert.deepEqual([place(merged), merged?.status.line, merged?.markedBy], ["yours:ready", "PR #12 merged", "server"]);
@@ -349,7 +349,12 @@ test("a merged pull request makes a task ready to close only when nothing says o
   assert.equal(place(tasks.get(task.id)), "running:running");
   phase.set("s1", { phase: "idle" });
   assert.equal(tasks.prMerged("s1", 12), undefined);
-  assert.equal(tasks.prMerged("s1", 13)?.status.line, "PR #13 merged");
+  // No to-do left: finished, by the server.
+  const finished = tasks.prMerged("s1", 13);
+  assert.deepEqual([place(finished), finished?.status.line, finished?.doneBy], ["done:done", "PR #13 merged", DONE_BY_SERVER]);
+  // More work in it (its assistant sent some) opens it again, and the same merge does not finish it twice.
+  tasks.turnStarted("s1");
+  assert.deepEqual([place(tasks.get(task.id)), tasks.prMerged("s1", 13)], ["quiet:idle", undefined]);
   assert.equal(tasks.prMerged("s-unknown", 1), undefined);
 });
 

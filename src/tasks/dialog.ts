@@ -6,6 +6,7 @@ import { clientError } from "../client-errors.ts";
 import { isMainId } from "../shared/conversation-ids.ts";
 import type { ConversationRow } from "../store.ts";
 import { type SourceInput, sourceOf } from "./source-key.ts";
+import { DONE_BY_SERVER } from "./state.ts";
 import type { TaskPriority, TaskResource } from "./store.ts";
 import type { SuggestionRow, Suggestions } from "./suggestions.ts";
 import { carriesOnInProject, type TaskFieldsInput, type Tasks, type TaskView } from "./tasks.ts";
@@ -63,7 +64,13 @@ export function taskForModel(task: TaskView, listName?: string, now = Date.now()
     ...(task.dueOn ? { due_on: task.dueOn } : {}),
     ...(task.priority !== "medium" ? { priority: task.priority } : {}),
     ...(task.resources.length ? { resources: task.resources } : {}),
-    ...(task.doneAt ? { done_at: new Date(task.doneAt).toISOString(), ...(task.doneNote ? { done_note: task.doneNote } : {}) } : {}),
+    ...(task.doneAt
+      ? {
+          done_at: new Date(task.doneAt).toISOString(),
+          ...(task.doneNote ? { done_note: task.doneNote } : {}),
+          ...(task.doneBy === DONE_BY_SERVER ? { done_by: "server" } : {}),
+        }
+      : {}),
   };
 }
 

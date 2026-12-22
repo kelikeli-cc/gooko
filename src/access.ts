@@ -203,7 +203,7 @@ export function authorize(store: Store, homeRoot: string, who: Principal, method
         who.role !== "owner" &&
         Object.keys(params).some(
           (k) =>
-            !["userContext", "replyLanguage", "routinesPaused", "quietHours", "aiTimeSensitive", "push"].includes(k) &&
+            !["userContext", "replyLanguage", "routinesPaused", "quietHours", "aiTimeSensitive", "autoFollowPrs", "push"].includes(k) &&
             !(PERSONAL_MODEL_KEYS as readonly string[]).includes(k),
         )
       ) {

@@ -459,6 +459,8 @@ export interface PersonSettings {
   readonly quietHours: QuietHoursSettings;
   /** An assistant may mark a notification time-sensitive on its own judgment (capped, src/push/time-sensitive.ts); default on. */
   readonly aiTimeSensitive: boolean;
+  /** Pull requests their sessions open are followed without asking, unless a project says otherwise (src/sessions/pr-follow.ts); default off. */
+  readonly autoFollowPrs: boolean;
   /** Personal iOS push notification preferences. */
   readonly push: PersonPushSettings;
 }
@@ -480,6 +482,7 @@ export function loadPersonSettings(home: Pick<GookoHome, "root">, userId: string
     routinesPaused: raw.routinesPaused === true,
     quietHours: parseQuietHours(raw.quietHours),
     aiTimeSensitive: raw.aiTimeSensitive !== false,
+    autoFollowPrs: raw.autoFollowPrs === true,
     push: parsePersonPush(raw.push),
   };
 }
