@@ -6,12 +6,12 @@
 // it over moves no process and breaks no pipe. One that ends before that leaves nothing behind.
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, truncateSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync } from "node:fs";
 import { constants } from "node:os";
 import { join } from "node:path";
 import { setImmediate as nextLoop, setTimeout as sleep } from "node:timers/promises";
 import type { BashOperations } from "@earendil-works/pi-coding-agent";
-import { exitPath, isAlive, killGroup, logTail, MAX_LOG_BYTES, readExit, wrapperArgs } from "../src/jobs/command.ts";
+import { exitPath, isAlive, killGroup, logTail, MAX_LOG_BYTES, readExit, recordPath, wrapperArgs } from "../src/jobs/command.ts";
 
 /** How long a command may hold the conversation. */
 const FOREGROUND_MS = 60_000;
@@ -24,7 +24,7 @@ const ASK_AGAIN_MS = 30_000;
 const TICK_MS = 100;
 /** Read of the log in one go. */
 const READ_BYTES = 1024 * 1024;
-const LEFTOVER_MS = 60_000;
+const LEFTOVER_MS = 2_000;
 
 export interface HandOver {
   readonly id: string;
@@ -69,15 +69,18 @@ export class MovedToBackground extends Error {
   }
 }
 
+/** Whether the server has the command: its record is there before it answers, and stays when the answer is lost. */
+const taken = (logPath: string): boolean => existsSync(recordPath(logPath));
+
 // Pi ends the commands of its own bash when it is stopped; these are ours to end. One handed over is off the list.
-const ours = new Set<number>();
+const ours = new Map<number, string>();
 let endsWithPi = false;
-function endWithPi(pid: number): void {
-  ours.add(pid);
+function endWithPi(pid: number, logPath: string): void {
+  ours.set(pid, logPath);
   if (endsWithPi) return;
   endsWithPi = true;
   process.on("exit", () => {
-    for (const each of ours) killGroup(each);
+    for (const [each, log] of ours) if (!taken(log)) killGroup(each);
   });
 }
 
@@ -100,6 +103,7 @@ export function movingBashOperations(options: MoveOptions, call: MoveCall): Bash
       let log: number | undefined;
       let moved = false;
       let timedOut = false;
+      let flooded = false;
       let killed = false;
       const kill = () => {
         killed = true;
@@ -141,55 +145,64 @@ export function movingBashOperations(options: MoveOptions, call: MoveCall): Bash
           await end; // could not be started: rejects with why
           throw new Error("The command could not be started");
         }
-        endWithPi(pid);
+        endWithPi(pid, logPath);
+        const tooBig = () => {
+          flooded = fstatSync(from).size > maxLogBytes;
+          return flooded;
+        };
+        /** Reads what there is by now, to the end. */
+        const drain = async () => {
+          for (let left = fstatSync(from).size; left > 0 && !signal?.aborted; await nextLoop()) {
+            const n = read();
+            if (!n) break;
+            left -= n;
+          }
+        };
         let askAt = 0;
         let more = false;
         while (!ended) {
           await Promise.race([end, more ? nextLoop() : sleep(TICK_MS)]);
           more = read() >= READ_BYTES;
-          if (ended || signal?.aborted || timedOut) continue;
+          if (ended || killed) continue;
           const at = ran();
           if (timeoutMs !== undefined && at >= timeoutMs) {
             timedOut = true;
             kill();
             continue;
           }
-          if (fstatSync(from).size > maxLogBytes) {
+          if (tooBig()) {
             kill();
-            await end;
-            onData(Buffer.from(`\n[Stopped: it printed more than ${Math.round(maxLogBytes / 1024 / 1024)} MB]\n`));
-            return { exitCode: exitCodeOf(child, logPath) };
+            continue;
           }
           const due = at >= foregroundMs || (at >= steeredMs && call.steered());
           if (!due || at < askAt || (timeoutMs !== undefined && timeoutMs - at < LIMIT_NEAR_MS)) continue;
           // From here to the answer the command may end or be stopped: when the server took it, the server tells.
           const answer = await call.handOver({ id, pid, command, cwd, startedAt, ...(timeoutMs !== undefined ? { timeoutMs } : {}) }).catch(() => undefined);
-          if (!answer?.adopted) {
+          if (!answer?.adopted && !taken(logPath)) {
             askAt = ran() + ASK_AGAIN_MS;
             continue;
           }
           moved = true;
-          if (signal?.aborted) await call.stop(id).catch(() => undefined);
-          else throw new MovedToBackground(id, logPath, ran(), answer.stopsAfter);
+          if (!signal?.aborted) throw new MovedToBackground(id, logPath, ran(), answer?.stopsAfter);
+          await call.stop(id).catch(() => undefined);
+          throw new Error("aborted");
         }
         // As Pi: what the command left running may still have something to say, until it falls quiet or the time is up.
+        await drain();
         const endedAt = ran();
-        while (!signal?.aborted && !timedOut && ran() - endedAt < foregroundMs && isAlive(-pid)) {
+        while (!killed && ran() - endedAt < foregroundMs && isAlive(-pid)) {
           await sleep(TICK_MS);
           if (!read()) break;
-          if (timeoutMs !== undefined && ran() >= timeoutMs) {
-            timedOut = true;
-            kill();
-          }
+          if (timeoutMs !== undefined && ran() >= timeoutMs) timedOut = true;
+          if (timedOut || tooBig()) kill();
         }
-        // The rest of what there is by now.
-        for (let left = fstatSync(from).size; left > 0; await nextLoop()) {
-          const n = read();
-          if (!n) break;
-          left -= n;
-        }
+        await drain();
         if (signal?.aborted) throw new Error("aborted");
         if (timedOut) throw new Error(`timeout:${timeout}`);
+        if (flooded) {
+          onData(Buffer.from(`\n[Stopped: it printed more than ${Math.round(maxLogBytes / 1024 / 1024)} MB]\n`));
+          return { exitCode: 128 + constants.signals.SIGKILL };
+        }
         return { exitCode: exitCodeOf(child, logPath) };
       } finally {
         signal?.removeEventListener("abort", kill);
@@ -212,14 +225,16 @@ function exitCodeOf(child: ChildProcess, logPath: string): number {
   return readExit(logPath) ?? child.exitCode ?? (child.signalCode ? 128 + (constants.signals[child.signalCode] ?? 0) : 1);
 }
 
-/** A command left something running (`server &`) that writes on into its log: emptied when it grows too big, gone with it. */
+/** A command left something running (`server &`) that writes on into its log, where Pi would have closed its pipe: ended when
+ * that grows too big; the log goes with it. */
 function watchLeftover(pid: number, logPath: string, maxBytes: number): void {
   const timer = setInterval(() => {
     try {
-      if (!isAlive(-pid)) {
-        clearInterval(timer);
-        removeLog(logPath);
-      } else if (statSync(logPath).size > maxBytes) truncateSync(logPath);
+      const alive = isAlive(-pid);
+      if (alive && statSync(logPath).size <= maxBytes) return;
+      if (alive) killGroup(pid);
+      clearInterval(timer);
+      removeLog(logPath);
     } catch {
       clearInterval(timer); // its folder is gone
     }

@@ -315,6 +315,23 @@ test("a command that prints without end does not hold Pi: its time limit, the si
   assert.match(big.text, /\[Stopped: it printed more than 3 MB\][\s\S]*exited with code 137$/);
 });
 
+test("what a command leaves printing is ended at the size limit; output written before its shell ended is no reason to wait", async (t) => {
+  const { dir, run } = setup(t, "bash-left-flood", { foregroundMs: 20_000, maxLogBytes: 30 * 1024 * 1024 });
+  const started = Date.now();
+  assert.match((await run("yes &")).text, /\[Stopped: it printed more than 30 MB\]/);
+  assert.ok(Date.now() - started < 10_000);
+  assert.deepEqual(files(dir), []);
+  // 25 MB, then a quiet child: done well before the limit.
+  assert.equal((await run("sleep 5 & head -c 25000000 /dev/zero | tr '\\0' 'x'", { timeout: 2 })).isError, false);
+});
+
+test("a hand-over whose answer is lost is one all the same: the server tells, the call does not", async (t) => {
+  const { run, told, list } = setup(t, "bash-answer-lost", { onHandOver: () => Promise.reject(new Error("bridge gone")) });
+  assert.match((await run("sleep 1; echo once")).text, /goes on in the background/);
+  assert.equal(list().length, 1);
+  assert.equal((await told(1500)).length, 1);
+});
+
 test("its time limit also ends what its shell left printing", async (t) => {
   const { cwd, run } = setup(t, "bash-left-printing", { foregroundMs: 20_000 });
   const out = await run("(while true; do echo tick; sleep 0.02; done) & echo $! > pid", { timeout: 0.6 });
