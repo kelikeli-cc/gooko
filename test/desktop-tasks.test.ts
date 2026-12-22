@@ -9,7 +9,7 @@ import { formatMessage } from "../apps/desktop/src/i18nFormat.ts";
 import en from "../apps/desktop/src/locales/en.json" with { type: "json" };
 import zhCN from "../apps/desktop/src/locales/zh-CN.json" with { type: "json" };
 import { folderMark, markOf, NO_PROJECT_FOLDER, tasksByProject, waitingCounts } from "../apps/desktop/src/views/tasks/sidebarTasks.ts";
-import { dueState, linkLabel, localDay, nextWeekStart, offsetDay, taskLists, titleAndSummary } from "../apps/desktop/src/views/tasks/taskGroups.ts";
+import { linkLabel, taskLists, titleAndSummary } from "../apps/desktop/src/views/tasks/taskGroups.ts";
 import {
   canPark,
   daysParked,
@@ -50,27 +50,19 @@ const task = (attention: TaskAttention, extra: Partial<TaskInfo> = {}): TaskInfo
 const t = ((key: string, params?: Record<string, string | number>) => formatMessage(en, en, key, params)) as Translate;
 const say = { when: (at: number) => `@${at}`, listName: (list: string) => (list === "assistant_u1_a1" ? "Pip" : "Gooko") };
 
-test("inside a folder: by zone (stuck on you, your turn, new reply, running, quiet), then what is marked high, then the newest", () => {
+test("inside a folder: what waits on you (stopped on you before your turn), new reply, running, quiet, each newest first", () => {
   const tasks = [
     task("quiet", { id: "quiet", project: "app", updatedAt: 99 }),
     task("news", { id: "news", project: "app", updatedAt: 98 }),
     task("running", { id: "run", project: "app", updatedAt: 1 }),
     task("yours", { id: "yours-old", project: "app", updatedAt: 10 }),
     task("yours", { id: "yours-new", project: "app", updatedAt: 20 }),
-    task("yours", { id: "yours-high", project: "app", updatedAt: 5, priority: "high" }),
     task("blocked", { id: "blocked", project: "app", updatedAt: 2, reason: "failed" }),
     task("done", { id: "done", project: "app", updatedAt: 100 }),
   ];
   assert.deepEqual(
     tasksByProject(tasks, ["app"])[0]?.tasks.map((x) => x.id),
-    ["blocked", "yours-high", "yours-new", "yours-old", "news", "run", "quiet"],
-  );
-  // A low priority is not pushed down: only what is marked high is lifted.
-  const low = task("quiet", { project: "app", priority: "low", updatedAt: 50 });
-  const medium = task("quiet", { project: "app", updatedAt: 40 });
-  assert.deepEqual(
-    tasksByProject([medium, low], ["app"])[0]?.tasks.map((x) => x.id),
-    [low.id, medium.id],
+    ["blocked", "yours-new", "yours-old", "news", "run", "quiet"],
   );
 });
 
@@ -97,14 +89,6 @@ test("a list filter keeps the lists in use in the sidebar's order", () => {
     "assistant_u1_a1",
     "assistant_u1_gone",
   ]);
-});
-
-test("a due date against today", () => {
-  assert.deepEqual(
-    ["2026-12-12", "2026-12-13", "2026-12-14", "2027-01-01"].map((day) => dueState(day, "2026-12-13")),
-    ["overdue", "today", "later", "later"],
-  );
-  assert.equal(localDay(new Date(2026, 0, 5, 23, 59)), "2026-01-05");
 });
 
 test("a link is shown as what it points at, not its whole address", () => {
@@ -156,18 +140,18 @@ test("the sidebar is a map: every project, an empty one too, then the tasks in n
     tasksByProject([task("quiet", { id: "filed", project: "app" })], ["app"]).map((folder) => folder.id),
     ["app"],
   );
-  // The marks: red dot, hollow circle, small dot, spinner, none; a folded folder's is its first row's.
+  // The marks: one red dot for all that waits on the person, small dot, spinner, none; a folded folder's is its first row's.
   assert.deepEqual(
     (["blocked", "yours", "running", "news", "quiet", "parked", "done"] as const).map((attention) => markOf({ attention })),
-    ["blocked", "yours", "running", "news", "none", "none", "done"],
+    ["waiting", "waiting", "running", "news", "none", "none", "done"],
   );
-  assert.equal(folderMark(tasks.filter((x) => x.project === "app")), "blocked");
+  assert.equal(folderMark(tasks.filter((x) => x.project === "app")), "waiting");
   assert.equal(folderMark([task("running"), task("news")]), "news");
   assert.equal(folderMark([task("quiet"), task("running")]), "running");
   assert.equal(folderMark([]), "none");
 });
 
-test("the For you row counts what is stuck on the person (red) apart from what is their turn or new (grey)", () => {
+test("the For you row counts what waits on the person (red) apart from new replies (grey)", () => {
   const tasks = [
     task("blocked"),
     task("blocked", { reason: "failed" }),
@@ -179,14 +163,14 @@ test("the For you row counts what is stuck on the person (red) apart from what i
     task("quiet"),
     task("done"),
   ];
-  assert.deepEqual(waitingCounts(tasks), { blocked: 2, others: 3 });
-  assert.deepEqual(waitingCounts([]), { blocked: 0, others: 0 });
+  assert.deepEqual(waitingCounts(tasks), { waiting: 4, news: 1 });
+  assert.deepEqual(waitingCounts([]), { waiting: 0, news: 0 });
   // The page's filters: For you counts the same five rows, Set aside its own; there is no "All" any more.
   assert.deepEqual(filterCounts(tasks), { waiting: 5, parked: 1 });
   assert.deepEqual([...TASK_FILTERS], ["waiting", "parked", "done"]);
 });
 
-test("the For you list: running in one line, then stuck on you, your turn, new replies, each newest first; set aside and done apart", () => {
+test("the For you list: running in one line, then what waits on you (stopped on you first), new replies, each newest first; set aside and done apart", () => {
   const tasks = [
     task("news", { id: "news", updatedAt: 9 }),
     task("yours", { id: "yours-old", updatedAt: 1 }),
@@ -203,8 +187,7 @@ test("the For you list: running in one line, then stuck on you, your turn, new r
   assert.deepEqual(
     waitingSections(tasks).map((section) => [section.zone, section.tasks.map((x) => x.id)]),
     [
-      ["blocked", ["blocked"]],
-      ["yours", ["yours-new", "yours-old"]],
+      ["waiting", ["blocked", "yours-new", "yours-old"]],
       ["news", ["news"]],
     ],
   );
@@ -259,25 +242,6 @@ test("what is typed for a new task: its first line is the title, the rest says m
   const long = "长".repeat(150);
   const clipped = titleAndSummary(long);
   assert.deepEqual([clipped.title.length, clipped.title.endsWith("…"), clipped.summary], [120, true, long]);
-});
-
-test("due-date presets compute local offset days and always advance to a future Monday", () => {
-  // 2026-12-14 is a Monday; nextWeekStart must advance a full week to 2026-12-21.
-  const mon = new Date(2026, 11, 14, 10, 0, 0);
-  assert.equal(offsetDay(0, mon), "2026-12-14");
-  assert.equal(offsetDay(1, mon), "2026-12-15");
-  assert.equal(nextWeekStart(mon), "2026-12-21");
-  // 2026-12-13 is a Sunday; nextWeekStart is the next day, 2026-12-14.
-  const sun = new Date(2026, 11, 13, 22, 30, 0);
-  assert.equal(nextWeekStart(sun), "2026-12-14");
-  // Where the working week starts on Sunday (weekStart 0): from Monday, the coming Sunday; on a Sunday, a week ahead.
-  assert.equal(nextWeekStart(mon, 0), "2026-12-20");
-  assert.equal(nextWeekStart(sun, 0), "2026-12-20");
-  // Saturday (6), from Thursday 2026-12-17.
-  assert.equal(nextWeekStart(new Date(2026, 11, 17, 12), 6), "2026-12-19");
-  // Month rollover.
-  const endOfMonth = new Date(2026, 11, 31, 12, 0, 0);
-  assert.equal(offsetDay(1, endOfMonth), "2027-01-01");
 });
 
 test("Later offers 18:00 today (not in the evening), 9:00 tomorrow and 9:00 next Monday; a picked time must be ahead", () => {

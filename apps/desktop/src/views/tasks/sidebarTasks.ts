@@ -6,22 +6,22 @@ import type { TaskAttention, TaskInfo } from "../../../../../src/protocol.ts";
 /** The zones of an open task that is not set aside, most urgent first: the order inside a folder. */
 const ZONE_RANK: Partial<Record<TaskAttention, number>> = { blocked: 0, yours: 1, news: 2, running: 3, quiet: 4 };
 
-/** The mark before a task's title: red dot, hollow circle, small dot, spinner, or none. */
-export type TaskMarkKind = "blocked" | "yours" | "running" | "news" | "none" | "done";
+/** The mark before a task's title: red dot (waits on the person), small dot (new reply), spinner, or none. */
+export type TaskMarkKind = "waiting" | "running" | "news" | "none" | "done";
+
+/** Whether a task waits on its person: stopped on them, or their turn. To them it is one thing; the line says which. */
+export const waitsOnPerson = (task: Pick<TaskInfo, "attention">): boolean => task.attention === "blocked" || task.attention === "yours";
 
 export const markOf = (task: Pick<TaskInfo, "attention">): TaskMarkKind =>
-  task.attention === "blocked" || task.attention === "yours" || task.attention === "running" || task.attention === "news" || task.attention === "done"
-    ? task.attention
-    : "none";
+  waitsOnPerson(task) ? "waiting" : task.attention === "running" || task.attention === "news" || task.attention === "done" ? task.attention : "none";
 
 export const isOpen = (task: Pick<TaskInfo, "attention">): boolean => task.attention !== "done";
 
-/** Inside one zone: what is marked high first, then the latest to move. */
-export const byPriorityThenNewest = (a: TaskInfo, b: TaskInfo): number =>
-  Number(b.priority === "high") - Number(a.priority === "high") || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id);
+/** Inside one zone: the latest to move first. */
+export const byNewest = (a: TaskInfo, b: TaskInfo): number => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id);
 
-/** By zone (blocked, yours, news, running, quiet), then as `byPriorityThenNewest`. */
-export const byZone = (a: TaskInfo, b: TaskInfo): number => (ZONE_RANK[a.attention] ?? 9) - (ZONE_RANK[b.attention] ?? 9) || byPriorityThenNewest(a, b);
+/** By zone (blocked, yours, news, running, quiet), then the newest. */
+export const byZone = (a: TaskInfo, b: TaskInfo): number => (ZONE_RANK[a.attention] ?? 9) - (ZONE_RANK[b.attention] ?? 9) || byNewest(a, b);
 
 export interface TaskFolder {
   /** A project's id, or `NO_PROJECT_FOLDER` for the tasks that are in none. */
@@ -47,7 +47,7 @@ export function tasksByProject(tasks: readonly TaskInfo[], projects: readonly st
     id,
     kind,
     tasks: rows.filter((task) => task.attention !== "parked").sort(byZone),
-    parked: rows.filter((task) => task.attention === "parked").sort(byPriorityThenNewest),
+    parked: rows.filter((task) => task.attention === "parked").sort(byNewest),
   });
   const loose = open.filter((task) => !task.project || !known.has(task.project));
   return [
@@ -68,13 +68,7 @@ export const folderMark = (tasks: readonly TaskInfo[]): TaskMarkKind => {
   return first ? markOf(first) : "none";
 };
 
-/** The two counts on the "For you" row: what is stuck on the person (red), and what is their turn or new (grey). */
-export function waitingCounts(tasks: readonly TaskInfo[]): { readonly blocked: number; readonly others: number } {
-  let blocked = 0;
-  let others = 0;
-  for (const task of tasks) {
-    if (task.attention === "blocked") blocked += 1;
-    else if (task.attention === "yours" || task.attention === "news") others += 1;
-  }
-  return { blocked, others };
+/** The two counts on the "For you" row: what waits on the person (red), and new replies (grey). */
+export function waitingCounts(tasks: readonly TaskInfo[]): { readonly waiting: number; readonly news: number } {
+  return { waiting: tasks.filter(waitsOnPerson).length, news: tasks.filter((task) => task.attention === "news").length };
 }

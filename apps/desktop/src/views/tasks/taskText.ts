@@ -7,15 +7,9 @@ import type { TaskInfo } from "../../../../../src/protocol.ts";
 import type { AssistantInfo, GookoClient } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { useT } from "../../i18n.ts";
-import { formatMessageTime, shortDate } from "../../time.ts";
+import { formatMessageTime } from "../../time.ts";
 import { finishBlocked, liveSessionOf, removeAsk } from "./taskFinish.ts";
-import { dueState, localDay } from "./taskGroups.ts";
 import { cardText, reasonText, reasonWord } from "./taskReasons.ts";
-
-const dayOf = (dueOn: string) => {
-  const [y, m, d] = dueOn.split("-").map(Number);
-  return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1).getTime();
-};
 
 /** What a task says about itself, in the interface language. `listName`: the assistant whose list it is on. */
 export function useTaskText(listName: (list: string) => string) {
@@ -27,19 +21,7 @@ export function useTaskText(listName: (list: string) => string) {
   const rowLine = (task: TaskInfo): string => reasonText(task, t, { ...opts, now: Date.now() });
   /** Its card's line: where it stands, then the row's line where that says more. */
   const cardLine = (task: TaskInfo): string => cardText(task, t, { ...opts, now: Date.now() });
-  /** Its date, said against today; nothing once it is done. `short`: the day alone (a row), red when it has passed. */
-  const due = (task: TaskInfo, short = false): { readonly text: string; readonly late: boolean } | undefined => {
-    if (!task.dueOn || task.attention === "done") return undefined;
-    const when = dueState(task.dueOn, localDay());
-    const date = shortDate(dayOf(task.dueOn));
-    if (short) return { text: when === "today" ? t("tasks.today") : date, late: when === "overdue" };
-    return when === "today"
-      ? { text: t("tasks.dueToday"), late: false }
-      : when === "overdue"
-        ? { text: t("tasks.overdue", { date }), late: true }
-        : { text: t("tasks.due", { date }), late: false };
-  };
-  return { label, rowLine, cardLine, due };
+  return { label, rowLine, cardLine };
 }
 
 /** Resolves a task/suggestion list id to its assistant name, the person's Gooko, or "Removed assistant". */
@@ -101,7 +83,7 @@ export function useTaskActions(client: GookoClient) {
     toast.error(reason instanceof Error ? reason.message : String(reason));
     return false;
   };
-  const ask = (method: "task_done" | "task_reopen" | "task_park" | "task_unpark" | "task_archive" | "task_hand", params: Record<string, unknown>) =>
+  const ask = (method: "task_done" | "task_reopen" | "task_park" | "task_unpark" | "task_archive", params: Record<string, unknown>) =>
     client.request(method, params).then(() => true, said);
   return {
     /** Off the open list; nothing is put away, so it can be brought back for the next few seconds. */
@@ -119,7 +101,6 @@ export function useTaskActions(client: GookoClient) {
       return true;
     },
     unpark: (task: TaskInfo) => ask("task_unpark", { id: task.id }),
-    hand: (task: TaskInfo, to: "assistant" | "person") => ask("task_hand", { id: task.id, to }),
     /** Dropped: off the list, its session archived at once (asked first); without a session, with a way back for a few seconds. */
     remove: async (task: TaskInfo) => {
       if (finishBlocked(client, task)) return void said(new Error(t("tasks.stopFirst")));

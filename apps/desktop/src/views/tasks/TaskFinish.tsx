@@ -20,7 +20,6 @@ export function useTaskFinish(client: GookoClient, archiveSession: (id: string) 
       park: (task: TaskInfo, until?: number, note?: string) => void ref.current.actions.park(task, until, note),
       unpark: (task: TaskInfo) => void ref.current.actions.unpark(task),
       remove: (task: TaskInfo) => void ref.current.actions.remove(task),
-      hand: (task: TaskInfo, to: "assistant" | "person") => void ref.current.actions.hand(task, to),
       /**
        * Putting a session away. One whose open task is still on the list: done takes the task off it and leaves the
        * session (one whose setup failed never started, so its task is removed). Any other (a done task's, one that is

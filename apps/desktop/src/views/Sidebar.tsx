@@ -81,7 +81,6 @@ export interface SidebarProps {
   onTaskPark: (task: TaskInfo, until?: number, note?: string) => void;
   onTaskUnpark: (task: TaskInfo) => void;
   onTaskRemove: (task: TaskInfo) => void;
-  onTaskHand: (task: TaskInfo, to: "assistant" | "person") => void;
   /** Opens "New task", with a project named when it is asked for from one. */
   onNewTask: (project?: string) => void;
   onPage: (page: Page) => void;
@@ -122,7 +121,6 @@ export const Sidebar = memo(function Sidebar({
   onTaskPark,
   onTaskUnpark,
   onTaskRemove,
-  onTaskHand,
   onNewTask,
   onPage,
   onBackFromSettings,
@@ -175,7 +173,6 @@ export const Sidebar = memo(function Sidebar({
       .filter((item): item is { assistant: AssistantInfo; conv: ConversationInfo } => Boolean(item.conv));
   }, [assistants, conversations]);
 
-  const handName = useCallback((list: string) => assistants.find((a) => a.conversationId === list)?.name ?? own.name, [assistants, own.name]);
   const [finishing, setFinishing] = useState<readonly string[]>([]);
   const finishingRef = useRef<readonly string[]>([]);
   const finishTask = useCallback(
@@ -193,32 +190,17 @@ export const Sidebar = memo(function Sidebar({
   const taskMenu = useMemo<TaskMenuHandlers>(
     () => ({
       isLocal,
-      handName,
       onPage,
       onDone: finishTask,
       onPark: onTaskPark,
       onUnpark: onTaskUnpark,
       onRemove: onTaskRemove,
-      onHand: onTaskHand,
       onRename: onRenameSession,
       onStop: onStopConversation,
       onArchiveSession,
       onRevealInFinder,
     }),
-    [
-      isLocal,
-      handName,
-      onPage,
-      finishTask,
-      onTaskPark,
-      onTaskUnpark,
-      onTaskRemove,
-      onTaskHand,
-      onRenameSession,
-      onStopConversation,
-      onArchiveSession,
-      onRevealInFinder,
-    ],
+    [isLocal, onPage, finishTask, onTaskPark, onTaskUnpark, onTaskRemove, onRenameSession, onStopConversation, onArchiveSession, onRevealInFinder],
   );
   const isSettings = page.kind === "settings";
   useEffect(() => {
@@ -281,7 +263,7 @@ export const Sidebar = memo(function Sidebar({
     ],
   );
 
-  // "For you": what is stuck on the person in red, what is their turn or new in grey.
+  // "For you": what waits on the person in red, new replies in grey.
   const waiting = waitingCounts(tasks);
   const onInbox = page.kind === "tasks" && !page.done;
 
@@ -329,8 +311,8 @@ export const Sidebar = memo(function Sidebar({
               <Icon icon={IconInbox} size={16} className={stylex.props(styles.navItemIcon, onInbox && styles.navItemIconCurrent).className} />
             </span>
             <span {...stylex.props(styles.navTitle)}>{t("nav.inbox")}</span>
-            {waiting.blocked > 0 && <span {...stylex.props(styles.inboxCount, styles.inboxCountDanger)}>{waiting.blocked}</span>}
-            {waiting.others > 0 && <span {...stylex.props(styles.inboxCount)}>{waiting.others}</span>}
+            {waiting.waiting > 0 && <span {...stylex.props(styles.inboxCount, styles.inboxCountDanger)}>{waiting.waiting}</span>}
+            {waiting.news > 0 && <span {...stylex.props(styles.inboxCount)}>{waiting.news}</span>}
           </button>
           <button type="button" data-shot="nav-new" {...stylex.props(styles.navItem, searchHoverMarker)} onClick={() => onNewTask()}>
             <span {...stylex.props(styles.leadSlot)} aria-hidden="true">

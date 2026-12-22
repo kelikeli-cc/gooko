@@ -778,13 +778,8 @@
 "tasks.state.queued" = "Queued";
 "tasks.state.handingBack" = "Handing back to %@";
 "tasks.state.checks" = "Waiting for checks";
-"tasks.due" = "Due %@";
-"tasks.dueToday" = "Due today";
-"tasks.overdue" = "Overdue, %@";
 "tasks.markDone" = "Mark as done";
 "tasks.reopen" = "Reopen";
-"tasks.handTo" = "Hand to %@";
-"tasks.takeBack" = "Do it myself";
 "tasks.remove" = "Remove";
 "tasks.details" = "Details";
 "tasks.resources" = "Resources";
@@ -800,7 +795,6 @@
 "tasks.suggestion.plan" = "Plan";
 "tasks.suggestion.source" = "Source";
 "tasks.cardTitle" = "Task";
-"tasks.today" = "Today";
 "tasks.goneAssistant" = "Removed assistant";
 "tasks.openSession" = "Open conversation";
 "tasks.removeConfirm" = "Remove this task from the list?";
@@ -819,15 +813,9 @@
 "tasks.newWhat" = "What needs doing?";
 "tasks.newNoProject" = "None";
 "tasks.startAction" = "Start";
-"tasks.noteAction" = "Save for later";
 "tasks.followedBy" = "%@ follows up";
 "home.noProject" = "No project";
 "tab.home" = "Home";
-"tasks.dueDate" = "Due date";
-"tasks.dueTomorrow" = "Tomorrow";
-"tasks.dueNextWeek" = "Next Monday";
-"tasks.duePickDate" = "Choose date…";
-"tasks.dueClear" = "Clear date";
 "tasks.titleLabel" = "Title";
 "tasks.summaryPlaceholder" = "Notes or details";
 "tasks.saveFromMessage" = "Save as task";
@@ -835,7 +823,7 @@
 "home.moreAssistants.other" = "%lld more assistants";
 "tasks.reason.question" = "Needs your answer";
 "tasks.reason.failed" = "Error";
-"tasks.reason.todo" = "Your turn";
+"tasks.reason.todo" = "Waiting on you";
 "tasks.reason.ready" = "Can be finished";
 "tasks.reason.readyLine" = "Can be finished: %@";
 "tasks.reason.woke" = "Time’s up";

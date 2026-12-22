@@ -186,7 +186,7 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
           {
             additionalProperties: true,
             description:
-              "When the finding comes with work worth doing: the fields of suggest_task (title, why, noticed, plan, source, source_updated_at, priority, list), put among their suggestions so they can add it as a task. The notification goes out either way",
+              "When the finding comes with work worth doing: the fields of suggest_task (title, why, noticed, plan, source, source_updated_at, list), put among their suggestions so they can add it as a task. The notification goes out either way",
           },
         ),
       ),

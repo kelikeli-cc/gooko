@@ -9,9 +9,9 @@ struct NewTaskSeed: Identifiable, Equatable {
     var text: String?
 }
 
-/// The one way a task starts: a spacious composer, one flat inline property
-/// pill bar (project, due date, worktree), and two outcomes: start it now, or only note it. Who follows it up is not
-/// asked: the assistant whose conversation it came from, else the person's Gooko.
+/// The one way a task starts: a spacious composer, one flat inline property pill bar (project, worktree), and the
+/// button that starts it. Who follows it up is not asked: the assistant whose conversation it came from, else the
+/// person's Gooko.
 struct NewTaskSheet: View {
     @Bindable var appState: AppState
     let seed: NewTaskSeed
@@ -19,18 +19,10 @@ struct NewTaskSheet: View {
     let onStarted: (_ session: String, _ project: String) -> Void
     @Environment(\.dismiss) private var dismiss
 
-    private enum Outcome { case start, note }
-
     @State private var text: String
     @State private var projectId = ""
     @State private var worktree = false
-    @State private var dueOn: String?
-    @State private var showDatePicker = false
-    @State private var customDate = Date()
-    @State private var detent: PresentationDetent = .medium
-    /// The outcome being sent, if any: both buttons wait, only its own shows the spinner.
-    @State private var sending: Outcome?
-    private var busy: Bool { sending != nil }
+    @State private var busy = false
     @State private var errorText: String?
     @FocusState private var typing: Bool
 
@@ -59,20 +51,6 @@ struct NewTaskSheet: View {
     private var typed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var canSubmit: Bool { !typed.isEmpty && !busy && appState.connectionStatus == .connected }
 
-    private var dueLabel: String {
-        guard let dueOn else { return L10n.t("tasks.dueDate") }
-        let now = Date()
-        if dueOn == TaskDate.offsetDay(0, from: now) { return L10n.t("tasks.dueToday") }
-        if dueOn == TaskDate.offsetDay(1, from: now) { return L10n.t("tasks.dueTomorrow") }
-        return dueOn
-    }
-
-    private func pickPresetDue(_ iso: String) {
-        dueOn = iso
-        if let parsed = TaskDate.parseDay(iso) { customDate = parsed }
-        showDatePicker = false
-    }
-
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -89,7 +67,7 @@ struct NewTaskSheet: View {
                         )
                         .padding(.horizontal, 20)
 
-                    // Flat inline property pill bar: project, due date, and worktree with zero disclosure tap.
+                    // Flat inline property pill bar: project and worktree with zero disclosure tap.
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             Menu {
@@ -122,32 +100,6 @@ struct NewTaskSheet: View {
                                     active: project != nil)
                             }
 
-                            Menu {
-                                Button(L10n.t("tasks.dueToday")) { pickPresetDue(TaskDate.offsetDay(0)) }
-                                Button(L10n.t("tasks.dueTomorrow")) { pickPresetDue(TaskDate.offsetDay(1)) }
-                                Button(L10n.t("tasks.dueNextWeek")) { pickPresetDue(TaskDate.nextMonday()) }
-                                Button(L10n.t("tasks.duePickDate")) {
-                                    typing = false
-                                    detent = .large
-                                    if let dueOn, let parsed = TaskDate.parseDay(dueOn) {
-                                        customDate = parsed
-                                    } else {
-                                        customDate = Date()
-                                        dueOn = TaskDate.isoDay(customDate)
-                                    }
-                                    showDatePicker.toggle()
-                                }
-                                if dueOn != nil {
-                                    Divider()
-                                    Button(L10n.t("tasks.dueClear"), role: .destructive) {
-                                        dueOn = nil
-                                        showDatePicker = false
-                                    }
-                                }
-                            } label: {
-                                propertyPill(dueLabel, systemImage: "calendar", active: dueOn != nil)
-                            }
-
                             if project?.hasGit == true {
                                 Button {
                                     worktree.toggle()
@@ -163,19 +115,6 @@ struct NewTaskSheet: View {
                         }
                     }
                     .contentMargins(.horizontal, 20, for: .scrollContent)
-
-                    if showDatePicker {
-                        DatePicker(
-                            L10n.t("tasks.dueDate"),
-                            selection: $customDate,
-                            displayedComponents: .date
-                        )
-                        .datePickerStyle(.graphical)
-                        .padding(.horizontal, 16)
-                        .onChange(of: customDate) { _, value in
-                            dueOn = TaskDate.isoDay(value)
-                        }
-                    }
 
                     if let follower, follower != appState.homeConversationId {
                         Text(L10n.t("tasks.followedBy", appState.taskListName(follower)))
@@ -213,45 +152,25 @@ struct NewTaskSheet: View {
             .safeAreaInset(edge: .bottom) {
                 let fill = Color(uiColor: ChatPalette.composerActionFill)
                 let label = Color(uiColor: ChatPalette.composerActionIcon)
-                HStack(spacing: 10) {
-                    Button {
-                        Task { await submit(.note) }
-                    } label: {
-                        Group {
-                            if sending == .note {
-                                ProgressView()
-                            } else {
-                                Text(L10n.t("tasks.noteAction"))
-                                    .font(GookoFont.secondarySemibold)
-                            }
+                Button {
+                    Task { await submit() }
+                } label: {
+                    Group {
+                        if busy {
+                            ProgressView().tint(label)
+                        } else {
+                            Text(L10n.t("tasks.startAction"))
+                                .font(GookoFont.secondarySemibold)
+                                .foregroundStyle(canSubmit ? label : label.opacity(0.45))
                         }
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: GookoButton.sheetMinHeight)
-                        .contentShape(Capsule())
                     }
-                    .buttonStyle(.glass)
-                    .disabled(!canSubmit)
-
-                    Button {
-                        Task { await submit(.start) }
-                    } label: {
-                        Group {
-                            if sending == .start {
-                                ProgressView().tint(label)
-                            } else {
-                                Text(L10n.t("tasks.startAction"))
-                                    .font(GookoFont.secondarySemibold)
-                                    .foregroundStyle(canSubmit ? label : label.opacity(0.45))
-                            }
-                        }
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: GookoButton.sheetMinHeight)
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.glassProminent)
-                    .tint(fill)
-                    .disabled(!canSubmit)
+                    .frame(maxWidth: .infinity)
+                    .frame(minHeight: GookoButton.sheetMinHeight)
+                    .contentShape(Capsule())
                 }
+                .buttonStyle(.glassProminent)
+                .tint(fill)
+                .disabled(!canSubmit)
                 .padding(.horizontal, 20)
                 .padding(.bottom, 12)
             }
@@ -270,7 +189,7 @@ struct NewTaskSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large], selection: $detent)
+        .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
 
@@ -288,17 +207,16 @@ struct NewTaskSheet: View {
             .contentShape(Rectangle())
     }
 
-    private func submit(_ outcome: Outcome) async {
+    private func submit() async {
         guard !typed.isEmpty, !busy else { return }
-        sending = outcome
+        busy = true
         errorText = nil
-        defer { sending = nil }
+        defer { busy = false }
         do {
-            if outcome == .start, let project {
+            if let project {
                 var params: [String: JSONValue] = ["project": .string(project.id), "message": .string(typed)]
                 if let follower { params["list"] = .string(follower) }
                 if project.hasGit { params["worktree"] = .bool(worktree) }
-                if let dueOn { params["dueOn"] = .string(dueOn) }
                 let answer = try await appState.request(method: "create_session", params: params, timeout: .seconds(45))
                 guard let id = answer?["conversation"]?.stringValue, !id.isEmpty else {
                     errorText = L10n.t("error.newTaskNoId")
@@ -309,16 +227,9 @@ struct NewTaskSheet: View {
                 return
             }
             let (title, summary) = TaskText.titleAndSummary(typed)
-            var params: [String: JSONValue] = ["title": .string(title)]
+            var params: [String: JSONValue] = ["title": .string(title), "owner": .string("assistant")]
             if let summary { params["summary"] = .string(summary) }
-            if let project { params["project"] = .string(project.id) }
-            if let dueOn { params["dueOn"] = .string(dueOn) }
-            if outcome == .note {
-                params["owner"] = .string("person")
-            } else {
-                params["owner"] = .string("assistant")
-                if let follower { params["list"] = .string(follower) }
-            }
+            if let follower { params["list"] = .string(follower) }
             _ = try await appState.request(method: "task_save", params: params, timeout: .seconds(45))
             finished()
         } catch {

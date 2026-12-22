@@ -245,20 +245,6 @@ struct TaskRows: View {
                         Label(L10n.t("tasks.park"), systemImage: "clock")
                     }
                 }
-                if task.owner == "person" {
-                    Button {
-                        desk.act(appState, "task_hand", task, ["to": .string("assistant")])
-                    } label: {
-                        // On a list whose assistant is gone it goes to their Gooko (the server moves it).
-                        Label(L10n.t("tasks.handTo", handName(task)), systemImage: "arrowshape.turn.up.right")
-                    }
-                } else {
-                    Button {
-                        desk.act(appState, "task_hand", task, ["to": .string("person")])
-                    } label: {
-                        Label(L10n.t("tasks.takeBack"), systemImage: "person")
-                    }
-                }
             }
             Button(role: .destructive) {
                 desk.remove(appState, task)
@@ -266,13 +252,6 @@ struct TaskRows: View {
                 Label(L10n.t("tasks.remove"), systemImage: "minus.circle")
             }
         }
-    }
-
-    /// Who a task of the person's own would be handed to: the assistant whose list it is on, their Gooko when that one is gone.
-    private func handName(_ task: TaskInfo) -> String {
-        let homeId = appState.homeConversationId
-        let live = task.list == homeId || appState.assistants.contains { $0.conversationId == task.list }
-        return live ? listName(task.list) : homeId.map(listName) ?? "Gooko"
     }
 }
 

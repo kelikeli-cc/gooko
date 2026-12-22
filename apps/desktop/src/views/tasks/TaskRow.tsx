@@ -22,7 +22,7 @@ export function TaskList({ label, children }: { label: string; children: ReactNo
   );
 }
 
-/** The mark before a task's title: red dot (stuck on you), hollow circle (your turn), small dot (new reply), spinner. */
+/** The mark before a task's title: red dot (waits on you), small dot (new reply), spinner. */
 export function TaskMark({ mark }: { mark: TaskMarkKind }) {
   if (mark === "running") return <Spinner size={12} />;
   if (mark === "none") return null;
@@ -134,8 +134,7 @@ const styles = stylex.create({
 });
 
 const MARK = stylex.create({
-  blocked: { width: 7, height: 7, backgroundColor: colors.danger },
-  yours: { width: 8, height: 8, borderWidth: 1.5, borderStyle: "solid", borderColor: colors.muted, backgroundColor: "transparent" },
+  waiting: { width: 7, height: 7, backgroundColor: colors.danger },
   news: { width: 5, height: 5, backgroundColor: colors.muted },
   running: {},
   none: {},

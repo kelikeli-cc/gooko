@@ -117,12 +117,12 @@ struct HomeProjectRow: View {
         }
     }
 
-    /// Only what asks for the person has a mark here, simpler than `TaskMark` as no words explain it: red for what has
-    /// stopped on them, blue for something to look at (an assistant's unread dot). Work under way needs nothing.
+    /// Only what asks for the person has a mark here: red for what waits on them, blue for a new reply (an assistant's
+    /// unread dot). Work under way needs nothing.
     static func markColor(_ attention: TaskAttention) -> Color? {
         switch attention {
-        case .blocked: .red
-        case .yours, .news: .blue
+        case .blocked, .yours: .red
+        case .news: .blue
         case .running, .quiet, .parked, .done: nil
         }
     }
