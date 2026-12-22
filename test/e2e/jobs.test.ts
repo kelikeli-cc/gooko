@@ -222,3 +222,39 @@ test("real Pi E2E job_status with wait_seconds: comes back when the command ends
     await close();
   }
 });
+
+test("real Pi E2E background command: one that ends as the turn closes or is stopped still wakes the conversation", { timeout: 90_000 }, async () => {
+  const { store, host, jobs, conv, settled, close } = await lab("unread");
+  try {
+    jobs.start();
+    const start = (seconds: number, description: string) => `[TOOLJSON:start_job:${JSON.stringify({ command: `sleep ${seconds}`, description })}]`;
+    const told = (description: string) =>
+      store.entries(conv, 500).filter((row) => row.intent === "job" && JSON.stringify(row.entry).includes(description)).length;
+    const toldOnce = async (description: string) => {
+      const deadline = Date.now() + 20_000;
+      while (told(description) === 0) {
+        if (Date.now() > deadline) throw new Error(`never told: ${description}`);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      assert.equal(told(description), 1);
+    };
+    // The next turn's only call is the one that closes it: its result is stored, and no request reads it.
+    const first = settled();
+    await host.command("one", conv, { type: "prompt", message: start(2, "Ends at the close") });
+    await within(first, 30_000, "the turn that starts it");
+    await host.command("close", conv, {
+      type: "prompt",
+      message: '[DELAY:3000] [SAY:All done.] [TOOLJSON:wrap_up:{"todo":"Look","replies":[{"label":"Go on"}]}]',
+    });
+    await toldOnce("Ends at the close");
+
+    const long = JSON.stringify({ command: "sleep 30" });
+    await host.command("two", conv, { type: "prompt", message: `${start(1, "Ends before Stop")} [TOOLJSON:bash:${long}]` });
+    await new Promise((resolve) => setTimeout(resolve, 2_500));
+    assert.equal((await host.command("stop", conv, { type: "abort" })).t, "ack");
+    await toldOnce("Ends before Stop");
+  } finally {
+    await close();
+  }
+});

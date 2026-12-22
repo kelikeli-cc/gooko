@@ -1,6 +1,7 @@
 // Background commands (src/jobs/jobs.ts): real processes, the host faked; a clock that can be moved for time limits.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -48,6 +49,7 @@ function setup(t: { after(fn: () => void): void }, name: string, options: { refu
   };
   const host = {
     launchEnv: () => ({ PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: root, FROM_PI: "yes" }),
+    isRunning: () => state.busy,
   };
   const all: Jobs[] = [];
   const pumps: BackgroundPump[] = [];
@@ -592,7 +594,14 @@ async function filterLog(secrets: Record<string, string>, parts: readonly string
 }
 
 /** What the server stores of a tool call's result. */
-const resultOf = (callId: string) => [{ type: "message", message: { role: "toolResult", toolCallId: callId } }];
+/** Stores entries of a turn of s1 as the host does: in the store first, then told to the pump. */
+const persist = (h: ReturnType<typeof setup>, ...messages: Record<string, unknown>[]) => {
+  const entries = messages.map((message) => ({ type: "message", id: randomUUID(), parentId: null, timestamp: new Date().toISOString(), message }));
+  h.store.appendEntries("s1", entries);
+  h.pump().onEntriesPersisted("s1", entries);
+};
+const resultOf = (callId: string) => ({ role: "toolResult", toolCallId: callId, content: [] });
+const reply = (stopReason: string) => ({ role: "assistant", content: [], stopReason });
 const askEnded = (jobs: Jobs, row: ReturnType<ReturnType<typeof setup>["row"]>, callId: string) =>
   (handleJobDialog(jobs, row, "jobs_ended", { callId }) as { text?: string }).text;
 
@@ -609,7 +618,7 @@ test("a command that ends while a turn runs is told with that turn's next tool r
   assert.match(text ?? "", /^\[From Gooko, not part of the result above\] A background command you started ended\./);
   assert.match(text ?? "", new RegExp(`${job.id} "Checks".*exited with code 3[\\s\\S]*checked`));
   assert.equal(askEnded(jobs, h.row(), "call-2"), undefined, "the next result does not say it again");
-  h.pump().onEntriesPersisted("s1", resultOf("call-1"));
+  persist(h, resultOf("call-1"), reply("stop"));
   h.state.busy = false;
   h.pump().releaseUnpersisted("s1", "settled");
   h.poke();
@@ -618,7 +627,7 @@ test("a command that ends while a turn runs is told with that turn's next tool r
   assert.equal(jobs.pendingCount(h.row()), 0);
 });
 
-test("told with a result that was never stored, it is told again: after Stop or a crash of Pi, by the next server too", async (t) => {
+test("told with a result the model never read, it is told again: after a closing call, Stop, a failed request or a crash, by the next server too", async (t) => {
   const h = setup(t, "in-turn-lost");
   const jobs = h.make();
   jobs.start();
@@ -628,35 +637,62 @@ test("told with a result that was never stored, it is told again: after Stop or 
     await until("its end", () => existsSync(job.logPath.replace(/\.log$/, ".exit")));
     assert.match(askEnded(on, h.row(), id) ?? "", new RegExp(description));
   };
-  for (const [index, reason] of (["settled", "exit"] as const).entries()) {
-    await ended(`lost-${reason}`, `Lost by ${reason}`);
+  const cuts = [
+    ["Never stored", "settled", () => []],
+    ["Closed the turn", "settled", (id: string) => [resultOf(id)]],
+    ["Stopped", "settled", (id: string) => [resultOf(id), reply("aborted")]],
+    ["Request failed", "settled", (id: string) => [resultOf(id), reply("error")]],
+    ["Pi crashed", "exit", (id: string) => [resultOf(id)]],
+  ] as const;
+  for (const [index, [name, reason, stored]] of cuts.entries()) {
+    await ended(`cut-${index}`, name);
+    persist(h, ...stored(`cut-${index}`));
     h.state.busy = false;
     h.pump().releaseUnpersisted("s1", reason);
     if (reason === "settled") h.poke();
-    await until(`the news after ${reason}`, () => h.sent.length === index + 1);
-    assert.match(h.sent[index]!.message, new RegExp(`Lost by ${reason}`));
+    await until(`the news after: ${name}`, () => h.sent.length === index + 1);
+    assert.match(h.sent[index]!.message, new RegExp(name));
   }
   // A turn that began before the one before it had settled keeps what its own calls carry.
   await ended("newer-turn", "Of the newer turn");
   h.pump().releaseUnpersisted("s1", "settled");
   assert.equal(askEnded(jobs, h.row(), "newer-turn-2"), undefined);
-  h.pump().onEntriesPersisted("s1", resultOf("newer-turn"));
-  // The server stops with one result stored and one not.
-  await ended("stored", "Stored in time");
-  const stored = { type: "message", id: "e1", parentId: null, timestamp: new Date().toISOString(), message: { role: "toolResult", toolCallId: "stored" } };
-  h.store.appendEntries("s1", [stored]);
-  await ended("not-stored", "Cut off");
+  persist(h, resultOf("newer-turn"), reply("toolUse"));
+  // The server stops with one result read and one only stored.
+  await ended("read", "Read in time");
+  const missed = h.store.appendEntries.bind(h.store, "s1"); // in the store, though this server never got to see it
+  missed(
+    [resultOf("read"), reply("toolUse")].map((message, i) => ({ type: "message", id: `m${i}`, parentId: null, timestamp: new Date().toISOString(), message })),
+  );
+  await ended("not-read", "Cut off");
+  persist(h, resultOf("not-read"));
   jobs.stop();
   h.state.busy = false;
   h.make().start();
-  await until("the next server's news", () => h.sent.length === 3);
+  await until("the next server's news", () => h.sent.length === cuts.length + 1);
   await sleep(300);
-  assert.equal(h.sent.length, 3);
-  assert.match(h.sent[2]!.message, /Cut off/);
-  assert.doesNotMatch(h.sent[2]!.message, /Stored in time/);
+  assert.equal(h.sent.length, cuts.length + 1);
+  assert.match(h.sent.at(-1)!.message, /Cut off/);
+  assert.doesNotMatch(h.sent.at(-1)!.message, /Read in time|newer turn/);
 });
 
-test("a wait ends with the first command to end, at its limit, at once with nothing to wait for, and when Gooko restarts", async (t) => {
+test("job_status that shows how one ended tells it with its own result, told again when nobody read that", async (t) => {
+  const h = setup(t, "shown");
+  const jobs = h.make();
+  jobs.start();
+  h.state.busy = true;
+  const job = jobs.run(h.row(), { command: "exit 4", description: "Shown" });
+  await until("its end", () => existsSync(job.logPath.replace(/\.log$/, ".exit")));
+  handleJobDialog(jobs, h.row(), "job_status", { id: job.id, callId: "look" });
+  assert.equal(askEnded(jobs, h.row(), "look"), undefined, "not said twice in one result");
+  h.state.busy = false;
+  h.pump().releaseUnpersisted("s1", "exit");
+  h.poke();
+  await until("the news", () => h.sent.length === 1);
+  assert.match(h.sent[0]!.message, /"Shown".*exited with code 4/);
+});
+
+test("a wait ends with the first command to end, at its limit, at once with nothing to wait for, with its turn, and when Gooko restarts", async (t) => {
   const h = setup(t, "wait");
   const jobs = h.make();
   jobs.start();
@@ -674,6 +710,10 @@ test("a wait ends with the first command to end, at its limit, at once with noth
   const held = wait(60);
   h.state.held = true;
   assert.equal(await held, "limit");
+  h.state.held = false;
+  const left = wait(60);
+  h.state.busy = false; // stopped, or its person wrote: nobody waits any more
+  assert.equal(await left, "limit");
   await assert.rejects(async () => wait(1, "job_00000000"), /No such background command/);
   jobs.halt(h.row(), server.id);
 });

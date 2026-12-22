@@ -286,7 +286,7 @@ describe("BackgroundPump delivery, release events, slot cap & projection", () =>
       });
       const row = store.conversation("s-boot")!;
 
-      const jobs1 = new Jobs({ home, store, host: { launchEnv: () => ({}) }, mergeMs: 0, pollMs: 50, now: () => T0 });
+      const jobs1 = new Jobs({ home, store, host: { launchEnv: () => ({}), isRunning: () => false }, mergeMs: 0, pollMs: 50, now: () => T0 });
       jobs1.start();
       const jA = jobs1.run(row, { command: "echo a", description: "job-a" });
       const jB = jobs1.run(row, { command: "echo b", description: "job-b" });
@@ -343,7 +343,7 @@ describe("BackgroundPump delivery, release events, slot cap & projection", () =>
       assert.ok(prClaim && prClaim.ids.length === 1);
 
       // Boot fresh instances and reconcile against SQLite entries (`jobs2.start()` loads disk records + runs `reconcileOnBoot`).
-      const jobs2 = new Jobs({ home, store, host: { launchEnv: () => ({}) }, mergeMs: 0, pollMs: 50, now: () => T0 + 1_000 });
+      const jobs2 = new Jobs({ home, store, host: { launchEnv: () => ({}), isRunning: () => false }, mergeMs: 0, pollMs: 50, now: () => T0 + 1_000 });
       try {
         jobs2.start();
         // jA was persisted -> committed (`told: true`); jB was NOT persisted -> released back to pending!

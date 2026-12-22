@@ -199,6 +199,29 @@ test("a call that failed or changed nothing leaves no receipt", (t) => {
   assert.deepEqual(resultOf(page.get("r5")).receipt, { key: "skill:weekly-digest", kind: "skill", target: "weekly-digest", detail: "Weekly rollup" });
 });
 
+test("news of a background command after a tool's own output changes neither its receipt nor that it failed", (t) => {
+  const { store, project } = setup(t, "facts-news");
+  const withNews = (entry: ReturnType<typeof result>) => {
+    entry.message.content.push({ type: "text", text: "[From Gooko, not part of the result above] A background command you started ended." });
+    return entry;
+  };
+  store.appendEntries(TEST_MAIN, [
+    user("u1", 0, "Go."),
+    assistant("a1", 1000, [
+      toolCall("unchanged", "save_project", { project: "acme-app" }),
+      toolCall("changed", "save_project", { project: "acme-app" }),
+      toolCall("failed", "save_skill", { name: "weekly-digest" }),
+    ]),
+    withNews(result("r1", 1100, "unchanged", "save_project", JSON.stringify({ changed: [], summary: "no changes" }))),
+    withNews(result("r2", 1200, "changed", "save_project", JSON.stringify({ changed: ["env"], summary: "env: +API_URL" }))),
+    withNews(result("r3", 1300, "failed", "save_skill", JSON.stringify({ ok: false, error: "name taken" }))),
+  ]);
+  const page = project(TEST_MAIN);
+  assert.equal(resultOf(page.get("r1")).receipt, undefined);
+  assert.equal(resultOf(page.get("r2")).receipt?.detail, "env: +API_URL");
+  assert.equal(resultOf(page.get("r3")).isError, true);
+});
+
 test("a thought has no time without the two times it is counted between", (t) => {
   const { store, project } = setup(t, "facts-untimed");
   const thought: Block[] = [{ type: "thinking", thinking: "Think." }];

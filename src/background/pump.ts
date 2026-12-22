@@ -197,12 +197,12 @@ export class BackgroundPump {
     for (const raw of entries) {
       const entry = raw as {
         type?: unknown;
-        message?: { role?: unknown; toolCallId?: unknown };
+        message?: { role?: unknown; stopReason?: unknown };
         customType?: unknown;
         details?: { commandKey?: unknown; deliveryIds?: unknown; noteIds?: unknown };
       } | null;
-      const callId = entry?.message?.role === "toolResult" ? entry.message.toolCallId : undefined;
-      if (typeof callId === "string") for (const source of this.#sources) source.callStored?.(conversationId, callId);
+      const { role, stopReason } = entry?.message ?? {};
+      if (role === "assistant" && stopReason !== "error" && stopReason !== "aborted") for (const source of this.#sources) source.replyStored?.(conversationId);
       if (entry?.type !== "custom_message") continue;
       const cmdKey = typeof entry.details?.commandKey === "string" ? entry.details.commandKey : undefined;
       if (tracked && cmdKey) {
@@ -268,7 +268,7 @@ export class BackgroundPump {
     return released;
   }
 
-  /** What went with a tool call that will not be stored any more. A turn that began before this one settled keeps its own. */
+  /** What went with a tool call whose result the model did not get to read. A turn that began before this one settled keeps its own. */
   #releaseCalls(conversationId: string, reason: BackgroundReleaseReason): number {
     if (reason === "settled" && this.#deps.gate.running(conversationId)) return 0;
     return this.#sources.reduce((count, source) => count + (source.releaseCalls?.(conversationId) ?? 0), 0);

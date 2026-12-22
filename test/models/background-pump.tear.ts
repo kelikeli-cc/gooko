@@ -53,17 +53,21 @@ interface ConvRuntime {
   /** Results of the running turn that carry ended jobs and are not stored yet. */
   unstoredCalls: string[];
   storedCalls: Set<string>;
+  /** Stored ones a reply of the model followed. */
+  readCalls: Set<string>;
 }
 
 class InMemoryBgSource implements BackgroundSource {
   readonly intent: BackgroundIntent;
   readonly #items: BgItem[];
   readonly #isArchived: (id: string) => boolean;
+  readonly #read: (item: BgItem) => boolean;
 
-  constructor(intent: BackgroundIntent, items: BgItem[], isArchived: (id: string) => boolean) {
+  constructor(intent: BackgroundIntent, items: BgItem[], isArchived: (id: string) => boolean, read: (item: BgItem) => boolean = () => false) {
     this.intent = intent;
     this.#items = items;
     this.#isArchived = isArchived;
+    this.#read = read;
   }
 
   #pending(conversationId: string): BgItem[] {
@@ -100,8 +104,8 @@ class InMemoryBgSource implements BackgroundSource {
     return ready.length > 0;
   }
 
-  callStored(conversationId: string, callId: string): void {
-    const carried = this.#items.filter((it) => it.conv === conversationId && it.intent === this.intent && !it.delivered && it.call === callId);
+  replyStored(conversationId: string): void {
+    const carried = this.#items.filter((it) => it.conv === conversationId && it.intent === this.intent && !it.delivered && this.#read(it));
     this.delivered(
       conversationId,
       carried.map((it) => it.id),
@@ -154,6 +158,7 @@ export type Act =
   | { op: "pi_deliver_or_start"; conv: ConvId; failSendMessage: boolean; persistBeforeSettle: boolean; persistPrefix?: boolean }
   | { op: "tool_result"; conv: ConvId }
   | { op: "store_results"; conv: ConvId }
+  | { op: "store_reply"; conv: ConvId; cutOff: boolean }
   | { op: "fire_timer"; conv: ConvId }
   | { op: "agent_settled"; conv: ConvId }
   | { op: "pi_exit"; conv: ConvId }
@@ -215,6 +220,7 @@ class BackgroundPumpModelApp {
         persistedEntryIds: new Set(),
         unstoredCalls: [],
         storedCalls: new Set(),
+        readCalls: new Set(),
       });
     }
     this.#mountServer();
@@ -313,7 +319,7 @@ class BackgroundPumpModelApp {
 
   jobs!: InMemoryBgSource;
   #jobs(isArchived: (id: string) => boolean): InMemoryBgSource {
-    this.jobs = new InMemoryBgSource("job", this.items, isArchived);
+    this.jobs = new InMemoryBgSource("job", this.items, isArchived, (it) => it.call !== undefined && this.runtimes.get(it.conv)!.readCalls.has(it.call));
     return this.jobs;
   }
 
@@ -452,12 +458,18 @@ class BackgroundPumpModelApp {
 
       case "store_results": {
         const rt = this.runtimes.get(act.conv)!;
-        const calls = rt.unstoredCalls.splice(0);
-        for (const call of calls) rt.storedCalls.add(call);
-        this.pump.onEntriesPersisted(
-          act.conv,
-          calls.map((toolCallId) => ({ type: "message", message: { role: "toolResult", toolCallId } })),
-        );
+        for (const call of rt.unstoredCalls.splice(0)) {
+          rt.storedCalls.add(call);
+          this.pump.onEntriesPersisted(act.conv, [{ type: "message", message: { role: "toolResult", toolCallId: call } }]);
+        }
+        break;
+      }
+
+      case "store_reply": {
+        const rt = this.runtimes.get(act.conv)!;
+        if (!rt.streaming || rt.unstoredCalls.length > 0) return; // entries are stored in order
+        if (!act.cutOff) for (const call of rt.storedCalls) rt.readCalls.add(call);
+        this.pump.onEntriesPersisted(act.conv, [{ type: "message", message: { role: "assistant", stopReason: act.cutOff ? "aborted" : "stop" } }]);
         break;
       }
 
@@ -471,7 +483,7 @@ class BackgroundPumpModelApp {
         const rt = this.runtimes.get(act.conv)!;
         if (!rt.streaming) return;
         rt.streaming = false;
-        rt.unstoredCalls = []; // a stopped turn can leave results that are never stored
+        rt.unstoredCalls = []; // a stopped turn can leave results that are never stored, or stored and never read
         this.pump.releaseUnpersisted(act.conv, "settled");
         if (SESSIONS.includes(act.conv as (typeof SESSIONS)[number])) this.pump.slotFreed(USER_ID);
         this.pump.poke(act.conv);
@@ -547,7 +559,7 @@ class BackgroundPumpModelApp {
           rt.unstoredCalls = [];
           for (const item of this.items) {
             if (item.conv !== conv || !item.claimed) continue;
-            if (rt.persistedEntryIds.has(item.id) || (item.call !== undefined && rt.storedCalls.has(item.call))) {
+            if (rt.persistedEntryIds.has(item.id) || (item.call !== undefined && rt.readCalls.has(item.call))) {
               item.claimed = false;
               if (!item.delivered) {
                 item.delivered = true;
@@ -677,6 +689,8 @@ export default test<Act, RefState, { bg: typeof bgHost }>({
       out.push(choice<Act>({ op: "owner_start_turn", conv }, 2));
       out.push(choice<Act>({ op: "tool_result", conv }, 4));
       out.push(choice<Act>({ op: "store_results", conv }, 3));
+      out.push(choice<Act>({ op: "store_reply", conv, cutOff: false }, 3));
+      out.push(choice<Act>({ op: "store_reply", conv, cutOff: true }, 1));
       out.push(choice<Act>({ op: "agent_settled", conv }, 4));
       out.push(choice<Act>({ op: "pi_exit", conv }, 2));
       out.push(choice<Act>({ op: "toggle_compacting", conv }, 1));

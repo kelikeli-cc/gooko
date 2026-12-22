@@ -55,7 +55,7 @@ export interface JobRecord {
   told?: boolean;
   /** Claimed by `BackgroundPump` for delivery; turns into `told = true` once its custom message lands in `entries`. */
   claimed?: boolean;
-  /** The tool call whose result carries the news instead of a message: told once that result is stored. */
+  /** The tool call whose result carries the news instead of a message: told once the model has read that result. */
   claimedCall?: string;
   /** When the message saying it ended landed in its conversation. */
   noticeAt?: number;
@@ -90,7 +90,7 @@ export interface JobSecret {
 export interface JobsDeps {
   readonly home: GookoHome;
   readonly store: Store;
-  readonly host: Pick<ConversationHost, "launchEnv">;
+  readonly host: Pick<ConversationHost, "launchEnv" | "isRunning">;
   readonly now?: () => number;
   /** Whether Gooko holds new work, about to restart. */
   readonly held?: () => boolean;
@@ -159,9 +159,9 @@ export class Jobs implements BackgroundSource {
     this.#ending.clear();
   }
 
-  /** A turn that waits for a command ends its wait (`waitForEnd`). */
-  get held(): boolean {
-    return this.#stopped || this.#deps.held?.() === true;
+  /** Whether a turn's wait for a command is to end (`waitForEnd`): Gooko restarts, or the turn is over. */
+  waitOver(conversationId: string): boolean {
+    return this.#stopped || this.#deps.held?.() === true || !this.#deps.host.isRunning(conversationId);
   }
 
   /** Process groups of the commands running now (the reaper leaves them alone). */
@@ -486,9 +486,9 @@ export class Jobs implements BackgroundSource {
     };
   }
 
-  #claimEnded(conversationId: string, callId?: string): JobRecord[] {
-    const ended = this.#unclaimedEnded(conversationId);
-    this.#mergeDueAt.delete(conversationId);
+  #claimEnded(conversationId: string, callId?: string, id?: string): JobRecord[] {
+    const ended = this.#unclaimedEnded(conversationId).filter((job) => id === undefined || job.id === id);
+    if (id === undefined) this.#mergeDueAt.delete(conversationId);
     for (const job of ended) {
       job.claimed = true;
       if (callId) job.claimedCall = callId;
@@ -498,11 +498,11 @@ export class Jobs implements BackgroundSource {
     return ended;
   }
 
-  /** What ended while a turn runs, to go with the result of its call `callId`: the turn need not be over to hear of it. */
-  claimForCall(conversationId: string, callId: string): string | undefined {
+  /** What ended while a turn runs (only `id`, if given), to go with the result of its call `callId`: the turn need not be over to hear of it. */
+  claimForCall(conversationId: string, callId: string, id?: string): string | undefined {
     if (this.#stopped || this.#deps.store.conversation(conversationId)?.status === "archived") return undefined;
     this.refreshConversation(conversationId);
-    const ended = this.#claimEnded(conversationId, callId);
+    const ended = this.#claimEnded(conversationId, callId, id);
     if (ended.length === 0) return undefined;
     return buildJobsEndedMessage(
       ended.map((job) => jobOutcomeDetail(job, logTail)),
@@ -510,9 +510,9 @@ export class Jobs implements BackgroundSource {
     );
   }
 
-  /** `BackgroundSource.callStored`: also one let go before its result was stored after all. */
-  callStored(conversationId: string, callId: string): void {
-    const carried = this.#ofConversation(conversationId).filter((job) => !job.told && job.claimedCall === callId);
+  /** `BackgroundSource.replyStored`: also those let go before a later turn read the result after all. */
+  replyStored(conversationId: string): void {
+    const carried = this.#ofConversation(conversationId).filter((job) => !job.told && this.#read(job));
     if (carried.length > 0)
       this.delivered(
         conversationId,
@@ -520,7 +520,12 @@ export class Jobs implements BackgroundSource {
       );
   }
 
-  /** `BackgroundSource.releaseCalls`: those whose result never got stored are to be told again. */
+  /** Stored is not read: a result that ends the turn (`wrap_up`), or that Stop cut off, is stored as well. */
+  #read(job: JobRecord): boolean {
+    return job.claimedCall !== undefined && this.#deps.store.toolResultRead(job.conversationId, job.claimedCall);
+  }
+
+  /** `BackgroundSource.releaseCalls`: those whose result the model did not read are to be told again. */
   releaseCalls(conversationId: string): number {
     const lost = this.#ofConversation(conversationId).filter((job) => job.claimed && job.claimedCall !== undefined);
     if (lost.length > 0)
@@ -583,7 +588,7 @@ export class Jobs implements BackgroundSource {
       const persisted = this.#deps.store.persistedBackgroundIds(convId, "gooko-job");
       for (const job of claimedJobs) {
         delete job.claimed;
-        if (persisted.has(job.id) || (job.claimedCall && this.#deps.store.hasToolResult(convId, job.claimedCall))) job.told = true;
+        if (persisted.has(job.id) || this.#read(job)) job.told = true;
         this.#save(job);
       }
       this.#deps.onChange?.(convId);

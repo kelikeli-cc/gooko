@@ -13,12 +13,13 @@ const LOOK_MS = 200;
 
 /**
  * Tells a running turn what ended meanwhile, at the end of its next tool result: told only once idle, the model has
- * long read the log by itself and starts a turn to say so. The server marks it told once that result is stored.
+ * long read the log by itself and starts a turn to say so. The server marks it told once a reply follows that result.
  */
 export function tellEndedJobs(pi: Pick<ExtensionAPI, "on">, host: HostCall): void {
   pi.on("tool_result", async (event, ctx) => {
     // A codemode script's own calls: their results are the script's, not the model's.
     if (event.parentToolCallId !== undefined || event.toolCallId.includes("/")) return undefined;
+    if (ctx.signal?.aborted) return undefined; // stopped: no reply reads this result
     const log = readToItsEnd(event);
     if (log) await host(ctx, "job_log_read", { path: log, readAt: Date.now() }).catch(() => undefined);
     const news = await host<{ text?: string }>(ctx, "jobs_ended", { callId: event.toolCallId }).catch(() => undefined);
@@ -107,9 +108,9 @@ export function createJobTools(host: HostCall, json: JsonWrap) {
         id: Type.Optional(Type.String({ description: "A job id from start_job" })),
         wait_seconds: Type.Optional(Type.Number({ description: `Wait up to this long for a command to end (at most ${MAX_WAIT_SECONDS})` })),
       }),
-      async execute(_id, { id, wait_seconds: seconds }, signal, _onUpdate, ctx) {
+      async execute(callId, { id, wait_seconds: seconds }, signal, _onUpdate, ctx) {
         const note = seconds && seconds > 0 ? await wait(host, ctx, id, seconds, signal) : undefined;
-        const status = await host<Record<string, unknown>>(ctx, "job_status", { id });
+        const status = await host<Record<string, unknown>>(ctx, "job_status", { id, ...(callId.includes("/") ? {} : { callId }) });
         return json(note ? { note, ...status } : status);
       },
     }),

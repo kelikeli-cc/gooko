@@ -138,7 +138,7 @@ test("BackgroundPump delivers a deferred job wake on unblock without polling", a
   const jobs = new Jobs({
     home,
     store,
-    host: { launchEnv: () => ({}) },
+    host: { launchEnv: () => ({}), isRunning: () => false },
     onPoke: (id) => pump.poke(id),
     mergeMs: 0,
     pollMs: 50,

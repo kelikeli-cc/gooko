@@ -79,11 +79,12 @@ and teardown code in `src/gooko.ts`.
   `followUp` itself (`stopJobFor` in `src/gooko/settled.ts`).
 - **I14 A command's end is told once, in the turn if one runs.** While a turn runs, `jobs_ended` (asked at the end of
   every tool call, `extensions/job-tools.ts`) claims what ended for that call (`claimedCall`); it counts as told only
-  once that call's result is stored (`callStored`). A result never stored gives it back (`releaseCalls`, on `settled`,
-  `exit` and `retired`), but not on the `settled` of an older turn while a newer one runs. What no tool result
+  once a reply that neither failed nor was stopped is stored after that call's result (`replyStored`). Stored alone is
+  not read: `wrap_up` ends the turn with its result, and Stop stores the results it cut off. A result no reply followed
+  gives it back (`releaseCalls`, on `settled`, `exit` and `retired`), but not on the `settled` of an older turn while a newer one runs. What no tool result
   carried is the pump's, as before.
 - **I15 A wait holds nothing back.** `job_status` with `wait_seconds` ends when a command ends, a message waits in Pi's
-  queue, the turn is stopped, its limit is up (`MAX_WAIT_SECONDS`) or Gooko holds new work (`Jobs.held`: an update must
+  queue, the turn is over, its limit is up (`MAX_WAIT_SECONDS`) or Gooko holds new work (`Jobs.waitOver`: an update must
   not wait for it). It lives in memory only.
 
 ## Before you change it

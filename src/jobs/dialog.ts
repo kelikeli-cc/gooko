@@ -78,7 +78,10 @@ export function handleJobDialog(
       const id = text("id");
       if (id) {
         const job = jobs.refresh(jobs.find(row, id));
-        if (job.state !== "running") jobs.acknowledge(row.id, [job.id]);
+        const callId = text("callId");
+        if (callId)
+          jobs.claimForCall(row.id, callId, job.id); // this result shows it
+        else if (job.state !== "running") jobs.acknowledge(row.id, [job.id]);
         return jobView(job, now, true);
       }
       jobs.refreshConversation(row.id);

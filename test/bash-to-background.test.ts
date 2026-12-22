@@ -35,7 +35,13 @@ function setup(
   const dir = jobsDir(home, TEST_USER, "s1");
   const all: Jobs[] = [];
   const server = () => {
-    const jobs = new Jobs({ home, store, host: { launchEnv: () => ({ PATH: process.env.PATH ?? "/usr/bin:/bin" }) }, pollMs: 50, mergeMs: 1 });
+    const jobs = new Jobs({
+      home,
+      store,
+      host: { launchEnv: () => ({ PATH: process.env.PATH ?? "/usr/bin:/bin" }), isRunning: () => true },
+      pollMs: 50,
+      mergeMs: 1,
+    });
     jobs.start();
     all.push(jobs);
     return jobs;

@@ -277,9 +277,13 @@ export function queryPersistedBackgroundIds(db: DatabaseSync, conversationId: st
   return ids;
 }
 
-export function queryHasToolResult(db: DatabaseSync, conversationId: string, callId: string): boolean {
-  const sql =
-    "SELECT EXISTS(SELECT 1 FROM entries WHERE conversation_id = ? AND role = 'toolResult' AND json_extract(entry, '$.message.toolCallId') = ?) AS found";
+/** Whether the model read the result of `callId`: a reply that neither failed nor was stopped came after it. */
+export function queryToolResultRead(db: DatabaseSync, conversationId: string, callId: string): boolean {
+  const sql = `SELECT EXISTS(
+    SELECT 1 FROM entries result JOIN entries reply ON reply.conversation_id = result.conversation_id AND reply.seq > result.seq
+    WHERE result.conversation_id = ? AND result.role = 'toolResult' AND json_extract(result.entry, '$.message.toolCallId') = ?
+      AND reply.role = 'assistant' AND COALESCE(json_extract(reply.entry, '$.message.stopReason'), '') NOT IN ('error', 'aborted')
+  ) AS found`;
   return (db.prepare(sql).get(conversationId, callId) as { found: number }).found === 1;
 }
 
