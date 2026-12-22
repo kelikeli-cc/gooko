@@ -16,7 +16,7 @@ export function createJobTools(host: HostCall, json: JsonWrap) {
         "Returns at once with its id and log_path; its output goes to that file as it comes (read it with read). When it ends you get a message with its exit code and last lines. " +
         "It runs like bash (same shell, environment and folder), outlives this turn and Gooko's restarts, and is stopped at its time limit, by stop_job, or when this conversation is archived. " +
         "A command that needs secrets this conversation may use names them in `secrets`, as run_with_secrets does (for one longer than its 5 minutes): they are in its environment, and its log shows them redacted. " +
-        "Use bash for anything quick or that you need the result of before going on. Not for commands that wait for input. Only you can start one; a subagent cannot.",
+        "Use bash for anything quick. To wait for something (CI, a dev server getting ready, a line in another job's log), start a job whose command loops until it happens or has failed, and end your turn: the message that it ended starts you again. Not for commands that wait for input. Only you can start one; a subagent cannot.",
       parameters: Type.Object({
         command: Type.String({ description: "Shell command (bash -c), as you would give bash" }),
         description: Type.String({ description: "What it does in a few words, shown to your person (e.g. 'Run the test suite')" }),

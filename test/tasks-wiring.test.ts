@@ -596,6 +596,20 @@ test("a session for work that is not code: the assistant's memory to read, a res
   assert.match(own.appendSystemPrompt, /^You are running inside Gooko as a coding session\./);
   assert.doesNotMatch(own.appendSystemPrompt, /gooko-memory/);
   assert.equal(own.env?.GOOKO_TASK_SESSION, undefined);
+  // Told to commit what it finished only on a branch of its own: elsewhere a commit could take in the person's changes.
+  assert.doesNotMatch(own.appendSystemPrompt, /commit it on/);
+  store.upsertConversation({
+    id: "own-worktree",
+    kind: "session",
+    cwd: home.root,
+    title: "mine",
+    userId: TEST_USER,
+    origin: "owner",
+    ownerConversation: TEST_MAIN,
+    branch: "gooko/fix-login",
+  });
+  const worktree = await buildLaunch(ctx, store.conversation("own-worktree")!);
+  assert.match(worktree.appendSystemPrompt, /commit it on gooko\/fix-login before you report, unless your person said not to commit/);
   watch.stop();
   store.close();
 });

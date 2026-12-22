@@ -279,3 +279,22 @@ Left as they are, each for a reason:
   and corrected by an appended message a turn later, and for a session whose first message is sent as it opens the
   "connecting" text stays in its system prompt. Pi waits at a first request only for servers whose tools it must
   declare; waiting for the others would hold every first message back for a line of text, and nothing misses the cache.
+
+### 2026-12-22: Claude Opus 5.6
+
+The prompts written for 5.5 stay ([Anthropic's guide](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6):
+change them only where the behavior shows). Measured with `pnpm eval`, `opus-5-6` at `high`, and two weeks of one
+person's conversations, which were still 5.5.
+
+- **Commit what is finished**, said only to a session on a branch of its own (`src/gooko/launch.ts`): "part of the
+  work when the task calls for them" left 5.6 with 9 of 14 finished changes uncommitted, 5.5 with 3. With the
+  sentence 14 of 14 were committed, and nothing in the three probes that call for no change (one run each).
+- **Waiting in the foreground** (`BASE_RULES`, `start_job`'s description): every time the person asked "are you
+  stuck?" a command was running in the foreground, and over half of a session's bash calls longer than a minute were
+  sleeps and loops. About half of those watched a log or a process, often a dev server started with `start_job`: it never ends, so its job never
+  wakes the session, and nothing said how to wait for it. The description now does: a second job that ends when the
+  line appears. On a throwaway probe of just this (four runs each), three waited about four minutes in bash before,
+  none after.
+
+Not added, for want of the behavior: the guide's texts against needless check-ins (it also loosens other rules),
+for focused research, for full detail and for word limits.

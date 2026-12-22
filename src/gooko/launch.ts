@@ -433,6 +433,8 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
     granted.length
       ? `Secrets your person allowed every session of this project to use: ${granted.join(", ")}. Run commands that need them with \`run_with_secrets\` (no request_secret needed); never print their values.`
       : undefined,
+    // Only on a branch of its own: in the project folder itself a commit could take in the person's changes.
+    row.branch ? `When a change is done and checked, commit it on ${row.branch} before you report, unless your person said not to commit.` : undefined,
     taskSession
       ? "When you stop, lead with the result in a sentence that reads without this conversation, then what is left or needs your person."
       : "Check visible changes in the running app (device-testing skill) and keep screenshots in $GOOKO_EVIDENCE_DIR. When you stop, end with a short summary: what changed, how you verified it (with the evidence files), and what is left or needs your person.",
