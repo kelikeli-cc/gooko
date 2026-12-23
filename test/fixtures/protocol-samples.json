@@ -2317,5 +2317,13 @@
       "t": "pair_failed",
       "reason": "expired"
     }
+  },
+  {
+    "name": "pair_share",
+    "message": {
+      "t": "pair_share",
+      "share": "sssssssssssssssssssssssssssssssssssssssssss",
+      "proof": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+    }
   }
 ]

@@ -216,7 +216,7 @@ public enum PairingLinkParser {
             || byte == 95  // _
     }
 
-    private static func decodeBase64URL(_ encoded: String) -> Data? {
+    static func decodeBase64URL(_ encoded: String) -> Data? {
         var base64 =
             encoded
             .replacingOccurrences(of: "-", with: "+")

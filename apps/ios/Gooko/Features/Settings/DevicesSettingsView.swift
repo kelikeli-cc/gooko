@@ -213,6 +213,8 @@ private struct PairNewDeviceSheet: View {
     @Bindable var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var link: String?
+    @State private var code = ""
+    @State private var addresses: [String] = []
     @State private var qr: UIImage?
     @State private var fingerprint = ""
     @State private var deadline: Date?
@@ -229,6 +231,12 @@ private struct PairNewDeviceSheet: View {
                         .font(GookoFont.secondary)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
+                    if link != nil {
+                        Text(PairingCodeText.spaced(code))
+                            .font(GookoFont.hero.monospacedDigit())
+                            .foregroundStyle(expired ? .tertiary : .primary)
+                            .textSelection(.enabled)
+                    }
                     ZStack {
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .fill(Color.white)
@@ -246,7 +254,7 @@ private struct PairNewDeviceSheet: View {
                     }
                     .frame(width: 232, height: 232)
                     if let errorText {
-                        Text(errorText).font(GookoFont.meta).foregroundStyle(.red).multilineTextAlignment(.center)
+                        Text(errorText).font(GookoFont.meta).foregroundStyle(.primary).multilineTextAlignment(.center)
                     } else if link != nil {
                         VStack(spacing: 4) {
                             Text(
@@ -255,7 +263,14 @@ private struct PairNewDeviceSheet: View {
                                     : L10n.t("devices.pairExpiresIn", Self.countdown(remaining))
                             )
                             .font(GookoFont.metaDigits)
-                            .foregroundStyle(expired ? .red : .secondary)
+                            .foregroundStyle(expired ? .orange : .secondary)
+                            if !addresses.isEmpty {
+                                Text(L10n.t("devices.pairAddress", addresses.joined(separator: " · ")))
+                                    .font(GookoFont.metaDigits)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.center)
+                                    .textSelection(.enabled)
+                            }
                             Text(L10n.t("devices.securityCode", TLSFingerprint.shortDisplay(fingerprint)))
                                 .font(GookoFont.metaDigits)
                                 .foregroundStyle(.secondary)
@@ -303,6 +318,8 @@ private struct PairNewDeviceSheet: View {
                 throw TransportError.requestFailed(L10n.t("devices.pairFailed"))
             }
             link = next
+            code = res?["shortCode"]?.stringValue ?? ""
+            addresses = res?["urls"]?.arrayValue?.compactMap(\.stringValue).map(PairingCodeText.shortAddress) ?? []
             qr = Self.qrImage(next)
             fingerprint = res?["fingerprint"]?.stringValue ?? ""
             // Against the host's clock skew: never more than the ten minutes a code lives.

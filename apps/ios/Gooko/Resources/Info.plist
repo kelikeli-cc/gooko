@@ -39,6 +39,10 @@
 	<string>$(GOOKO_BUNDLE_ID)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_gooko._tcp</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Used to scan pairing QR codes from Gooko Desktop and take photos in chat.</string>
 	<key>NSLocalNetworkUsageDescription</key>

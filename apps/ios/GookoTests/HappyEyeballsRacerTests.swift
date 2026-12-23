@@ -97,6 +97,12 @@ private final class MockDialer: WebSocketDialer, Sendable {
             throw TransportError.handshakeTimeout(url: url)
         }
     }
+
+    func dialUnverified(
+        url: String, timeout: Duration
+    ) async throws -> (socket: any WebSocketHandle, fingerprint: String) {
+        throw TransportError.disconnected
+    }
 }
 
 @Suite("HappyEyeballsRacer")

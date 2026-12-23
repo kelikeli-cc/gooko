@@ -25,17 +25,26 @@ Run Gooko on a Mac and a user account whose contents you are willing to let an a
 - Clients reach the host over your LAN or a private network you set up (Tailscale, WireGuard and the like). Gooko does
   not open anything to the internet by itself; don't forward its port publicly.
 - A new install listens on the host Mac alone (`127.0.0.1`, port 4801): nothing else on the network can reach it.
-  When you make a pairing link for another device (or invite a member), it starts listening on every network
+  When you make a pairing code for another device (or invite a member), it starts listening on every network
   interface (the host setting `listenOnNetwork`), so the other devices on that network can reach it; each still needs
   a pairing to get in. Settings → Computer & devices → Allow other devices to connect turns it off again. An install from before this setting keeps
   listening on every interface until you turn it off. `GOOKO_BIND` in `~/.gooko/server/gooko.env` overrides the
   setting (`127.0.0.1` keeps it to the host whatever you pair); to choose the port, `GOOKO_PORT`.
 - A server on a Linux machine of its own may be on the public internet, so it never listens on every interface by itself.
-  A pairing link opens its mesh VPN address if it has one (`100.64.0.0/10`, as Tailscale's), and otherwise nothing: you
+  Pairing a device opens its mesh VPN address if it has one (`100.64.0.0/10`, as Tailscale's), and otherwise nothing: you
   choose an address on the machine (`gooko-server listen`) or go through an SSH tunnel.
 - The connection is TLS with a self-signed certificate. A client learns the certificate's SHA-256 fingerprint from the
   pairing link (or QR code) and accepts only that certificate. Treat a pairing link like a password: anyone who has an
   unused one can pair a device.
+- The 8-digit pairing code replaces the link for a person who types it. It is too short to carry the fingerprint, so
+  both sides run a password-authenticated key exchange over the digits and the certificate (CPace,
+  `src/pairing-code.ts`): someone in between with another certificate fails, learns nothing to test guesses against, and
+  the client accepts a certificate only after the server proved the code. A code works once and for 10 minutes, and 5
+  tries end it, from however many addresses; the most a stranger gets is 5 guesses at 7 secret digits, 1 in 2 million.
+  Someone who can reach the server can use the tries up, so that you need a new code or the QR code; they get nothing else.
+- While a pairing code can be used, a Mac that listens on every interface announces its name and address on the local
+  network (Bonjour, `_gooko._tcp`), so that the other device finds it. It stops when the code is used or runs out. Nothing
+  announced is trusted.
 - Every client call needs a device token, including from the host itself. Revoke lost devices in
   Settings → Computer & devices.
 

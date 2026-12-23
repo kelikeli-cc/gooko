@@ -54,7 +54,16 @@ public enum TransportError: LocalizedError, Sendable, Equatable {
         case .fingerprintMismatch: L10n.t("error.transport.fingerprintMismatch")
         case .handshakeTimeout(let url): L10n.t("error.transport.handshakeTimeout", url)
         case .closedBeforeOpen(let url, let reason): L10n.t("error.transport.closedBeforeOpen", url, reason)
-        case .pairingFailed(let reason): L10n.t("error.transport.pairingFailed", reason)
+        case .pairingFailed(let reason):
+            // The server's reasons (src/server-pairing.ts), each with what to do.
+            switch reason {
+            case "unknown": L10n.t("error.pairing.unknown")
+            case "used": L10n.t("error.pairing.used")
+            case "expired": L10n.t("error.pairing.expired")
+            case "locked": L10n.t("error.pairing.locked")
+            case "rate_limited": L10n.t("error.pairing.rateLimited")
+            default: L10n.t("error.transport.pairingFailed", reason)
+            }
         case .requestFailed(let reason): reason
         case .requestTimeout(let method): L10n.t("error.transport.requestTimeout", method)
         case .revoked: L10n.t("error.transport.revoked")
@@ -68,21 +77,24 @@ public enum TransportError: LocalizedError, Sendable, Equatable {
 /// Per-dial URLSession delegate pinned to one leaf certificate DER SHA-256 fingerprint.
 /// Using a fresh ephemeral `URLSession` per dial prevents TLS 1.3 session ticket resumption
 /// from bypassing `didReceive challenge:` while still cleanly releasing delegates via `finishTasksAndInvalidate()`.
+/// Without a fingerprint any certificate opens and `presentedFingerprint` says which: only for pairing with a short
+/// code, whose exchange then proves it.
 public final class PinnedTLSDelegate: NSObject, URLSessionDelegate, URLSessionWebSocketDelegate, Sendable {
-    public let expectedFingerprint: String
+    public let expectedFingerprint: String?
 
     private struct DialState {
         var openContinuation: CheckedContinuation<Void, Error>?
         var earlyResult: Result<Void, Error>?
         var pinVerified = false
+        var presented: String?
         var mismatchedPresented: String??
         var observedCloseCode: Int = 0
     }
 
     private let state = Mutex(DialState())
 
-    public init(expectedFingerprint: String) {
-        self.expectedFingerprint = TLSFingerprint.normalized(expectedFingerprint)
+    public init(expectedFingerprint: String?) {
+        self.expectedFingerprint = expectedFingerprint.map(TLSFingerprint.normalized)
         super.init()
     }
 
@@ -92,6 +104,11 @@ public final class PinnedTLSDelegate: NSObject, URLSessionDelegate, URLSessionWe
 
     public var isPinVerified: Bool {
         state.withLock { $0.pinVerified }
+    }
+
+    /// The certificate the connection was opened with.
+    public var presentedFingerprint: String? {
+        state.withLock { $0.presented }
     }
 
     /// Registers the handshake waiter safely even if cancellation or completion already occurred.
@@ -152,8 +169,11 @@ public final class PinnedTLSDelegate: NSObject, URLSessionDelegate, URLSessionWe
 
         let der = SecCertificateCopyData(leaf) as Data
         let presented = TLSFingerprint.sha256ColonHex(for: der)
-        if TLSFingerprint.constantTimeEquals(presented, expectedFingerprint) {
-            state.withLock { $0.pinVerified = true }
+        if expectedFingerprint.map({ TLSFingerprint.constantTimeEquals(presented, $0) }) ?? true {
+            state.withLock {
+                $0.pinVerified = true
+                $0.presented = presented
+            }
             // Pinning replaces CA/hostname verification: the TLS handshake proves key possession.
             completionHandler(.useCredential, URLCredential(trust: trust))
         } else {

@@ -368,9 +368,11 @@ async function pairWithCode(target: Readonly<Record<string, unknown>>, deviceNam
   socket.on("error", () => undefined);
   try {
     const exchange = pairAsDevice(digits, fp);
-    const share = await request(socket, exchange.first, (m) => m.t === "pair_share" || m.t === "pair_failed");
-    if (share.t !== "pair_share") throw new Error(`pairing failed: ${share.reason}`);
-    const proof = exchange.prove(share);
+    const share = await request(socket, exchange.first, (m) => m.t === "pair_share" || isPairReply(m));
+    // Said by nobody known yet, and shown to the person: a word, not a text of its own.
+    if (share.t === "pair_failed") throw new Error(`pairing failed: ${/^\w{1,20}$/.test(share.reason) ? share.reason : "unknown"}`);
+    // Nothing else counts before the proof, a `paired` least of all: it would pin whoever answered.
+    const proof = share.t === "pair_share" ? exchange.prove(share) : undefined;
     if (!proof) throw new Error("pairing failed: unknown");
     const reply = await request(socket, { t: "pair_proof", proof, name: deviceName }, isPairReply);
     if (reply.t !== "paired") throw new Error(`pairing failed: ${reply.reason}`);

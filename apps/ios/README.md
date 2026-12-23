@@ -2,7 +2,7 @@
 
 A native SwiftUI client for iPhone, iOS 26 and later (built for iPhone only: an iPad runs it in iPhone compatibility
 mode). It speaks the same WebSocket protocol as the desktop app and pins the host's TLS certificate by its SHA-256
-fingerprint from the pairing link.
+fingerprint, from the pairing QR code or as proven by the exchange over the 8-digit pairing code.
 
 ## Requirements
 
@@ -79,8 +79,9 @@ is not available yet. You need:
 
 1. On the host, add any private-network address the phone will use away from home (Settings → Computer & devices → Advanced →
    Remote access URLs in the desktop app), for example a mesh VPN or tunnel address.
-2. Show a pairing QR code: desktop app, Settings → Computer & devices → Pair new device.
-3. In the iOS app, scan it, check the certificate fingerprint and connect.
+2. Show a pairing code: desktop app, Settings → Computer & devices → Pair new device.
+3. In the iOS app, scan the QR code, check the certificate fingerprint and connect; or type the 8 digits, and the address
+   shown with them unless the app finds the Mac by itself.
 
 On the LAN the app connects to the host's local address; away from it, it races the remote addresses and keeps the
 first that answers. **Advanced & diagnostics** in the app's settings shows the current route, latency and recent events.

@@ -54,6 +54,9 @@ targets:
         PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
         NSCameraUsageDescription: "Used to scan pairing QR codes from Gooko Desktop and take photos in chat."
         NSLocalNetworkUsageDescription: "Used to connect directly to the computer running Gooko on your local network."
+        # A computer waiting to be paired says so under this name (Features/Pairing/PairingCodeSheet.swift).
+        NSBonjourServices:
+          - _gooko._tcp
         CFBundleURLTypes:
           - CFBundleTypeRole: Editor
             CFBundleURLName: $(GOOKO_BUNDLE_ID).url

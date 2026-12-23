@@ -79,10 +79,11 @@
 "devices.lastSeen" = "Last seen %@";
 "devices.neverSeen" = "Not seen yet";
 "devices.pairNew" = "Pair new device";
-"devices.pairHint" = "Scan with Gooko on your own device";
+"devices.pairHint" = "Open Gooko on the new device, then enter the pairing code or scan it";
 "devices.qrA11y" = "Pairing QR code";
 "devices.pairExpiresIn" = "Expires in %@";
 "devices.pairExpired" = "This code has expired";
+"devices.pairAddress" = "Address: %@";
 "devices.securityCode" = "Security code %@";
 "devices.pairRefresh" = "New code";
 "devices.pairFailed" = "Your computer didn’t return a pairing code";
@@ -123,14 +124,18 @@
 "push.footerAlways" = "End-to-end encrypted, sent immediately";
 
 /* Pairing */
-"pairing.subtitle" = "Scan the pairing code from Gooko on your computer";
+"pairing.subtitle" = "Scan the QR code from Gooko on your computer, or enter its pairing code";
 "pairing.scanQR" = "Scan QR code";
-"pairing.useLink" = "Use pairing link";
+"pairing.useCode" = "Enter pairing code";
+"pairing.code" = "Pairing code";
+"pairing.codeFooter" = "On your computer, open Settings → Computer & devices → Pair new device";
+"pairing.address" = "Computer address";
+"pairing.addressFooter" = "Shown below the pairing code";
+"pairing.addressFound" = "Found “%@” nearby";
+"pairing.badAddress" = "Not an address. One looks like 192.168.1.20.";
+"pairing.pasteLink" = "Paste pairing link";
 "pairing.stoppedReconnect" = "Auto-reconnect stopped. Scan a QR code to pair again.";
-"pairing.clipboardEmpty" = "Clipboard is empty. Copy a pairing link first.";
-"pairing.parseAndConnect" = "Connect";
-"pairing.pasteAndConnect" = "Paste & connect";
-"pairing.linkSheetTitle" = "Pairing link";
+"pairing.clipboardEmpty" = "There’s no pairing link on the clipboard";
 "pairing.hostName" = "Name";
 "pairing.confirmHostTitle" = "Confirm computer";
 "pairing.fingerprintFooter" = "Match this with the code shown on your computer";
@@ -139,7 +144,7 @@
 "pairing.confirmConnect" = "Connect";
 "pairing.qr.hint" = "Point at the pairing QR code";
 "pairing.qr.unavailableTitle" = "Camera unavailable";
-"pairing.qr.unavailableDesc" = "Use a pairing link instead";
+"pairing.qr.unavailableDesc" = "Use a pairing code instead";
 "pairing.qr.title" = "Scan QR code";
 
 /* Pairing & Transport Errors */
@@ -150,6 +155,11 @@
 "error.pairing.missingFingerprint" = "Pairing link is missing the security code";
 "error.pairing.missingCode" = "Pairing link is missing a pairing code";
 "error.pairing.noValidUrls" = "Pairing link has no usable wss:// address";
+"error.pairing.unknown" = "Pairing code doesn’t match. Check it, or generate a new one.";
+"error.pairing.used" = "This pairing code was already used. Generate a new one.";
+"error.pairing.expired" = "This pairing code expired (valid for 10 minutes). Generate a new one.";
+"error.pairing.locked" = "Too many failed attempts for this code. Generate a new one.";
+"error.pairing.rateLimited" = "Too many attempts. Try again in 10 minutes.";
 "error.transport.invalidUrl" = "Invalid address: %@";
 "error.transport.fingerprintMismatch" = "Security code doesn’t match. Scan the QR code to pair again.";
 "error.transport.handshakeTimeout" = "Connection timed out (%@)";
