@@ -153,6 +153,38 @@ test("a model the person asks for is not lost when a sign-in changes at that mom
   assert.equal(s.tested.at(-1), "groq/llama");
 });
 
+for (const [when, wait] of [
+  ["its models are being fetched", "fetched"],
+  ["the models are being listed", "available"],
+] as const)
+  test(`a model the person asks for while ${when} is the one tested, and is not brought up again`, async () => {
+    const s = setup(`first-model-while-${wait}`, { skipped: false, passes: false });
+    s.signedIn.push("groq");
+    s.during[wait] = () => {
+      delete s.during[wait];
+      s.first.choose("groq/llama");
+    };
+    await s.changed();
+    assert.deepEqual([s.used, s.tested], [["groq/llama"], ["groq/llama"]]);
+    // It failed. What is chosen in Settings then is not undone by it.
+    s.signedIn.push("deepseek");
+    saveSettings(s.home, { model: "deepseek/deepseek-flash", assistantModel: "deepseek/deepseek-flash" });
+    await s.changed();
+    assert.deepEqual([s.used, s.tested.at(-1)], [["groq/llama"], "deepseek/deepseek-flash"]);
+  });
+
+test("a model chosen in Settings after the one asked for in setup is the one that counts", async () => {
+  const s = setup("first-model-settings-later", { skipped: false });
+  s.signedIn.push("groq", "deepseek");
+  s.during.fetched = () => {
+    delete s.during.fetched;
+    saveSettings(s.home, { model: "deepseek/deepseek-flash", assistantModel: "deepseek/deepseek-flash" });
+  };
+  s.first.choose("groq/llama");
+  await s.settled();
+  assert.deepEqual([s.used, s.tested], [[], ["deepseek/deepseek-flash"]]);
+});
+
 test("an account whose provider lists no model says so, and is tried again when asked", async () => {
   const s = setup("first-model-none", { skipped: false });
   s.signedIn.push("empty");

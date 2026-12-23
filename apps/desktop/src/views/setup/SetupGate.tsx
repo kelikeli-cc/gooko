@@ -173,7 +173,7 @@ export function SetupGate({
           <OnboardingHead title={t(STEP_TITLES.model)} subtitle={remote ? t("setup.modelDescRemote", { host: hostName }) : t("setup.modelDesc")} />
           <div {...stylex.props(onboarding.pane)}>
             <SignInSkeleton />
-            <SignInFoot onLater={onLater} />
+            <SignInFoot onLater={leaveForLater} />
           </div>
         </div>
       ) : undefined}

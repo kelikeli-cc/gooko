@@ -39,8 +39,8 @@ export class FirstModel {
   #running = false;
   /** Something changed while it ran: it looks once more. */
   #again = false;
-  /** What the person asked for: this model, or the same once more. */
-  #asked: { readonly model?: string | undefined } | undefined;
+  /** What the person asked for: this model, or the same once more; and the defaults it was asked over. */
+  #asked: { readonly model?: string | undefined; over: string } | undefined;
   #trying: { readonly model?: string } | undefined;
   #error: unknown;
   /** Known whether there is anything to do: until then nothing can be said of it. */
@@ -59,7 +59,7 @@ export class FirstModel {
 
   /** The person's choice in setup, or (without one) to try again. */
   choose(model?: string): void {
-    this.#asked = { model };
+    this.#asked = { model, over: this.#chosen().join() };
     this.changed();
   }
 
@@ -84,34 +84,34 @@ export class FirstModel {
         if (this.#due()) await this.#settle(resolve);
       } catch (error) {
         this.#error = error;
-        if (!this.#again) this.#asked = undefined;
         console.error("first model:", error instanceof Error ? error.message : error);
       }
+      if (!this.#again && this.#due()) this.#asked = undefined;
       resolve();
     }
     this.#trying = undefined;
     this.#running = false;
   }
 
+  /** The defaults: for the main conversation, assistants and tasks. */
+  #chosen(): string[] {
+    const { mainModel, assistantModel, model } = settingsFor(this.#o.home, this.#o.store.accounts.owner().id);
+    return [mainModel ?? assistantModel ?? model, assistantModel ?? model, model];
+  }
+
   /** No account, or a choice only the person can make. */
   #nothing(): void {
-    this.#asked = undefined;
     this.#trying = undefined;
   }
 
   async #settle(looked: () => void): Promise<void> {
     const { home, store, signedIn, modelsFetched, available, use, poke, test = testModel } = this.#o;
-    const chosen = () => {
-      const { mainModel, assistantModel, model } = settingsFor(home, store.accounts.owner().id);
-      return [mainModel ?? assistantModel ?? model, assistantModel ?? model, model];
-    };
     const reaches = (providers: readonly string[]) => (model: string) => providers.includes(model.split("/")[0] ?? "");
-    const asked = this.#asked;
     let providers = await signedIn();
     if (providers.length === 0) return this.#nothing();
     const last = readModelTest(home);
-    if (!asked && last?.ok && last.model === chosen()[0] && reaches(providers)(last.model)) return poke();
-    this.#trying = asked?.model ? { model: asked.model } : {};
+    if (!this.#asked && last?.ok && last.model === this.#chosen()[0] && reaches(providers)(last.model)) return poke();
+    this.#trying = this.#asked?.model ? { model: this.#asked.model } : {};
     looked();
 
     await modelsFetched();
@@ -119,9 +119,12 @@ export class FirstModel {
     this.#again = false;
     providers = await signedIn();
     if (providers.length === 0) return this.#nothing();
-    const before = chosen();
+    const before = this.#chosen();
     const reached = reaches(providers);
-    let model = asked?.model ?? before.find(reached);
+    const asked = this.#asked;
+    // Settings had the last word where they were changed after it.
+    const wanted = asked?.over === before.join() && asked.model ? [asked.model] : [];
+    let model = [...wanted, ...before].find(reached);
     if (!model) {
       const offered = ((await available()) as { provider: string; id: string }[]).filter((m) => providers.includes(m.provider));
       if (offered.length === 0) throw clientError(`${providers.join(", ")} lists no model`, `${providers.join("、")} 没有返回可用的模型`);
@@ -132,11 +135,12 @@ export class FirstModel {
       model = `${pick.provider}/${pick.id}`;
     }
     // Chosen or signed in meanwhile: that is what counts, and it is looked at next.
-    if (chosen().join() !== before.join()) this.#asked = undefined;
-    if (this.#again || !this.#due() || chosen().join() !== before.join()) return;
-    if (this.#asked === asked) this.#asked = undefined;
+    if (this.#again || !this.#due()) return;
+    if (this.#chosen().join() !== before.join()) return this.changed();
     this.#trying = { model };
     if (model !== before[0]) await use(model);
+    // Asked for while this one was being saved: over this one, then.
+    if (this.#asked && this.#asked !== asked) this.#asked.over = this.#chosen().join();
     if (this.#again || !this.#due()) return;
     if ((await test(home, model)).ok) poke();
   }

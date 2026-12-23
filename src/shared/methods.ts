@@ -85,7 +85,7 @@ export const METHODS = {
   model_auth: { area: "settings", access: "owner" },
   setup_status: { area: "settings", access: "owner" },
   setup_skip: { area: "settings", access: "owner" },
-  setup_model: { area: "settings", access: "owner" },
+  setup_model: { area: "settings", access: "owner", mutating: true },
   setup_doctor: { area: "settings", access: "owner" },
   onboarding_status: { area: "settings", access: "self" },
   dismiss_onboarding: { area: "settings", access: "self", mutating: true },

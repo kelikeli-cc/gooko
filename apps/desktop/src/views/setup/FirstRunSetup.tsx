@@ -285,6 +285,8 @@ function GitStep({ client, onStatus }: { client: GookoClient; onStatus: (next: S
 }
 
 const POLL_MS = 1000;
+/** Longer than the server gives a test (90 s). */
+const OLD_TEST_MS = 100_000;
 
 function ModelStep({
   client,
@@ -389,6 +391,14 @@ function ModelStep({
       if (next.steps.length > 0) onLater();
     });
 
+  const tryModel = async () => {
+    if (status.firstModel) return onModel(await client.request<SetupStatus>("setup_model", model ? { model } : {}));
+    // A server from before `setup_model` leaves the saving and the testing to the app.
+    if (model && model !== status.models.main) await client.request("save_settings", { model, assistantModel: model, mainModel: "" });
+    await client.request("model_auth", { action: "test", ...(model ? { model } : {}) }, undefined, OLD_TEST_MS);
+    onModel(await client.request<SetupStatus>("setup_status"));
+  };
+
   const refs = new Set(models?.map(refOf));
   const suggested = models && recommendedModel(models);
   const model = [chosen, stage.model].find((ref) => ref && refs.has(ref)) ?? (suggested && refOf(suggested)) ?? "";
@@ -464,12 +474,7 @@ function ModelStep({
       )}
       {stage.at === "choosing" && (
         <div {...stylex.props(styles.actions)}>
-          <Button
-            xstyle={styles.cta}
-            loading={busy === "try"}
-            disabled={!models}
-            onClick={() => void act("try", async () => onModel(await client.request<SetupStatus>("setup_model", model ? { model } : {})))}
-          >
+          <Button xstyle={styles.cta} loading={busy === "try"} disabled={!models} onClick={() => void act("try", tryModel)}>
             {failed ? t("setup.testRetry") : t("setup.continue")}
           </Button>
           {failed?.kind === "network" && (
@@ -477,7 +482,8 @@ function ModelStep({
               {t("setup.testCheckNetwork")}
             </Button>
           )}
-          <Button variant="ghost" xstyle={[styles.cta, styles.leave]} onClick={onLater}>
+          {/* Nobody to ask then: the server picks for a provider it does not know, too. */}
+          <Button variant="ghost" xstyle={[styles.cta, styles.leave]} loading={busy === "skip"} onClick={() => void skip()}>
             {t("setup.later")}
           </Button>
         </div>

@@ -845,7 +845,9 @@ export class Gooko {
     this.#draining = on;
     this.#scheduler.paused = on;
     this.#upkeep.setHold(on);
-    if (!on) this.#pump.pokeAllPending();
+    if (on) return;
+    this.#pump.pokeAllPending();
+    if (this.#autoGreet) this.#firstModel.changed(); // a sign-in made meanwhile
   }
 
   /** Setups, first messages and routine runs in progress. */
