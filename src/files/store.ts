@@ -381,44 +381,6 @@ export function queryOwnedFileMeta(
   return { file, name: row.name, mediaType: resolveDisplayMediaType(file.sniffedType, row.name) };
 }
 
-export interface ExportedFile {
-  readonly id: string;
-  readonly name: string;
-  readonly mediaType: string;
-  readonly size: number;
-  readonly createdAt: number;
-}
-
-/** Not avatars, nor what waits to be sent (`__…`). */
-const PERSON_FILE_REFS = `file_refs r JOIN conversations c ON c.id = r.conversation_id
-       WHERE c.user_id = ? AND r.role != 'avatar' AND r.entry_id NOT LIKE '\\_\\_%' ESCAPE '\\'`;
-
-/** How much every kept file in this person's messages takes, each counted once. */
-export function personFilesBytes(db: DatabaseSync, userId: string): number {
-  const row = db.prepare(`SELECT SUM(size) AS bytes FROM files WHERE id IN (SELECT r.file_id FROM ${PERSON_FILE_REFS})`).get(userId) as {
-    bytes: number | null;
-  };
-  return row.bytes ?? 0;
-}
-
-/** Every kept file in this person's messages once, by its latest name. */
-export function queryPersonFiles(db: DatabaseSync, userId: string): ExportedFile[] {
-  const rows = db
-    .prepare(
-      `SELECT f.id, f.size, f.sniffed_type, f.created_at, l.name
-       FROM files f JOIN (SELECT r.file_id, r.name, MAX(r.id) FROM ${PERSON_FILE_REFS} GROUP BY r.file_id) l ON l.file_id = f.id
-       ORDER BY f.created_at, f.id`,
-    )
-    .all(userId) as { id: string; size: number; sniffed_type: string | null; created_at: number; name: string }[];
-  return rows.map((row) => ({
-    id: row.id,
-    name: row.name,
-    mediaType: resolveDisplayMediaType(row.sniffed_type, row.name),
-    size: row.size,
-    createdAt: row.created_at,
-  }));
-}
-
 const SQLITE_IN_CHUNK = 500;
 
 export function queryEntryFileRefs(db: DatabaseSync, conversationId: string, entryIds: readonly string[]): Map<string, FileRefRow[]> {
@@ -769,4 +731,42 @@ export class FilesStore {
   bumpMediaRev(conversationId: string): number {
     return bumpConversationMediaRev(this.db, conversationId);
   }
+}
+
+export interface ExportedFile {
+  readonly id: string;
+  readonly name: string;
+  readonly mediaType: string;
+  readonly size: number;
+  readonly createdAt: number;
+}
+
+/** Not avatars, nor what waits to be sent (`__…`). */
+const PERSON_FILE_REFS = `file_refs r JOIN conversations c ON c.id = r.conversation_id
+       WHERE c.user_id = ? AND r.role != 'avatar' AND r.entry_id NOT LIKE '\\_\\_%' ESCAPE '\\'`;
+
+/** How much every kept file in this person's messages takes, each counted once. */
+export function personFilesBytes(db: DatabaseSync, userId: string): number {
+  const row = db.prepare(`SELECT SUM(size) AS bytes FROM files WHERE id IN (SELECT r.file_id FROM ${PERSON_FILE_REFS})`).get(userId) as {
+    bytes: number | null;
+  };
+  return row.bytes ?? 0;
+}
+
+/** Every kept file in this person's messages once, by its latest name. */
+export function queryPersonFiles(db: DatabaseSync, userId: string): ExportedFile[] {
+  const rows = db
+    .prepare(
+      `SELECT f.id, f.size, f.sniffed_type, f.created_at, l.name
+       FROM files f JOIN (SELECT r.file_id, r.name, MAX(r.id) FROM ${PERSON_FILE_REFS} GROUP BY r.file_id) l ON l.file_id = f.id
+       ORDER BY f.created_at, f.id`,
+    )
+    .all(userId) as { id: string; size: number; sniffed_type: string | null; created_at: number; name: string }[];
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    mediaType: resolveDisplayMediaType(row.sniffed_type, row.name),
+    size: row.size,
+    createdAt: row.created_at,
+  }));
 }
