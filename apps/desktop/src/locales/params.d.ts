@@ -12,7 +12,7 @@ export interface MessageParams {
   "guide.why.profile": { readonly name: string | number };
   "guide.why.project": { readonly name: string | number };
   "guide.why.task": { readonly name: string | number };
-  "onboarding.remoteCliHint": { readonly command: string | number };
+  "onboarding.remoteHintLinux": { readonly command: string | number; readonly install: string | number };
   "nav.projectMenu": { readonly project: string | number };
   "chat.processTools": { readonly count: number };
   "chat.processBoth": { readonly count: number };
@@ -306,6 +306,7 @@ export interface MessageParams {
   "secrets.deleteConfirmTitle": { readonly name: string | number };
   "serverUpdate.behind": { readonly count: number };
   "serverUpdate.behindApp": { readonly release: string | number };
+  "serverUpdate.behindRelease": { readonly release: string | number };
   "serverUpdate.unavailable": { readonly reason: string | number };
   "serverUpdate.confirmTitle": { readonly commit: string | number };
   "serverUpdate.confirmBody": { readonly count: number; readonly current: string | number };
@@ -350,6 +351,7 @@ export interface MessageParams {
   "modelAuth.titleKey": { readonly name: string | number };
   "automation.setup.driverRemote": { readonly host: string | number };
   "automation.setup.permissionsRemote": { readonly host: string | number };
+  "automation.setup.driverElsewhere": { readonly host: string | number };
   "modelAuth.piLinkOffRemote": { readonly host: string | number };
   "modelAuth.introKeyRemote": { readonly host: string | number };
   "modelAuth.onHost": { readonly host: string | number };

@@ -19,7 +19,7 @@ export const sharedScopeOffered = (hasOthers: boolean, current: string): boolean
 /** What Settings → About knows about the server's updates (`server_update`'s answer). */
 export interface ServerUpdateFacts {
   readonly commit?: string;
-  readonly mode?: "app" | "source";
+  readonly mode?: "app" | "standalone" | "source";
   readonly check?: { readonly behind: number };
   readonly unavailable?: string;
   readonly run?: { readonly status: string; readonly from?: string; readonly to?: string };

@@ -313,9 +313,12 @@ export const styles = stylex.create({
     gridTemplateRows: "1fr",
     opacity: 1,
   },
-  remoteGuideParagraph: {
+  /** The fold's one child: a grid row that closes to nothing. */
+  remoteGuideBody: {
     minHeight: 0,
     overflow: "hidden",
+  },
+  remoteGuideParagraph: {
     margin: 0,
     paddingTop: 6,
     lineHeight: "20px",

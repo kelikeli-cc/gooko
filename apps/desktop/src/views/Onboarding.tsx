@@ -31,6 +31,7 @@ const PAIR_STATUS: Partial<Record<ConnectionStatus, PlainMessageKey>> = {
 
 const INSTALL_CMD = "scripts/launchd.sh install";
 const SECURITY_URL = "https://github.com/yikZero/gooko/blob/main/SECURITY.md";
+const SERVER_GUIDE_URL = "https://github.com/yikZero/gooko/blob/main/docs/server.md";
 
 interface Props {
   client: GookoClient;
@@ -236,7 +237,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
     },
     { id: "paste", text: t("onboarding.remoteHow3") },
   ];
-  const [cliBefore, cliAfter] = t("onboarding.remoteCliHint", { command: "\u0000" }).split("\u0000");
+  const linuxHint = t("onboarding.remoteHintLinux", { install: "\u0000install\u0000", command: "\u0000command\u0000" }).split("\u0000");
 
   // Said before the server is installed: the install button is the consent. One line, or nobody reads it.
   const accessNote = (
@@ -505,7 +506,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
                 </Button>
               </div>
 
-              {/* No device paired yet: pair from the host Mac's own app, or, on a host without the app, from its checkout.
+              {/* No device paired yet: pair from the host Mac's own app, or, on Linux, from the server's command there.
                   Folded: most people never need it. It hangs from the column, so opening it moves nothing. */}
               <div {...stylex.props(styles.remoteGuide)}>
                 <button
@@ -524,12 +525,25 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
                 </button>
                 <div {...stylex.props(shellStyles.hang)}>
                   <div id="ob-remote-cli" inert={!cliOpen} {...stylex.props(styles.fold, cliOpen && styles.foldOpen)}>
-                    <p {...stylex.props(styles.remoteGuideParagraph)}>
-                      {cliBefore}
-                      {/* biome-ignore lint/plugin: a command, not interface text */}
-                      <code {...stylex.props(styles.remoteGuideCode)}>node src/cli.ts pair</code>
-                      {cliAfter}
-                    </p>
+                    <div {...stylex.props(styles.remoteGuideBody)}>
+                      <p {...stylex.props(styles.remoteGuideParagraph)}>{t("onboarding.remoteHintMac")}</p>
+                      <p {...stylex.props(styles.remoteGuideParagraph)}>
+                        {linuxHint.map((part) =>
+                          part === "install" ? (
+                            <a key={part} href={SERVER_GUIDE_URL} target="_blank" rel="noopener noreferrer" {...stylex.props(styles.noteLink)}>
+                              {t("onboarding.remoteHintInstall")}
+                            </a>
+                          ) : part === "command" ? (
+                            <code key={part} {...stylex.props(styles.remoteGuideCode)}>
+                              {/* biome-ignore lint/plugin: a command, not interface text */}
+                              gooko-server pair
+                            </code>
+                          ) : (
+                            part
+                          ),
+                        )}
+                      </p>
+                    </div>
                   </div>
                 </div>
               </div>

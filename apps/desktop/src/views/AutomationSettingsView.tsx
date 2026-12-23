@@ -52,7 +52,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const saving = save.isPending;
   const browserBusy = openBrowser.isPending ? "open" : closeBrowser.isPending ? "stop" : null;
 
-  const { isLocal, host } = useHostPlace(client);
+  const { isLocal, host, screenSharing } = useHostPlace(client);
   const serverHost = useClient(client, () => client.serverHost);
   const hostInfo = useClient(client, () => client.hostInfo);
   // The switches are the shared setup: the owner's to change, everyone's to see. A person's own browser is theirs.
@@ -83,10 +83,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
           if (!isLocal) {
             toast.success(t("automation.browserOpenedRemote", { host: res.host?.name || hostName }), {
               duration: 8000,
-              action: {
-                label: t("automation.screenSharing"),
-                onClick: () => void client.openScreenSharing(),
-              },
+              ...(screenSharing ? { action: { label: t("automation.screenSharing"), onClick: () => void client.openScreenSharing() } } : {}),
             });
           }
         },
@@ -128,8 +125,16 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const computer = status?.computer;
   const cuaPermsReady = Boolean(computer?.installed && computer.accessibility === true && computer.screenRecording === true);
   const steps = status ? controlSteps(status) : [];
-  // Not usable yet: the owner has the steps above, anyone else is told whose they are.
-  const pending = steps.length === 0 ? undefined : owner ? t("automation.setup.afterSetup") : t("automation.setup.ownerSetsUp");
+  // Not usable yet: the owner has the steps above, anyone else is told whose they are. Only a Mac has steps: elsewhere
+  // the driver is installed on the machine itself.
+  const noDriver = status !== undefined && status.host.platform !== "darwin" && !status.computer.installed;
+  const pending = noDriver
+    ? t("automation.setup.driverElsewhere", { host: hostName })
+    : steps.length === 0
+      ? undefined
+      : owner
+        ? t("automation.setup.afterSetup")
+        : t("automation.setup.ownerSetsUp");
 
   const openLoginBtn = browser && (
     <Button
