@@ -6,8 +6,6 @@ import UniformTypeIdentifiers
 /// What the person adds to the composer: each is in the tray at once (a placeholder while a picture is read), then
 /// uploaded; one that cannot be read stays as a failed chip, and what goes past the limit is said, not dropped quietly.
 extension ChatView {
-    private static let maxFileBytes = 50 * 1024 * 1024
-
     func handlePickedPhotos(_ selection: PhotoSelection) {
         let store = appState.draftStore
         for id in selection.removedIds { store.removeAttachment(id: id, for: conversationId) }
@@ -43,17 +41,18 @@ extension ChatView {
     }
 
     private func load(_ source: PhotoSelection.Source, into id: UUID, index: Int) async {
+        let maxBytes = appState.uploadLimits.maxFileBytes
         let data: Data?
         switch source {
         case .staged: return
         case .recent(let asset):
             if asset.mediaType == .video {
-                return finishVideo(id, await VideoAttachment.prepare(asset))
+                return finishVideo(id, await VideoAttachment.prepare(asset, maxBytes: maxBytes))
             }
             data = await RecentPhotos.imageData(asset)
         case .picker(let item):
             if VideoAttachment.isVideo(item) {
-                return finishVideo(id, await VideoAttachment.prepare(item))
+                return finishVideo(id, await VideoAttachment.prepare(item, maxBytes: maxBytes))
             }
             data = try? await item.loadTransferable(type: Data.self)
         }
@@ -91,42 +90,49 @@ extension ChatView {
             _ = stagePlaceholder(item)
             return (url, item, mimeType)
         }
+        let maxBytes = appState.uploadLimits.maxFileBytes
         for (idx, file) in files.enumerated() {
             let (url, item, mimeType) = file
             let id = item.id
             guard isStaged(id) else { continue }
             if item.isVideo {
-                finishVideo(id, await VideoAttachment.prepare(url))
+                finishVideo(id, await VideoAttachment.prepare(url, maxBytes: maxBytes))
                 continue
             }
-            let result = await PickedFile.read(url, maxBytes: Self.maxFileBytes)
-            guard isStaged(id) else { continue }
-            switch result {
+            switch await PickedFile.copy(url, maxBytes: maxBytes) {
             case .failure(let error):
                 fail(id, error.localizedDescription)
-            case .success(let rawData):
-                if item.isPicture, let prepared = await FileCache.preparePhotoForUpload(rawData: rawData, index: idx) {
+            case .success(let copy):
+                // Mapped, not read in: a picture can be as large as any file.
+                if item.isPicture, let rawData = try? Data(contentsOf: copy.file, options: .mappedIfSafe),
+                    let prepared = await FileCache.preparePhotoForUpload(rawData: rawData, index: idx)
+                {
+                    try? FileManager.default.removeItem(at: copy.file)
                     upload(id, prepared)
                     continue
                 }
-                guard isStaged(id) else { continue }
+                guard isStaged(id) else {
+                    try? FileManager.default.removeItem(at: copy.file)
+                    continue
+                }
                 // A picture it cannot read (a PSD, an icon) goes as the file it is, shown as one.
                 appState.draftStore.updateAttachment(id: id, for: conversationId) {
                     if $0.isPicture { $0 = StagedAttachment(id: id, name: item.name) }
-                    $0.byteSize = rawData.count
+                    $0.byteSize = copy.size
                 }
                 refreshStaged()
                 startUploadTask(
-                    id: id, byteSize: rawData.count, data: rawData, file: nil, name: item.name, mimeType: mimeType)
+                    id: id, byteSize: copy.size, data: nil, file: copy.file, name: item.name, mimeType: mimeType)
             }
         }
     }
 
     /// How many more fit; when fewer than `wanted`, the person is told the rest were left out.
     private func roomFor(_ wanted: Int) -> Int {
-        let room = max(0, ChatComposerBar.maxAttachments - appState.draftStore.attachments(for: conversationId).count)
+        let limit = appState.uploadLimits.maxFiles
+        let room = max(0, limit - appState.draftStore.attachments(for: conversationId).count)
         if wanted > room {
-            attachNotice = L10n.t("composer.attachLimit", ChatComposerBar.maxAttachments)
+            attachNotice = L10n.t("composer.attachLimit", limit)
             errorHapticTick += 1
         }
         return min(wanted, room)
@@ -194,34 +200,36 @@ extension ChatView {
         }
     }
 
-    /// Retries a failed in-memory image or file upload when the user taps its red error chip.
+    /// Retries a failed upload when the user taps its error chip.
     func retryStagedAttachment(id: UUID) {
         guard let existing = appState.draftStore.attachments(for: conversationId).first(where: { $0.id == id }),
-            let data = existing.retryData,
-            let mimeType = existing.retryMimeType
+            existing.canRetry, let mimeType = existing.retryMimeType
         else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         appState.draftStore.updateAttachment(id: id, for: conversationId) {
             $0.error = nil
             $0.uploadProgress = 0
             $0.retryData = nil
+            $0.retryFile = nil
             $0.retryMimeType = nil
         }
         refreshStaged()
         startUploadTask(
-            id: id, byteSize: existing.byteSize ?? data.count, data: data, file: nil, name: existing.name,
-            mimeType: mimeType)
+            id: id, byteSize: existing.byteSize ?? existing.retryData?.count ?? 0, data: existing.retryData,
+            file: existing.retryFile, name: existing.name, mimeType: mimeType)
     }
 
-    /// Uploads `data`, or `file` (a video's own temporary copy, read chunk by chunk and removed afterwards).
+    /// Uploads `data`, or `file`: a temporary copy of ours, read chunk by chunk and removed afterwards, or kept to be
+    /// sent again when it failed.
     private func startUploadTask(id: UUID, byteSize: Int, data: Data?, file: URL?, name: String, mimeType: String) {
         let store = appState.draftStore
         let convId = conversationId
         let appState = appState
         let task = Task { @MainActor in
+            var kept = false
             defer {
                 store.finishUploadTask(id: id)
-                if let file { try? FileManager.default.removeItem(at: file) }
+                if let file, !kept { try? FileManager.default.removeItem(at: file) }
             }
             do {
                 let onProgress: @MainActor (Double) -> Void = { progress in
@@ -242,13 +250,16 @@ extension ChatView {
                     $0.uploadedFile = uploaded
                     $0.uploadProgress = 1
                     $0.retryData = nil
+                    $0.retryFile = nil
                     $0.retryMimeType = nil
                 }
             } catch {
                 guard !Task.isCancelled else { return }
+                kept = store.attachments(for: convId).contains { $0.id == id }
                 store.updateAttachment(id: id, for: convId) {
                     $0.error = error.localizedDescription
                     $0.retryData = data
+                    $0.retryFile = file
                     $0.retryMimeType = mimeType
                 }
             }

@@ -11,6 +11,7 @@ import { type ClientLanguage, clientError, clientLanguage, errorText, pick } fro
 import { REFUSALS } from "./command-refusals.ts";
 import type { ConversationHost } from "./conversations.ts";
 import { handleFilesHttpRequest } from "./files/http.ts";
+import { MAX_MESSAGE_FILES, MAX_UPLOAD_BYTES } from "./files/types.ts";
 import { renewOtherGookos } from "./gooko/dialog-access.ts";
 import { gookoIdentityRequest } from "./gooko/identity.ts";
 import type { Gooko } from "./gooko.ts";
@@ -373,6 +374,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     publicUrls: [...(options.publicUrls?.() ?? [])],
     historyGeneration: options.store.kvGet("history_generation") ?? "",
     protocol: PROTOCOL_VERSION,
+    uploads: { maxFileBytes: MAX_UPLOAD_BYTES, maxFiles: MAX_MESSAGE_FILES },
     ...(options.gooko ? { push: options.gooko.push.hostPushInfo() } : {}),
   });
 

@@ -2,6 +2,7 @@
 // dirs), and under it the attachments and the model beside the one button that starts it. Who follows it up is not asked: the assistant whose conversation it came from, else the person's Gooko.
 import * as stylex from "@stylexjs/stylex";
 import { type ClipboardEvent, type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FileCard } from "@/components/FileCard";
 import { ModelPicker } from "@/components/ModelPicker";
 import { mediaStyles } from "@/components/media.styles";
 import { NoModelNotice, noModelAvailable } from "@/components/NoModelNotice";
@@ -9,13 +10,13 @@ import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Kbd } from "@/components/ui/Kbd";
 import { DropdownMenu, type DropdownMenuItem, onMenuSearchKeyDown } from "@/components/ui/Menu";
-import { Spinner } from "@/components/ui/Spinner";
 import { TextField } from "@/components/ui/TextField";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconArrowUpWall, IconChevronDownMedium, IconCrossMedium, IconFolder1, IconHome, IconPaperclip1 } from "@/icons/central";
+import { IconArrowUpWall, IconChevronDownMedium, IconFolder1, IconHome, IconPaperclip1 } from "@/icons/central";
 import { colors, radii } from "@/theme/tokens.stylex";
+import { sortIncoming } from "../../attachments.ts";
 import { type FileObject, type GookoClient, useClient } from "../../client.ts";
-import { shortHome } from "../../format.ts";
+import { formatBytes, shortHome } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { clampThinking, type ModelChoices, toLevel, toPicker } from "../../models.ts";
@@ -34,9 +35,11 @@ export interface NewTaskSeed {
 
 interface PendingUpload {
   readonly id: string;
-  readonly name: string;
+  readonly file: File;
   readonly ref?: FileObject;
   readonly error?: string;
+  /** Never sent, so nothing to send again. */
+  readonly tooLarge?: boolean;
 }
 
 export function NewTaskDialog({
@@ -125,23 +128,29 @@ export function NewTaskDialog({
     [projects],
   );
 
+  const upload = ({ id, file }: PendingUpload) => {
+    const patch = (change: Partial<PendingUpload>) => setUploads((prev) => prev.map((item) => (item.id === id ? { ...item, ...change } : item)));
+    patch({ error: undefined });
+    void client
+      .uploadFile(homeId, file)
+      .then((ref) => patch({ ref }))
+      .catch((reason: unknown) => patch({ error: reason instanceof Error ? reason.message : String(reason) }));
+  };
+
   const addFiles = (files: FileList | readonly File[]) => {
     if (!homeId) return;
-    const incoming = Array.from(files);
-    if (!incoming.length) return;
-    for (const file of incoming) {
-      const id = crypto.randomUUID();
-      setUploads((prev) => [...prev, { id, name: file.name }]);
-      void client
-        .uploadFile(homeId, file)
-        .then((ref) => {
-          setUploads((prev) => prev.map((item) => (item.id === id ? { ...item, ref } : item)));
-        })
-        .catch((reason: unknown) => {
-          const message = reason instanceof Error ? reason.message : String(reason);
-          setUploads((prev) => prev.map((item) => (item.id === id ? { ...item, error: message } : item)));
-        });
-    }
+    const limits = client.uploadLimits;
+    const { take, tooLarge, tooMany } = sortIncoming(Array.from(files), uploads.filter((u) => !u.error).length, limits);
+    setError(tooMany ? t("composer.tooManyFiles", { max: limits.maxFiles }) : "");
+    const refused = tooLarge.map((file) => ({
+      id: crypto.randomUUID(),
+      file,
+      tooLarge: true,
+      error: t("composer.fileTooLarge", { size: formatBytes(file.size), max: formatBytes(limits.maxFileBytes) }),
+    }));
+    const taken = take.map((file) => ({ id: crypto.randomUUID(), file }));
+    setUploads((prev) => [...prev, ...taken, ...refused]);
+    for (const item of taken) upload(item);
   };
 
   const sortedProjects = useMemo(() => {
@@ -361,18 +370,16 @@ export function NewTaskDialog({
         {uploads.length > 0 && (
           <div {...stylex.props(styles.uploads)}>
             {uploads.map((item) => (
-              <span key={item.id} {...stylex.props(styles.uploadChip, Boolean(item.error) && styles.uploadChipError)} title={item.error ?? item.name}>
-                {!item.ref && !item.error && <Spinner size={11} />}
-                <span {...stylex.props(styles.uploadName)}>{item.name}</span>
-                <button
-                  type="button"
-                  aria-label={t("composer.removeAttachment", { name: item.name })}
-                  onClick={() => setUploads((prev) => prev.filter((u) => u.id !== item.id))}
-                  {...stylex.props(styles.uploadRemove)}
-                >
-                  <Icon icon={IconCrossMedium} size={11} />
-                </button>
-              </span>
+              <FileCard
+                key={item.id}
+                name={item.file.name}
+                size={item.file.size}
+                status={item.error ? "error" : item.ref ? "ready" : "uploading"}
+                error={item.error}
+                disabled={busy}
+                onRetry={item.tooLarge ? undefined : () => upload(item)}
+                onRemove={() => setUploads((prev) => prev.filter((u) => u.id !== item.id))}
+              />
             ))}
           </div>
         )}
@@ -459,38 +466,6 @@ const styles = stylex.create({
     display: "flex",
     flexWrap: "wrap",
     gap: 6,
-  },
-  uploadChip: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 5,
-    maxWidth: 220,
-    height: 24,
-    paddingInline: 8,
-    borderRadius: radii.sm,
-    backgroundColor: colors.chip,
-    color: colors.ink,
-    fontSize: 12,
-  },
-  uploadChipError: {
-    backgroundColor: colors.dangerSoft,
-    color: colors.danger,
-  },
-  uploadName: {
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  uploadRemove: {
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    width: 16,
-    height: 16,
-    padding: 0,
-    borderWidth: 0,
-    backgroundColor: "transparent",
-    color: { default: colors.muted, ":hover": colors.strong },
   },
   // What the task is set to, on one line: long names give way, nothing wraps.
   bar: {

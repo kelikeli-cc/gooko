@@ -1,7 +1,7 @@
 // Wire-message parsing and validation for incoming WebSocket client frames (`src/server.ts`).
 
 import { METHOD_ACCESS } from "./access.ts";
-import { FILE_ID_RE } from "./files/types.ts";
+import { FILE_ID_RE, MAX_MESSAGE_FILES } from "./files/types.ts";
 import type { AnswerItem, ClientMessage, Command, DevicePlatform, FileInputSpec, RequestMethod, SubscribeSpec } from "./protocol.ts";
 import { parsePresenceState } from "./push/triggers.ts";
 
@@ -16,7 +16,7 @@ const parsePlatform = (value: unknown): DevicePlatform | undefined =>
 
 export function parseFileInputs(raw: unknown): FileInputSpec[] | undefined {
   if (raw === undefined) return undefined;
-  if (!Array.isArray(raw) || raw.length > 12) return undefined;
+  if (!Array.isArray(raw) || raw.length > MAX_MESSAGE_FILES) return undefined;
   const out: FileInputSpec[] = [];
   const seen = new Set<string>();
   for (const item of raw) {

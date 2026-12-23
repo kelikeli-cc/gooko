@@ -89,7 +89,7 @@ test("parseByteRange handles standard, open-ended, suffix, multi-range, and inva
   assert.equal(parseByteRange("bytes=0-0", 0), "invalid");
   assert.equal(parseByteRange("bytes=0abc-10", 100), "invalid");
   assert.equal(parseByteRange("bytes=0-10xyz", 100), "invalid");
-  assert.equal(MAX_UPLOAD_BYTES, 50 * 1024 * 1024);
+  assert.equal(MAX_UPLOAD_BYTES, 500 * 1024 * 1024);
   assert.equal(unbracketHost("[::1]"), "::1");
   assert.equal(unbracketHost("127.0.0.1"), "127.0.0.1");
 });
@@ -313,7 +313,7 @@ test("HTTPS binary /v1/files, Range, POST /v1/files, /v1/fs, pinned TLS rejectio
     assert.equal(keptDenied.response.statusCode, 404);
     keptDenied.response.resume();
 
-    // Reject directory path cleanly in uploadBinaryPinned and reject >50MB Content-Length with 413 + no orphan .part.
+    // Reject directory path cleanly in uploadBinaryPinned and reject a Content-Length over the limit with 413 + no orphan .part.
     await assert.rejects(
       () => uploadBinaryPinned(ownerTarget, { conversation: TEST_MAIN, name: "dir", filePath: dir }),
       /Folders can’t be uploaded|不支持直接上传文件夹/,
@@ -339,7 +339,7 @@ test("HTTPS binary /v1/files, Range, POST /v1/files, /v1/fs, pinned TLS rejectio
       rejectUnauthorized: false,
       perMessageDeflate: { serverNoContextTakeover: true },
     });
-    const received: { t: string; delta?: boolean; entries?: unknown[] }[] = [];
+    const received: { t: string; delta?: boolean; entries?: unknown[]; host?: { uploads?: { maxFileBytes: number } } }[] = [];
     await new Promise<void>((resolve, reject) => {
       ws.once("error", reject);
       ws.once("open", () => {
@@ -354,6 +354,8 @@ test("HTTPS binary /v1/files, Range, POST /v1/files, /v1/fs, pinned TLS rejectio
     });
     ws.close();
     assert.equal(received[0]?.t, "welcome");
+    // What the apps go by is what the upload above was held to.
+    assert.equal(received[0]?.host?.uploads?.maxFileBytes, MAX_UPLOAD_BYTES);
     assert.equal(received[1]?.t, "snapshot");
     assert.equal(received[1]?.delta, true);
     assert.equal(received[1]?.entries?.length, 1);

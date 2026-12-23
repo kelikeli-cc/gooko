@@ -612,6 +612,16 @@ export interface HostInfo {
   readonly port?: number;
   readonly publicUrls: readonly string[];
   readonly push?: HostPushInfo;
+  /** What a person may attach (missing: a server from before the field, which still refuses what is over its own). */
+  readonly uploads?: UploadLimits;
+}
+
+/** What the server takes as attachments, so an app can refuse a file before sending it. No app has numbers of its own. */
+export interface UploadLimits {
+  /** The size of one file, of whatever type. */
+  readonly maxFileBytes: number;
+  /** How many files go with one message. */
+  readonly maxFiles: number;
 }
 
 /** One currently connected device, broadcast in `welcome` and `presence`. */

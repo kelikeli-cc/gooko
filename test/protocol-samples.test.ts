@@ -597,6 +597,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
         port: 4801,
         publicUrls: ["wss://host.example.com:4801"],
         push: { modes: ["direct"], directTopics: ["com.example.gooko"] },
+        uploads: { maxFileBytes: 524_288_000, maxFiles: 12 },
       },
       self: {
         deviceId: "dev-2",

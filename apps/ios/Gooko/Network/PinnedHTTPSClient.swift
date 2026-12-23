@@ -152,7 +152,8 @@ private enum PinnedSessionPool {
                 config.timeoutIntervalForResource = 60
             case .transfer:
                 config.timeoutIntervalForRequest = 60
-                config.timeoutIntervalForResource = 300
+                // The whole transfer: the largest attachment over a slow uplink. A stalled one ends sooner, above.
+                config.timeoutIntervalForResource = 3600
             }
             let delegate = PinnedSessionDelegate(fingerprint: normalized)
             let created = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)

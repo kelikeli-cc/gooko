@@ -1,13 +1,13 @@
-// Staged attachment thumbnails & file chips inside Composer (supports preview lightbox, retry, and remove).
+// What is attached in the composer: pictures and videos as thumbnails (a click previews one), other files and whatever
+// failed as cards.
 
 import * as stylex from "@stylexjs/stylex";
 import { Spinner } from "@/components/ui/Spinner";
-import { Tooltip } from "@/components/ui/Tooltip";
-import { IconArrowRotateClockwise, IconCrossMedium, IconFileText, IconPlay } from "@/icons/central";
+import { IconCrossMedium, IconPlay } from "@/icons/central";
 import type { GookoClient } from "../client.ts";
+import { FileCard } from "../components/FileCard.tsx";
 import type { DraftAttachment } from "../drafts.ts";
 import { fileResolver } from "../files/resolver.ts";
-import { formatBytes } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { composerStyles } from "./Composer.styles.ts";
@@ -32,19 +32,28 @@ export function ComposerAttachments({
     <div {...stylex.props(composerStyles.files)}>
       {items.map((item) => {
         const isThumb = Boolean(item.isImage || item.isVideo);
+        // A failed one says why in words, which a thumbnail has no room for.
+        if (!isThumb || item.status === "error") {
+          return (
+            <FileCard
+              key={item.id}
+              name={item.name}
+              size={item.size}
+              status={item.status}
+              progress={item.progress}
+              error={item.error}
+              previewUrl={item.isImage ? item.previewUrl : undefined}
+              disabled={busy}
+              onRetry={item.file ? () => onRetry(item) : undefined}
+              onRemove={() => onRemove(item.id)}
+            />
+          );
+        }
         const percent = item.status === "uploading" && item.progress !== undefined && item.progress < 1 ? Math.round(item.progress * 100) : undefined;
         const remoteThumbUrl = item.uploaded ? fileResolver.thumbUrl(item.uploaded.id) : undefined;
         const imgSrc = item.previewUrl ?? (item.status === "ready" ? remoteThumbUrl : undefined);
         return (
-          <div
-            key={item.id}
-            {...stylex.props(
-              isThumb ? composerStyles.thumb : composerStyles.fileChip,
-              item.status === "error" && (isThumb ? composerStyles.thumbError : composerStyles.fileChipError),
-            )}
-            data-status={item.status}
-            title={item.error || item.name}
-          >
+          <div key={item.id} {...stylex.props(composerStyles.thumb)} data-status={item.status} title={item.name}>
             {item.isVideo ? (
               <>
                 {item.previewUrl ? (
@@ -66,55 +75,27 @@ export function ComposerAttachments({
                   </span>
                 )}
               </>
-            ) : isThumb ? (
-              imgSrc ? (
-                item.status === "ready" ? (
-                  <button type="button" {...stylex.props(composerStyles.thumbPreviewBtn)} aria-label={item.name} onClick={() => onPreview(item.id)}>
-                    <img src={imgSrc} alt={item.name} {...stylex.props(composerStyles.thumbImg)} />
-                  </button>
-                ) : (
-                  <img
-                    src={imgSrc}
-                    alt={item.name}
-                    {...stylex.props(composerStyles.thumbImg, item.status === "uploading" && composerStyles.thumbImgUploading)}
-                  />
-                )
+            ) : imgSrc ? (
+              item.status === "ready" ? (
+                <button type="button" {...stylex.props(composerStyles.thumbPreviewBtn)} aria-label={item.name} onClick={() => onPreview(item.id)}>
+                  <img src={imgSrc} alt={item.name} {...stylex.props(composerStyles.thumbImg)} />
+                </button>
               ) : (
-                <span {...stylex.props(composerStyles.thumbLoading)}>
-                  <Spinner size={12} />
-                </span>
+                <img src={imgSrc} alt={item.name} {...stylex.props(composerStyles.thumbImg, composerStyles.thumbImgUploading)} />
               )
             ) : (
-              <>
-                <Icon icon={IconFileText} size={14} />
-                <span {...stylex.props(composerStyles.fileName)}>{item.name}</span>
-                <span {...stylex.props(composerStyles.fileSize)}>{formatBytes(item.size)}</span>
-                {item.status === "error" && item.file && (
-                  <Tooltip content={t("settings.retry")} side="top">
-                    <button type="button" {...stylex.props(composerStyles.retryInline)} aria-label={t("settings.retry")} onClick={() => onRetry(item)}>
-                      <Icon icon={IconArrowRotateClockwise} size={11} />
-                    </button>
-                  </Tooltip>
-                )}
-              </>
+              <span {...stylex.props(composerStyles.thumbLoading)}>
+                <Spinner size={12} />
+              </span>
             )}
             {item.status === "uploading" && (
-              <span
-                {...stylex.props(isThumb ? composerStyles.fileSpinThumb : composerStyles.fileSpinChip, percent !== undefined && composerStyles.filePercent)}
-              >
+              <span {...stylex.props(composerStyles.fileSpinThumb, percent !== undefined && composerStyles.filePercent)}>
                 {percent !== undefined ? `${percent}%` : <Spinner size={12} />}
               </span>
             )}
-            {isThumb && item.status === "error" && item.file && (
-              <Tooltip content={t("settings.retry")} side="top">
-                <button type="button" {...stylex.props(composerStyles.retryOverlay)} aria-label={t("settings.retry")} onClick={() => onRetry(item)}>
-                  <Icon icon={IconArrowRotateClockwise} size={14} />
-                </button>
-              </Tooltip>
-            )}
             <button
               type="button"
-              {...stylex.props(composerStyles.fileRm, isThumb ? composerStyles.fileRmThumb : composerStyles.fileRmChip)}
+              {...stylex.props(composerStyles.fileRm, composerStyles.fileRmThumb)}
               disabled={busy}
               aria-label={t("composer.removeAttachment", { name: item.name })}
               onClick={() => onRemove(item.id)}

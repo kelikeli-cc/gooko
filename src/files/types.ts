@@ -6,8 +6,15 @@ import type { FileObject } from "../protocol.ts";
 export type { FileObject };
 
 export const FILE_ID_RE = /^[0-9a-f]{64}$/;
-export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
-export const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
+/**
+ * What a person may attach: the size of one file, of whatever type, and how many go with a message. Defined only here;
+ * the apps read them from `welcome` (`HostInfo.uploads`).
+ */
+export const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
+export const MAX_MESSAGE_FILES = 12;
+/** The largest file on the host that Gooko keeps a copy of because a reply links or shows it, and the largest video. */
+export const MAX_KEPT_FILE_BYTES = 50 * 1024 * 1024;
+export const MAX_KEPT_VIDEO_BYTES = 200 * 1024 * 1024;
 export const MAX_AVATAR_SOURCE_BYTES = 30 * 1024 * 1024;
 export const MAX_INLINE_PI_IMAGE_BYTES = 5 * 1024 * 1024;
 export const AVATAR_MAX_PX = 512;

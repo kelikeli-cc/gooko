@@ -664,7 +664,7 @@ export function ConversationChatColumn({
                 : undefined
             }
           />
-          {drop.dragging && <FileDropOverlay />}
+          {drop.dragging && <FileDropOverlay maxFileBytes={client.uploadLimits.maxFileBytes} />}
           {!readOnly &&
             routineSecretNotices.map((notice) => (
               <div key={notice.routine} {...stylex.props(conversationStyles.decisionDock)}>

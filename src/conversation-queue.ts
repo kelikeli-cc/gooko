@@ -7,7 +7,7 @@
 import { randomBytes } from "node:crypto";
 import { cleanPendingNoteText } from "./entry-projection.ts";
 import { loadPiImagesForFiles } from "./files/ingest.ts";
-import { FILE_ID_RE } from "./files/types.ts";
+import { FILE_ID_RE, MAX_MESSAGE_FILES } from "./files/types.ts";
 import { formatFilesForPiPrompt } from "./files/user-entry.ts";
 import { formatCommandKeyMarker, formatPeerPromptBody, stripAssistantPrefix, stripCommandKeyMarker } from "./gooko/input-format.ts";
 import type { GookoHome } from "./home.ts";
@@ -368,7 +368,7 @@ export function parseQueueMutation(params: Readonly<Record<string, unknown>>): Q
     if (typeof params.text !== "string" || params.text.length > 200_000) throw new Error("text must be a string (<= 200 KB)");
     let fileIds: FileInputSpec[] | undefined;
     if (params.fileIds !== undefined) {
-      if (!Array.isArray(params.fileIds) || params.fileIds.length > 12) throw new Error("fileIds must be an array");
+      if (!Array.isArray(params.fileIds) || params.fileIds.length > MAX_MESSAGE_FILES) throw new Error("fileIds must be an array");
       const seen = new Set<string>();
       fileIds = [];
       for (const raw of params.fileIds) {

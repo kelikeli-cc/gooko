@@ -5,7 +5,6 @@ import UniformTypeIdentifiers
 /// iOS 26 Liquid Glass chat composer: a single-row 48 pt pill (`+`, input, send/stop) that expands smoothly for
 /// multi-line text, staged attachments, and queue edits; native image paste via `UITextView`.
 public struct ChatComposerBar: View {
-    public static let maxAttachments = 12
     /// A staged picture in the tray: big enough to tell what it is; a tap opens it full screen.
     static let thumbSize: CGFloat = 88
 
@@ -15,6 +14,8 @@ public struct ChatComposerBar: View {
     @Binding var text: String
     @Binding var stagedAttachments: [StagedAttachment]
     @Binding var isInputFocused: Bool
+    /// How many files go with a message, as the server says.
+    let maxAttachments: Int
     let isRunning: Bool
     /// Stop applies though no turn runs (a compaction, a message on its way): an empty composer offers Stop.
     let canStop: Bool
@@ -48,6 +49,7 @@ public struct ChatComposerBar: View {
         text: Binding<String>,
         stagedAttachments: Binding<[StagedAttachment]>,
         isInputFocused: Binding<Bool>,
+        maxAttachments: Int,
         isRunning: Bool,
         canStop: Bool = false,
         isConnected: Bool,
@@ -72,6 +74,7 @@ public struct ChatComposerBar: View {
         self._text = text
         self._stagedAttachments = stagedAttachments
         self._isInputFocused = isInputFocused
+        self.maxAttachments = maxAttachments
         self.isRunning = isRunning
         self.canStop = canStop
         self.isConnected = isConnected
@@ -114,7 +117,7 @@ public struct ChatComposerBar: View {
     }
 
     private var canAddAttachments: Bool {
-        isConnected && stagedAttachments.count < Self.maxAttachments
+        isConnected && stagedAttachments.count < maxAttachments
     }
 
     public var body: some View {
@@ -201,7 +204,7 @@ public struct ChatComposerBar: View {
             .ignoresSafeArea()
         }
         .sheet(isPresented: $showAttachSheet, onDismiss: finishSelection) {
-            AttachSheet(staged: stagedAttachments, limit: Self.maxAttachments, action: $pendingAction)
+            AttachSheet(staged: stagedAttachments, limit: maxAttachments, action: $pendingAction)
         }
         .sheet(item: $library) { request in
             LibraryPicker(selection: request.selection) { selection in

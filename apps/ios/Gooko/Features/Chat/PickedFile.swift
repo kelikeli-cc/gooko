@@ -1,29 +1,37 @@
 import Foundation
 
-/// A file picked in Files, read off the main actor with its size checked.
+/// A file picked in Files, copied out of its security scope off the main actor with its size checked. The upload reads
+/// the copy from disk, so a large file never sits in memory whole.
 enum PickedFile {
-    static func read(_ url: URL, maxBytes: Int) async -> Result<Data, Error> {
+    struct Copy: Sendable {
+        /// Ours to remove once uploaded.
+        let file: URL
+        let size: Int
+    }
+
+    static func tooLarge(_ maxBytes: Int) -> TransportError {
+        TransportError.requestFailed(L10n.t("error.file.tooLarge", max(1, maxBytes / (1024 * 1024))))
+    }
+
+    static func copy(_ url: URL, maxBytes: Int) async -> Result<Copy, Error> {
         await Task.detached(priority: .userInitiated) {
             let accessed = url.startAccessingSecurityScopedResource()
             defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("gooko-\(UUID().uuidString)")
             do {
                 let values = try url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
                 if values.isDirectory == true {
-                    return .failure(TransportError.requestFailed(L10n.t("error.file.folderUnsupported")))
+                    throw TransportError.requestFailed(L10n.t("error.file.folderUnsupported"))
                 }
-                let maxMB = max(1, maxBytes / (1024 * 1024))
-                if let size = values.fileSize, size > maxBytes {
-                    return .failure(TransportError.requestFailed(L10n.t("error.file.tooLarge", maxMB)))
-                }
-                let data = try Data(contentsOf: url)
-                if data.count > maxBytes {
-                    return .failure(TransportError.requestFailed(L10n.t("error.file.tooLarge", maxMB)))
-                }
-                if data.isEmpty {
-                    return .failure(TransportError.requestFailed(L10n.t("error.file.empty")))
-                }
-                return .success(data)
+                if let size = values.fileSize, size > maxBytes { throw Self.tooLarge(maxBytes) }
+                try FileManager.default.copyItem(at: url, to: file)
+                // The copy's own size: a file still coming down from iCloud can say another one before.
+                let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                if size > maxBytes { throw Self.tooLarge(maxBytes) }
+                if size == 0 { throw TransportError.requestFailed(L10n.t("error.file.empty")) }
+                return .success(Copy(file: file, size: size))
             } catch {
+                try? FileManager.default.removeItem(at: file)
                 return .failure(error)
             }
         }.value

@@ -1,0 +1,29 @@
+// What the composer and the new-task dialog do with files a person adds, before any is sent. The limits are the
+// server's (`HostInfo.uploads`); the app has no numbers of its own.
+import type { UploadLimits } from "../../../src/protocol.ts";
+
+/** Before the server has said what it takes (or an older one, which never does), nothing is refused here: it refuses. */
+export const NO_LIMITS: UploadLimits = { maxFileBytes: Number.POSITIVE_INFINITY, maxFiles: Number.POSITIVE_INFINITY };
+
+export interface SortedFiles<F> {
+  readonly take: readonly F[];
+  readonly tooLarge: readonly F[];
+  /** Some that would have been taken are left out: the message has no room for them. */
+  readonly tooMany: boolean;
+}
+
+/** Which of the added files go up, beside the `held` ones already there. One that is too large takes no place. */
+export function sortIncoming<F extends { readonly size: number }>(files: readonly F[], held: number, limits: UploadLimits): SortedFiles<F> {
+  const fits = files.filter((file) => file.size <= limits.maxFileBytes);
+  const room = Math.max(0, limits.maxFiles - held);
+  return { take: fits.slice(0, room), tooLarge: files.filter((file) => file.size > limits.maxFileBytes), tooMany: fits.length > room };
+}
+
+const WHOLE_NAME = 24;
+const NAME_END = 12;
+
+/** A long file name in two parts, so it can be cut in the middle and its end, with the extension, stays in view. */
+export function splitFileName(name: string): readonly [head: string, tail: string] {
+  const chars = Array.from(name);
+  return chars.length <= WHOLE_NAME ? [name, ""] : [chars.slice(0, -NAME_END).join(""), chars.slice(-NAME_END).join("")];
+}

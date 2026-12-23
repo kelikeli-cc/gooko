@@ -1,8 +1,9 @@
-// A line at the top of the composer for what it could not take (too many files, a file too large, an upload still
-// going or failed): it sits where the person is looking, instead of a toast across the window, and goes after a while.
+// A line at the top of the composer for what it could not do (too many files, sending while one still uploads): it sits
+// where the person is looking, instead of a toast across the window, and goes after a while. What is wrong with one file
+// is said on that file (components/FileCard.tsx).
 import * as stylex from "@stylexjs/stylex";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { IconCrossMedium } from "@/icons/central";
+import { IconCrossMedium, IconExclamationTriangle } from "@/icons/central";
 import { colors, radii } from "@/theme/tokens.stylex";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
@@ -29,6 +30,7 @@ export function ComposerNotice({ text, onDismiss }: { text: string; onDismiss: (
   const t = useT();
   return (
     <div role="alert" {...stylex.props(styles.notice)}>
+      <Icon icon={IconExclamationTriangle} size={14} className={stylex.props(styles.mark).className} />
       <span {...stylex.props(styles.text)}>{text}</span>
       <button type="button" aria-label={t("common.close")} onClick={onDismiss} {...stylex.props(styles.close)}>
         <Icon icon={IconCrossMedium} size={14} />
@@ -45,10 +47,11 @@ const styles = stylex.create({
     paddingTop: 10,
     paddingRight: 10,
     paddingLeft: 16,
-    color: colors.danger,
+    color: colors.strong,
     fontSize: 12.5,
     lineHeight: "18px",
   },
+  mark: { flex: "none", marginTop: 2, color: colors.danger },
   text: { flex: 1, minWidth: 0, overflowWrap: "anywhere" },
   close: {
     display: "inline-grid",

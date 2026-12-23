@@ -172,9 +172,8 @@ public final class ComposerDraftStore {
     public func removeAttachment(id: UUID, for key: String) {
         uploadTasks.removeValue(forKey: id)?.cancel()
         guard var list = stagedAttachments[key] else { return }
-        let before = list.count
-        list.removeAll { $0.id == id }
-        guard list.count != before else { return }
+        guard let index = list.firstIndex(where: { $0.id == id }) else { return }
+        if let file = list.remove(at: index).retryFile { try? FileManager.default.removeItem(at: file) }
         if list.isEmpty { stagedAttachments.removeValue(forKey: key) } else { stagedAttachments[key] = list }
         syncRefs(key)
         revision &+= 1

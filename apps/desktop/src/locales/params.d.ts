@@ -178,10 +178,11 @@ export interface MessageParams {
   "queue.cleared": { readonly count: number };
   "queue.attachments": { readonly count: number };
   "composer.notSentWhy": { readonly error: string | number };
+  "composer.dropHint": { readonly max: string | number };
   "composer.removeAttachment": { readonly name: string | number };
   "composer.pastedFileN": { readonly n: string | number };
   "composer.tooManyFiles": { readonly max: string | number };
-  "composer.fileTooLarge": { readonly max: string | number; readonly name: string | number };
+  "composer.fileTooLarge": { readonly max: string | number; readonly size: string | number };
   "media.zoom": { readonly name: string | number };
   "media.showMoreImages": { readonly count: number };
   "media.fileDownloaded": { readonly name: string | number };

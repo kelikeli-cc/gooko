@@ -1,6 +1,9 @@
 import Foundation
 
 extension AppState {
+    /// What the server takes as attachments.
+    var uploadLimits: UploadLimits { hostInfo?.uploads ?? .unlimited }
+
     /// Downloads raw bytes of a content-addressed file (`GET /v1/files/<id>[?variant=thumb]`) over pinned TLS.
     public func readFileData(fileId: String, thumb: Bool = false) async throws -> Data {
         guard let target = await connection.currentHTTPSTarget() else { throw TransportError.disconnected }

@@ -27,9 +27,11 @@ import type {
   ServerMessage,
   SuggestionInfo,
   TaskInfo,
+  UploadLimits,
 } from "../../../src/protocol.ts";
 import { runningParts } from "../../../src/shared/draft-parts.ts";
 import type { OpenInAppInfo, OpenInAppKey } from "../electron/open-in-apps.ts";
+import { NO_LIMITS } from "./attachments.ts";
 import { EarlierPages } from "./clientEarlier.ts";
 import { reduceClientLiveEvent } from "./clientLive.ts";
 import type {
@@ -200,6 +202,11 @@ export class GookoClient {
 
   get hasFileProtocol(): boolean {
     return Boolean(this.#bridge?.hasFileProtocol?.());
+  }
+
+  /** What the server takes as attachments. */
+  get uploadLimits(): UploadLimits {
+    return this.hostInfo?.uploads ?? NO_LIMITS;
   }
 
   get serverHost(): string | undefined {

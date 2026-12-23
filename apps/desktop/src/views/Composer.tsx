@@ -20,6 +20,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowUp } from "@/icons/central";
+import { NO_LIMITS, sortIncoming } from "../attachments.ts";
 import type { FileObject, GookoClient, QueuedMessage } from "../client.ts";
 import { modalIsOpen } from "../components/focusTrap.ts";
 import { ImageLightbox, type LightboxImage } from "../components/LazyImageLightbox.tsx";
@@ -36,6 +37,7 @@ import { ComposerAttachTrigger } from "./ComposerAttachTrigger.tsx";
 import { ComposerEditor, type ComposerEditorHandle } from "./ComposerEditor.tsx";
 import { ComposerNotice, useComposerNotice } from "./ComposerNotice.tsx";
 import { escapeOutcome, windowEscContext } from "./conversation/escapeStop.ts";
+import { useRefusedFiles } from "./useRefusedFiles.ts";
 import { unsentTextFallback, useUnsentFirstMessage } from "./useUnsentFirstMessage.ts";
 
 export type SendHow = "prompt" | "steer" | "follow_up";
@@ -49,9 +51,6 @@ export interface ComposerHandle {
   cancelQueueEdit(): void;
 }
 
-const MAX_ATTACHMENTS = 12;
-const MAX_FILE_BYTES = 50 * 1024 * 1024;
-const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 const LONG_PASTE_CHARS = 8000;
 const LONG_PASTE_LINES = 200;
 const VIDEO_NAME = /\.(mp4|m4v|mov|webm)$/i;
@@ -160,6 +159,7 @@ export const Composer = memo(function Composer({
   const input = useRef<ComposerEditorHandle>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const { notice, say, clear: clearNotice } = useComposerNotice();
+  const { refused, refuse, dismiss: dismissRefused, clear: clearRefused } = useRefusedFiles();
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const mountedRef = useRef(true);
@@ -298,13 +298,12 @@ export const Composer = memo(function Composer({
           if (removedIdsRef.current.has(id)) return;
           const msg = err instanceof Error ? err.message : String(err);
           patch({ status: "error", error: msg });
-          if (mountedRef.current) say(msg);
         })
         .finally(() => {
           removedIdsRef.current.delete(id);
         });
     },
-    [draftKey, onUploadFile, say],
+    [draftKey, onUploadFile],
   );
 
   // The ids of the files taken.
@@ -315,20 +314,12 @@ export const Composer = memo(function Composer({
       const list = Array.from(incoming);
       if (!list.length) return added;
       const currentCount = isEditingQueue ? editItemsRef.current.length : draftKey ? draftStore.getAttachments(draftKey).length : itemsRef.current.length;
-      const room = MAX_ATTACHMENTS - currentCount;
-      if (room <= 0) {
-        say(t("composer.tooManyFiles", { max: MAX_ATTACHMENTS }));
-        return added;
-      }
-      if (list.length > room) {
-        say(t("composer.tooManyFiles", { max: MAX_ATTACHMENTS }));
-      }
-      for (const file of list.slice(0, room)) {
+      const limits = client?.uploadLimits ?? NO_LIMITS;
+      const { take, tooLarge, tooMany } = sortIncoming(list, currentCount, limits);
+      refuse(tooLarge, limits.maxFileBytes);
+      if (tooMany) say(t("composer.tooManyFiles", { max: limits.maxFiles }));
+      for (const file of take) {
         const isVideo = VIDEO_NAME.test(file.name);
-        if (file.size > (isVideo ? MAX_VIDEO_BYTES : MAX_FILE_BYTES)) {
-          say(t("composer.fileTooLarge", { name: file.name, max: isVideo ? "200 MB" : "50 MB" }));
-          continue;
-        }
         const id = `att-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
         const isImage = isImageFile(file);
         const previewUrl = (isImage && !isHeicFile(file)) || isVideo ? URL.createObjectURL(file) : undefined;
@@ -350,7 +341,7 @@ export const Composer = memo(function Composer({
       }
       return added;
     },
-    [draftKey, initialFiles, initialText, isEditingQueue, onUploadFile, t, uploadEntry, say],
+    [client, draftKey, initialFiles, initialText, isEditingQueue, onUploadFile, refuse, t, uploadEntry, say],
   );
 
   const retryItem = useCallback(
@@ -367,6 +358,11 @@ export const Composer = memo(function Composer({
   );
 
   const removeItem = (id: string) => {
+    if (refused.some((it) => it.id === id)) {
+      dismissRefused(id);
+      focusInput();
+      return;
+    }
     removedIdsRef.current.add(id);
     if (isEditingQueue) {
       const target = editItemsRef.current.find((it) => it.id === id);
@@ -549,6 +545,7 @@ export const Composer = memo(function Composer({
     // has it (so leaving meanwhile loses nothing), and a failure puts it back.
     textRef.current = "";
     setTextState("");
+    clearRefused();
     setSendingIds(submittedIds);
     try {
       const sent = await onSend(message, how, readyFiles.length > 0 ? readyFiles : undefined);
@@ -632,7 +629,14 @@ export const Composer = memo(function Composer({
         )}
         <div {...stylex.props(composerStyles.write)} onPointerDown={(e) => e.target === e.currentTarget && input.current?.focus()}>
           {notice && <ComposerNotice text={notice} onDismiss={clearNotice} />}
-          <ComposerAttachments items={items} busy={busy} client={client} onPreview={openAttachmentLightbox} onRetry={retryItem} onRemove={removeItem} />
+          <ComposerAttachments
+            items={refused.length ? [...items, ...refused] : items}
+            busy={busy}
+            client={client}
+            onPreview={openAttachmentLightbox}
+            onRetry={retryItem}
+            onRemove={removeItem}
+          />
 
           <div {...stylex.props(composerStyles.inputWrap)}>
             {runningHint && !text && (

@@ -15,7 +15,7 @@ struct VideoAttachmentTests {
 
         #expect(VideoAttachment.isVideo(directory))
         await L10n.withLanguage(.zhHans) {
-            switch await VideoAttachment.prepare(directory) {
+            switch await VideoAttachment.prepare(directory, maxBytes: .max) {
             case .failure(let error):
                 #expect(error.localizedDescription == "不支持直接上传文件夹")
             case .success(let prepared):
@@ -24,7 +24,7 @@ struct VideoAttachmentTests {
             }
         }
         await L10n.withLanguage(.en) {
-            switch await VideoAttachment.prepare(directory) {
+            switch await VideoAttachment.prepare(directory, maxBytes: .max) {
             case .failure(let error):
                 #expect(error.localizedDescription == "Folders can’t be uploaded directly")
             case .success(let prepared):
@@ -32,5 +32,26 @@ struct VideoAttachmentTests {
                 Issue.record("Prepared a folder as a video file")
             }
         }
+    }
+
+    @Test("A picked file is held to the server's limit, and one it takes is copied for the upload")
+    func picksFilesWithinTheLimit() async throws {
+        let picked = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).zip")
+        try Data(count: 3 * 1024 * 1024).write(to: picked)
+        defer { try? FileManager.default.removeItem(at: picked) }
+
+        await L10n.withLanguage(.en) {
+            switch await PickedFile.copy(picked, maxBytes: 2 * 1024 * 1024) {
+            case .failure(let error):
+                #expect(error.localizedDescription == "File exceeds the 2 MB limit")
+            case .success(let copy):
+                try? FileManager.default.removeItem(at: copy.file)
+                Issue.record("Took a file over the limit")
+            }
+        }
+        let copy = try await PickedFile.copy(picked, maxBytes: 3 * 1024 * 1024).get()
+        defer { try? FileManager.default.removeItem(at: copy.file) }
+        #expect(copy.size == 3 * 1024 * 1024)
+        #expect(copy.file != picked)
     }
 }
