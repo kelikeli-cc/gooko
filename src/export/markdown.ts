@@ -68,8 +68,10 @@ export class Transcript {
   }
 
   #notice(notice: ProjectedNotice, at: number | undefined): string {
-    if (notice.kind === "routine_result") return this.#say(notice.name ?? this.#options.names.notice, at, [notice.body]);
-    if (notice.kind !== "notes") return this.#say(this.#options.names.notice, at, [notice.body]);
+    if (notice.kind !== "notes") {
+      const from = notice.kind === "routine_result" ? notice.name : undefined;
+      return this.#say(from ?? this.#options.names.notice, at, [notice.body]);
+    }
     const cards = (notice.cards ?? []).map((card) => `**${card.title}**\n\n${this.#readable(card.reply, card.files)}`);
     return this.#say(this.#options.names.notice, at, [...cards, notice.body, notice.rest?.body]);
   }
@@ -101,6 +103,6 @@ export class Transcript {
   }
 }
 
-const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
+export const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
 
 const answered = (item: AnswerItem): string => `> ${oneLine(item.question)}\n\n${item.answer}`;

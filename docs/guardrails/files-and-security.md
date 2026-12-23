@@ -80,7 +80,7 @@ previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.sw
 - **I10 An export holds only the person's own things, and nothing that gives access.** `GET /v1/export` takes no user:
   it exports whoever the device belongs to, an owner too, and stops when the device is removed. `src/export/archive.ts`
   names each thing it takes, so what is not named stays out: saved secrets, sign-ins, devices, integrations, a
-  project's `env` and scripts. It skips hidden files and follows no symlink. The ZIP is written to the connection as it
+  project's `env`, and scripts. It skips hidden files and follows no symlink. The ZIP is written to the connection as it
   is read (I9), so it has no `content-length`: an error must cut the connection, never end the answer, or an app
   would take half an archive for a whole one.
 

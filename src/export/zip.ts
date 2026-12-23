@@ -24,6 +24,20 @@ const MADE_BY = (3 << 8) | VERSION;
 const FILE_MODE = (0o100644 << 16) >>> 0;
 const CHUNK_BYTES = 64 * 1024;
 
+/** Text that comes line by line, put together: each buffer costs a trip to another thread to compress. */
+async function* inBuffers(parts: Iterable<string> | AsyncIterable<Buffer | string>): AsyncGenerator<Buffer, void, undefined> {
+  let text = "";
+  for await (const part of parts) {
+    if (typeof part === "string") text += part;
+    if (text && (typeof part !== "string" || text.length >= CHUNK_BYTES)) {
+      yield Buffer.from(text);
+      text = "";
+    }
+    if (typeof part !== "string") yield part;
+  }
+  if (text) yield Buffer.from(text);
+}
+
 /** The files as one ZIP, in chunks. Stopping early (`return`) stops the file being read. */
 export async function* zip(files: AsyncIterable<ZipFile>): AsyncGenerator<Buffer, void, undefined> {
   const directory: Buffer[] = [];
@@ -44,8 +58,7 @@ export async function* zip(files: AsyncIterable<ZipFile>): AsyncGenerator<Buffer
     let size = 0;
     let packed = 0;
     const counted = async function* () {
-      for await (const part of typeof file.content === "string" ? [file.content] : file.content) {
-        const chunk = typeof part === "string" ? Buffer.from(part) : part;
+      for await (const chunk of inBuffers(typeof file.content === "string" ? [file.content] : file.content)) {
         crc = crc32(chunk, crc);
         size += chunk.length;
         yield chunk;

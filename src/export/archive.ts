@@ -6,7 +6,7 @@ import { constants } from "node:fs";
 import { type FileHandle, open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
-import { assistantDir, listAssistants, readAssistant, sharedDir, userFile } from "../assistant.ts";
+import { assistantDir, assistantSlugFromId, listAssistants, sharedDir, userFile } from "../assistant.ts";
 import { projectEntries } from "../entry-projection.ts";
 import { blobPath } from "../files/blobs.ts";
 import { type ExportedFile, queryPersonFiles } from "../files/store.ts";
@@ -17,12 +17,10 @@ import type { Localizer } from "../local-text.ts";
 import { personGookoDir } from "../people.ts";
 import { loadProjects, projectNotesPath } from "../projects.ts";
 import type { ProjectedEntry } from "../protocol.ts";
-import { parseAssistantConversationId } from "../shared/conversation-ids.ts";
 import { fileNameFor, filePreviewKind } from "../shared/file-preview.ts";
-import { safeSlice } from "../shared/message-format.ts";
-import type { ConversationRow, Store } from "../store.ts";
-import { calendarDay, personTimeZone } from "../time-zone.ts";
-import { Transcript, type TranscriptOptions } from "./markdown.ts";
+import type { Store } from "../store.ts";
+import { personTimeZone } from "../time-zone.ts";
+import { oneLine, Transcript, type TranscriptOptions } from "./markdown.ts";
 import type { ZipFile } from "./zip.ts";
 
 export interface ExportOptions {
@@ -32,13 +30,10 @@ export interface ExportOptions {
   /** Whether the pictures and files in the conversations go in as well. */
   readonly withFiles: boolean;
   readonly say: Localizer;
-  /** Asked again and again while the archive is written: throws once the device may no longer have it. */
-  readonly check: () => void;
 }
 
 /** Read and projected at once; the server answers others between two of them. */
 const ENTRIES_AT_ONCE = 50;
-const MAX_NAME_CHARS = 80;
 /** Kinds of files that get smaller; pictures, videos, PDF and office files are compressed already. */
 const COMPRESSIBLE = new Set(["text", "markdown", "table", "svg", "web"]);
 
@@ -57,42 +52,48 @@ export async function* exportedFiles(options: ExportOptions): AsyncGenerator<Zip
   const projects = loadProjects(home).filter((p) => p.userId === userId);
   const projectTitle = new Map(projects.map((p) => [p.id, p.title]));
   const zone = personTimeZone(store, userId);
+  // One for all: making a formatter costs a hundred times what using it does.
   const clock = new Intl.DateTimeFormat("sv-SE", { dateStyle: "short", timeStyle: "short", timeZone: zone });
-  const transcripts: Omit<TranscriptOptions, "names"> = {
+  const own = readIdentity(home, userId).name;
+  const assistants = listAssistants(home).filter((a) => a.userId === userId);
+  const assistantName = new Map(assistants.map((a) => [a.id, a.name]));
+  const transcript = (assistant: string): TranscriptOptions => ({
+    names: { person: store.accounts.user(userId)?.name ?? "", assistant, notice: say("Notice", "通知"), stopped: say("Stopped", "已停止") },
     time: (at) => clock.format(at),
-    // Every transcript is two folders deep.
-    linkTo: (file) => (files.has(file.id) ? `../../${files.get(file.id)!.path}` : undefined),
-  };
-  const person = store.accounts.user(userId)?.name ?? "";
-  const speaker = speakers(home, userId);
+    linkTo: (file) => {
+      const kept = files.get(file.id);
+      // Every transcript is two folders deep.
+      return kept && `../../${kept.path}`;
+    },
+  });
 
   const index: unknown[] = [];
   for (const row of store.listConversations()) {
     if (row.userId !== userId || store.lastSeq(row.id) === 0) continue;
-    const assistant = speaker(row);
+    const slug = assistantSlugFromId(row.kind === "assistant" ? row.id : row.ownerConversation);
+    const assistant = (slug && assistantName.get(slug)) || (row.kind === "assistant" ? row.title : own);
     const project = row.project ? (projectTitle.get(row.project) ?? row.project) : undefined;
-    const names = { person, assistant, notice: say("Notice", "通知"), stopped: say("Stopped", "已停止") };
-    const day = calendarDay(row.createdAt, zone);
-    const written: string[] = [];
-    // A long-lived chat goes on for years: a file a month. A task or a scheduled run is one piece of work, one file.
-    const longLived = row.kind === "main" || row.kind === "assistant";
-    let month = day.slice(0, 7);
-    const monthOf = (entry: ProjectedEntry) => {
-      if (entry.timestamp !== undefined) month = calendarDay(entry.timestamp, zone).slice(0, 7);
-      return month;
-    };
-    for await (const part of inGroups(entriesOf(options, row.id), longLived ? monthOf : () => "")) {
-      const title = longLived ? `${assistant} · ${part.key}` : row.title;
-      const path = longLived
-        ? name(`chats/${safeName(assistant)}`, part.key, ".md")
-        : row.kind === "run"
-          ? name(`scheduled/${safeName(row.title)}`, clock.format(row.createdAt).replace(":", "."), ".md")
-          : name(`tasks/${safeName(project ?? say("No project", "不在项目里"))}`, `${day} ${row.title}`, ".md");
-      written.push(path);
-      yield { name: path, modifiedAt: row.lastActivityAt ?? row.createdAt, content: markdown(title, part.items, { ...transcripts, names }) };
+    const modifiedAt = row.lastActivityAt ?? row.createdAt;
+    const created = clock.format(row.createdAt);
+    const transcripts: string[] = [];
+    if (row.kind === "main" || row.kind === "assistant") {
+      // It goes on for years: a file a month.
+      const monthOf = ({ timestamp }: ProjectedEntry) => (timestamp === undefined ? undefined : clock.format(timestamp).slice(0, 7));
+      for await (const { key: month, items } of inGroups(entriesOf(options, row.id), created.slice(0, 7), monthOf)) {
+        const path = name(`chats/${safeName(assistant)}`, month, ".md");
+        transcripts.push(path);
+        yield { name: path, modifiedAt, content: markdown(`${assistant} · ${month}`, items, transcript(assistant)) };
+      }
+    } else {
+      const path =
+        row.kind === "run"
+          ? name(`scheduled/${safeName(row.title)}`, created.replace(":", "."), ".md")
+          : name(`tasks/${safeName(project ?? say("No project", "不在项目里"))}`, `${created.slice(0, 10)} ${row.title}`, ".md");
+      transcripts.push(path);
+      yield { name: path, modifiedAt, content: markdown(row.title, entriesOf(options, row.id), transcript(assistant)) };
     }
     const messages = `data/conversations/${row.id}.jsonl`;
-    yield { name: messages, modifiedAt: row.lastActivityAt ?? row.createdAt, content: jsonLines(entriesOf(options, row.id)) };
+    yield { name: messages, modifiedAt, content: jsonLines(entriesOf(options, row.id)) };
     const task = row.kind === "session" ? store.tasks.get(row.id) : undefined;
     index.push({
       id: row.id,
@@ -111,7 +112,7 @@ export async function* exportedFiles(options: ExportOptions): AsyncGenerator<Zip
         laterUntil: iso(task.parkUntil),
         laterNote: task.parkNote ?? undefined,
       }),
-      transcripts: written,
+      transcripts,
       messages,
     });
   }
@@ -121,7 +122,26 @@ export async function* exportedFiles(options: ExportOptions): AsyncGenerator<Zip
     store
       .listSchedules()
       .filter((s) => s.userId === userId)
-      .map(({ userId: _, missingSecrets: _missing, upcoming: _upcoming, ...schedule }) => schedule),
+      // Not its script, which may hold keys, as a project's may.
+      .map((s) => ({
+        name: s.name,
+        description: s.description,
+        enabled: s.enabled,
+        kind: s.kind,
+        cron: s.cronExpr,
+        runAt: iso(s.runAt),
+        until: iso(s.untilAt),
+        timezone: s.timezone,
+        project: s.project && (projectTitle.get(s.project) ?? s.project),
+        assistant: s.assistant && (assistantName.get(s.assistant) ?? s.assistant),
+        prompt: s.prompt,
+        model: s.model,
+        thinking: s.thinking,
+        delivery: s.delivery,
+        createdAt: iso(s.createdAt),
+        lastRunAt: iso(s.lastRunAt),
+        lastSummary: s.lastSummary,
+      })),
   );
   yield json(
     "data/suggestions.json",
@@ -136,8 +156,8 @@ export async function* exportedFiles(options: ExportOptions): AsyncGenerator<Zip
   );
 
   yield* fileAt(userFile(home, userId), "about-you.md");
-  yield* assistantHome(personGookoDir(home, userId), name("assistants", readIdentity(home, userId).name));
-  for (const a of listAssistants(home).filter((assistant) => assistant.userId === userId)) {
+  yield* assistantHome(personGookoDir(home, userId), name("assistants", own));
+  for (const a of assistants) {
     const folder = name("assistants", a.name);
     yield json(`${folder}/assistant.json`, { name: a.name, description: a.description, model: a.model, thinking: a.thinking, createdAt: iso(a.createdAt) });
     yield* assistantHome(assistantDir(home, userId, a.id), folder);
@@ -156,7 +176,6 @@ export async function* exportedFiles(options: ExportOptions): AsyncGenerator<Zip
 
   const kept: unknown[] = [];
   for (const file of files.values()) {
-    options.check();
     const stored = fileAt(blobPath(home, file.id), file.path, {
       modifiedAt: file.createdAt,
       compress: COMPRESSIBLE.has(filePreviewKind(file.path, file.mediaType)),
@@ -169,22 +188,11 @@ export async function* exportedFiles(options: ExportOptions): AsyncGenerator<Zip
   if (withFiles) yield json("data/files.json", kept);
 }
 
-/** Who answers in a conversation: the assistant it is with, or the one whose list the work is on. */
-function speakers(home: GookoHome, userId: string): (row: ConversationRow) => string {
-  const own = readIdentity(home, userId).name;
-  return (row) => {
-    const slug = parseAssistantConversationId(row.kind === "assistant" ? row.id : row.ownerConversation)?.slug;
-    if (!slug) return own;
-    return readAssistant(home, userId, slug)?.name ?? (row.kind === "assistant" ? row.title : own);
-  };
-}
-
 /** What a conversation holds as the apps show it, oldest first, up to where it was when this began. */
-async function* entriesOf({ home, store, check }: ExportOptions, conversationId: string): AsyncGenerator<ProjectedEntry, void, undefined> {
+async function* entriesOf({ home, store }: ExportOptions, conversationId: string): AsyncGenerator<ProjectedEntry, void, undefined> {
   const last = store.lastSeq(conversationId);
   let after = 0;
   while (after < last) {
-    check();
     // A page of steps writes little, and what is written at once is all that would let others in between.
     await setImmediate();
     const rows = store.entriesAfter(conversationId, after, ENTRIES_AT_ONCE);
@@ -196,7 +204,7 @@ async function* entriesOf({ home, store, check }: ExportOptions, conversationId:
 
 async function* markdown(title: string, entries: AsyncIterable<ProjectedEntry>, options: TranscriptOptions): AsyncGenerator<string, void, undefined> {
   const transcript = new Transcript(options);
-  yield `# ${title.replace(/\s+/g, " ").trim()}\n\n`;
+  yield `# ${oneLine(title)}\n\n`;
   for await (const entry of entries) yield transcript.add(entry);
 }
 
@@ -204,23 +212,27 @@ async function* jsonLines(items: AsyncIterable<unknown>): AsyncGenerator<string,
   for await (const item of items) yield `${JSON.stringify(item)}\n`;
 }
 
-/** Neighbours with the same key as one group. A group is read to its end before the next one is asked for. */
-async function* inGroups<T>(items: AsyncIterable<T>, keyOf: (item: T) => string): AsyncGenerator<{ key: string; items: AsyncIterable<T> }, void, undefined> {
-  const source = items[Symbol.asyncIterator]();
+/** Neighbours with the same key as one group; an entry without one stays where it is. A group is read to its end before the next one is asked for. */
+async function* inGroups(
+  entries: AsyncGenerator<ProjectedEntry, void, undefined>,
+  firstKey: string,
+  keyOf: (entry: ProjectedEntry) => string | undefined,
+): AsyncGenerator<{ readonly key: string; readonly items: AsyncIterable<ProjectedEntry> }, void, undefined> {
   try {
-    let next = await source.next();
+    let next = await entries.next();
+    let key = firstKey;
     while (!next.done) {
-      const key = keyOf(next.value);
+      key = keyOf(next.value) ?? key;
       const group = async function* () {
-        while (!next.done && keyOf(next.value) === key) {
+        while (!next.done && (keyOf(next.value) ?? key) === key) {
           yield next.value;
-          next = await source.next();
+          next = await entries.next();
         }
       };
       yield { key, items: group() };
     }
   } finally {
-    await source.return?.();
+    await entries.return();
   }
 }
 
@@ -264,9 +276,7 @@ function safeName(text: string): string {
     .replace(/[<>:"/\\|?*\s\p{Cc}]+/gu, " ")
     .trim()
     .replace(/^\.+/, "");
-  if (plain.length <= MAX_NAME_CHARS) return safeFileName(plain || "untitled").replace(/[. ]+$/, "");
-  const extension = /\.[a-z0-9]{1,8}$/i.exec(plain)?.[0] ?? "";
-  return safeFileName(`${safeSlice(plain, 0, MAX_NAME_CHARS).trim()}${extension}`).replace(/[. ]+$/, "");
+  return safeFileName(plain || "untitled").replace(/[. ]+$/, "");
 }
 
 /** Gives out paths, none twice: `Fix login.md`, `Fix login (2).md`. A Mac takes `a` and `A` for one name. */
@@ -314,8 +324,8 @@ function readme(say: Localizer, withFiles: boolean): string {
     say("- `scheduled-tasks.json` and `suggestions.json`", "- `scheduled-tasks.json` 和 `suggestions.json`：定时任务和待定的建议"),
     "",
     say(
-      "Not included: saved secrets, sign-ins, paired devices, integrations, project environment variables and scripts, the code in your projects, and other files your assistants keep in their folders.",
-      "不包括：保存的密钥、登录信息、已配对的设备、应用集成、项目的环境变量和脚本、项目里的代码，以及助手文件夹里的其他文件",
+      "Not included: saved secrets, sign-ins, paired devices, integrations, environment variables and scripts of projects and scheduled tasks, the code in your projects, and other files your assistants keep in their folders.",
+      "不包括：保存的密钥、登录信息、已配对的设备、应用集成、项目和定时任务的环境变量与脚本、项目里的代码，以及助手文件夹里的其他文件",
     ),
     "",
   ];

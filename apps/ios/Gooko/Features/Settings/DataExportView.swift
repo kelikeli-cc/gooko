@@ -65,12 +65,8 @@ struct DataExportView: View {
 
     private func start(_ export: PinnedHTTPSClient.ExportOffer) {
         let presenter = { UIWindow.current?.topPresenter }
-        let measured = withFiles && export.filesBytes > 0
-        HostFileOpener.shared.fetch(name: export.name, measured: measured, presenter: presenter) { onProgress in
-            // A phone that locks itself stops the download.
-            UIApplication.shared.isIdleTimerDisabled = true
-            defer { UIApplication.shared.isIdleTimerDisabled = false }
-            return try await appState.downloadExport(export, withFiles: withFiles, onProgress: onProgress)
+        HostFileOpener.shared.fetch(name: export.name, presenter: presenter) { onProgress in
+            try await appState.downloadExport(export, withFiles: withFiles, onProgress: onProgress)
         } then: { file in
             let share = UIActivityViewController(activityItems: [file], applicationActivities: nil)
             // Called for each app tried: the file goes once one took it, or the sheet is closed.

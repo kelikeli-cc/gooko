@@ -426,7 +426,7 @@ export function createFileFetch(getTarget: () => HttpTarget | undefined, getCach
       const target = getTarget();
       if (!target) return new Response("offline", { status: 503, headers: CORS_HEADERS });
       try {
-        return await streamPassthrough(target, request, `/v1/export${url.searchParams.get("files") === "0" ? "?files=0" : ""}`, 60_000);
+        return await streamPassthrough(target, request, `/v1/export${url.search}`, 60_000);
       } catch (error) {
         return new Response(String(errorField(error, "message") || "export error"), { status: 502, headers: CORS_HEADERS });
       }

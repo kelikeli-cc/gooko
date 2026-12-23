@@ -4,28 +4,20 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { queryPersonFiles } from "../files/store.ts";
-import type { GookoHome } from "../home.ts";
-import type { Localizer } from "../local-text.ts";
-import type { Store } from "../store.ts";
+import { personFilesBytes } from "../files/store.ts";
 import { calendarDay, personTimeZone } from "../time-zone.ts";
-import { exportedFiles } from "./archive.ts";
+import { type ExportOptions, exportedFiles } from "./archive.ts";
 import { zip } from "./zip.ts";
 
 /** People whose export is being written: one at a time each. */
 const exporting = new Set<string>();
 
-export interface ExportCall {
-  readonly home: GookoHome;
-  readonly store: Store;
-  readonly userId: string;
+interface ExportCall extends ExportOptions {
   readonly deviceId: string;
-  /** `?files=0`: without the pictures and files. */
-  readonly withFiles: boolean;
-  readonly say: Localizer;
 }
 
-export async function handleExport({ home, store, userId, deviceId, withFiles, say }: ExportCall, request: IncomingMessage, response: ServerResponse) {
+export async function handleExport({ deviceId, ...options }: ExportCall, request: IncomingMessage, response: ServerResponse) {
+  const { store, userId, say } = options;
   const day = calendarDay(Date.now(), personTimeZone(store, userId));
   const headers = {
     "content-type": "application/zip",
@@ -34,8 +26,7 @@ export async function handleExport({ home, store, userId, deviceId, withFiles, s
     "x-content-type-options": "nosniff",
   };
   if (request.method === "HEAD") {
-    const bytes = queryPersonFiles(store.files.db, userId).reduce((sum, file) => sum + file.size, 0);
-    response.writeHead(200, { ...headers, "x-gooko-files-bytes": String(bytes) }).end();
+    response.writeHead(200, { ...headers, "x-gooko-files-bytes": String(personFilesBytes(store.files.db, userId)) }).end();
     return;
   }
   if (exporting.has(userId)) {
@@ -48,10 +39,13 @@ export async function handleExport({ home, store, userId, deviceId, withFiles, s
   exporting.add(userId);
   try {
     response.writeHead(200, headers);
-    const check = () => {
-      if (!store.isDeviceActive(deviceId)) throw new Error("device removed");
+    const chunks = async function* () {
+      for await (const chunk of zip(exportedFiles(options))) {
+        if (!store.isDeviceActive(deviceId)) throw new Error("the device was removed");
+        yield chunk;
+      }
     };
-    await pipeline(Readable.from(zip(exportedFiles({ home, store, userId, withFiles, say, check })), { objectMode: false }), response);
+    await pipeline(Readable.from(chunks(), { objectMode: false }), response);
   } catch (error) {
     // Closing the connection early is how an app cancels. Anything else cuts it too, so the app knows the file is not whole.
     if ((error as NodeJS.ErrnoException).code !== "ERR_STREAM_PREMATURE_CLOSE") console.error(`export: ${String(error)}`);
