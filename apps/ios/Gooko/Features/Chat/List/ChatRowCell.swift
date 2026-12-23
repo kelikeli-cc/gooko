@@ -407,6 +407,7 @@ final class ChatRowView: UIView {
                 displayName.isEmpty ? ((sourcePath ?? "") as NSString).lastPathComponent : displayName)
         case .openConversation: L10n.t("chat.result.openSession")
         case .quickReply(_, let label): label
+        case .openQuote: L10n.t("chat.a11y.openQuote")
         }
     }
 }

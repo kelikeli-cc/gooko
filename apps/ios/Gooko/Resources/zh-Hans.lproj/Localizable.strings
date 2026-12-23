@@ -225,6 +225,7 @@
 "search.openInBrowser" = "在浏览器中打开";
 "search.copyLink" = "复制链接";
 "chat.a11y.openFile" = "打开 %@";
+"chat.a11y.openQuote" = "查看引用的原文";
 "chat.file.open" = "打开";
 "chat.file.copyPath" = "复制路径";
 "chat.file.keptCopyTitle" = "%@（当时保存的副本）";
@@ -300,6 +301,7 @@
 "chat.switcher.forYou.other" = "%lld 项待处理";
 "chat.undeliveredSteer" = "有消息未送达";
 "chat.selectText" = "选择文本";
+"chat.quote" = "引用";
 "chat.inChatSearch.placeholder" = "搜索消息";
 "chat.inChatSearch.noResults" = "无结果";
 "chat.inChatSearch.prevA11y" = "上一条匹配";
@@ -323,6 +325,8 @@
 "composer.enqueueA11y" = "加入排队";
 "composer.sendA11y" = "发送";
 "composer.removeAttachmentA11y" = "移除附件 %@";
+"composer.replyingToA11y" = "正在回复 %@";
+"composer.removeQuoteA11y" = "移除引用";
 "composer.uploading" = "上传中…";
 "composer.attachLimit" = "每条消息最多 %lld 个附件";
 "composer.someFailed" = "%lld 个附件没加上";

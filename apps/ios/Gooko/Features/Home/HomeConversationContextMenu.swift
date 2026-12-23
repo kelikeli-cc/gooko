@@ -115,7 +115,7 @@ private struct ConversationPeekPreview: View {
     @ViewBuilder
     private func peekRow(for item: DisplayItem) -> some View {
         switch item {
-        case .user(_, let text, let files, let answers, _, _):
+        case .user(_, let text, let files, let answers, _, _, _):
             let summary =
                 !text.isEmpty
                 ? text

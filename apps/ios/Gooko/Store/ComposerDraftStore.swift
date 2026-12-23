@@ -24,10 +24,14 @@ public final class ComposerDraftStore {
         var dirtyCloud: Bool?
         /// The draft's files already on the host: synced with the text, and kept across a relaunch.
         var files: [FileObject]? = nil
+        /// The passage the message being written replies to.
+        var quote: MessageQuote? = nil
 
         var hasContent: Bool {
-            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !(files ?? []).isEmpty
+            !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !(files ?? []).isEmpty || quote != nil
         }
+
+        var record: DraftRecord { DraftRecord(text: text, updatedAt: updatedAt, files: files, quote: quote) }
     }
 
     /// Monotonically incremented on attachment/composer state changes.
@@ -42,7 +46,7 @@ public final class ComposerDraftStore {
 
     @ObservationIgnored private var previewCache: [String: String] = [:]
 
-    @ObservationIgnored public var cloudPusher: (@MainActor (String, String, Double, [FileObject]) async -> Bool)?
+    @ObservationIgnored public var cloudPusher: (@MainActor (String, DraftRecord) async -> Bool)?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let storageURL: URL?
     @ObservationIgnored private let nowMs: () -> Double
@@ -106,13 +110,11 @@ public final class ComposerDraftStore {
         let prevEntry = textDrafts[key]
         let existing = prevEntry?.text ?? ""
         guard clamped != existing else { return }
-        let ts = nowMs()
 
-        let kept = prevEntry?.files
         if clamped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             guard let prevEntry, !prevEntry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
             if Self.isCloudKey(key) {
-                textDrafts[key] = StoredDraft(text: "", updatedAt: ts, dirtyCloud: true, files: kept)
+                edit(key) { $0.text = "" }
             } else {
                 textDrafts.removeValue(forKey: key)
             }
@@ -120,16 +122,42 @@ public final class ComposerDraftStore {
             revision &+= 1
             listPreviewRevision &+= 1
             schedulePersist()
-            scheduleCloudPush(key: key, text: "", updatedAt: ts, immediate: true)
+            scheduleCloudPush(key: key, immediate: true)
             return
         }
         let wasEmpty = prevEntry?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true
-        textDrafts[key] = StoredDraft(text: clamped, updatedAt: ts, dirtyCloud: true, files: kept)
+        edit(key) { $0.text = clamped }
         previewCache.removeValue(forKey: key)
         enforceLimit()
         if wasEmpty { listPreviewRevision &+= 1 }
         schedulePersist()
-        scheduleCloudPush(key: key, text: clamped, updatedAt: ts, immediate: false)
+        scheduleCloudPush(key: key, immediate: false)
+    }
+
+    /// What the draft replies to.
+    public func quote(for key: String) -> MessageQuote? {
+        _ = revision
+        return textDrafts[key]?.quote
+    }
+
+    /// A new quote takes the place of the last; nil takes it out.
+    public func setQuote(_ quote: MessageQuote?, for key: String) {
+        guard Self.isCloudKey(key), textDrafts[key]?.quote != quote else { return }
+        edit(key) { $0.quote = quote }
+        enforceLimit()
+        revision &+= 1
+        listPreviewRevision &+= 1
+        schedulePersist()
+        scheduleCloudPush(key: key, immediate: true)
+    }
+
+    /// Changes one part of a draft on this device: the rest of it stays, and all of it goes to the cloud.
+    private func edit(_ key: String, _ change: (inout StoredDraft) -> Void) {
+        var entry = textDrafts[key] ?? StoredDraft(text: "", updatedAt: 0)
+        change(&entry)
+        entry.updatedAt = nowMs()
+        entry.dirtyCloud = true
+        textDrafts[key] = entry
     }
 
     public func attachments(for key: String) -> [StagedAttachment] {
@@ -185,17 +213,15 @@ public final class ComposerDraftStore {
     private func syncRefs(_ key: String) {
         guard Self.isCloudKey(key) else { return }
         let refs = (stagedAttachments[key] ?? []).compactMap { $0.error == nil ? $0.uploadedFile : nil }
-        let entry = textDrafts[key]
-        guard (entry?.files ?? []).map({ "\($0.id):\($0.name)" }) != refs.map({ "\($0.id):\($0.name)" }) else {
+        guard (textDrafts[key]?.files ?? []).map({ "\($0.id):\($0.name)" }) != refs.map({ "\($0.id):\($0.name)" })
+        else {
             return
         }
-        let ts = nowMs()
-        textDrafts[key] = StoredDraft(
-            text: entry?.text ?? "", updatedAt: ts, dirtyCloud: true, files: refs.isEmpty ? nil : refs)
+        edit(key) { $0.files = refs.isEmpty ? nil : refs }
         previewCache.removeValue(forKey: key)
         enforceLimit()
         schedulePersist()
-        scheduleCloudPush(key: key, text: entry?.text ?? "", updatedAt: ts, immediate: true)
+        scheduleCloudPush(key: key, immediate: true)
     }
 
     /// A synced file as the tray shows it: on the host already, its picture loaded when shown.
@@ -236,19 +262,22 @@ public final class ComposerDraftStore {
         uploadTasks.removeValue(forKey: id)
     }
 
-    /// Clears the submitted text only if the user hasn't already started typing a new message while sending.
-    public func clearSubmitted(for key: String, expectedText: String, submittedAttachmentIds: Set<UUID>) {
+    /// Clears the submitted text and quote only if the user hasn't already started typing a new message while sending.
+    public func clearSubmitted(
+        for key: String, expectedText: String, submittedAttachmentIds: Set<UUID>, quote: MessageQuote? = nil
+    ) {
         var changed = false
         if let current = textDrafts[key], current.text == expectedText {
-            let ts = nowMs()
             if Self.isCloudKey(key) {
-                textDrafts[key] = StoredDraft(
-                    text: "", updatedAt: ts, dirtyCloud: true, files: current.files)
+                edit(key) {
+                    $0.text = ""
+                    if $0.quote == quote { $0.quote = nil }
+                }
             } else {
                 textDrafts.removeValue(forKey: key)
             }
             schedulePersist()
-            scheduleCloudPush(key: key, text: "", updatedAt: ts, immediate: true)
+            scheduleCloudPush(key: key, immediate: true)
             changed = true
         }
         if !submittedAttachmentIds.isEmpty, var existing = stagedAttachments[key] {
@@ -275,13 +304,13 @@ public final class ComposerDraftStore {
     public func clear(for key: String, syncCloud: Bool = true) {
         cloudTasks.removeValue(forKey: key)?.cancel()
         let prev = textDrafts[key]
-        let hadText = prev.map { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? false
+        let hadContent = prev?.hasContent ?? false
         if prev != nil {
             if syncCloud && Self.isCloudKey(key) {
                 let ts = nowMs()
                 textDrafts[key] = StoredDraft(text: "", updatedAt: ts, dirtyCloud: true)
                 schedulePersist()
-                scheduleCloudPush(key: key, text: "", updatedAt: ts, immediate: true)
+                scheduleCloudPush(key: key, immediate: true)
             } else {
                 textDrafts.removeValue(forKey: key)
                 schedulePersist()
@@ -292,7 +321,7 @@ public final class ComposerDraftStore {
             for att in removed { uploadTasks.removeValue(forKey: att.id)?.cancel() }
             revision &+= 1
             listPreviewRevision &+= 1
-        } else if hadText {
+        } else if hadContent {
             revision &+= 1
             listPreviewRevision &+= 1
         }
@@ -336,8 +365,8 @@ public final class ComposerDraftStore {
                 previewCache.removeValue(forKey: key)
                 schedulePersist()
             } else {
-                if let cached = previewCache[key] { return cached.isEmpty ? nil : cached }
-                let collapsed = entry.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                let collapsed =
+                    previewCache[key] ?? entry.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
                 previewCache[key] = collapsed
                 if !collapsed.isEmpty { return collapsed }
             }
@@ -345,7 +374,7 @@ public final class ComposerDraftStore {
         if let first = stagedAttachments[key]?.first {
             return "[\(first.name)]"
         }
-        return nil
+        return textDrafts[key]?.quote?.line
     }
 
     /// Reconciles server cloud drafts on `welcome`: newer timestamps win, offline local edits & tombstones push up,
@@ -356,7 +385,8 @@ public final class ComposerDraftStore {
         for (key, remote) in remoteDrafts {
             let refs = remote.files ?? []
             guard Self.isCloudKey(key),
-                !remote.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !refs.isEmpty,
+                !remote.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !refs.isEmpty
+                    || remote.quote != nil,
                 !isExpired(remote.updatedAt)
             else { continue }
             remoteKeys.insert(key)
@@ -367,16 +397,16 @@ public final class ComposerDraftStore {
                     remote.text.count > Self.maxDraftChars
                     ? String(remote.text.prefix(Self.maxDraftChars)) : remote.text
                 if local?.text != clamped || local?.updatedAt != remote.updatedAt || local?.dirtyCloud == true
-                    || (local?.files ?? []) != refs
+                    || (local?.files ?? []) != refs || local?.quote != remote.quote
                 {
                     textDrafts[key] = StoredDraft(
                         text: clamped, updatedAt: remote.updatedAt, dirtyCloud: nil,
-                        files: refs.isEmpty ? nil : refs)
+                        files: refs.isEmpty ? nil : refs, quote: remote.quote)
                     adoptRemoteFiles(key, refs)
                     changed = true
                 }
             } else if let local, local.updatedAt > remote.updatedAt || local.dirtyCloud == true {
-                scheduleCloudPush(key: key, text: local.text, updatedAt: local.updatedAt, immediate: true)
+                scheduleCloudPush(key: key, immediate: true)
             }
         }
         for (key, local) in Array(textDrafts) where Self.isCloudKey(key) && !remoteKeys.contains(key) {
@@ -385,7 +415,7 @@ public final class ComposerDraftStore {
                     textDrafts.removeValue(forKey: key)
                     changed = true
                 } else {
-                    scheduleCloudPush(key: key, text: local.text, updatedAt: local.updatedAt, immediate: true)
+                    scheduleCloudPush(key: key, immediate: true)
                 }
             } else {
                 textDrafts.removeValue(forKey: key)
@@ -404,13 +434,13 @@ public final class ComposerDraftStore {
     }
 
     public func applyRemoteDraft(
-        conversation: String, text: String, updatedAt: Double, files: [FileObject] = []
+        conversation: String, text: String, updatedAt: Double, files: [FileObject] = [], quote: MessageQuote? = nil
     ) {
         guard Self.isCloudKey(conversation) else { return }
         if let local = textDrafts[conversation], local.updatedAt > updatedAt { return }
         cloudTasks.removeValue(forKey: conversation)?.cancel()
         let clamped = text.count > Self.maxDraftChars ? String(text.prefix(Self.maxDraftChars)) : text
-        if clamped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && files.isEmpty {
+        if clamped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && files.isEmpty && quote == nil {
             let hadRefs = (stagedAttachments[conversation] ?? []).contains { $0.uploadedFile != nil }
             if hadRefs { adoptRemoteFiles(conversation, []) }
             let had = textDrafts.removeValue(forKey: conversation) != nil || hadRefs
@@ -424,12 +454,12 @@ public final class ComposerDraftStore {
             return
         }
         if let local = textDrafts[conversation], local.text == clamped, local.updatedAt == updatedAt,
-            local.dirtyCloud != true, (local.files ?? []) == files
+            local.dirtyCloud != true, (local.files ?? []) == files, local.quote == quote
         {
             return
         }
         textDrafts[conversation] = StoredDraft(
-            text: clamped, updatedAt: updatedAt, dirtyCloud: nil, files: files.isEmpty ? nil : files)
+            text: clamped, updatedAt: updatedAt, dirtyCloud: nil, files: files.isEmpty ? nil : files, quote: quote)
         adoptRemoteFiles(conversation, files)
         previewCache.removeValue(forKey: conversation)
         enforceLimit()
@@ -445,7 +475,7 @@ public final class ComposerDraftStore {
         guard cloudPusher != nil else { return }
         var tasks: [Task<Void, Never>] = []
         for (key, entry) in Array(textDrafts) where Self.isCloudKey(key) && entry.dirtyCloud == true {
-            if let task = scheduleCloudPush(key: key, text: entry.text, updatedAt: entry.updatedAt, immediate: true) {
+            if let task = scheduleCloudPush(key: key, immediate: true) {
                 tasks.append(task)
             }
         }
@@ -511,10 +541,8 @@ public final class ComposerDraftStore {
                 pruned = true
                 continue
             }
-            let trimmedEmpty =
-                value.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (value.files ?? []).isEmpty
-            let isTombstone = trimmedEmpty && value.dirtyCloud == true && Self.isCloudKey(key)
-            guard !trimmedEmpty || isTombstone else { continue }
+            let isTombstone = !value.hasContent && value.dirtyCloud == true && Self.isCloudKey(key)
+            guard value.hasContent || isTombstone else { continue }
             let tsMs = value.updatedAt
             if isExpired(tsMs) {
                 pruned = true
@@ -525,7 +553,7 @@ public final class ComposerDraftStore {
                 ? ""
                 : (value.text.count > Self.maxDraftChars ? String(value.text.prefix(Self.maxDraftChars)) : value.text)
             textDrafts[key] = StoredDraft(
-                text: clamped, updatedAt: tsMs, dirtyCloud: value.dirtyCloud, files: value.files)
+                text: clamped, updatedAt: tsMs, dirtyCloud: value.dirtyCloud, files: value.files, quote: value.quote)
             if let refs = value.files, !refs.isEmpty { stagedAttachments[key] = refs.map(Self.staged) }
         }
         enforceLimit()
@@ -568,9 +596,8 @@ public final class ComposerDraftStore {
     }
 
     @discardableResult
-    private func scheduleCloudPush(key: String, text: String, updatedAt: Double, immediate: Bool) -> Task<Void, Never>?
-    {
-        guard Self.isCloudKey(key), let pusher = cloudPusher else { return nil }
+    private func scheduleCloudPush(key: String, immediate: Bool) -> Task<Void, Never>? {
+        guard Self.isCloudKey(key), let pusher = cloudPusher, let draft = textDrafts[key]?.record else { return nil }
         cloudTasks[key]?.cancel()
         let delayNs = immediate ? 0 : cloudDebounceNs
         let task = Task { [weak self] in
@@ -578,10 +605,11 @@ public final class ComposerDraftStore {
                 try? await Task.sleep(nanoseconds: delayNs)
                 guard !Task.isCancelled else { return }
             }
-            let ok = await pusher(key, text, updatedAt, self?.textDrafts[key]?.files ?? [])
+            let ok = await pusher(key, draft)
             guard !Task.isCancelled, let self else { return }
             self.cloudTasks.removeValue(forKey: key)
-            if ok, var current = self.textDrafts[key], current.updatedAt == updatedAt, current.dirtyCloud == true {
+            if ok, var current = self.textDrafts[key], current.updatedAt == draft.updatedAt, current.dirtyCloud == true
+            {
                 if !current.hasContent {
                     self.textDrafts.removeValue(forKey: key)
                 } else {

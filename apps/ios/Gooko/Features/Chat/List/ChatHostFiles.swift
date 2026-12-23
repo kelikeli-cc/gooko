@@ -6,7 +6,7 @@ extension ChatHistoryController {
     func fileObject(id: String, inRowId rowId: String?) -> FileObject? {
         guard let row = rows.first(where: { $0.id == rowId }) else { return nil }
         switch row.kind {
-        case .user(_, let files, _, _):
+        case .user(_, let files, _, _, _):
             return files.first { $0.id == id }
         case .assistant(_, _, _, let files, _, _, _, _):
             return files[id]

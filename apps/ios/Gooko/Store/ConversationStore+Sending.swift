@@ -14,6 +14,7 @@ public struct SendingMessage: Sendable, Equatable {
     var intent: String? = nil
     var details: InputDetails? = nil
     var answers: [AnsweredItem] = []
+    var quote: MessageQuote? = nil
 
     /// How it is drawn until the stored message replaces it.
     public var item: DisplayItem {
@@ -21,16 +22,16 @@ public struct SendingMessage: Sendable, Equatable {
             return TimelinePolicy.systemTriggerNotice(
                 id: "sending-\(key)", intent: intent, name: sender?.name, details: details, body: text, time: nil)
         }
-        return .user(id: "sending-\(key)", text: text, files: files, answers: answers, sender: sender)
+        return .user(id: "sending-\(key)", text: text, files: files, answers: answers, sender: sender, quote: quote)
     }
 }
 
 extension ConversationViewModel {
-    public func addSending(key: String, text: String, files: [FileObject]) {
+    public func addSending(key: String, text: String, files: [FileObject], quote: MessageQuote? = nil) {
         sending.append(
             SendingMessage(
                 key: key, text: text, files: files, afterSeq: rawState.entries.last?.seq ?? 0,
-                queuedIds: Set(queuedMessages.map(\.id))))
+                queuedIds: Set(queuedMessages.map(\.id)), quote: quote))
     }
 
     public func removeSending(key: String) {
@@ -65,7 +66,7 @@ extension ConversationViewModel {
                 ?? SendingMessage(
                     key: item.key, text: item.text, files: item.files ?? [], afterSeq: item.afterSeq,
                     queuedIds: queued, sender: item.sender, intent: item.intent, details: item.details,
-                    answers: item.answers ?? [])
+                    answers: item.answers ?? [], quote: item.quote)
         }
         return unshown(host + sending.filter { !listed.contains($0.key) })
     }

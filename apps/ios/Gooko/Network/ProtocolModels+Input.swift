@@ -145,32 +145,36 @@ public enum InputDetails: Codable, Sendable, Equatable {
 
 public enum Command: Sendable, Equatable, Encodable {
     /// `next`: a tapped quick reply names the `Dock.next` call it answers.
-    case prompt(message: String, fileIds: [FileInputSpec]? = nil, next: String? = nil)
-    case steer(message: String, fileIds: [FileInputSpec]? = nil)
-    case followUp(message: String, fileIds: [FileInputSpec]? = nil)
+    case prompt(
+        message: String, fileIds: [FileInputSpec]? = nil, next: String? = nil, quote: MessageQuote? = nil)
+    case steer(message: String, fileIds: [FileInputSpec]? = nil, quote: MessageQuote? = nil)
+    case followUp(message: String, fileIds: [FileInputSpec]? = nil, quote: MessageQuote? = nil)
     case answer(request: String, answers: [AnsweredItem], note: String? = nil)
     case abort
 
     private enum CodingKeys: String, CodingKey {
-        case type, message, fileIds, request, answers, note, next
+        case type, message, fileIds, request, answers, note, next, quote
     }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         switch self {
-        case .prompt(let message, let fileIds, let next):
+        case .prompt(let message, let fileIds, let next, let quote):
             try container.encode("prompt", forKey: .type)
             try container.encode(message, forKey: .message)
             try container.encodeIfPresent(fileIds, forKey: .fileIds)
             try container.encodeIfPresent(next, forKey: .next)
-        case .steer(let message, let fileIds):
+            try container.encodeIfPresent(quote, forKey: .quote)
+        case .steer(let message, let fileIds, let quote):
             try container.encode("steer", forKey: .type)
             try container.encode(message, forKey: .message)
             try container.encodeIfPresent(fileIds, forKey: .fileIds)
-        case .followUp(let message, let fileIds):
+            try container.encodeIfPresent(quote, forKey: .quote)
+        case .followUp(let message, let fileIds, let quote):
             try container.encode("follow_up", forKey: .type)
             try container.encode(message, forKey: .message)
             try container.encodeIfPresent(fileIds, forKey: .fileIds)
+            try container.encodeIfPresent(quote, forKey: .quote)
         case .answer(let request, let answers, let note):
             try container.encode("answer", forKey: .type)
             try container.encode(request, forKey: .request)

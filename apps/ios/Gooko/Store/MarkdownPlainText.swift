@@ -34,4 +34,21 @@ public enum MarkdownPlainText {
         }
         return cleaned.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
+
+    /// The same, with the line breaks kept and code blocks as written.
+    public static func lines(_ raw: String) -> String {
+        var fence: String?
+        var out: [String] = []
+        for line in raw.prefix(16_384).split(separator: "\n", omittingEmptySubsequences: false) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if let open = fence {
+                if trimmed.hasPrefix(open) { fence = nil } else { out.append(String(line)) }
+            } else if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
+                fence = String(trimmed.prefix(3))
+            } else {
+                out.append(strip(String(line)))
+            }
+        }
+        return out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 }

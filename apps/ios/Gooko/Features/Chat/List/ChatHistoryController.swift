@@ -37,7 +37,10 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     var onContinue: () -> Void = {}
     /// The `Dock.next` call a quick reply was just sent for: its buttons stay away unless the send fails.
     var quickReplySent: String?
-    var onSelectText: (String) -> Void = { _ in }
+    var onSelectText: (ChatPresentedText) -> Void = { _ in }
+    /// Nil while there is nothing to reply with (a read-only conversation, a queued message being edited).
+    var onQuote: ((MessageQuote) -> Void)?
+    var onOpenQuote: (Int) -> Void = { _ in }
     var onSaveAsTask: (String) -> Void = { _ in }
     var onCopied: () -> Void = {}
 
@@ -1146,45 +1149,20 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         return UIContextMenuConfiguration(actionProvider: { [weak self] _ in
             var children: [UIMenuElement] = []
             if let link = tappedLink, let menu = self?.linkMenu(link, rowId: row.id) { children.append(menu) }
-            if let region, region.text != row.copyableText {
+            if let self, let region, region.text != row.copyableText {
                 children.append(
                     UIMenu(
                         title: region.title, options: .displayInline,
-                        children: [
-                            UIAction(
-                                title: L10n.t("chat.context.copySection"), image: UIImage(systemName: "doc.on.doc")
-                            ) { _ in
-                                UIPasteboard.general.string = region.text
-                                self?.notifyCopied()
-                            },
-                            UIAction(
-                                title: L10n.t("chat.selectText"), image: UIImage(systemName: "selection.pin.in.out")
-                            ) { _ in self?.onSelectText(region.text) },
-                            UIAction(
-                                title: L10n.t("tasks.new"), image: UIImage(systemName: "square.and.pencil")
-                            ) { _ in self?.onSaveAsTask(region.text) },
-                        ]))
+                        children: textActions(region.text, of: row, copyTitle: L10n.t("chat.context.copySection"))))
             }
-            if let text = row.copyableText {
+            if let self, let text = row.copyableText {
+                let share = UIAction(
+                    title: L10n.t("common.share"), image: UIImage(systemName: "square.and.arrow.up")
+                ) { [weak self] _ in self?.shareItem(text) }
                 children.append(
                     UIMenu(
                         options: .displayInline,
-                        children: [
-                            UIAction(title: L10n.t("chat.context.copyAll"), image: UIImage(systemName: "doc.on.doc")) {
-                                _ in
-                                UIPasteboard.general.string = text
-                                self?.notifyCopied()
-                            },
-                            UIAction(
-                                title: L10n.t("chat.selectText"), image: UIImage(systemName: "selection.pin.in.out")
-                            ) { _ in self?.onSelectText(text) },
-                            UIAction(
-                                title: L10n.t("tasks.new"), image: UIImage(systemName: "square.and.pencil")
-                            ) { _ in self?.onSaveAsTask(text) },
-                            UIAction(title: L10n.t("common.share"), image: UIImage(systemName: "square.and.arrow.up")) {
-                                _ in self?.shareItem(text)
-                            },
-                        ]))
+                        children: textActions(text, of: row, copyTitle: L10n.t("chat.context.copyAll")) + [share]))
             }
             return UIMenu(children: children)
         })
@@ -1275,6 +1253,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             appState.pendingMentionConversationId = conversationId
         case .quickReply(let callId, let label):
             sendQuickReply(label, callId: callId)
+        case .openQuote(let seq):
+            onOpenQuote(seq)
         }
     }
 

@@ -1,0 +1,168 @@
+import Foundation
+import SwiftUI
+import Testing
+import UIKit
+
+@testable import Gooko
+
+/// Replying to a passage: what is quoted, where the quote goes back to, and that the draft keeps it.
+@MainActor
+@Suite("Messages that reply to a quote")
+struct MessageQuoteTests {
+    private let quote = MessageQuote(text: "All green\nShip it?", seq: 4)
+
+    private func conversation() -> ConversationViewModel {
+        let vm = ConversationViewModel(id: "s-1")
+        let entries: [ProjectedEntry] = [
+            .user(ProjectedUserEntry(seq: 1, id: "u1", text: "Is it **ready**?")),
+            .assistant(ProjectedAssistantEntry(seq: 2, id: "a1", parts: [.text(text: "Let me look.")])),
+            .hidden(seq: 3, id: "h1", timestamp: nil),
+            .assistant(ProjectedAssistantEntry(seq: 4, id: "a2", parts: [.text(text: "## All green\n\n- Ship it?")])),
+            .user(ProjectedUserEntry(seq: 5, id: "u2", text: "Yes", quote: quote)),
+        ]
+        vm.applySnapshot(
+            SnapshotPayload(
+                conversation: "s-1", epoch: 1, seq: 5, entries: entries, total: 5, state: .idle, draft: .empty,
+                interrupted: []))
+        return vm
+    }
+
+    @Test("A quote of a turn goes back to its last words, not to its first step; one still being sent goes nowhere")
+    func goesBackToTheWordsQuoted() {
+        let vm = conversation()
+        #expect(vm.displayItems.count == 3)
+        #expect(vm.displayItems.map { vm.quotedSeq(itemId: $0.id) } == [1, 4, 5])
+        #expect(vm.quotedSeq(itemId: "sending-k1") == nil)
+        #expect(vm.displayItemId(containingSeq: 4) == vm.displayItems[1].id)
+    }
+
+    @Test("A whole reply is quoted as it reads, the owner's words and code as written")
+    func quotesWordsNotMarkdown() {
+        let rows = ChatRow.rows(items: conversation().displayItems, draft: [], isGenerating: false)
+        #expect(rows[0].quotableText == "Is it **ready**?")
+        #expect(rows[1].quotableText?.contains("All green") == true)
+        #expect(rows[1].quotableText?.contains("#") == false)
+        #expect(
+            MarkdownPlainText.lines("Run **this**:\n```sh\n# all of it\n  make -j\n```")
+                == "Run this:\n# all of it\n  make -j")
+    }
+
+    @Test("The message shows its quote over the bubble, and a tap on it goes back; without an entry it is only shown")
+    func showsTheQuote() throws {
+        let palette = ChatPalette.resolve(UITraitCollection(userInterfaceStyle: .light))
+        func taps(_ quote: MessageQuote?) -> (height: CGFloat, actions: [ChatAction]) {
+            let row = ChatRow(id: "u2", kind: .user(text: "Yes", files: [], answers: [], quote: quote), gapAbove: 0)
+            let layout = ChatRowLayoutEngine.layout(
+                row, context: ChatLayoutContext(width: 393, palette: palette, expanded: []))
+            return (layout.height, layout.nodes.compactMap { if case .tap(_, let action) = $0 { action } else { nil } })
+        }
+        #expect(taps(quote).actions == [.openQuote(seq: 4)])
+        #expect(taps(MessageQuote(text: "All green")).actions.isEmpty)
+        #expect(taps(MessageQuote(text: "All green")).height > taps(nil).height)
+    }
+
+    @Test("The message is drawn with its quote while it is sent, and sent with it")
+    func sendsTheQuote() throws {
+        let vm = conversation()
+        vm.addSending(key: "k1", text: "Yes", files: [], quote: quote)
+        guard case .user(_, _, _, _, _, _, let drawn) = try #require(vm.outgoing.first).item else {
+            Issue.record("not a message")
+            return
+        }
+        #expect(drawn == quote)
+        for command in [
+            Command.prompt(message: "Yes", quote: quote), .steer(message: "Yes", quote: quote),
+            .followUp(message: "Yes", quote: quote),
+        ] {
+            let sent = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(command))
+            #expect(sent["quote"]?["text"]?.stringValue == quote.text)
+        }
+    }
+
+    @Test("A draft keeps its quote while it is typed, over a relaunch and between devices")
+    func draftKeepsTheQuote() async throws {
+        let suite = "gooko.tests.quote.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var clockMs: Double = 1_700_000_000_000
+        let store = ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0, nowMs: { clockMs })
+        var pushed: [DraftRecord] = []
+        store.cloudPusher = { _, draft in
+            pushed.append(draft)
+            return true
+        }
+        store.setQuote(quote, for: "s-1")
+        // A quote alone is a draft: the list says what it is about, each time it is asked.
+        #expect(store.hasDraft(for: "s-1"))
+        #expect(store.draftPreview(for: "s-1") == "“All green Ship it?”")
+        #expect(store.draftPreview(for: "s-1") == "“All green Ship it?”")
+        store.setText("Yes", for: "s-1")
+        store.setText("", for: "s-1")
+        store.setText("Yes, ship", for: "s-1")
+        try? await Task.sleep(for: .milliseconds(30))
+        #expect(pushed.last?.text == "Yes, ship")
+        #expect(pushed.last?.quote == quote)
+        store.flush()
+        #expect(ComposerDraftStore(defaults: defaults, nowMs: { clockMs }).quote(for: "s-1") == quote)
+
+        // Taken out on another device, with the words kept.
+        clockMs += 10
+        store.applyRemoteDraft(conversation: "s-1", text: "Yes, ship", updatedAt: clockMs)
+        #expect(store.quote(for: "s-1") == nil)
+        #expect(store.text(for: "s-1") == "Yes, ship")
+        clockMs += 10
+        store.applyRemoteSnapshot(["s-1": DraftRecord(text: "", updatedAt: clockMs, quote: quote)])
+        #expect(store.quote(for: "s-1") == quote)
+    }
+
+    @Test("Sending takes the quote out of the draft, unless another passage was picked meanwhile")
+    func sendingClearsTheQuote() throws {
+        let suite = "gooko.tests.quote.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0)
+        store.setQuote(quote, for: "s-1")
+        store.setText("Yes", for: "s-1")
+        store.clearSubmitted(for: "s-1", expectedText: "Yes", submittedAttachmentIds: [], quote: quote)
+        #expect(!store.hasDraft(for: "s-1"))
+
+        store.setText("Yes", for: "s-1")
+        store.setQuote(MessageQuote(text: "Another"), for: "s-1")
+        store.clearSubmitted(for: "s-1", expectedText: "Yes", submittedAttachmentIds: [], quote: quote)
+        #expect(store.quote(for: "s-1")?.text == "Another")
+    }
+
+    @Test(
+        "Editing a queued message puts the draft's own quote aside and brings it back; a stopped one returns its quote")
+    func queueEditingKeepsTheQuote() throws {
+        let suite = "gooko.tests.quote.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let app = AppState(
+            historyCache: HistoryCacheStore(databaseURL: nil), draftStore: ComposerDraftStore(defaults: defaults))
+        var text = "Yes"
+        var staged: [StagedAttachment] = []
+        var focused = false
+        let draftText = Binding(get: { text }, set: { text = $0 })
+        let attachments = Binding(get: { staged }, set: { staged = $0 })
+        app.draftStore.setText(text, for: "s-1")
+        app.draftStore.setQuote(quote, for: "s-1")
+
+        let editor = ChatQueueEditor()
+        let item = QueuedMessage(
+            id: "q1", mode: "follow_up", text: "And then?", quote: MessageQuote(text: "Let me look."))
+        editor.beginEdit(
+            item, appState: app, conversationId: "s-1", draftText: draftText, stagedAttachments: attachments,
+            focus: Binding(get: { focused }, set: { focused = $0 }))
+        #expect(app.draftStore.quote(for: "s-1") == nil)
+        editor.cancelEdit(
+            appState: app, conversationId: "s-1", draftText: draftText, stagedAttachments: attachments)
+        #expect(app.draftStore.quote(for: "s-1") == quote)
+        #expect(text == "Yes")
+
+        app.draftStore.clear(for: "s-1")
+        editor.restoreStopped(
+            [item], appState: app, conversationId: "s-1", draftText: draftText, stagedAttachments: attachments)
+        #expect(app.draftStore.quote(for: "s-1")?.text == "Let me look.")
+    }
+}

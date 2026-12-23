@@ -117,19 +117,20 @@ public final class AppState {
         self.historyCache = historyCache
         self.draftStore = draftStore
         self.backgroundTasks = backgroundTasks
-        self.draftStore.cloudPusher = { [weak self] conversation, text, updatedAt, files in
+        self.draftStore.cloudPusher = { [weak self] conversation, draft in
             guard let self, self.connectionStatus == .connected else { return false }
-            let fileIds: [JSONValue] = files.map { file in
+            let fileIds: [JSONValue] = (draft.files ?? []).map { file in
                 var obj: [String: JSONValue] = ["id": .string(file.id)]
                 if !file.name.isEmpty { obj["name"] = .string(file.name) }
                 return .object(obj)
             }
-            let params: [String: JSONValue] = [
+            var params: [String: JSONValue] = [
                 "conversation": .string(conversation),
-                "text": .string(text),
-                "updatedAt": .number(updatedAt),
+                "text": .string(draft.text),
+                "updatedAt": .number(draft.updatedAt),
                 "fileIds": .array(fileIds),
             ]
+            if let quote = draft.quote { params["quote"] = quote.json }
             return (try? await self.request(method: "save_draft", params: params, timeout: .seconds(8))) != nil
         }
     }
@@ -714,9 +715,10 @@ public final class AppState {
                 )
             }
 
-        case .draft(let conversation, let text, let updatedAt, let files):
+        case .draft(let conversation, let draft):
             draftStore.applyRemoteDraft(
-                conversation: conversation, text: text, updatedAt: updatedAt, files: files)
+                conversation: conversation, text: draft.text, updatedAt: draft.updatedAt, files: draft.files ?? [],
+                quote: draft.quote)
 
         case .conversations(let list):
             setConversations(list)
