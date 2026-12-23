@@ -1,0 +1,109 @@
+{
+  "cases": [
+    {
+      "why": "a domain, in any case",
+      "url": "https://GitHub.com/acme/app/pull/7",
+      "icon": "github"
+    },
+    {
+      "why": "a subdomain of it",
+      "url": "https://gist.github.com/alice/1",
+      "icon": "github"
+    },
+    {
+      "why": "another domain that only ends the same",
+      "url": "https://notgithub.com/acme",
+      "icon": null
+    },
+    {
+      "why": "a release's file shows the file",
+      "url": "https://github.com/acme/app/releases/download/v1/data.xlsx",
+      "icon": "spreadsheet"
+    },
+    {
+      "why": "a release's file of no known kind shows the site",
+      "url": "https://github.com/acme/app/releases/download/v1/app",
+      "icon": "github"
+    },
+    {
+      "why": "a file read on the site shows the site",
+      "url": "https://github.com/acme/app/blob/main/data.xlsx",
+      "icon": "github"
+    },
+    {
+      "why": "a self-hosted site, by a part of its host",
+      "url": "https://code.gitlab.example.com/team/app",
+      "icon": "gitlab"
+    },
+    {
+      "why": "one site's paths, the first rule that fits",
+      "url": "https://acme.atlassian.net/wiki/spaces/ENG",
+      "icon": "confluence"
+    },
+    {
+      "why": "the same site's other paths",
+      "url": "https://acme.atlassian.net/jira/boards/1",
+      "icon": "jira"
+    },
+    {
+      "why": "any host, by its path",
+      "url": "https://docs.example.com/pages/viewpage.action?pageId=1",
+      "icon": "confluence"
+    },
+    {
+      "why": "any host, by a ticket's path in any case",
+      "url": "https://tracker.example.com/browse/eng-42",
+      "icon": "jira"
+    },
+    {
+      "why": "a path that is no ticket's",
+      "url": "https://tracker.example.com/browse/42",
+      "icon": null
+    },
+    {
+      "why": "a whole host",
+      "url": "https://drive.google.com/file/d/1/view",
+      "icon": "googleDrive"
+    },
+    {
+      "why": "a site only search knew before",
+      "url": "https://www.bilibili.com/video/BV1",
+      "icon": "bilibili"
+    },
+    {
+      "why": "a file's extension, from an escaped path",
+      "url": "https://cdn.example.com/%E6%8A%A5%E5%91%8A.PDF?sig=1",
+      "icon": "pdf"
+    },
+    {
+      "why": "a file named in the query",
+      "url": "https://cdn.example.com/get?download=x&filename=q4.pptx",
+      "icon": "slides"
+    },
+    {
+      "why": "a parameter's name is taken as written",
+      "url": "https://cdn.example.com/get?FileName=q4.pptx",
+      "icon": null
+    },
+    {
+      "why": "a folder named like a file",
+      "url": "https://cdn.example.com/archive.zip/",
+      "icon": null
+    },
+    {
+      "why": "a hidden file has no extension",
+      "url": "https://cdn.example.com/.pdf",
+      "icon": null
+    },
+    {
+      "why": "code is a page to read, not a document to download",
+      "url": "https://cdn.example.com/main.swift",
+      "icon": null
+    },
+    {
+      "why": "not a web link",
+      "url": "ftp://github.com/acme/app",
+      "icon": null
+    }
+  ]
+}

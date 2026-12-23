@@ -4,7 +4,7 @@ import Foundation
 import SwiftUI
 import UIKit
 
-/// Recognized brand and downloadable-document inline icons for Markdown links (matches Desktop `linkIcons.ts`).
+/// Brand and downloadable-document inline icons for Markdown links; which link gets which is `LinkIconRules`.
 /// Rendered directly into Core Text bitmaps via `CTRunDelegate` + `CGPath`, so they stay crisp off the main thread.
 enum ChatLinkIcon: String, CaseIterable, Sendable {
     case github
@@ -27,131 +27,14 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
     case supabase
     case vercel
     case feishu
+    case bilibili
     case spreadsheet
     case pdf
     case document
     case slides
     case archive
 
-    private static let spreadsheetExts: Set<String> = ["xlsx", "xls", "xlsm", "xlsb", "csv", "tsv", "numbers", "ods"]
-    private static let pdfExts: Set<String> = ["pdf"]
-    private static let documentExts: Set<String> = ["docx", "doc", "rtf", "pages", "odt"]
-    private static let slidesExts: Set<String> = ["pptx", "ppt", "key", "odp"]
-    private static let archiveExts: Set<String> = ["zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar", "dmg", "pkg"]
-    private static let jiraBrowseRegex = try! NSRegularExpression(
-        pattern: #"/browse/[A-Z][A-Z0-9_]+-\d+"#, options: [.caseInsensitive])
-
-    static func match(url: URL) -> ChatLinkIcon? {
-        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return nil }
-        guard let host = url.host?.lowercased(), !host.isEmpty else { return nil }
-        let path = url.path.lowercased()
-
-        // GitHub: keep Octocat for repo/PR/code links; allow release/raw artifact downloads to show file icons.
-        if host == "raw.githubusercontent.com" {
-            return matchDownloadExtension(url: url) ?? .github
-        }
-        if matchesDomain(host, "github.com") {
-            if path.contains("/releases/download/") {
-                return matchDownloadExtension(url: url) ?? .github
-            }
-            return .github
-        }
-
-        // GitLab (cloud and self-hosted `gitlab.*`)
-        if matchesDomain(host, "gitlab.com") || host.hasPrefix("gitlab.") || host.contains(".gitlab.") {
-            return .gitlab
-        }
-
-        // Atlassian Cloud: Confluence (`/wiki/...`) vs Jira (default).
-        if matchesDomain(host, "atlassian.net") {
-            if path.hasPrefix("/wiki") || path.hasPrefix("/display/") { return .confluence }
-            return .jira
-        }
-
-        // Self-hosted Confluence & Jira patterns.
-        if host.hasPrefix("confluence.") || host.contains(".confluence.")
-            || path.hasPrefix("/wiki/spaces/") || path.contains("/pages/viewpage.action")
-        {
-            return .confluence
-        }
-        let rawPath = url.path
-        if host.hasPrefix("jira.") || host.contains(".jira.")
-            || jiraBrowseRegex.firstMatch(in: rawPath, range: NSRange(rawPath.startIndex..., in: rawPath)) != nil
-        {
-            return .jira
-        }
-
-        // Google Workspace
-        if host == "docs.google.com" {
-            if path.hasPrefix("/spreadsheets") { return .spreadsheet }
-            if path.hasPrefix("/presentation") { return .slides }
-            if path.hasPrefix("/document") { return .document }
-            return .googleDrive
-        }
-        if host == "sheets.google.com" { return .spreadsheet }
-        if host == "slides.google.com" { return .slides }
-        if host == "drive.google.com" { return .googleDrive }
-        if host == "mail.google.com" { return .gmail }
-
-        // Feishu / Lark
-        if matchesDomain(host, "feishu.cn") || matchesDomain(host, "larksuite.com")
-            || matchesDomain(host, "larkoffice.com")
-        {
-            if path.hasPrefix("/sheets") || path.hasPrefix("/base") { return .spreadsheet }
-            if path.hasPrefix("/slides") { return .slides }
-            if path.hasPrefix("/docx") || path.hasPrefix("/docs") { return .document }
-            return .feishu
-        }
-
-        // Known SaaS & developer platforms
-        if matchesDomain(host, "linear.app") { return .linear }
-        if matchesDomain(host, "figma.com") { return .figma }
-        if matchesDomain(host, "notion.so") || matchesDomain(host, "notion.site") { return .notion }
-        if matchesDomain(host, "slack.com") { return .slack }
-        if matchesDomain(host, "discord.com") || matchesDomain(host, "discord.gg") { return .discord }
-        if matchesDomain(host, "youtube.com") || host == "youtu.be" { return .youtube }
-        if matchesDomain(host, "x.com") || matchesDomain(host, "twitter.com") { return .x }
-        if matchesDomain(host, "dropbox.com") { return .dropbox }
-        if matchesDomain(host, "airtable.com") { return .airtable }
-        if matchesDomain(host, "trello.com") { return .trello }
-        if matchesDomain(host, "stripe.com") { return .stripe }
-        if matchesDomain(host, "supabase.com") { return .supabase }
-        if matchesDomain(host, "vercel.com") || matchesDomain(host, "vercel.app") { return .vercel }
-
-        return matchDownloadExtension(url: url)
-    }
-
-    private static func matchesDomain(_ host: String, _ domain: String) -> Bool {
-        host == domain || host.hasSuffix(".\(domain)")
-    }
-
-    private static func matchDownloadExtension(url: URL) -> ChatLinkIcon? {
-        var candidates: [String] = [url.path]
-        if let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-            let items = components.queryItems
-        {
-            for item in items where ["filename", "file", "name", "download"].contains(item.name.lowercased()) {
-                if let value = item.value, !value.isEmpty { candidates.append(value) }
-            }
-        }
-        for candidate in candidates {
-            guard let ext = extractExtension(candidate) else { continue }
-            if spreadsheetExts.contains(ext) { return .spreadsheet }
-            if pdfExts.contains(ext) { return .pdf }
-            if documentExts.contains(ext) { return .document }
-            if slidesExts.contains(ext) { return .slides }
-            if archiveExts.contains(ext) { return .archive }
-        }
-        return nil
-    }
-
-    private static func extractExtension(_ value: String) -> String? {
-        let base = (value as NSString).lastPathComponent.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !base.isEmpty else { return nil }
-        if base.hasPrefix("."), !base.dropFirst().contains(".") { return nil }
-        let ext = (base as NSString).pathExtension.lowercased()
-        return ext.isEmpty ? nil : ext
-    }
+    static func match(url: URL) -> ChatLinkIcon? { LinkIconRules.icon(for: url) }
 
     // MARK: - Sizing & Core Text Attachment
 
@@ -235,7 +118,7 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
         case .discord: 0x5865F2
         case .googleDrive: 0x1FA463
         case .gmail, .youtube, .pdf: 0xD92D20
-        case .airtable: 0x0EA5E9
+        case .airtable, .bilibili: 0x0EA5E9
         case .supabase, .spreadsheet: 0x1D8348
         case .document: 0x2563EB
         case .slides: 0xD96B16
@@ -254,7 +137,7 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
         case .discord: 0x7B85FF
         case .googleDrive: 0x34D399
         case .gmail, .youtube, .pdf: 0xFF6961
-        case .airtable: 0x38BDF8
+        case .airtable, .bilibili: 0x38BDF8
         case .supabase, .spreadsheet: 0x34C759
         case .document: 0x60A5FA
         case .slides: 0xFB923C
@@ -311,6 +194,8 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
             "M24 22.525H0l12-21.05 12 21.05z"
         case .feishu:
             "M2.5 4.2l11.2 4.6c1.5.6 2.5 2 2.5 3.6v2.1L2.5 9.2V4.2zm4.8 7.5l14.2 5.9-7.4 3.6c-1.7.8-3.8.5-5.2-.8L2.5 14.5l4.8-2.8z"
+        case .bilibili:
+            "M17.813 4.653h.854c1.51.054 2.769.578 3.773 1.574 1.004.995 1.524 2.249 1.56 3.76v7.36c-.036 1.51-.556 2.769-1.56 3.773s-2.262 1.524-3.773 1.56H5.333c-1.51-.036-2.769-.556-3.773-1.56S.036 18.858 0 17.347v-7.36c.036-1.511.556-2.765 1.56-3.76 1.004-.996 2.262-1.52 3.773-1.574h.774l-1.174-1.12a1.234 1.234 0 0 1-.373-.906c0-.356.124-.658.373-.907l.027-.027c.267-.249.573-.373.92-.373.347 0 .653.124.92.373L9.653 4.44c.071.071.134.142.187.213h4.267a.836.836 0 0 1 .16-.213l2.853-2.747c.267-.249.573-.373.92-.373.347 0 .662.151.929.4.267.249.391.551.391.907 0 .355-.124.657-.373.906zM5.333 7.24c-.746.018-1.373.276-1.88.773-.506.498-.769 1.13-.786 1.894v7.52c.017.764.28 1.395.786 1.893.507.498 1.134.756 1.88.773h13.334c.746-.017 1.373-.275 1.88-.773.506-.498.769-1.129.786-1.893v-7.52c-.017-.765-.28-1.396-.786-1.894-.507-.497-1.134-.755-1.88-.773zM8 11.107c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c0-.373.129-.689.386-.947.258-.257.574-.386.947-.386zm8 0c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c.017-.391.15-.711.4-.96.249-.249.56-.373.933-.373Z"
         case .spreadsheet:
             "M5 3h14a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zm-.5 2.5V11H11V5.5H4.5zm8.5 0V11h6.5V5.5H13zM4.5 13v5.5H11V13H4.5zm8.5 0v5.5h6.5V13H13z"
         case .pdf:
@@ -342,13 +227,7 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
     }
 
     static func fromServerKind(_ raw: String?) -> ChatLinkIcon? {
-        guard let raw else { return nil }
-        switch raw {
-        case "doc": return .document
-        case "sheet": return .spreadsheet
-        case "slide": return .slides
-        default: return ChatLinkIcon(rawValue: raw)
-        }
+        raw.flatMap(ChatLinkIcon.init(rawValue:))
     }
 
     func draw(in ctx: CGContext, rect: CGRect, color: CGColor) {
