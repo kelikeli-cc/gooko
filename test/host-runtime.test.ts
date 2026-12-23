@@ -445,6 +445,38 @@ test("after a sign-in change the model list comes from a child started since, no
   }
 });
 
+test("a sign-in while the models are being listed neither cuts the answer off nor gives the list from before it", async () => {
+  const dir = scratch("host-models-in-use");
+  const home = gookoHome({ GOOKO_HOME: dir });
+  prepareHome(home);
+  const store = testStore(join(dir, "app.sqlite"));
+  const modelsFile = join(dir, "models.json");
+  writeFileSync(modelsFile, JSON.stringify([{ provider: "old", id: "a" }]));
+  const host = new ConversationHost(home, store, {
+    model: "test/mock",
+    stopTimeoutMs: 300,
+    env: { FAKE_PI_MODELS_FILE: modelsFile, FAKE_PI_MODELS_MS: "200" },
+    prepare: async (_argv, env) => ({ argv: [process.execPath, FAKE_PI], env }),
+  });
+  host.create(TEST_MAIN, "main", dir, "", TEST_USER);
+  try {
+    assert.equal((await host.command("k1", TEST_MAIN, { type: "prompt", message: "hi" })).t, "ack");
+    await until(() => host.pgid(TEST_MAIN) !== undefined && !host.isRunning(TEST_MAIN), "the process to be idle");
+    const pid = host.pgid(TEST_MAIN);
+    const asked = host.availableModels();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    writeFileSync(modelsFile, JSON.stringify([{ provider: "new", id: "b" }]));
+    // What a sign-in does (src/model-auth/live.ts).
+    host.forgetModels();
+    await host.recycle(TEST_MAIN);
+    assert.deepEqual(await asked, [{ provider: "new", id: "b" }]);
+    assert.notEqual(host.pgid(TEST_MAIN), pid);
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
 function sessionHost(name: string) {
   const dir = scratch(name);
   const home = gookoHome({ GOOKO_HOME: dir });

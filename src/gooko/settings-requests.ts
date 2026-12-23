@@ -259,15 +259,8 @@ type DefaultsContext = Pick<GookoRequestContext, "host" | "store" | "assistants"
 async function followDefaults(ctx: DefaultsContext, changes: readonly (readonly [string, Settings, Settings])[]): Promise<void> {
   const uses = (d: { model: string; thinking?: string }, own: { model?: string; thinking?: string }) =>
     `${own.model ?? d.model} ${own.thinking ?? d.thinking ?? ""}`;
-  const follow = async (id: string, { model, thinking }: { model: string; thinking?: string | undefined }) => {
-    await ctx.host.setModel(id, model, thinking).catch((error: unknown) => {
-      // A sign-in just before restarts the conversation's Pi, which can cut this off: kept, it is what the next start
-      // uses. A model that was refused is not.
-      if (!(error instanceof Error) || !/^Pi (exited|process not started|did not answer)/.test(error.message)) return;
-      ctx.store.setModel(id, model, thinking ?? ctx.store.conversation(id)?.thinking ?? null);
-      ctx.host.listChanged();
-    });
-  };
+  const follow = (id: string, { model, thinking }: { model: string; thinking?: string | undefined }) =>
+    ctx.host.setModel(id, model, thinking).catch(() => undefined);
   for (const [userId, was, now] of changes) {
     const [before, after] = [assistantDefaults(was), assistantDefaults(now)];
     if (uses(after, { model: now.mainModel }) !== uses(before, { model: was.mainModel })) {

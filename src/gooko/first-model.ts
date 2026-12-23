@@ -28,11 +28,7 @@ export interface FirstModelOptions {
   readonly poke: () => void;
   readonly stopped: () => boolean;
   readonly test?: (home: GookoHome, model: string) => Promise<ModelTest>;
-  readonly retryMs?: number;
 }
-
-/** A sign-in restarts the Pi that lists the models, which can cut the question off: asked again this often. */
-const TRIES = 3;
 
 export class FirstModel {
   readonly #o: FirstModelOptions;
@@ -57,18 +53,12 @@ export class FirstModel {
 
   async #run(): Promise<void> {
     this.#running = true;
-    let failed = 0;
     while (this.#again) {
       this.#again = false;
       try {
         if (this.#due()) await this.#settle();
-        failed = 0;
       } catch (error) {
         console.error("first model:", error instanceof Error ? error.message : error);
-        failed += 1;
-        if (failed >= TRIES) continue;
-        await new Promise((resolve) => setTimeout(resolve, this.#o.retryMs ?? 2_000).unref());
-        this.#again = true;
       }
     }
     this.#running = false;

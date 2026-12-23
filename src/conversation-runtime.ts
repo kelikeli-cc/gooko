@@ -80,6 +80,8 @@ export interface Runtime {
   idleTimer?: NodeJS.Timeout;
   /** Commands and internal calls queued or in flight (a conversation with any is never reclaimed). */
   pending: number;
+  /** Questions its process is answering that are none of the conversation's (`borrowPi`). */
+  borrowed: number;
   /** Set while its Pi process is being stopped; a start waits for it. */
   closing?: Promise<void>;
   /** Its launch settings changed during a run: stop the process once the run settles (`recycle`). */
@@ -136,6 +138,7 @@ export function createRuntime(id: string, retired: boolean): Runtime {
     slotHeld: false,
     lastActive: Date.now(),
     pending: 0,
+    borrowed: 0,
     retired,
     stopEpoch: 0,
     queuedKeys: [],
@@ -355,7 +358,21 @@ export function buildHistoryAround(
 
 /** Whether a conversation's process can be stopped now: idle, nothing queued, not starting or closing. */
 export function isReclaimable(r: Runtime): boolean {
-  return Boolean(r.pi?.running && r.process === "ready" && !hasActiveRun(r.runs) && r.pending === 0 && !r.starting && !r.closing);
+  return Boolean(r.pi?.running && r.process === "ready" && !hasActiveRun(r.runs) && r.pending === 0 && r.borrowed === 0 && !r.starting && !r.closing);
+}
+
+/**
+ * Asks a conversation's Pi something of the host's own: the process stays until it has answered, and one marked to
+ * relaunch meanwhile (`recycle`) does so then. The conversation does not count as busy for it.
+ */
+export async function borrowPi<T>(r: Runtime, ask: () => Promise<T>, recycle: (id: string) => Promise<unknown>): Promise<T> {
+  r.borrowed += 1;
+  try {
+    return await ask();
+  } finally {
+    r.borrowed -= 1;
+    if (r.stale) void recycle(r.id).catch(() => undefined);
+  }
 }
 
 /** Stops `pi` after a final projection sync; a start of the same conversation waits for this. */

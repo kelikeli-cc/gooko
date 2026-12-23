@@ -249,14 +249,15 @@ export class ConversationHost {
   async availableModels(): Promise<unknown[]> {
     if (this.#models && Date.now() - this.#models.at < 10 * 60_000) return this.#models.list;
     const signIns = this.#signIns;
-    const ready = [...this.#runtimes.values()].find((r) => runState.isProcessReady(r.process) && r.pi?.running && r.signIns === signIns)?.pi;
-    const pi = ready ?? (await this.#ensure(mainOf(this.#store.accounts.owner().id)));
-    const data = await pi.call<{ models: unknown[] }>({ type: "get_available_models" });
-    // Kept only when that child started after the last sign-in change (a main mid-turn may predate it).
-    if (signIns === this.#signIns && [...this.#runtimes.values()].some((r) => r.pi === pi && r.signIns === signIns)) {
-      this.#models = { at: Date.now(), list: data.models };
-    }
-    return data.models;
+    const ready = [...this.#runtimes.values()].find((r) => runState.isProcessReady(r.process) && r.pi?.running && r.signIns === signIns);
+    const runtime = ready ?? this.#runtime(mainOf(this.#store.accounts.owner().id));
+    const ask = async () => (await this.#ensure(runtime.id)).call<{ models: unknown[] }>({ type: "get_available_models" });
+    const { models } = await rt.borrowPi(runtime, ask, (id) => this.recycle(id));
+    // Signed in or out meanwhile: this list is from before, a child started since says what there is.
+    if (signIns !== this.#signIns) return this.availableModels();
+    // Kept only from a child that started after the last sign-in change (a main mid-turn may predate it).
+    if (runtime.signIns === signIns) this.#models = { at: Date.now(), list: models };
+    return models;
   }
 
   forgetModels(): void {

@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 
-// The models it can use, read once at start like Pi's snapshot (FAKE_PI_MODELS_FILE: a JSON list).
+// The models it can use, read once at start like Pi's snapshot (FAKE_PI_MODELS_FILE: a JSON list; FAKE_PI_MODELS_MS: how long it takes to say them).
 const models = process.env.FAKE_PI_MODELS_FILE ? JSON.parse(readFileSync(process.env.FAKE_PI_MODELS_FILE, "utf8")) : [{ provider: "test", id: "mock" }];
 
 const entries = [];
@@ -119,7 +119,7 @@ function handle(command) {
       if (streaming) settle(true);
       return reply();
     case "get_available_models":
-      return reply({ models });
+      return setTimeout(() => reply({ models }), Number(process.env.FAKE_PI_MODELS_MS ?? 0));
     default:
       return reply();
   }
