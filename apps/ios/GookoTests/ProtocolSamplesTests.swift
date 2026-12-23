@@ -192,7 +192,7 @@ struct ProtocolSamplesTests {
             Issue.record("expected .assistant entry")
         }
         if case .assistant(let a2) = running.entries[3] {
-            #expect(a2.stop == .aborted(leakedToolCall: "ask_user"))
+            #expect(a2.stop == .aborted(leakedToolCall: "ask_user", brokenOff: ["call-1"]))
             #expect(a2.tooLarge == true)
         } else {
             Issue.record("expected leaked-tool-call .assistant entry")
@@ -429,6 +429,15 @@ extension ProtocolSamplesTests {
             if case .assistant(let assistant) = entry { assistant.thinkingMs } else { nil }
         }
         #expect(thinking == [1800])
+        // Read back after encoding, as the history cache keeps them.
+        let turnTimes = snapshot.entries.compactMap { entry -> Int? in
+            switch entry {
+            case .assistant(let assistant): assistant.turnMs
+            case .toolResult(let result): result.turnMs
+            default: nil
+            }
+        }
+        #expect(turnTimes == [5000])
     }
 }
 

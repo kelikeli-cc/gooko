@@ -23,8 +23,6 @@ export interface SystemTriggerLinks {
   readonly absorbedTriggerIds: ReadonlySet<string>;
   /** Maps absorbed trigger ids to their host assistant turn id (for search jump highlighting). */
   readonly absorbedTriggerToTurnId: ReadonlyMap<string, string>;
-  /** Earliest absorbed trigger timestamp per turn id (for accurate elapsed duration). */
-  readonly triggerTimestampByTurnId: ReadonlyMap<string, number>;
 }
 
 /**
@@ -37,7 +35,6 @@ export function linkSystemTriggers(items: readonly TriggerLinkableItem[], hasSta
   const triggersByTurnId = new Map<string, readonly TriggerTimelineItem[]>();
   const absorbedTriggerIds = new Set<string>();
   const absorbedTriggerToTurnId = new Map<string, string>();
-  const triggerTimestampByTurnId = new Map<string, number>();
   let liveTriggers: TriggerTimelineItem[] = [];
 
   let i = 0;
@@ -62,8 +59,6 @@ export function linkSystemTriggers(items: readonly TriggerLinkableItem[], hasSta
         absorbedTriggerIds.add(trig.id);
         absorbedTriggerToTurnId.set(trig.id, next.id);
       }
-      const firstTs = run[0]?.timestamp;
-      if (typeof firstTs === "number" && Number.isFinite(firstTs)) triggerTimestampByTurnId.set(next.id, firstTs);
     } else if (next === undefined && hasStandaloneLiveTurn) {
       liveTriggers = run;
       for (const trig of run) absorbedTriggerIds.add(trig.id);
@@ -76,6 +71,5 @@ export function linkSystemTriggers(items: readonly TriggerLinkableItem[], hasSta
     liveTriggers,
     absorbedTriggerIds,
     absorbedTriggerToTurnId,
-    triggerTimestampByTurnId,
   };
 }

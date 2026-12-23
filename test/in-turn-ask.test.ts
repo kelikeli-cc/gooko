@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { computeConversationStatus } from "../src/attention/status.ts";
 import { type AskOutcome, askUserDialog, InTurnAsks } from "../src/conversation-asks.ts";
-import { projectEntries } from "../src/entry-projection.ts";
+import { projectEntries } from "../src/entry-projection-batch.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import { notifyPushForInTurnAsk, notifyPushForSettled } from "../src/push/triggers.ts";
 import { TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";

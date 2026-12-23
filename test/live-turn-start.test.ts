@@ -44,7 +44,6 @@ test("a thought streaming on top of the turn before counts from the live turn, n
     entries: [{ seq: 2, id: "a1", kind: "assistant", timestamp: HOURS_AGO + 9_000, parts: [{ type: "text", text: "earlier answer" }] }],
     results: new Map(),
     streaming: true,
-    triggerTimestamp: HOURS_AGO,
   });
   const thoughtSince = (startedAt?: number) => {
     const { segments } = mergeTurnDraft(base, { streaming: true, draftParts: [{ type: "thinking", text: "xxx" }], startedAt });
@@ -69,7 +68,6 @@ test("a later thought in the same live turn counts from the step before it, as b
     ],
     results: new Map([["c1", { seq: 3, id: "r1", kind: "tool_result", callId: "c1", timestamp: RUN + 5_000, isError: false, output: "ok" }]]),
     streaming: true,
-    triggerTimestamp: RUN + 100,
   });
   const { segments } = mergeTurnDraft(base, { streaming: true, draftParts: [{ type: "thinking", text: "next" }], startedAt: RUN + 100 });
   const step = segments.flatMap((segment) => (segment.kind === "process" ? segment.steps : [])).find((s) => s.kind === "thinking");

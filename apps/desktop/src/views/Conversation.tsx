@@ -39,16 +39,7 @@ import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { copyableMarkdown } from "../markdownBreaks.ts";
 import { isShownInTurn, receiptLabel, shownReceipts } from "../receipts.ts";
-import {
-  assembleTurnBase,
-  mergeTurnDraft,
-  type RunningTools,
-  runningToolsOf,
-  type TurnSegment,
-  turnDurationOf,
-  turnStopNote,
-  visibleTurnSegments,
-} from "../turnAssembly.ts";
+import { assembleTurnBase, mergeTurnDraft, type RunningTools, runningToolsOf, type TurnSegment, turnStopNote, visibleTurnSegments } from "../turnAssembly.ts";
 import { flattenFoldedTimeline, foldTurnSegments } from "../turnFolding.ts";
 import { AnchorKeeper } from "./conversation/anchorKeeper.ts";
 import { CompactionItem } from "./conversation/CompactionItem.tsx";
@@ -108,7 +99,6 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   answeredItems,
   absorbedAnswerItems,
   triggers,
-  triggerTimestamp,
   liveStartedAt,
   next,
   onQuickReply,
@@ -132,7 +122,6 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   answeredItems?: readonly AnsweredItem[];
   absorbedAnswerItems?: readonly AnsweredItem[];
   triggers?: readonly TriggerTimelineItem[];
-  triggerTimestamp?: number;
   /** When the live turn began (`liveTurnStartedAt`): its head and a thought with nothing to quote yet count from it. */
   liveStartedAt?: number;
   /** The quick replies offered under the latest turn (`Dock.next`). */
@@ -154,10 +143,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
     return toolsRef.current;
   }, [draftParts]);
   // Completed segments and tool-image candidates, independently of 60fps draft deltas (turnAssembly.ts).
-  const base = useMemo(
-    () => assembleTurnBase({ entries, results, runningTools, streaming, triggers, triggerTimestamp }),
-    [entries, results, runningTools, streaming, triggers, triggerTimestamp],
-  );
+  const base = useMemo(() => assembleTurnBase({ entries, results, runningTools, streaming, triggers }), [entries, results, runningTools, streaming, triggers]);
   // The server sends receipts only in a person's own Gooko.
   const receipts = useMemo(
     () => shownReceipts(base.receipts.filter(isShownInTurn), (projectId) => client.projects.find((p) => p.id === projectId)?.title ?? projectId),
@@ -179,7 +165,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const folded = useMemo(() => foldTurnSegments(filteredSegments, streaming), [filteredSegments, streaming]);
   const foldedSteps = useMemo<readonly ProcessStep[]>(() => flattenFoldedTimeline(folded), [folded]);
 
-  const turnDurationMs = useMemo(() => turnDurationOf(base, streaming, triggerTimestamp), [base, streaming, triggerTimestamp]);
+  const turnDurationMs = streaming ? undefined : base.turnMs;
 
   // Each process bar opens on its own; state persists in ConversationExpandProvider across remounts (the conversation
   // left and opened again) and resyncs cleanly if `itemId` or conversation changes.
@@ -228,7 +214,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const visibleAskedBatches = askedBatches.filter((batch) => batch.callId === pendingAskCallId || !hasStructuredAnswer);
   const copySource = folded.folded ? (folded.finalText?.text ?? "") : assistantText;
   const showCopy = !streaming && Boolean(copySource.trim());
-  const turnTimestamp = !streaming ? base.entryTimestamps[base.entryTimestamps.length - 1] : undefined;
+  const turnTimestamp = streaming ? undefined : base.repliedAt;
   const hasVisibleSegments = folded.folded
     ? foldedSteps.length > 0 || Boolean(folded.finalText)
     : filteredSegments.some((seg) => seg.kind === "text" || seg.steps.length > 0);
@@ -799,27 +785,13 @@ export function Conversation({
   const startsTurn = !view.anchorHasNewer && !hasLiveDraft && !isCompacting && Boolean(sending?.some((item) => !isSystemSender(item.sender)));
   const showStandaloneLiveTurn = (hasLiveDraft && !attachLiveToLastTurn) || startsTurn;
 
-  const {
-    answersByTurnId,
-    absorbedAnswersByTurnId,
-    askedQuestionsByUserId,
-    absorbedAnswerIds,
-    absorbedToTurnId,
-    absorbedSendingKeys,
-    triggerTimestampByTurnId,
-  } = useMemo(
+  const { answersByTurnId, absorbedAnswersByTurnId, askedQuestionsByUserId, absorbedAnswerIds, absorbedToTurnId, absorbedSendingKeys } = useMemo(
     () => linkTurnDecisions(items, results, sending, Boolean(view.anchorHasNewer), isCompacting),
     [items, results, sending, view.anchorHasNewer, isCompacting],
   );
 
   const hasVisibleUserSending = Boolean(!view.anchorHasNewer && sending?.some((item) => !absorbedSendingKeys.has(item.key) && !isSystemSender(item.sender)));
-  const {
-    triggersByTurnId,
-    liveTriggers,
-    absorbedTriggerIds,
-    absorbedTriggerToTurnId,
-    triggerTimestampByTurnId: systemTriggerTimestampByTurnId,
-  } = useMemo(
+  const { triggersByTurnId, liveTriggers, absorbedTriggerIds, absorbedTriggerToTurnId } = useMemo(
     () => linkSystemTriggers(items, showStandaloneLiveTurn && !hasVisibleUserSending && (!isCompacting || Boolean(retry))),
     [items, showStandaloneLiveTurn, hasVisibleUserSending, isCompacting, retry],
   );
@@ -959,7 +931,6 @@ export function Conversation({
             answeredItems={answersByTurnId.get(item.id)}
             absorbedAnswerItems={absorbedAnswersByTurnId.get(item.id)}
             triggers={triggersByTurnId.get(item.id)}
-            triggerTimestamp={systemTriggerTimestampByTurnId.get(item.id) ?? triggerTimestampByTurnId.get(item.id)}
             onRevealDecision={item.id === pendingAskTurnId ? onRevealDecision : undefined}
             client={client}
             onOpenSettings={onOpenSettings}
@@ -997,8 +968,6 @@ export function Conversation({
     answersByTurnId,
     absorbedAnswersByTurnId,
     triggersByTurnId,
-    systemTriggerTimestampByTurnId,
-    triggerTimestampByTurnId,
     turnResults,
     results,
     latestAssistantId,
@@ -1202,7 +1171,6 @@ export function Conversation({
                       results={results}
                       draftParts={view.draft.parts}
                       triggers={liveTriggers.length > 0 ? liveTriggers : undefined}
-                      triggerTimestamp={liveTriggers[0]?.timestamp}
                       liveStartedAt={liveStartedAt}
                       streaming
                       retry={retry}

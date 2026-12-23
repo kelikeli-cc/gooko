@@ -12,7 +12,6 @@ struct TurnAssemblyTests {
         struct Input: Decodable {
             let entries: [ProjectedEntry]
             let streaming: Bool
-            let triggerAt: Double?
             let draft: LiveDraft?
         }
 
@@ -189,7 +188,7 @@ struct TurnAssemblyTests {
         }
         guard
             case .assistant(_, let stored, let toolImages, let stop, _, let durationMs, let todo, _, let asks) =
-                MessageParser.buildAssistantTurn(from: assistants, toolResults: results, triggerMs: input.triggerAt)
+                MessageParser.buildAssistantTurn(from: assistants, toolResults: results)
         else { return nil }
         // While it streams, the stored part and the draft share one timeline (`ChatRow.liveTurn`): the stored row, then
         // what is left of the draft in its own row.

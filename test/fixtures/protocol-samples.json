@@ -296,7 +296,7 @@
       },
       "host": {
         "historyGeneration": "g1",
-        "protocol": 16,
+        "protocol": 17,
         "name": "host.local",
         "platform": "darwin",
         "lanAddresses": ["192.168.1.2"],
@@ -825,6 +825,7 @@
           "embeddedFileIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
           "todo": "Verify screenshot",
           "thinkingMs": 1800,
+          "turnMs": 5000,
           "stop": {
             "kind": "error",
             "errorKind": "rate_limit",
@@ -845,7 +846,8 @@
           ],
           "stop": {
             "kind": "aborted",
-            "leakedToolCall": "ask_user"
+            "leakedToolCall": "ask_user",
+            "brokenOff": ["call-1"]
           },
           "tooLarge": true
         },
@@ -1902,6 +1904,7 @@
         "embeddedFileIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
         "todo": "Verify screenshot",
         "thinkingMs": 1800,
+        "turnMs": 5000,
         "stop": {
           "kind": "error",
           "errorKind": "rate_limit",
@@ -2019,6 +2022,7 @@
         "toolName": "edit",
         "isError": false,
         "durationMs": 20,
+        "turnMs": 30000,
         "receipt": {
           "key": "memory:memory/preferences.md",
           "kind": "memory",
@@ -2059,6 +2063,7 @@
         "toolName": "save_user_context",
         "isError": false,
         "durationMs": 20,
+        "turnMs": 30001,
         "receipt": {
           "key": "profile:USER.md",
           "kind": "profile",
@@ -2089,6 +2094,7 @@
         "toolName": "save_project",
         "isError": false,
         "durationMs": 20,
+        "turnMs": 30002,
         "receipt": {
           "key": "project:acme-app",
           "kind": "project",
@@ -2116,6 +2122,7 @@
         "toolName": "delete_action",
         "isError": false,
         "durationMs": 20,
+        "turnMs": 30003,
         "receipt": {
           "key": "action-delete:acme-app:review",
           "kind": "action-delete",
@@ -2236,6 +2243,7 @@
         "embeddedFileIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
         "todo": "Verify screenshot",
         "thinkingMs": 1800,
+        "turnMs": 5000,
         "stop": {
           "kind": "error",
           "errorKind": "rate_limit",

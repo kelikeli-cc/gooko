@@ -97,7 +97,12 @@ export type ModelErrorKind = "quota" | "context_length" | "rate_limit" | "overlo
 
 /** Static per-entry abnormal stop state on an assistant entry (cross-entry `cut` is computed by clients from `expectingTools`). */
 export type EntryStop =
-  | { readonly kind: "aborted"; readonly leakedToolCall?: string }
+  | {
+      readonly kind: "aborted";
+      readonly leakedToolCall?: string;
+      /** The turn's calls whose failed result is the stop's doing, by call id (protocol 17, `src/shared/turn-tally.ts`): shown as broken off, not failed. */
+      readonly brokenOff?: readonly string[];
+    }
   | { readonly kind: "length" }
   | { readonly kind: "error"; readonly errorKind?: ModelErrorKind; readonly message: string; readonly raw: string };
 
@@ -204,6 +209,11 @@ export type ProjectedEntry =
        * thought's share of what the message wrote (`src/shared/step-time.ts`). Absent without a thought or a time.
        */
       readonly thinkingMs?: number;
+      /**
+       * How long the turn had taken when this was stored (protocol 17, `src/shared/turn-tally.ts`): a settled turn took
+       * what its last message or result says. Absent when it says nothing (under a second, over a day).
+       */
+      readonly turnMs?: number;
       readonly stop?: EntryStop;
       /** True when Pi stopped with `stopReason === "toolUse"` (clients compute `cut` when tools remain unanswered after streaming ends). */
       readonly expectingTools?: true;
@@ -221,7 +231,12 @@ export type ProjectedEntry =
        * to this result when that says something (`src/shared/step-time.ts`). Clients show it as given.
        */
       readonly durationMs?: number;
-      /** What the call changed for good (a memory file, a project, a skill…), in a person's own Gooko; one turn's are joined by the client. */
+      /** The turn's time so far, as on a message. */
+      readonly turnMs?: number;
+      /**
+       * What the call changed for good (a memory file, a project, a skill…), in a person's own Gooko, joined with what
+       * its turn changed of the same thing before (protocol 17): the last one of a `key` stands for the turn's.
+       */
       readonly receipt?: ToolReceipt;
       /** An `ask_user` card answered while its turn waited (protocol 14): what was chosen, drawn where the call was. */
       readonly answers?: readonly AnswerItem[];
@@ -494,7 +509,7 @@ export type AvatarSpec =
  * change needs the other side to know it. The apps and the server are updated separately: an app that meets a server of
  * another version says so (apps/desktop/src/protocolCompat.ts) instead of working around it.
  */
-export const PROTOCOL_VERSION = 16;
+export const PROTOCOL_VERSION = 17;
 
 /**
  * The oldest app protocol the server still sends conversations to (docs/guardrails/protocol-and-projection.md, I8). An

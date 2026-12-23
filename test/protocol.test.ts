@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import WebSocket from "ws";
 import { ConversationHost } from "../src/conversations.ts";
-import { fitProjectedEntry, fitProjectedPage } from "../src/entry-projection.ts";
+import { fitProjectedEntry, fitProjectedPage } from "../src/entry-projection-fit.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import { type LiveDraft, MIN_CLIENT_PROTOCOL, PROTOCOL_VERSION, type ServerMessage } from "../src/protocol.ts";
 import { parseMessage, startServer } from "../src/server.ts";

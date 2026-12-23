@@ -39,7 +39,7 @@ export function isShownInTurn(receipt: ToolReceipt): boolean {
   return receipt.kind !== "memory";
 }
 
-/** A turn's receipts (already joined, `mergeReceipts`) as shown: a changed project by its name, an action with its project's name. */
+/** A turn's receipts (one for each thing, `latestReceipts`) as shown: a changed project by its name, an action with its project's name. */
 export function shownReceipts(receipts: readonly ToolReceipt[], projectTitle: (id: string) => string): MaintenanceReceipt[] {
   return receipts.map((receipt) => {
     const section = sectionOf(receipt);

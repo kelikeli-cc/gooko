@@ -14,7 +14,7 @@ import { AttentionStore } from "../src/attention/store.ts";
 import { interruptedFallbackText, prepareCommandInput, recoverQueuedItem } from "../src/conversation-input.ts";
 import { applyQueueMutation, type TrackedQueuedItem } from "../src/conversation-queue.ts";
 import { ConversationHost } from "../src/conversations.ts";
-import { projectEntries } from "../src/entry-projection.ts";
+import { projectEntries } from "../src/entry-projection-batch.ts";
 import { formatCommandKeyMarker } from "../src/gooko/input-format.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import type { AnswerItem, InputDetails, ServerMessage } from "../src/protocol.ts";

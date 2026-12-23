@@ -23,18 +23,16 @@ import type {
   RunResultCard,
   ToolFileItem,
 } from "./protocol.ts";
-import { resolveAssistantSender } from "./sender-tag.ts";
 import { extractAskQuestionsFromCall } from "./shared/ask-questions.ts";
-import { isLongTermId, isMainId } from "./shared/conversation-ids.ts";
 import { leakedToolCallName } from "./shared/leaked-tool-call.ts";
 import { isFailedToolResultEntry, safeSlice } from "./shared/message-format.ts";
 import { readModelError } from "./shared/model-error.ts";
 import { stripOwnerTodo } from "./shared/owner-todo.ts";
-import { leavesReceipt, receiptOf } from "./shared/receipts.ts";
+import { receiptOf } from "./shared/receipts.ts";
 import { thinkingDurationMs, thoughtShare, toolDurationMs } from "./shared/step-time.ts";
 import { isHiddenCustomMessage, isTriggerIntent, isVisibleNotesRest } from "./shared/timeline-events.ts";
 import { toolStepOf } from "./shared/tool-step.ts";
-import { carriedWrapUps, messageTodo, onlyWrapUpCalls, WRAP_UP_TOOL, type WrapUp } from "./shared/wrap-up.ts";
+import { messageTodo, onlyWrapUpCalls, WRAP_UP_TOOL, type WrapUp } from "./shared/wrap-up.ts";
 import type { CommandMetaRow, EntryRow, Store } from "./store.ts";
 
 const NOTES_HEADER_RE = /^\[Gooko notes\][^\n]*\n+/;
@@ -60,11 +58,11 @@ export function cleanPendingNoteText(raw: string): string {
   return stripSessionSlugs(raw).replace(MD_IMAGE_RE, "").replace(/\s+/g, " ").trim();
 }
 
-function asRecord(value: unknown): Record<string, unknown> | undefined {
+export function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 }
 
-function strField(obj: Record<string, unknown> | undefined, key: string): string | undefined {
+export function strField(obj: Record<string, unknown> | undefined, key: string): string | undefined {
   return typeof obj?.[key] === "string" ? (obj[key] as string) : undefined;
 }
 
@@ -73,7 +71,7 @@ function numField(obj: Record<string, unknown> | undefined, key: string): number
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;
 }
 
-function parseTimestampMs(raw: unknown): number | undefined {
+export function parseTimestampMs(raw: unknown): number | undefined {
   if (typeof raw !== "string" || !raw) return undefined;
   const ms = Date.parse(raw);
   return Number.isFinite(ms) ? ms : undefined;
@@ -396,34 +394,6 @@ export interface ToolCallContext {
   readonly at?: number;
 }
 
-/** The tool calls an assistant message makes, by call id. */
-function toolCallsOf(row: EntryRow): [string, ToolCallContext][] {
-  const raw = asRecord(row.entry);
-  const message = asRecord(raw?.message);
-  if (strField(raw, "type") !== "message" || strField(message, "role") !== "assistant" || !Array.isArray(message?.content)) return [];
-  const at = parseTimestampMs(raw?.timestamp);
-  const out: [string, ToolCallContext][] = [];
-  for (const rawBlock of message.content) {
-    const block = asRecord(rawBlock);
-    const callId = strField(block, "id");
-    const name = strField(block, "name");
-    if (strField(block, "type") === "toolCall" && callId && name) out.push([callId, { name, args: block?.arguments, ...(at !== undefined ? { at } : {}) }]);
-  }
-  return out;
-}
-
-/** What a tool result row answers and whether its call has to be looked up: only for a time nobody measured or a receipt. */
-function resultCallNeed(row: EntryRow, receipts: boolean): { readonly callId: string } | undefined {
-  const raw = asRecord(row.entry);
-  const message = asRecord(raw?.message);
-  if (strField(raw, "type") !== "message" || strField(message, "role") !== "toolResult") return undefined;
-  const callId = strField(message, "toolCallId");
-  if (!callId) return undefined;
-  const toolName = strField(message, "toolName");
-  const untimed = toolDurationMs(row.toolDurationMs, undefined, undefined) === undefined;
-  return untimed || (receipts && (!toolName || leavesReceipt(toolName))) ? { callId } : undefined;
-}
-
 /** Projects one stored `EntryRow` into a strongly-typed protocol v12 `ProjectedEntry` union item. */
 export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): ProjectedEntry {
   const raw = asRecord(row.entry);
@@ -714,77 +684,3 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
 
   return hidden();
 }
-
-/** How many assistant messages before a batch are read for the call of a result at its start: its caller, and one more to be safe. */
-const CALLER_LOOKBACK = 2;
-
-/**
- * Projects a batch of `EntryRow`s using batched command metadata lookup and pre-resolved `file_refs`. What an entry
- * takes from the entries before it (when the one before a message was stored, the call a result answers) comes from
- * the batch when it is there and from the store when the batch starts after it.
- */
-export function projectEntries(
-  home: GookoHome,
-  store: Store,
-  conversationId: string,
-  rows: readonly EntryRow[],
-  fileRefsByEntryId?: ReadonlyMap<string, readonly FileRefRow[]>,
-): ProjectedEntry[] {
-  const keys = rows.map((row) => row.commandKey).filter((k): k is string => Boolean(k));
-  const metaByKey = keys.length > 0 ? store.commandMetaBatch(keys) : undefined;
-  const resolvePeer = (convId: string) => resolveAssistantSender(home, store, convId);
-  const longTerm = isLongTermId(conversationId);
-  const refsMap =
-    fileRefsByEntryId ??
-    store.files.entryRefs(
-      conversationId,
-      rows.map((r) => r.entryId),
-    );
-  const receipts = isMainId(conversationId);
-  const calls = new Map<string, ToolCallContext>();
-  // The assistant messages just before the batch, read once and only when a result at its start needs its call.
-  let callsBefore: Map<string, ToolCallContext> | undefined;
-  const callOf = (row: EntryRow): ToolCallContext | undefined => {
-    const need = resultCallNeed(row, receipts);
-    if (!need) return undefined;
-    const inBatch = calls.get(need.callId);
-    if (inBatch || !rows[0]) return inBatch;
-    callsBefore ??= new Map(store.assistantEntriesBefore(conversationId, rows[0].seq, CALLER_LOOKBACK).flatMap(toolCallsOf));
-    return callsBefore.get(need.callId);
-  };
-  // The `wrap_up` each reply carries from the message before it; at the batch's start that one is read from the store.
-  const wrapUps = carriedWrapUps(
-    rows.map((row) => row.entry),
-    () => (rows[0] ? store.entries(conversationId, 2, rows[0].seq).map((row) => row.entry) : []),
-  );
-  // When the entry stored before each row was stored: the row before it in the batch, else the store's.
-  let lastSeq: number | undefined;
-  let lastAt: number | undefined;
-  return rows.map((row, index) => {
-    const isAssistant = asRecord(asRecord(row.entry)?.message)?.role === "assistant";
-    const wrapUp = wrapUps[index];
-    const previousAt = !isAssistant ? undefined : lastSeq === row.seq - 1 && lastAt !== undefined ? lastAt : store.entryTimeBefore(conversationId, row.seq);
-    const projected = projectEntry(row, {
-      home,
-      store,
-      conversationId,
-      cmdMeta: row.commandKey ? metaByKey?.get(row.commandKey) : undefined,
-      resolvePeer,
-      fileRefs: refsMap.get(row.entryId),
-      longTerm,
-      ...(previousAt !== undefined ? { previousAt } : {}),
-      call: callOf(row),
-      receipts,
-      ...(wrapUp ? { wrapUp } : {}),
-    });
-    for (const [callId, call] of toolCallsOf(row)) calls.set(callId, call);
-    const at = parseTimestampMs(asRecord(row.entry)?.timestamp);
-    // A row without a time keeps the time before it, as long as no row is missing in between.
-    if (at !== undefined) lastAt = at;
-    else if (lastSeq !== row.seq - 1) lastAt = undefined;
-    lastSeq = row.seq;
-    return projected;
-  });
-}
-
-export { fitProjectedAround, fitProjectedEntry, fitProjectedPage } from "./entry-projection-fit.ts";

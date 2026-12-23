@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, sym
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { fitProjectedEntry } from "../src/entry-projection.ts";
+import { fitProjectedEntry } from "../src/entry-projection-fit.ts";
 import { storedBlobPath } from "../src/files/blobs.ts";
 import { ingestUploadedTempFile, loadPiImagesForFiles } from "../src/files/ingest.ts";
 import { resolveAllowedFsPath } from "../src/files/target.ts";
