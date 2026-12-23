@@ -21,6 +21,9 @@ public struct ChatComposerBar: View {
     let isConnected: Bool
     let isSending: Bool
     let editingQueueItem: QueuedMessage?
+    /// What the message replies to.
+    let quote: MessageQuote?
+    let onRemoveQuote: () -> Void
     let onSend: () -> Void
     let onQueue: () -> Void
     let onSaveQueueEdit: () -> Void
@@ -53,6 +56,8 @@ public struct ChatComposerBar: View {
         isConnected: Bool,
         isSending: Bool,
         editingQueueItem: QueuedMessage? = nil,
+        quote: MessageQuote? = nil,
+        onRemoveQuote: @escaping () -> Void = {},
         onSend: @escaping () -> Void,
         onQueue: @escaping () -> Void = {},
         onSaveQueueEdit: @escaping () -> Void = {},
@@ -77,6 +82,8 @@ public struct ChatComposerBar: View {
         self.isConnected = isConnected
         self.isSending = isSending
         self.editingQueueItem = editingQueueItem
+        self.quote = quote
+        self.onRemoveQuote = onRemoveQuote
         self.onSend = onSend
         self.onQueue = onQueue
         self.onSaveQueueEdit = onSaveQueueEdit
@@ -144,6 +151,11 @@ public struct ChatComposerBar: View {
                 Divider().opacity(0.35)
             }
 
+            if let quote {
+                ChatQuoteBar(quote: quote, onRemove: isEditingQueue ? nil : onRemoveQuote)
+                    .motionTransition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+
             if !stagedAttachments.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -189,6 +201,7 @@ public struct ChatComposerBar: View {
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
         .animation(.snappy(duration: 0.22), value: stagedAttachments.map(\.id))
+        .animation(.snappy(duration: 0.22), value: quote)
         .animation(.snappy(duration: 0.2), value: canSend)
         .animation(.snappy(duration: 0.2), value: isRunning)
         .animation(.snappy(duration: 0.2), value: canStop)

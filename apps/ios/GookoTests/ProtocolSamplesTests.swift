@@ -108,6 +108,8 @@ struct ProtocolSamplesTests {
         #expect(payload.tasks?.map(\.reason) == [.parked, .idle])
         #expect(payload.tasks?.first?.parkUntil == 1_765_800_000_000)
 
+        #expect(payload.drafts?["main_u1"]?.quote?.seq == 1)
+
         let decisionSnap = try #require(samples.first { $0.name == "snapshot, idle with pending decision" })
         guard
             case .snapshot(let snap) = try JSONDecoder().decode(
@@ -207,6 +209,13 @@ struct ProtocolSamplesTests {
         } else {
             Issue.record("expected .hidden entry")
         }
+        if case .user(let u) = running.entries[1] {
+            #expect(u.quote == MessageQuote(text: "All green\nShip it?", seq: 1))
+        } else {
+            Issue.record("expected .user entry with a quote")
+        }
+        #expect(running.draft.dock?.queue.first?.quote?.seq == 1)
+        #expect(running.draft.dock?.handoff.first?.asQueued.quote?.seq == 1)
         if case .assistant(let a) = running.entries[2] {
             #expect(a.todo == "Verify screenshot")
             #expect(a.expectingTools == true)

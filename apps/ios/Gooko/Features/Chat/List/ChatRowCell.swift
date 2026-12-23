@@ -411,6 +411,7 @@ final class ChatRowView: UIView {
         case .openFile(let file): L10n.t("chat.a11y.openFile", file.name)
         case .openConversation: L10n.t("chat.result.openSession")
         case .quickReply(_, let label): label
+        case .openQuote: L10n.t("chat.a11y.openQuote")
         }
     }
 }

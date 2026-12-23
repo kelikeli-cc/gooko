@@ -153,6 +153,7 @@ public struct ChatQueueDockView: View {
                     .lineLimit(1)
             }
             .foregroundStyle(.secondary)
+            if let quote = item.quote { QueuedQuoteLine(quote: quote) }
             Text(shown.isEmpty ? item.files?.first?.name ?? L10n.t("queue.emptyMessage") : shown)
                 .font(GookoFont.meta)
                 .foregroundStyle(.secondary)
@@ -240,6 +241,7 @@ public struct ChatQueueDockView: View {
         let displayText = displayText(for: item)
         let textBody = VStack(alignment: .leading, spacing: 3) {
             statusLine(item, isEditing: isEditing)
+            if let quote = item.quote { QueuedQuoteLine(quote: quote) }
             if !displayText.isEmpty {
                 Text(displayText)
                     .font(GookoFont.meta)

@@ -377,4 +377,5 @@ export interface MessageParams {
   "automation.setup.failedOtherRemote": { readonly host: string | number };
   "automation.setup.permissionsAskedRemote": { readonly host: string | number };
   "automation.setup.permissionsManualRemote": { readonly host: string | number };
+  "chat.quoteOpen": { readonly text: string | number };
 }

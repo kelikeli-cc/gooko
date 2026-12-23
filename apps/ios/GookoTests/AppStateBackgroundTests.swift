@@ -102,8 +102,8 @@ struct AppStateBackgroundTests {
         var pushed: [(String, String)] = []
         var pushStarted: CheckedContinuation<Void, Never>?
         var releasePush: CheckedContinuation<Bool, Never>?
-        fixture.draftStore.cloudPusher = { conversation, text, _, _ in
-            pushed.append((conversation, text))
+        fixture.draftStore.cloudPusher = { conversation, draft in
+            pushed.append((conversation, draft.text))
             pushStarted?.resume()
             pushStarted = nil
             return await withCheckedContinuation { continuation in
@@ -138,7 +138,7 @@ struct AppStateBackgroundTests {
         // Reloading from UserDefaults should see the synced draft without dirtyCloud still set.
         let reloaded = ComposerDraftStore(defaults: fixture.defaults, cloudDebounceMs: 0)
         var repushed = 0
-        reloaded.cloudPusher = { _, _, _, _ in
+        reloaded.cloudPusher = { _, _ in
             repushed += 1
             return true
         }
@@ -159,7 +159,7 @@ struct AppStateBackgroundTests {
 
         var pushCancelled = false
         var pushStarted: CheckedContinuation<Void, Never>?
-        fixture.draftStore.cloudPusher = { _, _, _, _ in
+        fixture.draftStore.cloudPusher = { _, _ in
             pushStarted?.resume()
             pushStarted = nil
             do {
@@ -194,8 +194,8 @@ struct AppStateBackgroundTests {
         // Local draft was persisted before cloud sync and remains dirty so it retries later.
         let reloaded = ComposerDraftStore(defaults: fixture.defaults, cloudDebounceMs: 0)
         var retriedText: String?
-        reloaded.cloudPusher = { _, text, _, _ in
-            retriedText = text
+        reloaded.cloudPusher = { _, draft in
+            retriedText = draft.text
             return true
         }
         await reloaded.flushCloud()
@@ -294,7 +294,7 @@ struct AppStateBackgroundTests {
 
         var pushCancelled = false
         var pushStarted: CheckedContinuation<Void, Never>?
-        fixture.draftStore.cloudPusher = { _, _, _, _ in
+        fixture.draftStore.cloudPusher = { _, _ in
             pushStarted?.resume()
             pushStarted = nil
             do {

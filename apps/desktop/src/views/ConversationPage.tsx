@@ -341,6 +341,7 @@ export function ConversationPage({
         readOnly={readOnly}
         jumpSeq={activeJump?.seq}
         jumpNonce={activeJump?.nonce}
+        onJumpTo={handleLocalJump}
         models={models}
         setupProgress={sessionInfo?.setupProgress}
         onRefreshSessionQuiet={refreshSessionQuiet}

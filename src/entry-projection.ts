@@ -549,6 +549,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
       kind: "user",
       text,
       ...(userFiles.length > 0 ? { files: userFiles } : {}),
+      ...(ctx.cmdMeta?.quote ? { quote: ctx.cmdMeta.quote } : {}),
       ...(peer ? { peer } : {}),
       ...(answers?.length ? { answers } : {}),
     };

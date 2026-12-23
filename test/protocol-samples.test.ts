@@ -13,6 +13,7 @@ import {
   type ConversationRecordsResponse,
   type InputDetails,
   type LiveEvent,
+  type MessageQuote,
   PROTOCOL_VERSION,
   type ProjectedEntry,
   type ProjectInfo,
@@ -198,12 +199,14 @@ const hiddenEntry = {
   id: "h1",
   kind: "hidden",
 } satisfies ProjectedEntry;
+const sampleQuote: MessageQuote = { text: "All green\nShip it?", seq: 1 };
 const userEntry = {
   seq: 2,
   id: "e1",
   timestamp: 1_765_440_000_000,
   kind: "user",
   text: "hi",
+  quote: sampleQuote,
 } satisfies ProjectedEntry;
 const mediaEntry = {
   seq: 3,
@@ -667,6 +670,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
           text: "half a thought",
           updatedAt: 1_765_000_000_000,
           files: [sampleTextFile],
+          quote: sampleQuote,
         },
       },
       host: {
@@ -716,7 +720,15 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
   },
   {
     name: "draft, with files",
-    message: { t: "draft", conversation: "main_u1", text: "hello", updatedAt: 1_765_000_000_000, files: [sampleTextFile], sourceDeviceId: "dev-1" },
+    message: {
+      t: "draft",
+      conversation: "main_u1",
+      text: "hello",
+      updatedAt: 1_765_000_000_000,
+      files: [sampleTextFile],
+      quote: sampleQuote,
+      sourceDeviceId: "dev-1",
+    },
   },
   { name: "draft, text only", message: { t: "draft", conversation: "main_u1", text: "", updatedAt: 1_765_000_000_000 } },
   {
@@ -774,6 +786,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
               id: "q-ans",
               mode: "follow_up",
               text: "Replied: Scope (Ship now?): Ship",
+              quote: sampleQuote,
               intent: "answer",
               details: answerDetails,
               answers: answerEntry.answers,
@@ -787,6 +800,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
               mode: "prompt",
               afterSeq: 8,
               text: "From the task page: “Ship v10” is yours to do",
+              quote: sampleQuote,
               sender: { kind: "system", id: "task-handover", conversationId: "s-1", name: "Task handed over" },
               intent: "handover",
               details: handoverEntry.details,

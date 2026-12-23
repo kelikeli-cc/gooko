@@ -60,8 +60,8 @@ struct ComposerDraftStoreTests {
         store.applyRemoteDraft(conversation: "cleared-elsewhere", text: "from mac", updatedAt: clockMs - 1000)
 
         var pushed: [(String, String)] = []
-        store.cloudPusher = { conv, text, _, _ in
-            pushed.append((conv, text))
+        store.cloudPusher = { conv, draft in
+            pushed.append((conv, draft.text))
             return true
         }
 
@@ -98,8 +98,8 @@ struct ComposerDraftStoreTests {
 
         // Reconnect snapshot arrives with the older cloud copy; tombstone wins and pushes empty clear.
         var pushed: [(String, String)] = []
-        store.cloudPusher = { conv, text, _, _ in
-            pushed.append((conv, text))
+        store.cloudPusher = { conv, draft in
+            pushed.append((conv, draft.text))
             return true
         }
         store.applyRemoteSnapshot([
@@ -123,8 +123,8 @@ struct ComposerDraftStoreTests {
 
         let store = ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0, nowMs: { clockMs })
         var pushed: [(String, [String])] = []
-        store.cloudPusher = { _, text, _, files in
-            pushed.append((text, files.map(\.id)))
+        store.cloudPusher = { _, draft in
+            pushed.append((draft.text, (draft.files ?? []).map(\.id)))
             return true
         }
         store.setText("看这张", for: "main")

@@ -45,7 +45,7 @@ public struct ChatView: View {
     @State private var autoPresentedDecisionCallId: String?
     @State private var submittingDecisionCallId: String?
     @State private var inFlightDecisionCallId: String?
-    @State private var queueEditor = ChatQueueEditor()
+    @State var queueEditor = ChatQueueEditor()
 
     @State private var sendHapticTick = 0
     @State private var warningHapticTick = 0
@@ -53,7 +53,7 @@ public struct ChatView: View {
     @State private var turnCompleteHapticTick = 0
     @State private var attentionHapticTick = 0
 
-    @State private var isInputFocused = false
+    @State var isInputFocused = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.switchConversation) private var switchConversation
 
@@ -79,7 +79,7 @@ public struct ChatView: View {
         appState.conversations.first(where: { $0.id == conversationId }) ?? viewModel.info
     }
 
-    private var isReadOnly: Bool { conversationInfo?.isReadOnly == true }
+    var isReadOnly: Bool { conversationInfo?.isReadOnly == true }
 
     private var assistantInfo: AssistantInfo? {
         appState.assistants.first(where: { $0.conversationId == conversationId })
@@ -183,7 +183,9 @@ public struct ChatView: View {
                     onNearTopEdgeChange: { isNearTopEdge = $0 },
                     onNeedOlder: { loadOlderHistoryIfNeeded() },
                     onContinue: { Task { await sendContinue() } },
-                    onSelectText: { selectionText = ChatPresentedText(text: $0) },
+                    onSelectText: { selectionText = $0 },
+                    onQuote: replyToQuote,
+                    onOpenQuote: { seq in Task { await jumpToSeq(seq) } },
                     onSaveAsTask: { text in
                         newTaskSeed = NewTaskSeed(
                             project: conversationInfo?.project,
@@ -514,6 +516,8 @@ public struct ChatView: View {
                             isConnected: appState.connectionStatus == .connected,
                             isSending: isSending || queueEditor.busyItemId != nil,
                             editingQueueItem: queueEditor.editingItem,
+                            quote: queueEditor.isEditing ? queueEditor.editingItem?.quote : draftQuote,
+                            onRemoveQuote: { appState.draftStore.setQuote(nil, for: conversationId) },
                             onSend: { Task { await performSend(mode: .prompt) } },
                             onQueue: { Task { await performSend(mode: .followUp) } },
                             onSaveQueueEdit: {
@@ -687,7 +691,7 @@ public struct ChatView: View {
                 )
             }
             .sheet(item: $selectionText) { item in
-                ChatTextSelectionSheet(text: item.text)
+                ChatTextSelectionSheet(item: item, onQuote: replyToQuote)
             }
             .sheet(item: $newTaskSeed) { seed in
                 NewTaskSheet(appState: appState, seed: seed) { startedId, _ in
@@ -770,7 +774,8 @@ public struct ChatView: View {
                 .foregroundStyle(.primary)
             Spacer()
             if pendingRetryKey != nil,
-                pendingRetryText == Self.sendSignature(draftText, stagedAttachments.compactMap(\.uploadedFile))
+                pendingRetryText
+                    == Self.sendSignature(draftText, stagedAttachments.compactMap(\.uploadedFile), draftQuote)
             {
                 Button {
                     Task { await performSend(mode: isGenerating ? .followUp : .prompt) }
@@ -827,10 +832,11 @@ public struct ChatView: View {
         let readyItems = stagedAttachments.filter { $0.uploadedFile != nil }
         let files = readyItems.compactMap(\.uploadedFile)
         let submittedIds = Set(readyItems.map(\.id))
+        let quote = draftQuote
         guard !trimmed.isEmpty || !files.isEmpty else { return }
 
-        // A retry reuses the key of the attempt that may have arrived, only for that same message (text and files).
-        let signature = Self.sendSignature(rawDraft, files)
+        // A retry reuses the key of the attempt that may have arrived, only for that same message (text, files, quote).
+        let signature = Self.sendSignature(rawDraft, files, quote)
         let retryKey = pendingRetryText == signature ? pendingRetryKey : nil
         let key = retryKey ?? UUID().uuidString
         // Shown in the conversation at once when it will start a turn there: not mid-turn or behind one still on its way
@@ -849,12 +855,14 @@ public struct ChatView: View {
         // The message leaves the composer at once (a failed send puts it back): the composer, the keyboard and the list
         // move together now instead of again after the round trip. A failure puts it back through the draft store, so it
         // is there even if the chat was left meanwhile.
-        if showsAtOnce { viewModel.addSending(key: key, text: trimmed, files: files) }
+        if showsAtOnce { viewModel.addSending(key: key, text: trimmed, files: files, quote: quote) }
         sendHapticTick += 1
         let store = appState.draftStore
         let conversationId = conversationId
         draftText = ""
         stagedAttachments.removeAll { submittedIds.contains($0.id) }
+        store.clearSubmitted(
+            for: conversationId, expectedText: rawDraft, submittedAttachmentIds: submittedIds, quote: quote)
         scrollToBottomTick += 1
         let putBack = {
             viewModel.removeSending(key: key)
@@ -862,6 +870,7 @@ public struct ChatView: View {
             if store.text(for: conversationId).isEmpty || store.text(for: conversationId) == rawDraft {
                 store.setText(rawDraft, for: conversationId)
                 if draftText.isEmpty { draftText = rawDraft }
+                if store.quote(for: conversationId) == nil { store.setQuote(quote, for: conversationId) }
             }
             let current = store.attachments(for: conversationId)
             let missing = readyItems.filter { item in !current.contains { $0.id == item.id } }
@@ -876,15 +885,13 @@ public struct ChatView: View {
             files.isEmpty ? nil : files.map { FileInputSpec(id: $0.id, name: $0.name) }
         let cmd: Command =
             switch mode {
-            case .prompt: .prompt(message: trimmed, fileIds: optFileIds)
-            case .followUp: .followUp(message: trimmed, fileIds: optFileIds)
+            case .prompt: .prompt(message: trimmed, fileIds: optFileIds, quote: quote)
+            case .followUp: .followUp(message: trimmed, fileIds: optFileIds, quote: quote)
             }
 
         let result = await appState.sendCommand(conversation: conversationId, command: cmd, key: key)
         switch result {
         case .accepted, .duplicate:
-            store.clearSubmitted(for: conversationId, expectedText: rawDraft, submittedAttachmentIds: submittedIds)
-            stagedAttachments = store.attachments(for: conversationId)
             pendingRetryKey = nil
             pendingRetryText = nil
             // Accepted without becoming a message (an extension handled it): don't leave it drawn.
@@ -938,8 +945,8 @@ public struct ChatView: View {
         }
     }
 
-    private static func sendSignature(_ text: String, _ files: [FileObject]) -> String {
-        ([text] + files.map { "\($0.id):\($0.name)" }).joined(separator: "\u{0}")
+    private static func sendSignature(_ text: String, _ files: [FileObject], _ quote: MessageQuote?) -> String {
+        ([text] + files.map { "\($0.id):\($0.name)" } + (quote.map { [$0.text] } ?? [])).joined(separator: "\u{0}")
     }
 
     /// "继续" after a failed turn, sent without touching whatever the user is typing in the composer.

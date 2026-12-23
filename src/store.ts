@@ -4,7 +4,7 @@ import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { Accounts, type DeviceRow, initAccounts, type PairingResult } from "./accounts.ts";
 import { initAttentionTable, SqliteAttentionBackend } from "./attention/sqlite-backend.ts";
 import { AttentionStore } from "./attention/store.ts";
-import { deleteDraftRecord, initDraftsTable, listDraftRecords, type SavedDraft, setDraftRecord } from "./drafts.ts";
+import { type DraftFiles, deleteDraftRecord, initDraftsTable, listDraftRecords, type SavedDraft, setDraftRecord } from "./drafts.ts";
 import {
   bindCommandFileRefsToEntry,
   FilesStore,
@@ -37,6 +37,7 @@ import { finishScheduleRunRow, type ScheduleRow, takeScheduleRunDeliveryRows, wr
 import { SearchIndex, type SearchQueryInput } from "./search.ts";
 import { isConversationId } from "./shared/conversation-ids.ts";
 import {
+  CLAIM_MARKED_COMMAND,
   cancelQueuedCommandRows,
   insertCommandRow,
   type QueuedCommandRow,
@@ -767,9 +768,7 @@ export class Store {
     const insert = this.#stmt(
       "INSERT OR IGNORE INTO entries (conversation_id, seq, entry_id, entry, entry_type, role, custom_type, timestamp_ms, command_key, origin, intent, tool_duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     );
-    const findCmd = this.#stmt(
-      "SELECT origin, intent, command, file_ids FROM commands WHERE key = ? AND conversation_id = ? AND ((intent IS NOT NULL AND intent != 'chat') OR file_ids IS NOT NULL) AND state NOT IN ('failed', 'cancelled', 'dismissed') AND NOT EXISTS (SELECT 1 FROM entries WHERE conversation_id = ? AND command_key = ?)",
-    );
+    const findCmd = this.#stmt(CLAIM_MARKED_COMMAND);
     const claimedKeys = new Set<string>();
     const upsertUsage = this.#stmt(
       "INSERT INTO usage (day, conversation_id, tokens, cost) VALUES (?, ?, ?, ?) ON CONFLICT(day, conversation_id) DO UPDATE SET tokens = tokens + excluded.tokens, cost = cost + excluded.cost",
@@ -1258,8 +1257,8 @@ export class Store {
     return listDraftRecords(this.#db, now, keep);
   }
 
-  setDraft(conversationId: string, text: string, updatedAt = Date.now(), files?: readonly FileObject[] | (() => readonly FileObject[])): SavedDraft {
-    return setDraftRecord(this.#db, conversationId, text, updatedAt, files);
+  setDraft(conversationId: string, text: string, updatedAt = Date.now(), files?: DraftFiles, quote?: SavedDraft["quote"]): SavedDraft {
+    return setDraftRecord(this.#db, conversationId, text, updatedAt, files, quote);
   }
 
   #draftClearedListeners = new Set<(conversationId: string, updatedAt: number) => void>();

@@ -11,7 +11,7 @@ public final class ChatQueueEditor {
     public var busyItemId: String?
     public var noticeMessage: String?
 
-    @ObservationIgnored private var savedDraft: (text: String, attachments: [StagedAttachment])?
+    @ObservationIgnored private var savedDraft: (text: String, attachments: [StagedAttachment], quote: MessageQuote?)?
 
     public var isEditing: Bool { editingItem != nil }
 
@@ -28,6 +28,7 @@ public final class ChatQueueEditor {
         appState.draftStore.clear(for: conversationId)
         if let saved {
             appState.draftStore.setText(saved.text, for: conversationId)
+            appState.draftStore.setQuote(saved.quote, for: conversationId)
             for att in saved.attachments {
                 appState.draftStore.appendAttachment(att, for: conversationId)
             }
@@ -51,7 +52,10 @@ public final class ChatQueueEditor {
     ) {
         guard item.sender == nil else { return }
         if editingItem == nil {
-            savedDraft = (text: draftText.wrappedValue, attachments: stagedAttachments.wrappedValue)
+            savedDraft = (
+                text: draftText.wrappedValue, attachments: stagedAttachments.wrappedValue,
+                quote: appState.draftStore.quote(for: conversationId)
+            )
         }
         editingItem = item
         noticeMessage = nil
@@ -240,6 +244,9 @@ public final class ChatQueueEditor {
         let text = before.isEmpty ? words : (words.isEmpty ? draftText.wrappedValue : "\(before)\n\n\(words)")
         appState.draftStore.setText(text, for: conversationId)
         appState.draftStore.appendUploaded(items.flatMap { $0.files ?? [] }, for: conversationId)
+        if appState.draftStore.quote(for: conversationId) == nil {
+            appState.draftStore.setQuote(items.compactMap(\.quote).first, for: conversationId)
+        }
         draftText.wrappedValue = text
         stagedAttachments.wrappedValue = appState.draftStore.attachments(for: conversationId)
     }

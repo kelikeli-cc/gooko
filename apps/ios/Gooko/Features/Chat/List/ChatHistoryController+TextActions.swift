@@ -1,0 +1,36 @@
+import UIKit
+
+extension ChatHistoryController {
+    /// What a long press offers for some text of a row: the whole message, or one part of it. `quoting` is that text as
+    /// a quote of it reads.
+    func textActions(_ text: String, quoting: String, of row: ChatRow, copyTitle: String) -> [UIAction] {
+        let seq = viewModel.quotedSeq(itemId: row.id)
+        var actions = [
+            UIAction(title: copyTitle, image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+                UIPasteboard.general.string = text
+                self?.notifyCopied()
+            },
+            UIAction(title: L10n.t("chat.selectText"), image: UIImage(systemName: "selection.pin.in.out")) {
+                [weak self] _ in self?.onSelectText(ChatPresentedText(text: text, seq: seq))
+            },
+            UIAction(title: L10n.t("tasks.new"), image: UIImage(systemName: "square.and.pencil")) {
+                [weak self] _ in self?.onSaveAsTask(text)
+            },
+        ]
+        if let onQuote {
+            actions.insert(
+                UIAction(title: L10n.t("chat.quote"), image: UIImage(systemName: "quote.closing")) { _ in
+                    onQuote(MessageQuote(text: quoting, seq: seq))
+                }, at: 0)
+        }
+        return actions
+    }
+}
+
+extension ChatRow {
+    /// The whole message as it reads, for a quote: the owner's words as written, others without their Markdown.
+    var quotableText: String? {
+        if case .user = kind { return copyableText }
+        return copyableText.map(MarkdownPlainText.lines)
+    }
+}

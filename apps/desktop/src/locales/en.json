@@ -1911,5 +1911,9 @@
   "tasks.done.earlier": "Earlier",
   "tasks.done.more": "Show more",
   "tasks.done.failed": "Couldn’t load finished tasks",
-  "chat.removedAssistant": "This assistant was removed. Its chat is read-only."
+  "chat.removedAssistant": "This assistant was removed. Its chat is read-only.",
+  "chat.quote": "Quote",
+  "chat.quoteOpen": "Go to the quoted text: {text}",
+  "composer.quote": "Replying to",
+  "composer.removeQuote": "Remove quote"
 }

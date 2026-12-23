@@ -16,6 +16,7 @@ import { CollapsibleUserBubble } from "./CollapsibleUserBubble.tsx";
 import { conversationStyles as styles } from "./conversation.styles.ts";
 import { MessageCopy } from "./MessageCopy.tsx";
 import { AskPreviewContent } from "./PreviewCards.tsx";
+import { QuotedPassage } from "./QuotedPassage.tsx";
 import { UserAttachments } from "./UserAttachments.tsx";
 import { UserSenderEyebrow } from "./UserSenderEyebrow.tsx";
 
@@ -83,6 +84,7 @@ export const UserItem = memo(function UserItem({
       data-item-id={itemId}
     >
       {sender && <UserSenderEyebrow sender={sender} onSelectConversation={onSelectConversation} />}
+      {entry.quote && <QuotedPassage quote={entry.quote} />}
       {showAttachments && <UserAttachments client={client} files={files} />}
       {answerBubble ? (
         <div {...stylex.props(styles.msgUserRow)}>
@@ -118,7 +120,7 @@ export const UserItem = memo(function UserItem({
       {pendingNote === undefined && (userTimestamp !== undefined || canCopy) && (
         <div {...stylex.props(styles.msgUserFooter)}>
           {userTimestamp !== undefined && <MessageTimestamp at={userTimestamp} />}
-          {canCopy && <MessageCopy text={userText} />}
+          {canCopy && <MessageCopy text={userText} seq={entry.seq} />}
         </div>
       )}
     </div>

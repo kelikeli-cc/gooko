@@ -30,6 +30,7 @@ export class Handoff {
       rawMessage: prepared.rawMessage,
       originalMessage: prepared.displayText,
       files: prepared.files,
+      quote: prepared.quote,
       sender: prepared.sender,
       origin: prepared.origin,
       intent: prepared.intent,

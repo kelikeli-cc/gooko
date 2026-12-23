@@ -1,35 +1,68 @@
-// The copy button under a message: quiet until the message is hovered or focused, then a check for a moment after
-// copying (no toast; docs/design-system.md, feedback rules).
+// The copy and quote buttons under a message: quiet until the message is hovered or focused, then a check for a moment
+// after copying (no toast; docs/design-system.md, feedback rules).
 
 import * as stylex from "@stylexjs/stylex";
+import { useContext } from "react";
 import { IconButton } from "@/components/ui/IconButton";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
-import { IconCheckmark2, IconSquareBehindSquare1 } from "@/icons/central";
+import { IconCheckmark2, IconCloseQuote2, IconSquareBehindSquare1 } from "@/icons/central";
 import { messageHoverMarker } from "@/theme/markers.stylex";
 import { colors, radii } from "@/theme/tokens.stylex";
 import { useT } from "../../i18n.ts";
+import { QuoteActionsContext, wholeMessage } from "./quoting.ts";
 
-export function MessageCopy({ text, rest = "dim" }: { text: string /** At rest: faint, or hidden until hovered. */; rest?: "dim" | "hidden" }) {
+export function MessageCopy({
+  text,
+  seq,
+  rest = "dim",
+}: {
+  text: string;
+  /** The entry a quote of it leads back to. */
+  seq?: number;
+  /** At rest: faint, or hidden until hovered. */
+  rest?: "dim" | "hidden";
+}) {
   const t = useT();
   const { copied, copy } = useCopyFeedback();
+  const { quote } = useContext(QuoteActionsContext);
   const label = copied ? t("tool.copied") : t("composer.copy");
   return (
-    <Tooltip content={label} side="bottom">
-      <IconButton
-        icon={copied ? IconCheckmark2 : IconSquareBehindSquare1}
-        label={label}
-        title=""
-        size="sm"
-        iconSize={14}
-        xstyle={[styles.button, rest === "hidden" && styles.hidden, copied && styles.copied]}
-        onClick={() => void copy(text)}
-      />
-    </Tooltip>
+    <span {...stylex.props(styles.group)}>
+      <Tooltip content={label} side="bottom">
+        <IconButton
+          icon={copied ? IconCheckmark2 : IconSquareBehindSquare1}
+          label={label}
+          title=""
+          size="sm"
+          iconSize={14}
+          xstyle={[styles.button, rest === "hidden" && styles.hidden, copied && styles.copied]}
+          onClick={() => void copy(text)}
+        />
+      </Tooltip>
+      {quote && seq !== undefined && text.trim() && (
+        <Tooltip content={t("chat.quote")} side="bottom">
+          <IconButton
+            icon={IconCloseQuote2}
+            label={t("chat.quote")}
+            title=""
+            size="sm"
+            iconSize={14}
+            xstyle={[styles.button, rest === "hidden" && styles.hidden]}
+            onClick={(event) => quote({ text: wholeMessage(event.currentTarget, text), ...(seq ? { seq } : {}) })}
+          />
+        </Tooltip>
+      )}
+    </span>
   );
 }
 
 const styles = stylex.create({
+  group: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 2,
+  },
   button: {
     flexShrink: 0,
     width: 22,

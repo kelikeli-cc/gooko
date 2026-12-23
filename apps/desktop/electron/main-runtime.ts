@@ -402,7 +402,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       } else if (message.t === "response" && typeof message.key === "string" && pendingDraftSaves.has(message.key)) {
         const conv = pendingDraftSaves.get(message.key);
         pendingDraftSaves.delete(message.key);
-        const res: { applied?: unknown; text?: unknown; updatedAt?: unknown; files?: unknown } | null | undefined =
+        const res: { applied?: unknown; text?: unknown; updatedAt?: unknown; files?: unknown; quote?: unknown } | null | undefined =
           typeof message.result === "object" ? message.result : undefined;
         if (!message.error && res?.applied) {
           drafts = applyDraftUpdate(drafts, conv, res);

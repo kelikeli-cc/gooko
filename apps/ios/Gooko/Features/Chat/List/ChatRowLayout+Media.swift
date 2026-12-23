@@ -230,4 +230,28 @@ extension ChatRowLayoutEngine.Builder {
         }
         return cy
     }
+
+    /// The box an image takes: its own aspect when known (from the host's ref or an earlier load), so loading never
+    /// changes the row height; otherwise `fallback` (laid out again once the real size is known).
+    func fitted(_ source: ChatImageSource, max: CGSize, fallback: CGSize) -> CGSize {
+        var aspect = source.aspectRatio
+        if aspect == nil, let size = ChatImageSizes.shared.size(for: source.cacheKey) {
+            aspect = size.width / size.height
+        }
+        guard let aspect, aspect > 0 else {
+            return CGSize(width: min(fallback.width, max.width), height: min(fallback.height, max.height))
+        }
+        if FilePreviewRules.isTall(aspect: aspect) {
+            // Cut to the top of it (FileCache decodes just that); whole, it would be a sliver or a very long row.
+            let side = floor(min(FilePreviewRules.tallImageBox, max.width, max.height))
+            return CGSize(width: side, height: side)
+        }
+        var width = max.width
+        var height = width / aspect
+        if height > max.height {
+            height = max.height
+            width = height * aspect
+        }
+        return CGSize(width: floor(width), height: floor(height))
+    }
 }

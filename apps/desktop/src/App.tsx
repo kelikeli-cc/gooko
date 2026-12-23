@@ -93,13 +93,13 @@ export function App() {
   }, []);
   useEffect(() => {
     initWindowPauseSync();
-    draftStore.setCloudPusher(async (conversation, text, updatedAt, files) => {
+    draftStore.setCloudPusher(async (conversation, text, updatedAt, files, quote) => {
       const fileIds = files.map((f) => ({ id: f.id, name: f.name }));
-      await client.request("save_draft", { conversation, text, updatedAt, fileIds });
+      await client.request("save_draft", { conversation, text, updatedAt, fileIds, ...(quote ? { quote } : {}) });
     });
     client.setDraftHandlers(
       (snapshot) => draftStore.applyRemoteSnapshot(snapshot),
-      (msg) => draftStore.applyRemoteDraft(msg.conversation, msg.text, msg.updatedAt, msg.files),
+      (msg) => draftStore.applyRemoteDraft(msg.conversation, msg.text, msg.updatedAt, msg.files, msg.quote),
     );
     return () => {
       draftStore.setCloudPusher(undefined);

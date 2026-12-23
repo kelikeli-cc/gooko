@@ -345,6 +345,7 @@ public struct QueuedMessage: Codable, Sendable, Equatable, Identifiable {
     public let answers: [AnsweredItem]?
     /// Set when it is Gooko waking the agent, not a message: drawn as the trigger it will be.
     public let trigger: SystemTrigger?
+    public let quote: MessageQuote?
     public let createdAt: Double
 
     public var isSteer: Bool { mode == "steer" }
@@ -359,6 +360,7 @@ public struct QueuedMessage: Codable, Sendable, Equatable, Identifiable {
         details: InputDetails? = nil,
         answers: [AnsweredItem]? = nil,
         trigger: SystemTrigger? = nil,
+        quote: MessageQuote? = nil,
         createdAt: Double = 0
     ) {
         self.id = id
@@ -370,6 +372,7 @@ public struct QueuedMessage: Codable, Sendable, Equatable, Identifiable {
         self.details = details
         self.answers = answers
         self.trigger = trigger
+        self.quote = quote
         self.createdAt = createdAt
     }
 }
@@ -489,11 +492,14 @@ public struct DraftRecord: Codable, Sendable, Equatable {
     public let updatedAt: Double
     /// Files already on the host, so the draft continues on another device whole.
     public let files: [FileObject]?
+    /// The passage the message being written replies to.
+    public let quote: MessageQuote?
 
-    public init(text: String, updatedAt: Double, files: [FileObject]? = nil) {
+    public init(text: String, updatedAt: Double, files: [FileObject]? = nil, quote: MessageQuote? = nil) {
         self.text = text
         self.updatedAt = updatedAt
         self.files = files
+        self.quote = quote
     }
 }
 
@@ -651,7 +657,7 @@ public struct HistoryAroundResponse: Codable, Sendable, Equatable {
 public enum ServerMessage: Sendable, Equatable, Decodable {
     case welcome(WelcomePayload)
     case presence(onlineDevices: [OnlineDeviceInfo])
-    case draft(conversation: String, text: String, updatedAt: Double, files: [FileObject])
+    case draft(conversation: String, draft: DraftRecord)
     case conversations([ConversationInfo])
     case projects([ProjectInfo])
     case assistants([AssistantInfo])
@@ -674,8 +680,8 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
 
     private enum CodingKeys: String, CodingKey {
         case t, onlineDevices, conversations, projects, assistants, tasks, suggestions, key, result, error, message
-        case deviceId, token, reason, conversation, epoch, seq, mediaRev, entry, event, state, entries, status, text,
-            updatedAt, files, dropped, taskCounts, badge
+        case deviceId, token, reason, conversation, epoch, seq, mediaRev, entry, event, state, entries, status, dropped,
+            taskCounts, badge
     }
 
     public init(from decoder: Decoder) throws {
@@ -689,9 +695,7 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
         case "draft":
             self = .draft(
                 conversation: try c.decode(String.self, forKey: .conversation),
-                text: try c.decode(String.self, forKey: .text),
-                updatedAt: try c.decode(Double.self, forKey: .updatedAt),
-                files: try c.decodeIfPresent([FileObject].self, forKey: .files) ?? []
+                draft: try DraftRecord(from: decoder)
             )
         case "conversations":
             self = .conversations(try c.decode([ConversationInfo].self, forKey: .conversations))

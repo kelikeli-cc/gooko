@@ -15,6 +15,7 @@ public struct SendingMessage: Sendable, Equatable {
     /// Set when it is Gooko waking the agent, not a message (`HandoffMessage.trigger`).
     var trigger: SystemTrigger? = nil
     var answers: [AnsweredItem] = []
+    var quote: MessageQuote? = nil
 
     /// How it is drawn until the stored message replaces it.
     public var item: DisplayItem {
@@ -26,16 +27,16 @@ public struct SendingMessage: Sendable, Equatable {
                     id: "sending-\(key)", line: trigger.line, jobs: details?.jobs ?? [], body: trigger.body,
                     absorbable: false))
         }
-        return .user(id: "sending-\(key)", text: text, files: files, answers: answers, sender: sender)
+        return .user(id: "sending-\(key)", text: text, files: files, answers: answers, sender: sender, quote: quote)
     }
 }
 
 extension ConversationViewModel {
-    public func addSending(key: String, text: String, files: [FileObject]) {
+    public func addSending(key: String, text: String, files: [FileObject], quote: MessageQuote? = nil) {
         sending.append(
             SendingMessage(
                 key: key, text: text, files: files, afterSeq: rawState.entries.last?.seq ?? 0,
-                queuedIds: Set(queuedMessages.map(\.id))))
+                queuedIds: Set(queuedMessages.map(\.id)), quote: quote))
     }
 
     public func removeSending(key: String) {
@@ -70,7 +71,7 @@ extension ConversationViewModel {
                 ?? SendingMessage(
                     key: item.key, text: item.text, files: item.files ?? [], afterSeq: item.afterSeq,
                     queuedIds: queued, sender: item.sender, details: item.details,
-                    trigger: item.trigger, answers: item.answers ?? [])
+                    trigger: item.trigger, answers: item.answers ?? [], quote: item.quote)
         }
         return unshown(host + sending.filter { !listed.contains($0.key) })
     }

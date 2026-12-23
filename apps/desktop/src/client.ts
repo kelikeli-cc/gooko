@@ -15,6 +15,7 @@ import type {
   HistoryAroundResponse,
   HostInfo,
   LiveDraft,
+  MessageQuote,
   OnlineDeviceInfo,
   ProjectInfo,
   QueuedMessage,
@@ -113,7 +114,7 @@ export class GookoClient {
   pendingSelect?: string;
   pendingPairLink?: SafePairLink;
   #onDrafts?: (drafts: Readonly<Record<string, DraftRecord>>) => void;
-  #onDraft?: (msg: { conversation: string; text: string; updatedAt: number; files?: readonly FileObject[] }) => void;
+  #onDraft?: (msg: { conversation: string; text: string; updatedAt: number; files?: readonly FileObject[]; quote?: MessageQuote }) => void;
   #exitingAnchor = new Set<string>();
   #requests = new Map<string, { resolve: (result: unknown) => void; reject: (error: Error) => void }>();
   status: ConnectionStatus = "connecting";
@@ -121,7 +122,7 @@ export class GookoClient {
 
   setDraftHandlers(
     onDrafts?: (drafts: Readonly<Record<string, DraftRecord>>) => void,
-    onDraft?: (msg: { conversation: string; text: string; updatedAt: number; files?: readonly FileObject[] }) => void,
+    onDraft?: (msg: { conversation: string; text: string; updatedAt: number; files?: readonly FileObject[]; quote?: MessageQuote }) => void,
   ): void {
     this.#onDrafts = onDrafts;
     this.#onDraft = onDraft;

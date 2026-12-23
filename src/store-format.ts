@@ -4,6 +4,7 @@ import type {
   InputDetails,
   InputIntent,
   InputOrigin,
+  MessageQuote,
   ScheduleDelivery,
   ScheduleInfo,
   ScheduleKind,
@@ -202,6 +203,7 @@ export interface CommandMetaRow {
   readonly disposition: string | null;
   /** Clean user message stored in `commands.command` (unique source of truth for command-bound user entries). */
   readonly commandMessage?: string;
+  readonly quote?: MessageQuote;
 }
 
 export function parseInputDetails(raw: string | null | undefined): InputDetails | undefined {

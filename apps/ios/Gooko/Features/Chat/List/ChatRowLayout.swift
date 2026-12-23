@@ -7,7 +7,9 @@ import UIKit
 /// One row of the chat list, built on the main thread from the view model (cheap) and laid out off it.
 struct ChatRow: Sendable, Equatable {
     enum Kind: Sendable, Equatable {
-        case user(text: String, files: [FileObject], answers: [AnsweredItem], sender: QueuedSender? = nil)
+        case user(
+            text: String, files: [FileObject], answers: [AnsweredItem], sender: QueuedSender? = nil,
+            quote: MessageQuote? = nil)
         case assistant(
             segments: [TurnSegment],
             toolImages: [AssistantToolImage],
@@ -39,7 +41,7 @@ struct ChatRow: Sendable, Equatable {
     /// Computed lazily only when opening the context menu instead of on every 55ms streaming tick across all rows.
     var copyableText: String? {
         switch kind {
-        case .user(let text, _, let answers, _):
+        case .user(let text, _, let answers, _, _):
             if !answers.isEmpty {
                 return ChatMarkdown.copyable(Self.formatCopyableAnswers(answers))
             }
@@ -106,7 +108,7 @@ struct ChatRow: Sendable, Equatable {
     /// Shows images whose box may depend on sizes learned later (`ChatImageSizes`).
     var showsImages: Bool {
         switch kind {
-        case .user(_, let files, _, _):
+        case .user(_, let files, _, _, _):
             files.contains { $0.isRenderableInlineImage || $0.isVideo }
         case .assistant(let segments, let toolImages, _, _, _, _, _, _):
             !toolImages.isEmpty
@@ -233,10 +235,11 @@ struct ChatRow: Sendable, Equatable {
             previousRendered = item
             previousHadDecisionReceipt = !mergedAnswers.isEmpty
             switch item {
-            case .user(let id, let text, let files, let answers, let sender, let timestampMs):
+            case .user(let id, let text, let files, let answers, let sender, let timestampMs, let quote):
                 rows.append(
                     ChatRow(
-                        id: id, kind: .user(text: text, files: files, answers: answers, sender: sender),
+                        id: id,
+                        kind: .user(text: text, files: files, answers: answers, sender: sender, quote: quote),
                         gapAbove: gap, timestampMs: timestampMs))
             case .assistant(
                 let id, let segments, let toolImages, let stop, let files, let durationMs, let todo,
@@ -345,6 +348,8 @@ enum ChatAction: Sendable, Hashable {
     case openConversation(String)
     /// A quick reply under the latest turn (`Dock.next`): sends `label` as the owner's message naming `callId`.
     case quickReply(callId: String, label: String)
+    /// Goes back to the passage a message replies to.
+    case openQuote(seq: Int)
 }
 
 struct ChatImageNode: Sendable {
@@ -570,8 +575,8 @@ enum ChatRowLayoutEngine {
     static func layout(_ row: ChatRow, context: ChatLayoutContext) -> ChatRowLayout {
         var builder = Builder(context: context)
         switch row.kind {
-        case .user(let text, let files, let answers, let sender):
-            builder.user(rowId: row.id, text: text, files: files, answers: answers, sender: sender)
+        case .user(let text, let files, let answers, let sender, let quote):
+            builder.user(rowId: row.id, text: text, files: files, answers: answers, sender: sender, quote: quote)
             if let note = row.pendingNote { builder.pendingNote(note) }
         case .assistant(
             let segments, let toolImages, let stop, let files, let streaming, let durationMs, let folded,
@@ -668,7 +673,8 @@ enum ChatRowLayoutEngine {
         // MARK: User
 
         mutating func user(
-            rowId: String, text: String, files: [FileObject], answers: [AnsweredItem], sender: QueuedSender? = nil
+            rowId: String, text: String, files: [FileObject], answers: [AnsweredItem], sender: QueuedSender? = nil,
+            quote: MessageQuote? = nil
         ) {
             let maxBubble = contentRight - contentLeft - ChatMetrics.userLeadingInset
             var first = true
@@ -689,6 +695,11 @@ enum ChatRowLayoutEngine {
                 nodes.append(
                     labelNode(CGRect(x: startX + 18, y: y, width: tw + 2, height: 16), label, .captionSecondary))
                 y += 16
+            }
+
+            if let quote {
+                quoteLine(quote)
+                first = false
             }
 
             // SVG (`image/svg+xml`) is excluded from `isRenderableInlineImage` and routes to a tappable file chip below.
@@ -1158,32 +1169,6 @@ enum ChatRowLayoutEngine {
             )
             nodes.append(
                 .fill(CGRect(x: contentLeft, y: top, width: 2, height: y - top), color: UIColor.separator, radius: 1))
-        }
-
-        // MARK: Images
-
-        /// The box an image takes: its own aspect when known (from the host's ref or an earlier load), so loading never
-        /// changes the row height; otherwise `fallback` (laid out again once the real size is known).
-        func fitted(_ source: ChatImageSource, max: CGSize, fallback: CGSize) -> CGSize {
-            var aspect = source.aspectRatio
-            if aspect == nil, let size = ChatImageSizes.shared.size(for: source.cacheKey) {
-                aspect = size.width / size.height
-            }
-            guard let aspect, aspect > 0 else {
-                return CGSize(width: min(fallback.width, max.width), height: min(fallback.height, max.height))
-            }
-            if FilePreviewRules.isTall(aspect: aspect) {
-                // Cut to the top of it (FileCache decodes just that); whole, it would be a sliver or a very long row.
-                let side = floor(min(FilePreviewRules.tallImageBox, max.width, max.height))
-                return CGSize(width: side, height: side)
-            }
-            var width = max.width
-            var height = width / aspect
-            if height > max.height {
-                height = max.height
-                width = height * aspect
-            }
-            return CGSize(width: floor(width), height: floor(height))
         }
     }
 }

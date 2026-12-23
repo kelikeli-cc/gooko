@@ -2,10 +2,10 @@
 // attachment chip, edit / delete / send now), then the ones still on their way to the agent (nothing to edit yet).
 
 import * as stylex from "@stylexjs/stylex";
-import { type DragEvent, type KeyboardEvent, memo, useRef, useState } from "react";
+import { type DragEvent, type KeyboardEvent, memo, type ReactNode, useRef, useState } from "react";
 import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconArrowCornerUpLeft, IconCrossMedium, IconDotGrid2x3, IconPencil, IconTrashCan } from "@/icons/central";
+import { IconArrowCornerUpLeft, IconCloseQuote2, IconCrossMedium, IconDotGrid2x3, IconPencil, IconTrashCan } from "@/icons/central";
 import type { QueuedMessage } from "../../client.ts";
 import { FileMark } from "../../components/LinkBrandIcon.tsx";
 import { SenderAvatar } from "../../components/SenderAvatar.tsx";
@@ -31,6 +31,17 @@ export interface QueueDockProps {
   onDelete: (item: QueuedMessage) => void;
   onReorder: (itemIds: string[]) => void;
   onClearAll?: () => void;
+}
+
+/** What a queued message brings besides its words: its first file, or the passage it replies to. */
+function QueueChip({ mark, title, more = 0, children }: { mark: ReactNode; title?: string; more?: number; children: ReactNode }) {
+  return (
+    <span {...stylex.props(styles.attachmentChip)} title={title}>
+      {mark}
+      <span {...stylex.props(styles.attachmentName)}>{children}</span>
+      {more > 0 && <span>+{more}</span>}
+    </span>
+  );
 }
 
 export const QueueDock = memo(function QueueDock({
@@ -138,11 +149,13 @@ export const QueueDock = memo(function QueueDock({
                       {label}
                     </span>
                     {firstAttachment && item.text && !isSystem && (
-                      <span {...stylex.props(styles.attachmentChip)} title={item.files?.map((att) => att.name).join("\n")}>
-                        <FileMark name={firstAttachment.name} mediaType={firstAttachment.mediaType} size={14} />
-                        <span {...stylex.props(styles.attachmentName)}>{firstAttachment.name}</span>
-                        {attachmentCount > 1 && <span>+{attachmentCount - 1}</span>}
-                      </span>
+                      <QueueChip
+                        mark={<FileMark name={firstAttachment.name} mediaType={firstAttachment.mediaType} size={14} />}
+                        title={item.files?.map((att) => att.name).join("\n")}
+                        more={attachmentCount - 1}
+                      >
+                        {firstAttachment.name}
+                      </QueueChip>
                     )}
                   </div>
                 );
@@ -183,12 +196,22 @@ export const QueueDock = memo(function QueueDock({
                       {item.text || (attachmentCount > 0 ? t("queue.attachments", { count: attachmentCount }) : t("queue.emptyText"))}
                     </span>
                   </button>
+                  {item.quote && (
+                    <QueueChip
+                      mark={<Icon icon={IconCloseQuote2} size={14} className={stylex.props(styles.attachmentIcon).className} />}
+                      title={item.quote.text}
+                    >
+                      {item.quote.text}
+                    </QueueChip>
+                  )}
                   {firstAttachment && item.text && (
-                    <span {...stylex.props(styles.attachmentChip)} title={item.files?.map((att) => att.name).join("\n")}>
-                      <FileMark name={firstAttachment.name} mediaType={firstAttachment.mediaType} size={14} />
-                      <span {...stylex.props(styles.attachmentName)}>{firstAttachment.name}</span>
-                      {attachmentCount > 1 && <span>+{attachmentCount - 1}</span>}
-                    </span>
+                    <QueueChip
+                      mark={<FileMark name={firstAttachment.name} mediaType={firstAttachment.mediaType} size={14} />}
+                      title={item.files?.map((att) => att.name).join("\n")}
+                      more={attachmentCount - 1}
+                    >
+                      {firstAttachment.name}
+                    </QueueChip>
                   )}
                   <div {...stylex.props(styles.actions)}>
                     <Tooltip content={t("queue.edit")} side="top">

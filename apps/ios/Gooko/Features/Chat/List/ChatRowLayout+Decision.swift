@@ -22,7 +22,7 @@ extension ChatRow {
             if !asks.answered.isEmpty { answersByAssistantIndex[index] = asks.answered }
             let next = index + 1
             guard next < items.count,
-                case .user(let userId, _, let files, let answers, let sender, _) = items[next],
+                case .user(let userId, _, let files, let answers, let sender, _, _) = items[next],
                 !answers.isEmpty, files.isEmpty, sender == nil
             else { continue }
             answersByAssistantIndex[index] = asks.answered + answers
@@ -45,7 +45,7 @@ extension ChatRow {
     /// after the next assistant turn starts streaming.
     static func hasInFlightDecisionAnswer(_ sending: [SendingMessage], atLatest: Bool, isCompacting: Bool) -> Bool {
         guard atLatest, !isCompacting, let first = sending.first?.item,
-            case .user(_, _, let files, let answers, let sender, _) = first,
+            case .user(_, _, let files, let answers, let sender, _, _) = first,
             !answers.isEmpty, files.isEmpty, sender == nil
         else { return false }
         return true

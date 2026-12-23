@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { createDraftStore, DRAFT_TTL_MS, type StorageLike } from "../apps/desktop/src/drafts.ts";
 import { unsentTextFallback } from "../apps/desktop/src/views/useUnsentFirstMessage.ts";
-import type { DraftRecord } from "../src/protocol.ts";
+import type { DraftRecord, MessageQuote } from "../src/protocol.ts";
 import { TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
 
 const require = createRequire(import.meta.url);
@@ -382,6 +382,65 @@ describe("Desktop draft files across devices", () => {
   });
 });
 
+describe("Desktop drafts that reply to a quote", () => {
+  const quote = { text: "It failed.", seq: 4 };
+  const options = { debounceMs: 0, cloudDebounceMs: 0, attachWindowListeners: false };
+
+  it("keeps the quote through typing, a reload and the window's snapshot, and sends it with the draft", () => {
+    const storage = memoryStorage();
+    const store = createDraftStore({ ...options, storage });
+    const pushed: (MessageQuote | undefined)[] = [];
+    store.setCloudPusher(async (_key, _text, _at, _files, sent) => {
+      pushed.push(sent);
+    });
+    store.setQuote("s1", quote);
+    store.setText("s1", "why?");
+    store.setText("s1", "");
+    assert.deepEqual(pushed, [quote, quote, quote]);
+    assert.deepEqual(createDraftStore({ ...options, storage }).getQuote("s1"), quote);
+
+    const snapshot = applyDraftUpdate({}, "s1", { text: "", updatedAt: Date.now(), quote });
+    const reopened = createDraftStore({ ...options, storage: null });
+    reopened.applyRemoteSnapshot(snapshot);
+    assert.deepEqual(reopened.getQuote("s1"), quote);
+
+    store.setQuote("s1", undefined);
+    assert.equal(store.hasDraft("s1"), false);
+    assert.equal(pushed.at(-1), undefined);
+  });
+
+  it("takes the quote of the message sent, not one picked for the next meanwhile", () => {
+    const store = createDraftStore({ ...options, storage: null });
+    store.setText("s1", "why?");
+    store.setQuote("s1", quote);
+    store.clearSubmitted("s1", "why?", new Set(), quote);
+    assert.equal(store.hasDraft("s1"), false);
+
+    store.setText("s1", "why?");
+    store.setQuote("s1", quote);
+    const next = { text: "Then it passed.", seq: 9 };
+    store.setQuote("s1", next);
+    store.clearSubmitted("s1", "why?", new Set(), quote);
+    assert.equal(store.getText("s1"), "");
+    assert.deepEqual(store.getQuote("s1"), next);
+
+    // Typed on while it was on its way: those words stay, what the sent message replied to does not.
+    store.setText("s1", "and now");
+    store.clearSubmitted("s1", "", new Set(), next);
+    assert.equal(store.getText("s1"), "and now");
+    assert.equal(store.getQuote("s1"), undefined);
+  });
+
+  it("follows another device's quote, and its removal", () => {
+    const store = createDraftStore({ ...options, storage: null });
+    const at = Date.now();
+    store.applyRemoteDraft("s1", "", at, [], quote);
+    assert.deepEqual(store.getQuote("s1"), quote);
+    store.applyRemoteDraft("s1", "", at + 1, []);
+    assert.equal(store.hasDraft("s1"), false);
+  });
+});
+
 describe("Server Store cloud drafts", () => {
   const dir = mkdtempSync(join(tmpdir(), "gooko-drafts-store-"));
   const store = testStore(join(dir, "app.sqlite"));
@@ -433,6 +492,16 @@ describe("Server Store cloud drafts", () => {
     const hers = store.listDrafts(now + 100, (id) => id === "hers");
     assert.deepEqual(Object.keys(hers), ["hers"]);
     assert.equal(Object.keys(store.listDrafts(now + 100)).length, 50);
+  });
+
+  it("keeps what a draft replies to until it is saved without it", () => {
+    const now = 1_700_000_200_000;
+    const quote = { text: "It failed.", seq: 4 };
+    assert.deepEqual(store.setDraft("quoted", "", now, undefined, quote), { applied: true, text: "", updatedAt: now, quote });
+    assert.deepEqual(store.listDrafts(now).quoted, { text: "", updatedAt: now, quote });
+    assert.deepEqual(store.setDraft("quoted", "stale", now - 1).quote, quote);
+    store.setDraft("quoted", "", now + 1);
+    assert.equal(store.listDrafts(now + 1).quoted, undefined);
   });
 
   it("keeps a draft's uploaded attachments with it, so it continues on another device whole", () => {

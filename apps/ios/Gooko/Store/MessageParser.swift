@@ -77,7 +77,7 @@ public enum DisplayItem: Sendable, Equatable, Identifiable {
     case routineResult(id: String, title: String, body: String)
     case user(
         id: String, text: String, files: [FileObject], answers: [AnsweredItem], sender: QueuedSender? = nil,
-        timestampMs: Double? = nil)
+        timestampMs: Double? = nil, quote: MessageQuote? = nil)
     /// `files`: content-addressed `FileObject` map keyed by `file.id` across the turn.
     case assistant(
         id: String,
@@ -101,14 +101,14 @@ public enum DisplayItem: Sendable, Equatable, Identifiable {
         case .runResultCards(let id, _, _, _): id
         case .compaction(let id, _, _): id
         case .routineResult(let id, _, _): id
-        case .user(let id, _, _, _, _, _): id
+        case .user(let id, _, _, _, _, _, _): id
         case .assistant(let id, _, _, _, _, _, _, _, _): id
         }
     }
 
     public var timestampMs: Double? {
         switch self {
-        case .user(_, _, _, _, _, let ts), .assistant(_, _, _, _, _, _, _, let ts, _): ts
+        case .user(_, _, _, _, _, let ts, _), .assistant(_, _, _, _, _, _, _, let ts, _): ts
         case .notice, .trigger, .runResultCards, .compaction, .routineResult: nil
         }
     }
@@ -128,7 +128,7 @@ public enum DisplayItem: Sendable, Equatable, Identifiable {
             return summary.isEmpty ? nil : summary
         case .routineResult(_, _, let body):
             return body
-        case .user(_, let text, _, let answers, _, _):
+        case .user(_, let text, _, let answers, _, _, _):
             if !answers.isEmpty {
                 let sep = L10n.currentLanguage == .en ? ": " : "："
                 return answers.map { "\($0.header ?? $0.question)\(sep)\($0.answer)" }.joined(separator: "\n")
@@ -364,7 +364,8 @@ public enum MessageParser {
                 files: files,
                 answers: answers,
                 sender: sender,
-                timestampMs: u.timestamp
+                timestampMs: u.timestamp,
+                quote: u.quote
             )
         }
     }

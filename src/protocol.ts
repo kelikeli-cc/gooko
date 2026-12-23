@@ -170,6 +170,15 @@ export type ProjectedNotice =
       readonly rest?: ProjectedNotesRest;
     } & ProjectedNotesHeadline);
 
+/**
+ * What a message replies to (protocol 17): a passage of the same conversation, as its reader saw it, and the entry it
+ * is from, to go back to. Cleaned, cut and put to the model by the server alone (`src/shared/message-quote.ts`).
+ */
+export interface MessageQuote {
+  readonly text: string;
+  readonly seq?: number;
+}
+
 interface ProjectedEntryBase {
   readonly seq: number;
   /** Stable Pi session entry id. */
@@ -193,6 +202,7 @@ export type ProjectedEntry =
       readonly text: string;
       /** Unified uploaded images, videos, documents, and inline images. */
       readonly files?: readonly FileObject[];
+      readonly quote?: MessageQuote;
       readonly peer?: { readonly id: string; readonly conversationId: string; readonly name: string };
       readonly answers?: readonly AnswerItem[];
     })
@@ -1365,6 +1375,7 @@ export interface DraftRecord {
   readonly updatedAt: number;
   /** Uploaded files already in the host files store, so the draft continues on another device whole. */
   readonly files?: readonly FileObject[];
+  readonly quote?: MessageQuote;
 }
 
 export interface QueuedSender {
@@ -1383,6 +1394,7 @@ export interface QueuedMessage {
   readonly mode: QueueMode;
   readonly text: string;
   readonly files?: readonly FileObject[];
+  readonly quote?: MessageQuote;
   readonly sender?: QueuedSender;
   readonly intent?: InputIntent;
   readonly details?: InputDetails;
@@ -1405,6 +1417,7 @@ export interface HandoffMessage {
   readonly afterSeq: number;
   readonly text: string;
   readonly files?: readonly FileObject[];
+  readonly quote?: MessageQuote;
   readonly sender?: QueuedSender;
   readonly intent?: InputIntent;
   readonly details?: InputDetails;
@@ -1694,11 +1707,12 @@ export type Command =
       readonly type: "prompt";
       readonly message: string;
       readonly fileIds?: readonly FileInputSpec[];
+      readonly quote?: MessageQuote;
       /** A tapped quick reply: the `Dock.next` call it answers. Refused once that call is no longer `Dock.next`. */
       readonly next?: string;
     }
-  | { readonly type: "steer"; readonly message: string; readonly fileIds?: readonly FileInputSpec[] }
-  | { readonly type: "follow_up"; readonly message: string; readonly fileIds?: readonly FileInputSpec[] }
+  | { readonly type: "steer"; readonly message: string; readonly fileIds?: readonly FileInputSpec[]; readonly quote?: MessageQuote }
+  | { readonly type: "follow_up"; readonly message: string; readonly fileIds?: readonly FileInputSpec[]; readonly quote?: MessageQuote }
   | { readonly type: "answer"; readonly request: string; readonly answers: readonly AnswerItem[]; readonly note?: string }
   | { readonly type: "abort" };
 
@@ -1728,6 +1742,7 @@ export type ServerMessage =
       readonly text: string;
       readonly updatedAt: number;
       readonly files?: readonly FileObject[];
+      readonly quote?: MessageQuote;
       readonly sourceDeviceId?: string;
     }
   | { readonly t: "conversations"; readonly conversations: readonly ConversationInfo[] }

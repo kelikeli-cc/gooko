@@ -225,6 +225,7 @@
 "search.openInBrowser" = "Open in browser";
 "search.copyLink" = "Copy link";
 "chat.a11y.openFile" = "Open %@";
+"chat.a11y.openQuote" = "Go to the quoted text";
 "chat.file.open" = "Open";
 "chat.file.saveToFiles" = "Save to Files";
 "chat.file.copyPath" = "Copy path";
@@ -300,6 +301,7 @@
 "chat.switcher.forYou.other" = "%lld waiting on you";
 "chat.undeliveredSteer" = "Message wasn’t delivered";
 "chat.selectText" = "Select text";
+"chat.quote" = "Quote";
 "chat.history.title" = "Chat history";
 "chat.history.placeholder" = "Search chat history";
 "chat.history.byDay" = "Find by date";
@@ -330,6 +332,8 @@
 "composer.enqueueA11y" = "Add to queue";
 "composer.sendA11y" = "Send";
 "composer.removeAttachmentA11y" = "Remove %@";
+"composer.replyingToA11y" = "Replying to %@";
+"composer.removeQuoteA11y" = "Remove quote";
 "composer.uploading" = "Uploading…";
 "composer.attachLimit" = "Up to %lld attachments per message";
 "composer.someFailed" = "%lld attachments weren’t added";

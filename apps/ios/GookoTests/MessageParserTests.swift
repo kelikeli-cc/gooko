@@ -25,7 +25,7 @@ struct MessageParserTests {
             """)
         let items = MessageParser.buildDisplayItems(from: [entry])
         #expect(items.count == 1)
-        guard case .user(_, let text, let files, _, _, _) = items[0] else {
+        guard case .user(_, let text, let files, _, _, _, _) = items[0] else {
             Issue.record("Expected user item")
             return
         }
@@ -49,7 +49,7 @@ struct MessageParserTests {
             ))
         let items = MessageParser.buildDisplayItems(from: [attachmentOnly])
         #expect(items.count == 1)
-        if case .user(_, let text, let files, _, _, _) = items[0] {
+        if case .user(_, let text, let files, _, _, _, _) = items[0] {
             #expect(text.isEmpty)
             #expect(files.count == 1)
         } else {
@@ -79,7 +79,7 @@ struct MessageParserTests {
             }
             """)
         let items = MessageParser.buildDisplayItems(from: [entry])
-        guard case .user(_, let text, let files, _, _, _) = items.first else {
+        guard case .user(_, let text, let files, _, _, _, _) = items.first else {
             Issue.record("Expected user item")
             return
         }
@@ -103,7 +103,7 @@ struct MessageParserTests {
             }
             """)
         let items = MessageParser.buildDisplayItems(from: [entry])
-        guard case .user(_, let text, let files, _, _, _) = items.first else {
+        guard case .user(_, let text, let files, _, _, _, _) = items.first else {
             Issue.record("Expected user item")
             return
         }
@@ -129,7 +129,7 @@ struct MessageParserTests {
             }
             """)
         let items = MessageParser.buildDisplayItems(from: [entry])
-        guard case .user(_, let text, let files, _, _, _) = items.first else {
+        guard case .user(_, let text, let files, _, _, _, _) = items.first else {
             Issue.record("Expected user item")
             return
         }
@@ -694,7 +694,7 @@ struct MessageParserTests {
             ))
         let items = MessageParser.buildDisplayItems(from: [userEntry, callEntry, toolEntry, answerEntry])
         #expect(items.count == 2)
-        guard case .user(_, _, let files, _, _, _) = items[0] else {
+        guard case .user(_, _, let files, _, _, _, _) = items[0] else {
             Issue.record("Expected user item")
             return
         }
@@ -767,7 +767,7 @@ struct MessageParserTests {
             {"seq":1,"id":"u-r1","kind":"user","text":"Write the daily report."}
             """)
         guard
-            case .user(_, let standaloneText, let standaloneFiles, _, _, _) =
+            case .user(_, let standaloneText, let standaloneFiles, _, _, _, _) =
                 MessageParser.buildDisplayItems(from: [standalone]).first
         else {
             Issue.record("Expected standalone user item")
@@ -790,7 +790,7 @@ struct MessageParserTests {
             }
             """)
         guard
-            case .user(_, let attachedText, let attachedFiles, _, _, _) =
+            case .user(_, let attachedText, let attachedFiles, _, _, _, _) =
                 MessageParser.buildDisplayItems(from: [withAttachment]).first
         else {
             Issue.record("Expected attached user item")

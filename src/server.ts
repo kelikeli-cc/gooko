@@ -24,7 +24,7 @@ import type {
   ClientPresenceState,
   DesktopNotification,
   DevicePlatform,
-  FileObject,
+  DraftRecord,
   HistoryAroundResponse,
   HostInfo,
   OnlineDeviceInfo,
@@ -40,6 +40,7 @@ import { type AppBadges, appBadges } from "./server-badges.ts";
 import { type Listeners, startListeners } from "./server-listen.ts";
 import { isString, parseFileInputs, parseMessage } from "./server-parse.ts";
 import type { ListenAddress } from "./settings.ts";
+import { parseQuote } from "./shared/message-quote.ts";
 import type { MethodsIn, RequestMethod } from "./shared/methods.ts";
 import type { Store } from "./store.ts";
 import { taskBoardOf, tasksPayload } from "./tasks/requests.ts";
@@ -275,20 +276,14 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     }
   };
 
-  const broadcastDraft = (
-    conversation: string,
-    text: string,
-    updatedAt: number,
-    exclude?: WebSocket,
-    sourceDeviceId?: string,
-    files?: readonly FileObject[],
-  ) => {
+  const broadcastDraft = (conversation: string, { text, updatedAt, files, quote }: DraftRecord, exclude?: WebSocket, sourceDeviceId?: string) => {
     const payload = JSON.stringify({
       t: "draft",
       conversation,
       text,
       updatedAt,
       ...(files?.length ? { files } : {}),
+      ...(quote ? { quote } : {}),
       ...(sourceDeviceId ? { sourceDeviceId } : {}),
     } satisfies ServerMessage);
     const owner = options.store.conversation(conversation)?.userId;
@@ -297,7 +292,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
       if (socket !== exclude && writable(socket)) socket.send(payload);
     }
   };
-  const offDraftCleared = options.store.onDraftCleared((conversation, updatedAt) => broadcastDraft(conversation, "", updatedAt));
+  const offDraftCleared = options.store.onDraftCleared((conversation, updatedAt) => broadcastDraft(conversation, { text: "", updatedAt }));
 
   /** Who is where changed for these people: push routing looks again (a held phone push may go now). */
   const presenceChanged = (userIds: Iterable<string>) => {
@@ -656,6 +651,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
                 if (!isString(text, 64 * 1024)) throw new Error("text must be a string (<= 64 KB)");
                 const fileIds = parseFileInputs(params.fileIds);
                 if (params.fileIds !== undefined && !fileIds) throw new Error("fileIds are invalid");
+                const quote = parseQuote(params.quote);
                 const convId = conv.trim();
                 const nowTs = Date.now();
                 const draftOf = options.store.conversation(convId);
@@ -663,8 +659,8 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
                 const updatedAt = typeof rawTs === "number" && Number.isFinite(rawTs) && rawTs > 0 ? Math.min(Math.round(rawTs), nowTs + 60_000) : nowTs;
                 const userId = client.userId;
                 const resolveFiles = fileIds !== undefined ? () => options.store.files.resolveOwned(userId, fileIds) : undefined;
-                const saved = options.store.setDraft(convId, text, updatedAt, resolveFiles);
-                if (saved.applied) broadcastDraft(convId, saved.text, saved.updatedAt, socket, client.deviceId, saved.files);
+                const saved = options.store.setDraft(convId, text, updatedAt, resolveFiles, quote);
+                if (saved.applied) broadcastDraft(convId, saved, socket, client.deviceId);
                 return saved;
               },
             } satisfies Record<MethodsIn<"connection">, (() => unknown) | undefined>;

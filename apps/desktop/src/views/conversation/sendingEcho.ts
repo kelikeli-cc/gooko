@@ -9,6 +9,7 @@ import type {
   HandoffMessage,
   InputDetails,
   InputIntent,
+  MessageQuote,
   ProjectedEntry,
   QueuedMessage,
   QueuedSender,
@@ -20,6 +21,7 @@ export interface SendingMessage {
   readonly conversation: string;
   readonly text: string;
   readonly files?: readonly FileObject[];
+  readonly quote?: MessageQuote;
   /** An assistant's or system's message the host holds (`HandoffMessage.sender`). */
   readonly sender?: QueuedSender;
   readonly intent?: InputIntent;
@@ -99,6 +101,7 @@ export function withHandoff(
           conversation,
           text: item.text,
           ...(item.files?.length ? { files: item.files } : {}),
+          ...(item.quote ? { quote: item.quote } : {}),
           ...(item.sender ? { sender: item.sender } : {}),
           ...(item.intent ? { intent: item.intent } : {}),
           ...(item.details ? { details: item.details } : {}),
@@ -121,6 +124,7 @@ export function sendingEntry(item: SendingMessage): ProjectedUserEntry {
     kind: "user",
     text: item.text,
     ...(item.files?.length ? { files: item.files } : {}),
+    ...(item.quote ? { quote: item.quote } : {}),
     ...(peer ? { peer } : {}),
     ...(item.answers?.length ? { answers: item.answers } : {}),
   };

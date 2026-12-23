@@ -382,6 +382,8 @@ public struct ProjectedUserEntry: Sendable, Equatable {
     public let files: [FileObject]?
     public let peer: ProjectedPeer?
     public let answers: [AnsweredItem]?
+    /// The passage it replies to.
+    public let quote: MessageQuote?
 
     public init(
         seq: Int,
@@ -390,7 +392,8 @@ public struct ProjectedUserEntry: Sendable, Equatable {
         text: String,
         files: [FileObject]? = nil,
         peer: ProjectedPeer? = nil,
-        answers: [AnsweredItem]? = nil
+        answers: [AnsweredItem]? = nil,
+        quote: MessageQuote? = nil
     ) {
         self.seq = seq
         self.id = id
@@ -399,6 +402,7 @@ public struct ProjectedUserEntry: Sendable, Equatable {
         self.files = files
         self.peer = peer
         self.answers = answers
+        self.quote = quote
     }
 }
 
@@ -636,7 +640,7 @@ public enum ProjectedEntry: Codable, Sendable, Equatable, Identifiable {
 
     private enum CodingKeys: String, CodingKey {
         case seq, id, timestamp, kind
-        case text, files, peer, answers
+        case text, files, peer, answers, quote
         case parts, embeddedFileIds, todo, thinkingMs, turnMs, stop, expectingTools, tooLarge
         case callId, toolName, isError, aborted, durationMs, receipt, output, nestedCalls
         case intent, name, absorb, line, lines, details, body
@@ -659,7 +663,8 @@ public enum ProjectedEntry: Codable, Sendable, Equatable, Identifiable {
                     text: try c.decodeIfPresent(String.self, forKey: .text) ?? "",
                     files: try c.decodeIfPresent([FileObject].self, forKey: .files),
                     peer: try c.decodeIfPresent(ProjectedPeer.self, forKey: .peer),
-                    answers: try c.decodeIfPresent([AnsweredItem].self, forKey: .answers)
+                    answers: try c.decodeIfPresent([AnsweredItem].self, forKey: .answers),
+                    quote: try c.decodeIfPresent(MessageQuote.self, forKey: .quote)
                 ))
         case "assistant":
             self = .assistant(
@@ -746,6 +751,7 @@ public enum ProjectedEntry: Codable, Sendable, Equatable, Identifiable {
             try c.encodeIfPresent(e.files, forKey: .files)
             try c.encodeIfPresent(e.peer, forKey: .peer)
             try c.encodeIfPresent(e.answers, forKey: .answers)
+            try c.encodeIfPresent(e.quote, forKey: .quote)
         case .assistant(let e):
             try c.encode("assistant", forKey: .kind)
             try c.encode(e.parts, forKey: .parts)

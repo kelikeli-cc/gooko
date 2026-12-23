@@ -4,6 +4,7 @@ import { METHOD_ACCESS } from "./access.ts";
 import { FILE_ID_RE } from "./files/types.ts";
 import type { AnswerItem, ClientMessage, Command, DevicePlatform, FileInputSpec, RequestMethod, SubscribeSpec } from "./protocol.ts";
 import { parsePresenceState } from "./push/triggers.ts";
+import { parseQuote } from "./shared/message-quote.ts";
 
 /** Every request the app may make (METHOD_ACCESS lists each one with who may call it). */
 const REQUEST_METHODS: ReadonlySet<string> = new Set(Object.keys(METHOD_ACCESS));
@@ -57,6 +58,7 @@ function parseCommand(value: unknown): Command | undefined {
     type?: unknown;
     message?: unknown;
     fileIds?: unknown;
+    quote?: unknown;
     request?: unknown;
     answers?: unknown;
     note?: unknown;
@@ -75,11 +77,13 @@ function parseCommand(value: unknown): Command | undefined {
   if ((command.type === "prompt" || command.type === "steer" || command.type === "follow_up") && isString(command.message, 1_000_000)) {
     const fileIds = command.fileIds === undefined ? undefined : parseFileInputs(command.fileIds);
     if (command.fileIds !== undefined && !fileIds) return undefined;
+    const quote = parseQuote(command.quote);
+    if (command.quote !== undefined && !quote) return undefined;
     // A tapped quick reply (`Dock.next`): only a prompt names one.
     if (command.next !== undefined && (command.type !== "prompt" || !isString(command.next, 200) || !command.next)) return undefined;
     if (command.message.trim() || (fileIds && fileIds.length > 0)) {
       const next = typeof command.next === "string" ? { next: command.next } : {};
-      return fileIds?.length ? { type: command.type, message: command.message, fileIds, ...next } : { type: command.type, message: command.message, ...next };
+      return { type: command.type, message: command.message, ...(fileIds?.length ? { fileIds } : {}), ...(quote ? { quote } : {}), ...next };
     }
   }
   return undefined;

@@ -57,6 +57,8 @@ import { NoticeEntryRow } from "./conversation/NoticeItem.tsx";
 import { PendingNotes } from "./conversation/PendingNotes.tsx";
 import { PendingSteerBubbles } from "./conversation/PendingSteerBubbles.tsx";
 import { AskPreviewContent, DecisionReceiptCard, ReceiptPreviewContent, receiptIcon } from "./conversation/PreviewCards.tsx";
+import { QuoteToolbar } from "./conversation/QuoteToolbar.tsx";
+import { quotedSeq } from "./conversation/quoting.ts";
 import { initialRenderFrom, revealOlder, windowEntries } from "./conversation/renderWindow.ts";
 import { hasOpenRunCard, type Rhythm, rhythmChain } from "./conversation/rhythm.ts";
 import { getRememberedScrollPosition, RememberScrollPosition, ROW_ID_ATTR, restoreViewportAnchor, rowSelector } from "./conversation/scrollMemory.ts";
@@ -214,6 +216,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const visibleAskedBatches = askedBatches.filter((batch) => batch.callId === pendingAskCallId || !hasStructuredAnswer);
   const copySource = folded.folded ? (folded.finalText?.text ?? "") : assistantText;
   const showCopy = !streaming && Boolean(copySource.trim());
+  const answerSeq = showCopy ? quotedSeq({ entries }) : undefined;
   const turnTimestamp = streaming ? undefined : base.repliedAt;
   const hasVisibleSegments = folded.folded
     ? foldedSteps.length > 0 || Boolean(folded.finalText)
@@ -397,7 +400,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
               pill
             );
           })}
-          {showCopy && <MessageCopy text={humanizeGookoUris(copyableMarkdown(copySource), turnFiles)} rest={isLatest ? "dim" : "hidden"} />}
+          {showCopy && <MessageCopy text={humanizeGookoUris(copyableMarkdown(copySource), turnFiles)} seq={answerSeq} rest={isLatest ? "dim" : "hidden"} />}
           {turnTimestamp !== undefined && <MessageTimestamp at={turnTimestamp} hoverOnly />}
         </div>
       )}
@@ -414,7 +417,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
       )}
       {(showCopy || (turnTimestamp !== undefined && !showDecisionReceipt)) && receipts.length === 0 && visibleAskedBatches.length === 0 && (
         <div {...stylex.props(isLatest ? styles.msgAssistantFooterLatest : styles.msgAssistantFooterEarlier)}>
-          {showCopy && <MessageCopy text={humanizeGookoUris(copyableMarkdown(copySource), turnFiles)} rest={isLatest ? "dim" : "hidden"} />}
+          {showCopy && <MessageCopy text={humanizeGookoUris(copyableMarkdown(copySource), turnFiles)} seq={answerSeq} rest={isLatest ? "dim" : "hidden"} />}
           {turnTimestamp !== undefined && <MessageTimestamp at={turnTimestamp} hoverOnly={isLatest} />}
         </div>
       )}
@@ -1201,6 +1204,7 @@ export function Conversation({
         streaming={view.state.streaming}
         onScrollToBottom={scrollToBottom}
       />
+      <QuoteToolbar scrollEl={scrollEl} items={items} />
     </div>
   );
 }
