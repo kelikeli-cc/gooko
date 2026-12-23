@@ -1,5 +1,5 @@
 // The model step while no one is signed in: the three accounts most people have, each one click from its sign-in, which
-// takes this page's place (SignInPane). The rest (the host's own Pi sign-ins, Copilot, other providers and API keys) is
+// takes this page's place (SignInPane). The rest (the host's own Pi sign-ins, DeepSeek, other providers and API keys) is
 // folded under them.
 
 import * as stylex from "@stylexjs/stylex";
@@ -71,7 +71,7 @@ export function SignInChoices({
     );
   }
 
-  const copilot = list.providers.find((p) => p.id === "github-copilot" && p.oauth);
+  const deepseek = list.providers.find((p) => p.id === "deepseek" && p.apiKey);
   return (
     <>
       <div {...stylex.props(styles.list, styles.rise)}>
@@ -129,12 +129,12 @@ export function SignInChoices({
                 onClick={() => linkPi.mutate()}
               />
             )}
-            {copilot && (
+            {deepseek && (
               <MoreRow
-                mark={<ProviderMark provider={copilot.id} size={15} />}
-                title={copilot.name}
+                mark={<ProviderMark provider={deepseek.id} size={15} />}
+                title={deepseek.name}
                 disabled={linkPi.isPending}
-                onClick={() => onPick({ provider: copilot, method: "oauth" })}
+                onClick={() => onPick({ provider: deepseek, method: "api_key" })}
               />
             )}
             <MoreRow mark={<Icon icon={IconKey1} size={15} />} title={t("setup.signInOther")} disabled={linkPi.isPending} onClick={() => setAll(true)} />
