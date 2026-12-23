@@ -19,7 +19,7 @@ extension ChatHistoryController {
         ]
         if let onQuote {
             actions.insert(
-                UIAction(title: L10n.t("chat.quote"), image: UIImage(systemName: "arrow.turn.up.left")) { _ in
+                UIAction(title: L10n.t("chat.quote"), image: UIImage(systemName: "quote.closing")) { _ in
                     onQuote(MessageQuote(text: quoting, seq: seq))
                 }, at: 0)
         }

@@ -7,7 +7,7 @@ import { memo, useContext, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button.tsx";
 import { away, floatingStyles } from "@/components/ui/floating.tsx";
 import { sx } from "@/components/ui/sx.ts";
-import { IconArrowCornerUpLeft } from "@/icons/central";
+import { IconCloseQuote2 } from "@/icons/central";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { type DrawnMessage, QuoteActionsContext, type QuotedSelection, quotedSelection, quotedSeq } from "./quoting.ts";
@@ -108,13 +108,7 @@ export const QuoteToolbar = memo(function QuoteToolbar({
             className={(s) => sx(floatingStyles.surface, styles.bar, away(s) && floatingStyles.away)}
           >
             {/* The press must not take the selection it is about. */}
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={<Icon icon={IconArrowCornerUpLeft} size={14} />}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={take}
-            >
+            <Button variant="ghost" size="sm" icon={<Icon icon={IconCloseQuote2} size={14} />} onMouseDown={(event) => event.preventDefault()} onClick={take}>
               {t("chat.quote")}
             </Button>
           </Popover.Popup>

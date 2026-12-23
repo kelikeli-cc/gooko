@@ -5,7 +5,7 @@ import * as stylex from "@stylexjs/stylex";
 import { type DragEvent, type KeyboardEvent, memo, type ReactNode, useRef, useState } from "react";
 import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconArrowCornerUpLeft, IconCrossMedium, IconDotGrid2x3, IconPaperclip1, IconPencil, IconTrashCan } from "@/icons/central";
+import { IconArrowCornerUpLeft, IconCloseQuote2, IconCrossMedium, IconDotGrid2x3, IconPaperclip1, IconPencil, IconTrashCan } from "@/icons/central";
 import { buildSystemTrigger, isSystemSender, isTriggerIntent } from "../../../../../src/shared/timeline-events.ts";
 import type { QueuedMessage } from "../../client.ts";
 import { SenderAvatar } from "../../components/SenderAvatar.tsx";
@@ -195,8 +195,8 @@ export const QueueDock = memo(function QueueDock({
                     </span>
                   </button>
                   {item.quote && (
-                    <QueueChip icon={IconArrowCornerUpLeft} title={item.quote.text}>
-                      “{item.quote.text}”
+                    <QueueChip icon={IconCloseQuote2} title={item.quote.text}>
+                      {item.quote.text}
                     </QueueChip>
                   )}
                   {firstAttachment && item.text && (

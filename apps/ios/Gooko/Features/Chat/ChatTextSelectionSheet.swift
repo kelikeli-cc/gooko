@@ -55,7 +55,7 @@ private struct SelectableTextView: UIViewRepresentable {
             let all = textView.text as NSString
             let selected = ranges.map { all.substring(with: $0.rangeValue) }.joined(separator: "\n")
             guard let onQuote, !selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-            let quote = UIAction(title: L10n.t("chat.quote"), image: UIImage(systemName: "arrow.turn.up.left")) { _ in
+            let quote = UIAction(title: L10n.t("chat.quote"), image: UIImage(systemName: "quote.closing")) { _ in
                 onQuote(selected)
             }
             return UIMenu(children: [quote] + suggestedActions)

@@ -15,7 +15,7 @@ extension ChatRowLayoutEngine.Builder {
         nodes.append(
             .symbol(
                 CGRect(x: left - lead, y: y + (height - iconSide) / 2, width: iconSide, height: iconSide),
-                name: "arrow.turn.up.left", size: 10, weight: .medium, color: .secondaryLabel))
+                name: "quote.closing", size: 10, weight: .medium, color: .secondaryLabel))
         nodes.append(.text(CGRect(x: left, y: frame.minY, width: frame.width, height: frame.height), layout))
         if let seq = quote.seq {
             let line = CGRect(x: left - lead, y: y, width: lead + frame.width, height: height)

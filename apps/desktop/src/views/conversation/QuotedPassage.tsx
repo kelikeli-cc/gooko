@@ -2,7 +2,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { useContext } from "react";
-import { IconArrowCornerUpLeft } from "@/icons/central";
+import { IconCloseQuote2 } from "@/icons/central";
 import { colors } from "@/theme/tokens.stylex";
 import type { MessageQuote } from "../../../../../src/protocol.ts";
 import { useT } from "../../i18n.ts";
@@ -16,9 +16,9 @@ export function QuotedPassage({ quote }: { quote: MessageQuote }) {
   const inner = (
     <>
       <span {...stylex.props(styles.icon)} aria-hidden="true">
-        <Icon icon={IconArrowCornerUpLeft} size={13} />
+        <Icon icon={IconCloseQuote2} size={13} />
       </span>
-      <span {...stylex.props(styles.text)}>“{quote.text}”</span>
+      <span {...stylex.props(styles.text)}>{quote.text}</span>
     </>
   );
   if (!seq || !jumpTo) return <div {...stylex.props(styles.line)}>{inner}</div>;

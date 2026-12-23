@@ -8,7 +8,7 @@ struct ChatQuoteBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "arrow.turn.up.left")
+            Image(systemName: "quote.closing")
                 .font(GookoFont.badgeMedium)
                 .accessibilityHidden(true)
             Text(quote.line)
@@ -45,7 +45,7 @@ struct QueuedQuoteLine: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: "arrow.turn.up.left").imageScale(.small)
+            Image(systemName: "quote.closing").imageScale(.small)
             Text(quote.line).lineLimit(1)
         }
         .font(GookoFont.badge)

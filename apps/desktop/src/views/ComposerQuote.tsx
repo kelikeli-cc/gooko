@@ -3,7 +3,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { IconButton } from "@/components/ui/IconButton";
-import { IconArrowCornerUpLeft, IconCrossMedium } from "@/icons/central";
+import { IconCloseQuote2, IconCrossMedium } from "@/icons/central";
 import { colors, layout } from "@/theme/tokens.stylex";
 import type { MessageQuote } from "../client.ts";
 import { draftStore } from "../drafts.ts";
@@ -25,10 +25,10 @@ export function ComposerQuote({ quote, onRemove }: { quote?: MessageQuote /** No
   return (
     <div role="note" aria-label={t("composer.quote")} {...stylex.props(styles.bar, !onRemove && styles.fixed)}>
       <span {...stylex.props(styles.icon)} aria-hidden="true">
-        <Icon icon={IconArrowCornerUpLeft} size={14} />
+        <Icon icon={IconCloseQuote2} size={14} />
       </span>
       <span {...stylex.props(styles.text)} title={quote.text}>
-        “{quote.text}”
+        {quote.text}
       </span>
       {onRemove && <IconButton icon={IconCrossMedium} label={t("composer.removeQuote")} size="sm" iconSize={12} xstyle={styles.remove} onClick={onRemove} />}
     </div>

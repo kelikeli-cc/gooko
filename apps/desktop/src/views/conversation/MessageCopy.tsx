@@ -6,7 +6,7 @@ import { useContext } from "react";
 import { IconButton } from "@/components/ui/IconButton";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
-import { IconArrowCornerUpLeft, IconCheckCircle2, IconCheckmark2, IconSquareBehindSquare1 } from "@/icons/central";
+import { IconCheckCircle2, IconCheckmark2, IconCloseQuote2, IconSquareBehindSquare1 } from "@/icons/central";
 import { messageHoverMarker } from "@/theme/markers.stylex";
 import { colors, radii } from "@/theme/tokens.stylex";
 import { useT } from "../../i18n.ts";
@@ -45,7 +45,7 @@ export function MessageCopy({
       {quote && seq !== undefined && text.trim() && (
         <Tooltip content={t("chat.quote")} side="bottom">
           <IconButton
-            icon={IconArrowCornerUpLeft}
+            icon={IconCloseQuote2}
             label={t("chat.quote")}
             title=""
             size="sm"
