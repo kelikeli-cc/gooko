@@ -43,7 +43,7 @@ public enum AvatarSpec: Codable, Sendable, Equatable, Hashable {
 }
 
 /// What an avatar shows here: a bundled picture, a drawn one, a chosen picture, or the initials.
-enum AvatarFace: Equatable {
+enum AvatarFace: Hashable {
     case asset(String)
     case art(AvatarArt)
     case image(String)
@@ -57,6 +57,12 @@ enum AvatarFace: Equatable {
         case .image(let id): return .image(id)
         default: return isMain ? .asset("GookoAvatar") : .initials
         }
+    }
+
+    /// The letter `initials` shows for a name.
+    static func initial(of name: String) -> String {
+        let letter = name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1).uppercased()
+        return letter.isEmpty ? "A" : letter
     }
 
     /// The face as an image now: a chosen picture only once it has loaded (`AvatarImages`).
@@ -133,9 +139,8 @@ struct AssistantAvatar: View {
 
     var body: some View {
         let isMain = conversation.kind == "main"
-        let initial = conversation.title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1).uppercased()
         AvatarPicture(spec: isMain ? conversation.avatar : spec, isMain: isMain) {
-            Text(initial.isEmpty ? "A" : initial)
+            Text(AvatarFace.initial(of: conversation.title))
                 .font(font)
                 .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

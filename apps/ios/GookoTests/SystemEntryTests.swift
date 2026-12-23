@@ -5,12 +5,6 @@ import UIKit
 
 @testable import Gooko
 
-private struct NoPairing: PairingStorage {
-    func load() throws -> StoredPairing? { nil }
-    func save(_ pairing: StoredPairing) throws {}
-    func delete() throws {}
-}
-
 @MainActor
 struct SystemEntryTests {
     private func assistant(_ id: String) -> SharedAssistant {
@@ -49,7 +43,7 @@ struct SystemEntryTests {
     }
 
     @Test func aShareGoesToItsOwnChatOnce() {
-        let state = AppState(storage: NoPairing())
+        let state = AppState(storage: InMemoryPairingStorage(pairing: nil))
         state.pendingShares = ["main_a", "assistant_a_b"].map {
             SharedItem(id: "to-\($0)", conversationId: $0, text: "", files: [], createdAt: Date())
         }

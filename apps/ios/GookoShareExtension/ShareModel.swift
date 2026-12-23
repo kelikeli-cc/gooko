@@ -22,16 +22,15 @@ final class ShareModel {
     @ObservationIgnored private var loading: Task<ShareLoader.Loaded?, Never>?
     @ObservationIgnored private var parcel: ShareInbox.Parcel?
     @ObservationIgnored private var delivery: Task<Void, Never>?
-    private let inbox: ShareInbox
+    private let inbox = ShareInbox.shared
     private let openGooko: @MainActor (String) async -> Bool
-    private let finish: @MainActor () -> Void
+    let finish: @MainActor () -> Void
 
     init(
-        assistants: [SharedAssistant], inbox: ShareInbox = .shared, openGooko: @escaping @MainActor (String) async -> Bool,
+        assistants: [SharedAssistant], openGooko: @escaping @MainActor (String) async -> Bool,
         finish: @escaping @MainActor () -> Void
     ) {
         self.assistants = assistants
-        self.inbox = inbox
         self.openGooko = openGooko
         self.finish = finish
     }
@@ -88,6 +87,4 @@ final class ShareModel {
         parcel?.discard()
         parcel = nil
     }
-
-    func done() { finish() }
 }

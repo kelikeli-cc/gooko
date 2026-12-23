@@ -14,7 +14,7 @@ struct ShareView: View {
                 .toolbar {
                     if case .saved = model.phase {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button(L10n.t("common.done")) { model.done() }
+                            Button(L10n.t("common.done")) { model.finish() }
                         }
                     } else {
                         ToolbarItem(placement: .cancellationAction) {

@@ -180,7 +180,7 @@ public actor FileCache {
     /// (falling back to copy across volumes) so QLPreviewController sees the original filename and UTI.
     public nonisolated func prepareQuickLookURL(blobURL: URL, id: String, displayName: String) throws -> URL {
         let fm = FileManager.default
-        let safeName = Self.sanitizeDisplayName(displayName)
+        let safeName = SafeFileName.of(displayName)
         let dir = openDirectory.appendingPathComponent(id, isDirectory: true)
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let target = dir.appendingPathComponent(safeName)
@@ -199,27 +199,10 @@ public actor FileCache {
     public nonisolated func liveOpenURL(for path: String, displayName: String) throws -> URL {
         let fm = FileManager.default
         let digest = SHA256.hash(data: Data(path.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
-        let safeName = Self.sanitizeDisplayName(displayName)
+        let safeName = SafeFileName.of(displayName)
         let dir = openDirectory.appendingPathComponent("live-\(digest)", isDirectory: true)
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent(safeName)
-    }
-
-    public nonisolated static func sanitizeDisplayName(_ raw: String) -> String {
-        let base = URL(fileURLWithPath: raw).lastPathComponent
-        let cleaned = base.replacingOccurrences(of: #"[/\\\x00-\x1f]"#, with: "_", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        if cleaned.isEmpty || cleaned == "." || cleaned == ".." {
-            return "file"
-        }
-        guard cleaned.count > 120 else { return cleaned }
-        let ext = (cleaned as NSString).pathExtension
-        if !ext.isEmpty && ext.count <= 20 {
-            let stem = (cleaned as NSString).deletingPathExtension
-            let maxStem = max(1, 120 - ext.count - 1)
-            return "\(String(stem.prefix(maxStem))).\(ext)"
-        }
-        return String(cleaned.prefix(120))
     }
 
     /// Loads an image by cache key (`file:<id>#thumb`, `file:<id>`, or `fs:<path>`), downsampled off-actor to `maxPixelSize`.

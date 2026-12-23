@@ -36,6 +36,25 @@ struct ShareInboxTests {
         #expect(item.files.allSatisfy { $0.path.contains(item.id) })
     }
 
+    @Test func aNameTooLongForTheFileSystemIsCutAndKeepsItsExtension() throws {
+        defer { inbox.clear() }
+        try share("", files: [String(repeating: "长", count: 200) + ".pdf"], at: 100)
+
+        let file = try #require(inbox.items(now: Date(timeIntervalSince1970: 101)).first?.files.first)
+        #expect(file.lastPathComponent.hasPrefix("长长"))
+        #expect(file.pathExtension == "pdf")
+    }
+
+    @Test func aFileOfTheCallersStaysWhereItIsWhenKept() throws {
+        defer { inbox.clear() }
+        let source = FileManager.default.temporaryDirectory.appending(path: "kept-\(UUID().uuidString).txt")
+        try Data("a".utf8).write(to: source)
+        defer { try? FileManager.default.removeItem(at: source) }
+
+        try inbox.newParcel().place(source, named: "a.txt", at: 0, keepingSource: true)
+        #expect(FileManager.default.fileExists(atPath: source.path))
+    }
+
     @Test func oneStillBeingWrittenIsNotTakenAndOldOnesAreDeleted() throws {
         defer { inbox.clear() }
         _ = try inbox.newParcel()

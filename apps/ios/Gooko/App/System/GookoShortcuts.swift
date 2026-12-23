@@ -82,12 +82,17 @@ struct AddToMessageIntent: AppIntent {
         Summary("Add \(\.$text) and \(\.$files) to \(\.$assistant)", table: "AppIntents")
     }
 
-    @MainActor
+    /// Off the main actor, as a shortcut may bring large files; they are copied on disk when they are there.
     func perform() async throws -> some IntentResult {
         let inbox = ShareInbox.shared
         let parcel = try inbox.newParcel()
         do {
             for (index, file) in (files ?? []).enumerated() {
+                if let source = file.fileURL,
+                    (try? parcel.place(source, named: file.filename, at: index, keepingSource: true)) != nil
+                {
+                    continue
+                }
                 try parcel.place(file.data, named: file.filename, at: index)
             }
             try inbox.commit(parcel, to: assistant.id, text: text ?? "")
@@ -95,7 +100,7 @@ struct AddToMessageIntent: AppIntent {
             parcel.discard()
             throw error
         }
-        SystemEntry.shared.route = .shared
+        await MainActor.run { SystemEntry.shared.route = .shared }
         return .result()
     }
 }

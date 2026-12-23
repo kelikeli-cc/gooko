@@ -214,7 +214,7 @@ if (isFullRepo) {
 }
 for (const path of activeFiles) {
   if (
-    !/^(src|extensions|apps\/desktop\/src|apps\/desktop\/electron|apps\/ios\/Gooko)\//.test(path) ||
+    !/^(src|extensions|apps\/desktop\/src|apps\/desktop\/electron|apps\/ios\/Gooko(?!Tests)\w*)\//.test(path) ||
     !/\.(ts|tsx|cjs|swift)$/.test(path) ||
     path.startsWith("apps/desktop/src/locales/") ||
     path.startsWith("apps/desktop/src/icons/") ||

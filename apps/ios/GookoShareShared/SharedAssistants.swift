@@ -24,19 +24,20 @@ struct SharedAssistants: Codable, Sendable, Equatable {
     var language: String
     var assistants: [SharedAssistant]
 
-    static let defaultURL = SharedContainer.url.appending(path: "assistants.json")
+    private static let url = SharedContainer.url.appending(path: "assistants.json")
 
-    static func load(from url: URL = defaultURL) -> SharedAssistants? {
+    static func load() -> SharedAssistants? {
         guard let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder().decode(SharedAssistants.self, from: data)
     }
 
-    func save(to url: URL = defaultURL) throws {
+    func save() throws {
+        let url = Self.url
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(self).write(to: url, options: .atomic)
     }
 
-    static func clear(at url: URL = defaultURL) {
+    static func clear() {
         try? FileManager.default.removeItem(at: url)
     }
 }

@@ -13,34 +13,33 @@ extension AppState {
     /// Going to the background: the moment before any of it can be seen. Writes only what changed.
     func publishAssistants() {
         guard pairing != nil else { return }
-        let shown = assistantsByUse
-        let faces = shown.map { SharedFace(conversation: $0, face: face(of: $0)) }
-        let language = AppLanguage.shared.setting.rawValue
-        let key = PublishedAssistants(language: language, faces: faces)
-        guard key != publishedAssistants else { return }
-        let gone = Set((SharedAssistants.load()?.assistants ?? []).map(\.id)).subtracting(shown.map(\.id))
-        let shared = SharedAssistants(language: language, assistants: shown.map { sharedAssistant($0) })
+        let shared = SharedAssistants(
+            language: AppLanguage.shared.setting.rawValue, assistants: assistantsByUse.map { sharedAssistant($0) })
+        let before = SharedAssistants.load()
+        guard shared != before else { return }
         do { try shared.save() } catch { return }
-        publishedAssistants = key
-        gone.forEach(AssistantDonation.forget)
+        Set((before?.assistants ?? []).map(\.id)).subtracting(shared.assistants.map(\.id))
+            .forEach(AssistantDonation.forget)
         UIApplication.shared.shortcutItems = QuickActions.items(for: shared.assistants)
         GookoShortcuts.updateAppShortcutParameters()
     }
 
     /// This device is no longer paired: nothing of that server's stays where the system shows it.
     func withdrawAssistants() {
-        publishedAssistants = nil
         pendingShares = []
         pendingNewTask = false
         SharedAssistants.clear()
         ShareInbox.shared.clear()
         AssistantDonation.forgetAll()
         UIApplication.shared.shortcutItems = []
-        handoff.show(nil)
     }
 
-    /// A message was accepted: the share sheet suggests the assistants written to.
-    func noteWritten(to conversationId: String) {
+    /// The share sheet suggests the assistants written to.
+    func noteAccepted(_ command: Command, in conversationId: String) {
+        switch command {
+        case .prompt, .followUp: break
+        default: return
+        }
         guard let conversation = conversations.homeAssistants.first(where: { $0.id == conversationId }) else { return }
         AssistantDonation.donate(sharedAssistant(conversation))
     }
@@ -49,10 +48,9 @@ extension AppState {
     /// (`SharedContentReceiver`).
     func collectShares() {
         guard pairing != nil else { return }
-        let known = Set(pendingShares.map(\.id))
-        let items = ShareInbox.shared.items()
-        guard let newest = items.last(where: { !known.contains($0.id) && !takenShares.contains($0.id) }) else { return }
-        pendingShares = items.filter { !takenShares.contains($0.id) }
+        let waiting = ShareInbox.shared.items().filter { !takenShares.contains($0.id) }
+        guard let newest = waiting.last, !pendingShares.contains(where: { $0.id == newest.id }) else { return }
+        pendingShares = waiting
         if activeConversationId != newest.conversationId { pendingDeepLinkConversationId = newest.conversationId }
     }
 
@@ -81,35 +79,32 @@ extension AppState {
     }
 }
 
-/// What `publishAssistants` last wrote, without the pictures' bytes.
-struct PublishedAssistants: Equatable {
-    let language: String
-    let faces: [SharedFace]
-}
-
-struct SharedFace: Equatable {
-    let id: String
-    let name: String
-    let face: AvatarFace
-
-    init(conversation: ConversationInfo, face: AvatarFace) {
-        id = conversation.id
-        name = conversation.title
-        self.face = face
-    }
-}
-
 /// An avatar as a picture file, for where the app's own views are not: the system draws it at 60 pt at most.
 @MainActor
 enum SharedAvatar {
+    private struct Drawn: Hashable {
+        let face: AvatarFace
+        let initial: String
+    }
+
     private static let side: CGFloat = 180
+    /// Asked for on every message sent and every time the app goes away; the few there are seldom change.
+    private static var drawn: [Drawn: Data] = [:]
 
     static func png(_ face: AvatarFace, name: String) -> Data {
+        let key = Drawn(face: face, initial: AvatarFace.initial(of: name))
+        if let data = drawn[key] { return data }
+        let data = draw(face, initial: key.initial)
+        drawn[key] = data
+        return data
+    }
+
+    private static func draw(_ face: AvatarFace, initial: String) -> Data {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let bounds = CGRect(x: 0, y: 0, width: side, height: side)
         return UIGraphicsImageRenderer(size: bounds.size, format: format).pngData { context in
-            if let image = face.uiImage(side: side) {
+            if let image = face.uiImage(side: side / 3) {
                 image.draw(in: bounds)
                 return
             }
@@ -117,9 +112,8 @@ enum SharedAvatar {
             let light = UITraitCollection(userInterfaceStyle: .light)
             ChatPalette.assistantBubbleFill.resolvedColor(with: light).setFill()
             context.fill(bounds)
-            let initial = name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1).uppercased()
             let text = NSAttributedString(
-                string: initial.isEmpty ? "A" : initial,
+                string: initial,
                 attributes: [
                     // A picture's pixels, not text that follows the reader's text size.
                     .font: UIFont(descriptor: .preferredFontDescriptor(withTextStyle: .title1), size: side * 0.42),

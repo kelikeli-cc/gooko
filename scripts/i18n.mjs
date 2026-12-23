@@ -16,8 +16,7 @@ const localesDir = join(root, "apps/desktop/src/locales");
 const desktopSrc = join(root, "apps/desktop/src");
 const electronMainText = join(root, "apps/desktop/electron/main-text.ts");
 const serverSrc = join(root, "src");
-/** The app, and the share extension, which shows the app's own strings. */
-const iosSrc = ["Gooko", "GookoShareExtension"].map((name) => join(root, "apps/ios", name));
+const iosDir = join(root, "apps/ios");
 const iosResources = join(root, "apps/ios/Gooko/Resources");
 /** Languages the project keeps complete: a missing key fails the check. Others fall back to English. */
 const COMPLETE = new Set(["zh-CN"]);
@@ -613,7 +612,9 @@ function checkIos(errors) {
   const dynamicPrefixes = new Set(["tool.verb."]);
   const swiftCallRe = /\bL10n\.(t|plural)\s*\(/g;
 
-  for (const file of iosSrc.flatMap((dir) => walk(dir, /\.swift$/))) {
+  // The app's own targets: the share extension shows the app's strings too.
+  const targets = readdirSync(iosDir).filter((name) => name.startsWith("Gooko") && name !== "GookoTests" && !name.includes("."));
+  for (const file of targets.flatMap((name) => walk(join(iosDir, name), /\.swift$/))) {
     const src = blankComments(readFileSync(file, "utf8"), { swift: true });
     const rel = relative(root, file);
     swiftCallRe.lastIndex = 0;

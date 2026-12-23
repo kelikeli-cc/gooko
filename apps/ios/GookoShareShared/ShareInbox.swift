@@ -32,14 +32,11 @@ struct ShareInbox: Sendable {
     struct Parcel: Sendable {
         fileprivate let folder: URL
 
-        /// Takes `source` (moved when it can be, else copied) as the `index`th file.
-        func place(_ source: URL, named name: String, at index: Int) throws {
+        /// Takes `source` as the `index`th file: moved when it can be, else copied; `keepingSource` always copies.
+        func place(_ source: URL, named name: String, at index: Int, keepingSource: Bool = false) throws {
             let target = try slot(index, name)
-            do {
-                try FileManager.default.moveItem(at: source, to: target)
-            } catch {
-                try FileManager.default.copyItem(at: source, to: target)
-            }
+            if !keepingSource, (try? FileManager.default.moveItem(at: source, to: target)) != nil { return }
+            try FileManager.default.copyItem(at: source, to: target)
         }
 
         func place(_ data: Data, named name: String, at index: Int) throws {
@@ -53,8 +50,7 @@ struct ShareInbox: Sendable {
         private func slot(_ index: Int, _ name: String) throws -> URL {
             let folder = folder.appending(path: "files/\(index)", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let safe = (name as NSString).lastPathComponent
-            return folder.appending(path: ["", ".", "..", "/"].contains(safe) ? "file" : safe)
+            return folder.appending(path: SafeFileName.of(name))
         }
     }
 

@@ -2,6 +2,7 @@
 // match the two apps by their team and the activity's type (identity.json, the Info.plist of both); only the
 // conversation's id goes over, never its title or what is in it.
 import type { App } from "electron";
+import { isConversationId } from "../../../src/shared/conversation-ids.ts";
 import identity from "./identity.json" with { type: "json" };
 
 export interface HandoffDeps {
@@ -17,7 +18,7 @@ type ContinueListener = (event: { preventDefault(): void }, type: string, userIn
 
 function conversationOf(userInfo: unknown): string | undefined {
   const id = typeof userInfo === "object" && userInfo !== null && "conversationId" in userInfo ? userInfo.conversationId : undefined;
-  return typeof id === "string" && id.length > 0 && id.length <= 200 ? id : undefined;
+  return typeof id === "string" && isConversationId(id) ? id : undefined;
 }
 
 /** Made before the app is ready: the activity that starts it comes right after. */

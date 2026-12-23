@@ -66,7 +66,9 @@ public final class AppState {
     @ObservationIgnored var viewModels: [String: ConversationViewModel] = [:]
     @ObservationIgnored private var lruOrder: [String] = []
     /// Ordered, ref-counted stack of active conversation views so same-conversation jumps and transitions keep the newest ID on top.
-    @ObservationIgnored var subscriptionStack: [String] = []
+    @ObservationIgnored var subscriptionStack: [String] = [] {
+        didSet { handoff.show(activeConversationId) }
+    }
     @ObservationIgnored var cursors: [String: ConversationCursor] = [:]
     @ObservationIgnored var awaitingSnapshot = Set<String>()
     /// Every request for older history, kept until it is answered or the history it was for changes.
@@ -105,7 +107,6 @@ public final class AppState {
     @ObservationIgnored var pendingMarkReads: [String: PendingMarkRead] = [:]
     @ObservationIgnored var markReadGeneration: UInt64 = 0
     @ObservationIgnored let handoff = HandoffActivity()
-    @ObservationIgnored var publishedAssistants: PublishedAssistants?
     /// Taken from `pendingShares`, and perhaps not out of the inbox yet.
     @ObservationIgnored var takenShares: Set<String> = []
 
@@ -534,7 +535,7 @@ public final class AppState {
             return .notSent(L10n.t("error.notConnected"))
         }
 
-        return await withTaskCancellationHandler {
+        let result = await withTaskCancellationHandler {
             await withCheckedContinuation { cont in
                 if let existing = pendingCommands.removeValue(forKey: key) {
                     existing.timeoutTask.cancel()
@@ -570,6 +571,11 @@ public final class AppState {
                 pending.continuation.resume(returning: .unknown(L10n.t("error.waitCancelled")))
             }
         }
+        switch result {
+        case .accepted, .duplicate: noteAccepted(command, in: id)
+        case .failed, .notSent, .unknown: break
+        }
+        return result
     }
 
     public func request(

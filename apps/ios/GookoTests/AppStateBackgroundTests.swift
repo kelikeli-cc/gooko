@@ -3,7 +3,7 @@ import Testing
 import UIKit
 @testable import Gooko
 
-private struct InMemoryPairingStorage: PairingStorage {
+struct InMemoryPairingStorage: PairingStorage {
     let pairing: StoredPairing?
 
     func load() throws -> StoredPairing? { pairing }
