@@ -58,25 +58,30 @@ export function PairDeviceDialog({
   const [offer, setOffer] = useState<PairingOffer>();
   const [deadline, setDeadline] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState<unknown>();
+  const error = failure === undefined ? "" : pairingErrorMessage(failure, t);
   const { copied, copy } = useCopyFeedback();
   const [now, setNow] = useState(Date.now());
   const [baselineIds, setBaselineIds] = useState<readonly string[] | undefined>();
   const [pairedDeviceId, setPairedDeviceId] = useState<string | undefined>();
   // Only a Mac tells the devices around it where it is (src/pairing-beacon.ts): for any other host the address is needed.
   const announced = useClient(client, () => client.hostInfo?.platform === "darwin");
-  const [otherOpen, setOtherOpen] = useState(false);
+  const [otherToggled, setOtherToggled] = useState<boolean>();
+  const otherOpen = otherToggled ?? !announced;
   const otherId = useId();
   const reqId = useRef(0);
   const knownDeviceIdsRef = useRef(knownDeviceIds);
   knownDeviceIdsRef.current = knownDeviceIds;
+  const memberId = member?.id;
+  // A new code ends the one shown (src/accounts.ts `createInvite`), so this may change only with whom it is for: not with
+  // the language, nor with a `member` object made anew by each render of the settings around it.
   const generate = useCallback(async () => {
     const id = ++reqId.current;
     setLoading(true);
-    setError("");
+    setFailure(undefined);
     try {
-      const next = member
-        ? ((await client.request<{ invite: PairingOffer }>("members", { op: "invite", id: member.id })).invite as PairingOffer)
+      const next = memberId
+        ? ((await client.request<{ invite: PairingOffer }>("members", { op: "invite", id: memberId })).invite as PairingOffer)
         : await client.request<PairingOffer>("create_pairing");
       if (reqId.current !== id) return;
       const receivedAt = Date.now();
@@ -88,11 +93,11 @@ export function PairDeviceDialog({
       if (reqId.current !== id) return;
       setOffer(undefined);
       setDeadline(0);
-      setError(pairingErrorMessage(reason, t));
+      setFailure(reason ?? "");
     } finally {
       if (reqId.current === id) setLoading(false);
     }
-  }, [client, t, member]);
+  }, [client, memberId]);
 
   // A new link after a device paired: that device is known now, and the next one is told apart from it.
   const regenerate = () => {
@@ -107,18 +112,18 @@ export function PairDeviceDialog({
     if (open) {
       setBaselineIds(knownDeviceIdsRef.current ? [...knownDeviceIdsRef.current] : undefined);
       setPairedDeviceId(undefined);
-      setOtherOpen(!announced);
+      setOtherToggled(undefined);
       void generate();
     } else {
       reqId.current += 1;
       setOffer(undefined);
       setDeadline(0);
-      setError("");
+      setFailure(undefined);
       setLoading(false);
       setBaselineIds(undefined);
       setPairedDeviceId(undefined);
     }
-  }, [open, generate, announced]);
+  }, [open, generate]);
 
   useEffect(() => {
     if (!open || pairedDeviceId) return;
@@ -192,7 +197,7 @@ export function PairDeviceDialog({
               aria-expanded={otherOpen}
               aria-controls={otherId}
               {...stylex.props(styles.otherToggle)}
-              onClick={() => setOtherOpen(!otherOpen)}
+              onClick={() => setOtherToggled(!otherOpen)}
             >
               {t("devices.pairOther")}
               <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.chevron, otherOpen && styles.chevronOpen).className} />
