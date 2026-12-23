@@ -20,6 +20,7 @@ import { CopyButton } from "../../components/CopyButton.tsx";
 import { type Translate, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { settingsStyles } from "../settings/settings.styles.ts";
+import { IntegrationLogo } from "./IntegrationLogo.tsx";
 import { McpScopeToggle } from "./McpScopeToggle.tsx";
 import { mcpState } from "./presets.ts";
 
@@ -172,6 +173,7 @@ export const McpServerCard = memo(function McpServerCard({
     <div {...stylex.props(divided && settingsStyles.rowDivider)} data-off={!item.enabled ? "" : undefined} data-open={expanded ? "" : undefined}>
       <div {...stylex.props(styles.rowHead)}>
         <button type="button" {...stylex.props(styles.rowTrigger, rowHoverMarker)} aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
+          <IntegrationLogo server={item} off={!item.enabled} />
           <span {...stylex.props(settingsStyles.label, styles.rowLabel, !item.enabled && settingsStyles.labelOff)}>
             <b {...stylex.props(settingsStyles.labelTitle)}>
               <span {...stylex.props(sharedStyles.mono)}>{item.name}</span>
@@ -323,7 +325,7 @@ const styles = stylex.create({
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 10,
+    gap: 12,
     paddingTop: 11,
     paddingRight: 4,
     paddingBottom: 11,

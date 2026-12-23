@@ -167,6 +167,10 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
 - Model providers are shown by their one-color logo in the text color (`components/ProviderMark.tsx`, files in
   `assets/providers/` from models.dev); a provider without one gets the processor icon. Add a logo as a file named
   after the Pi provider id.
+- Integrations are shown by their service's logo in its own colors (`views/mcp/IntegrationLogo.tsx`, files in
+  `assets/brands/`), 18 px on a white 28 px tile in light and dark; one we do not know gets the plug on the neutral
+  tile. Which service an integration belongs to is worked out on the device (`src/shared/integration-brand.ts`): never
+  fetch a logo or a favicon, it would tell a website what the person has connected.
 
 ## 9. Feedback
 

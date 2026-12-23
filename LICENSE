@@ -211,5 +211,7 @@ The Apache License 2.0 above covers Gooko's source code, copyright 2026 yikZero.
 2. The Gooko name, app icon and the Gooko and Starlight characters (see TRADEMARKS.md).
 3. The model providers' logos in apps/desktop/src/assets/providers/: their owners' trademarks, drawn from models.dev
    (MIT License, see NOTICE), used only to name each provider.
+4. The logos of the services an integration connects to in apps/desktop/src/assets/brands/: their owners' trademarks,
+   from SVG Logos (CC0, see NOTICE), used only to name each service.
 
 Third-party code under other open-source licenses is listed in NOTICE.

@@ -2,24 +2,12 @@
 // so the person only checks it and saves; a service already added leaves the grid.
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "@/components/ui/Button";
-import { IconPlugin1 } from "@/icons/central";
 import { colors, radii, shadows } from "@/theme/tokens.stylex";
-import type { LinkIconKind } from "../../../../../src/shared/link-icons.ts";
 import type { McpServerConfig } from "../../client.ts";
-import { LinkBrandIcon } from "../../components/LinkBrandIcon.tsx";
 import { useT } from "../../i18n.ts";
-import { Icon } from "../../icon.tsx";
 import { SettingsSectionHeader } from "../settings/SettingsHeader.tsx";
-import { settingsStyles } from "../settings/settings.styles.ts";
-import { REMOTE_PRESETS, type RemotePreset, type RemotePresetName } from "./presets.ts";
-
-const BRAND: Partial<Record<RemotePresetName, LinkIconKind>> = {
-  atlassian: "jira",
-  linear: "linear",
-  notion: "notion",
-  figma: "figma",
-  github: "github",
-};
+import { IntegrationLogo } from "./IntegrationLogo.tsx";
+import { REMOTE_PRESETS, type RemotePreset } from "./presets.ts";
 
 const added = (preset: RemotePreset, servers: readonly McpServerConfig[]) => servers.some((s) => s.name === preset.name || s.url === preset.url);
 
@@ -31,23 +19,18 @@ export function McpPresetGrid({ servers, onPick }: { servers: readonly McpServer
     <>
       <SettingsSectionHeader title={t("mcp.presetsTitle")} />
       <ul {...stylex.props(styles.grid)} aria-label={t("mcp.presetsTitle")}>
-        {left.map((preset) => {
-          const brand = BRAND[preset.name];
-          return (
-            <li key={preset.name} {...stylex.props(styles.card)}>
-              <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
-                {brand ? <LinkBrandIcon kind={brand} className={stylex.props(settingsStyles.logoSvg).className} /> : <Icon icon={IconPlugin1} size={15} />}
-              </span>
-              <span {...stylex.props(styles.text)}>
-                <b {...stylex.props(styles.title)}>{preset.label}</b>
-                <small {...stylex.props(styles.desc)}>{t(`mcp.preset.${preset.name}`)}</small>
-              </span>
-              <Button size="sm" variant="secondary" aria-label={t("mcp.presetConnect", { name: preset.label })} onClick={() => onPick(preset)}>
-                {t("mcp.connect")}
-              </Button>
-            </li>
-          );
-        })}
+        {left.map((preset) => (
+          <li key={preset.name} {...stylex.props(styles.card)}>
+            <IntegrationLogo server={preset} />
+            <span {...stylex.props(styles.text)}>
+              <b {...stylex.props(styles.title)}>{preset.label}</b>
+              <small {...stylex.props(styles.desc)}>{t(`mcp.preset.${preset.name}`)}</small>
+            </span>
+            <Button size="sm" variant="secondary" aria-label={t("mcp.presetConnect", { name: preset.label })} onClick={() => onPick(preset)}>
+              {t("mcp.connect")}
+            </Button>
+          </li>
+        ))}
       </ul>
     </>
   );
