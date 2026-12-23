@@ -5,7 +5,7 @@
 // (test/fixtures/trigger-words.json).
 
 import type { InputDetails, InputIntent, QueuedSender } from "../protocol.ts";
-import { safeSlice } from "./message-format.ts";
+import { cut } from "./message-format.ts";
 import { isSystemSender, isTriggerIntent } from "./timeline-events.ts";
 
 export type TriggerLine =
@@ -23,7 +23,7 @@ export type TriggerLine =
 
 export interface SystemTrigger {
   readonly line: TriggerLine;
-  /** Markdown that opens under the line; empty when the line says it all. A job's outcomes (`details.jobs`) stand in for it. */
+  /** Markdown that opens under the line; empty when the line says it all, or when a job's outcomes (`details.jobs`) open instead. */
   readonly body: string;
 }
 
@@ -32,10 +32,7 @@ const TITLE_CHARS = 48;
 const PROJECT_CHARS = 24;
 
 /** `text` on one line, cut to `max`. */
-function clip(text: string, max: number): string {
-  const clean = text.replace(/\s+/g, " ").trim();
-  return clean.length > max ? `${safeSlice(clean, 0, max - 1)}…` : clean;
-}
+const clip = (text: string, max: number): string => cut(text.replace(/\s+/g, " ").trim(), max);
 
 const failed = (yes: boolean): { failed?: true } => (yes ? { failed: true } : {});
 
@@ -86,7 +83,7 @@ export function systemTriggerOf(input: {
   const { intent, details, name = "" } = input;
   const line = lineOf(intent, details, name);
   const text = input.text.trim();
-  if (line.label === "handover") return { line, body: "" };
+  if (line.label === "handover" || (details?.kind === "job" && details.jobs.length > 0)) return { line, body: "" };
   return { line, body: (details?.kind === "pr_follow" && details.summaryBody.trim()) || text };
 }
 
@@ -96,9 +93,28 @@ export function waitingTrigger(item: {
   readonly sender?: QueuedSender;
   readonly details?: InputDetails;
   readonly text: string;
-}): { readonly trigger?: SystemTrigger } {
-  if (!isSystemSender(item.sender) && !isTriggerIntent(item.intent)) return {};
-  return { trigger: systemTriggerOf({ ...item, name: item.sender?.name }) };
+}): SystemTrigger | undefined {
+  if (!isSystemSender(item.sender) && !isTriggerIntent(item.intent)) return undefined;
+  return systemTriggerOf({ ...item, name: item.sender?.name });
+}
+
+/** Whether a command it tells of did not end well: the apps mark the line. */
+export const lineFailed = (line: TriggerLine): boolean => "failed" in line && line.failed === true;
+
+/** What of a wake-up can be searched for: the names on its line, what opens under it, and what its commands ended with. */
+export function triggerSearchText(entry: SystemTrigger & { readonly name: string; readonly details?: InputDetails }): string {
+  const { line, details } = entry;
+  const outcomes = details?.kind === "job" ? details.jobs.flatMap((job) => [job.description, job.outcome, job.tail ?? ""]) : [];
+  return [
+    entry.name,
+    "name" in line ? (line.name ?? "") : "",
+    "project" in line ? (line.project ?? "") : "",
+    line.label === "pr" && line.number !== undefined ? `#${line.number}` : "",
+    entry.body,
+    ...outcomes,
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 /** A turn's head is one line on screen: past this many parts the rest would never be read. */
@@ -109,8 +125,7 @@ export function joinTriggerLines(lines: readonly TriggerLine[], next: TriggerLin
   const last = lines.at(-1);
   const countOf = (line: TriggerLine | undefined) => (line?.label === "jobs" ? line.count : line?.label === "job" ? 1 : 0);
   if (last && countOf(last) > 0 && countOf(next) > 0) {
-    const anyFailed = ("failed" in last && last.failed) || ("failed" in next && next.failed);
-    return [...lines.slice(0, -1), { label: "jobs", count: countOf(last) + countOf(next), ...failed(Boolean(anyFailed)) }];
+    return [...lines.slice(0, -1), { label: "jobs", count: countOf(last) + countOf(next), ...failed(lineFailed(last) || lineFailed(next)) }];
   }
   return lines.length < MAX_LINES ? [...lines, next] : lines;
 }

@@ -2,7 +2,6 @@ import Foundation
 
 /// A system wake-up as it is drawn: the server's line, worded, and what opens under it.
 public struct SystemTriggerItem: Sendable, Equatable {
-    public let id: String
     public let title: String
     /// What the turn's wake-ups up to this one say together: the last one's stands for the turn.
     public let turnTitle: String
@@ -13,20 +12,17 @@ public struct SystemTriggerItem: Sendable, Equatable {
     public let absorbable: Bool
 
     public init(
-        id: String,
         line: TriggerLine,
         lines: [TriggerLine]? = nil,
         jobs: [JobOutcomeDetail] = [],
         body: String,
         absorbable: Bool
     ) {
-        let turn = lines ?? [line]
-        self.id = id
         self.title = line.words
-        self.turnTitle = turn.map(\.words).joined(separator: " · ")
+        self.turnTitle = lines.map { $0.map(\.words).joined(separator: " · ") } ?? title
         self.body = jobs.isEmpty ? body : jobs.map(Self.detail).joined(separator: "\n\n")
         self.failed = line.failed
-        self.turnFailed = turn.contains(where: \.failed)
+        self.turnFailed = (lines ?? [line]).contains(where: \.failed)
         self.absorbable = absorbable
     }
 

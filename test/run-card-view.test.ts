@@ -40,5 +40,7 @@ test("a closed card says its reply on one line, a bare file link by the file's n
     "Done Fixed login, see the report my report.md and src",
   );
   assert.equal(runCardView(card({ reply: "" })).preview, undefined);
+  // Nothing but code: the code, rather than a card that says nothing.
+  assert.equal(runCardView(card({ reply: "```sh\npnpm test\n```" })).preview, "pnpm test");
   assert.equal(runCardView(card({ reply: "word ".repeat(2000) })).preview?.length, 240);
 });

@@ -140,8 +140,7 @@ export function extractPreview(entry: unknown, commandMessage?: string): { role:
   } else {
     return undefined;
   }
-  // Code is left out of a preview, unless the message is nothing else.
-  const text = plainPreview(raw) || plainPreview(raw.slice(0, 4096).replace(/^[ \t]*(?:`{3,}|~{3,}).*$/gm, ""));
+  const text = plainPreview(raw);
   return text ? { role, text: safeSlice(text, 0, 160) } : undefined;
 }
 

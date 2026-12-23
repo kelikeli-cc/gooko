@@ -46,17 +46,9 @@ const NO_IDS: ReadonlySet<string> = new Set();
 const NO_SIGN_INS: readonly McpSignInNotice[] = [];
 
 /** A message the host holds, as the queue shows one (it is not in the agent's queue yet: nothing to edit). */
-const waitingItem = (item: HandoffMessage): QueuedMessage => ({
-  id: item.id,
-  mode: item.mode === "steer" ? "steer" : "follow_up",
-  text: item.text,
-  ...(item.files?.length ? { files: item.files } : {}),
-  ...(item.sender ? { sender: item.sender } : {}),
-  ...(item.intent ? { intent: item.intent } : {}),
-  ...(item.details ? { details: item.details } : {}),
-  ...(item.trigger ? { trigger: item.trigger } : {}),
-  ...(item.answers?.length ? { answers: item.answers } : {}),
-  createdAt: item.createdAt,
+const waitingItem = ({ key: _key, afterSeq: _afterSeq, mode, ...item }: HandoffMessage): QueuedMessage => ({
+  ...item,
+  mode: mode === "steer" ? "steer" : "follow_up",
 });
 
 /** Sends whose answer was lost, per conversation: resending the same text reuses the key, so it never runs twice. */

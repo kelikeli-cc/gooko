@@ -14,6 +14,7 @@ import type {
   AssistantPart,
   EntryStop,
   FileObject,
+  InputDetails,
   ProjectedEntry,
   ProjectedNestedCall,
   ProjectedNestedCalls,
@@ -26,13 +27,14 @@ import type {
 import { runCardView } from "./run-card-view.ts";
 import { extractAskQuestionsFromCall } from "./shared/ask-questions.ts";
 import { leakedToolCallName } from "./shared/leaked-tool-call.ts";
-import { isFailedToolResultEntry, safeSlice } from "./shared/message-format.ts";
+import { cut, isFailedToolResultEntry } from "./shared/message-format.ts";
 import { readModelError } from "./shared/model-error.ts";
 import { stripOwnerTodo } from "./shared/owner-todo.ts";
+import { firstSentence, plainPreview } from "./shared/plain-preview.ts";
 import { receiptOf } from "./shared/receipts.ts";
 import { thinkingDurationMs, thoughtShare, toolDurationMs } from "./shared/step-time.ts";
 import { systemTriggerOf } from "./shared/system-trigger.ts";
-import { isHiddenCustomMessage, isTriggerIntent, isVisibleNotesRest } from "./shared/timeline-events.ts";
+import { foldsIntoTurn, isHiddenCustomMessage, isTriggerIntent, isVisibleNotesRest, type TriggerIntent } from "./shared/timeline-events.ts";
 import { toolStepOf } from "./shared/tool-step.ts";
 import { messageTodo, onlyWrapUpCalls, WRAP_UP_TOOL, type WrapUp } from "./shared/wrap-up.ts";
 import type { CommandMetaRow, EntryRow, Store } from "./store.ts";
@@ -135,9 +137,15 @@ function readHeadline(part: Record<string, unknown> | undefined): ProjectedNotes
   return person && assistant ? { member: { person, assistant } } : {};
 }
 
-/** The first sentence of a text, as the one line it stands under. */
-function firstSentence(text: string): string {
-  return capBounded(text.split(/[。；\n]/)[0]?.trim() || text, 64);
+/** A system wake-up as its entry carries it: a task handed over keeps a line of its own, the others fold into the turn they began. */
+function triggerOf(
+  intent: TriggerIntent,
+  sender: string | undefined,
+  details: InputDetails | undefined,
+  text: string,
+): Omit<Extract<ProjectedEntry, { readonly kind: "trigger" }>, "seq" | "id" | "timestamp"> {
+  const name = sender ?? defaultIntentLabel(intent);
+  return { kind: "trigger", intent, name, absorb: foldsIntoTurn(intent), ...(details ? { details } : {}), ...systemTriggerOf({ intent, name, details, text }) };
 }
 
 function buildNotesBody(
@@ -269,16 +277,12 @@ function parseRunCards(raw: unknown): RunResultCard[] {
   return out;
 }
 
-function capBounded(text: string, max: number): string {
-  return text.length > max ? `${safeSlice(text, 0, max - 1)}…` : text;
-}
-
 function summarizeNestedArgs(args: unknown): string | undefined {
   if (!args || typeof args !== "object") return undefined;
   try {
     const encoded = JSON.stringify(args);
     if (!encoded || encoded === "{}") return undefined;
-    return capBounded(encoded, 160);
+    return cut(encoded, 160);
   } catch {
     return undefined;
   }
@@ -300,10 +304,10 @@ function extractNestedCalls(callId: string, message: Record<string, unknown>): P
       return {
         id: `${callId}/sub-${idx + 1}`,
         name: strField(c, "name") ?? "tool",
-        ...(summary ? { summary: capBounded(summary, 160) } : {}),
+        ...(summary ? { summary: cut(summary, 160) } : {}),
         status: c?.status === "error" ? "error" : "ok",
         ...(durationMs !== undefined ? { durationMs: Math.round(durationMs) } : {}),
-        ...(err ? { error: capBounded(err, 512) } : {}),
+        ...(err ? { error: cut(err, 512) } : {}),
       };
     });
     return { complete: true, calls };
@@ -314,7 +318,7 @@ function extractNestedCalls(callId: string, message: Record<string, unknown>): P
   const calls: ProjectedNestedCall[] = rawCalls.map((raw, idx) => {
     const c = asRecord(raw);
     const rawSummary = strField(c, "summary")?.trim();
-    const summary = rawSummary ? capBounded(rawSummary, 160) : summarizeNestedArgs(c?.arguments);
+    const summary = rawSummary ? cut(rawSummary, 160) : summarizeNestedArgs(c?.arguments);
     const err = strField(c, "error")?.trim();
     const durationMs = numField(c, "durationMs");
     const argumentsBytes = numField(c, "argumentsBytes");
@@ -326,7 +330,7 @@ function extractNestedCalls(callId: string, message: Record<string, unknown>): P
       ...(argumentsBytes !== undefined ? { argumentsBytes } : {}),
       status,
       ...(durationMs !== undefined ? { durationMs: Math.round(durationMs) } : {}),
-      ...(err ? { error: capBounded(err, 512) } : {}),
+      ...(err ? { error: cut(err, 512) } : {}),
     };
   });
   return { complete: nested?.complete !== false, calls };
@@ -427,18 +431,8 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
     }
     const intent = row.intent ?? (customType === "gooko-job" ? "job" : customType === "gooko-pr-follow" ? "pr_follow" : undefined);
     if (intent && isTriggerIntent(intent)) {
-      const cmdDetails = ctx.cmdMeta?.details;
-      const from = entryFromOf(row.origin, intent, cmdDetails, ctx.resolvePeer);
-      const triggerIntent = intent as "job" | "pr_follow" | "handover" | "secret_resume";
-      return {
-        ...base,
-        kind: "trigger",
-        intent: triggerIntent,
-        name: from?.name ?? defaultIntentLabel(triggerIntent),
-        absorb: triggerIntent !== "handover",
-        ...(cmdDetails ? { details: cmdDetails } : {}),
-        ...systemTriggerOf({ intent, name: from?.name ?? defaultIntentLabel(triggerIntent), details: cmdDetails, text: stripCommandKeyMarker(bodyText) }),
-      };
+      const from = entryFromOf(row.origin, intent, ctx.cmdMeta?.details, ctx.resolvePeer);
+      return { ...base, ...triggerOf(intent, from?.name, ctx.cmdMeta?.details, stripCommandKeyMarker(bodyText)) };
     }
     if (customType === "gooko-routine-result") {
       const name = strField(details, "name")?.trim();
@@ -473,8 +467,8 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
       const body = bodyText.trim();
       if (!body) return hidden();
       // A short one is its own line; a longer one opens under its first sentence.
-      const short = body.length <= 60 && !body.includes("\n");
-      return { ...base, kind: "notice", notice: { kind: "dream", body, preview: short ? body : firstSentence(body) } };
+      const line = plainPreview(body);
+      return { ...base, kind: "notice", notice: { kind: "dream", body, preview: line.length <= 60 && !body.includes("\n") ? line : firstSentence(body) } };
     }
     const cards = customType === "gooko-notes" ? parseRunCards(details?.cards) : [];
     const suggestionIds = Array.isArray(details?.suggestionIds) ? details.suggestionIds.filter((s): s is string => typeof s === "string" && s.length > 0) : [];
@@ -520,21 +514,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
     const from = entryFromOf(row.origin, row.intent, cmdDetails, ctx.resolvePeer ?? (() => undefined));
     const rawJoined = extractTextBlocks(message.content).join("\n");
     if (from && isTriggerIntent(from.intent)) {
-      const triggerIntent = from.intent as "job" | "pr_follow" | "handover" | "secret_resume";
-      return {
-        ...base,
-        kind: "trigger",
-        intent: triggerIntent,
-        name: from.name ?? defaultIntentLabel(triggerIntent),
-        absorb: triggerIntent !== "handover",
-        ...(cmdDetails ? { details: cmdDetails } : {}),
-        ...systemTriggerOf({
-          intent: from.intent,
-          name: from.name ?? defaultIntentLabel(triggerIntent),
-          details: cmdDetails,
-          text: row.commandKey ? stripCommandKeyMarker(rawJoined) : rawJoined,
-        }),
-      };
+      return { ...base, ...triggerOf(from.intent, from.name, cmdDetails, row.commandKey ? stripCommandKeyMarker(rawJoined) : rawJoined) };
     }
 
     const userFiles: FileObject[] = [];

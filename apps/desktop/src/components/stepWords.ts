@@ -1,6 +1,7 @@
 // How a process step is worded: a verb and what it acted on, and what a described command also does that the owner
 // should notice (deleting files, pushing…).
-import { cut, type ShellRisk } from "../../../../src/shared/shell-steps.ts";
+import { cut } from "../../../../src/shared/message-format.ts";
+import type { ShellRisk } from "../../../../src/shared/shell-steps.ts";
 import type { StepRef, StepVerb, ToolStepLabel } from "../../../../src/shared/tool-step.ts";
 import type { PlainMessageKey, Translate } from "../i18n.ts";
 

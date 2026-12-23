@@ -1,5 +1,10 @@
 // Pure helpers for local SQLite history cache search-text extraction and seq-range merging.
 
+import type { ProjectedEntry } from "../../../src/protocol.ts";
+import { triggerSearchText } from "../../../src/shared/system-trigger.ts";
+
+type TriggerEntry = Extract<ProjectedEntry, { readonly kind: "trigger" }>;
+
 /** A value read without trusting its shape: a cached payload, or whatever a caller handed in. */
 type Loose = Readonly<Record<string, unknown>>;
 const loose = (value: unknown): Loose | undefined => (value !== null && typeof value === "object" ? (value as Loose) : undefined);
@@ -103,10 +108,7 @@ export function extractSearchIndexFields(entry: unknown, fallbackSeq: number): S
     }
     case "trigger": {
       role = "notice";
-      const parts: string[] = [];
-      if (typeof projected.name === "string" && projected.name) parts.push(projected.name);
-      if (typeof projected.body === "string" && projected.body) parts.push(projected.body);
-      rawText = parts.join("\n");
+      if (loose(projected.line)) rawText = triggerSearchText(entry as TriggerEntry);
       break;
     }
     default:

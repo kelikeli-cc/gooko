@@ -5,7 +5,7 @@
 // reported as interrupted.
 
 import type { PreparedCommand } from "./conversation-input.ts";
-import { buildTrackedQueuedItem, publicTrigger, type TrackedQueuedItem } from "./conversation-queue.ts";
+import { buildTrackedQueuedItem, publicMessage, type TrackedQueuedItem } from "./conversation-queue.ts";
 import type { Command, HandoffMessage, ServerMessage } from "./protocol.ts";
 
 type MessageCommand = Exclude<Command, { readonly type: "abort" }>;
@@ -89,21 +89,7 @@ export class Handoff {
     return this.#held
       .filter((held) => !queued.some((item) => item.id === held.item.id))
       .slice(0, 20)
-      .map(({ item, mode, afterSeq }) => ({
-        id: item.id,
-        key: item.commandKey,
-        mode,
-        afterSeq,
-        // A cut can split a surrogate pair; a lone half is not valid JSON text for the apps.
-        text: item.text.length > 8000 ? `${item.text.slice(0, 8000).replace(/[\uD800-\uDFFF]/gu, "")}…` : item.text,
-        ...(item.files?.length ? { files: item.files } : {}),
-        ...(item.sender ? { sender: item.sender } : {}),
-        ...(item.intent ? { intent: item.intent } : {}),
-        ...(item.details ? { details: item.details } : {}),
-        ...(item.answers?.length ? { answers: item.answers } : {}),
-        ...publicTrigger(item),
-        createdAt: item.createdAt,
-      }));
+      .map(({ item, mode, afterSeq }) => ({ ...publicMessage(item), key: item.commandKey, mode, afterSeq }));
   }
 
   /**

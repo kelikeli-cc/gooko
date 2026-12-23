@@ -148,7 +148,9 @@ extension HistoryCacheStore {
             }
         case .trigger(let e):
             role = "notice"
-            rawText = [e.line.words, e.body].filter { !$0.isEmpty }.joined(separator: "\n")
+            // The same text as the desktop app's index (`triggerSearchText`, src/shared/system-trigger.ts).
+            let outcomes = (e.details?.jobs ?? []).flatMap { [$0.description, $0.outcome, $0.tail ?? ""] }
+            rawText = ([e.name] + e.line.names + [e.body] + outcomes).filter { !$0.isEmpty }.joined(separator: "\n")
         case .hidden, .toolResult, .compaction:
             return nil
         }

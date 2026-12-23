@@ -895,7 +895,7 @@
             "label": "job",
             "name": "Run tests"
           },
-          "body": "A background command you started ended."
+          "body": ""
         },
         {
           "seq": 8,

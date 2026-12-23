@@ -8,7 +8,7 @@
 //
 // Keep zero Node.js imports here so Vite can bundle it directly into the desktop renderer.
 
-import type { EntryFrom, InputIntent, PendingNoteSummary, QueuedSender } from "../protocol.ts";
+import type { EntryFrom, InputIntent, PendingNoteSummary, ProjectedEntry, QueuedSender } from "../protocol.ts";
 
 /**
  * Where a timeline event belongs in the conversation view (docs/design-system.md §10):
@@ -151,8 +151,16 @@ export const INTENT_POLICIES = {
   },
 } as const satisfies Record<InputIntent, TimelineEventPolicy>;
 
+/** The inputs that are Gooko waking the agent. */
+export type TriggerIntent = Extract<ProjectedEntry, { readonly kind: "trigger" }>["intent"];
+
+/** Whether a turn takes this wake-up into its head; the others keep a line of their own above it. */
+export function foldsIntoTurn(intent: TriggerIntent): boolean {
+  return INTENT_POLICIES[intent].inAssistant === "turn-trigger";
+}
+
 /** Whether a user entry with this `intent` renders as a system/quiet trigger rather than a user/peer bubble. */
-export function isTriggerIntent(intent: InputIntent | null | undefined): boolean {
+export function isTriggerIntent(intent: InputIntent | null | undefined): intent is TriggerIntent {
   if (!intent) return false;
   const surface = INTENT_POLICIES[intent]?.inAssistant;
   return surface === "turn-trigger" || surface === "quiet-line";

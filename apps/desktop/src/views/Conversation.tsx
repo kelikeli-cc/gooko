@@ -891,7 +891,13 @@ export function Conversation({
       if (item.kind === "trigger") {
         return (
           <EntryBoundary key={item.id} fallback={renderFailedFallback} gap={gaps[idx]}>
-            <StandaloneTriggerLine trigger={item.entry} client={client} itemId={item.id} highlighted={highlightItemId === item.id} />
+            <StandaloneTriggerLine
+              trigger={item.entry}
+              details={item.entry.details}
+              client={client}
+              itemId={item.id}
+              highlighted={highlightItemId === item.id}
+            />
           </EntryBoundary>
         );
       }
@@ -1149,7 +1155,7 @@ export function Conversation({
                     .map((item) =>
                       item.trigger ? (
                         <EntryBoundary key={`sending-${item.key}`} fallback={renderFailedFallback} gap={tailGap("line")}>
-                          <StandaloneTriggerLine trigger={{ ...item.trigger, details: item.details }} client={client} itemId={`sending-${item.key}`} />
+                          <StandaloneTriggerLine trigger={item.trigger} details={item.details} client={client} itemId={`sending-${item.key}`} />
                         </EntryBoundary>
                       ) : (
                         waitingMessage(`sending-${item.key}`, sendingEntry(item), heldNote)

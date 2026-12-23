@@ -24,9 +24,8 @@ import type {
   QueuedSender,
   QueueMode,
 } from "./protocol.ts";
-import { safeSlice } from "./shared/message-format.ts";
-import { cut } from "./shared/shell-steps.ts";
-import { type SystemTrigger, waitingTrigger } from "./shared/system-trigger.ts";
+import { cut, safeSlice } from "./shared/message-format.ts";
+import { waitingTrigger } from "./shared/system-trigger.ts";
 import { visiblePendingNotes } from "./shared/timeline-events.ts";
 
 export interface QueuePiLike {
@@ -326,26 +325,25 @@ export function applyQueueMutation(
 /** Text of a waiting message sent to the apps at most. */
 const PUBLIC_TEXT_CHARS = 8000;
 
-/** A waiting wake-up as the trigger it will be, for the queue and the hand-off. */
-export function publicTrigger(item: TrackedQueuedItem): { readonly trigger?: SystemTrigger } {
-  const { trigger } = waitingTrigger(item);
-  return trigger ? { trigger: { ...trigger, body: cut(trigger.body, PUBLIC_TEXT_CHARS) } } : {};
-}
-
-/** Public wire projection of queued items (caps text per item to keep snapshots compact). */
-export function toPublicQueue(items: readonly TrackedQueuedItem[]): QueuedMessage[] {
-  return items.slice(0, 50).map((item) => ({
+/** What the queue and the hand-off both send of a waiting message: long texts capped, to keep a dock frame small. */
+export function publicMessage(item: TrackedQueuedItem): Omit<QueuedMessage, "mode"> {
+  const trigger = waitingTrigger(item);
+  return {
     id: item.id,
-    mode: item.mode,
-    text: item.text.length > PUBLIC_TEXT_CHARS ? `${safeSlice(item.text, 0, PUBLIC_TEXT_CHARS)}…` : item.text,
+    text: cut(item.text, PUBLIC_TEXT_CHARS),
     ...(item.files?.length ? { files: item.files } : {}),
     ...(item.sender ? { sender: item.sender } : {}),
     ...(item.intent ? { intent: item.intent } : {}),
     ...(item.details ? { details: item.details } : {}),
     ...(item.answers?.length ? { answers: item.answers } : {}),
-    ...publicTrigger(item),
+    ...(trigger ? { trigger: { ...trigger, body: cut(trigger.body, PUBLIC_TEXT_CHARS) } } : {}),
     createdAt: item.createdAt,
-  }));
+  };
+}
+
+/** Public wire projection of queued items. */
+export function toPublicQueue(items: readonly TrackedQueuedItem[]): QueuedMessage[] {
+  return items.slice(0, 50).map((item) => ({ ...publicMessage(item), mode: item.mode }));
 }
 
 /** Filters, cleans (stripping internal slugs and image markup), and caps pending notes for `Dock.notes`. */

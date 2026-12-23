@@ -26,7 +26,7 @@ export function PendingSteerBubbles({
   const t = useT();
   return items.map((item) =>
     item.trigger ? (
-      <StandaloneTriggerLine key={`steer-${item.id}`} trigger={{ ...item.trigger, details: item.details }} client={client} itemId={`steer-${item.id}`} />
+      <StandaloneTriggerLine key={`steer-${item.id}`} trigger={item.trigger} details={item.details} client={client} itemId={`steer-${item.id}`} />
     ) : (
       render(
         `steer-${item.id}`,

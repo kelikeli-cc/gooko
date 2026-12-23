@@ -277,7 +277,7 @@ export const TurnProcess = memo(function TurnProcess({
                 if (step.kind === "trigger") {
                   // Its detail stands open only in a settled turn: live, it would fold to a row as soon as a step follows.
                   if (!active && !hasOtherSteps && triggerSteps.length === 1) {
-                    return <TriggerDetailContent key={step.key} trigger={step.trigger} client={client} />;
+                    return <TriggerDetailContent key={step.key} body={step.trigger.body} details={step.trigger.details} client={client} />;
                   }
                   return <TriggerRow key={step.key} step={step} client={client} scopeKey={scopeKey} />;
                 }
@@ -615,7 +615,7 @@ const TriggerRow = memo(function TriggerRow({ step, client, scopeKey }: { step: 
   const [open, setOpen] = usePersistedOpen(scopedPersistKey(scopeKey, "trigger", step.key));
   return (
     <Row text={triggerWords([step.trigger.line], t)} open={open} onToggle={() => setOpen(!open)}>
-      {open ? <TriggerDetailContent trigger={step.trigger} client={client} /> : null}
+      {open ? <TriggerDetailContent body={step.trigger.body} details={step.trigger.details} client={client} /> : null}
     </Row>
   );
 });

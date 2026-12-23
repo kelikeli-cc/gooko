@@ -7,10 +7,10 @@ import zh from "../apps/desktop/src/locales/zh-CN.json" with { type: "json" };
 import { triggerWords } from "../apps/desktop/src/views/conversation/triggerWords.ts";
 import type { TriggerLine } from "../src/shared/system-trigger.ts";
 import cases from "./fixtures/trigger-words.json" with { type: "json" };
+import { translator } from "./helpers.ts";
 
 type T = Parameters<typeof triggerWords>[1];
-const say = (words: Record<string, string>): T =>
-  ((key: string, vars?: Record<string, string | number>) => (words[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => String(vars?.[name] ?? ""))) as T;
+const say = (words: Record<string, string>): T => translator(words) as T;
 
 test("every label is worded, the same as the iOS app words it", () => {
   for (const { line, ...words } of cases) {

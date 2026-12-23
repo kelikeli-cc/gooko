@@ -79,6 +79,17 @@ public enum TriggerLine: Sendable, Equatable, Codable {
         }
     }
 
+    /// The names on the line, in no language: what a search finds it by.
+    public var names: [String] {
+        switch self {
+        case .job(let name, _, _): name.map { [$0] } ?? []
+        case .pr(let number): number.map { ["#\($0)"] } ?? []
+        case .handover(let name, let project): [name] + (project.map { [$0] } ?? [])
+        case .secret(let name, _), .named(let name): [name]
+        case .jobs, .prs, .secrets: []
+        }
+    }
+
     public var words: String {
         switch self {
         case .job(nil, _, _):

@@ -11,7 +11,6 @@ public struct SendingMessage: Sendable, Equatable {
     let queuedIds: Set<String>
     /// An assistant's message the host holds (`HandoffMessage.sender`).
     var sender: QueuedSender? = nil
-    var intent: String? = nil
     var details: InputDetails? = nil
     /// Set when it is Gooko waking the agent, not a message (`HandoffMessage.trigger`).
     var trigger: SystemTrigger? = nil
@@ -24,7 +23,7 @@ public struct SendingMessage: Sendable, Equatable {
             return .trigger(
                 id: "sending-\(key)",
                 trigger: SystemTriggerItem(
-                    id: "sending-\(key)", line: trigger.line, jobs: details?.jobs ?? [], body: trigger.body,
+                    line: trigger.line, jobs: details?.jobs ?? [], body: trigger.body,
                     absorbable: false))
         }
         return .user(id: "sending-\(key)", text: text, files: files, answers: answers, sender: sender)
@@ -70,7 +69,7 @@ extension ConversationViewModel {
             mine[item.key]
                 ?? SendingMessage(
                     key: item.key, text: item.text, files: item.files ?? [], afterSeq: item.afterSeq,
-                    queuedIds: queued, sender: item.sender, intent: item.intent, details: item.details,
+                    queuedIds: queued, sender: item.sender, details: item.details,
                     trigger: item.trigger, answers: item.answers ?? [])
         }
         return unshown(host + sending.filter { !listed.contains($0.key) })

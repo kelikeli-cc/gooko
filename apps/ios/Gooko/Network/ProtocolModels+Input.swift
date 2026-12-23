@@ -44,8 +44,6 @@ public struct SecretOutcomeDetail: Codable, Sendable, Equatable {
         self.name = name
         self.action = action
     }
-
-    public var isCancelled: Bool { action == "cancelled" }
 }
 
 public enum InputDetails: Codable, Sendable, Equatable {

@@ -2,6 +2,7 @@
 // what was recorded of it, and what several say together at the head of one turn.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { extractSearchIndexFields } from "../apps/desktop/electron/history-search.ts";
 import { fromOlderServer } from "../apps/desktop/src/olderServer.ts";
 import type { InputDetails, JobOutcomeDetail, ProjectedEntry, ServerMessage } from "../src/protocol.ts";
 import { joinTriggerLines, systemTriggerOf, type TriggerLine, waitingTrigger } from "../src/shared/system-trigger.ts";
@@ -66,16 +67,16 @@ test("one stored before its details were recorded still says what kind it is, an
 
 test("a waiting message is a trigger when Gooko sent it, not when a person or an assistant did", () => {
   const sender = { id: "jobs", conversationId: "main", name: "Background command" };
-  assert.deepEqual(waitingTrigger({ sender: { ...sender, kind: "system" }, intent: "job", details: jobs(job()), text: "raw" }).trigger?.line, {
+  assert.deepEqual(waitingTrigger({ sender: { ...sender, kind: "system" }, intent: "job", details: jobs(job()), text: "raw" })?.line, {
     label: "job",
     name: "Run tests",
   });
-  assert.deepEqual(waitingTrigger({ sender: { ...sender, kind: "system", name: "Notes" }, intent: "notes_wake", text: "raw" }).trigger?.line, {
+  assert.deepEqual(waitingTrigger({ sender: { ...sender, kind: "system", name: "Notes" }, intent: "notes_wake", text: "raw" })?.line, {
     label: "named",
     name: "Notes",
   });
-  assert.deepEqual(waitingTrigger({ sender: { ...sender, kind: "assistant" }, intent: "peer", text: "Look" }), {});
-  assert.deepEqual(waitingTrigger({ intent: "chat", text: "Look" }), {});
+  assert.deepEqual(waitingTrigger({ sender: { ...sender, kind: "assistant" }, intent: "peer", text: "Look" }), undefined);
+  assert.deepEqual(waitingTrigger({ intent: "chat", text: "Look" }), undefined);
 });
 
 test("commands that end one after another are counted as one line, the rest are said in turn", () => {
@@ -97,4 +98,16 @@ test("a wake-up from a server that sends no line still has one in the desktop ap
   const read = fromOlderServer({ t: "entry", conversation: "c", epoch: 0, entry: entry as unknown as ProjectedEntry } as ServerMessage);
   assert.ok(read.t === "entry" && read.entry.kind === "trigger");
   assert.deepEqual(read.entry.line, { label: "job", name: "Run tests" });
+});
+
+test("the desktop's offline search finds a wake-up by its command, what that printed, and a task's title", () => {
+  const indexed = (intent: "job" | "handover", details: InputDetails) =>
+    extractSearchIndexFields(
+      { seq: 1, id: "t1", kind: "trigger", intent, name: "Name", absorb: true, details, ...systemTriggerOf({ details, text: "raw" }) },
+      1,
+    );
+  const failed = indexed("job", jobs(job({ description: "Build the installer", outcome: "exited with code 1", tail: "ENOSPC: no space left", failed: true })));
+  assert.equal(failed.searchRole, "notice");
+  assert.match(failed.searchText, /Build the installer.*ENOSPC/);
+  assert.match(indexed("handover", { kind: "handover", title: "Compare prices", project: "acme-app" }).searchText, /Compare prices acme-app/);
 });

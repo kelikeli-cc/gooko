@@ -328,7 +328,7 @@ public enum MessageParser {
             return .trigger(
                 id: t.id,
                 trigger: SystemTriggerItem(
-                    id: t.id, line: t.line, lines: t.lines, jobs: t.details?.jobs ?? [], body: t.body,
+                    line: t.line, lines: t.lines, jobs: t.details?.jobs ?? [], body: t.body,
                     absorbable: t.absorb))
 
         case .notice(let n):

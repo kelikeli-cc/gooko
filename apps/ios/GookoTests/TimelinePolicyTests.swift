@@ -165,7 +165,6 @@ struct TimelinePolicyTests {
             cut: false,
             questions: [],
             files: [imgId: imgFile],
-            embeddedFileIds: [],
             galleryIds: [imgId],
             isExpanded: true
         )

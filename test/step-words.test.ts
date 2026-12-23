@@ -5,10 +5,10 @@ import { labelText, type StepNames, stepKey, stepNamesOf, stepTarget, stepText }
 import en from "../apps/desktop/src/locales/en.json" with { type: "json" };
 import zh from "../apps/desktop/src/locales/zh-CN.json" with { type: "json" };
 import { describeToolStep, type StepVerb, type ToolStep, toolStepOf } from "../src/shared/tool-step.ts";
+import { translator } from "./helpers.ts";
 
 type T = Parameters<typeof stepText>[0];
-const say = (words: Record<string, string>): T =>
-  ((key: string, vars?: Record<string, string | number>) => (words[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => String(vars?.[name] ?? ""))) as T;
+const say = (words: Record<string, string>): T => translator(words) as T;
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 // The same words the iOS app says (ToolStepLabelTests.swift): one verb, a running and a done form.

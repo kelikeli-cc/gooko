@@ -3,10 +3,10 @@
 // Pure: the root tests import this file, so no `@/` alias here.
 
 import type { InputDetails } from "../../../../../src/protocol.ts";
-import type { SystemTrigger, TriggerLine } from "../../../../../src/shared/system-trigger.ts";
+import { lineFailed, type SystemTrigger, type TriggerLine } from "../../../../../src/shared/system-trigger.ts";
 import type { Translate } from "../../i18n.ts";
 
-/** A wake-up as it is drawn: a stored `trigger` entry, or a waiting message's `trigger` with its details. */
+/** A wake-up as a turn takes it in: a stored `trigger` entry. */
 export interface TriggerView extends SystemTrigger {
   readonly lines?: readonly TriggerLine[];
   readonly details?: InputDetails;
@@ -53,4 +53,4 @@ export function turnLines(triggers: readonly TriggerView[]): readonly TriggerLin
 }
 
 /** Whether one of them did not end well: marked with a dot. */
-export const anyFailed = (lines: readonly TriggerLine[]): boolean => lines.some((line) => "failed" in line && line.failed);
+export const anyFailed = (lines: readonly TriggerLine[]): boolean => lines.some(lineFailed);

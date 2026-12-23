@@ -3,10 +3,10 @@
 // apps only cut it to the room they have.
 
 import { stripGookoComments } from "./gooko-comments.ts";
+import { cut } from "./message-format.ts";
 
-/** Strips Gooko metadata comments and inline markdown syntax (links, images, `**`, `` ` ``, `#`) for clean single-line previews. */
-export const plainPreview = (text: string) =>
-  stripGookoComments(text.slice(0, 4096), { unclosed: true })
+const strip = (text: string): string =>
+  stripGookoComments(text, { unclosed: true })
     .replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, " ")
     .replace(/<br\s*\/?>/gi, " ")
     .replace(/!\[([^[\]\n]*)\]\((?:[^()\s\n]|\([^()\s\n]*\))*\)/g, "$1")
@@ -20,3 +20,19 @@ export const plainPreview = (text: string) =>
     .replace(/`([^`\n]+)`/g, "$1")
     .replace(/\s+/g, " ")
     .trim();
+
+/**
+ * A Markdown text on one line, without its syntax or Gooko's comments. Its code is left out, unless there is nothing
+ * else to show.
+ */
+export const plainPreview = (text: string): string => {
+  // Bounded before the regex passes, so a pathological message never stalls a transaction.
+  const start = text.slice(0, 4096);
+  return strip(start) || strip(start.replace(/^[ \t]*(?:`{3,}|~{3,}).*$/gm, ""));
+};
+
+/** The first sentence of a text on one line, for the line the whole of it opens under. */
+export const firstSentence = (text: string): string => {
+  const line = plainPreview(text.split(/[。；\n]/).find((part) => part.trim()) ?? "") || plainPreview(text);
+  return cut(line, 64);
+};

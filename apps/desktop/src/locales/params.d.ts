@@ -148,13 +148,13 @@ export interface MessageParams {
   "chat.triggerJobEnded": { readonly name: string | number };
   "chat.triggerJobFailed": { readonly name: string | number };
   "chat.triggerJobFailedCode": { readonly code: string | number; readonly name: string | number };
-  "chat.triggerJobsEnded": { readonly count: number };
-  "chat.triggerJobsFailed": { readonly count: number };
-  "chat.triggerPrFollowMany": { readonly count: number };
+  "chat.triggerJobsEnded": { readonly count: string | number };
+  "chat.triggerJobsFailed": { readonly count: string | number };
+  "chat.triggerPrFollowMany": { readonly count: string | number };
   "chat.triggerPrFollowNumber": { readonly number: string | number };
   "chat.triggerSecretAuthorized": { readonly name: string | number };
   "chat.triggerSecretCancelled": { readonly name: string | number };
-  "chat.triggerSecretsUpdated": { readonly count: number };
+  "chat.triggerSecretsUpdated": { readonly count: string | number };
   "chat.triggerTaskHandover": { readonly title: string | number };
   "receipt.project": { readonly project: string | number };
   "receipt.action": { readonly name: string | number };

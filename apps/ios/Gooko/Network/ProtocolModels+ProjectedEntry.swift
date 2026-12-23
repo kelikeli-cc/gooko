@@ -515,7 +515,7 @@ public struct ProjectedTriggerEntry: Sendable, Equatable {
     public let line: TriggerLine
     /// What the turn's wake-ups up to this one say together, when it is not the turn's first.
     public let lines: [TriggerLine]?
-    /// A job's outcomes are drawn from it.
+    /// A job's outcomes are drawn from it, in place of a body.
     public let details: InputDetails?
     public let body: String
 

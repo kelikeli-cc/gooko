@@ -28,7 +28,6 @@ public struct RunResultCardItem: Sendable, Equatable {
     public let cut: Bool
     public let questions: [String]
     public let files: [String: FileObject]
-    public let embeddedFileIds: [String]
     public let galleryIds: [String]
     /// It stands open: it waits on the person, or has pictures to see (src/run-card-view.ts).
     public let isExpanded: Bool
@@ -44,7 +43,6 @@ public struct RunResultCardItem: Sendable, Equatable {
         cut: Bool = false,
         questions: [String] = [],
         files: [String: FileObject] = [:],
-        embeddedFileIds: [String] = [],
         galleryIds: [String] = [],
         isExpanded: Bool = false,
         preview: String = ""
@@ -57,7 +55,6 @@ public struct RunResultCardItem: Sendable, Equatable {
         self.cut = cut
         self.questions = questions
         self.files = files
-        self.embeddedFileIds = embeddedFileIds
         self.galleryIds = galleryIds
         self.isExpanded = isExpanded
         self.preview = preview
@@ -73,7 +70,6 @@ public struct RunResultCardItem: Sendable, Equatable {
             cut: card.cut == true,
             questions: card.questions ?? [],
             files: card.files ?? [:],
-            embeddedFileIds: card.embeddedFileIds ?? [],
             galleryIds: card.galleryIds ?? [],
             isExpanded: card.expanded == true,
             preview: card.preview ?? ""

@@ -4,13 +4,14 @@
 import * as stylex from "@stylexjs/stylex";
 import { memo } from "react";
 import { colors, radii, typography } from "@/theme/tokens.stylex";
-import type { JobOutcomeDetail } from "../../../../../src/protocol.ts";
+import type { InputDetails, JobOutcomeDetail } from "../../../../../src/protocol.ts";
+import type { SystemTrigger } from "../../../../../src/shared/system-trigger.ts";
 import type { GookoClient } from "../../client.ts";
 import { CopyButton } from "../../components/CopyButton.tsx";
 import { Markdown } from "../../components/Markdown.tsx";
 import { useT } from "../../i18n.ts";
 import { NotesLine } from "./NotesLine.tsx";
-import { type TriggerView, triggerWords } from "./triggerWords.ts";
+import { anyFailed, triggerWords } from "./triggerWords.ts";
 
 function JobOutcomeBlock({ job }: { job: JobOutcomeDetail }) {
   const t = useT();
@@ -43,11 +44,19 @@ function JobOutcomeBlock({ job }: { job: JobOutcomeDetail }) {
   );
 }
 
-const jobsOf = (trigger: TriggerView): readonly JobOutcomeDetail[] => (trigger.details?.kind === "job" ? trigger.details.jobs : []);
+const jobsOf = (details: InputDetails | undefined): readonly JobOutcomeDetail[] => (details?.kind === "job" ? details.jobs : []);
 
 /** Structured detail shown when the user expands a system trigger inside TurnProcess or NotesLine. */
-export const TriggerDetailContent = memo(function TriggerDetailContent({ trigger, client }: { trigger: TriggerView; client?: GookoClient }) {
-  const jobs = jobsOf(trigger);
+export const TriggerDetailContent = memo(function TriggerDetailContent({
+  body,
+  details,
+  client,
+}: {
+  body: string;
+  details?: InputDetails;
+  client?: GookoClient;
+}) {
+  const jobs = jobsOf(details);
   if (jobs.length > 0) {
     return (
       <div {...stylex.props(styles.detail)}>
@@ -57,10 +66,9 @@ export const TriggerDetailContent = memo(function TriggerDetailContent({ trigger
       </div>
     );
   }
-  const text = trigger.body;
   return (
     <div {...stylex.props(styles.detail, styles.prose)}>
-      {client ? <Markdown client={client}>{text}</Markdown> : <pre {...stylex.props(styles.code, styles.output)}>{text}</pre>}
+      {client ? <Markdown client={client}>{body}</Markdown> : <pre {...stylex.props(styles.code, styles.output)}>{body}</pre>}
     </div>
   );
 });
@@ -68,20 +76,23 @@ export const TriggerDetailContent = memo(function TriggerDetailContent({ trigger
 /** Quiet left-aligned fallback when a system trigger has no following assistant turn yet. */
 export const StandaloneTriggerLine = memo(function StandaloneTriggerLine({
   trigger,
+  details,
   client,
   itemId,
   highlighted,
 }: {
-  trigger: TriggerView;
+  trigger: SystemTrigger;
+  /** Beside `trigger`, not in it: a waiting message has the two apart, and both keep their identity while a turn streams. */
+  details?: InputDetails;
   client: GookoClient;
   itemId?: string;
   highlighted?: boolean;
 }) {
   const t = useT();
-  const opens = Boolean(trigger.body) || jobsOf(trigger).length > 0;
+  const opens = Boolean(trigger.body) || jobsOf(details).length > 0;
   return (
-    <NotesLine label={triggerWords([trigger.line], t)} itemId={itemId} highlighted={highlighted}>
-      {opens ? <TriggerDetailContent trigger={trigger} client={client} /> : null}
+    <NotesLine label={triggerWords([trigger.line], t)} dot={anyFailed([trigger.line]) ? "danger" : undefined} itemId={itemId} highlighted={highlighted}>
+      {opens ? <TriggerDetailContent body={trigger.body} details={details} client={client} /> : null}
     </NotesLine>
   );
 });

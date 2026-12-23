@@ -1,14 +1,11 @@
-// Right-aligned eyebrow badge shown above user-side messages sent by another assistant (e.g. Gooko, Starlight)
-// or by Gooko itself (the PR follow-up, a background command that ended).
+// Right-aligned eyebrow badge shown above user-side messages sent by another assistant (e.g. Gooko, Starlight).
 
 import * as stylex from "@stylexjs/stylex";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconConsole, IconPullRequest } from "@/icons/central";
 import { colors, radii } from "@/theme/tokens.stylex";
 import type { QueuedSender } from "../../client.ts";
 import { SenderAvatar } from "../../components/SenderAvatar.tsx";
 import { useT } from "../../i18n.ts";
-import { Icon } from "../../icon.tsx";
 
 const styles = stylex.create({
   eyebrow: {
@@ -44,16 +41,6 @@ const styles = stylex.create({
 
 export function UserSenderEyebrow({ sender, onSelectConversation }: { sender: QueuedSender; onSelectConversation?: (conversationId: string) => void }) {
   const t = useT();
-  if (sender.kind === "system") {
-    return (
-      <div {...stylex.props(styles.eyebrow)}>
-        <Icon icon={sender.id === "jobs" ? IconConsole : IconPullRequest} size={14} />
-        <span {...stylex.props(styles.name)}>
-          {sender.id === "pr-follow" ? t("chat.fromPrFollow") : sender.id === "jobs" ? t("chat.fromJobs") : sender.name}
-        </span>
-      </div>
-    );
-  }
   const avatar = <SenderAvatar sender={sender} size={16} />;
   const label = <span {...stylex.props(styles.name)}>{t("chat.fromAssistant", { name: sender.name })}</span>;
 
