@@ -83,10 +83,10 @@ export interface SafePairLink {
   readonly fp: string;
 }
 
-/** A short code (src/pairing-code.ts), and the server it was read off: an address as typed, or a found one's url. */
+/** A short code (src/pairing-code.ts) and the `wss://` address of the server it was read off. */
 export interface PairByCode {
   readonly digits: string;
-  readonly address: string;
+  readonly url: string;
 }
 
 export interface UnpairResult {

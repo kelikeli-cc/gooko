@@ -152,28 +152,24 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
     }
   };
 
-  const submitRemote = async () => {
-    if (!parsedLink) return;
-    setRemoteBusy(true);
-    onHostStep(true);
-    setRemoteError("");
-    try {
-      await client.pair(parsedLink.link);
-    } catch (reason) {
-      setRemoteError(pairingErrorMessage(reason, t));
-      setTried(pairingAttempts(reason));
-    } finally {
-      setRemoteBusy(false);
-    }
-  };
-
-  const submitCode = async (target: PairTarget) => {
+  const pairWith = async (target: string | PairTarget) => {
     setRemoteBusy(true);
     onHostStep(true);
     try {
       await client.pair(target);
     } finally {
       setRemoteBusy(false);
+    }
+  };
+
+  const submitRemote = async () => {
+    if (!parsedLink) return;
+    setRemoteError("");
+    try {
+      await pairWith(parsedLink.link);
+    } catch (reason) {
+      setRemoteError(pairingErrorMessage(reason, t));
+      setTried(pairingAttempts(reason));
     }
   };
 
@@ -463,7 +459,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
                 ))}
               </ol>
 
-              <PairByCode client={client} busy={remoteBusy} clipLink={clipLink} onPair={submitCode} onLink={setLink} />
+              <PairByCode client={client} busy={remoteBusy} clipLink={clipLink} onPair={pairWith} onLink={setLink} />
 
               {/* No device paired yet: pair from the host Mac's own app, or, on Linux, from the server's command there.
                   Folded: most people never need it. It hangs from the column, so opening it moves nothing. */}

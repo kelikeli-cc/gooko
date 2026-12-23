@@ -388,7 +388,6 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     }
   }, HEARTBEAT_MS);
   const revocations = setInterval(() => {
-    desk.refresh();
     if (live.size === 0) return;
     const revoked = new Set(options.store.revokedAmong([...new Set([...live.values()].map((c) => c.deviceId))]));
     if (revoked.size === 0) return;

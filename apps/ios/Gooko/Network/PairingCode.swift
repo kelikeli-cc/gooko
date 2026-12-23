@@ -31,8 +31,10 @@ public enum PairingCodeText {
         guard !typed.isEmpty else { return nil }
         if typed.lowercased().hasPrefix("wss://") { return PairingLinkParser.normalizeServerURL(typed) }
         // A bare IPv6 address has no brackets to tell its port from it.
-        let bare = typed.filter { $0 == ":" }.count > 1 && !typed.hasPrefix("[")
-        guard let url = PairingLinkParser.normalizeServerURL("wss://\(bare ? "[\(typed)]" : typed)") else { return nil }
+        if typed.filter({ $0 == ":" }).count > 1, !typed.hasPrefix("[") {
+            return PairingLinkParser.formatServerURL(host: typed, port: defaultPort)
+        }
+        guard let url = PairingLinkParser.normalizeServerURL("wss://\(typed)") else { return nil }
         return URLComponents(string: url)?.port == nil ? "\(url):\(defaultPort)" : url
     }
 }

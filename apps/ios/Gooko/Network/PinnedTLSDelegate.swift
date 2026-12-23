@@ -77,15 +77,20 @@ public enum TransportError: LocalizedError, Sendable, Equatable {
 /// Per-dial URLSession delegate pinned to one leaf certificate DER SHA-256 fingerprint.
 /// Using a fresh ephemeral `URLSession` per dial prevents TLS 1.3 session ticket resumption
 /// from bypassing `didReceive challenge:` while still cleanly releasing delegates via `finishTasksAndInvalidate()`.
-/// Without a fingerprint any certificate opens and `presentedFingerprint` says which: only for pairing with a short
-/// code, whose exchange then proves it.
 public final class PinnedTLSDelegate: NSObject, URLSessionDelegate, URLSessionWebSocketDelegate, Sendable {
-    public let expectedFingerprint: String?
+    public enum Expectation: Sendable {
+        case pinned(String)
+        /// Any certificate opens, and `presentedFingerprint` says which: only for pairing with a short code, whose
+        /// exchange then proves it.
+        case learn
+    }
+
+    private let expected: Expectation
 
     private struct DialState {
         var openContinuation: CheckedContinuation<Void, Error>?
         var earlyResult: Result<Void, Error>?
-        var pinVerified = false
+        /// Set once a certificate was taken.
         var presented: String?
         var mismatchedPresented: String??
         var observedCloseCode: Int = 0
@@ -93,17 +98,13 @@ public final class PinnedTLSDelegate: NSObject, URLSessionDelegate, URLSessionWe
 
     private let state = Mutex(DialState())
 
-    public init(expectedFingerprint: String?) {
-        self.expectedFingerprint = expectedFingerprint.map(TLSFingerprint.normalized)
+    public init(_ expected: Expectation) {
+        self.expected = expected
         super.init()
     }
 
     public var observedCloseCode: Int {
         state.withLock { $0.observedCloseCode }
-    }
-
-    public var isPinVerified: Bool {
-        state.withLock { $0.pinVerified }
     }
 
     /// The certificate the connection was opened with.
@@ -169,11 +170,14 @@ public final class PinnedTLSDelegate: NSObject, URLSessionDelegate, URLSessionWe
 
         let der = SecCertificateCopyData(leaf) as Data
         let presented = TLSFingerprint.sha256ColonHex(for: der)
-        if expectedFingerprint.map({ TLSFingerprint.constantTimeEquals(presented, $0) }) ?? true {
-            state.withLock {
-                $0.pinVerified = true
-                $0.presented = presented
+        let taken =
+            switch expected {
+            case .pinned(let fingerprint):
+                TLSFingerprint.constantTimeEquals(presented, TLSFingerprint.normalized(fingerprint))
+            case .learn: true
             }
+        if taken {
+            state.withLock { $0.presented = presented }
             // Pinning replaces CA/hostname verification: the TLS handshake proves key possession.
             completionHandler(.useCredential, URLCredential(trust: trust))
         } else {
@@ -189,7 +193,7 @@ public final class PinnedTLSDelegate: NSObject, URLSessionDelegate, URLSessionWe
     ) {
         let url = webSocketTask.originalRequest?.url?.absoluteString ?? "unknown"
         let (cont, verified): (CheckedContinuation<Void, Error>?, Bool) = state.withLock { s in
-            let v = s.pinVerified
+            let v = s.presented != nil
             if s.earlyResult == nil {
                 s.earlyResult =
                     v

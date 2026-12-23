@@ -5,6 +5,7 @@ import { rmSync } from "node:fs";
 import { type NetworkInterfaceInfo, networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { writeFileAtomic } from "./atomic-write.ts";
+import { normalizeServerUrl } from "./shared/pairing-text.ts";
 
 /** Virtual / tunnel / peer-to-peer macOS interfaces and Linux container bridges, which bloat pairing links and QR codes. */
 const EXCLUDED_NIC = /^(bridge|utun|awdl|llw|vmenet|anpi|docker|podman|br-|veth|virbr|cni|flannel|lxcbr)/;
@@ -26,19 +27,6 @@ export interface PairingPayload {
   readonly urls: readonly string[];
   readonly fp: string;
   readonly code: string;
-}
-
-/** Validates and normalizes a remote server address to `wss://host[:port]` (no path, query, hash, or credentials). */
-export function normalizeServerUrl(value: string): string | undefined {
-  try {
-    const url = new URL(value.trim());
-    if (url.protocol !== "wss:" || !url.hostname) return undefined;
-    if (url.username || url.password) return undefined;
-    if ((url.pathname !== "" && url.pathname !== "/") || url.search || url.hash) return undefined;
-    return url.origin;
-  } catch {
-    return undefined;
-  }
 }
 
 /** Strips IPv4-mapped IPv6 prefix (`::ffff:1.2.3.4` -> `1.2.3.4`) and zone ids. */

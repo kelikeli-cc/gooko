@@ -6,18 +6,17 @@ import { type FormEvent, useEffect, useLayoutEffect, useRef, useState } from "re
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/TextField";
 import { sharedStyles } from "@/theme/shared.styles";
-import { colors } from "@/theme/tokens.stylex";
 import type { FoundServer } from "../../../../../src/pairing-beacon.ts";
 import { addressUrl, codeDigits, SHORT_CODE_DIGITS, shortAddress, spacedCode } from "../../../../../src/shared/pairing-text.ts";
 import type { GookoClient, SafePairLink, PairByCode as Target } from "../../client.ts";
-import { useT } from "../../i18n.ts";
+import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { pairingAttempts, pairingErrorMessage, parseClientPairingLink, pathBlocked } from "../../pairing.ts";
 import { styles as onboarding } from "../Onboarding.styles.ts";
 
 /** Between two looks around the network. */
-const LOOK_AGAIN_MS = 1500;
+const LOOK_AGAIN_MS = 1000;
 
-/** The computers nearby waiting to be paired, looked for while the screen shows. One seen stays: a single look can miss it. */
+/** The computers nearby waiting to be paired, asked for while the screen shows. */
 function useFoundServers(client: GookoClient): readonly FoundServer[] {
   const [found, setFound] = useState<readonly FoundServer[]>([]);
   useEffect(() => {
@@ -26,7 +25,7 @@ function useFoundServers(client: GookoClient): readonly FoundServer[] {
     const look = async () => {
       const next = await client.findServers().catch(() => []);
       if (gone) return;
-      setFound((seen) => [...seen, ...next.filter((server) => !seen.some(({ url }) => url === server.url))]);
+      setFound((seen) => (seen.map((s) => s.url).join() === next.map((s) => s.url).join() ? seen : next));
       timer = setTimeout(look, LOOK_AGAIN_MS);
     };
     void look();
@@ -57,14 +56,14 @@ export function PairByCode({
   const [digits, setDigits] = useState("");
   const [typedAddress, setTypedAddress] = useState<string>();
   const [codeError, setCodeError] = useState("");
-  const [addressError, setAddressError] = useState("");
-  const [blocked, setBlocked] = useState(false);
+  const [addressProblem, setAddressProblem] = useState<PlainMessageKey>();
   const codeInput = useRef<HTMLInputElement>(null);
   /** Where the caret goes once the digits are spaced again: after as many of them as it was. */
   const caret = useRef<number>(undefined);
 
   const address = typedAddress ?? (found.length === 1 ? shortAddress(found[0]!.url) : "");
-  const nearby = found.find((server) => server.url === addressUrl(address));
+  const url = addressUrl(address);
+  const nearby = found.find((server) => server.url === url);
 
   useEffect(() => codeInput.current?.focus(), []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: whenever the digits change
@@ -87,18 +86,15 @@ export function PairByCode({
     event.preventDefault();
     if (busy || digits.length !== SHORT_CODE_DIGITS || !address.trim()) return;
     setCodeError("");
-    setBlocked(false);
-    setAddressError(addressUrl(address) ? "" : t("pair.badAddress"));
-    if (!addressUrl(address)) return;
+    setAddressProblem(url ? undefined : "pair.badAddress");
+    if (!url) return;
     try {
-      await onPair({ digits, address });
+      await onPair({ digits, url });
     } catch (reason) {
       // An address that did not answer says why; everything else is about the code.
       const [failed] = pairingAttempts(reason);
-      if (failed) {
-        setAddressError(t(failed.why));
-        setBlocked(pathBlocked([failed]));
-      } else setCodeError(pairingErrorMessage(reason, t));
+      if (failed) setAddressProblem(failed.why);
+      else setCodeError(pairingErrorMessage(reason, t));
     }
   };
 
@@ -115,14 +111,13 @@ export function PairByCode({
         spellCheck={false}
         placeholder="0000 0000"
         inputXstyle={[sharedStyles.mono, styles.code]}
+        error={codeError}
         hint={
-          codeError ? (
-            <Refused>{codeError}</Refused>
-          ) : clipLink ? (
+          clipLink && (
             <button type="button" {...stylex.props(onboarding.noteLink, styles.textButton)} onClick={() => onLink(clipLink.link)}>
               {t("onboarding.useClipboardLink")}
             </button>
-          ) : undefined
+          )
         }
       />
       <div {...stylex.props(styles.where)}>
@@ -132,14 +127,14 @@ export function PairByCode({
           value={address}
           onChange={(event) => {
             setTypedAddress(event.target.value);
-            setAddressError("");
-            setBlocked(false);
+            setAddressProblem(undefined);
           }}
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
           placeholder="192.168.1.20"
-          hint={addressError ? <Refused>{addressError}</Refused> : nearby ? t("onboarding.addressFound", { name: nearby.name }) : t("onboarding.addressHint")}
+          error={addressProblem && t(addressProblem)}
+          hint={nearby ? t("onboarding.addressFound", { name: nearby.name }) : t("onboarding.addressHint")}
         />
         {found.length > 1 && (
           <div {...stylex.props(styles.nearby)}>
@@ -151,7 +146,7 @@ export function PairByCode({
                 aria-pressed={server === nearby}
                 onClick={() => {
                   setTypedAddress(shortAddress(server.url));
-                  setAddressError("");
+                  setAddressProblem(undefined);
                 }}
               >
                 {server.name}
@@ -160,7 +155,7 @@ export function PairByCode({
           </div>
         )}
       </div>
-      {blocked && <p {...stylex.props(onboarding.networkTip)}>{t("onboarding.remoteTailscaleTip")}</p>}
+      {addressProblem && pathBlocked([{ why: addressProblem }]) && <p {...stylex.props(onboarding.networkTip)}>{t("onboarding.remoteTailscaleTip")}</p>}
       <div data-shot="ob-actions" {...stylex.props(onboarding.actions)}>
         <Button type="submit" xstyle={onboarding.cta} loading={busy} disabled={digits.length !== SHORT_CODE_DIGITS || !address.trim()}>
           {busy ? t("pair.busy") : t("onboarding.pair")}
@@ -170,15 +165,7 @@ export function PairByCode({
   );
 }
 
-/** Why it did not work, in ink: a typo or a computer that is off is no danger, so nothing turns red. */
-const Refused = ({ children }: { children: string }) => (
-  <span role="alert" {...stylex.props(styles.refused)}>
-    {children}
-  </span>
-);
-
 const styles = stylex.create({
-  refused: { color: colors.ink },
   form: { display: "flex", flexDirection: "column", gap: 16 },
   code: { fontSize: 16, letterSpacing: "0.08em", fontVariantNumeric: "tabular-nums" },
   textButton: { padding: 0, borderWidth: 0, backgroundColor: "transparent", font: "inherit" },

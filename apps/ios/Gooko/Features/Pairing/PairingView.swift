@@ -95,7 +95,7 @@ public struct PairingView: View {
             if let error = localError ?? appState.pairingError, !showCodeSheet {
                 Text(error)
                     .font(GookoFont.meta)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.primary)
                     .multilineTextAlignment(.center)
                     .padding(.top, 16)
                     .padding(.horizontal, 28)
@@ -261,7 +261,7 @@ private struct PairingConfirmSheet: View {
                     Section {
                         Text(error)
                             .font(GookoFont.meta)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.primary)
                     }
                 }
             }

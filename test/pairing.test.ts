@@ -16,13 +16,13 @@ import {
   isLocalConnection,
   isLoopback,
   normalizeIp,
-  normalizeServerUrl,
   pairingUrls,
   removeLocalCredential,
   writeLocalCredential,
 } from "../src/pairing.ts";
 import type { HostInfo, ServerMessage } from "../src/protocol.ts";
 import { startServer } from "../src/server.ts";
+import { normalizeServerUrl } from "../src/shared/pairing-text.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
 import { scratch, testStore } from "./helpers.ts";
 

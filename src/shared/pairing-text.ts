@@ -1,6 +1,5 @@
-// What a person reads and types to pair with a short code: the 8 digits, and the address of a server that is not on the
-// same network. Used by the server, the CLI and the desktop app; iOS has the same in
-// apps/ios/Gooko/Network/PairingCode.swift.
+// What a person reads and types to pair with a short code: the 8 digits, and the server's address. Used by the CLI and
+// the desktop app; iOS has the same in apps/ios/Gooko/Network/PairingCode.swift.
 
 export const SHORT_CODE_DIGITS = 8;
 /** The port an address without one means. */
@@ -25,19 +24,27 @@ export function shortAddress(url: string): string {
   }
 }
 
-/** The server a typed address means (`host.local`, `192.168.1.20:4801`, `wss://…`), as `wss://host:port`; undefined when it is none. */
-export function addressUrl(text: string): string | undefined {
-  const typed = text.normalize("NFKC").trim();
-  if (!typed || /\s/.test(typed)) return undefined;
-  const given = /^wss:\/\//i.test(typed);
-  // A bare IPv6 address has no brackets to tell its port from it.
-  const host = !given && (typed.match(/:/g)?.length ?? 0) > 1 && !typed.startsWith("[") ? `[${typed}]` : typed;
+/** Validates and normalizes a remote server address to `wss://host[:port]` (no path, query, hash, or credentials). */
+export function normalizeServerUrl(value: string): string | undefined {
   try {
-    const url = new URL(given ? typed : `wss://${host}`);
-    if (url.username || url.password || (url.pathname !== "/" && url.pathname !== "") || url.search || url.hash || !url.hostname) return undefined;
-    if (!given && !url.port && !/:443$/.test(host)) url.port = DEFAULT_PORT;
+    const url = new URL(value.trim());
+    if (url.protocol !== "wss:" || !url.hostname) return undefined;
+    if (url.username || url.password) return undefined;
+    if ((url.pathname !== "" && url.pathname !== "/") || url.search || url.hash) return undefined;
     return url.origin;
   } catch {
     return undefined;
   }
+}
+
+/** The server a typed address means (`host.local`, `192.168.1.20:4801`, `wss://…`), as `wss://host:port`; undefined when it is none. */
+export function addressUrl(text: string): string | undefined {
+  const typed = text.normalize("NFKC").trim();
+  if (/\s/.test(typed)) return undefined;
+  if (/^wss:\/\//i.test(typed)) return normalizeServerUrl(typed);
+  // A bare IPv6 address has no brackets to tell its port from it.
+  const host = (typed.match(/:/g)?.length ?? 0) > 1 && !typed.startsWith("[") ? `[${typed}]` : typed;
+  const url = normalizeServerUrl(`wss://${host}`);
+  // `origin` leaves out 443, the scheme's own port, also when it was typed.
+  return url && !new URL(url).port && !/:443$/.test(host) ? `${url}:${DEFAULT_PORT}` : url;
 }

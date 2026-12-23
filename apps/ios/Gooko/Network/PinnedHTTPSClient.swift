@@ -32,13 +32,13 @@ private struct BinaryUploadResponse: Decodable {
 }
 
 /// Session-level TLS pinning delegate shared by a pooled `URLSession`.
-/// Every TLS handshake on this session must match `expectedFingerprint` or the challenge is cancelled,
+/// Every TLS handshake on this session must match its fingerprint or the challenge is cancelled,
 /// so reused keep-alive / HTTP/2 connections inherit the verified pin without repeating TCP+TLS handshakes.
 private final class PinnedSessionDelegate: NSObject, URLSessionDelegate, URLSessionTaskDelegate, @unchecked Sendable {
     private let pinDelegate: PinnedTLSDelegate
 
     init(fingerprint: String) {
-        self.pinDelegate = PinnedTLSDelegate(expectedFingerprint: fingerprint)
+        self.pinDelegate = PinnedTLSDelegate(.pinned(fingerprint))
         super.init()
     }
 
@@ -68,7 +68,7 @@ private final class TransferProgressDelegate: NSObject, URLSessionTaskDelegate, 
     private let onProgress: (@Sendable (Double) -> Void)?
 
     init(fingerprint: String, onProgress: (@Sendable (Double) -> Void)? = nil) {
-        self.pinDelegate = PinnedTLSDelegate(expectedFingerprint: fingerprint)
+        self.pinDelegate = PinnedTLSDelegate(.pinned(fingerprint))
         self.onProgress = onProgress
         super.init()
     }

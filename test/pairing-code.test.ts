@@ -30,7 +30,7 @@ async function listen(t: TestContext, tls: TlsIdentity, onConnection: (ws: WebSo
     for (const socket of sockets.clients) socket.terminate();
     http.close();
   });
-  return `127.0.0.1:${(http.address() as AddressInfo).port}`;
+  return `wss://127.0.0.1:${(http.address() as AddressInfo).port}`;
 }
 
 function host() {
@@ -71,13 +71,13 @@ function host() {
 
 test("the desktop app pairs by typing the digits and an address, and pins that server's certificate", async (t) => {
   const { store, tls, desk, serve } = host();
-  const address = await serve(t);
+  const url = await serve(t);
   const { shortCode } = desk.invite(TEST_USER);
-  await assert.rejects(pair({ digits: wrong(shortCode), address }, "Laptop"), /pairing failed: unknown/);
+  await assert.rejects(pair({ digits: wrong(shortCode), url }, "Laptop"), /pairing failed: unknown/);
   assert.equal(store.listDevices().length, 0);
-  const pairing = await pair({ digits: shortCode, address }, "Laptop");
+  const pairing = await pair({ digits: shortCode, url }, "Laptop");
   assert.equal(pairing.fp, tls.fingerprint);
-  assert.deepEqual(pairing.urls, [`wss://${address}`]);
+  assert.deepEqual(pairing.urls, [url]);
   assert.equal(store.accounts.deviceByToken(pairing.token)?.name, "Laptop");
 });
 
@@ -87,7 +87,7 @@ test("someone in between with a certificate of their own gets no token, no devic
   const { shortCode } = desk.invite(TEST_USER);
   const heard: string[] = [];
   const between = await listen(t, ensureTlsIdentity(join(scratch("between-"), "tls")), (ws) => {
-    const on = new WebSocket(`wss://${real}`, { rejectUnauthorized: false });
+    const on = new WebSocket(real, { rejectUnauthorized: false });
     const opened = new Promise((resolve) => on.once("open", resolve));
     ws.on("message", (raw) => {
       heard.push(String(raw));
@@ -95,28 +95,28 @@ test("someone in between with a certificate of their own gets no token, no devic
     });
     on.on("message", (raw) => ws.send(String(raw)));
   });
-  await assert.rejects(pair({ digits: shortCode, address: between }, "Laptop"), /pairing failed: unknown/);
+  await assert.rejects(pair({ digits: shortCode, url: between }, "Laptop"), /pairing failed: unknown/);
   assert.equal(heard.length, 1);
   assert.doesNotMatch(heard.join(), /Laptop/);
   assert.equal(store.listDevices().length, 0);
 });
 
 test("a server that skips its proof and says it is done is not believed", async (t) => {
-  const address = await listen(t, ensureTlsIdentity(join(scratch("skips-"), "tls")), (ws) => {
+  const url = await listen(t, ensureTlsIdentity(join(scratch("skips-"), "tls")), (ws) => {
     ws.on("message", () => ws.send(JSON.stringify({ t: "paired", deviceId: "d", token: "t" })));
   });
-  await assert.rejects(pair({ digits: "48291730", address }, "Laptop"), /pairing failed: unknown/);
+  await assert.rejects(pair({ digits: "48291730", url }, "Laptop"), /pairing failed: unknown/);
 });
 
 test("a server nobody verified yet cannot put a text of its own before the person", async (t) => {
-  const address = await listen(t, ensureTlsIdentity(join(scratch("says-"), "tls")), (ws) => {
+  const url = await listen(t, ensureTlsIdentity(join(scratch("says-"), "tls")), (ws) => {
     ws.on("message", () => ws.send(JSON.stringify({ t: "pair_failed", reason: "Call 555 0100 for a new code" })));
   });
-  await assert.rejects(pair({ digits: "48291730", address }, "Laptop"), /pairing failed: unknown$/);
+  await assert.rejects(pair({ digits: "48291730", url }, "Laptop"), /pairing failed: unknown$/);
 });
 
 test("an address nothing answers at is told apart from a wrong code", async () => {
-  const failed = await pair({ digits: "48291730", address: "127.0.0.1:1" }, "Laptop").catch((error: unknown) => error);
+  const failed = await pair({ digits: "48291730", url: "wss://127.0.0.1:1" }, "Laptop").catch((error: unknown) => error);
   assert.deepEqual(pairingAttempts(failed), [{ url: "wss://127.0.0.1:1", why: "pair.tried.refused" }]);
 });
 

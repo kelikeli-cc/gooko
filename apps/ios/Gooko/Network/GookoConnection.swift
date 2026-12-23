@@ -143,13 +143,13 @@ public struct PinnedWebSocketDialer: WebSocketDialer, Sendable {
     public init() {}
 
     public func dial(url: String, fingerprint: String, timeout: Duration) async throws -> any WebSocketHandle {
-        try await open(url: url, delegate: PinnedTLSDelegate(expectedFingerprint: fingerprint), timeout: timeout)
+        try await open(url: url, delegate: PinnedTLSDelegate(.pinned(fingerprint)), timeout: timeout)
     }
 
     public func dialUnverified(
         url: String, timeout: Duration
     ) async throws -> (socket: any WebSocketHandle, fingerprint: String) {
-        let delegate = PinnedTLSDelegate(expectedFingerprint: nil)
+        let delegate = PinnedTLSDelegate(.learn)
         let socket = try await open(url: url, delegate: delegate, timeout: timeout)
         guard let fingerprint = delegate.presentedFingerprint else {
             socket.close(code: .policyViolation)

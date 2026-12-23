@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Tick } from "@/components/ui/floating";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
+import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
 import { IconArrowRotateClockwise, IconCheckmark1, IconSquareBehindSquare1 } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import { colors } from "@/theme/tokens.stylex";
@@ -55,28 +56,17 @@ export function PairDeviceDialog({
   const [deadline, setDeadline] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopyFeedback();
   const [now, setNow] = useState(Date.now());
   const [baselineIds, setBaselineIds] = useState<readonly string[] | undefined>();
   const [pairedDeviceId, setPairedDeviceId] = useState<string | undefined>();
   const reqId = useRef(0);
-  const copyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const mountedRef = useRef(true);
   const knownDeviceIdsRef = useRef(knownDeviceIds);
   knownDeviceIdsRef.current = knownDeviceIds;
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      clearTimeout(copyTimer.current);
-    };
-  }, []);
-
   const generate = useCallback(async () => {
     const id = ++reqId.current;
     setLoading(true);
     setError("");
-    setCopied(false);
     try {
       const next = member
         ? ((await client.request<{ invite: PairingOffer }>("members", { op: "invite", id: member.id })).invite as PairingOffer)
@@ -113,11 +103,9 @@ export function PairDeviceDialog({
       void generate();
     } else {
       reqId.current += 1;
-      clearTimeout(copyTimer.current);
       setOffer(undefined);
       setDeadline(0);
       setError("");
-      setCopied(false);
       setLoading(false);
       setBaselineIds(undefined);
       setPairedDeviceId(undefined);
@@ -139,21 +127,6 @@ export function PairDeviceDialog({
     return () => clearInterval(timer);
   }, [open, offer, expired]);
 
-  const copyLink = async () => {
-    if (!offer) return;
-    try {
-      await navigator.clipboard.writeText(offer.link);
-    } catch {
-      return;
-    }
-    if (!mountedRef.current) return;
-    setCopied(true);
-    clearTimeout(copyTimer.current);
-    copyTimer.current = setTimeout(() => {
-      if (mountedRef.current) setCopied(false);
-    }, 1800);
-  };
-
   return (
     <Dialog
       open={open}
@@ -168,7 +141,7 @@ export function PairDeviceDialog({
             variant="ghost"
             icon={<Icon icon={copied ? IconCheckmark1 : IconSquareBehindSquare1} size={14} />}
             disabled={!offer || expired}
-            onClick={() => void copyLink()}
+            onClick={() => offer && void copy(offer.link)}
           >
             {copied ? t("session.copied") : t("common.copyLink")}
           </Button>

@@ -1,8 +1,8 @@
 // Pairing on the server (src/server.ts): the invites its people make (a link, and a short code beside it), and what a
 // connection that is no device yet may say: `pair`, `pair_code` with `pair_proof`, `pair_local`.
 import { hostDisplayName } from "./hostname.ts";
-import { INVITE_TTL_MS, type PairingInvite } from "./members.ts";
-import { buildPairingLink, checkLocalPair, localNameUrl, pairingUrls } from "./pairing.ts";
+import { createInvite, type PairingInvite } from "./members.ts";
+import { checkLocalPair, localNameUrl, pairingUrls } from "./pairing.ts";
 import { pairingBeacon } from "./pairing-beacon.ts";
 import { pairAsServer } from "./pairing-code.ts";
 import type { ClientMessage, ServerMessage } from "./protocol.ts";
@@ -26,8 +26,6 @@ export interface PairingDesk {
   invite(userId: string): PairingInvite;
   /** Answers one connection's pairing messages; false for any other message. */
   peer(peer: PairingPeer): (message: ClientMessage) => boolean;
-  /** Codes run out, and `gooko pair` makes them in another process: call it now and then. */
-  refresh(): void;
   close(): void;
 }
 
@@ -64,23 +62,21 @@ export function pairingDesk(options: {
 
   return {
     invite(userId) {
-      const code = store.createPairingCode(userId, INVITE_TTL_MS);
-      const shortCode = store.accounts.createShortCode(code);
       const urls = pairingUrls(port, options.publicUrls(), process.env, undefined, undefined, options.listeningAddress());
+      const invite = createInvite(store, userId, urls, fingerprint);
       beacon.refresh();
-      return { link: buildPairingLink({ v: 1, urls, fp: fingerprint, code }), code, shortCode, urls, fingerprint, expiresAt: Date.now() + INVITE_TTL_MS };
+      return invite;
     },
     peer({ address, forwarded, send, close }) {
       let exchange: { codeHash: string; proves(proof: string): boolean } | undefined;
-      const refuse = (reason: string) => {
+      const refuse = (reason: string, code = 4401, why = "pairing failed") => {
         exchange = undefined;
         send({ t: "pair_failed", reason });
-        close(4401, "pairing failed");
+        close(code, why);
       };
       const within = () => {
         if (allowed(address)) return true;
-        send({ t: "pair_failed", reason: "rate_limited" });
-        close(4429, "too many pairing attempts");
+        refuse("rate_limited", 4429, "too many pairing attempts");
         return false;
       };
       const answer = (result: PairingResult) => {
@@ -88,30 +84,30 @@ export function pairingDesk(options: {
         send({ t: "paired", deviceId: result.device.id, token: result.token });
         beacon.refresh();
       };
+      /** One exchange a connection, and a try is spent as it starts: the answer alone lets a guess be checked. */
+      const start = (first: Extract<ClientMessage, { t: "pair_code" }>) => {
+        if (exchange) return refuse("unknown");
+        if (!within()) return;
+        const tried = store.accounts.tryShortCode(first.slot);
+        beacon.refresh();
+        if (!tried.ok) return refuse(tried.reason);
+        const started = pairAsServer(tried.digits, fingerprint, first);
+        if (!started) return refuse("unknown");
+        exchange = { codeHash: tried.codeHash, proves: started.proves };
+        send(started.reply);
+      };
       return (message) => {
         switch (message.t) {
           case "pair":
             if (within()) answer(store.redeemPairingCode(message.code, message.name));
             return true;
-          case "pair_code": {
-            // One exchange a connection, and a try is spent as it starts: the answer alone lets a guess be checked.
-            if (exchange) refuse("unknown");
-            else if (within()) {
-              const tried = store.accounts.tryShortCode(message.slot);
-              const started = tried.ok ? pairAsServer(tried.digits, fingerprint, message) : undefined;
-              if (!tried.ok || !started) refuse(tried.ok ? "unknown" : tried.reason);
-              else {
-                exchange = { codeHash: tried.codeHash, proves: started.proves };
-                send(started.reply);
-              }
-              beacon.refresh();
-            }
+          case "pair_code":
+            start(message);
             return true;
-          }
           case "pair_proof": {
-            const { codeHash, proves } = exchange ?? {};
+            const open = exchange;
             exchange = undefined;
-            if (codeHash && proves?.(message.proof)) answer(store.accounts.redeemCodeHash(codeHash, message.name));
+            if (open?.proves(message.proof)) answer(store.accounts.redeemCodeHash(open.codeHash, message.name));
             else refuse("unknown");
             return true;
           }
@@ -121,17 +117,13 @@ export function pairingDesk(options: {
             if (!forwarded && checkLocalPair(address, message.secret, options.localSecret())) {
               const { device, token } = store.registerDevice(message.name);
               send({ t: "paired", deviceId: device.id, token });
-            } else if (within()) {
-              send({ t: "pair_failed", reason: "unauthorized" });
-              close(4401, "local pairing refused");
-            }
+            } else if (within()) refuse("unauthorized", 4401, "local pairing refused");
             return true;
           default:
             return false;
         }
       };
     },
-    refresh: beacon.refresh,
     close: beacon.close,
   };
 }

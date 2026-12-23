@@ -189,19 +189,28 @@ export class Accounts {
     return code;
   }
 
+  /** An invite for `userId`: a pairing code (for the link) and a short code to type instead. Using either ends both. */
+  createInvite(userId: string, ttlMs: number): { code: string; shortCode: string } {
+    this.#db.exec("BEGIN");
+    try {
+      const code = this.createPairingCode(userId, ttlMs);
+      const shortCode = this.#createShortCode(userId, hash(code));
+      this.#db.exec("COMMIT");
+      return { code, shortCode };
+    } catch (error) {
+      this.#db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
   /**
-   * The short code beside `pairingCode`: another way to redeem it, so using either ends both. A person has one at a
-   * time. Kept in the clear, as the exchange needs it (src/cpace.ts), until it is used, replaced or out of date: a
-   * hash of 8 digits would hide nothing.
+   * A person has one short code at a time. Kept in the clear, as the exchange needs it (src/cpace.ts), until it is
+   * used, replaced or out of date: a hash of 8 digits would hide nothing.
    */
-  createShortCode(pairingCode: string): string {
-    const codeHash = hash(pairingCode);
+  #createShortCode(userId: string, codeHash: string): string {
     this.#db
-      .prepare(
-        `DELETE FROM short_codes WHERE code_hash NOT IN (SELECT code_hash FROM pairing_codes WHERE used_at IS NULL AND expires_at > ?)
-          OR code_hash IN (SELECT code_hash FROM pairing_codes WHERE user_id = (SELECT user_id FROM pairing_codes WHERE code_hash = ?))`,
-      )
-      .run(Date.now(), codeHash);
+      .prepare(`DELETE FROM short_codes WHERE code_hash NOT IN (SELECT code_hash FROM pairing_codes WHERE used_at IS NULL AND expires_at > ? AND user_id <> ?)`)
+      .run(Date.now(), userId);
     const taken = new Set((this.#db.prepare("SELECT slot FROM short_codes").all() as { slot: string }[]).map((row) => row.slot));
     const free = [...SLOTS].filter((slot) => !taken.has(slot));
     const slot = free[randomInt(free.length || 1)];
