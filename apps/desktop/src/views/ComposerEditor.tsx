@@ -111,6 +111,11 @@ export function ComposerEditor({ ref, value, onChange, onEnter, onArrowUp, onPas
         "aria-multiline": "true",
         "aria-label": latest.current.ariaLabel ?? "",
       }),
+      handleDOMEvents: {
+        // ProseMirror has no use for Esc but marks it handled, and the window's Esc (stop the turn, end a queue edit)
+        // leaves alone what is handled. While the input method composes, it is the input method's.
+        keydown: (_view, event) => event.key === "Escape" && !event.isComposing && event.keyCode !== 229,
+      },
       handleKeyDown(view, event): boolean {
         const ed = editorRef.current;
         if (!ed || event.isComposing || event.keyCode === 229) return false;

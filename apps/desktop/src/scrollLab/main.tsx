@@ -10,11 +10,11 @@ import "../index.css";
 import type { DraftToolCall, FileObject, MessageQuote, ProjectedEntry, QueuedMessage } from "../../../../src/protocol.ts";
 import { GookoClient } from "../client.ts";
 import type { ConversationView } from "../clientTypes.ts";
-import { Select } from "../components/ui/Select.tsx";
 import { fileResolver } from "../files/resolver.ts";
 import { Conversation, type ConversationHandle } from "../views/Conversation.tsx";
 import { QuoteActionsContext } from "../views/conversation/quoting.ts";
 import type { SendingMessage } from "../views/conversation/sendingEcho.ts";
+import { controlScenarios } from "./controls.tsx";
 import { labConversation } from "./fixture.ts";
 
 // Deterministic mock FileTransport for scrollLab so `gooko://files/<id>` images decode instantaneously in Chromium.
@@ -704,31 +704,7 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     atMost("reading below updated row: stays anchored", driftOf(was), HOLD);
   },
 
-  /** Opens a select at the foot of the window (first-run setup's language): the window itself stays where it is. The
-   *  list takes focus before it is placed, which pulled the whole page up to it for one frame. */
-  async selectAtTheFoot() {
-    const options = ["a", "b", "c"].map((value) => ({ value, label: value }));
-    flushSync(() =>
-      root.render(
-        <div style={{ display: "flex", height: "100%", alignItems: "flex-end" }}>
-          <Select options={options} value="b" onChange={noop} aria-label="lab" />
-        </div>,
-      ),
-    );
-    await sleep(300);
-    let moved = 0;
-    const onScroll = (event: Event) => {
-      if (event.target === document) moved += 1;
-    };
-    document.addEventListener("scroll", onScroll, true);
-    const trigger = document.querySelector<HTMLElement>("[role=combobox]")!;
-    trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
-    trigger.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
-    await sleep(500);
-    document.removeEventListener("scroll", onScroll, true);
-    truthy("the list opened", document.querySelectorAll("[role=option]").length === options.length, "");
-    atMost("the window did not scroll", moved, 0);
-  },
+  ...controlScenarios({ root, sleep, truthy, atMost }),
 
   /** Text selected in a message offers to quote it, over the selection; words of two messages, or of none, do not. */
   async quoteSelection() {
