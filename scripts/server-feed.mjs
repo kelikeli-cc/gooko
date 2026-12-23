@@ -14,7 +14,7 @@ export const serverPackageName = (platform) => `gooko-server-${platform}.tar.gz`
  * `asset` gives a file's address in the release. Throws unless every platform's package is there and is what its
  * SHA-256 file says: they were built on other machines.
  */
-export function serverFeed({ dir, version, build, commit, asset }) {
+export function serverFeed({ dir, version, build, asset }) {
   const files = {};
   const publish = [];
   for (const platform of SERVER_PLATFORMS) {
@@ -26,5 +26,5 @@ export function serverFeed({ dir, version, build, commit, asset }) {
     files[platform] = { url: asset(name), size: statSync(path).size, sha256 };
     publish.push(path, `${path}.sha256`);
   }
-  return { feed: { version, build, commit, files }, publish };
+  return { feed: { version, build, files }, publish };
 }

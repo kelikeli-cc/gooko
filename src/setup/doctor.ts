@@ -12,7 +12,7 @@ import type { GookoHome } from "../home.ts";
 import { type ClientLanguage, localizer } from "../local-text.ts";
 import { localizeModelTest } from "../model-auth/test.ts";
 import { cliCommand } from "../release.ts";
-import { CUA_DRIVER_INSTALL, olderThanTested, TESTED_CUA_DRIVER } from "../shared/cua-driver.ts";
+import { CUA_DRIVER_DOCS, CUA_DRIVER_INSTALL, olderThanTested, TESTED_CUA_DRIVER } from "../shared/cua-driver.ts";
 import { readServiceInfo } from "../update/control.ts";
 import { shortRelease } from "../update/report.ts";
 import { masterKeyStoreFor } from "../vault/master-key.ts";
@@ -136,7 +136,7 @@ function optionalChecks(tools: OptionalTools, reinstall: string, platform: NodeJ
     l("Optional, cua-driver not installed: agents can’t use the computer’s apps", "可选，尚未安装 cua-driver：助手无法操作电脑上的应用"),
     platform === "darwin"
       ? l(`Run ${CUA_DRIVER_INSTALL}, or see Settings → Browser & computer use`, `运行 ${CUA_DRIVER_INSTALL}，或看「设置 → 浏览器与电脑操控」`)
-      : l("Needs a desktop session: https://cua.ai/docs/cua-driver", "需要桌面环境：https://cua.ai/docs/cua-driver"),
+      : l(`Needs a desktop session: ${CUA_DRIVER_DOCS}`, `需要桌面环境：${CUA_DRIVER_DOCS}`),
   );
   // An older driver still runs: a warning, with the browser and the computer's known problems behind it.
   const old = tools.cuaDriver && tools.cuaDriverVersion !== undefined && olderThanTested(tools.cuaDriverVersion);

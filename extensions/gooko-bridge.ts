@@ -213,7 +213,7 @@ const browserTools = [
     name: "browser_list_tools",
     label: "Browser tools",
     description:
-      "Discover tools for your person's own managed Chrome on the host Mac (their profile: website logins/cookies kept across sessions). Call with `names` to fetch exact parameter schemas for only the tools you need.",
+      "Discover tools for your person's own managed Chrome on the host computer (their profile: website logins/cookies kept across sessions). Call with `names` to fetch exact parameter schemas for only the tools you need.",
     parameters: Type.Object({
       names: Type.Optional(Type.Array(Type.String(), { description: "Optional tool names to inspect schemas for" })),
     }),
@@ -225,7 +225,7 @@ const browserTools = [
     name: "browser_call",
     label: "Browser action",
     description:
-      "Invoke a tool on your person's own managed Chrome on the host Mac (tabs, open, snapshot, screenshot, click, type, pointer, select, dialog, upload, download, motion, release_lease). Call browser_list_tools for parameter schemas; use open({ url, snapshot: true }) or snapshot({ screenshot: true }) to read page state in the same call.",
+      "Invoke a tool on your person's own managed Chrome on the host computer (tabs, open, snapshot, screenshot, click, type, pointer, select, dialog, upload, download, motion, release_lease). Call browser_list_tools for parameter schemas; use open({ url, snapshot: true }) or snapshot({ screenshot: true }) to read page state in the same call.",
     parameters: Type.Object({
       name: Type.String({ description: "Tool name from browser_list_tools" }),
       args: Type.Optional(Type.Record(Type.String(), Type.Unknown(), { description: "Tool arguments object" })),
@@ -253,7 +253,7 @@ const computerTools = [
     name: "computer_call",
     label: "Computer action",
     description:
-      "Invoke a host-managed CuaDriver desktop tool on the host Mac (list_windows, get_window_state: a window's accessibility tree and screenshot, get_desktop_state: a screenshot of the whole screen, run_steps, agent_display, set_window_frame, start_recording, stop_recording, click, set_value, type_text, hotkey, scroll, etc.). Prefer `run_steps` with native `observe: {}` for multi-step UI sequences, and `agent_display` + `set_window_frame` to run desktop apps on a 1:1 virtual display without disturbing the main screen.",
+      "Invoke a host-managed CuaDriver desktop tool on the host computer (list_windows, get_window_state: a window's accessibility tree and screenshot, get_desktop_state: a screenshot of the whole screen, run_steps, agent_display, set_window_frame, start_recording, stop_recording, click, set_value, type_text, hotkey, scroll, etc.). Prefer `run_steps` with native `observe: {}` for multi-step UI sequences, and `agent_display` + `set_window_frame` to run desktop apps on a 1:1 virtual display without disturbing the main screen.",
     parameters: Type.Object({
       name: Type.String({ description: "Tool name from computer_list_tools" }),
       args: Type.Optional(Type.Record(Type.String(), Type.Unknown(), { description: "Tool arguments object" })),
@@ -754,7 +754,7 @@ export default function gookoBridge(pi: ExtensionAPI) {
   // A person's own conversations; not background runs, which nobody watches.
   if (["main", "assistant", "session"].includes(process.env.GOOKO_KIND ?? "")) {
     setupSubagent(pi);
-    // Unified P4 background wake handler: claims all ready sources (notes, jobs, PR follow-up) synchronously while Pi is idle.
+    // Unified background wake handler: claims all ready sources (notes, jobs, PR follow-up) synchronously while Pi is idle.
     pi.registerCommand("gooko-wake", {
       description: "Gooko: claim and deliver pending background updates",
       handler: async (_args, ctx) => {

@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer, type Server as HttpsServer } from "node:https";
 import type { Duplex } from "node:stream";
 import { isAnyBind, isLoopbackBind } from "./pairing.ts";
+import { LOOPBACK_BIND } from "./settings.ts";
 import type { TlsIdentity } from "./tls.ts";
 
 export interface Listeners {
@@ -17,9 +18,8 @@ export interface Listeners {
   close(): Promise<void>;
 }
 
-const LOOPBACK = "127.0.0.1";
 /** Every socket a listen address needs. */
-const socketsFor = (address: string) => (isAnyBind(address) || isLoopbackBind(address) ? [address] : [LOOPBACK, address]);
+const socketsFor = (address: string) => (isAnyBind(address) || isLoopbackBind(address) ? [address] : [LOOPBACK_BIND, address]);
 const errorCode = (error: unknown) => (error as NodeJS.ErrnoException).code;
 
 /**
@@ -59,53 +59,29 @@ export async function startListeners(options: {
   const open = new Map<string, HttpsServer>();
   let current = options.first;
 
+  /**
+   * Accepts connections on these addresses and no other. The others stop first: Linux (and macOS between some
+   * addresses) takes one listening socket per port. What they already hold goes on.
+   */
+  const listenAt = async (addresses: readonly string[]) => {
+    for (const [at, server] of open) {
+      if (addresses.includes(at)) continue;
+      open.delete(at);
+      retire(server);
+    }
+    await new Promise((resolve) => setImmediate(resolve));
+    for (const at of addresses) if (!open.has(at)) open.set(at, await listenOn(at));
+  };
+
   const move = async (address: string) => {
     if (address === current && open.size > 0) return;
-    const wanted = socketsFor(address);
-    const old = [...open].filter(([at]) => !wanted.includes(at));
-    const added: string[] = [];
-    let stopped = false;
-    const stopOld = () => {
-      if (stopped) return;
-      stopped = true;
-      for (const [at, server] of old) {
-        open.delete(at);
-        retire(server);
-      }
-    };
+    const before = [...open.keys()];
     try {
-      for (const at of wanted) {
-        if (open.has(at)) continue;
-        try {
-          open.set(at, await listenOn(at));
-        } catch (error) {
-          // Linux (and macOS between some addresses) takes one listening socket per port: stop accepting, then try again.
-          if (errorCode(error) !== "EADDRINUSE" || old.length === 0 || stopped) throw error;
-          stopOld();
-          await new Promise((resolve) => setImmediate(resolve));
-          open.set(at, await listenOn(at));
-        }
-        added.push(at);
-      }
+      await listenAt(socketsFor(address));
     } catch (error) {
-      for (const at of added) {
-        const server = open.get(at);
-        open.delete(at);
-        if (server) retire(server);
-      }
-      if (stopped) {
-        await new Promise((resolve) => setImmediate(resolve));
-        for (const [at] of old) {
-          try {
-            open.set(at, await listenOn(at));
-          } catch (restore) {
-            log(`not listening: ${address} failed and ${at} could not be taken back:`, restore);
-          }
-        }
-      }
+      await listenAt(before).catch((restore: unknown) => log(`not listening: ${address} failed and ${before.join(", ")} could not be taken back:`, restore));
       throw error;
     }
-    stopOld();
     current = address;
     console.log(`${new Date().toISOString()} now listening on ${address}:${options.port}`);
   };
@@ -126,12 +102,12 @@ export async function startListeners(options: {
     try {
       open.set(at, await listenOn(at));
     } catch (error) {
-      if (errorCode(error) !== "EADDRNOTAVAIL" || !open.has(LOOPBACK)) {
+      if (errorCode(error) !== "EADDRNOTAVAIL" || !open.has(LOOPBACK_BIND)) {
         for (const server of open.values()) server.close();
         throw error;
       }
-      current = LOOPBACK;
-      log(`${at} is not an address of this machine yet: listening on ${LOOPBACK} until it is`);
+      current = LOOPBACK_BIND;
+      log(`${at} is not an address of this machine yet: listening on ${LOOPBACK_BIND} until it is`);
       retry = setInterval(() => void switchTo(at).catch(() => undefined), options.retryMs ?? 10_000);
       retry.unref();
     }

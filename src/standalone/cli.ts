@@ -1,9 +1,8 @@
 // `gooko-server service …` and `gooko-server listen …`: the standalone server on its own machine (docs/server.md).
 import { spawnSync } from "node:child_process";
 import { isIP } from "node:net";
-import { networkInterfaces } from "node:os";
 import type { GookoHome } from "../home.ts";
-import { isAnyBind, isLoopbackBind, normalizeIp } from "../pairing.ts";
+import { isAnyBind, isLocalClientAddress, isLoopbackBind } from "../pairing.ts";
 import { cliCommand } from "../release.ts";
 import { LOOPBACK_BIND, listenAddress, NETWORK_BIND, saveSettings } from "../settings.ts";
 import { servicePaths, systemdService } from "./systemd.ts";
@@ -19,7 +18,7 @@ Next:
   ${cliCommand()} auth login <provider>   sign in to a model (or do it in the app)
   ${cliCommand()} pair                    a link that connects your Mac or iPhone`);
     } else if (action === "uninstall") service.uninstall();
-    else if (action === "restart") service.restart();
+    else if (action === "restart") service.restart({ wait: !rest.includes("--no-block") });
     else if (action === "status") {
       const { status, output } = service.status();
       console.log(output);
@@ -28,7 +27,7 @@ Next:
       const lines = /^\d+$/.test(rest[0] ?? "") ? rest[0]! : "50";
       return spawnSync("tail", ["-n", lines, ...(rest.includes("-f") ? ["-f"] : []), servicePaths(home).log], { stdio: "inherit" }).status ?? 1;
     } else {
-      console.error(`usage: ${cliCommand()} service install | uninstall | restart | status | logs [<lines>] [-f]`);
+      console.error(`usage: ${cliCommand()} service install | uninstall | restart [--no-block] | status | logs [<lines>] [-f]`);
       return 1;
     }
     return 0;
@@ -69,8 +68,7 @@ export function listenCommand(home: GookoHome, args: readonly string[], env: Nod
     return 1;
   }
   const local = isLoopbackBind(address);
-  const here = Object.values(networkInterfaces()).some((list) => list?.some((nic) => normalizeIp(nic.address) === address));
-  if (!local && !isAnyBind(address) && !here) {
+  if (!local && !isAnyBind(address) && !isLocalClientAddress(address)) {
     console.error(`${address} is not an address of this machine`);
     return 1;
   }

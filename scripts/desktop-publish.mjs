@@ -305,7 +305,7 @@ if (opts.github) {
   };
   mkdirSync(GITHUB_DIR, { recursive: true });
   writeFileSync(join(GITHUB_DIR, "latest.json"), `${JSON.stringify(githubManifest, null, 2)}\n`, "utf8");
-  const server = serverFeed({ dir: opts.serverPackages, version, build, commit: head, asset });
+  const server = serverFeed({ dir: opts.serverPackages, version, build, asset });
   writeFileSync(join(GITHUB_DIR, "server.json"), `${JSON.stringify(server.feed, null, 2)}\n`, "utf8");
   serverFiles = [...server.publish, join(ROOT, "scripts/install-server.sh")];
   // The two sections as the notes file has them: a group's ### stays under its ## on the release page.

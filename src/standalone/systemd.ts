@@ -8,15 +8,15 @@
 //     started, go on over its restart; Pi's processes end with their input.
 //   - gooko.env is read by the launcher (scripts/gooko-server.sh), as a shell reads it, not by systemd.
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readlinkSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import type { GookoHome } from "../home.ts";
 import { tryLock } from "../lock.ts";
 import { INSTALL_DIR, readReleaseFile } from "../release.ts";
 import { compareReleases } from "../shared/version.ts";
-import { sideBySide } from "../update/copies.ts";
 import { ensureUpdateDirs, updatePaths } from "../update/report.ts";
+import { packageCopies } from "../update/standalone-source.ts";
 import { liveStatus } from "../update/system.ts";
 
 export const UNIT = "gooko-server.service";
@@ -113,7 +113,8 @@ export interface ServiceOptions {
 export interface SystemdService {
   install(): Promise<void>;
   uninstall(): void;
-  restart(): void;
+  /** Waits until it runs again, unless told not to (`--no-block`): it stops once running turns have ended. */
+  restart(options?: { readonly wait: boolean }): void;
   status(): CommandResult;
 }
 
@@ -124,7 +125,7 @@ export function systemdService(options: ServiceOptions): SystemdService {
   const serverDir = join(home.root, "server");
   const live = options.live ?? (async () => (await liveStatus(serverDir))?.release);
   const { installed } = paths;
-  const copies = sideBySide({ installed, target: "the release", serverDir: (copy) => join(copy, "server") });
+  const copies = packageCopies(installed);
 
   const systemctl = (...args: string[]) => exec("systemctl", ["--user", ...args], (STOP_SECONDS + 20) * 1000);
   const must = (...args: string[]) => {
@@ -140,7 +141,6 @@ export function systemdService(options: ServiceOptions): SystemdService {
     return unlock;
   };
   const needManager = () => {
-    if (process.platform !== "linux" && !options.exec) throw new Error("the service command is for Linux with systemd");
     const { status, output } = systemctl("show-environment");
     if (status !== 0) {
       throw new Error(
@@ -189,11 +189,7 @@ export function systemdService(options: ServiceOptions): SystemdService {
         must("daemon-reload");
         if (systemctl("is-active", "--quiet", UNIT).status === 0) say("stopping the running server (running turns finish first)");
         systemctl("stop", UNIT);
-        if (!inPlace) {
-          rmSync(copies.previous, { recursive: true, force: true });
-          if (existsSync(installed)) renameSync(installed, copies.previous);
-          renameSync(copies.next, installed);
-        }
+        if (!inPlace) copies.swapIn();
         link();
         must("enable", UNIT);
         must("start", UNIT);
@@ -221,7 +217,10 @@ export function systemdService(options: ServiceOptions): SystemdService {
         unlock();
       }
     },
-    restart: () => must("restart", UNIT),
+    restart({ wait } = { wait: true }) {
+      needManager();
+      must("restart", ...(wait ? [] : ["--no-block"]), UNIT);
+    },
     status: () => systemctl("status", "--no-pager", "--lines=0", UNIT),
   };
 }

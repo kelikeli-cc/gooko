@@ -18,6 +18,7 @@ import { routineDir } from "../routines/run.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
 import { autoFollows } from "../sessions/pr-follow-state.ts";
 import { loadPersonSettings, loadSettings } from "../settings.ts";
+import { whereToSetUpCuaDriver } from "../shared/cua-driver.ts";
 import { THIS_MACHINE } from "../shared/machine.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { evidenceDir, sharedSkillArgs, withAutomation } from "../tools.ts";
@@ -173,9 +174,7 @@ export function firstMeeting(home: GookoHome, userId: string): string | undefine
  * installed instead of a guess. Nothing is asked of the person on day one (they opt in later).
  */
 export function automationMissing(member: boolean): string {
-  return member
-    ? `Browser and computer control are not set up on ${THIS_MACHINE} (cua-driver is not installed). If your person asks for them, say the admin can set them up in Gooko's Settings → Browser & computer use.`
-    : `Browser and computer control are not set up on ${THIS_MACHINE} (cua-driver is not installed). If your person asks for them, point them to Gooko's Settings → Browser & computer use, where they can install it.`;
+  return `Browser and computer control are not set up on ${THIS_MACHINE} (cua-driver is not installed). If your person asks for them, say ${member ? "the admin" : "they"} can set them up ${whereToSetUpCuaDriver(process.platform)}.`;
 }
 
 const OWNER_MEETS_KEY = "setup.ownerFirstMeeting";

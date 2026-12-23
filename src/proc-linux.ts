@@ -7,13 +7,13 @@ import type { ListeningSocket, ProcessEntry } from "./reaper.ts";
 const LISTEN = "0A";
 
 /** This account's processes; one that ends while it is read is left out. */
-function ownPids(proc: string): number[] {
+function ownPids(): number[] {
   const uid = process.getuid?.();
-  return readdirSync(proc)
+  return readdirSync("/proc")
     .filter((name) => /^\d+$/.test(name) && name !== "1")
     .filter((name) => {
       try {
-        return statSync(join(proc, name)).uid === uid;
+        return statSync(join("/proc", name)).uid === uid;
       } catch {
         return false;
       }
@@ -28,11 +28,11 @@ const envValue = (environ: string, name: string) =>
     .find((entry) => entry.startsWith(`${name}=`))
     ?.slice(name.length + 1);
 
-export function linuxProcesses(proc = "/proc"): ProcessEntry[] {
+export function linuxProcesses(): ProcessEntry[] {
   const out: ProcessEntry[] = [];
-  for (const pid of ownPids(proc)) {
+  for (const pid of ownPids()) {
     try {
-      const read = (file: string) => readFileSync(join(proc, String(pid), file), "utf8");
+      const read = (file: string) => readFileSync(join("/proc", String(pid), file), "utf8");
       // `pid (name) state ppid pgrp …`: the name may hold spaces and parentheses.
       const stat = read("stat");
       const [, ppid, pgid] = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
@@ -53,12 +53,12 @@ export function linuxProcesses(proc = "/proc"): ProcessEntry[] {
   return out;
 }
 
-export function linuxListening(proc = "/proc"): ListeningSocket[] {
+export function linuxListening(): ListeningSocket[] {
   const ports = new Map<string, number>();
   for (const table of ["tcp", "tcp6"]) {
     let text = "";
     try {
-      text = readFileSync(join(proc, "net", table), "utf8");
+      text = readFileSync(join("/proc", "net", table), "utf8");
     } catch {}
     for (const line of text.split("\n").slice(1)) {
       const [, local, , state, , , , , , inode] = line.trim().split(/\s+/);
@@ -66,14 +66,14 @@ export function linuxListening(proc = "/proc"): ListeningSocket[] {
     }
   }
   const out = new Map<string, ListeningSocket>();
-  for (const pid of ownPids(proc)) {
+  for (const pid of ownPids()) {
     let fds: string[] = [];
     try {
-      fds = readdirSync(join(proc, String(pid), "fd"));
+      fds = readdirSync(join("/proc", String(pid), "fd"));
     } catch {}
     for (const fd of fds) {
       try {
-        const port = ports.get(readlinkSync(join(proc, String(pid), "fd", fd)));
+        const port = ports.get(readlinkSync(join("/proc", String(pid), "fd", fd)));
         if (port !== undefined) out.set(`${pid}:${port}`, { pid, port });
       } catch {}
     }

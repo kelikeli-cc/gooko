@@ -89,7 +89,7 @@ restart it after a change (Settings → Computer & devices → Advanced → Repa
 |---|---|---|
 | `GOOKO_HTTP_PROXY` | HTTP proxy for model requests; while set, Settings shows it and cannot change it | none (Settings) |
 | `GOOKO_PORT` | port of the client API (wss) | `4801` |
-| `GOOKO_BIND` | address it listens on, instead of the host setting below; while set, Settings shows it and cannot change it, and pairing does not change it | none: the settings (`127.0.0.1` on a new install; on a Linux server the address chosen there, [server.md](server.md#who-can-reach-it); `0.0.0.0` on a Mac's from before the setting) |
+| `GOOKO_BIND` | address it listens on, instead of the host setting below; while set, Settings shows it and cannot change it, and pairing does not change it | none: the setting (`127.0.0.1` on a new install, `0.0.0.0` on one from before the setting; a Linux server: [server.md](server.md#who-can-reach-it)) |
 | `GOOKO_IDLE_MINUTES` | a conversation's Pi process is stopped after this long idle | `30` |
 | `GOOKO_LONG_TERM_IDLE_MINUTES` | the same for the long-lived conversations of Gooko and the assistants | `65` |
 | `GOOKO_MAX_PROCESSES` | Pi processes at once; at the limit the least recently used idle one is stopped | `8` |

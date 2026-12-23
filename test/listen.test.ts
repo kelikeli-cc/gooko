@@ -1,6 +1,7 @@
 // Where the client API listens: loopback for a new home, every interface for one from before the setting, GOOKO_BIND
 // over both, a live switch that keeps open connections, and pairing another device opening it to the network.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createServer as createNetServer } from "node:net";
 import { networkInterfaces } from "node:os";
@@ -188,7 +189,7 @@ async function request(client: Awaited<ReturnType<typeof connect>>, method: stri
   }
 }
 
-async function serverFor(name: string, env: NodeJS.ProcessEnv = NO_BIND, host: ListenHost = MAC) {
+async function serverFor(name: string, env: NodeJS.ProcessEnv = NO_BIND) {
   const dir = scratch(name);
   const home = gookoHome({ GOOKO_HOME: dir });
   prepareHome(home);
@@ -202,10 +203,10 @@ async function serverFor(name: string, env: NodeJS.ProcessEnv = NO_BIND, host: L
     store,
     tls,
     port,
-    bind: listenAddress(home, env, host).address,
+    bind: listenAddress(home, env, MAC).address,
     listen: {
-      wanted: () => listenAddress(home, env, host),
-      openForPairing: () => openForPairing(home, env, host),
+      wanted: () => listenAddress(home, env, MAC),
+      openForPairing: () => openForPairing(home, env, MAC),
       setOnNetwork: (on) => saveSettings(home, { listenOnNetwork: on }),
     },
     publicUrls: () => loadSettings(home).publicUrls,
@@ -353,6 +354,22 @@ test("pairing another device lets a loopback server onto the network; the host's
   } finally {
     await server.close();
   }
+});
+
+test("a mistyped address for a pairing link opens nothing", () => {
+  const home = gookoHome({ GOOKO_HOME: scratch("pair-url") });
+  prepareHome(home);
+  // Closed, with an address that pairing another device would open.
+  saveSettings(home, { listenOnNetwork: false, listenOn: "0.0.0.0" });
+  const { GOOKO_BIND: _bind, ...env } = process.env;
+  const pair = (...args: string[]) =>
+    spawnSync(process.execPath, ["src/cli.ts", "pair", ...args], { env: { ...env, GOOKO_HOME: home.root }, encoding: "utf8" });
+  assert.equal(pair("--url", "https//gooko.example.com").status, 1);
+  assert.equal(raw(home).listenOnNetwork, false);
+  assert.equal(pair("--url", "wss://gooko.example.com:4801").status, 0);
+  assert.equal(raw(home).listenOnNetwork, false);
+  assert.equal(pair().status, 0);
+  assert.equal(raw(home).listenOnNetwork, true);
 });
 
 test("the host's own app can pair as often as it likes; wrong secrets are limited", async () => {
