@@ -404,11 +404,6 @@ struct SearchEntityHitRow: View {
     }
 
     private var fallbackSystemImage: String {
-        switch entity.iconKind {
-        case "image": return "photo"
-        case "code": return "chevron.left.forwardslash.chevron.right"
-        default: break
-        }
         switch entity.kind {
         case "pr": return "arrow.triangle.pull"
         case "ticket": return "ticket"

@@ -201,13 +201,14 @@ final class ChatRowView: UIView {
                 view.setLayout(text, keepStale: keepStale)
                 view.onLink = { [weak self] url in self?.host?.openLink(url, rowId: self?.rowId) }
             case .symbol(let frame, let name, let size, let weight, let color):
-                let view = next(&symbols, 3) {
-                    let view = UIImageView()
-                    view.contentMode = .center
-                    return view
-                }
+                let view = next(&symbols, 3) { Self.makeSymbolView() }
                 view.frame = frame
                 let image = ChatSymbols.image(name, size: size, weight: weight, color: color, traits: traitCollection)
+                if view.image !== image { view.image = image }
+            case .fileMark(let frame, let icon):
+                let view = next(&symbols, 3) { Self.makeSymbolView() }
+                view.frame = frame
+                let image = ChatFileMarks.image(icon, side: frame.width, traits: traitCollection)
                 if view.image !== image { view.image = image }
             case .spinner(let frame):
                 let view = next(&spinners, 4) { ChatThinkingMarkView() }
@@ -274,6 +275,12 @@ final class ChatRowView: UIView {
             spinner.stopAnimating()
             spinner.isHidden = true
         }
+    }
+
+    private static func makeSymbolView() -> UIImageView {
+        let view = UIImageView()
+        view.contentMode = .center
+        return view
     }
 
     /// The screen in the coordinates of a node at `frame` (nil while the list has not said where it is).
@@ -864,6 +871,7 @@ final class ChatImageNodeView: UIView, ChatReleasable {
     private let placeholder = UIActivityIndicatorView(style: .medium)
     private let failedIcon = UIImageView(image: UIImage(systemName: "photo.badge.exclamationmark"))
     private let videoBadge = ChatVideoBadge()
+    private let longBadge = ChatLongImageBadge()
     private var node: ChatImageNode?
     private weak var host: ChatRowHost?
     private var onOpen: ((ChatImageSource, ChatImageNodeView) -> Void)?
@@ -886,7 +894,7 @@ final class ChatImageNodeView: UIView, ChatReleasable {
         imageView.clipsToBounds = true
         failedIcon.tintColor = .secondaryLabel
         failedIcon.contentMode = .center
-        [imageView, placeholder, failedIcon, videoBadge].forEach(addSubview)
+        [imageView, placeholder, failedIcon, videoBadge, longBadge].forEach(addSubview)
         addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
     }
 
@@ -915,8 +923,11 @@ final class ChatImageNodeView: UIView, ChatReleasable {
         if failed { load() }
     }
 
-    /// The decoded thumbnail on screen, if any (the full-screen viewer starts from it).
+    /// The decoded thumbnail on screen, if any (the full-screen viewer starts from it); a tall picture's top.
     var currentImage: UIImage? { imageView.image }
+
+    /// The picture or the video's poster shown, for its menu; nil while the host still writes it.
+    var shownNode: ChatImageNode? { node.flatMap { $0.source.isPending ? nil : $0 } }
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -924,6 +935,7 @@ final class ChatImageNodeView: UIView, ChatReleasable {
         placeholder.center = CGPoint(x: bounds.midX, y: bounds.midY)
         failedIcon.frame = bounds
         videoBadge.frame = bounds
+        longBadge.place(in: bounds)
     }
 
     func configure(
@@ -933,6 +945,7 @@ final class ChatImageNodeView: UIView, ChatReleasable {
         self.host = host
         imageView.contentMode = node.fill ? .scaleAspectFill : .scaleAspectFit
         videoBadge.show(node.video)
+        longBadge.isHidden = node.video != nil || !node.source.isTall
         // The same image (re-laid out row): keep what is shown or still loading, never restart a slow load.
         if self.node?.source == node.source, imageView.image != nil || loadTask != nil { return }
         self.node = node
@@ -957,12 +970,12 @@ final class ChatImageNodeView: UIView, ChatReleasable {
             return
         }
         loadTask = Task { [weak self] in
-            let image = await Self.fetch(node, appState: appState)
+            let decoded = await Self.fetch(node, appState: appState)
             guard !Task.isCancelled, let self, self.node?.source.cacheKey == key else { return }
             self.loadTask = nil
-            if let image {
-                self.show(image, animated: true)
-                self.host?.imageLoaded(image.size, for: node.source)
+            if let decoded {
+                self.show(decoded.image, animated: true)
+                self.host?.imageLoaded(decoded.fullSize, for: node.source)
             } else {
                 self.placeholder.stopAnimating()
                 self.failed = true
@@ -985,7 +998,7 @@ final class ChatImageNodeView: UIView, ChatReleasable {
         }
     }
 
-    private static func fetch(_ node: ChatImageNode, appState: AppState) async -> UIImage? {
+    private static func fetch(_ node: ChatImageNode, appState: AppState) async -> DecodedImage? {
         do {
             switch node.source {
             case .pending:
@@ -993,7 +1006,9 @@ final class ChatImageNodeView: UIView, ChatReleasable {
             case .file(let file):
                 let fileId = file.id
                 let cacheKey = "file:\(fileId)#thumb"
-                return try await appState.fileCache.image(for: cacheKey, maxPixelSize: node.maxPixelSize) { _ in
+                return try await appState.fileCache.decoded(
+                    for: cacheKey, maxPixelSize: node.maxPixelSize, topOnly: true
+                ) { _ in
                     // Memory/disk cache hits return above; on cache miss while offline, fail fast and let observeConnection retry.
                     guard await MainActor.run(body: { appState.connectionStatus == .connected }) else {
                         throw TransportError.disconnected
@@ -1002,8 +1017,8 @@ final class ChatImageNodeView: UIView, ChatReleasable {
                 }
             case .fs(let path):
                 let cacheKey = "fs:\(path)"
-                return try await appState.fileCache.image(
-                    for: cacheKey, maxPixelSize: node.maxPixelSize, persistOnDisk: false
+                return try await appState.fileCache.decoded(
+                    for: cacheKey, maxPixelSize: node.maxPixelSize, topOnly: true, persistOnDisk: false
                 ) { _ in
                     guard await MainActor.run(body: { appState.connectionStatus == .connected }) else {
                         throw TransportError.disconnected

@@ -39,7 +39,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     var quickReplySent: String?
     var onSelectText: (String) -> Void = { _ in }
     var onSaveAsTask: (String) -> Void = { _ in }
-    var onCopied: () -> Void = {}
+    /// Says in a word that something was done (copied, saved).
+    var onDone: (String) -> Void = { _ in }
 
     private let listLayout = ChatListLayout()
     lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: listLayout)
@@ -1078,9 +1079,11 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         floatingDatePill.show(text: text)
     }
 
-    func notifyCopied() {
+    func notifyCopied() { notifyDone(L10n.t("common.copied")) }
+
+    func notifyDone(_ message: String) {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        onCopied()
+        onDone(message)
     }
 
     private func reportEdges() {
@@ -1121,21 +1124,13 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         {
             let local = cell.rowView.convert(point, from: collectionView)
             contextMenuPreview = (indexPath, local)
-            // Long-pressing an image shows image-only actions (never text selection from a sibling text bubble).
+            // Long-pressing an image or a file's chip shows its own actions (never those of a sibling text bubble).
             if let imageView = cell.rowView.imageNode(at: local) {
-                guard let image = imageView.currentImage else { return nil }
-                return UIContextMenuConfiguration(actionProvider: { [weak self] _ in
-                    UIMenu(children: [
-                        UIAction(title: L10n.t("media.copyImage"), image: UIImage(systemName: "doc.on.doc")) { _ in
-                            UIPasteboard.general.image = image
-                            self?.notifyCopied()
-                        },
-                        UIAction(title: L10n.t("common.share"), image: UIImage(systemName: "square.and.arrow.up")) {
-                            _ in
-                            self?.shareItem(image)
-                        },
-                    ])
-                })
+                guard let node = imageView.shownNode else { return nil }
+                return UIContextMenuConfiguration(actionProvider: { [weak self] _ in self?.mediaMenu(node) })
+            }
+            if let file = layout.file(at: local) {
+                return UIContextMenuConfiguration(actionProvider: { [weak self] _ in self?.fileMenu(file) })
             }
             region = layout.regions.first { $0.rect.insetBy(dx: -4, dy: -4).contains(local) }
             tappedLink = cell.rowView.link(at: local).flatMap { ChatMention.conversationId(from: $0) == nil ? $0 : nil }

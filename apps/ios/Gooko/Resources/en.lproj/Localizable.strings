@@ -226,6 +226,7 @@
 "search.copyLink" = "Copy link";
 "chat.a11y.openFile" = "Open %@";
 "chat.file.open" = "Open";
+"chat.file.saveToFiles" = "Save to Files";
 "chat.file.copyPath" = "Copy path";
 "chat.file.keptCopyTitle" = "%@ (saved copy)";
 "chat.file.downloading" = "Downloading…";
@@ -363,6 +364,10 @@
 /* Chat Media Viewer */
 "media.copyImage" = "Copy image";
 "media.shareImage" = "Share image";
+"media.longImage" = "Long image";
+"media.saveToPhotos" = "Save to Photos";
+"media.savedToPhotos" = "Saved to Photos";
+"media.photosDenied" = "Allow Gooko to add to Photos in Settings, then try again";
 "media.loadFailed" = "Unable to load image";
 "media.videoLoading" = "Loading %lld%%";
 "media.shareVideoA11y" = "Share or save video";

@@ -23,7 +23,7 @@ extension ChatRowLayoutEngine.Builder {
                     if !file.isRenderableInlineImage && !file.isVideo {
                         return appendFileChip(
                             name: alt.isEmpty ? file.name : alt,
-                            symbol: "doc",
+                            mark: ChatLinkIcon.forFile(file.name),
                             action: .openFile(
                                 fileId: file.id, sourcePath: file.sourcePath, displayName: file.name,
                                 isDir: false),
@@ -54,7 +54,7 @@ extension ChatRowLayoutEngine.Builder {
                 if kind == "dir" || !Self.looksLikeRasterImagePath(path) {
                     return appendFileChip(
                         name: name,
-                        symbol: kind == "dir" ? "folder" : "doc",
+                        mark: kind == "dir" ? nil : ChatLinkIcon.forFile(path),
                         action: .openFile(fileId: nil, sourcePath: path, displayName: name, isDir: kind == "dir"),
                         at: origin, width: width, into: &target
                     )
@@ -137,28 +137,36 @@ extension ChatRowLayoutEngine.Builder {
 
     private func appendFileChip(
         name: String,
-        symbol: String,
+        mark: ChatLinkIcon?,
         action: ChatAction,
         at origin: CGPoint,
         width: CGFloat,
         into target: inout [ChatNode]
     ) -> CGFloat {
-        let font = palette.typography.caption
-        let textWidth = min(width - 40, Self.measureWidth(name, font: font))
+        let textWidth = min(width - 40, Self.measureWidth(name, font: palette.typography.caption))
         let chip = CGRect(x: origin.x, y: origin.y, width: textWidth + 40, height: 28)
+        appendFileChip(chip, name: name, mark: mark, action: action, into: &target)
+        return chip.maxY
+    }
+
+    /// A chip at `chip`: the file's mark (a folder without one), its name, and the whole of it a button.
+    private func appendFileChip(
+        _ chip: CGRect, name: String, mark: ChatLinkIcon?, action: ChatAction, into target: inout [ChatNode]
+    ) {
         target.append(
             .fill(
                 chip, color: ChatPalette.assistantBubbleFill, radius: 14, stroke: ChatPalette.assistantBubbleStroke))
-        target.append(
-            .symbol(
-                CGRect(x: chip.minX + 10, y: chip.minY + 6, width: 16, height: 16), name: symbol, size: 12,
-                weight: .regular, color: .label))
+        let iconFrame = CGRect(x: chip.minX + 10, y: chip.minY + 6, width: 16, height: 16)
+        if let mark {
+            target.append(.fileMark(iconFrame, mark))
+        } else {
+            target.append(.symbol(iconFrame, name: "folder", size: 12, weight: .regular, color: .label))
+        }
         target.append(
             labelNode(
-                CGRect(x: chip.minX + 30, y: chip.minY + 5, width: textWidth, height: 18), name, .captionSecondary,
-                truncation: .byTruncatingMiddle))
+                CGRect(x: chip.minX + 30, y: chip.minY + 5, width: chip.width - 40, height: 18), name,
+                .captionSecondary, truncation: .byTruncatingMiddle))
         target.append(.tap(chip, action))
-        return origin.y + 28
     }
 
     private func makeMarkdownImageNode(
@@ -197,11 +205,8 @@ extension ChatRowLayoutEngine.Builder {
         return nil
     }
 
-    private static let rasterExts: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "avif", "bmp"]
-
     private static func looksLikeRasterImagePath(_ path: String) -> Bool {
-        let ext = URL(fileURLWithPath: path).pathExtension.lowercased()
-        return rasterExts.contains(ext)
+        FilePreviewRules.kind(forName: path) == "image"
     }
 
     /// Lays out right-aligned file chips above a user bubble.
@@ -219,24 +224,11 @@ extension ChatRowLayoutEngine.Builder {
             first = false
             let textWidth = min(maxBubble - 40, Self.measureWidth(file.name, font: font))
             let chip = CGRect(x: contentRight - (textWidth + 40), y: cy, width: textWidth + 40, height: 28)
-            target.append(
-                .fill(
-                    chip, color: ChatPalette.assistantBubbleFill, radius: 14,
-                    stroke: ChatPalette.assistantBubbleStroke))
-            target.append(
-                .symbol(
-                    CGRect(x: chip.minX + 10, y: chip.minY + 6, width: 16, height: 16), name: "doc", size: 12,
-                    weight: .regular, color: .label))
-            target.append(
-                labelNode(
-                    CGRect(x: chip.minX + 30, y: chip.minY + 5, width: textWidth, height: 18), file.name,
-                    .captionSecondary, truncation: .byTruncatingMiddle))
-            target.append(
-                .tap(
-                    chip,
-                    .openFile(
-                        fileId: file.id, sourcePath: file.sourcePath, displayName: file.name,
-                        isDir: false)))
+            appendFileChip(
+                chip, name: file.name, mark: ChatLinkIcon.forFile(file.name),
+                action: .openFile(
+                    fileId: file.id, sourcePath: file.sourcePath, displayName: file.name, isDir: false),
+                into: &target)
             cy += 28
         }
         return cy

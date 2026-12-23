@@ -144,7 +144,11 @@ extension AppState {
         }
 
         let blobURL: URL
-        if let cached = fileCache.existingBlobURL(for: fileId) {
+        // A video that was played is kept under its extension.
+        let playedExt = (displayName as NSString).pathExtension
+        if let cached = fileCache.existingBlobURL(for: fileId)
+            ?? fileCache.existingBlobURL(for: fileId, ext: playedExt)
+        {
             blobURL = cached
             onProgress(1.0)
         } else {

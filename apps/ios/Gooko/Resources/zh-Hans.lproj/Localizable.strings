@@ -226,6 +226,7 @@
 "search.copyLink" = "复制链接";
 "chat.a11y.openFile" = "打开 %@";
 "chat.file.open" = "打开";
+"chat.file.saveToFiles" = "存储到文件";
 "chat.file.copyPath" = "复制路径";
 "chat.file.keptCopyTitle" = "%@（当时保存的副本）";
 "chat.file.downloading" = "正在下载…";
@@ -363,6 +364,10 @@
 /* Chat Media Viewer */
 "media.copyImage" = "复制图片";
 "media.shareImage" = "分享图片";
+"media.longImage" = "长图";
+"media.saveToPhotos" = "存储到照片";
+"media.savedToPhotos" = "已存储到照片";
+"media.photosDenied" = "请先在系统设置里允许 Gooko 添加照片，再试一次";
 "media.loadFailed" = "图片加载失败";
 "media.videoLoading" = "加载中 %lld%%";
 "media.shareVideoA11y" = "分享或存储视频";

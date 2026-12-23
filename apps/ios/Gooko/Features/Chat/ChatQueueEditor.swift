@@ -81,7 +81,7 @@ public final class ChatQueueEditor {
             Task { @MainActor [weak self] in
                 guard
                     let img = try? await appState.fileCache.image(
-                        for: "file:\(fileId)#thumb", maxPixelSize: 256,
+                        for: "file:\(fileId)#thumb", maxPixelSize: 256, topOnly: true,
                         fetcher: { _ in
                             try await appState.readFileData(fileId: fileId, thumb: true)
                         })

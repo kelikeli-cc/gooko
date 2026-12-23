@@ -494,9 +494,7 @@ public struct ChatComposerBar: View {
                             .font(GookoFont.badge)
                             .foregroundStyle(.orange)
                     } else {
-                        Image(systemName: Self.fileSymbol(for: item.name))
-                            .font(GookoFont.secondaryMedium)
-                            .foregroundStyle(.primary)
+                        ChatLinkBrandView(icon: .forFile(item.name), size: 20)
                     }
                 }
 
@@ -549,18 +547,6 @@ public struct ChatComposerBar: View {
             .accessibilityLabel(L10n.t("composer.removeAttachmentA11y", item.name))
         }
         .frame(height: Self.thumbSize)
-    }
-
-    private static func fileSymbol(for name: String) -> String {
-        let ext = URL(fileURLWithPath: name).pathExtension.lowercased()
-        switch ext {
-        case "pdf": return "doc.richtext"
-        case "zip", "gz", "tar", "7z", "rar": return "doc.zipper"
-        case "md", "txt", "log", "csv", "json", "yml", "yaml", "xml": return "doc.text"
-        case "swift", "ts", "tsx", "js", "jsx", "py", "rs", "go", "c", "cpp", "h", "sh", "css", "html":
-            return "chevron.left.forwardslash.chevron.right"
-        default: return "doc"
-        }
     }
 }
 

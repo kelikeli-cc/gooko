@@ -1,5 +1,6 @@
 import QuickLook
 import UIKit
+import UniformTypeIdentifiers
 
 extension ChatHistoryController {
     /// Looks up a projected `FileObject` inside the given row by `fileId`.
@@ -34,7 +35,7 @@ extension ChatHistoryController {
             ? (sourcePath.map { ($0 as NSString).lastPathComponent } ?? fileId ?? "file")
             : displayName
         HostFileOpener.shared.open(
-            fileId: fileId, sourcePath: sourcePath, displayName: name, appState: appState
+            HostFile(fileId: fileId, sourcePath: sourcePath, name: name), appState: appState
         ) { [weak self] in
             self?.topMostPresenter()
         }
@@ -63,42 +64,19 @@ extension ChatHistoryController {
         }
     }
 
-    /// The long-press menu of a link: open and copy, for a web page or a `gooko://` file/folder.
+    /// The long-press menu of a link: open and copy a web page, or what can be done with a `gooko://` file or folder.
     func linkMenu(_ link: URL, rowId: String) -> UIMenu {
         if let uri = GookoURI.parse(link.absoluteString) {
-            let title: String
-            let copied: String
             switch uri {
             case .file(let id, _, _):
                 let file = fileObject(id: id, inRowId: rowId)
-                title = file?.name ?? id
-                copied = file?.sourcePath ?? file?.name ?? id
-            case .fs(let path, _, _, _):
-                title = (path as NSString).lastPathComponent
-                copied = path
-            case .pending(_, let name):
-                title = name.isEmpty ? "file" : name
-                copied = title
-            case .unknown(let raw):
-                title = raw
-                copied = raw
+                return fileMenu(HostFile(fileId: id, sourcePath: file?.sourcePath, name: file?.name ?? id))
+            case .fs(let path, let kind, _, _):
+                return fileMenu(
+                    HostFile(sourcePath: path, name: (path as NSString).lastPathComponent, isDir: kind == "dir"))
+            case .pending(_, let name): return copyMenu(name.isEmpty ? "file" : name)
+            case .unknown(let raw): return copyMenu(raw)
             }
-            return UIMenu(
-                title: title,
-                options: .displayInline,
-                children: [
-                    UIAction(
-                        title: L10n.t("chat.file.open"),
-                        image: UIImage(systemName: "doc.viewfinder")
-                    ) { [weak self] _ in self?.openLink(link, rowId: rowId) },
-                    UIAction(
-                        title: L10n.t("chat.file.copyPath"),
-                        image: UIImage(systemName: "link")
-                    ) { [weak self] _ in
-                        UIPasteboard.general.string = copied
-                        self?.notifyCopied()
-                    },
-                ])
         }
         return UIMenu(
             title: link.host ?? link.absoluteString,
@@ -117,6 +95,15 @@ extension ChatHistoryController {
                 },
             ])
     }
+
+    /// For a link that leads nowhere (yet): its text can still be copied.
+    private func copyMenu(_ text: String) -> UIMenu {
+        let copy = UIAction(title: L10n.t("common.copy"), image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+            UIPasteboard.general.string = text
+            self?.notifyCopied()
+        }
+        return UIMenu(title: text, options: .displayInline, children: [copy])
+    }
 }
 
 /// Downloads one file at a time and presents it; a sheet with its progress shows only when that takes a moment.
@@ -126,16 +113,24 @@ final class HostFileOpener {
     private var task: Task<Void, Never>?
     private var reveal: Task<Void, Never>?
 
-    func open(
-        fileId: String?,
-        sourcePath: String?,
-        displayName: String,
+    /// Shows a file in Quick Look.
+    func open(_ file: HostFile, appState: AppState, presenter: @escaping () -> UIViewController?) {
+        fetch(file, appState: appState, presenter: presenter) { url, copy in
+            presenter()?.present(HostFilePreviewController(file: url, copy: copy), animated: true)
+        }
+    }
+
+    /// Downloads a file and hands over where it is, once nothing of the download is on screen; `copy` says it is the kept
+    /// one because the live file could not be had.
+    func fetch(
+        _ file: HostFile,
         appState: AppState,
-        presenter: @escaping () -> UIViewController?
+        presenter: @escaping () -> UIViewController?,
+        then: @escaping (_ url: URL, _ copy: Bool) -> Void
     ) {
         task?.cancel()
         reveal?.cancel()
-        let sheet = HostFileLoadingController(name: displayName)
+        let sheet = HostFileLoadingController(name: file.name)
         // Cancelled with the download (here, Cancel, or the next file), so a late sheet never shows for a file gone.
         let reveal = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(350))
@@ -144,12 +139,11 @@ final class HostFileOpener {
         let task = Task { @MainActor in
             do {
                 let fetched = try await appState.openFile(
-                    fileId: fileId, sourcePath: sourcePath, displayName: displayName
+                    fileId: file.fileId, sourcePath: file.sourcePath, displayName: file.name
                 ) { sheet.progress = $0 }
                 reveal.cancel()
                 guard !Task.isCancelled else { return sheet.finish(then: nil) }
-                let preview = HostFilePreviewController(file: fetched.file, copy: fetched.copy)
-                sheet.finish { presenter()?.present(preview, animated: true) }
+                sheet.finish { then(fetched.file, fetched.copy) }
             } catch {
                 reveal.cancel()
                 guard !Task.isCancelled else { return sheet.finish(then: nil) }
@@ -173,14 +167,32 @@ final class HostFilePreviewController: QLPreviewController, QLPreviewControllerD
 
     init(file: URL, copy: Bool) {
         item = HostFileItem(
-            previewItemURL: file,
-            previewItemTitle: copy ? L10n.t("chat.file.keptCopyTitle", file.lastPathComponent) : nil)
+            previewItemURL: Self.readable(file),
+            previewItemTitle: copy
+                ? L10n.t("chat.file.keptCopyTitle", file.lastPathComponent) : file.lastPathComponent)
         super.init(nibName: nil, bundle: nil)
         dataSource = self
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
+
+    /// Quick Look goes by the extension and does not know most code ones: `main.go` shows as an icon, and it takes
+    /// `main.ts` for a video stream. Such a file is shown through a link to it that ends in `.txt`.
+    nonisolated static func readable(_ file: URL) -> URL {
+        guard let kind = FilePreviewRules.kind(forName: file.lastPathComponent),
+            ["text", "markdown", "table"].contains(kind),
+            UTType(filenameExtension: file.pathExtension)?.conforms(to: .text) != true
+        else { return file }
+        let text = file.appendingPathExtension("txt")
+        try? FileManager.default.removeItem(at: text)
+        do {
+            try FileManager.default.linkItem(at: file, to: text)
+            return text
+        } catch {
+            return file
+        }
+    }
 
     func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
 
@@ -230,8 +242,8 @@ final class HostFileLoadingController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
-        let icon = UIImageView(image: UIImage(systemName: "doc"))
-        icon.tintColor = .secondaryLabel
+        let icon = UIImageView(
+            image: ChatFileMarks.image(.forFile(name), side: 20, traits: traitCollection))
         icon.setContentHuggingPriority(.required, for: .horizontal)
         let title = UILabel()
         title.text = name

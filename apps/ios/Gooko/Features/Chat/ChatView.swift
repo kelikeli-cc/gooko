@@ -25,8 +25,8 @@ public struct ChatView: View {
     @State private var unseenWhileScrolledUp = 0
     @State private var lastSeenBottomItemId: String?
     @State private var hasLiveReplyBelow = false
-    @State private var copiedToastNonce = 0
-    @State private var showCopiedToast = false
+    @State private var doneToastNonce = 0
+    @State private var doneToast: String?
     @State private var jumpRowId: String?
     @State private var jumpNonce = 0
     @State private var showInChatSearch = false
@@ -194,9 +194,9 @@ public struct ChatView: View {
                             who: conversationInfo?.kind == "assistant" ? conversationInfo?.id : nil,
                             text: text.trimmingCharacters(in: .whitespacesAndNewlines))
                     },
-                    onCopied: {
-                        copiedToastNonce += 1
-                        withAnimation(.snappy(duration: 0.2)) { showCopiedToast = true }
+                    onDone: { message in
+                        doneToastNonce += 1
+                        withAnimation(.snappy(duration: 0.2)) { doneToast = message }
                     }
                 )
                 .onGeometryChange(for: CGRect.self) {
@@ -247,18 +247,18 @@ public struct ChatView: View {
                         ChatQueueNoticeToast(message: queueNotice) {
                             if queueEditor.noticeMessage == queueNotice { queueEditor.noticeMessage = nil }
                         }
-                    } else if showCopiedToast {
-                        Label(L10n.t("common.copied"), systemImage: "checkmark")
+                    } else if let doneToast {
+                        Label(doneToast, systemImage: "checkmark")
                             .font(GookoFont.metaMedium)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
                             .glassEffect(.regular, in: .capsule)
                             .padding(.top, 8)
                             .motionTransition(.move(edge: .top).combined(with: .opacity))
-                            .task(id: copiedToastNonce) {
+                            .task(id: doneToastNonce) {
                                 try? await Task.sleep(for: .seconds(1.3))
                                 guard !Task.isCancelled else { return }
-                                withAnimation(.easeOut(duration: 0.2)) { showCopiedToast = false }
+                                withAnimation(.easeOut(duration: 0.2)) { self.doneToast = nil }
                             }
                     } else if viewModel.loadingHistory && isNearTopEdge {
                         ProgressView()

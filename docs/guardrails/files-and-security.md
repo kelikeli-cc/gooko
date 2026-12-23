@@ -53,7 +53,7 @@ previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.sw
   (`apps/desktop/electron/file-disk-cache.ts`) holds `MAX_DISK_CACHE_BYTES` 200 MiB, prunes to 160 MiB, writes files
   `0600`; `apps/desktop/electron/file-proxy.ts` caches a file only up to `MAX_CACHEABLE_FILE_BYTES` 10 MiB. An SVG
   served from the cache carries `SVG_SANDBOX_CSP` like one served from the network. Cached files never expire, so a
-  change to how a thumbnail is made needs a new key there (`-thumb2`) and in iOS's `FileCache`.
+  change to how a thumbnail is made needs a new key there (`-thumb2`) and in iOS's `FileCache` (`.thumb2`).
 - **I8 Opening files with the OS.** `gooko:openLocalPath` checks `apps/desktop/electron/blocked-open-exts.json` against
   both `path.resolve` and `realpathSync.native`, with no `isFile()` gate, so `.app`, `.pkg` and `.workflow` bundles are
   caught; it also refuses a regular file with any execute bit (`(mode & 0o111) !== 0`). `gooko:openInApp` opens only a
@@ -66,7 +66,8 @@ previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.sw
   app comes from the table in `apps/desktop/electron/file-apps.ts` and must read that kind of file, so a script reaches
   an editor and never Terminal. Do not add a terminal or a script runner to that table. On iOS, `FileCache`
   keeps `maxDiskBytes` 100 MiB on disk and 40 MiB in memory, and opens a file through a hard link at
-  `open/<id>/<sanitizedDisplayName>`.
+  `open/<id>/<sanitizedDisplayName>`. It decodes a tall picture by its width, never past 16,384 pixels long or 16
+  million in all (`decodedLongSide`), and for a small box only its top square (`topOnly`).
 
 ## Before you change it
 
@@ -98,4 +99,4 @@ previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.sw
   pinned HTTPS and the desktop disk cache in `test/transport-perf.test.ts`; the "Open in" apps in
   `test/desktop-open-in.test.ts`; the file menu, "Open with" and Quick Look in `test/desktop-file-actions.test.ts`; tall
   thumbnails in `test/file-thumbs.test.ts`; preview kinds, tables and encodings in `test/desktop-file-preview.test.ts`.
-- `pnpm verify:ios`: `apps/ios/GookoTests/FileCacheAndURITests.swift`.
+- `pnpm verify:ios`: `apps/ios/GookoTests/FileCacheAndURITests.swift`, `apps/ios/GookoTests/FilePreviewTests.swift`.

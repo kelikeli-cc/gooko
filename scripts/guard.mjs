@@ -189,7 +189,6 @@ const FILE_LINE_BUDGETS = {
   "apps/ios/Gooko/Features/Chat/ChatView.swift": 1083,
   "apps/desktop/src/views/RoutinesSettingsView.tsx": 950,
   "extensions/gooko-bridge.ts": 910,
-  "apps/ios/Gooko/Features/Chat/FullscreenImageViewer.swift": 953,
   "src/browser-control.ts": 880,
   "apps/ios/Gooko/Store/HistoryCacheStore.swift": 860,
   "apps/desktop/src/views/Sidebar.tsx": 860,
