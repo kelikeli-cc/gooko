@@ -293,7 +293,6 @@
 "chat.decisionCount" = "%lld to answer";
 "chat.decisionTapReply" = "Tap to reply";
 "chat.backWithUnread" = "Back, %lld unread";
-"chat.searchInChatA11y" = "Chat history";
 "chat.switcher.a11yHint" = "Switch to another assistant, the inbox or a new task";
 "chat.switcher.to" = "Switch to %@";
 "chat.switcher.draft" = "Draft";

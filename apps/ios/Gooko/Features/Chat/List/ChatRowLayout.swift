@@ -697,8 +697,7 @@ enum ChatRowLayoutEngine {
             let images: [ChatImageNode] = visualFiles.map { file in
                 let video: ChatVideoInfo? =
                     file.isVideo
-                    ? ChatVideoInfo(
-                        fileId: file.id, mediaType: file.mediaType, durationMs: file.durationMs, name: file.name)
+                    ? ChatVideoInfo(file)
                     : nil
                 return ChatImageNode(
                     source: .file(file), alt: file.name, maxPixelSize: 960,

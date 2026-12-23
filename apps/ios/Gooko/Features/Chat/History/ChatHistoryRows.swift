@@ -133,14 +133,12 @@ struct ChatHistoryMediaGrid: View {
 
     private func open(_ file: FileObject) {
         guard let presenter = UIViewController.topMost else { return }
-        if file.mediaType.hasPrefix("video/") {
-            let video = ChatVideoInfo(
-                fileId: file.id, mediaType: file.mediaType, durationMs: file.durationMs, name: file.name)
-            ChatVideoPlayer.present(video, appState: appState, from: presenter.view)
+        if file.isVideo {
+            ChatVideoPlayer.present(ChatVideoInfo(file), appState: appState, from: presenter.view)
             return
         }
         let pictures = records.compactMap { record -> FileObject? in
-            guard case .media(let file) = record.content, !file.mediaType.hasPrefix("video/") else { return nil }
+            guard case .media(let file) = record.content, !file.isVideo else { return nil }
             return file
         }
         let viewer = ChatImageViewerController(
@@ -162,12 +160,6 @@ private struct ChatHistoryMediaCell: View {
     let onTap: () -> Void
     @State private var image: UIImage?
 
-    private var isVideo: Bool { file.mediaType.hasPrefix("video/") }
-    private var length: String? {
-        ChatVideoInfo(fileId: file.id, mediaType: file.mediaType, durationMs: file.durationMs, name: file.name)
-            .lengthLabel
-    }
-
     var body: some View {
         Button(action: onTap) {
             Color(.secondarySystemFill)
@@ -179,14 +171,14 @@ private struct ChatHistoryMediaCell: View {
                             .scaledToFill()
                             .allowsHitTesting(false)
                     } else {
-                        Image(systemName: isVideo ? "video" : "photo")
+                        Image(systemName: file.isVideo ? "video" : "photo")
                             .foregroundStyle(.tertiary)
                     }
                 }
                 .clipped()
                 .overlay(alignment: .bottomTrailing) {
-                    if isVideo {
-                        Label(length ?? "", systemImage: "play.fill")
+                    if file.isVideo {
+                        Label(ChatVideoInfo(file).lengthLabel ?? "", systemImage: "play.fill")
                             .font(GookoFont.badgeDigits)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 6)
@@ -201,7 +193,8 @@ private struct ChatHistoryMediaCell: View {
         .accessibilityLabel(file.name)
         .task(id: file.id) {
             let fileId = file.id
-            image = try? await appState.fileCache.image(for: "file:\(fileId)#thumb", maxPixelSize: 512) { _ in
+            // A size the viewer looks for (`anyCachedImage`), so it opens on the picture tapped.
+            image = try? await appState.fileCache.image(for: "file:\(fileId)#thumb", maxPixelSize: 640) { _ in
                 try await appState.readFileData(fileId: fileId, thumb: true)
             }
         }

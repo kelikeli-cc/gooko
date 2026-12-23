@@ -8,14 +8,27 @@ struct ChatHistorySheet: View {
     let conversationId: String
     /// What to call the one who answers (an assistant's own chat).
     let assistantName: String?
-    /// Kept by the chat until Done, so that coming back from one result starts where it was left.
+    /// Kept by the chat after a pick, so that coming back from one result starts where it was left.
     @Binding var search: ChatHistorySearch
     let onGoTo: (Int) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var model = ChatHistoryModel()
-    @State private var isSearching = true
+    @State private var isSearching: Bool
     @State private var isPickingDay = false
+
+    init(
+        appState: AppState, conversationId: String, assistantName: String?, search: Binding<ChatHistorySearch>,
+        onGoTo: @escaping (Int) -> Void
+    ) {
+        self.appState = appState
+        self.conversationId = conversationId
+        self.assistantName = assistantName
+        _search = search
+        self.onGoTo = onGoTo
+        // Back from a result, the results come first, not the keyboard.
+        _isSearching = State(initialValue: search.wrappedValue == ChatHistorySearch())
+    }
 
     private var isConnected: Bool { appState.connectionStatus == .connected }
 
@@ -38,10 +51,7 @@ struct ChatHistorySheet: View {
                         .popover(isPresented: $isPickingDay) { dayPicker }
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(L10n.t("common.done")) {
-                            dismiss()
-                            search = ChatHistorySearch()
-                        }
+                        Button(L10n.t("common.done")) { dismiss() }
                     }
                 }
         }
@@ -49,13 +59,15 @@ struct ChatHistorySheet: View {
             text: $search.text, isPresented: $isSearching, placement: .navigationBarDrawer(displayMode: .always),
             prompt: L10n.t("chat.history.placeholder")
         )
+        // The day and Done stay in reach while the field has the keyboard.
+        .searchPresentationToolbarBehavior(.avoidHidingContent)
         .task(id: LoadKey(search: search, isConnected: isConnected)) {
             await model.load(search, conversation: conversationId, appState: appState)
             // While the host still builds its index, more turns up by itself.
             while model.indexing != nil, !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(2))
                 guard !Task.isCancelled else { return }
-                await model.load(search, conversation: conversationId, appState: appState)
+                await model.refresh(conversation: conversationId, appState: appState)
             }
         }
     }
@@ -183,14 +195,25 @@ struct ChatHistorySheet: View {
                     detail: Int64(file.size).formatted(.byteCount(style: .file)),
                     timestampMs: record.timestampMs
                 ) {
-                    Image(systemName: "doc")
-                        .font(GookoFont.secondaryMedium)
-                        .foregroundStyle(.secondary)
+                    ChatLinkBrandView(icon: .forFile(file.name), size: 18).grayscale(1)
                 }
             }
             .buttonStyle(.plain)
             .gookoListRow(separatorFrom: ChatHistoryItemRow<EmptyView>.textInset)
-            .contextMenu { goToButton(record.seq) }
+            .contextMenu {
+                let actions = HostFileActions(appState: appState, presenter: { UIViewController.topMost })
+                Button {
+                    actions.saveToFiles(hostFile(file))
+                } label: {
+                    Label(L10n.t("chat.file.saveToFiles"), systemImage: "square.and.arrow.down")
+                }
+                Button {
+                    actions.share(hostFile(file))
+                } label: {
+                    Label(L10n.t("common.share"), systemImage: "square.and.arrow.up")
+                }
+                goToButton(record.seq)
+            }
         case .link(let link):
             ChatHistoryLinkRow(link: link, timestampMs: record.timestampMs)
                 .gookoListRow(separatorFrom: ChatHistoryItemRow<EmptyView>.textInset)
@@ -274,21 +297,10 @@ struct ChatHistorySheet: View {
     }
 
     private func open(_ file: FileObject) {
-        HostFileOpener.shared.open(
-            fileId: file.id, sourcePath: file.sourcePath, displayName: file.name, appState: appState
-        ) { UIViewController.topMost }
+        HostFileOpener.shared.open(hostFile(file), appState: appState) { UIViewController.topMost }
     }
-}
 
-extension UIViewController {
-    /// What lies over everything else in the app's window: where a full-screen viewer opens from.
-    static var topMost: UIViewController? {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
-        var current = scene?.keyWindow?.rootViewController
-        while let presented = current?.presentedViewController, !presented.isBeingDismissed {
-            current = presented
-        }
-        return current
+    private func hostFile(_ file: FileObject) -> HostFile {
+        HostFile(fileId: file.id, sourcePath: file.sourcePath, name: file.name)
     }
 }

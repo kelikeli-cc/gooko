@@ -31,6 +31,7 @@ public struct ChatView: View {
     @State private var jumpNonce = 0
     @State private var showHistory = false
     @State private var historySearch = ChatHistorySearch()
+    @State private var keepsHistorySearch = false
     @State private var historyJumpTask: Task<Void, Never>?
     @State private var safeFrame: CGRect = .zero
     @State private var listFrame: CGRect = .zero
@@ -599,7 +600,7 @@ public struct ChatView: View {
                 } else {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(action: openHistory) { Image(systemName: "magnifyingglass") }
-                            .accessibilityLabel(L10n.t("chat.searchInChatA11y"))
+                            .accessibilityLabel(L10n.t("chat.history.title"))
                     }
                 }
             }
@@ -672,7 +673,7 @@ public struct ChatView: View {
                 else { return }
                 appState.markRead(conversation: conversationId)
             }
-            .sheet(isPresented: $showHistory) {
+            .sheet(isPresented: $showHistory, onDismiss: historyClosed) {
                 ChatHistorySheet(
                     appState: appState,
                     conversationId: conversationId,
@@ -720,7 +721,14 @@ public struct ChatView: View {
         showHistory = true
     }
 
+    /// Closed without going to a message: the next look starts afresh.
+    private func historyClosed() {
+        if !keepsHistorySearch { historySearch = ChatHistorySearch() }
+        keepsHistorySearch = false
+    }
+
     private func goToRecord(_ seq: Int) {
+        keepsHistorySearch = true
         historyJumpTask?.cancel()
         historyJumpTask = Task { await jumpToSeq(seq) }
     }

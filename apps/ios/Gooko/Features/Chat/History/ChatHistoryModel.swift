@@ -32,6 +32,8 @@ final class ChatHistoryModel {
     private var cursor: String?
     private var loaded: ChatHistorySearch?
     private var isLoadingMore = false
+    /// `records` is more than the first page.
+    private var hasMorePages = false
 
     var hasMore: Bool { cursor != nil }
 
@@ -51,16 +53,31 @@ final class ChatHistoryModel {
             guard !Task.isCancelled else { return }
             records = page.response.records
             cursor = page.response.cursor
+            hasMorePages = false
             indexing = page.response.indexing
             isOffline = page.offline
         } catch {
             guard !Task.isCancelled else { return }
             records = []
+            indexing = nil
             isOffline = appState.connectionStatus != .connected
             errorMessage = isOffline ? nil : error.localizedDescription
         }
         loaded = search
         isLoading = false
+    }
+
+    /// The first page again, while the host still builds its index. Whoever has scrolled on keeps the pages they have
+    /// until the index is done.
+    func refresh(conversation: String, appState: AppState) async {
+        guard let search = loaded else { return }
+        let page = try? await Self.page(of: search, conversation: conversation, cursor: nil, appState: appState)
+        guard !Task.isCancelled, loaded == search, !isLoading else { return }
+        indexing = page?.response.indexing
+        guard let page, !hasMorePages || indexing == nil else { return }
+        records = page.response.records
+        cursor = page.response.cursor
+        hasMorePages = false
     }
 
     /// The page before the ones shown, once its end comes near.
@@ -72,6 +89,7 @@ final class ChatHistoryModel {
         // Another list was asked for meanwhile: this page is not part of it.
         guard let page, cursor == from, loaded == search, !isLoading else { return }
         records += page.response.records
+        hasMorePages = true
         cursor = page.response.cursor
     }
 

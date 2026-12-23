@@ -83,10 +83,6 @@ extension ChatHistoryController {
     }
 
     func topMostPresenter() -> UIViewController {
-        var current: UIViewController = view.window?.rootViewController ?? self
-        while let presented = current.presentedViewController, !presented.isBeingDismissed {
-            current = presented
-        }
-        return current
+        (view.window?.rootViewController ?? self).topPresented
     }
 }

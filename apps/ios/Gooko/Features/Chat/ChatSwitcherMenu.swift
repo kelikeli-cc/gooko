@@ -166,7 +166,7 @@ struct ChatSwitcherMenu: View {
         // Text only, no icons: an icon here would push these titles past the assistants' (the menu keeps a checkmark
         // column in front of every item).
         Section {
-            if let onSearch { Button(L10n.t("chat.searchInChatA11y"), action: onSearch) }
+            if let onSearch { Button(L10n.t("chat.history.title"), action: onSearch) }
             Button(action: onOpenInbox) {
                 Text(L10n.t("home.inbox"))
                 if blocking > 0 {
