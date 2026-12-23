@@ -106,7 +106,7 @@ export function IntegrationPicker({
             onClick={() => setPicked(item.id)}
           >
             <span {...stylex.props(styles.tile, styles.tileSmall)}>
-              <ProviderMark provider={item.id} size={14} />
+              <ProviderMark provider={item.id} size={16} />
             </span>
             <span {...stylex.props(styles.rowText)}>
               <span {...stylex.props(styles.rowName)}>{item.name}</span>
@@ -210,7 +210,8 @@ export function IntegrationPicker({
   );
 }
 
-const LIST_HEIGHT = 356;
+/** Seven providers and the start of the next, which says there are more; a short window takes from it. */
+const LIST_HEIGHT = 428;
 
 const styles = stylex.create({
   picker: { display: "flex", flexDirection: "column", flex: "1 1 auto", minWidth: 0, minHeight: 0 },
@@ -218,9 +219,9 @@ const styles = stylex.create({
     display: "flex",
     flexShrink: 0,
     alignItems: "center",
-    gap: 10,
-    height: 44,
-    paddingInline: 16,
+    gap: 12,
+    height: 48,
+    paddingInline: 20,
     borderBottomWidth: 1,
     borderBottomStyle: "solid",
     borderBottomColor: colors.line,
@@ -240,15 +241,15 @@ const styles = stylex.create({
     "::placeholder": { color: colors.faint },
     "::-webkit-search-cancel-button": { display: "none" },
   },
-  split: { display: "grid", gridTemplateColumns: "200px minmax(0, 1fr)", flexGrow: 0, flexShrink: 1, flexBasis: LIST_HEIGHT, minHeight: 0 },
-  list: { minHeight: 0, overflowY: "auto", padding: 4, borderRightWidth: 1, borderRightStyle: "solid", borderRightColor: colors.line, scrollbarWidth: "thin" },
-  groupLabel: { paddingTop: 10, paddingBottom: 4, paddingInline: 8, fontSize: 11.5, fontWeight: 500, color: colors.muted },
+  split: { display: "grid", gridTemplateColumns: "264px minmax(0, 1fr)", flexGrow: 0, flexShrink: 1, flexBasis: LIST_HEIGHT, minHeight: 0 },
+  list: { minHeight: 0, overflowY: "auto", padding: 8, borderRightWidth: 1, borderRightStyle: "solid", borderRightColor: colors.line, scrollbarWidth: "thin" },
+  groupLabel: { paddingTop: 10, paddingBottom: 6, paddingInline: 12, fontSize: 11.5, fontWeight: 500, color: colors.muted },
   row: {
     display: "flex",
     alignItems: "center",
-    gap: 10,
-    paddingBlock: 6,
-    paddingInline: 8,
+    gap: 12,
+    paddingBlock: 8,
+    paddingInline: 12,
     borderRadius: radii.sm,
     backgroundColor: { default: "transparent", ":hover": colors.wash },
     userSelect: "none",
@@ -265,17 +266,19 @@ const styles = stylex.create({
     boxShadow: shadows.control,
     color: colors.strong,
   },
-  tileSmall: { width: 24, height: 24, borderRadius: 6 },
+  tileSmall: { width: 28, height: 28, borderRadius: 7 },
   tileLarge: { position: "relative", width: 44, height: 44, borderRadius: 10, overflow: "hidden" },
   appTile: { backgroundColor: "transparent", boxShadow: "none" },
-  detail: { display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0, overflowY: "auto", padding: 8, scrollbarWidth: "thin" },
+  detail: { display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0, overflowY: "auto", padding: 12, scrollbarWidth: "thin" },
   hero: {
     position: "relative",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
     gap: 20,
-    height: 104,
+    flexShrink: 0,
+    // In a short window it gives its room to the buttons under it.
+    height: { default: 136, "@media (max-height: 660px)": 88 },
     overflow: "hidden",
     borderRadius: radii.md,
     backgroundColor: colors.tray,
@@ -290,17 +293,17 @@ const styles = stylex.create({
     borderColor: colors.line,
     transform: "translate(-50%, -50%)",
   },
-  ringOuter: { width: 200, height: 200 },
-  ringInner: { width: 112, height: 112 },
+  ringOuter: { width: 248, height: 248 },
+  ringInner: { width: 144, height: 144 },
   swap: { position: "relative", fontSize: 16, color: colors.text },
-  detailBody: { display: "grid", gap: 4, paddingTop: 16, paddingInline: 8, alignContent: "start" },
+  detailBody: { display: "grid", gap: 4, paddingTop: 20, paddingInline: 8, paddingBottom: 16, alignContent: "start" },
   detailTitle: { margin: 0, fontSize: 14, fontWeight: 500, lineHeight: "22px", color: colors.strong },
   kindRow: { display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: colors.muted },
   tag: { paddingInline: 6, borderRadius: radii.xs, backgroundColor: colors.tray, fontSize: 12, lineHeight: "18px", color: colors.text },
-  description: { marginTop: 8, marginBottom: 6, fontSize: 13, lineHeight: "20px", color: colors.text },
-  ways: { display: "grid", gap: 4, margin: 0, padding: 0, listStyle: "none" },
+  description: { marginTop: 12, marginBottom: 8, fontSize: 13, lineHeight: "20px", color: colors.text },
+  ways: { display: "grid", gap: 8, margin: 0, padding: 0, listStyle: "none" },
   way: { display: "flex", alignItems: "center", gap: 10, fontSize: 13, lineHeight: "20px", color: colors.muted },
-  actions: { display: "flex", flexWrap: "wrap", gap: 8, marginTop: "auto", paddingInline: 8, paddingBottom: 4 },
+  actions: { display: "flex", flexWrap: "wrap", gap: 8, marginTop: "auto", paddingInline: 8, paddingBottom: 8 },
   empty: { margin: 0, paddingBlock: 24, textAlign: "center", fontSize: 12.5, color: colors.muted },
   foot: {
     display: "flex",
@@ -308,8 +311,8 @@ const styles = stylex.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 12,
-    height: 40,
-    paddingInline: 16,
+    height: 44,
+    paddingInline: 20,
     borderTopWidth: 1,
     borderTopStyle: "solid",
     borderTopColor: colors.line,

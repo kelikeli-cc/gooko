@@ -15,7 +15,7 @@ import { useHasOtherPeople } from "./useHasOtherPeople.ts";
 import { useModelLogin } from "./useModelLogin.ts";
 
 /** Wide enough for the provider list beside the picked one; a sign-in itself needs less. */
-const LIST_WIDTH = 600;
+const LIST_WIDTH = 760;
 const LOGIN_WIDTH = 440;
 
 export function ModelLoginDialog({
