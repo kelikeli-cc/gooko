@@ -96,6 +96,46 @@ test("restoring the window after reconnect only resubscribes conversations on th
   }
 });
 
+test("a pairing link on the clipboard reaches the pairing screen", async () => {
+  const handlers = new Map<string, (event: unknown) => unknown>();
+  const frame = { url: "" };
+  const webContents = Object.assign(new EventEmitter(), { mainFrame: frame, isCrashed: () => false, send() {}, setWindowOpenHandler() {} });
+  let win: TestWindow;
+  class TestWindow extends EventEmitter {
+    webContents = webContents;
+    isDestroyed = () => false;
+    constructor() {
+      super();
+      win = this;
+    }
+    loadURL(url: string) {
+      frame.url = url;
+    }
+  }
+  const payload = { v: 1, urls: ["wss://192.168.1.3:4801"], fp: "AB".repeat(32), code: "ABCD1234" };
+  const link = `gooko://pair#${Buffer.from(JSON.stringify(payload)).toString("base64url")}`;
+  const { createWindow } = createMainRuntime({
+    electron: {
+      app: { isPackaged: true, on() {}, getAppPath: () => "" },
+      // Electron 44 made the clipboard asynchronous.
+      clipboard: { readText: async () => link },
+      ipcMain: { handle: (name: string, handler: (event: unknown) => unknown) => handlers.set(name, handler), on() {} },
+      net: {},
+      nativeTheme: {},
+      screen: { getAllDisplays: () => [], getPrimaryDisplay: () => undefined },
+      BrowserWindow: TestWindow,
+    },
+    dirname: join(process.cwd(), "apps", "desktop", "electron"),
+  });
+  createWindow();
+  try {
+    const found = (await handlers.get("gooko:readPairingClipboard")?.({ sender: webContents, senderFrame: frame })) as { link: string } | undefined;
+    assert.equal(found?.link, link);
+  } finally {
+    win!.emit("closed");
+  }
+});
+
 test("addresses the host announces in welcome are saved with the pairing, so a restarted app still has them", async () => {
   const userData = mkdtempSync(join(tmpdir(), "gooko-runtime-"));
   const saved: { urls: string[]; token: string }[] = [];

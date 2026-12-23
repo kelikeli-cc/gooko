@@ -71,8 +71,8 @@ export function parsePairingLink(link: unknown): PairingLink {
 }
 
 /** Strict non-throwing parser for untrusted external/clipboard links (`gooko://pair#<base64url>`). */
-export function parseSafePairingLink(raw: unknown): SafePairLink | undefined {
-  const trimmed = String(raw ?? "").trim();
+export function parseSafePairingLink(raw: string): SafePairLink | undefined {
+  const trimmed = raw.trim();
   if (trimmed.length > 8192 || !/^gooko:\/\/pair#[A-Za-z0-9_-]+$/.test(trimmed)) return undefined;
   try {
     const parsed = parsePairingLink(trimmed);

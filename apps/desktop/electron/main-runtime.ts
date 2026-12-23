@@ -537,9 +537,9 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
         unpairing = false;
       }
     },
-    "gooko:readPairingClipboard": (event) => {
+    "gooko:readPairingClipboard": async (event) => {
       if (!trusted(event)) return undefined;
-      return parseSafePairingLink(clipboard.readText());
+      return parseSafePairingLink(await clipboard.readText());
     },
   });
   const onConsumePairLink = onIpc(ipcMain, {
