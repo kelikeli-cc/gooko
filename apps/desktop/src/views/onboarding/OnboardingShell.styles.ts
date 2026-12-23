@@ -35,29 +35,32 @@ export const shellStyles = stylex.create({
     padding: 10,
     WebkitAppRegion: "drag",
   },
-  // Matches Sidebar.styles.ts `head` (56px height, 78px left traffic-light clearance) so its content sits level with them.
+  // Everything on the left half keeps to one measure, so the bars, the text and the language share their edges.
+  measure: { display: "flex", width: "100%", maxWidth: 420, marginInline: "auto" },
+  toEnd: { justifyContent: "flex-end" },
+  // As tall as Sidebar.styles.ts `head`, so its content sits level with the window's own buttons.
   topBar: {
     display: "flex",
     alignItems: "center",
-    justifyContent: "flex-end",
     flexShrink: 0,
     height: 56,
     paddingTop: 8,
-    paddingRight: 28,
-    paddingLeft: 78,
+    paddingInline: 40,
     WebkitAppRegion: "drag",
   },
   foot: {
     display: "flex",
     flexShrink: 0,
     paddingTop: 8,
-    paddingBottom: 16,
-    paddingInline: 20,
+    paddingBottom: 18,
+    paddingInline: 40,
     WebkitAppRegion: "drag",
   },
   // Quiet: it is there for who needs it, not one of the page's choices.
   langSelect: {
     width: "auto",
+    // Its globe starts where the text does.
+    marginInlineStart: -8,
     backgroundColor: { default: "transparent", ":hover": colors.hover },
     boxShadow: { default: "none", ":focus-visible": shadows.fieldFocus },
     color: colors.muted,
@@ -66,13 +69,12 @@ export const shellStyles = stylex.create({
   back: {
     display: "inline-flex",
     alignItems: "center",
-    alignSelf: "flex-start",
     gap: 2,
     height: 28,
     paddingInline: 8,
     // The arrow lines up with the text it sits over.
-    marginInlineStart: -10,
-    marginBottom: -12,
+    marginInlineStart: -11,
+    marginBottom: -4,
     borderWidth: 0,
     borderRadius: radii.sm,
     backgroundColor: { default: "transparent", ":hover": colors.hover },
@@ -100,9 +102,9 @@ export const shellStyles = stylex.create({
     width: "100%",
     maxWidth: 420,
     marginInline: "auto",
-    // Anchored, not centered: a block about 400px tall sits centered, anything that grows (a fold, an error, the next
-    // step) grows downward and the title stays put.
-    marginTop: "clamp(8px, calc(50vh - 270px), 240px)",
+    // Anchored, not centered: the title is at the same height on every screen, and what grows (a fold, an error) grows
+    // downward. A bit above the middle on a usual window, at the top of a short one.
+    marginTop: "clamp(0px, calc(72vh - 430px), 320px)",
     marginBottom: "auto",
     display: "flex",
     flexDirection: "column",
@@ -113,13 +115,14 @@ export const shellStyles = stylex.create({
     animationTimingFunction: layout.ease,
     animationFillMode: "both",
   },
+  // The room over the title: Gooko's face, the way back, or nothing.
+  over: { display: "flex", alignItems: "flex-end", height: 56, marginBottom: -8 },
   head: {
     display: "flex",
     flexDirection: "column",
     alignItems: "flex-start",
     gap: 8,
   },
-  headIcon: { display: "flex", marginBottom: 12 },
   title: {
     margin: 0,
     fontSize: 24,
@@ -134,6 +137,7 @@ export const shellStyles = stylex.create({
     fontSize: 14,
     lineHeight: "22px",
     color: colors.text,
-    textWrap: "pretty",
+    // Two lines of a like length, not a word left alone on the second.
+    textWrap: "balance",
   },
 });

@@ -2,15 +2,26 @@
 // it fills in after one. Framework-free so `node --test` reads it directly.
 import type { ModelProvider } from "../settings/modelAuthTypes.ts";
 
-/** In the order shown. A row lists ids for the same plan, the one that takes more of its tiers first. */
-const FEATURED: readonly (readonly string[])[] = [["anthropic"], ["openai", "openai-codex"], ["github-copilot"]];
+export type FeaturedPlan = "claude" | "chatgpt" | "gemini";
+export interface FeaturedSignIn {
+  readonly plan: FeaturedPlan;
+  readonly provider: ModelProvider;
+  readonly method: "oauth" | "api_key";
+}
 
-/** Only what this host's Pi can sign in to with an account: the list comes from its version, not from here. */
-export function featuredSignIns(providers: readonly ModelProvider[]): ModelProvider[] {
-  const byId = new Map(providers.filter((p) => p.oauth).map((p) => [p.id, p]));
-  return FEATURED.flatMap((ids) => {
-    const id = ids.find((candidate) => byId.has(candidate));
-    return id ? [byId.get(id)!] : [];
+/** In the order shown. `ids` name the same plan, the one that takes more of its tiers first. */
+const FEATURED: readonly { readonly plan: FeaturedPlan; readonly ids: readonly string[]; readonly method: FeaturedSignIn["method"] }[] = [
+  { plan: "claude", ids: ["anthropic"], method: "oauth" },
+  { plan: "chatgpt", ids: ["openai", "openai-codex"], method: "oauth" },
+  // Google lets an app sign in with an account only after approving that app, so Gemini takes an API key.
+  { plan: "gemini", ids: ["google"], method: "api_key" },
+];
+
+/** Only what this host's Pi can sign in to that way: the list comes from its version, not from here. */
+export function featuredSignIns(providers: readonly ModelProvider[]): FeaturedSignIn[] {
+  return FEATURED.flatMap(({ plan, ids, method }) => {
+    const provider = ids.map((id) => providers.find((p) => p.id === id)).find((p) => p && (method === "oauth" ? p.oauth : p.apiKey));
+    return provider ? [{ plan, provider, method }] : [];
   });
 }
 

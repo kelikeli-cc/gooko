@@ -19,34 +19,42 @@ export interface OnboardingShellProps {
   stage?: SetupStage;
   /** Preserves `data-shot="ob-card"` on the column for `scripts/ui-shots.sh`. */
   shotId?: string;
+  /** Gooko's face over the title, on the first and last screens. */
+  mark?: ReactNode;
   /** Shows Back over the title. */
   onBack?: () => void;
   backDisabled?: boolean;
 }
 
-export function OnboardingShell({ children, preview, stage, shotId, onBack, backDisabled }: OnboardingShellProps) {
+export function OnboardingShell({ children, preview, stage, shotId, mark, onBack, backDisabled }: OnboardingShellProps) {
   const t = useT();
   return (
     <div {...stylex.props(shellStyles.root)}>
       <div {...stylex.props(shellStyles.main)}>
         <div data-drag-region="" {...stylex.props(shellStyles.topBar)}>
-          {stage && <StepBars current={stage} />}
+          <div {...stylex.props(shellStyles.measure, shellStyles.toEnd)}>{stage && <StepBars current={stage} />}</div>
         </div>
         <div {...stylex.props(shellStyles.scroll)}>
           {children !== undefined && (
             <div data-shot={shotId} {...stylex.props(shellStyles.column)}>
-              {onBack && (
-                <button type="button" {...stylex.props(shellStyles.back)} disabled={backDisabled} onClick={onBack}>
-                  <Icon icon={IconChevronLeftMedium} size={13} />
-                  {t("settings.back")}
-                </button>
-              )}
+              <div {...stylex.props(shellStyles.over)}>
+                {onBack ? (
+                  <button type="button" {...stylex.props(shellStyles.back)} disabled={backDisabled} onClick={onBack}>
+                    <Icon icon={IconChevronLeftMedium} size={14} />
+                    {t("settings.back")}
+                  </button>
+                ) : (
+                  mark
+                )}
+              </div>
               {children}
             </div>
           )}
         </div>
         <div {...stylex.props(shellStyles.foot)}>
-          <LanguageSelect size="sm" xstyle={shellStyles.langSelect} />
+          <div {...stylex.props(shellStyles.measure)}>
+            <LanguageSelect size="sm" xstyle={shellStyles.langSelect} />
+          </div>
         </div>
       </div>
       <div {...stylex.props(shellStyles.aside)}>
@@ -57,10 +65,9 @@ export function OnboardingShell({ children, preview, stage, shotId, onBack, back
 }
 
 /** The top of every first-run screen: the title, and at most two short sentences on why it is there. */
-export function OnboardingHead({ icon, title, subtitle }: { icon?: ReactNode; title: ReactNode; subtitle?: ReactNode }) {
+export function OnboardingHead({ title, subtitle }: { title: ReactNode; subtitle?: ReactNode }) {
   return (
     <div {...stylex.props(shellStyles.head)}>
-      {icon && <span {...stylex.props(shellStyles.headIcon)}>{icon}</span>}
       <h1 {...stylex.props(shellStyles.title)}>{title}</h1>
       {subtitle && <p {...stylex.props(shellStyles.subtitle)}>{subtitle}</p>}
     </div>

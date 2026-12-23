@@ -69,6 +69,7 @@ export function WorkspacePreview({ state }: { state: PreviewState }) {
           </span>
         </div>
         <div {...stylex.props(styles.chat)}>
+          <span {...stylex.props(styles.header)}>{gooko.name}</span>
           {example ? (
             <div key="example" {...stylex.props(styles.thread)}>
               <span {...stylex.props(styles.bubble, styles.enter)}>{t("onboarding.preview.ask")}</span>
@@ -121,7 +122,7 @@ function Milestone({ progress, children }: { progress: PreviewProgress; children
   return (
     <span {...stylex.props(styles.item, progress === "pending" && styles.later)}>
       {progress === "done" ? (
-        <Icon icon={IconCheckCircle2} size={15} className={stylex.props(styles.done).className} />
+        <Icon icon={IconCheckCircle2} size={15} className={stylex.props(styles.done, styles.pop).className} />
       ) : (
         <span {...stylex.props(styles.ring, progress === "busy" && styles.ringBusy)} />
       )}

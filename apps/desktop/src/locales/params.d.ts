@@ -11,7 +11,6 @@ export interface MessageParams {
   "guide.why.profile": { readonly name: string | number };
   "guide.why.project": { readonly name: string | number };
   "guide.why.task": { readonly name: string | number };
-  "onboarding.remoteStep1": { readonly path: string | number };
   "onboarding.remoteCliHint": { readonly command: string | number };
   "nav.projectMenu": { readonly project: string | number };
   "chat.processTools": { readonly count: number };
@@ -357,4 +356,5 @@ export interface MessageParams {
   "onboarding.preview.accountBusy": { readonly name: string | number };
   "onboarding.preview.accountDone": { readonly name: string | number };
   "onboarding.preview.hello": { readonly name: string | number };
+  "onboarding.remoteHow2": { readonly path: string | number };
 }

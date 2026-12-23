@@ -8,6 +8,11 @@ const arrive = stylex.keyframes({
   to: { opacity: 1, transform: "none" },
 });
 
+const pop = stylex.keyframes({
+  from: { opacity: 0, transform: "scale(0.6)" },
+  to: { opacity: 1, transform: "none" },
+});
+
 export const previewStyles = stylex.create({
   stage: {
     display: "flex",
@@ -39,8 +44,8 @@ export const previewStyles = stylex.create({
     marginInlineStart: 40,
     overflow: "hidden",
     borderStartStartRadius: radii.lg,
-    backgroundColor: colors.panel,
-    boxShadow: shadows.pop,
+    backgroundColor: colors.page,
+    boxShadow: shadows.modal,
     fontSize: 13,
     lineHeight: "20px",
     color: colors.ink,
@@ -50,12 +55,8 @@ export const previewStyles = stylex.create({
     flexDirection: "column",
     flexShrink: 0,
     gap: 2,
-    width: 168,
+    width: 172,
     padding: 10,
-    backgroundColor: colors.page,
-    borderInlineEndWidth: "0.5px",
-    borderInlineEndStyle: "solid",
-    borderInlineEndColor: colors.line,
   },
   lights: { display: "flex", gap: 6, paddingTop: 4, paddingBottom: 16, paddingInline: 6 },
   light: { width: 9, height: 9, borderRadius: "50%", backgroundColor: colors.chipHover },
@@ -65,7 +66,7 @@ export const previewStyles = stylex.create({
   assistantName: { fontSize: 12.5, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   avatar: {
     filter: "grayscale(0)",
-    transitionProperty: "opacity",
+    transitionProperty: "opacity, filter",
     transitionDuration: motion.panel,
     transitionTimingFunction: layout.ease,
   },
@@ -74,15 +75,18 @@ export const previewStyles = stylex.create({
   chat: {
     display: "flex",
     flexDirection: "column",
-    justifyContent: "space-between",
-    gap: 20,
+    gap: 24,
     flex: 1,
     minWidth: 0,
     overflow: "hidden",
-    paddingTop: 48,
-    paddingBottom: 20,
+    marginTop: 8,
+    paddingBottom: 24,
     paddingInline: 28,
+    borderStartStartRadius: radii.md,
+    backgroundColor: colors.panel,
+    boxShadow: shadows.card,
   },
+  header: { flexShrink: 0, paddingTop: 12, fontSize: 12.5, fontWeight: 500, textAlign: "center", color: colors.strong },
   composer: {
     display: "flex",
     alignItems: "center",
@@ -98,7 +102,7 @@ export const previewStyles = stylex.create({
   },
   send: { display: "grid", placeItems: "center", width: 26, height: 26, borderRadius: "50%", backgroundColor: colors.chip, color: colors.hint },
   sendReady: { backgroundColor: colors.button, color: colors.onButton },
-  thread: { display: "flex", flexDirection: "column", gap: 20, maxWidth: 420 },
+  thread: { display: "flex", flex: 1, flexDirection: "column", gap: 18, minHeight: 0 },
   bubble: {
     alignSelf: "flex-end",
     maxWidth: "85%",
@@ -112,6 +116,11 @@ export const previewStyles = stylex.create({
   timeline: { display: "flex", flexDirection: "column", gap: 14 },
   item: { display: "flex", alignItems: "center", gap: 10, color: colors.ink },
   done: { flexShrink: 0, color: colors.ok },
+  pop: {
+    animationName: { default: pop, [REDUCED_MOTION]: "none" },
+    animationDuration: motion.panel,
+    animationTimingFunction: layout.ease,
+  },
   ring: {
     flexShrink: 0,
     width: 13,
@@ -123,7 +132,7 @@ export const previewStyles = stylex.create({
     borderRadius: "50%",
   },
   ringBusy: { borderStyle: "solid", borderWidth: 4, borderColor: colors.strong },
-  reply: { paddingTop: 2, textWrap: "pretty" },
+  reply: { paddingTop: 2, textWrap: "balance" },
   hello: { display: "flex", alignItems: "flex-start", gap: 10 },
   enter: {
     animationName: { default: arrive, [REDUCED_MOTION]: "none" },

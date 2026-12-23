@@ -57,6 +57,8 @@ costs, percentages, line numbers) uses `fontVariantNumeric: "tabular-nums"`. Cod
 - Animate only `transform`, `opacity`, `color`, `background-color` and `border-color`. The guard refuses
   `transition: all` and transitions on `box-shadow`, `width` or `height`: scale a progress bar with
   `transform: scaleX()` instead.
+- Gooko's own face on first-run setup's welcome and last screens is the one exception: it blinks, looks toward the
+  pointer, and hops once (460 ms) when setup is done (`apps/desktop/src/views/onboarding/GookoFace.tsx`).
 - At most one loading indicator in view, and only while something runs. A turn at work shows Gooko's pixel mark
   (a 3×3 grid breathing corner to corner, `components/TurnProcess.tsx`) beside a plain label; elsewhere, the spinner.
 - Every animation has a `prefers-reduced-motion` fallback; on iOS, `accessibilityReduceMotion`. On the desktop,

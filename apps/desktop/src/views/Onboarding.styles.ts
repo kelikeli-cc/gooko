@@ -150,34 +150,21 @@ export const styles = stylex.create({
   infoBanner: {
     justifyContent: "flex-start",
   },
-  clipText: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 6,
-    minWidth: 0,
-    overflowWrap: "anywhere",
-  },
-  // The host to check: two rows on the card surface, the values in ink, then one line saying where to compare.
-  confirmGroup: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 8,
-  },
+  // The host to check, a row each on the same ground as setup's other boxes.
   confirmBox: {
     margin: 0,
     display: "flex",
     flexDirection: "column",
     borderRadius: radii.md,
-    backgroundColor: colors.card,
-    boxShadow: `0 0 0 0.5px ${colors.lineStrong}`,
+    backgroundColor: colors.tray,
   },
   confirmRow: {
     display: "flex",
     alignItems: "baseline",
     justifyContent: "space-between",
     gap: 12,
-    paddingBlock: 10,
-    paddingInline: 12,
+    paddingBlock: 12,
+    marginInline: 14,
   },
   confirmRowRule: {
     borderTopWidth: "0.5px",
@@ -186,7 +173,7 @@ export const styles = stylex.create({
   },
   confirmLabel: {
     flexShrink: 0,
-    fontSize: 12.5,
+    fontSize: 13,
     color: colors.text,
     whiteSpace: "nowrap",
   },
@@ -200,16 +187,9 @@ export const styles = stylex.create({
     textAlign: "end",
   },
   confirmCode: {
-    fontSize: 12,
+    fontSize: 12.5,
     color: colors.strong,
     overflowWrap: "anywhere",
-  },
-  confirmNote: {
-    margin: 0,
-    fontSize: 12,
-    lineHeight: 1.45,
-    color: colors.muted,
-    textWrap: "pretty",
   },
   urlTried: {
     display: "inline-flex",
@@ -229,6 +209,41 @@ export const styles = stylex.create({
   cta: { height: 40, minWidth: 96, paddingInline: 18, borderRadius: radii.md, fontSize: 14 },
   // The way out of a step, not one of its answers.
   leave: { minWidth: 0, color: colors.muted },
+  // How to get the link, numbered, with a line from one step to the next.
+  howTo: { display: "flex", flexDirection: "column", gap: 14, margin: 0, padding: 0, listStyleType: "none" },
+  how: {
+    position: "relative",
+    display: "flex",
+    gap: 12,
+    fontSize: 14,
+    lineHeight: "22px",
+    color: colors.text,
+    "::before": {
+      content: { default: '""', ":last-child": "none" },
+      position: "absolute",
+      insetInlineStart: 10.5,
+      top: 26,
+      bottom: -10,
+      width: 1,
+      backgroundColor: colors.line,
+    },
+  },
+  howNumber: {
+    display: "grid",
+    flexShrink: 0,
+    placeItems: "center",
+    width: 22,
+    height: 22,
+    borderRadius: "50%",
+    backgroundColor: colors.tray,
+    fontSize: 12,
+    fontWeight: 500,
+    fontVariantNumeric: "tabular-nums",
+    color: colors.ink,
+  },
+  linkRow: { display: "flex", alignItems: "flex-start", gap: 8 },
+  linkField: { flex: 1, minWidth: 0 },
+  linkPaste: { height: 36, paddingInline: 14, borderRadius: 8 },
   menuPath: {
     color: colors.ink,
   },
@@ -236,9 +251,8 @@ export const styles = stylex.create({
   remoteGuide: {
     display: "flex",
     flexDirection: "column",
-    marginTop: -8,
-    fontSize: 12.5,
-    lineHeight: "18px",
+    fontSize: 13,
+    lineHeight: "20px",
     color: colors.muted,
   },
   devFoldToggle: {
@@ -283,7 +297,8 @@ export const styles = stylex.create({
     overflow: "hidden",
     margin: 0,
     paddingTop: 6,
-    lineHeight: 1.5,
+    lineHeight: "20px",
+    textWrap: "pretty",
   },
   remoteGuideCode: {
     paddingBlock: 1,

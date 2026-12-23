@@ -174,14 +174,19 @@ test("the model filled in after a sign-in is the provider's newest everyday one,
   assert.equal(recommendedModel([]), undefined);
 });
 
-test("only accounts this host's Pi can sign in to are offered by name, one row a plan", () => {
-  const oauth = { name: "Plan", subscription: true };
-  const provider = (id: string, account = true) => ({ id, name: id, configured: false, ...(account ? { oauth } : {}) }) as unknown as ModelProvider;
+test("the accounts offered by name are the ones this host's Pi can sign in to that way, one row a plan", () => {
+  const provider = (id: string, ...ways: ("oauth" | "apiKey")[]) =>
+    ({ id, name: id, configured: false, ...Object.fromEntries(ways.map((way) => [way, { name: id, subscription: true }])) }) as unknown as ModelProvider;
+  const offered = (...providers: ModelProvider[]) => featuredSignIns(providers).map((f) => `${f.plan}:${f.provider.id}:${f.method}`);
   assert.deepEqual(
-    featuredSignIns([provider("github-copilot"), provider("openai-codex"), provider("openai", false), provider("anthropic"), provider("groq")]).map(
-      (p) => p.id,
+    offered(
+      provider("google", "apiKey"),
+      provider("openai-codex", "oauth"),
+      provider("openai", "apiKey"),
+      provider("anthropic", "oauth", "apiKey"),
+      provider("groq", "apiKey"),
     ),
-    ["anthropic", "openai-codex", "github-copilot"],
+    ["claude:anthropic:oauth", "chatgpt:openai-codex:oauth", "gemini:google:api_key"],
   );
-  assert.deepEqual(featuredSignIns([provider("groq")]), []);
+  assert.deepEqual(offered(provider("groq", "apiKey"), provider("anthropic", "apiKey")), []);
 });

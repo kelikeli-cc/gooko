@@ -15,11 +15,12 @@ import { IconExclamationTriangle } from "@/icons/central";
 import type { ModelTest } from "../../../../../src/model-auth/types.ts";
 import type { NetworkReason, SetupStatus, SetupStep } from "../../../../../src/setup/types.ts";
 import { type GookoClient, useClient } from "../../client.ts";
-import { gookoIdentityOf } from "../../components/GookoIdentity.tsx";
+import { DEFAULT_GOOKO, gookoIdentityOf } from "../../components/GookoIdentity.tsx";
 import { ProviderMark, providerLabel } from "../../components/ProviderMark.tsx";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { styles } from "../Onboarding.styles.ts";
+import { GookoFace } from "../onboarding/GookoFace.tsx";
 import { OnboardingHead, OnboardingShell } from "../onboarding/OnboardingShell.tsx";
 import { ModelSignIns } from "../settings/ModelSignIns.tsx";
 import { setupStyles as local } from "./FirstRunSetup.styles.ts";
@@ -104,6 +105,13 @@ export function FirstRunSetup({ client, status, steps, onStatus, onLater }: Prop
   return (
     <OnboardingShell
       onBack={back === "network" ? () => setBack(undefined) : undefined}
+      mark={
+        !ready ? undefined : gooko.src === DEFAULT_GOOKO.src ? (
+          <GookoFace hop />
+        ) : (
+          <Avatar name={gooko.name} seed="gooko" shape="square" size={56} src={gooko.src} aria-hidden="true" />
+        )
+      }
       stage={visibleStep === "git" ? 1 : ready ? 3 : 2}
       preview={{
         scene: "setup",
@@ -135,11 +143,7 @@ export function FirstRunSetup({ client, status, steps, onStatus, onLater }: Prop
           <>
             {stage.at === "ready" ? (
               // The last screen is the assistant's: what was set up is a line under it.
-              <OnboardingHead
-                icon={<Avatar name={gooko.name} seed="gooko" shape="square" size={56} src={gooko.src} aria-hidden="true" />}
-                title={t("setup.readyTitle", { name: gooko.name })}
-                subtitle={t("setup.readyHint")}
-              />
+              <OnboardingHead title={t("setup.readyTitle", { name: gooko.name })} />
             ) : (
               <OnboardingHead title={t(MODEL_HEADS[stage.at].title)} subtitle={t(MODEL_HEADS[stage.at].subtitle)} />
             )}
@@ -388,7 +392,7 @@ function ModelVerifyStep({
 
   return (
     <div {...stylex.props(styles.pane)}>
-      {state.phase === "unsigned" && <SignInChoices client={client} onChanged={handleAuthChanged} />}
+      {state.phase === "unsigned" && <SignInChoices client={client} onChanged={handleAuthChanged} onLater={() => void skip()} leaving={skipping} />}
       {state.phase !== "unsigned" && !isVerified && !isTesting && (
         <>
           <Select
@@ -448,13 +452,9 @@ function ModelVerifyStep({
         </div>
       )}
 
-      {!isTesting && (
+      {!isTesting && state.phase !== "unsigned" && (
         <div {...stylex.props(styles.actions)}>
-          {state.phase === "unsigned" ? (
-            <Button variant="ghost" xstyle={[styles.cta, styles.leave, local.flushStart]} loading={skipping} onClick={() => void skip()}>
-              {t("setup.later")}
-            </Button>
-          ) : isVerified ? (
+          {isVerified ? (
             <Button autoFocus xstyle={styles.cta} loading={finishing} onClick={() => void finish()}>
               {t("setup.start")}
             </Button>

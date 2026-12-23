@@ -45,12 +45,10 @@ export const setupStyles = stylex.create({
   },
   /** A step's title and its controls, moving as one. */
   step: { display: "flex", flexDirection: "column", gap: 28 },
-  // A borderless button's text starts where the column does.
-  flushStart: { marginInlineStart: -18 },
   more: {
     alignSelf: "flex-start",
     padding: 0,
-    marginTop: -8,
+    marginTop: -6,
     borderWidth: 0,
     backgroundColor: "transparent",
     fontSize: 13,
