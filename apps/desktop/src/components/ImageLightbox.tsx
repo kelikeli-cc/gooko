@@ -7,7 +7,6 @@ import * as stylex from "@stylexjs/stylex";
 import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ContextMenu } from "@/components/ui/Menu";
-import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
 import { IconCrossMedium } from "@/icons/central";
@@ -20,7 +19,6 @@ import { Icon } from "../icon.tsx";
 import { handleFocusTrapTab } from "./focusTrap.ts";
 import { lightboxStyles as styles } from "./ImageLightbox.styles.ts";
 import { ImageLightboxDock, ImageLightboxNav } from "./ImageLightboxDock.tsx";
-import { copyImageToClipboard } from "./imageLightboxActions.ts";
 import {
   actualScale,
   clampOffset,
@@ -374,22 +372,15 @@ export function ImageLightbox(props: ImageLightboxProps) {
     if (rest.current.scale > 1) applyView(rest.current.scale, opened ? { x: 0, y: Number.MAX_SAFE_INTEGER } : o, false);
   }, [applyView]);
 
-  // The dock's button turns into a check; from the menu or ⌘C, where nothing changes, a toast says it.
+  // The dock's button turns into a check; ⌘C and the menu, where nothing changes, get a toast.
   const { copied, mark: markCopied } = useCopyFeedback();
-  const copyCurrentRef = useRef<(from?: "button") => Promise<void>>(async () => undefined);
-  copyCurrentRef.current = async (from) => {
-    if (!current || copying) return;
+  const copyFromDock = async () => {
     setCopying(true);
-    try {
-      await copyImageToClipboard(current.url);
-      if (from === "button") markCopied();
-      else toast.success(t("media.imageCopied"));
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    } finally {
-      setCopying(false);
-    }
+    if (await actions.run("copyImage", { quiet: true })) markCopied();
+    setCopying(false);
   };
+  const runRef = useRef(actions.run);
+  runRef.current = actions.run;
 
   const managedByGallery = Boolean(props.items);
   const active = open && Boolean(current);
@@ -501,7 +492,7 @@ export function ImageLightbox(props: ImageLightboxProps) {
       }
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "c") {
         e.preventDefault();
-        void copyCurrentRef.current();
+        void runRef.current("copyImage");
         return;
       }
       if (isPlatformCloseChord(e)) {
@@ -771,7 +762,7 @@ export function ImageLightbox(props: ImageLightboxProps) {
           canZoomIn={scale < maxScale() - 0.01}
           onToggleActual={() => toggleActual()}
           copied={copied}
-          onCopy={() => void copyCurrentRef.current("button")}
+          onCopy={() => void copyFromDock()}
           onDownload={() => void actions.run("download")}
           onRevealInFinder={() => void actions.run("reveal")}
           onOpenInApp={() => void actions.run("openDefault")}

@@ -342,7 +342,7 @@ enum ChatAction: Sendable, Hashable {
     case continueAfterError
     case copy(String)
     case openImage(ChatImageSource)
-    case openFile(fileId: String?, sourcePath: String?, displayName: String, isDir: Bool = false)
+    case openFile(HostFile)
     case openConversation(String)
     /// A quick reply under the latest turn (`Dock.next`): sends `label` as the owner's message naming `callId`.
     case quickReply(callId: String, label: String)

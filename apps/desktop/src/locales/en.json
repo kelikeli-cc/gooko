@@ -534,6 +534,7 @@
   "media.viewSource": "Source",
   "media.previewCut": "Showing the first {size}",
   "media.tableCut": "Showing the first {count} rows",
+  "media.tableColumnsCut": "Showing the first {count} of {total} columns",
   "media.noPreview": "No preview for this format",
   "media.longImage": "Long image",
   "media.table": "Table",

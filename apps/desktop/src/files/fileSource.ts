@@ -1,6 +1,13 @@
 // One file the window can show or act on, wherever it was met (a link, an attachment, a picture, a folder's row), and
 // how its bytes are fetched.
-import { type FilePreviewKind, filePreviewKind } from "../../../../src/shared/file-preview.ts";
+import {
+  baseMediaType,
+  extensionForMediaType,
+  extensionOf,
+  type FilePreviewKind,
+  filePreviewKind,
+  kindOfMediaType,
+} from "../../../../src/shared/file-preview.ts";
 import { fileResolver } from "./resolver.ts";
 
 export interface FileSource {
@@ -18,27 +25,16 @@ export interface FileSource {
 export const kindOf = (source: FileSource): FilePreviewKind => filePreviewKind(source.name, source.mediaType);
 
 /** `PDF`, `XLSX`: the extension as a label; undefined for a name without one. */
-export function extensionLabel(name: string): string | undefined {
-  const dot = name.lastIndexOf(".");
-  return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toUpperCase() : undefined;
-}
+export const extensionLabel = (name: string): string | undefined => extensionOf(name).toUpperCase() || undefined;
 
-const EXTENSIONS: Readonly<Record<string, string>> = {
-  "image/png": ".png",
-  "image/jpeg": ".jpg",
-  "image/gif": ".gif",
-  "image/webp": ".webp",
-  "image/avif": ".avif",
-  "image/heic": ".heic",
-  "video/mp4": ".mp4",
-  "video/quicktime": ".mov",
-  "video/webm": ".webm",
-  "application/pdf": ".pdf",
-};
+/** The kinds a caption can stand for. A name like `LICENSE` or `app.vsix` is a file's own, whatever its bytes look like. */
+const CAPTIONED: ReadonlySet<FilePreviewKind> = new Set(["image", "svg", "video", "audio", "pdf", "document", "sheet", "slides"]);
 
 /** The name to save a file under, or give to an app: one that is only a caption gets its type's extension. */
 export function fileNameFor(name: string, mediaType: string | undefined): string {
-  return filePreviewKind(name) === "unknown" ? name + (EXTENSIONS[mediaType ?? ""] ?? "") : name;
+  if (filePreviewKind(name) !== "unknown" || !CAPTIONED.has(kindOfMediaType(mediaType))) return name;
+  const ext = extensionForMediaType(mediaType);
+  return ext ? `${name}.${ext}` : name;
 }
 
 /** The addresses to try for a file, best first. */
@@ -49,7 +45,7 @@ export function sourceUrls(source: FileSource): string[] {
 }
 
 /** The message of a failed `gooko-file://` answer: the server's `{ error }`, or the proxy's plain text. */
-async function failure(res: Response): Promise<string> {
+export async function fileErrorMessage(res: Response): Promise<string> {
   const body = await res.text().catch(() => "");
   try {
     return (JSON.parse(body) as { error?: string }).error ?? body;
@@ -73,11 +69,10 @@ export async function openSource(source: FileSource): Promise<OpenedFile> {
     try {
       const response = await fetch(url);
       if (response.ok) {
-        const type = response.headers.get("content-type") ?? source.mediaType ?? "";
-        const mediaType = type.split(";")[0]?.trim().toLowerCase() || "application/octet-stream";
+        const mediaType = baseMediaType(response.headers.get("content-type") ?? source.mediaType) || "application/octet-stream";
         return { response, mediaType, copy: i > 0 && Boolean(source.path) && !source.url };
       }
-      reason = await failure(response);
+      reason = await fileErrorMessage(response);
     } catch (err) {
       reason = err instanceof Error ? err.message : String(err);
     }
@@ -123,6 +118,7 @@ export function decodeText(bytes: Uint8Array): string | undefined {
   return new TextDecoder().decode(bytes);
 }
 
+/** Hands bytes to the browser's download; its address lives on for a while, for one that asks where to save. */
 export function saveBlob(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -131,5 +127,26 @@ export function saveBlob(blob: Blob, name: string): void {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Converts an image URL to PNG Blob via canvas and writes it to the system clipboard. */
+export async function copyImageToClipboard(url: string): Promise<void> {
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = () => reject(new Error("failed to decode image"));
+    img.src = url;
+  });
+  const canvas = document.createElement("canvas");
+  canvas.width = img.naturalWidth || 1;
+  canvas.height = img.naturalHeight || 1;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("canvas unavailable");
+  ctx.drawImage(img, 0, 0);
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("encode failed"))), "image/png");
+  });
+  await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
 }

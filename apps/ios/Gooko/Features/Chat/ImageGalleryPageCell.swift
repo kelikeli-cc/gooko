@@ -110,6 +110,7 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate {
         appState: AppState,
         source: ChatImageSource,
         initialImage: UIImage?,
+        isWhole: Bool,
         horizontalInset: CGFloat,
         onSingleTap: @escaping () -> Void,
         onPinchDismiss: @escaping () -> Void,
@@ -123,7 +124,7 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate {
         self.onPinchDismiss = onPinchDismiss
         self.onImageReady = onImageReady
         self.pinchDismissArmed = false
-        self.isTall = source.isTall
+        self.isTall = source.isTall || (isWhole && initialImage.map(Self.isTall) == true)
         self.isAtOpening = true
         self.zoomScrollView.showsVerticalScrollIndicator = isTall
         self.currentImage = initialImage
@@ -136,8 +137,13 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate {
         layoutIfNeeded()
         layoutRestImage()
 
-        if currentImage == nil { spinner.startAnimating() } else { spinner.stopAnimating() }
-        startLoad()
+        spinner.stopAnimating()
+        // Decoded while the page beside it was open: not a second time.
+        if !isWhole { startLoad() }
+    }
+
+    private static func isTall(_ image: UIImage) -> Bool {
+        FilePreviewRules.isTall(aspect: image.size.width / image.size.height)
     }
 
     func resetZoom() {
@@ -195,7 +201,7 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate {
                 // A tall picture's preview is only its top: the whole one is laid out anew.
                 let shape = self.currentImage.map { $0.size.width / $0.size.height } ?? 0
                 let reshaped = abs(shape - image.size.width / image.size.height) > 0.01
-                self.isTall = self.isTall || FilePreviewRules.isTall(aspect: image.size.width / image.size.height)
+                self.isTall = self.isTall || Self.isTall(image)
                 self.currentImage = image
                 if !hadImage, !UIAccessibility.isReduceMotionEnabled {
                     UIView.transition(

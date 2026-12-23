@@ -16,16 +16,7 @@ enum FilePreviewRules {
         var icons: [String: String] = [:]
     }
 
-    private static let table: Table = {
-        guard let url = Bundle.main.url(forResource: "file-preview", withExtension: "json"),
-            let data = try? Data(contentsOf: url),
-            let table = try? JSONDecoder().decode(Table.self, from: data)
-        else {
-            assertionFailure("file-preview.json is missing from the app or unreadable")
-            return Table()
-        }
-        return table
-    }()
+    private static let table = SharedTable.load("file-preview", empty: Table())
 
     private static func inverted(_ kinds: [String: [String]]) -> [String: String] {
         var out: [String: String] = [:]

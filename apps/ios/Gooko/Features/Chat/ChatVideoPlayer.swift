@@ -23,10 +23,7 @@ struct ChatVideoInfo: Sendable, Hashable {
 @MainActor
 enum ChatVideoPlayer {
     static func present(_ video: ChatVideoInfo, appState: AppState, from view: UIView) {
-        guard var presenter = view.window?.rootViewController else { return }
-        while let presented = presenter.presentedViewController, !presented.isBeingDismissed {
-            presenter = presented
-        }
+        guard let presenter = view.window?.topPresenter else { return }
         let controller = UIHostingController(rootView: ChatVideoScreen(video: video, appState: appState))
         controller.modalPresentationStyle = .overFullScreen
         controller.view.backgroundColor = .clear

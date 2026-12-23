@@ -514,7 +514,7 @@ public actor FileCache {
     nonisolated static func decodedLongSide(of size: CGSize, maxPixelSize: CGFloat) -> CGFloat {
         guard size.width > 0, FilePreviewRules.isTall(aspect: size.width / size.height) else { return maxPixelSize }
         let maxSide: CGFloat = 16_384
-        let maxPixels: CGFloat = 16_000_000
+        let maxPixels: CGFloat = 12_000_000
         let ratio = size.height / size.width
         let across = min(size.width, maxPixelSize, maxSide / ratio, (maxPixels / ratio).squareRoot())
         return max(1, (across * ratio).rounded(.down))

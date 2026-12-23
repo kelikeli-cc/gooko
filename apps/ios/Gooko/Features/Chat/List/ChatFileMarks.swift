@@ -9,16 +9,7 @@ struct ChatFileMarkShapes: Decodable, Sendable {
     let fold: String
     let marks: [String: String]
 
-    static let shared: ChatFileMarkShapes = {
-        guard let url = Bundle.main.url(forResource: "file-icons", withExtension: "json"),
-            let data = try? Data(contentsOf: url),
-            let shapes = try? JSONDecoder().decode(ChatFileMarkShapes.self, from: data)
-        else {
-            assertionFailure("file-icons.json is missing from the app or unreadable")
-            return ChatFileMarkShapes(page: "", fold: "", marks: [:])
-        }
-        return shapes
-    }()
+    static let shared = SharedTable.load("file-icons", empty: ChatFileMarkShapes(page: "", fold: "", marks: [:]))
 
     static let foldOpacity: CGFloat = 0.5
 

@@ -76,7 +76,10 @@ test("a large file is read only to the limit, and a character cut there does not
 
 test("a picture named by its caption is saved with its type's extension, a named file keeps its own", () => {
   assert.equal(fileNameFor("活动海报", "image/png"), "活动海报.png");
+  assert.equal(fileNameFor("季度 表格", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), "季度 表格.xlsx");
   assert.equal(fileNameFor("main.ts", "video/mp4"), "main.ts");
+  assert.equal(fileNameFor("LICENSE", "text/plain"), "LICENSE");
+  assert.equal(fileNameFor("app.vsix", "application/zip"), "app.vsix");
 });
 
 test("a tall picture opens as a column no wider than its own pixels, the window or a comfortable line", () => {

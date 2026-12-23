@@ -186,6 +186,7 @@ export interface MessageParams {
   "media.showMoreImages": { readonly count: number };
   "media.previewCut": { readonly size: string | number };
   "media.tableCut": { readonly count: string | number };
+  "media.tableColumnsCut": { readonly count: string | number; readonly total: string | number };
   "media.fileDownloaded": { readonly name: string | number };
   "media.playVideoNamed": { readonly name: string | number };
   "media.dirItemCount": { readonly count: number };

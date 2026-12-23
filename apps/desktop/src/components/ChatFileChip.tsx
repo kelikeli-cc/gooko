@@ -28,7 +28,6 @@ export interface ChatFileChipProps {
   /** Host path for live files/directories (`gooko://fs`) or `file.sourcePath`. */
   path?: string;
   isDir?: boolean;
-  line?: number;
   name?: string;
   label?: ReactNode;
   size?: number;

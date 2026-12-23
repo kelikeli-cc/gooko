@@ -357,7 +357,6 @@
 "queue.cancelEditA11y" = "Cancel editing";
 "queue.editItemA11y" = "Edit queued message";
 "queue.previewImageA11y" = "Preview %@";
-"queue.closePreviewA11y" = "Close preview";
 "queue.notice.alreadySent" = "Queued message already sent";
 "queue.notice.sentKeptDraft" = "Queued message already sent. Your edits were kept.";
 

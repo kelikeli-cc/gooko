@@ -3,13 +3,12 @@ import Observation
 import SwiftUI
 import UIKit
 
-/// Coordinates queued-message editing, immediate steer promotion, deletion, and fullscreen image preview in `ChatView`.
+/// Coordinates queued-message editing, immediate steer promotion, and deletion in `ChatView`.
 @MainActor
 @Observable
 public final class ChatQueueEditor {
     public var editingItem: QueuedMessage?
     public var busyItemId: String?
-    public var previewPayload: QueuePreviewPayload?
     public var noticeMessage: String?
 
     @ObservationIgnored private var savedDraft: (text: String, attachments: [StagedAttachment])?

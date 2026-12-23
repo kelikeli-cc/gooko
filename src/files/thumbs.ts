@@ -1,11 +1,11 @@
 // Cached thumbnail generation (960px; a tall picture keeps a readable width instead) under `~/.gooko/files/thumbs/<aa>/<id>.<jpg|png>` (concurrency-capped via `withSipsSlot`).
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
-import { open, stat as statAsync } from "node:fs/promises";
+import { stat as statAsync } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { GookoHome } from "../home.ts";
 import { isTallImage } from "../shared/file-preview.ts";
-import { makeTmpFilePath, storedBlobPath, storedThumbInfo, thumbPath } from "./blobs.ts";
+import { makeTmpFilePath, readHeadFromPathAsync, storedBlobPath, storedThumbInfo, thumbPath } from "./blobs.ts";
 import { withSipsSlot } from "./semaphore.ts";
 import { FILE_ID_RE, imageSize, pngHasAlpha } from "./types.ts";
 
@@ -13,7 +13,7 @@ const THUMB_MAX_DIM = 960;
 /** A tall picture is shown cut to its top, across the whole box: what has to be sharp is its width (240 pt at 3x). */
 const TALL_THUMB_WIDTH = 720;
 /** What a client may have to decode for one tall thumbnail; a picture so long that it passes this gets narrower. */
-const TALL_THUMB_MAX_PIXELS = 12_000_000;
+const TALL_THUMB_MAX_PIXELS = 6_000_000;
 const THUMB_MIN_BYTES = 120 * 1024;
 const GIF_ANIMATED_LIMIT_BYTES = 10 * 1024 * 1024;
 const MAX_NEGATIVE_THUMB_CACHE = 512;
@@ -43,14 +43,7 @@ export function thumbMaxDim(size: { readonly width: number; readonly height: num
 /** Pixel size from a picture's header, without reading the rest of it. */
 async function readImageSize(file: string): Promise<{ readonly width: number; readonly height: number } | undefined> {
   try {
-    const handle = await open(file, "r");
-    try {
-      const head = Buffer.alloc(65_536);
-      const { bytesRead } = await handle.read(head, 0, head.length, 0);
-      return imageSize(head.subarray(0, bytesRead));
-    } finally {
-      await handle.close();
-    }
+    return imageSize(await readHeadFromPathAsync(file));
   } catch {
     return undefined;
   }
@@ -97,7 +90,7 @@ export async function resolveThumbOrOriginalAsync(
     // Video posters are generated at video ingest; if unavailable, there is no image thumbnail.
     return undefined;
   }
-  if (!mediaType.startsWith("image/") || mediaType === "image/svg+xml") {
+  if (!raster) {
     return { file: blob, mimeType: mediaType, isThumb: false };
   }
 

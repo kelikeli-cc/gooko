@@ -230,6 +230,9 @@ export const lightboxStyles = stylex.create({
     maxHeight: "calc(100vw - 144px)",
   },
   imgZoomed: {
+    // The corners and the hairline would grow with the picture, and cut a tall one's first line.
+    borderRadius: 0,
+    outlineWidth: 0,
     cursor: "grab",
   },
   imgDragging: {
@@ -288,6 +291,8 @@ export const lightboxStyles = stylex.create({
     width: "100%",
     height: "100%",
     objectFit: "cover",
+    // As the conversation shows a tall one: its beginning.
+    objectPosition: "top",
     userSelect: "none",
   },
   bar: {

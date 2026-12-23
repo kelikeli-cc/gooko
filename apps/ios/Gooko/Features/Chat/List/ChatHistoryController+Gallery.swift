@@ -66,7 +66,7 @@ extension ChatHistoryController {
             initialIndex = byKey
         }
         if items.isEmpty {
-            items = [ChatGalleryItem(rowId: "", indexInRow: 0, source: source)]
+            items = [ChatGalleryItem(source: source)]
             initialIndex = 0
         }
         let initial = sourceView?.currentImage ?? appState.fileCache.anyCachedImage(for: source.cacheKey)
@@ -83,10 +83,15 @@ extension ChatHistoryController {
     }
 
     func topMostPresenter() -> UIViewController {
-        var current: UIViewController = view.window?.rootViewController ?? self
-        while let presented = current.presentedViewController, !presented.isBeingDismissed {
-            current = presented
-        }
-        return current
+        view.window?.topPresenter ?? self
+    }
+}
+
+extension UIWindow {
+    /// The controller on top of everything shown in this window: the one to present from.
+    var topPresenter: UIViewController? {
+        var top = rootViewController
+        while let presented = top?.presentedViewController, !presented.isBeingDismissed { top = presented }
+        return top
     }
 }

@@ -7,35 +7,12 @@ import { execFile } from "node:child_process";
 import { closeSync, existsSync, openSync, readdirSync, readSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { extensionForMediaType } from "./shared/file-preview.ts";
 
 const execFileAsync = promisify(execFile);
 
 /** Chrome's name for a download saved with `allowAndName`. */
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-const EXTENSIONS: Readonly<Record<string, string>> = {
-  "application/gzip": "gz",
-  "application/json": "json",
-  "application/pdf": "pdf",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
-  "application/x-gzip": "gz",
-  "application/x-tar": "tar",
-  "application/xml": "xml",
-  "application/zip": "zip",
-  "audio/mpeg": "mp3",
-  "image/gif": "gif",
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/svg+xml": "svg",
-  "image/webp": "webp",
-  "text/csv": "csv",
-  "text/html": "html",
-  "text/plain": "txt",
-  "text/xml": "xml",
-  "video/mp4": "mp4",
-};
 
 export interface DownloadedFile {
   readonly path: string;
@@ -99,7 +76,7 @@ export async function collectDownloads(dir: string, before: ReadonlySet<string>,
     const bytes = size(from);
     if (bytes === undefined || (settleMs > 0 && bytes !== sizes.get(name))) continue;
     const type = await mimeType(from);
-    const ext = type ? EXTENSIONS[type] : undefined;
+    const ext = extensionForMediaType(type);
     let to = from;
     for (let n = 0; n < 100; n += 1) {
       const candidate = join(dir, `download-${stamp}${n > 0 ? `-${n + 1}` : ""}${ext ? `.${ext}` : ""}`);

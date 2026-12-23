@@ -15,11 +15,12 @@ import { useFileActions } from "../files/useFileActions.tsx";
 import { formatBytes } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
-import { colors, overlay as overlayTokens } from "../theme/tokens.stylex.ts";
+import { colors } from "../theme/tokens.stylex.ts";
 import { ChatFileChip } from "./ChatFileChip.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import { useImageGallery } from "./imageGallery.tsx";
 import { ImageLightbox } from "./LazyImageLightbox.tsx";
+import { mediaStyles } from "./media.styles.ts";
 
 interface ResolvedImage {
   readonly url: string;
@@ -263,7 +264,7 @@ export const ChatImage = memo(function ChatImage({
             onError={() => setErrorState({ url: resolvedUrl, message: t("media.unavailable") })}
           />
           {isTall && !onOpen && (
-            <span {...stylex.props(styles.badge)} aria-hidden="true">
+            <span {...stylex.props(mediaStyles.cornerLabel)} aria-hidden="true">
               {t("media.longImage")}
             </span>
           )}
@@ -363,18 +364,6 @@ const styles = stylex.create({
     height: "100%",
     objectFit: "cover",
     objectPosition: "top",
-  },
-  badge: {
-    position: "absolute",
-    right: 6,
-    bottom: 6,
-    paddingBlock: 1,
-    paddingInline: 5,
-    borderRadius: radii.xs,
-    backgroundColor: overlayTokens.scrim,
-    fontSize: 11,
-    color: overlayTokens.ink,
-    pointerEvents: "none",
   },
   error: {
     display: "flex",

@@ -20,7 +20,8 @@ previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.sw
   folder in a workspace on the host.
 - **Preview kind**: `filePreviewKind` (`src/shared/file-preview.ts`) names a file's kind from its name, else its media
   type, by the table `src/shared/file-preview.json`. The server's thumbnails, the desktop app and iOS (which ships the
-  same JSON) read it, so a new extension is added there and nowhere else.
+  same JSON) read it, so how a new extension is previewed is said there and nowhere else, as is the extension a media
+  type gets (`mediaTypes`).
 - **Disposition**: `resolveDisposition` (`src/files/types.ts`) decides `inline` or `attachment` for both `/v1/files/:id`
   and `/v1/fs`. `SVG_SANDBOX_CSP` is `default-src 'none'; style-src 'unsafe-inline'; sandbox`.
 

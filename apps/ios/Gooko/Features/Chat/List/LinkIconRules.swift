@@ -21,16 +21,7 @@ enum LinkIconRules {
         var sites: [Site] = []
     }
 
-    private static let table: Table = {
-        guard let url = Bundle.main.url(forResource: "link-icons", withExtension: "json"),
-            let data = try? Data(contentsOf: url),
-            let table = try? JSONDecoder().decode(Table.self, from: data)
-        else {
-            assertionFailure("link-icons.json is missing from the app or unreadable")
-            return Table()
-        }
-        return table
-    }()
+    private static let table = SharedTable.load("link-icons", empty: Table())
 
     static func icon(for url: URL) -> ChatLinkIcon? {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
