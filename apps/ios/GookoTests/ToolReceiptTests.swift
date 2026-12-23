@@ -3,8 +3,8 @@ import Testing
 
 @testable import Gooko
 
-/// A turn's receipts: what the server says each maintenance call changed (`tool_result.receipt`), joined and worded
-/// here. The joining rules are pinned with the desktop app by test/fixtures/turn-assembly.json (`TurnAssemblyTests`).
+/// A turn's receipts: what the server says each maintenance call changed (`tool_result.receipt`), worded here,
+/// one for each thing. The rules are pinned with the desktop app by test/fixtures/turn-assembly.json (`TurnAssemblyTests`).
 @Suite("Tool receipts")
 struct ToolReceiptTests {
     private static let all: [ToolReceipt] = [
@@ -68,13 +68,12 @@ struct ToolReceiptTests {
             .text(id: "t1", markdown: "Noted."),
             .process(id: "p2", steps: [step("c4", detailed), .thinking(id: "th", text: "Done.")]),
         ]
-        // The second save of the project joins the first, at its place, with the detail it gave.
+        // The second save of the project stands for both, at the first one's place: the server joined them.
         #expect(TurnReceipts.of(segments) == [Self.all[1], detailed])
-        // A thought folded onto a step, or a stop that broke it off, keeps what the step carries.
+        // A thought folded onto a step keeps what the step carries.
         let kept = ToolStepDetail(label: .unlabeled("edit"), input: "", thoughtMs: 2400, receipt: Self.all[1])
         #expect(kept.withThought("Why.").receipt == Self.all[1])
         #expect(kept.withThought("Why.").thoughtMs == 2400)
-        #expect(kept.withInterrupted().receipt == Self.all[1])
     }
 
     @Test("A folded thought's heading says how long it took once that is a second")

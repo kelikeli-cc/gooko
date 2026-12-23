@@ -15,12 +15,13 @@ public enum ModelErrorKind: String, Codable, Sendable, Equatable {
 }
 
 public enum EntryStop: Codable, Sendable, Equatable {
-    case aborted(leakedToolCall: String? = nil)
+    /// `brokenOff`: the turn's calls whose failed result is the stop's doing, by call id (protocol 17).
+    case aborted(leakedToolCall: String? = nil, brokenOff: [String]? = nil)
     case length
     case error(errorKind: ModelErrorKind? = nil, message: String, raw: String)
 
     private enum CodingKeys: String, CodingKey {
-        case kind, leakedToolCall, errorKind, message, raw
+        case kind, leakedToolCall, brokenOff, errorKind, message, raw
     }
 
     public init(from decoder: Decoder) throws {
@@ -28,7 +29,10 @@ public enum EntryStop: Codable, Sendable, Equatable {
         let kind = try c.decode(String.self, forKey: .kind)
         switch kind {
         case "aborted":
-            self = .aborted(leakedToolCall: try c.decodeIfPresent(String.self, forKey: .leakedToolCall))
+            self = .aborted(
+                leakedToolCall: try c.decodeIfPresent(String.self, forKey: .leakedToolCall),
+                brokenOff: try c.decodeIfPresent([String].self, forKey: .brokenOff)
+            )
         case "length":
             self = .length
         case "error":
@@ -38,16 +42,17 @@ public enum EntryStop: Codable, Sendable, Equatable {
                 raw: try c.decodeIfPresent(String.self, forKey: .raw) ?? ""
             )
         default:
-            self = .aborted(leakedToolCall: nil)
+            self = .aborted()
         }
     }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         switch self {
-        case .aborted(let leakedToolCall):
+        case .aborted(let leakedToolCall, let brokenOff):
             try c.encode("aborted", forKey: .kind)
             try c.encodeIfPresent(leakedToolCall, forKey: .leakedToolCall)
+            try c.encodeIfPresent(brokenOff, forKey: .brokenOff)
         case .length:
             try c.encode("length", forKey: .kind)
         case .error(let errorKind, let message, let raw):
@@ -395,6 +400,9 @@ public struct ProjectedAssistantEntry: Sendable, Equatable {
     public let todo: String?
     /// How long this message's thinking took, for its first thought, as the server worked it out.
     public let thinkingMs: Int?
+    /// How long the turn had taken when this was stored (protocol 17), as the server counts it: a settled turn took what
+    /// its last message or result says.
+    public let turnMs: Int?
     public let stop: EntryStop?
     public let expectingTools: Bool?
     public let tooLarge: Bool?
@@ -408,6 +416,7 @@ public struct ProjectedAssistantEntry: Sendable, Equatable {
         embeddedFileIds: [String]? = nil,
         todo: String? = nil,
         thinkingMs: Int? = nil,
+        turnMs: Int? = nil,
         stop: EntryStop? = nil,
         expectingTools: Bool? = nil,
         tooLarge: Bool? = nil
@@ -420,6 +429,7 @@ public struct ProjectedAssistantEntry: Sendable, Equatable {
         self.embeddedFileIds = embeddedFileIds
         self.todo = todo
         self.thinkingMs = thinkingMs
+        self.turnMs = turnMs
         self.stop = stop
         self.expectingTools = expectingTools
         self.tooLarge = tooLarge
@@ -436,7 +446,9 @@ public struct ProjectedToolResultEntry: Sendable, Equatable {
     public let aborted: Bool?
     /// How long the call took, as the server worked it out (measured, else from its two stored times): shown as given.
     public let durationMs: Int?
-    /// What the call changed for good, in a person's own Gooko.
+    /// The turn's time so far, as on a message.
+    public let turnMs: Int?
+    /// What the call changed for good, in a person's own Gooko, joined with what its turn changed of the same thing before.
     public let receipt: ToolReceipt?
     /// An `ask_user` card answered while its turn waited (protocol 14): what was chosen.
     public let answers: [AnsweredItem]?
@@ -454,6 +466,7 @@ public struct ProjectedToolResultEntry: Sendable, Equatable {
         isError: Bool = false,
         aborted: Bool? = nil,
         durationMs: Int? = nil,
+        turnMs: Int? = nil,
         receipt: ToolReceipt? = nil,
         answers: [AnsweredItem]? = nil,
         output: String? = nil,
@@ -469,6 +482,7 @@ public struct ProjectedToolResultEntry: Sendable, Equatable {
         self.isError = isError
         self.aborted = aborted
         self.durationMs = durationMs
+        self.turnMs = turnMs
         self.receipt = receipt
         self.answers = answers
         self.output = output
@@ -602,7 +616,7 @@ public enum ProjectedEntry: Codable, Sendable, Equatable, Identifiable {
     private enum CodingKeys: String, CodingKey {
         case seq, id, timestamp, kind
         case text, files, peer, answers
-        case parts, embeddedFileIds, todo, thinkingMs, stop, expectingTools, tooLarge
+        case parts, embeddedFileIds, todo, thinkingMs, turnMs, stop, expectingTools, tooLarge
         case callId, toolName, isError, aborted, durationMs, receipt, output, nestedCalls
         case intent, name, absorb, details, body
         case notice, summary
@@ -637,6 +651,7 @@ public enum ProjectedEntry: Codable, Sendable, Equatable, Identifiable {
                     embeddedFileIds: try c.decodeIfPresent([String].self, forKey: .embeddedFileIds),
                     todo: try c.decodeIfPresent(String.self, forKey: .todo),
                     thinkingMs: try c.decodeIfPresent(Int.self, forKey: .thinkingMs),
+                    turnMs: try c.decodeIfPresent(Int.self, forKey: .turnMs),
                     stop: try c.decodeIfPresent(EntryStop.self, forKey: .stop),
                     expectingTools: try c.decodeIfPresent(Bool.self, forKey: .expectingTools),
                     tooLarge: try c.decodeIfPresent(Bool.self, forKey: .tooLarge)
@@ -652,6 +667,7 @@ public enum ProjectedEntry: Codable, Sendable, Equatable, Identifiable {
                     isError: try c.decodeIfPresent(Bool.self, forKey: .isError) ?? false,
                     aborted: try c.decodeIfPresent(Bool.self, forKey: .aborted),
                     durationMs: try c.decodeIfPresent(Int.self, forKey: .durationMs),
+                    turnMs: try c.decodeIfPresent(Int.self, forKey: .turnMs),
                     // A kind of receipt this build does not know is no reason to lose the result.
                     receipt: try? c.decodeIfPresent(ToolReceipt.self, forKey: .receipt),
                     answers: try c.decodeIfPresent([AnsweredItem].self, forKey: .answers),
@@ -714,6 +730,7 @@ public enum ProjectedEntry: Codable, Sendable, Equatable, Identifiable {
             try c.encodeIfPresent(e.embeddedFileIds, forKey: .embeddedFileIds)
             try c.encodeIfPresent(e.todo, forKey: .todo)
             try c.encodeIfPresent(e.thinkingMs, forKey: .thinkingMs)
+            try c.encodeIfPresent(e.turnMs, forKey: .turnMs)
             try c.encodeIfPresent(e.stop, forKey: .stop)
             try c.encodeIfPresent(e.expectingTools, forKey: .expectingTools)
             try c.encodeIfPresent(e.tooLarge, forKey: .tooLarge)
@@ -724,6 +741,7 @@ public enum ProjectedEntry: Codable, Sendable, Equatable, Identifiable {
             try c.encode(e.isError, forKey: .isError)
             try c.encodeIfPresent(e.aborted, forKey: .aborted)
             try c.encodeIfPresent(e.durationMs, forKey: .durationMs)
+            try c.encodeIfPresent(e.turnMs, forKey: .turnMs)
             try c.encodeIfPresent(e.receipt, forKey: .receipt)
             try c.encodeIfPresent(e.answers, forKey: .answers)
             try c.encodeIfPresent(e.output, forKey: .output)

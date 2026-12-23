@@ -74,7 +74,6 @@ public final class ConversationViewModel {
     @ObservationIgnored private var toolResults: [String: ToolResultSummary] = [:]
     @ObservationIgnored private var trailingAssistantEntries: [ProjectedAssistantEntry] = []
     @ObservationIgnored private var trailingAssistantItemIndex: Int?
-    @ObservationIgnored private var trailingTriggerMs: Double?
     @ObservationIgnored private var pendingDraftFlush: Task<Void, Never>?
     @ObservationIgnored private var pendingDraftClearTask: Task<Void, Never>?
     @ObservationIgnored private var mutationGeneration: UInt64 = 0
@@ -462,7 +461,6 @@ public final class ConversationViewModel {
                 trailingAssistantEntries.removeAll(keepingCapacity: true)
                 trailingAssistantItemIndex = nil
                 displayItems.append(item)
-                trailingTriggerMs = entry.timestamp
             }
         }
 
@@ -669,8 +667,7 @@ public final class ConversationViewModel {
     private func refreshTrailingAssistantTurn() {
         guard !trailingAssistantEntries.isEmpty else { return }
         guard
-            let built = MessageParser.buildAssistantTurn(
-                from: trailingAssistantEntries, toolResults: toolResults, triggerMs: trailingTriggerMs)
+            let built = MessageParser.buildAssistantTurn(from: trailingAssistantEntries, toolResults: toolResults)
         else {
             return
         }
@@ -723,17 +720,11 @@ public final class ConversationViewModel {
     /// Rebuilds the trailing assistant index so subsequent incremental `applyEntry` calls stay O(1).
     private func rebuildTrailingAssistantIndex() {
         trailingAssistantEntries.removeAll(keepingCapacity: true)
-        trailingTriggerMs = nil
         for projected in rawState.entries.reversed() {
             switch projected {
             case .hidden, .toolResult:
                 continue
-            case .compaction:
-                break
-            case .notice, .trigger, .user:
-                if MessageParser.buildSingleNonAssistantItem(from: projected) != nil {
-                    trailingTriggerMs = projected.timestamp
-                }
+            case .compaction, .notice, .trigger, .user:
                 break
             case .assistant(let a):
                 trailingAssistantEntries.append(a)

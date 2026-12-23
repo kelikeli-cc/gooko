@@ -78,52 +78,22 @@ public struct ToolReceipt: Sendable, Equatable, Codable {
     }
 }
 
-/// The receipts of one turn as shown (src/shared/receipts.ts `mergeReceipts`, test/fixtures/turn-assembly.json).
+/// The receipts of one turn as shown (src/shared/receipts.ts `latestReceipts`, test/fixtures/turn-assembly.json).
 public enum TurnReceipts {
-    /// How many changes two edits of the same thing show together.
-    static let maxChanges = 8
-
-    /// In the order of their calls, calls that changed the same thing (`key`) as one receipt at the place of the first:
-    /// its detail is the last one given; two edits show their changes together, and a later whole write, or an edit
-    /// after a write, replaces the preview.
-    public static func merged(_ receipts: [ToolReceipt]) -> [ToolReceipt] {
-        var out: [ToolReceipt] = []
-        var indexByKey: [String: Int] = [:]
-        for receipt in receipts {
-            guard let at = indexByKey[receipt.key] else {
-                indexByKey[receipt.key] = out.count
-                out.append(receipt)
-                continue
-            }
-            let first = out[at]
-            let detail = receipt.detail.flatMap { $0.isEmpty ? nil : $0 } ?? first.detail
-            out[at] = ToolReceipt(
-                key: first.key, kind: first.kind, target: first.target, project: first.project, detail: detail,
-                preview: mergedPreview(first.preview, receipt.preview))
-        }
-        return out
-    }
-
-    /// What a turn's calls kept, from the receipts on its tool steps.
+    /// What a turn's calls kept, from the receipts on its tool steps: one for each thing changed (`key`), at the place
+    /// of its first call. The last one given stands for them all: the server joined those before it.
     public static func of(_ segments: [TurnSegment]) -> [ToolReceipt] {
-        var receipts: [ToolReceipt] = []
+        var out: [ToolReceipt] = []
         for case .process(_, let steps) in segments {
             for case .tool(_, _, _, _, _, _, let detail?) in steps {
-                if let receipt = detail.receipt { receipts.append(receipt) }
+                guard let receipt = detail.receipt else { continue }
+                if let at = out.firstIndex(where: { $0.key == receipt.key }) {
+                    out[at] = receipt
+                } else {
+                    out.append(receipt)
+                }
             }
         }
-        return receipts.count > 1 ? merged(receipts) : receipts
-    }
-
-    private static func mergedPreview(_ prev: ToolReceipt.Preview?, _ next: ToolReceipt.Preview?)
-        -> ToolReceipt.Preview?
-    {
-        guard let next else { return prev }
-        guard let prev else { return next }
-        if prev.mode == "edit", next.mode == "edit" {
-            let changes = (prev.changes ?? []) + (next.changes ?? [])
-            return ToolReceipt.Preview(mode: "edit", changes: Array(changes.prefix(maxChanges)))
-        }
-        return next
+        return out
     }
 }
