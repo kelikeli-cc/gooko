@@ -1,5 +1,5 @@
-// Skills as a grid of cards (settings → Skills): a glyph for the scope, the name, two lines of description, tags for
-// what is special about it, and an on/off switch in the corner. Also the drop zone that fills the new-skill form from a SKILL.md.
+// Skills as a grid of cards (settings → Skills): the name, two lines of description, a tag only for what changes
+// how it is used, and an on/off switch in the corner. Also the drop zone that fills the new-skill form from a SKILL.md.
 
 import * as stylex from "@stylexjs/stylex";
 import { type DragEvent, type ReactNode, useRef, useState } from "react";
@@ -10,9 +10,9 @@ import { IconFileText } from "@/icons/central";
 import { colors, radii, shadows, typography } from "@/theme/tokens.stylex";
 import type { SkillInfo } from "../../client.ts";
 import type { PlainMessageKey } from "../../i18n.ts";
-import { Icon, type IconComponent } from "../../icon.tsx";
+import { Icon } from "../../icon.tsx";
 
-export type SkillTag = { label: string; tone?: "warning"; title?: string };
+export type SkillTag = { label: string; title?: string };
 
 /** Why a skill cannot be used, on its card and in its form. */
 export const SKILL_PROBLEM = {
@@ -31,7 +31,7 @@ export function SkillGrid({ label, children }: { label: string; children: ReactN
 export function SkillTile({
   name,
   description,
-  icon,
+  problem,
   tags,
   enabled,
   fresh,
@@ -40,9 +40,9 @@ export function SkillTile({
 }: {
   name: string;
   description: string;
-  icon: IconComponent;
+  /** Why it cannot be used, in place of its description; it has no switch then. */
+  problem?: string;
   tags: readonly SkillTag[];
-  /** Missing for one that cannot be used: no switch, and its tag says why. */
   enabled?: boolean;
   /** Just added: the card lights up for a moment. */
   fresh?: boolean;
@@ -53,18 +53,15 @@ export function SkillTile({
     <li {...stylex.props(styles.card, fresh && styles.fresh)}>
       <button type="button" {...stylex.props(stylex.defaultMarker(), styles.open, enabled === false && styles.off)} onClick={onOpen}>
         <span {...stylex.props(styles.head)}>
-          <span aria-hidden="true" {...stylex.props(styles.glyph)}>
-            <Icon icon={icon} size={14} />
-          </span>
           <span {...stylex.props(styles.name)}>{name}</span>
         </span>
-        <span {...stylex.props(styles.desc)}>{description}</span>
+        <span {...stylex.props(styles.desc, problem !== undefined && styles.problem)}>{problem ?? description}</span>
       </button>
       {tags.length > 0 && (
         <span {...stylex.props(styles.tags, enabled === false && styles.off)}>
           {tags.map((tag) => {
             const chip = (
-              <span key={tag.label} {...stylex.props(styles.tag, tag.tone === "warning" && styles.tagWarning, tag.title != null && styles.tagHover)}>
+              <span key={tag.label} {...stylex.props(styles.tag, tag.title != null && styles.tagHover)}>
                 {tag.label}
               </span>
             );
@@ -88,7 +85,6 @@ export function SkillTileSkeleton({ width }: { width: number }) {
   return (
     <li aria-hidden="true" {...stylex.props(styles.card, styles.skeleton)}>
       <span {...stylex.props(styles.head)}>
-        <Skeleton width={22} height={22} radius={6} />
         <Skeleton width={width} height={12} radius={4} />
       </span>
       <span {...stylex.props(styles.skeletonDesc)}>
@@ -218,16 +214,6 @@ const styles = stylex.create({
   },
   off: { opacity: 0.55 },
   head: { display: "flex", alignItems: "center", gap: 10, minWidth: 0, paddingInlineEnd: 34 },
-  glyph: {
-    display: "grid",
-    flex: "none",
-    placeItems: "center",
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    backgroundColor: colors.chip,
-    color: colors.text,
-  },
   name: {
     minWidth: 0,
     overflow: "hidden",
@@ -248,6 +234,7 @@ const styles = stylex.create({
     lineHeight: "18px",
     color: colors.muted,
   },
+  problem: { color: colors.ink },
   // Above the card's click area only where a tag has a tooltip to show.
   tags: { position: "relative", display: "flex", flexWrap: "wrap", gap: 6, minWidth: 0, pointerEvents: "none" },
   tag: {
@@ -262,7 +249,6 @@ const styles = stylex.create({
     whiteSpace: "nowrap",
   },
   tagHover: { pointerEvents: "auto" },
-  tagWarning: { backgroundColor: colors.warnSoft, color: colors.warn },
   corner: { position: "absolute", top: 15, right: 14 },
   skeleton: { pointerEvents: "none", backgroundColor: colors.card },
   skeletonDesc: { display: "flex", flexDirection: "column", justifyContent: "center", gap: 6, minHeight: 36 },

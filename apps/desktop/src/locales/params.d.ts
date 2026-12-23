@@ -376,7 +376,6 @@ export interface MessageParams {
   "automation.setup.failedOtherRemote": { readonly host: string | number };
   "automation.setup.permissionsAskedRemote": { readonly host: string | number };
   "automation.setup.permissionsManualRemote": { readonly host: string | number };
-  "mcp.scopeOnly": { readonly scopes: string | number };
   "mcp.problemCommandMissing": { readonly name: string | number };
   "mcp.problemSecretMissing": { readonly name: string | number };
   "mcp.problemEnvMissing": { readonly name: string | number };

@@ -10,11 +10,11 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
-import { IconBook, IconCode, IconGlobe, IconMagnifyingGlass, IconPlusLarge, IconSparkle } from "@/icons/central";
+import { IconBook, IconMagnifyingGlass, IconPlusLarge } from "@/icons/central";
 import { type GookoClient, type ProjectInfo, type SkillDetail, type SkillInfo, type SkillScope, useClient } from "../client.ts";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { useT } from "../i18n.ts";
-import { Icon, type IconComponent } from "../icon.tsx";
+import { Icon } from "../icon.tsx";
 import { SkillsSkeleton } from "./settings/PageSkeletons.tsx";
 import { errorText, settingsKeys } from "./settings/queries.ts";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
@@ -27,7 +27,6 @@ type ScopeFilter = "all" | SkillScope;
 
 /** The order the groups stand in; the filter follows it. */
 const SCOPES = ["assistant", "project", "shared", "builtin"] as const satisfies readonly SkillScope[];
-const SCOPE_ICON: Record<SkillScope, IconComponent> = { assistant: IconSparkle, project: IconCode, shared: IconGlobe, builtin: IconBook };
 const SCOPE_LABEL = {
   assistant: "skills.scopeAssistant",
   project: "skills.scopeProject",
@@ -80,15 +79,6 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
     return () => window.clearTimeout(timer);
   }, [freshName]);
 
-  const scopeCounts = useMemo(() => {
-    const counts: Record<ScopeFilter, number> = { all: 0, assistant: 0, shared: 0, project: 0, builtin: 0 };
-    for (const s of skills ?? []) {
-      counts.all += 1;
-      counts[s.scope] += 1;
-    }
-    return counts;
-  }, [skills]);
-
   const search = query.trim().toLowerCase();
   const groups = useMemo(() => {
     const found = (skills ?? []).filter((s) => !search || [s.name, s.description, s.sourceLabel ?? ""].some((text) => text.toLowerCase().includes(search)));
@@ -112,11 +102,8 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
 
   const tagsOf = (item: SkillInfo): SkillTag[] => {
     const tags: SkillTag[] = [];
-    if (item.problem) tags.push({ label: t("skills.problem"), tone: "warning" });
     if (item.scope === "project") tags.push({ label: item.sourceLabel ?? item.project ?? t("skills.scopeProject") });
     if (item.disableModelInvocation) tags.push({ label: t("skills.manualOnly") });
-    if (item.hasScripts) tags.push({ label: t("skills.hasScripts") });
-    if (item.hasReferences) tags.push({ label: t("skills.hasReferences") });
     const winner = item.shadowedBy && skills?.find((s) => s.id === item.shadowedBy);
     if (winner) tags.push({ label: t("skills.shadowed"), title: t("skills.shadowedTip", { scope: t(SCOPE_LABEL[winner.scope]) }) });
     return tags;
@@ -186,9 +173,12 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
             value={filter}
             onChange={setFilter}
             options={[
-              { value: "all" as const, label: t("skills.filterAll"), count: scopeCounts.all },
-              ...SCOPES.map((scope) => ({ value: scope, label: t(SCOPE_LABEL[scope]), count: scopeCounts[scope] })),
-            ].filter((o) => o.value === "all" || o.value === filter || o.count > 0)}
+              { value: "all" as const, label: t("skills.filterAll") },
+              ...SCOPES.filter((scope) => scope === filter || skills.some((s) => s.scope === scope)).map((scope) => ({
+                value: scope,
+                label: t(SCOPE_LABEL[scope]),
+              })),
+            ]}
           />
           <TextField
             xstyle={settingsStyles.search}
@@ -239,8 +229,8 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
                   <SkillTile
                     key={item.id}
                     name={item.name}
-                    description={item.problem ? t(SKILL_PROBLEM[item.problem]) : item.description}
-                    icon={SCOPE_ICON[scope]}
+                    description={item.description}
+                    problem={item.problem && t(SKILL_PROBLEM[item.problem])}
                     tags={tagsOf(item)}
                     enabled={item.problem ? undefined : item.enabled}
                     fresh={freshName === item.name}

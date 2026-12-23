@@ -125,9 +125,7 @@ export function McpDiscoverDialog({ client, onClose, onImported }: { client: Goo
                     label={
                       <span {...stylex.props(styles.discoverHead)}>
                         <span {...stylex.props(sharedStyles.mono)}>{c.name}</span>
-                        <StatusText dot={false}>
-                          {c.source} · {c.transport.toUpperCase()}
-                        </StatusText>
+                        <StatusText dot={false}>{c.source}</StatusText>
                         {c.alreadyConfigured && <Badge>{t("mcp.alreadyAdded")}</Badge>}
                       </span>
                     }

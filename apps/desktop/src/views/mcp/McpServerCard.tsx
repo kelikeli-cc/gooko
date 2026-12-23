@@ -1,9 +1,8 @@
-// One integration in the settings list: two quiet lines, with a badge and a sentence only when it needs the person; the
+// One integration in the settings list: two quiet lines, the second saying what is wrong when something is; the
 // menu and the switch on the right; and a drawer with where it points, what it reads, where it is allowed and its tools.
 
 import * as stylex from "@stylexjs/stylex";
 import { memo, useMemo, useState } from "react";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/Menu";
@@ -87,12 +86,9 @@ export const McpServerCard = memo(function McpServerCard({
   const [expanded, setExpanded] = useState(false);
   const [toolSearch, setToolSearch] = useState("");
 
-  // A loading mode other than the default shows as a badge; which tools are offered shows in the tool count.
-  const nonDefaultExp = item.exposure === "deferred" ? t("mcp.expDeferred") : item.exposure === "direct" ? t("mcp.expDirect") : undefined;
-
   const state = mcpState(item, probe, probing);
   const summary = item.summary ?? "";
-  const problem = state === "failed" ? problemText(t, probe?.problem, probe?.error) : undefined;
+  const problem = state === "failed" ? (problemText(t, probe?.problem, probe?.error) ?? t("mcp.stateError")) : undefined;
 
   const hiddenToolCount = useMemo(() => {
     if (!probe) return 0;
@@ -121,22 +117,10 @@ export const McpServerCard = memo(function McpServerCard({
     [t],
   );
 
-  const scopeSummary = useMemo(() => {
-    const { main, session, run } = item.scopes;
-    // Default scope (`main + session`, run off) stays silent to avoid noise.
-    if (main && session && !run) return undefined;
-    // The default plus routines: say only what was added.
-    if (main && session && run) return t("mcp.scopeWithRun");
-    const labels: string[] = [];
-    if (main) labels.push(t("mcp.scopeMain"));
-    if (session) labels.push(t("mcp.scopeSession"));
-    if (run) labels.push(t("mcp.scopeRun"));
-    return labels.length > 0 ? t("mcp.scopeOnly", { scopes: labels.join(t("common.listJoin")) }) : t("mcp.scopeNone");
-  }, [item.scopes, t]);
-
-  // Every row the same: the description on its own line, the tool count in one column before the chevron.
-  // One badge at most, for what needs the person; how it loads and where it is allowed are details.
-  const subtitle = [item.description.trim() || summary, item.replacesShared && t("mcp.replacesShared"), nonDefaultExp, scopeSummary]
+  // Two lines and no badge: the second says what is wrong when something is, and a sign-in to do is a button. How it
+  // loads and where it is allowed are details, unless it is allowed nowhere.
+  const nowhere = !item.scopes.main && !item.scopes.session && !item.scopes.run;
+  const subtitle = [item.description.trim() || summary, item.replacesShared && t("mcp.replacesShared"), nowhere && t("mcp.scopeNone")]
     .filter(Boolean)
     .join(" · ");
   const toolCount =
@@ -191,11 +175,12 @@ export const McpServerCard = memo(function McpServerCard({
           <span {...stylex.props(settingsStyles.label, styles.rowLabel, !item.enabled && settingsStyles.labelOff)}>
             <b {...stylex.props(settingsStyles.labelTitle)}>
               <span {...stylex.props(sharedStyles.mono)}>{item.name}</span>
-              {state === "sign-in" && <Badge tone="warning">{t("mcp.stateNeedsAuth")}</Badge>}
-              {state === "failed" && <Badge tone="warning">{t("mcp.stateError")}</Badge>}
             </b>
-            {subtitle && <small {...stylex.props(settingsStyles.labelDesc, styles.rowSub)}>{subtitle}</small>}
-            {problem && <small {...stylex.props(settingsStyles.labelDesc, styles.problem)}>{problem}</small>}
+            {problem ? (
+              <small {...stylex.props(settingsStyles.labelDesc, styles.problem)}>{problem}</small>
+            ) : (
+              subtitle && <small {...stylex.props(settingsStyles.labelDesc, styles.rowSub)}>{subtitle}</small>
+            )}
           </span>
           <span {...stylex.props(styles.rowMeta)}>{toolCount}</span>
           <Icon icon={IconChevronDownMedium} size={13} className={stylex.props(styles.rowChevron, expanded && styles.rowChevronOpen).className} />
@@ -228,7 +213,7 @@ export const McpServerCard = memo(function McpServerCard({
           <div {...stylex.props(styles.rowDrawer)}>
             <div {...stylex.props(styles.drawerMeta)}>
               <span {...stylex.props(sharedStyles.mono, styles.drawerEndpoint)} title={summary}>
-                {item.transport === "http" ? "HTTP" : "stdio"} · {summary}
+                {summary}
               </span>
               <CopyButton value={summary} label={t("composer.copy")} />
             </div>

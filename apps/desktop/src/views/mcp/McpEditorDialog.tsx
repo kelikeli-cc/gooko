@@ -2,7 +2,6 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { StatusText } from "@/components/StatusText";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
@@ -338,9 +337,6 @@ export function McpEditorDialog({
                       <span {...stylex.props(styles.previewHead)}>
                         <b {...stylex.props(sharedStyles.mono)}>{item.name}</b>
                         {item.alreadyConfigured && <Badge>{t("mcp.alreadyAdded")}</Badge>}
-                        <StatusText dot={false} className={stylex.props(styles.pushEnd).className}>
-                          {item.transport === "http" ? "HTTP" : "stdio"}
-                        </StatusText>
                       </span>
                       <div {...stylex.props(styles.previewSummary, sharedStyles.mono)}>{item.summary}</div>
                       {item.secretKeys.length > 0 && (
@@ -554,9 +550,6 @@ const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
 const styles = stylex.create({
   signsOut: {
     margin: 0,
-  },
-  pushEnd: {
-    marginLeft: "auto",
   },
   parseFoot: {
     display: "flex",

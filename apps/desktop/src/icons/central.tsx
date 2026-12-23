@@ -327,18 +327,6 @@ export const IconCmd: IconComponent = (props) => (
   </Svg>
 );
 
-export const IconCode: IconComponent = (props) => (
-  <Svg {...props}>
-    <path
-      d="M10.25 9L7.95711 11.2929C7.56658 11.6834 7.56658 12.3166 7.95711 12.7071L10.25 15M13.75 9L16.0429 11.2929C16.4334 11.6834 16.4334 12.3166 16.0429 12.7071L13.75 15M5.75 20.25H18.25C19.3546 20.25 20.25 19.3546 20.25 18.25V5.75C20.25 4.64543 19.3546 3.75 18.25 3.75H5.75C4.64543 3.75 3.75 4.64543 3.75 5.75V18.25C3.75 19.3546 4.64543 20.25 5.75 20.25Z"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-
 export const IconCodeBrackets: IconComponent = (props) => (
   <Svg {...props}>
     <path
@@ -594,24 +582,6 @@ export const IconFolderOpen: IconComponent = (props) => (
       strokeLinecap="round"
       strokeLinejoin="round"
     />
-  </Svg>
-);
-
-export const IconGlobe: IconComponent = (props) => (
-  <Svg {...props}>
-    <path
-      d="M21.25 12C21.25 17.1086 17.1086 21.25 12 21.25C6.89137 21.25 2.75 17.1086 2.75 12C2.75 6.89137 6.89137 2.75 12 2.75C17.1086 2.75 21.25 6.89137 21.25 12Z"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="square"
-    />
-    <path
-      d="M12 21C9.79086 21 8 16.9706 8 12C8 7.02944 9.79086 3 12 3C14.2091 3 16 7.02944 16 12C16 16.9706 14.2091 21 12 21Z"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="square"
-    />
-    <path d="M21 12H3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" />
   </Svg>
 );
 
@@ -1045,19 +1015,6 @@ export const IconSidebarSimpleRightWide: IconComponent = (props) => (
     <path d="M15.75 5V19" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
     <path
       d="M2.75 6.75C2.75 5.64543 3.64543 4.75 4.75 4.75H19.25C20.3546 4.75 21.25 5.64543 21.25 6.75V17.25C21.25 18.3546 20.3546 19.25 19.25 19.25H4.75C3.64543 19.25 2.75 18.3546 2.75 17.25V6.75Z"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-
-export const IconSparkle: IconComponent = (props) => (
-  <Svg {...props}>
-    <path
-      fillRule="evenodd"
-      clipRule="evenodd"
-      d="M21.25 12C14.8264 12 12 14.8264 12 21.25C12 14.8264 9.17361 12 2.75 12C9.17361 12 12 9.17361 12 2.75C12 9.17361 14.8264 12 21.25 12Z"
       stroke="currentColor"
       strokeWidth="1.5"
       strokeLinejoin="round"
