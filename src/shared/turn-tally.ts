@@ -72,9 +72,11 @@ export function tallyEntry(tally: TurnTally, entry: ProjectedEntry): { readonly 
       if (folds && tally.woken) return { tally, entry };
       return { tally: { ...NEW_TURN, ...(isTime(entry.timestamp) ? { askedAt: entry.timestamp } : {}), ...(folds ? { woken: true } : {}) }, entry };
     }
-    case "compaction":
+    case "compaction": {
       // Before the first reply it is part of what the person waits for; after one, what follows is a turn of its own.
-      return { tally: tally.firstAt === undefined ? tally : NEW_TURN, entry };
+      const { woken: _, ...waiting } = tally;
+      return { tally: tally.firstAt === undefined ? waiting : NEW_TURN, entry };
+    }
     case "assistant": {
       const calls = entry.parts.flatMap((part) => (part.type === "tool_call" ? [{ callId: part.callId, card: Boolean(part.questions?.length) }] : []));
       const next: TurnTally = { ...workedUntil(tally, entry.timestamp), ...(calls.length > 0 ? { calls, failed: new Map() } : {}) };
