@@ -34,6 +34,7 @@ extension AppState {
     public func handleSceneActive() {
         let away = backgroundedAt.map { Date().timeIntervalSince($0) } ?? 0
         backgroundedAt = nil
+        collectShares()
         sceneActiveTask?.cancel()
         let pendingAway = backgroundAwayTask
         let pendingBackground = cancelBackgroundWork()
@@ -78,6 +79,7 @@ extension AppState {
         let homeCacheTask = saveHomeCacheNow()
         let taskCacheTask = board.pendingWrite
         draftStore.flush()
+        publishAssistants()
 
         backgroundWorkGeneration &+= 1
         let generation = backgroundWorkGeneration
@@ -149,6 +151,7 @@ extension AppState {
 
     /// Re-parses loaded conversation timelines after an in-app language switch so tool steps and notices update immediately.
     public func reloadForLanguageChange() {
+        NotificationReply.offer()
         for vm in viewModels.values {
             vm.reloadForLanguageChange()
         }

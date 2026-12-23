@@ -4,4 +4,5 @@ GOOKO_BUNDLE_ID = com.yikzero.gooko
 DEVELOPMENT_TEAM =
 GOOKO_APP_ENTITLEMENTS = Gooko/Resources/Gooko.entitlements
 GOOKO_NSE_ENTITLEMENTS = GookoNotificationService/GookoNotificationService.entitlements
+GOOKO_SHARE_ENTITLEMENTS = GookoShareExtension/GookoShareExtension.entitlements
 #include? "Local.xcconfig"

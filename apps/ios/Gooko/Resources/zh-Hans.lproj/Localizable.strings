@@ -108,6 +108,10 @@
 
 /* Push notifications */
 "push.fallback.body" = "收到一条新消息";
+"push.reply" = "回复";
+"push.replyPlaceholder" = "消息";
+"push.replyNotSent" = "回复没有发出";
+"push.replyNotSentHint" = "已放进输入框，打开 Gooko 查看并发送";
 "push.enable" = "推送通知";
 "push.alwaysPushToPhone" = "电脑在线时也推送";
 "push.sessionAskUser" = "任务需要处理时推送";
@@ -909,3 +913,12 @@
 "tasks.done.month" = "最近 30 天";
 "tasks.done.earlier" = "更早";
 "tasks.done.failed" = "加载失败";
+"share.title" = "选择助手";
+"share.hint" = "会放进输入框，由你确认后再发送";
+"share.saved" = "已放进「%@」的输入框";
+"share.savedHint" = "打开 Gooko 查看并发送";
+"share.failed" = "无法读取分享的内容";
+"share.noAssistants" = "还没有助手";
+"share.noAssistantsHint" = "请先打开 Gooko 并与电脑配对";
+"share.unreadable.one" = "有 %lld 项无法读取。选择助手后会分享其余内容。";
+"share.unreadable.other" = "有 %lld 项无法读取。选择助手后会分享其余内容。";

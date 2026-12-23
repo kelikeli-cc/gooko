@@ -123,6 +123,7 @@ ARCHIVE_ARGS=(
   "GOOKO_BUNDLE_ID=$BUNDLE_ID"
   "GOOKO_APP_ENTITLEMENTS=Gooko/Resources/Gooko.entitlements"
   "GOOKO_NSE_ENTITLEMENTS=GookoNotificationService/GookoNotificationService.entitlements"
+  "GOOKO_SHARE_ENTITLEMENTS=GookoShareExtension/GookoShareExtension.entitlements"
 )
 
 if [ -n "${GOOKO_TESTFLIGHT_BUILD_NUMBER:-}" ]; then

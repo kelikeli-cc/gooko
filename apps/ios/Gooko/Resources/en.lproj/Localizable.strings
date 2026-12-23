@@ -108,6 +108,10 @@
 
 /* Push notifications */
 "push.fallback.body" = "New message";
+"push.reply" = "Reply";
+"push.replyPlaceholder" = "Message";
+"push.replyNotSent" = "Couldn’t send your reply";
+"push.replyNotSentHint" = "Open Gooko to look it over and send it from the input box";
 "push.enable" = "Push notifications";
 "push.alwaysPushToPhone" = "Also push while on desktop";
 "push.sessionAskUser" = "Task alerts";
@@ -909,3 +913,12 @@
 "tasks.done.month" = "Last 30 days";
 "tasks.done.earlier" = "Earlier";
 "tasks.done.failed" = "Couldn’t load finished tasks";
+"share.title" = "Choose an assistant";
+"share.hint" = "It goes in the input box. Nothing is sent until you send it.";
+"share.saved" = "Added to %@’s input box";
+"share.savedHint" = "Open Gooko to look it over and send it";
+"share.failed" = "Couldn’t read what was shared";
+"share.noAssistants" = "No assistants yet";
+"share.noAssistantsHint" = "Open Gooko and pair it with your computer first";
+"share.unreadable.one" = "%lld item couldn’t be read. Choose an assistant to share the rest.";
+"share.unreadable.other" = "%lld items couldn’t be read. Choose an assistant to share the rest.";

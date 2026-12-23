@@ -229,20 +229,7 @@ public actor FileCache {
     }
 
     public nonisolated static func sanitizeDisplayName(_ raw: String) -> String {
-        let base = URL(fileURLWithPath: raw).lastPathComponent
-        let cleaned = base.replacingOccurrences(of: #"[/\\\x00-\x1f]"#, with: "_", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        if cleaned.isEmpty || cleaned == "." || cleaned == ".." {
-            return "file"
-        }
-        guard cleaned.count > 120 else { return cleaned }
-        let ext = (cleaned as NSString).pathExtension
-        if !ext.isEmpty && ext.count <= 20 {
-            let stem = (cleaned as NSString).deletingPathExtension
-            let maxStem = max(1, 120 - ext.count - 1)
-            return "\(String(stem.prefix(maxStem))).\(ext)"
-        }
-        return String(cleaned.prefix(120))
+        SafeFileName.of(raw)
     }
 
     /// Loads an image by cache key (`file:<id>#thumb`, `file:<id>`, or `fs:<path>`), downsampled off-actor to

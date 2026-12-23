@@ -28,6 +28,7 @@ import { applyDraftUpdate } from "./draft-snapshot.ts";
 import { createErrorLog } from "./error-log.ts";
 import { createDesktopFileCopies } from "./file-copies.ts";
 import { createFileFetch, destroyPinnedAgents, FileDiskCache, registerFileIpc, registerFileProtocol } from "./file-proxy.ts";
+import { createHandoff } from "./handoff.ts";
 import { HistoryCache } from "./history-cache.ts";
 import {
   createHistoryWriteQueue,
@@ -182,19 +183,17 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   let pairingBusy = false;
   /** The window's language, for the notifications this process shows (their quiet hours and on/off are the controller's). */
   let language = textLanguage();
+  /** The conversation on screen: the last one subscribed (as presence reports it, presence.ts). */
+  const viewing = () => [...subscribedConversations].at(-1);
+  const handoff = createHandoff({ app, paired: () => connection !== undefined, viewing, open: openConversation });
   const notifications = createNotificationController({
     app,
     Notification,
     nativeImage,
     presetDir: path.join(dirname, "avatars"),
     isFocused: () => Boolean(win && !win.isDestroyed() && win.isFocused()),
-    // The conversation on screen: the last one subscribed (as presence reports it, presence.ts).
-    viewing: () => [...subscribedConversations].at(-1),
-    onOpenConversation: (conversationId) => {
-      pendingSelect = conversationId;
-      const shown = revealWindow();
-      if (shown) whenLoaded(shown, () => pendingSelect && toRenderer("gooko:select", pendingSelect));
-    },
+    viewing,
+    onOpenConversation: openConversation,
   });
 
   function isLoopbackHost(host: string): boolean {
@@ -212,6 +211,13 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     else win.show();
     win.focus();
     return win;
+  }
+
+  /** Opened from outside the window: a notification, or a conversation handed off from the iPhone. */
+  function openConversation(conversationId: string): void {
+    pendingSelect = conversationId;
+    const shown = revealWindow();
+    if (shown) whenLoaded(shown, () => pendingSelect && toRenderer("gooko:select", pendingSelect));
   }
 
   function captureWindowBounds() {
@@ -267,6 +273,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     pendingHistoryEpochs.clear();
     pendingDraftSaves.clear();
     subscribedConversations.clear();
+    handoff.sync();
     initialSubscribe.clearAll();
     droppedLiveWhileHidden = false;
     historyWrites.clear();
@@ -298,13 +305,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     if (shown) whenLoaded(shown, () => pendingPairLink && toRenderer("gooko:pairLink", pendingPairLink));
   }
 
-  function pairingLinkFromArgv(argv: readonly string[]): SafePairLink | undefined {
-    for (const arg of argv) {
-      const parsed = parseSafePairingLink(arg);
-      if (parsed) return parsed;
-    }
-    return undefined;
-  }
+  const pairingLinkFromArgv = (argv: readonly string[]): SafePairLink | undefined =>
+    argv.map((arg) => parseSafePairingLink(arg)).find((link) => link !== undefined);
 
   function handleSecondInstance(argv: readonly string[]): void {
     const parsed = pairingLinkFromArgv(argv);
@@ -328,6 +330,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       for (const conv of subscribedConversations) connection?.send({ t: "unsubscribe", conversation: conv });
     }
     subscribedConversations.clear();
+    handoff.sync();
     initialSubscribe.clearAll();
     droppedLiveWhileHidden = false;
   }
@@ -441,6 +444,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     });
     // Move out of the pairing screen immediately once credentials are saved, before `welcome` arrives.
     setStatus("connecting");
+    handoff.openAsked();
   }
 
   /** Only Gooko's own top-level page may call the bridge. */
@@ -564,7 +568,10 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       conversationEpochs,
       pendingHistoryEpochs,
       pendingDraftSaves,
-      onSubscriptionsChanged: () => presenceTracker.sync(),
+      onSubscriptionsChanged: () => {
+        presenceTracker.sync();
+        handoff.sync();
+      },
     }),
   });
   const historyChannels = registerHistoryCacheIpc({ ipcMain, trusted, getHistoryCache, flushHistoryCacheWrites: historyWrites.flush });

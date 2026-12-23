@@ -1,0 +1,8 @@
+"Assistant" = "Assistant";
+"Open assistant" = "Open assistant";
+"New task" = "New task";
+"Add to input box" = "Add to input box";
+"Puts text and files in an assistant’s input box. Nothing is sent until you send it." = "Puts text and files in an assistant’s input box. Nothing is sent until you send it.";
+"Text" = "Text";
+"Files" = "Files";
+"Add ${text} and ${files} to ${assistant}" = "Add ${text} and ${files} to ${assistant}";

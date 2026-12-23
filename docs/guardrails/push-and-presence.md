@@ -4,7 +4,8 @@
 
 Read this before changing `src/push/`, `src/server-badges.ts`, `src/time-zone.ts`, `apps/desktop/electron/presence.ts`,
 `apps/ios/GookoNotificationService/NotificationService.swift`, `apps/ios/GookoPushShared/PushEnvelope.swift` or
-`apps/ios/GookoPushShared/PushKeyStore.swift`. The design behind the notice is `docs/plans/2026-12-20-push-notices.md`.
+`apps/ios/GookoPushShared/PushKeyStore.swift`, or the reply from a notification. The design behind the notice is
+`docs/plans/2026-12-20-push-notices.md`.
 
 ## Vocabulary
 
@@ -87,6 +88,9 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
   on the person) for the pushes and for the connected apps alike; `src/server-badges.ts` tells those in
   `welcome` and with `badge`, less the conversation a device has on screen. An app shows the last number it was told and
   never counts itself.
+- **I15 A reply from a notification is a person at the phone.** The iOS app sends it over a socket of its own
+  (`apps/ios/Gooko/Network/ReplySender.swift`) that says `focused` with no conversation, so its `mark_read` counts
+  (I12). It repeats the message under one key until the server answers, never under a new one.
 
 ## Before you change it
 
@@ -129,4 +133,4 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
   `test/pbt-push-crypto.test.ts`, `test/time-sensitive.test.ts`, `test/notifications.test.ts`, `test/server-badges.test.ts` (I14), `test/pairing.test.ts` (I9)
 - `pnpm test:tear`: `test/models/push-routing.tear.ts` (an unread notice reaches the phone once nobody is at a
   desktop and the timers have run, whatever happened before: restarts, APNs outages, holds)
-- `pnpm verify:ios`: `apps/ios/GookoTests/PushCryptoTests.swift`
+- `pnpm verify:ios`: `apps/ios/GookoTests/PushCryptoTests.swift`, `apps/ios/GookoTests/ReplySenderTests.swift` (I15)

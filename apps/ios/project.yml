@@ -39,8 +39,10 @@ targets:
       - path: ../../src/shared/file-icons.json
         buildPhase: resources
       - path: GookoPushShared
+      - path: GookoShareShared
     dependencies:
       - target: GookoNotificationService
+      - target: GookoShareExtension
     info:
       path: Gooko/Resources/Info.plist
       properties:
@@ -71,6 +73,10 @@ targets:
             CFBundleURLName: $(GOOKO_BUNDLE_ID).url
             CFBundleURLSchemes:
               - gooko
+        # Handoff (the desktop's identity.json names the same type), and a suggested assistant tapped outside the share sheet.
+        NSUserActivityTypes:
+          - com.yikzero.gooko.conversation
+          - INSendMessageIntent
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(GOOKO_BUNDLE_ID)
@@ -88,11 +94,38 @@ targets:
     sources:
       - path: GookoNotificationService
       - path: GookoPushShared
+      # The assistants' names and pictures, as the app last published them.
+      - path: GookoShareShared/SharedAssistants.swift
+      - path: GookoShareShared/AssistantDonation.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(GOOKO_BUNDLE_ID).notification-service
         INFOPLIST_FILE: GookoNotificationService/Info.plist
         CODE_SIGN_ENTITLEMENTS: $(GOOKO_NSE_ENTITLEMENTS)
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
+        GENERATE_INFOPLIST_FILE: NO
+
+  GookoShareExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: GookoShareExtension
+      - path: GookoShareShared
+      - path: GookoPushShared/PushHostIdentity.swift
+      # The app's own words, in the language chosen there, and its type scale.
+      - path: Gooko/App/AppLanguage.swift
+      - path: Gooko/App/AppTypography.swift
+      - path: Gooko/Resources
+        includes:
+          - "**/Localizable.strings"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(GOOKO_BUNDLE_ID).share
+        INFOPLIST_FILE: GookoShareExtension/Info.plist
+        CODE_SIGN_ENTITLEMENTS: $(GOOKO_SHARE_ENTITLEMENTS)
         SKIP_INSTALL: YES
         APPLICATION_EXTENSION_API_ONLY: YES
         TARGETED_DEVICE_FAMILY: "1"

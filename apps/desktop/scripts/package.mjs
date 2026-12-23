@@ -191,6 +191,7 @@ const [app] = await packager({
         CFBundleURLSchemes: ["gooko"],
       },
     ],
+    NSUserActivityTypes: [identity.handoffActivity],
   },
 });
 

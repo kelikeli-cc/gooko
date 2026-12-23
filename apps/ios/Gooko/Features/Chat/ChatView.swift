@@ -562,6 +562,12 @@ public struct ChatView: View {
                             isInputFocused: isInputFocused,
                             paused: queueEditor.isEditing
                         )
+                        .modifier(
+                            SharedContentReceiver(
+                                appState: appState, conversationId: conversationId, text: $draftText,
+                                isInputFocused: $isInputFocused, paused: queueEditor.isEditing,
+                                attach: handlePickedFiles)
+                        )
                         .task(
                             id: stagedAttachments.filter {
                                 $0.previewImage == nil
