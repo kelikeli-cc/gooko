@@ -65,6 +65,11 @@ export function resetModels(): void {
   void queryClient.invalidateQueries({ queryKey: MODELS_KEY });
 }
 
+/** After setup, which the workspace is not beside: the list from before it says there is no model, and must not show. */
+export function forgetModels(): void {
+  queryClient.removeQueries({ queryKey: MODELS_KEY });
+}
+
 /** The list's order, with each provider's models together: the picker heads a group where the provider changes, so a
  *  provider pinned again further down (the assistants' default after the rest) would get a second heading. */
 export function byProvider<T extends { readonly provider: string }>(models: readonly T[]): T[] {

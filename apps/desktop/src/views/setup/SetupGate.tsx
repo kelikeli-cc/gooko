@@ -10,7 +10,7 @@ import { type GookoClient, useClient } from "../../client.ts";
 import { providerLabel } from "../../components/ProviderMark.tsx";
 import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
-import { resetModels } from "../../models.ts";
+import { forgetModels } from "../../models.ts";
 import { styles as onboarding } from "../Onboarding.styles.ts";
 import { OnboardingHead, OnboardingShell } from "../onboarding/OnboardingShell.tsx";
 import { accountName } from "../settings/loginFlow.ts";
@@ -94,10 +94,10 @@ export function SetupGate({
     };
   }, [client, connected, owner, asked, queryClient]);
 
-  // A sign-in or a new default model: the workspace asks for the models again when it comes back.
+  // A sign-in or a new default model: the workspace asks for the models anew when it comes back.
   const onStatus = useCallback(
     (next: SetupStatus) => {
-      resetModels();
+      forgetModels();
       setStatus(next);
       queryClient.setQueryData(settingsKeys.setup, next);
     },
@@ -120,7 +120,7 @@ export function SetupGate({
     [onStatus, queryClient, t],
   );
   const onLater = useCallback(() => {
-    resetModels();
+    forgetModels();
     setLater(true);
   }, []);
 
