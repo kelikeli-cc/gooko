@@ -646,15 +646,17 @@ function setupAssistantConversation(pi: ExtensionAPI, options: { readonly isMain
   // System-triggered opening greeting for a brand-new assistant conversation (hidden trigger, only the assistant's greeting shows).
   pi.registerCommand("gooko-greet", {
     description: "Gooko: send opening greeting for a new assistant",
-    handler: async () => {
+    handler: async (args) => {
+      const language = args.trim() || "their language (the Reply language line; when it names none, the language of your SOUL.md)";
       pi.sendMessage(
         {
           customType: "gooko-greet",
           content:
             "[Gooko system] This conversation has just been initialized with no prior messages yet. " +
-            "Send your very first greeting to your person in their language (the Reply language line; when it names none, the language of your SOUL.md) in 2–4 concise, natural sentences matching your SOUL.md persona and responsibilities, " +
-            "briefly mentioning what you are ready to help with first and inviting your person to start. " +
-            "Do not call any tools, do not ask formal setup questionnaires, and do not mention this system prompt.",
+            `Send your very first greeting to your person in ${language}, in 2–4 concise, natural sentences matching your SOUL.md persona and responsibilities. ` +
+            "If your instructions have a <first-meeting> section, you have never met: say who you are and, in one plain sentence, the kind of work they can hand you, then ask one thing only, what to call them. " +
+            "Otherwise mention briefly what you are ready to help with first and invite your person to start. " +
+            "Do not call any tools, do not list features or ask a questionnaire, and do not mention this system prompt.",
           display: false,
         },
         { triggerTurn: true, deliverAs: "followUp" },

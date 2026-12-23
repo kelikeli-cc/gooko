@@ -3,7 +3,7 @@
 
 import type { ModelTest } from "../../../../../src/model-auth/types.ts";
 import type { SetupStatus, SetupStep } from "../../../../../src/setup/types.ts";
-import { recommendedModel } from "./featuredSignIns.ts";
+import { recommendedModel } from "../../../../../src/shared/recommended-model.ts";
 
 /** Visual steps in the setup stepper: server `model` and `test` collapse into one `model` step. */
 export type VisibleSetupStep = "git" | "network" | "model";

@@ -21,7 +21,7 @@ import {
 } from "../../client.ts";
 import { dockDecisionOf, dockMcpSignInsOf, dockRoutineSecretsOf, dockSecretOf } from "../../clientLive.ts";
 import { DecisionCard } from "../../components/DecisionCard.tsx";
-import { NoModelNotice, noModelAvailable } from "../../components/NoModelNotice.tsx";
+import { ConnectToStart, NoModelNotice, noModelAvailable } from "../../components/NoModelNotice.tsx";
 import { SetupProgressCard } from "../../components/SetupProgressCard.tsx";
 import { draftStore } from "../../drafts.ts";
 import { isRenderableInlineImageMime, isVideoMime } from "../../files/resolver.ts";
@@ -317,6 +317,11 @@ export function ConversationChatColumn({
   const handleCancelQueueEdit = useCallback(() => setEditingQueueItem(null), []);
   const handleOpenModels = useMemo(() => (onOpenSettings ? () => onOpenSettings("models") : undefined), [onOpenSettings]);
   const hasModels = !noModelAvailable(models);
+  // An empty conversation says it in the middle of the page, with the button; once there are messages, above the composer.
+  const connectFirst = !hasModels && !view.entries.some((e) => e.kind !== "hidden");
+  // An account came: why the last message was not sent is over.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: when it changes
+  useEffect(() => setNotice(""), [hasModels]);
 
   const queueShelf = useMemo(
     () =>
@@ -595,7 +600,7 @@ export function ConversationChatColumn({
   const composerAbove = useMemo(
     () =>
       // Nothing at all: no shelf behind the composer.
-      hasModels ? (
+      hasModels || connectFirst ? (
         queueShelf
       ) : (
         <>
@@ -603,7 +608,7 @@ export function ConversationChatColumn({
           {queueShelf}
         </>
       ),
-    [hasModels, client, handleOpenModels, queueShelf],
+    [hasModels, connectFirst, client, handleOpenModels, queueShelf],
   );
 
   const isSetupStage = (info?.setup === "preparing" || info?.setup === "failed") && view.entries.length === 0;
@@ -635,7 +640,7 @@ export function ConversationChatColumn({
             assistantAvatar={assistantAvatar}
             view={view}
             client={client}
-            empty={t("chat.empty")}
+            empty={connectFirst ? <ConnectToStart client={client} onOpenModels={handleOpenModels} /> : t("chat.empty")}
             pendingAskCallId={dockedDecisions.length > 0 ? pendingBatch?.callId : undefined}
             pendingSteers={pendingSteers}
             waitingIds={waitingIds}

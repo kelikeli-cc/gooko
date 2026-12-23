@@ -235,23 +235,39 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: Read
     ctx,
     people.map((u) => [u.id, before.get(u.id)!, settingsFor(ctx.home, u.id)] as const),
   );
+  ctx.modelsReady();
 }
 
+/** One model for tasks and assistants on the whole install, the conversations that follow the default included. */
+export async function saveDefaultModel(ctx: DefaultsContext & Pick<GookoRequestContext, "home">, model: string): Promise<void> {
+  const people = ctx.store.accounts.listUsers().filter((u) => u.status !== "disabled");
+  const before = people.map((u) => [u.id, settingsFor(ctx.home, u.id)] as const);
+  saveSettings(ctx.home, { model, assistantModel: model, mainModel: "" });
+  await followDefaults(
+    ctx,
+    before.map(([id, was]) => [id, was, settingsFor(ctx.home, id)] as const),
+  );
+}
+
+type DefaultsContext = Pick<GookoRequestContext, "host" | "store" | "assistants">;
+
 /** Moves Gooko and the assistants that name no model of their own to their person's new defaults, where these changed. */
-async function followDefaults(ctx: GookoRequestContext, changes: readonly (readonly [string, Settings, Settings])[]): Promise<void> {
+async function followDefaults(ctx: DefaultsContext, changes: readonly (readonly [string, Settings, Settings])[]): Promise<void> {
   const uses = (d: { model: string; thinking?: string }, own: { model?: string; thinking?: string }) =>
     `${own.model ?? d.model} ${own.thinking ?? d.thinking ?? ""}`;
+  const follow = async (id: string, { model, thinking }: { model: string; thinking?: string | undefined }) => {
+    // A sign-in just before restarts the conversation's Pi, which can cut this off: kept, it is what the next start uses.
+    await ctx.host.setModel(id, model, thinking).catch(() => ctx.store.setModel(id, model, thinking ?? null));
+  };
   for (const [userId, was, now] of changes) {
     const [before, after] = [assistantDefaults(was), assistantDefaults(now)];
     if (uses(after, { model: now.mainModel }) !== uses(before, { model: was.mainModel })) {
-      await ctx.host.setModel(mainOf(userId), now.mainModel ?? after.model, after.thinking).catch(() => undefined);
+      await follow(mainOf(userId), { model: now.mainModel ?? after.model, thinking: after.thinking });
     }
     for (const a of ctx.assistants().filter((a) => a.userId === userId)) {
-      if (uses(after, a) !== uses(before, a))
-        await ctx.host.setModel(a.conversationId, a.model ?? after.model, a.thinking ?? after.thinking).catch(() => undefined);
+      if (uses(after, a) !== uses(before, a)) await follow(a.conversationId, { model: a.model ?? after.model, thinking: a.thinking ?? after.thinking });
     }
   }
-  ctx.modelsReady();
 }
 
 const onboardingDeps = (ctx: GookoRequestContext) => ({ home: ctx.home, store: ctx.store, taskCount: (userId: string) => ctx.tasks.list(userId).length });

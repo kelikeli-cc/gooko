@@ -5,6 +5,7 @@ import * as stylex from "@stylexjs/stylex";
 import {
   memo,
   type MouseEvent as ReactMouseEvent,
+  type ReactNode,
   type RefObject,
   useCallback,
   useEffect,
@@ -508,7 +509,8 @@ export function Conversation({
   assistantAvatar?: AvatarSpec;
   view: ConversationView;
   client: GookoClient;
-  empty?: string;
+  /** What a conversation without a message shows. */
+  empty?: ReactNode;
   pendingAskCallId?: string;
   /** Steer messages sent but not yet delivered to the model: shown at the tail right away so a send never looks lost. */
   pendingSteers?: readonly QueuedMessage[];
@@ -1182,7 +1184,9 @@ export function Conversation({
             <ConversationExpandProvider key={id} conversationId={id}>
               <ImageGalleryProvider key={id} client={client} catalog={galleryCatalog}>
                 {!hasMessages && !sending?.length && !hasLiveDraft && !isCompacting && view.interrupted.length === 0 && empty && (
-                  <EmptyState bare tall icon={IconBubble2} title={empty} xstyle={styles.chatEmptyState} />
+                  <div {...stylex.props(styles.chatEmptyState)}>
+                    {typeof empty === "string" ? <EmptyState bare tall icon={IconBubble2} title={empty} /> : empty}
+                  </div>
                 )}
                 {/* Before the rows: leaving, it reads them while they are still in the document. */}
                 <RememberScrollPosition conversationId={id} scrollEl={scrollEl} pinned={pinned} placed={placed} />

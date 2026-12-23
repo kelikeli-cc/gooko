@@ -1,8 +1,8 @@
 // Models settings section: default model & thinking level, provider catalog filter/search, and enable/disable toggles.
 
 import * as stylex from "@stylexjs/stylex";
-import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -37,6 +37,7 @@ export interface ModelsSettingsSectionProps {
 
 export function ModelsSettingsSection({ client, controller, loadError }: ModelsSettingsSectionProps) {
   const t = useT();
+  const queryClient = useQueryClient();
   const own = useGookoIdentity();
   const { snapshot, snapshotRef, loading, enqueuePatch, patchServer, modelsChanged } = controller;
   const settings = snapshot?.settings;
@@ -49,6 +50,15 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
     queryKey: settingsKeys.models,
     queryFn: async () => (await client.request<{ models: RawPiModel[] }>("list_models", { all: true })).models,
   });
+  // A new install's first sign-in picks the default model on the host, a moment after the page read it.
+  const mainModel = useClient(client, () => client.conversations.find((c) => c.kind === "main")?.model);
+  const shownModel = useRef(mainModel);
+  useEffect(() => {
+    if (shownModel.current === mainModel) return;
+    shownModel.current = mainModel;
+    void queryClient.invalidateQueries({ queryKey: settingsKeys.snapshot });
+    modelsChanged();
+  }, [mainModel, modelsChanged, queryClient]);
   const allModels = modelsQuery.data;
   const modelsError = modelsQuery.isError ? errorText(modelsQuery.error) : "";
   const refetchModels = modelsQuery.refetch;
