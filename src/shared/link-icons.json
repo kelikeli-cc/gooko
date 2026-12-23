@@ -19,7 +19,6 @@
     },
     {
       "icon": "gitlab",
-      "domains": ["gitlab.com"],
       "labels": ["gitlab"]
     },
     {

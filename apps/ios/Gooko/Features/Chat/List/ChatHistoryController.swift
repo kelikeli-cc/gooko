@@ -1264,8 +1264,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             UIPasteboard.general.string = text
         case .openImage(let source):
             presentImageViewer(source, from: nil)
-        case .openFile(let fileId, let sourcePath, let displayName, let isDir):
-            openFile(fileId: fileId, sourcePath: sourcePath, displayName: displayName, isDir: isDir)
+        case .openFile(let file):
+            openFile(file)
         case .openConversation(let conversationId):
             appState.pendingMentionConversationId = conversationId
         case .quickReply(let callId, let label):

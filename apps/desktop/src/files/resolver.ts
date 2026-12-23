@@ -1,6 +1,7 @@
 // The desktop's file transport (`gooko-file://`), media-type checks and binary HTTPS uploader. Reading `gooko://` links is
 // src/shared/gooko-uri.ts.
 import type { FileObject } from "../../../../src/protocol.ts";
+import { kindOfMediaType } from "../../../../src/shared/file-preview.ts";
 import { FILE_ID_RE } from "../../../../src/shared/gooko-uri.ts";
 import { t } from "../i18n.ts";
 
@@ -80,20 +81,9 @@ export class FileResolver {
 export const fileResolver = new FileResolver();
 
 /** True for bitmap images safe to display inline as `<img>` (user-uploaded SVG renders as a file chip instead). */
-export function isRenderableInlineImageMime(mediaType: string): boolean {
-  const mime = mediaType.split(";")[0]?.trim().toLowerCase() ?? "";
-  return mime.startsWith("image/") && mime !== "image/svg+xml";
-}
-
-export function isVideoMime(mediaType: string): boolean {
-  const mime = mediaType.split(";")[0]?.trim().toLowerCase() ?? "";
-  return mime.startsWith("video/");
-}
-
-export function isSvgMime(mediaType: string): boolean {
-  const mime = mediaType.split(";")[0]?.trim().toLowerCase() ?? "";
-  return mime === "image/svg+xml";
-}
+export const isRenderableInlineImageMime = (mediaType: string): boolean => kindOfMediaType(mediaType) === "image";
+export const isVideoMime = (mediaType: string): boolean => kindOfMediaType(mediaType) === "video";
+export const isSvgMime = (mediaType: string): boolean => kindOfMediaType(mediaType) === "svg";
 
 /** Uploads a File over Electron's pinned-TLS binary HTTPS (`POST /v1/files`). */
 export async function uploadFileViaBridge(

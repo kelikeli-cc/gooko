@@ -24,9 +24,7 @@ extension ChatRowLayoutEngine.Builder {
                         return appendFileChip(
                             name: alt.isEmpty ? file.name : alt,
                             mark: ChatLinkIcon.forFile(file.name),
-                            action: .openFile(
-                                fileId: file.id, sourcePath: file.sourcePath, displayName: file.name,
-                                isDir: false),
+                            action: .openFile(HostFile(file)),
                             at: origin, width: width, into: &target
                         )
                     }
@@ -55,7 +53,7 @@ extension ChatRowLayoutEngine.Builder {
                     return appendFileChip(
                         name: name,
                         mark: kind == "dir" ? nil : ChatLinkIcon.forFile(path),
-                        action: .openFile(fileId: nil, sourcePath: path, displayName: name, isDir: kind == "dir"),
+                        action: .openFile(HostFile(path: path, isDir: kind == "dir")),
                         at: origin, width: width, into: &target
                     )
                 }
@@ -226,8 +224,7 @@ extension ChatRowLayoutEngine.Builder {
             let chip = CGRect(x: contentRight - (textWidth + 40), y: cy, width: textWidth + 40, height: 28)
             appendFileChip(
                 chip, name: file.name, mark: ChatLinkIcon.forFile(file.name),
-                action: .openFile(
-                    fileId: file.id, sourcePath: file.sourcePath, displayName: file.name, isDir: false),
+                action: .openFile(HostFile(file)),
                 into: &target)
             cy += 28
         }

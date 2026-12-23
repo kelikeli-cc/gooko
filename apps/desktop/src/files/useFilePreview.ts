@@ -24,10 +24,12 @@ export function useFilePreview(client: GookoClient, source: FileSource, isDir = 
   const show = async () => {
     const { response, mediaType, copy } = await openSource(source);
     if (copy) toast.info(t("media.fileKeptCopy"));
+    // A kept copy has no live file to open or reveal.
+    const shown = copy ? { ...source, path: undefined } : source;
     const length = Number(response.headers.get("content-length")) || undefined;
     const kind = filePreviewKind(source.name, mediaType);
     if (kind === "image" && DRAWN_IMAGES.has(mediaType)) {
-      return showFile(source, { as: "image", blob: await response.blob(), copy });
+      return showFile(shown, { as: "image", blob: await response.blob() });
     }
     if (TEXTUAL.has(kind)) {
       const { bytes, cut } = await readStart(response, MAX_TEXT_BYTES);
@@ -35,11 +37,11 @@ export function useFilePreview(client: GookoClient, source: FileSource, isDir = 
       if (text !== undefined) {
         // An SVG that stops halfway draws nothing: it shows as text.
         const file: PreviewedFile = { kind: cut && kind === "svg" ? "text" : kind, text, copy, size: length ?? bytes.length };
-        return showFile(source, { as: "dialog", file: cut ? { ...file, cutAt: MAX_TEXT_BYTES } : file });
+        return showFile(shown, { as: "dialog", file: cut ? { ...file, cutAt: MAX_TEXT_BYTES } : file });
       }
     } else void response.body?.cancel().catch(() => undefined);
     if (kind === "image" && (await quickLook(client, source))) return;
-    showFile(source, kind === "video" ? { as: "video" } : { as: "dialog", file: { kind: kind === "audio" ? "audio" : "unknown", copy, size: length } });
+    showFile(shown, kind === "video" ? { as: "video" } : { as: "dialog", file: { kind: kind === "audio" ? "audio" : "unknown", copy, size: length } });
   };
 
   const openAsKind = async () => {

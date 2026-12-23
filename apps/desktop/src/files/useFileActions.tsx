@@ -1,28 +1,26 @@
 // The actions on a file and the menu that offers them (fileMenu.ts says which). On the server's own Mac an app gets the
 // file itself; with the server on another machine it gets a copy of the bytes, kept in a temporary folder.
-import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect } from "react";
 import type { MenuItem } from "@/components/ui/Menu";
 import { toast } from "@/components/ui/Toaster";
 import { IconArrowDownWall, IconEyeOpen, IconFolderOpen, IconImages, IconPlugin1, IconSquareArrowTopRight, IconSquareBehindSquare1 } from "@/icons/central";
+import { extensionOf } from "../../../../src/shared/file-preview.ts";
 import blockedOpenExts from "../../electron/blocked-open-exts.json";
 import type { FileAppInfo } from "../../electron/file-apps.ts";
 import type { FileTarget } from "../../electron/ipc-contract.ts";
 import safePreviewExts from "../../electron/safe-preview-exts.json";
-import { type GookoClient, useClient } from "../client.ts";
-import { copyImageToClipboard } from "../components/imageLightboxActions.ts";
-import { useT } from "../i18n.ts";
-import { fileMenuRows } from "./fileMenu.ts";
-import { type FileSource, fileNameFor, kindOf, openSource, saveBlob, sourceUrls } from "./fileSource.ts";
+import type { GookoClient } from "../client.ts";
+import { type Translate, useT } from "../i18n.ts";
+import { type FileMenuRow, fileMenuRows } from "./fileMenu.ts";
+import { copyImageToClipboard, type FileSource, fileNameFor, kindOf, openSource, saveBlob, sourceUrls } from "./fileSource.ts";
 
 const BLOCKED_OPEN_EXTS = new Set(blockedOpenExts);
 const SAFE_PREVIEW_EXTS = new Set(safePreviewExts);
 /** The largest copy the main process keeps for another app (electron/os-bridge.ts). */
 const MAX_COPY_BYTES = 200 * 1024 * 1024;
 
-const extOf = (name: string) => {
-  const dot = name.lastIndexOf(".");
-  return dot < 0 ? "" : name.slice(dot).toLowerCase();
-};
+/** As the lists spell it: `.pdf`. */
+const extOf = (name: string) => `.${extensionOf(name)}`;
 
 /** Whether the file may go to its default app: the main process refuses the same extensions (os-bridge.ts). */
 function opensByDefault(source: FileSource, isLocal: boolean): boolean {
@@ -65,30 +63,60 @@ async function downloadFile(source: FileSource): Promise<string> {
 }
 
 // The apps this Mac has, asked once when the first file shows and again whenever a menu opens (the main process keeps
-// the answer for half a minute).
+// the answer for half a minute), so an app installed since is in the next menu.
 let knownApps: readonly FileAppInfo[] = [];
 let asked = false;
-const listeners = new Set<() => void>();
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-};
 function refreshApps(client: GookoClient): void {
   asked = true;
   void client.files.apps().then((apps) => {
-    if (apps.map((a) => a.key).join() === knownApps.map((a) => a.key).join()) return;
     knownApps = apps;
-    for (const listener of listeners) listener();
   });
 }
 
+type FileAction = Exclude<FileMenuRow["kind"], "preview" | "openWith">;
+
+/** Does the action; false when it was refused, else what to tell the person (true: they see it for themselves). */
+async function perform(action: FileAction, client: GookoClient, source: FileSource, t: Translate): Promise<string | boolean> {
+  switch (action) {
+    case "openDefault":
+      return openInDefaultApp(client, source);
+    case "reveal":
+      return source.path ? client.revealInFinder(source.path) : false;
+    case "download":
+      return t("media.fileDownloaded", { name: await downloadFile(source) });
+    case "copyImage":
+      await copyImageToClipboard(sourceUrls(source)[0] ?? "");
+      return t("media.imageCopied");
+    case "copyPath":
+      await navigator.clipboard.writeText(source.path ?? source.name);
+      return t("session.copied");
+  }
+}
+
+/** Runs it and says how it went; `quiet` when what was clicked shows a success itself. */
+async function tried(action: () => Promise<string | boolean>, failed: string, quiet = false): Promise<boolean> {
+  try {
+    const done = await action();
+    if (done === false) toast.error(failed);
+    else if (typeof done === "string" && !quiet) toast.success(done);
+    return done !== false;
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : String(err));
+    return false;
+  }
+}
+
+export type FileMenuItem = MenuItem & { readonly kind: FileMenuRow["kind"] };
+
 export interface FileActions {
-  readonly items: MenuItem[];
+  /** Builds the menu: called when one opens, as a conversation holds many files and few of their menus are opened. */
+  readonly items: () => FileMenuItem[];
   /** Pass to the menu: looks for newly installed apps when it opens. */
   readonly onMenuOpenChange: (open: boolean) => void;
   readonly canOpenByDefault: boolean;
   readonly canReveal: boolean;
-  readonly run: (action: "openDefault" | "reveal" | "download" | "copyImage" | "copyPath") => Promise<void>;
+  /** Whether it was done; a failure has been told already. */
+  readonly run: (action: FileAction, opts?: { readonly quiet?: boolean }) => Promise<boolean>;
 }
 
 /** `onPreview`: what a click does, offered first; without it the file is already open. */
@@ -98,96 +126,52 @@ export function useFileActions(
   { isDir = false, onPreview }: { isDir?: boolean; onPreview?: () => void } = {},
 ): FileActions {
   const t = useT();
-  const isLocal = useClient(client, () => client.isLocal);
-  const apps = useSyncExternalStore(subscribe, () => knownApps);
   useEffect(() => {
     if (!asked) refreshApps(client);
   }, [client]);
 
-  const { name, path } = source;
-  const tried = useCallback(async (action: () => Promise<boolean>, failed: string) => {
-    try {
-      if (!(await action())) toast.error(failed);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
+  const run: FileActions["run"] = (action, opts) => tried(() => perform(action, client, source, t), t("media.openInAppFailed"), opts?.quiet);
+  const canOpenByDefault = opensByDefault(source, client.isLocal);
+  const hasPath = Boolean(source.path);
+
+  const itemOf = (row: FileMenuRow): MenuItem => {
+    switch (row.kind) {
+      case "preview":
+        return { label: isDir ? t("media.openFile") : t("media.preview"), icon: isDir ? IconFolderOpen : IconEyeOpen, onSelect: onPreview };
+      case "openWith":
+        return {
+          label: t("media.openWith"),
+          icon: IconPlugin1,
+          items: row.apps.map((app) => ({
+            label: app.name,
+            onSelect: () =>
+              void tried(() => handOver(client, source, (target) => client.files.openInApp(target, app.key)), t("session.openAppFailed", { app: app.name })),
+          })),
+        };
+      case "openDefault":
+        return { label: t("media.openInApp"), icon: IconSquareArrowTopRight };
+      case "reveal":
+        return { label: t("media.revealInFinder"), icon: IconFolderOpen };
+      case "download":
+        return { label: t("media.downloadFile"), icon: IconArrowDownWall };
+      case "copyImage":
+        return { label: t("media.copyImage"), icon: IconImages, shortcut: onPreview ? undefined : "⌘C" };
+      case "copyPath":
+        return { label: t("media.copyPath"), icon: IconSquareBehindSquare1 };
     }
-  }, []);
-
-  const run = useCallback<FileActions["run"]>(
-    (action) => {
-      const failed = t("media.openInAppFailed");
-      if (action === "openDefault") return tried(() => openInDefaultApp(client, source), failed);
-      if (action === "reveal") return tried(async () => Boolean(path) && client.revealInFinder(path ?? ""), failed);
-      if (action === "download") {
-        return tried(async () => {
-          toast.success(t("media.fileDownloaded", { name: await downloadFile(source) }));
-          return true;
-        }, failed);
-      }
-      if (action === "copyImage") {
-        return tried(async () => {
-          await copyImageToClipboard(sourceUrls(source)[0] ?? "");
-          toast.success(t("media.imageCopied"));
-          return true;
-        }, failed);
-      }
-      return tried(async () => {
-        await navigator.clipboard.writeText(path ?? name);
-        toast.success(t("session.copied"));
-        return true;
-      }, failed);
-    },
-    [client, source, name, path, t, tried],
-  );
-
-  const canOpenByDefault = opensByDefault(source, isLocal);
-  const items = useMemo<MenuItem[]>(() => {
-    const rows = fileMenuRows({
-      kind: kindOf(source),
-      isDir,
-      isLocal,
-      hasPath: Boolean(path),
-      opensByDefault: canOpenByDefault,
-      apps,
-      open: !onPreview,
+  };
+  const items = () => {
+    const { isLocal } = client;
+    const rows = fileMenuRows({ kind: kindOf(source), isDir, isLocal, hasPath, opensByDefault: canOpenByDefault, apps: knownApps, open: !onPreview });
+    return rows.map((row): FileMenuItem => {
+      const { kind, divider } = row;
+      const acts = kind === "preview" || kind === "openWith" ? {} : { onSelect: () => void run(kind) };
+      return { kind, divider, ...acts, ...itemOf(row) };
     });
-    return rows.map((row): MenuItem => {
-      const { divider } = row;
-      switch (row.kind) {
-        case "preview":
-          return isDir
-            ? { label: t("media.openFile"), icon: IconFolderOpen, divider, onSelect: onPreview }
-            : { label: t("media.preview"), icon: IconEyeOpen, divider, onSelect: onPreview };
-        case "openDefault":
-          return { label: t("media.openInApp"), icon: IconSquareArrowTopRight, divider, onSelect: () => void run("openDefault") };
-        case "openWith":
-          return {
-            label: t("media.openWith"),
-            icon: IconPlugin1,
-            divider,
-            items: row.apps.map((app) => ({
-              label: app.name,
-              onSelect: () =>
-                void tried(() => handOver(client, source, (target) => client.files.openInApp(target, app.key)), t("session.openAppFailed", { app: app.name })),
-            })),
-          };
-        case "reveal":
-          return { label: t("media.revealInFinder"), icon: IconFolderOpen, divider, onSelect: () => void run("reveal") };
-        case "download":
-          return { label: t("media.downloadFile"), icon: IconArrowDownWall, divider, onSelect: () => void run("download") };
-        case "copyImage":
-          return { label: t("media.copyImage"), icon: IconImages, divider, shortcut: onPreview ? undefined : "⌘C", onSelect: () => void run("copyImage") };
-        default:
-          return { label: t("media.copyPath"), icon: IconSquareBehindSquare1, divider, onSelect: () => void run("copyPath") };
-      }
-    });
-  }, [client, source, isDir, isLocal, path, canOpenByDefault, apps, onPreview, run, tried, t]);
+  };
 
-  const onMenuOpenChange = useCallback(
-    (open: boolean) => {
-      if (open) refreshApps(client);
-    },
-    [client],
-  );
-  return { items, onMenuOpenChange, canOpenByDefault, canReveal: isLocal && Boolean(path), run };
+  const onMenuOpenChange = (open: boolean) => {
+    if (open) refreshApps(client);
+  };
+  return { items, onMenuOpenChange, canOpenByDefault, canReveal: client.isLocal && hasPath, run };
 }

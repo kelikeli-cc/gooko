@@ -216,12 +216,7 @@ enum ChatLinkIcon: String, CaseIterable, Sendable {
         }
     }
 
-    private var isFileMark: Bool {
-        switch self {
-        case .spreadsheet, .pdf, .document, .slides, .archive, .code, .image, .video, .audio, .file: true
-        default: false
-        }
-    }
+    private var isFileMark: Bool { self == .file || ChatFileMarkShapes.shared.marks[rawValue] != nil }
 
     private struct ImmutablePath: @unchecked Sendable {
         let path: CGPath

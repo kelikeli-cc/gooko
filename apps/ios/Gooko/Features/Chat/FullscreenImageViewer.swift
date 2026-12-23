@@ -2,9 +2,12 @@ import UIKit
 
 /// One image entry in the conversation's horizontal full-screen gallery.
 struct ChatGalleryItem: Sendable {
-    let rowId: String
-    let indexInRow: Int
+    /// Where in the conversation it is; empty for one that is not in a message (yet).
+    var rowId = ""
+    var indexInRow = 0
     let source: ChatImageSource
+    /// What is here of a picture the host may not have yet (one still being sent), shown until its file is in.
+    var preview: UIImage?
 }
 
 /// Telegram / Apple Photos style full-screen horizontal gallery viewer presented directly from UIKit with:
@@ -23,6 +26,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     private let appState: AppState
     private let items: [ChatGalleryItem]
     private var currentIndex: Int
+    private let initialIndex: Int
     private let initialImage: UIImage?
     private let sourceViewProvider: (ChatGalleryItem) -> ChatImageNodeView?
 
@@ -39,6 +43,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     private lazy var dismissPan = UIPanGestureRecognizer(target: self, action: #selector(handleDismissPan(_:)))
     private var copyResetTask: Task<Void, Never>?
     private var prefetchTasks: [Int: Task<Void, Never>] = [:]
+    /// Whole pictures, of the current page and the ones beside it.
     private var loadedImages: [Int: UIImage] = [:]
 
     /// Thumbnail currently hidden via `alpha = 0` during hero open, vertical drag, or hero close.
@@ -57,22 +62,31 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         appState: AppState,
         items: [ChatGalleryItem],
         initialIndex: Int,
-        initialImage: UIImage?,
-        sourceViewProvider: @escaping (ChatGalleryItem) -> ChatImageNodeView?
+        initialImage: UIImage? = nil,
+        sourceViewProvider: @escaping (ChatGalleryItem) -> ChatImageNodeView? = { _ in nil }
     ) {
         self.appState = appState
         self.items = items
         let clampedIndex = max(0, min(initialIndex, max(0, items.count - 1)))
         self.currentIndex = clampedIndex
+        self.initialIndex = clampedIndex
         self.initialImage = initialImage
         self.sourceViewProvider = sourceViewProvider
-        if let initialImage {
-            self.loadedImages[clampedIndex] = initialImage
-        }
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .overFullScreen
         modalPresentationCapturesStatusBarAppearance = true
         overrideUserInterfaceStyle = .dark
+    }
+
+    /// Shows pictures that are not in a message yet (staged or queued) from SwiftUI, over the keyboard's place.
+    static func present(_ items: [ChatGalleryItem], at index: Int, appState: AppState) {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first {
+            $0.activationState == .foregroundActive
+        }
+        guard let window = scene?.keyWindow, let presenter = window.topPresenter else { return }
+        window.endEditing(true)
+        presenter.present(
+            ChatImageViewerController(appState: appState, items: items, initialIndex: index), animated: false)
     }
 
     @available(*, unavailable)
@@ -96,9 +110,14 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
 
     private var currentImage: UIImage? {
         if let active = activePageCell()?.currentImage { return active }
-        if let cached = loadedImages[currentIndex] { return cached }
-        if let item = currentItem { return appState.fileCache.anyCachedImage(for: item.source.cacheKey) }
-        return nil
+        return loadedImages[currentIndex] ?? preview(at: currentIndex)
+    }
+
+    /// What there is of a picture until the whole one is in.
+    private func preview(at index: Int) -> UIImage? {
+        guard items.indices.contains(index) else { return nil }
+        if index == initialIndex, let initialImage { return initialImage }
+        return items[index].preview ?? appState.fileCache.anyCachedImage(for: items[index].source.cacheKey)
     }
 
     private var pageStride: CGFloat {
@@ -241,9 +260,9 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     }
 
     private func updateCounterAndActions() {
-        let hasImage = currentImage != nil
-        copyButton.isHidden = !hasImage
-        shareButton.isHidden = !hasImage
+        let hasFile = currentImage != nil && currentFile != nil
+        copyButton.isHidden = !hasFile
+        shareButton.isHidden = !hasFile
 
         if items.count > 1 {
             counterPill.isHidden = false
@@ -428,11 +447,12 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
             as! ImageGalleryPageCell
         let index = indexPath.item
         let item = items[index]
-        let preview = loadedImages[index] ?? appState.fileCache.anyCachedImage(for: item.source.cacheKey)
+        let whole = loadedImages[index]
         cell.configure(
             appState: appState,
             source: item.source,
-            initialImage: preview,
+            initialImage: whole ?? preview(at: index),
+            isWhole: whole != nil,
             horizontalInset: Self.pageGap / 2,
             onSingleTap: { [weak self] in self?.toggleChrome() },
             onPinchDismiss: { [weak self] in self?.dismissAnimated() },
@@ -617,16 +637,18 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         dismissAnimated()
     }
 
-    /// Acts on the picture's file, not on the picture as it was decoded for this screen.
+    /// The picture's file, which copying and sharing act on, not the picture as it was decoded for this screen; nil for
+    /// one the host does not have yet.
+    private var currentFile: HostFile? { currentItem.flatMap { HostFile(image: $0.source) } }
+
     private var actions: HostFileActions {
-        HostFileActions(appState: appState, presenter: { [weak self] in self?.presentedViewController ?? self })
+        HostFileActions(
+            appState: appState, presenter: { [weak self] in self?.presentedViewController ?? self },
+            done: { [weak self] _ in self?.showCopied() })
     }
 
     @objc private func copyTapped() {
-        guard let file = currentItem.flatMap({ HostFile(image: $0.source) }) else { return }
-        var actions = self.actions
-        actions.done = { [weak self] _ in self?.showCopied() }
-        actions.copyImage(file)
+        if let currentFile { actions.copyImage(currentFile) }
     }
 
     private func showCopied() {
@@ -650,8 +672,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     }
 
     @objc private func shareTapped() {
-        guard let file = currentItem.flatMap({ HostFile(image: $0.source) }) else { return }
-        actions.share(file)
+        if let currentFile { actions.share(currentFile) }
     }
 }
 

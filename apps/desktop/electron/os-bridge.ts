@@ -20,7 +20,7 @@ const SYSTEM_SETTINGS_URLS: Readonly<Record<string, string>> = {
 
 const BLOCKED_OPEN_EXTS = new Set<string>(blockedOpenExts);
 
-// The renderer checks the same list before it hands bytes over (ChatFileChip).
+// The renderer checks the same list before it hands bytes over (src/files/useFileActions.tsx).
 const SAFE_PREVIEW_EXTS = new Set<string>(safePreviewExts);
 
 function isInsideGookoFilesCas(candidatePath: string): boolean {
@@ -58,26 +58,23 @@ export interface OsBridgeDeps {
   getWindow: () => Pick<BrowserWindow, "previewFile"> | undefined;
 }
 
-/** What `gooko:openMediaInApp` reads of its payload, each field checked before use. */
-interface MediaPayload {
-  readonly name?: unknown;
-  readonly bytes?: unknown;
-}
-
 const MAX_COPY_BYTES = 200 * 1024 * 1024;
 
-/** An existing file outside the blob store that the window may show or hand to an app which only reads it. */
-function readableFile(targetPath: string): string | undefined {
+/**
+ * An existing path as named and with its links followed; undefined when either lies in the blob store, whose files no
+ * app may open or change. Throws when there is nothing there.
+ */
+function outsideStore(targetPath: string): { readonly resolved: string; readonly real: string } | undefined {
   const trimmed = targetPath.trim();
   if (!path.isAbsolute(trimmed)) return undefined;
-  try {
-    const real = fs.realpathSync.native(trimmed);
-    if (isInsideGookoFilesCas(path.resolve(trimmed)) || isInsideGookoFilesCas(real)) return undefined;
-    return fs.statSync(real).isFile() ? real : undefined;
-  } catch {
-    return undefined;
-  }
+  const resolved = path.resolve(trimmed);
+  const real = fs.realpathSync.native(trimmed);
+  return isInsideGookoFilesCas(resolved) || isInsideGookoFilesCas(real) ? undefined : { resolved, real };
 }
+
+/** Whether a path or what it links to is a kind the system would run or install. */
+const isBlocked = ({ resolved, real }: { readonly resolved: string; readonly real: string }) =>
+  [resolved, real].some((file) => BLOCKED_OPEN_EXTS.has(path.extname(file).toLowerCase()));
 
 /** Removes copies older than a day and all but the newest 50, so they do not pile up. */
 function pruneCopies(dir: string): void {
@@ -101,7 +98,7 @@ function pruneCopies(dir: string): void {
  * Writes the window's bytes to a private temporary file and returns its path, or undefined when `allowed` refuses the
  * name it would get (what an app does with a file goes by its extension).
  */
-function writeCopy(name: string, bytes: Uint8Array, allowed: (safeName: string) => boolean): string | undefined {
+async function writeCopy(name: string, bytes: Uint8Array, allowed: (safeName: string) => boolean): Promise<string | undefined> {
   const cleaned = path.basename(name).replace(/[^a-zA-Z0-9._\u4e00-\u9fff-]/g, "_") || "file";
   const ext = path.extname(cleaned).toLowerCase();
   const stem = cleaned.slice(0, cleaned.length - ext.length).slice(0, Math.max(1, 120 - ext.length)) || "preview";
@@ -111,7 +108,7 @@ function writeCopy(name: string, bytes: Uint8Array, allowed: (safeName: string) 
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   pruneCopies(dir);
   const target = path.join(dir, `${Date.now().toString(36)}-${safeName}`);
-  fs.writeFileSync(target, bytes, { mode: 0o600 });
+  await fs.promises.writeFile(target, bytes, { mode: 0o600 });
   return target;
 }
 
@@ -119,16 +116,16 @@ function writeCopy(name: string, bytes: Uint8Array, allowed: (safeName: string) 
  * The file a Quick Look or "Open with" call names: a path when the server is on this Mac, else the file's bytes, kept
  * as a copy. `allowed` is asked about the name whose extension the app will go by.
  */
-function targetFile(raw: unknown, isLocal: boolean, allowed: (name: string) => boolean): { file: string; name: string } | undefined {
+async function targetFile(raw: unknown, isLocal: boolean, allowed: (name: string) => boolean): Promise<{ file: string; name: string } | undefined> {
   if (!raw || typeof raw !== "object") return undefined;
   const target: { readonly path?: unknown; readonly name?: unknown; readonly bytes?: unknown } = raw;
   if (typeof target.path === "string") {
-    const file = isLocal ? readableFile(target.path) : undefined;
-    return file && allowed(path.basename(file)) ? { file, name: path.basename(target.path) } : undefined;
+    const file = isLocal ? outsideStore(target.path)?.real : undefined;
+    return file && fs.statSync(file).isFile() && allowed(path.basename(file)) ? { file, name: path.basename(target.path) } : undefined;
   }
   if (typeof target.name !== "string" || !(target.bytes instanceof Uint8Array)) return undefined;
   if (target.bytes.byteLength === 0 || target.bytes.byteLength > MAX_COPY_BYTES) return undefined;
-  const file = writeCopy(target.name, target.bytes, allowed);
+  const file = await writeCopy(target.name, target.bytes, allowed);
   return file ? { file, name: path.basename(target.name) } : undefined;
 }
 
@@ -205,20 +202,12 @@ export function registerOsBridge({
 
     "gooko:openLocalPath": async (event, targetPath) => {
       if (!trusted(event) || !isLocalSession() || typeof targetPath !== "string") return false;
-      const trimmed = targetPath.trim();
-      if (!path.isAbsolute(trimmed) || !fs.existsSync(trimmed)) return false;
       try {
-        const resolved = path.resolve(trimmed);
-        const real = fs.realpathSync.native(trimmed);
-        // Never allow external apps to open immutable CAS blobs under ~/.gooko/files/.
-        if (isInsideGookoFilesCas(resolved) || isInsideGookoFilesCas(real)) {
-          return false;
-        }
-        // Check both the resolved path and realpath without an isFile() gate so macOS .app/.pkg/.workflow bundles,
-        // symlinks, and trailing-slash bundle paths cannot be launched.
-        if (BLOCKED_OPEN_EXTS.has(path.extname(resolved).toLowerCase()) || BLOCKED_OPEN_EXTS.has(path.extname(real).toLowerCase())) {
-          return false;
-        }
+        const found = outsideStore(targetPath);
+        // Without an isFile() gate, so macOS .app/.pkg/.workflow bundles, links to them and paths with a trailing slash
+        // cannot be launched either.
+        if (!found || isBlocked(found)) return false;
+        const { real } = found;
         const stat = fs.statSync(real);
         // Block executable files (e.g., extensionless Mach-O binaries or +x scripts) from running via LaunchServices.
         if (stat.isFile() && (stat.mode & 0o111) !== 0) return false;
@@ -233,19 +222,10 @@ export function registerOsBridge({
       if (!trusted(event) || !isLocalSession() || process.platform !== "darwin" || typeof targetPath !== "string") return false;
       const bundleId = openInAppBundleId(appKey);
       if (!bundleId) return false;
-      const trimmed = targetPath.trim();
-      if (!path.isAbsolute(trimmed) || !fs.existsSync(trimmed)) return false;
       try {
-        const resolved = path.resolve(trimmed);
-        const real = fs.realpathSync.native(trimmed);
-        if (isInsideGookoFilesCas(resolved) || isInsideGookoFilesCas(real)) {
-          return false;
-        }
-        if (BLOCKED_OPEN_EXTS.has(path.extname(resolved).toLowerCase()) || BLOCKED_OPEN_EXTS.has(path.extname(real).toLowerCase())) {
-          return false;
-        }
-        if (!fs.statSync(real).isDirectory()) return false;
-        return await launch(bundleId, real);
+        const found = outsideStore(targetPath);
+        if (!found || isBlocked(found) || !fs.statSync(found.real).isDirectory()) return false;
+        return await launch(bundleId, found.real);
       } catch {
         return false;
       }
@@ -259,13 +239,10 @@ export function registerOsBridge({
 
     "gooko:revealInFinder": async (event, targetPath) => {
       if (!trusted(event) || !isLocalSession() || typeof targetPath !== "string") return false;
-      const trimmed = targetPath.trim();
-      if (!path.isAbsolute(trimmed) || !fs.existsSync(trimmed)) return false;
       try {
-        const resolved = path.resolve(trimmed);
-        const real = fs.realpathSync.native(resolved);
-        if (isInsideGookoFilesCas(resolved) || isInsideGookoFilesCas(real)) return false;
-        shell.showItemInFolder(real);
+        const found = outsideStore(targetPath);
+        if (!found) return false;
+        shell.showItemInFolder(found.real);
         return true;
       } catch {
         return false;
@@ -273,14 +250,12 @@ export function registerOsBridge({
     },
 
     "gooko:openMediaInApp": async (event, rawPayload) => {
-      if (!trusted(event) || !rawPayload || typeof rawPayload !== "object") return false;
-      const { name, bytes }: MediaPayload = rawPayload;
-      if (typeof name !== "string" || !(bytes instanceof Uint8Array) || bytes.byteLength === 0 || bytes.byteLength > MAX_COPY_BYTES) return false;
+      if (!trusted(event)) return false;
       try {
         // Strict allowlist: untrusted remote session payloads may only open safe preview formats. A web page opens in the
         // browser, which keeps a file:// page from reading other local files.
-        const file = writeCopy(name, bytes, (safeName) => SAFE_PREVIEW_EXTS.has(path.extname(safeName)));
-        return file ? (await shell.openPath(file)) === "" : false;
+        const found = await targetFile(rawPayload, false, (name) => SAFE_PREVIEW_EXTS.has(path.extname(name).toLowerCase()));
+        return found ? (await shell.openPath(found.file)) === "" : false;
       } catch {
         return false;
       }
@@ -297,7 +272,7 @@ export function registerOsBridge({
     "gooko:openFileInApp": async (event, target, appKey) => {
       if (!trusted(event) || process.platform !== "darwin") return false;
       try {
-        const found = targetFile(target, isLocalSession(), (name) => fileAppBundleIds(appKey, name).length > 0);
+        const found = await targetFile(target, isLocalSession(), (name) => fileAppBundleIds(appKey, name).length > 0);
         if (!found) return false;
         for (const bundleId of fileAppBundleIds(appKey, found.file)) {
           if (await launch(bundleId, found.file)) return true;
@@ -314,7 +289,7 @@ export function registerOsBridge({
       const win = getWindow();
       if (!win) return false;
       try {
-        const found = targetFile(target, isLocalSession(), (name) => filePreviewKind(name) !== "unknown");
+        const found = await targetFile(target, isLocalSession(), (name) => filePreviewKind(name) !== "unknown");
         if (!found) return false;
         win.previewFile(found.file, found.name);
         return true;

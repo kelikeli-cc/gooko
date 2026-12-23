@@ -119,18 +119,16 @@ interface LookupDeps {
 }
 
 /** Remembers the last answer for `ttlMs` and runs one lookup at a time. */
-export function createInstalledAppsLookup<T>({
-  run,
-  now = Date.now,
-  ttlMs = INSTALLED_APPS_TTL_MS,
-  args,
-  list,
-}: LookupDeps & { args: () => string[]; list: (printed: string | undefined) => T[] }): () => Promise<T[]> {
+export function createInstalledAppsLookup<T>(
+  args: string[],
+  list: (printed: string | undefined) => T[],
+  { run, now = Date.now, ttlMs = INSTALLED_APPS_TTL_MS }: LookupDeps,
+): () => Promise<T[]> {
   let kept: { at: number; apps: T[] } | undefined;
   let pending: Promise<T[]> | undefined;
   return () => {
     if (kept && now() - kept.at < ttlMs) return Promise.resolve(kept.apps);
-    pending ??= run(args())
+    pending ??= run(args)
       .catch(() => undefined)
       .then((printed) => {
         const apps = list(printed);
@@ -144,5 +142,5 @@ export function createInstalledAppsLookup<T>({
 
 /** The apps of the "Open in" menu; a failed lookup lists the system apps only. */
 export function createOpenInAppsLookup(deps: LookupDeps): () => Promise<OpenInAppInfo[]> {
-  return createInstalledAppsLookup({ ...deps, args: () => installedAppsArgs(), list: listedOpenInApps });
+  return createInstalledAppsLookup(installedAppsArgs(), listedOpenInApps, deps);
 }

@@ -363,7 +363,6 @@
 "queue.cancelEditA11y" = "取消编辑";
 "queue.editItemA11y" = "编辑排队消息";
 "queue.previewImageA11y" = "预览图片 %@";
-"queue.closePreviewA11y" = "关闭预览";
 "queue.notice.alreadySent" = "原排队消息已经发出";
 "queue.notice.sentKeptDraft" = "原排队消息已发出，修改内容已保留";
 

@@ -56,5 +56,5 @@ export function listedFileApps(printed: string | undefined): FileAppInfo[] {
 }
 
 export function createFileAppsLookup(run: (args: string[]) => Promise<string | undefined>): () => Promise<FileAppInfo[]> {
-  return createInstalledAppsLookup({ run, args: () => installedAppsArgs(FILE_APPS.flatMap((app) => app.bundleIds)), list: listedFileApps });
+  return createInstalledAppsLookup(installedAppsArgs(FILE_APPS.flatMap((app) => app.bundleIds)), listedFileApps, { run });
 }

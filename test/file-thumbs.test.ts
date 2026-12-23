@@ -23,7 +23,7 @@ test("a tall picture's thumbnail is wide enough for the box it is shown in", () 
   assert.equal(widthOf({ width: 1080, height: 10_800 }), 720);
   assert.equal(widthOf({ width: 600, height: 6_000 }), 600, "never enlarged");
   const endless = { width: 1080, height: 108_000 };
-  assert.ok(widthOf(endless) * thumbMaxDim(endless) <= 12_100_000, "a client can decode it");
+  assert.ok(widthOf(endless) * thumbMaxDim(endless) <= 6_050_000, "a client can decode it");
   assert.equal(thumbMaxDim({ width: 1179, height: 2556 }), 960, "a phone screenshot is shown whole");
   assert.equal(thumbMaxDim({ width: 5000, height: 800 }), 960);
   assert.equal(thumbMaxDim(undefined), 960);

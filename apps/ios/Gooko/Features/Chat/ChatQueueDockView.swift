@@ -1,32 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// Fullscreen preview payload for images in the Queue Dock or Composer editing state.
-public struct QueuePreviewPayload: Identifiable, Sendable {
-    public let id = UUID()
-    public let items: [QueuePreviewItem]
-    public let initialIndex: Int
-
-    public init(items: [QueuePreviewItem], initialIndex: Int) {
-        self.items = items
-        self.initialIndex = initialIndex
-    }
-}
-
-public struct QueuePreviewItem: Identifiable, Sendable {
-    public let id: String
-    public let name: String
-    public let fileId: String?
-    public let localImage: UIImage?
-
-    public init(id: String, name: String, fileId: String? = nil, localImage: UIImage? = nil) {
-        self.id = id
-        self.name = name
-        self.fileId = fileId
-        self.localImage = localImage
-    }
-}
-
 /// Auto-dismissing frosted top pill toast for queue state notices (e.g. item sent while editing).
 struct ChatQueueNoticeToast: View {
     let message: String
@@ -69,7 +43,7 @@ public struct ChatQueueDockView: View {
     let onCancelEdit: () -> Void
     let onDelete: (QueuedMessage) -> Void
     let onClearAll: () -> Void
-    let onPreviewImages: (QueuePreviewPayload) -> Void
+    let onPreviewImages: ([ChatGalleryItem], Int) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .footnote) private var maxRowsHeight: CGFloat = 220
@@ -307,10 +281,7 @@ public struct ChatQueueDockView: View {
                     HStack(spacing: 6) {
                         ForEach(Array(imageAttachments.enumerated()), id: \.element.id) { idx, file in
                             QueueThumbButton(appState: appState, file: file) {
-                                let items = imageAttachments.map {
-                                    QueuePreviewItem(id: $0.id, name: $0.name, fileId: $0.id)
-                                }
-                                onPreviewImages(QueuePreviewPayload(items: items, initialIndex: idx))
+                                onPreviewImages(imageAttachments.map { ChatGalleryItem(source: .file($0)) }, idx)
                             }
                         }
                         ForEach(otherAttachments, id: \.id) { file in
@@ -444,109 +415,6 @@ private struct QueueThumbButton: View {
                 for: "file:\(fileId)#thumb", maxPixelSize: 256, topOnly: true
             ) { _ in
                 try await appState.readFileData(fileId: fileId, thumb: true)
-            }
-        }
-    }
-}
-
-/// Fullscreen swipeable image preview sheet for queued & composer attachments.
-public struct QueueImagePreviewSheet: View {
-    let appState: AppState
-    let payload: QueuePreviewPayload
-    @Environment(\.dismiss) private var dismiss
-    @State private var selectedIndex: Int
-
-    public init(appState: AppState, payload: QueuePreviewPayload) {
-        self.appState = appState
-        self.payload = payload
-        _selectedIndex = State(initialValue: max(0, min(payload.initialIndex, max(0, payload.items.count - 1))))
-    }
-
-    public var body: some View {
-        ZStack(alignment: .top) {
-            Color.black.ignoresSafeArea()
-
-            TabView(selection: $selectedIndex) {
-                ForEach(Array(payload.items.enumerated()), id: \.element.id) { index, item in
-                    QueuePreviewPage(appState: appState, item: item)
-                        .tag(index)
-                }
-            }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .ignoresSafeArea()
-
-            GlassEffectContainer(spacing: 12) {
-                HStack {
-                    if payload.items.count > 1 {
-                        Text("\(selectedIndex + 1) / \(payload.items.count)")
-                            .font(GookoFont.metaSemibold)
-                            .monospacedDigit()
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 32)
-                            .glassEffect(.regular, in: .capsule)
-                    }
-                    Spacer()
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(GookoFont.secondarySemibold)
-                            .foregroundStyle(.white)
-                            .frame(minWidth: 30, minHeight: 30)
-                    }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .accessibilityLabel(L10n.t("queue.closePreviewA11y"))
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-        }
-        .preferredColorScheme(.dark)
-    }
-}
-
-private struct QueuePreviewPage: View {
-    let appState: AppState
-    let item: QueuePreviewItem
-    @State private var loaded: UIImage?
-    @State private var scale: CGFloat = 1
-
-    var body: some View {
-        ZStack {
-            // The host's full picture once it is in; the tray's small one meanwhile.
-            if let image = loaded ?? item.localImage {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFit()
-                    .scaleEffect(scale)
-                    .gesture(
-                        MagnifyGesture()
-                            .onChanged { value in
-                                scale = max(1, min(4, value.magnification))
-                            }
-                            .onEnded { _ in
-                                if scale < 1.08 {
-                                    withAnimation(.snappy) { scale = 1 }
-                                }
-                            }
-                    )
-                    .onTapGesture(count: 2) {
-                        withAnimation(.snappy) {
-                            scale = scale > 1.1 ? 1 : 2.2
-                        }
-                    }
-            } else {
-                ProgressView()
-                    .tint(.white)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: item.id) {
-            guard let fileId = item.fileId else { return }
-            loaded = try? await appState.fileCache.image(for: "file:\(fileId)", maxPixelSize: 2048) { _ in
-                try await appState.readFileData(fileId: fileId, thumb: false)
             }
         }
     }

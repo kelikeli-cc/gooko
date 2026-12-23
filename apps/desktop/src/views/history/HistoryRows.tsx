@@ -109,7 +109,7 @@ export const FileRow = memo(function FileRow({ client, record, onGoTo }: { clien
   const preview = useFilePreview(client, source);
   const open = () => void preview.open();
   const actions = useFileActions(client, source, { onPreview: open });
-  const items = [...actions.items, { label: t("history.locate"), icon: IconBubble3, divider: true, onSelect: () => onGoTo(seq) }];
+  const items = () => [...actions.items(), { label: t("history.locate"), icon: IconBubble3, divider: true, onSelect: () => onGoTo(seq) }];
   return (
     <ContextMenu aria-label={file.name} items={items} onOpenChange={actions.onMenuOpenChange}>
       <div {...stylex.props(rowHoverMarker, styles.row)}>

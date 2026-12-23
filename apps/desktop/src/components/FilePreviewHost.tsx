@@ -32,7 +32,7 @@ function OpenFileView({ client, file: { key, source, view } }: { client: GookoCl
     case "video":
       return <VideoViewer client={client} source={source} onClose={close} />;
     case "image":
-      return <Picture client={client} source={source} blob={view.blob} copy={view.copy} onClose={close} />;
+      return <Picture client={client} source={source} blob={view.blob} onClose={close} />;
     case "dialog":
       return (
         <Suspense fallback={null}>
@@ -42,7 +42,7 @@ function OpenFileView({ client, file: { key, source, view } }: { client: GookoCl
   }
 }
 
-function Picture({ client, source, blob, copy, onClose }: { client: GookoClient; source: FileSource; blob: Blob; copy: boolean; onClose: () => void }) {
+function Picture({ client, source, blob, onClose }: { client: GookoClient; source: FileSource; blob: Blob; onClose: () => void }) {
   const url = useMemo(() => URL.createObjectURL(blob), [blob]);
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
   return (
@@ -54,7 +54,7 @@ function Picture({ client, source, blob, copy, onClose }: { client: GookoClient;
       client={client}
       url={url}
       name={source.name}
-      hostPath={copy ? undefined : source.path}
+      hostPath={source.path}
       meta={formatBytes(blob.size)}
     />
   );

@@ -36,12 +36,7 @@
       "icon": "gitlab"
     },
     {
-      "why": "one site's paths, the first rule that fits",
-      "url": "https://acme.atlassian.net/wiki/spaces/ENG",
-      "icon": "confluence"
-    },
-    {
-      "why": "the same site's other paths",
+      "why": "a site's paths that no earlier rule took",
       "url": "https://acme.atlassian.net/jira/boards/1",
       "icon": "jira"
     },

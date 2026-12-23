@@ -408,10 +408,7 @@ final class ChatRowView: UIView {
         case .continueAfterError: L10n.t("common.continue")
         case .copy: L10n.t("common.copy")
         case .openImage: L10n.t("chat.a11y.openImage")
-        case .openFile(_, let sourcePath, let displayName, _):
-            L10n.t(
-                "chat.a11y.openFile",
-                displayName.isEmpty ? ((sourcePath ?? "") as NSString).lastPathComponent : displayName)
+        case .openFile(let file): L10n.t("chat.a11y.openFile", file.name)
         case .openConversation: L10n.t("chat.result.openSession")
         case .quickReply(_, let label): label
         }

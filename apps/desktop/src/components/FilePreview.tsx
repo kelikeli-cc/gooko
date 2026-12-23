@@ -6,7 +6,7 @@ import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/Button";
 import { CodeBlock } from "@/components/ui/CodeBlock";
 import { Dialog } from "@/components/ui/Dialog";
-import { DropdownMenu } from "@/components/ui/Menu";
+import { DropdownMenu, type MenuItem } from "@/components/ui/Menu";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { IconArrowDownWall, IconChevronDownMedium } from "@/icons/central";
 import type { GookoClient } from "../client.ts";
@@ -24,22 +24,23 @@ import { FileMark } from "./LinkBrandIcon.tsx";
 import { Markdown } from "./Markdown.tsx";
 
 const MAX_TABLE_ROWS = 500;
+/** An export with hundreds of columns would be tens of thousands of cells, drawn at once. */
+const MAX_TABLE_COLUMNS = 60;
 
 export function FilePreview({ client, source, file, onClose }: { client: GookoClient; source: FileSource; file: PreviewedFile; onClose: () => void }) {
   const t = useT();
-  // A kept copy has no live file to open or reveal.
-  const shown = useMemo<FileSource>(() => (file.copy ? { ...source, path: undefined } : source), [source, file.copy]);
-  const actions = useFileActions(client, shown);
+  const actions = useFileActions(client, source);
   const [asSource, setAsSource] = useState(false);
   const { kind, text } = file;
   const drawn = text !== undefined && (kind === "markdown" || kind === "svg" || kind === "table");
   const size = file.size ?? source.size;
   const facts = [extensionLabel(source.name), size ? formatBytes(size) : undefined, file.copy ? t("media.fileKeptCopy") : undefined].filter(Boolean);
-  const where = shown.path ?? source.name;
+  const where = source.path ?? source.name;
   // The menu's ways to open it, in one list; downloading has its own button, and the path a copy button.
-  const openItems = actions.items
-    .filter((item) => item.label !== t("media.downloadFile") && item.label !== t("media.copyPath"))
-    .flatMap((item) => item.items?.map((app, i) => ({ ...app, divider: i === 0 })) ?? [item]);
+  const openItems = actions
+    .items()
+    .filter((item) => item.kind !== "download" && item.kind !== "copyPath")
+    .flatMap((item): MenuItem[] => item.items?.map((app, i) => ({ ...app, divider: i === 0 })) ?? [item]);
 
   let body: ReactNode;
   if (text !== undefined && drawn && !asSource) {
@@ -79,7 +80,7 @@ export function FilePreview({ client, source, file, onClose }: { client: GookoCl
           <span {...stylex.props(sharedStyles.mono, styles.path)} title={where}>
             {where}
           </span>
-          {shown.path && <CopyButton value={shown.path} label={t("media.copyPath")} />}
+          {source.path && <CopyButton value={source.path} label={t("media.copyPath")} />}
           <div {...stylex.props(styles.actions)}>
             {openItems.length > 0 && (
               <DropdownMenu
@@ -160,7 +161,7 @@ function TablePreview({ text, name }: { text: string; name: string }) {
   const { rows, more } = useMemo(() => parseDelimited(text, delimiterOf(name, text), MAX_TABLE_ROWS + 1), [text, name]);
   const [head = [], ...body] = rows;
   const columns = Math.max(0, ...rows.map((row) => row.length));
-  const cells = Array.from({ length: columns }, (_, i) => i);
+  const cells = Array.from({ length: Math.min(columns, MAX_TABLE_COLUMNS) }, (_, i) => i);
   // A column of numbers is lined up at its end, its heading too.
   const numeric = cells.map((c) => NUMBER.test(body.find((row) => row[c])?.[c]?.trim() ?? ""));
   return (
@@ -191,6 +192,7 @@ function TablePreview({ text, name }: { text: string; name: string }) {
         </table>
       </section>
       {more && <p {...stylex.props(styles.note)}>{t("media.tableCut", { count: MAX_TABLE_ROWS })}</p>}
+      {columns > MAX_TABLE_COLUMNS && <p {...stylex.props(styles.note)}>{t("media.tableColumnsCut", { count: MAX_TABLE_COLUMNS, total: columns })}</p>}
     </>
   );
 }

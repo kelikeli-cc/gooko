@@ -4,7 +4,6 @@ import type { DatabaseSync } from "node:sqlite";
 import { mayReadPath } from "../access.ts";
 import type { GookoHome } from "../home.ts";
 import type { FileObject } from "../protocol.ts";
-import { parseGookoUri } from "../shared/gooko-uri.ts";
 import type { EntryRow, Store } from "../store.ts";
 import { type RewriteMarkdownResult, rewriteMarkdownTargets } from "./markdown-rewrite.ts";
 import { entryScanScope, extractEntryFileTargets, FileScanQueue, scanEntryFilesSync } from "./scan-queue.ts";
@@ -155,9 +154,9 @@ export function rewriteAssistantMarkdown(
   };
 
   return rewriteMarkdownTargets(markdown, (hit) => {
-    if (hit.isGookoScheme) {
-      const uri = parseGookoUri(hit.target);
-      if (uri?.kind === "file") {
+    if (hit.gookoUri) {
+      const uri = hit.gookoUri;
+      if (uri.kind === "file") {
         if (!reader) return { kind: "drop" };
         const owned = queryOwnedFileMeta(db, reader.userId, uri.id);
         if (!owned) return { kind: "drop" };
@@ -174,7 +173,7 @@ export function rewriteAssistantMarkdown(
         return { kind: "file", file, fragment: uri.fragment };
       }
 
-      if (uri?.kind === "fs") {
+      if (uri.kind === "fs") {
         // If already archived by scan, upgrade to immutable `gooko://files/<id>`.
         const ref = matchRef(hit.role, hit.target);
         if (ref?.role === "markdown_dir" && ref.sourcePath) {

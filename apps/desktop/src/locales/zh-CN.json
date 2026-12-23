@@ -534,6 +534,7 @@
   "media.viewSource": "源码",
   "media.previewCut": "只显示开头 {size}",
   "media.tableCut": "只显示前 {count} 行",
+  "media.tableColumnsCut": "只显示前 {count} 列，共 {total} 列",
   "media.noPreview": "这种格式不能在这里预览",
   "media.longImage": "长图",
   "media.table": "表格",

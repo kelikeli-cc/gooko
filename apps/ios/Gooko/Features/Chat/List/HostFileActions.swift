@@ -2,31 +2,36 @@ import Photos
 import UIKit
 import UniformTypeIdentifiers
 
-/// A file on the host as a menu or the image viewer acts on it: its kept copy, its live path, or both.
-struct HostFile: Sendable, Equatable {
+/// A file or folder on the host as a menu, a chip or the image viewer acts on it: its kept copy, its live path, or both.
+struct HostFile: Sendable, Hashable {
     var fileId: String?
     var sourcePath: String?
     let name: String
     var isDir = false
+}
+
+extension HostFile {
+    init(_ file: FileObject) {
+        let path = file.sourcePath.flatMap { $0.isEmpty ? nil : $0 }
+        let name = file.name.isEmpty ? (path.map { ($0 as NSString).lastPathComponent } ?? file.id) : file.name
+        self.init(fileId: file.id, sourcePath: path, name: name)
+    }
+
+    init(path: String, isDir: Bool = false) {
+        self.init(sourcePath: path, name: (path as NSString).lastPathComponent, isDir: isDir)
+    }
 
     /// The very bytes a picture was shown from; nil while the host still writes it.
     init?(image source: ChatImageSource) {
         switch source {
         case .file(let file): self.init(fileId: file.id, name: Self.named(file.name, mediaType: file.mediaType))
-        case .fs(let path): self.init(sourcePath: path, name: (path as NSString).lastPathComponent)
+        case .fs(let path): self.init(path: path)
         case .pending: return nil
         }
     }
 
     init(video: ChatVideoInfo) {
         self.init(fileId: video.fileId, name: Self.named(video.name, mediaType: video.mediaType))
-    }
-
-    init(fileId: String? = nil, sourcePath: String? = nil, name: String, isDir: Bool = false) {
-        self.fileId = fileId
-        self.sourcePath = sourcePath
-        self.name = name
-        self.isDir = isDir
     }
 
     /// A name that is only a caption gets its type's extension: Photos, Files and other apps go by it.
@@ -48,20 +53,61 @@ struct HostFileActions {
     /// Tells the person it is done, where nothing else shows it.
     var done: (String) -> Void = { _ in }
 
+    /// The menu of a file: opening it first (without `open` it is on screen already), then what its kind allows.
+    func menu(for file: HostFile, open: (() -> Void)? = nil) -> UIMenu {
+        let kind = FilePreviewRules.kind(forName: file.name)
+        var items: [UIMenuElement] = []
+        func add(_ title: String, _ symbol: String, _ action: @escaping () -> Void) {
+            items.append(UIAction(title: title, image: UIImage(systemName: symbol)) { _ in action() })
+        }
+        if let open { add(L10n.t("chat.file.open"), file.isDir ? "folder" : "eye", open) }
+        if !file.isDir {
+            if kind == "image" { add(L10n.t("media.copyImage"), "doc.on.doc") { copyImage(file) } }
+            if kind == "image" || kind == "video" {
+                add(L10n.t("media.saveToPhotos"), "photo.badge.plus") {
+                    saveToPhotos(file, as: kind == "image" ? .photo : .video)
+                }
+            }
+            add(L10n.t("chat.file.saveToFiles"), "folder.badge.plus") { saveToFiles(file) }
+            add(L10n.t("common.share"), "square.and.arrow.up") { share(file) }
+        }
+        if let path = file.sourcePath {
+            add(L10n.t("chat.file.copyPath"), "link") {
+                UIPasteboard.general.string = path
+                done(L10n.t("common.copied"))
+            }
+        }
+        return UIMenu(title: open == nil ? "" : file.name, options: .displayInline, children: items)
+    }
+
     func copyImage(_ file: HostFile) {
         fetch(file) { url in
-            guard let data = try? Data(contentsOf: url) else { return fail(L10n.t("media.loadFailed")) }
-            // The file itself where every app can read it, so an animation still moves; other formats as a picture.
-            let type = UTType(filenameExtension: url.pathExtension)
-            if let type, [.png, .jpeg, .gif].contains(type) {
-                UIPasteboard.general.setData(data, forPasteboardType: type.identifier)
-            } else if let image = UIImage(data: data) {
-                UIPasteboard.general.image = image
-            } else {
-                return fail(L10n.t("media.loadFailed"))
+            Task {
+                switch await Self.copied(url) {
+                case .file(let data, let type): UIPasteboard.general.setData(data, forPasteboardType: type)
+                case .picture(let image): UIPasteboard.general.image = image
+                case nil: return fail(L10n.t("media.loadFailed"))
+                }
+                done(L10n.t("common.copied"))
             }
-            done(L10n.t("common.copied"))
         }
+    }
+
+    private enum Copied: Sendable {
+        case file(Data, type: String)
+        case picture(UIImage)
+    }
+
+    /// The file itself where every app can read it, so an animation still moves; other formats as a picture. Read away
+    /// from the main actor: it is the original, however large.
+    private nonisolated static func copied(_ url: URL) async -> Copied? {
+        await Task.detached(priority: .userInitiated) { () -> Copied? in
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            if let type = UTType(filenameExtension: url.pathExtension), [.png, .jpeg, .gif].contains(type) {
+                return .file(data, type: type.identifier)
+            }
+            return UIImage(data: data).map { .picture($0) }
+        }.value
     }
 
     func share(_ file: HostFile) {
@@ -118,57 +164,22 @@ extension ChatHistoryController {
             done: { [weak self] message in self?.notifyDone(message) })
     }
 
-    /// The menu of a picture or a video in a message.
+    /// The menu of a picture or a video in a message, which a tap opens.
     func mediaMenu(_ node: ChatImageNode) -> UIMenu? {
-        guard let file = node.video.map(HostFile.init(video:)) ?? HostFile(image: node.source) else { return nil }
-        let actions = fileActions
-        var items: [UIMenuElement] = []
-        if node.video == nil {
-            items.append(item(L10n.t("media.copyImage"), "doc.on.doc") { actions.copyImage(file) })
-        }
-        items.append(
-            item(L10n.t("media.saveToPhotos"), "square.and.arrow.down") {
-                actions.saveToPhotos(file, as: node.video == nil ? .photo : .video)
-            })
-        items.append(item(L10n.t("common.share"), "square.and.arrow.up") { actions.share(file) })
-        return UIMenu(children: items)
+        let file = node.video.map(HostFile.init(video:)) ?? HostFile(image: node.source)
+        return file.map { fileActions.menu(for: $0) }
     }
 
     /// The menu of a file or folder, on a link to it and on its chip.
     func fileMenu(_ file: HostFile) -> UIMenu {
-        let actions = fileActions
-        var items = [
-            item(L10n.t("chat.file.open"), file.isDir ? "folder" : "eye") { [weak self] in
-                self?.openFile(
-                    fileId: file.fileId, sourcePath: file.sourcePath, displayName: file.name, isDir: file.isDir)
-            }
-        ]
-        if !file.isDir {
-            items.append(item(L10n.t("chat.file.saveToFiles"), "square.and.arrow.down") { actions.saveToFiles(file) })
-            items.append(item(L10n.t("common.share"), "square.and.arrow.up") { actions.share(file) })
-        }
-        if let path = file.sourcePath, !path.isEmpty {
-            items.append(
-                item(L10n.t("chat.file.copyPath"), "link") { [weak self] in
-                    UIPasteboard.general.string = path
-                    self?.notifyCopied()
-                })
-        }
-        return UIMenu(title: file.name, options: .displayInline, children: items)
-    }
-
-    private func item(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> UIAction {
-        UIAction(title: title, image: UIImage(systemName: symbol)) { _ in action() }
+        fileActions.menu(for: file) { [weak self] in self?.openFile(file) }
     }
 }
 
 extension ChatRowLayout {
     /// The file whose chip is at `point`.
     func file(at point: CGPoint) -> HostFile? {
-        for case .tap(let frame, .openFile(let fileId, let sourcePath, let name, let isDir)) in nodes
-        where frame.contains(point) {
-            return HostFile(fileId: fileId, sourcePath: sourcePath, name: name, isDir: isDir)
-        }
+        for case .tap(let frame, .openFile(let file)) in nodes where frame.contains(point) { return file }
         return nil
     }
 }

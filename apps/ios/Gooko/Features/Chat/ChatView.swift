@@ -439,7 +439,9 @@ public struct ChatView: View {
                                     }
                                 }
                             },
-                            onPreviewImages: { queueEditor.previewPayload = $0 }
+                            onPreviewImages: {
+                                ChatImageViewerController.present($0, at: $1, appState: appState)
+                            }
                         )
                     }
                     if let batch = activePendingDecisions {
@@ -543,7 +545,9 @@ public struct ChatView: View {
                                 appState.draftStore.removeAttachment(id: id, for: conversationId)
                                 stagedAttachments = appState.draftStore.attachments(for: conversationId)
                             },
-                            onPreviewImages: { queueEditor.previewPayload = $0 }
+                            onPreviewImages: {
+                                ChatImageViewerController.present($0, at: $1, appState: appState)
+                            }
                         )
                         .syncComposerDraft(
                             store: appState.draftStore,
@@ -689,9 +693,6 @@ public struct ChatView: View {
                 NewTaskSheet(appState: appState, seed: seed) { startedId, _ in
                     appState.pendingMentionConversationId = startedId
                 }
-            }
-            .fullScreenCover(item: $queueEditor.previewPayload) { payload in
-                QueueImagePreviewSheet(appState: appState, payload: payload)
             }
             .onChange(of: viewModel.queuedMessages) { _, newQueue in
                 queueEditor.reconcile(

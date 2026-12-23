@@ -23,60 +23,37 @@ extension ChatHistoryController {
 
     /// Opens a file or directory: directories open `HostDirListController`, files try live `/v1/fs` first when
     /// `sourcePath` is known and fall back to the immutable `/v1/files/<id>` CAS copy in QuickLook.
-    func openFile(fileId: String?, sourcePath: String?, displayName: String, isDir: Bool) {
-        if isDir, let path = sourcePath, !path.isEmpty {
+    func openFile(_ file: HostFile) {
+        if file.isDir, let path = file.sourcePath {
             let nav = UINavigationController(
                 rootViewController: HostDirListController(path: path, appState: appState))
             topMostPresenter().present(nav, animated: true)
             return
         }
-        let name =
-            displayName.isEmpty
-            ? (sourcePath.map { ($0 as NSString).lastPathComponent } ?? fileId ?? "file")
-            : displayName
-        HostFileOpener.shared.open(
-            HostFile(fileId: fileId, sourcePath: sourcePath, name: name), appState: appState
-        ) { [weak self] in
-            self?.topMostPresenter()
+        HostFileOpener.shared.open(file, appState: appState) { [weak self] in self?.topMostPresenter() }
+    }
+
+    /// The file or folder a `gooko://` link inside `rowId` names; nil for one that leads nowhere (yet).
+    private func hostFile(_ uri: GookoURI, rowId: String?) -> HostFile? {
+        switch uri {
+        case .file(let id, _, _):
+            fileObject(id: id, inRowId: rowId).map { HostFile($0) } ?? HostFile(fileId: id, name: id)
+        case .fs(let path, let kind, _, _): HostFile(path: path, isDir: kind == "dir")
+        case .pending, .unknown: nil
         }
     }
 
     /// Resolves and opens a tapped `gooko://` link inside `rowId`.
     func openGookoURI(_ uri: GookoURI, rowId: String?) {
-        switch uri {
-        case .file(let id, _, _):
-            let file = fileObject(id: id, inRowId: rowId)
-            openFile(
-                fileId: id,
-                sourcePath: file?.sourcePath,
-                displayName: file?.name ?? id,
-                isDir: false
-            )
-        case .fs(let path, let kind, _, _):
-            openFile(
-                fileId: nil,
-                sourcePath: path,
-                displayName: (path as NSString).lastPathComponent,
-                isDir: kind == "dir"
-            )
-        case .pending, .unknown:
-            break
-        }
+        if let file = hostFile(uri, rowId: rowId) { openFile(file) }
     }
 
     /// The long-press menu of a link: open and copy a web page, or what can be done with a `gooko://` file or folder.
     func linkMenu(_ link: URL, rowId: String) -> UIMenu {
         if let uri = GookoURI.parse(link.absoluteString) {
-            switch uri {
-            case .file(let id, _, _):
-                let file = fileObject(id: id, inRowId: rowId)
-                return fileMenu(HostFile(fileId: id, sourcePath: file?.sourcePath, name: file?.name ?? id))
-            case .fs(let path, let kind, _, _):
-                return fileMenu(
-                    HostFile(sourcePath: path, name: (path as NSString).lastPathComponent, isDir: kind == "dir"))
-            case .pending(_, let name): return copyMenu(name.isEmpty ? "file" : name)
-            case .unknown(let raw): return copyMenu(raw)
-            }
+            if let file = hostFile(uri, rowId: rowId) { return fileMenu(file) }
+            if case .pending(_, let name) = uri { return copyMenu(name.isEmpty ? "file" : name) }
+            return copyMenu(link.absoluteString)
         }
         return UIMenu(
             title: link.host ?? link.absoluteString,

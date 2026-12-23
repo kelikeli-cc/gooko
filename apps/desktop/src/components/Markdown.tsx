@@ -326,20 +326,10 @@ function MarkdownLink({ href, children: linkChildren, ...rest }: { href?: string
     }
     if (gooko.kind === "file") {
       const file = env.files?.[gooko.id];
-      return (
-        <ChatFileChip
-          client={env.client}
-          file={file}
-          fileId={gooko.id}
-          path={file?.sourcePath}
-          line={gooko.line ?? file?.line}
-          label={linkChildren}
-          variant="inline"
-        />
-      );
+      return <ChatFileChip client={env.client} file={file} fileId={gooko.id} path={file?.sourcePath} label={linkChildren} variant="inline" />;
     }
     if (gooko.kind === "fs") {
-      return <ChatFileChip client={env.client} path={gooko.path} isDir={gooko.fsKind === "dir"} line={gooko.line} label={linkChildren} variant="inline" />;
+      return <ChatFileChip client={env.client} path={gooko.path} isDir={gooko.fsKind === "dir"} label={linkChildren} variant="inline" />;
     }
     return <span>{linkChildren}</span>;
   }

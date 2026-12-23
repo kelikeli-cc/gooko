@@ -22,7 +22,7 @@ import {
   rebuildEntityFts,
 } from "./search-fts.ts";
 import { stripGookoComments } from "./shared/gooko-comments.ts";
-import { resolveFileIconKind, resolveLinkIconKind } from "./shared/link-icons.ts";
+import { matchesDomain, resolveFileIconKind, resolveLinkIconKind } from "./shared/link-icons.ts";
 import { withoutFencedBlocks } from "./shared/markdown-fences.ts";
 import { safeSlice } from "./shared/message-format.ts";
 
@@ -84,10 +84,6 @@ export function escapeLike(raw: string): string {
 
 function escapeRegExp(raw: string): string {
   return raw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function matchesDomain(host: string, domain: string): boolean {
-  return host === domain || host.endsWith(`.${domain}`);
 }
 
 /**
@@ -356,7 +352,7 @@ function extractUrlEntity(rawUrl: string, label?: string): ExtractedSearchEntity
   }
 
   // Linear issue URL
-  if (matchesDomain(host, "linear.app")) {
+  if (iconKind === "linear") {
     const linear = LINEAR_ISSUE_RE.exec(parsed.pathname);
     if (linear) {
       const ticketKey = linear[1]!.toUpperCase();

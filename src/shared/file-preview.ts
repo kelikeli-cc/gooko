@@ -11,7 +11,7 @@ const KIND_BY_NAME = new Map<string, FilePreviewKind>(
   Object.entries(RULES.names).flatMap(([kind, names]) => names.map((name) => [name, kind as FilePreviewKind] as const)),
 );
 const ICONS: Readonly<Record<string, string | undefined>> = RULES.icons;
-const TEXT_MEDIA_TYPES = new Set(["application/json", "application/xml", "application/yaml", "application/toml", "application/sql"]);
+const EXT_BY_MEDIA_TYPE = new Map(Object.entries(RULES.mediaTypes));
 
 /** The side of the square a tall picture is cut to in a conversation, in points. */
 export const TALL_IMAGE_BOX = RULES.tallImage.box;
@@ -21,24 +21,37 @@ export function isTallImage(width: number, height: number): boolean {
   return width > 0 && height / width > RULES.tallImage.ratio;
 }
 
-function kindOfMediaType(mediaType: string | undefined): FilePreviewKind {
-  const mime = mediaType?.split(";")[0]?.trim().toLowerCase() ?? "";
-  if (mime === "image/svg+xml") return "svg";
-  if (mime.startsWith("image/")) return "image";
-  if (mime.startsWith("video/")) return "video";
-  if (mime.startsWith("audio/")) return "audio";
-  if (mime === "application/pdf") return "pdf";
-  if (mime === "text/html") return "web";
-  if (mime.startsWith("text/") || TEXT_MEDIA_TYPES.has(mime)) return "text";
-  return "unknown";
+/** A media type without its parameters: `text/plain` of `Text/Plain; charset=utf-8`. */
+export function baseMediaType(mediaType: string | undefined): string {
+  return mediaType?.split(";")[0]?.trim().toLowerCase() ?? "";
+}
+
+/** The extension of a file's last path part, lower case and without its dot; a leading dot is a hidden file's (`.env`). */
+export function extensionOf(pathOrName: string): string {
+  const name = pathOrName.slice(pathOrName.lastIndexOf("/") + 1).trim();
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+}
+
+/** The extension a file of this type gets when its name has none. */
+export function extensionForMediaType(mediaType: string | undefined): string | undefined {
+  return EXT_BY_MEDIA_TYPE.get(baseMediaType(mediaType));
+}
+
+export function kindOfMediaType(mediaType: string | undefined): FilePreviewKind {
+  const ext = extensionForMediaType(mediaType);
+  if (ext) return KIND_BY_EXT.get(ext) ?? "unknown";
+  const type = baseMediaType(mediaType).split("/")[0];
+  return type === "image" || type === "video" || type === "audio" || type === "text" ? type : "unknown";
 }
 
 /** The extension names the kind (a `.ts` is code, whatever its bytes look like); without a known one, the media type does. */
 export function filePreviewKind(pathOrName: string, mediaType?: string): FilePreviewKind {
-  const name = pathOrName.split("/").pop()?.trim().toLowerCase() ?? "";
-  const dot = name.lastIndexOf(".");
-  // A leading dot is a hidden file's (`.env`), not an extension's.
-  return KIND_BY_NAME.get(name) ?? (dot > 0 ? KIND_BY_EXT.get(name.slice(dot + 1)) : undefined) ?? kindOfMediaType(mediaType);
+  const name = pathOrName
+    .slice(pathOrName.lastIndexOf("/") + 1)
+    .trim()
+    .toLowerCase();
+  return KIND_BY_NAME.get(name) ?? KIND_BY_EXT.get(extensionOf(name)) ?? kindOfMediaType(mediaType);
 }
 
 /** The mark of a kind of file (src/shared/link-icons.ts names them); undefined for an unknown one. */

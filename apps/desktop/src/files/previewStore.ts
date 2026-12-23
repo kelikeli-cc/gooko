@@ -10,14 +10,12 @@ export interface PreviewedFile {
   /** The text stops after this many bytes; the file goes on. */
   readonly cutAt?: number;
   readonly size?: number;
-  /** The file itself is gone: this is the copy kept with the message. */
+  /** The file itself is gone: this is the copy kept with the message, and its source has no path. */
   readonly copy?: boolean;
 }
 
 export type FileView =
-  | { readonly as: "dir" | "video" }
-  | { readonly as: "image"; readonly blob: Blob; readonly copy: boolean }
-  | { readonly as: "dialog"; readonly file: PreviewedFile };
+  { readonly as: "dir" | "video" } | { readonly as: "image"; readonly blob: Blob } | { readonly as: "dialog"; readonly file: PreviewedFile };
 
 export interface OpenFile {
   readonly key: number;
