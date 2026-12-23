@@ -77,7 +77,7 @@ export function getStoredFile(db: DatabaseSync, id: string): StoredFileRecord | 
   return mapStoredFileRow(row);
 }
 
-function mapStoredFileRow(row: {
+export function mapStoredFileRow(row: {
   id: string;
   sniffed_type: string | null;
   size: number;

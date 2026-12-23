@@ -10,6 +10,7 @@ import { test } from "node:test";
 import {
   type AssistantInfo,
   type ConversationInfo,
+  type ConversationRecordsResponse,
   type LiveEvent,
   PROTOCOL_VERSION,
   type ProjectedEntry,
@@ -571,6 +572,38 @@ function liveSampleName(event: LiveEvent): string {
   return `${at} ${kind}`;
 }
 
+/** One record of each kind: a page holds only one kind, but the clients read them all with one decoder. */
+const conversationRecords = {
+  records: [
+    {
+      kind: "message",
+      seq: 42,
+      entryId: "e-42",
+      timestampMs: 1_765_000_000_000,
+      role: "user",
+      senderName: "Release notes",
+      snippet: "Ship it on Friday",
+      highlights: [[0, 4]],
+    },
+    { kind: "message", seq: 41, entryId: "e-41", timestampMs: 1_765_000_000_000, role: "assistant", snippet: "Done.", highlights: [] },
+    { kind: "media", seq: 40, entryId: "e-40", timestampMs: 1_765_000_000_000, file: sampleImageFile },
+    { kind: "file", seq: 39, entryId: "e-39", timestampMs: 1_765_000_000_000, file: sampleReportFile },
+    {
+      kind: "link",
+      seq: 38,
+      entryId: "e-38",
+      timestampMs: 1_765_000_000_000,
+      url: "https://github.com/acme/app/pull/12",
+      title: "acme/app#12",
+      host: "github.com",
+      iconKind: "github",
+    },
+    { kind: "link", seq: 37, entryId: "e-37", timestampMs: 1_765_000_000_000, url: "https://example.com/a", title: "Guide", host: "example.com" },
+  ],
+  cursor: "37:5",
+  indexing: { done: 3, total: 10 },
+} satisfies ConversationRecordsResponse;
+
 const samples: { readonly name: string; readonly message: ServerMessage }[] = [
   {
     name: "welcome, everything set",
@@ -1029,6 +1062,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
     },
   },
   { name: "response", message: { t: "response", key: "r1", result: { ok: true } } },
+  { name: "response, conversation records", message: { t: "response", key: "r3", result: conversationRecords } },
   { name: "response, failed", message: { t: "response", key: "r2", error: "Not found" } },
   { name: "error", message: { t: "error", message: "bad request" } },
   { name: "paired", message: { t: "paired", deviceId: "dev-9", token: "t".repeat(40) } },

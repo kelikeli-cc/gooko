@@ -11,6 +11,7 @@ import type { BrowserController } from "../browser-control.ts";
 import { clientError, type LocalText } from "../client-errors.ts";
 import type { ComputerController } from "../computer-control.ts";
 import { parseQueueMutation } from "../conversation-queue.ts";
+import { conversationRecords, RECORD_KINDS } from "../conversation-records.ts";
 import type { ConversationHost } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import type { Jobs } from "../jobs/jobs.ts";
@@ -257,6 +258,21 @@ async function handleCoreRequest(ctx: GookoRequestContext, method: MethodsIn<"co
         },
         ctx.prSummary,
       );
+    }
+    case "conversation_records": {
+      const conversation = need("conversation");
+      const kind = RECORD_KINDS.find((k) => k === params.kind);
+      if (!kind) throw new Error("conversation_records requires kind");
+      const num = (key: string) => (typeof params[key] === "number" && Number.isFinite(params[key]) ? params[key] : undefined);
+      return conversationRecords(ctx.store.searchIndex, {
+        conversationId: conversation,
+        kind,
+        query: str("query"),
+        sinceMs: num("sinceMs"),
+        untilMs: num("untilMs"),
+        cursor: str("cursor"),
+        limit: num("limit"),
+      });
     }
     case "history_around": {
       const conversation = need("conversation");

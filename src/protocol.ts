@@ -1147,6 +1147,51 @@ export interface SearchResponse {
   readonly totalMessages?: number;
 }
 
+/** What of one conversation `conversation_records` lists. */
+export type RecordKind = "message" | "media" | "file" | "link";
+
+interface RecordBase {
+  /** Where it is in the conversation (`history_around` goes there). */
+  readonly seq: number;
+  readonly entryId: string;
+  readonly timestampMs: number;
+}
+
+export interface MessageRecord extends RecordBase {
+  readonly kind: "message";
+  readonly role: SearchMessageHit["role"];
+  /** Who wrote a `user` message that another assistant sent. */
+  readonly senderName?: string;
+  readonly snippet: string;
+  readonly highlights: readonly (readonly [number, number])[];
+}
+
+/** A picture or a video (`media`), or any other file (`file`), that was sent or shown in the conversation. */
+export interface FileRecord extends RecordBase {
+  readonly kind: "media" | "file";
+  readonly file: FileObject;
+}
+
+export interface LinkRecord extends RecordBase {
+  readonly kind: "link";
+  readonly url: string;
+  readonly title: string;
+  readonly host: string;
+  readonly iconKind?: string;
+}
+
+export type ConversationRecord = MessageRecord | FileRecord | LinkRecord;
+
+/**
+ * One conversation's records of one kind, newest first. A file or a link that came up more than once is listed once,
+ * where it came up last. `cursor` (absent: that was all) asks for the ones before.
+ */
+export interface ConversationRecordsResponse {
+  readonly records: readonly ConversationRecord[];
+  readonly cursor?: string;
+  readonly indexing?: SearchResponse["indexing"];
+}
+
 export interface HistoryAroundResponse {
   readonly conversation: string;
   readonly epoch: number;

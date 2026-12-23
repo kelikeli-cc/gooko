@@ -25,6 +25,7 @@ export interface MethodSpec {
 
 export const METHODS = {
   search: { area: "core", access: "self" },
+  conversation_records: { area: "core", access: "conversation" },
   history_around: { area: "core", access: "conversation" },
   create_session: { area: "sessions", access: "self", mutating: true },
   list_assistants: { area: "core", access: "self" },

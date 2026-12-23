@@ -177,7 +177,7 @@ export class Store {
   readonly #db: DatabaseSync;
   readonly #accounts: Accounts;
   readonly #stmts = new Map<string, StatementSync>();
-  readonly #search: SearchIndex;
+  readonly searchIndex: SearchIndex;
   #worktreesVersion = 0;
   #worktreesCache?: readonly { readonly userId: string; readonly path: string }[];
   /** Each person's memory/ files in the search index (src/memory/search-index.ts). */
@@ -369,7 +369,7 @@ export class Store {
     this.#db.exec("CREATE INDEX IF NOT EXISTS idx_commands_run_id ON commands (run_id) WHERE run_id IS NOT NULL;");
     this.files = new FilesStore(this.#db);
     this.#accounts = new Accounts(this.#db);
-    this.#search = new SearchIndex(this.#db);
+    this.searchIndex = new SearchIndex(this.#db);
     this.memory = new MemoryIndex(this.#db);
     this.push = new PushStore(this.#db);
     this.methodUse = new MethodUse(this.#db);
@@ -649,7 +649,7 @@ export class Store {
 
   /** Re-indexes `file_refs` entities in SearchIndex for an entry after async/sync file scanning finishes. */
   indexEntryFiles(conversationId: string, entryId: string): void {
-    this.#search.indexEntryFiles(conversationId, entryId);
+    this.searchIndex.indexEntryFiles(conversationId, entryId);
   }
 
   /** Scoped clean user message for a command-keyed prompt belonging to `conversationId`. */
@@ -889,7 +889,7 @@ export class Store {
             }
           }
           const cmdMessage = cmdRow ? extractCommandUserPayload(cmdRow.command).message : undefined;
-          if (shouldIndex) this.#search.indexEntry(conversationId, seq, entry.id, entry, cmdMessage, { commandKey: storedKey });
+          if (shouldIndex) this.searchIndex.indexEntry(conversationId, seq, entry.id, entry, cmdMessage, { commandKey: storedKey });
           // Background usage entries (e.g. prompt cache warming) are cost bookkeeping, not conversation activity:
           // advancing last_activity_at for them reorders idle sessions and delays quiet-time hooks (pr-follow, tidy, capture).
           const ts = Date.parse((entry as { timestamp?: string }).timestamp ?? "");
@@ -999,19 +999,19 @@ export class Store {
 
   /** Full-text and structured entity search across conversations, messages, links, PRs, tickets, and files. */
   search(input: SearchQueryInput, prLookup?: (conversationId: string) => ConversationPrSummary | undefined): SearchResponse {
-    return this.#search.search(input, prLookup);
+    return this.searchIndex.search(input, prLookup);
   }
 
   upsertConversationPrEntity(conversationId: string, pr: PrInfo): void {
-    this.#search.upsertConversationPr(conversationId, pr);
+    this.searchIndex.upsertConversationPr(conversationId, pr);
   }
 
   startSearchBackfill(signal?: AbortSignal): void {
-    this.#search.startBackfill(signal);
+    this.searchIndex.startBackfill(signal);
   }
 
   backfillSearchSync(): number {
-    return this.#search.backfillAllSync();
+    return this.searchIndex.backfillAllSync();
   }
 
   entryCount(conversationId: string): number {

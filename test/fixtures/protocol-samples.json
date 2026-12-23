@@ -2289,6 +2289,88 @@
     }
   },
   {
+    "name": "response, conversation records",
+    "message": {
+      "t": "response",
+      "key": "r3",
+      "result": {
+        "records": [
+          {
+            "kind": "message",
+            "seq": 42,
+            "entryId": "e-42",
+            "timestampMs": 1765000000000,
+            "role": "user",
+            "senderName": "Release notes",
+            "snippet": "Ship it on Friday",
+            "highlights": [[0, 4]]
+          },
+          {
+            "kind": "message",
+            "seq": 41,
+            "entryId": "e-41",
+            "timestampMs": 1765000000000,
+            "role": "assistant",
+            "snippet": "Done.",
+            "highlights": []
+          },
+          {
+            "kind": "media",
+            "seq": 40,
+            "entryId": "e-40",
+            "timestampMs": 1765000000000,
+            "file": {
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "name": "shot.png",
+              "mediaType": "image/png",
+              "size": 1024,
+              "width": 640,
+              "height": 480
+            }
+          },
+          {
+            "kind": "file",
+            "seq": 39,
+            "entryId": "e-39",
+            "timestampMs": 1765000000000,
+            "file": {
+              "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "name": "report.md",
+              "mediaType": "text/markdown",
+              "size": 2048,
+              "sourcePath": "/tmp/report.md",
+              "line": 3
+            }
+          },
+          {
+            "kind": "link",
+            "seq": 38,
+            "entryId": "e-38",
+            "timestampMs": 1765000000000,
+            "url": "https://github.com/acme/app/pull/12",
+            "title": "acme/app#12",
+            "host": "github.com",
+            "iconKind": "github"
+          },
+          {
+            "kind": "link",
+            "seq": 37,
+            "entryId": "e-37",
+            "timestampMs": 1765000000000,
+            "url": "https://example.com/a",
+            "title": "Guide",
+            "host": "example.com"
+          }
+        ],
+        "cursor": "37:5",
+        "indexing": {
+          "done": 3,
+          "total": 10
+        }
+      }
+    }
+  },
+  {
     "name": "response, failed",
     "message": {
       "t": "response",
