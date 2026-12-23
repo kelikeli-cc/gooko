@@ -54,6 +54,40 @@ test("each turn: the repository's skill first, then the person's own and shared 
   }
 });
 
+test("in its project, a project's skill is used before the person's own, shared and built-in ones; off, the next one is", () => {
+  const root = mkdtempSync(join(tmpdir(), "gooko-skill-turn-"));
+  try {
+    const write = (layer: string, name: string) => {
+      mkdirSync(join(root, layer, name), { recursive: true });
+      writeFileSync(join(root, layer, name, "SKILL.md"), `---\nname: ${name}\ndescription: ${name}\n---\nDo it.\n`);
+      return join(root, layer, name, "SKILL.md");
+    };
+    const dirs = {
+      project: join(root, "project"),
+      own: join(root, "own"),
+      shared: join(root, "shared"),
+      builtin: join(root, "builtin"),
+      cwd: join(root, "repo"),
+    };
+    const review = write("project", "code-review");
+    write("builtin", "code-review");
+    write("project", "release");
+    write("own", "release");
+    write("shared", "release");
+    // Pi loads one skill of a name, so at start the built-in one is not among them.
+    const loaded = loadSkillsFromDir({ dir: dirs.project, source: "path" }).skills;
+    const used = (off: string[], elsewhere = false) =>
+      refreshSkills(elsewhere ? [] : loaded, { ...dirs, ...(elsewhere ? { project: undefined } : {}) }, new Set(off))
+        .map((s) => `${s.name}@${s.filePath.slice(root.length + 1).split("/")[0]}`)
+        .sort();
+    assert.deepEqual(used([]), ["code-review@project", "release@project"]);
+    assert.deepEqual(used([review]), ["code-review@builtin", "release@project"]);
+    assert.deepEqual(used([], true), ["code-review@builtin", "release@own"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("the built-in host-automation skill is left out only when the conversation has neither the browser nor the computer", () => {
   const builtin = loadSkillsFromDir({ dir: dirname(dirname(HOST_AUTOMATION_SKILL)), source: "path" }).skills;
   assert.ok(builtin.some((s) => s.name === "host-automation"));

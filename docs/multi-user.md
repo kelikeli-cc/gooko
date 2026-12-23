@@ -181,8 +181,8 @@ with them (`followDefaults`).
   (`users/<id>/gooko/skills`, usable in all of the person's conversations, sessions included) and project
   (`projects/<id>/skills`). Which skills are on is per person: every turn the bridge asks `context` for the skills this
   person turned off, and a conversation already running (of any kind) loses such a skill from its next turn
-  (`extensions/skill-precedence.ts`). Of skills with one name, the personal one is used, then the shared, the built-in
-  and the project's; a `SKILL.md` Pi cannot load is listed with the reason (`SkillInfo.problem`, `src/skills.ts`).
+  (`extensions/skill-precedence.ts`). Of skills with one name, the project's is used in its own project, then the
+  personal, the shared and the built-in one (a repository's own comes before them all); a `SKILL.md` Pi cannot load is listed with the reason (`SkillInfo.problem`, `src/skills.ts`).
 - **Secrets:** one vault per person (`src/vault/vaults.ts`, `src/vault/`). The install has one random 32-byte master
   key: on a Mac an item in the login Keychain (`gooko.vault` / `master-key-v1`; any other `GOOKO_HOME` has its own
   item `gooko.vault.<path hash>`, so tests and the updater's trial run never touch the real one). It can instead come

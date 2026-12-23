@@ -180,21 +180,16 @@ export function listSkills(
     ...builtinSkillDirs().flatMap(({ dir, label }) => collectFromDir(dir, "builtin", disabled, { sourceLabel: label, editable: false })),
   ];
 
-  // Skills of one name where both apply: the person's own first, then the shared one, then the built-in one; in its
-  // project's sessions, a project's skill comes after all of them (extensions/skill-precedence.ts refreshSkills).
-  const globalWinners = new Map<string, string>();
-  const annotated = all.map((skill) => {
+  // Skills of one name where both apply: the person's own first, then the shared one, then the built-in one
+  // (extensions/skill-precedence.ts refreshSkills). A project's comes before them in its own project, and only there,
+  // so it neither is replaced nor marks another as replaced.
+  const winners = new Map<string, string>();
+  return all.map((skill) => {
     if (!skill.enabled || skill.scope === "project") return skill;
-    const winner = globalWinners.get(skill.name);
-    if (!winner) {
-      globalWinners.set(skill.name, skill.id);
-      return skill;
-    }
-    return { ...skill, shadowedBy: winner };
-  });
-  return annotated.map((skill) => {
-    const winner = skill.enabled && skill.scope === "project" ? globalWinners.get(skill.name) : undefined;
-    return winner ? { ...skill, shadowedBy: winner } : skill;
+    const winner = winners.get(skill.name);
+    if (winner) return { ...skill, shadowedBy: winner };
+    winners.set(skill.name, skill.id);
+    return skill;
   });
 }
 

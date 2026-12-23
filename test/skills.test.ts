@@ -128,7 +128,7 @@ test("a skill Pi cannot load is listed with why, and saving it puts it right", a
   }
 });
 
-test("a project's skill is marked when one of the person's own, a shared or a built-in one is used in its place", async () => {
+test("a project's skill of the same name replaces the person's own in its project only: neither is marked as unused", async () => {
   const { home, assistantDir, cleanup } = tempHome();
   try {
     await commitsSettled();
@@ -137,9 +137,14 @@ test("a project's skill is marked when one of the person's own, a shared or a bu
     writeFileSync(join(dir, "project.json"), "{}");
     save(home, assistantDir, "release");
     const project = { id: "app", title: "App" } as Project;
-    const shadowed = (disabled: string[]) => listSkills(home, assistantDir, [project], disabled).find((s) => s.id === "project:app:release")?.shadowedBy;
-    assert.equal(shadowed([]), "assistant:release");
-    assert.equal(shadowed(["assistant:release"]), undefined);
+    const named = listSkills(home, assistantDir, [project], []).filter((s) => s.name === "release");
+    assert.deepEqual(
+      named.map((s) => [s.id, s.shadowedBy]),
+      [
+        ["assistant:release", undefined],
+        ["project:app:release", undefined],
+      ],
+    );
     await commitsSettled();
   } finally {
     cleanup();
