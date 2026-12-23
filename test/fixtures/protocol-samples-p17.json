@@ -71,7 +71,8 @@
             "url": "https://github.com/acme/app/pull/12",
             "state": "open",
             "draft": false,
-            "checks": "pending"
+            "checks": "pending",
+            "tone": "pending"
           },
           "runningJobs": 1,
           "pendingJobs": 2
@@ -208,6 +209,11 @@
           "summary": "Draft is written; the numbers in section 3 are not checked yet.",
           "attention": "parked",
           "reason": "parked",
+          "word": "parked",
+          "row": {
+            "line": "Dana: the numbers in section 3",
+            "until": 1765800000000
+          },
           "line": "Look at the draft",
           "activity": "checks",
           "project": "app",
@@ -238,6 +244,8 @@
           "title": "Renew the domain",
           "attention": "quiet",
           "reason": "idle",
+          "word": "idle",
+          "row": {},
           "createdAt": 1765000000000,
           "updatedAt": 1765000000000
         }
@@ -267,6 +275,11 @@
           "createdAt": 1765000000000
         }
       ],
+      "taskCounts": {
+        "waiting": 2,
+        "news": 1
+      },
+      "badge": 3,
       "drafts": {
         "main_u1": {
           "text": "half a thought",
@@ -406,7 +419,8 @@
             "url": "https://github.com/acme/app/pull/12",
             "state": "open",
             "draft": false,
-            "checks": "pending"
+            "checks": "pending",
+            "tone": "pending"
           },
           "runningJobs": 1,
           "pendingJobs": 2
@@ -561,6 +575,11 @@
           "summary": "Draft is written; the numbers in section 3 are not checked yet.",
           "attention": "parked",
           "reason": "parked",
+          "word": "parked",
+          "row": {
+            "line": "Dana: the numbers in section 3",
+            "until": 1765800000000
+          },
           "line": "Look at the draft",
           "activity": "checks",
           "project": "app",
@@ -585,12 +604,30 @@
           "updatedAt": 1765300000000
         },
         {
+          "id": "s-3",
+          "userId": "u1",
+          "list": "main_u1",
+          "title": "Renew the domain",
+          "attention": "yours",
+          "reason": "woke",
+          "word": "woke",
+          "row": {
+            "word": "woke",
+            "line": "Waiting on the invoice"
+          },
+          "createdAt": 1765000000000,
+          "updatedAt": 1765000000000,
+          "line": "Waiting on the invoice"
+        },
+        {
           "id": "s-2",
           "userId": "u1",
           "list": "main_u1",
           "title": "Renew the domain",
           "attention": "quiet",
           "reason": "idle",
+          "word": "idle",
+          "row": {},
           "createdAt": 1765000000000,
           "updatedAt": 1765000000000
         }
@@ -619,7 +656,18 @@
           "asked": true,
           "createdAt": 1765000000000
         }
-      ]
+      ],
+      "taskCounts": {
+        "waiting": 1,
+        "news": 0
+      }
+    }
+  },
+  {
+    "name": "badge",
+    "message": {
+      "t": "badge",
+      "badge": 3
     }
   },
   {

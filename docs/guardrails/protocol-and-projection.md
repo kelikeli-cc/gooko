@@ -7,7 +7,7 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
 `src/conversation-input.ts`, `src/store-commands.ts`, `src/conversation-runtime.ts` (`buildSnapshotMessage`),
 `src/conversation-fit.ts` (`projectLiveEvent`, `fitDraft`), what the server works out for the apps
 (`src/shared/tool-step.ts`, `src/shared/step-time.ts`, `src/shared/receipts.ts`, `src/shared/turn-tally.ts`,
-`src/shared/draft-parts.ts`),
+`src/shared/draft-parts.ts`, `src/shared/task-view.ts`, `src/shared/pr-tone.ts`, `src/sessions/next-steps.ts`),
 `src/shared/turn-start.ts`, `apps/desktop/src/historyMerge.ts`, `apps/desktop/src/olderServer.ts`,
 `apps/desktop/src/clientEarlier.ts`, `apps/desktop/electron/history-cache.ts`,
 `apps/ios/Gooko/Store/EarlierHistory.swift`, `apps/ios/Gooko/Network/ProtocolModels.swift`,
@@ -69,7 +69,7 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   what the server sends to every version in the window, and the iOS tests decode their samples too. A change an older
   app cannot read raises `MIN_CLIENT_PROTOCOL` with `PROTOCOL_VERSION`. The desktop app following an older server
   fills in what it cannot draw without (`apps/desktop/src/olderServer.ts`: a draft without `parts`, a tool call
-  without its `step`) and translates nothing else; iOS decodes a missing `step` as an unlabeled one and drops a frame
+  without its `step`, the order, words and counts of tasks, a pull request's `tone`) and translates nothing else; iOS decodes a missing `step` as an unlabeled one and drops a frame
   it cannot decode.
 - **I9 A string cut for the wire is still text.** Cut what goes to the apps with `safeSlice`
   (`src/shared/message-format.ts`) or `cutUriSafe`, never a plain `slice`: they keep UTF-16 pairs whole. JSON carries
@@ -92,6 +92,11 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   page, a page that starts inside a turn, a live entry and an `entry_updated`: it reads back in the store as far as it
   needs. The tally kept of each conversation's newest entry only saves that reading, and is used only for the entry
   right after it. An app reads what a turn came to off the turn's last entry and never works it out itself.
+- **I13 What a list shows is decided once, on the server.** The order of tasks, what a row says (`word`, `row`), the
+  numbers beside "For you" (`taskCounts`), a pull request's `tone` and the next steps of a session with the messages they
+  send are worked out in `src/shared/task-view.ts`, `src/shared/pr-tone.ts` and `src/sessions/next-steps.ts`. An app
+  filters by `attention`, puts keys into words and writes times; it never sorts tasks, counts them for a badge, reads a
+  color out of a pull request's state, or writes a message to the model.
 
 ## Before you change it
 
@@ -128,7 +133,7 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   `test/entry-projection.test.ts`,
   `test/input-origin.test.ts`, `test/desktop-history-cache.test.ts`, `test/pbt-desktop-state.test.ts`,
   `test/desktop-client.test.ts` (an older server), `test/draft-parts.test.ts`, `test/tool-summary.test.ts`,
-  `test/receipts.test.ts`, `test/entry-facts.test.ts` (I12), `test/turn-assembly.test.ts` (the cases both apps run:
+  `test/receipts.test.ts`, `test/task-view.test.ts` and `test/next-steps.test.ts` (I13), `test/entry-facts.test.ts` (I12), `test/turn-assembly.test.ts` (the cases both apps run:
   `test/fixtures/turn-assembly.json`)
 - `pnpm verify`: `test/turn-aligned-window.test.ts`, the older-history cases in `test/desktop-client.test.ts`
 - `pnpm test:tear`: `test/models/protocol-sync.tear.ts`, `test/models/history-paging.tear.ts`
