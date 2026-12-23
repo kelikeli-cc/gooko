@@ -12,6 +12,7 @@
       "!apps/desktop/dist",
       "!apps/desktop/dist-electron",
       "!apps/desktop/out",
+      "!apps/desktop/src/assets/brands",
       "!apps/desktop/src/assets/providers",
       "!apps/desktop/src/locales/*.json",
       "!docs",

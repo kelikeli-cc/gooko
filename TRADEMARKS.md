@@ -21,7 +21,8 @@ A fork that publishes its own build changes:
   `Local.xcconfig` beside it (gitignored; start from `Local.xcconfig.example`);
 - the name, icon and characters in the folders listed above.
 
-`apps/desktop/src/assets/providers/` holds the model providers' logos, which belong to those companies, not Gooko
-artwork: see the README in that folder and [NOTICE](NOTICE).
+`apps/desktop/src/assets/providers/` holds the model providers' logos and `apps/desktop/src/assets/brands/` those of
+the services an integration connects to. They belong to those companies, not Gooko artwork: see the README in each
+folder and [NOTICE](NOTICE).
 
 Questions: open an issue.

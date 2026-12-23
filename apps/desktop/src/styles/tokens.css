@@ -126,9 +126,11 @@
   --field-invalid-focus: 0 0 0 1px color-mix(in srgb, var(--danger) 75%, transparent), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
 }
 
-/* Not interface tokens: the colors of the brand and file-type marks beside links (components/LinkBrandIcon.tsx),
-   kept apart from the black-and-white tokens above. */
+/* Not interface tokens: the colors of the brand and file-type marks beside links (components/LinkBrandIcon.tsx) and
+   the tile behind an integration's logo, kept apart from the black-and-white tokens above. */
 :root {
+  /* White in dark too: the logos keep their own colors, and many are black. */
+  --brand-paper: #ffffff;
   --link-icon-spreadsheet: light-dark(#1d8348, #34c759);
   --link-icon-red: light-dark(#d92d20, #ff6961);
   --link-icon-doc: light-dark(#2563eb, #60a5fa);

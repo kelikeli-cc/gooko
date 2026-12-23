@@ -18,6 +18,10 @@ models.dev (https://github.com/anomalyco/models.dev), MIT License, Copyright (c)
   - apps/desktop/src/assets/providers/: the model providers' one-color logos (source and renames in the README
     there, the license text in LICENSE.md). The logos are their owners' trademarks.
 
+SVG Logos by Gil Barbara (https://github.com/gilbarbara/logos), CC0 1.0
+  - apps/desktop/src/assets/brands/: the logos of the services an integration connects to (source in the README
+    there). The logos are their owners' trademarks; they are used to name each service and imply no endorsement.
+
 Simple Icons, CC0
   - apps/desktop/src/components/LinkBrandIcon.tsx and apps/ios/Gooko/Features/Chat/List/ChatLinkIcons.swift (the
     same paths): the brand marks shown beside links. The marks are their owners' trademarks; they are used to name
