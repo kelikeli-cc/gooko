@@ -144,7 +144,7 @@ export async function handleTaskRequest(ctx: GookoRequestContext, method: Method
     const row = ctx.store.conversation(sessionId);
     if (row && row.status !== "archived") {
       const result = await ctx.archive(sessionId, { language: client.language });
-      tasks.sessionGone(sessionId);
+      if (ctx.store.conversation(sessionId)?.status === "archived") tasks.sessionGone(sessionId);
       return result.kept || result.scriptFailed ? result.note : undefined;
     }
     tasks.sessionGone(sessionId);
@@ -306,6 +306,9 @@ export async function handleTaskRequest(ctx: GookoRequestContext, method: Method
       // One taken off the list is still theirs to bring back. Taken off, its session is put away with it.
       const task = own(need("id"), restore);
       const note = restore ? undefined : await putAway(task);
+      // Written in again meanwhile: it is not taken off the list after all.
+      const now = own(task.id, restore);
+      if (!restore && now.sessionId) return { task: taskInfoOf(now), ...(note ? { note } : {}) };
       return { task: taskInfoOf(tasks.archive(task.id, !restore)), ...(note ? { note } : {}) };
     }
     case "task_hand": {

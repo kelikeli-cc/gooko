@@ -246,8 +246,9 @@ export async function handleSessionDialog(
         return { sent: false, reason: "not_running", note: "Session is not currently running a turn; nothing was sent." };
       }
       const finished = ctx.tasks.finishedOf(found.id);
+      const asked = personSaidThisTurn(ctx.store, row.id) !== undefined;
       // Finished is finished: it is taken up again on its person's word, not by an assistant that was woken or runs on a schedule.
-      if ((found.status === "archived" || (finished && finished.doneBy !== DONE_BY_SERVER)) && personSaidThisTurn(ctx.store, row.id) === undefined)
+      if ((found.status === "archived" || (finished && finished.doneBy !== DONE_BY_SERVER)) && !asked)
         return {
           sent: false,
           reason: "finished",
@@ -289,6 +290,7 @@ export async function handleSessionDialog(
           sender,
           details: { kind: "peer", assistantId: sender.id, conversationId: sender.conversationId, name: sender.name },
           ...(onlyIfRunning ? { onlyIfRunning: true } : {}),
+          ...(asked ? {} : { onlyIfOpen: true }),
         },
       );
       if (ack.t === "ack" && ack.status !== "failed") {
@@ -332,7 +334,7 @@ export async function handleSessionDialog(
     case "archive_session": {
       const { id } = session();
       const archived = await ctx.archive(id, { deleteBranch: input.delete_branch === true });
-      ctx.tasks.sessionGone(id);
+      if (ctx.store.conversation(id)?.status === "archived") ctx.tasks.sessionGone(id);
       return { result: archived.note };
     }
     default:

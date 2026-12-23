@@ -1,7 +1,7 @@
 // Real Pi E2E for a finished session that is written in again (src/sessions/revive.ts): its folder is gone, and the
 // same Pi session has to go on in the new one, with what the message was held back for told to the model.
 import assert from "node:assert/strict";
-import { existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -40,15 +40,14 @@ test("real Pi E2E: a message to a finished session waits for its folder, then go
     await host.command("m1", conv, { type: "prompt", message: "first" });
     await until(() => count("assistant") === 1, "the first reply");
     await until(() => !host.isRunning(conv), "the first run to settle");
-    const worktree = store.conversation(conv)!.cwd;
-    await archiveSession(ctx, conv);
-    assert.equal(existsSync(worktree), false);
-
-    // Two in a row, sent while there is no folder: both wait and go in order.
-    const acks = await Promise.all([
-      host.command("m2", conv, { type: "prompt", message: "second" }, undefined, undefined, true),
-      host.command("m3", conv, { type: "prompt", message: "third" }, undefined, undefined, true),
-    ]);
+    // One sent while its Pi is being stopped, one once it is put away: both wait for the new folder and go in order.
+    const archiving = archiveSession(ctx, conv);
+    await delay(0);
+    assert.equal(store.conversation(conv)!.status, "ready");
+    const second = host.command("m2", conv, { type: "prompt", message: "second" }, undefined, undefined, true);
+    await until(() => store.conversation(conv)!.status !== "ready", "it to be put away");
+    const acks = await Promise.all([second, host.command("m3", conv, { type: "prompt", message: "third" }, undefined, undefined, true)]);
+    await archiving;
     assert.deepEqual(
       acks.map((ack) => ack.t === "ack" && ack.status),
       ["accepted", "accepted"],

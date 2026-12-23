@@ -28,7 +28,7 @@ import { reapConversationOrphans } from "../reaper.ts";
 import { personLanguage } from "../reply-language.ts";
 import { removeScratch } from "../scratch.ts";
 import type { ConversationRow, Store } from "../store.ts";
-import { withSessionFolders } from "./folders.ts";
+import { whileClosing, withSessionFolders } from "./folders.ts";
 import { removeEmptyDir, type SessionLifecycleContext, sessionPlace, sessionWorktreeList } from "./lifecycle.ts";
 
 /** Who else uses a folder or something inside it: another open session or a project (someone else's, unnamed), in `except`'s person's language. */
@@ -96,16 +96,18 @@ async function archiveSessionUnlocked(
 ): Promise<{ note: string; kept: boolean; scriptFailed?: boolean }> {
   const row = assertCanArchive(ctx, id);
   ctx.archivingSessions.add(id);
-  try {
-    // No new work is admitted from here; a run in progress keeps it open.
-    if (!(await ctx.host.retire(id))) throw clientError("This session is currently running. Stop it before archiving.", "会话仍在运行中，请先停止后再归档");
-    // Mark archived synchronously right after retire so no concurrent command/runner can reopen this session while start.sh stops.
-    ctx.setupTrackers.delete(id);
-    ctx.prCache.delete(id);
-    if (!ctx.store.archiveConversation(id)) throw clientError(`Session not found: ${id}`, `找不到这个会话：${id}`);
-  } finally {
-    ctx.archivingSessions.delete(id);
-  }
+  await whileClosing(id, async () => {
+    try {
+      // No new work is admitted from here; a run in progress keeps it open.
+      if (!(await ctx.host.retire(id))) throw clientError("This session is currently running. Stop it before archiving.", "会话仍在运行中，请先停止后再归档");
+      // Mark archived synchronously right after retire so no concurrent command/runner can reopen this session while start.sh stops.
+      ctx.setupTrackers.delete(id);
+      ctx.prCache.delete(id);
+      if (!ctx.store.archiveConversation(id)) throw clientError(`Session not found: ${id}`, `找不到这个会话：${id}`);
+    } finally {
+      ctx.archivingSessions.delete(id);
+    }
+  });
   const archivedRow = ctx.store.conversation(id) ?? row;
   const archiveLang = options.language ?? personLanguage(ctx.home, ctx.store, archivedRow.userId);
   const say = localizer(archiveLang);

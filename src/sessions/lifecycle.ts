@@ -315,6 +315,8 @@ export async function runSessionSetup(
     const existing = ctx.store.conversation(id);
     const workspaces: SessionWorkspace[] = [...(existing?.workspaces ?? [])];
     const extraDirs = [...(existing?.extraDirs ?? [])];
+    // It works in a folder that is no worktree (the project's own): the ones it added are none of them its working folder.
+    const elsewhere = workspaces.some((w) => w.primary && !w.worktree);
     const created = (repo: string) => workspaces.find((w) => w.worktree && safeRealPath(w.repo) === safeRealPath(repo) && existsSync(w.path));
     const missing = plans.filter((plan) => !created(plan.repo));
     // Warm-claimed primary worktrees whose setup does not need to run again.
@@ -327,7 +329,7 @@ export async function runSessionSetup(
         slug,
         branchPrefix: project.branchPrefix,
         // One taken up again has its branches already.
-        branchName: firstPlan.revived ? undefined : (request.branch ?? firstPlan.branch),
+        branchName: plans.some((plan) => plan.revived) ? undefined : (request.branch ?? firstPlan.branch),
         repos: plans.map((plan) => plan.repo),
         reuseDir: existing?.sessionDir ?? undefined,
         reuseBranch: existing?.branch ?? undefined,
@@ -339,7 +341,7 @@ export async function runSessionSetup(
       await Promise.all(
         pendingPlans.map(async ({ plan, index }) => {
           if (controller.signal.aborted || !isCurrent()) return;
-          const isFirst = index === 0;
+          const isFirst = index === 0 && !elsewhere;
           const folder = projectFolder(project, plan.repo);
           const branch = plan.branch && (!isFirst || plan.revived) ? plan.branch : layout.branch;
           const target = { path: layout.paths[index]!, branch };

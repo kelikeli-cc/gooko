@@ -97,6 +97,7 @@ test("a session whose branch was not merged comes back on that branch, with its 
     const revived: ConversationRow[] = [];
     assert.equal(reviveSession({ ...s.ctx, revived: (row) => void revived.push(row) }, "s1"), undefined);
     assert.equal(s.row().status, "preparing");
+    assert.equal(s.store.sessionPort("s2", 10), port, "the other one runs on them");
     assert.equal(revived.length, 1);
     await s.done();
     assert.equal(s.row().status, "ready", s.row().error ?? "");
@@ -206,6 +207,112 @@ test("its folder's name was taken by another session meanwhile: that one's folde
     assert.notEqual(s.row().cwd, s.worktree);
     assert.equal(readFileSync(join(s.row().cwd, "login.txt"), "utf8"), "fixed\n");
     assert.equal(existsSync(join(s.worktree, "theirs.txt")), true);
+  } finally {
+    await s.close();
+  }
+});
+
+test("two put-away sessions name one folder: what is left in it stays the one's that was in it last", async () => {
+  const s = await finished("twice");
+  try {
+    await archiveSession(s.ctx, "s1"); // its folder is gone
+    // Another took the name, and left changes behind.
+    git(s.repo, "worktree", "add", "-q", "-b", "theirs", s.worktree, "main");
+    writeFileSync(join(s.worktree, "theirs.txt"), "");
+    s.store.upsertConversation({
+      ...{ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "s2", kind: "session", cwd: s.worktree, title: "Other", project: s.row().project! },
+      ...{ branch: "theirs", workspaces: [{ ...s.row().workspaces[0]!, branch: "theirs" }], extraDirs: [] },
+    });
+    const later = { id: "e2", type: "message", timestamp: new Date(Date.now() + 60_000).toISOString(), message: { role: "user", content: "x" } };
+    s.store.appendEntries("s2", [later]);
+    s.store.archiveConversation("s2");
+    assert.equal(reviveSession(s.ctx, "s1"), undefined);
+    await s.done();
+    assert.notEqual(s.row().cwd, s.worktree);
+    assert.equal(s.row().branch, s.branch);
+    assert.equal(reviveSession(s.ctx, "s2"), undefined);
+    await s.done();
+    assert.equal(s.store.conversation("s2")!.cwd, s.worktree);
+    assert.equal(existsSync(join(s.worktree, "theirs.txt")), true);
+  } finally {
+    await s.close();
+  }
+});
+
+test("a session that works in the project's own folder goes on there, its added worktree beside it", async () => {
+  const s = await finished("local");
+  try {
+    const added = s.row().workspaces[0]!;
+    s.store.setWorktree("s1", s.repo, "");
+    const own = { repo: s.repo, name: "app", path: s.repo, git: true, worktree: false, primary: true };
+    const { primary: _primary, ...beside } = added;
+    s.store.setWorkspaces("s1", [own, beside]);
+    s.store.setExtraDirs("s1", [added.path]);
+    await archiveSession(s.ctx, "s1");
+    assert.equal(existsSync(added.path), false);
+    assert.equal(reviveSession(s.ctx, "s1"), undefined);
+    await s.done();
+    assert.equal(s.row().status, "ready", s.row().error ?? "");
+    assert.equal(s.row().cwd, s.repo);
+    assert.deepEqual(
+      s
+        .row()
+        .workspaces.filter((w) => w.primary)
+        .map((w) => w.path),
+      [s.repo],
+    );
+    assert.equal(git(s.row().workspaces.find((w) => w.worktree)!.path, "rev-parse", "--abbrev-ref", "HEAD"), s.branch);
+  } finally {
+    await s.close();
+  }
+});
+
+test("its branch was pushed and deleted here, not merged: it comes back with what was pushed", async () => {
+  const s = await finished("pushed");
+  try {
+    git(s.worktree, "push", "-q", "-u", "upstream", s.branch);
+    await archiveSession(s.ctx, "s1", { deleteBranch: true });
+    assert.equal(git(s.repo, "branch", "--list", s.branch), "", "git lets a pushed branch go");
+    assert.equal(reviveSession(s.ctx, "s1"), undefined);
+    await s.done();
+    assert.equal(s.row().status, "ready", s.row().error ?? "");
+    assert.equal(s.row().branch, s.branch);
+    assert.equal(readFileSync(join(s.row().cwd, "login.txt"), "utf8"), "fixed\n");
+  } finally {
+    await s.close();
+  }
+});
+
+test("its branch is checked out elsewhere: a new one starts from it, and its base stays the project's", async () => {
+  const s = await finished("inuse");
+  try {
+    const base = s.row().workspaces[0]!.base;
+    await archiveSession(s.ctx, "s1");
+    git(s.repo, "worktree", "add", "-q", join(s.root, "elsewhere"), s.branch);
+    assert.equal(reviveSession(s.ctx, "s1"), undefined);
+    await s.done();
+    assert.equal(s.row().branch, `${s.branch}-2`);
+    assert.equal(s.row().workspaces[0]!.base, base);
+    assert.equal(readFileSync(join(s.row().cwd, "login.txt"), "utf8"), "fixed\n");
+  } finally {
+    await s.close();
+  }
+});
+
+test("cancelled, then tried again after a restart: setup still does not run over what was left in its folder", async () => {
+  const s = await finished("cancelled", { setupScript: '#!/bin/bash\necho run >> "$GOOKO_WORKTREE/../setup.log"\n' });
+  try {
+    writeFileSync(join(s.worktree, "draft.txt"), "not committed\n");
+    await archiveSession(s.ctx, "s1");
+    assert.equal(reviveSession(s.ctx, "s1"), undefined);
+    await setupAction(s.ctx, "s1", "cancel");
+    await s.done();
+    s.ctx.setupTrackers.clear();
+    await setupAction(s.ctx, "s1", "retry");
+    await s.done();
+    assert.equal(s.row().status, "ready", s.row().error ?? "");
+    assert.equal(readFileSync(join(s.worktree, "..", "setup.log"), "utf8"), "run\n");
+    assert.equal(s.notes().length, 1);
   } finally {
     await s.close();
   }

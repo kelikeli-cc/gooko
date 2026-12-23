@@ -13,5 +13,20 @@ export function withSessionFolders<T>(id: string, work: () => Promise<T>): Promi
   return job;
 }
 
-/** Ends when what is at work on the session's folders now has ended; undefined when nothing is. */
-export const sessionFoldersBusy = (id: string): Promise<unknown> | undefined => working.get(id);
+export const sessionFoldersBusy = (id: string): boolean => working.has(id);
+
+const closing = new Map<string, Promise<unknown>>();
+
+/** The part of putting a session away that ends with it marked archived (or refused): what is sent meanwhile waits for it. */
+export async function whileClosing<T>(id: string, work: () => Promise<T>): Promise<T> {
+  const job = work();
+  closing.set(id, job);
+  try {
+    return await job;
+  } finally {
+    if (closing.get(id) === job) closing.delete(id);
+  }
+}
+
+/** Ends when the session is marked archived, or is not going to be; undefined when it is not being put away. */
+export const sessionClosing = (id: string): Promise<unknown> | undefined => closing.get(id)?.catch(() => undefined);
