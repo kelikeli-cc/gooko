@@ -5,6 +5,7 @@ import { type RefObject, useCallback, useEffect, useMemo, useState } from "react
 import { toast } from "@/components/ui/Toaster";
 import type { GookoClient } from "../../client.ts";
 import type { SettingsSection } from "../Sidebar.tsx";
+import { ONBOARDING_KEY } from "../setup/useOnboarding.ts";
 import { errorText, settingsKeys, snapshotQuery } from "./queries.ts";
 import { needsSettingsSnapshot } from "./settingsRules.ts";
 import type { DeviceInfo, SettingsSnapshot } from "./types.ts";
@@ -82,6 +83,8 @@ export function useSettingsSnapshot(client: GookoClient, section: SettingsSectio
       try {
         const next = await client.request<SettingsSnapshot>("save_settings", patch);
         applySnapshot(next);
+        // The getting-started guide counts what they said about themselves.
+        if ("userContext" in patch) void queryClient.invalidateQueries({ queryKey: ONBOARDING_KEY });
         if (refreshModels) onSaved();
         if (note) showToast(note);
         return true;
@@ -92,7 +95,7 @@ export function useSettingsSnapshot(client: GookoClient, section: SettingsSectio
         return false;
       }
     },
-    [client, applySnapshot, onSaved, showToast],
+    [client, applySnapshot, onSaved, showToast, queryClient],
   );
 
   // One save at a time, in the order asked: each reads the snapshot the one before it left.

@@ -2,7 +2,7 @@
 // PairDeviceDialog finds.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loginStep, mayBeBlank, ownWay } from "../apps/desktop/src/views/settings/loginFlow.ts";
+import { loginIntro, loginStep, mayBeBlank, ownWay } from "../apps/desktop/src/views/settings/loginFlow.ts";
 import type { ModelLoginView, ModelProvider } from "../apps/desktop/src/views/settings/modelAuthTypes.ts";
 import { findNewlyPairedDeviceId } from "../apps/desktop/src/views/settings/pairDeviceDiff.ts";
 import { featuredSignIns, recommendedModel } from "../apps/desktop/src/views/setup/featuredSignIns.ts";
@@ -11,6 +11,8 @@ import {
   initialModelVerifyState,
   type PickerModelChoice,
   reduceModelVerify,
+  sameSignIns,
+  signInsMoved,
   toVisibleStep,
   visibleSetupSteps,
 } from "../apps/desktop/src/views/setup/modelVerifyState.ts";
@@ -165,6 +167,40 @@ test("a sign-in change during a test, or a model list landing or failing then, n
   assert.equal(back.model, "openai/gpt-5");
 });
 
+test("a status asked for again after a lost connection moves the step on only when the sign-ins really changed", () => {
+  const unsigned = initialModelVerifyState({ providers: [], main: "", mainReachable: false });
+  assert.equal(signInsMoved(unsigned, [], { providers: ["anthropic"] }), true);
+  assert.equal(signInsMoved(unsigned, [], { providers: [] }), false);
+  // The worker could not read the list: no reason to leave the sign-in page.
+  assert.equal(signInsMoved(unsigned, [], { providers: [], unknown: true }), false);
+
+  const picking = initialModelVerifyState({ providers: ["openai"], main: "anthropic/claude-sonnet-4-6", mainReachable: false });
+  assert.equal(signInsMoved(picking, ["openai"], { providers: ["openai"] }), false);
+  // Another device signed out of one and in to the other: the models to pick from are not these any more.
+  assert.equal(signInsMoved(picking, ["openai"], { providers: ["anthropic"] }), true);
+  assert.equal(signInsMoved(picking, ["openai"], { providers: [] }), true);
+  assert.equal(signInsMoved({ phase: "verified" }, ["openai"], { providers: [] }), false);
+});
+
+test("a sign-in reported twice does not stop the test the first report started", () => {
+  const picking = initialModelVerifyState({ providers: ["anthropic"], main: "anthropic/claude-sonnet-4-6", mainReachable: true });
+  const testing = reduceModelVerify(picking, { type: "test_started", model: "anthropic/claude-sonnet-4-6" });
+  assert.equal(sameSignIns(testing, ["anthropic"], ["anthropic"]), true);
+  assert.equal(sameSignIns(testing, ["anthropic"], ["anthropic", "openai"]), false);
+  // Signed in to the same provider again after a refused test: that is a change.
+  assert.equal(sameSignIns({ phase: "failed" }, ["anthropic"], ["anthropic"]), false);
+});
+
+test("a signed-in provider without a single model says so and can be asked again, instead of a button that never works", () => {
+  const picking = initialModelVerifyState({ providers: ["openai"], main: "anthropic/claude-sonnet-4-6", mainReachable: false });
+  const empty = reduceModelVerify(picking, { type: "models_loaded", models: [], main: "anthropic/claude-sonnet-4-6", mainReachable: false });
+  assert.equal(empty.phase, "failed");
+  assert.equal(empty.result, undefined);
+  const again = reduceModelVerify(empty, { type: "models_loaded", models: MODELS, main: "anthropic/claude-sonnet-4-6", mainReachable: false });
+  assert.equal(again.phase, "pick_model");
+  assert.equal(again.model, "openai/gpt-5");
+});
+
 test("the model filled in after a sign-in is the provider's newest everyday one, not the first of an alphabetical list", () => {
   const of = (provider: string, ...ids: string[]) => ids.map((id) => ({ provider, id }));
   assert.equal(recommendedModel(of("openai", "gpt-4.1", "gpt-5.6-luna", "gpt-6-sol", "gpt-6.2-sol", "gpt-6.10-sol", "gpt-6.3-astra"))?.id, "gpt-6.10-sol");
@@ -220,6 +256,13 @@ test("a sign-in page that comes back to the host waits for it; one that shows a 
   assert.equal(loginStep({ ...view(""), authUrl: "https://openrouter.ai/auth?callback_url=http%3A%2F%2Flocalhost%3A3000%2F" }, true), "browser");
   // The browser came back: the question closes, and nothing is left to do but wait.
   assert.equal(loginStep({ ...view("http://localhost:53692/callback"), prompt: undefined }, true), "finishing");
+  // What to do stays the same sentence to the end; before the page is known, only the host's own browser is sure.
+  for (const state of ["waiting", "done"] as const) {
+    assert.equal(loginIntro({ ...view("http://localhost:53692/callback"), state }, false), "address");
+    assert.equal(loginIntro({ ...view("http://localhost:53692/callback"), state }, true), "browser");
+    assert.equal(loginIntro({ ...view("https://platform.claude.com/oauth/code/callback"), state }, true), "code");
+  }
+  assert.equal(loginIntro(undefined, false), undefined);
 });
 
 test("a question goes through empty only when it says it may: an account id left out would be saved as nothing", () => {

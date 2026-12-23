@@ -100,6 +100,8 @@ export class GookoClient {
   tasks: readonly TaskInfo[] = [];
   suggestions: readonly SuggestionInfo[] = [];
   connection?: ConnectionInfo;
+  /** What the server last said of it, while the connection is down. */
+  #wasLocal: boolean | undefined;
   hostInfo?: HostInfo;
   selfInfo?: ClientSelfInfo;
   onlineDevices: readonly OnlineDeviceInfo[] = [];
@@ -197,7 +199,8 @@ export class GookoClient {
   }
 
   get isLocal(): boolean {
-    if (this.selfInfo) return this.selfInfo.isLocal;
+    const known = this.selfInfo?.isLocal ?? this.#wasLocal;
+    if (known !== undefined) return known;
     return isLocalServerUrl(this.connection?.activeUrl ?? this.connection?.urls[0]);
   }
 
@@ -812,6 +815,7 @@ export class GookoClient {
       this.connection = undefined;
       this.hostInfo = undefined;
       this.selfInfo = undefined;
+      this.#wasLocal = undefined;
       this.onlineDevices = [];
       this.pendingSelect = undefined;
       this.#liveFields.clear();
@@ -821,6 +825,7 @@ export class GookoClient {
       for (const id of this.#viewListeners.keys()) this.#emitView(id);
     }
     if (status !== "connected") {
+      this.#wasLocal = this.selfInfo?.isLocal ?? this.#wasLocal;
       this.selfInfo = undefined;
       this.onlineDevices = [];
       this.#awaitingSnapshot.clear();

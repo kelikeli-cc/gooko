@@ -6,7 +6,7 @@ import type { OnboardingState } from "../../../../../src/setup/types.ts";
 import { isMainId } from "../../../../../src/shared/conversation-ids.ts";
 import { type GookoClient, useClient } from "../../client.ts";
 
-const ONBOARDING_KEY = ["onboarding"] as const;
+export const ONBOARDING_KEY = ["onboarding"] as const;
 
 export function useOnboarding(client: GookoClient): OnboardingState | undefined {
   const connected = useClient(client, () => client.status === "connected");

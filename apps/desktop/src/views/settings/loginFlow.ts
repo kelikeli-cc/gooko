@@ -50,6 +50,13 @@ export function loginStep(login: ModelLoginView | undefined, onHost: boolean): L
   return login.authUrl || login.messages.length > 0 ? "finishing" : "connecting";
 }
 
+/** What to do in the browser, true for the whole of a sign-in: which way it goes is known once its page or code is there. */
+export function loginIntro(login: ModelLoginView | undefined, onHost: boolean): "browser" | "address" | "code" | "device" | undefined {
+  if (login?.deviceCode) return "device";
+  if (login?.authUrl) return !returnsToHost(login.authUrl) ? "code" : onHost ? "browser" : "address";
+  return onHost ? "browser" : undefined;
+}
+
 /** Pi says when a question may be left empty ("blank for github.com", "press Enter to continue"); an account id may not. */
 export const mayBeBlank = (prompt: ModelLoginPrompt | undefined) => prompt?.type === "text" && /\bblank\b|press enter/i.test(prompt.message);
 

@@ -31,6 +31,8 @@ import {
   modelRefOf,
   type PickerModelChoice,
   reduceModelVerify,
+  sameSignIns,
+  signInsMoved,
   toVisibleStep,
   type VisibleSetupStep,
   visibleSetupSteps,
@@ -68,17 +70,21 @@ interface Props {
   status: SetupStatus;
   steps: readonly SetupStep[];
   onStatus: (next: SetupStatus) => void;
+  /** Sign-ins or the default model changed within the model step, which goes on by itself. */
+  onModels: (next: SetupStatus["models"]) => void;
+  connected: boolean;
   /** Leaves setup for now (it comes back at the next start while steps are due). */
   onLater: () => void;
   /** The computer was a step of its own just before. */
   hostStep: boolean;
   /** Back from the first screen: to the welcome screen, or to where setup was opened from. */
-  onLeave?: () => void | Promise<void>;
+  onLeave?: () => void;
+  leaving: boolean;
   /** Its skeleton was on the page until now. */
   still: boolean;
 }
 
-export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onLater, onLeave, still }: Props) {
+export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onModels, connected, onLater, onLeave, leaving, still }: Props) {
   const t = useT();
   // A failed connectivity test can send the owner back to configure an HTTP proxy.
   const [back, setBack] = useState<SetupStep | undefined>();
@@ -117,19 +123,13 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onLat
   const ready = visibleStep === "model" && stage.at === "ready";
   const signingIn = visibleStep === "model" && stage.at === "signIn" && picked !== undefined;
   const of = hostStep || shown.includes("git") ? 3 : 2;
-  const [leaving, setLeaving] = useState(false);
-  const leave = async () => {
-    setLeaving(true);
-    await onLeave?.();
-    setLeaving(false);
-  };
   const goBack =
     back === "network"
       ? () => setBack(undefined)
       : signingIn
         ? () => pick(undefined)
         : onLeave && (visibleStep !== "model" || stage.at === "signIn")
-          ? () => void leave()
+          ? onLeave
           : undefined;
 
   return (
@@ -137,6 +137,7 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onLat
       onBack={goBack}
       backDisabled={leaving}
       still={still}
+      offline={!connected}
       mark={
         !ready ? undefined : gooko.src === DEFAULT_GOOKO.src ? (
           <GookoFace hop />
@@ -162,13 +163,7 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onLat
           </>
         )}
         {visibleStep === "network" && (
-          <NetworkStep
-            client={client}
-            status={status}
-            why={networkReason ? NETWORK_REASONS[networkReason] : "setup.networkDesc"}
-            onDone={refresh}
-            onBack={back === "network" ? () => setBack(undefined) : undefined}
-          />
+          <NetworkStep client={client} status={status} why={networkReason ? NETWORK_REASONS[networkReason] : "setup.networkDesc"} onDone={refresh} />
         )}
         {visibleStep === "model" && (
           <>
@@ -188,6 +183,7 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onLat
               onPick={pick}
               onSignInHead={setSignInHead}
               onStatus={onStatus}
+              onModels={onModels}
               onDone={refresh}
               onBack={setBack}
               onLater={onLater}
@@ -278,6 +274,7 @@ function ModelVerifyStep({
   onPick,
   onSignInHead,
   onStatus,
+  onModels,
   onDone,
   onBack,
   onLater,
@@ -289,6 +286,7 @@ function ModelVerifyStep({
   onPick: (next: PickedSignIn | undefined) => void;
   onSignInHead: (head: SignInHead) => void;
   onStatus: (next: SetupStatus) => void;
+  onModels: (next: SetupStatus["models"]) => void;
   onDone: () => Promise<SetupStatus>;
   onBack: (step: SetupStep) => void;
   onLater: () => void;
@@ -296,6 +294,8 @@ function ModelVerifyStep({
 }) {
   const t = useT();
   const [state, dispatch] = useReducer(reduceModelVerify, status.models, initialModelVerifyState);
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const at: ModelStage["at"] =
     state.phase === "unsigned" ? "signIn" : state.phase === "verified" ? "ready" : state.phase === "testing" ? "testing" : "choosing";
   const usedProvider = (state.verifiedModel ?? state.model).split("/")[0];
@@ -349,20 +349,33 @@ function ModelVerifyStep({
     [client],
   );
 
+  const takeSignIns = useCallback(
+    (next: SetupStatus["models"]) => {
+      // A test still on its way was for the sign-ins as they were.
+      testSeq.current += 1;
+      latestModelsMeta.current = next;
+      savedModelRef.current = next.main;
+      const hasSignIn = hasAnySignIn(next);
+      dispatch({ type: "auth_changed", signedIn: hasSignIn, main: next.main, mainReachable: next.mainReachable });
+      setModels([]);
+      if (hasSignIn) setAuthTick((n) => n + 1);
+      onPick(undefined);
+    },
+    [onPick],
+  );
+  // Asked again after the connection was lost: a sign-in may have gone through, or away, meanwhile.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: when a new status comes, not when the phase moves
+  useEffect(() => {
+    if (status.models !== latestModelsMeta.current && signInsMoved(state, latestModelsMeta.current.providers, status.models)) takeSignIns(status.models);
+  }, [status.models, takeSignIns]);
+
   const handleAuthChanged = useCallback(() => {
     setActionError("");
     void client.request<SetupStatus>("setup_status").then(
       (next) => {
         if (!mountedRef.current) return;
-        // A test still on its way was for the sign-ins as they were.
-        testSeq.current += 1;
-        latestModelsMeta.current = next.models;
-        savedModelRef.current = next.models.main;
-        const hasSignIn = hasAnySignIn(next.models);
-        dispatch({ type: "auth_changed", signedIn: hasSignIn, main: next.models.main, mainReachable: next.models.mainReachable });
-        setModels([]);
-        if (hasSignIn) setAuthTick((n) => n + 1);
-        onPick(undefined);
+        if (!sameSignIns(stateRef.current, latestModelsMeta.current.providers, next.models.providers)) takeSignIns(next.models);
+        onModels(next.models);
       },
       (reason) => {
         if (!mountedRef.current) return;
@@ -370,7 +383,7 @@ function ModelVerifyStep({
         onPick(undefined);
       },
     );
-  }, [client, onPick]);
+  }, [client, onPick, onModels, takeSignIns]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `authTick` re-fetches models after each sign-in change
   useEffect(() => {
@@ -388,6 +401,9 @@ function ModelVerifyStep({
         if (ref !== savedModelRef.current) {
           await client.request("save_settings", { model: ref, assistantModel: ref, mainModel: "" });
           savedModelRef.current = ref;
+          // Back from the network page, the step starts over from the model picked here.
+          latestModelsMeta.current = { ...latestModelsMeta.current, main: ref, mainReachable: true };
+          onModels(latestModelsMeta.current);
         }
         // The worker may take 30 s to start and 45 s to answer.
         const tested = await client.request<ModelTest>("model_auth", { action: "test", model: ref }, undefined, 100_000);
@@ -402,7 +418,7 @@ function ModelVerifyStep({
         dispatch({ type: "test_failed", error: errorText(reason) });
       }
     },
-    [client],
+    [client, onModels],
   );
 
   // Auto-test once only when the already-configured default model is reachable.
@@ -417,7 +433,10 @@ function ModelVerifyStep({
     setSkipping(true);
     setActionError("");
     try {
-      onStatus(await client.request<SetupStatus>("setup_skip", { step: "model" }));
+      const next = await client.request<SetupStatus>("setup_skip", { step: "model" });
+      onStatus(next);
+      // Signed in after all, there is still a model to test: later means that too.
+      if (next.steps.length > 0) onLater();
     } catch (reason) {
       if (mountedRef.current) setActionError(errorText(reason));
     } finally {

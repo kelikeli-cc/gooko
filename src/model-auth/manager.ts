@@ -204,7 +204,8 @@ export class ModelAuthManager {
     return this.#view(login, language);
   }
 
-  cancel(loginId: string, language?: ClientLanguage): ModelLoginView {
+  /** Ends a login. One whose credential the worker was already saving comes back `done`: what it says last counts. */
+  async cancel(loginId: string, language?: ClientLanguage): Promise<ModelLoginView> {
     const login = this.#find(loginId);
     if (terminal(login.state)) return this.#view(login, language);
     login.cancelled = true;
@@ -213,6 +214,13 @@ export class ModelAuthManager {
     login.state = "cancelled";
     login.prompt = undefined;
     this.#wake(login);
+    const { child } = login;
+    if (child.exitCode === null && child.signalCode === null) {
+      await new Promise<void>((resolve) => {
+        child.once("close", () => resolve());
+        login.waiters.push(resolve);
+      });
+    }
     return this.#view(login, language);
   }
 
