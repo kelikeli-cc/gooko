@@ -7,14 +7,17 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "@/components/ui/Toaster";
 import type { SetupStatus } from "../../../../../src/setup/types.ts";
 import { type GookoClient, useClient } from "../../client.ts";
+import { providerLabel } from "../../components/ProviderMark.tsx";
 import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { resetModels } from "../../models.ts";
 import { styles as onboarding } from "../Onboarding.styles.ts";
 import { OnboardingHead, OnboardingShell } from "../onboarding/OnboardingShell.tsx";
+import { accountName } from "../settings/loginFlow.ts";
 import { modelAuthQuery, settingsKeys } from "../settings/queries.ts";
 import { setupStyles } from "./FirstRunSetup.styles.ts";
 import { useSetup } from "./loadSetup.ts";
+import { modelStage } from "./modelStage.ts";
 import { SignInFoot } from "./SignInFoot.tsx";
 import { SignInSkeleton } from "./SignInSkeleton.tsx";
 import { onReopenSetup, STEP_TITLES } from "./setupSteps.ts";
@@ -70,9 +73,7 @@ export function SetupGate({
     void client.request<SetupStatus>("setup_status").then(
       (next) => {
         if (!current) return;
-        // Asked again after a lost connection: the page that says all is ready is still to be left by its button.
-        const again = reopened.current === asked;
-        setStatus((prev) => (again && prev?.steps.length && !next.steps.length && next.lastTest?.ok ? { ...next, steps: prev.steps } : next));
+        setStatus(next);
         setChecked(true);
         // Opened again with what is true now, not with the steps it was left at.
         if (reopened.current !== asked) setLater(false);
@@ -103,14 +104,20 @@ export function SetupGate({
     [queryClient],
   );
   // Only what says how the model step is getting on: a test that failed on the network makes that step due, and its own
-  // page says so first.
+  // page says so first. Once a model answers there is nothing left to do here: straight to the conversation, where Gooko
+  // says hello by itself.
   const onModel = useCallback(
     (next: SetupStatus) => {
+      if (!modelStage(next)) {
+        const provider = next.models.main.split("/")[0] ?? "";
+        toast.success(t("setup.connected", { name: accountName({ id: provider, name: providerLabel(provider) }, "oauth") }));
+        return onStatus(next);
+      }
       const { models, lastTest, firstModel, answeredBefore } = next;
       setStatus((prev) => prev && { ...prev, models, lastTest, firstModel, answeredBefore });
       queryClient.setQueryData(settingsKeys.setup, next);
     },
-    [queryClient],
+    [onStatus, queryClient, t],
   );
   const onLater = useCallback(() => {
     resetModels();

@@ -3,11 +3,6 @@ import { colors, layout, motion, radii, shadows } from "@/theme/tokens.stylex";
 
 const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
 
-const arrive = stylex.keyframes({
-  from: { opacity: 0, transform: "translateY(6px)" },
-  to: { opacity: 1, transform: "none" },
-});
-
 const pop = stylex.keyframes({
   from: { opacity: 0, transform: "scale(0.9)" },
   to: { opacity: 1, transform: "none" },
@@ -100,7 +95,6 @@ export const previewStyles = stylex.create({
     color: colors.muted,
   },
   send: { display: "grid", placeItems: "center", width: 26, height: 26, borderRadius: "50%", backgroundColor: colors.chip, color: colors.hint },
-  sendReady: { backgroundColor: colors.button, color: colors.onButton },
   thread: { display: "flex", flex: 1, flexDirection: "column", gap: 18, minHeight: 0 },
   timeline: { display: "flex", flexDirection: "column", gap: 14 },
   item: { display: "flex", alignItems: "center", gap: 10, color: colors.ink },
@@ -121,14 +115,4 @@ export const previewStyles = stylex.create({
     borderRadius: "50%",
   },
   ringBusy: { borderStyle: "solid", borderWidth: 4, borderColor: colors.strong },
-  reply: { paddingTop: 2, textWrap: "pretty" },
-  hello: { display: "flex", alignItems: "flex-start", gap: 10 },
-  enter: {
-    animationName: { default: arrive, [REDUCED_MOTION]: "none" },
-    animationDuration: motion.panel,
-    animationTimingFunction: layout.ease,
-    animationFillMode: "both",
-    animationDelay: "300ms",
-  },
-  delay1: { animationDelay: "900ms" },
 });

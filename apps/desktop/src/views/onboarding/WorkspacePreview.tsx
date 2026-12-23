@@ -20,8 +20,6 @@ export interface SetupProgress {
   readonly account: PreviewProgress;
   /** The provider signed in to, by name. */
   readonly provider?: string;
-  /** A model answered: Gooko says hello. */
-  readonly ready?: boolean;
   readonly gooko?: GookoIdentityValue;
 }
 
@@ -77,20 +75,12 @@ export function WorkspacePreview({ state }: { state: SetupProgress }) {
                   ? t("onboarding.preview.accountPending")
                   : t(state.account === "busy" ? "onboarding.preview.accountBusy" : "onboarding.preview.accountDone", { name: state.provider })}
               </Milestone>
-              <Milestone progress={state.ready ? "done" : "pending"}>
-                {state.ready ? t("setup.readyTitle", { name: gooko.name }) : t("onboarding.preview.chatPending")}
-              </Milestone>
+              <Milestone progress="pending">{t("onboarding.preview.chatPending")}</Milestone>
             </span>
-            {state.ready && (
-              <span {...stylex.props(styles.hello, styles.enter, styles.delay1)}>
-                <Avatar name={gooko.name} seed="gooko" shape="square" size={24} src={gooko.src} />
-                <span {...stylex.props(styles.reply)}>{t("onboarding.preview.hello", { name: gooko.name })}</span>
-              </span>
-            )}
           </div>
           <span {...stylex.props(styles.composer)}>
             {t("composer.placeholder")}
-            <span {...stylex.props(styles.send, state.ready && styles.sendReady)}>
+            <span {...stylex.props(styles.send)}>
               <Icon icon={IconArrowUp} size={13} />
             </span>
           </span>

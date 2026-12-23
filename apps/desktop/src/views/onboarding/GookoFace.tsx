@@ -1,9 +1,9 @@
-// Gooko's picture, awake: it blinks now and then, looks toward the pointer, and hops once when setup is done. Only on
-// first-run setup's welcome and last screens; with reduced motion it is the still picture.
+// Gooko's picture, awake: it blinks now and then and looks toward the pointer. Only on first-run setup's
+// welcome screen; with reduced motion it is the still picture.
 
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { colors, layout } from "@/theme/tokens.stylex";
+import { colors } from "@/theme/tokens.stylex";
 import artwork from "../../assets/gooko-avatar.svg?raw";
 import { reducedMotion } from "../../components/imageLightboxMotion.ts";
 
@@ -22,7 +22,7 @@ const parts = (host: HTMLElement) => ({
   lights: [...host.querySelectorAll<SVGElement>("#glints > *")],
 });
 
-export function GookoFace({ hop = false }: { hop?: boolean }) {
+export function GookoFace() {
   const host = useRef<HTMLSpanElement>(null);
 
   // The same file as everywhere else, put in the page so its eyes can move.
@@ -90,21 +90,6 @@ export function GookoFace({ hop = false }: { hop?: boolean }) {
     };
   }, []);
 
-  useEffect(() => {
-    if (!hop || reducedMotion()) return;
-    const jump = host.current?.animate(
-      [
-        { transform: "none" },
-        { transform: "translateY(1px) scale(1.08, 0.9)", offset: 0.2 },
-        { transform: "translateY(-8px) scale(0.96, 1.05)", offset: 0.5 },
-        { transform: "translateY(0) scale(1.03, 0.97)", offset: 0.8 },
-        { transform: "none" },
-      ],
-      { duration: 460, delay: 220, easing: "ease-in-out" },
-    );
-    return () => jump?.cancel();
-  }, [hop]);
-
   return <span ref={host} aria-hidden="true" {...stylex.props(styles.face)} />;
 }
 
@@ -129,7 +114,5 @@ const styles = stylex.create({
       boxShadow: `inset 0 0 0 0.5px ${colors.lineStrong}`,
       pointerEvents: "none",
     },
-    transformOrigin: "50% 100%",
-    transitionTimingFunction: layout.ease,
   },
 });

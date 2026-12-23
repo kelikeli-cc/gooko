@@ -647,7 +647,11 @@ export function ConversationChatColumn({
             view={view}
             client={client}
             empty={
-              connectFirst ? <ConnectToStart client={client} onOpenModels={handleOpenModels} /> : models.fallback === undefined ? undefined : t("chat.empty")
+              connectFirst ? (
+                <ConnectToStart client={client} onOpenModels={handleOpenModels} />
+              ) : models.fallback === undefined || info?.kind === "main" ? undefined : ( // Gooko speaks first there, any moment now.
+                t("chat.empty")
+              )
             }
             pendingAskCallId={dockedDecisions.length > 0 ? pendingBatch?.callId : undefined}
             pendingSteers={pendingSteers}
