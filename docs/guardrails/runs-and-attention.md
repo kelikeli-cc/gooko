@@ -48,7 +48,9 @@ and teardown code in `src/gooko.ts`.
   turn is refused, not superseding: the first one's own turn still waits on it.
 - **I6 Expiry and restart.** An `update` card expires after one hour (`REQUEST_TTL_MS` in `src/update/service.ts`), a
   secret request after 24 hours (`PENDING_REQUEST_TTL_MS` in `src/vault/secrets.ts`). On boot `retireUpdatesOnBoot()`
-  retires open `update` items only. `question` and `secret` items survive a restart.
+  retires open `update` items only. `question` and `secret` items survive a restart. A yes a tool call waits for
+  (`confirmInTurn` in `src/conversation-asks.ts`) ends with its call instead: an answer after it would do nothing, so its
+  card is resolved then, and expires on its own when a restart took the call away.
 - **I7 The background claim has no `await`.** In `BackgroundPump.handleWakeClaim`, checking the gate, claiming the
   sources, `beginBackgroundRun` (which takes the session slot) and recording the commands happen in one synchronous
   stretch. An `await` in between lets two wakes pass the same check.
@@ -66,7 +68,7 @@ and teardown code in `src/gooko.ts`.
   card) lets the call go through `AttentionStore`'s resolved listener, and a wait never outlives its card. An answer to
   that card is the call's result: the `answer` command is claimed, committed and recorded `sent` with disposition
   `handled` on the current run, with no input for Pi, all in one synchronous stretch after `recordCommand`. Nothing
-  waits across a restart or a Pi exit: the card stays open, parked.
+  waits across a restart or a Pi exit: the card stays open, parked (not that of `confirmInTurn`, I6).
 - **I12 A command handed over has one teller.** A `bash` command that runs for a minute becomes a job of the same
   process (`Jobs.adopt`, asked by `extensions/bash-to-background.ts`). Until `adopt` returns a job the call tells its
   end; from then on only the job does, also when the command ended or was stopped while it was being handed over (Stop

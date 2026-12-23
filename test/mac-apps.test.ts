@@ -79,14 +79,13 @@ function setup(options: { platform?: NodeJS.Platform; helper?: boolean; access?:
   const host = {
     askWaiting: (id: string) => asks.waiting(id),
     waitForAnswer: (id: string, callId: string) => asks.wait(id, callId),
-    list: () => [{ id: TEST_MAIN }, { id: "s1" }],
     recycle: async (id: string) => recycled.push(id),
   };
   const ctx = { home, store, host, macApps, activeRuns: new Map() } as unknown as Parameters<typeof handleGookoDialog>[0];
   const call = (method: string, input: Record<string, unknown> = {}, from = TEST_MAIN) =>
     handleGookoDialog(ctx, store.conversation(from)!, method, input) as Promise<Record<string, unknown>>;
   const request = (method: "get_mac_apps" | "save_mac_apps" | "grant_mac_app", params: Record<string, unknown> = {}) =>
-    handleGookoRequest({ home, host, macApps, isDraining: () => false } as unknown as GookoRequestContext, method, params, "k", {
+    handleGookoRequest({ home, store, host, macApps, isDraining: () => false } as unknown as GookoRequestContext, method, params, "k", {
       userId: TEST_USER,
     } as never) as Promise<MacAppsStatus>;
   const turnOn = () => saveSettings(home, { macApps: { reminders: { enabled: true }, calendar: { enabled: true } } });
@@ -170,7 +169,8 @@ test("turning an app on has macOS ask once, and the conversations start again wi
   const on = await request("save_mac_apps", { calendar: { enabled: true } });
   assert.deepEqual(on.apps.calendar, { settings: { enabled: true, scopes: { main: true, session: false, run: false } }, access: "undecided", asking: true });
   assert.equal(on.apps.reminders.settings.enabled, false);
-  assert.deepEqual(recycled, [TEST_MAIN, "s1"]);
+  // Off for sessions, so theirs go on as they are.
+  assert.deepEqual(recycled, [TEST_MAIN]);
   await request("grant_mac_app", { app: "calendar" });
   assert.deepEqual(did(), ["ask"]);
   await assert.rejects(call("list_calendar_events"), /has not asked about Calendar yet/);
@@ -220,6 +220,12 @@ test("written past, unanswered or stopped, a deletion does not happen, and its c
     store.attention.resolve(resolution, resolution, "k");
     assert.equal((await pending).status, resolution);
   }
+  // Its Pi is gone while the card is still open: nobody is left to do what a late "Delete" says.
+  const dropped = call("delete_calendar_event", { callId: "dropped", id: "e1" });
+  for (let i = 0; i < 20 && !asks.waiting(TEST_MAIN); i++) await new Promise((resolve) => setTimeout(resolve, 1));
+  asks.drop(TEST_MAIN);
+  assert.equal((await dropped).status, "cancelled");
+  assert.equal(store.attention.hasOpen(TEST_MAIN), false);
   assert.deepEqual(did(), []);
 });
 

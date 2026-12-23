@@ -14,7 +14,7 @@ import type { GookoClient } from "../../client.ts";
 import { friendlyDeviceName } from "../../deviceName.ts";
 import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
-import { Icon } from "../../icon.tsx";
+import { Icon, type IconComponent } from "../../icon.tsx";
 import { errorText, settingsKeys } from "./queries.ts";
 import { SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { settingsStyles } from "./settings.styles.ts";
@@ -28,7 +28,31 @@ const styles = stylex.create({
   scopes: { minHeight: 0, paddingTop: 0, paddingLeft: 56 },
 });
 
-const waiting = (app: MacAppStatus) => app.settings.enabled && app.access !== "granted" && app.access !== "restricted";
+/** How soon to look again at an app macOS has not said yes to: at once while it asks, now and then once it was refused. */
+const askAgainMs = ({ settings, access, asking }: MacAppStatus): number => {
+  if (!settings.enabled || access === "granted" || access === "restricted") return Number.POSITIVE_INFINITY;
+  if (asking) return 2_000;
+  return access === "undecided" ? Number.POSITIVE_INFINITY : 10_000;
+};
+
+function AppRow({ icon, name, hint, divider, children }: { icon: IconComponent; name: string; hint: string; divider?: boolean; children?: ReactNode }) {
+  return (
+    <div {...stylex.props(settingsStyles.row, divider && settingsStyles.rowDivider)}>
+      <span {...stylex.props(settingsStyles.rowMain)}>
+        <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
+          <Icon icon={icon} size={15} />
+        </span>
+        <span {...stylex.props(settingsStyles.label)}>
+          <b {...stylex.props(settingsStyles.labelTitle)}>{name}</b>
+          <small {...stylex.props(settingsStyles.labelDesc)} aria-live="polite">
+            {hint}
+          </small>
+        </span>
+      </span>
+      {children && <span {...stylex.props(settingsStyles.control)}>{children}</span>}
+    </div>
+  );
+}
 
 export function MacAppsSection({ client }: { client: GookoClient }) {
   const t = useT();
@@ -38,7 +62,10 @@ export function MacAppsSection({ client }: { client: GookoClient }) {
     queryKey: settingsKeys.macApps,
     queryFn: () => client.request<MacAppsStatus>("get_mac_apps"),
     // Answered on the Mac, in its prompt or its System Settings: seen here without a refresh.
-    refetchInterval: ({ state: { data } }) => (data && !data.unavailable && APPS.some((id) => waiting(data.apps[id])) ? 2_000 : false),
+    refetchInterval: ({ state: { data } }) => {
+      const soonest = data && !data.unavailable ? Math.min(...APPS.map((id) => askAgainMs(data.apps[id]))) : Number.POSITIVE_INFINITY;
+      return Number.isFinite(soonest) && soonest;
+    },
   });
   const change = useMutation({
     mutationFn: ({ method, params }: { method: "save_mac_apps" | "grant_mac_app"; params: Record<string, unknown> }) =>
@@ -61,19 +88,11 @@ export function MacAppsSection({ client }: { client: GookoClient }) {
       <section aria-label={t("macApps.title")}>
         {header}
         <div {...stylex.props(settingsStyles.card)}>
-          <div {...stylex.props(settingsStyles.row)}>
-            <span {...stylex.props(settingsStyles.rowMain)}>
-              <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
-                <Icon icon={IconCalendar} size={15} />
-              </span>
-              <span {...stylex.props(settingsStyles.label)}>
-                <b {...stylex.props(settingsStyles.labelTitle)}>{t("macApps.both")}</b>
-                <small {...stylex.props(settingsStyles.labelDesc)}>
-                  {status.unavailable === "mac" ? t("macApps.needsMac", { host }) : isLocal ? t("macApps.needsApp") : t("macApps.needsAppRemote", { host })}
-                </small>
-              </span>
-            </span>
-          </div>
+          <AppRow
+            icon={IconCalendar}
+            name={t("macApps.both")}
+            hint={status.unavailable === "mac" ? t("macApps.needsMac", { host }) : isLocal ? t("macApps.needsApp") : t("macApps.needsAppRemote", { host })}
+          />
         </div>
       </section>
     );
@@ -120,23 +139,10 @@ export function MacAppsSection({ client }: { client: GookoClient }) {
           const gap = enabled ? missing(id, app) : undefined;
           return (
             <Fragment key={id}>
-              <div {...stylex.props(settingsStyles.row, index > 0 && settingsStyles.rowDivider)}>
-                <span {...stylex.props(settingsStyles.rowMain)}>
-                  <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
-                    <Icon icon={ICONS[id]} size={15} />
-                  </span>
-                  <span {...stylex.props(settingsStyles.label)}>
-                    <b {...stylex.props(settingsStyles.labelTitle)}>{name}</b>
-                    <small {...stylex.props(settingsStyles.labelDesc)} aria-live="polite">
-                      {gap?.text ?? t(`macApps.${id}Hint`)}
-                    </small>
-                  </span>
-                </span>
-                <span {...stylex.props(settingsStyles.control)}>
-                  {gap?.action}
-                  <Switch checked={enabled} disabled={change.isPending} onCheckedChange={(next) => save(id, { enabled: next })} aria-label={name} />
-                </span>
-              </div>
+              <AppRow icon={ICONS[id]} name={name} hint={gap?.text ?? t(`macApps.${id}Hint`)} divider={index > 0}>
+                {gap?.action}
+                <Switch checked={enabled} disabled={change.isPending} onCheckedChange={(next) => save(id, { enabled: next })} aria-label={name} />
+              </AppRow>
               {enabled && !gap && (
                 <div {...stylex.props(settingsStyles.row, styles.scopes)}>
                   <span {...stylex.props(settingsStyles.labelDesc)}>{t("mcp.scopeLabel")}</span>

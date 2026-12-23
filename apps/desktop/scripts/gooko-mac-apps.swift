@@ -247,20 +247,22 @@ func listReminders(_ input: Input) async throws -> Output {
         ? store.predicateForCompletedReminders(withCompletionDateStarting: from, ending: to, calendars: lists)
         : store.predicateForIncompleteReminders(withDueDateStarting: from, ending: to, calendars: lists)
     let all = places(.reminders)
-    let found: [ReminderInfo] = await withCheckedContinuation { continuation in
+    // The latest done first; what is due soonest first, a day before its hours, and what has no date last.
+    let key = { (item: EKReminder) -> Double in
+        if done { return -(item.completionDate?.timeIntervalSince1970 ?? 0) }
+        guard let due = item.dueDateComponents else { return .infinity }
+        return (due.calendar ?? Calendar(identifier: .gregorian)).date(from: due)?.timeIntervalSince1970 ?? .infinity
+    }
+    return await withCheckedContinuation { continuation in
         _ = store.fetchReminders(matching: predicate) { reminders in
             let kept = (reminders ?? []).filter { matches(input.query, [$0.title, $0.notes]) }
-            continuation.resume(returning: kept.map { describe($0, all) })
+            let first = kept.map { (key($0), $0) }.sorted { $0.0 < $1.0 }.prefix(input.limit ?? 50)
+            continuation.resume(
+                returning: Output(
+                    places: describePlaces(.reminders), reminders: first.map { describe($0.1, all) }, total: kept.count)
+            )
         }
     }
-    // The latest done first; what is due soonest first, a day before its hours, and what has no date last.
-    let key = { (item: ReminderInfo) -> Double in
-        if done { return -(item.completedAt ?? 0) }
-        return (try? item.due?.date().timeIntervalSince1970) ?? .infinity
-    }
-    let sorted = found.map { (key($0), $0) }.sorted { $0.0 < $1.0 }.map { $0.1 }
-    return Output(
-        places: describePlaces(.reminders), reminders: Array(sorted.prefix(input.limit ?? 50)), total: found.count)
 }
 
 func findReminder(_ id: String) throws -> EKReminder {
@@ -296,7 +298,7 @@ func deleteReminders(_ input: Input) throws -> Output {
     let targets = try (input.ids ?? []).map(findReminder)
     for reminder in targets { try store.remove(reminder, commit: false) }
     try store.commit()
-    return Output(total: targets.count)
+    return Output()
 }
 
 // MARK: Events
@@ -393,7 +395,7 @@ func saveEvent(_ input: Input) throws -> Output {
 
 func deleteEvent(_ input: Input) throws -> Output {
     try store.remove(try findEvent(input.id), span: input.following == true ? .futureEvents : .thisEvent, commit: true)
-    return Output(total: 1)
+    return Output()
 }
 
 // MARK: One operation
@@ -402,6 +404,10 @@ func access() -> Output {
     Output(access: [
         AppName.reminders.rawValue: AppName.reminders.access, AppName.calendar.rawValue: AppName.calendar.access,
     ])
+}
+
+func need(_ app: AppName) throws {
+    guard app.access == "granted" else { throw Failure(code: "not_allowed", message: app.access) }
 }
 
 func run(_ operation: String, _ input: Input) async throws -> Output {
@@ -414,20 +420,31 @@ func run(_ operation: String, _ input: Input) async throws -> Output {
             app == .reminders
             ? try await store.requestFullAccessToReminders() : try await store.requestFullAccessToEvents()
         return access()
-    default: break
-    }
-    let app: AppName = operation.hasSuffix("-reminders") || operation.hasSuffix("-reminder") ? .reminders : .calendar
-    guard app.access == "granted" else { throw Failure(code: "not_allowed", message: app.access) }
-    switch operation {
-    case "list-reminders": return try await listReminders(input)
+    case "list-reminders":
+        try need(.reminders)
+        return try await listReminders(input)
     case "get-reminders":
-        return Output(reminders: try (input.ids ?? []).map { describe(try findReminder($0), places(.reminders)) })
-    case "save-reminder": return try saveReminder(input)
-    case "delete-reminders": return try deleteReminders(input)
-    case "list-events": return try listEvents(input)
-    case "get-event": return try getEvent(input)
-    case "save-event": return try saveEvent(input)
-    case "delete-event": return try deleteEvent(input)
+        try need(.reminders)
+        let all = places(.reminders)
+        return Output(reminders: try (input.ids ?? []).map { describe(try findReminder($0), all) })
+    case "save-reminder":
+        try need(.reminders)
+        return try saveReminder(input)
+    case "delete-reminders":
+        try need(.reminders)
+        return try deleteReminders(input)
+    case "list-events":
+        try need(.calendar)
+        return try listEvents(input)
+    case "get-event":
+        try need(.calendar)
+        return try getEvent(input)
+    case "save-event":
+        try need(.calendar)
+        return try saveEvent(input)
+    case "delete-event":
+        try need(.calendar)
+        return try deleteEvent(input)
     default: throw Failure(code: "bad_input", message: "unknown operation \(operation)")
     }
 }

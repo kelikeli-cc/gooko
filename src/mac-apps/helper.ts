@@ -124,12 +124,14 @@ export class MacApps {
   async status(): Promise<MacAppsStatus> {
     const { macApps } = loadSettings(this.#home);
     const { unavailable } = this;
-    const access = unavailable
-      ? undefined
-      : await this.call("access").then(
-          (data) => data.access,
-          () => undefined,
-        );
+    // macOS's answer matters only to an app that is on, and asking takes a process.
+    const access =
+      unavailable || !MAC_APPS.some((id) => macApps[id].enabled)
+        ? undefined
+        : await this.call("access").then(
+            (data) => data.access,
+            () => undefined,
+          );
     const app = (id: MacAppId) => ({
       settings: macApps[id],
       ...(access ? { access: access[id] } : {}),

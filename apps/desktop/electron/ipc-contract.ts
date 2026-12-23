@@ -47,10 +47,10 @@ export interface UploadProgress {
   readonly progress: number;
 }
 
-/** What the preload gives the window as `window.gooko`: the renderer's whole view of the server connection and the Mac. */
 /** The pages of Privacy & Security the app opens (os-bridge.ts). */
 export type SystemSettingsPane = "accessibility" | "screenRecording" | "reminders" | "calendar";
 
+/** What the preload gives the window as `window.gooko`: the renderer's whole view of the server connection and the Mac. */
 export interface DesktopBridge {
   hasFileProtocol?(): boolean;
   /** `select`: a conversation a notification asked to open before this window existed. */

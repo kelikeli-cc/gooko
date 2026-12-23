@@ -171,9 +171,10 @@ export function parseAutomationControl(raw: unknown, fallback: AutomationControl
   };
 }
 
-function parseMacApps(raw: unknown): Settings["macApps"] {
+/** Both apps' switches as `raw` has them over `fallback`: the settings file, or a client's change of one. */
+export function parseMacApps(raw: unknown, fallback: Settings["macApps"] = { reminders: DEFAULT_MAC_APP, calendar: DEFAULT_MAC_APP }): Settings["macApps"] {
   const value = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-  return { reminders: parseAutomationControl(value.reminders, DEFAULT_MAC_APP), calendar: parseAutomationControl(value.calendar, DEFAULT_MAC_APP) };
+  return { reminders: parseAutomationControl(value.reminders, fallback.reminders), calendar: parseAutomationControl(value.calendar, fallback.calendar) };
 }
 
 function parseMcpScopes(raw: unknown): Record<string, McpRoleScope> {

@@ -5,14 +5,15 @@
 
 import { type Confirmation, confirmInTurn } from "../conversation-asks.ts";
 import type { ConversationHost } from "../conversations.ts";
-import { isAutomationAllowed } from "../gooko/helpers.ts";
+import { isAutomationAllowed, makeParamHelpers } from "../gooko/helpers.ts";
 import type { GookoHome } from "../home.ts";
 import { hostDisplayName } from "../hostname.ts";
 import { type ClientLanguage, localizer } from "../local-text.ts";
 import type { MacAppId } from "../protocol.ts";
 import { clientUiLanguage } from "../reply-language.ts";
+import { DEFAULT_TIMEZONE } from "../routines/cron.ts";
 import { loadSettings } from "../settings.ts";
-import { safeSlice } from "../shared/message-format.ts";
+import { cut } from "../shared/shell-steps.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { calendarDay, localIso, personTimeZone, wallClockTime } from "../time-zone.ts";
 import { MacAppRefused, type MacApps, type MacData, type MacEvent, type MacReminder, type MacWhen } from "./helper.ts";
@@ -27,17 +28,27 @@ export interface MacAppsDialogContext {
 type Input = Readonly<Record<string, unknown>>;
 
 const APP_NAMES: Readonly<Record<MacAppId, string>> = { reminders: "Reminders", calendar: "Calendar" };
+const APP_OF: Readonly<Record<string, MacAppId>> = {
+  list_reminders: "reminders",
+  save_reminder: "reminders",
+  delete_reminder: "reminders",
+  list_calendar_events: "calendar",
+  save_calendar_event: "calendar",
+  delete_calendar_event: "calendar",
+};
 const DAY_MS = 86_400_000;
 const PRIORITIES = { none: 0, high: 1, medium: 5, low: 9 } as const;
 const REPEATS = ["none", "daily", "weekly", "monthly", "yearly"] as const;
-/** Notes of a list are cut (an invitation's run to pages); one item alone comes whole. */
+/** Of an event or reminder in a list (an invitation's notes run to pages); one item alone comes whole. */
+const LISTED_ATTENDEES = 5;
 const LISTED_NOTES = 200;
 /** As many as a card can name. */
 const MAX_DELETED = 10;
 
 export async function handleMacAppsDialog(ctx: MacAppsDialogContext, row: ConversationRow, method: string, input: Input): Promise<unknown> {
-  const app: MacAppId = method.includes("reminder") ? "reminders" : "calendar";
-  const zone = personTimeZone(ctx.store, row.userId) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const app = APP_OF[method];
+  if (!app) throw new Error(`unknown method ${method}`);
+  const zone = personTimeZone(ctx.store, row.userId) ?? DEFAULT_TIMEZONE;
   const checked = () => assertAllowed(ctx, row, app);
   checked();
   const words = cardWords(clientUiLanguage(ctx.store, row.userId), zone);
@@ -47,12 +58,8 @@ export async function handleMacAppsDialog(ctx: MacAppsDialogContext, row: Conver
     if (!no) checked();
     return no;
   };
-  const text = (key: string) => {
-    const value = input[key];
-    if (value === undefined || value === null) return undefined;
-    if (typeof value !== "string") throw new Error(`${key} must be a string`);
-    return value.trim();
-  };
+  const { str, bool } = makeParamHelpers(input);
+  const text = (key: string) => str(key)?.trim();
   const id = text("id") || undefined;
   const call = ctx.macApps.call.bind(ctx.macApps);
   try {
@@ -61,7 +68,7 @@ export async function handleMacAppsDialog(ctx: MacAppsDialogContext, row: Conver
         const data = await call("list-reminders", {
           place: text("list") || undefined,
           query: text("query") || undefined,
-          completed: input.completed === true,
+          completed: bool("completed"),
           ...range(text("since"), text("until"), zone),
           limit: limit(input.limit),
         });
@@ -72,15 +79,16 @@ export async function handleMacAppsDialog(ctx: MacAppsDialogContext, row: Conver
         if (!id && !title) throw new Error("title is required for a new reminder");
         if (title === "") throw new Error("title must not be empty");
         const due = text("due");
+        const priority = oneOf(text("priority"), ["none", "low", "medium", "high"], "priority");
         const data = await call("save-reminder", {
           id,
           title,
           notes: text("notes"),
           place: text("list") || undefined,
           ...(due === undefined ? {} : due === "" ? { noDue: true } : { due: when(due, zone, "due") }),
-          priority: oneOf(text("priority"), Object.keys(PRIORITIES) as (keyof typeof PRIORITIES)[], "priority", (name) => PRIORITIES[name]),
-          repeat: oneOf(text("repeat"), REPEATS, "repeat", (name) => name),
-          completed: typeof input.completed === "boolean" ? input.completed : undefined,
+          priority: priority && PRIORITIES[priority],
+          repeat: oneOf(text("repeat"), REPEATS, "repeat"),
+          completed: bool("completed"),
         });
         return { ok: true, reminder: data.reminders?.[0] && reminderView(data.reminders[0], zone, true) };
       }
@@ -162,11 +170,11 @@ function when(raw: string, zone: string, key: string): MacWhen {
   const parts = /^(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d)(?::\d\d(?:\.\d+)?)?(Z|[+-]\d\d:?\d\d)?$/.exec(raw);
   if (!parts) throw invalid();
   const [, day, time, offset] = parts;
+  // Date.parse would take a day that does not exist into the next month.
   const local = wallClockTime(`${day}T${time}`, offset ? "UTC" : zone);
-  if (local === undefined) throw invalid();
-  const [, sign, hours, minutes] = /^([+-])(\d\d):?(\d\d)$/.exec(offset ?? "") ?? [];
-  const away = sign ? (sign === "-" ? -1 : 1) * (Number(hours) * 60 + Number(minutes)) : 0;
-  return { at: local / 1000 - away * 60, zone };
+  const at = local !== undefined && offset ? Date.parse(`${day}T${time}${offset}`) : local;
+  if (at === undefined || Number.isNaN(at)) throw invalid();
+  return { at: at / 1000, zone };
 }
 
 /** From the first second of `since` to the last one of `until` when they are days, or between the two moments; in seconds, as the helper takes them. */
@@ -186,11 +194,11 @@ function limit(raw: unknown): number {
   return typeof raw === "number" && Number.isFinite(raw) ? Math.max(1, Math.min(100, Math.floor(raw))) : 50;
 }
 
-function oneOf<T extends string, V>(raw: string | undefined, allowed: readonly T[], key: string, value: (name: T) => V): V | undefined {
+function oneOf<const T extends string>(raw: string | undefined, allowed: readonly T[], key: string): T | undefined {
   if (raw === undefined) return undefined;
   const name = allowed.find((option) => option === raw);
   if (!name) throw new Error(`${key} must be one of ${allowed.join(", ")}`);
-  return value(name);
+  return name;
 }
 
 interface EventChange {
@@ -225,7 +233,7 @@ function eventChange(input: Input, text: (key: string) => string | undefined, zo
     location: text("location"),
     notes: text("notes"),
     alertMinutes: typeof input.alert_minutes === "number" ? Math.round(input.alert_minutes) : undefined,
-    repeat: oneOf(text("repeat"), REPEATS, "repeat", (name) => name),
+    repeat: oneOf(text("repeat"), REPEATS, "repeat"),
     following: input.following === true,
   };
 }
@@ -243,8 +251,7 @@ function found<T>(data: MacData, items: readonly T[], view: (item: T, whole: boo
   };
 }
 
-const shortNotes = (notes: string | undefined, whole: boolean) =>
-  notes === undefined || whole || notes.length <= LISTED_NOTES ? notes : `${safeSlice(notes, 0, LISTED_NOTES)}…`;
+const shortNotes = (notes: string | undefined, whole: boolean) => (notes === undefined || whole ? notes : cut(notes, LISTED_NOTES));
 
 function reminderView(item: MacReminder, zone: string, whole: boolean) {
   const priority = item.priority === undefined ? undefined : item.priority < 5 ? "high" : item.priority === 5 ? "medium" : "low";
@@ -270,7 +277,8 @@ function eventView(item: MacEvent, zone: string, whole: boolean) {
     end: whenText(item.end, zone),
     location: item.location,
     notes: shortNotes(item.notes, whole),
-    attendees: item.attendees.length ? item.attendees : undefined,
+    attendees: item.attendees.length ? item.attendees.slice(0, whole ? undefined : LISTED_ATTENDEES) : undefined,
+    more_attendees: whole ? undefined : Math.max(0, item.attendees.length - LISTED_ATTENDEES) || undefined,
     repeats: item.repeats || undefined,
     read_only: item.writable ? undefined : true,
   };
@@ -284,7 +292,7 @@ function cardWords(language: ClientLanguage | undefined, zone: string) {
     "day" in value
       ? new Date(`${value.day}T00:00:00Z`).toLocaleDateString(say.language ?? "en", { dateStyle: "medium", timeZone: "UTC" })
       : new Date(value.at * 1000).toLocaleString(say.language ?? "en", { dateStyle: "medium", timeStyle: "short", timeZone: zone });
-  const short = (title: string, max = 60) => (title.length > max ? `${safeSlice(title, 0, max - 1)}…` : title);
+  const short = (title: string, max = 60) => cut(title, max);
   const quoted = (title: string, max?: number) => say(`“${short(title, max)}”`, `「${short(title, max)}」`);
   const people = (event: MacEvent) => {
     const names = event.attendees.slice(0, 3).join(say(", ", "、"));
@@ -307,11 +315,11 @@ function cardWords(language: ClientLanguage | undefined, zone: string) {
     event.attendees.length ? { label: say("Invited", "受邀人"), value: people(event) } : { label: say("Calendar", "日历"), value: event.calendar },
   ];
   const told = say("The people invited may be notified", "可能会通知受邀人");
+  const buttons = { yes: say("Delete", "删除"), no: say("Keep", "保留") };
   return {
     deleteReminders(items: readonly MacReminder[]): Confirmation {
       const [only, ...others] = items;
       const repeats = items.some((item) => item.repeats) ? say("Repeating reminders stop for good", "重复的提醒之后也不会再出现") : undefined;
-      const buttons = { yes: say("Delete", "删除"), no: say("Keep", "保留") };
       if (only && others.length === 0) {
         return {
           ...buttons,
@@ -334,8 +342,7 @@ function cardWords(language: ClientLanguage | undefined, zone: string) {
         question: say(`Delete the event ${quoted(event.title)}?`, `删除日程${quoted(event.title)}？`),
         context: prose([event.repeats && reach, event.attendees.length > 0 && told]),
         facts: eventFacts(event),
-        yes: say("Delete", "删除"),
-        no: say("Keep", "保留"),
+        ...buttons,
       };
     },
     changeEvent(event: MacEvent, change: EventChange): Confirmation {

@@ -162,19 +162,26 @@ export async function confirmInTurn(ctx: AskContext, row: ConversationRow, callI
   if (ctx.host.askWaiting(row.id)) throw new Error("A card already waits for your person's answer in this turn: call this again once it is answered.");
   const { yes, no, ...card } = ask;
   const questions = normalizeAskQuestions(callId, [{ ...card, options: [{ label: yes }, { label: no }] }]);
-  const outcome = await askInTurn(ctx, row, callId, questions);
+  // It ends with its call, also when a restart takes the call away: answering it later would do nothing.
+  const outcome = await askInTurn(ctx, row, callId, questions, Date.now() + ASK_WAIT_MS + ASK_PUSH_GRACE_MS);
+  if (outcome.status !== "answered") ctx.store.attention.resolve(callId, "expired", "confirmation");
   if (outcome.status === "answered") {
     const [answer] = outcome.answers;
     if (answer?.answer === yes && !answer.skipped && !outcome.note?.trim()) return undefined;
     return { ok: true, done: false, status: "declined", answer: answer?.answer, ...(outcome.note ? { note: outcome.note } : {}) };
   }
   if (outcome.status !== "awaiting_owner_response") return { ok: true, done: false, status: outcome.status };
-  ctx.store.attention.resolve(callId, "expired", "confirmation");
   return { ok: true, done: false, status: "unanswered", next: "Nothing was changed. Say so in one line; your person can ask for it again." };
 }
 
 /** Opens a card and waits for it in the turn. */
-function askInTurn(ctx: AskContext, row: ConversationRow, callId: string, questions: readonly PendingDecisionQuestion[]): Promise<AskOutcome> {
-  ctx.store.attention.open({ id: callId, conversationId: row.id, kind: "question", payload: { callId, questions } });
+function askInTurn(
+  ctx: AskContext,
+  row: ConversationRow,
+  callId: string,
+  questions: readonly PendingDecisionQuestion[],
+  expiresAt?: number,
+): Promise<AskOutcome> {
+  ctx.store.attention.open({ id: callId, conversationId: row.id, kind: "question", payload: { callId, questions }, ...(expiresAt ? { expiresAt } : {}) });
   return ctx.host.waitForAnswer(row.id, callId);
 }

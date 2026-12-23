@@ -1,6 +1,7 @@
 // The person's own time zone: the IANA name their devices report in `hello` (src/protocol.ts), kept per person so it is
 // known when no device is connected, which is exactly when a push goes out. Quiet hours and the day that counts judged
 // emergencies follow it; without one they follow the host's zone.
+import { CronDate } from "croner";
 import type { Store } from "./store.ts";
 
 const tzKey = (userId: string): string => `time-zone:${userId}`;
@@ -60,14 +61,12 @@ export function wallClockTime(local: string, zone: string): number | undefined {
   const asUtc = Date.parse(`${local}Z`);
   // Date.parse takes some days a month does not have into the next one.
   if (Number.isNaN(asUtc) || !new Date(asUtc).toISOString().startsWith(local)) return undefined;
-  const before = asUtc - zoneOffset(asUtc - 86_400_000, zone);
-  const after = asUtc - zoneOffset(before, zone);
-  return zoneOffset(after, zone) === asUtc - after ? after : before;
+  return new CronDate(local, zone).getDate(false).getTime();
 }
 
 /** `ms` as the clock of `zone` shows it, with its offset: `2026-12-24T09:30+08:00`. */
 export function localIso(ms: number, zone: string): string {
-  const offset = Math.round(zoneOffset(ms, zone) / 60_000);
+  const offset = zoneOffset(ms, zone) / 60_000;
   const pad = (n: number) => String(n).padStart(2, "0");
   const away = Math.abs(offset);
   return `${new Date(ms + offset * 60_000).toISOString().slice(0, 16)}${offset < 0 ? "-" : "+"}${pad(Math.floor(away / 60))}:${pad(away % 60)}`;

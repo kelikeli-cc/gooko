@@ -136,7 +136,7 @@ export function createMacAppTools(host: HostCall, json: JsonWrap) {
   });
 
   return {
-    reminders: { always: [listReminders, saveReminder], asks: [deleteReminder] },
-    calendar: { always: [listEvents, saveEvent], asks: [deleteEvent] },
+    reminders: [listReminders, saveReminder, deleteReminder],
+    calendar: [listEvents, saveEvent, deleteEvent],
   };
 }

@@ -5,6 +5,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { defineTool, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { type BridgeAudience, bridgeTools } from "../src/shared/bridge-methods.ts";
 import { MEMORY_WORTH } from "../src/shared/memory-notes.ts";
 import { createAvatarTools } from "./avatar-tools.ts";
 import { formatBridgeJson, isFailedBridgeDetails, markBridgeDetails, serializeBridgeJson } from "./bridge-format.ts";
@@ -754,12 +755,11 @@ export default function gookoBridge(pi: ExtensionAPI) {
   if (process.env.GOOKO_COMPUTER_ENABLED !== "0") {
     for (const tool of computerTools) pi.registerTool(tool);
   }
-  // The Mac's own apps their owner turned on here (src/gooko/launch.ts); a run has nobody to say yes to a deletion.
+  // The Mac's own apps their owner turned on here (src/gooko/launch.ts), each tool where the table gives it.
   const macApps = (process.env.GOOKO_MAC_APPS ?? "").split(",");
+  const allowed = bridgeTools(process.env.GOOKO_KIND as BridgeAudience);
   for (const [app, tools] of Object.entries(macAppTools)) {
-    if (!macApps.includes(app)) continue;
-    for (const tool of tools.always) pi.registerTool(tool);
-    if (process.env.GOOKO_KIND !== "run") for (const tool of tools.asks) pi.registerTool(tool);
+    if (macApps.includes(app)) for (const tool of tools) if (allowed.includes(tool.name)) pi.registerTool(tool);
   }
   // A person's own conversations; not background runs, which nobody watches.
   if (["main", "assistant", "session"].includes(process.env.GOOKO_KIND ?? "")) {
