@@ -161,8 +161,8 @@ const assistantFull = {
   avatar: { kind: "preset", id: "starlight" },
   color: "green",
   tint: {
-    light: { bubble: "#081d0f", bubbleHover: "#0f2d18", send: "#1f5832", onSend: "#ffffff" },
-    dark: { bubble: "#1a3d26", bubbleHover: "#274d33", send: "#8edc9d", onSend: "#081d0f" },
+    light: { bubble: "#1c5b35", bubbleHover: "#286a40", send: "#1c5b35", onSend: "#ffffff" },
+    dark: { bubble: "#1a3d26", bubbleHover: "#254e32", send: "#89da9b", onSend: "#081d0f" },
   },
   model: "anthropic/claude-example",
   thinking: "medium",

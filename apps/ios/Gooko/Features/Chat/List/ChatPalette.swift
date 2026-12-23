@@ -11,66 +11,76 @@ extension UIColor {
     }
 }
 
-/// Per-conversation user bubble palette: unified obsidian/graphite for sessions, signature deep tones per assistant.
-public enum ChatBubbleTone: String, Sendable, Equatable {
+/// The colors of a conversation: its person's bubbles and the send button. A session keeps the neutral ones, Gooko's own
+/// chat its navy; an assistant has its own, worked out by the server.
+public enum ChatBubbleTone: Sendable, Equatable {
     case session
     case main
-    case a0, a1, a2, a3, a4, a5
+    case assistant(AssistantTint)
 
-    public static func resolve(conversationId: String, kind: String?, avatar: AvatarSpec? = nil) -> ChatBubbleTone {
+    public static func resolve(conversationId: String, kind: String?, tint: AssistantTint? = nil) -> ChatBubbleTone {
         if kind == "main" { return .main }
-        if kind == "assistant" || ConversationIds.isAssistant(conversationId) {
-            if avatar == .preset("starlight") { return .a2 }
-            let slug = ConversationIds.colorSeed(conversationId)
-            var hash: UInt32 = 0
-            for scalar in slug.utf16 {
-                hash = hash &* 31 &+ UInt32(scalar)
-            }
-            let buckets: [ChatBubbleTone] = [.a0, .a1, .a2, .a3, .a4, .a5]
-            return buckets[Int(hash % 6)]
+        guard kind == "assistant" || ConversationIds.isAssistant(conversationId) else { return .session }
+        if let tint { return .assistant(tint) }
+        var hash: UInt32 = 0
+        for unit in ConversationIds.colorSeed(conversationId).utf16 {
+            hash = hash &* 31 &+ UInt32(unit)
         }
-        return .session
+        return .assistant(seeded[Int(hash % UInt32(seeded.count))])
+    }
+
+    /// For an assistant without a tint (an older server, one since deleted): what `assistantTint` in
+    /// src/shared/assistant-color.ts gives its `SEED_HUES`, in the same order.
+    private static let seeded: [AssistantTint] = [
+        seed(light: "#5f3d6f", dark: "#3f2b48", send: "#e2acfa", onSend: "#1f1225"),
+        seed(light: "#025767", dark: "#033b46", send: "#55d7f6", onSend: "#011c23"),
+        seed(light: "#74364b", dark: "#4c2733", send: "#fea6c1", onSend: "#271017"),
+        seed(light: "#47457c", dark: "#303051", send: "#bbbdff", onSend: "#16162a"),
+        seed(light: "#743c1b", dark: "#4c2a18", send: "#ffb077", onSend: "#271207"),
+        seed(light: "#1f507c", dark: "#1a3650", send: "#94caff", onSend: "#08192a"),
+    ]
+
+    private static func seed(light: String, dark: String, send: String, onSend: String) -> AssistantTint {
+        AssistantTint(
+            light: AssistantShades(bubble: light, send: light, onSend: "#ffffff"),
+            dark: AssistantShades(bubble: dark, send: send, onSend: onSend))
     }
 
     var fill: UIColor {
-        UIColor { traits in
-            let dark = traits.userInterfaceStyle == .dark
-            switch self {
-            case .session: return dark ? Self.hex(0x2A2A2F) : Self.hex(0x0A0A0C)
-            case .main: return dark ? Self.hex(0x213040) : Self.hex(0x0D1620)
-            case .a0: return dark ? Self.hex(0x35213E) : Self.hex(0x1C0F24)
-            case .a1: return dark ? Self.hex(0x183840) : Self.hex(0x0A2026)
-            case .a2: return dark ? Self.hex(0x40212B) : Self.hex(0x240E16)
-            case .a3: return dark ? Self.hex(0x27264C) : Self.hex(0x12122B)
-            case .a4: return dark ? Self.hex(0x3B2A1E) : Self.hex(0x21150D)
-            case .a5: return dark ? Self.hex(0x1C344A) : Self.hex(0x0C1C2C)
-            }
+        switch self {
+        case .session: Self.dynamic(light: AvatarArtRenderer.color("#0A0A0C"), dark: AvatarArtRenderer.color("#2A2A2F"))
+        case .main: Self.dynamic(light: AvatarArtRenderer.color("#0D1620"), dark: AvatarArtRenderer.color("#213040"))
+        case .assistant(let tint):
+            Self.dynamic(
+                light: AvatarArtRenderer.color(tint.light.bubble), dark: AvatarArtRenderer.color(tint.dark.bubble))
         }
     }
 
     var stroke: UIColor {
-        UIColor { traits in
-            guard traits.userInterfaceStyle == .dark else { return .clear }
+        let dark: UIColor =
             switch self {
-            case .session: return UIColor(white: 1, alpha: 0.08)
-            case .main: return Self.hex(0xA4C8EC, alpha: 0.14)
-            case .a0: return Self.hex(0xD8B0EC, alpha: 0.14)
-            case .a1: return Self.hex(0x90D6E4, alpha: 0.14)
-            case .a2: return Self.hex(0xECAABE, alpha: 0.14)
-            case .a3: return Self.hex(0xB0B2F0, alpha: 0.14)
-            case .a4: return Self.hex(0xE4C0A0, alpha: 0.14)
-            case .a5: return Self.hex(0xA0CCF0, alpha: 0.14)
+            case .session: UIColor(white: 1, alpha: 0.08)
+            case .main: AvatarArtRenderer.color("#A4C8EC").withAlphaComponent(0.14)
+            case .assistant(let tint): AvatarArtRenderer.color(tint.dark.send).withAlphaComponent(0.14)
             }
-        }
+        return Self.dynamic(light: .clear, dark: dark)
     }
 
-    private static func hex(_ rgb: UInt32, alpha: CGFloat = 1) -> UIColor {
-        UIColor(
-            red: CGFloat((rgb >> 16) & 0xFF) / 255,
-            green: CGFloat((rgb >> 8) & 0xFF) / 255,
-            blue: CGFloat(rgb & 0xFF) / 255,
-            alpha: alpha
-        )
+    /// The composer's send button, and its icon below.
+    var send: UIColor {
+        guard case .assistant(let tint) = self else { return ChatPalette.composerActionFill }
+        return Self.dynamic(
+            light: AvatarArtRenderer.color(tint.light.send), dark: AvatarArtRenderer.color(tint.dark.send))
+    }
+
+    var onSend: UIColor {
+        guard case .assistant(let tint) = self else { return ChatPalette.composerActionIcon }
+        return Self.dynamic(
+            light: AvatarArtRenderer.color(tint.light.onSend), dark: AvatarArtRenderer.color(tint.dark.onSend))
+    }
+
+    private static func dynamic(light: UIColor, dark: UIColor) -> UIColor {
+        UIColor { $0.userInterfaceStyle == .dark ? dark : light }
     }
 }
 

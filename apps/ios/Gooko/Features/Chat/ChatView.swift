@@ -89,6 +89,10 @@ public struct ChatView: View {
         appState.assistants.first(where: { $0.conversationId == conversationId })
     }
 
+    private var tone: ChatBubbleTone {
+        .resolve(conversationId: conversationId, kind: conversationInfo?.kind, tint: assistantInfo?.tint)
+    }
+
     /// `state.running` only indicates the Pi child process is warm/alive; `state.streaming` (or `info.running`)
     /// is the authoritative flag for an actively generating turn (aligned with desktop `ConversationPage.tsx:166`).
     private var isGenerating: Bool {
@@ -156,8 +160,7 @@ public struct ChatView: View {
                 ChatHistoryList(
                     appState: appState,
                     viewModel: viewModel,
-                    bubbleTone: ChatBubbleTone.resolve(
-                        conversationId: conversationId, kind: conversationInfo?.kind, avatar: assistantInfo?.avatar),
+                    bubbleTone: tone,
                     mentions: MentionTarget.targets(
                         appState.assistants, home: appState.conversations.first { $0.kind == "main" }),
                     isGenerating: isGenerating,
@@ -508,6 +511,7 @@ public struct ChatView: View {
                     } else {
                         ChatComposerBar(
                             placeholder: composerPlaceholder,
+                            tone: tone,
                             text: $draftText,
                             stagedAttachments: $stagedAttachments,
                             isInputFocused: $isInputFocused,

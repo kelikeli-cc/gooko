@@ -10,6 +10,8 @@ public struct ChatComposerBar: View {
     static let thumbSize: CGFloat = 88
 
     let placeholder: String
+    /// The conversation's colors: its send button is an assistant's own.
+    let tone: ChatBubbleTone
     @Binding var text: String
     @Binding var stagedAttachments: [StagedAttachment]
     @Binding var isInputFocused: Bool
@@ -42,6 +44,7 @@ public struct ChatComposerBar: View {
 
     init(
         placeholder: String,
+        tone: ChatBubbleTone,
         text: Binding<String>,
         stagedAttachments: Binding<[StagedAttachment]>,
         isInputFocused: Binding<Bool>,
@@ -65,6 +68,7 @@ public struct ChatComposerBar: View {
         onPreviewImages: @escaping (QueuePreviewPayload) -> Void = { _ in }
     ) {
         self.placeholder = placeholder
+        self.tone = tone
         self._text = text
         self._stagedAttachments = stagedAttachments
         self._isInputFocused = isInputFocused
@@ -265,10 +269,10 @@ public struct ChatComposerBar: View {
     private func roundAction(_ systemImage: String, size: CGFloat = 15, enabled: Bool = true) -> some View {
         Image(systemName: systemImage)
             .font(.system(size: size, weight: .bold))
-            .foregroundStyle(enabled ? Color(uiColor: ChatPalette.composerActionIcon) : Color(.tertiaryLabel))
+            .foregroundStyle(enabled ? Color(uiColor: tone.onSend) : Color(.tertiaryLabel))
             .frame(width: 34, height: 34)
             .background(
-                Circle().fill(enabled ? Color(uiColor: ChatPalette.composerActionFill) : Color(.tertiarySystemFill))
+                Circle().fill(enabled ? Color(uiColor: tone.send) : Color(.tertiarySystemFill))
             )
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
@@ -277,9 +281,9 @@ public struct ChatComposerBar: View {
     private var busyAction: some View {
         ProgressView()
             .controlSize(.small)
-            .tint(Color(uiColor: ChatPalette.composerActionIcon))
+            .tint(Color(uiColor: tone.onSend))
             .frame(width: 34, height: 34)
-            .background(Circle().fill(Color(uiColor: ChatPalette.composerActionFill)))
+            .background(Circle().fill(Color(uiColor: tone.send)))
             .frame(width: 44, height: 44)
     }
 
@@ -315,10 +319,10 @@ public struct ChatComposerBar: View {
                     Text(L10n.t("composer.queueButton"))
                         .font(GookoFont.metaSemibold)
                 }
-                .foregroundStyle(Color(uiColor: ChatPalette.composerActionIcon))
+                .foregroundStyle(Color(uiColor: tone.onSend))
                 .padding(.horizontal, 12)
                 .frame(minHeight: 34)
-                .background(Capsule().fill(Color(uiColor: ChatPalette.composerActionFill)))
+                .background(Capsule().fill(Color(uiColor: tone.send)))
                 .padding(5)
                 .contentShape(Rectangle())
             }

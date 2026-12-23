@@ -136,7 +136,7 @@ enum AvatarArtRenderer {
         return path
     }
 
-    static func color(_ hex: String) -> UIColor {
+    nonisolated static func color(_ hex: String) -> UIColor {
         let value = UInt32(hex.dropFirst(), radix: 16) ?? 0
         return UIColor(
             red: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,

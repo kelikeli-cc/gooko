@@ -227,6 +227,19 @@ public struct ProjectInfo: Codable, Sendable, Equatable, Identifiable {
     public let branchPrefix: String
 }
 
+/// An assistant's chat colors in one theme, as `#rrggbb`.
+public struct AssistantShades: Codable, Sendable, Equatable {
+    public let bubble: String
+    public let send: String
+    public let onSend: String
+}
+
+/// The colors of an assistant's chat, worked out by the server so every app shows the same.
+public struct AssistantTint: Codable, Sendable, Equatable {
+    public let light: AssistantShades
+    public let dark: AssistantShades
+}
+
 public struct AssistantInfo: Codable, Sendable, Equatable, Identifiable {
     public let id: String
     public let conversationId: String
@@ -234,6 +247,8 @@ public struct AssistantInfo: Codable, Sendable, Equatable, Identifiable {
     public let description: String
     public let soul: String
     public let avatar: AvatarSpec?
+    /// Left out by an older server.
+    public let tint: AssistantTint?
     public let model: String?
     public let thinking: String?
     public let createdAt: Double

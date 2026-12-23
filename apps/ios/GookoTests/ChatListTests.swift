@@ -192,32 +192,26 @@ struct ChatListTests {
         }
     }
 
-    @Test(
-        "Bubble tones map sessions, Gooko, Biscuit, and custom assistants deterministically with non-white dark surfaces"
-    )
+    @Test("An assistant's chat has the server's colors, or without them its own; a session and Gooko never do")
     func bubbleTones() {
-        #expect(ChatBubbleTone.resolve(conversationId: "main", kind: "main") == .main)
-        let assistantTones: [ChatBubbleTone] = [.a0, .a1, .a2, .a3, .a4, .a5]
-        let plain = ChatBubbleTone.resolve(conversationId: "assistant_u_a1b2c3d4e", kind: "assistant")
-        #expect(assistantTones.contains(plain))
-        // A drawn avatar, whatever its background, and a preset this app does not ship keep the ordinary tone.
-        let drawn = AvatarSpec.art(AvatarArt(v: 1, bg: "#7A5CFF", shapes: []))
-        #expect(
-            ChatBubbleTone.resolve(conversationId: "assistant_u_a1b2c3d4e", kind: "assistant", avatar: drawn) == plain)
-        #expect(ChatBubbleTone.resolve(conversationId: "assistant_u_a1b2c3d4e", kind: nil, avatar: drawn) == plain)
-        #expect(
-            ChatBubbleTone.resolve(
-                conversationId: "assistant_u_a1b2c3d4e", kind: "assistant", avatar: .preset("retired")) == plain)
-        // A look is the one that was chosen, never read off an id or a name.
-        #expect(ChatBubbleTone.resolve(conversationId: "assistant_starlight", kind: "assistant") != .a2)
-        #expect(
-            ChatBubbleTone.resolve(conversationId: "assistant_pip", kind: "assistant", avatar: .preset("starlight"))
-                == .a2)
-        #expect(ChatBubbleTone.resolve(conversationId: "sess-123", kind: "session") == .session)
-        let custom1 = ChatBubbleTone.resolve(conversationId: "assistant_u_writer", kind: "assistant")
-        let custom2 = ChatBubbleTone.resolve(conversationId: "assistant_u_writer", kind: nil)
-        #expect(custom1 == custom2)
-        #expect(custom1 != .session && custom1 != .main && assistantTones.contains(custom1))
+        let green = AssistantTint(
+            light: AssistantShades(bubble: "#1c5b35", send: "#1c5b35", onSend: "#ffffff"),
+            dark: AssistantShades(bubble: "#1a3d26", send: "#89da9b", onSend: "#081d0f"))
+        let id = "assistant_u_a1b2c3d4e"
+        let tinted = ChatBubbleTone.resolve(conversationId: id, kind: nil, tint: green)
+        #expect(tinted == .assistant(green))
+        let light = UITraitCollection(userInterfaceStyle: .light)
+        let dark = UITraitCollection(userInterfaceStyle: .dark)
+        #expect(tinted.fill.resolvedColor(with: light) == AvatarArtRenderer.color("#1c5b35"))
+        #expect(tinted.fill.resolvedColor(with: dark) == AvatarArtRenderer.color("#1a3d26"))
+        #expect(tinted.send.resolvedColor(with: dark) == AvatarArtRenderer.color("#89da9b"))
+        #expect(tinted.onSend.resolvedColor(with: dark) == AvatarArtRenderer.color("#081d0f"))
+        #expect(ChatBubbleTone.resolve(conversationId: "main", kind: "main", tint: green) == .main)
+        #expect(ChatBubbleTone.resolve(conversationId: "sess-123", kind: "session", tint: green) == .session)
+
+        let own = ChatBubbleTone.resolve(conversationId: id, kind: "assistant")
+        #expect(own == ChatBubbleTone.resolve(conversationId: id, kind: nil))
+        #expect(own != .session && own != .main)
 
         let darkTraits = UITraitCollection(userInterfaceStyle: .dark)
         let darkSession = ChatPalette.resolve(darkTraits, bubbleTone: .session)
