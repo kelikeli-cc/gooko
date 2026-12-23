@@ -19,6 +19,7 @@ import {
 } from "react";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/Resizable";
 import { toast } from "@/components/ui/Toaster";
+import { isMainId } from "../../../../src/shared/conversation-ids.ts";
 import { type AssistantInfo, type ConnectionStatus, type ConversationInfo, type GookoClient, useClient } from "../client.ts";
 import { handleFocusTrapTab, modalIsOpen } from "../components/focusTrap.ts";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
@@ -31,11 +32,13 @@ import { type ChatColumnHandle, ConversationChatColumn } from "./conversation/Co
 import { ConversationHeader } from "./conversation/ConversationHeader.tsx";
 import { conversationStyles } from "./conversation/conversation.styles.ts";
 import { detailsOpen, sessionHasWorktree } from "./conversation/detailsPanel.ts";
+import { isReadOnly } from "./conversation/readOnly.ts";
 import { useSessionInfo } from "./conversation/useSessionInfo.ts";
 import type { SettingsSection } from "./Sidebar.tsx";
 import type { SessionDetailsTab } from "./session/sessionPrompts.ts";
 import type { NewTaskSeed } from "./tasks/NewTaskDialog.tsx";
 import { NewTaskActionContext } from "./tasks/newTaskContext.ts";
+import { useTaskActions } from "./tasks/taskText.ts";
 
 const SessionDetails = lazy(() => import("./SessionDetails.tsx").then((m) => ({ default: m.SessionDetails })));
 const ConversationSearchBar = lazy(() => import("./conversation/ConversationSearchBar.tsx").then((m) => ({ default: m.ConversationSearchBar })));
@@ -58,16 +61,14 @@ export interface ConversationPageProps {
   errorBanner?: ReactNode;
   info?: ConversationInfo;
   id: string;
-  archived?: boolean;
-  archivedTitle?: string;
+  /** What to call it until the server said what it is. */
+  title?: string;
   jumpSeq?: number;
   jumpNonce?: number;
   models: ModelChoices;
   collapsed: boolean;
   onExpand: () => void;
-  onRequestArchive: (id: string) => void;
-  /** With a note when a worktree stayed on disk (the workspace shows it: this page is gone by then). */
-  onArchived: (conversationId: string, kept?: string) => void;
+  onRename: (id: string, title: string) => void;
   onOpenSettings?: (section: SettingsSection) => void;
   onEditAssistant?: (id: string) => void;
   onSelectConversation?: (id: string) => void;
@@ -80,15 +81,13 @@ export function ConversationPage({
   errorBanner,
   info,
   id,
-  archived,
-  archivedTitle,
+  title,
   jumpSeq,
   jumpNonce,
   models,
   collapsed,
   onExpand,
-  onRequestArchive,
-  onArchived,
+  onRename,
   onOpenSettings,
   onEditAssistant,
   onSelectConversation,
@@ -104,11 +103,12 @@ export function ConversationPage({
   // Subscribe only to coarse view fields so 60fps token deltas never re-render header, split layout, or SessionDetails.
   const subscribeView = useCallback((listener: () => void) => client.onViewChange(id, listener), [client, id]);
   const streaming = useSyncExternalStore(subscribeView, () => client.view(id).state.streaming);
-  const archivedInfo = useSyncExternalStore(subscribeView, () => client.view(id).archivedInfo);
+  const unlistedInfo = useSyncExternalStore(subscribeView, () => client.view(id).info);
 
-  const effectiveInfo = info ?? archivedInfo;
-  const isArchived = Boolean(archived || effectiveInfo?.setup === "archived");
-  const session = !isArchived && effectiveInfo?.kind === "session";
+  const effectiveInfo = info ?? unlistedInfo;
+  const readOnly = isReadOnly(id, effectiveInfo);
+  // A task's conversation, with its folder in place (a finished one's is put away, and made again when it goes on).
+  const session = effectiveInfo?.kind === "session" && effectiveInfo.setup !== "archived";
   const specialist: AssistantInfo | undefined = effectiveInfo?.kind === "assistant" ? assistants.find((a) => a.conversationId === effectiveInfo.id) : undefined;
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchFocusTick, setSearchFocusTick] = useState(0);
@@ -291,9 +291,9 @@ export function ConversationPage({
     [t],
   );
 
-  const openArchiveDialog = useCallback(() => {
-    onRequestArchive(id);
-  }, [id, onRequestArchive]);
+  const taskActions = useTaskActions(client);
+  const finishTask = useCallback(() => void taskActions.done({ id }), [id, taskActions]);
+  const reopenTask = useCallback(() => void taskActions.reopen({ id }), [id, taskActions]);
 
   const openMergeDialog = useCallback(() => {
     setMergeOpen(true);
@@ -305,7 +305,7 @@ export function ConversationPage({
 
   const project = effectiveInfo?.project ? projects.find((p) => p.id === effectiveInfo.project) : undefined;
   const projectTitle = effectiveInfo?.kind === "run" ? t("routines.resultFrom") : (project?.title ?? effectiveInfo?.project ?? t("nav.noProject"));
-  const running = !isArchived && (streaming || Boolean(effectiveInfo?.running));
+  const running = !readOnly && (streaming || Boolean(effectiveInfo?.running));
   const pr = sessionInfo?.git?.pr;
   const searchBar = searchOpen ? (
     <Suspense fallback={null}>
@@ -336,14 +336,14 @@ export function ConversationPage({
           id={id}
           info={effectiveInfo}
           assistantAvatar={specialist?.avatar}
-          archived={isArchived}
+          readOnly={readOnly}
           jumpSeq={activeJump?.seq}
           jumpNonce={activeJump?.nonce}
           searchBar={searchBar}
           models={models}
           setupProgress={sessionInfo?.setupProgress}
           onRefreshSessionQuiet={refreshSessionQuiet}
-          onOpenArchive={openArchiveDialog}
+          onDone={finishTask}
           onOpenSettings={onOpenSettings}
           onSelectConversation={onSelectConversation}
         />
@@ -357,9 +357,10 @@ export function ConversationPage({
         client={client}
         status={status}
         info={effectiveInfo}
+        id={id}
+        title={title}
         session={session}
-        archived={isArchived}
-        archivedTitle={archivedTitle}
+        readOnly={readOnly}
         specialist={specialist}
         projectTitle={projectTitle}
         sessionInfo={sessionInfo}
@@ -377,7 +378,9 @@ export function ConversationPage({
         onRefreshSession={refreshSession}
         onSendPrompt={sendPromptText}
         onOpenMerge={openMergeDialog}
-        onOpenArchive={openArchiveDialog}
+        onDone={finishTask}
+        onReopen={reopenTask}
+        onRename={onRename}
         onOpenSettings={onOpenSettings}
         onEditAssistant={onEditAssistant}
       />
@@ -386,7 +389,7 @@ export function ConversationPage({
       <section
         ref={pageBodyRef}
         {...stylex.props(conversationStyles.pageBody)}
-        aria-label={session || isArchived ? (effectiveInfo?.title ?? archivedTitle) : specialist ? specialist.name : own.name}
+        aria-label={specialist?.name ?? (isMainId(id) ? own.name : (effectiveInfo?.title ?? title))}
       >
         {session && effectiveInfo ? (
           <>
@@ -428,7 +431,7 @@ export function ConversationPage({
                         onRefresh={refreshSession}
                         onSendPrompt={sendPromptText}
                         onOpenMerge={openMergeDialog}
-                        onOpenArchive={openArchiveDialog}
+                        onDone={finishTask}
                       />
                     </Suspense>
                   </ResizablePanel>
@@ -474,7 +477,7 @@ export function ConversationPage({
                         onRefresh={refreshSession}
                         onSendPrompt={sendPromptText}
                         onOpenMerge={openMergeDialog}
-                        onOpenArchive={openArchiveDialog}
+                        onDone={finishTask}
                         onClose={toggleDetails}
                         closeButtonRef={drawerCloseRef}
                       />
@@ -498,7 +501,6 @@ export function ConversationPage({
             pr={pr}
             onClose={closeMergeDialog}
             onMerged={refreshSession}
-            onArchived={onArchived}
             onMergingChange={setMerging}
           />
         </Suspense>

@@ -47,7 +47,6 @@ import { type Attempt, whileRestarting } from "./commandRetry.ts";
 import { uploadFileViaBridge } from "./files/resolver.ts";
 import { applyEntryUpdateToView, mergeSnapshotEntries } from "./historyMerge.ts";
 import { language, t } from "./i18n.ts";
-import { isGookoId, isRunConversation } from "./navigation.ts";
 import { entriesFromOlderServer, fromOlderServer } from "./olderServer.ts";
 
 export { useClient, useConversationView } from "./clientHooks.ts";
@@ -132,8 +131,7 @@ export class GookoClient {
     this.#earlier = new EarlierPages({
       view: (id) => this.view(id),
       update: (id, change) => this.#update(id, change),
-      canAskHost: (id) =>
-        (this.#subscribed.has(id) || this.view(id).archivedInfo?.setup === "archived") && this.status === "connected" && !this.#awaitingSnapshot.has(id),
+      canAskHost: (id) => this.#subscribed.has(id) && this.status === "connected" && !this.#awaitingSnapshot.has(id),
       ...(cacheLoadOlder
         ? { readCache: (id: string, epoch: number, beforeSeq: number, limit: number) => cacheLoadOlder.call(this.#bridge, id, epoch, beforeSeq, limit) }
         : {}),
@@ -484,6 +482,12 @@ export class GookoClient {
     void this.request("mark_read", { conversation }).catch(() => undefined);
   }
 
+  /** Also said at once where the server's lists do not reach: a finished task that is open here. */
+  async renameTask(conversation: string, title: string): Promise<void> {
+    await this.request("rename_session", { conversation, title });
+    this.#update(conversation, (view) => (view.info ? { ...view, info: { ...view.info, title } } : view));
+  }
+
   dismissInterrupted(conversation: string): void {
     this.#update(conversation, (view) => ({ ...view, interrupted: [] }));
     void this.request("dismiss_interrupted", { conversation }).catch(() => undefined);
@@ -608,12 +612,10 @@ export class GookoClient {
       : undefined;
     const convById = new Map(this.conversations.map((c) => [c.id, c]));
     const terms = params.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const includeArchived = params.includeArchived !== false;
     const wantConversations = params.scope !== "conversation" && (!params.kinds || params.kinds.includes("conversation"));
     const conversations: SearchConversationHit[] =
       wantConversations && terms.length > 0
         ? this.conversations
-            .filter((c) => includeArchived || c.setup !== "archived")
             .filter((c) => {
               const hay = `${c.title} ${c.branch ?? ""} ${c.project ?? ""} ${c.preview ?? ""}`.toLowerCase();
               return terms.every((term) => hay.includes(term));
@@ -626,7 +628,7 @@ export class GookoClient {
               title: c.title || c.id,
               ...(c.project ? { project: c.project } : {}),
               ...(c.branch ? { branch: c.branch } : {}),
-              archived: c.setup === "archived",
+              archived: Boolean(c.doneAt),
               updatedAt: c.updatedAt,
               ...(c.preview ? { preview: c.preview } : {}),
               ...(c.pr ? { pr: c.pr } : {}),
@@ -640,7 +642,7 @@ export class GookoClient {
             conversationTitle: conv?.title || m.conversationId,
             conversationKind: conv?.kind === "assistant" ? "assistant" : conv?.kind === "session" ? "session" : "main",
             ...(conv?.project ? { project: conv.project } : {}),
-            archived: conv?.setup === "archived",
+            archived: Boolean(conv?.doneAt),
             seq: m.seq,
             entryId: m.entryId,
             role: m.role,
@@ -669,17 +671,14 @@ export class GookoClient {
     const res = await this.request<HistoryAroundResponse>("history_around", { conversation: id, seq, before, after }, undefined, 15_000);
     if (this.#disposed || this.#anchorGen.get(id) !== gen) return undefined;
     this.#earlier.drop(id);
-    const isArchived = Boolean(res.archived || res.info?.setup === "archived");
     this.#update(id, (view) => ({
       ...view,
       loaded: true,
       epoch: res.epoch,
       fromCache: false,
       anchorHasNewer: res.hasNewer,
-      archivedInfo: isArchived && res.info ? res.info : view.archivedInfo,
       entries: [...entriesFromOlderServer(res.entries)],
       total: res.total,
-      ...(isArchived ? { state: { running: false, streaming: false }, draft: EMPTY_DRAFT, interrupted: [] } : {}),
       loadingHistory: false,
     }));
     return res;
@@ -736,6 +735,16 @@ export class GookoClient {
     return this.request("update_queue", { conversation, ...mutation });
   }
 
+  /** One that is open and leaves the list (its folder was put away, its assistant removed) keeps saying what it was. */
+  #setConversations(next: readonly ConversationInfo[]): void {
+    const listed = new Set(next.map((c) => c.id));
+    for (const was of this.conversations) {
+      if (!listed.has(was.id) && this.#subscribed.has(was.id))
+        this.#update(was.id, (view) => ({ ...view, info: { ...was, setup: "archived", running: false } }));
+    }
+    this.conversations = [...next];
+  }
+
   #emit(): void {
     for (const listener of this.#listeners) listener();
   }
@@ -773,7 +782,7 @@ export class GookoClient {
 
   #pruneViews(): void {
     const alive = new Set(this.conversations.map((c) => c.id));
-    // One on screen stays, also when it is not followed live (an archived session read through history_around).
+    // One on screen stays, also when it is not in the list (a finished task whose folder was put away).
     const kept = (id: string) => this.#subscribed.has(id) || this.#viewListeners.has(id);
     for (const id of [...this.views.keys()]) {
       if (!kept(id) && !alive.has(id)) {
@@ -834,13 +843,8 @@ export class GookoClient {
     }
     this.#cursor.clear();
     if (status === "connected") {
-      for (const id of this.#subscribed) {
-        // A routine run is not in the list of conversations: one open is followed again too.
-        if (isGookoId(id) || isRunConversation(id) || this.conversations.length === 0 || this.conversations.some((c) => c.id === id)) {
-          this.#sendSubscribe(id);
-        }
-      }
-      // What waits for the snapshot moves on with it; an archived one read without following can be asked for now.
+      for (const id of this.#subscribed) this.#sendSubscribe(id);
+      // What waits for the snapshot moves on with it.
       this.#earlier.advanceAll();
       void this.#bridge?.state().then((state) => {
         if (this.status !== "connected" || !state?.connection) return;
@@ -875,7 +879,7 @@ export class GookoClient {
           Boolean(prevGen && message.host?.historyGeneration && prevGen !== message.host.historyGeneration) ||
           Boolean(prevProto && message.host?.protocol && prevProto !== message.host.protocol);
         for (const f of ["conversations", "projects", "assistants", "tasks", "host", "self", "onlineDevices", "drafts"] as const) this.#liveFields.add(f);
-        this.conversations = message.conversations;
+        this.#setConversations(message.conversations);
         this.projects = message.projects;
         this.assistants = message.assistants ?? [];
         this.tasks = message.tasks ?? [];
@@ -911,7 +915,7 @@ export class GookoClient {
         return;
       case "conversations":
         this.#liveFields.add("conversations");
-        this.conversations = message.conversations;
+        this.#setConversations(message.conversations);
         this.#pruneViews();
         this.#emit();
         return;
@@ -995,6 +999,7 @@ export class GookoClient {
                 state: message.state,
                 draft: message.draft,
                 interrupted: message.interrupted ?? [],
+                info: message.info,
               };
             }
             const nextEntries = message.entries.length > 0 ? [...view.entries, ...message.entries] : view.entries;
@@ -1010,6 +1015,7 @@ export class GookoClient {
               state: message.state,
               draft: message.draft,
               interrupted: message.interrupted ?? [],
+              info: message.info,
               loadingHistory: this.#earlier.askingHostAbove(message.conversation, nextEntries),
             };
           });
@@ -1029,6 +1035,7 @@ export class GookoClient {
               state: message.state,
               draft: message.draft,
               interrupted: message.interrupted ?? [],
+              info: message.info,
             };
           }
           const entries = exitingAnchor ? [...message.entries] : mergeSnapshotEntries(view, message);
@@ -1044,6 +1051,7 @@ export class GookoClient {
             state: message.state,
             draft: message.draft,
             interrupted: message.interrupted ?? [],
+            info: message.info,
             loadingHistory: this.#earlier.askingHostAbove(message.conversation, entries),
           };
         });

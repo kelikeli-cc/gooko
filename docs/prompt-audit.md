@@ -303,3 +303,19 @@ person's conversations, which were still 5.5.
 
 Not added, for want of the behavior: the guide's texts against needless check-ins (it also loosens other rules),
 for focused research, for full detail and for word limits.
+
+### 2026-12-23: a task is a session
+
+A task and the session on it are one thing now (`docs/architecture.md`, decision 10), so the tools say one thing:
+
+- `save_task`, `archive_task` and `archive_session` are gone. `create_session` makes a task, `update_task` keeps one,
+  `close_task` finishes it on the person's word, and its folder is cleaned up without anyone asking.
+- `create_session`'s `task` (an id, "new" or "none") became `separate: true`, asked for only where the project has open
+  tasks; carrying one on is `send_to_session`, always. `suggestion` starts on one that waits.
+- "Note this for later" is `suggest_task` with `asked_by_person`; before, `save_task` made a task nobody was on. A
+  routine does not have the parameter: it never heard its person ask.
+
+Measured with `spikes/tasks.ts` on DeepSeek (`deepseek-flash`): 19 of 21. It handed work to a session, sent a change of the
+same work to that session, marked who it waits on, listed, closed on the person's word, and noted something for later
+without starting it. The two that failed are one choice: for "next Monday" it set a reminder instead of setting the task
+aside until then. It also said "session" (会话) to the person, so `create_session` now says that they know it as a task.

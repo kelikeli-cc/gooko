@@ -1,7 +1,6 @@
 // What the server's own tidying up (src/tasks/cleanup.ts) would do to
-// a Gooko home's data right now, without doing it: which assistant tasks it would finish (nothing moved on them for a
-// week) and which sessions it would archive (their pull request merged, or nobody wrote in them for 30 days), each
-// with why and when it last moved.
+// a Gooko home's data right now, without doing it: which tasks it would finish (nothing moved on them for a week) and
+// which finished ones' folders it would put away (a day after their end), each with when it last moved.
 //
 //   node spikes/task-cleanup-preview.ts <gooko home>      (point it at a COPY of the data, e.g. a copy of ~/.gooko)
 //
@@ -16,7 +15,7 @@ import { join, resolve } from "node:path";
 import { loadPrSummaries } from "../src/gooko/helpers.ts";
 import type { ConversationInfo, ConversationPrSummary } from "../src/protocol.ts";
 import { Store } from "../src/store.ts";
-import { autoDoneCandidates, cleanupCandidates } from "../src/tasks/cleanup.ts";
+import { autoDoneCandidates, cleanupCandidates, FOLDER_KEEP_MS, sessionLastActivity } from "../src/tasks/cleanup.ts";
 import { Tasks } from "../src/tasks/tasks.ts";
 import { sessionFactsOf } from "../src/tasks/watch.ts";
 
@@ -53,23 +52,21 @@ try {
 
   console.log(`As of ${new Date(now).toISOString()}, in ${resolve(homeArg)} (read from a copy):\n`);
   const done = store.tasks.owners().flatMap((userId) => autoDoneCandidates(store, tasks, userId, prOf, now).map((c) => ({ userId, ...c })));
-  console.log(`Tasks the server would finish (an assistant's, quiet or ready, no open pull request, nothing moved for 7 days): ${done.length}`);
+  console.log(`Tasks the server would finish (quiet or ready, no open pull request, nothing moved for 7 days): ${done.length}`);
   for (const { userId, task, lastMoved } of done) {
     const where = `${task.status.attention}/${task.status.reason}`;
     console.log(`  ${task.id}  ${userId}  ${where.padEnd(16)} last moved ${day(lastMoved)} (${daysAgo(lastMoved, now)} days ago)  ${task.title}`);
   }
 
-  // The sessions of the tasks just listed belong to no open task once they are finished: counted as the server would.
+  // The tasks just listed are finished ones after that: counted as the server would, a day on.
   for (const { task } of done) store.tasks.update(task.id, { doneAt: now, doneBy: "auto" }, task.updatedAt);
-  const archived = cleanupCandidates(store, prOf, now);
-  console.log(`\nSessions the server would archive (no open task; pull request merged, or 30 days with nobody writing): ${archived.length}`);
-  for (const { session, reason, lastActivity } of archived) {
-    const why = reason === "merged" ? `PR #${prOf(session.id)?.number ?? "?"} merged` : "30 days silent";
-    const task = store.tasks.ofSession(session.id);
-    const of = task ? `task ${task.id}${task.doneBy === "auto" && done.some((d) => d.task.id === task.id) ? " (finished above)" : " (finished)"}` : "no task";
-    console.log(
-      `  ${session.id}  ${session.userId}  ${why.padEnd(16)} last written ${day(lastActivity)} (${daysAgo(lastActivity, now)} days ago)  ${of}  ${session.title}`,
-    );
+  const later = now + FOLDER_KEEP_MS;
+  const putAway = cleanupCandidates(store, prOf, later);
+  console.log(`\nFinished tasks whose folder the server would put away by ${day(later)}: ${putAway.length}`);
+  for (const { session, merged } of putAway) {
+    const why = merged ? `PR #${prOf(session.id)?.number ?? "?"} merged` : "branch kept";
+    const above = done.some((d) => d.task.id === session.id) ? "  (finished above)" : "";
+    console.log(`  ${session.id}  ${session.userId}  ${why.padEnd(16)} last written ${day(sessionLastActivity(session))}${above}  ${session.title}`);
   }
   store.close();
 } finally {

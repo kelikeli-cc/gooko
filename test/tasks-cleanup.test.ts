@@ -1,6 +1,5 @@
-// What the server tidies up by itself: an assistant's
-// task nothing moved on for a week is finished, a session of no open task is archived once its pull request is merged
-// for a day, or after 30 silent days, a follow-up about a task writes what it found on it, and the app icon's count follows the
+// What the server tidies up by itself: a task nothing moved on for a week is finished, a finished one's folder is put away
+// a day after, a follow-up about a task writes what it found on it, and the app icon's count follows the
 // tasks stopped on their person.
 
 import assert from "node:assert/strict";
@@ -11,30 +10,28 @@ import type { ConversationInfo } from "../src/protocol.ts";
 import type { PushNotifyEvent } from "../src/push/routing.ts";
 import { handleRoutineDialog } from "../src/routines/dialog.ts";
 import { saveRoutineSchedule, watchExpiredNote } from "../src/routines/run.ts";
-import { AUTO_DONE_AFTER_MS, autoDone, MERGED_KEEP_MS, SESSION_SILENT_MS, sessionCleanup } from "../src/tasks/cleanup.ts";
+import { AUTO_DONE_AFTER_MS, autoDone, FOLDER_KEEP_MS, folderCleanup } from "../src/tasks/cleanup.ts";
 import { taskInfoOf } from "../src/tasks/requests.ts";
-import { DONE_BY_SERVER, localDay, type TaskStatus } from "../src/tasks/state.ts";
+import { DONE_BY_SERVER, type TaskStatus } from "../src/tasks/state.ts";
 import { TaskWatch } from "../src/tasks/watch.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
+import { makeTask } from "./task-rows.ts";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 17, 6);
 
 const status = (attention: TaskStatus["attention"], reason: TaskStatus["reason"]) => ({ attention, reason }) as TaskStatus;
-const open = (place: TaskStatus, extra: Partial<{ owner: "assistant" | "person"; updatedAt: number; doneAt: number; archivedAt: number }> = {}) => ({
-  owner: "assistant" as const,
+const open = (place: TaskStatus, extra: Partial<{ updatedAt: number; doneAt: number }> = {}) => ({
   doneAt: null,
-  archivedAt: null,
   updatedAt: NOW - 8 * DAY,
   status: place,
   ...extra,
 });
 
-test("auto-complete: an assistant's quiet or ready task after 7 days; never with an open PR, the person's own, or one that needs them", () => {
+test("auto-complete: a quiet or ready task after 7 days; never with an open PR, or one that needs its person", () => {
   const still = { prOpen: false, lastActivity: NOW - 8 * DAY };
-  // Quiet (idle, or no session) and ready to finish: finished once nothing moved for a week.
+  // Quiet and ready to finish: finished once nothing moved for a week.
   assert.equal(autoDone(open(status("quiet", "idle")), still, NOW), true);
-  assert.equal(autoDone(open(status("quiet", "no_session")), { prOpen: false }, NOW), true);
   assert.equal(autoDone(open(status("yours", "ready")), still, NOW), true);
   assert.equal(autoDone(open(status("quiet", "idle"), { updatedAt: NOW - AUTO_DONE_AFTER_MS }), { prOpen: false }, NOW), true, "exactly a week");
   // Something moved within the week: the task, or its session.
@@ -42,18 +39,14 @@ test("auto-complete: an assistant's quiet or ready task after 7 days; never with
   assert.equal(autoDone(open(status("quiet", "idle")), { prOpen: false, lastActivity: NOW - DAY }, NOW), false);
   // Its pull request is still open (or a draft).
   assert.equal(autoDone(open(status("yours", "ready")), { ...still, prOpen: true }, NOW), false);
-  // The person's own, or not open any more.
-  assert.equal(autoDone(open(status("quiet", "mine"), { owner: "person" }), still, NOW), false);
-  assert.equal(autoDone(open(status("quiet", "idle"), { owner: "person" }), still, NOW), false);
+  // Not open any more.
   assert.equal(autoDone(open(status("done", "done"), { doneAt: NOW - 9 * DAY }), still, NOW), false);
-  assert.equal(autoDone(open(status("quiet", "idle"), { archivedAt: NOW - 9 * DAY }), still, NOW), false);
   // Never what needs its person or could still move: an unread reply, parked, a to-do, a park whose time came, stopped on them, running.
   for (const [attention, reason] of [
     ["news", "reply"],
     ["parked", "parked"],
     ["yours", "todo"],
     ["yours", "woke"],
-    ["yours", "due"],
     ["blocked", "question"],
     ["blocked", "failed"],
     ["running", "running"],
@@ -61,19 +54,11 @@ test("auto-complete: an assistant's quiet or ready task after 7 days; never with
     assert.equal(autoDone(open(status(attention, reason)), still, NOW), false, `${attention}/${reason}`);
 });
 
-test("the one cleanup rule: a session of no open task goes a day after its pull request is merged or after 30 silent days", () => {
-  const none = { open: false, merged: false };
-  const merged = { open: false, merged: true };
-  assert.equal(sessionCleanup({ ofOpenTask: false, prs: merged, lastActivity: NOW - MERGED_KEEP_MS }, NOW), "merged");
-  // Its last word, or its task's end, is less than a day ago: its person may still go on in it.
-  assert.equal(sessionCleanup({ ofOpenTask: false, prs: merged, lastActivity: NOW - DAY + 1 }, NOW), undefined);
-  assert.equal(sessionCleanup({ ofOpenTask: false, prs: merged, lastActivity: NOW - 5 * DAY, lastMoved: NOW - DAY + 1 }, NOW), undefined);
-  assert.equal(sessionCleanup({ ofOpenTask: false, prs: none, lastActivity: NOW - SESSION_SILENT_MS }, NOW), "silent");
-  assert.equal(sessionCleanup({ ofOpenTask: false, prs: none, lastActivity: NOW - 29 * DAY }, NOW), undefined);
-  // One with a pull request open is never archived by it, however long nobody wrote.
-  assert.equal(sessionCleanup({ ofOpenTask: false, prs: { open: true, merged: false }, lastActivity: NOW - 90 * DAY }, NOW), undefined);
-  // A session an open task stands on is never archived by it, merged or silent.
-  assert.equal(sessionCleanup({ ofOpenTask: true, prs: merged, lastActivity: NOW - 90 * DAY }, NOW), undefined);
+test("a finished task's folder goes a day after its end and its last word; an open one's never", () => {
+  assert.equal(folderCleanup({ doneAt: NOW - FOLDER_KEEP_MS, lastActivity: NOW - 3 * DAY }, NOW), true);
+  assert.equal(folderCleanup({ doneAt: NOW - DAY + 1, lastActivity: NOW - 3 * DAY }, NOW), false);
+  assert.equal(folderCleanup({ doneAt: NOW - 3 * DAY, lastActivity: NOW - DAY + 1 }, NOW), false);
+  assert.equal(folderCleanup({ doneAt: null, lastActivity: NOW - 90 * DAY }, NOW), false);
 });
 
 /** A store, a host whose facts the test sets, and a watch that archives by setting the status (and records how). */
@@ -92,9 +77,11 @@ function setup(name: string) {
     store,
     host as never,
     (event) => sent.push(event),
-    async (id: string, options?: { readonly deleteBranch?: boolean }) => {
-      archived.push({ id, deleteBranch: options?.deleteBranch === true });
+    async (id, options) => {
+      if (!options.still?.()) return undefined;
+      archived.push({ id, deleteBranch: options.deleteBranch === true });
       store.setStatus(id, "archived");
+      return { note: "Put away" };
     },
     { countBlockedTasks: () => undefined, syncBadge: (userId) => badge.push(userId) },
   );
@@ -113,48 +100,47 @@ function setup(name: string) {
     return id;
   };
   /** Nothing moved on a task since `ago` ago. */
-  const untouched = (id: string, ago: number) => store.tasks.update(id, { priority: store.tasks.get(id)!.priority }, Date.now() - ago);
+  const untouched = (id: string, ago: number) => store.tasks.update(id, { title: store.tasks.get(id)!.title }, Date.now() - ago);
   const settle = () => new Promise((done) => setImmediate(done));
   return { home, store, running, info, watch, tasks: watch.tasks, archived, sent, badge, session, untouched, settle };
 }
 
 test("the watch finishes a week-old quiet or ready task by itself, says nothing, marks it automatic, and a restored one stays", async () => {
   const { store, watch, tasks, info, running, sent, session, untouched, settle } = setup("cleanup-auto");
-  const quiet = tasks.forSession(store.conversation(session("s-quiet", 8 * DAY))!);
-  const ready = tasks.forSession(store.conversation(session("s-ready", 8 * DAY))!);
+  const quiet = tasks.get(session("s-quiet", 8 * DAY))!;
+  const ready = tasks.get(session("s-ready", 8 * DAY))!;
   tasks.turnEnded("s-ready", "合并 PR");
   info.set("s-ready", { pr: { number: 4, url: "https://example.com/pr/4", state: "MERGED", draft: false } });
   watch.sync();
   assert.equal(tasks.get(ready.id)?.status.reason, "ready");
-  const withPr = tasks.forSession(store.conversation(session("s-pr", 8 * DAY))!);
+  const withPr = tasks.get(session("s-pr", 8 * DAY))!;
   info.set("s-pr", { pr: { number: 5, url: "https://example.com/pr/5", state: "OPEN", draft: false } });
-  const busy = tasks.forSession(store.conversation(session("s-busy", 8 * DAY))!);
+  const busy = tasks.get(session("s-busy", 8 * DAY))!;
   running.add("s-busy");
-  const fresh = tasks.forSession(store.conversation(session("s-fresh", 2 * DAY))!);
-  const todo = tasks.forSession(store.conversation(session("s-todo", 8 * DAY))!);
+  const fresh = tasks.get(session("s-fresh", 2 * DAY))!;
+  const todo = tasks.get(session("s-todo", 8 * DAY))!;
   tasks.update(todo.id, { needsKind: "review", needsText: "看看结论" });
-  const parked = tasks.forSession(store.conversation(session("s-parked", 8 * DAY))!);
+  const parked = tasks.get(session("s-parked", 8 * DAY))!;
   tasks.park(parked.id, undefined, "下周再说");
-  const unread = tasks.forSession(store.conversation(session("s-unread", 8 * DAY))!);
+  const unread = tasks.get(session("s-unread", 8 * DAY))!;
   store.setUnread("s-unread", true);
-  const mine = tasks.create({ userId: TEST_USER, list: TEST_MAIN, title: "续签域名", owner: "person" });
-  for (const task of [quiet, ready, withPr, busy, fresh, todo, parked, unread, mine]) untouched(task.id, 8 * DAY);
+  for (const task of [quiet, ready, withPr, busy, fresh, todo, parked, unread]) untouched(task.id, 8 * DAY);
   untouched(fresh.id, 2 * DAY);
   // Ready by a merge: a day is enough.
   untouched(ready.id, DAY);
   watch.sync();
   const doneBy = (id: string) => tasks.get(id)?.doneBy ?? null;
   assert.deepEqual(
-    [quiet, ready, withPr, busy, fresh, todo, parked, unread, mine].map((task) => doneBy(task.id)),
-    [DONE_BY_SERVER, DONE_BY_SERVER, null, null, null, null, null, null, null],
+    [quiet, ready, withPr, busy, fresh, todo, parked, unread].map((task) => doneBy(task.id)),
+    [DONE_BY_SERVER, DONE_BY_SERVER, null, null, null, null, null, null],
   );
   assert.equal(taskInfoOf(tasks.get(quiet.id)!).auto, true);
   assert.equal(sent.length, 0, "finishing for its person tells them nothing");
-  // Restored (「恢复」): it counts its week from there, so the next look leaves it.
+  // Taken up again: it counts its week from there, so the next look leaves it.
   tasks.reopen(quiet.id);
   watch.sync();
   assert.equal(tasks.get(quiet.id)?.doneAt, null);
-  // The ready one's session stays a day after it (its pull request was merged): the cleanup rule, below.
+  // The ready one's folder stays a day after it: the cleanup rule, below.
   await settle();
   assert.equal(store.conversation("s-ready")?.status, "ready");
   store.tasks.update(ready.id, { doneAt: Date.now() - DAY });
@@ -165,76 +151,101 @@ test("the watch finishes a week-old quiet or ready task by itself, says nothing,
   store.close();
 });
 
-test("cleanup: a finished task's session goes with its merged PR (branch too) or after 30 silent days; an open task's never; one running waits", async () => {
+test("cleanup: finished tasks' folders go, the branch only with a merged PR; an open task's never; one running or taken up again stays", async () => {
   const { store, watch, tasks, info, running, archived, session, settle } = setup("cleanup-sessions");
-  const merged = tasks.forSession(store.conversation(session("s-merged", 2 * DAY))!);
-  info.set("s-merged", { pr: { number: 7, url: "https://example.com/pr/7", state: "MERGED", draft: false } });
-  const silent = tasks.forSession(store.conversation(session("s-silent", 31 * DAY))!);
-  const recent = tasks.forSession(store.conversation(session("s-recent", 20 * DAY))!);
-  // Open tasks: merged or silent, their sessions stay.
-  const openMerged = tasks.forSession(store.conversation(session("s-open-merged", 40 * DAY))!);
-  tasks.update(openMerged.id, { needsKind: "review", needsText: "合并后看一眼线上" });
-  info.set("s-open-merged", { pr: { number: 8, url: "https://example.com/pr/8", state: "MERGED", draft: false } });
-  // An assistant's look around (task "none") and a session from before tasks: no task at all, the same rule.
-  session("s-none", 31 * DAY, { followUp: true });
-  session("s-old", 45 * DAY);
-  session("s-none-new", DAY, { followUp: true });
-  // Finished, merged, but a turn still runs in it: it waits for the turn.
-  const busy = tasks.forSession(store.conversation(session("s-busy", 2 * DAY))!);
-  info.set("s-busy", { pr: { number: 9, url: "https://example.com/pr/9", state: "MERGED", draft: false } });
+  const pr = (id: string, number: number, state: "MERGED" | "OPEN") =>
+    info.set(id, { pr: { number, url: `https://github.com/acme/app/pull/${number}`, state, draft: false } });
+  const finish = (id: string, ago = DAY) => {
+    tasks.close(id, "person");
+    store.tasks.update(id, { doneAt: Date.now() - ago });
+  };
+  for (const id of ["s-merged", "s-none", "s-pr-open", "s-busy", "s-another", "s-just", "s-open"]) session(id, 20 * DAY);
+  pr("s-merged", 7, "MERGED");
+  pr("s-pr-open", 8, "OPEN");
+  pr("s-busy", 9, "MERGED");
   running.add("s-busy");
-  // Merged, but another pull request it follows is still open: its task is not finished, and once it is, it stays.
-  const another = tasks.forSession(store.conversation(session("s-another", 2 * DAY))!);
-  info.set("s-another", { pr: { number: 10, url: "https://github.com/acme/app/pull/10", state: "MERGED", draft: false } });
-  const follows = { on: true, approved: ["https://github.com/acme/app/pull/11"], prs: {}, wakes: [] };
-  store.kvSet("pr-follow:s-another", JSON.stringify(follows));
-  watch.sync();
-  assert.equal(tasks.get(another.id)?.status.attention, "quiet");
-  for (const task of [merged, silent, recent, busy, another]) {
-    tasks.close(task.id, "person");
-    store.tasks.update(task.id, { doneAt: Date.now() - DAY });
-  }
+  // Its own is merged, another pull request it follows is not: the branch is kept.
+  pr("s-another", 10, "MERGED");
+  store.kvSet("pr-follow:s-another", JSON.stringify({ on: true, approved: ["https://github.com/acme/app/pull/11"], prs: {}, wakes: [] }));
+  // Open, however long nobody wrote (it waits on its person).
+  tasks.update("s-open", { needsKind: "review", needsText: "合并后看一眼线上" });
+  for (const id of ["s-merged", "s-none", "s-pr-open", "s-busy", "s-another"]) finish(id);
+  finish("s-just", DAY - 60_000);
   watch.sync();
   await settle();
   assert.deepEqual(
     archived.sort((a, b) => a.id.localeCompare(b.id)),
     [
+      { id: "s-another", deleteBranch: false },
       { id: "s-merged", deleteBranch: true },
       { id: "s-none", deleteBranch: false },
-      { id: "s-old", deleteBranch: false },
-      { id: "s-silent", deleteBranch: false },
+      { id: "s-pr-open", deleteBranch: false },
     ],
   );
-  assert.deepEqual(
-    ["s-recent", "s-open-merged", "s-none-new", "s-busy", "s-another"].map((id) => store.conversation(id)?.status),
-    ["ready", "ready", "ready", "ready", "ready"],
-  );
-  // Its task lets go of an archived session (it stays finished).
-  assert.deepEqual([tasks.get(merged.id)?.sessionId, tasks.get(merged.id)?.pastSessions, tasks.get(merged.id)?.doneBy], [null, ["s-merged"], "person"]);
+  // Its folder gone, it is a finished task all the same.
+  assert.equal(tasks.finished(TEST_USER, 10).tasks.length, 6);
   running.delete("s-busy");
-  // Asked whether another worktree's pull request is open: one is, so it stays.
-  watch.hasOpenPr = async (id) => id === "s-second";
-  const second = tasks.forSession(store.conversation(session("s-second", 2 * DAY))!);
-  info.set("s-second", { pr: { number: 12, url: "https://github.com/acme/app/pull/12", state: "MERGED", draft: false } });
-  tasks.close(second.id, "person");
-  store.tasks.update(second.id, { doneAt: Date.now() - DAY });
+  // Its other worktrees are asked about first; written in again meanwhile, it stays.
+  let answer: (open: boolean) => void = () => undefined;
+  watch.hasOpenPr = () => new Promise((resolve) => (answer = resolve));
+  watch.sync();
+  tasks.reopen("s-busy");
+  answer(false);
+  await settle();
+  assert.deepEqual([store.conversation("s-busy")?.status, archived.length], ["ready", 4]);
+  // One of them has a pull request open: its folder goes, its branch stays.
+  finish("s-busy");
+  watch.hasOpenPr = async () => true;
   watch.sync();
   await settle();
-  assert.deepEqual(archived.at(-1), { id: "s-busy", deleteBranch: true });
-  assert.deepEqual([store.conversation("s-second")?.status, tasks.get(second.id)?.sessionId], ["ready", "s-second"]);
+  await settle();
+  assert.deepEqual(archived.at(-1), { id: "s-busy", deleteBranch: false });
   watch.stop();
   store.close();
 });
 
-test("a task of the person's own coming due is silent", () => {
-  const { store, watch, tasks, sent } = setup("cleanup-due");
-  const own = tasks.create({ userId: TEST_USER, list: TEST_MAIN, title: "续签域名", owner: "person", dueOn: localDay(Date.now() + 2 * DAY) });
+test("cleanup: a finished task with something unsent in it stays, also when that was typed while its pull requests were asked about", async () => {
+  const { store, watch, tasks, info, archived, session, settle } = setup("cleanup-drafts");
+  const finish = (id: string) => {
+    tasks.close(session(id, 20 * DAY), "person");
+    store.tasks.update(id, { doneAt: Date.now() - DAY });
+  };
+  finish("s-old");
+  store.setDraft("s-old", "one more thing", Date.now() - 1000);
+  // Many newer ones elsewhere do not crowd it out.
+  for (let i = 0; i < 60; i++) store.setDraft(session(`other-${i}`), "hi", Date.now());
+  finish("s-typing");
+  info.set("s-typing", { pr: { number: 7, url: "https://github.com/acme/app/pull/7", state: "MERGED", draft: false } });
+  watch.hasOpenPr = async () => {
+    store.setDraft("s-typing", "wait");
+    return false;
+  };
   watch.sync();
-  assert.equal(tasks.get(own.id)?.status.reason, "mine");
-  // Its day comes (as at the hourly look just after midnight): on the list, without a sound.
-  tasks.update(own.id, { dueOn: localDay(Date.now()) });
-  watch.sync();
-  assert.deepEqual([tasks.get(own.id)?.status.attention, tasks.get(own.id)?.status.reason, sent.length], ["yours", "due", 0]);
+  await settle();
+  await settle();
+  assert.deepEqual(archived, []);
+  watch.stop();
+  store.close();
+});
+
+test("a task closed in its own turn: what that turn goes on to start is stopped when it ends", () => {
+  const { store, watch, tasks, session } = setup("cleanup-closing-turn");
+  const stopped: string[] = [];
+  tasks.close(session("s-1"), "s-1");
+  watch.stopWork = (id) => stopped.push(id);
+  watch.turnEnded("s-1");
+  assert.deepEqual([stopped, tasks.finishedOf("s-1")?.id], [["s-1"], "s-1"]);
+  watch.stop();
+  store.close();
+});
+
+test("finishing a task stops what it left running, whoever finishes it", () => {
+  const { store, watch, tasks, session } = setup("cleanup-stops");
+  const stopped: string[] = [];
+  watch.stopWork = (id) => stopped.push(id);
+  tasks.close(session("s-1"), "person");
+  tasks.close(session("s-2"), DONE_BY_SERVER);
+  assert.deepEqual(stopped, ["s-1", "s-2"]);
   watch.stop();
   store.close();
 });
@@ -260,7 +271,7 @@ test("a follow-up about a task: its result becomes the to-do and ends a park, it
       ...input,
     }) as Promise<{ schedule: { id: string; enabled: boolean }; task?: string }>;
 
-  const task = tasks.forSession(store.conversation(session("s-wait"))!);
+  const task = tasks.get(session("s-wait"))!;
   tasks.update(task.id, { waitingOn: "Dana: the numbers" });
   watch.sync();
   const saved = await save({ task: task.id });
@@ -286,16 +297,12 @@ test("a follow-up about a task: its result becomes the to-do and ends a park, it
   watch.followUpCame({ id: late.schedule.id, userId: "u-someone-else" }, "it is out");
   assert.equal(tasks.get(task.id)?.status.line, expired);
 
-  // Finishing the task turns its follow-ups off; removing one does too.
+  // Finishing the task turns its follow-ups off.
   const third = await save({ name: "Review", task: task.id });
   assert.equal(store.getSchedule(third.schedule.id)?.enabled, true);
   tasks.close(task.id, "person");
   assert.deepEqual([store.getSchedule(third.schedule.id)?.enabled, store.getSchedule(third.schedule.id)?.nextRunAt], [false, null]);
   assert.equal(store.getSchedule(loose.schedule.id)?.enabled, true, "one about no task goes on");
-  const other = tasks.create({ userId: TEST_USER, list: TEST_MAIN, title: "等发版" });
-  const fourth = await save({ name: "Ship", task: other.id });
-  tasks.archive(other.id, true, "assistant");
-  assert.equal(store.getSchedule(fourth.schedule.id)?.enabled, false);
   watch.stop();
   store.close();
 });
@@ -314,13 +321,13 @@ test("a follow-up is refused a task that is not there, not its person's, finishe
   } as unknown as Parameters<typeof handleRoutineDialog>[0];
   const save = (input: Record<string, unknown>) =>
     handleRoutineDialog(ctx, row, undefined, "save_schedule", { name: "Check", kind: "watch", run_at: Date.now() + DAY, prompt: "look", ...input });
-  const theirs = tasks.create({ userId: "u-someone-else", list: "main_u-someone-else", title: "别人的事" });
+  const theirs = makeTask(store, tasks, { userId: "u-someone-else", list: "main_u-someone-else" });
   await assert.rejects(() => save({ task: theirs.id }), zhError(/没有这个任务/));
   await assert.rejects(() => save({ task: `task_${randomBytes(6).toString("hex")}` }), zhError(/没有这个任务/));
-  const done = tasks.create({ userId: TEST_USER, list: TEST_MAIN, title: "做完了" });
+  const done = makeTask(store, tasks, { userId: TEST_USER, list: TEST_MAIN, title: "做完了" });
   tasks.close(done.id, "person");
   await assert.rejects(() => save({ task: done.id }), /finished/);
-  const mine = tasks.create({ userId: TEST_USER, list: TEST_MAIN, title: "我的事" });
+  const mine = makeTask(store, tasks, { userId: TEST_USER, list: TEST_MAIN, title: "我的事" });
   await assert.rejects(() => save({ kind: "cron", cron_expr: "0 9 * * *", task: mine.id }), /kind 'watch'/);
   assert.equal(store.listSchedules().length, 0, "nothing refused was saved");
   // "none" lets go of a task.
@@ -334,7 +341,7 @@ test("a follow-up is refused a task that is not there, not its person's, finishe
 test("the watch says when the number of tasks stopped on their person moves (the app icon's count follows it), and only then", () => {
   const { store, watch, tasks, badge, session } = setup("cleanup-badge");
   watch.sync();
-  const asking = tasks.forSession(store.conversation(session("s-ask"))!);
+  const asking = tasks.get(session("s-ask"))!;
   watch.sync();
   assert.deepEqual([watch.blockedCount(TEST_USER), badge], [0, []], "the first look takes stock; a task that needs nobody sends nothing");
   tasks.update(asking.id, { needsKind: "input", needsText: "用哪个超时时间？" });

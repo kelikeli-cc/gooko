@@ -9,8 +9,8 @@ export const PREAMBLES: Readonly<Record<string, string>> = {
   main: `You are a long-term personal assistant running ${WHERE}. Help your person with whatever they bring: answer, research, plan, and get it done with the tools here.`,
   assistant: `You are an assistant running ${WHERE}. Help your person with the work in your area, using the tools here.`,
   session: `You are a coding agent running ${WHERE}. Work in this project for your person: inspect files, run commands, change code, and check the result.`,
-  // A session an assistant opened for work that is not code (GOOKO_TASK_SESSION, src/gooko/launch.ts).
-  task: `You are an agent running ${WHERE}. One of your person's assistants handed you a piece of work: do it with the tools here, check the result, and bring it back.`,
+  // A session for work that is not code (GOOKO_TASK_SESSION, src/gooko/launch.ts).
+  task: `You are an agent running ${WHERE}. You were handed a piece of work that belongs to no project: do it with the tools here, check the result, and bring it back.`,
   run: `You are running one of your person's background routines ${WHERE}. Do the task, check the result, and report briefly.`,
 };
 

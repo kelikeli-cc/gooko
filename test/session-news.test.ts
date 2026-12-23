@@ -317,22 +317,21 @@ test("a session's settled turn writes the to-do line it ended on as its task's m
     rmSync(root, { recursive: true, force: true });
   });
   session(h.store, "fix");
-  const task = h.gooko.tasks.tasks.create({ userId: TEST_USER, list: TEST_MAIN, title: "修登录", sessionId: "fix" });
   h.store.appendEntries("fix", [reply("修好了，PR 开了。\n<!--gooko:todo 合并 PR-->")]);
   h.settle("fix", { actors: [GOOKO] });
-  let now = h.gooko.tasks.tasks.get(task.id)!;
+  let now = h.gooko.tasks.tasks.get("fix")!;
   assert.deepEqual([now.status.reason, now.status.line, now.markedBy], ["todo", "合并 PR", "session"]);
   // Its person talks to it directly; the reply ends on another line.
   h.gooko.tasks.tasks.turnStarted("fix");
   h.store.appendEntries("fix", [user("再改一下", Date.now()), reply("改了。\n<!--gooko:todo 看看截图-->")]);
   h.settle("fix", { actors: [{ kind: "owner" }] });
-  now = h.gooko.tasks.tasks.get(task.id)!;
+  now = h.gooko.tasks.tasks.get("fix")!;
   assert.deepEqual([now.status.line, now.markedBy], ["看看截图", "session_person"]);
   // A turn stopped before it said anything does not bring back the line of the one before.
   h.gooko.tasks.tasks.turnStarted("fix");
   const fromSeq = h.store.entries("fix", 1).at(-1)!.seq;
   h.settle("fix", { fromSeq, aborted: true, abortedBy: { kind: "owner" }, actors: [{ kind: "owner" }] });
-  assert.deepEqual([h.gooko.tasks.tasks.get(task.id)?.status.attention, h.gooko.tasks.tasks.get(task.id)?.needsKind], ["quiet", null]);
+  assert.deepEqual([h.gooko.tasks.tasks.get("fix")?.status.attention, h.gooko.tasks.tasks.get("fix")?.needsKind], ["quiet", null]);
 });
 
 test("a result waits for its batch at most the longest wait, and not once the assistant was woken", async () => {

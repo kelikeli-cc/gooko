@@ -533,7 +533,7 @@ export async function saveProject(home: GookoHome, input: ProjectInput, env?: No
       if (!ref)
         throw kind === "setup"
           ? clientError("That folder has no setup script", "那个文件夹没有初始化脚本")
-          : clientError("That folder has no archive script", "那个文件夹没有归档脚本");
+          : clientError("That folder has no cleanup script", "那个文件夹没有清理脚本");
       target[kind] = ref;
     }
 

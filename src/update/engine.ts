@@ -13,8 +13,9 @@
 //   switch      database backup, the source moves the live install to the target
 //   restart     through the service manager (this process runs outside the service's process tree)
 //   health      the new server answers as ready and reports the target release, within a bounded time
-//   rollback    otherwise: the source moves back, restart, verify again. The database stays as it is (migrations
-//               only add, so the previous release runs on it); the backup is for a person.
+//   rollback    otherwise: the source moves back, restart, verify again. The database stays as it is: the
+//               previous release runs on one whose migrations only added. After one that took something away it does
+//               not, and a person puts the backup back (the smoke test ran the migration on a copy before the switch).
 //
 // Everything it touches comes in as a port (src/update/types.ts), so test/update-engine.test.ts runs it with fakes.
 import type { LiveStatus, PlanResult, UpdateOptions, UpdatePlan, UpdatePorts, UpdateReport, UpdateStepName } from "./types.ts";

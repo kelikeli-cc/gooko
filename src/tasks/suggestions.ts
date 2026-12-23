@@ -1,11 +1,10 @@
-// Suggestions: work a routine or an assistant noticed and thinks worth
-// doing, hung out for the person to pick up. Not a kind of task: a candidate becomes a task only when they add it.
+// What waits for its person to start it: work a routine or an assistant noticed and thinks worth doing (a suggestion),
+// and work the person asked to have noted for later (`asked`). Neither is a task: it becomes one when a session starts on it.
 // What keeps the same thing from being hung out again and again is here, in code: one waiting suggestion per source,
 // nothing for a source that already is a task, a quiet period after the person said no, and after one went unanswered
 // nothing until its source moves again.
 import { randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import type { TaskPriority } from "./store.ts";
 import { DONE_VISIBLE_MS, titleKey } from "./tasks.ts";
 
 export type SuggestionState = "waiting" | "added" | "dismissed" | "expired" | "withdrawn";
@@ -24,7 +23,10 @@ export interface SuggestionRow {
   readonly noticed: string;
   /** How it would be gone about, two to four steps. */
   readonly plan: string;
-  readonly priority: TaskPriority;
+  /** Its person asked for it to be noted, to start on later: it never goes by itself and nothing pushes it out. */
+  readonly asked: boolean;
+  /** The project it is about, for the session that starts on it. */
+  readonly projectId: string | null;
   /** `routine` or `conversation`: who hung it out. */
   readonly sourceKind: string;
   readonly sourceKey: string | null;
@@ -36,8 +38,7 @@ export interface SuggestionRow {
   readonly routineId: string | null;
   readonly state: SuggestionState;
   readonly dismissReason: DismissReason | null;
-  /** Added and started at once (a session was opened for it). */
-  readonly started: boolean;
+  /** The session that started on it. */
   readonly taskId: string | null;
   readonly createdAt: number;
   readonly updatedAt: number;
@@ -55,7 +56,8 @@ export interface NewSuggestion {
   readonly why?: string;
   readonly noticed?: string;
   readonly plan?: string;
-  readonly priority?: TaskPriority;
+  readonly asked?: boolean;
+  readonly projectId?: string;
   readonly sourceKind: string;
   readonly sourceKey?: string;
   readonly sourceApp?: string;
@@ -107,7 +109,8 @@ const toRow = (r: Sql): SuggestionRow => ({
   why: str(r.why) ?? "",
   noticed: str(r.noticed) ?? "",
   plan: str(r.plan) ?? "",
-  priority: r.priority === "high" || r.priority === "low" ? r.priority : "medium",
+  asked: r.asked === 1,
+  projectId: str(r.project_id),
   sourceKind: str(r.source_kind) ?? "conversation",
   sourceKey: str(r.source_key),
   sourceApp: str(r.source_app),
@@ -116,7 +119,6 @@ const toRow = (r: Sql): SuggestionRow => ({
   routineId: str(r.routine_id),
   state: (["waiting", "added", "dismissed", "expired", "withdrawn"] as const).find((s) => s === r.state) ?? "waiting",
   dismissReason: (["irrelevant", "handled", "later"] as const).find((s) => s === r.dismiss_reason) ?? null,
-  started: r.started === 1,
   taskId: str(r.task_id),
   createdAt: Number(r.created_at),
   updatedAt: Number(r.updated_at),
@@ -151,7 +153,8 @@ export class Suggestions {
         why TEXT,
         noticed TEXT,
         plan TEXT,
-        priority TEXT NOT NULL DEFAULT 'medium',
+        asked INTEGER NOT NULL DEFAULT 0,
+        project_id TEXT,
         source_kind TEXT,
         source_key TEXT,
         source_app TEXT,
@@ -160,7 +163,6 @@ export class Suggestions {
         routine_id TEXT,
         state TEXT NOT NULL DEFAULT 'waiting',
         dismiss_reason TEXT,
-        started INTEGER NOT NULL DEFAULT 0,
         task_id TEXT,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
@@ -210,7 +212,7 @@ export class Suggestions {
   expire(): boolean {
     const now = this.#now();
     const gone = this.#db
-      .prepare("UPDATE task_suggestions SET state = 'expired', decided_at = ?, updated_at = ? WHERE state = 'waiting' AND expires_at <= ?")
+      .prepare("UPDATE task_suggestions SET state = 'expired', decided_at = ?, updated_at = ? WHERE state = 'waiting' AND asked = 0 AND expires_at <= ?")
       .run(now, now, now);
     return Number(gone.changes) > 0;
   }
@@ -218,7 +220,8 @@ export class Suggestions {
   /**
    * Hangs a suggestion out, or says why not. The same source again while one waits updates that one. Refused: its
    * source already is a task; the person said no to it not long ago; one for it went unanswered and its source has not
-   * moved since (a routine that runs three times a day would otherwise put the same thing back up each time).
+   * moved since (a routine that runs three times a day would otherwise put the same thing back up each time). What its
+   * person asked to note is refused only when it already is a task.
    */
   suggest(input: NewSuggestion): SuggestOutcome {
     const now = this.#now();
@@ -228,7 +231,6 @@ export class Suggestions {
       why: clip(input.why, WHY_MAX),
       noticed: clip(input.noticed, NOTICED_MAX),
       plan: clip(input.plan, PLAN_MAX),
-      priority: input.priority ?? "medium",
     };
     if (!fields.title) throw new Error("title is required");
     const key = input.sourceKey;
@@ -257,23 +259,27 @@ export class Suggestions {
     if (waiting) {
       // On another assistant's list: theirs to word and to take back. It waits; that is all this caller needs to know.
       // One on the caller's own list that it now names another assistant for goes over to that one.
-      if (String(waiting.list) !== input.list && String(waiting.list) !== input.movesFrom) return { suggestion: toRow(waiting), updated: true };
+      if (!input.asked && String(waiting.list) !== input.list && String(waiting.list) !== input.movesFrom) return { suggestion: toRow(waiting), updated: true };
+      // What the person asked to note is in their words: nothing a routine or an assistant read elsewhere goes into it.
+      if (!input.asked && waiting.asked) return { suggestion: toRow(waiting), updated: true };
       // Kept where it is, with its own time left: said again is not a reason to wait on the person longer. What this
-      // call leaves out stays as it was, and its source never moves back in time.
+      // call leaves out stays as it was (unless the person now asks for it: then only what was said for them stands),
+      // and its source never moves back in time.
+      const kept = (said: string, before: unknown) => said || (input.asked && !waiting.asked ? "" : String(before ?? ""));
       this.#db
         .prepare(
-          `UPDATE task_suggestions SET list = ?, title = ?, why = COALESCE(NULLIF(?, ''), why), noticed = COALESCE(NULLIF(?, ''), noticed),
-             plan = COALESCE(NULLIF(?, ''), plan), priority = COALESCE(?, priority), source_link = COALESCE(?, source_link),
+          `UPDATE task_suggestions SET list = ?, title = ?, why = ?, noticed = ?, plan = ?, asked = MAX(asked, ?), project_id = COALESCE(?, project_id), source_link = COALESCE(?, source_link),
              source_updated_at = CASE WHEN ? IS NULL THEN source_updated_at ELSE MAX(COALESCE(source_updated_at, 0), ?) END, updated_at = ?
            WHERE id = ?`,
         )
         .run(
           input.list,
           fields.title,
-          fields.why,
-          fields.noticed,
-          fields.plan,
-          input.priority ?? null,
+          kept(fields.why, waiting.why),
+          kept(fields.noticed, waiting.noticed),
+          kept(fields.plan, waiting.plan),
+          input.asked ? 1 : 0,
+          input.projectId ?? null,
           input.sourceLink ?? null,
           input.sourceUpdatedAt ?? null,
           input.sourceUpdatedAt ?? null,
@@ -283,7 +289,7 @@ export class Suggestions {
       this.onChange();
       return { suggestion: this.get(String(waiting.id))!, updated: true };
     }
-    if (key) {
+    if (key && !input.asked) {
       // One pushed out by a full list was never left unanswered: it holds nothing against its source.
       const last = this.#db
         .prepare(
@@ -304,14 +310,14 @@ export class Suggestions {
       }
     }
     const onList = this.#db
-      .prepare("SELECT id FROM task_suggestions WHERE user_id = ? AND list = ? AND state = 'waiting' ORDER BY created_at DESC, id")
+      .prepare("SELECT id FROM task_suggestions WHERE user_id = ? AND list = ? AND state = 'waiting' AND asked = 0 ORDER BY created_at DESC, id")
       .all(input.userId, input.list) as { id: string }[];
     const id = `sug_${randomBytes(6).toString("hex")}`;
     // Room made and the new one written together, or neither.
     this.#db.exec("BEGIN");
     try {
       // A full list makes room: the oldest goes, counted with the unanswered but marked as pushed out.
-      for (const old of onList.slice(SUGGESTIONS_PER_LIST - 1))
+      for (const old of input.asked ? [] : onList.slice(SUGGESTIONS_PER_LIST - 1))
         this.#db
           .prepare(`UPDATE task_suggestions SET state = 'expired', dismiss_reason = '${PUSHED_OUT}', decided_at = ?, updated_at = ? WHERE id = ?`)
           .run(now, now, old.id);
@@ -325,12 +331,12 @@ export class Suggestions {
     return { suggestion: this.get(id)!, updated: false };
   }
 
-  #insert(id: string, input: NewSuggestion, fields: { title: string; why: string; noticed: string; plan: string; priority: TaskPriority }, now: number): void {
+  #insert(id: string, input: NewSuggestion, fields: { title: string; why: string; noticed: string; plan: string }, now: number): void {
     const key = input.sourceKey;
     this.#db
       .prepare(
-        `INSERT INTO task_suggestions (id, user_id, list, title, why, noticed, plan, priority, source_kind, source_key, source_app, source_link,
-           source_updated_at, routine_id, created_at, updated_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO task_suggestions (id, user_id, list, title, why, noticed, plan, asked, project_id, source_kind, source_key, source_app, source_link,
+           source_updated_at, routine_id, created_at, updated_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -340,7 +346,8 @@ export class Suggestions {
         fields.why,
         fields.noticed,
         fields.plan,
-        fields.priority,
+        input.asked ? 1 : 0,
+        input.projectId ?? null,
         input.sourceKind,
         key ?? null,
         input.sourceApp ?? null,
@@ -357,40 +364,32 @@ export class Suggestions {
    * Answers a suggestion that still waits, once: one that was answered meanwhile (another device, its routine) is left
    * as it was answered, and the caller gets undefined.
    */
-  #decide(id: string, state: SuggestionState, extra: { reason?: DismissReason; taskId?: string; started?: boolean } = {}): SuggestionRow | undefined {
+  #decide(id: string, state: SuggestionState, extra: { reason?: DismissReason; taskId?: string } = {}): SuggestionRow | undefined {
     const now = this.#now();
     this.expire();
     const done = this.#db
       .prepare(
-        `UPDATE task_suggestions SET state = ?, dismiss_reason = ?, task_id = COALESCE(?, task_id), started = ?, decided_at = ?, updated_at = ?
+        `UPDATE task_suggestions SET state = ?, dismiss_reason = ?, task_id = COALESCE(?, task_id), decided_at = ?, updated_at = ?
          WHERE id = ? AND state = 'waiting'`,
       )
-      .run(state, extra.reason ?? null, extra.taskId ?? null, extra.started ? 1 : 0, now, now, id);
+      .run(state, extra.reason ?? null, extra.taskId ?? null, now, now, id);
     if (Number(done.changes) === 0) return undefined;
     this.onChange();
     return this.get(id);
   }
 
-  /** The person took it: it is a task now. */
-  added(id: string, taskId: string, started: boolean): SuggestionRow | undefined {
-    return this.#decide(id, "added", { taskId, started });
+  /** A session started on it: it is a task now. */
+  added(id: string, taskId: string): SuggestionRow | undefined {
+    return this.#decide(id, "added", { taskId });
   }
 
-  /** The person said no, and why. */
-  dismiss(id: string, reason: DismissReason): SuggestionRow | undefined {
-    return this.#decide(id, "dismissed", { reason });
+  /** The person said no, and why (no reason: they took off what they had asked to note). */
+  dismiss(id: string, reason?: DismissReason): SuggestionRow | undefined {
+    return this.#decide(id, "dismissed", reason ? { reason } : {});
   }
 
   /** The one that suggested it took it back (it no longer holds): not the person's no, so nothing is held against its source. */
   withdraw(id: string): SuggestionRow | undefined {
     return this.#decide(id, "withdrawn");
-  }
-
-  /** A task was made for a source by another way (in a conversation): the suggestion that waited for it is answered. */
-  taskMade(userId: string, sourceKey: string, taskId: string): void {
-    const row = this.#db.prepare("SELECT id FROM task_suggestions WHERE user_id = ? AND source_key = ? AND state = 'waiting'").get(userId, sourceKey) as
-      | { id: string }
-      | undefined;
-    if (row) this.#decide(row.id, "added", { taskId });
   }
 }

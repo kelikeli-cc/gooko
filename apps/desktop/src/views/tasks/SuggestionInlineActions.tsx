@@ -1,31 +1,24 @@
-// Shared inline "Add as task" / "Start now" buttons for routine finding cards in PendingNotes and NoticeItem.
-import * as stylex from "@stylexjs/stylex";
+// "Start now" beside what a routine found, where it is told in a conversation (PendingNotes and NoticeItem).
 import { Button } from "@/components/ui/Button";
 import type { GookoClient } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { useSuggestionActions } from "./taskText.ts";
 
-export function SuggestionInlineActions({ client, suggestionId }: { readonly client: GookoClient; readonly suggestionId: string }) {
+export function SuggestionInlineActions({
+  client,
+  suggestionId,
+  onOpenConversation,
+}: {
+  readonly client: GookoClient;
+  readonly suggestionId: string;
+  readonly onOpenConversation?: (id: string) => void;
+}) {
   const t = useT();
-  const { acceptWithToast, isBusy } = useSuggestionActions(client);
+  const { start, isBusy } = useSuggestionActions(client, onOpenConversation);
   const busy = isBusy(suggestionId);
   return (
-    <span {...stylex.props(styles.actions)}>
-      <Button size="sm" variant="secondary" disabled={busy} onClick={() => acceptWithToast(suggestionId, false)}>
-        {t("tasks.suggestion.add")}
-      </Button>
-      <Button size="sm" variant="primary" loading={busy} disabled={busy} onClick={() => acceptWithToast(suggestionId, true)}>
-        {t("tasks.suggestion.start")}
-      </Button>
-    </span>
+    <Button size="sm" variant="secondary" loading={busy} disabled={busy} onClick={() => void start(suggestionId)}>
+      {t("tasks.suggestion.start")}
+    </Button>
   );
 }
-
-const styles = stylex.create({
-  actions: {
-    display: "inline-flex",
-    flexShrink: 0,
-    alignItems: "center",
-    gap: 6,
-  },
-});

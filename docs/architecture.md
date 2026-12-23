@@ -49,6 +49,7 @@ These shape the code; change them only on purpose.
 | 7 | Self-signed TLS with a pinned fingerprint | Clients reach the host by LAN address, `.local` name or a private-network address; they pin the certificate's SHA-256 from the pairing link instead of checking host names (`src/tls.ts`, `src/pairing.ts`) |
 | 8 | Several people can share one host | Product-level privacy, not OS isolation: see `docs/multi-user.md` |
 | 9 | A project has memory; a session does not | A session ends with its task, so what it learned that the repository cannot hold (pitfalls of this host, how outside services behave, why something was decided) belongs to its project: `~/.gooko/projects/<id>/memory/notes.md` (`src/projects/notes.ts`), its person's, never in the repository. Notes are appended via `note_project` and read as files on demand, not placed in the system prompt, so they rank with repository text (decision 5); see `docs/memory.md`. A session an assistant opens for work that is not code (no project) is given that assistant's memory index to read and changes none of it: what is worth keeping goes back in its reply, for the assistant to note |
+| 10 | A task is a session, one row of `conversations` (`src/tasks/store.ts`) | Two things with two states each (a task open or done, its session live or archived) only asked people which one to look for. Opening a task opens its conversation, always; finishing one deletes nothing said in it, and writing in it takes it up again, its folder and branch made anew when they were cleaned up a day after (`src/sessions/revive.ts`). `list` (whose list it is on) is apart from `owner_conversation` (whom its next result goes to), which a message from another assistant changes. Work nobody started is no task: it is a suggestion, or something its person asked to have noted (`task_suggestions.asked`) |
 
 ## Conversations
 
@@ -58,7 +59,7 @@ Each conversation has a `kind` (`src/protocol.ts`):
 |---|---|
 | `main` | A person's own Gooko: one long-lived conversation with a soul (`SOUL.md`), memory and skills |
 | `assistant` | Another long-lived assistant a person created, with its own soul and memory |
-| `session` | A coding conversation in a project, optionally in its own worktree; no persona, no memory of its own (lasting knowledge belongs to its project: decision 9). Without a project and opened by an assistant, a task session: work that is not code, in a scratch folder. A session an assistant opens is a task on that assistant's list (`src/tasks/`) |
+| `session` | A coding conversation in a project, optionally in its own worktree; no persona, no memory of its own (lasting knowledge belongs to its project: decision 9). Without a project and opened by an assistant, a task session: work that is not code, in a scratch folder. Every session is a task on its assistant's list (`src/tasks/`, decision 10) |
 | `run` | One background run of a routine, a memory tidy-up or a follow-up check |
 
 The server works out a session's state (running, queued, needs you, idle, archived) and its git facts (branch,

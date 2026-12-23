@@ -11,7 +11,7 @@ import { scratch, TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
 
 const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-pi.mjs", import.meta.url));
 
-function fakeHost(name: string, options: { compactionWaitMs?: number } = {}) {
+function fakeHost(name: string, options: { compactionWaitMs?: number; env?: Record<string, string> } = {}) {
   const dir = scratch(name);
   const home = gookoHome({ GOOKO_HOME: dir });
   prepareHome(home);
@@ -663,6 +663,25 @@ test("Stop drops a message waiting for a session slot and reports it, so its tex
   }
 });
 
+test("an assistant's message that waits for a slot does not reopen what the person finished meanwhile; one the server tidied up goes on", async () => {
+  const { host, store } = sessionHost("host-session-turn-finished");
+  try {
+    await host.command("k1", "s1", { type: "prompt", message: "hold" });
+    await until(() => host.isRunning("s1"), "the first session to run");
+    for (const id of ["s2", "s3"])
+      await host.command(`k-${id}`, id, { type: "prompt", message: "one more thing" }, undefined, undefined, true, { origin: "assistant:a", onlyIfOpen: true });
+    store.tasks.update("s2", { doneAt: Date.now(), doneBy: "person" });
+    store.tasks.update("s3", { doneAt: Date.now(), doneBy: "auto" });
+    await host.command("k4", "s1", { type: "abort" });
+    await until(() => store.commandState("k-s3")?.state === "sent", "the other's message to go");
+    assert.equal(store.commandState("k-s2")?.state, "failed");
+    assert.equal(host.pgid("s2"), undefined, "nothing was started for it");
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
 test("messages waiting for a slot take no Pi process, go oldest first, and archiving drops one", async () => {
   const { host, store } = sessionHost("host-session-turn-order");
   try {
@@ -679,6 +698,33 @@ test("messages waiting for a slot take no Pi process, go oldest first, and archi
     assert.equal(await host.retire("s3"), true);
     await until(() => store.commandState("k3")?.state === "interrupted", "the archived session's message to be dropped");
     assert.equal(host.isRunning("s3"), false);
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
+test("a finished task whose folder was put away: its snapshot says what it is, and its model can be chosen before it is written in again", async () => {
+  const modelsFile = join(scratch("host-unlisted-models"), "models.json");
+  writeFileSync(modelsFile, JSON.stringify([{ provider: "test", id: "mock" }]));
+  const { host, store } = fakeHost("host-unlisted", { env: { FAKE_PI_MODELS_FILE: modelsFile } });
+  const at = Date.now();
+  store.upsertConversation({ id: "s1", kind: "session", cwd: "/tmp/gone", title: "Fix the export", userId: TEST_USER, ownerConversation: TEST_MAIN });
+  const infoIn = (id: string) => (host.snapshot(id) as Extract<ServerMessage, { t: "snapshot" }>).info;
+  // One the app has in its list needs no telling.
+  assert.equal(infoIn("s1"), undefined);
+  store.tasks.update("s1", { doneAt: at, doneBy: "person" }, at);
+  store.archiveConversation("s1");
+  assert.ok(!host.list().some((c) => c.id === "s1"));
+  const info = infoIn("s1");
+  assert.deepEqual([info?.title, info?.setup, info?.doneAt], ["Fix the export", "archived", at]);
+  host.create(TEST_MAIN, "main", "/tmp", "", TEST_USER);
+  try {
+    await host.setModel("s1", "test/mock", "low");
+    assert.deepEqual([store.conversation("s1")?.model, store.conversation("s1")?.status], ["test/mock", "archived"]);
+    // A removed assistant's stays as it was left.
+    store.archiveConversation("c1");
+    await assert.rejects(host.setModel("c1", "test/mock"));
   } finally {
     await host.drainAll(1000);
     store.close();

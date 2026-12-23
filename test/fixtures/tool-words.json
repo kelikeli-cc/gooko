@@ -182,8 +182,8 @@
         "verb": "listSessions",
         "activity": "session"
       },
-      "zh": ["正在查看会话列表", "查看会话列表"],
-      "en": ["Listing sessions", "Listed sessions"]
+      "zh": ["正在查看任务列表", "查看任务列表"],
+      "en": ["Looking through tasks", "Looked through tasks"]
     },
     {
       "name": "get_session_digest",
@@ -197,8 +197,8 @@
         "quote": true,
         "activity": "session"
       },
-      "zh": ["正在查看会话「Fix login flow」", "查看会话「Fix login flow」"],
-      "en": ["Checking session “Fix login flow”", "Checked session “Fix login flow”"]
+      "zh": ["正在查看任务「Fix login flow」", "查看任务「Fix login flow」"],
+      "en": ["Checking task “Fix login flow”", "Checked task “Fix login flow”"]
     },
     {
       "name": "get_session_digest",
@@ -212,8 +212,8 @@
         "quote": true,
         "activity": "session"
       },
-      "zh": ["正在查看会话「s_unknown」", "查看会话「s_unknown」"],
-      "en": ["Checking session “s_unknown”", "Checked session “s_unknown”"]
+      "zh": ["正在查看任务「s_unknown」", "查看任务「s_unknown」"],
+      "en": ["Checking task “s_unknown”", "Checked task “s_unknown”"]
     },
     {
       "name": "create_session",
@@ -228,8 +228,8 @@
         "quote": true,
         "activity": "session"
       },
-      "zh": ["正在新建会话「Fix login flow」", "新建会话「Fix login flow」"],
-      "en": ["Creating session “Fix login flow”", "Created session “Fix login flow”"]
+      "zh": ["正在开始任务「Fix login flow」", "开始任务「Fix login flow」"],
+      "en": ["Starting task “Fix login flow”", "Started task “Fix login flow”"]
     },
     {
       "name": "add_session_worktree",
@@ -272,8 +272,8 @@
         "quote": true,
         "activity": "session"
       },
-      "zh": ["正在发消息给会话「Fix login flow」", "发消息给会话「Fix login flow」"],
-      "en": ["Messaging session “Fix login flow”", "Messaged session “Fix login flow”"]
+      "zh": ["正在发消息给任务「Fix login flow」", "发消息给任务「Fix login flow」"],
+      "en": ["Messaging task “Fix login flow”", "Messaged task “Fix login flow”"]
     },
     {
       "name": "archive_session",
@@ -287,8 +287,8 @@
         "quote": true,
         "activity": "session"
       },
-      "zh": ["正在归档会话「Fix login flow」", "归档会话「Fix login flow」"],
-      "en": ["Archiving session “Fix login flow”", "Archived session “Fix login flow”"]
+      "zh": ["正在完成任务「Fix login flow」", "完成任务「Fix login flow」"],
+      "en": ["Finishing task “Fix login flow”", "Finished task “Fix login flow”"]
     },
     {
       "name": "list_assistants",

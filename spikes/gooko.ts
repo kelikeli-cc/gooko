@@ -377,7 +377,7 @@ const failArchRow = store.conversation(failArchId)!;
 const failArchRes = await gooko.archive(failArchId);
 check(
   "failing archive.sh does not block worktree removal and reports archive.log",
-  !failArchRes.kept && failArchRes.scriptFailed === true && !existsSync(failArchRow.cwd) && /archive\.log/.test(failArchRes.note),
+  !failArchRes.kept && !existsSync(failArchRow.cwd) && /archive\.log/.test(failArchRes.note),
   failArchRes.note,
 );
 

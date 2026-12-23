@@ -58,6 +58,7 @@ export interface SidebarTasksProps {
   assistants: readonly AssistantInfo[];
   homeId: string;
   menu: TaskMenuHandlers;
+  onPage: (page: Page) => void;
   folded: readonly string[];
   onFold: (id: string) => void;
   finishing: readonly string[];
@@ -74,6 +75,7 @@ export function SidebarTasks({
   assistants,
   homeId,
   menu,
+  onPage,
   folded,
   onFold,
   finishing,
@@ -81,7 +83,7 @@ export function SidebarTasks({
   onAddProject,
   onEditProject,
 }: SidebarTasksProps) {
-  const { isLocal, onPage, onRevealInFinder } = menu;
+  const { isLocal, onRevealInFinder } = menu;
   const t = useT();
   const listName = useTaskListName(assistants, homeId);
   const { rowLine, label } = useTaskText(listName);
@@ -126,8 +128,7 @@ export function SidebarTasks({
   );
 
   const selected = page.kind === "conversation" ? page.id : undefined;
-  const openCard = page.kind === "tasks" ? page.task : undefined;
-  const onDonePage = page.kind === "tasks" && Boolean(page.done) && !page.task;
+  const onDonePage = page.kind === "tasks" && Boolean(page.done);
   const sessionOf = new Map(conversations.filter((c) => c.kind === "session").map((c) => [c.id, c]));
   const projectById = new Map(projects.map((p) => [p.id, p]));
   const folders = tasksByProject(
@@ -135,7 +136,7 @@ export function SidebarTasks({
     projects.map((p) => p.id),
   );
 
-  const isCurrent = (task: TaskInfo) => (task.sessionId && sessionOf.has(task.sessionId) ? selected === task.sessionId : openCard === task.id);
+  const isCurrent = (task: TaskInfo) => selected === task.id;
 
   /** Progressive arrow-key navigation across project headers, task rows, and "N more" buttons. */
   const onTreeKeyDown = (e: KeyboardEvent<HTMLElement>) => {
@@ -184,12 +185,12 @@ export function SidebarTasks({
   };
 
   const taskRow = (task: TaskInfo, parentId: string, interactive: boolean) => {
-    const session = task.sessionId ? sessionOf.get(task.sessionId) : undefined;
+    const session = sessionOf.get(task.id);
     const current = isCurrent(task);
     const says = rowLine(task);
     const pr =
       !session || session.setup === "preparing" || session.setup === "failed" || !session.pr || prTone(session.pr) !== "failed" ? undefined : session.pr;
-    const hasDraft = Boolean(session && !current && draftStore.hasDraft(session.id));
+    const hasDraft = !current && draftStore.hasDraft(task.id);
     const menuOpen = openMenu === task.id;
     const tipText = task.title.length > 22 ? (says ? `${task.title} · ${says}` : task.title) : says;
     const holdMenu = (isOpen: boolean) => setOpenMenu((prev) => (isOpen ? task.id : prev === task.id ? null : prev));
@@ -219,10 +220,10 @@ export function SidebarTasks({
             data-shot="nav-task"
             data-tree-item={interactive ? "" : undefined}
             data-tree-parent={interactive ? parentId : undefined}
-            data-conversation-id={session?.id}
+            data-conversation-id={task.id}
             {...stylex.props(styles.navItem, styles.navSession)}
             aria-current={current ? "page" : undefined}
-            onClick={() => onPage(session ? { kind: "conversation", id: session.id } : { kind: "tasks", task: task.id })}
+            onClick={() => onPage({ kind: "conversation", id: task.id })}
           >
             <span {...stylex.props(local.mark)} role="img" aria-label={label(task)}>
               <TaskMark mark={markOf(task)} />

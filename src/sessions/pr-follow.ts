@@ -166,9 +166,9 @@ export class PrFollower implements BackgroundSource {
     this.#sessionTimers.clear();
   }
 
-  /** Whether the session's PR is followed (its person turned it on and it has not ended). */
+  /** Whether the session's PR is followed: its person turned it on, it has not ended, and the session is not finished. */
   enabled(id: string): boolean {
-    return loadFollowState(this.#deps.store, id).on === true;
+    return loadFollowState(this.#deps.store, id).on === true && !this.#deps.store.conversation(id)?.doneAt;
   }
 
   /** Whether the session follows this PR (`followsPr`); without one, whether it follows any. */
@@ -374,7 +374,7 @@ export class PrFollower implements BackgroundSource {
   /** `BackgroundSource.claim`: moves `pendingRound` -> `claimedRound` and returns the custom message payload. */
   claim(conversationId: string): BackgroundClaim | undefined {
     const state = loadFollowState(this.#deps.store, conversationId);
-    if (this.#throttleDelayMs(conversationId, state) !== 0 || !state.pendingRound) return undefined;
+    if (this.#throttleDelayMs(conversationId, state) !== 0 || !state.pendingRound || !this.enabled(conversationId)) return undefined;
     const round = state.pendingRound;
     this.#save(conversationId, { ...state, pendingRound: undefined, claimedRound: round });
     return {
@@ -423,7 +423,7 @@ export class PrFollower implements BackgroundSource {
   pendingConversations(): readonly string[] {
     const out: string[] = [];
     for (const row of this.#deps.store.listActiveConversations()) {
-      if (row.kind !== "session" || row.status !== "ready") continue;
+      if (row.kind !== "session" || row.status !== "ready" || row.doneAt) continue;
       const state = loadFollowState(this.#deps.store, row.id);
       if (state.pendingRound && !state.claimedRound && state.on === true) out.push(row.id);
     }
@@ -475,7 +475,7 @@ export class PrFollower implements BackgroundSource {
   /** A session's turn ended: its PR may be new, and a ready round goes in while the cache is warm. */
   settled(id: string): void {
     const ended = this.#stopped ? undefined : this.#deps.store.conversation(id);
-    if (!ended) return;
+    if (!ended || ended.doneAt) return;
     if (!this.enabled(id) && !autoFollows(this.#deps.home, ended, this.#projectOf(ended))) return;
     const owner = this.#deps.host.lastTurnActor(id)?.kind === "owner";
     this.#scheduleSessionTimer(id, owner ? AFTER_OWNER_MS + AFTER_SETTLE_MS : AFTER_SETTLE_MS, () => {
@@ -557,7 +557,7 @@ export class PrFollower implements BackgroundSource {
     this.#badgesAt = now;
     const open = new Map<string, string>();
     for (const row of this.#deps.store.listActiveConversations()) {
-      if (row.kind !== "session" || row.status !== "ready" || this.enabled(row.id)) continue;
+      if (row.kind !== "session" || row.status !== "ready" || row.doneAt || this.enabled(row.id)) continue;
       const badge = this.#deps.prSummary(row.id);
       if (badge?.state === "OPEN") open.set(row.id, badge.url);
     }

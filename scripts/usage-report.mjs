@@ -102,7 +102,7 @@ const rows = db
   .iterate(user, user);
 
 /**
- * What became of the suggestions: counts only. Taken = added or started; the rate leaves out the ones taken back by
+ * What became of the suggestions: counts only (not what a person asked to note). Taken = started; the rate leaves out the ones taken back by
  * whoever suggested them and the repeats the server refused, which the person never saw.
  */
 function suggestionsReport() {
@@ -110,8 +110,8 @@ function suggestionsReport() {
   if (!has("task_suggestions")) return undefined;
   const states = db
     .prepare(
-      `SELECT state, COALESCE(dismiss_reason, '') AS reason, started, COUNT(*) AS n FROM task_suggestions
-       WHERE (? IS NULL OR user_id = ?) AND (? IS NULL OR created_at >= ?) GROUP BY state, reason, started`,
+      `SELECT state, COALESCE(dismiss_reason, '') AS reason, COUNT(*) AS n FROM task_suggestions
+       WHERE asked = 0 AND (? IS NULL OR user_id = ?) AND (? IS NULL OR created_at >= ?) GROUP BY state, reason`,
     )
     .all(user, user, since ?? null, since ?? null);
   const count = (keep) => states.filter(keep).reduce((sum, row) => sum + Number(row.n), 0);
@@ -124,20 +124,18 @@ function suggestionsReport() {
       )
     : {};
   // Since the first one ever, whatever window the report was asked for: the exit rule counts from there.
-  const first = db.prepare("SELECT MIN(created_at) AS at FROM task_suggestions WHERE (? IS NULL OR user_id = ?)").get(user, user)?.at;
-  const added = count((row) => row.state === "added" && !row.started);
-  const started = count((row) => row.state === "added" && row.started);
+  const first = db.prepare("SELECT MIN(created_at) AS at FROM task_suggestions WHERE asked = 0 AND (? IS NULL OR user_id = ?)").get(user, user)?.at;
+  const started = count((row) => row.state === "added");
   const dismissed = Object.fromEntries(
     ["irrelevant", "handled", "later"].map((reason) => [reason, count((row) => row.state === "dismissed" && row.reason === reason)]),
   );
   // Pushed out by a full list is not left unanswered: the person may never have had the time to look.
   const pushedOut = count((row) => row.state === "expired" && row.reason === "pushed_out");
   const expired = count((row) => row.state === "expired") - pushedOut;
-  const answered = added + started + dismissed.irrelevant + dismissed.handled + dismissed.later + expired;
+  const answered = started + dismissed.irrelevant + dismissed.handled + dismissed.later + expired;
   return {
     produced: count(() => true),
     waiting: count((row) => row.state === "waiting"),
-    added,
     started,
     dismissed,
     expired,
@@ -145,7 +143,7 @@ function suggestionsReport() {
     withdrawn: count((row) => row.state === "withdrawn"),
     refusedRepeats: refused,
     answered,
-    takenRate: answered ? (added + started) / answered : null,
+    takenRate: answered ? started / answered : null,
     firstAt: first ?? null,
     daysSinceFirst: first ? Math.floor((Date.now() - first) / 86_400_000) : null,
   };
@@ -657,13 +655,13 @@ if (report.suggestions) {
   else {
     const no = sg.dismissed;
     console.log(
-      `  hung out ${sg.produced}: waiting ${sg.waiting}, added ${sg.added}, started ${sg.started}, expired ${sg.expired}, pushed out by a full list ${sg.pushedOut}, taken back ${sg.withdrawn}`,
+      `  hung out ${sg.produced}: waiting ${sg.waiting}, started ${sg.started}, expired ${sg.expired}, pushed out by a full list ${sg.pushedOut}, taken back ${sg.withdrawn}`,
     );
     console.log(`  the person's no ${no.irrelevant + no.handled + no.later}: not relevant ${no.irrelevant}, already handled ${no.handled}, later ${no.later}`);
     const repeats = Object.entries(sg.refusedRepeats);
     console.log(`  repeats refused: ${repeats.length ? repeats.map(([reason, n]) => `${reason} ${n}`).join(", ") : "none"}`);
     console.log(
-      `  taken: ${sg.takenRate === null ? "-" : percent(sg.added + sg.started, sg.answered)} of ${sg.answered} answered (added + started, over those plus the no's and the expired)`,
+      `  taken: ${sg.takenRate === null ? "-" : percent(sg.started, sg.answered)} of ${sg.answered} answered (started, over those plus the no's and the expired)`,
     );
     // The rule the plan set: judged once there are 14 days and 20 answered suggestions to judge by.
     const ripe = (sg.daysSinceFirst ?? 0) >= 14 && sg.answered >= 20;

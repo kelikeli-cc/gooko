@@ -186,25 +186,20 @@
       ],
       "tasks": [
         {
-          "id": "task_1",
+          "id": "s-1",
           "userId": "u1",
           "list": "assistant_u1_a1",
           "title": "Quarterly report",
           "summary": "Draft is written; the numbers in section 3 are not checked yet.",
-          "owner": "assistant",
           "attention": "parked",
           "reason": "parked",
           "line": "Look at the draft",
           "activity": "checks",
-          "sessionId": "s-1",
-          "parentId": "task_0",
           "project": "app",
           "parkedBy": "session",
           "parkedAt": 1765200000000,
           "parkUntil": 1765800000000,
           "parkNote": "Dana: the numbers in section 3",
-          "dueOn": "2026-12-24",
-          "priority": "high",
           "resources": [
             {
               "kind": "pr",
@@ -223,14 +218,12 @@
           "updatedAt": 1765300000000
         },
         {
-          "id": "task_2",
+          "id": "s-2",
           "userId": "u1",
           "list": "main_u1",
           "title": "Renew the domain",
-          "owner": "person",
           "attention": "quiet",
-          "reason": "mine",
-          "priority": "medium",
+          "reason": "idle",
           "createdAt": 1765000000000,
           "updatedAt": 1765000000000
         }
@@ -244,7 +237,7 @@
           "why": "Waiting since Monday",
           "noticed": "Sam asked for a review twice in #dev.",
           "plan": "1. Read the diff\n2. Run the tests\n3. Leave a review",
-          "priority": "high",
+          "project": "app",
           "sourceApp": "github",
           "sourceLink": "https://example.com/acme/app/pull/12",
           "fromRoutine": true,
@@ -256,9 +249,8 @@
           "userId": "u1",
           "list": "main_u1",
           "title": "Tidy the release notes",
-          "priority": "medium",
-          "createdAt": 1765000000000,
-          "expiresAt": 1765432000000
+          "asked": true,
+          "createdAt": 1765000000000
         }
       ],
       "drafts": {
@@ -277,7 +269,7 @@
       },
       "host": {
         "historyGeneration": "g1",
-        "protocol": 15,
+        "protocol": 16,
         "name": "host.local",
         "platform": "darwin",
         "lanAddresses": ["192.168.1.2"],
@@ -533,25 +525,20 @@
       "t": "tasks",
       "tasks": [
         {
-          "id": "task_1",
+          "id": "s-1",
           "userId": "u1",
           "list": "assistant_u1_a1",
           "title": "Quarterly report",
           "summary": "Draft is written; the numbers in section 3 are not checked yet.",
-          "owner": "assistant",
           "attention": "parked",
           "reason": "parked",
           "line": "Look at the draft",
           "activity": "checks",
-          "sessionId": "s-1",
-          "parentId": "task_0",
           "project": "app",
           "parkedBy": "session",
           "parkedAt": 1765200000000,
           "parkUntil": 1765800000000,
           "parkNote": "Dana: the numbers in section 3",
-          "dueOn": "2026-12-24",
-          "priority": "high",
           "resources": [
             {
               "kind": "pr",
@@ -570,14 +557,12 @@
           "updatedAt": 1765300000000
         },
         {
-          "id": "task_2",
+          "id": "s-2",
           "userId": "u1",
           "list": "main_u1",
           "title": "Renew the domain",
-          "owner": "person",
           "attention": "quiet",
-          "reason": "mine",
-          "priority": "medium",
+          "reason": "idle",
           "createdAt": 1765000000000,
           "updatedAt": 1765000000000
         }
@@ -591,7 +576,7 @@
           "why": "Waiting since Monday",
           "noticed": "Sam asked for a review twice in #dev.",
           "plan": "1. Read the diff\n2. Run the tests\n3. Leave a review",
-          "priority": "high",
+          "project": "app",
           "sourceApp": "github",
           "sourceLink": "https://example.com/acme/app/pull/12",
           "fromRoutine": true,
@@ -603,9 +588,8 @@
           "userId": "u1",
           "list": "main_u1",
           "title": "Tidy the release notes",
-          "priority": "medium",
-          "createdAt": 1765000000000,
-          "expiresAt": 1765432000000
+          "asked": true,
+          "createdAt": 1765000000000
         }
       ]
     }
@@ -1210,6 +1194,42 @@
             }
           ]
         }
+      },
+      "interrupted": []
+    }
+  },
+  {
+    "name": "snapshot, a finished task whose folder was put away",
+    "message": {
+      "t": "snapshot",
+      "conversation": "s-old",
+      "epoch": 0,
+      "seq": 0,
+      "entries": [],
+      "total": 0,
+      "state": {
+        "running": false,
+        "streaming": false
+      },
+      "draft": {
+        "parts": []
+      },
+      "info": {
+        "id": "s-old",
+        "kind": "session",
+        "title": "Fix the export",
+        "cwd": "/Users/me/gooko/worktrees/s-old",
+        "project": "app",
+        "branch": "task/fix-export",
+        "origin": "owner",
+        "setup": "archived",
+        "doneAt": 1765000000000,
+        "running": false,
+        "createdAt": 1764000000000,
+        "extraDirs": [],
+        "unread": false,
+        "updatedAt": 1765000000000,
+        "userId": "u1"
       },
       "interrupted": []
     }

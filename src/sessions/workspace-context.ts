@@ -66,14 +66,14 @@ const SESSION_PROJECT_FIELDS = new Set([
 
 /** Points a session's `get_project` / `save_project` at its own project and refuses fields it may not change. */
 export function scopeToOwnProject(row: ConversationRow, method: string, input: Record<string, unknown>): void {
-  if (!row.project) throw clientError("This session does not belong to a project", "这个会话不属于任何项目");
+  if (!row.project) throw clientError("This task does not belong to a project", "这个任务不属于任何项目");
   if (input.project !== undefined && input.project !== row.project)
-    throw clientError("A session can only read and change its own project", "会话只能读写自己所在的项目");
+    throw clientError("A task can only read and change its own project", "任务只能读写自己所在的项目");
   input.project = row.project;
   const refused = method === "save_project" ? Object.keys(input).filter((key) => !SESSION_PROJECT_FIELDS.has(key)) : [];
   if (refused.length)
     throw clientError(
       `A session cannot change these project settings: ${refused.join(", ")} (ask the assistant, or change them in the app)`,
-      `会话里不能改这些项目设置：${refused.join(", ")}（让助手改，或在 App 里改）`,
+      `任务里不能改这些项目设置：${refused.join(", ")}（让助手改，或在 App 里改）`,
     );
 }

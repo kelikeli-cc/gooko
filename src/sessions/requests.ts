@@ -11,7 +11,6 @@ import { gitFacts, loadProjects, mergeSessionPr, PORT_SPAN, sessionDiff, session
 import type { FileObject } from "../protocol.ts";
 import { parseFileInputs } from "../server-parse.ts";
 import type { MethodsIn } from "../shared/methods.ts";
-import { realDay } from "../tasks/dialog.ts";
 import { withAutomation } from "../tools.ts";
 import { resolveSessionWorkspace, safeRealPath } from "./workspace.ts";
 
@@ -26,8 +25,6 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
       const list = str("list");
       if (list && !isLiveUserList(client.userId, mainOf(client.userId), list, ctx.assistants()))
         throw clientError("This assistant no longer exists", "这个助手已不存在");
-      const due = str("dueOn");
-      if (due && !realDay(due)) throw new Error("dueOn must be a date, YYYY-MM-DD");
       const conversation = ctx.createSession({
         key,
         project: str("project") || undefined,
@@ -48,35 +45,21 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
         userId: client.userId,
         client,
       });
-      // Opened by hand, it is a task like any other session.
-      const opened = ctx.store.conversation(conversation);
-      if (opened) {
-        const task = ctx.tasks.forSession(opened);
-        if (due) ctx.tasks.update(task.id, { dueOn: due });
-      }
       return { conversation };
-    }
-    case "archive_session": {
-      const archived = await ctx.archive(need("conversation"), { deleteBranch: bool("deleteBranch"), language: client.language });
-      // Its task lets go of it at once (it is "to be resumed" from this answer on, not a moment later), unless it was
-      // written in again while its folder was being cleaned up.
-      if (ctx.store.conversation(need("conversation"))?.status === "archived") ctx.tasks.sessionGone(need("conversation"));
-      return archived;
     }
     case "rename_session": {
       // A session's name is its own to change; Gooko's and an assistant's follow their names.
       const row = ctx.store.conversation(need("conversation"));
-      if (row?.kind !== "session") throw clientError("Only sessions can be renamed", "只有会话能改名");
+      if (row?.kind !== "session") throw clientError("Only tasks can be renamed", "只有任务能改名");
       const title = need("title").replace(/\s+/g, " ").trim().slice(0, 80);
       if (!title) throw clientError("The name cannot be empty", "名字不能为空");
-      ctx.store.setTitle(row.id, title);
-      ctx.tasks.renamedSession(row.id, title);
+      ctx.tasks.update(row.id, { title });
       ctx.host.listChanged();
       return {};
     }
     case "session_info": {
       const row = ctx.store.conversation(need("conversation"));
-      if (row?.kind !== "session") throw clientError("Session not found", "找不到这个会话");
+      if (row?.kind !== "session") throw clientError("Task not found", "找不到这个任务");
       const project = row.project ? loadProjects(ctx.home).find((p) => p.id === row.project) : undefined;
       const resolved = resolveSessionWorkspace(row, project, str("workspace"));
       const { workspaces, selectedWs, activePath, activeBranch, effectiveBase } = resolved;
@@ -125,7 +108,7 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
     }
     case "session_pr_follow": {
       const row = ctx.store.conversation(need("conversation"));
-      if (row?.kind !== "session") throw clientError("Session not found", "找不到这个会话");
+      if (row?.kind !== "session") throw clientError("Task not found", "找不到这个任务");
       // The PR shown beside the switch; a client that does not say (iOS, an older desktop app) shows the session's own.
       const badge = ctx.prSummary(row.id);
       const pr = str("pr")?.trim() || (badge?.state === "OPEN" ? badge.url : undefined);
@@ -134,8 +117,8 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
     }
     case "session_diff": {
       const row = ctx.store.conversation(need("conversation"));
-      if (row?.kind !== "session") throw clientError("Session not found", "找不到这个会话");
-      if (row.status !== "ready" || !row.cwd || !existsSync(row.cwd)) throw clientError("The session’s working folder isn’t ready yet", "会话工作目录尚未就绪");
+      if (row?.kind !== "session") throw clientError("Task not found", "找不到这个任务");
+      if (row.status !== "ready" || !row.cwd || !existsSync(row.cwd)) throw clientError("The task’s working folder isn’t ready yet", "任务的工作目录尚未就绪");
       const project = row.project ? loadProjects(ctx.home).find((p) => p.id === row.project) : undefined;
       const scopeRaw = str("scope") ?? "working";
       if (scopeRaw !== "working" && scopeRaw !== "branch") throw clientError(`Invalid diff scope: ${scopeRaw}`, `无效的差异范围：${scopeRaw}`);
@@ -164,9 +147,9 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
       const id = need("conversation");
       const action = need("action");
       const row = ctx.store.conversation(id);
-      if (row?.kind !== "session" || row.status === "archived") throw clientError(`Session not found: ${id}`, `找不到这个会话：${id}`);
+      if (row?.kind !== "session" || row.status === "archived") throw clientError(`Task not found: ${id}`, `找不到这个任务：${id}`);
       if (row.status !== "ready" || !row.cwd || !existsSync(row.cwd))
-        throw clientError("The session isn’t ready yet. Scripts can’t run yet.", "会话尚未就绪，暂时无法运行脚本");
+        throw clientError("The task isn’t ready yet. Scripts can’t run yet.", "任务尚未就绪，暂时无法运行脚本");
       const project = row.project ? loadProjects(ctx.home).find((p) => p.id === row.project) : undefined;
       const configured = Boolean(project?.start && existsSync(project.start));
       if (action === "status") return { runner: ctx.runner.status(id, configured) };
@@ -176,7 +159,7 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
         const place = sessionEnv(project, { workspaces: row.workspaces, sessionDir: row.sessionDir, port: ctx.store.sessionPort(id, PORT_SPAN) });
         const env = { ...process.env, ...toolEnv(ctx.home), ...place, PATH: withAutomation(await toolPath(row.cwd)) };
         if (ctx.isDraining() || ctx.isStopping()) throw clientError("Gooko is restarting. Try again in a moment.", "Gooko 正在重启，请稍后再试");
-        if (ctx.store.conversation(id)?.status !== "ready") throw clientError("The session is archived or unavailable", "会话已归档或不可用");
+        if (ctx.store.conversation(id)?.status !== "ready") throw clientError("The task’s working folder isn’t there any more", "任务的工作目录已清理");
         return { runner: ctx.runner.start(id, project, row.cwd, env) };
       }
       throw clientError(`Invalid script action: ${action}`, `无效的脚本操作：${action}`);
@@ -184,16 +167,15 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
     case "session_sync_base": {
       const id = need("conversation");
       const row = ctx.store.conversation(id);
-      if (row?.kind !== "session" || row.status !== "ready") throw clientError("The session isn’t ready yet", "会话尚未就绪");
+      if (row?.kind !== "session" || row.status !== "ready") throw clientError("The task isn’t ready yet", "任务尚未就绪");
       const project = row.project ? loadProjects(ctx.home).find((p) => p.id === row.project) : undefined;
       const { activePath, activeBranch, effectiveBase } = resolveSessionWorkspace(row, project, str("workspace"));
       if (!activePath || !existsSync(activePath)) throw clientError("The workspace folder does not exist", "工作区目录不存在");
       if (!activeBranch)
         throw clientError("The workspace isn’t on its own branch, so it can’t sync with the base branch", "当前工作区不在独立分支上，无法同步基础分支");
-      if (ctx.host.isBusy(id))
-        throw clientError("The session is running. Stop it before syncing with the base branch.", "会话正在运行，先停止后再同步基础分支");
+      if (ctx.host.isBusy(id)) throw clientError("The task is running. Stop it before syncing with the base branch.", "任务正在运行，先停止后再同步基础分支");
       if (ctx.archivingSessions.has(id))
-        throw clientError("The session is being archived, so it can’t sync with the base branch", "会话正在归档，无法同步基础分支");
+        throw clientError("The task’s folder is being cleaned up, so it can’t sync with the base branch", "正在清理任务的工作目录，无法同步基础分支");
       if (ctx.syncingSessions.has(id)) throw clientError("Already syncing with the base branch. Please wait.", "正在同步基础分支，请稍候");
       if (!effectiveBase) throw clientError("No base branch configured", "未配置基础分支");
       const modeRaw = str("mode") ?? "rebase";
@@ -208,7 +190,7 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
     case "session_merge_pr": {
       const id = need("conversation");
       const row = ctx.store.conversation(id);
-      if (row?.kind !== "session" || row.status !== "ready") throw clientError("The session isn’t ready yet", "会话尚未就绪");
+      if (row?.kind !== "session" || row.status !== "ready") throw clientError("The task isn’t ready yet", "任务尚未就绪");
       const project = row.project ? loadProjects(ctx.home).find((p) => p.id === row.project) : undefined;
       const { selectedWs, activePath, activeBranch, effectiveBase } = resolveSessionWorkspace(row, project, str("workspace"));
       if (!activePath || !existsSync(activePath)) throw clientError("The workspace folder does not exist", "工作区目录不存在");
@@ -223,10 +205,6 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
       });
       if (!selectedWs || selectedWs.primary || selectedWs.path === row.cwd) ctx.updatePrCache(id, result.pr);
       return result;
-    }
-    case "session_archive_preview": {
-      const id = need("conversation");
-      return await ctx.archivePreview(id, client.language);
     }
     default:
       return unknownRequest(method);

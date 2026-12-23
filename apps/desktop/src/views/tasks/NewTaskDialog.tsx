@@ -21,7 +21,6 @@ import { Icon } from "../../icon.tsx";
 import { clampThinking, type ModelChoices, toLevel, toPicker } from "../../models.ts";
 import { buildCreateSessionWorktreeParams, initialRunOptions, NewTaskBranchControls, type ProjectRunOptions } from "./NewTaskBranchControls.tsx";
 import { newTaskPillStyles } from "./newTaskPill.styles.ts";
-import { titleAndSummary } from "./taskGroups.ts";
 import { useTaskListName } from "./taskText.ts";
 
 const NONE = "";
@@ -63,8 +62,8 @@ export function NewTaskDialog({
   /** Assistant currently viewed: follows up what starts from here when the seed names none. */
   readonly contextAssistant?: string;
   readonly onClose: () => void;
-  /** Work started in a project: its session, to go to. */
-  readonly onStarted: (sessionId: string, project: string) => void;
+  /** The task started, to go to. */
+  readonly onStarted: (id: string, project?: string) => void;
   readonly onAddProject: () => void;
   readonly onEditProject: (id: string) => void;
   readonly onOpenModels?: () => void;
@@ -115,21 +114,13 @@ export function NewTaskDialog({
   }, [isOpen, opened]);
 
   const follower = lists.includes(lead) ? lead : homeId;
-  /** Starting it opens a session in the project right away; without one, it goes to the assistant to arrange. */
-  const starts = Boolean(project);
-  const uploading = starts && uploads.some((u) => !u.ref && !u.error);
+  const uploading = uploads.some((u) => !u.ref && !u.error);
   const modelBlocked = noModelAvailable(models);
-
-  // Drop staged uploads when switching to a mode without a session (they only apply to starting a project conversation).
-  useEffect(() => {
-    if (!starts) setUploads((prev) => (prev.length > 0 ? [] : prev));
-  }, [starts]);
 
   const pickProject = useCallback(
     (id: string) => {
       setProjectId(id);
       setRunOptions(initialRunOptions(projects.find((p) => p.id === id)));
-      setUploads([]);
     },
     [projects],
   );
@@ -208,7 +199,6 @@ export function NewTaskDialog({
   const selectedPickerModel = models.models.find((m) => m.id === selectedModel);
   const picker = toPicker(thinking ?? models.thinking, selectedPickerModel);
 
-  /** Work begins now: a session in the project, or the assistant arranges it. */
   const submit = async () => {
     const typed = text.trim();
     if (!typed || !homeId || busyRef.current) return;
@@ -217,34 +207,24 @@ export function NewTaskDialog({
     setBusy(true);
     setError("");
     try {
-      if (project) {
-        const readyFiles = uploads.map((u) => u.ref).filter((r): r is FileObject => Boolean(r));
-        const fileIds = readyFiles.map((f) => ({ id: f.id, name: f.name }));
-        const wt = buildCreateSessionWorktreeParams(project, runOptions);
-        const params = {
-          project: project.id,
-          message: typed,
-          list: follower,
-          ...wt,
-          ...(fileIds.length ? { fileIds } : {}),
-          ...(model ? { model } : {}),
-          ...(thinking ? { thinking } : {}),
-        };
-        const payload = JSON.stringify(params);
-        if (attempt.current?.payload !== payload) attempt.current = { key: crypto.randomUUID(), payload };
-        const answer = await client.request<{ conversation: string }>("create_session", params, attempt.current.key);
-        attempt.current = undefined;
-        onClose();
-        onStarted(answer.conversation, project.id);
-        return;
-      }
-      const { title, summary } = titleAndSummary(typed);
-      const saveParams = { title, ...(summary ? { summary } : {}), owner: "assistant", list: follower };
-      const savePayload = JSON.stringify(saveParams);
-      if (attempt.current?.payload !== savePayload) attempt.current = { key: crypto.randomUUID(), payload: savePayload };
-      await client.request("task_save", saveParams, attempt.current.key);
+      const readyFiles = uploads.map((u) => u.ref).filter((r): r is FileObject => Boolean(r));
+      const fileIds = readyFiles.map((f) => ({ id: f.id, name: f.name }));
+      const wt = project ? buildCreateSessionWorktreeParams(project, runOptions) : {};
+      const params = {
+        ...(project ? { project: project.id } : {}),
+        message: typed,
+        list: follower,
+        ...wt,
+        ...(fileIds.length ? { fileIds } : {}),
+        ...(model ? { model } : {}),
+        ...(thinking ? { thinking } : {}),
+      };
+      const payload = JSON.stringify(params);
+      if (attempt.current?.payload !== payload) attempt.current = { key: crypto.randomUUID(), payload };
+      const answer = await client.request<{ conversation: string }>("create_session", params, attempt.current.key);
       attempt.current = undefined;
       onClose();
+      onStarted(answer.conversation, project?.id);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
@@ -253,7 +233,7 @@ export function NewTaskDialog({
     }
   };
 
-  const hasFiles = (e: DragEvent) => starts && Array.from(e.dataTransfer?.types ?? []).includes("Files");
+  const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
   const onDragEnter = (e: DragEvent) => {
     if (!hasFiles(e)) return;
     e.preventDefault();
@@ -276,7 +256,7 @@ export function NewTaskDialog({
     if (e.dataTransfer.files?.length) addFiles(e.dataTransfer.files);
   };
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
-    if (!starts || !e.clipboardData?.files?.length) return;
+    if (!e.clipboardData?.files?.length) return;
     e.preventDefault();
     addFiles(e.clipboardData.files);
   };
@@ -295,45 +275,43 @@ export function NewTaskDialog({
       error={error}
       footer={
         <>
-          {starts && (
-            <div {...stylex.props(styles.footLead)}>
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                hidden
-                onChange={(e) => {
-                  if (e.target.files?.length) addFiles(e.target.files);
-                  e.target.value = "";
+          <div {...stylex.props(styles.footLead)}>
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              hidden
+              onChange={(e) => {
+                if (e.target.files?.length) addFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
+            <Tooltip content={t("composer.attach")}>
+              <button
+                type="button"
+                aria-label={t("composer.attach")}
+                {...stylex.props(newTaskPillStyles.pill, newTaskPillStyles.pillIconOnly)}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Icon icon={IconPaperclip1} size={14} className={stylex.props(newTaskPillStyles.pillIcon).className} />
+              </button>
+            </Tooltip>
+            {models.models.length > 0 && (
+              <ModelPicker
+                models={models.models}
+                value={selectedModel}
+                onChange={(id) => {
+                  setModel(id);
+                  const nextModel = models.models.find((m) => m.id === id);
+                  setThinking((prev) => clampThinking(prev ?? models.thinking, nextModel));
                 }}
+                thinking={picker.thinking}
+                onThinkingChange={(on) => setThinking(toLevel(on, picker.effort, selectedPickerModel))}
+                effort={picker.effort}
+                onEffortChange={(next) => setThinking(toLevel(true, next, selectedPickerModel))}
               />
-              <Tooltip content={t("composer.attach")}>
-                <button
-                  type="button"
-                  aria-label={t("composer.attach")}
-                  {...stylex.props(newTaskPillStyles.pill, newTaskPillStyles.pillIconOnly)}
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <Icon icon={IconPaperclip1} size={14} className={stylex.props(newTaskPillStyles.pillIcon).className} />
-                </button>
-              </Tooltip>
-              {models.models.length > 0 && (
-                <ModelPicker
-                  models={models.models}
-                  value={selectedModel}
-                  onChange={(id) => {
-                    setModel(id);
-                    const nextModel = models.models.find((m) => m.id === id);
-                    setThinking((prev) => clampThinking(prev ?? models.thinking, nextModel));
-                  }}
-                  thinking={picker.thinking}
-                  onThinkingChange={(on) => setThinking(toLevel(on, picker.effort, selectedPickerModel))}
-                  effort={picker.effort}
-                  onEffortChange={(next) => setThinking(toLevel(true, next, selectedPickerModel))}
-                />
-              )}
-            </div>
-          )}
+            )}
+          </div>
           <span {...stylex.props(styles.footHint)}>{follower !== homeId ? t("tasks.followedBy", { name: listName(follower) }) : null}</span>
           <Button loading={busy} disabled={!canSubmit || uploading || modelBlocked} onClick={() => void submit()}>
             {t("tasks.startAction")}
@@ -362,7 +340,7 @@ export function NewTaskDialog({
           data-autofocus=""
           dir="auto"
           aria-label={t("tasks.newWhat")}
-          placeholder={starts ? t("composer.placeholderNew") : t("tasks.newWhat")}
+          placeholder={t("composer.placeholderNew")}
           value={text}
           rows={3}
           onChange={(event) => {
@@ -380,7 +358,7 @@ export function NewTaskDialog({
           {...stylex.props(styles.composer)}
         />
 
-        {uploads.length > 0 && starts && (
+        {uploads.length > 0 && (
           <div {...stylex.props(styles.uploads)}>
             {uploads.map((item) => (
               <span key={item.id} {...stylex.props(styles.uploadChip, Boolean(item.error) && styles.uploadChipError)} title={item.error ?? item.name}>
@@ -388,7 +366,7 @@ export function NewTaskDialog({
                 <span {...stylex.props(styles.uploadName)}>{item.name}</span>
                 <button
                   type="button"
-                  aria-label={t("tasks.remove")}
+                  aria-label={t("composer.removeAttachment", { name: item.name })}
                   onClick={() => setUploads((prev) => prev.filter((u) => u.id !== item.id))}
                   {...stylex.props(styles.uploadRemove)}
                 >
@@ -436,7 +414,7 @@ export function NewTaskDialog({
             )}
           />
 
-          {starts && project && (
+          {project && (
             <NewTaskBranchControls key={project.id} client={client} project={project} projects={projects} options={runOptions} onChange={setRunOptions} />
           )}
         </div>

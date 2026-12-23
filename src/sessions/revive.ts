@@ -13,7 +13,7 @@ import type { SessionWorkspace } from "../protocol.ts";
 import { personLanguage } from "../reply-language.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { sessionClosing, sessionFoldersBusy, withSessionFolders } from "./folders.ts";
-import type { PlannedSessionWorktree } from "./layout.ts";
+import { defaultRetryPlannedWorktrees, firstRequest, type PlannedSessionWorktree } from "./layout.ts";
 import { handleSetupAction, runSessionSetup, type SessionLifecycleContext, sessionWorktreeList } from "./lifecycle.ts";
 import { loadFollowState, writeFollowState } from "./pr-follow-state.ts";
 import { safeRealPath } from "./workspace.ts";
@@ -162,6 +162,11 @@ async function prepareAgain(ctx: SessionLifecycleContext, id: string, project: P
   letGoOfTakenFolders(ctx.store, ctx.store.conversation(id)!);
   const row = ctx.store.conversation(id)!;
   const worktrees = row.workspaces.filter((w) => w.worktree && w.branch);
+  if (project && !worktrees.length && !row.cwd) {
+    // It was finished before its first setup ever made a folder: set up as a new one is, its first message first.
+    ctx.store.clearFirstUnsent(id);
+    return runSessionSetup(ctx, id, project, slugify(row.title), firstRequest(ctx, row, project), defaultRetryPlannedWorktrees(project, row));
+  }
   if (!project || !worktrees.length) {
     // Work outside a project has a folder of its own; a project's own folder is where it was.
     if (!project && row.cwd) mkdirSync(row.cwd, { recursive: true });

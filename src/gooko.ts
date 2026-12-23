@@ -29,7 +29,7 @@ import { ConversationStatusTracker } from "./attention/status.ts";
 import { syncAvatarRef } from "./avatar-store.ts";
 import { NotesBackgroundSource } from "./background/notes-source.ts";
 import { type BackgroundPump, createHostBackgroundPump } from "./background/pump.ts";
-import { type ClientLanguage, clientError, pick } from "./client-errors.ts";
+import { clientError, pick } from "./client-errors.ts";
 import { REFUSALS } from "./command-refusals.ts";
 import { ComputerController, type DriverSetup } from "./computer-control.ts";
 import type { ConversationHost, Launch, SettledRun } from "./conversations.ts";
@@ -112,7 +112,7 @@ import {
 import { RoutineScheduler, type ScheduleInput } from "./routines/scheduler.ts";
 import { routineSecretNotices } from "./routines/secrets.ts";
 import { keepScratchPruned } from "./scratch.ts";
-import { archiveSession, previewArchiveSession } from "./sessions/archive.ts";
+import { archiveSession, type PutAwayOptions } from "./sessions/archive.ts";
 import { DelegationBatches } from "./sessions/delegation-batches.ts";
 import { planSessionWorktrees } from "./sessions/layout.ts";
 import {
@@ -229,7 +229,7 @@ export class Gooko {
     // D7: retire pre-restart `update` cards before clients connect or timers arm (callbacks wire after boot init).
     store.attention.retireUpdatesOnBoot();
     this.#wakeGate = new WakeGate({
-      isArchived: (id) => !store.conversation(id) || store.conversation(id)?.status === "archived",
+      isArchived: (id) => !store.conversation(id) || store.conversation(id)?.status === "archived" || store.tasks.finishedByPerson(id),
       awaitingOwnerInput: (id) => this.#store.attention.hasOpen(id),
       isRunning: (id) => host.isRunning(id),
       sessionSlotFree: (id) => host.sessionSlotFree(id),
@@ -471,6 +471,7 @@ export class Gooko {
       setPrSummary: (id, pr) => updatePrSummary(store, this.#prCache, id, pr) && host.listChanged(),
     });
     this.tasks.hasOpenPr = (id) => this.#prFollow.hasOpenPr(id);
+    this.tasks.stopWork = (id) => void Promise.allSettled([this.#runner.stop(id, false), this.#background.stopConversation(id)]);
     this.#background = new Jobs({ home, store, host, held: () => this.#draining, onChange: () => host.listChanged(), onPoke: (id) => this.#pump.poke(id) });
     this.#pump.register(this.#notesSource).register(this.#background).register(this.#prFollow);
     this.#store.startSearchBackfill(this.#stopController.signal);
@@ -611,7 +612,7 @@ export class Gooko {
       nextSetupAttemptId: () => ++this.#setupAttemptSeq,
       trackJob: (job) => this.#trackJob(job),
       trashLedger: () => this.#trashLedger(),
-      revived: (row) => this.tasks.tasks.revived(row),
+      revived: ({ id }) => void (this.tasks.tasks.finishedOf(id) && this.tasks.tasks.reopen(id, false)),
       projectsChanged: () => this.#projectsChanged(),
       scheduleWarmRefill: (projectId) => this.#warm.fill(projectId),
       updatePrCache: (id, pr) => this.#updatePrCache(id, pr),
@@ -645,10 +646,8 @@ export class Gooko {
         isDraining: () => this.#draining,
         isStopping: () => this.#stopController.signal.aborted,
         assistants: () => this.assistants(),
-        createSession: (request) => this.createSession(request),
-        addSessionWorktree: (id, options) => this.addSessionWorktree(id, options),
-        archive: (id, options) => this.archive(id, options),
-        archivePreview: (id, language) => previewArchiveSession(this.#sessionCtx(), id, language),
+        ...{ createSession: this.createSession.bind(this), addSessionWorktree: this.addSessionWorktree.bind(this) },
+        revive: sessionFolderHooks(() => this.#sessionCtx()).revive,
         saveAssistant: (input) => this.#saveAssistant(input),
         deleteAssistant: (userId, id) => this.#deleteAssistant(userId, id),
         saveSchedule: (input) => this.#saveSchedule(input),
@@ -789,16 +788,14 @@ export class Gooko {
   /**
    * Puts a session away and stops its process; a worktree with uncommitted changes stays (`kept`, and why in `note`).
    */
-  async archive(
-    id: string,
-    options: { deleteBranch?: boolean; language?: ClientLanguage } = {},
-  ): Promise<{ note: string; kept: boolean; scriptFailed?: boolean }> {
+  async archive(id: string, options: PutAwayOptions = {}): Promise<{ note: string; kept: boolean }> {
     const wasArchived = this.#store.conversation(id)?.status === "archived";
     let retired = false;
     const clearArchived = (archivedRow?: ConversationRow) => {
       if (retired) return;
       retired = true;
       const fresh = archivedRow ?? this.#store.conversation(id);
+      if (fresh?.kind === "session" && !fresh.doneAt) this.tasks.tasks.close(id, "person"); // put away is finished
       this.#teardown.runSync(id, { row: fresh, userId: fresh?.userId, kind: "session", draftCleared: true });
     };
     try {
@@ -1130,10 +1127,8 @@ export class Gooko {
         deleteAssistant: (userId, id) => this.#deleteAssistant(userId, id),
         routineTargetConversation: (schedule) => routineTargetConversation(this.#home, schedule),
         noteTo: (targetConversationId, subject, text, options) => this.#noteTo(targetConversationId, subject, text, options),
-        createSession: (request) => this.createSession(request),
-        addSessionWorktree: (id, options) => this.addSessionWorktree(id, options),
+        ...{ createSession: this.createSession.bind(this), addSessionWorktree: this.addSessionWorktree.bind(this) },
         sessionList: () => summarizeSessionList(this.#host.list()),
-        archive: (id, options) => this.archive(id, options),
         cancelWarmRefill: (projectId) => this.#warm.cancel(projectId),
         projectsChanged: () => this.#projectsChanged(),
         scheduleWarmRefill: (projectId) => this.#warm.fill(projectId),

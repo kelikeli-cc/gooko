@@ -132,7 +132,7 @@ describe("HITL request_secret gate, stop_session, and run read-only routine insp
       const facts = sessionFactsOf(store, host, "sess-sec");
       assert.equal(facts.phase, "asking");
       assert.match(facts.question ?? "", /Service API/);
-      const status = attentionOf({ owner: "assistant" }, facts, Date.now());
+      const status = attentionOf({}, facts, Date.now());
       assert.deepEqual([status.attention, status.reason], ["blocked", "question"]);
 
       const pushed: PushNotifyEvent[] = [];

@@ -56,7 +56,7 @@ export function TaskRow({
   onPark?: (until: number | undefined, note: string | undefined) => void;
   /** Set aside: "Look now" takes the place of "Later". */
   onUnpark?: () => void;
-  /** Done: reopened (or brought back, when it was done automatically). */
+  /** Done: opened again. */
   onReopen?: () => void;
 }) {
   const t = useT();
@@ -65,7 +65,6 @@ export function TaskRow({
   const [parkOpen, setParkOpen] = useState(false);
   const held = menuOpen || parkOpen;
   const done = task.attention === "done";
-  const reopenLabel = task.auto ? t("tasks.restore") : t("tasks.reopen");
   return (
     <li {...stylex.props(stylex.defaultMarker(), rowStyles.row)}>
       <button type="button" data-inbox-row="" onClick={onOpen} {...stylex.props(rowStyles.main, held && rowStyles.mainOn)}>
@@ -86,8 +85,8 @@ export function TaskRow({
       </button>
       <span {...stylex.props(rowStyles.actions, held && rowStyles.actionsOn)}>
         {done && onReopen && (
-          <Tooltip content={reopenLabel} side="top">
-            <IconButton icon={IconArrowCornerUpLeft} size="sm" label={reopenLabel} title="" onClick={onReopen} />
+          <Tooltip content={t("tasks.reopen")} side="top">
+            <IconButton icon={IconArrowCornerUpLeft} size="sm" label={t("tasks.reopen")} title="" onClick={onReopen} />
           </Tooltip>
         )}
         {!done && onDone && (

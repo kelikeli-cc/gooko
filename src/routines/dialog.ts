@@ -229,7 +229,7 @@ export async function handleRoutineDialog(
       if (taskArg === "" || taskArg === "none") taskId = null;
       else if (taskArg !== undefined) {
         const task = ctx.tasks.get(taskArg);
-        if (!task || task.userId !== row.userId || task.archivedAt) throw clientError(`No such task: ${taskArg}`, `没有这个任务：${taskArg}`);
+        if (!task || task.userId !== row.userId) throw clientError(`No such task: ${taskArg}`, `没有这个任务：${taskArg}`);
         if (task.doneAt) throw new Error(`task ${taskArg} is finished: a follow-up about it has nothing to bring back`);
         if (kind !== "watch") throw new Error("task goes with kind 'watch': a follow-up brings what it finds back to that task");
         taskId = task.id;

@@ -91,7 +91,6 @@ export interface SidebarProps {
   onTaskDone: (task: TaskInfo) => Promise<unknown>;
   onTaskPark: (task: TaskInfo, until?: number, note?: string) => void;
   onTaskUnpark: (task: TaskInfo) => void;
-  onTaskRemove: (task: TaskInfo) => void;
   /** Opens "New task", with a project named when it is asked for from one. */
   onNewTask: (project?: string) => void;
   onPage: (page: Page) => void;
@@ -102,8 +101,7 @@ export interface SidebarProps {
   onAddProject: () => void;
   onEditProject: (id: string) => void;
   onStopConversation: (id: string) => void;
-  onArchiveSession: (id: string) => void;
-  onRenameSession: (id: string) => void;
+  onRename: (id: string, title: string) => void;
   onRevealInFinder?: (path: string) => void;
   onResizeStart: (e: ReactPointerEvent<HTMLElement>) => void;
   onResizeReset: () => void;
@@ -133,7 +131,6 @@ export const Sidebar = memo(function Sidebar({
   onTaskDone,
   onTaskPark,
   onTaskUnpark,
-  onTaskRemove,
   onNewTask,
   onPage,
   onBackFromSettings,
@@ -143,8 +140,7 @@ export const Sidebar = memo(function Sidebar({
   onAddProject,
   onEditProject,
   onStopConversation,
-  onArchiveSession,
-  onRenameSession,
+  onRename,
   onRevealInFinder,
   onResizeStart,
   onResizeReset,
@@ -204,17 +200,14 @@ export const Sidebar = memo(function Sidebar({
   const taskMenu = useMemo<TaskMenuHandlers>(
     () => ({
       isLocal,
-      onPage,
       onDone: finishTask,
       onPark: onTaskPark,
       onUnpark: onTaskUnpark,
-      onRemove: onTaskRemove,
-      onRename: onRenameSession,
+      onRename,
       onStop: onStopConversation,
-      onArchiveSession,
       onRevealInFinder,
     }),
-    [isLocal, onPage, finishTask, onTaskPark, onTaskUnpark, onTaskRemove, onRenameSession, onStopConversation, onArchiveSession, onRevealInFinder],
+    [isLocal, finishTask, onTaskPark, onTaskUnpark, onRename, onStopConversation, onRevealInFinder],
   );
   const isSettings = page.kind === "settings";
   useEffect(() => {
@@ -244,9 +237,10 @@ export const Sidebar = memo(function Sidebar({
       }
       const taskId = target.closest<HTMLElement>("[data-task-id]")?.dataset.taskId;
       const task = taskId ? tasks.find((item) => item.id === taskId) : undefined;
-      const sessionId = task ? task.sessionId : target.closest<HTMLElement>("[data-session-id]")?.dataset.sessionId;
-      const s = sessionId ? conversations.find((c) => c.id === sessionId) : undefined;
-      if (task || s) return taskMenuItems(t, task, s, taskMenu);
+      if (task) {
+        const session = conversations.find((c) => c.id === task.id);
+        return taskMenuItems(t, task, session, taskMenu);
+      }
       const projectId = target.closest<HTMLElement>("[data-project-id]")?.dataset.projectId;
       if (projectId) {
         const p = projects.find((item) => item.id === projectId);
@@ -473,6 +467,7 @@ export const Sidebar = memo(function Sidebar({
                   assistants={assistants}
                   homeId={homeId}
                   menu={taskMenu}
+                  onPage={onPage}
                   folded={collapsed}
                   onFold={toggle}
                   finishing={finishing}

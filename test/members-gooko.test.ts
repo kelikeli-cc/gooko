@@ -153,7 +153,6 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
       throw new Error("unused");
     },
     sessionList: () => [{ id: "s-owner" }, { id: "s-bob" }],
-    archive: async () => ({ note: "ok", kept: false }),
     cancelWarmRefill: async () => undefined,
     projectsChanged: () => undefined,
     scheduleWarmRefill: () => undefined,
@@ -170,7 +169,7 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
     sessions.sessions.map((s) => s.id),
     ["s-bob"],
   );
-  await assert.rejects(handleGookoDialog(ctx, hers, "session_digest", { session: "s-owner" }), zhError(/没有这个会话/));
+  await assert.rejects(handleGookoDialog(ctx, hers, "session_digest", { session: "s-owner" }), zhError(/没有这个任务/));
   // Her archived one: still there to read about, not to work in.
   store.upsertConversation({
     id: "s-bob-old",
@@ -208,7 +207,7 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
   assert.equal(old.pending_questions, undefined);
   const refused = (await handleGookoDialog(ctx, hers, "send_to_session", { session: "s-bob-old", message: "hi" })) as { sent: boolean; reason?: string };
   assert.deepEqual([refused.sent, refused.reason], [false, "finished"]);
-  await assert.rejects(handleGookoDialog(ctx, hers, "send_to_session", { session: "s-owner", message: "hi" }), zhError(/没有这个会话/));
+  await assert.rejects(handleGookoDialog(ctx, hers, "send_to_session", { session: "s-owner", message: "hi" }), zhError(/没有这个任务/));
   // Not by its id and not by its name: another person's assistant is not there for her.
   await assert.rejects(handleGookoDialog(ctx, hers, "send_to_assistant", { assistant: biscuit.id, message: "hi" }), zhError(/没有这个助手/));
   await assert.rejects(handleGookoDialog(ctx, hers, "send_to_assistant", { assistant: "Biscuit", message: "hi" }), zhError(/没有这个助手/));

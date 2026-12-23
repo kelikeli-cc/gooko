@@ -7,7 +7,7 @@ import { join } from "node:path";
 import type { SaveAssistantInput } from "../assistant.ts";
 import { resolveAvatarInput } from "../avatar-store.ts";
 import type { BrowserController } from "../browser-control.ts";
-import { type ClientLanguage, clientError } from "../client-errors.ts";
+import { clientError, type LocalText } from "../client-errors.ts";
 import type { ComputerController } from "../computer-control.ts";
 import { parseQueueMutation } from "../conversation-queue.ts";
 import type { ConversationHost } from "../conversations.ts";
@@ -29,7 +29,6 @@ import type {
   RequestMethod,
   ScheduleInfo,
   SearchResultKind,
-  SessionArchivePreview,
   SetupProgress,
 } from "../protocol.ts";
 import type { ReadGate } from "../push/reads.ts";
@@ -77,12 +76,8 @@ export interface GookoRequestContext {
   readonly isStopping: () => boolean;
   readonly assistants: () => AssistantInfo[];
   readonly createSession: (request: CreateSession) => string;
+  readonly revive: (id: string) => LocalText | undefined; // sets a finished session's folder up again (src/sessions/revive.ts)
   readonly addSessionWorktree: (id: string, options: AddSessionWorktreeOptions) => Promise<AddedSessionWorktree>;
-  readonly archive: (
-    id: string,
-    options?: { deleteBranch?: boolean; language?: ClientLanguage },
-  ) => Promise<{ note: string; kept: boolean; scriptFailed?: boolean }>;
-  readonly archivePreview: (id: string, language?: ClientLanguage) => Promise<SessionArchivePreview>;
   readonly saveAssistant: (input: SaveAssistantInput) => Promise<AssistantInfo>;
   readonly deleteAssistant: (userId: string, id: string) => Promise<void>;
   readonly saveSchedule: (input: ScheduleInput) => ScheduleInfo;

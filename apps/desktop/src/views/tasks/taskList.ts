@@ -41,6 +41,26 @@ export const parkedTasks = (tasks: readonly TaskInfo[]): TaskInfo[] =>
 export const doneTasks = (tasks: readonly TaskInfo[]): TaskInfo[] =>
   tasks.filter((task) => task.attention === "done").sort((a, b) => (b.doneAt ?? b.updatedAt) - (a.doneAt ?? a.updatedAt) || a.id.localeCompare(b.id));
 
+/** The stretches of time finished tasks are shown by, the latest first. */
+export const DONE_SPANS = ["today", "yesterday", "week", "month", "earlier"] as const;
+export type DoneSpan = (typeof DONE_SPANS)[number];
+
+/**
+ * What is done, by when: the pages asked for so far, put right by the live list (which has the last days', and what was
+ * opened again since). `week` and `month` are the last 7 and 30 days, today among them.
+ */
+export function doneGroups(
+  pages: readonly TaskInfo[],
+  live: readonly TaskInfo[],
+  now = new Date(),
+): { readonly span: DoneSpan; readonly tasks: readonly TaskInfo[] }[] {
+  const all = doneTasks([...new Map([...pages, ...live].map((task) => [task.id, task])).values()]);
+  const midnight = (daysAgo: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo).getTime();
+  const from = { today: midnight(0), yesterday: midnight(1), week: midnight(6), month: midnight(29), earlier: 0 } satisfies Record<DoneSpan, number>;
+  const spanOf = (task: TaskInfo) => DONE_SPANS.find((span) => (task.doneAt ?? task.updatedAt) >= from[span]) ?? "earlier";
+  return DONE_SPANS.map((span) => ({ span, tasks: all.filter((task) => spanOf(task) === span) })).filter((group) => group.tasks.length > 0);
+}
+
 /** The counts on the filters: "For you" counts its rows (not the suggestions), "Set aside" its own. */
 export function filterCounts(tasks: readonly TaskInfo[]): { readonly waiting: number; readonly parked: number } {
   return {

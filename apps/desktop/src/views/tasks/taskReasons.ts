@@ -1,5 +1,5 @@
-// What a task's row says, from why it is where it is (`reason`, worked out by the server): one table for the sidebar,
-// the "For you" page and the task card. No React: tested from Node (test/desktop-tasks.test.ts).
+// What a task's row says, from why it is where it is (`reason`, worked out by the server): one table for the sidebar
+// and the "For you" page. No React: tested from Node (test/desktop-tasks.test.ts).
 import type { TaskInfo, TaskReason } from "../../../../../src/protocol.ts";
 import type { PlainMessageKey, Translate } from "../../i18n.ts";
 import { daysParked } from "./taskList.ts";
@@ -11,13 +11,10 @@ export const REASON_KEY = {
   todo: "tasks.reason.todo",
   ready: "tasks.reason.ready",
   woke: "tasks.reason.woke",
-  due: "tasks.reason.due",
   reply: "tasks.reason.reply",
   running: "tasks.reason.running",
   parked: "tasks.reason.parked",
   idle: "tasks.reason.idle",
-  no_session: "tasks.reason.noSession",
-  mine: "tasks.reason.mine",
   done: "tasks.reason.done",
 } as const satisfies Record<TaskReason, PlainMessageKey>;
 
@@ -45,6 +42,12 @@ export function reasonWord(task: TaskInfo, t: Translate, opts: Pick<ReasonTextOp
   return t(REASON_KEY[task.reason]);
 }
 
+/** The one line the server writes itself, without knowing the language it is read in (`prMerged` in src/tasks/tasks.ts). */
+const serverWords = (line = "", t: Translate): string => {
+  const pr = /^PR #(\d+) merged$/.exec(line)?.[1];
+  return pr ? t("tasks.prMerged", { number: pr }) : line;
+};
+
 /** A set-aside task's line: its note, how long it has been set aside, until when. */
 function parkedLine(task: TaskInfo, t: Translate, opts: ReasonTextOptions): string {
   const days = daysParked(task.parkedAt, opts.now);
@@ -67,28 +70,19 @@ export function reasonText(task: TaskInfo, t: Translate, opts: ReasonTextOptions
   switch (task.reason) {
     case "ready":
     case "woke":
-      return task.line ? t("tasks.reason.withLine", { word, line: task.line }) : word;
+      return task.line ? t("tasks.reason.withLine", { word, line: serverWords(task.line, t) }) : word;
     case "parked":
       return parkedLine(task, t, opts) || word;
     case "running":
       return word;
     case "idle":
       return task.activity ? word : task.line || task.summary || word;
-    case "mine":
-      return task.line || task.summary || word;
     case "done":
-      return task.auto ? t("tasks.autoDone") : task.doneNote || word;
+      return serverWords(task.doneNote, t) || task.summary || "";
+    // Its group is called this already.
+    case "reply":
+      return task.line || task.summary || "";
     default:
       return task.line || word;
   }
-}
-
-/**
- * The task card's line: where it stands, then its row's line, unless that already leads with the same words ("Time’s
- * up: …", "Set aside 3 days ago") or is the summary the card shows whole under it.
- */
-export function cardText(task: TaskInfo, t: Translate, opts: ReasonTextOptions): string {
-  const word = reasonWord(task, t, opts);
-  const line = reasonText(task, t, opts);
-  return line.startsWith(word) ? line : [word, line === task.summary ? "" : line].filter(Boolean).join(" · ");
 }

@@ -1,18 +1,20 @@
-// Renames a session (Codex lets a thread be renamed too); Gooko's and the assistants' names live in their own settings.
+// Renames a task, which is its conversation too; Gooko's and the assistants' names live in their own settings.
 import { type FormEvent, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { TextField } from "@/components/ui/TextField";
-import type { ConversationInfo, GookoClient } from "../client.ts";
-import { useT } from "../i18n.ts";
+import type { GookoClient } from "../../client.ts";
+import { useT } from "../../i18n.ts";
+import { queryClient } from "../../queryClient.ts";
 
-export function RenameSessionDialog({
+export function RenameTaskDialog({
   client,
-  session,
+  task,
   onClose,
 }: {
   readonly client: GookoClient;
-  readonly session?: ConversationInfo;
+  /** The task renamed, as it is called now; none closes the dialog. */
+  readonly task?: { readonly id: string; readonly title: string };
   readonly onClose: () => void;
 }) {
   const t = useT();
@@ -20,18 +22,20 @@ export function RenameSessionDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
-    setName(session?.title ?? "");
+    if (task) setName(task.title);
     setError("");
-  }, [session]);
+  }, [task]);
 
   const save = async (event?: FormEvent) => {
     event?.preventDefault();
-    if (!session || !name.trim() || busy) return;
-    if (name.trim() === session.title) return onClose();
+    if (!task || !name.trim() || busy) return;
+    if (name.trim() === task.title) return onClose();
     setBusy(true);
     setError("");
     try {
-      await client.request("rename_session", { conversation: session.id, title: name });
+      await client.renameTask(task.id, name.trim());
+      // An older finished one is only on the pages the Done list asked for.
+      void queryClient.invalidateQueries({ queryKey: ["task-history"] });
       onClose();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
@@ -40,14 +44,11 @@ export function RenameSessionDialog({
     }
   };
 
-  const isTask = Boolean(session && client.tasks.some((item) => item.sessionId === session.id));
-  const titleKey = isTask ? "tasks.renameTitle" : "session.renameTitle";
-
   return (
     <Dialog
-      open={Boolean(session)}
+      open={Boolean(task)}
       onOpenChange={(open) => !open && onClose()}
-      title={t(titleKey)}
+      title={t("tasks.renameTitle")}
       size="sm"
       error={error}
       footer={
@@ -62,7 +63,7 @@ export function RenameSessionDialog({
       }
     >
       <form onSubmit={(event) => void save(event)}>
-        <TextField aria-label={t(titleKey)} value={name} maxLength={80} autoFocus onChange={(event) => setName(event.target.value)} />
+        <TextField aria-label={t("tasks.renameTitle")} value={name} maxLength={80} autoFocus onChange={(event) => setName(event.target.value)} />
       </form>
     </Dialog>
   );

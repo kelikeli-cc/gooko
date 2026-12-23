@@ -79,7 +79,7 @@ import {
 import { applyMigrations, openableVersion } from "./store-migrations.ts";
 import * as noteStore from "./store-notes.ts";
 import * as windows from "./store-windows.ts";
-import { TaskStore } from "./tasks/store.ts";
+import { TASK_COLUMNS, TaskStore } from "./tasks/store.ts";
 import { Suggestions } from "./tasks/suggestions.ts";
 
 export type Kind = "main" | "assistant" | "session" | "run";
@@ -130,6 +130,7 @@ export interface ConversationRow {
   readonly lastActivityAt: number | null;
   /** Cached one-line preview of the newest user/assistant message maintained by appendEntries. */
   readonly lastPreview: string | null;
+  readonly doneAt: number | null; // a session is a task (src/tasks/store.ts): when it was finished
 }
 
 export type { NoteDetails, NotePriority, NoteRow, RunNoteDetails } from "./store-notes.ts";
@@ -184,8 +185,7 @@ export class Store {
   /** Registered iOS push devices (metadata only; keys/tokens are sealed in server/secrets.vault.json). */
   readonly push: PushStore;
   readonly methodUse: MethodUse;
-  /** What was handed to an assistant or kept by the person as their own (src/tasks/tasks.ts works on it). */
-  readonly tasks: TaskStore;
+  readonly tasks: TaskStore; // the sessions as tasks (src/tasks/tasks.ts works on it)
   readonly suggestions: Suggestions;
   readonly attention: AttentionStore;
   /** Unified content-addressed files, file_refs, and file_scans store (src/files/store.ts). */
@@ -248,7 +248,7 @@ export class Store {
         last_activity_at INTEGER,
         last_preview TEXT,
         media_rev INTEGER NOT NULL DEFAULT 0,
-        created_at INTEGER NOT NULL
+        created_at INTEGER NOT NULL, ${TASK_COLUMNS}
       );
       CREATE TABLE IF NOT EXISTS entries (
         conversation_id TEXT NOT NULL,
@@ -448,7 +448,7 @@ export class Store {
     if (!isConversationId(row.id)) throw new Error(`Not a conversation id: ${JSON.stringify(row.id)}`);
     this.#db
       .prepare(
-        "INSERT INTO conversations (id, kind, cwd, title, user_id, origin, owner_conversation, follow_up, project, branch, base, status, extra_dirs, workspaces, model, thinking, create_key, first_message, first_attachments, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET cwd = excluded.cwd, title = excluded.title",
+        "INSERT INTO conversations (id, kind, cwd, title, user_id, origin, owner_conversation, follow_up, project, branch, base, status, extra_dirs, workspaces, model, thinking, create_key, first_message, first_attachments, list, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET cwd = excluded.cwd, title = excluded.title",
       )
       .run(
         row.id,
@@ -470,6 +470,7 @@ export class Store {
         row.createKey ?? null,
         row.firstMessage ?? (row.firstFiles?.length ? "" : null),
         row.firstFiles?.length ? JSON.stringify(row.firstFiles) : null,
+        row.kind === "session" ? row.ownerConversation : null,
         Date.now(),
       );
     if (row.firstFiles?.length) setFirstAttachmentFileRefs(this.#db, row.id, row.firstFiles);

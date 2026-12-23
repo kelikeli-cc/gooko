@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ConnectionStatus } from "../apps/desktop/src/client.ts";
+import type { ConnectionStatus, ConversationInfo } from "../apps/desktop/src/client.ts";
 import type { ClientMessage, ProjectedEntry, ServerMessage } from "../src/protocol.ts";
 
 test("entry_updated replaces in place, tracks mediaRev across reconnects, and clears views on unpair", async (ctx) => {
@@ -183,7 +183,7 @@ test("a conversation on a server one protocol family behind can still be read: i
   stop();
 });
 
-test("an archived session on screen keeps its messages when the conversation list changes", async (ctx) => {
+test("a page read around a search hit keeps its messages when the conversation list changes", async (ctx) => {
   const { client, bridge } = await fakeClient(ctx, (message, reply) => {
     if (message.t === "request" && message.method === "history_around") {
       const entry = { seq: 1, id: "e1", kind: "user", text: "hi" };
@@ -196,10 +196,34 @@ test("an archived session on screen keeps its messages when the conversation lis
   await client.loadHistoryAround("s1", 0, 60, 0);
   // Another conversation started or stopped: the list (of active conversations, without this one) comes again.
   bridge.onMessage({ t: "conversations", conversations: [] });
-  assert.equal(client.view("s1").entries.length, 1, "the open archived session went blank");
+  assert.equal(client.view("s1").entries.length, 1, "the open page went blank");
   stop();
   bridge.onMessage({ t: "conversations", conversations: [] });
   assert.equal(client.view("s1").loaded, false, "a view no longer on screen is let go");
+});
+
+test("a finished task that is open keeps what it is and stays followed once its folder is put away and it leaves the list", async (ctx) => {
+  const subscribes: string[] = [];
+  const { client, bridge } = await fakeClient(ctx, (message) => {
+    if (message.t === "subscribe") subscribes.push(message.conversation);
+  });
+  const listed = { id: "s1", kind: "session", title: "Fix the export", project: "web", setup: "ready", running: false } as ConversationInfo;
+  const snapshot = { t: "snapshot", conversation: "s1", epoch: 1, seq: 0, total: 0, entries: [], draft: { parts: [] }, interrupted: [] } as const;
+  bridge.onStatus("connected");
+  bridge.onMessage({ t: "conversations", conversations: [listed] });
+  const stop = client.subscribe("s1");
+  bridge.onMessage({ ...snapshot, state: { running: false, streaming: false } });
+  bridge.onMessage({ t: "conversations", conversations: [{ ...listed, id: "s2" }] });
+  assert.equal(client.view("s1").info?.title, "Fix the export", "the open page forgot its title and project");
+  assert.equal(client.view("s1").info?.setup, "archived");
+
+  bridge.onStatus("offline");
+  bridge.onStatus("connected");
+  assert.deepEqual(subscribes, ["s1", "s1"], "nothing written in it after the reconnect would show");
+  // Opened from the Done page: only the server's snapshot knows what it is.
+  bridge.onMessage({ ...snapshot, state: { running: false, streaming: false }, info: { ...listed, title: "Renamed", setup: "archived" } });
+  assert.equal(client.view("s1").info?.title, "Renamed");
+  stop();
 });
 
 test("an open routine run is followed again after a reconnect", async (ctx) => {
@@ -237,14 +261,12 @@ test("tasks and suggestions come whole with welcome and with each `tasks` messag
       userId: "u1",
       list: "main_u1",
       title: id,
-      owner: "person",
       attention: "quiet",
-      reason: "mine",
-      priority: "medium",
+      reason: "idle",
       createdAt: 1,
       updatedAt: 1,
     }) as const;
-  const suggestion = (id: string) => ({ id, userId: "u1", list: "main_u1", title: id, priority: "medium", createdAt: 1, expiresAt: 2 }) as const;
+  const suggestion = (id: string) => ({ id, userId: "u1", list: "main_u1", title: id, createdAt: 1, expiresAt: 2 }) as const;
   let changes = 0;
   client.onChange(() => {
     changes += 1;

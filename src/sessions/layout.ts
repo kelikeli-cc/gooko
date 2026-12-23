@@ -1,9 +1,13 @@
 import { realpathSync } from "node:fs";
 import { clientError } from "../client-errors.ts";
+import type { CreateSession } from "../gooko/helpers.ts";
 import type { ProjectFolder } from "../projects/common.ts";
 import { folderCopyPatterns, type Project, projectFolder, sanitizeBranchName, validateGitRef } from "../projects.ts";
 import type { SessionFolderWorktreeInput, SetupStepProgress } from "../protocol.ts";
 import { expandPath } from "../settings.ts";
+import type { ConversationRow } from "../store.ts";
+import type { SessionLifecycleContext } from "./lifecycle.ts";
+import { safeRealPath } from "./workspace.ts";
 
 export interface PlannedSessionWorktree {
   readonly repo: string;
@@ -113,4 +117,31 @@ export function planSessionWorktrees(
     }
   }
   return planned;
+}
+
+/** What a session was created with, as far as its row tells. */
+export const firstRequest = (ctx: SessionLifecycleContext, row: ConversationRow, project: Project): CreateSession => ({
+  project: project.id,
+  title: row.title,
+  ...ctx.store.rawFirstPrompt(row.id),
+  worktree: true,
+  base: row.base ?? undefined,
+  branch: row.branch ?? undefined,
+  origin: row.origin,
+  userId: row.userId,
+  ownerConversation: row.ownerConversation,
+  followUp: row.followUp,
+  client: ctx.host.lastClient(row.id),
+});
+
+export function defaultRetryPlannedWorktrees(project: Project, row: ConversationRow): PlannedSessionWorktree[] {
+  const existingWorktreeRepos = new Set(row.workspaces.filter((w) => w.worktree).map((w) => safeRealPath(w.repo)));
+  const targets = project.folders.filter((f) => f.git && (f.defaultWorktree || existingWorktreeRepos.has(safeRealPath(f.path))));
+  const chosen = targets.length > 0 ? targets : project.folders.filter((f) => f.git).slice(0, 1);
+  return chosen.map((f, idx) => ({
+    repo: f.path,
+    name: f.name,
+    isPrimary: f.primary,
+    ...(idx === 0 && row.base ? { base: row.base } : f.base ? { base: f.base } : {}),
+  }));
 }

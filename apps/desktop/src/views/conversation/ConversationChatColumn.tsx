@@ -16,7 +16,6 @@ import {
   type McpSignInNotice,
   type QueuedMessage,
   type SetupProgress,
-  useClient,
   useConversationView,
 } from "../../client.ts";
 import { dockDecisionOf, dockMcpSignInsOf, dockRoutineSecretsOf, dockSecretOf } from "../../clientLive.ts";
@@ -78,14 +77,14 @@ export interface ConversationChatColumnProps {
   id: string;
   info?: ConversationInfo;
   assistantAvatar?: AvatarSpec;
-  archived?: boolean;
+  readOnly: boolean;
   jumpSeq?: number;
   jumpNonce?: number;
   searchBar?: ReactNode;
   models: ModelChoices;
   setupProgress?: SetupProgress;
   onRefreshSessionQuiet: () => void;
-  onOpenArchive: () => void;
+  onDone: () => void;
   onOpenSettings?: (section: SettingsSection) => void;
   onSelectConversation?: (id: string) => void;
 }
@@ -96,21 +95,20 @@ export function ConversationChatColumn({
   id,
   info,
   assistantAvatar,
-  archived,
+  readOnly,
   jumpSeq,
   jumpNonce,
   searchBar,
   models,
   setupProgress,
   onRefreshSessionQuiet,
-  onOpenArchive,
+  onDone,
   onOpenSettings,
   onSelectConversation,
 }: ConversationChatColumnProps) {
   const t = useT();
   // Subscribing here isolates 60fps streaming token deltas from ConversationHeader, ResizablePanelGroup, and SessionDetails.
   const view = useConversationView(client, id);
-  const isTask = useClient(client, () => client.tasks.some((task) => task.sessionId === id && task.attention !== "done"));
   const [notice, setNotice] = useState("");
   const [setupBusy, setSetupBusy] = useState<"retry" | "skip" | "cancel" | null>(null);
   const [editingQueueItem, setEditingQueueItem] = useState<QueuedMessage | null>(null);
@@ -127,9 +125,8 @@ export function ConversationChatColumn({
   }, [id]);
 
   const uploadFile = useCallback((file: File, onProgress: (p: number) => void) => client.uploadFile(id, file, onProgress), [client, id]);
-  const isArchived = Boolean(archived || info?.setup === "archived" || view.archivedInfo?.setup === "archived");
-  const canAttach = !isArchived && info?.setup !== "preparing" && info?.setup !== "failed";
-  const running = !isArchived && (view.state.streaming || Boolean(info?.running));
+  const canAttach = !readOnly && info?.setup !== "preparing" && info?.setup !== "failed";
+  const running = !readOnly && (view.state.streaming || Boolean(info?.running));
   const dock = view.draft.dock;
   const queuedItems = dock?.queue ?? EMPTY_QUEUE;
   // Taken by the host, not by the agent yet (`HandoffMessage`): each shows where it will be, waiting.
@@ -141,7 +138,7 @@ export function ConversationChatColumn({
   // Stop also ends a compaction and drops what waits on the way. A long-term conversation's compaction (after its run)
   // shows only while something waits on it, and so does Stop.
   const longTerm = info?.kind ? info.kind === "main" || info.kind === "assistant" : isLongTermId(id);
-  const stoppable = !isArchived && (handoff.length > 0 || (Boolean(view.state.compacting) && !longTerm));
+  const stoppable = !readOnly && (handoff.length > 0 || (Boolean(view.state.compacting) && !longTerm));
   const handoffSteers = useMemo(() => handoff.filter((item) => item.mode === "steer").map(waitingItem), [handoff]);
   const handoffFollowUps = useMemo(() => handoff.filter((item) => item.mode === "follow_up").map(waitingItem), [handoff]);
   // On their way to the agent rather than in its queue: what is held here, and follow-ups being sent now.
@@ -159,8 +156,8 @@ export function ConversationChatColumn({
   }, [editingQueueItem, queuedItems, t]);
 
   const pendingSteers = useMemo(
-    () => (isArchived ? [] : [...queuedItems.filter((item) => item.mode === "steer" || steeringIds.includes(item.id)), ...handoffSteers]),
-    [isArchived, queuedItems, steeringIds, handoffSteers],
+    () => (readOnly ? [] : [...queuedItems.filter((item) => item.mode === "steer" || steeringIds.includes(item.id)), ...handoffSteers]),
+    [readOnly, queuedItems, steeringIds, handoffSteers],
   );
   const followUps = useMemo(() => {
     const rest = queuedItems.filter((item) => item.mode === "follow_up" && !steeringIds.includes(item.id));
@@ -378,12 +375,6 @@ export function ConversationChatColumn({
     [client, id],
   );
 
-  // Archived sessions are not WS-subscribed: load their latest window once if no jumpSeq was provided.
-  useEffect(() => {
-    if (!isArchived || jumpSeq || view.loaded) return;
-    void client.loadHistoryAround(id, 0, 60, 0).catch(() => undefined);
-  }, [client, id, isArchived, jumpSeq, view.loaded]);
-
   // The ones still on their way in this conversation; the rest are forgotten once a render has seen them land.
   const sending = useMemo(
     () =>
@@ -417,7 +408,7 @@ export function ConversationChatColumn({
 
   // An empty conversation says it in the middle of the page, with the button; once there is anything, above the composer.
   const blank = outgoing.length === 0 && view.interrupted.length === 0 && !view.entries.some((e) => e.kind !== "hidden");
-  const connectFirst = !hasModels && !isArchived && blank;
+  const connectFirst = !hasModels && !readOnly && blank;
 
   const sendStateRef = useRef({
     running,
@@ -633,8 +624,7 @@ export function ConversationChatColumn({
             progress={setupProgress}
             busyAction={setupBusy}
             onAction={(action) => void handleSetupAction(action)}
-            onArchive={info.setup === "failed" ? onOpenArchive : undefined}
-            isTask={isTask}
+            onDone={info.setup === "failed" ? onDone : undefined}
           />
         </div>
       ) : (
@@ -642,7 +632,7 @@ export function ConversationChatColumn({
           <Conversation
             conversationRef={conversationRef}
             id={id}
-            kind={info?.kind ?? view.archivedInfo?.kind}
+            kind={info?.kind}
             assistantAvatar={assistantAvatar}
             view={view}
             client={client}
@@ -665,7 +655,7 @@ export function ConversationChatColumn({
             onOpenSettings={onOpenSettings}
             onSelectConversation={onSelectConversation}
             onRestoreInterrupted={
-              !archived
+              !readOnly
                 ? (text) => {
                     composerRef.current?.appendText(text);
                     client.dismissInterrupted(id);
@@ -674,14 +664,14 @@ export function ConversationChatColumn({
             }
           />
           {drop.dragging && <FileDropOverlay />}
-          {!isArchived &&
+          {!readOnly &&
             routineSecretNotices.map((notice) => (
               <div key={notice.routine} {...stylex.props(conversationStyles.decisionDock)}>
                 <RoutineSecretWarning client={client} routine={notice.routine} name={notice.name} secrets={notice.secrets} />
               </div>
             ))}
-          {!isArchived && <McpSignInDock client={client} conversationId={id} notices={mcpSignIns.length ? mcpSignIns : NO_SIGN_INS} />}
-          {!isArchived && pendingSecretRequest && (
+          {!readOnly && <McpSignInDock client={client} conversationId={id} notices={mcpSignIns.length ? mcpSignIns : NO_SIGN_INS} />}
+          {!readOnly && pendingSecretRequest && (
             <div {...stylex.props(conversationStyles.decisionDock)}>
               <SecretRequestCard key={pendingSecretRequest.id} client={client} conversationId={id} request={pendingSecretRequest} />
             </div>
@@ -700,9 +690,9 @@ export function ConversationChatColumn({
               />
             </div>
           )}
-          {isArchived ? (
-            <div {...stylex.props(conversationStyles.archivedBar)} role="status">
-              <span>{isRunConversation(id) ? t("routines.runReadOnly") : t("search.archivedReadOnly")}</span>
+          {readOnly ? (
+            <div {...stylex.props(conversationStyles.readOnlyBar)} role="status">
+              <span>{isRunConversation(id) ? t("routines.runReadOnly") : t("chat.removedAssistant")}</span>
             </div>
           ) : info?.setup === "preparing" || info?.setup === "failed" ? (
             <SetupProgressCard
@@ -713,8 +703,7 @@ export function ConversationChatColumn({
               progress={setupProgress}
               busyAction={setupBusy}
               onAction={(action) => void handleSetupAction(action)}
-              onArchive={info.setup === "failed" ? onOpenArchive : undefined}
-              isTask={isTask}
+              onDone={info.setup === "failed" ? onDone : undefined}
             />
           ) : (
             <Composer

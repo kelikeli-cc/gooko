@@ -19,12 +19,11 @@ export interface SetupProgressCardProps {
   progress?: SetupProgress;
   busyAction?: "retry" | "skip" | "cancel" | null;
   onAction: (action: "retry" | "skip" | "cancel") => void;
-  onArchive?: () => void;
-  /** True when the conversation belongs to a task (shows "Remove" instead of "Archive"). */
-  isTask?: boolean;
+  /** Gives it up: the task is finished. */
+  onDone?: () => void;
 }
 
-export function SetupProgressCard({ setup, error, unsentMessage, progress, busyAction, onAction, onArchive, isTask = true }: SetupProgressCardProps) {
+export function SetupProgressCard({ setup, error, unsentMessage, progress, busyAction, onAction, onDone }: SetupProgressCardProps) {
   const t = useT();
   const [showLog, setShowLog] = useState(setup === "failed");
 
@@ -90,7 +89,7 @@ export function SetupProgressCard({ setup, error, unsentMessage, progress, busyA
   const { copied, copy } = useCopyFeedback();
 
   const doneCount = steps.filter((s) => s.state === "done" || s.state === "skipped").length;
-  const hasFooter = Boolean(log || progress?.canRetry || progress?.canSkip || progress?.canCancel || (setup === "failed" && onArchive));
+  const hasFooter = Boolean(log || progress?.canRetry || progress?.canSkip || progress?.canCancel || (setup === "failed" && onDone));
 
   return (
     <div {...stylex.props(styles.wrap)}>
@@ -145,9 +144,9 @@ export function SetupProgressCard({ setup, error, unsentMessage, progress, busyA
               )}
             </div>
             <div {...stylex.props(styles.footGroup)}>
-              {setup === "failed" && onArchive && (
-                <Button size="sm" variant="ghost" disabled={Boolean(busyAction)} onClick={onArchive}>
-                  {isTask ? t("tasks.remove") : t("session.archive")}
+              {setup === "failed" && onDone && (
+                <Button size="sm" variant="ghost" disabled={Boolean(busyAction)} onClick={onDone}>
+                  {t("tasks.markDone")}
                 </Button>
               )}
               {progress?.canCancel && (

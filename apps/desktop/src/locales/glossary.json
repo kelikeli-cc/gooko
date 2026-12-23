@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "context": "Gooko is a macOS and iOS app for a private assistant running on the person’s own always-on computer (the host; a Mac today). Say computer / 电脑, not Mac, unless the string is about macOS itself; a phone only connects to it. Each person has their own assistant (named Gooko until renamed) and may create additional assistants with their own names: always call them by name or 'assistant' / '助手', never 'Agent', 'Coding Agent', or by a role (NAMING_RULE in src/prompt.ts). Coding sessions run in Git worktrees. Write calm, direct, beginner-friendly product UI in sentence case (Apple HIG / Linear tone; full guide in docs/i18n.md).",
+  "context": "Gooko is a macOS and iOS app for a private assistant running on the person’s own always-on computer (the host; a Mac today). Say computer / 电脑, not Mac, unless the string is about macOS itself; a phone only connects to it. Each person has their own assistant (named Gooko until renamed) and may create additional assistants with their own names: always call them by name or 'assistant' / '助手', never 'Agent', 'Coding Agent', or by a role (NAMING_RULE in src/prompt.ts). Tasks in a project run in Git worktrees. Write calm, direct, beginner-friendly product UI in sentence case (Apple HIG / Linear tone; full guide in docs/i18n.md).",
   "rules": {
     "placeholders": "Preserve every {placeholder} verbatim without translating or renaming it. Keep singular *One keys paired with their base key.",
     "punctuation": "No trailing period (. or 。) on titles, labels, buttons, tooltips, empty states, toasts, error lines, or single-sentence subtitles/hints. Use periods on every sentence only inside multi-sentence body paragraphs (2+ sentences).",
@@ -125,8 +125,8 @@
     "media": "Image lightbox, video player, file preview chips, and host folder browser",
     "members": "Settings → Members: inviting and managing people sharing the same host",
     "modelAuth": "Model provider sign-in list and login flow dialog",
-    "nav": "Left sidebar navigation, session list items, and search trigger",
-    "new": "New session screen: greeting, project/branch/worktree chips, extra folders",
+    "nav": "Left sidebar navigation, task rows, and search trigger",
+    "new": "New task dialog: greeting, project/branch/worktree chips, extra folders",
     "notify": "Settings → Notifications: desktop notification toggle and quiet hours",
     "onboarding": "First-run welcome screen: run on this computer or connect to another one",
     "pair": "Pairing screen error and status messages",
@@ -136,17 +136,17 @@
     "receipt": "Compact receipt pill under assistant replies showing background updates it saved",
     "recovery": "Renderer crash recovery fallback screen",
     "routines": "Settings → Schedules: recurring or one-time background scheduled tasks",
-    "row": "Status badge in a sidebar session row",
+    "row": "Status badge in a sidebar task row",
     "search": "Global command/search palette and in-conversation find bar",
     "secrets": "Settings → Secrets and secret authorization dialogs",
     "serverUpdate": "Settings → Updates & about: Gooko server update card, confirmation, and step labels",
-    "session": "Session header, details drawer (changes, branch, commits, PR, workspace, archive dialog)",
+    "session": "A task's header and details drawer (changes, branch, commits, PR, workspace)",
     "settings": "Settings sidebar groups, page titles, general/appearance/model/project/usage/device settings",
     "setup": "First-run guided setup steps (Git tools, network proxy, model sign-in, test message) and checklist",
     "skills": "Settings → Skills: reusable Markdown instruction sets (agentskills.io)",
     "starter": "Project folder picker dialog launched from the getting-started guide so Gooko can inspect and set up a first project",
     "status": "Top connection status indicator",
-    "tasks": "Tasks page and the task pill in a session's header: what was handed to an assistant or kept as the person's own to-do, grouped by where it stands",
+    "tasks": "Tasks page, and what a task's own header says of it: open tasks grouped by where they stand, what waits to be started, and what is done",
     "tool": "Tool call detail box (arguments, result, status, copy buttons)",
     "update": "Settings → Updates & about: desktop app update card and update banner"
   },
@@ -183,16 +183,16 @@
       },
       "note": "Warm, human phrasing for an assistant's style and instructions."
     },
-    "session": {
+    "task": {
       "pos": "noun",
-      "zh-CN": "会话",
+      "zh-CN": "任务",
       "avoid": {
         "zh-CN": [
-          "session",
-          "对话线程"
+          "会话",
+          "session"
         ]
       },
-      "note": "A coding session inside a project (contrasts with long-lived assistant 'conversation' / '对话')."
+      "note": "A piece of work and the conversation it is done in: one thing (contrasts with the long-lived 'conversation' / '对话' with Gooko or an assistant). Never 'session' / '会话' in the interface, and never 'archived' / '归档': a task is done."
     },
     "conversation": {
       "pos": "noun",
@@ -445,7 +445,7 @@
           "动作"
         ]
       },
-      "note": "Project-specific slash commands invoked via /name in sessions."
+      "note": "Project-specific slash commands invoked via /name in tasks."
     },
     "model provider": {
       "pos": "noun",
@@ -478,10 +478,6 @@
       },
       "note": "Secrets are sealed in Gooko's own encrypted vault on the host, never macOS/iOS Keychain."
     },
-    "archive": {
-      "pos": "verb",
-      "zh-CN": "归档"
-    },
     "setup script": {
       "pos": "noun",
       "zh-CN": "初始化脚本",
@@ -495,9 +491,9 @@
       "pos": "noun",
       "zh-CN": "启动脚本"
     },
-    "archive script": {
+    "cleanup script": {
       "pos": "noun",
-      "zh-CN": "归档脚本"
+      "zh-CN": "清理脚本"
     },
     "extra folders": {
       "pos": "noun",
@@ -640,7 +636,6 @@
     "new.modeWorktreePlain": "Short chip label for creating a new Git worktree",
     "new.warmReadyShort": "Very short tooltip/badge on a lightning icon indicating a pre-warmed worktree is ready",
     "session.prOpen": "Pull request state (Open / 进行中), displayed beside Draft / Merged / Closed",
-    "session.archiveKeptJoin": "Separator joining multiple reasons in one line (English: ', ', Chinese: '、')",
     "session.prompt.pr": "Sent to the assistant as the person's own message when they ask it to open a pull request: an instruction, keep every step; {dir} and {base} are optional parenthesised notes",
     "session.prompt.workspace": "Optional note inside a prompt to the assistant, inserted right after the words it qualifies (the English starts with a space)",
     "session.prompt.base": "Optional note inside a prompt to the assistant, inserted right after the words it qualifies (the English starts with a space)",
@@ -670,14 +665,14 @@
     "routines.freqWatch": "Schedule kind option (1 word): a follow-up that keeps checking until it has news",
     "routines.watchUntil": "Date field label: the last day a follow-up keeps checking",
     "tasks.suggestion.later": "Reason for dismissing a suggestion: not now, it may be suggested again in a few days",
-    "tasks.suggestion.start": "Button: add the suggestion as a task and have the assistant start on it in a session right away",
+    "tasks.suggestion.start": "Button: start on this now (a suggestion, or something the person asked to note); it becomes a task",
     "tasks.suggestion.noticed": "Small heading in a suggestion's card: what the assistant saw that led to the suggestion",
     "nav.inbox": "Pinned sidebar entry for the person's list of tasks that wait on them now (stuck on you, your turn, new replies); the counts beside it are the stuck ones (red) and the rest (grey)",
     "tasks.park.action": "Button on a task: set it aside until a time picked next, or with no time; it comes back by itself (Chinese: 稍后)",
     "tasks.tab.parked": "Filter on the For you page: tasks set aside with “Later” or by an assistant waiting on someone (Chinese: 稍后, the same word as the button that sends a task there)",
     "tasks.unpark": "Button on a task set aside: end the setting aside now and put it back where it stands",
-    "tasks.cleanUp": "Menu item on a done task whose session is still there: archive that session now (the server would later)",
-    "tasks.restore": "Button on a task the server marked as done automatically after a week untouched: bring it back as it was"
+    "tasks.section.asked": "Heading: things the person asked an assistant to note, not started yet (Chinese: 待开始)",
+    "tasks.saveFromMessage": "Menu item on a message: open the new task dialog with its text"
   },
   "thisComputer": [
     "about.appUpdateHere",
