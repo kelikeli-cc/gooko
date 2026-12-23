@@ -366,7 +366,7 @@ function ModelVerifyStep({
   // Asked again after the connection was lost: a sign-in may have gone through, or away, meanwhile.
   // biome-ignore lint/correctness/useExhaustiveDependencies: when a new status comes, not when the phase moves
   useEffect(() => {
-    if (status.models !== latestModelsMeta.current && signInsMoved(state, status.models)) takeSignIns(status.models);
+    if (status.models !== latestModelsMeta.current && signInsMoved(state, latestModelsMeta.current.providers, status.models)) takeSignIns(status.models);
   }, [status.models, takeSignIns]);
 
   const handleAuthChanged = useCallback(() => {

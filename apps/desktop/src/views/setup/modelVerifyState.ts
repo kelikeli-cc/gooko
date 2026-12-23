@@ -57,10 +57,17 @@ export function hasAnySignIn(models: Pick<SetupStatus["models"], "providers" | "
   return models.unknown === true || models.providers.length > 0;
 }
 
-/** Whether a status asked for again says otherwise than the step does. A list that could not be read says nothing. */
-export function signInsMoved(state: ModelVerifyState, models: Pick<SetupStatus["models"], "providers" | "unknown">): boolean {
-  if (models.unknown || state.phase === "verified") return false;
-  return hasAnySignIn(models) !== (state.phase !== "unsigned");
+const sameProviders = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id) => b.includes(id));
+
+/** Whether a status asked for again says otherwise than the step knows. A list that could not be read says nothing. */
+export function signInsMoved(
+  state: Pick<ModelVerifyState, "phase">,
+  known: readonly string[],
+  next: Pick<SetupStatus["models"], "providers" | "unknown">,
+): boolean {
+  if (next.unknown || state.phase === "verified") return false;
+  if (state.phase === "unsigned") return next.providers.length > 0;
+  return next.providers.length === 0 || !sameProviders(known, next.providers);
 }
 
 /**
@@ -68,7 +75,7 @@ export function signInsMoved(state: ModelVerifyState, models: Pick<SetupStatus["
  * same one, and the second must not stop the test the first started.
  */
 export function sameSignIns(state: Pick<ModelVerifyState, "phase">, known: readonly string[], next: readonly string[]): boolean {
-  return (state.phase === "testing" || state.phase === "verified") && known.length === next.length && known.every((id) => next.includes(id));
+  return (state.phase === "testing" || state.phase === "verified") && sameProviders(known, next);
 }
 
 export function initialModelVerifyState(models: Pick<SetupStatus["models"], "providers" | "unknown" | "main" | "mainReachable">): ModelVerifyState {

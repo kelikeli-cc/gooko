@@ -194,7 +194,7 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
   const mainId = useClient(client, () => client.conversations.find((c) => c.kind === "main")?.id);
   const { data: setup } = useQuery({ ...setupQuery(client), enabled: owner && Boolean(onboarding?.eligible && !onboarding.dismissed), retry: false });
   // The first answer proves the model, wherever it was signed in to.
-  const answering = useClient(client, () => client.conversations.some((c) => c.id === mainId && c.running));
+  const answering = useClient(client, () => client.conversations.some((c) => c.running));
   const queryClient = useQueryClient();
   const proven = !setup || modelReady(setup);
   // biome-ignore lint/correctness/useExhaustiveDependencies: when a turn ends

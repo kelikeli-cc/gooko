@@ -169,17 +169,17 @@ test("a sign-in change during a test, or a model list landing or failing then, n
 
 test("a status asked for again after a lost connection moves the step on only when the sign-ins really changed", () => {
   const unsigned = initialModelVerifyState({ providers: [], main: "", mainReachable: false });
-  assert.equal(signInsMoved(unsigned, { providers: ["anthropic"] }), true);
-  assert.equal(signInsMoved(unsigned, { providers: [] }), false);
+  assert.equal(signInsMoved(unsigned, [], { providers: ["anthropic"] }), true);
+  assert.equal(signInsMoved(unsigned, [], { providers: [] }), false);
   // The worker could not read the list: no reason to leave the sign-in page.
-  assert.equal(signInsMoved(unsigned, { providers: [], unknown: true }), false);
+  assert.equal(signInsMoved(unsigned, [], { providers: [], unknown: true }), false);
 
-  const picking = initialModelVerifyState({ providers: ["anthropic"], main: "anthropic/claude-sonnet-4-6", mainReachable: true });
-  assert.equal(signInsMoved(picking, { providers: ["anthropic", "openai"] }), false);
-  assert.equal(signInsMoved(picking, { providers: [] }), true);
-  const testing = reduceModelVerify(picking, { type: "test_started", model: "anthropic/claude-sonnet-4-6" });
-  const verified = reduceModelVerify(testing, { type: "test_succeeded", model: "anthropic/claude-sonnet-4-6", result: OK_TEST });
-  assert.equal(signInsMoved(verified, { providers: [] }), false);
+  const picking = initialModelVerifyState({ providers: ["openai"], main: "anthropic/claude-sonnet-4-6", mainReachable: false });
+  assert.equal(signInsMoved(picking, ["openai"], { providers: ["openai"] }), false);
+  // Another device signed out of one and in to the other: the models to pick from are not these any more.
+  assert.equal(signInsMoved(picking, ["openai"], { providers: ["anthropic"] }), true);
+  assert.equal(signInsMoved(picking, ["openai"], { providers: [] }), true);
+  assert.equal(signInsMoved({ phase: "verified" }, ["openai"], { providers: [] }), false);
 });
 
 test("a sign-in reported twice does not stop the test the first report started", () => {

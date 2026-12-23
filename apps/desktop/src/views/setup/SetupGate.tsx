@@ -59,7 +59,16 @@ export function SetupGate({
   // Settings' checklist asks for setup again.
   const [asked, setAsked] = useState(0);
   const reopened = useRef(0);
-  useEffect(() => onReopenSetup(() => setAsked((n) => n + 1)), []);
+  const connectedRef = useRef(connected);
+  connectedRef.current = connected;
+  useEffect(
+    () =>
+      onReopenSetup(() => {
+        if (connectedRef.current) setAsked((n) => n + 1);
+        else toast.error(t("status.offline"));
+      }),
+    [t],
+  );
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -79,8 +88,8 @@ export function SetupGate({
       },
       // No answer (the connection dropped): stop holding the gate and surface the error when explicitly reopened.
       (reason) => {
-        if (!current) return;
-        setChecked(true);
+        if (current) setChecked(true);
+        // Said now and over with: it must not open by itself once the connection is back.
         if (reopened.current === asked) return;
         reopened.current = asked;
         toast.error(reason instanceof Error ? reason.message : String(reason));
