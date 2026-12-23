@@ -4,6 +4,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
+import { StatusText } from "@/components/StatusText";
 import { IconChevronLeftMedium } from "@/icons/central";
 import { LanguageSelect } from "../../components/LanguageSelect.tsx";
 import { useT } from "../../i18n.ts";
@@ -28,9 +29,11 @@ export interface OnboardingShellProps {
   backDisabled?: boolean;
   /** Takes the place of its own skeleton, so it doesn't come in once more. */
   still?: boolean;
+  /** The connection is down and coming back; what the page says stays as it was. */
+  offline?: boolean;
 }
 
-export function OnboardingShell({ children, preview, stage, shotId, mark, onBack, backDisabled, still = false }: OnboardingShellProps) {
+export function OnboardingShell({ children, preview, stage, shotId, mark, onBack, backDisabled, still = false, offline = false }: OnboardingShellProps) {
   const t = useT();
   return (
     <div {...stylex.props(shellStyles.root)}>
@@ -59,6 +62,11 @@ export function OnboardingShell({ children, preview, stage, shotId, mark, onBack
         </div>
         <div {...stylex.props(shellStyles.foot)}>
           <LanguageSelect size="sm" xstyle={shellStyles.langSelect} />
+          {offline && (
+            <span role="status" {...stylex.props(shellStyles.offline)}>
+              <StatusText tone="warn">{t("status.offline")}</StatusText>
+            </span>
+          )}
         </div>
       </div>
       <div {...stylex.props(shellStyles.aside)}>{preview ? <WorkspacePreview state={preview} /> : <WelcomeScenes />}</div>

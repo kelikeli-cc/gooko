@@ -464,3 +464,20 @@ test("older history the host could not be sent, the connection going before its 
   assert.deepEqual(historyAsks(sent), [30, 30]);
   stop();
 });
+
+test("whether the server is on this computer is remembered while the connection is down, and forgotten once unpaired", async (ctx) => {
+  const { client, bridge } = await fakeClient(ctx, () => {});
+  bridge.onStatus("connected");
+  bridge.onMessage({
+    t: "welcome",
+    conversations: [],
+    projects: [],
+    self: { deviceId: "d1", deviceName: "Mac", platform: "macos", isLocal: true, user: { id: "owner", name: "Alice", role: "owner" } },
+  } as ServerMessage);
+  assert.equal(client.isLocal, true);
+  bridge.onStatus("offline");
+  bridge.onStatus("connecting");
+  assert.equal(client.isLocal, true);
+  bridge.onStatus("unpaired");
+  assert.equal(client.isLocal, false);
+});

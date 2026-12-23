@@ -50,11 +50,16 @@ export function useModelLogin(
   const closedRef = useRef(false);
   /** The caller was told about this login's result (once, when its models are in or when left before). */
   const toldRef = useRef(false);
-  const cancel = (view: ModelLoginView | undefined) => {
-    if (view && !loginEnded(view.state)) void client.request("model_auth", { action: "cancel", loginId: view.loginId }).catch(() => undefined);
-  };
   const signedInRef = useRef(onSignedIn);
   signedInRef.current = onSignedIn;
+  const cancel = (view: ModelLoginView | undefined) => {
+    if (!view || loginEnded(view.state)) return;
+    void client
+      .request<ModelLoginView>("model_auth", { action: "cancel", loginId: view.loginId })
+      // Too late to stop it: the sign-in is saved, so the caller hears of it.
+      .then((ended) => ended.state === "done" && signedInRef.current())
+      .catch(() => undefined);
+  };
   const tell = () => {
     if (toldRef.current) return;
     toldRef.current = true;

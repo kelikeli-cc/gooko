@@ -57,6 +57,12 @@ export function hasAnySignIn(models: Pick<SetupStatus["models"], "providers" | "
   return models.unknown === true || models.providers.length > 0;
 }
 
+/** Whether a status asked for again says otherwise than the step does. A list that could not be read says nothing. */
+export function signInsMoved(state: ModelVerifyState, models: Pick<SetupStatus["models"], "providers" | "unknown">): boolean {
+  if (models.unknown || state.phase === "verified") return false;
+  return hasAnySignIn(models) !== (state.phase !== "unsigned");
+}
+
 export function initialModelVerifyState(models: Pick<SetupStatus["models"], "providers" | "unknown" | "main" | "mainReachable">): ModelVerifyState {
   if (!hasAnySignIn(models)) {
     return { phase: "unsigned", model: "", autoTestPending: false, error: "" };
@@ -108,6 +114,8 @@ export function reduceModelVerify(state: ModelVerifyState, event: ModelVerifyEve
       }
       // Pre-fill the picker in UI state only (never auto-saved or auto-tested).
       const first = recommendedModel(event.models);
+      // Nothing to pick (the provider's own list did not come): said so, with a way to ask again.
+      if (!first) return { ...base, phase: "failed", model: "", autoTestPending: false, result: undefined, error: "" };
       return { ...base, model: first ? modelRefOf(first) : "", autoTestPending: false };
     }
 

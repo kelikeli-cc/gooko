@@ -53,12 +53,15 @@ export const shellStyles = stylex.create({
   // The window's own corner, under its buttons, not the text's measure: the language belongs to the app, not to the step.
   foot: {
     display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
     flexShrink: 0,
     paddingTop: 8,
     paddingBottom: 12,
     paddingInline: 12,
     WebkitAppRegion: "drag",
   },
+  offline: { paddingInlineEnd: 22, fontSize: 12 },
   // Quiet: it is there for who needs it, not one of the page's choices.
   langSelect: {
     width: "auto",

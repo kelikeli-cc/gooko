@@ -37,7 +37,7 @@ export function SetupChecklist({ client }: { client: GookoClient }) {
     try {
       await Promise.all(left.filter((s) => status.skipped.includes(s)).map((step) => client.request("setup_skip", { step, skip: false })));
       reopenSetup();
-    } catch {
+    } finally {
       setBusy(false);
     }
   };

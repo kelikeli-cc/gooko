@@ -148,6 +148,11 @@ test("this Mac's Pi sign-ins: linked, Gooko's own kept aside and put back", asyn
   assert.deepEqual(piLinkState(bare, join(root, "user")), { available: false, linked: false, dangling: false });
   await assert.rejects(linkPiAuth(bare, join(root, "user")), zhError(/没有可用的 Pi 登录/));
 
+  // That Pi was opened but nobody signed in: offering it would do nothing.
+  mkdirSync(join(root, "user", ".pi", "agent"), { recursive: true });
+  writeFileSync(hostPiAuth(join(root, "user")), "{}");
+  assert.equal(piLinkState(bare, join(root, "user")).available, false);
+
   const { home, userHome } = linkSetup("model-auth-link");
   assert.deepEqual(await linkPiAuth(home, userHome), { available: true, linked: true, dangling: false });
   assert.ok(lstatSync(authFile(home.piDir)).isSymbolicLink());
