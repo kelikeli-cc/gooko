@@ -3,13 +3,12 @@
 // permissions are asked for one after the other. Only the person can allow those.
 import { type ExecFileOptions, execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { createReadStream, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
-import { driverPermissions } from "./cua-daemon.ts";
-import { CUA_DRIVER_RELEASE, type CuaInstallFailure, type CuaInstallState } from "./shared/cua-driver.ts";
+import { CUA_DRIVER_RELEASE, type CuaInstallFailure, type CuaInstallState, olderThanTested } from "./shared/cua-driver.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -57,6 +56,8 @@ export async function installCuaDriver(options: InstallOptions = {}): Promise<vo
   const { proxy, onState, signal, release = CUA_DRIVER_RELEASE, applications = "/Applications" } = options;
   const run: Run = options.run ?? ((file, args, extra) => execFileAsync(file, [...args], { ...extra, ...(signal ? { signal } : {}) }));
   const target = join(applications, "CuaDriver.app");
+  // Only asked for when no driver was found: what is there has none in it, and is not Gooko's to throw away.
+  if (existsSync(target)) throw new InstallError("other", `${target} is there without a driver in it`);
   const work = mkdtempSync(join(tmpdir(), "gooko-cua-install-"));
   const beside = join(applications, `.CuaDriver-${randomBytes(4).toString("hex")}.app`);
   const archive = join(work, "driver.tar.gz");
@@ -70,10 +71,13 @@ export async function installCuaDriver(options: InstallOptions = {}): Promise<vo
   onState?.({ phase: "downloading", percent: 0 });
   const progress = setInterval(() => onState?.({ phase: "downloading", percent: percent() }), 500);
   try {
-    // The proxy goes in curl's environment, not its arguments: a password in it would show in `ps`.
-    const env = proxy ? { ...process.env, https_proxy: proxy, HTTPS_PROXY: proxy, ALL_PROXY: "", all_proxy: "" } : process.env;
+    // The proxy goes in curl's environment, not its arguments: a password in it would show in `ps`. `-q`: a ~/.curlrc
+    // may name another one.
+    const env = proxy ? { ...process.env, https_proxy: proxy, HTTPS_PROXY: proxy, ALL_PROXY: "", all_proxy: "", NO_PROXY: "", no_proxy: "" } : process.env;
     const limits = ["--connect-timeout", "20", "--speed-limit", "1024", "--speed-time", "60", "--max-filesize", String(release.size)];
-    await run("/usr/bin/curl", ["-fsSL", "--proto", "=https", "--retry", "2", ...limits, "-o", archive, release.url], { env }).catch((error: unknown) => {
+    await run("/usr/bin/curl", ["-q", "-fsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "2", ...limits, "-o", archive, release.url], {
+      env,
+    }).catch((error: unknown) => {
       // 23: curl could not write the file (a full disk).
       throw new InstallError((error as { code?: unknown }).code === 23 ? "other" : "download", `curl: ${String(error).slice(0, 300)}`);
     });
@@ -97,19 +101,34 @@ export async function installCuaDriver(options: InstallOptions = {}): Promise<vo
   }
 }
 
+/** The app `bin` is in when it can be asked the way below; an older driver may take that for something else. */
+async function askableApp(bin: string): Promise<string | undefined> {
+  try {
+    const app = /^(.+\.app)\/Contents\/MacOS\//.exec(realpathSync(bin))?.[1];
+    if (!app) return undefined;
+    const { stdout } = await execFileAsync("/usr/bin/plutil", ["-extract", "CFBundleShortVersionString", "raw", join(app, "Contents", "Info.plist")]);
+    return olderThanTested(stdout.trim()) ? undefined : app;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether Gooko can have macOS ask for this driver's permissions. */
+export const canAskDriverApp = async (bin: string): Promise<boolean> => (await askableApp(bin)) !== undefined;
+
 /**
- * The permissions as macOS has them now, asked by a new process of the app. The daemon is not asked: macOS answers a
- * process what it found at its start, so one started without them keeps saying no. With `prompt` macOS shows its
- * dialog for the next one missing (one at a time: it drops the second of two). The driver's own `permissions grant`
- * asks the daemon, so beside a running one it would wait for ever and never come to the second permission.
+ * The permissions as macOS has them now, asked by a new process of the app: a daemon started without them keeps saying
+ * no, since macOS answers a process what it found at its start. With `prompt` macOS shows its dialog for the next one
+ * missing (one at a time: it drops the second of two). The driver's own `permissions grant` asks the daemon, so beside
+ * a running one it would wait for ever and never come to the second permission.
  */
 export async function askDriverApp(bin: string, prompt = false): Promise<DriverPermissions | undefined> {
-  const app = /^(.+\.app)\/Contents\/MacOS\//.exec(bin)?.[1];
-  if (!app) return driverPermissions(bin);
+  const app = await askableApp(bin);
+  if (!app) return undefined;
   // The driver writes its answer only to a file of this name in the person's own temporary folder.
   const result = join(tmpdir(), `cua-driver-permissions-gooko-${randomBytes(6).toString("hex")}.json`);
-  writeFileSync(result, "", { mode: 0o600, flag: "wx" });
   try {
+    writeFileSync(result, "", { mode: 0o600, flag: "wx" });
     const env = ["--env", "CUA_DRIVER_RS_TELEMETRY_ENABLED=0", "--env", `TMPDIR=${tmpdir()}`];
     const args = ["-n", "-W", "-g", ...env, app, "--args", "__permissions-host-request", "--result-file", result];
     await execFileAsync("/usr/bin/open", prompt ? args : [...args, "--status-only"], { timeout: 20_000 });
@@ -126,6 +145,7 @@ export async function askDriverApp(bin: string, prompt = false): Promise<DriverP
 export interface CuaSetupDeps {
   readonly install: (options: InstallOptions) => Promise<void>;
   readonly ask: (bin: string, prompt?: boolean) => Promise<DriverPermissions | undefined>;
+  readonly canAsk?: (bin: string) => Promise<boolean>;
   readonly proxy: () => string | undefined;
   /** How long the person has for the permissions, and how often macOS is asked meanwhile. */
   readonly grantMs?: number;
@@ -140,6 +160,9 @@ export class CuaSetup {
   #state: CuaInstallState | undefined;
   #installing: Promise<boolean> | undefined;
   #granting: Promise<DriverPermissions | undefined> | undefined;
+  /** What macOS said last while it is being asked: a look at the page starts no app beside that one. */
+  #seen: DriverPermissions | undefined;
+  #looking: Promise<DriverPermissions | undefined> | undefined;
   readonly #stop = new AbortController();
 
   constructor(deps: CuaSetupDeps) {
@@ -178,12 +201,23 @@ export class CuaSetup {
 
   /** The permissions now; asks for nothing. */
   permissions(bin: string): Promise<DriverPermissions | undefined> {
-    return this.#deps.ask(bin);
+    if (this.granting) return Promise.resolve(this.#seen);
+    this.#looking ??= this.#deps.ask(bin).finally(() => {
+      this.#looking = undefined;
+    });
+    return this.#looking;
+  }
+
+  /** Whether `grant` can do anything for this driver. */
+  canAsk(bin: string): Promise<boolean> {
+    return this.#deps.canAsk?.(bin) ?? Promise.resolve(true);
   }
 
   /** Has macOS ask for the first one missing, then for the second as soon as the first is allowed. */
   grant(bin: string): Promise<DriverPermissions | undefined> {
-    this.#granting ??= this.#grant(bin).finally(() => {
+    if (this.#granting !== undefined) return this.#granting;
+    this.#seen = undefined;
+    this.#granting = this.#grant(bin).finally(() => {
       this.#granting = undefined;
     });
     return this.#granting;
@@ -193,14 +227,17 @@ export class CuaSetup {
     const { ask, grantMs = 5 * 60_000, everyMs = 2_000 } = this.#deps;
     const until = Date.now() + grantMs;
     let now = await ask(bin, true);
+    this.#seen = now;
     let askedForScreen = now?.accessibility === true;
     while (!(now?.accessibility && now.screenRecording) && Date.now() < until && !this.#stop.signal.aborted) {
       await pause(everyMs);
+      if (this.#stop.signal.aborted) break;
       now = (await ask(bin)) ?? now;
       if (now?.accessibility && !now.screenRecording && !askedForScreen) {
         askedForScreen = true;
         now = (await ask(bin, true)) ?? now;
       }
+      this.#seen = now;
     }
     return now;
   }

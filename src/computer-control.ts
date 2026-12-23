@@ -159,7 +159,7 @@ export interface ComputerStatus {
   readonly accessibility?: boolean;
   readonly screenRecording?: boolean;
   readonly permissionsDetail?: string;
-  readonly setup?: { readonly granting: boolean; readonly install?: CuaInstallState };
+  readonly setup?: { readonly granting: boolean; readonly install?: CuaInstallState; readonly manual?: boolean };
   readonly toolCount: number;
   readonly lease?: LeaseInfo;
   readonly error?: string;
@@ -242,6 +242,9 @@ const NOT_INSTALLED =
 const NOT_ALLOWED =
   "macOS does not allow CuaDriver to control apps on the host Mac yet. Your person allows it in Gooko's Settings → Browser & computer use (Accessibility and Screen Recording). The browser tool works without it.";
 
+const NOT_RESTARTED =
+  "macOS allows CuaDriver to control apps now, but its background process started before that and has to start again. Gooko does that once nobody is using the browser: try again in a minute. If it stays like this, your person restarts the Mac.";
+
 const SETTING_UP =
   "CuaDriver was just installed and is still being set up. Your person finishes its guide, or grants the permissions in Gooko's Settings → Browser & computer use; then try again.";
 /** How long a driver that just appeared may be in its own guide. */
@@ -256,7 +259,7 @@ export interface DriverSetup {
   /** Keeps the driver's daemon Gooko's own (the live install only). */
   readonly daemon?: (Pick<CuaDaemonKeeper, "has" | "ready" | "forget"> & Partial<Pick<CuaDaemonKeeper, "restart">>) | undefined;
   /** Installs the driver and has macOS ask for its permissions, when the owner says so in Settings. */
-  readonly app?: Pick<CuaSetup, "install" | "state" | "grant" | "granting" | "permissions" | "stop"> | undefined;
+  readonly app?: Pick<CuaSetup, "install" | "state" | "canAsk" | "grant" | "granting" | "permissions" | "stop"> | undefined;
   /** The driver was not there before and is now. */
   readonly installed?: () => void;
 }
@@ -285,6 +288,8 @@ export class ComputerController {
   #allowed = false;
   #restarting: Promise<void> | undefined;
   #restartedAt = Number.NEGATIVE_INFINITY;
+  /** Browser calls the driver is at work on. */
+  #driverCalls = 0;
 
   constructor(leases: LeaseManager, people: ComputerPeople = NO_PEOPLE, host: HostActivity = new HostActivity(), setup: DriverSetup = {}) {
     this.#setup = setup;
@@ -316,42 +321,59 @@ export class ComputerController {
   install(): void {
     const { app, daemon } = this.#setup;
     if (!app || this.#look()) return;
-    void app.install().then(async (done) => {
-      const bin = done && !this.#stopped ? this.#look() : undefined;
-      if (!bin) return;
-      // Gooko put it there: no guide of its own is open, and the browser can be used at once.
-      this.#appearedAt = Number.NEGATIVE_INFINITY;
-      await daemon?.ready(bin);
-    });
+    void app
+      .install()
+      .then(async (done) => {
+        const bin = done && !this.#stopped ? this.#look() : undefined;
+        if (!bin) return;
+        // Gooko put it there: no guide of its own is open, and the browser can be used at once.
+        this.#appearedAt = Number.NEGATIVE_INFINITY;
+        await daemon?.ready(bin);
+      })
+      .catch((error: unknown) => console.error(`${new Date().toISOString()} cua-driver install: ${String(error)}`));
   }
 
   /** Has macOS ask the person at this Mac for the permissions that are missing. */
   grant(): void {
     const bin = this.#look();
-    if (!bin || !this.#setup.app) return;
-    void this.#setup.app.grant(bin).then(() => (this.#stopped ? undefined : this.#permissions(bin)));
+    const { app } = this.#setup;
+    if (!bin || !app) return;
+    void app
+      .canAsk(bin)
+      .then((can) => (can ? app.grant(bin) : undefined))
+      .then(() => (this.#stopped ? undefined : this.#permissions(bin)))
+      .catch((error: unknown) => console.error(`${new Date().toISOString()} cua-driver permissions: ${String(error)}`));
   }
 
-  /** What macOS allows the driver now. A daemon that was started before it was allowed does not know: it starts again. */
-  async #permissions(bin: string): Promise<DriverPermissions | undefined> {
-    const now = await this.#setup.app?.permissions(bin);
-    this.#allowed = allowed(now);
-    if (!this.#allowed) return now;
+  /**
+   * What macOS allows the driver now, and in `#allowed` whether its daemon can act on it. A daemon that was started
+   * before it was allowed does not know: it starts again, though not under a browser another conversation is using.
+   */
+  async #permissions(bin: string, conversationId?: string): Promise<DriverPermissions | undefined> {
+    await this.#restarting;
     const daemon = await driverPermissions(bin);
-    if (daemon && !allowed(daemon) && Date.now() - this.#restartedAt > RESTART_EVERY_MS) {
+    this.#allowed = allowed(daemon);
+    if (this.#allowed) return daemon;
+    const now = await this.#setup.app?.permissions(bin);
+    if (!allowed(now)) return now ?? daemon;
+    const wait = this.#driverCalls > 0 || this.#leases.browserInUse(conversationId) || Date.now() - this.#restartedAt < RESTART_EVERY_MS;
+    if (!wait && !this.#restarting) {
       this.#restartedAt = Date.now();
-      this.#restarting = (async () => {
-        await this.#setup.daemon?.ready(bin);
-        await this.#setup.daemon?.restart?.(bin);
-        const client = this.#client;
-        this.#client = undefined;
-        await client?.close().catch(() => undefined);
-      })().finally(() => {
+      this.#restarting = this.#restart(bin).finally(() => {
         this.#restarting = undefined;
       });
     }
     await this.#restarting;
     return now;
+  }
+
+  async #restart(bin: string): Promise<void> {
+    await this.#setup.daemon?.ready(bin);
+    if (!(await this.#setup.daemon?.restart?.(bin))) return;
+    const client = this.#client;
+    this.#client = undefined;
+    await client?.close().catch(() => undefined);
+    this.#allowed = allowed(await driverPermissions(bin));
   }
 
   /** Its daemon is not Gooko's yet and its own guide may be open: a restart would break into it. */
@@ -413,6 +435,7 @@ export class ComputerController {
       const { code, error } = this.#unavailable();
       return { ok: false, code, text: error };
     }
+    this.#driverCalls += 1;
     try {
       const resp = await this.#sessions.call(client, sessionKey, tool, args, timeoutMs);
       const parsed = parseMcpContent(resp, evidenceDir, `cua-${tool}`);
@@ -429,6 +452,8 @@ export class ComputerController {
       };
     } catch (error) {
       return { ok: false, code: "DRIVER_ERROR", text: error instanceof Error ? error.message : String(error) };
+    } finally {
+      this.#driverCalls -= 1;
     }
   }
 
@@ -457,7 +482,9 @@ export class ComputerController {
   async status(options: { connect?: boolean } = {}): Promise<ComputerStatus> {
     const status = await this.#status(options);
     const { app } = this.#setup;
-    return app ? { ...status, setup: { granting: app.granting, ...(app.state ? { install: app.state } : {}) } } : status;
+    if (!app) return status;
+    const manual = status.binaryPath !== undefined && !(await app.canAsk(status.binaryPath));
+    return { ...status, setup: { granting: app.granting, ...(app.state ? { install: app.state } : {}), ...(manual ? { manual: true } : {}) } };
   }
 
   async #status(options: { connect?: boolean }): Promise<ComputerStatus> {
@@ -481,7 +508,7 @@ export class ComputerController {
     }
     // Just looking restarts no daemon before both permissions are there.
     const guide = await this.#inGuide(binaryPath);
-    const client = guide ? undefined : await this.#getClient();
+    let client = guide ? undefined : await this.#getClient();
     if (!client) return { installed: true, binaryPath, connected: false, toolCount: 0, ...guide, lease: this.#leases.inspect("computer") };
     try {
       const tools = await client.listTools();
@@ -542,6 +569,8 @@ export class ComputerController {
       else if (accessibility !== undefined && screenRecording !== undefined) {
         const now = await this.#permissions(binaryPath);
         ({ accessibility, screenRecording } = now ?? { accessibility, screenRecording });
+        // The daemon may have started again, and the connection with it.
+        client = (await this.#getClient()) ?? client;
       }
 
       // Invalidate cached update check whenever the binary path or reported version changes.
@@ -657,18 +686,22 @@ export class ComputerController {
       return { ok: true, data: { released } };
     }
 
-    const client = await this.#getClient();
+    let client = await this.#getClient();
+    // The daemon runs without them for the browser's sake; what it would do to an app then fails in odd ways.
+    if (client && !this.#allowed && this.#setup.app) {
+      const permissions = await this.#permissions(findCuaDriverBinary() ?? "", conversationId);
+      if (permissions && !this.#allowed) {
+        if (allowed(permissions)) return { ok: false, code: "CUA_SETTING_UP", error: NOT_RESTARTED };
+        return { ok: false, code: "CUA_UNAVAILABLE", reason: "app_control_not_allowed", next_step: "check_permissions", error: NOT_ALLOWED };
+      }
+      // The daemon may have started again, and the connection with it.
+      client = await this.#getClient();
+    }
     if (!client) {
       return {
         ok: false,
         ...this.#unavailable(),
       };
-    }
-    // The daemon runs without them for the browser's sake; what it would do to an app then fails in odd ways.
-    if (!this.#allowed && this.#setup.app) {
-      const permissions = await this.#permissions(findCuaDriverBinary() ?? "");
-      if (permissions && !this.#allowed)
-        return { ok: false, code: "CUA_UNAVAILABLE", reason: "app_control_not_allowed", next_step: "check_permissions", error: NOT_ALLOWED };
     }
 
     // 1. Block dangerous session-level hotkeys (lock screen, log out, sleep, shutdown).

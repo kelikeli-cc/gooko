@@ -1015,7 +1015,12 @@ export interface AutomationStatusResponse {
     readonly screenRecording?: boolean;
     readonly permissionsDetail?: string;
     /** The server installs the driver and asks for its permissions itself (`computer_install`, `computer_grant`); missing from one that does not. */
-    readonly setup?: { readonly granting: boolean; readonly install?: CuaInstallState };
+    readonly setup?: {
+      readonly granting: boolean;
+      readonly install?: CuaInstallState;
+      /** This driver (an old one, or not the app) cannot be asked for: its person switches the permissions on. */
+      readonly manual?: boolean;
+    };
     readonly toolCount: number;
     readonly lease?: AutomationLeaseView;
     readonly error?: string;

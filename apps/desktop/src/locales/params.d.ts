@@ -378,4 +378,9 @@ export interface MessageParams {
   "automation.setup.driverWhyRemote": { readonly host: string | number };
   "automation.setup.downloading": { readonly percent: string | number };
   "automation.setup.browserRemote": { readonly host: string | number };
+  "automation.setup.failedDownloadRemote": { readonly host: string | number };
+  "automation.setup.failedPermissionRemote": { readonly host: string | number };
+  "automation.setup.failedOtherRemote": { readonly host: string | number };
+  "automation.setup.permissionsAskedRemote": { readonly host: string | number };
+  "automation.setup.permissionsManualRemote": { readonly host: string | number };
 }

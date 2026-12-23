@@ -8,7 +8,7 @@
 // (pages stay), start it again in the same session once it is gone (one launch per call at most), and end the session
 // only when something else holds the profile. An action the driver may have done is never sent twice.
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 import { collectDownloads, folderNames } from "./browser-download.ts";

@@ -264,12 +264,17 @@ export async function ensureCuaDaemon(serverDir: string, bin: string): Promise<s
   return "restarted with the policy";
 }
 
-/** Starts Gooko's own daemon again: it has the permissions macOS gave the app since it started. */
-export async function restartCuaDaemon(bin: string): Promise<void> {
+/** Starts Gooko's own daemon again, for the permissions macOS gave the app since; false when it did not (or is not Gooko's). */
+export async function restartCuaDaemon(bin: string): Promise<boolean> {
   const plist = readOr(join(homedir(), "Library", "LaunchAgents", `${CUA_DAEMON_LABEL}.plist`));
-  if (!plist?.includes(MARK)) return;
-  await execFileAsync("launchctl", ["kickstart", "-k", `gui/${process.getuid?.() ?? 501}/${CUA_DAEMON_LABEL}`], { timeout: 10_000 }).catch(() => undefined);
-  await until(async () => (await status(bin)).running, 15_000);
+  if (!plist?.includes(MARK)) return false;
+  const before = (await status(bin)).pid;
+  const asked = await execFileAsync("launchctl", ["kickstart", "-k", `gui/${process.getuid?.() ?? 501}/${CUA_DAEMON_LABEL}`], { timeout: 10_000 }).then(
+    () => true,
+    () => false,
+  );
+  // The old one still answers for a moment after it was told to stop.
+  return asked && (await until(async () => ((now) => now.running && now.pid !== before)(await status(bin)), 15_000));
 }
 
 /** The driver's permissions as its own app has them; asks for nothing. Undefined: it did not say. */
@@ -304,7 +309,7 @@ export class CuaDaemonKeeper {
     return this.#done.has(bin);
   }
 
-  restart(bin: string): Promise<void> {
+  restart(bin: string): Promise<boolean> {
     return restartCuaDaemon(bin);
   }
 

@@ -92,6 +92,14 @@ export class LeaseManager {
     return this.#active(resource, now);
   }
 
+  /** Whether anyone but `holder` has a browser right now. */
+  browserInUse(holder?: string, now = Date.now()): boolean {
+    return [...this.#leases.keys()].some((resource) => {
+      const lease = resource.startsWith("browser:") ? this.#active(resource, now) : undefined;
+      return lease !== undefined && lease.holder !== holder;
+    });
+  }
+
   #active(resource: ResourceName, now: number): LeaseInfo | undefined {
     const existing = this.#leases.get(resource);
     if (!existing) return undefined;

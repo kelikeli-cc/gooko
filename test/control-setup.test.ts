@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 import { controlSteps } from "../apps/desktop/src/views/settings/controlSetup.ts";
 import { ComputerController } from "../src/computer-control.ts";
 import { CuaDaemonKeeper } from "../src/cua-daemon.ts";
@@ -54,6 +54,7 @@ if (process.argv[2] === "permissions" && ${granted === "unknown"}) process.exit(
 if (process.argv[2] === "permissions") { console.log(permissions); process.exit(0); }
 if (process.argv[2] === "manifest") { console.log(JSON.stringify({ mcp_invocation: { args: ["mcp"] } })); process.exit(0); }
 require("node:fs").writeFileSync(${JSON.stringify(`${bin}.connected`)}, "");
+require("node:fs").appendFileSync(${JSON.stringify(`${bin}.pids`)}, process.pid + "\\n");
 require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, method } = JSON.parse(line);
   if (id === undefined) return;
@@ -150,7 +151,8 @@ function release(root: string) {
         const name = basename(file);
         ran.push(name);
         if (name === "curl") return copyFileSync(archive, args[args.indexOf("-o") + 1] ?? "");
-        if (name === "codesign") return undefined;
+        // Signed by the driver's maker, not just by anyone.
+        if (name === "codesign") return assert.match(args[args.indexOf("-R") + 1] ?? "", /identifier "com\.example\.driver".*subject\.OU\] = "TEAM"/);
         const done = spawnSync(name === "ditto" ? "cp" : name, name === "ditto" ? ["-R", ...args] : [...args], { encoding: "utf8" });
         if (done.status !== 0) throw Object.assign(new Error(done.stderr), { stderr: done.stderr });
       },
@@ -184,6 +186,9 @@ test("an archive that is not the pinned one is never unpacked, and a failed inst
   assert.deepEqual(await attempt(failing("codesign", { code: 3 })), [false, "other", []]);
   assert.deepEqual(await attempt(failing("ditto", { stderr: "ditto: /Applications: Permission denied" })), [false, "permission", []]);
   assert.deepEqual(await attempt({}), [true, undefined, ["CuaDriver.app"]]);
+  // One that is there without a driver in it is said before the download, not after every one.
+  ran.length = 0;
+  assert.deepEqual([await attempt({}), ran], [[false, "other", ["CuaDriver.app"]], []]);
 });
 
 test("macOS is asked for the second permission once the first is allowed, and never for two at a time", async () => {
@@ -213,15 +218,16 @@ test("macOS is asked for the second permission once the first is allowed, and ne
   assert.equal(setup.granting, false);
 });
 
-test("installed by Gooko: the browser works at once, apps wait for the permissions, then a daemon that does not know of them starts again", async (t) => {
-  const bin = join(scratch("control-own-install"), "cua-driver");
+/** A driver Gooko installs, on a Mac that has allowed it nothing yet: `restart` is what starting its daemon again does. */
+function setUp(t: TestContext, name: string, restart: (bin: string) => boolean) {
+  const bin = join(scratch(name), "cua-driver");
   const before = process.env.GOOKO_CUA_DRIVER_BIN;
   process.env.GOOKO_CUA_DRIVER_BIN = bin;
-  let macos: DriverPermissions = { accessibility: false, screenRecording: false };
-  const restarted: string[] = [];
+  const state = { macos: { accessibility: false, screenRecording: false } as DriverPermissions | undefined, restarts: 0 };
   let looked = false;
-  const app = new CuaSetup({ install: async () => driver(bin, false), ask: async () => macos, proxy: () => undefined });
-  const computer = new ComputerController(new LeaseManager(), undefined, undefined, {
+  const leases = new LeaseManager();
+  const app = new CuaSetup({ install: async () => driver(bin, false), ask: async () => state.macos, proxy: () => undefined });
+  const computer = new ComputerController(leases, undefined, undefined, {
     app,
     daemon: {
       has: () => looked,
@@ -230,8 +236,8 @@ test("installed by Gooko: the browser works at once, apps wait for the permissio
         looked = true;
       },
       restart: async (path) => {
-        restarted.push(path);
-        driver(bin, true);
+        state.restarts += 1;
+        return restart(path);
       },
     },
   });
@@ -241,17 +247,70 @@ test("installed by Gooko: the browser works at once, apps wait for the permissio
     else process.env.GOOKO_CUA_DRIVER_BIN = before;
     rmSync(bin, { force: true });
   });
-  computer.install();
-  await app.install();
-  await new Promise((resolve) => setImmediate(resolve));
-  const evidence = scratch("control-own-evidence");
-  assert.equal((await computer.driverCall("browser:u", "browser_navigate", {}, evidence)).ok, true);
-  const refused = await computer.callTool("c1", "click", { pid: 1 }, evidence);
-  assert.deepEqual([refused.code, refused.reason], ["CUA_UNAVAILABLE", "app_control_not_allowed"]);
+  const evidence = scratch(`${name}-evidence`);
+  const install = async () => {
+    computer.install();
+    await app.install();
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  const use = async () => {
+    const { ok, code, reason } = await computer.callTool("c1", "list_windows", {}, evidence);
+    return ok ? "ok" : (reason ?? code);
+  };
+  return { bin, state, leases, computer, evidence, install, use };
+}
+const ALLOWED: DriverPermissions = { accessibility: true, screenRecording: true };
+const running = (bin: string) =>
+  readFileSync(`${bin}.pids`, "utf8")
+    .trim()
+    .split("\n")
+    .filter((pid) => {
+      try {
+        return process.kill(Number(pid), 0);
+      } catch {
+        return false;
+      }
+    }).length;
 
-  macos = { accessibility: true, screenRecording: true };
+test("installed by Gooko: the browser works at once, apps wait for the permissions, then the daemon starts again and one connection is left", async (t) => {
+  const { bin, state, computer, evidence, install, use } = setUp(t, "control-own-install", (path) => {
+    driver(path, true);
+    return true;
+  });
+  await install();
+  assert.equal((await computer.driverCall("browser:u", "browser_navigate", {}, evidence)).ok, true);
+  assert.equal(await use(), "app_control_not_allowed");
+  // Allowed in System Settings with no page open: the next call finds out.
+  state.macos = ALLOWED;
+  assert.deepEqual([await use(), await use(), state.restarts], ["ok", "ok", 1]);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  assert.equal(running(bin), 1);
   const now = await computer.status();
-  assert.deepEqual([now.accessibility, now.screenRecording, restarted], [true, true, [bin]]);
-  assert.notEqual((await computer.callTool("c1", "list_windows", {}, evidence)).reason, "app_control_not_allowed");
-  assert.deepEqual(restarted, [bin]);
+  assert.deepEqual([now.accessibility, now.screenRecording, now.connected], [true, true, true]);
+});
+
+test("the daemon is not started again under a browser another conversation is using", async (t) => {
+  const { state, leases, install, use } = setUp(t, "control-browser-busy", (path) => {
+    driver(path, true);
+    return true;
+  });
+  await install();
+  state.macos = ALLOWED;
+  leases.acquire("browser:u", "c2");
+  assert.deepEqual([await use(), state.restarts], ["CUA_SETTING_UP", 0]);
+  leases.release("browser:u", "c2");
+  // Its own browser does not hold it up: it would wait for itself.
+  leases.acquire("browser:u", "c1");
+  assert.deepEqual([await use(), state.restarts], ["ok", 1]);
+});
+
+test("a daemon that is not Gooko's and does not know of the permissions is said to be so, one that has them is used as it is", async (t) => {
+  const { bin, state, install, use } = setUp(t, "control-foreign", () => false);
+  await install();
+  state.macos = ALLOWED;
+  assert.deepEqual([await use(), await use(), state.restarts], ["CUA_SETTING_UP", "CUA_SETTING_UP", 1]);
+  // An older driver cannot be asked the new way: what its daemon says is enough.
+  state.macos = undefined;
+  driver(bin, true);
+  assert.deepEqual([await use(), state.restarts], ["ok", 1]);
 });

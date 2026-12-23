@@ -8,7 +8,6 @@ import path from "node:path";
 import type { Shell } from "electron";
 import blockedOpenExts from "./blocked-open-exts.json" with { type: "json" };
 import { handleIpc, type IpcRegistrar, type Trusted } from "./ipc-main.ts";
-import { say } from "./main-text.ts";
 import { createOpenInAppsLookup, openInAppBundleId } from "./open-in-apps.ts";
 import safePreviewExts from "./safe-preview-exts.json" with { type: "json" };
 

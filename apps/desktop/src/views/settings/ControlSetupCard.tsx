@@ -41,7 +41,7 @@ export function ControlSetupCard({
   const isLocal = useClient(client, () => client.isLocal);
   const install = useAutomationAction(client, "computer_install");
   const grant = useAutomationAction(client, "computer_grant");
-  // macOS asks for Screen Recording only once ever: from the first click on, the way to its settings stays.
+  // macOS shows its Screen Recording prompt only once ever: from the first click on, the way to its settings stays.
   const [asked, setAsked] = useState(false);
   const { copied, copy } = useCopyFeedback();
   const now = steps.find((step) => !step.done)?.id;
@@ -51,7 +51,9 @@ export function ControlSetupCard({
   const state = setup?.install;
   const failed = state?.phase === "failed" ? state.reason : undefined;
   const installing = install.isPending || (state !== undefined && !failed);
-  const granting = asked || setup?.granting === true;
+  const granting = grant.isPending || setup?.granting === true;
+  // An older server, or a driver that cannot be asked for: only the switches in System Settings are left.
+  const manual = !setup || setup.manual === true;
 
   const copyButton = (
     <Button size="sm" variant={setup ? "ghost" : "primary"} onClick={() => void copy(CUA_DRIVER_INSTALL)}>
@@ -72,12 +74,23 @@ export function ControlSetupCard({
 
   const driverText = (): string => {
     if (!setup) return isLocal ? t("automation.setup.driverCopy") : t("automation.setup.driverRemote", { host: hostName });
+    if (failed && !isLocal) {
+      if (failed === "download") return t("automation.setup.failedDownloadRemote", { host: hostName });
+      if (failed === "permission") return t("automation.setup.failedPermissionRemote", { host: hostName });
+      return t("automation.setup.failedOtherRemote", { host: hostName });
+    }
     if (failed === "download") return t("automation.setup.failedDownload");
     if (failed === "permission") return t("automation.setup.failedPermission");
     if (failed) return t("automation.setup.failedOther");
     if (state?.phase === "downloading") return t("automation.setup.downloading", { percent: state.percent });
     if (state?.phase === "installing") return t("automation.setup.installing");
     return isLocal ? t("automation.setup.driverWhy") : t("automation.setup.driverWhyRemote", { host: hostName });
+  };
+  const permissionsText = (): string => {
+    const host = { host: hostName };
+    if (computer.installed && manual) return isLocal ? t("automation.setup.permissionsManual") : t("automation.setup.permissionsManualRemote", host);
+    if (computer.installed && (granting || asked)) return isLocal ? t("automation.setup.permissionsAsked") : t("automation.setup.permissionsAskedRemote", host);
+    return isLocal ? t("automation.setup.permissionsWhy") : t("automation.setup.permissionsRemote", host);
   };
   const rows: Record<ControlStepId, { title: string; text: string; action?: ReactNode }> = {
     driver: {
@@ -91,7 +104,8 @@ export function ControlSetupCard({
       ) : (
         !installing && (
           <>
-            {failed && failed !== "permission" && copyButton}
+            {failed === "other" && screenSharing}
+            {failed === "other" && copyButton}
             <Button size="sm" variant="primary" onClick={() => install.mutate({}, { onError })}>
               {failed ? t("settings.retry") : t("automation.setup.install")}
             </Button>
@@ -101,29 +115,18 @@ export function ControlSetupCard({
     },
     permissions: {
       title: t("automation.setup.permissions"),
-      text: !isLocal
-        ? t("automation.setup.permissionsRemote", { host: hostName })
-        : granting || !setup
-          ? t("automation.setup.permissionsAsked")
-          : t("automation.setup.permissionsWhy"),
+      text: permissionsText(),
       action: (
         <>
           {!isLocal && screenSharing}
-          {isLocal && (granting || !setup) && (
+          {isLocal && (granting || asked || manual) && (
             <>
               {pane("accessibility", t("automation.permAccessibility"))}
               {pane("screenRecording", t("automation.permScreen"))}
             </>
           )}
-          {setup && !granting && (
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => {
-                setAsked(true);
-                grant.mutate({}, { onError });
-              }}
-            >
+          {!manual && !granting && (
+            <Button size="sm" variant="primary" onClick={() => grant.mutate({}, { onError, onSuccess: () => setAsked(true) })}>
               {t("automation.setup.permissionsAsk")}
             </Button>
           )}
@@ -164,7 +167,7 @@ export function ControlSetupCard({
                 <span {...stylex.props(styles.mark)} role="img" aria-label={t(done ? "automation.setup.done" : "automation.setup.todo")}>
                   {done ? (
                     <Icon icon={IconCheckCircle2} size={16} />
-                  ) : (id === "driver" && installing) || (id === "permissions" && setup?.granting) ? (
+                  ) : (id === "driver" && installing) || (id === "permissions" && granting) ? (
                     <Spinner size={14} />
                   ) : (
                     <span {...stylex.props(styles.todo, id === now && styles.now)} />
