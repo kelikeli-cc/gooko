@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import type { RequestMethod } from "../../../../../src/protocol.ts";
 import type { SetupStatus } from "../../../../../src/setup/types.ts";
 import type { AutomationStatusResponse, GookoClient } from "../../client.ts";
+import type { ModelAuthList } from "./modelAuthTypes.ts";
 import type { SettingsSnapshot } from "./types.ts";
 
 export const settingsKeys = {
@@ -29,6 +30,12 @@ export const snapshotQuery = (client: GookoClient) =>
   queryOptions({
     queryKey: settingsKeys.snapshot,
     queryFn: () => client.request<SettingsSnapshot>("get_settings"),
+  });
+
+export const modelAuthQuery = (client: GookoClient) =>
+  queryOptions({
+    queryKey: settingsKeys.modelAuth,
+    queryFn: () => client.request<ModelAuthList>("model_auth", { action: "list" }),
   });
 
 export const setupQuery = (client: GookoClient) =>

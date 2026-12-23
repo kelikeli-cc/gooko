@@ -1,20 +1,26 @@
 // Shows first-run setup instead of the workspace while the server says steps are due, to the owner only. Asked once
 // per connection; a working install answers with none and the workspace stays. Git is installed on the host only.
 
-import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
-import { Loading } from "@/components/ui/Skeleton";
-import { Spinner } from "@/components/ui/Spinner";
+import * as stylex from "@stylexjs/stylex";
+import { useQueryClient } from "@tanstack/react-query";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { toast } from "@/components/ui/Toaster";
 import type { SetupStatus } from "../../../../../src/setup/types.ts";
 import { type GookoClient, useClient } from "../../client.ts";
+import { useT } from "../../i18n.ts";
 import { resetModels } from "../../models.ts";
-import { shellStyles } from "../onboarding/OnboardingShell.styles.ts";
-import { OnboardingShell } from "../onboarding/OnboardingShell.tsx";
-import { onReopenSetup } from "./setupSteps.ts";
+import { styles as onboarding } from "../Onboarding.styles.ts";
+import { OnboardingHead, OnboardingShell } from "../onboarding/OnboardingShell.tsx";
+import { modelAuthQuery } from "../settings/queries.ts";
+import { setupStyles } from "./FirstRunSetup.styles.ts";
+import { useSetup } from "./loadSetup.ts";
+import { SignInFoot } from "./SignInFoot.tsx";
+import { SignInSkeleton } from "./SignInSkeleton.tsx";
+import { onReopenSetup, STEP_TITLES } from "./setupSteps.ts";
 
 const FIRST_CHECK_WAIT_MS = 4000;
-
-const FirstRunSetup = lazy(() => import("./FirstRunSetup.tsx").then((m) => ({ default: m.FirstRunSetup })));
+/** A quick answer never shows the page that waits for it. */
+const SLOW_MS = 150;
 
 export function SetupGate({
   client,
@@ -31,6 +37,7 @@ export function SetupGate({
   hostStep?: boolean;
   children: ReactNode;
 }) {
+  const t = useT();
   const owner = useClient(client, () => client.selfInfo?.user?.role === "owner");
   const isLocal = useClient(client, () => client.isLocal);
   // Not known for a moment after pairing: said only once it is.
@@ -90,6 +97,22 @@ export function SetupGate({
     }
   }, [client]);
 
+  // The first page's list is asked for along with the step, not after it.
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (waitForFirstCheck && connected && owner) void queryClient.query(modelAuthQuery(client)).catch(() => undefined);
+  }, [waitForFirstCheck, connected, owner, queryClient, client]);
+  const steps = (status?.steps ?? []).filter((step) => step !== "git" || isLocal);
+  const due = owner && !later && status !== undefined && steps.length > 0;
+  const FirstRunSetup = useSetup(due);
+  const waiting = (waitForFirstCheck && !checked) || (due && !FirstRunSetup);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+
   // Held only briefly: a host that doesn't answer shows the workspace and its connection state, not an empty page.
   useEffect(() => {
     if (!waitForFirstCheck || checked) return;
@@ -97,31 +120,40 @@ export function SetupGate({
     return () => clearTimeout(timer);
   }, [waitForFirstCheck, checked]);
 
-  // Between pairing and the first step: the same page, its picture already showing the host as done.
-  // A slow answer shows that something is under way.
+  // Between pairing and the first step: the same page, its picture already showing the host as done. An answer that takes
+  // longer finds the account page there, which the first step nearly always is, with only its list still to come.
   const handoff = (
-    <OnboardingShell stage={hostStep ? { at: 2, of: 3 } : { at: 1, of: 2 }} preview={{ remote, host: "done", account: "pending" }}>
-      <Loading xstyle={shellStyles.waiting}>
-        <Spinner size={16} />
-      </Loading>
+    <OnboardingShell
+      stage={hostStep ? { at: 2, of: 3 } : { at: 1, of: 2 }}
+      preview={{ remote, host: "done", account: "pending" }}
+      onBack={remote ? undefined : () => void leaveHost()}
+    >
+      {slow ? (
+        <div {...stylex.props(setupStyles.step)}>
+          <OnboardingHead title={t(STEP_TITLES.model)} subtitle={t("setup.modelDesc")} />
+          <div {...stylex.props(onboarding.pane)}>
+            <SignInSkeleton />
+            <SignInFoot onLater={onLater} />
+          </div>
+        </div>
+      ) : undefined}
     </OnboardingShell>
   );
   if (waitForFirstCheck && !later && !checked && (!connected || owner)) {
     return handoff;
   }
-  const steps = (status?.steps ?? []).filter((step) => step !== "git" || isLocal);
-  if (!owner || later || !status || steps.length === 0) return children;
+  if (!due) return children;
+  if (!FirstRunSetup) return handoff;
   return (
-    <Suspense fallback={handoff}>
-      <FirstRunSetup
-        client={client}
-        status={status}
-        steps={steps}
-        hostStep={hostStep}
-        onStatus={onStatus}
-        onLater={onLater}
-        onLeave={asked > 0 ? onLater : isLocal ? leaveHost : undefined}
-      />
-    </Suspense>
+    <FirstRunSetup
+      client={client}
+      status={status}
+      steps={steps}
+      hostStep={hostStep}
+      onStatus={onStatus}
+      onLater={onLater}
+      still={slow}
+      onLeave={asked > 0 ? onLater : isLocal ? leaveHost : undefined}
+    />
   );
 }

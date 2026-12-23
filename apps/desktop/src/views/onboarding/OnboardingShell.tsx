@@ -26,9 +26,11 @@ export interface OnboardingShellProps {
   /** Shows Back over the title. */
   onBack?: () => void;
   backDisabled?: boolean;
+  /** Takes the place of its own skeleton, so it doesn't come in once more. */
+  still?: boolean;
 }
 
-export function OnboardingShell({ children, preview, stage, shotId, mark, onBack, backDisabled }: OnboardingShellProps) {
+export function OnboardingShell({ children, preview, stage, shotId, mark, onBack, backDisabled, still = false }: OnboardingShellProps) {
   const t = useT();
   return (
     <div {...stylex.props(shellStyles.root)}>
@@ -38,7 +40,7 @@ export function OnboardingShell({ children, preview, stage, shotId, mark, onBack
         </div>
         <div {...stylex.props(shellStyles.scroll)}>
           {children !== undefined && (
-            <div data-shot={shotId} {...stylex.props(shellStyles.column)}>
+            <div data-shot={shotId} {...stylex.props(shellStyles.column, still && shellStyles.still)}>
               {(onBack || mark) && (
                 <div {...stylex.props(shellStyles.over)}>
                   {onBack ? (

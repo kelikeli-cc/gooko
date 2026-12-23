@@ -27,6 +27,7 @@ import { styles } from "./Onboarding.styles.ts";
 import { GookoFace } from "./onboarding/GookoFace.tsx";
 import { shellStyles } from "./onboarding/OnboardingShell.styles.ts";
 import { OnboardingHead, OnboardingShell } from "./onboarding/OnboardingShell.tsx";
+import { loadSetup } from "./setup/loadSetup.ts";
 
 type Step = "choose" | "local" | "remote";
 
@@ -90,7 +91,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
 
   // The page after this one, so the button doesn't wait for its code.
   useEffect(() => {
-    void import("./setup/FirstRunSetup.tsx").catch(() => undefined);
+    void loadSetup().catch(() => undefined);
   }, []);
 
   useEffect(() => {

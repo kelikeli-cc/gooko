@@ -74,9 +74,11 @@ interface Props {
   hostStep: boolean;
   /** Back from the first screen: to the welcome screen, or to where setup was opened from. */
   onLeave?: () => void | Promise<void>;
+  /** Its skeleton was on the page until now. */
+  still: boolean;
 }
 
-export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onLater, onLeave }: Props) {
+export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onLater, onLeave, still }: Props) {
   const t = useT();
   // A failed connectivity test can send the owner back to configure an HTTP proxy.
   const [back, setBack] = useState<SetupStep | undefined>();
@@ -134,6 +136,7 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onLat
     <OnboardingShell
       onBack={goBack}
       backDisabled={leaving}
+      still={still}
       mark={
         !ready ? undefined : gooko.src === DEFAULT_GOOKO.src ? (
           <GookoFace hop />
