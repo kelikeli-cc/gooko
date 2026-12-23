@@ -32,9 +32,9 @@ enum FilePreviewRules {
 
     /// The kind of a file by its name (`pdf`, `table`, `text`, …); nil for one the table does not know.
     static func kind(forName pathOrName: String) -> String? {
-        let name = (pathOrName.split(separator: "/", omittingEmptySubsequences: false).last ?? "").trimmingCharacters(
-            in: .whitespaces
-        ).lowercased()
+        // What follows the last slash: nothing in `archive.zip/`, a folder.
+        let name = (pathOrName.split(separator: "/", omittingEmptySubsequences: false).last ?? "")
+            .trimmingCharacters(in: .whitespaces).lowercased()
         if let kind = kindByName[name] { return kind }
         // A leading dot is a hidden file's (`.env`), not an extension's.
         guard let dot = name.lastIndex(of: "."), dot > name.startIndex else { return nil }

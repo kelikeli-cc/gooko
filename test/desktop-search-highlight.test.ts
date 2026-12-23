@@ -1,4 +1,4 @@
-// ⌘F in the desktop app: which words are highlighted in the messages, and which folded tool steps a jump opens.
+// A search in the desktop app: which words are highlighted in the messages, and which folded tool steps a jump opens.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { revealKeys } from "../apps/desktop/src/views/conversation/useRevealSteps.ts";

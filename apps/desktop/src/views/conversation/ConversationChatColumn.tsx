@@ -2,7 +2,7 @@
 // DecisionCard, and Composer — isolating 60fps streaming updates from ConversationHeader and SessionDetails.
 
 import * as stylex from "@stylexjs/stylex";
-import { type ReactNode, type RefObject, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/Toaster";
 import { chatColors } from "@/theme/chatColors";
 import { sharedStyles } from "@/theme/shared.styles";
@@ -74,7 +74,6 @@ export interface ConversationChatColumnProps {
   readOnly: boolean;
   jumpSeq?: number;
   jumpNonce?: number;
-  searchBar?: ReactNode;
   models: ModelChoices;
   setupProgress?: SetupProgress;
   onRefreshSessionQuiet: () => void;
@@ -92,7 +91,6 @@ export function ConversationChatColumn({
   readOnly,
   jumpSeq,
   jumpNonce,
-  searchBar,
   models,
   setupProgress,
   onRefreshSessionQuiet,
@@ -608,7 +606,6 @@ export function ConversationChatColumn({
   return (
     // A file drop target wrapping the chat column (useFileDrop).
     <div {...stylex.props(conversationStyles.pageCol, chatColors(id, assistantTint, isDark))} data-chat-column="" {...drop.handlers}>
-      {searchBar}
       {isSetupStage ? (
         <div {...stylex.props(conversationStyles.setupStage)}>
           <SetupProgressCard

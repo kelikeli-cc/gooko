@@ -18,6 +18,7 @@ import {
   IconConsole,
   IconDotGrid1x3Horizontal,
   IconFolderOpen,
+  IconMagnifyingGlass,
   IconSettingsGear2,
   IconSidebarSimpleLeftWide,
   IconSidebarSimpleRightWide,
@@ -198,9 +199,11 @@ export interface ConversationHeaderProps {
   merging: boolean;
   collapsed: boolean;
   details: boolean;
+  history: boolean;
   detailsToggleRef?: Ref<HTMLButtonElement>;
   onExpand: () => void;
   onToggleDetails: () => void;
+  onToggleHistory: () => void;
   onOpenDetailsOn: (tab: SessionDetailsTab) => void;
   onRefreshSession: () => void;
   onSendPrompt: (text: string) => void;
@@ -230,9 +233,11 @@ export const ConversationHeader = memo(function ConversationHeader({
   merging,
   collapsed,
   details,
+  history,
   detailsToggleRef,
   onExpand,
   onToggleDetails,
+  onToggleHistory,
   onOpenDetailsOn,
   onRefreshSession,
   onSendPrompt,
@@ -359,6 +364,12 @@ export const ConversationHeader = memo(function ConversationHeader({
       </button>
     ) : null;
 
+  const historyButton = (
+    <Tooltip content={t("history.title")} shortcut="⌘F" side="bottom">
+      <IconButton icon={IconMagnifyingGlass} label={t("history.title")} title="" pressed={history} onClick={onToggleHistory} />
+    </Tooltip>
+  );
+
   if (isLongTermId(id) && !readOnly) {
     const assistantName = specialist?.name ?? (isMainId(id) ? own.name : pageTitleText);
     return (
@@ -395,6 +406,7 @@ export const ConversationHeader = memo(function ConversationHeader({
             {info && (
               <HeaderJobsPill key={info.id} client={client} conversationId={info.id} count={info.runningJobs ?? 0} pendingCount={info.pendingJobs ?? 0} />
             )}
+            {historyButton}
             {specialist && onEditAssistant ? (
               <Tooltip content={t("assistants.edit")} side="bottom">
                 <IconButton icon={IconSettingsGear2} label={t("assistants.edit")} title="" onClick={() => onEditAssistant(specialist.id)} />
@@ -484,6 +496,7 @@ export const ConversationHeader = memo(function ConversationHeader({
           </Tooltip>
         )}
       </div>
+      {readOnly && <div {...stylex.props(shellStyles.pageActions)}>{historyButton}</div>}
       {info && !readOnly && (
         <div {...stylex.props(shellStyles.pageActions)}>
           {hasContextActions && (
@@ -525,6 +538,7 @@ export const ConversationHeader = memo(function ConversationHeader({
           )}
           {hasContextActions && <span {...stylex.props(pillStyles.actionDivider)} aria-hidden="true" />}
           <div {...stylex.props(pillStyles.actionTools)}>
+            {historyButton}
             {session && openInItems.length > 0 && (
               <DropdownMenu
                 aria-label={t("session.openIn")}

@@ -441,7 +441,7 @@ struct SearchMessageHitRow: View {
                     .font(GookoFont.metaDigits)
                     .foregroundStyle(.secondary)
             }
-            Text(highlightedAttributedSnippet)
+            Text(HighlightedSnippet.text(hit.snippet, highlights: hit.highlights))
                 .font(GookoFont.secondary)
                 .foregroundStyle(.primary)
                 .lineLimit(2)
@@ -456,16 +456,19 @@ struct SearchMessageHitRow: View {
         default: L10n.t("common.notice")
         }
     }
+}
 
-    private var highlightedAttributedSnippet: AttributedString {
-        let nsText = hit.snippet as NSString
-        var attr = AttributedString(hit.snippet)
-        for span in hit.highlights where span.count == 2 {
+/// A search's snippet with the words found marked (`highlights`: UTF-16 ranges in it).
+enum HighlightedSnippet {
+    static func text(_ snippet: String, highlights: [[Int]]) -> AttributedString {
+        let nsText = snippet as NSString
+        var attr = AttributedString(snippet)
+        for span in highlights where span.count == 2 {
             let start = max(0, min(nsText.length, span[0]))
             let end = max(start, min(nsText.length, span[1]))
             guard end > start else { continue }
             let nsRange = NSRange(location: start, length: end - start)
-            guard let stringRange = Range(nsRange, in: hit.snippet),
+            guard let stringRange = Range(nsRange, in: snippet),
                 let lower = AttributedString.Index(stringRange.lowerBound, within: attr),
                 let upper = AttributedString.Index(stringRange.upperBound, within: attr)
             else { continue }

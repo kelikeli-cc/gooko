@@ -9,6 +9,17 @@ struct ChatVideoInfo: Sendable, Hashable {
     let durationMs: Int?
     let name: String
 
+    init(fileId: String, mediaType: String, durationMs: Int?, name: String) {
+        self.fileId = fileId
+        self.mediaType = mediaType
+        self.durationMs = durationMs
+        self.name = name
+    }
+
+    init(_ file: FileObject) {
+        self.init(fileId: file.id, mediaType: file.mediaType, durationMs: file.durationMs, name: file.name)
+    }
+
     /// `0:46`, `12:05`, `1:02:03`.
     var lengthLabel: String? {
         guard let durationMs, durationMs > 0 else { return nil }

@@ -294,6 +294,7 @@ export interface MessageParams {
   "assistants.deleteTitle": { readonly name: string | number };
   "assistants.deleteBody": { readonly name: string | number };
   "assistants.modelDefaultNamed": { readonly model: string | number };
+  "history.clearDay": { readonly day: string | number };
   "search.createTask": { readonly query: string | number };
   "search.indexing": { readonly done: string | number; readonly total: string | number };
   "secrets.moreWaiting": { readonly count: string | number };

@@ -31,7 +31,7 @@ import { prToneOf } from "./shared/pr-tone.ts";
 
 export { safeSlice };
 
-export const SEARCH_INDEX_VERSION = "4";
+export const SEARCH_INDEX_VERSION = "5";
 
 export type SearchDocKind = "user" | "assistant" | "notice" | "tool_meta";
 
@@ -48,7 +48,7 @@ export interface ExtractedSearchEntity {
   readonly subtitle: string;
   readonly url?: string;
   readonly iconKind?: string;
-  readonly meta?: { readonly prState?: string; readonly prNumber?: number; readonly mimeType?: string };
+  readonly meta?: { readonly prState?: string; readonly prNumber?: number; readonly mimeType?: string; readonly tool?: true };
 }
 
 export interface SearchQueryInput {
@@ -81,7 +81,7 @@ const GITHUB_ISSUE_RE = /^\/([^/]+)\/([^/]+)\/issues\/(\d+)/i;
 const GITLAB_MR_RE = /^\/(.+?)\/-\/merge_requests\/(\d+)/i;
 const JIRA_BROWSE_RE = /\/browse\/([A-Z][A-Z0-9_]{1,11}-\d{1,6})/i;
 const LINEAR_ISSUE_RE = /\/issue\/([A-Z][A-Z0-9]{1,9}-\d{1,6})/i;
-function escapeLike(raw: string): string {
+export function escapeLike(raw: string): string {
   return raw.replace(/[\\%_]/g, "\\$&");
 }
 
@@ -564,6 +564,7 @@ export function extractSearchArtifacts(
     if (Array.isArray(content)) {
       const textParts: string[] = [];
       const toolMetaParts: string[] = [];
+      const toolEntities = new Map<string, ExtractedSearchEntity>();
       for (const block of content as { type?: string; text?: string; name?: string; arguments?: unknown }[]) {
         if (block?.type === "text" && typeof block.text === "string" && block.text.trim()) {
           textParts.push(block.text);
@@ -571,13 +572,13 @@ export function extractSearchArtifacts(
           const { summary, filePath } = summarizeToolArgsForSearch(block.arguments);
           if (summary) {
             toolMetaParts.push(`${block.name}: ${summary}`);
-            collectEntitiesFromText(summary, entityMap);
+            collectEntitiesFromText(summary, toolEntities);
           }
           if (filePath && filePath.length <= 512 && !filePath.includes("\n") && !filePath.endsWith("/")) {
             const name = filePath.split("/").pop()?.trim() || "";
-            if (name && name !== "." && name !== ".." && !entityMap.has(`file:${filePath}`)) {
+            if (name && name !== "." && name !== ".." && !toolEntities.has(`file:${filePath}`)) {
               const iconKind = resolveFileIconKind(name);
-              entityMap.set(`file:${filePath}`, {
+              toolEntities.set(`file:${filePath}`, {
                 kind: "file",
                 key: filePath,
                 title: name,
@@ -599,6 +600,12 @@ export function extractSearchArtifacts(
       if (toolMetaParts.length > 0) {
         const metaText = safeSlice(toolMetaParts.join("\n"), 0, 2_048);
         docs.push({ docKind: "tool_meta", plainText: metaText, tokens: buildSearchTokens(metaText) });
+      }
+      // Marked when only a tool call names it: the search finds it, the conversation never showed it.
+      for (const [key, entity] of toolEntities) {
+        const said = entityMap.get(key);
+        if (!said) entityMap.set(key, { ...entity, meta: { ...entity.meta, tool: true } });
+        else if (!said.url && entity.url) entityMap.set(key, entity);
       }
     }
   }
@@ -699,7 +706,7 @@ const DOC_KIND_WEIGHT: Record<SearchDocKind, number> = {
 };
 
 /** The text an entity is searched in: `matchesAllTerms` over it decides a hit. */
-function entityHaystack(key: string, title: string, subtitle: string, url: string | null, iconKind: string | null): string {
+export function entityHaystack(key: string, title: string, subtitle: string, url: string | null, iconKind: string | null): string {
   const aliasText = iconKind ? (ICON_KIND_ALIASES[iconKind]?.join(" ") ?? "") : "";
   return `${key} ${title} ${subtitle} ${url ?? ""} ${aliasText}`.toLowerCase();
 }
@@ -726,6 +733,11 @@ export class SearchIndex {
   #indexEntityFtsRow(rowId: number | bigint, key: string, title: string, subtitle: string, url: string | null, iconKind: string | null): void {
     const text = entityFtsTerm(entityHaystack(key, title, subtitle, url, iconKind));
     this.#stmt("INSERT OR REPLACE INTO search_entities_fts (rowid, tokens) VALUES (?, ?)").run(rowId, text);
+  }
+
+  /** For src/conversation-records.ts, which reads the same tables. */
+  statement(sql: string): StatementSync {
+    return this.#stmt(sql);
   }
 
   #stmt(sql: string): StatementSync {
@@ -1367,7 +1379,7 @@ export class SearchIndex {
       }
 
       if (scope === "conversation") {
-        // In-conversation ⌘F keeps exact chronological descending order (newest match first) + total count.
+        // A search within one conversation keeps exact chronological descending order (newest match first) + total count.
         ranked.sort((a, b) => b.row.seq - a.row.seq);
         totalMessages = ranked.length;
       } else {

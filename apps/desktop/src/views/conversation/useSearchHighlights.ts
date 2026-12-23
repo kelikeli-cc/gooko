@@ -1,4 +1,4 @@
-// The words of a ⌘F search, highlighted in the messages on screen. The CSS Custom Highlight API paints text ranges
+// The words looked for in the history panel, highlighted in the messages on screen. The CSS Custom Highlight API paints text ranges
 // without changing what React renders, so rows an older page adds later and a reply still streaming get them
 // too: the ranges are found again whenever the messages change.
 import { type RefObject, useEffect } from "react";
@@ -14,7 +14,7 @@ const foldWidth = (text: string) => text.replace(/[０-９Ａ-Ｚａ-ｚ]/g, (c)
  * What to highlight: the query's words, the ones with CJK in pieces as the server checks them (`修复OAuth登录` ->
  * 修复, OAuth, 登录), and what the server marked in the snippets it found.
  */
-export function searchTerms(query: string, hits: readonly SearchMessageHit[]): string[] {
+export function searchTerms(query: string, hits: readonly Pick<SearchMessageHit, "snippet" | "highlights">[]): string[] {
   const terms: string[] = [];
   const piece = (text: string) => text.replace(/^[^\p{L}\p{N}#]+|[^\p{L}\p{N}]+$/gu, "");
   for (const word of foldWidth(query).trim().split(/\s+/).filter(Boolean)) {
@@ -36,10 +36,10 @@ export function searchTerms(query: string, hits: readonly SearchMessageHit[]): s
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Highlights `terms` in the messages (`[data-item-id]`) beside `anchor` (the search bar), until they change or it goes. */
-export function useSearchHighlights(anchor: RefObject<HTMLElement | null>, terms: readonly string[]): void {
+/** Highlights `terms` in the messages (`[data-item-id]`) of the chat column in `page`, until they change or the caller goes. */
+export function useSearchHighlights(page: RefObject<HTMLElement | null>, terms: readonly string[]): void {
   useEffect(() => {
-    const root = anchor.current?.parentElement;
+    const root = page.current?.querySelector("[data-chat-column]");
     if (!root || typeof CSS === "undefined" || !("highlights" in CSS) || typeof Highlight !== "function") return;
     if (terms.length === 0) {
       CSS.highlights.delete(NAME);
@@ -113,5 +113,5 @@ export function useSearchHighlights(anchor: RefObject<HTMLElement | null>, terms
       window.clearTimeout(timer);
       CSS.highlights.delete(NAME);
     };
-  }, [anchor, terms]);
+  }, [page, terms]);
 }

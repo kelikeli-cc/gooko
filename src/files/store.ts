@@ -381,6 +381,48 @@ export function queryOwnedFileMeta(
   return { file, name: row.name, mediaType: resolveDisplayMediaType(file.sniffedType, row.name) };
 }
 
+/** What `fileRefOf` reads: of `file_refs r` joined with `files f`. */
+export const FILE_REF_COLUMNS = `r.id, r.file_id, r.conversation_id, r.entry_id, r.role, r.name, r.media_type, r.target, r.source_path, r.created_at,
+  f.sniffed_type, f.size, f.width, f.height, f.duration_ms, f.frames_json, f.created_at AS file_created_at`;
+
+export type FileRefSql = {
+  readonly id: number;
+  readonly file_id: string | null;
+  readonly conversation_id: string;
+  readonly entry_id: string;
+  readonly role: FileRole;
+  readonly name: string;
+  readonly media_type: string;
+  readonly target: string | null;
+  readonly source_path: string | null;
+  readonly created_at: number;
+  readonly sniffed_type: string | null;
+  readonly size: number | null;
+  readonly width: number | null;
+  readonly height: number | null;
+  readonly duration_ms: number | null;
+  readonly frames_json: string | null;
+  readonly file_created_at: number | null;
+};
+
+export function fileRefOf(row: FileRefSql): FileRefRow {
+  return {
+    id: row.id,
+    fileId: row.file_id,
+    conversationId: row.conversation_id,
+    entryId: row.entry_id,
+    role: row.role,
+    name: row.name,
+    mediaType: row.media_type,
+    target: row.target,
+    sourcePath: row.source_path,
+    createdAt: row.created_at,
+    ...(row.file_id && row.size !== null
+      ? { file: mapStoredFileRow({ ...row, id: row.file_id, size: row.size, created_at: row.file_created_at ?? row.created_at }) }
+      : {}),
+  };
+}
+
 const SQLITE_IN_CHUNK = 500;
 
 export function queryEntryFileRefs(db: DatabaseSync, conversationId: string, entryIds: readonly string[]): Map<string, FileRefRow[]> {
@@ -391,64 +433,20 @@ export function queryEntryFileRefs(db: DatabaseSync, conversationId: string, ent
     const placeholders = chunk.map(() => "?").join(",");
     const rows = db
       .prepare(
-        `SELECT r.id, r.file_id, r.conversation_id, r.entry_id, r.role, r.name, r.media_type, r.target, r.source_path, r.created_at,
-                f.sniffed_type, f.size, f.width, f.height, f.duration_ms, f.frames_json, f.created_at AS file_created_at
+        `SELECT ${FILE_REF_COLUMNS}
          FROM file_refs r
          LEFT JOIN files f ON f.id = r.file_id
          WHERE r.conversation_id = ? AND r.entry_id IN (${placeholders})
          ORDER BY r.id ASC`,
       )
-      .all(conversationId, ...chunk) as {
-      id: number;
-      file_id: string | null;
-      conversation_id: string;
-      entry_id: string;
-      role: FileRole;
-      name: string;
-      media_type: string;
-      target: string | null;
-      source_path: string | null;
-      created_at: number;
-      sniffed_type: string | null;
-      size: number | null;
-      width: number | null;
-      height: number | null;
-      duration_ms: number | null;
-      frames_json: string | null;
-      file_created_at: number | null;
-    }[];
+      .all(conversationId, ...chunk) as FileRefSql[];
     for (const row of rows) {
       let list = out.get(row.entry_id);
       if (!list) {
         list = [];
         out.set(row.entry_id, list);
       }
-      list.push({
-        id: row.id,
-        fileId: row.file_id,
-        conversationId: row.conversation_id,
-        entryId: row.entry_id,
-        role: row.role,
-        name: row.name,
-        mediaType: row.media_type,
-        target: row.target,
-        sourcePath: row.source_path,
-        createdAt: row.created_at,
-        ...(row.file_id && row.size !== null
-          ? {
-              file: mapStoredFileRow({
-                id: row.file_id,
-                sniffed_type: row.sniffed_type,
-                size: row.size,
-                width: row.width,
-                height: row.height,
-                duration_ms: row.duration_ms,
-                frames_json: row.frames_json,
-                created_at: row.file_created_at ?? row.created_at,
-              }),
-            }
-          : {}),
-      });
+      list.push(fileRefOf(row));
     }
   }
   return out;
@@ -499,61 +497,20 @@ export function queryConversationFiles(
   params.push(limit + 1);
   const rows = db
     .prepare(
-      `SELECT r.id, r.file_id, r.conversation_id, r.entry_id, r.role, r.name, r.media_type, r.target, r.source_path, r.created_at,
-              f.sniffed_type, f.size, f.width, f.height, f.duration_ms, f.frames_json, f.created_at AS file_created_at
+      `SELECT ${FILE_REF_COLUMNS}
        FROM file_refs r
        JOIN files f ON f.id = r.file_id
        WHERE ${conditions.join(" AND ")}
        ORDER BY r.created_at DESC, r.id DESC
        LIMIT ?`,
     )
-    .all(...params) as {
-    id: number;
-    file_id: string;
-    conversation_id: string;
-    entry_id: string;
-    role: FileRole;
-    name: string;
-    media_type: string;
-    target: string | null;
-    source_path: string | null;
-    created_at: number;
-    sniffed_type: string | null;
-    size: number;
-    width: number | null;
-    height: number | null;
-    duration_ms: number | null;
-    frames_json: string | null;
-    file_created_at: number;
-  }[];
+    .all(...params) as FileRefSql[];
 
   const hasMore = rows.length > limit;
   const slice = hasMore ? rows.slice(0, limit) : rows;
   const items: ConversationFileItem[] = [];
   for (const row of slice) {
-    const ref: FileRefRow = {
-      id: row.id,
-      fileId: row.file_id,
-      conversationId: row.conversation_id,
-      entryId: row.entry_id,
-      role: row.role,
-      name: row.name,
-      mediaType: row.media_type,
-      target: row.target,
-      sourcePath: row.source_path,
-      createdAt: row.created_at,
-      file: mapStoredFileRow({
-        id: row.file_id,
-        sniffed_type: row.sniffed_type,
-        size: row.size,
-        width: row.width,
-        height: row.height,
-        duration_ms: row.duration_ms,
-        frames_json: row.frames_json,
-        created_at: row.file_created_at,
-      }),
-    };
-    const file = toFileObject(ref);
+    const file = toFileObject(fileRefOf(row));
     if (file) items.push({ refId: row.id, entryId: row.entry_id, role: row.role, createdAt: row.created_at, file });
   }
   const last = slice.at(-1);

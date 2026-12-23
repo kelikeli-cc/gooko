@@ -29,14 +29,10 @@ public struct ChatView: View {
     @State private var doneToast: String?
     @State private var jumpRowId: String?
     @State private var jumpNonce = 0
-    @State private var showInChatSearch = false
-    @State private var inChatQuery = ""
-    @State private var inChatMatches: [SearchMessageHit] = []
-    @State private var inChatTotalMatches = 0
-    @State private var inChatMatchIndex = 0
-    @State private var inChatSearching = false
-    @State private var inChatJumpTask: Task<Void, Never>?
-    @FocusState private var isSearchFieldFocused: Bool
+    @State private var showHistory = false
+    @State private var historySearch = ChatHistorySearch()
+    @State private var keepsHistorySearch = false
+    @State private var historyJumpTask: Task<Void, Never>?
     @State private var safeFrame: CGRect = .zero
     @State private var listFrame: CGRect = .zero
     @State private var selectionText: ChatPresentedText?
@@ -335,12 +331,6 @@ public struct ChatView: View {
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 6) {
-                    if showInChatSearch {
-                        inChatSearchBar
-                            .padding(.horizontal, 12)
-                            .padding(.top, 6)
-                            .motionTransition(.move(edge: .top).combined(with: .opacity))
-                    }
                     if appState.presentedStatus != .connected {
                         HStack(spacing: 10) {
                             if appState.presentedStatus.isTerminalError {
@@ -385,7 +375,6 @@ public struct ChatView: View {
                         .frame(maxWidth: .infinity)
                     }
                 }
-                .animation(.snappy(duration: 0.2), value: showInChatSearch)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 6) {
@@ -599,7 +588,7 @@ public struct ChatView: View {
                         title: title,
                         isReadOnly: isReadOnly,
                         other: otherAssistant,
-                        onSearch: toggleInChatSearch,
+                        onSearch: openHistory,
                         onLeave: { isInputFocused = false },
                         onOpenDetail: { showSessionDetail = true }
                     )
@@ -614,8 +603,8 @@ public struct ChatView: View {
                     .sharedBackgroundVisibility(.hidden)
                 } else {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button(action: toggleInChatSearch) { Image(systemName: "magnifyingglass") }
-                            .accessibilityLabel(L10n.t("chat.searchInChatA11y"))
+                        Button(action: openHistory) { Image(systemName: "magnifyingglass") }
+                            .accessibilityLabel(L10n.t("chat.history.title"))
                     }
                 }
             }
@@ -665,7 +654,7 @@ public struct ChatView: View {
                     appState.subscribe(conversation: conversationId)
                 }
                 defer {
-                    inChatJumpTask?.cancel()
+                    historyJumpTask?.cancel()
                     appState.unsubscribe(conversation: conversationId)
                 }
                 // A glimpse (the launch's Gooko under a notification tapped at launch) leaves its notifications.
@@ -688,35 +677,14 @@ public struct ChatView: View {
                 else { return }
                 appState.markRead(conversation: conversationId)
             }
-            .task(id: "\(showInChatSearch)|\(inChatQuery)") {
-                guard showInChatSearch else { return }
-                let trimmed = inChatQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else {
-                    inChatJumpTask?.cancel()
-                    inChatMatches = []
-                    inChatTotalMatches = 0
-                    inChatMatchIndex = 0
-                    inChatSearching = false
-                    return
-                }
-                inChatSearching = true
-                try? await Task.sleep(for: .milliseconds(160))
-                guard !Task.isCancelled else { return }
-                let result = await appState.search(
-                    query: trimmed,
-                    scope: "conversation",
+            .sheet(isPresented: $showHistory, onDismiss: historyClosed) {
+                ChatHistorySheet(
+                    appState: appState,
                     conversationId: conversationId,
-                    kinds: ["message"],
-                    limit: 200
+                    assistantName: conversationInfo?.kind == "session" ? nil : conversationInfo?.title,
+                    search: $historySearch,
+                    onGoTo: goToRecord
                 )
-                guard !Task.isCancelled else { return }
-                inChatMatches = result.response.messages
-                inChatTotalMatches = result.response.totalMessages ?? result.response.messages.count
-                inChatMatchIndex = 0
-                inChatSearching = false
-                if let first = inChatMatches.first {
-                    await jumpToSeq(first.seq)
-                }
             }
             .sheet(item: $selectionText) { item in
                 ChatTextSelectionSheet(text: item.text)
@@ -749,44 +717,21 @@ public struct ChatView: View {
             .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: attentionHapticTick)
     }
 
-    @ViewBuilder
-    private var inChatSearchBar: some View {
-        ChatInChatSearchBar(
-            query: $inChatQuery,
-            isFocused: $isSearchFieldFocused,
-            isSearching: inChatSearching,
-            matchCount: inChatMatches.count,
-            totalMatches: inChatTotalMatches,
-            matchIndex: inChatMatchIndex,
-            onStepOlder: { stepInChatMatch(delta: 1) },
-            onStepNewer: { stepInChatMatch(delta: -1) },
-            onClose: toggleInChatSearch
-        )
-    }
-
-    private func toggleInChatSearch() {
+    private func openHistory() {
         isInputFocused = false
-        showInChatSearch.toggle()
-        isSearchFieldFocused = showInChatSearch
-        guard !showInChatSearch else { return }
-        inChatJumpTask?.cancel()
-        inChatJumpTask = nil
-        inChatQuery = ""
-        inChatMatches = []
-        inChatTotalMatches = 0
-        inChatMatchIndex = 0
-        inChatSearching = false
+        showHistory = true
     }
 
-    private func stepInChatMatch(delta: Int) {
-        guard !inChatSearching, !inChatMatches.isEmpty else { return }
-        UISelectionFeedbackGenerator().selectionChanged()
-        inChatMatchIndex = (inChatMatchIndex + delta + inChatMatches.count) % inChatMatches.count
-        let target = inChatMatches[inChatMatchIndex]
-        inChatJumpTask?.cancel()
-        inChatJumpTask = Task {
-            await jumpToSeq(target.seq)
-        }
+    /// Closed without going to a message: the next look starts afresh.
+    private func historyClosed() {
+        if !keepsHistorySearch { historySearch = ChatHistorySearch() }
+        keepsHistorySearch = false
+    }
+
+    private func goToRecord(_ seq: Int) {
+        keepsHistorySearch = true
+        historyJumpTask?.cancel()
+        historyJumpTask = Task { await jumpToSeq(seq) }
     }
 
     private func jumpToSeq(_ seq: Int) async {
