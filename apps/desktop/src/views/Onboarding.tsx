@@ -209,21 +209,14 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
   const stepAnim = navDir === "forward" ? styles.paneForward : navDir === "back" ? styles.paneBack : null;
 
   // The menu path is a shade darker: it is what to look for on the host.
-  const [pathBefore, pathAfter] = t("onboarding.remoteHow2", { path: "\u0000" }).split("\u0000");
-  const howTo = [
-    { id: "open", text: t("onboarding.remoteHow1") },
-    {
-      id: "path",
-      text: (
-        <>
-          {pathBefore}
-          <span {...stylex.props(styles.menuPath)}>{t("onboarding.remotePairPath")}</span>
-          {pathAfter}
-        </>
-      ),
-    },
-    { id: "code", text: t("onboarding.remoteHow3") },
-  ];
+  const [pathBefore, pathAfter] = t("onboarding.remoteWhere", { path: "\u0000" }).split("\u0000");
+  const whereTheCodeIs = (
+    <>
+      {pathBefore}
+      <span {...stylex.props(styles.menuPath)}>{t("onboarding.remotePairPath")}</span>
+      {pathAfter}
+    </>
+  );
   const linuxHint = t("onboarding.remoteHintLinux", { install: "\u0000install\u0000", command: "\u0000command\u0000" }).split("\u0000");
 
   // Said before the server is installed: the install button is the consent. One line, or nobody reads it.
@@ -252,7 +245,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
       ) : (
         <OnboardingHead
           title={t(parsedLink ? "onboarding.confirmTitle" : "onboarding.remoteTitle")}
-          subtitle={t(parsedLink ? "onboarding.confirmFingerprintHint" : "onboarding.remoteHostNote")}
+          subtitle={parsedLink ? t("onboarding.confirmFingerprintHint") : whereTheCodeIs}
         />
       )}
 
@@ -448,17 +441,6 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
         <div key="remote" {...stylex.props(styles.pane, stepAnim)}>
           {!parsedLink ? (
             <div key="code" {...stylex.props(styles.pane)}>
-              <ol {...stylex.props(styles.howTo)}>
-                {howTo.map((item, i) => (
-                  <li key={item.id} {...stylex.props(styles.how)}>
-                    <span {...stylex.props(styles.howNumber)} aria-hidden="true">
-                      {i + 1}
-                    </span>
-                    <span>{item.text}</span>
-                  </li>
-                ))}
-              </ol>
-
               <PairByCode client={client} busy={remoteBusy} clipLink={clipLink} onPair={pairWith} onLink={setLink} />
 
               {/* No device paired yet: pair from the host Mac's own app, or, on Linux, from the server's command there.

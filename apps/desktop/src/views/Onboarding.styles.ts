@@ -230,39 +230,10 @@ export const styles = stylex.create({
   // The way out of a step, not one of its answers.
   leave: { minWidth: 0, color: colors.muted },
   // How to get the code, numbered, with a line from one step to the next.
-  howTo: { display: "flex", flexDirection: "column", gap: 14, margin: 0, padding: 0, listStyleType: "none" },
-  how: {
-    position: "relative",
-    display: "flex",
-    gap: 12,
-    fontSize: 13,
-    lineHeight: "22px",
-    color: colors.text,
-    "::before": {
-      content: { default: '""', ":last-child": "none" },
-      position: "absolute",
-      insetInlineStart: 10.5,
-      top: 26,
-      bottom: -10,
-      width: 1,
-      backgroundColor: colors.line,
-    },
-  },
-  howNumber: {
-    display: "grid",
-    flexShrink: 0,
-    placeItems: "center",
-    width: 22,
-    height: 22,
-    borderRadius: "50%",
-    backgroundColor: colors.tray,
-    fontSize: 12,
-    fontWeight: 500,
-    fontVariantNumeric: "tabular-nums",
-    color: colors.ink,
-  },
   menuPath: {
     color: colors.ink,
+    // Broken between the menus, not within a name.
+    wordBreak: "keep-all",
   },
   // No device paired yet: a quiet disclosure under the field's hint, starting where the hint does (the chevron trails).
   remoteGuide: {

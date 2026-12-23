@@ -2,7 +2,9 @@
 // draft-irtf-cfrg-cpace-21 defines it: suite CPACE-X25519-SHA512, initiator and responder, with the key confirmation of
 // its section 10.4. A person in the middle learns nothing to test guesses against later: every guess costs a try online.
 // X25519, SHA-512 and HMAC are OpenSSL's; only the map to the curve and the framing are written here, and the draft's
-// test vectors hold them (test/cpace.test.ts). iOS has the same in apps/ios/Gooko/Network/CPace.swift.
+// test vectors hold them (test/cpace.test.ts). One departure: the draft (section 10.10) wants the map in constant time,
+// and BigInt is not. The difference is microseconds, under the noise of one machine and more so of a network, and a code
+// gives at most five samples of it, each with another random value. iOS has the same in apps/ios/Gooko/Network/CPace.swift.
 import { createHash, createHmac, createPrivateKey, createPublicKey, diffieHellman, randomBytes, timingSafeEqual } from "node:crypto";
 
 export type CPaceRole = "initiator" | "responder";
@@ -83,13 +85,16 @@ export function cpaceGenerator({ password, channel, sid }: CPaceInput): Buffer {
 const PRIVATE_DER = Buffer.from("302e020100300506032b656e04220420", "hex");
 const PUBLIC_DER = Buffer.from("302a300506032b656e032100", "hex");
 
-/** X25519; throws when the result is the neutral element (OpenSSL refuses it), where CPace must abort. */
+/** X25519; throws when the result is the neutral element, where CPace must abort. */
 export function x25519(scalar: Uint8Array, point: Uint8Array): Buffer {
   if (scalar.length !== 32 || point.length !== 32) throw new Error("X25519 takes 32 bytes");
-  return diffieHellman({
+  const shared = diffieHellman({
     privateKey: createPrivateKey({ key: Buffer.concat([PRIVATE_DER, scalar]), format: "der", type: "pkcs8" }),
     publicKey: createPublicKey({ key: Buffer.concat([PUBLIC_DER, point]), format: "der", type: "spki" }),
   });
+  // OpenSSL throws by itself; not every library Electron may come with has to.
+  if (shared.every((byte) => byte === 0)) throw new Error("X25519 gave the neutral element");
+  return shared;
 }
 
 /** What each side says of itself (`ADa`, `ADb`): its role, so neither one's proof can be played back to it. */

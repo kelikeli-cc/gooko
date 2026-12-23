@@ -83,8 +83,10 @@
 "devices.qrA11y" = "Pairing QR code";
 "devices.pairExpiresIn" = "Expires in %@";
 "devices.pairExpired" = "This code has expired";
-"devices.pairAddress" = "Address: %@";
-"devices.securityCode" = "Security code %@";
+"devices.pairOther" = "Other ways to connect";
+"devices.pairLink" = "Pairing link";
+"devices.pairAddress" = "Address";
+"devices.securityCode" = "Security code";
 "devices.pairRefresh" = "New code";
 "devices.pairFailed" = "Your computer didn’t return a pairing code";
 "settings.thisDevice" = "This device";
@@ -134,9 +136,10 @@
 "pairing.code" = "Pairing code";
 "pairing.codeFooter" = "On your computer, open Settings → Computer & devices → Pair new device";
 "pairing.address" = "Computer address";
-"pairing.addressFooter" = "Shown below the pairing code";
-"pairing.addressFound" = "Found “%@” nearby";
-"pairing.addressPick" = "Several computers nearby are waiting to be paired. Choose one.";
+"pairing.addressFooter" = "Under “Other ways to connect” in the pairing window";
+"pairing.addressByHand" = "Enter an address";
+"pairing.addressNearby" = "Use a computer nearby";
+"pairing.nearby" = "Computers nearby";
 "pairing.badAddress" = "Not an address. One looks like 192.168.1.20.";
 "pairing.pasteLink" = "Paste pairing link";
 "pairing.stoppedReconnect" = "Auto-reconnect stopped. Scan a QR code to pair again.";

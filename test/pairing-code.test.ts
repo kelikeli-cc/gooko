@@ -141,6 +141,38 @@ test("a guess is counted once the server answered it, also when the other side j
   assert.deepEqual(connect("192.168.1.99")(pairAsDevice(shortCode, tls.fingerprint).first), { t: "pair_failed", reason: "locked" });
 });
 
+test("making a new code ends the one before it: its link, its digits, and an exchange begun with them", () => {
+  const { store, desk, tls, connect, attempt } = host();
+  const old = desk.invite(TEST_USER);
+  const say = connect();
+  const exchange = pairAsDevice(old.shortCode, tls.fingerprint);
+  const reply = say(exchange.first);
+  assert.ok(reply?.t === "pair_share");
+  const next = desk.invite(TEST_USER);
+  assert.equal(say({ t: "pair_proof", proof: exchange.prove(reply) ?? "", name: "Laptop" })?.t, "pair_failed");
+  assert.equal(connect()({ t: "pair", code: old.code, name: "Laptop" })?.t, "pair_failed");
+  assert.equal(attempt(old.shortCode)?.t, "pair_failed");
+  assert.equal(store.listDevices().length, 0);
+  assert.equal(attempt(next.shortCode)?.t, "paired");
+});
+
+test("the owner's log says once that a code ran out of tries and where from, and nothing of the code", (t) => {
+  const warn = t.mock.method(console, "warn", () => undefined);
+  const { desk, attempt } = host();
+  const { shortCode } = desk.invite(TEST_USER);
+  for (let i = 0; i < 7; i++) attempt(wrong(shortCode), "192.168.1.66");
+  const lines = warn.mock.calls.map((call) => call.arguments.join(" "));
+  assert.equal(lines.length, 1);
+  assert.match(lines[0]!, /192\.168\.1\.66/);
+  assert.doesNotMatch(lines[0]!, new RegExp(`${shortCode}|${wrong(shortCode)}`));
+});
+
+test("the server takes only a session id of the length devices make", () => {
+  const { first } = pairAsDevice("48291730", "AA:01");
+  assert.ok(pairAsServer("48291730", "AA:01", first));
+  for (const bytes of [0, 15, 48]) assert.equal(pairAsServer("48291730", "AA:01", { ...first, sid: Buffer.alloc(bytes).toString("base64url") }), undefined);
+});
+
 test("a connection gets one exchange: no second guess, and no proof without a start", () => {
   const { store, desk, tls, connect } = host();
   const { shortCode } = desk.invite(TEST_USER);

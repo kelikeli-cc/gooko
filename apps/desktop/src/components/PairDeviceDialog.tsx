@@ -1,18 +1,19 @@
-// The dialog that shows a fresh one-time pairing from the server for 10 minutes: digits to type, a QR code to scan, and
-// the link behind both for a computer the digits do not reach.
+// The dialog that shows a fresh one-time pairing from the server for 10 minutes: digits to type and a QR code to scan.
+// What only some need is folded under them: the address, for a device that does not find this computer by itself, and the
+// link.
 
 import * as stylex from "@stylexjs/stylex";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
+import { CodeTiles } from "@/components/ui/CodeField";
 import { Dialog } from "@/components/ui/Dialog";
 import { Tick } from "@/components/ui/floating";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
-import { IconArrowRotateClockwise, IconCheckmark1, IconSquareBehindSquare1 } from "@/icons/central";
-import { sharedStyles } from "@/theme/shared.styles";
-import { colors } from "@/theme/tokens.stylex";
-import { shortAddress, spacedCode } from "../../../../src/shared/pairing-text.ts";
+import { IconChevronRightMedium } from "@/icons/central";
+import { colors, layout, motion, radii } from "@/theme/tokens.stylex";
+import { shortAddress } from "../../../../src/shared/pairing-text.ts";
 import { type GookoClient, useClient } from "../client.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
@@ -27,6 +28,8 @@ interface PairingOffer {
   readonly fingerprint: string;
   readonly expiresAt: number;
 }
+
+const QR_SIZE = 168;
 
 function formatCountdown(ms: number): string {
   const total = Math.max(0, Math.ceil(ms / 1000));
@@ -60,6 +63,10 @@ export function PairDeviceDialog({
   const [now, setNow] = useState(Date.now());
   const [baselineIds, setBaselineIds] = useState<readonly string[] | undefined>();
   const [pairedDeviceId, setPairedDeviceId] = useState<string | undefined>();
+  // Only a Mac tells the devices around it where it is (src/pairing-beacon.ts): for any other host the address is needed.
+  const announced = useClient(client, () => client.hostInfo?.platform === "darwin");
+  const [otherOpen, setOtherOpen] = useState(false);
+  const otherId = useId();
   const reqId = useRef(0);
   const knownDeviceIdsRef = useRef(knownDeviceIds);
   knownDeviceIdsRef.current = knownDeviceIds;
@@ -100,6 +107,7 @@ export function PairDeviceDialog({
     if (open) {
       setBaselineIds(knownDeviceIdsRef.current ? [...knownDeviceIdsRef.current] : undefined);
       setPairedDeviceId(undefined);
+      setOtherOpen(!announced);
       void generate();
     } else {
       reqId.current += 1;
@@ -110,7 +118,7 @@ export function PairDeviceDialog({
       setBaselineIds(undefined);
       setPairedDeviceId(undefined);
     }
-  }, [open, generate]);
+  }, [open, generate, announced]);
 
   useEffect(() => {
     if (!open || pairedDeviceId) return;
@@ -135,83 +143,81 @@ export function PairDeviceDialog({
       description={member ? t("members.inviteDesc", { name: member.name }) : t("devices.pairDialogDesc")}
       size="sm"
       closeLabel={t("common.close")}
-      footer={
-        <>
-          <Button
-            variant="ghost"
-            icon={<Icon icon={copied ? IconCheckmark1 : IconSquareBehindSquare1} size={14} />}
-            disabled={!offer || expired}
-            onClick={() => offer && void copy(offer.link)}
-          >
-            {copied ? t("session.copied") : t("common.copyLink")}
-          </Button>
-          <Button variant="secondary" icon={<Icon icon={IconArrowRotateClockwise} size={14} />} loading={loading} onClick={regenerate}>
-            {t("devices.pairRegenerate")}
-          </Button>
-          <Button onClick={() => onOpenChange(false)}>{t("common.close")}</Button>
-        </>
-      }
     >
       {loading && !offer ? (
         <Loading label={t("chat.loading")} xstyle={styles.body}>
-          <Skeleton width={180} height={28} line />
-          <Skeleton width={188} height={188} radius={12} />
-          <Skeleton width={220} height={12} line />
+          <Skeleton width="100%" height={44} radius={8} />
+          <Skeleton width={160} height={12} line />
+          <Skeleton width={QR_SIZE} height={QR_SIZE} radius={12} />
         </Loading>
       ) : error ? (
-        <div {...stylex.props(styles.errorBox)}>
-          <p {...stylex.props(sharedStyles.note)} role="alert">
+        <div {...stylex.props(styles.failed)}>
+          <p {...stylex.props(styles.failedText)} role="alert">
             {error}
           </p>
+          <Button variant="secondary" loading={loading} onClick={regenerate}>
+            {t("settings.retry")}
+          </Button>
         </div>
       ) : offer ? (
         <div {...stylex.props(styles.body)}>
           <div {...stylex.props(styles.codeBlock)}>
-            <span {...stylex.props(sharedStyles.mono, styles.code, expired && styles.codeExpired)}>{spacedCode(offer.shortCode)}</span>
-            {pairedDeviceId ? (
-              <span {...stylex.props(styles.paired)} role="status">
-                <span {...stylex.props(styles.pairedTick)} aria-hidden="true">
-                  <Tick />
+            <CodeTiles code={offer.shortCode} faded={expired} />
+            <div {...stylex.props(styles.under)}>
+              {pairedDeviceId ? (
+                <span {...stylex.props(styles.paired)} role="status">
+                  <span {...stylex.props(styles.pairedTick)} aria-hidden="true">
+                    <Tick />
+                  </span>
+                  <StatusText tone="ok" dot={false}>
+                    {t("devices.pairDone")}
+                  </StatusText>
                 </span>
-                <StatusText tone="ok" dot={false}>
-                  {t("devices.pairDone")}
+              ) : (
+                <StatusText tone={expired ? "warn" : "muted"} dot={expired}>
+                  {expired ? t("devices.pairExpired") : t("devices.pairExpiresIn", { time: formatCountdown(remaining) })}
                 </StatusText>
-              </span>
-            ) : (
-              <StatusText tone={expired || remaining < 90_000 ? "warn" : "muted"} dot={expired}>
-                {expired ? t("devices.pairExpired") : t("devices.pairExpiresIn", { time: formatCountdown(remaining) })}
-              </StatusText>
-            )}
+              )}
+              <button type="button" {...stylex.props(styles.textButton)} disabled={loading} onClick={regenerate}>
+                {t("devices.pairRegenerate")}
+              </button>
+            </div>
           </div>
 
-          <div {...stylex.props(styles.qrBox)}>
-            <QrCode value={offer.link} size={184} label={t("devices.pairQrLabel")} expired={expired} />
-            {expired && (
-              <div {...stylex.props(styles.qrOverlay)}>
-                <Button size="sm" icon={<Icon icon={IconArrowRotateClockwise} size={14} />} onClick={regenerate}>
-                  {t("devices.pairRegenerate")}
-                </Button>
-              </div>
-            )}
-          </div>
+          <QrCode value={offer.link} size={QR_SIZE} label={t("devices.pairQrLabel")} expired={expired} />
 
-          <dl {...stylex.props(styles.facts)}>
-            {offer.urls.length > 0 && (
-              <>
+          <div {...stylex.props(styles.other)}>
+            <button
+              type="button"
+              aria-expanded={otherOpen}
+              aria-controls={otherId}
+              {...stylex.props(styles.otherToggle)}
+              onClick={() => setOtherOpen(!otherOpen)}
+            >
+              {t("devices.pairOther")}
+              <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.chevron, otherOpen && styles.chevronOpen).className} />
+            </button>
+            {otherOpen && (
+              <dl id={otherId} {...stylex.props(styles.facts)}>
                 <dt>{t("devices.pairAddresses")}</dt>
-                <dd {...stylex.props(sharedStyles.mono, styles.fact)}>
+                <dd {...stylex.props(styles.fact)}>
                   {offer.urls.map((url) => (
                     <span key={url}>{shortAddress(url)}</span>
                   ))}
                 </dd>
-              </>
+                <dt>{t("devices.pairLink")}</dt>
+                <dd {...stylex.props(styles.fact)}>
+                  <button type="button" {...stylex.props(styles.textButton)} disabled={expired} onClick={() => void copy(offer.link)}>
+                    {copied ? t("session.copied") : t("common.copyLink")}
+                  </button>
+                </dd>
+                <dt>{t("devices.pairSecurityCode")}</dt>
+                <dd {...stylex.props(styles.fact)} title={offer.fingerprint}>
+                  {shortFingerprint(offer.fingerprint)}
+                </dd>
+              </dl>
             )}
-            <dt>{t("devices.pairSecurityCode")}</dt>
-            <dd {...stylex.props(sharedStyles.mono, styles.fact)} title={offer.fingerprint}>
-              {shortFingerprint(offer.fingerprint)}
-            </dd>
-          </dl>
-          <p {...stylex.props(styles.note)}>{t("devices.pairSecurityNote")}</p>
+          </div>
         </div>
       ) : null}
     </Dialog>
@@ -219,53 +225,60 @@ export function PairDeviceDialog({
 }
 
 const styles = stylex.create({
-  body: {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    gap: 14,
-    paddingBlock: 4,
-    paddingInline: 0,
-  },
-  errorBox: {
-    paddingBlock: 8,
-    paddingInline: 0,
-  },
-  qrBox: {
+  body: { display: "flex", flexDirection: "column", alignItems: "center", gap: 20, paddingTop: 4 },
+  failed: { display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 12 },
+  failedText: { margin: 0, color: colors.ink },
+  codeBlock: { display: "flex", flexDirection: "column", gap: 10, width: "100%" },
+  under: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  textButton: {
+    // Easier to hit than the word is tall, without moving it.
     position: "relative",
-    display: "grid",
-    placeItems: "center",
-  },
-  qrOverlay: {
-    position: "absolute",
-    inset: 0,
-    display: "grid",
-    placeItems: "center",
-  },
-  codeBlock: { display: "flex", flexDirection: "column", alignItems: "center", gap: 4 },
-  code: {
-    fontSize: 20,
-    lineHeight: "28px",
-    fontWeight: 600,
-    letterSpacing: "0.1em",
-    fontVariantNumeric: "tabular-nums",
+    "::after": { content: '""', position: "absolute", insetBlock: -6, insetInline: -6 },
+    padding: 0,
+    borderWidth: 0,
+    borderRadius: radii.xs,
+    backgroundColor: "transparent",
+    font: "inherit",
+    fontWeight: 500,
     color: colors.strong,
-    userSelect: "text",
+    textDecorationLine: { default: "none", ":hover:not(:disabled)": "underline" },
+    textUnderlineOffset: "3px",
+    opacity: { default: null, ":disabled": 0.5 },
   },
-  codeExpired: { color: colors.hint, textDecorationLine: "line-through" },
   paired: { display: "inline-flex", alignItems: "center", gap: 6 },
   pairedTick: { display: "grid", placeItems: "center", color: colors.ok },
+  other: { width: "100%", paddingTop: 14, borderTopWidth: "0.5px", borderTopStyle: "solid", borderTopColor: colors.line },
+  otherToggle: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    width: "100%",
+    padding: 0,
+    borderWidth: 0,
+    backgroundColor: "transparent",
+    font: "inherit",
+    color: { default: colors.muted, ":hover": colors.ink },
+  },
+  chevron: { color: colors.hint, transitionProperty: "transform", transitionDuration: motion.fast, transitionTimingFunction: layout.ease },
+  chevronOpen: { transform: "rotate(90deg)" },
   facts: {
     display: "grid",
     gridTemplateColumns: "auto minmax(0, 1fr)",
-    columnGap: 12,
-    rowGap: 6,
-    width: "100%",
-    margin: 0,
-    fontSize: 12,
-    lineHeight: "18px",
+    columnGap: 16,
+    rowGap: 8,
+    marginBlock: 0,
+    marginInline: 0,
+    paddingTop: 12,
     color: colors.muted,
   },
-  fact: { display: "flex", flexDirection: "column", margin: 0, color: colors.ink, userSelect: "text", overflowWrap: "anywhere" },
-  note: { width: "100%", margin: 0, fontSize: 12, color: colors.muted },
+  fact: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "flex-end",
+    margin: 0,
+    fontVariantNumeric: "tabular-nums",
+    color: colors.ink,
+    userSelect: "text",
+    overflowWrap: "anywhere",
+  },
 });

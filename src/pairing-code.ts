@@ -24,12 +24,14 @@ export const exchangeInput = (digits: string, fingerprint: string, sid: Uint8Arr
   sid,
 });
 
+const SID_BYTES = 16;
+
 const decode = (text: string) => Buffer.from(text, "base64url");
 const encode = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url");
 
 /** The device's side. `fingerprint`: the certificate of the connection the messages go over. */
 export function pairAsDevice(digits: string, fingerprint: string): { first: Message<"pair_code">; prove(reply: Message<"pair_share">): string | undefined } {
-  const sid = randomBytes(16);
+  const sid = randomBytes(SID_BYTES);
   const exchange = new CPace("initiator", exchangeInput(digits, fingerprint, sid));
   return {
     first: { t: "pair_code", slot: digits.slice(0, 1), sid: encode(sid), share: encode(exchange.share) },
@@ -41,13 +43,15 @@ export function pairAsDevice(digits: string, fingerprint: string): { first: Mess
   };
 }
 
-/** The server's side: its answer, and the check of the proof that must come back. Undefined for a share it refuses. */
+/** The server's side: its answer, and the check of the proof that must come back. Undefined for a share or a session id it refuses. */
 export function pairAsServer(
   digits: string,
   fingerprint: string,
   first: Message<"pair_code">,
 ): { reply: Message<"pair_share">; proves(proof: string): boolean } | undefined {
-  const exchange = new CPace("responder", exchangeInput(digits, fingerprint, decode(first.sid)));
+  const sid = decode(first.sid);
+  if (sid.length !== SID_BYTES) return undefined;
+  const exchange = new CPace("responder", exchangeInput(digits, fingerprint, sid));
   const keys = keysFor(exchange, first.share);
   if (!keys) return undefined;
   return {

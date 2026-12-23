@@ -256,42 +256,23 @@ private struct PairNewDeviceSheet: View {
                     if let errorText {
                         Text(errorText).font(GookoFont.meta).foregroundStyle(.primary).multilineTextAlignment(.center)
                     } else if link != nil {
-                        VStack(spacing: 4) {
-                            Text(
-                                expired
-                                    ? L10n.t("devices.pairExpired")
-                                    : L10n.t("devices.pairExpiresIn", Self.countdown(remaining))
-                            )
-                            .font(GookoFont.metaDigits)
-                            .foregroundStyle(expired ? AlertTone.waiting.ink : .secondary)
-                            if !addresses.isEmpty {
-                                Text(L10n.t("devices.pairAddress", addresses.joined(separator: " · ")))
-                                    .font(GookoFont.metaDigits)
-                                    .foregroundStyle(.secondary)
-                                    .multilineTextAlignment(.center)
-                                    .textSelection(.enabled)
-                            }
-                            Text(L10n.t("devices.securityCode", TLSFingerprint.shortDisplay(fingerprint)))
-                                .font(GookoFont.metaDigits)
-                                .foregroundStyle(.secondary)
-                        }
+                        Text(
+                            expired
+                                ? L10n.t("devices.pairExpired")
+                                : L10n.t("devices.pairExpiresIn", Self.countdown(remaining))
+                        )
+                        .font(GookoFont.metaDigits)
+                        .foregroundStyle(expired ? AlertTone.waiting.ink : .secondary)
                     }
-                    HStack(spacing: 12) {
-                        if let link, !expired {
-                            ShareLink(item: link) {
-                                Label(L10n.t("common.share"), systemImage: "square.and.arrow.up")
-                            }
+                    if expired || errorText != nil {
+                        Button(L10n.t("devices.pairRefresh")) { Task { await generate() } }
                             .buttonStyle(.bordered)
                             .buttonBorderShape(.capsule)
-                        }
-                        if expired || errorText != nil {
-                            Button(L10n.t("devices.pairRefresh")) { Task { await generate() } }
-                                .buttonStyle(.bordered)
-                                .buttonBorderShape(.capsule)
-                                .disabled(loading)
-                        }
+                            .font(GookoFont.secondaryMedium)
+                            .disabled(loading)
+                    } else if let link {
+                        otherWays(link)
                     }
-                    .font(GookoFont.secondaryMedium)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 24)
@@ -307,6 +288,30 @@ private struct PairNewDeviceSheet: View {
         }
         .presentationDetents([.large])
         .task { await generate() }
+    }
+
+    /// What only some need: the address, for a device that does not find this computer by itself, and the link.
+    private func otherWays(_ link: String) -> some View {
+        DisclosureGroup(L10n.t("devices.pairOther")) {
+            VStack(spacing: 10) {
+                if !addresses.isEmpty {
+                    LabeledContent(L10n.t("devices.pairAddress")) {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            ForEach(addresses, id: \.self) { Text($0) }
+                        }
+                        .textSelection(.enabled)
+                    }
+                }
+                LabeledContent(L10n.t("devices.securityCode"), value: TLSFingerprint.shortDisplay(fingerprint))
+                LabeledContent(L10n.t("devices.pairLink")) {
+                    ShareLink(item: link) { Text(L10n.t("common.share")) }.foregroundStyle(.primary)
+                }
+            }
+            .padding(.top, 10)
+        }
+        .font(GookoFont.metaDigits)
+        .foregroundStyle(.secondary)
+        .tint(.secondary)
     }
 
     private func generate() async {
