@@ -312,7 +312,7 @@ const sessionTools = [
     name: "create_session",
     label: "Create session",
     description:
-      "Open an isolated session (coding or non-coding research/testing) and send `message` as its first prompt; returns the session id at once and creates/links its task automatically. In a git project it gets worktrees by the project's defaults (Primary; secondary folders stay attached as references) unless worktree=false or `folder_worktrees` gives the plan per repo. Omit `project` for a scratch folder (API evaluations, browser investigations, comparisons, or documents).",
+      "Open an isolated session (coding or non-coding research/testing) and send `message` as its first prompt; returns its id at once; the session is a task on your list. In a git project it gets worktrees by the project's defaults (Primary; secondary folders stay attached as references) unless worktree=false or `folder_worktrees` gives the plan per repo. Omit `project` for a scratch folder (API evaluations, browser investigations, comparisons, or documents).",
     parameters: Type.Object({
       project: Type.Optional(Type.String({ description: "Project id (see <gooko-projects>); omit for a scratch folder" })),
       title: Type.String({ description: "Short title; also names the branch (English works best)" }),
@@ -336,11 +336,14 @@ const sessionTools = [
         ),
       ),
       skip_setup: Type.Optional(Type.Boolean({ description: "Skip setup.sh for the new worktree" })),
-      task: Type.Optional(
-        Type.String({
+      separate: Type.Optional(
+        Type.Boolean({
           description:
-            'The task this session works on. In a project, look first with list_tasks and that project (once a turn is enough), then pass an open task\'s id to carry it on, or "new" for a separate goal (also when nothing is open there). "none": a look-up whose result only you need (requires follow_up_on_complete). Left out in a project where you have open tasks, the call is refused once with the list',
+            "In a project: this is a goal of its own, apart from your open tasks there. Look first with list_tasks and that project (once a turn is enough), and carry one of them on with send_to_session when it is the same work. Left out where you have open tasks, the call is refused once with the list",
         }),
+      ),
+      suggestion: Type.Optional(
+        Type.String({ description: "Id of the waiting suggestion this starts on (list_tasks with `suggestions`), when your person asked for that one" }),
       ),
       extra_dirs: Type.Optional(Type.Array(Type.String(), { description: "More project ids or folders to attach" })),
       follow_up_on_complete: Type.Optional(
@@ -390,26 +393,13 @@ const sessionTools = [
     name: "stop_session",
     label: "Stop session",
     description:
-      "Stop a running session (abort its active turn). Use when your person asks to stop or cancel a session, or right before archive_session on a running session. Refuses if your person is directly driving the current turn unless force=true.",
+      "Stop a running session (abort its active turn). Use when your person asks to stop or cancel a session. Refuses if your person is directly driving the current turn unless force=true.",
     parameters: Type.Object({
       session: Type.String({ description: "Session id to stop" }),
       force: Type.Optional(Type.Boolean({ description: "Stop even if your person started the current turn (only when they explicitly asked you to stop it)" })),
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
       return json(await host(ctx, "stop_session", params));
-    },
-  }),
-  defineTool({
-    name: "archive_session",
-    label: "Archive session",
-    description:
-      "Close a finished session: hidden from the list, its process stopped, its worktree removed when it has no uncommitted changes (the branch stays). Its task stays open. Ask your person first unless they asked for it.",
-    parameters: Type.Object({
-      session: Type.String({ description: "Session id to archive" }),
-      delete_branch: Type.Optional(Type.Boolean({ description: "Also delete the local git branch after trashing a clean worktree" })),
-    }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return json(await host(ctx, "archive_session", params));
     },
   }),
   getProjectTool,

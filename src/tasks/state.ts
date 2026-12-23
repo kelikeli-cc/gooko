@@ -68,14 +68,11 @@ export const DONE_BY_SERVER = "auto";
 
 /** The marks of a task that where it stands depends on. */
 export interface TaskMarks {
-  readonly owner: "assistant" | "person";
   readonly doneAt?: number | null;
   readonly needsKind?: "input" | "review" | null;
   readonly needsText?: string | null;
   readonly proposedDone?: boolean;
   readonly doneNote?: string | null;
-  /** YYYY-MM-DD: a person's own task is theirs to do from that day. */
-  readonly dueOn?: string | null;
   /** Set aside since (none: not set aside), */
   readonly parkedAt?: number | null;
   /** until (none: no time set), */
@@ -95,9 +92,6 @@ export interface TaskStatus {
   readonly activity?: "running" | "queued" | "preparing" | "jobs" | "checks" | "handing_back";
 }
 
-/** The day a moment falls on where the server runs, YYYY-MM-DD (the day a person's own task is due on is theirs). */
-export const localDay = (at: number): string => new Date(at).toLocaleDateString("en-CA");
-
 /** Set aside and still so at `now`: a park whose time came no longer holds, whether or not that was written down yet. */
 export const parkHolds = (task: Pick<TaskMarks, "parkedAt" | "parkUntil">, now: number): boolean =>
   Boolean(task.parkedAt) && !(task.parkUntil != null && task.parkUntil <= now);
@@ -110,31 +104,23 @@ const withLine = (line: string | null | undefined) => (line ? { line } : {});
 
 /**
  * Where a task stands at `now`: the first row that holds. done; blocked (a question waits on its person, or it
- * failed); parked; yours (a to-do, ready to finish, a park whose time came, the person's own task that is due); running
- * (including a result on its way to the assistant); news (a reply nobody read); quiet. Its pull request's checks are
- * GitHub at work, not the assistant: they keep nothing running and hide no reply, a quiet task only says it waits.
- * A person's own task never looks at a session: it is parked, due or theirs (`mine`).
+ * failed); parked; yours (a to-do, ready to finish, a park whose time came); running (including a result on its way to
+ * the assistant); news (a reply nobody read); quiet. Its pull request's checks are GitHub at work, not the assistant:
+ * they keep nothing running and hide no reply, a quiet task only says it waits.
  */
 export function attentionOf(task: TaskMarks, facts: SessionFacts, now: number): TaskStatus {
   if (task.doneAt) return { attention: "done", reason: "done", ...withLine(task.doneNote) };
-  const assistant = task.owner === "assistant";
-  if (assistant) {
-    if (facts.phase === "asking") return { attention: "blocked", reason: "question", ...withLine(facts.question) };
-    if (task.needsKind === "input") return { attention: "blocked", reason: "question", ...withLine(task.needsText) };
-    if (facts.phase === "failed") return { attention: "blocked", reason: "failed", ...withLine(facts.error) };
-  }
+  if (facts.phase === "asking") return { attention: "blocked", reason: "question", ...withLine(facts.question) };
+  if (task.needsKind === "input") return { attention: "blocked", reason: "question", ...withLine(task.needsText) };
+  if (facts.phase === "failed") return { attention: "blocked", reason: "failed", ...withLine(facts.error) };
   // Set aside with a to-do on it: the to-do stays, and comes back with it.
-  const todo = assistant && task.needsKind === "review";
+  const todo = task.needsKind === "review";
   if (parkHolds(task, now)) return { attention: "parked", reason: "parked", ...withLine(todo ? task.needsText : undefined) };
   if (todo) return { attention: "yours", reason: "todo", ...withLine(task.needsText) };
-  if (assistant && task.proposedDone) return { attention: "yours", reason: "ready", ...withLine(task.doneNote) };
+  if (task.proposedDone) return { attention: "yours", reason: "ready", ...withLine(task.doneNote) };
   if (task.wokeAt || parkDue(task, now)) return { attention: "yours", reason: "woke", ...withLine(task.parkNote) };
-  if (!assistant) return task.dueOn && task.dueOn <= localDay(now) ? { attention: "yours", reason: "due" } : { attention: "quiet", reason: "mine" };
   if (facts.phase === "running") return { attention: "running", reason: "running", activity: facts.activity ?? "running" };
   if (facts.handingBack) return { attention: "running", reason: "running", activity: "handing_back" };
-  if (facts.phase === "idle") {
-    if (facts.unread) return { attention: "news", reason: "reply" };
-    return { attention: "quiet", reason: "idle", ...(facts.checksPending ? { activity: "checks" as const } : {}) };
-  }
-  return { attention: "quiet", reason: "no_session" };
+  if (facts.unread) return { attention: "news", reason: "reply" };
+  return { attention: "quiet", reason: "idle", ...(facts.checksPending ? { activity: "checks" as const } : {}) };
 }

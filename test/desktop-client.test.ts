@@ -237,14 +237,12 @@ test("tasks and suggestions come whole with welcome and with each `tasks` messag
       userId: "u1",
       list: "main_u1",
       title: id,
-      owner: "person",
       attention: "quiet",
-      reason: "mine",
-      priority: "medium",
+      reason: "idle",
       createdAt: 1,
       updatedAt: 1,
     }) as const;
-  const suggestion = (id: string) => ({ id, userId: "u1", list: "main_u1", title: id, priority: "medium", createdAt: 1, expiresAt: 2 }) as const;
+  const suggestion = (id: string) => ({ id, userId: "u1", list: "main_u1", title: id, createdAt: 1, expiresAt: 2 }) as const;
   let changes = 0;
   client.onChange(() => {
     changes += 1;

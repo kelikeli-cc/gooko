@@ -1,9 +1,9 @@
 // Keeps tasks in step with what happens to their sessions. Where a task stands is worked out when read, so nothing here
 // stores it; what this does is the few things that have to happen at a moment: the marks of the last stop go when a new
 // turn begins, the to-do line a turn ends on is written as one, a merged pull request makes a task ready to close, a
-// park ends when its time comes or its task needs its person, a session that is gone leaves its task, a task that newly
-// needs its person is notified once, and what the server tidies up by itself (src/tasks/cleanup.ts) is done: an
-// assistant's task nothing moved on for a week is finished, and a session of no open task is archived.
+// park ends when its time comes or its task needs its person, a task that newly needs its person is notified once, and
+// what the server tidies up by itself (src/tasks/cleanup.ts) is done: a task nothing moved on for a week is finished, and
+// a finished one's folder is put away.
 
 import type { ConversationHost } from "../conversations.ts";
 import { lastAssistantFromEntries } from "../gooko/helpers.ts";
@@ -77,8 +77,7 @@ export function sessionFactsOf(store: Store, host: Pick<Host, "conversationInfo"
 /**
  * The notification of a task that newly needs its person, or undefined when this change tells them nothing new: once
  * on entering `blocked` and once on entering `yours`, never for news, parked, quiet, a result ready to finish (its
- * pull request merged is not news worth a sound: it waits on the list) or their own task coming due (it waits on the
- * list too; the hourly look just after midnight would ring for it). A park whose time came is told by the watch when
+ * pull request merged is not news worth a sound: it waits on the list). A park whose time came is told by the watch when
  * it ends it (`woke`), not here; a follow-up's result was told by its own note. `reported`: its session's result went
  * to the assistant that opened it, whose reply is the one notification. The body starts with why, as the task list
  * words it, so it reads on its own under the task's title.
@@ -89,7 +88,6 @@ export function taskNotification(home: GookoHome, store: Store, transition: Task
   if (from === undefined || reported || transition.byPerson || transition.told) return undefined;
   const { attention, reason, line } = task.status;
   if (attention !== "blocked" && attention !== "yours") return undefined;
-  const session = task.sessionId ? store.conversation(task.sessionId) : undefined;
   const words = (en: string, zh: string) => say(clientUiLanguage(store, task.userId), en, zh);
   const status =
     reason === "todo"
@@ -98,7 +96,7 @@ export function taskNotification(home: GookoHome, store: Store, transition: Task
         ? words("Stopped on an error", "运行出错")
         : // A session's own question is already notified when its turn ends (src/push/triggers.ts); one its
           // assistant wrote on the task (no card in the session) is not.
-          reason === "question" && (!session || task.needsKind === "input")
+          reason === "question" && task.needsKind === "input"
           ? words("Needs your answer", "等你回答")
           : undefined;
   return status ? taskEvent(home, store, task, status, line) : undefined;
@@ -110,20 +108,16 @@ export function parkNotification(home: GookoHome, store: Store, task: TaskView):
   return taskEvent(home, store, task, status, task.status.line);
 }
 
-/** Told in its session when it has one, else in the conversation whose list it is on, under the task's title. */
+/** Told in its conversation, under its title. */
 function taskEvent(home: GookoHome, store: Store, task: TaskView, status: string, line: string | undefined): PushNotifyEvent {
-  const session = task.sessionId ? store.conversation(task.sessionId) : undefined;
   const body = line ? say(clientUiLanguage(store, task.userId), `${status}: ${line}`, `${status}：${line}`) : status;
-  return pushEvent({ home, store }, task.userId, session?.id ?? task.list, { title: task.title, body, kind: "reply" });
+  return pushEvent({ home, store }, task.userId, task.id, { title: task.title, body, kind: "reply" });
 }
 
 /** What keeps the app icon's count: how many tasks stop on each person, and when that number moved. */
 type AppBadge = { countBlockedTasks(count: (userId: string) => number): void; syncBadge(userId: string): void };
 
 const blockedIn = (tasks: readonly TaskView[]): number => tasks.filter((task) => task.status.attention === "blocked").length;
-
-/** How far back a finished task's session is still looked for (as long as the task is on the page). */
-const DONE_SWEEP_MS = 3 * 86_400_000;
 
 export class TaskWatch {
   readonly tasks: Tasks;
@@ -134,8 +128,10 @@ export class TaskWatch {
   /** The sessions seen running at the last list change, to tell a turn's start and end. */
   /** Whether a session has a pull request open that its badge does not show (PrFollower.hasOpenPr): the cleanup leaves it then. */
   hasOpenPr?: (sessionId: string) => Promise<boolean>;
+  /** Stops what a finished session left running: its commands, its start script. */
+  stopWork?: (sessionId: string) => void;
   readonly #running = new Set<string>();
-  /** Sessions being archived (for the task an assistant dropped, or by the cleanup rule), and the ones whose archive just failed. */
+  /** Finished sessions whose folder is being put away, and the ones where that just failed. */
   readonly #puttingAway = new Set<string>();
   readonly #archive: ((sessionId: string, options?: { readonly deleteBranch?: boolean }) => Promise<unknown>) | undefined;
   /** Each person's tasks stopped on them at the last look (what the app icon's count adds to the unread chats). */
@@ -175,8 +171,11 @@ export class TaskWatch {
       store: store.tasks,
       facts: (id) => sessionFactsOf(store, host, id),
       changed: () => this.later(),
-      // Finished or removed: the follow-ups about it have nothing left to look for.
-      ended: (id) => store.disableTaskSchedules(id),
+      // Finished: the follow-ups about it have nothing left to look for, and nobody looks after what it left running.
+      ended: (id) => {
+        store.disableTaskSchedules(id);
+        this.stopWork?.(id);
+      },
     });
     badge?.countBlockedTasks((userId) => this.blockedCount(userId));
     host.watchList((conversations) => this.listChanged(conversations));
@@ -185,9 +184,8 @@ export class TaskWatch {
     // a change like any other, not the baseline.
     // The tasks stopped on each person are counted with it, so the first change after a start is synced to their phone.
     for (const userId of this.tasks.owners()) this.#blocked.set(userId, blockedIn(this.tasks.changes(userId).tasks));
-    // Time alone changes what a card shows (a park whose time came, a task of the person's own that is due today, a
-    // finished one leaving the list) and what the server tidies up (a week, a month gone by): looked at every hour,
-    // whether or not anything happened, and when a park ends.
+    // Time alone changes what a card shows (a park whose time came, a finished one leaving the list) and what the server
+    // tidies up (a day, a week gone by): looked at every hour, whether or not anything happened, and when a park ends.
     this.#clock = setInterval(() => this.later(), 3_600_000);
     this.#clock.unref();
   }
@@ -238,46 +236,33 @@ export class TaskWatch {
   }
 
   /**
-   * Archives a session whose task an assistant dropped, or that the cleanup rule lets go (`deleteBranch` when its pull
-   * request was merged), by the usual rules, once nothing runs in it (a turn, its setup, a command it started:
-   * archiving would stop those). True once it is dealt with; false while it has to wait.
+   * Puts a finished session's folder away by the usual rules, once nothing runs in it (a turn, its setup). Its local
+   * branch goes too when its pull request was merged, unless another of its is still open.
    */
-  #putAway(sessionId: string, deleteBranch = false, cleanup = false): boolean {
-    const row = this.#store.conversation(sessionId);
-    if (!row || row.status === "archived" || this.#puttingAway.has(sessionId)) return true;
-    if (this.#host.isRunning(sessionId) || sessionFactsOf(this.#store, this.#host, sessionId).phase === "running") return false;
+  #putAway(sessionId: string, merged: boolean): void {
+    if (this.#puttingAway.has(sessionId) || this.#host.isRunning(sessionId) || sessionFactsOf(this.#store, this.#host, sessionId).phase === "running") return;
     this.#puttingAway.add(sessionId);
-    const later = () => void setTimeout(() => this.#puttingAway.delete(sessionId), 3_000_000).unref();
-    void (cleanup && this.hasOpenPr ? this.hasOpenPr(sessionId) : Promise.resolve(false))
+    void (merged && this.hasOpenPr ? this.hasOpenPr(sessionId) : Promise.resolve(false))
       .then(async (open) => {
-        // Another pull request of it is still open: it stays, and is asked about again with a later look.
-        if (open) return later();
-        await this.#archive?.(sessionId, deleteBranch ? { deleteBranch: true } : undefined);
+        // Taken up again while its pull requests were asked about: it stays.
+        if (this.#store.tasks.get(sessionId)?.doneAt) await this.#archive?.(sessionId, merged && !open ? { deleteBranch: true } : undefined);
         this.#puttingAway.delete(sessionId);
-        // Unless it was written in again while it was put away.
-        if (this.#store.conversation(sessionId)?.status === "archived") this.tasks.sessionGone(sessionId);
       })
-      // Said once and left for a while (the look every hour tries again): until then its task still names it.
+      // Said once and left for a while: the look every hour tries again.
       .catch((error) => {
         console.error(`putting away a session (${sessionId}) failed:`, error);
-        later();
+        setTimeout(() => this.#puttingAway.delete(sessionId), 3_000_000).unref();
       });
-    return true;
   }
 
   /**
-   * Their person wrote into a conversation. A session with no task (an older one, taken up again) gets one, and is on
-   * their list again; one set aside is taken back by it; and the language they wrote in is noted, as for every message
-   * of theirs.
+   * Their person wrote into a conversation. A finished task is open again, one set aside is taken back; and the language
+   * they wrote in is noted, as for every message of theirs.
    */
   personWrote(row: { readonly id: string; readonly kind: Kind; readonly userId: string }, message: string): void {
-    const session = row.kind === "session" ? this.#store.conversation(row.id) : undefined;
-    if (session && session.status !== "archived") {
-      // Written into after its task was finished (finishing leaves the session as it is): the work goes on, so the
-      // task is open again.
-      const task = this.tasks.forSession(session);
-      if (task.doneAt) this.tasks.reopen(task.id);
-      this.tasks.personWrote(task.id);
+    if (row.kind === "session") {
+      if (this.tasks.finishedOf(row.id)) this.tasks.reopen(row.id);
+      this.tasks.personWrote(row.id);
     }
     noteOwnMessage(this.#store, row.userId, row.kind, message);
   }
@@ -347,33 +332,17 @@ export class TaskWatch {
 
   /** Brings tasks up to date with their sessions and notifies what newly needs its person. */
   sync(): void {
-    // A task an assistant dropped let go of its session; the session goes too, unless a task took it up since.
-    for (const id of [...this.tasks.leftover]) {
-      if (this.tasks.ofSession(id) || this.#putAway(id)) this.tasks.leftover.delete(id);
-    }
     const now = Date.now();
-    const doneSince = now - DONE_SWEEP_MS;
     const prOf = (sessionId: string) => this.#host.conversationInfo(sessionId)?.pr;
     for (const userId of new Set([...this.tasks.owners(), ...this.#store.suggestions.owners()])) {
-      // The rows as stored: a session that is gone, a pull request that is merged. Their states are read once, below.
-      for (const task of this.#store.tasks.list(userId, { doneSince })) {
-        if (!task.sessionId) continue;
-        const row = this.#store.conversation(task.sessionId);
-        if (!row || row.status === "archived") {
-          this.tasks.sessionGone(task.sessionId);
-          this.#running.delete(task.sessionId);
-          this.#reported.delete(task.sessionId);
-          continue;
-        }
-        // Finished: nothing goes with it (its session is put away by a rule of its own, or by its person).
-        if (task.doneAt) continue;
-        const pr = prOf(task.sessionId);
+      for (const { id } of this.#store.tasks.list(userId)) {
+        const pr = prOf(id);
         // Another pull request of the session is still open: the work goes on there.
-        if (pr && sessionPrs(this.#store, task.sessionId, pr).merged)
-          this.tasks.prMerged(task.sessionId, pr.number, say(clientUiLanguage(this.#store, userId), `PR #${pr.number} merged`, `PR #${pr.number} 已合并`));
+        if (pr && sessionPrs(this.#store, id, pr).merged)
+          this.tasks.prMerged(id, pr.number, say(clientUiLanguage(this.#store, userId), `PR #${pr.number} merged`, `PR #${pr.number} 已合并`));
       }
-      // A week with nothing moving on an assistant's task (a day, ready by a merge) finishes it for its person (D7): silently, since finishing
-      // deletes nothing and 「恢复」 takes it back.
+      // A week with nothing moving on a task (a day, ready by a merge) finishes it for its person: silently, since
+      // finishing deletes nothing and writing in it takes it up again.
       for (const { task } of autoDoneCandidates(this.#store, this.tasks, userId, prOf, now)) this.tasks.close(task.id, DONE_BY_SERVER);
       const woke = this.#settleParks(userId);
       const seen = this.tasks.changes(userId);
@@ -385,26 +354,26 @@ export class TaskWatch {
       // Suggestions past their time go here too (`waiting` lets them go), so the hourly look takes them off the apps.
       const suggestions = this.#store.suggestions.waiting(userId);
       // What a card shows of each (not when it was written: two writes can share a millisecond).
-      const shown = JSON.stringify(suggestions.map((s) => [s.id, s.list, s.title, s.why, s.noticed, s.plan, s.priority, s.sourceLink]));
+      const shown = JSON.stringify(suggestions.map((s) => [s.id, s.list, s.title, s.why, s.noticed, s.plan, s.asked, s.projectId, s.sourceLink]));
       const suggestionsChanged = (this.#suggested.get(userId) ?? "[]") !== shown;
       this.#suggested.set(userId, shown);
       if (seen.changed || suggestionsChanged) this.#tell(userId, seen.tasks, suggestions);
       // A session that ran and stopped where it had stopped before (it failed again, it asks again) shows no change
       // of state: said as one, since a turn went by.
       const again = seen.tasks
-        .filter((task) => task.sessionId && this.#ranSince.has(task.sessionId) && !this.#host.isRunning(task.sessionId))
+        .filter((task) => this.#ranSince.has(task.id) && !this.#host.isRunning(task.id))
         .filter((task) => !seen.transitions.some((t) => t.task.id === task.id))
         .map((task): TaskTransition => ({ task, from: { attention: "running", reason: "running" } }));
-      for (const task of seen.tasks) if (task.sessionId && !this.#host.isRunning(task.sessionId)) this.#ranSince.delete(task.sessionId);
+      for (const task of seen.tasks) if (!this.#host.isRunning(task.id)) this.#ranSince.delete(task.id);
       for (const transition of [...seen.transitions, ...again]) {
         // Set aside until a time that came while its session runs: told once it stops, when its park is ended; and
         // one whose park just ended is told that way (below), once.
         if (transition.task.parkedAt || woke.some((task) => task.id === transition.task.id)) continue;
-        const sessionId = transition.task.sessionId;
+        const sessionId = transition.task.id;
         // Its result is on its way to the assistant that opened it: known when the turn ended, or by now (the note of
         // it is written a moment after the session stops, and a session that failed while setting up never ran).
-        const owner = sessionId ? this.#store.conversation(sessionId)?.ownerConversation : undefined;
-        const reported = Boolean(sessionId && (this.#reported.has(sessionId) || (owner && reportsBack(this.#store, owner, sessionId))));
+        const owner = this.#store.conversation(sessionId)?.ownerConversation;
+        const reported = this.#reported.has(sessionId) || Boolean(owner && reportsBack(this.#store, owner, sessionId));
         const event = taskNotification(this.#home, this.#store, transition, reported);
         // A session's task follows the person's switch for hearing from sessions (the one its questions obey).
         if (event?.conversationKind === "session" && loadPersonSettings(this.#home, userId).push.sessionAskUser === false) continue;
@@ -416,8 +385,7 @@ export class TaskWatch {
         this.#notify(event);
       }
     }
-    // The one cleanup rule (D6): a session of no open task goes a day after its pull request is merged or after 30 silent days.
-    for (const { session, reason } of cleanupCandidates(this.#store, prOf, now)) this.#putAway(session.id, reason === "merged", true);
+    for (const { session, merged } of cleanupCandidates(this.#store, prOf, now)) this.#putAway(session.id, merged);
     this.#armParkTimer();
   }
 
@@ -437,7 +405,7 @@ export class TaskWatch {
         continue;
       }
       if (!parkDue(task, now)) continue;
-      if (task.sessionId && (this.#host.isRunning(task.sessionId) || sessionFactsOf(this.#store, this.#host, task.sessionId).phase === "running")) continue;
+      if (this.#host.isRunning(task.id) || sessionFactsOf(this.#store, this.#host, task.id).phase === "running") continue;
       const back = this.tasks.parkTimeCame(task.id);
       if (back) woke.push(back);
     }

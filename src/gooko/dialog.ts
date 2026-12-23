@@ -73,7 +73,6 @@ export interface GookoDialogContext {
   readonly createSession: (request: CreateSession) => string;
   readonly addSessionWorktree: (id: string, options: AddSessionWorktreeOptions) => Promise<AddedSessionWorktree>;
   readonly sessionList: () => readonly { readonly id: string }[];
-  readonly archive: (id: string, options?: { deleteBranch?: boolean }) => Promise<{ note: string; kept: boolean; scriptFailed?: boolean }>;
   readonly cancelWarmRefill: (projectId: string) => Promise<void>;
   readonly projectsChanged: () => void;
   readonly scheduleWarmRefill: (projectId: string) => void;
@@ -182,7 +181,7 @@ export async function handleGookoDialog(ctx: GookoDialogContext, row: Conversati
           listOf: (_row, assistant) => listByName(assistant),
           listName: (list) =>
             list === ownMain ? readIdentity(ctx.home, row.userId).name : (ownAssistants().find((a) => a.conversationId === list)?.name ?? list),
-          sessionProject: (id) => ctx.store.conversation(id)?.project ?? undefined,
+          ownsProject: (own, project) => loadProjects(ctx.home).some((p) => p.id === project && p.userId === own.userId),
         },
         row,
         method,

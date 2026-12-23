@@ -1,5 +1,5 @@
 // Session-domain bridge dialog handlers (`create_session`, `list_sessions`, `session_digest`, `send_to_session`,
-// `stop_session`, `archive_session`, `add_own_worktree`, and a session following its own PR: `follow_pr`, `unfollow_pr`).
+// `stop_session`, `add_own_worktree`, and a session following its own PR: `follow_pr`, `unfollow_pr`).
 import { randomBytes } from "node:crypto";
 import { assertOwnExtraDirs } from "../access.ts";
 import { clientError } from "../client-errors.ts";
@@ -10,9 +10,8 @@ import { resolveAssistantSender } from "../sender-tag.ts";
 import { briefWithPersonWords, holdForOwner, holdStopForOwner, personSaidThisTurn, worktreeReply, yourPersonSaid } from "../sessions/news.ts";
 import { MAX_WAKES_PER_DAY, MIN_GAP_MS } from "../sessions/pr-follow.ts";
 import type { ConversationRow } from "../store.ts";
-import { taskCardForBrief } from "../tasks/dialog.ts";
+import { takenFrom } from "../tasks/requests.ts";
 import { DONE_BY_SERVER } from "../tasks/state.ts";
-import { carriesOnInProject } from "../tasks/tasks.ts";
 import type { DialogTools, GookoDialogContext } from "./dialog.ts";
 import { clip, formatActorLabel, lastAssistantFromEntries, parseFolderWorktrees } from "./helpers.ts";
 
@@ -28,7 +27,6 @@ const SESSION_METHODS = new Set([
   "session_digest",
   "send_to_session",
   "stop_session",
-  "archive_session",
 ]);
 
 export function isSessionDialogMethod(method: string): boolean {
@@ -114,31 +112,24 @@ export async function handleSessionDialog(
       assertOwnExtraDirs(ctx.store, ctx.home.root, row.userId, extraDirs);
       const folderWorktrees = parseFolderWorktrees(input.folder_worktrees);
       const words = handedWords(undefined);
-      // The session's task: a new one, an open one it carries on, or none.
-      const taskArg = text("task", false);
-      const carried = taskArg && taskArg !== "new" && taskArg !== "none" ? ctx.tasks.get(taskArg) : undefined;
-      if (taskArg === "none" && input.follow_up_on_complete !== true)
-        throw new Error('task "none" is for a session whose result comes back to you alone: set follow_up_on_complete, or let it have a task');
-      // Checked before the session exists: one of this person's open tasks, an assistant's to do, on a list this
-      // conversation reaches (its own; their Gooko reaches every assistant's).
-      const reaches = carried && carried.userId === row.userId && (carried.list === row.id || row.id === ownMain);
-      if (taskArg && taskArg !== "new" && taskArg !== "none" && (!carried || !reaches || carried.doneAt || carried.archivedAt || carried.owner === "person"))
-        throw clientError(`No such open task of yours: ${taskArg}`, `没有这个未完成的任务：${taskArg}`);
-      if (!taskArg && project) {
+      // What waited to be started, when this is it: its person's, on a list this conversation reaches.
+      const suggestionId = text("suggestion", false);
+      const suggestion = suggestionId ? ctx.store.suggestions.get(suggestionId) : undefined;
+      const reaches = suggestion?.userId === row.userId && (suggestion.list === row.id || row.id === ownMain);
+      if (suggestionId && (!suggestion || !reaches || suggestion.state !== "waiting"))
+        throw clientError(`No such waiting suggestion: ${suggestionId}`, `没有这条待开始的建议：${suggestionId}`);
+      if (project && input.separate !== true) {
         // The fallback for a call that did not look first (list_tasks with the project): the open ones, to choose from.
-        const open = ctx.tasks
-          .list(row.userId, { list: row.id })
-          .filter((task) => carriesOnInProject(task, project, (id) => ctx.store.conversation(id)?.project ?? undefined));
+        const open = ctx.tasks.list(row.userId, { list: row.id }).filter((task) => !task.doneAt && task.projectId === project);
         if (open.length > 0)
           throw new Error(
-            `Your list already has open tasks in this project: ${open.map((task) => `${task.id} "${task.title}" (${task.status.attention}: ${task.status.reason})`).join("; ")}. Pass task "<id>" when this session carries one of them on, or task "new" when it is a separate goal. Next time, look first with list_tasks and this project.`,
+            `Your list already has open tasks in this project: ${open.map((task) => `${task.id} "${task.title}" (${task.status.attention}: ${task.status.reason})`).join("; ")}. Carry one of them on with send_to_session, or pass separate: true when this is a separate goal. Next time, look first with list_tasks and this project.`,
           );
       }
-      const brief = carried ? `${taskCardForBrief(carried)}\n\n${text("message")!}` : text("message")!;
       const id = ctx.createSession({
         project,
         title: text("title")!,
-        message: briefWithPersonWords(brief, words.said),
+        message: briefWithPersonWords(text("message")!, words.said),
         ...(words.files.length ? { files: words.files } : {}),
         worktree: typeof input.worktree === "boolean" ? input.worktree : undefined,
         base: text("base", false),
@@ -153,23 +144,10 @@ export async function handleSessionDialog(
         client: ctx.host.lastClient(row.id),
       });
       const createdRow = ctx.store.conversation(id)!;
-      const task =
-        taskArg === "none"
-          ? undefined
-          : carried
-            ? ctx.tasks.attachSession(carried.id, id, project)
-            : ctx.tasks.create({
-                userId: row.userId,
-                list: row.id,
-                title: text("title")!,
-                summary: firstSentence(text("message")!),
-                sessionId: id,
-                ...(project ? { projectId: project } : {}),
-                sourceKind: "conversation",
-              });
+      ctx.tasks.update(id, { summary: firstSentence(text("message")!), ...(suggestion ? takenFrom(suggestion) : {}) });
+      if (suggestion) ctx.store.suggestions.added(suggestion.id, id);
       return {
         session: id,
-        ...(task ? { task: task.id } : {}),
         note:
           createdRow.status === "preparing"
             ? "Created. Its worktree and setup run in the background (minutes for a large repository); the message is sent once it is ready."
@@ -294,7 +272,6 @@ export async function handleSessionDialog(
         },
       );
       if (ack.t === "ack" && ack.status !== "failed") {
-        if (finished) ctx.tasks.revived(found);
         const again = found.status === "archived" ? { note: "It was finished; its folder is being set up again and the message goes once that is ready." } : {};
         return { sent: true, disposition: ack.disposition ?? "queued", ...again };
       }
@@ -329,13 +306,7 @@ export async function handleSessionDialog(
       const deadline = Date.now() + 3_000;
       while (ctx.host.isRunning(found.id) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 100));
       const stillRunning = ctx.host.isRunning(found.id);
-      return { stopped: true, running: stillRunning, note: stillRunning ? "Stop requested; wait a moment before archiving." : "Session stopped." };
-    }
-    case "archive_session": {
-      const { id } = session();
-      const archived = await ctx.archive(id, { deleteBranch: input.delete_branch === true });
-      if (ctx.store.conversation(id)?.status === "archived") ctx.tasks.sessionGone(id);
-      return { result: archived.note };
+      return { stopped: true, running: stillRunning, note: stillRunning ? "Stop requested; it takes a moment." : "Session stopped." };
     }
     default:
       throw new Error(`unknown session dialog method ${method}`);

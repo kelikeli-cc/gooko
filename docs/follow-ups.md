@@ -23,9 +23,9 @@ A follow-up waits on something that has not happened yet: a reply, a review, a r
     conversation that created it saying nothing came of it.
   - Ending means turning off. The record stays under **Ended** on the Schedules page, where it can be opened again or
     deleted.
-- **Attached to a task**: when `save_schedule` carries `task` (a task id; only one of the person's own tasks that is
+- **Attached to a task**: when `save_schedule` carries `task` (a task id; one of the person's tasks that is
   not done), the result, or "nothing came by the last day", becomes that task's to-do, and a task that was set aside
-  comes back as waiting on its person. Finishing or removing the task turns the follow-up off. `task: "none"` detaches
+  comes back as waiting on its person. Finishing the task turns the follow-up off. `task: "none"` detaches
   it.
 - **Permissions**: the same as any other routine, with no extra read-only restriction. The run's prompt asks it to
   check and change nothing; a secret still needs the person's approval one by one (`src/routines/secrets.ts`).
@@ -76,8 +76,9 @@ worktrees), or for every PR, which the person chooses once.
 - **After the merge** (`src/tasks/tasks.ts` `prMerged`, `src/tasks/cleanup.ts`): once the session's PR is merged and no
   other it follows is open, its task is finished by the server, without a notification. One whose session left a to-do
   is ready to close first and finished a day later: the line is most often the ask to merge, but may name what comes
-  after it. Another turn in the session opens the task again. The session is archived a day after its last word and its
-  task's end, never while a PR of it is open, followed or not (`hasOpenPr` asks GitHub for its other worktrees).
+  after it. Another turn in the session opens the task again. Its folder is put away a day after its last word and
+  its end; the local branch goes too, unless another PR of it is open, followed or not (`hasOpenPr` asks GitHub for its
+  other worktrees). Nothing is followed while a task is finished.
 - **When it ends**: `unfollow_pr` (named, that PR alone), the switch, or the PR found merged or closed with no other
   followed PR open or still to be looked at (one chosen a moment ago).
   A round not yet sent is dropped then. A chosen PR that none of the session's folders is on any more is read by its

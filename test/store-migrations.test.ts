@@ -5,8 +5,11 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { Store } from "../src/store.ts";
-import { applyMigrations, type Migration, SCHEMA_VERSION } from "../src/store-migrations.ts";
+import { applyMigrations, MIGRATIONS, type Migration, SCHEMA_VERSION } from "../src/store-migrations.ts";
 import { scratch } from "./helpers.ts";
+
+/** The oldest version this server opens: the one its first migration starts from. */
+const OLDEST = (MIGRATIONS[0]?.version ?? SCHEMA_VERSION + 1) - 1;
 
 const version = (db: DatabaseSync) => (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
 const columns = (db: DatabaseSync, table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
@@ -71,9 +74,9 @@ test("a database from before the oldest version this server opens is refused, an
   new Store(path).close();
   const db = new DatabaseSync(path);
   const step: Migration = { version: SCHEMA_VERSION + 1, name: "b", up: (d) => d.exec("ALTER TABLE kv ADD COLUMN b TEXT") };
-  for (const old of [SCHEMA_VERSION - 1, 0]) {
+  for (const old of [OLDEST - 1, 0]) {
     db.exec(`PRAGMA user_version = ${old}`);
-    assert.throws(() => applyMigrations(db, { fresh: false }, [step]), new RegExp(`schema version ${old}; this server opens version ${SCHEMA_VERSION}`));
+    assert.throws(() => applyMigrations(db, { fresh: false }, [step]), new RegExp(`schema version ${old}; this server opens version ${OLDEST}`));
     assert.throws(() => new Store(path), new RegExp(`schema version ${old};`));
     assert.equal(version(db), old);
     assert.equal(columns(db, "kv").includes("b"), false);
@@ -87,9 +90,9 @@ test("an old database whose tables lack today's columns is refused by its versio
   db.exec("CREATE TABLE conversations (id TEXT PRIMARY KEY); CREATE TABLE entries (conversation_id TEXT, seq INTEGER)");
   const tables = () => (db.prepare("SELECT name FROM sqlite_master ORDER BY name").all() as { name: string }[]).map((t) => t.name);
   const before = tables();
-  for (const old of [0, SCHEMA_VERSION - 1]) {
+  for (const old of [0, OLDEST - 1]) {
     db.exec(`PRAGMA user_version = ${old}`);
-    assert.throws(() => new Store(path), new RegExp(`schema version ${old}; this server opens version ${SCHEMA_VERSION}`));
+    assert.throws(() => new Store(path), new RegExp(`schema version ${old}; this server opens version ${OLDEST}`));
     assert.deepEqual(tables(), before);
     assert.equal(version(db), old);
   }

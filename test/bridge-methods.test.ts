@@ -95,8 +95,6 @@ test("subagents: a person's conversations have them, explore gets the read-only 
   // memory, uses saved secrets, runs in the background or drives the browser or the computer stays the conversation's.
   assert.deepEqual([...PARENT_ONLY_BRIDGE_TOOLS].sort(), [
     "add_worktree",
-    "archive_session",
-    "archive_task",
     "ask_user",
     "browser_call",
     "browser_list_tools",
@@ -124,7 +122,6 @@ test("subagents: a person's conversations have them, explore gets the read-only 
     "save_project",
     "save_schedule",
     "save_skill",
-    "save_task",
     "save_user_context",
     "send_to_assistant",
     "send_to_member",

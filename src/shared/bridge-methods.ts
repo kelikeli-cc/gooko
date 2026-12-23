@@ -65,7 +65,6 @@ export const BRIDGE_METHODS = {
   session_digest: { for: [...ASSISTANTS, ...RUN], area: "core", tool: "get_session_digest", readOnly: true },
   send_to_session: { for: ASSISTANTS, area: "core", parentOnly: true },
   stop_session: { for: ASSISTANTS, area: "core", parentOnly: true },
-  archive_session: { for: ASSISTANTS, area: "core", parentOnly: true },
   get_project: { for: WORKING, area: "core", readOnly: true, namesProject: true },
   save_project: { for: INTERACTIVE, area: "core", tool: { session: "update_project" }, namesProject: true, parentOnly: true },
   note_project: { for: INTERACTIVE, area: "core", namesProject: true, parentOnly: true },
@@ -79,8 +78,7 @@ export const BRIDGE_METHODS = {
 
   // Tasks: an assistant's list, and a session's own task.
   list_tasks: { for: [...ASSISTANTS, ...RUN], area: "tasks", readOnly: true },
-  save_task: { for: ASSISTANTS, area: "tasks", parentOnly: true },
-  archive_task: { for: ASSISTANTS, area: "tasks", parentOnly: true },
+  update_task: { for: ASSISTANTS, area: "tasks", parentOnly: true },
   close_task: { for: INTERACTIVE, area: "tasks", parentOnly: true },
   update_own_task: { for: SESSION, area: "tasks", tool: "update_task", parentOnly: true },
   suggest_task: { for: [...ASSISTANTS, ...RUN], area: "tasks", parentOnly: true },

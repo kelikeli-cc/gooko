@@ -458,25 +458,20 @@ const compactionEntry = {
 } satisfies ProjectedEntry;
 
 const taskFull = {
-  id: "task_1",
+  id: "s-1",
   userId: "u1",
   list: "assistant_u1_a1",
   title: "Quarterly report",
   summary: "Draft is written; the numbers in section 3 are not checked yet.",
-  owner: "assistant",
   attention: "parked",
   reason: "parked",
   line: "Look at the draft",
   activity: "checks",
-  sessionId: "s-1",
-  parentId: "task_0",
   project: "app",
   parkedBy: "session",
   parkedAt: 1_765_200_000_000,
   parkUntil: 1_765_800_000_000,
   parkNote: "Dana: the numbers in section 3",
-  dueOn: "2026-12-24",
-  priority: "high",
   resources: [
     { kind: "pr", name: "#12 Report generator", link: "https://example.com/acme/app/pull/12" },
     { kind: "file", name: "report.md" },
@@ -488,14 +483,12 @@ const taskFull = {
   updatedAt: 1_765_300_000_000,
 } satisfies TaskInfo;
 const taskMinimal = {
-  id: "task_2",
+  id: "s-2",
   userId: "u1",
   list: "main_u1",
   title: "Renew the domain",
-  owner: "person",
   attention: "quiet",
-  reason: "mine",
-  priority: "medium",
+  reason: "idle",
   createdAt: 1_765_000_000_000,
   updatedAt: 1_765_000_000_000,
 } satisfies TaskInfo;
@@ -508,7 +501,7 @@ const suggestionFull = {
   why: "Waiting since Monday",
   noticed: "Sam asked for a review twice in #dev.",
   plan: "1. Read the diff\n2. Run the tests\n3. Leave a review",
-  priority: "high",
+  project: "app",
   sourceApp: "github",
   sourceLink: "https://example.com/acme/app/pull/12",
   fromRoutine: true,
@@ -520,9 +513,8 @@ const suggestionMinimal = {
   userId: "u1",
   list: "main_u1",
   title: "Tidy the release notes",
-  priority: "medium",
+  asked: true,
   createdAt: 1_765_000_000_000,
-  expiresAt: 1_765_432_000_000,
 } satisfies SuggestionInfo;
 
 // Every kind of `live` event but the dock (sampled on its own below), as one run sends them. A kind added to

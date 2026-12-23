@@ -80,7 +80,7 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
         task: Type.Optional(
           Type.String({
             description:
-              'kind=watch: id of the task it follows up on. What it finds, or that nothing came by `until`, becomes that task\'s to-do and brings it back if set aside; finishing or removing the task turns the follow-up off. "none" lets go of it',
+              'kind=watch: id of the task it follows up on. What it finds, or that nothing came by `until`, becomes that task\'s to-do and brings it back if set aside; finishing the task turns the follow-up off. "none" lets go of it',
           }),
         ),
         timezone: Type.Optional(Type.String({ description: "IANA timezone (default: the host's)" })),
@@ -186,7 +186,7 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
           {
             additionalProperties: true,
             description:
-              "When the finding comes with work worth doing: the fields of suggest_task (title, why, noticed, plan, source, source_updated_at, list), put among their suggestions so they can add it as a task. The notification goes out either way",
+              "When the finding comes with work worth doing: the fields of suggest_task (title, why, noticed, plan, source, source_updated_at, list), put among their suggestions so they can start it. The notification goes out either way",
           },
         ),
       ),

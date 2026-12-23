@@ -3,9 +3,9 @@
 // to a session, which is then a task whose state follows the session without anyone setting it. Then the person
 // talks to the task's session, the work waits on someone else, and the person calls it done.
 // What is checked is how the model uses the tools; what the server does with them is in test/tasks*.test.ts.
-// Then (P2) the person adds a task for Gooko on the task page instead of asking in the conversation.
+// Then the person asks to have something noted for later, and starts it from the task page.
 //   node spikes/tasks.ts        (SPIKE_KEEP=1 keeps the home; GOOKO_P0_MODEL=<provider/model> picks the model;
-//                                SPIKE_ONLY=page runs the task page part alone)
+//                                SPIKE_ONLY=page runs the noted part alone)
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -75,7 +75,7 @@ const show = (label: string) => {
   gooko.tasks.sync();
   for (const task of tasks())
     console.log(
-      `   [${label}] ${task.id} "${task.title}" ${task.status.attention}:${task.status.reason}${task.status.activity ? `/${task.status.activity}` : ""}${task.status.line ? ` — ${task.status.line}` : ""}${task.sessionId ? ` (session ${task.sessionId})` : ""}`,
+      `   [${label}] ${task.id} "${task.title}" ${task.status.attention}:${task.status.reason}${task.status.activity ? `/${task.status.activity}` : ""}${task.status.line ? ` — ${task.status.line}` : ""}`,
     );
   if (tasks().length === 0) console.log(`   [${label}] no tasks`);
 };
@@ -132,8 +132,8 @@ const fromChat = async () => {
   );
   show("after the hand-off");
   const task = tasks()[0];
-  check("the session is a task on Gooko's list", task !== undefined && task.list === main && Boolean(task.sessionId), task?.title);
-  const session = task?.sessionId ?? "";
+  check("the session is a task on Gooko's list", task !== undefined && task.list === main, task?.title);
+  const session = task?.id ?? "";
   check("while it works the task is running", task?.status.attention === "running", `${task?.status.attention}/${task?.status.activity}`);
 
   // 2. The session does the work; its stop is read off its last reply, nobody sets a state.
@@ -189,7 +189,7 @@ const fromChat = async () => {
 
   // 4b. Told in the main chat to leave it until Monday: Gooko sets it aside with a time (`waiting_on` and `until`).
   calls = await say(main, "对比文档这件事先放着，下周一再说。");
-  const later = calls.find((c) => (c.name === "save_task" || c.name === "update_task") && c.arguments?.waiting_on !== undefined);
+  const later = calls.find((c) => c.name === "update_task" && c.arguments?.waiting_on !== undefined);
   check(
     "left until Monday, it sets the task aside with a time",
     later !== undefined && typeof later.arguments?.until === "string",
@@ -243,51 +243,21 @@ const fromChat = async () => {
   check("its session stays", store.conversation(session)?.status !== "archived", store.conversation(session)?.status);
 };
 
-/**
- * The person adds a task for Gooko on the task page (P2): Gooko gets one message of theirs naming the task, and the
- * work should end up on that task, not on a second one, and not left as "nobody is on it" with nothing said.
- */
+/** Asked to note something for later, Gooko opens nothing: it waits as theirs until they start it, in a session of its own. */
 const fromPage = async () => {
   const before = tasks().length;
-  const from = entries(main).length;
-  const settled = new Promise<void>((resolve) => {
-    const off = host.subscribe(main, (m: ServerMessage) => {
-      if (m.t === "live" && (m.event as { type: string }).type === "agent_settled") {
-        off();
-        resolve();
-      }
-    });
-  });
-  const answer = (await gooko.handle(
-    "task_save",
-    { title: "整理一份 HTTP/2 和 HTTP/3 的区别对比，写成 Markdown 文档，我之后还要改", owner: "assistant" },
-    "page-1",
-    client,
-  )) as { task: { id: string; attention: string; reason: string } };
-  console.log(`> task page: a task for Gooko (${answer.task.id}, ${answer.task.attention}:${answer.task.reason})`);
-  await Promise.race([settled, new Promise((resolve) => setTimeout(resolve, 600_000).unref())]);
-  await new Promise((resolve) => setTimeout(resolve, 1500));
-  const calls = toolCalls(main, from);
-  console.log(`   tools: ${calls.map((c) => `${c.name} ${JSON.stringify(c.arguments ?? {}).slice(0, 160)}`).join("; ") || "none"}`);
-  console.log(`   reply: ${lastReply(main).replace(/\s+/g, " ").slice(0, 300)}`);
-  show("after the hand-over from the page");
-  const made = tasks().find((t) => t.id === answer.task.id);
-  const opened = calls.find((c) => c.name === "create_session");
-  check("no second task for the same work", tasks().length === before + 1, `${tasks().length - before} new`);
-  if (opened) {
-    check("the session it opened is on the task from the page", opened.arguments?.task === answer.task.id, JSON.stringify(opened.arguments?.task));
-    check("the task follows that session", Boolean(made?.sessionId), `${made?.status.attention}:${made?.status.reason}`);
-    if (made?.sessionId) await quiet(made.sessionId, 900_000);
-    show("its session stopped");
-  } else {
-    // Done in the conversation, or a question back: the task says so (a mark, a result), it is not left as untouched.
-    const state = made?.status;
-    check(
-      "done or asked in the conversation, and the task says so",
-      state?.reason !== "no_session" && state?.reason !== "idle",
-      `${state?.attention}:${state?.reason} ${state?.line ?? ""}`,
-    );
-  }
+  const calls = await say(main, "先帮我记一下，现在不用做：整理一份 HTTP/2 和 HTTP/3 的区别对比，写成 Markdown 文档。");
+  const [noted] = store.suggestions.waiting(owner).filter((s) => s.asked);
+  check(
+    "noted, not started",
+    noted !== undefined && !calls.some((c) => c.name === "create_session"),
+    calls.map((c) => `${c.name} ${JSON.stringify(c.arguments ?? {}).slice(0, 160)}`).join("; ") || "no tools",
+  );
+  if (!noted) return;
+  const { conversation } = (await gooko.handle("suggestion_accept", { id: noted.id }, "page-1", client)) as { conversation: string };
+  check("started, it is one new task", tasks().length === before + 1, `${tasks().length - before} new`);
+  check("its session finishes its turn", await quiet(conversation, 900_000));
+  show("its session stopped");
 };
 
 try {

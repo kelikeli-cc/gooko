@@ -7,7 +7,6 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { TaskStore } from "../src/tasks/store.ts";
 import { type NewSuggestion, SUGGESTIONS_PER_LIST, Suggestions, type SuggestOutcome } from "../src/tasks/suggestions.ts";
 import { scratch, TEST_USER, testStore } from "./helpers.ts";
 
@@ -16,8 +15,10 @@ const USER = "u1";
 const LIST = "main_u1";
 
 function setup(name: string) {
-  const db = new DatabaseSync(join(scratch(name), "app.sqlite"));
-  const tasks = new TaskStore(db);
+  const path = join(scratch(name), "app.sqlite");
+  const store = testStore(path);
+  const { tasks } = store;
+  const db = new DatabaseSync(path);
   let now = Date.UTC(2026, 11, 1, 9);
   const suggestions = new Suggestions({ db, taskOfSource: (user, key, since) => tasks.ofSource(user, key, since), now: () => now });
   let changes = 0;
@@ -35,11 +36,11 @@ function setup(name: string) {
     return outcome;
   };
   const refusals = () => (db.prepare("SELECT reason FROM task_suggestion_refusals ORDER BY rowid").all() as { reason: string }[]).map((r) => r.reason);
-  return { db, tasks, suggestions, suggest, made, refused, refusals, pass: (ms: number) => (now += ms), now: () => now, changes: () => changes };
+  return { store, tasks, suggestions, suggest, made, refused, refusals, pass: (ms: number) => (now += ms), now: () => now, changes: () => changes };
 }
 
 test("the same source while one waits updates that one; a source that already is a task is refused", () => {
-  const { tasks, suggestions, suggest, made, refused, refusals, pass, changes } = setup("suggestions-dedup");
+  const { store, tasks, suggestions, suggest, made, refused, refusals, pass, changes } = setup("suggestions-dedup");
   const first = made(suggest({ why: "She asked twice", noticed: "Two messages since Monday", plan: "1. Read the thread\n2. Draft a reply" }));
   assert.deepEqual([first.state, first.why, first.list, first.sourceKind], ["waiting", "She asked twice", LIST, "routine"]);
   pass(DAY);
@@ -52,13 +53,10 @@ test("the same source while one waits updates that one; a source that already is
   );
   assert.equal(changes(), 2);
 
-  // What a later call leaves out stays, its priority too, and its source never moves back in time.
-  made(suggest({ title: "Reply to Dana (invoice)", priority: "high", plan: "1. Read the thread", sourceUpdatedAt: 2_000 }));
+  // What a later call leaves out stays, and its source never moves back in time.
+  made(suggest({ title: "Reply to Dana (invoice)", plan: "1. Read the thread", sourceUpdatedAt: 2_000 }));
   const kept = made(suggest({ title: "Reply to Dana", sourceUpdatedAt: 1_000 }));
-  assert.deepEqual(
-    [kept.title, kept.why, kept.plan, kept.priority, kept.sourceUpdatedAt],
-    ["Reply to Dana", "Three messages now", "1. Read the thread", "high", 2_000],
-  );
+  assert.deepEqual([kept.title, kept.why, kept.plan, kept.sourceUpdatedAt], ["Reply to Dana", "Three messages now", "1. Read the thread", 2_000]);
   // The same source seen by another assistant's routine: it waits already, on the list it was hung out on, as worded there.
   const elsewhere = suggest({ list: "assistant_u1_a1", title: "Invoice for Dana", why: "Another reading" });
   assert.ok("suggestion" in elsewhere && elsewhere.updated);
@@ -73,7 +71,8 @@ test("the same source while one waits updates that one; a source that already is
   assert.equal(suggestions.waiting(USER).length, 3);
 
   // Its source already is a task (open, or finished in the last days): nothing is hung out, and the task is named.
-  const task = tasks.create({ userId: USER, list: LIST, title: "PR 12", sourceKey: "github:acme/app#12" });
+  store.upsertConversation({ id: "s-12", kind: "session", cwd: "/tmp", title: "PR 12", userId: USER, ownerConversation: LIST });
+  const task = tasks.update("s-12", { sourceKey: "github:acme/app#12" })!;
   assert.deepEqual(refused(suggest({ sourceKey: "github:acme/app#12", title: "Review PR 12" })), { refused: "task", taskId: task.id });
   tasks.update(task.id, { doneAt: pass(0) });
   pass(2 * DAY);
@@ -82,10 +81,6 @@ test("the same source while one waits updates that one; a source that already is
   made(suggest({ sourceKey: "github:acme/app#12", title: "Review PR 12" }));
   assert.deepEqual(refusals(), ["task", "task"]);
 
-  // A task made for a source another way answers the suggestion that waited for it.
-  const fresh = made(suggest({ sourceKey: "linear:ENG-9", title: "ENG-9" }));
-  suggestions.taskMade(USER, "linear:ENG-9", "task_x");
-  assert.deepEqual([suggestions.get(fresh.id)?.state, suggestions.get(fresh.id)?.taskId], ["added", "task_x"]);
   // Another person's suggestions are their own.
   made(suggest({ userId: "u2", list: "main_u2" }));
   assert.equal(suggestions.waiting("u2").length, 1);
@@ -103,7 +98,7 @@ test('after the person\'s no: quiet for two weeks, three days for "later"; taken
     const at = now();
     assert.deepEqual([suggestions.dismiss(first.id, reason)?.state, suggestions.get(first.id)?.dismissReason], ["dismissed", reason]);
     // Answered once: a second answer (another device a moment later) changes nothing.
-    assert.equal(suggestions.added(first.id, "task_late", true), undefined);
+    assert.equal(suggestions.added(first.id, "s-late"), undefined);
     assert.equal(suggestions.withdraw(first.id), undefined);
     assert.deepEqual([suggestions.get(first.id)?.state, suggestions.get(first.id)?.taskId], ["dismissed", null]);
     assert.deepEqual(suggestions.waiting(USER), []);
@@ -174,10 +169,34 @@ test("a full list makes room: the oldest goes as unanswered, not as refused by t
   );
 });
 
+test("what a person asked to note waits: it never expires, is not pushed out, and their earlier no does not refuse it", () => {
+  const { suggestions, suggest, made, refused, pass } = setup("suggestions-asked");
+  const noted = made(suggest({ asked: true, projectId: "app" }));
+  assert.deepEqual([noted.asked, noted.projectId], [true, "app"]);
+  for (let i = 0; i < SUGGESTIONS_PER_LIST + 1; i++) made(suggest({ sourceKey: `jira:OPS-${i}`, title: `OPS-${i}` }));
+  assert.equal(suggestions.get(noted.id)?.state, "waiting");
+  // A routine that finds the same source does not make it a suggestion that goes by itself.
+  assert.equal(made(suggest({ why: "Seen again" })).asked, true);
+  pass(90 * DAY);
+  assert.deepEqual(
+    suggestions.waiting(USER).map((s) => s.id),
+    [noted.id],
+  );
+  // Taken off; asked for again, it is back at once, though a suggestion for it would be refused.
+  suggestions.dismiss(noted.id);
+  assert.equal(refused(suggest()).refused, "dismissed");
+  made(suggest({ asked: true }));
+  // Asked to note what already waits as a suggestion, on another list: it is the person's from then on.
+  const seen = made(suggest({ sourceKey: "jira:ENG-1", title: "ENG-1" }));
+  assert.equal(made(suggest({ sourceKey: "jira:ENG-1", title: "ENG-1", asked: true, list: "assistant_u1_a1" })).id, seen.id);
+  pass(90 * DAY);
+  assert.equal(suggestions.get(seen.id)?.state, "waiting");
+});
+
 test("a suggestion's words are cut to fit a card, and one with no title is no suggestion", () => {
   const { suggest, made } = setup("suggestions-words");
-  const long = made(suggest({ title: "t".repeat(200), why: "w".repeat(300), noticed: "n".repeat(900), plan: "p".repeat(900), priority: "high" }));
-  assert.deepEqual([long.title.length, long.why.length, long.noticed.length, long.plan.length, long.priority], [80, 100, 400, 600, "high"]);
+  const long = made(suggest({ title: "t".repeat(200), why: "w".repeat(300), noticed: "n".repeat(900), plan: "p".repeat(900) }));
+  assert.deepEqual([long.title.length, long.why.length, long.noticed.length, long.plan.length], [80, 100, 400, 600]);
   assert.throws(() => suggest({ title: "   " }), /title is required/);
 });
 
@@ -190,8 +209,8 @@ test("the usage report says what became of the suggestions: taken over answered,
     assert.ok("suggestion" in outcome);
     return outcome.suggestion.id;
   };
-  store.suggestions.added(hang(1), "task_1", false);
-  store.suggestions.added(hang(2), "task_2", true);
+  store.suggestions.added(hang(1), "s-1");
+  store.suggestions.added(hang(2), "s-2");
   store.suggestions.dismiss(hang(3), "irrelevant");
   store.suggestions.dismiss(hang(4), "handled");
   store.suggestions.dismiss(hang(5), "later");
@@ -212,8 +231,7 @@ test("the usage report says what became of the suggestions: taken over answered,
     {
       produced: 27,
       waiting: 20,
-      added: 1,
-      started: 1,
+      started: 2,
       dismissed: { irrelevant: 1, handled: 1, later: 1 },
       expired: 0,
       pushedOut: 1,
@@ -226,7 +244,7 @@ test("the usage report says what became of the suggestions: taken over answered,
     },
   );
   const text = run();
-  assert.match(text, /hung out 27: waiting 20, added 1, started 1, expired 0, pushed out by a full list 1, taken back 1/);
+  assert.match(text, /hung out 27: waiting 20, started 2, expired 0, pushed out by a full list 1, taken back 1/);
   assert.match(text, /taken: 40% of 5 answered/);
   assert.match(text, /too early to judge/);
 });

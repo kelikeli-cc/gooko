@@ -471,6 +471,7 @@ export class Gooko {
       setPrSummary: (id, pr) => updatePrSummary(store, this.#prCache, id, pr) && host.listChanged(),
     });
     this.tasks.hasOpenPr = (id) => this.#prFollow.hasOpenPr(id);
+    this.tasks.stopWork = (id) => void Promise.allSettled([this.#runner.stop(id, false), this.#background.stopConversation(id)]);
     this.#background = new Jobs({ home, store, host, held: () => this.#draining, onChange: () => host.listChanged(), onPoke: (id) => this.#pump.poke(id) });
     this.#pump.register(this.#notesSource).register(this.#background).register(this.#prFollow);
     this.#store.startSearchBackfill(this.#stopController.signal);
@@ -611,7 +612,7 @@ export class Gooko {
       nextSetupAttemptId: () => ++this.#setupAttemptSeq,
       trackJob: (job) => this.#trackJob(job),
       trashLedger: () => this.#trashLedger(),
-      revived: (row) => this.tasks.tasks.revived(row),
+      revived: ({ id }) => void (this.tasks.tasks.finishedOf(id) && this.tasks.tasks.reopen(id, false)),
       projectsChanged: () => this.#projectsChanged(),
       scheduleWarmRefill: (projectId) => this.#warm.fill(projectId),
       updatePrCache: (id, pr) => this.#updatePrCache(id, pr),
@@ -645,9 +646,8 @@ export class Gooko {
         isDraining: () => this.#draining,
         isStopping: () => this.#stopController.signal.aborted,
         assistants: () => this.assistants(),
-        createSession: (request) => this.createSession(request),
-        addSessionWorktree: (id, options) => this.addSessionWorktree(id, options),
-        archive: (id, options) => this.archive(id, options),
+        ...{ createSession: this.createSession.bind(this), addSessionWorktree: this.addSessionWorktree.bind(this), archive: this.archive.bind(this) },
+        revive: sessionFolderHooks(() => this.#sessionCtx()).revive,
         archivePreview: (id, language) => previewArchiveSession(this.#sessionCtx(), id, language),
         saveAssistant: (input) => this.#saveAssistant(input),
         deleteAssistant: (userId, id) => this.#deleteAssistant(userId, id),
@@ -799,6 +799,7 @@ export class Gooko {
       if (retired) return;
       retired = true;
       const fresh = archivedRow ?? this.#store.conversation(id);
+      if (fresh?.kind === "session" && !fresh.doneAt) this.tasks.tasks.close(id, "person"); // put away is finished
       this.#teardown.runSync(id, { row: fresh, userId: fresh?.userId, kind: "session", draftCleared: true });
     };
     try {
@@ -1130,10 +1131,8 @@ export class Gooko {
         deleteAssistant: (userId, id) => this.#deleteAssistant(userId, id),
         routineTargetConversation: (schedule) => routineTargetConversation(this.#home, schedule),
         noteTo: (targetConversationId, subject, text, options) => this.#noteTo(targetConversationId, subject, text, options),
-        createSession: (request) => this.createSession(request),
-        addSessionWorktree: (id, options) => this.addSessionWorktree(id, options),
+        ...{ createSession: this.createSession.bind(this), addSessionWorktree: this.addSessionWorktree.bind(this) },
         sessionList: () => summarizeSessionList(this.#host.list()),
-        archive: (id, options) => this.archive(id, options),
         cancelWarmRefill: (projectId) => this.#warm.cancel(projectId),
         projectsChanged: () => this.#projectsChanged(),
         scheduleWarmRefill: (projectId) => this.#warm.fill(projectId),

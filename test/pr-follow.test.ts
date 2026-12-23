@@ -926,10 +926,12 @@ test("an unfollowed session's open PR badge is read again now and then, and only
   assert.equal(f.badges.get("s1")?.state, "MERGED");
   // What reads the badge sees the merge: the task's rule (`state === "MERGED"`) and the session cleanup, a day later.
   const dayLater = f.store.conversation("s1")!.createdAt + 24 * 60 * MIN;
+  f.store.tasks.update("s1", { doneAt: T0, doneBy: "auto" });
   assert.deepEqual(
-    cleanupCandidates(f.store, (id) => f.badges.get(id), dayLater).map((c) => [c.session.id, c.reason]),
-    [["s1", "merged"]],
+    cleanupCandidates(f.store, (id) => f.badges.get(id), dayLater).map((c) => [c.session.id, c.merged]),
+    [["s1", true]],
   );
+  f.store.tasks.update("s1", { doneAt: null, doneBy: null });
   // Nothing else: no state, no round, no wake, not followed.
   assert.equal(f.store.kvGet("pr-follow:s1"), stateBefore);
   assert.equal(f.pf.enabled("s1"), false);

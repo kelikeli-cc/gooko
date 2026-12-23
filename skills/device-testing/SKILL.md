@@ -43,7 +43,7 @@ in your summary, with what you could not check, and do not install it yourself.
 - Ports: use your own, `$GOOKO_PORT` to `$GOOKO_PORT+9` (every session, Gooko and assistant has its own block); only
   without `$GOOKO_PORT` pick free ones (check with `lsof -iTCP:<port> -sTCP:LISTEN`).
 - Stop what you started (dev servers, Metro, Electron, simulators, recordings) before you finish: a process left
-  running in a worktree keeps it from being archived.
+  running in a worktree keeps its folder from being cleaned up.
 - Light and dark, and every interface language the change touches, are separate checks when the change is visual.
 
 ## Evidence

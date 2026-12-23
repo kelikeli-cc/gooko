@@ -3,14 +3,15 @@
 // when they are written (src/tasks/tasks.ts).
 
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
+import { join } from "node:path";
 import { test } from "node:test";
 import { gen, property } from "@anomaly/tear/pbt";
 import { propTest } from "@anomaly/tear/pbt/node";
 import type { TaskAttention, TaskReason } from "../src/protocol.ts";
-import { attentionOf, DONE_BY_SERVER, localDay, type SessionFacts, type SessionPhase, sessionFacts, type TaskMarks } from "../src/tasks/state.ts";
-import { TaskStore } from "../src/tasks/store.ts";
+import { attentionOf, DONE_BY_SERVER, type SessionFacts, type SessionPhase, sessionFacts, type TaskMarks } from "../src/tasks/state.ts";
 import { DONE_VISIBLE_MS, Tasks } from "../src/tasks/tasks.ts";
+import { scratch, testStore } from "./helpers.ts";
+import { makeTask, type TaskInput } from "./task-rows.ts";
 
 test("a session is in one phase; a question counts only while it is not running", () => {
   assert.deepEqual(sessionFacts({ exists: false, running: true }), { phase: "none" });
@@ -43,9 +44,6 @@ test("a session is in one phase; a question counts only while it is not running"
 
 const NOW = 1_800_000_000_000;
 const DAY = 86_400_000;
-const TODAY = localDay(NOW);
-const YESTERDAY = localDay(NOW - DAY);
-const TOMORROW = localDay(NOW + DAY);
 
 const factsOf = (phase: SessionPhase, extra: Partial<SessionFacts> = {}): SessionFacts => ({
   phase,
@@ -58,18 +56,15 @@ const factsOf = (phase: SessionPhase, extra: Partial<SessionFacts> = {}): Sessio
 /** The order of `attentionOf` (src/tasks/state.ts), spelled out again, for the tests to hold it to. */
 function expectedPlace(task: TaskMarks, facts: SessionFacts, now: number): [TaskAttention, TaskReason] {
   if (task.doneAt) return ["done", "done"];
-  const assistant = task.owner === "assistant";
-  if (assistant && (facts.phase === "asking" || task.needsKind === "input")) return ["blocked", "question"];
-  if (assistant && facts.phase === "failed") return ["blocked", "failed"];
+  if (facts.phase === "asking" || task.needsKind === "input") return ["blocked", "question"];
+  if (facts.phase === "failed") return ["blocked", "failed"];
   const timeCame = task.parkUntil != null && task.parkUntil <= now;
   if (task.parkedAt && !timeCame) return ["parked", "parked"];
-  if (assistant && task.needsKind === "review") return ["yours", "todo"];
-  if (assistant && task.proposedDone) return ["yours", "ready"];
+  if (task.needsKind === "review") return ["yours", "todo"];
+  if (task.proposedDone) return ["yours", "ready"];
   if (task.wokeAt || (task.parkedAt && timeCame)) return ["yours", "woke"];
-  if (!assistant) return task.dueOn && task.dueOn <= localDay(now) ? ["yours", "due"] : ["quiet", "mine"];
   if (facts.phase === "running" || facts.handingBack) return ["running", "running"];
-  if (facts.phase === "idle") return facts.unread ? ["news", "reply"] : ["quiet", "idle"];
-  return ["quiet", "no_session"];
+  return facts.unread ? ["news", "reply"] : ["quiet", "idle"];
 }
 
 /** Which reasons each place has (src/protocol.ts `TaskReason`). */
@@ -77,46 +72,42 @@ const REASONS: Record<TaskAttention, readonly TaskReason[]> = {
   done: ["done"],
   blocked: ["question", "failed"],
   parked: ["parked"],
-  yours: ["todo", "ready", "woke", "due"],
+  yours: ["todo", "ready", "woke"],
   running: ["running"],
   news: ["reply"],
-  quiet: ["idle", "no_session", "mine"],
+  quiet: ["idle"],
 };
 
 test("a task's place is the first row that holds, whatever marks, parks and facts pile up", () => {
   const phases: SessionPhase[] = ["running", "asking", "failed", "idle", "none"];
   let checked = 0;
-  for (const owner of ["assistant", "person"] as const)
-    for (const doneAt of [null, 5])
-      for (const needsKind of [null, "input", "review"] as const)
-        for (const proposedDone of [false, true])
-          for (const park of ["none", "open", "later", "came"] as const)
-            for (const wokeAt of [null, NOW - 1])
-              for (const dueOn of [null, YESTERDAY, TOMORROW])
-                for (const phase of phases)
-                  for (const unread of [false, true]) {
-                    const task: TaskMarks = {
-                      owner,
-                      doneAt,
-                      needsKind,
-                      needsText: "N",
-                      proposedDone,
-                      doneNote: "done",
-                      dueOn,
-                      ...(park === "none" ? {} : { parkedAt: NOW - DAY, parkNote: "P" }),
-                      ...(park === "later" ? { parkUntil: NOW + DAY } : park === "came" ? { parkUntil: NOW - 1 } : {}),
-                      wokeAt,
-                    };
-                    const facts = factsOf(phase, phase === "idle" ? { unread } : {});
-                    const { attention, reason } = attentionOf(task, facts, NOW);
-                    assert.deepEqual([attention, reason], expectedPlace(task, facts, NOW), JSON.stringify({ task, facts }));
-                    checked++;
-                  }
-  assert.equal(checked, 5760);
+  for (const doneAt of [null, 5])
+    for (const needsKind of [null, "input", "review"] as const)
+      for (const proposedDone of [false, true])
+        for (const park of ["none", "open", "later", "came"] as const)
+          for (const wokeAt of [null, NOW - 1])
+            for (const phase of phases)
+              for (const unread of [false, true]) {
+                const task: TaskMarks = {
+                  doneAt,
+                  needsKind,
+                  needsText: "N",
+                  proposedDone,
+                  doneNote: "done",
+                  ...(park === "none" ? {} : { parkedAt: NOW - DAY, parkNote: "P" }),
+                  ...(park === "later" ? { parkUntil: NOW + DAY } : park === "came" ? { parkUntil: NOW - 1 } : {}),
+                  wokeAt,
+                };
+                const facts = factsOf(phase, phase === "idle" ? { unread } : {});
+                const { attention, reason } = attentionOf(task, facts, NOW);
+                assert.deepEqual([attention, reason], expectedPlace(task, facts, NOW), JSON.stringify({ task, facts }));
+                checked++;
+              }
+  assert.equal(checked, 960);
 });
 
 test("the order, row by row: what each place says on its row", () => {
-  const mine: TaskMarks = { owner: "assistant" };
+  const mine: TaskMarks = {};
   const at = (task: TaskMarks, facts: SessionFacts = { phase: "idle" }) => attentionOf(task, facts, NOW);
   // done.
   assert.deepEqual(at({ ...mine, doneAt: 1, doneNote: "PR #7 merged", needsKind: "input" }, factsOf("asking")), {
@@ -149,7 +140,7 @@ test("the order, row by row: what each place says on its row", () => {
     line: "看看方案",
   });
   assert.deepEqual(at({ ...mine, ...parked, parkUntil: NOW + 1 }), { attention: "parked", reason: "parked" });
-  // yours: a to-do, a result ready to finish, a park whose time came (its note), the person's own due today.
+  // yours: a to-do, a result ready to finish, a park whose time came (its note).
   assert.deepEqual(at({ ...mine, needsKind: "review", needsText: "合并 PR" }, factsOf("running")), { attention: "yours", reason: "todo", line: "合并 PR" });
   assert.deepEqual(at({ ...mine, proposedDone: true, doneNote: "PR #7 merged" }), { attention: "yours", reason: "ready", line: "PR #7 merged" });
   assert.deepEqual(at({ ...mine, ...parked, parkUntil: NOW }), { attention: "yours", reason: "woke", line: "下周再说" });
@@ -160,8 +151,6 @@ test("the order, row by row: what each place says on its row", () => {
     reason: "todo",
     line: "看看方案",
   });
-  assert.deepEqual(at({ owner: "person", dueOn: TODAY }), { attention: "yours", reason: "due" });
-  assert.deepEqual(at({ owner: "person", dueOn: YESTERDAY }), { attention: "yours", reason: "due" });
   // running: its session, a result on its way to the assistant; before a new reply.
   assert.deepEqual(at(mine, factsOf("running", { activity: "queued" })), { attention: "running", reason: "running", activity: "queued" });
   assert.deepEqual(at(mine, { phase: "idle", handingBack: true }), { attention: "running", reason: "running", activity: "handing_back" });
@@ -170,16 +159,11 @@ test("the order, row by row: what each place says on its row", () => {
   assert.deepEqual(at(mine, { phase: "idle", unread: true, checksPending: true }), { attention: "news", reason: "reply" });
   assert.deepEqual(at(mine, { phase: "idle", checksPending: true }), { attention: "quiet", reason: "idle", activity: "checks" });
   assert.deepEqual(at(mine), { attention: "quiet", reason: "idle" });
-  assert.deepEqual(at(mine, { phase: "none" }), { attention: "quiet", reason: "no_session" });
-  assert.deepEqual(at({ owner: "person", dueOn: TOMORROW }), { attention: "quiet", reason: "mine" });
-  // A person can set their own to-do aside: parked, whatever its date.
-  assert.deepEqual(at({ owner: "person", dueOn: YESTERDAY, ...parked }), { attention: "parked", reason: "parked" });
 });
 
 propTest(
   "any marks, session, park and time give exactly one place and one reason, in the order",
   property(
-    gen.constantFrom<"assistant" | "person">("assistant", "person"),
     gen.bool(),
     gen.constantFrom<"input" | "review" | null>(null, "input", "review"),
     gen.bool(),
@@ -189,17 +173,14 @@ propTest(
     gen.bool(),
     gen.option(gen.int(-3 * DAY, 3 * DAY)),
     gen.option(gen.int(-3 * DAY, 3 * DAY)),
-    gen.option(gen.int(-3, 3)),
     gen.bool(),
-    (owner, done, needsKind, proposedDone, phase, unread, checksPending, handingBack, parkedAgo, untilIn, dueIn, woke) => {
+    (done, needsKind, proposedDone, phase, unread, checksPending, handingBack, parkedAgo, untilIn, woke) => {
       const task: TaskMarks = {
-        owner,
         doneAt: done ? NOW - DAY : null,
         needsKind,
         proposedDone,
         ...(parkedAgo == null ? {} : { parkedAt: NOW - Math.abs(parkedAgo) - 1, parkNote: "note" }),
         ...(untilIn == null ? {} : { parkUntil: NOW + untilIn }),
-        ...(dueIn == null ? {} : { dueOn: localDay(NOW + dueIn * DAY) }),
         wokeAt: woke ? NOW - 1 : null,
       };
       const facts = factsOf(phase, phase === "idle" || phase === "asking" || phase === "failed" ? { unread, checksPending, handingBack } : {});
@@ -217,16 +198,18 @@ propTest(
 function setup() {
   const phase = new Map<string, SessionFacts>();
   let now = 1_000_000_000_000;
-  const tasks = new Tasks({ store: new TaskStore(new DatabaseSync(":memory:")), facts: (id) => phase.get(id) ?? { phase: "none" }, now: () => now });
-  return { tasks, phase, tick: (ms: number) => (now += ms), at: () => now };
+  const store = testStore(join(scratch("tasks"), "app.sqlite"));
+  const tasks = new Tasks({ store: store.tasks, facts: (id) => phase.get(id) ?? { phase: "idle" }, now: () => now });
+  const create = (input: TaskInput) => makeTask(store, tasks, input);
+  return { tasks, store, create, phase, tick: (ms: number) => (now += ms), at: () => now };
 }
 
 const place = (task: { status: { attention: string; reason: string } } | undefined) => (task ? `${task.status.attention}:${task.status.reason}` : "gone");
 
 test("the marks of a stop are cleared by the next turn and take each other off; a park its assistant wrote is one of them", () => {
-  const { tasks, phase, tick } = setup();
+  const { tasks, create, phase, tick } = setup();
   phase.set("s1", { phase: "idle" });
-  const made = tasks.create({ userId: "u1", list: "main_u1", title: "询价", sessionId: "s1" });
+  const made = create({ list: "main_u1", title: "询价", id: "s1" });
   assert.equal(place(made), "quiet:idle");
 
   // The session says what it waits on, in one sentence: set aside, by it, since now.
@@ -272,9 +255,9 @@ test("the marks of a stop are cleared by the next turn and take each other off; 
 });
 
 test("the to-do line a turn ends on is the task's mark, and whatever is written after it replaces it", () => {
-  const { tasks, phase } = setup();
+  const { tasks, create, phase } = setup();
   phase.set("s1", { phase: "idle", unread: true });
-  const made = tasks.create({ userId: "u1", list: "main_u1", title: "改按钮", sessionId: "s1" });
+  const made = create({ list: "main_u1", title: "改按钮", id: "s1" });
   // The session asked its person to get an approve: theirs to look at.
   tasks.turnEnded("s1", "找人 approve");
   let task = tasks.get(made.id)!;
@@ -309,18 +292,15 @@ test("the to-do line a turn ends on is the task's mark, and whatever is written 
   assert.equal(place(tasks.get(made.id)), "yours:todo");
   phase.set("s1", { phase: "asking", question: "Which one?" });
   assert.equal(place(tasks.get(made.id)), "blocked:question");
-  // A finished task and the person's own take no line.
-  const own = tasks.create({ userId: "u1", list: "main_u1", title: "自己的", owner: "person", sessionId: "s2" });
-  tasks.turnEnded("s2", "看看");
-  assert.deepEqual([tasks.get(own.id)?.needsKind, place(tasks.get(own.id))], [null, "quiet:mine"]);
+  // A finished task takes no line.
   tasks.close(made.id, "person");
   tasks.turnEnded("s1", "再看看");
   assert.equal(tasks.get(made.id)?.needsKind, null);
 });
 
 test("a merged pull request finishes a task, or makes it ready to close, only when nothing says otherwise", () => {
-  const { tasks, phase } = setup();
-  const task = tasks.create({ userId: "u1", list: "main_u1", title: "修登录", sessionId: "s1" });
+  const { tasks, create, phase } = setup();
+  const task = create({ list: "main_u1", title: "修登录", id: "s1" });
   phase.set("s1", { phase: "running", activity: "running" });
   assert.equal(tasks.prMerged("s1", 12), undefined, "its session is still at work");
   phase.set("s1", { phase: "asking", question: "合并吗？" });
@@ -362,78 +342,72 @@ test("a merged pull request finishes a task, or makes it ready to close, only wh
   assert.equal(tasks.prMerged("s-unknown", 1), undefined);
 });
 
-test("taken back by the person a task is theirs whatever was on it; done, reopened, archived", () => {
-  const { tasks, phase } = setup();
-  const task = tasks.create({ userId: "u1", list: "main_u1", title: "订会议室", sessionId: "s1" });
+test("finished while it is set aside: done, and the park says nothing any more; taken up again it stands where its session does", () => {
+  const { tasks, create, phase } = setup();
+  const task = create({ list: "main_u1", title: "订会议室", id: "s1" });
   phase.set("s1", { phase: "failed", error: "boom" });
-  tasks.update(task.id, { waitingOn: "卡住了" });
-  assert.throws(() => tasks.update(tasks.update(task.id, { owner: "person" }).id, { waitingOn: "Dana" }), /the person's own/);
-  let mine = tasks.get(task.id)!;
-  assert.deepEqual([place(mine), mine.sessionId, mine.pastSessions, mine.parkedAt], ["quiet:mine", null, ["s1"], null]);
-  // A person's own task is never made with a mark of an assistant's work, and a refused call leaves nothing behind.
-  assert.throws(() => tasks.create({ userId: "u1", list: "main_u1", title: "自己的事", owner: "person", marks: { waitingOn: "Dana" } }), /the person's own/);
-  assert.equal(tasks.list("u1").length, 1);
-  // Handed back, in the same call that says what it waits on: the mark is the assistant's again.
-  mine = tasks.update(task.id, { owner: "assistant", waitingOn: "Dana" });
-  assert.deepEqual([mine.owner, place(mine), mine.parkNote], ["assistant", "parked:parked", "Dana"]);
-  mine = tasks.update(task.id, { waitingOn: null });
-  // A session worked on it before and none does now: nobody is on it.
-  assert.equal(place(mine), "quiet:no_session");
-  // A new session takes it up; the one before stays in its history.
-  phase.set("s2", { phase: "running", activity: "running" });
-  mine = tasks.attachSession(task.id, "s2");
-  assert.deepEqual([mine.sessionId, mine.pastSessions, place(mine)], ["s2", ["s1"], "running:running"]);
-  assert.equal(tasks.ofSession("s2")?.id, task.id);
-  tasks.sessionGone("s2");
-  assert.deepEqual([tasks.get(task.id)?.sessionId, tasks.get(task.id)?.pastSessions], [null, ["s1", "s2"]]);
-
-  // Closed while it is set aside: done, and the park says nothing any more.
-  tasks.update(task.id, { owner: "assistant", waitingOn: "Dana" }, "session");
+  assert.equal(place(tasks.get(task.id)), "blocked:failed");
+  phase.set("s1", { phase: "idle" });
+  tasks.update(task.id, { waitingOn: "Dana" }, "session");
   assert.equal(tasks.get(task.id)?.markedBy, "session");
   const done = tasks.close(task.id, "person");
   assert.deepEqual([place(done), done.doneBy, done.parkedAt, done.parkNote], ["done:done", "person", null, null]);
-  assert.equal(place(tasks.reopen(task.id)), "quiet:no_session");
-  tasks.archive(task.id);
-  assert.deepEqual(tasks.list("u1"), []);
-  assert.throws(() => tasks.update(task.id, { title: "x" }), /no such task/);
-  assert.equal(place(tasks.archive(task.id, false)), "quiet:no_session");
+  // Finished once: nothing after it says otherwise.
+  assert.equal(tasks.close(task.id, DONE_BY_SERVER).doneBy, "person");
+  assert.equal(place(tasks.reopen(task.id)), "quiet:idle");
 });
 
-test("lists keep a finished task for three days; the one already there is found by source or by title", () => {
-  const { tasks, tick } = setup();
-  const a = tasks.create({ userId: "u1", list: "main_u1", title: "  Prime   周报 ", sourceKey: "jira:OK-1" });
-  const b = tasks.create({ userId: "u1", list: "assistant_u1_work", title: "别的事", owner: "person" });
-  tasks.create({ userId: "u2", list: "main_u2", title: "Prime 周报" });
-  assert.equal(a.title, "Prime 周报");
-  assert.deepEqual(
-    tasks
-      .list("u1")
-      .map((t) => t.id)
-      .sort(),
-    [a.id, b.id].sort(),
-  );
-  assert.deepEqual(
-    tasks.list("u1", { list: "assistant_u1_work" }).map((t) => t.id),
-    [b.id],
-  );
-  assert.equal(tasks.existing("u1", "main_u1", { title: "prime 周报" })?.id, a.id);
-  assert.equal(tasks.existing("u1", "assistant_u1_work", { title: "prime 周报" }), undefined, "another list: not the same task by title alone");
-  assert.equal(tasks.existing("u1", "assistant_u1_work", { title: "x", sourceKey: "jira:OK-1" })?.id, a.id, "the same source is the same thing anywhere");
-  assert.equal(tasks.existing("u2", "main_u2", { sourceKey: "jira:OK-1" }), undefined, "never across people");
+test("whatever starts working in a finished task puts it back on the list", () => {
+  const { tasks, create } = setup();
+  for (const by of ["person", "main_u1", DONE_BY_SERVER]) {
+    const { id } = create({ list: "main_u1" });
+    tasks.close(id, by);
+    tasks.turnStarted(id);
+    assert.equal(tasks.get(id)?.doneAt, null, by);
+  }
+});
 
+test("whose list a task is on stays when another assistant is the one it reports to", () => {
+  const { tasks, store, create } = setup();
+  const { id } = create({ list: "assistant_u1_work" });
+  store.setOwnerConversation(id, "main_u1");
+  assert.equal(tasks.get(id)?.list, "assistant_u1_work");
+  tasks.moveList("u1", "assistant_u1_work", "main_u1");
+  assert.equal(tasks.get(id)?.list, "main_u1");
+});
+
+test("lists keep a finished task for three days; after that it is among the finished ones, a page at a time", () => {
+  const { tasks, store, create, tick, at } = setup();
+  const a = create({ list: "main_u1", title: "  Prime   周报 ", sourceKey: "jira:OK-1" });
+  const b = create({ list: "assistant_u1_work", title: "别的事" });
+  create({ userId: "u2", list: "main_u2", title: "Prime 周报" });
+  const ids = (list: readonly { id: string }[]) => list.map((t) => t.id);
+  assert.deepEqual(ids(tasks.list("u1")).sort(), [a.id, b.id].sort());
+  assert.deepEqual(ids(tasks.list("u1", { list: "assistant_u1_work" })), [b.id]);
   tasks.close(a.id, "person");
+  assert.equal(store.tasks.ofSource("u1", "jira:OK-1", at() - 1), a.id, "just finished: not started again");
+  assert.equal(store.tasks.ofSource("u2", "jira:OK-1", 0), undefined, "never across people");
   tick(DONE_VISIBLE_MS - 1000);
-  assert.equal(tasks.existing("u1", "main_u1", { sourceKey: "jira:OK-1" })?.id, a.id, "just finished: not started again");
+  assert.equal(tasks.list("u1").length, 2);
   tick(2000);
-  assert.deepEqual(
-    tasks.list("u1").map((t) => t.id),
-    [b.id],
-  );
+  assert.deepEqual(ids(tasks.list("u1")), [b.id]);
+
+  // Two finished in the same millisecond, over the edge of a page.
+  const c = create({ list: "main_u1" });
+  tasks.close(b.id, "person");
+  tasks.close(c.id, "person");
+  const all: string[] = [];
+  for (let page = tasks.finished("u1", 1); ; page = tasks.finished("u1", 1, all.at(-1))) {
+    all.push(...ids(page.tasks));
+    if (!page.more) break;
+  }
+  assert.deepEqual([...all].sort(), [a.id, b.id, c.id].sort());
+  assert.equal(all.at(-1), a.id, "the last finished first");
 });
 
 test("what changed since last looked at: the first look only takes stock; what the person did is theirs", () => {
-  const { tasks, phase } = setup();
-  const task = tasks.create({ userId: "u1", list: "main_u1", title: "查日志", sessionId: "s1" });
+  const { tasks, create, phase } = setup();
+  const task = create({ list: "main_u1", title: "查日志", id: "s1" });
   phase.set("s1", { phase: "running", activity: "running" });
   let seen = tasks.changes("u1");
   assert.deepEqual([seen.changed, seen.transitions.length, seen.tasks.length], [true, 0, 1]);
@@ -466,45 +440,37 @@ test("what changed since last looked at: the first look only takes stock; what t
     [["yours:todo", true]],
   );
   // A new task is a transition from nothing.
-  const other = tasks.create({ userId: "u1", list: "main_u1", title: "另一件", owner: "person" });
+  const other = create({ list: "main_u1", title: "另一件" });
   seen = tasks.changes("u1");
   assert.deepEqual(
     seen.transitions.map((t) => [t.task.id, t.from, place(t.task)]),
-    [[other.id, undefined, "quiet:mine"]],
+    [[other.id, undefined, "quiet:idle"]],
   );
   assert.deepEqual(tasks.owners(), ["u1"]);
 });
 
 test("a result on its way keeps a stopped task running, its pull request's checks do not; a question or a to-do still comes first", () => {
   const review = attentionOf(
-    { owner: "assistant", needsKind: "review", needsText: "Merge PR" },
+    { needsKind: "review", needsText: "Merge PR" },
     sessionFacts({ exists: true, running: false, unread: true, checksPending: true, handingBack: true }),
     NOW,
   );
   assert.deepEqual(review, { attention: "yours", reason: "todo", line: "Merge PR" });
 
-  const asking = attentionOf(
-    { owner: "assistant" },
-    sessionFacts({ exists: true, running: false, pendingQuestions: ["Ship it?"], unread: true, checksPending: true }),
-    NOW,
-  );
+  const asking = attentionOf({}, sessionFacts({ exists: true, running: false, pendingQuestions: ["Ship it?"], unread: true, checksPending: true }), NOW);
   assert.deepEqual(asking, { attention: "blocked", reason: "question", line: "Ship it?" });
 
-  const ready = attentionOf(
-    { owner: "assistant", proposedDone: true, doneNote: "PR merged" },
-    sessionFacts({ exists: true, running: false, unread: true }),
-    NOW,
-  );
+  const ready = attentionOf({ proposedDone: true, doneNote: "PR merged" }, sessionFacts({ exists: true, running: false, unread: true }), NOW);
   assert.deepEqual(ready, { attention: "yours", reason: "ready", line: "PR merged" });
 
-  const checks = attentionOf({ owner: "assistant" }, sessionFacts({ exists: true, running: false, unread: true, checksPending: true }), NOW);
+  const checks = attentionOf({}, sessionFacts({ exists: true, running: false, unread: true, checksPending: true }), NOW);
   assert.deepEqual(checks, { attention: "news", reason: "reply" });
 });
 
 test("a park ends: its person takes it back, writes in its session, or its time comes; one more reply does not end it", () => {
-  const { tasks, phase, tick, at } = setup();
+  const { tasks, create, phase, tick, at } = setup();
   phase.set("s1", { phase: "idle" });
-  const made = tasks.create({ userId: "u1", list: "main_u1", title: "看方案", sessionId: "s1" });
+  const made = create({ list: "main_u1", title: "看方案", id: "s1" });
   tasks.turnEnded("s1", "看看方案");
   // The person sets it aside until tomorrow: the to-do stays, and is its row's line.
   let task = tasks.park(made.id, at() + DAY, "明天上午");
@@ -559,9 +525,9 @@ test("a park ends: its person takes it back, writes in its session, or its time 
 });
 
 test("a park its assistant or its session wrote ends with the session's next turn; its person's does not", () => {
-  const { tasks, phase } = setup();
+  const { tasks, create, phase } = setup();
   phase.set("s1", { phase: "idle" });
-  const a = tasks.create({ userId: "u1", list: "main_u1", title: "等 Dana", sessionId: "s1" });
+  const a = create({ list: "main_u1", title: "等 Dana", id: "s1" });
   tasks.update(a.id, { waitingOn: "Dana 的报价" }, "session");
   tasks.turnStarted("s1");
   assert.deepEqual([place(tasks.get(a.id)), tasks.get(a.id)?.parkedAt], ["quiet:idle", null]);
@@ -584,9 +550,9 @@ test("a park its assistant or its session wrote ends with the session's next tur
 });
 
 test("an assistant's park replaces its own to-do; its person's park keeps it, and it comes back with it", () => {
-  const { tasks, phase, tick, at } = setup();
+  const { tasks, create, phase, tick, at } = setup();
   phase.set("s1", { phase: "idle" });
-  const a = tasks.create({ userId: "u1", list: "main_u1", title: "发版", sessionId: "s1" });
+  const a = create({ list: "main_u1", title: "发版", id: "s1" });
   tasks.turnEnded("s1", "需要你：看看方案");
   let task = tasks.update(a.id, { waitingOn: "等 CI 修好" });
   assert.deepEqual([place(task), task.needsKind, task.needsText, task.status.line], ["parked:parked", null, null, undefined]);

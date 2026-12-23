@@ -236,7 +236,7 @@ test("prompt wire: a session is given the project, the repository and its person
 
 test("prompt wire: work handed on arrives with its brief, and a routine run with what a session there has", { timeout: 180_000 }, async () => {
   // A session Gooko opens: the brief, and under it what the person said, word for word.
-  const open = { project: lab.project, title: "Delegated work", message: "LAB-BRIEF do the delegated thing", task: "new" };
+  const open = { project: lab.project, title: "Delegated work", message: "LAB-BRIEF do the delegated thing", separate: true };
   const session = await lab.started("session", () => lab.say(lab.main, `LAB-PERSON-WORDS please open one [TOOLJSON:create_session:${JSON.stringify(open)}]`));
   carries(session, {
     "LAB-PROJECT-INSTRUCTIONS": 1,

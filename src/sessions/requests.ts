@@ -11,7 +11,6 @@ import { gitFacts, loadProjects, mergeSessionPr, PORT_SPAN, sessionDiff, session
 import type { FileObject } from "../protocol.ts";
 import { parseFileInputs } from "../server-parse.ts";
 import type { MethodsIn } from "../shared/methods.ts";
-import { realDay } from "../tasks/dialog.ts";
 import { withAutomation } from "../tools.ts";
 import { resolveSessionWorkspace, safeRealPath } from "./workspace.ts";
 
@@ -26,8 +25,6 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
       const list = str("list");
       if (list && !isLiveUserList(client.userId, mainOf(client.userId), list, ctx.assistants()))
         throw clientError("This assistant no longer exists", "这个助手已不存在");
-      const due = str("dueOn");
-      if (due && !realDay(due)) throw new Error("dueOn must be a date, YYYY-MM-DD");
       const conversation = ctx.createSession({
         key,
         project: str("project") || undefined,
@@ -48,29 +45,17 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
         userId: client.userId,
         client,
       });
-      // Opened by hand, it is a task like any other session.
-      const opened = ctx.store.conversation(conversation);
-      if (opened) {
-        const task = ctx.tasks.forSession(opened);
-        if (due) ctx.tasks.update(task.id, { dueOn: due });
-      }
       return { conversation };
     }
-    case "archive_session": {
-      const archived = await ctx.archive(need("conversation"), { deleteBranch: bool("deleteBranch"), language: client.language });
-      // Its task lets go of it at once (it is "to be resumed" from this answer on, not a moment later), unless it was
-      // written in again while its folder was being cleaned up.
-      if (ctx.store.conversation(need("conversation"))?.status === "archived") ctx.tasks.sessionGone(need("conversation"));
-      return archived;
-    }
+    case "archive_session":
+      return await ctx.archive(need("conversation"), { deleteBranch: bool("deleteBranch"), language: client.language });
     case "rename_session": {
       // A session's name is its own to change; Gooko's and an assistant's follow their names.
       const row = ctx.store.conversation(need("conversation"));
       if (row?.kind !== "session") throw clientError("Only sessions can be renamed", "只有会话能改名");
       const title = need("title").replace(/\s+/g, " ").trim().slice(0, 80);
       if (!title) throw clientError("The name cannot be empty", "名字不能为空");
-      ctx.store.setTitle(row.id, title);
-      ctx.tasks.renamedSession(row.id, title);
+      ctx.tasks.update(row.id, { title });
       ctx.host.listChanged();
       return {};
     }

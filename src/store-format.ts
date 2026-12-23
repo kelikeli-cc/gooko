@@ -227,7 +227,7 @@ export function parseInputDetails(raw: string | null | undefined): InputDetails 
 }
 
 export const CONVERSATION_SELECT =
-  "SELECT id, kind, cwd, title, session_file, user_id, origin, owner_conversation, follow_up, created_at, project, branch, base, status, error, extra_dirs, workspaces, session_dir, port, model, thinking, unread, first_message, first_attachments, first_unsent, last_activity_at, last_preview FROM conversations";
+  "SELECT id, kind, cwd, title, session_file, user_id, origin, owner_conversation, follow_up, created_at, project, branch, base, status, error, extra_dirs, workspaces, session_dir, port, model, thinking, unread, first_message, first_attachments, first_unsent, last_activity_at, last_preview, done_at FROM conversations";
 export const decodeFirstFiles = (raw: string | null): FileObject[] | undefined => (raw ? (JSON.parse(raw) as FileObject[]) : undefined);
 export const DAY_FMT = new Intl.DateTimeFormat("sv-SE");
 /** The local calendar day, for daily usage. */
@@ -266,6 +266,7 @@ export interface ConversationSql {
   first_unsent: number;
   last_activity_at: number | null;
   last_preview: string | null;
+  done_at: number | null;
 }
 
 export const toConversation = (row: ConversationSql): ConversationRow => ({
@@ -295,6 +296,7 @@ export const toConversation = (row: ConversationSql): ConversationRow => ({
   firstFiles: row.first_unsent === 1 ? decodeFirstFiles(row.first_attachments) : undefined,
   lastActivityAt: row.last_activity_at,
   lastPreview: row.last_preview,
+  doneAt: row.done_at,
 });
 
 export function normalizeToolDurationMs(raw: unknown): number | undefined {

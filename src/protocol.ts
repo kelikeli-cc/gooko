@@ -492,7 +492,7 @@ export type AvatarSpec =
  * change needs the other side to know it. The apps and the server are updated separately: an app that meets a server of
  * another version says so (apps/desktop/src/protocolCompat.ts) instead of working around it.
  */
-export const PROTOCOL_VERSION = 15;
+export const PROTOCOL_VERSION = 16;
 
 /**
  * The oldest app protocol the server still sends conversations to (docs/guardrails/protocol-and-projection.md, I8). An
@@ -502,7 +502,7 @@ export const PROTOCOL_VERSION = 15;
  * to each version's frozen samples and values (`test/fixtures/protocol-samples-p<N>.json`, `protocol-values-p<N>.json`).
  * Raise it, up to PROTOCOL_VERSION, for a change an older app cannot read.
  */
-export const MIN_CLIENT_PROTOCOL = 15;
+export const MIN_CLIENT_PROTOCOL = 16;
 
 /**
  * Whether an app that says `protocol` in its `hello` is sent conversations (snapshots, updates, history). One that names
@@ -778,10 +778,6 @@ export interface CopyFilesPreview {
  * gaps until it has something to tell its person or `untilAt` passes.
  */
 /**
- * A task as the apps show it: what was handed to an assistant, or kept by the person
- * as their own. `state` is worked out by the server (src/tasks/state.ts) and never set.
- */
-/**
  * Where a task stands for its person: the one place it is listed in. Worked
  * out by the server (src/tasks/state.ts `attentionOf`), first that holds: blocked, parked, yours, running, news, quiet.
  * A client only draws it; it never works one out from other fields.
@@ -790,19 +786,24 @@ export type TaskAttention = "blocked" | "yours" | "news" | "running" | "parked" 
 
 /**
  * Why a task is where it is, and what its row says. `blocked`: question, failed. `yours`: todo, ready (can be
- * finished), woke (set aside until a time that came), due (the person's own, today or overdue). `news`: reply.
- * `running`: running. `parked`: parked. `quiet`: idle, no_session, mine (the person's own, not due). `done`: done.
+ * finished), woke (set aside until a time that came). `news`: reply. `running`: running. `parked`: parked. `quiet`:
+ * idle. `done`: done.
  */
-export type TaskReason = "question" | "failed" | "todo" | "ready" | "woke" | "due" | "reply" | "running" | "parked" | "idle" | "no_session" | "mine" | "done";
+export type TaskReason = "question" | "failed" | "todo" | "ready" | "woke" | "reply" | "running" | "parked" | "idle" | "done";
 
+/**
+ * A task as the apps show it: a session, by where it stands for its person. The open ones come with every update, each
+ * finished one until some days after (the older ones: `task_history`); its conversation, name and folder are the
+ * session's (`ConversationInfo`), which is not listed any more once its folder was put away but opens all the same.
+ */
 export interface TaskInfo {
+  /** Its conversation's id. */
   readonly id: string;
   readonly userId: string;
   /** The conversation whose list it is on: the person's Gooko or one of their assistants. */
   readonly list: string;
   readonly title: string;
   readonly summary?: string;
-  readonly owner: "assistant" | "person";
   readonly attention: TaskAttention;
   readonly reason: TaskReason;
   /**
@@ -815,9 +816,6 @@ export interface TaskInfo {
    * pull request's checks run (a server from before that sent it as `running`).
    */
   readonly activity?: "running" | "queued" | "preparing" | "jobs" | "checks" | "handing_back";
-  /** The session at work on it (opens as its conversation). */
-  readonly sessionId?: string;
-  readonly parentId?: string;
   /** The project it belongs to; none for work that is not in a project (grouped by its assistant instead). */
   readonly project?: string;
   /** `parked`: who set it aside, */
@@ -828,21 +826,18 @@ export interface TaskInfo {
   readonly parkUntil?: number;
   /** and their one line on why or on whom it waits. */
   readonly parkNote?: string;
-  /** YYYY-MM-DD. */
-  readonly dueOn?: string;
-  readonly priority: "high" | "medium" | "low";
   readonly resources?: readonly { readonly kind: string; readonly name: string; readonly link?: string }[];
   readonly doneAt?: number;
   readonly doneNote?: string;
-  /** `done`: the server finished it after a week nobody touched it, not anyone's hand (`task_reopen` brings it back). */
+  /** `done`: the server finished it after a week nobody touched it, not anyone's hand. */
   readonly auto?: boolean;
   readonly createdAt: number;
   readonly updatedAt: number;
 }
 
 /**
- * Work a routine or an assistant noticed and hung out for the person: it becomes a
- * task only when they add it, and goes away by itself when they leave it.
+ * Work that waits for its person to start it: what a routine or an assistant noticed, which goes away by itself when they
+ * leave it, or (`asked`) what they asked to have noted, which waits. `suggestion_accept` opens the session it becomes.
  */
 export interface SuggestionInfo {
   readonly id: string;
@@ -856,15 +851,18 @@ export interface SuggestionInfo {
   readonly noticed?: string;
   /** How it would be gone about, a few steps as plain text. */
   readonly plan?: string;
-  readonly priority: "high" | "medium" | "low";
+  /** The person asked to have it noted for later. */
+  readonly asked?: boolean;
+  /** The project it is about. */
+  readonly project?: string;
   /** The app its source is in (github, slack, jira…), and its address there. */
   readonly sourceApp?: string;
   readonly sourceLink?: string;
   /** A routine hung it out (else an assistant, in a conversation). */
   readonly fromRoutine?: boolean;
   readonly createdAt: number;
-  /** When it goes by itself if nobody answers it. */
-  readonly expiresAt: number;
+  /** When it goes by itself if nobody answers it (not `asked`). */
+  readonly expiresAt?: number;
 }
 
 export type ScheduleKind = "cron" | "once" | "manual" | "watch";
