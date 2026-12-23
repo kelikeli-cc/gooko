@@ -23,7 +23,7 @@ public struct SendingMessage: Sendable, Equatable {
             return .trigger(
                 id: "sending-\(key)",
                 trigger: SystemTriggerItem(
-                    line: trigger.line, jobs: details?.jobs ?? [], body: trigger.body,
+                    id: "sending-\(key)", line: trigger.line, jobs: details?.jobs ?? [], body: trigger.body,
                     absorbable: false))
         }
         return .user(id: "sending-\(key)", text: text, files: files, answers: answers, sender: sender)

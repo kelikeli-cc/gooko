@@ -61,7 +61,8 @@ export function NotesLine({
 }: {
   label: string;
   tag?: string;
-  dot?: "danger";
+  /** `quiet`: something failed that nobody has to act on (a background command). */
+  dot?: "danger" | "quiet";
   highlighted?: boolean;
   children: ReactNode;
   itemId?: string;
@@ -69,7 +70,7 @@ export function NotesLine({
   const [open, setOpen] = usePersistedOpen(itemId ? `notes:${itemId}` : undefined);
   const [everOpened, setEverOpened] = useState(open);
   if (open && !everOpened) setEverOpened(true);
-  const mark = dot ? <span {...stylex.props(styles.dot, styles.dotDanger)} aria-hidden="true" /> : null;
+  const mark = dot ? <span {...stylex.props(styles.dot, dot === "danger" && styles.dotDanger)} aria-hidden="true" /> : null;
   // Nothing to open (a memory note without its summary): just the words.
   if (children == null) {
     return (
@@ -136,6 +137,7 @@ const styles = stylex.create({
     height: 6,
     borderRadius: "50%",
     flexShrink: 0,
+    backgroundColor: colors.faint,
   },
   dotDanger: {
     backgroundColor: colors.danger,

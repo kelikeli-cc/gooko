@@ -256,7 +256,7 @@ export const TurnProcess = memo(function TurnProcess({
             ))}
           </span>
         )}
-        {!active && triggerFailed && <span {...stylex.props(styles.triggerDotDanger)} aria-hidden="true" />}
+        {!active && triggerFailed && <span {...stylex.props(styles.triggerDot)} aria-hidden="true" />}
         <span {...stylex.props(styles.label, active && styles.labelActive)}>{label}</span>
         <Icon
           icon={IconChevronRightMedium}

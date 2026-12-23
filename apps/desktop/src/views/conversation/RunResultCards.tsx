@@ -103,7 +103,7 @@ function ResultCard({
             disabled={!hasDetail}
             onClick={() => hasDetail && setOpen((v) => !v)}
           >
-            {card.state !== "done" && <span {...stylex.props(styles.dot, card.state === "error" ? styles.dotError : styles.dotMuted)} aria-hidden="true" />}
+            {card.state !== "done" && <span {...stylex.props(styles.dot)} aria-hidden="true" />}
             <span {...stylex.props(styles.compactTitle, showPreview && styles.compactTitleWithPreview)}>{title}</span>
             {card.state !== "done" && <span {...stylex.props(styles.meta, card.state === "error" && styles.error)}>{t(STATE_KEY[card.state])}</span>}
             {pr && (
@@ -306,12 +306,7 @@ const styles = stylex.create({
     height: 6,
     borderRadius: "50%",
     flexShrink: 0,
-  },
-  dotMuted: {
     backgroundColor: colors.faint,
-  },
-  dotError: {
-    backgroundColor: colors.danger,
   },
   compactTitle: {
     flexShrink: 1,
@@ -480,7 +475,7 @@ const styles = stylex.create({
     color: colors.muted,
     fontVariantNumeric: "tabular-nums",
   },
-  error: { color: colors.danger },
+  error: { color: colors.ink },
   asking: { color: colors.warn },
   body: {
     width: "100%",

@@ -127,7 +127,7 @@ extension ChatRowLayoutEngine.Builder {
         }
         if !spinning, !images.isEmpty { label += " · " + L10n.plural("process.images", count: images.count) }
         if !spinning, let stoppedSuffix { label += " · \(stoppedSuffix)" }
-        let triggerFailedDot: UIColor? = !spinning && triggers.last?.turnFailed == true ? .systemRed : nil
+        let triggerFailedDot: UIColor? = !spinning && triggers.last?.turnFailed == true ? .tertiaryLabel : nil
         // Finished headers always stay icon-less (clean text + subtle chevron, matching Desktop TurnProcess).
         disclosureHeader(
             key: key,
