@@ -45,6 +45,10 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
   app holds the single-instance lock, prevents `will-attach-webview`, and grants only `clipboard-sanitized-write` and
   `fullscreen`, to the main frame of Gooko's own page (`apps/desktop/electron/desktop-policy.ts`). `will-navigate`
   stays on Gooko's page and `setWindowOpenHandler` denies every window.
+  The page's Content-Security-Policy (`apps/desktop/index.html`) allows scripts of its own only, and no plugin, frame,
+  `<base>` or native form submit: `base-uri` and `form-action` do not fall back to `default-src`.
+  `confineFilePages` (`apps/desktop/electron/own-page.ts`) cancels every `file://` request of the window for
+  what is outside `dist/`: without it a `file://` page can fetch any file the person can read.
   The application menu (`apps/desktop/electron/menu.ts`) is Gooko's own, never Electron's default: Reload, Force
   Reload and Toggle Developer Tools are in it only when `!app.isPackaged`, and those roles are the only way their
   shortcuts exist.
@@ -71,6 +75,8 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
 - **I10 `delta-update.ts` reads and writes `.asar` through `original-fs`.** Electron's `node:fs` treats an `.asar` as a
   directory. The module is loaded lazily with `createRequire`, falls back to `node:fs` outside Electron, and
   `original-fs` stays external in the bundle.
+  `applyDeltaUpdate` runs in the main process while the window is in use: its file work and decompression are
+  asynchronous. Only `buildDeltaPack`, which the publish script runs, is synchronous.
 - **I11 Server update order.** `src/update/engine.ts` runs preflight, prepare (beside the live install), `wait_idle`
   (which takes the hold), `backup`, `switch`, `restart`, `health`, and `rollback` when health fails. Nothing live is
   touched before the hold is taken. Health waits `DEFAULT_HEALTH_TIMEOUT_MS = 120_000` (plus
@@ -91,6 +97,10 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
   resolves an unverified socket. A pairing link is at most 8192 characters and its addresses are `wss://` without
   user info. Addresses the host announces in `welcome` are saved with the pairing (`pairing.bin`), at most
   `MAX_CANDIDATE_URLS` (16); each is still opened through `openPinned`.
+- **I17 The error log holds no content.** `desktop.log` (`apps/desktop/electron/error-log.ts`; `~/Library/Logs/Gooko` on
+  a Mac) takes errors of the window and the main process. A message may quote a conversation, a path or a secret, so
+  `describeError` writes only messages it knows as the engine's or React's own, and of a stack only function names and
+  places in the app's own files. Whatever else is logged there is a fixed text with codes, never a value from outside.
 
 ## Before you change it
 

@@ -72,6 +72,7 @@ const bridge: Required<DesktopBridge> = {
   cacheSearch: (query, options) => ask("gooko:cacheSearch", query, options),
   onMessage: (listener) => hear("gooko:message", listener),
   onMessages: (listener) => hear("gooko:messages", listener),
+  reportError: (report) => tell("gooko:reportError", report),
   setTheme: (mode) => tell("gooko:theme", mode),
   setLanguage: (language) => tell("gooko:language", language),
   systemClock: () => ask("gooko:systemClock"),

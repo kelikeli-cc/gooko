@@ -24,6 +24,7 @@ import type {
 import type { ConnectionInfo, ConnectionStatus, SafePairLink } from "../src/clientTypes.ts";
 import { acquireSingleInstance, blockWebviewAttachment, installPermissionPolicy } from "./desktop-policy.ts";
 import { applyDraftUpdate } from "./draft-snapshot.ts";
+import { createErrorLog } from "./error-log.ts";
 import { createDesktopFileCopies } from "./file-copies.ts";
 import { createFileFetch, destroyPinnedAgents, FileDiskCache, registerFileIpc, registerFileProtocol } from "./file-proxy.ts";
 import { HistoryCache } from "./history-cache.ts";
@@ -46,7 +47,7 @@ import { createAppMenu } from "./menu.ts";
 import { createNotificationController } from "./notifications.ts";
 import { registerOsBridge } from "./os-bridge.ts";
 import { createOutgoingHandler } from "./outgoing.ts";
-import { createOwnPage, whenLoaded } from "./own-page.ts";
+import { confineFilePages, createOwnPage, whenLoaded } from "./own-page.ts";
 import { createPairingStore } from "./pairing-store.ts";
 import { createMainPresenceTracker, registerPresenceIpc } from "./presence.ts";
 import { registerRendererRecovery } from "./renderer-recovery.ts";
@@ -126,6 +127,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   ]);
 
   const pairingStore = createPairingStore(safeStorage, () => path.join(app.getPath("userData"), "pairing.bin"));
+  const errorLog = createErrorLog(app);
   const windowStateFile = () => path.join(app.getPath("userData"), "window-state.json");
   const historyCacheFile = () => path.join(app.getPath("userData"), "history-cache.sqlite");
   let historyCache: HistoryCache | undefined;
@@ -169,7 +171,6 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   let onlineDevices: readonly OnlineDeviceInfo[] = [];
   /** Safe metadata of the active pairing (never tokens or fingerprints). */
   let connectionInfo: ConnectionInfo | undefined;
-  /** The certificate of the server this app is paired with. */
   /** A conversation a notification asked to open before a window existed; handed to the next window that asks. */
   let pendingSelect: string | undefined;
   /** A `gooko://pair#...` link opened externally (including cold start); always confirmed in the UI before pairing. */
@@ -538,9 +539,9 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
         unpairing = false;
       }
     },
-    "gooko:readPairingClipboard": (event) => {
+    "gooko:readPairingClipboard": async (event) => {
       if (!trusted(event)) return undefined;
-      return parseSafePairingLink(clipboard.readText());
+      return parseSafePairingLink(await clipboard.readText());
     },
   });
   const onConsumePairLink = onIpc(ipcMain, {
@@ -716,6 +717,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   }
 
   function start(): void {
+    errorLog.watch();
     blockWebviewAttachment(app);
     // Register before app.whenReady() so macOS cold-start `gooko://` launches are captured.
     app.on("open-url", (event, url) => {
@@ -727,6 +729,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
 
     app.whenReady().then(async () => {
       if (protocol) registerFileProtocol(protocol, fetchFile);
+      confineFilePages(session.defaultSession, dirname);
       installPermissionPolicy(session.defaultSession, (contents, url) => Boolean(contents && contents === win?.webContents && isOwnPage(url)));
       windowState = loadWindowState(windowStateFile());
       if (windowState.theme) nativeTheme.themeSource = windowState.theme;
@@ -766,6 +769,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     ...onConsumePairLink,
     ...registerWindowIpc({ ipcMain, trusted, app, nativeTheme, window: () => win, revealWindow, onTheme, onLanguage }),
     ...onLinkPreview,
+    ...errorLog.registerIpc({ ipcMain, trusted }),
     ...registerPresenceIpc({ ipcMain, trusted, presence: presenceTracker }),
     ...onSend,
     ...serverInstallChannels,
