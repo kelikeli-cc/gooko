@@ -1,12 +1,12 @@
 // Choosing a model provider to sign in to (inside ModelLoginDialog): a searchable list on the left, signed-in ones
-// first; the picked one on the right with what signing in gives and its ways in. ↑ ↓ move from the search field,
+// first; the picked one, which points to the right, there with what signing in gives and its ways in. ↑ ↓ move from the search field,
 // Enter takes the first way in.
 
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Kbd } from "@/components/ui/Kbd";
-import { IconCheckmark1, IconMagnifyingGlass } from "@/icons/central";
+import { IconCheckmark1, IconChevronRightMedium, IconMagnifyingGlass } from "@/icons/central";
 import { colors, radii, shadows } from "@/theme/tokens.stylex";
 import { ProviderMark } from "../../components/ProviderMark.tsx";
 import { Icon } from "../../icon.tsx";
@@ -109,9 +109,10 @@ export function IntegrationPicker({
               <ProviderMark provider={item.id} size={16} />
             </span>
             <span {...stylex.props(styles.rowText)}>
-              <span {...stylex.props(styles.rowName)}>{item.name}</span>
+              <span {...stylex.props(styles.rowName, item.id === current?.id && styles.rowNameOn)}>{item.name}</span>
               <span {...stylex.props(styles.rowPlan)}>{item.plan}</span>
             </span>
+            {item.id === current?.id && <Icon icon={IconChevronRightMedium} size={14} className={stylex.props(styles.rowPoint).className} />}
           </div>
         ))}
       </div>
@@ -182,9 +183,7 @@ export function IntegrationPicker({
               </ul>
             </div>
             <div {...stylex.props(styles.actions)}>
-              <Button variant="secondary" onClick={first.onClick}>
-                {first.label}
-              </Button>
+              <Button onClick={first.onClick}>{first.label}</Button>
               {second && (
                 <Button variant="secondary" onClick={second.onClick}>
                   {second.label}
@@ -251,12 +250,15 @@ const styles = stylex.create({
     paddingBlock: 8,
     paddingInline: 12,
     borderRadius: radii.sm,
-    backgroundColor: { default: "transparent", ":hover": colors.wash },
+    // Much fainter than the picked row: passing over a row picks nothing.
+    backgroundColor: { default: "transparent", ":hover": `color-mix(in srgb, ${colors.strong} 2.5%, transparent)` },
     userSelect: "none",
   },
   rowOn: { backgroundColor: { default: colors.select, ":hover": colors.select } },
-  rowText: { display: "grid", minWidth: 0 },
+  rowText: { display: "grid", flex: 1, minWidth: 0 },
   rowName: { overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", fontSize: 13, lineHeight: "18px", color: colors.ink },
+  rowNameOn: { fontWeight: 500, color: colors.strong },
+  rowPoint: { flexShrink: 0, color: colors.muted },
   rowPlan: { overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", fontSize: 12, lineHeight: "18px", color: colors.muted },
   tile: {
     display: "grid",
