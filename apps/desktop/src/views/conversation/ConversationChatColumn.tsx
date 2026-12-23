@@ -23,7 +23,7 @@ import { DecisionCard } from "../../components/DecisionCard.tsx";
 import { ConnectToStart, NoModelNotice, noModelAvailable } from "../../components/NoModelNotice.tsx";
 import { SetupProgressCard } from "../../components/SetupProgressCard.tsx";
 import { draftStore } from "../../drafts.ts";
-import { isRenderableInlineImageMime, isVideoMime } from "../../files/resolver.ts";
+import { isRenderableInlineImageMime, isVideoMime, type UploadOptions } from "../../files/resolver.ts";
 import { useT } from "../../i18n.ts";
 import type { ModelChoices } from "../../models.ts";
 import { isRunConversation } from "../../navigation.ts";
@@ -126,7 +126,7 @@ export function ConversationChatColumn({
     activeIdRef.current = id;
   }, [id]);
 
-  const uploadFile = useCallback((file: File, onProgress: (p: number) => void) => client.uploadFile(id, file, onProgress), [client, id]);
+  const uploadFile = useCallback((file: File, options: UploadOptions) => client.uploadFile(id, file, options), [client, id]);
   const canAttach = !readOnly && info?.setup !== "preparing" && info?.setup !== "failed";
   const running = !readOnly && (view.state.streaming || Boolean(info?.running));
   const dock = view.draft.dock;

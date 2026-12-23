@@ -59,6 +59,7 @@ const bridge: Required<DesktopBridge> = {
   },
   uploadBinary: (payload) => ask("gooko:uploadBinary", payload),
   onUploadProgress: (listener) => hear("gooko:uploadProgress", listener),
+  cancelUpload: (uploadKey) => tell("gooko:cancelUpload", uploadKey),
   linkPreview: (url) => ask("gooko:linkPreview", url),
   cacheLoadLatest: (conversation, limit) => ask("gooko:cacheLoadLatest", conversation, limit),
   cacheLoadOlder: (conversation, epoch, beforeSeq, limit) => ask("gooko:cacheLoadOlder", conversation, epoch, beforeSeq, limit),

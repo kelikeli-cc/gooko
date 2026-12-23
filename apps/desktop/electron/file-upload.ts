@@ -14,6 +14,7 @@ export interface UploadRequest {
   bytes?: Uint8Array;
   filePath?: string;
   onProgress?: (progress: number) => void;
+  signal?: AbortSignal;
 }
 
 export interface FileIpcDeps {
@@ -47,7 +48,7 @@ function isProgressTarget(sender: object): sender is ProgressTarget {
 /** Uploads raw binary bytes (or a local file path) over pinned-TLS `POST /v1/files` with byte-level progress. */
 export function uploadBinaryPinned(
   target: HttpTarget | undefined,
-  { conversation, name, mimeType, purpose, bytes, filePath, onProgress }: UploadRequest,
+  { conversation, name, mimeType, purpose, bytes, filePath, onProgress, signal }: UploadRequest,
 ): Promise<FileObject> {
   return new Promise((resolve, reject) => {
     if (!target) return void reject(new Error("not connected"));
@@ -107,6 +108,7 @@ export function uploadBinaryPinned(
         agent: agentForFingerprint(target.fp),
         rejectUnauthorized: false,
         headers,
+        signal,
       },
       (res) => {
         if (!verified) {
@@ -193,6 +195,8 @@ export function uploadBinaryPinned(
 
 /** Registers renderer IPC handlers for native binary upload (`gooko:uploadBinary`) and online recovery (`gooko:online`). */
 export function registerFileIpc({ ipcMain, trusted, getTarget, onOnline }: FileIpcDeps) {
+  /** Uploads under way, by their key, for the window to stop one. */
+  const underWay = new Map<string, AbortController>();
   const asked = handleIpc(ipcMain, {
     "gooko:uploadBinary": async (event, rawPayload) => {
       if (!trusted(event) || !rawPayload || typeof rawPayload !== "object") throw new Error("unauthorized");
@@ -200,6 +204,9 @@ export function registerFileIpc({ ipcMain, trusted, getTarget, onOnline }: FileI
       const sender = event.sender;
       const uploadKey = typeof payload.uploadKey === "string" ? payload.uploadKey : "";
       const target = getTarget();
+      const stop = new AbortController();
+      if (uploadKey) underWay.set(uploadKey, stop);
+      let sentPercent = -1;
       return await uploadBinaryPinned(target, {
         conversation: String(payload.conversation ?? ""),
         name: String(payload.name ?? "attachment"),
@@ -207,17 +214,25 @@ export function registerFileIpc({ ipcMain, trusted, getTarget, onOnline }: FileI
         purpose: payload.purpose === "avatar" || payload.purpose === "attachment" ? payload.purpose : undefined,
         bytes: payload.bytes instanceof Uint8Array ? payload.bytes : undefined,
         filePath: typeof payload.filePath === "string" && payload.filePath ? payload.filePath : undefined,
+        signal: stop.signal,
+        // A large file is thousands of chunks: the window hears of whole percents.
         onProgress: (progress) => {
+          const percent = Math.floor(progress * 100);
+          if (percent === sentPercent) return;
+          sentPercent = percent;
           if (uploadKey && isProgressTarget(sender) && !sender.isDestroyed()) {
             sendIpcEvent(sender, "gooko:uploadProgress", { uploadKey, progress });
           }
         },
-      });
+      }).finally(() => underWay.delete(uploadKey));
     },
   });
   const told = onIpc(ipcMain, {
     "gooko:online": (event) => {
       if (trusted(event)) onOnline?.();
+    },
+    "gooko:cancelUpload": (event, uploadKey) => {
+      if (trusted(event) && typeof uploadKey === "string") underWay.get(uploadKey)?.abort();
     },
   });
   return [...asked, ...told];

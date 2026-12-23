@@ -14,9 +14,9 @@ import { TextField } from "@/components/ui/TextField";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowUpWall, IconChevronDownMedium, IconFolder1, IconHome, IconPaperclip1 } from "@/icons/central";
 import { colors, radii } from "@/theme/tokens.stylex";
-import { sortIncoming } from "../../attachments.ts";
+import { percentSteps, sortIncoming, tooLargeText } from "../../attachments.ts";
 import { type FileObject, type GookoClient, useClient } from "../../client.ts";
-import { formatBytes, shortHome } from "../../format.ts";
+import { shortHome } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { clampThinking, type ModelChoices, toLevel, toPicker } from "../../models.ts";
@@ -37,6 +37,7 @@ interface PendingUpload {
   readonly id: string;
   readonly file: File;
   readonly ref?: FileObject;
+  readonly progress?: number;
   readonly error?: string;
   /** Never sent, so nothing to send again. */
   readonly tooLarge?: boolean;
@@ -78,6 +79,8 @@ export function NewTaskDialog({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
   const attempt = useRef<{ key: string; payload: string } | undefined>(undefined);
+  /** Uploads under way: one taken out, or the dialog closed, stops them. */
+  const underWay = useRef(new Map<string, AbortController>());
 
   const [text, setText] = useState("");
   const [lead, setLead] = useState(homeId);
@@ -116,6 +119,14 @@ export function NewTaskDialog({
     setLead(seededLead);
   }, [isOpen, opened]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const going = underWay.current;
+    return () => {
+      for (const stop of going.values()) stop.abort();
+    };
+  }, [isOpen]);
+
   const follower = lists.includes(lead) ? lead : homeId;
   const uploading = uploads.some((u) => !u.ref && !u.error);
   const modelBlocked = noModelAvailable(models);
@@ -130,23 +141,37 @@ export function NewTaskDialog({
 
   const upload = ({ id, file }: PendingUpload) => {
     const patch = (change: Partial<PendingUpload>) => setUploads((prev) => prev.map((item) => (item.id === id ? { ...item, ...change } : item)));
-    patch({ error: undefined });
+    const stop = new AbortController();
+    underWay.current.set(id, stop);
+    patch({ error: undefined, progress: undefined });
     void client
-      .uploadFile(homeId, file)
+      .uploadFile(homeId, file, { onProgress: percentSteps(file.size, (progress) => patch({ progress })), signal: stop.signal })
       .then((ref) => patch({ ref }))
-      .catch((reason: unknown) => patch({ error: reason instanceof Error ? reason.message : String(reason) }));
+      .catch((reason: unknown) => patch({ error: reason instanceof Error ? reason.message : String(reason) }))
+      .finally(() => underWay.current.delete(id));
+  };
+
+  const retryFile = (item: PendingUpload) => {
+    setError("");
+    upload(item);
+  };
+
+  const removeFile = (id: string) => {
+    underWay.current.get(id)?.abort();
+    setUploads((prev) => prev.filter((item) => item.id !== id));
+    setError("");
   };
 
   const addFiles = (files: FileList | readonly File[]) => {
     if (!homeId) return;
     const limits = client.uploadLimits;
-    const { take, tooLarge, tooMany } = sortIncoming(Array.from(files), uploads.filter((u) => !u.error).length, limits);
+    const { take, tooLarge, tooMany } = sortIncoming(Array.from(files), uploads.filter((u) => !u.tooLarge).length, limits);
     setError(tooMany ? t("composer.tooManyFiles", { max: limits.maxFiles }) : "");
     const refused = tooLarge.map((file) => ({
       id: crypto.randomUUID(),
       file,
       tooLarge: true,
-      error: t("composer.fileTooLarge", { size: formatBytes(file.size), max: formatBytes(limits.maxFileBytes) }),
+      error: tooLargeText(t, file.size, limits),
     }));
     const taken = take.map((file) => ({ id: crypto.randomUUID(), file }));
     setUploads((prev) => [...prev, ...taken, ...refused]);
@@ -212,6 +237,8 @@ export function NewTaskDialog({
     const typed = text.trim();
     if (!typed || !homeId || busyRef.current) return;
     if (uploading || modelBlocked) return;
+    // As in the composer: a file that did not go up is sent again or taken out, not left behind unsaid.
+    if (uploads.some((u) => u.error && !u.tooLarge)) return void setError(t("composer.uploadIncomplete"));
     busyRef.current = true;
     setBusy(true);
     setError("");
@@ -375,10 +402,11 @@ export function NewTaskDialog({
                 name={item.file.name}
                 size={item.file.size}
                 status={item.error ? "error" : item.ref ? "ready" : "uploading"}
+                progress={item.progress}
                 error={item.error}
                 disabled={busy}
-                onRetry={item.tooLarge ? undefined : () => upload(item)}
-                onRemove={() => setUploads((prev) => prev.filter((u) => u.id !== item.id))}
+                onRetry={item.tooLarge ? undefined : () => retryFile(item)}
+                onRemove={() => removeFile(item.id)}
               />
             ))}
           </div>

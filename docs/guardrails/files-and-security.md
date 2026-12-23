@@ -36,7 +36,9 @@ Read this before changing `src/files/`, the desktop file proxy (`apps/desktop/el
   `avatar` is stored with `source_path` `null`.
 - **I3 Upload quotas** (`src/files/http.ts`): `MAX_CONCURRENT_HTTP_UPLOADS = 64`,
   `MAX_CONCURRENT_UPLOADS_PER_USER = 16`, `MAX_USER_STAGED_BYTES` (ten files of `MAX_UPLOAD_BYTES`) and `MAX_USER_STAGED_REFS = 5_000` per person,
-  `UPLOAD_IDLE_TIMEOUT_MS = 60_000`.
+  `UPLOAD_IDLE_TIMEOUT_MS = 60_000`. A whole request may take an hour (`REQUEST_TIMEOUT_MS` in `src/server-listen.ts`,
+  the same on iOS): Node's own 5 minutes cut a large file off on a slow uplink. An app stops the upload of a file taken
+  out of the composer, and the server drops what came of it.
 - **I4 `/v1/fs` cannot follow a symlink out or block on a FIFO.** Order: `resolveAllowedFsPath`, then `mayReadPath` on
   the real path, then open with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK` (a symlink swapped in fails with `ELOOP`; a FIFO
   never stalls a libuv thread). A folder listing holds at most `MAX_DIR_ENTRIES = 500`.

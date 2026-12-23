@@ -164,6 +164,32 @@ struct ComposerDraftStoreTests {
         #expect(waiting != loaded)
     }
 
+    @Test("A failed file's copy goes with its attachment, however the draft is emptied")
+    func dropsTheCopiesOfFailedFiles() throws {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0)
+
+        func stageFailed(for key: String) throws -> (id: UUID, copy: URL) {
+            let copy = FileManager.default.temporaryDirectory.appendingPathComponent("gooko-\(UUID().uuidString)")
+            try Data([1]).write(to: copy)
+            var item = StagedAttachment(name: "backup.zip", byteSize: 1)
+            item.error = "offline"
+            item.retryFile = copy
+            store.appendAttachment(item, for: key)
+            return (item.id, copy)
+        }
+        let removed = try stageFailed(for: "main")
+        store.removeAttachment(id: removed.id, for: "main")
+        let cleared = try stageFailed(for: "main")
+        store.clear(for: "main")
+        let unpaired = try stageFailed(for: "main")
+        store.clearAll()
+        for copy in [removed.copy, cleared.copy, unpaired.copy] {
+            #expect(!FileManager.default.fileExists(atPath: copy.path))
+        }
+    }
+
     @Test("File storage persists across relaunches")
     @MainActor
     func fileStoragePersistence() throws {

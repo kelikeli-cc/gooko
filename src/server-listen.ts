@@ -5,6 +5,12 @@ import { createServer, type Server as HttpsServer } from "node:https";
 import type { Duplex } from "node:stream";
 import type { TlsIdentity } from "./tls.ts";
 
+/**
+ * How long one request may take to arrive whole. Node cuts it off after 5 minutes, which the largest attachment
+ * (`MAX_UPLOAD_BYTES`) needs a 14 Mbit/s uplink for. One that stalls ends sooner (`UPLOAD_IDLE_TIMEOUT_MS`).
+ */
+const REQUEST_TIMEOUT_MS = 60 * 60_000;
+
 export interface Listeners {
   /** The address listened on now. */
   address(): string;
@@ -24,7 +30,10 @@ export async function startListeners(options: {
 }): Promise<Listeners> {
   const listenOn = (address: string) =>
     new Promise<HttpsServer>((resolve, reject) => {
-      const server = createServer({ key: options.tls.key, cert: options.tls.cert, minVersion: "TLSv1.3" }, options.onRequest);
+      const server = createServer(
+        { key: options.tls.key, cert: options.tls.cert, minVersion: "TLSv1.3", requestTimeout: REQUEST_TIMEOUT_MS },
+        options.onRequest,
+      );
       server.on("upgrade", options.onUpgrade);
       server.once("error", reject);
       server.listen(options.port, address, () => {

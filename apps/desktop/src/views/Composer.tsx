@@ -20,14 +20,14 @@ import { Spinner } from "@/components/ui/Spinner";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowUp } from "@/icons/central";
-import { NO_LIMITS, sortIncoming } from "../attachments.ts";
+import { NO_LIMITS, percentSteps, sortIncoming } from "../attachments.ts";
 import type { FileObject, GookoClient, QueuedMessage } from "../client.ts";
 import { modalIsOpen } from "../components/focusTrap.ts";
 import { ImageLightbox, type LightboxImage } from "../components/LazyImageLightbox.tsx";
 import { ModelPicker } from "../components/ModelPicker.tsx";
 import { textToSend } from "../composerMarkdown.ts";
 import { type DraftAttachment, draftStore, isHeicFile, isImageFile } from "../drafts.ts";
-import { fileResolver, isRenderableInlineImageMime, isVideoMime } from "../files/resolver.ts";
+import { fileResolver, isRenderableInlineImageMime, isVideoMime, type UploadOptions } from "../files/resolver.ts";
 import { useT } from "../i18n.ts";
 import { Icon, IconStopFill } from "../icon.tsx";
 import { clampThinking, type ModelChoices, toLevel, toPicker } from "../models.ts";
@@ -73,7 +73,7 @@ export interface ComposerProps {
   thinking?: string;
   onModel?: (model: string, thinking: string) => void;
   /** Optional upload handler; when provided, enables + file picker, paste screenshots, and attachment chips. */
-  onUploadFile?: (file: File, onProgress: (p: number) => void) => Promise<FileObject>;
+  onUploadFile?: (file: File, options: UploadOptions) => Promise<FileObject>;
   /** Optional handler to open the out-of-band secret injection dialog from the + menu. */
   /** Resolves true when the text was accepted (the box clears), false to keep it. */
   onSend: (text: string, how: SendHow, files?: FileObject[]) => Promise<boolean>;
@@ -164,7 +164,6 @@ export const Composer = memo(function Composer({
   itemsRef.current = items;
   const mountedRef = useRef(true);
   const lastLocalEditAtRef = useRef(0);
-  const removedIdsRef = useRef(new Set<string>());
 
   const focusInput = useCallback((onlyIfInside?: HTMLElement | null, allowBody = false) => {
     requestAnimationFrame(() => {
@@ -267,41 +266,27 @@ export const Composer = memo(function Composer({
   const uploadEntry = useCallback(
     (id: string, file: File, targetEditMode: boolean) => {
       if (!onUploadFile) return;
-      // One staged item changes, wherever it is kept (queue edit, draft store, or this box).
+      // One staged item changes, wherever it is kept (queue edit, draft store, or this box); nothing does once it is taken out.
       const patch = (change: Partial<DraftAttachment>) => {
         if (targetEditMode) {
           if (mountedRef.current) setEditItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...change } : it)));
         } else if (draftKey) draftStore.updateAttachment(draftKey, id, change);
         else if (mountedRef.current) setLocalItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...change } : it)));
       };
-      // Progress shows on large files (a video), where an upload takes a while.
-      let shown = 0;
-      const onProgress = (progress: number) => {
-        if (file.size < 4 * 1024 * 1024 || progress - shown < 0.05 || removedIdsRef.current.has(id)) return;
-        shown = progress;
-        patch({ progress });
-      };
-      void onUploadFile(file, onProgress)
+      const stop = new AbortController();
+      patch({ status: "uploading", error: undefined, progress: undefined, cancel: () => stop.abort() });
+      void onUploadFile(file, { onProgress: percentSteps(file.size, (progress) => patch({ progress })), signal: stop.signal })
         .then((uploaded) => {
-          if (!removedIdsRef.current.has(id)) {
-            patch({
-              status: "ready",
-              uploaded,
-              isImage: isRenderableInlineImageMime(uploaded.mediaType),
-              ...(isVideoMime(uploaded.mediaType) ? { isVideo: true } : {}),
-              error: undefined,
-              file: undefined,
-            });
-          }
+          patch({
+            status: "ready",
+            uploaded,
+            isImage: isRenderableInlineImageMime(uploaded.mediaType),
+            ...(isVideoMime(uploaded.mediaType) ? { isVideo: true } : {}),
+            error: undefined,
+            file: undefined,
+          });
         })
-        .catch((err) => {
-          if (removedIdsRef.current.has(id)) return;
-          const msg = err instanceof Error ? err.message : String(err);
-          patch({ status: "error", error: msg });
-        })
-        .finally(() => {
-          removedIdsRef.current.delete(id);
-        });
+        .catch((err) => patch({ status: "error", error: err instanceof Error ? err.message : String(err) }));
     },
     [draftKey, onUploadFile],
   );
@@ -316,7 +301,7 @@ export const Composer = memo(function Composer({
       const currentCount = isEditingQueue ? editItemsRef.current.length : draftKey ? draftStore.getAttachments(draftKey).length : itemsRef.current.length;
       const limits = client?.uploadLimits ?? NO_LIMITS;
       const { take, tooLarge, tooMany } = sortIncoming(list, currentCount, limits);
-      refuse(tooLarge, limits.maxFileBytes);
+      refuse(tooLarge, limits);
       if (tooMany) say(t("composer.tooManyFiles", { max: limits.maxFiles }));
       for (const file of take) {
         const isVideo = VIDEO_NAME.test(file.name);
@@ -347,14 +332,9 @@ export const Composer = memo(function Composer({
   const retryItem = useCallback(
     (item: DraftAttachment) => {
       if (!item.file || !onUploadFile) return;
-      removedIdsRef.current.delete(item.id);
-      if (isEditingQueue)
-        setEditItems((prev) => prev.map((it) => (it.id === item.id ? { ...it, status: "uploading", error: undefined, progress: undefined } : it)));
-      else if (draftKey) draftStore.updateAttachment(draftKey, item.id, { status: "uploading", error: undefined, progress: undefined });
-      else setLocalItems((prev) => prev.map((it) => (it.id === item.id ? { ...it, status: "uploading", error: undefined, progress: undefined } : it)));
       uploadEntry(item.id, item.file, isEditingQueue);
     },
-    [draftKey, isEditingQueue, onUploadFile, uploadEntry],
+    [isEditingQueue, onUploadFile, uploadEntry],
   );
 
   const removeItem = (id: string) => {
@@ -363,9 +343,9 @@ export const Composer = memo(function Composer({
       focusInput();
       return;
     }
-    removedIdsRef.current.add(id);
     if (isEditingQueue) {
       const target = editItemsRef.current.find((it) => it.id === id);
+      target?.cancel?.();
       if (target?.file && target.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(target.previewUrl);
       setEditItems((prev) => prev.filter((it) => it.id !== id));
       focusInput();
@@ -377,6 +357,7 @@ export const Composer = memo(function Composer({
       return;
     }
     const target = itemsRef.current.find((it) => it.id === id);
+    target?.cancel?.();
     if (target?.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(target.previewUrl);
     setLocalItems((prev) => prev.filter((it) => it.id !== id));
     focusInput();

@@ -102,6 +102,8 @@ export interface DesktopBridge {
   getPathForFile?(file: File): string | undefined;
   uploadBinary?(payload: UploadBinaryPayload): Promise<FileObject>;
   onUploadProgress?(listener: (payload: UploadProgress) => void): () => void;
+  /** Stops the upload `uploadBinary` was given this key for; one that is over stays as it is. */
+  cancelUpload?(uploadKey: string): void;
   linkPreview?(url: string): Promise<LinkPreview | null>;
   cacheLoadLatest?(conversation: string, limit?: number): Promise<CachedHistorySlice | undefined>;
   cacheLoadOlder?(conversation: string, epoch: number, beforeSeq: number, limit?: number): Promise<ProjectedEntry[] | undefined>;
@@ -191,6 +193,7 @@ export interface IpcInvokeMap {
 export interface IpcSendMap {
   "gooko:consumePairLink": Tells<"consumePairLink">;
   "gooko:online": Tells<"notifyOnline">;
+  "gooko:cancelUpload": Tells<"cancelUpload">;
   "gooko:comeForward": Tells<"comeForward">;
   "gooko:theme": Tells<"setTheme">;
   "gooko:language": Tells<"setLanguage">;

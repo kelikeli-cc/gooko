@@ -46,7 +46,7 @@ import type {
   UnpairResult,
 } from "./clientTypes.ts";
 import { type Attempt, whileRestarting } from "./commandRetry.ts";
-import { uploadFileViaBridge } from "./files/resolver.ts";
+import { type UploadOptions, uploadFileViaBridge } from "./files/resolver.ts";
 import { applyEntryUpdateToView, mergeSnapshotEntries } from "./historyMerge.ts";
 import { language, t } from "./i18n.ts";
 import { entriesFromOlderServer, fromOlderServer } from "./olderServer.ts";
@@ -336,8 +336,8 @@ export class GookoClient {
   }
 
   /** Uploads a File over pinned-TLS binary HTTPS (`POST /v1/files`). */
-  uploadFile(conversation: string, file: File, onProgress?: (progress: number) => void, purpose?: "attachment" | "avatar"): Promise<FileObject> {
-    return uploadFileViaBridge(this.#bridge, conversation, file, { purpose, onProgress });
+  uploadFile(conversation: string, file: File, options?: UploadOptions): Promise<FileObject> {
+    return uploadFileViaBridge(this.#bridge, conversation, file, options);
   }
 
   async readPairingClipboard(): Promise<SafePairLink | undefined> {

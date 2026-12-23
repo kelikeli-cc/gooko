@@ -173,10 +173,17 @@ public final class ComposerDraftStore {
         uploadTasks.removeValue(forKey: id)?.cancel()
         guard var list = stagedAttachments[key] else { return }
         guard let index = list.firstIndex(where: { $0.id == id }) else { return }
-        if let file = list.remove(at: index).retryFile { try? FileManager.default.removeItem(at: file) }
+        Self.dropCopies(of: [list.remove(at: index)])
         if list.isEmpty { stagedAttachments.removeValue(forKey: key) } else { stagedAttachments[key] = list }
         syncRefs(key)
         revision &+= 1
+    }
+
+    /// The copy kept to send a failed file again goes with it: it can be as large as any attachment.
+    private static func dropCopies(of items: [StagedAttachment]) {
+        for item in items {
+            if let file = item.retryFile { try? FileManager.default.removeItem(at: file) }
+        }
     }
 
     /// After the tray changed: when the files on the host are not what the draft has, the draft takes them
@@ -253,6 +260,7 @@ public final class ComposerDraftStore {
         if !submittedAttachmentIds.isEmpty, var existing = stagedAttachments[key] {
             for id in submittedAttachmentIds { uploadTasks.removeValue(forKey: id)?.cancel() }
             let before = existing.count
+            Self.dropCopies(of: existing.filter { submittedAttachmentIds.contains($0.id) })
             existing.removeAll { submittedAttachmentIds.contains($0.id) }
             if existing.count != before {
                 if existing.isEmpty {
@@ -289,6 +297,7 @@ public final class ComposerDraftStore {
         }
         if let removed = stagedAttachments.removeValue(forKey: key) {
             for att in removed { uploadTasks.removeValue(forKey: att.id)?.cancel() }
+            Self.dropCopies(of: removed)
             revision &+= 1
             listPreviewRevision &+= 1
         } else if hadText {
@@ -305,6 +314,7 @@ public final class ComposerDraftStore {
         uploadTasks.removeAll()
         textDrafts.removeAll()
         previewCache.removeAll()
+        for removed in stagedAttachments.values { Self.dropCopies(of: removed) }
         stagedAttachments.removeAll()
         dirty = true
         flush()

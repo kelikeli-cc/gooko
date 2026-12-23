@@ -56,15 +56,14 @@ export function FileCard({
           <Icon icon={IconFileText} size={15} />
         )}
       </span>
-      <span {...stylex.props(styles.info)}>
+      {/* The name is read out with the reason: several cards can fail at once. */}
+      <span role={failed ? "alert" : undefined} {...stylex.props(styles.info)}>
         <span {...stylex.props(styles.name)}>
           <span {...stylex.props(styles.nameHead)}>{head}</span>
           {tail && <span {...stylex.props(styles.nameTail)}>{tail}</span>}
         </span>
         {failed ? (
-          <span role="alert" {...stylex.props(styles.meta, styles.metaFailed)}>
-            {error}
-          </span>
+          <span {...stylex.props(styles.meta, styles.metaFailed)}>{error}</span>
         ) : (
           <span {...stylex.props(styles.meta)}>{`${percent}${formatBytes(size)}`}</span>
         )}
@@ -128,7 +127,8 @@ const styles = stylex.create({
     display: "flex",
     flex: 1,
     flexDirection: "column",
-    minWidth: 0,
+    // Room for the progress of a short name's file, so the cards after it do not move as the digits change.
+    minWidth: 92,
     paddingRight: 6,
     paddingLeft: 7,
   },

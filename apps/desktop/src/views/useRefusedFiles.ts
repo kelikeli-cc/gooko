@@ -1,15 +1,16 @@
 // Files the composer could not take because they are too large. Each stays among the attachments as a card with the
 // reason until it is removed or the message goes; none is part of the draft, uploaded, or in the way of sending.
 import { useCallback, useState } from "react";
+import type { UploadLimits } from "../../../../src/protocol.ts";
+import { tooLargeText } from "../attachments.ts";
 import type { DraftAttachment } from "../drafts.ts";
-import { formatBytes } from "../format.ts";
 import { useT } from "../i18n.ts";
 
 export function useRefusedFiles() {
   const t = useT();
   const [refused, setRefused] = useState<readonly DraftAttachment[]>([]);
   const refuse = useCallback(
-    (files: readonly File[], maxBytes: number) => {
+    (files: readonly File[], limits: UploadLimits) => {
       if (files.length === 0) return;
       const cards = files.map(
         (file): DraftAttachment => ({
@@ -19,7 +20,7 @@ export function useRefusedFiles() {
           size: file.size,
           isImage: false,
           status: "error",
-          error: t("composer.fileTooLarge", { size: formatBytes(file.size), max: formatBytes(maxBytes) }),
+          error: tooLargeText(t, file.size, limits),
         }),
       );
       setRefused((prev) => [...prev.filter((it) => !cards.some((card) => card.id === it.id)), ...cards]);

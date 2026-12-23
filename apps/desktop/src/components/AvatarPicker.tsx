@@ -38,7 +38,7 @@ export const sameAvatar = (a: AvatarDraft, b: AvatarDraft): boolean => keyOf(a) 
 export async function avatarForSave(client: GookoClient, conversation: string, draft: AvatarDraft): Promise<unknown> {
   if (!draft) return null;
   if (draft.kind !== "upload") return draft;
-  const uploaded = await client.uploadFile(conversation, draft.file, undefined, "avatar");
+  const uploaded = await client.uploadFile(conversation, draft.file, { purpose: "avatar" });
   return { kind: "image", fileId: uploaded.id };
 }
 

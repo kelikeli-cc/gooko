@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import diagnostics from "node:diagnostics_channel";
 import { readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer as createNetServer } from "node:net";
@@ -57,7 +58,15 @@ const { destroyPinnedAgents, FileDiskCache, openPinnedHttps, unbracketHost, uplo
   unbracketHost: (host: string) => string;
   uploadBinaryPinned: (
     target: { baseUrl: string; fp: string; token: string },
-    opts: { conversation: string; name: string; mimeType?: string; bytes?: Uint8Array; filePath?: string; onProgress?: (p: number) => void },
+    opts: {
+      conversation: string;
+      name: string;
+      mimeType?: string;
+      bytes?: Uint8Array;
+      filePath?: string;
+      onProgress?: (p: number) => void;
+      signal?: AbortSignal;
+    },
   ) => Promise<{ id: string; name: string; mediaType: string; size: number }>;
 };
 const { createInitialSubscribeTracker } = require("../apps/desktop/electron/history-mirror.ts") as {
@@ -333,6 +342,34 @@ test("HTTPS binary /v1/files, Range, POST /v1/files, /v1/fs, pinned TLS rejectio
     const filesTmpDir = join(home.root, "files", "tmp");
     const leftoverParts = readdirSync(filesTmpDir, { recursive: true }).filter((f) => String(f).endsWith(".part"));
     assert.deepEqual(leftoverParts, []);
+
+    // An upload the person takes back stops on the way, and nothing of it stays on the host.
+    const stop = new AbortController();
+    await assert.rejects(
+      () =>
+        uploadBinaryPinned(ownerTarget, {
+          conversation: TEST_MAIN,
+          name: "taken-back.bin",
+          bytes: Buffer.alloc(64 * 1024 * 1024),
+          onProgress: () => stop.abort(),
+          signal: stop.signal,
+        }),
+      { name: "AbortError" },
+    );
+    const partsLeft = () => readdirSync(filesTmpDir, { recursive: true }).filter((f) => String(f).endsWith(".part"));
+    for (let i = 0; i < 100 && partsLeft().length > 0; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(partsLeft(), []);
+
+    // The largest attachment has the time to arrive over a 2 Mbit/s uplink (Node's own limit is 5 minutes a request).
+    const listener = await new Promise<{ requestTimeout: number }>((resolve) => {
+      const seen = (message: unknown) => {
+        diagnostics.unsubscribe("http.server.request.start", seen);
+        resolve((message as { server: { requestTimeout: number } }).server);
+      };
+      diagnostics.subscribe("http.server.request.start", seen);
+      void openPinnedHttps(ownerTarget, { reqPath: `/v1/files/${uploaded.id}` }).then((r) => r.response.resume());
+    });
+    assert.ok((MAX_UPLOAD_BYTES * 8) / 2_000_000 < listener.requestTimeout / 1000);
 
     // 5. P2 hello with piggybacked subscribe AND RFC 7692 server_no_context_takeover client offer both succeed.
     const ws = new WebSocket(`wss://127.0.0.1:${port}`, {
