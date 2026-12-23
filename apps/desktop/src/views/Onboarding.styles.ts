@@ -23,8 +23,8 @@ export const styles = stylex.create({
     borderRadius: radii.md,
     backgroundColor: colors.dangerSoft,
     color: colors.danger,
-    fontSize: 12.5,
-    lineHeight: 1.45,
+    fontSize: 13,
+    lineHeight: "20px",
     overflowWrap: "anywhere",
   },
   alertIcon: {
@@ -34,23 +34,20 @@ export const styles = stylex.create({
   choices: {
     display: "flex",
     flexDirection: "column",
-    alignItems: "center",
-    gap: 10,
+    gap: 14,
   },
-  choiceButtons: { display: "flex", flexDirection: "column", gap: 8, width: "100%" },
-  choiceButton: { width: "100%" },
   choiceNote: {
     display: "inline-flex",
     alignItems: "center",
     gap: 2,
     margin: 0,
-    fontSize: 12,
+    fontSize: 13,
     color: colors.muted,
   },
   pane: {
     display: "flex",
     flexDirection: "column",
-    gap: 12,
+    gap: 20,
   },
   paneForward: {
     animationName: { default: paneForward, [REDUCED_MOTION]: "none" },
@@ -73,7 +70,7 @@ export const styles = stylex.create({
   statusPanel: {
     display: "flex",
     flexDirection: "column",
-    gap: 12,
+    gap: 28,
   },
   checking: {
     display: "flex",
@@ -87,43 +84,34 @@ export const styles = stylex.create({
   statusRow: {
     display: "flex",
     alignItems: "center",
-    justifyContent: "center",
     gap: 8,
   },
   desc: {
     margin: 0,
-    fontSize: 12.5,
-    color: colors.muted,
-    lineHeight: 1.5,
-    textAlign: "center",
+    fontSize: 13,
+    color: colors.text,
+    lineHeight: "20px",
     textWrap: "pretty",
   },
-  accessBox: {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: 8,
-    paddingBlock: 10,
-    paddingInline: 12,
-    borderRadius: radii.md,
-    backgroundColor: colors.tray,
-    borderWidth: "0.5px",
-    borderStyle: "solid",
-    borderColor: colors.line,
-  },
-  accessIcon: {
+  // What installing means: a word in ink and a sentence each, so it can be read at a glance or in full.
+  facts: { display: "flex", flexDirection: "column", gap: 18, margin: 0, padding: 0, listStyleType: "none" },
+  fact: { display: "flex", alignItems: "flex-start", gap: 14 },
+  factIcon: {
+    display: "grid",
     flexShrink: 0,
-    marginTop: 2,
-    color: colors.muted,
+    placeItems: "center",
+    width: 32,
+    height: 32,
+    borderRadius: radii.sm,
+    backgroundColor: colors.tray,
+    color: colors.ink,
   },
-  accessNote: {
-    margin: 0,
-    fontSize: 12,
-    lineHeight: 1.5,
-    color: colors.muted,
-  },
-  accessLink: {
-    marginInlineStart: 6,
+  factText: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0 },
+  factTitle: { fontSize: 14, lineHeight: "20px", fontWeight: 500, color: colors.strong },
+  factNote: { fontSize: 13, lineHeight: "20px", color: colors.text, textWrap: "pretty" },
+  factLink: {
     color: colors.link,
+    whiteSpace: "nowrap",
     textDecorationLine: { default: "none", ":hover": "underline" },
   },
   mountNote: {
@@ -221,8 +209,7 @@ export const styles = stylex.create({
     fontSize: 12,
     lineHeight: 1.45,
     color: colors.muted,
-    textAlign: "center",
-    textWrap: "balance",
+    textWrap: "pretty",
   },
   urlTried: {
     display: "inline-flex",
@@ -236,13 +223,12 @@ export const styles = stylex.create({
     fontSize: 11.5,
     color: colors.danger,
   },
-  // Stacked to the column's width, the main action on top (written last, so the stack runs bottom up).
-  actions: {
-    display: "flex",
-    flexDirection: "column-reverse",
-    alignItems: "stretch",
-    gap: 8,
-  },
+  // The main action first, then the others beside it as text; they wrap in a language that needs the room.
+  actions: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  // First-run setup has one thing to press a page, so its buttons are larger than the app's.
+  cta: { height: 40, minWidth: 96, paddingInline: 18, borderRadius: radii.md, fontSize: 14 },
+  // The way out of a step, not one of its answers.
+  leave: { minWidth: 0, color: colors.muted },
   menuPath: {
     color: colors.ink,
   },
@@ -250,9 +236,9 @@ export const styles = stylex.create({
   remoteGuide: {
     display: "flex",
     flexDirection: "column",
-    marginTop: -4,
-    fontSize: 12,
-    lineHeight: "16px",
+    marginTop: -8,
+    fontSize: 12.5,
+    lineHeight: "18px",
     color: colors.muted,
   },
   devFoldToggle: {

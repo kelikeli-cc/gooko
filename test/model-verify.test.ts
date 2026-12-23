@@ -1,8 +1,10 @@
-// Pure-function tests for P1 onboarding: merged Model & Verify state machine, named stepper folding, and
-// race-free new-device detection in PairDeviceDialog.
+// Pure functions behind first-run setup: signing in and checking a model, what it suggests, and the new device
+// PairDeviceDialog finds.
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { ModelProvider } from "../apps/desktop/src/views/settings/modelAuthTypes.ts";
 import { findNewlyPairedDeviceId } from "../apps/desktop/src/views/settings/pairDeviceDiff.ts";
+import { featuredSignIns, recommendedModel } from "../apps/desktop/src/views/setup/featuredSignIns.ts";
 import {
   hasAnySignIn,
   initialModelVerifyState,
@@ -160,4 +162,26 @@ test("a sign-in change during a test, or a model list landing or failing then, n
   assert.equal(back.phase, "pick_model");
   assert.equal(back.error, "");
   assert.equal(back.model, "openai/gpt-5");
+});
+
+test("the model filled in after a sign-in is the provider's newest everyday one, not the first of an alphabetical list", () => {
+  const of = (provider: string, ...ids: string[]) => ids.map((id) => ({ provider, id }));
+  assert.equal(recommendedModel(of("openai", "gpt-4.1", "gpt-5.6-luna", "gpt-6-sol", "gpt-6.2-sol", "gpt-6.10-sol", "gpt-6.3-astra"))?.id, "gpt-6.10-sol");
+  // A dated snapshot is not a newer version.
+  assert.equal(recommendedModel(of("anthropic", "claude-haiku-5-5", "claude-sonnet-4-5-20250929", "claude-sonnet-5-5"))?.id, "claude-sonnet-5-5");
+  // A provider with none of those lines keeps its first model; no models, nothing to fill in.
+  assert.equal(recommendedModel(of("groq", "llama", "qwen"))?.id, "llama");
+  assert.equal(recommendedModel([]), undefined);
+});
+
+test("only accounts this host's Pi can sign in to are offered by name, one row a plan", () => {
+  const oauth = { name: "Plan", subscription: true };
+  const provider = (id: string, account = true) => ({ id, name: id, configured: false, ...(account ? { oauth } : {}) }) as unknown as ModelProvider;
+  assert.deepEqual(
+    featuredSignIns([provider("github-copilot"), provider("openai-codex"), provider("openai", false), provider("anthropic"), provider("groq")]).map(
+      (p) => p.id,
+    ),
+    ["anthropic", "openai-codex", "github-copilot"],
+  );
+  assert.deepEqual(featuredSignIns([provider("groq")]), []);
 });

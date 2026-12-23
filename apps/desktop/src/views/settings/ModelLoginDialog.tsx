@@ -59,6 +59,7 @@ export function ModelLoginDialog({
   client,
   providers,
   initial,
+  startWith,
   onClose,
   onSignedIn,
 }: {
@@ -66,12 +67,15 @@ export function ModelLoginDialog({
   providers: readonly ModelProvider[];
   /** This provider (sign in again): picked in the list, or its one way in started right away; none: choose one first. */
   initial?: ModelProvider;
+  /** `initial`'s way in, already chosen where the dialog was opened: its sign-in starts right away. */
+  startWith?: Method;
   onClose: () => void;
   onSignedIn: () => void;
 }) {
   const t = useT();
   const hasOthers = useHasOtherPeople(client);
-  const [provider, setProvider] = useState<ModelProvider | undefined>(initial && !(initial.oauth && initial.apiKey) ? initial : undefined);
+  const direct = initial && (startWith ?? (initial.oauth && initial.apiKey ? undefined : initial.oauth ? "oauth" : "api_key"));
+  const [provider, setProvider] = useState<ModelProvider | undefined>(direct ? initial : undefined);
   /** The provider last picked in the list, picked again on the way back to it. */
   const [picked, setPicked] = useState(initial?.id);
   const [login, setLogin] = useState<ModelLoginView>();
@@ -137,10 +141,10 @@ export function ModelLoginDialog({
   };
   const byId = (id: string) => providers.find((p) => p.id === id);
 
-  // Opened on one provider with one way in: start right away.
+  // Opened on one provider with one way in, or with the way chosen: start right away.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once, for the provider it opened with
   useEffect(() => {
-    if (initial && !(initial.oauth && initial.apiKey)) void start(initial, initial.oauth ? "oauth" : "api_key");
+    if (initial && direct) void start(initial, direct);
   }, []);
 
   const loginId = login?.loginId;

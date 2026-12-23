@@ -2,7 +2,7 @@
 // health without auto-restarting, and always confirm addresses & fingerprint before redeeming a remote pairing link.
 
 import * as stylex from "@stylexjs/stylex";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
@@ -12,12 +12,11 @@ import { Spinner } from "@/components/ui/Spinner";
 import { TextField } from "@/components/ui/TextField";
 import {
   IconArrowRotateClockwise,
+  IconArrowsRepeat,
   IconChainLink1,
   IconChevronRightMedium,
   IconClipboard,
   IconExclamationTriangle,
-  IconImac,
-  IconMacbook,
   IconShield,
   IconStorage,
 } from "@/icons/central";
@@ -28,7 +27,7 @@ import { type PlainMessageKey, useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { pairingAttempts, pairingErrorMessage, parseClientPairingLink, shortFingerprint } from "../pairing.ts";
 import { styles } from "./Onboarding.styles.ts";
-import { OnboardingHead, OnboardingMark, OnboardingShell } from "./onboarding/OnboardingShell.tsx";
+import { OnboardingHead, OnboardingShell } from "./onboarding/OnboardingShell.tsx";
 
 type Step = "choose" | "local" | "remote";
 
@@ -188,9 +187,8 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
   const showNetworkTip =
     Boolean(remoteError) && tried.some((a) => a.why === "pair.tried.unreachable" || a.why === "pair.tried.timeout" || a.why === "pair.tried.notFound");
   // This Mac's service, said once under the two ways in when there is something to say.
-  const localNote = local?.running ? (
-    <StatusText tone="ok">{t("onboarding.localRunningDesc")}</StatusText>
-  ) : local?.waitingMount ? (
+  // A running service says nothing: the button goes straight in.
+  const localNote = local?.running ? null : local?.waitingMount ? (
     t("onboarding.localWaitingMountShort", { mount: local.waitingMount })
   ) : local?.launchdInstalled ? (
     <StatusText tone="warn">{t("onboarding.localNotReady")}</StatusText>
@@ -208,32 +206,46 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
   );
   const [cliBefore, cliAfter] = t("onboarding.remoteCliHint", { command: "\u0000" }).split("\u0000");
 
-  // Said once, before the server is installed: the install button is the consent, so this sits beside it.
-  const accessNote = (
-    <div {...stylex.props(styles.accessBox)}>
-      <Icon icon={IconShield} size={14} className={stylex.props(styles.accessIcon).className} />
-      <p {...stylex.props(styles.accessNote)}>
-        {t("onboarding.localAccessNote")}
-        <a href={SECURITY_URL} target="_blank" rel="noopener noreferrer" {...stylex.props(styles.accessLink)}>
-          {t("onboarding.localAccessLink")}
-        </a>
-      </p>
-    </div>
+  // Said once, before the server is installed: the install button is the consent, so what it means sits over it.
+  const accessFact = (
+    <Fact icon={IconShield} title={t("onboarding.localAccessTitle")}>
+      {t("onboarding.localAccessNote")}{" "}
+      <a href={SECURITY_URL} target="_blank" rel="noopener noreferrer" {...stylex.props(styles.factLink)}>
+        {t("onboarding.localAccessLink")}
+      </a>
+    </Fact>
+  );
+  const dataFact = (
+    <Fact icon={IconStorage} title={t("onboarding.localDataTitle")}>
+      {t("onboarding.localDataNote")}
+    </Fact>
   );
 
   return (
-    <OnboardingShell shotId="ob-card" onBack={step === "choose" ? undefined : goBack} backDisabled={localBusy || remoteBusy}>
+    <OnboardingShell
+      shotId="ob-card"
+      onBack={step === "choose" ? undefined : goBack}
+      backDisabled={localBusy || remoteBusy}
+      stage={step === "choose" ? undefined : 1}
+      preview={
+        step === "choose"
+          ? { scene: "example" }
+          : { scene: "setup", remote: step === "remote", host: localBusy || remoteBusy ? "busy" : "pending", account: "pending" }
+      }
+    >
       {step === "choose" ? (
         <OnboardingHead
-          hero
-          icon={<Avatar name="Gooko" seed="gooko" shape="square" size={48} src={gookoAvatarUrl} aria-hidden="true" />}
+          icon={<Avatar name="Gooko" seed="gooko" shape="square" size={56} src={gookoAvatarUrl} aria-hidden="true" />}
           title={t("onboarding.title")}
           subtitle={t("onboarding.tagline")}
         />
       ) : step === "local" ? (
-        <OnboardingHead icon={<OnboardingMark icon={IconImac} />} title={t("onboarding.localStepTitle")} />
+        <OnboardingHead
+          title={t("onboarding.localStepTitle")}
+          subtitle={local?.canInstall && !local.launchdInstalled ? t("onboarding.localStepHint") : undefined}
+        />
       ) : (
-        <OnboardingHead icon={<OnboardingMark icon={IconMacbook} />} title={t("onboarding.remoteStepTitle")} subtitle={t("onboarding.remoteHostNote")} />
+        <OnboardingHead title={t("onboarding.remoteStepTitle")} subtitle={t("onboarding.remoteHostNote")} />
       )}
 
       {PAIR_STATUS[status] && (
@@ -245,12 +257,11 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
 
       {step === "choose" && (
         <div key="choose" {...stylex.props(styles.choices, stepAnim)}>
-          {/* One clear way in for a first-time person (solid); pairing with a host Mac is the second (outlined). */}
-          <div {...stylex.props(styles.choiceButtons)}>
+          {/* One clear way in for a first-time person (solid); pairing with a host Mac is for who already has one. */}
+          <div {...stylex.props(styles.actions)}>
             <Button
-              size="lg"
               data-shot="ob-choice"
-              xstyle={styles.choiceButton}
+              xstyle={styles.cta}
               loading={localBusy}
               onClick={() => {
                 if (local?.running) void connectLocal();
@@ -264,10 +275,9 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
               {t("onboarding.localTitle")}
             </Button>
             <Button
-              size="lg"
-              variant="secondary"
+              variant="ghost"
               data-shot="ob-choice"
-              xstyle={styles.choiceButton}
+              xstyle={styles.cta}
               disabled={localBusy}
               onClick={() => {
                 setRemoteError("");
@@ -312,6 +322,7 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
               <div data-shot="ob-actions" {...stylex.props(styles.actions)}>
                 <Button
                   variant="secondary"
+                  xstyle={styles.cta}
                   icon={<Icon icon={IconArrowRotateClockwise} size={14} />}
                   loading={checkingLocal}
                   onClick={() => {
@@ -329,8 +340,12 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
                 <StatusText tone="ok">{t("onboarding.localRunningDesc")}</StatusText>
               </div>
               <div data-shot="ob-actions" {...stylex.props(styles.actions)}>
+                <Button xstyle={styles.cta} loading={localBusy} onClick={() => void connectLocal()}>
+                  {localBusy ? t("pair.busy") : t("onboarding.localConnect")}
+                </Button>
                 <Button
-                  variant="secondary"
+                  variant="ghost"
+                  xstyle={styles.cta}
                   icon={<Icon icon={IconArrowRotateClockwise} size={14} />}
                   disabled={checkingLocal || localBusy}
                   onClick={() => {
@@ -339,9 +354,6 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
                   }}
                 >
                   {t("session.refresh")}
-                </Button>
-                <Button loading={localBusy} onClick={() => void connectLocal()}>
-                  {localBusy ? t("pair.busy") : t("onboarding.localConnect")}
                 </Button>
               </div>
             </div>
@@ -364,6 +376,7 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
               <div data-shot="ob-actions" {...stylex.props(styles.actions)}>
                 <Button
                   variant="secondary"
+                  xstyle={styles.cta}
                   icon={<Icon icon={IconArrowRotateClockwise} size={14} />}
                   loading={checkingLocal}
                   disabled={localBusy}
@@ -375,7 +388,7 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
                   {t("onboarding.recheck")}
                 </Button>
                 {local.canInstall && local.install === "app" && (
-                  <Button variant="secondary" loading={localBusy} onClick={() => void installLocal()}>
+                  <Button variant="ghost" xstyle={styles.cta} loading={localBusy} onClick={() => void installLocal()}>
                     {installStep ? t(`onboarding.localStep.${installStep}`) : t("onboarding.localReinstall")}
                   </Button>
                 )}
@@ -383,10 +396,15 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
             </div>
           ) : local?.canInstall ? (
             <div {...stylex.props(styles.statusPanel)}>
-              <p {...stylex.props(styles.desc)}>{t("onboarding.localInstallAppHint")}</p>
-              {accessNote}
+              <ul {...stylex.props(styles.facts)}>
+                <Fact icon={IconArrowsRepeat} title={t("onboarding.localInstallAppTitle")}>
+                  {t("onboarding.localInstallAppHint")}
+                </Fact>
+                {accessFact}
+                {dataFact}
+              </ul>
               <div data-shot="ob-actions" {...stylex.props(styles.actions)}>
-                <Button loading={localBusy} onClick={() => void installLocal()}>
+                <Button xstyle={styles.cta} loading={localBusy} onClick={() => void installLocal()}>
                   {installStep ? t(`onboarding.localStep.${installStep}`) : t("onboarding.localInstall")}
                 </Button>
               </div>
@@ -395,10 +413,14 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
             <div {...stylex.props(styles.statusPanel)}>
               <p {...stylex.props(styles.desc)}>{t("onboarding.localInstallHint")}</p>
               <CodeBlock code={INSTALL_CMD} language="bash" />
-              {accessNote}
+              <ul {...stylex.props(styles.facts)}>
+                {accessFact}
+                {dataFact}
+              </ul>
               <div data-shot="ob-actions" {...stylex.props(styles.actions)}>
                 <Button
                   variant="secondary"
+                  xstyle={styles.cta}
                   icon={<Icon icon={IconArrowRotateClockwise} size={14} />}
                   loading={checkingLocal}
                   onClick={() => {
@@ -411,7 +433,12 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
               </div>
             </div>
           )}
-          {local && localError && <p {...stylex.props(sharedStyles.note, sharedStyles.noteError)}>{localError}</p>}
+          {local && localError && (
+            <div {...stylex.props(styles.alert)} role="alert">
+              <Icon icon={IconExclamationTriangle} size={15} className={stylex.props(styles.alertIcon).className} />
+              <span>{localError}</span>
+            </div>
+          )}
         </div>
       )}
 
@@ -441,6 +468,7 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
 
               <TextField
                 ref={remoteInputRef}
+                size="lg"
                 value={link}
                 onChange={(e) => {
                   setLink(e.target.value);
@@ -534,8 +562,12 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
               {showNetworkTip && <p {...stylex.props(styles.networkTip)}>{t("onboarding.remoteTailscaleTip")}</p>}
 
               <div data-shot="ob-actions" {...stylex.props(styles.actions)}>
+                <Button autoFocus xstyle={styles.cta} loading={remoteBusy} onClick={() => void submitRemote()}>
+                  {remoteBusy ? t("pair.busy") : t("onboarding.confirmConnect")}
+                </Button>
                 <Button
-                  variant="secondary"
+                  variant="ghost"
+                  xstyle={styles.cta}
                   disabled={remoteBusy}
                   onClick={() => {
                     setLink("");
@@ -549,14 +581,26 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
                 >
                   {t("onboarding.changeLink")}
                 </Button>
-                <Button autoFocus loading={remoteBusy} onClick={() => void submitRemote()}>
-                  {remoteBusy ? t("pair.busy") : t("onboarding.confirmConnect")}
-                </Button>
               </div>
             </div>
           )}
         </div>
       )}
     </OnboardingShell>
+  );
+}
+
+/** One thing installing means, in a word and a sentence. */
+function Fact({ icon, title, children }: { icon: Parameters<typeof Icon>[0]["icon"]; title: string; children: ReactNode }) {
+  return (
+    <li {...stylex.props(styles.fact)}>
+      <span {...stylex.props(styles.factIcon)} aria-hidden="true">
+        <Icon icon={icon} size={16} />
+      </span>
+      <span {...stylex.props(styles.factText)}>
+        <span {...stylex.props(styles.factTitle)}>{title}</span>
+        <span {...stylex.props(styles.factNote)}>{children}</span>
+      </span>
+    </li>
   );
 }

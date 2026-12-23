@@ -1019,13 +1019,8 @@ export class Store {
 
   /** Whether a conversation has messages: one that only started (its model and thinking level) has none. */
   hasMessages(conversationId: string): boolean {
-    return (
-      (
-        this.#stmt("SELECT EXISTS(SELECT 1 FROM entries WHERE conversation_id = ? AND entry_type IN ('message', 'custom_message')) AS found").get(
-          conversationId,
-        ) as { found: number }
-      ).found === 1
-    );
+    const messages = this.#stmt("SELECT 1 FROM entries WHERE conversation_id = ? AND entry_type IN ('message', 'custom_message') LIMIT 1");
+    return messages.get(conversationId) !== undefined;
   }
 
   /** Records a command by its idempotency key. False when the key was already recorded (a retry). */

@@ -20,6 +20,10 @@ Three levels, no more:
 | 1 | menus, popovers, hover cards, toasts, the command palette | `shadows.pop` (`--pop-shadow`): a hairline ring and one soft shadow |
 | 2 | dialogs | `--modal-shadow`: the same ring and a deeper soft shadow |
 
+First-run setup is the one screen in two halves: on the left one thing to do at a time, on the panel color, with 40 px
+buttons and the main action first; on the right a picture of the app that fills in as setup goes on
+(`apps/desktop/src/views/onboarding/WorkspacePreview.tsx`), on `colors.stageWash`, the only tinted ground in the app.
+
 No new multi-layer `box-shadow`, and no `backdrop-filter` on things shown often (tooltips, rows, chips). Marks drawn
 over photos and video, and the dim behind a drawer, use `overlay` in the tokens: they are the same in both themes.
 
@@ -43,7 +47,7 @@ button 6, a field 6 · 7 · 8 (sm · md · lg), a menu or select 12 with 8 on it
 
 ## 4. Type and numbers
 
-Sizes: 11.5, 12, 12.5, 13, 14, 16 and 20 px. Every number that changes or lines up with others (times, counts,
+Sizes: 11.5, 12, 12.5, 13, 14, 16 and 20 px, and 24 for the titles of first-run setup. Every number that changes or lines up with others (times, counts,
 costs, percentages, line numbers) uses `fontVariantNumeric: "tabular-nums"`. Code and paths use `typography.mono`.
 
 ## 5. Motion

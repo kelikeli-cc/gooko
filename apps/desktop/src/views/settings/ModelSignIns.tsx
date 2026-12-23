@@ -3,7 +3,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { AlertDialog } from "@/components/ui/Dialog";
 import { IconButton } from "@/components/ui/IconButton";
@@ -88,13 +88,7 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
 
   const signedIn = list?.providers.filter((p) => p.configured || p.stored) ?? [];
   const link = list?.piLink;
-  const linkDesc = link?.dangling
-    ? t("modelAuth.piLinkGone")
-    : link?.linked
-      ? t("modelAuth.piLinkOn")
-      : embedded && signedIn.length === 0
-        ? t("setup.piLinkRecommended")
-        : t("modelAuth.piLinkOff");
+  const linkDesc = link?.dangling ? t("modelAuth.piLinkGone") : link?.linked ? t("modelAuth.piLinkOn") : t("modelAuth.piLinkOff");
 
   const addBtn = list ? (
     <Button
@@ -108,14 +102,9 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
     </Button>
   ) : undefined;
 
-  // In first-run setup with no providers signed in yet, promote Pi sign-in linking ahead of the empty list. Decided once
-  // the list is known: turning the link on signs in, and the card stays where it was clicked.
-  const promoteDecided = useRef<boolean | undefined>(undefined);
-  if (promoteDecided.current === undefined && list) promoteDecided.current = embedded && signedIn.length === 0 && Boolean(link?.available);
-  const promotePi = promoteDecided.current ?? false;
-
-  const piLinkCard = list && link?.available && (
-    <section {...stylex.props(settingsStyles.card, embedded && promotePi && settingsStyles.cardFlushTop)}>
+  // First-run setup offers the link before anyone signs in (SignInChoices); after that it is here only to turn off.
+  const piLinkCard = list && link?.available && (!embedded || link.linked) && (
+    <section {...stylex.props(settingsStyles.card, embedded && settingsStyles.cardFlushTop)}>
       <div {...stylex.props(settingsStyles.row, embedded && embeddedStyles.row)}>
         <span {...stylex.props(settingsStyles.label)}>
           <b {...stylex.props(settingsStyles.labelTitle)}>{t("modelAuth.piLink")}</b>
@@ -144,9 +133,8 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
           action={addBtn}
         />
       )}
-      {promotePi && piLinkCard}
       {error && !list ? (
-        <section {...stylex.props(settingsStyles.card, embedded && !promotePi && settingsStyles.cardFlushTop)}>
+        <section {...stylex.props(settingsStyles.card, embedded && settingsStyles.cardFlushTop)}>
           <div {...stylex.props(settingsStyles.row, embedded && embeddedStyles.row)}>
             <span {...stylex.props(settingsStyles.label)}>
               <b {...stylex.props(settingsStyles.labelTitle)}>{t(embedded ? "modelAuth.loadFailed" : "settings.loadFailed")}</b>
@@ -160,7 +148,7 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
       ) : !list ? (
         <CardSkeleton rows={1} variant="list" label={t("chat.loading")} />
       ) : (
-        <section {...stylex.props(settingsStyles.card, embedded && !promotePi && settingsStyles.cardFlushTop)} aria-label={t("modelAuth.section")}>
+        <section {...stylex.props(settingsStyles.card, embedded && settingsStyles.cardFlushTop)} aria-label={t("modelAuth.section")}>
           {signedIn.length === 0 && (
             <div {...stylex.props(settingsStyles.row, embedded && embeddedStyles.row)}>
               <span {...stylex.props(settingsStyles.label)}>
@@ -206,7 +194,7 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
           {embedded && signedIn.length > 0 && <div {...stylex.props(embeddedStyles.footerRow, settingsStyles.rowDivider)}>{addBtn}</div>}
         </section>
       )}
-      {!promotePi && piLinkCard}
+      {piLinkCard}
       {dialog && list && (
         <ModelLoginDialog
           client={client}

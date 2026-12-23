@@ -352,4 +352,9 @@ export interface MessageParams {
   "tasks.park.until": { readonly when: string | number };
   "mcp.importSecrets": { readonly keys: string | number };
   "mcp.valueFromSecret": { readonly name: string | number };
+  "setup.readyTitle": { readonly name: string | number };
+  "onboarding.progress": { readonly step: string | number; readonly total: string | number };
+  "onboarding.preview.accountBusy": { readonly name: string | number };
+  "onboarding.preview.accountDone": { readonly name: string | number };
+  "onboarding.preview.hello": { readonly name: string | number };
 }

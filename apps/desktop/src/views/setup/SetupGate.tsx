@@ -79,13 +79,15 @@ export function SetupGate({
     return () => clearTimeout(timer);
   }, [waitForFirstCheck, checked]);
 
+  // Between pairing and the first step: the same page, its picture already showing the host as done.
+  const handoff = <OnboardingShell stage={2} preview={{ scene: "setup", remote: !isLocal, host: "done", account: "pending" }} />;
   if (waitForFirstCheck && !later && !checked && (!connected || owner)) {
-    return <OnboardingShell />;
+    return handoff;
   }
   const steps = (status?.steps ?? []).filter((step) => step !== "git" || isLocal);
   if (!owner || later || !status || steps.length === 0) return children;
   return (
-    <Suspense fallback={<OnboardingShell />}>
+    <Suspense fallback={handoff}>
       <FirstRunSetup client={client} status={status} steps={steps} onStatus={onStatus} onLater={onLater} />
     </Suspense>
   );

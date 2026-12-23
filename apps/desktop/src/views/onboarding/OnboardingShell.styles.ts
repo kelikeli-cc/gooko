@@ -1,7 +1,9 @@
 import * as stylex from "@stylexjs/stylex";
-import { colors, layout, motion, radii } from "@/theme/tokens.stylex";
+import { colors, layout, motion, radii, shadows } from "@/theme/tokens.stylex";
 
 const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
+/** Below this the picture would leave neither half enough room. */
+const NARROW = "@media (max-width: 999px)" as const;
 
 const columnEnter = stylex.keyframes({
   from: { opacity: 0, transform: "translateY(6px)" },
@@ -10,43 +12,71 @@ const columnEnter = stylex.keyframes({
 
 export const shellStyles = stylex.create({
   root: {
+    display: "flex",
     height: "100%",
+    minHeight: 0,
+    backgroundColor: colors.panel,
+  },
+  main: {
     display: "flex",
     flexDirection: "column",
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: { default: "46%", [NARROW]: "100%" },
+    minWidth: 0,
     minHeight: 0,
-    backgroundColor: colors.page,
   },
-  // Matches Sidebar.styles.ts `head` (56px height, 78px left traffic-light clearance) so its controls sit level with them.
+  aside: {
+    display: { default: "block", [NARROW]: "none" },
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: "54%",
+    minWidth: 0,
+    padding: 10,
+    WebkitAppRegion: "drag",
+  },
+  // Matches Sidebar.styles.ts `head` (56px height, 78px left traffic-light clearance) so its content sits level with them.
   topBar: {
     display: "flex",
     alignItems: "center",
-    justifyContent: "space-between",
+    justifyContent: "flex-end",
     flexShrink: 0,
     height: 56,
     paddingTop: 8,
-    paddingRight: 20,
-    paddingBottom: 0,
+    paddingRight: 28,
     paddingLeft: 78,
     WebkitAppRegion: "drag",
   },
-  noDrag: {
-    WebkitAppRegion: "no-drag",
+  foot: {
+    display: "flex",
+    flexShrink: 0,
+    paddingTop: 8,
+    paddingBottom: 16,
+    paddingInline: 20,
+    WebkitAppRegion: "drag",
   },
+  // Quiet: it is there for who needs it, not one of the page's choices.
   langSelect: {
-    width: 148,
+    width: "auto",
+    backgroundColor: { default: "transparent", ":hover": colors.hover },
+    boxShadow: { default: "none", ":focus-visible": shadows.fieldFocus },
+    color: colors.muted,
+    WebkitAppRegion: "no-drag",
   },
   back: {
     display: "inline-flex",
     alignItems: "center",
-    alignSelf: "center",
+    alignSelf: "flex-start",
     gap: 2,
-    height: 26,
+    height: 28,
     paddingInline: 8,
-    marginTop: -4,
+    // The arrow lines up with the text it sits over.
+    marginInlineStart: -10,
+    marginBottom: -12,
     borderWidth: 0,
     borderRadius: radii.sm,
     backgroundColor: { default: "transparent", ":hover": colors.hover },
-    fontSize: 12.5,
+    fontSize: 13,
     color: { default: colors.muted, ":hover": colors.strong },
     transitionProperty: "color, background-color",
     transitionDuration: motion.fast,
@@ -62,84 +92,48 @@ export const shellStyles = stylex.create({
     display: "flex",
     flexDirection: "column",
     paddingTop: 8,
-    paddingRight: 24,
     paddingBottom: 24,
-    paddingLeft: 24,
+    paddingInline: 40,
     WebkitAppRegion: "drag",
   },
-  // A narrow column on the page, no card around it: the only shapes are its controls.
   column: {
     width: "100%",
-    maxWidth: 320,
+    maxWidth: 420,
     marginInline: "auto",
-    // Anchored, not centered: a block about 520px tall sits centered, anything that grows (a fold, an error, the next
-    // step) grows downward and the title stays put. Slightly above center for short screens reads as centered.
-    marginTop: "clamp(8px, calc(50vh - 300px), 240px)",
+    // Anchored, not centered: a block about 400px tall sits centered, anything that grows (a fold, an error, the next
+    // step) grows downward and the title stays put.
+    marginTop: "clamp(8px, calc(50vh - 270px), 240px)",
     marginBottom: "auto",
     display: "flex",
     flexDirection: "column",
-    gap: 20,
+    gap: 28,
     WebkitAppRegion: "no-drag",
     animationName: { default: columnEnter, [REDUCED_MOTION]: "none" },
     animationDuration: motion.panel,
     animationTimingFunction: layout.ease,
     animationFillMode: "both",
   },
-  columnWide: {
-    maxWidth: 400,
-  },
-  footer: {
-    display: "flex",
-    justifyContent: "center",
-    flexShrink: 0,
-    paddingTop: 16,
-    WebkitAppRegion: "no-drag",
-  },
   head: {
     display: "flex",
     flexDirection: "column",
-    alignItems: "center",
-    gap: 12,
-    textAlign: "center",
+    alignItems: "flex-start",
+    gap: 8,
   },
-  headHero: {
-    gap: 16,
-  },
-  headText: {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    gap: 4,
-    textWrap: "balance",
-  },
+  headIcon: { display: "flex", marginBottom: 12 },
   title: {
     margin: 0,
-    fontSize: 16,
-    lineHeight: 1.3,
+    fontSize: 24,
+    lineHeight: "32px",
     fontWeight: 600,
     color: colors.strong,
-    letterSpacing: "-0.01em",
-  },
-  titleHero: {
-    fontSize: 20,
     letterSpacing: "-0.015em",
+    textWrap: "balance",
   },
   subtitle: {
     margin: 0,
-    fontSize: 12.5,
-    lineHeight: 1.5,
-    color: colors.muted,
-  },
-  mark: {
-    display: "grid",
-    placeItems: "center",
-    width: 36,
-    height: 36,
-    borderRadius: radii.md,
-    backgroundColor: colors.tray,
-    borderWidth: "0.5px",
-    borderStyle: "solid",
-    borderColor: colors.line,
-    color: colors.strong,
+    fontSize: 14,
+    lineHeight: "22px",
+    color: colors.text,
+    textWrap: "pretty",
   },
 });

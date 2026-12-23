@@ -3,6 +3,7 @@
 
 import type { ModelTest } from "../../../../../src/model-auth/types.ts";
 import type { SetupStatus, SetupStep } from "../../../../../src/setup/types.ts";
+import { recommendedModel } from "./featuredSignIns.ts";
 
 /** Visual steps in the setup stepper: server `model` and `test` collapse into one `model` step. */
 export type VisibleSetupStep = "git" | "network" | "model";
@@ -106,7 +107,7 @@ export function reduceModelVerify(state: ModelVerifyState, event: ModelVerifyEve
         return { ...base, model: event.main };
       }
       // Pre-fill the picker in UI state only (never auto-saved or auto-tested).
-      const first = event.models[0];
+      const first = recommendedModel(event.models);
       return { ...base, model: first ? modelRefOf(first) : "", autoTestPending: false };
     }
 

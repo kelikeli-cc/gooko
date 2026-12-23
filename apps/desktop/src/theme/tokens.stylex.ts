@@ -8,6 +8,8 @@ export const colors = stylex.defineConsts({
   panel: "var(--panel)",
   card: "var(--card)",
   tray: "var(--tray)",
+  /** A row on the tray color, under the pointer. */
+  trayHover: "var(--tray-hover)",
   composerTray: "var(--composer-tray)",
   composerCard: "var(--composer-card)",
   line: "var(--line)",
@@ -58,6 +60,8 @@ export const colors = stylex.defineConsts({
   shine: "var(--shine)",
   /** Behind a code block or a log. */
   codeBg: "var(--code-bg)",
+  /** A background image, for the picture beside first-run setup only. */
+  stageWash: "var(--stage-wash)",
   /** An off switch's track, and under the pointer. */
   switchOff: "var(--switch-off)",
   switchOffHover: "var(--switch-off-hover)",

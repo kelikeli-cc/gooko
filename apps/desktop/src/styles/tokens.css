@@ -8,6 +8,7 @@
   --panel: light-dark(#ffffff, #141416);
   --card: light-dark(#ffffff, #1b1b1e);
   --tray: light-dark(#f4f4f4, #1d1d20);
+  --tray-hover: light-dark(#ededed, #242428);
   --composer-tray: light-dark(#f4f4f4, #212124);
   --composer-card: light-dark(var(--card), #1c1c1e);
   --composer-border: light-dark(rgba(0, 0, 0, 0.09), rgba(255, 255, 255, 0.1));
@@ -45,6 +46,10 @@
   --cmd-backdrop: light-dark(rgba(0, 0, 0, 0.24), rgba(0, 0, 0, 0.5));
   --nav-assistant-hover: light-dark(color-mix(in srgb, #000000 3.5%, #f8f8f8), color-mix(in srgb, #ffffff 5%, #0e0e10));
   --nav-assistant-select: light-dark(color-mix(in srgb, #000000 5.5%, #f8f8f8), color-mix(in srgb, #ffffff 8%, #0e0e10));
+  /* The picture beside first-run setup: Gooko's own green and a cool blue, faint, the one tinted ground in the app. */
+  --stage-wash:
+    radial-gradient(90% 60% at 100% 0%, light-dark(rgba(120, 160, 255, 0.28), rgba(90, 130, 255, 0.16)), transparent 70%),
+    radial-gradient(80% 70% at 0% 100%, light-dark(rgba(190, 240, 60, 0.34), rgba(160, 220, 40, 0.12)), transparent 70%);
   --qr-paper: #ffffff;
   --qr-ink: #111113;
   /* Level 0: a hairline, no drop. */
