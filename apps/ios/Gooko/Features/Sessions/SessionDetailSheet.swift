@@ -89,8 +89,9 @@ public struct SessionDetailSheet: View {
             .navigationTitle(L10n.t("session.detail.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.t("common.done")) { dismiss() }
+                // Not "Done": here that would read as finishing the task.
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.t("common.close")) { dismiss() }
                 }
             }
             .task {

@@ -255,6 +255,22 @@ struct TaskTests {
         #expect(!FileManager.default.fileExists(atPath: cache.path))
     }
 
+    @Test("What a person does to a task is sent whether or not anything waits for the answer")
+    @MainActor
+    func deskSends() async throws {
+        let app = AppState(historyCache: HistoryCacheStore(databaseURL: nil))
+        // Not connected: a request that goes out is refused, and the refusal is said.
+        for send in [
+            { (desk: TaskDesk) in desk.done(app, "s-1") }, { $0.act(app, "task_reopen", "s-1") },
+            { $0.request(app, "task_park", ["id": .string("s-1")]) { _ in } },
+        ] {
+            let desk = TaskDesk()
+            send(desk)
+            for _ in 0..<200 where desk.errorText == nil { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(desk.errorText != nil)
+        }
+    }
+
     @Test("The tab's red badge counts only what has stopped on the person, never their turn or news")
     func badgeCount() {
         let tasks = [

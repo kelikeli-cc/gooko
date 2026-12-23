@@ -36,7 +36,9 @@ final class TaskDesk {
         Task {
             defer { inFlight.remove(what) }
             do {
-                then?(try await appState.request(method: method, params: params, timeout: .seconds(45)))
+                // On its own line: inside `then?(…)` it would not be sent at all when there is no `then`.
+                let answer = try await appState.request(method: method, params: params, timeout: .seconds(45))
+                then?(answer)
             } catch {
                 errorText = error.localizedDescription
             }

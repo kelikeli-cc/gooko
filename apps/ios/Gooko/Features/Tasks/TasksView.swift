@@ -444,11 +444,12 @@ struct TaskRow: View {
             .foregroundStyle(task.isDone ? .secondary : .primary)
     }
 
-    /// When it last changed.
+    /// When it last changed, or was finished.
     @ViewBuilder
     private var time: some View {
-        if task.updatedAt > 0 {
-            Text(ConversationRow.compactRelativeTime(fromMillis: task.updatedAt))
+        let at = task.isDone ? task.doneAt ?? task.updatedAt : task.updatedAt
+        if at > 0 {
+            Text(ConversationRow.compactRelativeTime(fromMillis: at))
                 .font(GookoFont.metaDigits)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
