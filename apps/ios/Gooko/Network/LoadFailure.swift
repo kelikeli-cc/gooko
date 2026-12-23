@@ -1,10 +1,13 @@
 import Foundation
 
 extension Error {
-    /// What to show the person when a load fails: nothing when it was cancelled (the screen went away, or a newer load
-    /// took its place), which is not a failure.
+    /// A load that was stopped (the screen went away, or a newer load took its place), not one that failed.
+    var isCancellation: Bool {
+        self is CancellationError || (self as? URLError)?.code == .cancelled
+    }
+
+    /// What to show the person when a load ends without a result: nothing when it was cancelled.
     var textUnlessCancelled: String? {
-        if self is CancellationError || (self as? URLError)?.code == .cancelled { return nil }
-        return localizedDescription
+        isCancellation ? nil : localizedDescription
     }
 }
