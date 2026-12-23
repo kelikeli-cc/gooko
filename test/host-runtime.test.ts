@@ -538,6 +538,49 @@ test("archiving the conversation whose process lists the models lets it answer f
   }
 });
 
+test("models asked for while the conversation compacts are answered at once, not asked for over and over", async () => {
+  const { host, store, signIn } = await listingHost("host-models-compacting", {});
+  try {
+    assert.equal((await host.command("k1", TEST_MAIN, { type: "prompt", message: "compact forever" })).t, "ack");
+    await until(() => host.pgid(TEST_MAIN) !== undefined && !host.isRunning(TEST_MAIN), "the turn to end");
+    await later(100);
+    await signIn();
+    const answer = await Promise.race([host.availableModels(), later(500)]);
+    assert.deepEqual(answer, [{ provider: "old", id: "a" }]);
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
+test("a sign-in at the very moment the models are asked for does not stop the process before the question", async () => {
+  const { host, store, signIn, idle } = await listingHost("host-models-same-moment", { FAKE_PI_MODELS_MS: "100" });
+  try {
+    await idle();
+    const asked = host.availableModels();
+    await signIn();
+    assert.deepEqual(await asked, NEW);
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
+test("a model set on a process just started for it is not cut off by another question", async () => {
+  const { host, store, signIn } = await listingHost("host-set-model-started", { FAKE_PI_SET_MODEL_MS: "200" });
+  try {
+    const set = host.setModel(TEST_MAIN, "old/a");
+    await until(() => store.conversation(TEST_MAIN)?.model === "old/a", "the model to be saved");
+    await later(50);
+    await signIn();
+    assert.deepEqual(await host.availableModels(), NEW);
+    await set;
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
 function sessionHost(name: string) {
   const dir = scratch(name);
   const home = gookoHome({ GOOKO_HOME: dir });

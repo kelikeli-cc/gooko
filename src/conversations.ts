@@ -230,7 +230,7 @@ export class ConversationHost {
           // Listing the models may have started this very conversation (main): apply it now; otherwise show it.
           const started = runtime.pi;
           if (started?.running && runState.isProcessReady(runtime.process)) {
-            await this.#applyModel(id, started);
+            await rt.borrowPi(runtime, () => this.#applyModel(id, started), this.#recycle);
             notified = true;
           } else {
             runtime.model = model;
@@ -254,12 +254,13 @@ export class ConversationHost {
     );
     const runtime = ready ?? this.#runtime(mainOf(this.#store.accounts.owner().id));
     const pi = await this.#ensure(runtime.id);
+    if (runtime.pi !== pi || !runState.isProcessReady(runtime.process)) return this.availableModels(); // stopped just now
     const { models } = await rt.borrowPi(runtime, () => pi.call<{ models: unknown[] }>({ type: "get_available_models" }), this.#recycle);
     if (signIns === this.#signIns && runtime.signIns === signIns) this.#models = { at: Date.now(), list: models };
-    // A list from before a sign-in: a child started since says what there is, unless this one is in its turn.
-    else if (!runState.hasActiveRun(runtime.runs)) {
+    else {
+      // A list from before a sign-in: a child started since says what there is, unless this one is busy.
       runtime.stale ||= runtime.signIns !== this.#signIns;
-      return this.availableModels();
+      if (runtime.process !== "compacting" && !runState.hasActiveRun(runtime.runs)) return this.availableModels();
     }
     return models;
   }
@@ -643,7 +644,7 @@ export class ConversationHost {
         runtime.retired = false;
         return false;
       }
-      await Promise.allSettled(runtime.borrowed);
+      while (runtime.borrowed.size > 0) await Promise.allSettled(runtime.borrowed);
     }
     clearTimeout(runtime.idleTimer);
     this.#liveCoalescer.clear(id);
