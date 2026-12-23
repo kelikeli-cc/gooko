@@ -61,3 +61,17 @@ export function sendIpcEvent<K extends keyof IpcEventMap>(
 ): void {
   target.send(channel, ...payload);
 }
+
+interface EventSender {
+  isDestroyed(): boolean;
+  send(channel: string, ...args: unknown[]): void;
+}
+
+function isEventSender(sender: object): sender is EventSender {
+  return "isDestroyed" in sender && typeof sender.isDestroyed === "function" && "send" in sender && typeof sender.send === "function";
+}
+
+/** Pushes an event to the window a call came from, unless it is gone. */
+export function answerIpcEvent<K extends keyof IpcEventMap>(sender: object, channel: K, ...payload: IpcEventMap[K]): void {
+  if (isEventSender(sender) && !sender.isDestroyed()) sendIpcEvent(sender, channel, ...payload);
+}

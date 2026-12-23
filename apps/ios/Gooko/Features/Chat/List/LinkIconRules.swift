@@ -16,31 +16,12 @@ enum LinkIconRules {
             var download: Bool?
         }
 
-        var files: [String: [String]] = [:]
         var downloads: [String] = []
         var nameParams: [String] = []
         var sites: [Site] = []
     }
 
-    private static let table: Table = {
-        guard let url = Bundle.main.url(forResource: "link-icons", withExtension: "json"),
-            let data = try? Data(contentsOf: url),
-            let table = try? JSONDecoder().decode(Table.self, from: data)
-        else {
-            assertionFailure("link-icons.json is missing from the app or unreadable")
-            return Table()
-        }
-        return table
-    }()
-
-    /// The extensions of the documents a link may lead to, each with its mark.
-    private static let documentIcons: [String: ChatLinkIcon] = {
-        var icons: [String: ChatLinkIcon] = [:]
-        for kind in table.downloads {
-            for ext in table.files[kind] ?? [] { icons[ext] = ChatLinkIcon(rawValue: kind) }
-        }
-        return icons
-    }()
+    private static let table = SharedTable.load("link-icons", empty: Table())
 
     static func icon(for url: URL) -> ChatLinkIcon? {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
@@ -72,17 +53,9 @@ enum LinkIconRules {
         let query = parts.queryItems ?? []
         let named = table.nameParams.map { param in query.first { $0.name == param }?.value }
         for name in [parts.percentEncodedPath] + named.compactMap({ $0 }) {
-            if let ext = fileExtension(name), let icon = documentIcons[ext] { return icon }
+            let icon = FilePreviewRules.icon(forName: String(name.prefix { $0 != "?" && $0 != "#" }))
+            if let icon, table.downloads.contains(icon.rawValue) { return icon }
         }
         return nil
-    }
-
-    private static func fileExtension(_ pathOrName: String) -> String? {
-        let path = pathOrName.prefix { $0 != "?" && $0 != "#" }
-        let last = path.split(separator: "/", omittingEmptySubsequences: false).last ?? ""
-        let name = last.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        // A leading dot is a hidden file's, not an extension's.
-        guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return nil }
-        return String(name[name.index(after: dot)...])
     }
 }

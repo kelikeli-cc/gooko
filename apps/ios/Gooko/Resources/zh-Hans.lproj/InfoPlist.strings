@@ -1,3 +1,4 @@
 "NSCameraUsageDescription" = "用于扫描 Gooko 桌面端的配对二维码，以及在对话里拍照发送。";
 "NSLocalNetworkUsageDescription" = "用于在局域网内直接连接运行 Gooko 的电脑。";
+"NSPhotoLibraryAddUsageDescription" = "用于把对话里的图片和视频存储到你的照片图库。";
 "NSPhotoLibraryUsageDescription" = "用于显示最近的照片和视频，方便你选择要添加到消息的附件。";

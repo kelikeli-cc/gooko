@@ -1,6 +1,7 @@
 // Data-derived image catalog for the Lightbox: the conversation's images in order, including the ones not in the DOM
 // (tool screenshots inside folded steps), merged with the mounted ones. Pure, for Node unit tests.
 import type { FileObject, ProjectedEntry } from "../../../../../src/protocol.ts";
+import { isOversizedImage } from "../../../../../src/shared/file-preview.ts";
 import { isRenderableInlineImageMime } from "../../files/resolver.ts";
 
 type NoticeEntry = Extract<ProjectedEntry, { readonly kind: "notice" }>;
@@ -23,6 +24,7 @@ export interface GalleryEntry {
   readonly alt?: string;
   readonly meta?: string;
   readonly hostPath?: string;
+  readonly oversized?: boolean;
 }
 
 export function extractGalleryCatalog(
@@ -49,6 +51,7 @@ export function extractGalleryCatalog(
       name: file.name || "image",
       ...(meta ? { meta } : {}),
       ...(file.sourcePath ? { hostPath: file.sourcePath } : {}),
+      ...(isOversizedImage(file.width, file.height) ? { oversized: true } : {}),
     });
   };
 

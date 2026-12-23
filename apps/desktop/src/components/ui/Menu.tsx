@@ -3,6 +3,7 @@ import { Menu } from "@base-ui/react/menu";
 import type { BaseUIEvent } from "@base-ui/react/types";
 import * as stylex from "@stylexjs/stylex";
 import { type ComponentPropsWithRef, type ReactElement, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { IconChevronRightMedium } from "@/icons/central";
 import { away, floatingStyles, Glide, Tick } from "./floating.tsx";
 import { Glyph, type GlyphSource } from "./glyph.tsx";
 import { sx } from "./sx.ts";
@@ -29,6 +30,8 @@ export type MenuItem = {
   /** The menu stays open after a pick (ticking several). */
   keepOpen?: boolean;
   onSelect?: () => void;
+  /** Opens a menu of these beside it instead of doing something itself. */
+  items?: MenuItem[];
 };
 export type DropdownMenuItem = MenuItem;
 export type ContextMenuItem = MenuItem;
@@ -58,35 +61,48 @@ function Items({ items }: { items: MenuItem[] }) {
         item.disabled && floatingStyles.itemDisabled,
         on && floatingStyles.itemChecked,
       );
-    const row =
-      item.checked === undefined ? (
-        <Menu.Item
-          key={key}
-          disabled={item.disabled}
-          closeOnClick={!item.keepOpen}
-          onClick={item.onSelect}
-          data-danger={item.danger || undefined}
-          className={rowClass()}
-        >
+    const row = item.items ? (
+      <Menu.SubmenuRoot key={key} disabled={item.disabled}>
+        <Menu.SubmenuTrigger className={rowClass()}>
           {body}
-        </Menu.Item>
-      ) : (
-        <Menu.CheckboxItem
-          key={key}
-          role={item.type === "checkbox" ? "menuitemcheckbox" : "menuitemradio"}
-          checked={item.checked}
-          disabled={item.disabled}
-          closeOnClick={!item.keepOpen}
-          onCheckedChange={() => item.onSelect?.()}
-          data-danger={item.danger || undefined}
-          className={rowClass(item.checked)}
-        >
-          {body}
-          <Menu.CheckboxItemIndicator className={sx(floatingStyles.mark)}>
-            <Tick />
-          </Menu.CheckboxItemIndicator>
-        </Menu.CheckboxItem>
-      );
+          <span {...stylex.props(floatingStyles.more)}>
+            <Glyph icon={IconChevronRightMedium} />
+          </span>
+        </Menu.SubmenuTrigger>
+        <Menu.Portal className={sx(floatingStyles.layer)}>
+          <Menu.Positioner sideOffset={4} alignOffset={-4} collisionPadding={8} className={sx(floatingStyles.positioner)}>
+            <Panel items={item.items} label={item.label} />
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.SubmenuRoot>
+    ) : item.checked === undefined ? (
+      <Menu.Item
+        key={key}
+        disabled={item.disabled}
+        closeOnClick={!item.keepOpen}
+        onClick={item.onSelect}
+        data-danger={item.danger || undefined}
+        className={rowClass()}
+      >
+        {body}
+      </Menu.Item>
+    ) : (
+      <Menu.CheckboxItem
+        key={key}
+        role={item.type === "checkbox" ? "menuitemcheckbox" : "menuitemradio"}
+        checked={item.checked}
+        disabled={item.disabled}
+        closeOnClick={!item.keepOpen}
+        onCheckedChange={() => item.onSelect?.()}
+        data-danger={item.danger || undefined}
+        className={rowClass(item.checked)}
+      >
+        {body}
+        <Menu.CheckboxItemIndicator className={sx(floatingStyles.mark)}>
+          <Tick />
+        </Menu.CheckboxItemIndicator>
+      </Menu.CheckboxItem>
+    );
     return item.divider && i > 0 ? [<Menu.Separator key={`${key}:sep`} className={sx(floatingStyles.separator)} />, row] : row;
   });
 }

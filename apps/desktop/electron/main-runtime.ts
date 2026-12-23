@@ -24,7 +24,8 @@ import type {
 import type { ConnectionInfo, ConnectionStatus, SafePairLink } from "../src/clientTypes.ts";
 import { acquireSingleInstance, blockWebviewAttachment, installPermissionPolicy } from "./desktop-policy.ts";
 import { applyDraftUpdate } from "./draft-snapshot.ts";
-import { destroyPinnedAgents, FileDiskCache, registerFileIpc, registerFileProtocol } from "./file-proxy.ts";
+import { createDesktopFileCopies } from "./file-copies.ts";
+import { createFileFetch, destroyPinnedAgents, FileDiskCache, registerFileIpc, registerFileProtocol } from "./file-proxy.ts";
 import { HistoryCache } from "./history-cache.ts";
 import {
   createHistoryWriteQueue,
@@ -137,6 +138,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     }
     return fileCache;
   }
+  const fetchFile = createFileFetch(() => connection?.getHttpTarget(), getFileCache);
   let stopNetworkWatcher: (() => void) | undefined;
   const conversationEpochs = new Map<string, number>();
   function getHistoryCache(): HistoryCache {
@@ -581,6 +583,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     getHostInfo: () => hostInfo,
     isLoopbackHost,
     thirdPartyNotices: () => (app.isPackaged ? path.join(process.resourcesPath, "THIRD_PARTY_NOTICES.txt") : undefined),
+    getWindow: () => win ?? undefined,
+    copies: createDesktopFileCopies(app, dialog, () => win, fetchFile),
   });
   const { net: updateNet, takeHostProxy } = createUpdateNet({ app, session });
   const updater = createDesktopUpdater({
@@ -722,7 +726,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     pendingPairLink = pairingLinkFromArgv(process.argv.slice(1));
 
     app.whenReady().then(async () => {
-      if (protocol) registerFileProtocol(protocol, () => connection?.getHttpTarget(), getFileCache());
+      if (protocol) registerFileProtocol(protocol, fetchFile);
       installPermissionPolicy(session.defaultSession, (contents, url) => Boolean(contents && contents === win?.webContents && isOwnPage(url)));
       windowState = loadWindowState(windowStateFile());
       if (windowState.theme) nativeTheme.themeSource = windowState.theme;

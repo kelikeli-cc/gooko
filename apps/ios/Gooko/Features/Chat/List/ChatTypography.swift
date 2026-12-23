@@ -135,6 +135,12 @@ enum ChatImageSource: Sendable, Hashable {
         return nil
     }
 
+    /// A long screenshot or poster, by the host's size for it or the one seen when it loaded.
+    var isTall: Bool {
+        let aspect = aspectRatio ?? ChatImageSizes.shared.size(for: cacheKey).map { $0.width / $0.height }
+        return aspect.map(FilePreviewRules.isTall(aspect:)) ?? false
+    }
+
     var isPending: Bool {
         if case .pending = self { return true }
         return false

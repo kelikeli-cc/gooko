@@ -56,11 +56,30 @@ function show(type: Kind, title: ReactNode, options?: ToastOptions) {
   });
 }
 
+/** A notice that stays while something runs: `describe` says how far it is, `close` ends it. Its button stops the work. */
+function progress(title: ReactNode, action: ToastAction): { readonly describe: (text: string) => void; readonly close: () => void } {
+  const id = manager.add({
+    title,
+    type: "info",
+    timeout: 0,
+    priority: "low",
+    actionProps: {
+      children: action.label,
+      onClick: () => {
+        manager.close(id);
+        action.onClick();
+      },
+    },
+  });
+  return { describe: (text) => manager.update(id, { description: text }), close: () => manager.close(id) };
+}
+
 /** toast("Saved"), toast.success(…), toast.error(…), toast.info(…); `{ action }` adds a button (Undo). */
 export const toast = Object.assign((title: ReactNode, options?: ToastOptions) => show("default", title, options), {
   success: (title: ReactNode, options?: ToastOptions) => show("success", title, options),
   error: (title: ReactNode, options?: ToastOptions) => show("error", title, options),
   info: (title: ReactNode, options?: ToastOptions) => show("info", title, options),
+  progress,
 });
 
 /** Mount once at the app's root. */
@@ -176,7 +195,7 @@ const styles = stylex.create({
   markError: { color: colors.warn },
   text: { display: "grid", flex: 1, minWidth: 0 },
   title: { margin: 0, fontSize: "inherit", fontWeight: 500, color: colors.strong, overflowWrap: "anywhere" },
-  desc: { margin: 0, color: colors.text, overflowWrap: "anywhere" },
+  desc: { margin: 0, color: colors.text, overflowWrap: "anywhere", fontVariantNumeric: "tabular-nums" },
   action: {
     flex: "0 1 auto",
     alignSelf: "center",

@@ -1,14 +1,19 @@
-// Cached 960px thumbnail generation under `~/.gooko/files/thumbs/<aa>/<id>.<jpg|png>` (concurrency-capped via `withSipsSlot`).
+// Cached thumbnail generation (960px; a tall picture keeps a readable width instead) under `~/.gooko/files/thumbs/<aa>/<id>.<jpg|png>` (concurrency-capped via `withSipsSlot`).
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { stat as statAsync } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { GookoHome } from "../home.ts";
-import { makeTmpFilePath, storedBlobPath, storedThumbInfo, thumbPath } from "./blobs.ts";
+import { isOversizedImage, isTallImage } from "../shared/file-preview.ts";
+import { makeTmpFilePath, readHeadFromPathAsync, storedBlobPath, storedThumbInfo, thumbPath } from "./blobs.ts";
 import { withSipsSlot } from "./semaphore.ts";
-import { FILE_ID_RE, pngHasAlpha } from "./types.ts";
+import { FILE_ID_RE, imageSize, pngHasAlpha } from "./types.ts";
 
 const THUMB_MAX_DIM = 960;
+/** A tall picture is shown cut to its top, across the whole box: what has to be sharp is its width (240 pt at 3x). */
+const TALL_THUMB_WIDTH = 720;
+/** What a client may have to decode for one tall thumbnail; a picture so long that it passes this gets narrower. */
+const TALL_THUMB_MAX_PIXELS = 6_000_000;
 const THUMB_MIN_BYTES = 120 * 1024;
 const GIF_ANIMATED_LIMIT_BYTES = 10 * 1024 * 1024;
 const MAX_NEGATIVE_THUMB_CACHE = 512;
@@ -24,38 +29,71 @@ function markUnshrinkable(key: string): void {
   unshrinkableThumbs.add(key);
 }
 
-function sipsResize(from: string, to: string, format: "jpeg" | "png"): Promise<void> {
+/**
+ * How long a thumbnail's longer side is. 960 px, except for a tall picture (a long screenshot, a poster): 960 px of
+ * height would leave it a sliver a hundred pixels wide, which the chat then blows up to fill its box.
+ */
+export function thumbMaxDim(size: { readonly width: number; readonly height: number } | undefined): number {
+  if (!size || !isTallImage(size.width, size.height)) return THUMB_MAX_DIM;
+  const ratio = size.height / size.width;
+  const width = Math.min(size.width, TALL_THUMB_WIDTH, Math.floor(Math.sqrt(TALL_THUMB_MAX_PIXELS / ratio)));
+  return Math.max(THUMB_MAX_DIM, Math.min(size.height, Math.round(width * ratio)));
+}
+
+/** Pixel size from a picture's header, without reading the rest of it. */
+async function readImageSize(file: string): Promise<{ readonly width: number; readonly height: number } | undefined> {
+  try {
+    return imageSize(await readHeadFromPathAsync(file));
+  } catch {
+    return undefined;
+  }
+}
+
+/** A tall picture's thumbnail made before `thumbMaxDim` knew tall pictures: too narrow to show, so made again. */
+async function isStaleTallThumb(file: string, maxDim: number): Promise<boolean> {
+  if (maxDim <= THUMB_MAX_DIM) return false;
+  const size = await readImageSize(file);
+  return size !== undefined && Math.max(size.width, size.height) < maxDim * 0.9;
+}
+
+function sipsResize(from: string, to: string, format: "jpeg" | "png", maxDim: number): Promise<void> {
   const args =
     format === "jpeg"
-      ? ["-Z", String(THUMB_MAX_DIM), "-s", "format", "jpeg", "-s", "formatOptions", "82", from, "--out", to]
-      : ["-Z", String(THUMB_MAX_DIM), "-s", "format", "png", from, "--out", to];
+      ? ["-Z", String(maxDim), "-s", "format", "jpeg", "-s", "formatOptions", "82", from, "--out", to]
+      : ["-Z", String(maxDim), "-s", "format", "png", from, "--out", to];
   return new Promise((resolveDone, rejectDone) => {
     execFile("/usr/bin/sips", args, { timeout: 20_000 }, (error) => (error ? rejectDone(error) : resolveDone()));
   });
 }
 
 /**
- * Returns a cached thumbnail (or video poster) for `id`, generating a 960px thumbnail on demand for large raster images.
- * Small images (< 120 KiB), normal GIFs (<= 10 MiB), SVGs, and unshrinkable images cleanly fall back to the original blob.
+ * Returns a cached thumbnail (or video poster) for `id`, generating one on demand for large raster images.
+ * Small images (< 120 KiB), normal GIFs (<= 10 MiB), SVGs, and unshrinkable images cleanly fall back to the original
+ * blob, except one too large to draw (`isOversizedImage`): that has no thumbnail, and the client names it instead.
  */
 export async function resolveThumbOrOriginalAsync(
   home: Pick<GookoHome, "root">,
   id: string,
   mediaType: string,
+  /** The picture's size as displayed, when the caller has it; read from the file otherwise. */
+  knownSize?: { readonly width: number; readonly height: number },
+  resize: typeof sipsResize = sipsResize,
 ): Promise<{ readonly file: string; readonly mimeType: string; readonly isThumb: boolean } | undefined> {
   if (!FILE_ID_RE.test(id)) return undefined;
-  const cached = storedThumbInfo(home, id);
-  if (cached) return { ...cached, isThumb: true };
-
   const blob = storedBlobPath(home, id);
+  const raster = mediaType.startsWith("image/") && mediaType !== "image/svg+xml";
+  const size = blob && raster ? (knownSize ?? (await readImageSize(blob))) : undefined;
+  const maxDim = thumbMaxDim(size);
+  const cached = storedThumbInfo(home, id);
+  if (cached && !(blob && (await isStaleTallThumb(cached.file, maxDim)))) return { ...cached, isThumb: true };
+
   if (!blob) return undefined;
   if (mediaType.startsWith("video/")) {
     // Video posters are generated at video ingest; if unavailable, there is no image thumbnail.
     return undefined;
   }
-  if (!mediaType.startsWith("image/") || mediaType === "image/svg+xml") {
-    return { file: blob, mimeType: mediaType, isThumb: false };
-  }
+  const original = isOversizedImage(size?.width, size?.height) ? undefined : { file: blob, mimeType: mediaType, isThumb: false };
+  if (!raster) return original;
 
   let origSize: number;
   try {
@@ -63,30 +101,29 @@ export async function resolveThumbOrOriginalAsync(
   } catch {
     return undefined;
   }
-  if (mediaType === "image/gif" && origSize <= GIF_ANIMATED_LIMIT_BYTES) {
-    return { file: blob, mimeType: mediaType, isThumb: false };
+  if (mediaType === "image/gif" && origSize <= GIF_ANIMATED_LIMIT_BYTES && original) {
+    return original;
   }
-  if (origSize < THUMB_MIN_BYTES) {
-    return { file: blob, mimeType: mediaType, isThumb: false };
+  if (origSize < THUMB_MIN_BYTES && original) {
+    return original;
   }
 
   const key = `${home.root}:${id}`;
-  if (unshrinkableThumbs.has(key)) return { file: blob, mimeType: mediaType, isThumb: false };
+  if (unshrinkableThumbs.has(key)) return original;
 
   const preserveAlpha = mediaType === "image/png" && pngHasAlpha(blob);
   const format: "jpeg" | "png" = preserveAlpha ? "png" : "jpeg";
   const thumbExt: ".jpg" | ".png" = format === "jpeg" ? ".jpg" : ".png";
   const thumbMime = format === "jpeg" ? "image/jpeg" : "image/png";
   const outFile = thumbPath(home, id, thumbExt);
-  if (existsSync(outFile)) return { file: outFile, mimeType: thumbMime, isThumb: true };
 
   let pending = thumbJobs.get(key);
   if (!pending) {
     pending = withSipsSlot(async () => {
-      if (existsSync(outFile)) return { file: outFile, mimeType: thumbMime };
+      if (existsSync(outFile) && !(await isStaleTallThumb(outFile, maxDim))) return { file: outFile, mimeType: thumbMime };
       const tmp = makeTmpFilePath(home, "thumb", thumbExt);
       try {
-        await sipsResize(blob, tmp, format);
+        await resize(blob, tmp, format, maxDim);
         const thumbSize = statSync(tmp).size;
         if (thumbSize > 0 && thumbSize < origSize * 0.9) {
           mkdirSync(dirname(outFile), { recursive: true, mode: 0o700 });
@@ -106,5 +143,5 @@ export async function resolveThumbOrOriginalAsync(
     thumbJobs.set(key, pending);
   }
   const generated = await pending;
-  return generated ? { ...generated, isThumb: true } : { file: blob, mimeType: mediaType, isThumb: false };
+  return generated ? { ...generated, isThumb: true } : original;
 }

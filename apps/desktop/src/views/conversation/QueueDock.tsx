@@ -5,8 +5,9 @@ import * as stylex from "@stylexjs/stylex";
 import { type DragEvent, type KeyboardEvent, memo, useRef, useState } from "react";
 import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconArrowCornerUpLeft, IconCrossMedium, IconDotGrid2x3, IconPaperclip1, IconPencil, IconTrashCan } from "@/icons/central";
+import { IconArrowCornerUpLeft, IconCrossMedium, IconDotGrid2x3, IconPencil, IconTrashCan } from "@/icons/central";
 import type { QueuedMessage } from "../../client.ts";
+import { FileMark } from "../../components/LinkBrandIcon.tsx";
 import { SenderAvatar } from "../../components/SenderAvatar.tsx";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
@@ -138,7 +139,7 @@ export const QueueDock = memo(function QueueDock({
                     </span>
                     {firstAttachment && item.text && !isSystem && (
                       <span {...stylex.props(styles.attachmentChip)} title={item.files?.map((att) => att.name).join("\n")}>
-                        <Icon icon={IconPaperclip1} size={14} />
+                        <FileMark name={firstAttachment.name} mediaType={firstAttachment.mediaType} size={14} />
                         <span {...stylex.props(styles.attachmentName)}>{firstAttachment.name}</span>
                         {attachmentCount > 1 && <span>+{attachmentCount - 1}</span>}
                       </span>
@@ -184,7 +185,7 @@ export const QueueDock = memo(function QueueDock({
                   </button>
                   {firstAttachment && item.text && (
                     <span {...stylex.props(styles.attachmentChip)} title={item.files?.map((att) => att.name).join("\n")}>
-                      <Icon icon={IconPaperclip1} size={14} />
+                      <FileMark name={firstAttachment.name} mediaType={firstAttachment.mediaType} size={14} />
                       <span {...stylex.props(styles.attachmentName)}>{firstAttachment.name}</span>
                       {attachmentCount > 1 && <span>+{attachmentCount - 1}</span>}
                     </span>

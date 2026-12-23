@@ -145,4 +145,7 @@
   --link-icon-discord: light-dark(#5865f2, #7b85ff);
   --link-icon-drive: light-dark(#1fa463, #34d399);
   --link-icon-sky: light-dark(#0ea5e9, #38bdf8);
+  --link-icon-code: light-dark(#6b7280, #a1a1aa);
+  --link-icon-video: light-dark(#0891b2, #22d3ee);
+  --link-icon-audio: light-dark(#db2777, #f472b6);
 }

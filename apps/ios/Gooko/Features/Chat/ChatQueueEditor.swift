@@ -3,13 +3,12 @@ import Observation
 import SwiftUI
 import UIKit
 
-/// Coordinates queued-message editing, immediate steer promotion, deletion, and fullscreen image preview in `ChatView`.
+/// Coordinates queued-message editing, immediate steer promotion, and deletion in `ChatView`.
 @MainActor
 @Observable
 public final class ChatQueueEditor {
     public var editingItem: QueuedMessage?
     public var busyItemId: String?
-    public var previewPayload: QueuePreviewPayload?
     public var noticeMessage: String?
 
     @ObservationIgnored private var savedDraft: (text: String, attachments: [StagedAttachment])?
@@ -81,7 +80,7 @@ public final class ChatQueueEditor {
             Task { @MainActor [weak self] in
                 guard
                     let img = try? await appState.fileCache.image(
-                        for: "file:\(fileId)#thumb", maxPixelSize: 256,
+                        for: "file:\(fileId)#thumb", maxPixelSize: 256, topOnly: true,
                         fetcher: { _ in
                             try await appState.readFileData(fileId: fileId, thumb: true)
                         })

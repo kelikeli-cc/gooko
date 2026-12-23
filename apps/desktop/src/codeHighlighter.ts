@@ -12,6 +12,14 @@ export type CodeSpan = { content: string; style?: CSSProperties };
 /** Past this size a file is shown in plain text: Shiki runs on the window's thread. */
 const MAX_HIGHLIGHT_CHARS = 128 * 1024;
 
+/** A minified file is one line of tens of thousands of colored runs, which takes seconds to lay out. */
+const MAX_HIGHLIGHT_LINE = 5000;
+
+/** Whether a file is colored, or shown in plain text. */
+export function isHighlightable(code: string): boolean {
+  return code.length <= MAX_HIGHLIGHT_CHARS && code.split("\n").every((line) => line.length <= MAX_HIGHLIGHT_LINE);
+}
+
 function spanStyle(htmlStyle: unknown): CSSProperties | undefined {
   if (!htmlStyle || typeof htmlStyle !== "object") return undefined;
   const style = htmlStyle as Record<string, string>;
@@ -36,7 +44,7 @@ export function useHighlightedLines(code: string, language: string | undefined):
   // biome-ignore lint/correctness/useExhaustiveDependencies: key is code and language together
   useEffect(() => {
     const lang = language?.toLowerCase() as HighlightOptions["language"] | undefined;
-    if (!lang || code.length > MAX_HIGHLIGHT_CHARS || !codePlugin.supportsLanguage(lang)) return;
+    if (!lang || !isHighlightable(code) || !codePlugin.supportsLanguage(lang)) return;
     let live = true;
     const show = (highlighted: HighlightResult) => {
       if (live) setResult({ key, lines: toLines(highlighted) });

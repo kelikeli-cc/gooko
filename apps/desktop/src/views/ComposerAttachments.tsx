@@ -3,8 +3,9 @@
 import * as stylex from "@stylexjs/stylex";
 import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconArrowRotateClockwise, IconCrossMedium, IconFileText, IconPlay } from "@/icons/central";
+import { IconArrowRotateClockwise, IconCrossMedium, IconPlay } from "@/icons/central";
 import type { GookoClient } from "../client.ts";
+import { FileMark } from "../components/LinkBrandIcon.tsx";
 import type { DraftAttachment } from "../drafts.ts";
 import { fileResolver } from "../files/resolver.ts";
 import { formatBytes } from "../format.ts";
@@ -86,7 +87,7 @@ export function ComposerAttachments({
               )
             ) : (
               <>
-                <Icon icon={IconFileText} size={14} />
+                <FileMark name={item.name} mediaType={item.uploaded?.mediaType} size={14} />
                 <span {...stylex.props(composerStyles.fileName)}>{item.name}</span>
                 <span {...stylex.props(composerStyles.fileSize)}>{formatBytes(item.size)}</span>
                 {item.status === "error" && item.file && (

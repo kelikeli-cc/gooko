@@ -32,7 +32,7 @@ public struct ChatComposerBar: View {
     let onCapturePhoto: (UIImage) -> Void
     let onRetryAttachment: (UUID) -> Void
     let onRemoveAttachment: (UUID) -> Void
-    let onPreviewImages: (QueuePreviewPayload) -> Void
+    let onPreviewImages: ([ChatGalleryItem], Int) -> Void
 
     @State private var showAttachSheet = false
     @State private var pendingAction: AttachAction?
@@ -65,7 +65,7 @@ public struct ChatComposerBar: View {
         onCapturePhoto: @escaping (UIImage) -> Void = { _ in },
         onRetryAttachment: @escaping (UUID) -> Void = { _ in },
         onRemoveAttachment: @escaping (UUID) -> Void,
-        onPreviewImages: @escaping (QueuePreviewPayload) -> Void = { _ in }
+        onPreviewImages: @escaping ([ChatGalleryItem], Int) -> Void = { _, _ in }
     ) {
         self.placeholder = placeholder
         self.tone = tone
@@ -461,10 +461,11 @@ public struct ChatComposerBar: View {
         let pictures = stagedAttachments.filter { $0.previewImage != nil && !$0.isVideo && $0.error == nil }
         guard let index = pictures.firstIndex(where: { $0.id == item.id }) else { return }
         let items = pictures.map {
-            QueuePreviewItem(
-                id: $0.id.uuidString, name: $0.name, fileId: $0.uploadedFile?.id, localImage: $0.previewImage)
+            ChatGalleryItem(
+                source: $0.uploadedFile.map(ChatImageSource.file) ?? .pending(path: $0.id.uuidString),
+                preview: $0.previewImage)
         }
-        onPreviewImages(QueuePreviewPayload(items: items, initialIndex: index))
+        onPreviewImages(items, index)
     }
 
     @ViewBuilder
@@ -494,9 +495,7 @@ public struct ChatComposerBar: View {
                             .font(GookoFont.badge)
                             .foregroundStyle(.orange)
                     } else {
-                        Image(systemName: Self.fileSymbol(for: item.name))
-                            .font(GookoFont.secondaryMedium)
-                            .foregroundStyle(.primary)
+                        ChatLinkBrandView(icon: .forFile(item.name), size: 20)
                     }
                 }
 
@@ -549,18 +548,6 @@ public struct ChatComposerBar: View {
             .accessibilityLabel(L10n.t("composer.removeAttachmentA11y", item.name))
         }
         .frame(height: Self.thumbSize)
-    }
-
-    private static func fileSymbol(for name: String) -> String {
-        let ext = URL(fileURLWithPath: name).pathExtension.lowercased()
-        switch ext {
-        case "pdf": return "doc.richtext"
-        case "zip", "gz", "tar", "7z", "rar": return "doc.zipper"
-        case "md", "txt", "log", "csv", "json", "yml", "yaml", "xml": return "doc.text"
-        case "swift", "ts", "tsx", "js", "jsx", "py", "rs", "go", "c", "cpp", "h", "sh", "css", "html":
-            return "chevron.left.forwardslash.chevron.right"
-        default: return "doc"
-        }
     }
 }
 

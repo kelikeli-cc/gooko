@@ -19,6 +19,7 @@ import {
   useState,
   ViewTransition,
 } from "react";
+import { FilePreviewHost } from "@/components/FilePreviewHost";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
@@ -132,6 +133,7 @@ export function App() {
             <SetupGate client={client} connected={status === "connected"} waitForFirstCheck={justPaired} hostStep={hostStep}>
               <Workspace status={status} pendingPairLink={pendingPairLink} />
             </SetupGate>
+            <FilePreviewHost client={client} />
           </>
         )}
         <Toaster />

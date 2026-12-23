@@ -3,18 +3,24 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { memo, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { ContextMenu } from "@/components/ui/Menu";
 import { IconImages } from "@/icons/central";
 import { radii } from "@/theme/tokens.stylex";
 import type { FileObject } from "../../../../src/protocol.ts";
+import { isOversizedImage, isTallImage, TALL_IMAGE_BOX } from "../../../../src/shared/file-preview.ts";
 import { type GookoClient, useClient } from "../client.ts";
+import type { FileSource } from "../files/fileSource.ts";
 import { fileResolver, isSvgMime } from "../files/resolver.ts";
+import { useFileActions } from "../files/useFileActions.tsx";
 import { formatBytes } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { colors } from "../theme/tokens.stylex.ts";
+import { ChatFileChip } from "./ChatFileChip.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import { useImageGallery } from "./imageGallery.tsx";
 import { ImageLightbox } from "./LazyImageLightbox.tsx";
+import { mediaStyles } from "./media.styles.ts";
 
 interface ResolvedImage {
   readonly url: string;
@@ -146,6 +152,7 @@ export const ChatImage = memo(function ChatImage({
   const isSvg = Boolean(resolved && (isSvgMime(resolved.mimeType) || /\.svg$/i.test(resolved.name) || (fsPath ? /\.svg$/i.test(fsPath) : false)));
   const metaParts = [dims ? `${dims.w} × ${dims.h}` : undefined, resolved?.size ? formatBytes(resolved.size) : undefined].filter(Boolean);
   const metaText = metaParts.length ? metaParts.join(" · ") : undefined;
+  const oversized = isOversizedImage(dims?.w, dims?.h);
 
   useEffect(() => {
     if (!gallery || !resolved || error || onOpen || isSvg) return;
@@ -159,11 +166,30 @@ export const ChatImage = memo(function ChatImage({
         ...(alt ? { alt } : {}),
         ...(metaText ? { meta: metaText } : {}),
         ...(resolved.hostPath ? { hostPath: resolved.hostPath } : {}),
+        ...(oversized ? { oversized } : {}),
       },
       instanceId,
     );
     return () => gallery.unregister(galleryId, instanceId);
-  }, [gallery, galleryId, instanceId, resolved, error, alt, metaText, onOpen, isSvg]);
+  }, [gallery, galleryId, instanceId, resolved, error, alt, metaText, oversized, onOpen, isSvg]);
+
+  const openIt = () => {
+    if (onOpen) onOpen();
+    else if (gallery) gallery.open(galleryId, instanceId);
+    else setOpen(true);
+  };
+  const source = useMemo<FileSource>(
+    () => ({
+      name: resolved?.name ?? "image",
+      path: resolved?.hostPath,
+      fileId: resolvedFileId,
+      url: resolved && !fsPath ? (resolved.fullUrl ?? resolved.url) : undefined,
+      mediaType: effectiveMime,
+      size: resolved?.size,
+    }),
+    [resolved, resolvedFileId, fsPath, effectiveMime],
+  );
+  const actions = useFileActions(client, source, { onPreview: openIt });
 
   if (!resolved) {
     if (fallback) return fallback;
@@ -176,15 +202,10 @@ export const ChatImage = memo(function ChatImage({
     );
   }
 
+  // Not drawn in place, where its size and colors are a stranger's: its preview draws it.
   if (isSvg) {
     if (fallback) return fallback;
-    const label = alt || resolved.name || t("media.unavailable");
-    return (
-      <span {...stylex.props(styles.error)} title={resolved.hostPath || resolved.name}>
-        <Icon icon={IconImages} size={14} />
-        <span {...stylex.props(styles.errorText)}>{label}</span>
-      </span>
-    );
+    return <ChatFileChip client={client} file={file} fileId={resolvedFileId} path={effectiveHostPath} name={resolved.name} variant="chip" />;
   }
 
   if (error && fallback) return fallback;
@@ -202,53 +223,58 @@ export const ChatImage = memo(function ChatImage({
   }
 
   const caption = alt || resolved.name;
-  const isTall = Boolean(dims && dims.w > 0 && dims.h / dims.w > 3);
+  const isTall = Boolean(dims && isTallImage(dims.w, dims.h));
   const reserveBox = knownDims && !isTall && !compact ? knownDims : null;
   const compactReserveWidth = compact && knownDims && !isTall ? Math.max(72, Math.min(340, Math.round(156 * (knownDims.w / knownDims.h)))) : null;
   const imgSrc = resolved.isProtocol && retryNonce > 0 ? `${resolved.url}${resolved.url.includes("?") ? "&" : "?"}r=${retryNonce}` : resolved.url;
 
   return (
     <>
-      <button
-        ref={btnRef}
-        type="button"
-        {...stylex.props(styles.btn, !onOpen && styles.btnZoom, compact && styles.btnCompact)}
-        data-tall={isTall || undefined}
-        data-chat-image={onOpen ? undefined : (resolved.fullUrl ?? resolved.url)}
-        onClick={() => {
-          if (onOpen) onOpen();
-          else if (gallery) gallery.open(galleryId, instanceId);
-          else setOpen(true);
-        }}
-        aria-label={openLabel ?? t("media.zoom", { name: caption })}
-      >
-        <img
-          loading="lazy"
-          src={imgSrc}
-          alt={caption}
-          width={dims?.w}
-          height={dims?.h}
-          draggable={false}
-          {...stylex.props(
-            styles.img,
-            reserveBox && styles.imgBox(reserveBox.w, reserveBox.h),
-            isTall && styles.imgTall,
-            compact && styles.imgCompact,
-            compact && !isTall && !knownDims && styles.imgCompactFallback,
-            compactReserveWidth !== null && styles.imgCompactWidth(compactReserveWidth),
-            compact && isTall && styles.imgCompactTall,
+      <ContextMenu aria-label={caption} items={actions.items} onOpenChange={actions.onMenuOpenChange}>
+        <button
+          ref={btnRef}
+          type="button"
+          {...stylex.props(styles.btn, !onOpen && styles.btnZoom, compact && styles.btnCompact)}
+          data-tall={isTall || undefined}
+          data-chat-image={onOpen ? undefined : (resolved.fullUrl ?? resolved.url)}
+          onClick={openIt}
+          aria-label={openLabel ?? t("media.zoom", { name: caption })}
+        >
+          <img
+            loading="lazy"
+            src={imgSrc}
+            alt={caption}
+            width={dims?.w}
+            height={dims?.h}
+            draggable={false}
+            {...stylex.props(
+              styles.img,
+              reserveBox && styles.imgBox(reserveBox.w, reserveBox.h),
+              isTall && styles.imgTall(TALL_IMAGE_BOX),
+              compact && styles.imgCompact,
+              compact && !isTall && !knownDims && styles.imgCompactFallback,
+              compactReserveWidth !== null && styles.imgCompactWidth(compactReserveWidth),
+              compact && isTall && styles.imgCompactTall,
+            )}
+            onLoad={(e) => {
+              if (knownDims || resolved.fullUrl) return;
+              const img = e.currentTarget;
+              // A live file has no thumbnail: past this size it is named, not drawn.
+              if (isOversizedImage(img.naturalWidth, img.naturalHeight)) return setErrorState({ url: resolvedUrl, message: t("media.imageTooLarge") });
+              if (img.naturalWidth && img.naturalHeight && (loadedDims?.w !== img.naturalWidth || loadedDims?.h !== img.naturalHeight)) {
+                setLoadedDimsState({ url: resolvedUrl, w: img.naturalWidth, h: img.naturalHeight });
+              }
+            }}
+            onError={() => setErrorState({ url: resolvedUrl, message: t(oversized ? "media.imageTooLarge" : "media.unavailable") })}
+          />
+          {isTall && !onOpen && (
+            <span {...stylex.props(mediaStyles.cornerLabel)} aria-hidden="true">
+              {t("media.longImage")}
+            </span>
           )}
-          onLoad={(e) => {
-            if (knownDims || resolved.fullUrl) return;
-            const img = e.currentTarget;
-            if (img.naturalWidth && img.naturalHeight && (loadedDims?.w !== img.naturalWidth || loadedDims?.h !== img.naturalHeight)) {
-              setLoadedDimsState({ url: resolvedUrl, w: img.naturalWidth, h: img.naturalHeight });
-            }
-          }}
-          onError={() => setErrorState({ url: resolvedUrl, message: t("media.unavailable") })}
-        />
-        {overlay}
-      </button>
+          {overlay}
+        </button>
+      </ContextMenu>
 
       {!gallery && open && (
         <ImageLightbox
@@ -261,6 +287,7 @@ export const ChatImage = memo(function ChatImage({
           alt={alt}
           hostPath={resolved.hostPath}
           meta={metaText}
+          oversized={oversized}
           origin={() => btnRef.current}
         />
       )}
@@ -318,12 +345,12 @@ const styles = stylex.create({
     width: `min(${w}px, 480px, calc(min(40vh, 360px) * ${w / h}))`,
     aspectRatio: `${w} / ${h}`,
   }),
-  imgTall: {
-    width: 240,
-    height: 240,
+  imgTall: (side: number) => ({
+    width: side,
+    height: side,
     objectFit: "cover",
     objectPosition: "top",
-  },
+  }),
   imgCompact: {
     height: "100%",
     width: "auto",

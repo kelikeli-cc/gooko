@@ -11,6 +11,7 @@ import { IconArrowRotateClockwise } from "@/icons/central";
 import { colors, typography } from "@/theme/tokens.stylex";
 import type { DoctorCheck } from "../../../../../src/setup/types.ts";
 import { type GookoClient, useClient } from "../../client.ts";
+import { saveBlob } from "../../files/fileSource.ts";
 import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
@@ -80,13 +81,7 @@ function SystemStatus({ client }: { client: GookoClient }) {
     setExporting(true);
     try {
       const { diagnostics } = await client.request<{ diagnostics: string }>("setup_doctor", { export: true });
-      // The window's download asks where to save it.
-      const url = URL.createObjectURL(new Blob([diagnostics], { type: "application/json" }));
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `gooko-diagnostics-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      saveBlob(new Blob([diagnostics], { type: "application/json" }), `gooko-diagnostics-${new Date().toISOString().slice(0, 10)}.json`);
     } catch (reason) {
       toast.error(errorText(reason));
     } finally {

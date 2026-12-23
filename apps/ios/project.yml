@@ -33,6 +33,11 @@ targets:
       # Which mark goes beside a link: the table the server and the desktop app read too (LinkIconRules.swift).
       - path: ../../src/shared/link-icons.json
         buildPhase: resources
+      # What each file is and its mark, read by them too (FilePreviewRules.swift, ChatFileMarks.swift).
+      - path: ../../src/shared/file-preview.json
+        buildPhase: resources
+      - path: ../../src/shared/file-icons.json
+        buildPhase: resources
       - path: GookoPushShared
     dependencies:
       - target: GookoNotificationService
@@ -54,6 +59,7 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         # Localized in Resources/*.lproj/InfoPlist.strings; these are the fallback.
         NSPhotoLibraryUsageDescription: "Show recent photos and videos so you can choose which ones to attach to a message."
+        NSPhotoLibraryAddUsageDescription: "Save pictures and videos from a conversation to your photo library."
         PHPhotoLibraryPreventAutomaticLimitedAccessAlert: true
         NSCameraUsageDescription: "Used to scan pairing QR codes from Gooko Desktop and take photos in chat."
         NSLocalNetworkUsageDescription: "Used to connect directly to the computer running Gooko on your local network."

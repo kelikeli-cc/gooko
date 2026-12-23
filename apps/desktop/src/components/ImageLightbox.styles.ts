@@ -187,7 +187,7 @@ export const lightboxStyles = stylex.create({
   frame: {
     display: "grid",
     placeItems: "center",
-    willChange: "transform, opacity",
+    // No will-change: Chromium would then keep the picture as it was drawn when fitted, and zoomed in it is a blur.
   },
   stageWithStrip: {
     paddingRight: 72,
@@ -221,15 +221,10 @@ export const lightboxStyles = stylex.create({
     maxWidth: "calc(100vw - 144px)",
     maxHeight: "calc(100vh - 192px)",
   },
-  imgSideways: {
-    maxWidth: "calc(100vh - 138px)",
-    maxHeight: "90vw",
-  },
-  imgSidewaysWithStrip: {
-    maxWidth: "calc(100vh - 192px)",
-    maxHeight: "calc(100vw - 144px)",
-  },
   imgZoomed: {
+    // The corners and the hairline would grow with the picture, and cut a tall one's first line.
+    borderRadius: 0,
+    outlineWidth: 0,
     cursor: "grab",
   },
   imgDragging: {
@@ -288,6 +283,8 @@ export const lightboxStyles = stylex.create({
     width: "100%",
     height: "100%",
     objectFit: "cover",
+    // As the conversation shows a tall one: its beginning.
+    objectPosition: "top",
     userSelect: "none",
   },
   bar: {
