@@ -1,8 +1,9 @@
 // What a turn has come to, counted once on the server from its projected entries and hung on the entry it is true at,
 // so an app reads it off the turn's last entry instead of working it out: how long the turn has taken (`turnMs`), what
 // its calls changed for good (`tool_result.receipt`, joined with what the turn changed of the same thing before),
-// which calls a stop broke off (`EntryStop.brokenOff`) and what the wake-ups that began it say together (`trigger.lines`). A turn here is what the apps show as one: the messages and
-// results after the last thing shown that is neither (a message, a wake-up, a notice, a compaction).
+// which calls a stop broke off (`EntryStop.brokenOff`) and what the wake-ups that began it say together
+// (`trigger.lines`). A turn here is what the apps show as one: the messages and results after the last thing shown that
+// is neither (a message, a wake-up, a notice, a compaction).
 
 import type { ProjectedEntry } from "../protocol.ts";
 import { joinReceipts, type ToolReceipt } from "./receipts.ts";
@@ -15,9 +16,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export interface TurnTally {
   /** When what the turn answers was stored: the message or notice before it, or the first of the wake-ups folded into it. */
   readonly askedAt?: number;
-  /** The last thing shown is a wake-up the turn folds in: another one right after it joins the same turn. */
-  readonly woken?: true;
-  /** What the wake-ups folded in say together. A compaction shown between two parts them on screen: the count starts over after it. */
+  /** Set while the last thing shown is a wake-up the turn folds in: what those folded so far say together. Another one right after joins them. */
   readonly said?: readonly TriggerLine[];
   /** When its first message was stored, and its last message or result. */
   readonly firstAt?: number;
@@ -37,7 +36,7 @@ export const NEW_TURN: TurnTally = { waitedMs: 0, receipts: new Map(), calls: []
 const isTime = (at: number | undefined): at is number => at !== undefined && Number.isFinite(at) && at > 0;
 
 /** The tally with something stored at `at` counted as the turn's work. */
-function workedUntil({ woken: _woken, said: _said, ...tally }: TurnTally, at: number | undefined): TurnTally {
+function workedUntil({ said: _, ...tally }: TurnTally, at: number | undefined): TurnTally {
   if (!isTime(at)) return tally;
   return { ...tally, firstAt: Math.min(tally.firstAt ?? at, at), lastAt: Math.max(tally.lastAt ?? at, at) };
 }
@@ -73,12 +72,15 @@ export function tallyEntry(tally: TurnTally, entry: ProjectedEntry): { readonly 
     case "notice": {
       const asked: TurnTally = { ...NEW_TURN, ...(isTime(entry.timestamp) ? { askedAt: entry.timestamp } : {}) };
       if (entry.kind !== "trigger" || !entry.absorb) return { tally: asked, entry };
-      const said = joinTriggerLines(tally.said ?? [], entry.line);
-      return { tally: { ...(tally.woken ? tally : asked), woken: true, said }, entry: tally.said ? { ...entry, lines: said } : entry };
+      if (!tally.said) return { tally: { ...asked, said: [entry.line] }, entry };
+      const said = joinTriggerLines(tally.said, entry.line);
+      return { tally: { ...tally, said }, entry: { ...entry, lines: said } };
     }
-    case "compaction":
+    case "compaction": {
       // Before the first reply it is part of what the person waits for; after one, what follows is a turn of its own.
-      return { tally: tally.firstAt === undefined ? { ...tally, said: undefined } : NEW_TURN, entry };
+      const { said: _, ...waiting } = tally;
+      return { tally: tally.firstAt === undefined ? waiting : NEW_TURN, entry };
+    }
     case "assistant": {
       const calls = entry.parts.flatMap((part) => (part.type === "tool_call" ? [{ callId: part.callId, card: Boolean(part.questions?.length) }] : []));
       const next: TurnTally = { ...workedUntil(tally, entry.timestamp), ...(calls.length > 0 ? { calls, failed: new Map() } : {}) };

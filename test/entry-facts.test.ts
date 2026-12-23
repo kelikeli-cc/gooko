@@ -355,7 +355,7 @@ test("a compaction shown between two wake-ups leaves the first on its own line, 
     assistant("a1", 9000, [{ type: "text", text: "Both ended." }], "stop"),
   ]);
   assert.deepEqual(linesOf(page, "w1", "w2", "w3"), [undefined, undefined, [{ label: "jobs", count: 2 }]]);
-  assert.deepEqual(turnMsOf(page, "a1"), [8000]);
+  assert.deepEqual(turnMsOf(page, "a1"), [6000]);
 });
 
 test("a session compacted before its reply still counts from the message; compacted after work, what follows is a turn of its own", (t) => {
@@ -367,8 +367,13 @@ test("a session compacted before its reply still counts from the message; compac
     compaction("k2", 20_000),
     call("a2", "c2")(30_000),
     result("r2", 32_000, "c2", "bash"),
+    // Compacted between two wake-ups: the apps fold only the second into the turn after it.
+    wakeUp("w1", 40_000),
+    compaction("k3", 50_000),
+    wakeUp("w2", 60_000),
+    assistant("a3", 65_000, [{ type: "text", text: "Both ended." }], "stop"),
   ]);
-  assert.deepEqual(turnMsOf(page, "a1", "r1", "a2", "r2"), [10_000, 12_000, undefined, 2000]);
+  assert.deepEqual(turnMsOf(page, "a1", "r1", "a2", "r2", "a3"), [10_000, 12_000, undefined, 2000, 5000]);
 });
 
 test("the wait for an answer to a card is not the turn's time", (t) => {
