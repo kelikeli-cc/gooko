@@ -3,7 +3,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { clientError } from "../client-errors.ts";
-import { isLiveUserList, makeParamHelpers, parseFolderWorktrees, readTailLines, unknownRequest } from "../gooko/helpers.ts";
+import { isLiveUserList, makeParamHelpers, parseFolderWorktrees, prSummaryFromInfo, readTailLines, unknownRequest } from "../gooko/helpers.ts";
 import type { GookoRequestContext, RequestCall } from "../gooko/requests.ts";
 import { conversationSessionDir, toolEnv } from "../home.ts";
 import { mainOf } from "../people.ts";
@@ -11,7 +11,9 @@ import { gitFacts, loadProjects, mergeSessionPr, PORT_SPAN, sessionDiff, session
 import type { FileObject } from "../protocol.ts";
 import { parseFileInputs } from "../server-parse.ts";
 import type { MethodsIn } from "../shared/methods.ts";
+import { prToneOf } from "../shared/pr-tone.ts";
 import { withAutomation } from "../tools.ts";
+import { nextSteps } from "./next-steps.ts";
 import { resolveSessionWorkspace, safeRealPath } from "./workspace.ts";
 
 export async function handleSessionRequest(ctx: GookoRequestContext, method: MethodsIn<"sessions">, { params, key, client }: RequestCall): Promise<unknown> {
@@ -73,7 +75,8 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
           : undefined;
       // Only when a PR was looked for: a folder without a branch of its own says nothing of the session's PR (one its
       // person chose to follow may be checked out elsewhere, src/sessions/pr-folders.ts).
-      if (git && activeBranch && (!selectedWs || selectedWs.primary || selectedWs.path === row.cwd)) ctx.updatePrCache(row.id, git.pr);
+      const own = !selectedWs || selectedWs.primary || selectedWs.path === row.cwd;
+      if (git && activeBranch && own) ctx.updatePrCache(row.id, git.pr);
       const worktreeRepoReals = new Set(workspaces.filter((w) => w.worktree).map((w) => safeRealPath(w.repo)));
       const cwdReal = row.cwd ? safeRealPath(row.cwd) : "";
       const availableRepos = (project?.folders ?? [])
@@ -83,17 +86,33 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
       const setupLog = readTailLines(logFile, 80);
       const hasStartScript = Boolean(project?.start && existsSync(project.start));
       const hasSetupScript = Boolean(project?.folders.some((f) => f.setupFile));
-      return {
+      const pr = git?.pr && { ...git.pr, tone: prToneOf(prSummaryFromInfo(git.pr)) };
+      const task = ctx.tasks.get(row.id);
+      const facts = {
         cwd: activePath,
         primaryCwd: row.cwd,
-        branch: activeBranch ?? null,
         base: effectiveBase,
         worktree: Boolean(selectedWs ? selectedWs.worktree : row.branch),
+      };
+      return {
+        ...facts,
+        branch: activeBranch ?? null,
+        ...nextSteps(
+          {
+            ...facts,
+            git,
+            pr,
+            merged: (pr?.tone ?? (own ? ctx.prSummary(row.id)?.tone : undefined)) === "merged",
+            done: Boolean(task?.doneAt),
+            ...(task?.status.reason === "ready" ? { ready: { line: task.status.line } } : {}),
+          },
+          client.language,
+        ),
         extraDirs: row.extraDirs,
         workspaces,
         activeWorkspace: activePath,
         availableRepos,
-        git,
+        git: git && { ...git, ...(pr ? { pr } : {}) },
         setupLog,
         setupProgress: ctx.buildSetupProgress(row, project, setupLog),
         runner: ctx.runner.status(row.id, hasStartScript),

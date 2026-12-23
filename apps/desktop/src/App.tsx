@@ -147,6 +147,7 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
   const assistants = useClient(client, () => client.assistants);
   const tasks = useClient(client, () => client.tasks);
   const suggestions = useClient(client, () => client.suggestions);
+  const taskCounts = useClient(client, () => client.taskCounts);
   const isLocal = useClient(client, () => client.isLocal);
   const showMembers = useClient(client, () => client.selfInfo?.user?.role === "owner");
   const compat = useClient(client, () => serverCompat(client.hostInfo));
@@ -535,6 +536,7 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
         resizing={resizing}
         collapsed={collapsed}
         tasks={tasks}
+        taskCounts={taskCounts}
         homeId={homeId}
         onTaskDone={taskActions.done}
         onTaskPark={taskActions.park}
@@ -599,6 +601,7 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
                     <TasksPage
                       client={client}
                       tasks={tasks}
+                      counts={taskCounts}
                       suggestions={suggestions}
                       assistants={assistants}
                       homeId={homeId}

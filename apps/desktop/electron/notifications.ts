@@ -92,30 +92,6 @@ export function describeAssistant(
 }
 
 /**
- * Counts what the macOS Dock badge shows, as the iPhone's app badge counts it (src/push/service.ts): the assistants'
- * unread conversations (the person's Gooko and their assistants, not archived ones) plus the tasks stuck on the person
- * (`attention: "blocked"`, worked out by the server). A session's unread reply is its task's news and is not counted,
- * nor are runs. The conversation on screen is not counted while the window is focused, so the badge does not flicker
- * before mark_read.
- */
-export function countDockBadge(
-  conversations: readonly (ConversationLike | null | undefined)[],
-  tasks: readonly ({ readonly attention?: unknown } | null | undefined)[],
-  opts: { focused?: boolean; subscribedIds?: ReadonlySet<string> } = {},
-): number {
-  let count = 0;
-  if (Array.isArray(conversations)) {
-    for (const c of conversations) {
-      if (!c?.unread || c.setup === "archived" || !isLongTermAssistant(c)) continue;
-      if (opts.focused && typeof c.id === "string" && opts.subscribedIds?.has(c.id)) continue;
-      count += 1;
-    }
-  }
-  if (Array.isArray(tasks)) count += tasks.filter((task) => task?.attention === "blocked").length;
-  return count;
-}
-
-/**
  * Loads built-in preset PNG avatars and caches renderer-rasterized custom `AvatarArt` / monogram PNGs on disk
  * so macOS notifications can display the exact assistant avatar even when the window is closed.
  */
@@ -234,10 +210,9 @@ export function createNotificationController(deps: {
     cacheAvatar(key: unknown, dataUrl: unknown): boolean {
       return getAvatarStore().saveDataUrl(key, dataUrl);
     },
-    syncDockBadge(conversations: readonly ConversationLike[], tasks: readonly { readonly attention?: unknown }[], subscribedIds: ReadonlySet<string>): void {
-      if (typeof deps.app.dock?.setBadge !== "function") return;
-      const count = countDockBadge(conversations, tasks, { focused: deps.isFocused(), subscribedIds });
-      deps.app.dock.setBadge(count > 0 ? String(count) : "");
+    /** The Dock's number, as the server counts it (src/server-badges.ts). */
+    showBadge(count: number): void {
+      deps.app.dock?.setBadge?.(count > 0 ? String(count) : "");
     },
     /**
      * Shows a notification the server sent. The window in front shows nothing (it may have come forward since the

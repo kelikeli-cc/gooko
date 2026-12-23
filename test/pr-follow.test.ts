@@ -650,6 +650,8 @@ test("a session's details read from a folder without a branch of its own leave i
     buildSetupProgress: () => undefined,
     runner: { status: () => undefined },
     prFollow: { follows: () => false },
+    prSummary: () => undefined,
+    tasks: { get: () => undefined },
   } as unknown as GookoRequestContext;
   const info = (await handleSessionRequest(ctx, "session_info", {
     params: { conversation: "s1" },

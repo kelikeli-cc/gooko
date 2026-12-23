@@ -37,7 +37,7 @@ import {
   type SearchResponse,
   useClient,
 } from "../client.ts";
-import { shortHome } from "../format.ts";
+import { PR_BADGE_TONE, prStateKey, shortHome } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import en from "../locales/en.json" with { type: "json" };
@@ -46,7 +46,7 @@ import type { Page } from "../views/Sidebar.tsx";
 import { SETTINGS_GROUPS } from "../views/settings/settingsPages.ts";
 import type { NewTaskSeed } from "../views/tasks/NewTaskDialog.tsx";
 import { styles } from "./CommandPalette.styles.ts";
-import { conversationState, narrowResponse, normalizeIconKind, prBadge, type SearchScopeTab, TAB_KINDS } from "./commandPaletteRows.ts";
+import { conversationState, narrowResponse, normalizeIconKind, type SearchScopeTab, TAB_KINDS } from "./commandPaletteRows.ts";
 import { handleFocusTrapTab } from "./focusTrap.ts";
 import { HighlightedSnippet } from "./HighlightedSnippet.tsx";
 import { LinkBrandIcon } from "./LinkBrandIcon.tsx";
@@ -278,7 +278,7 @@ export function CommandPalette({ client, conversations, projects, assistants, on
       const icon = brand ? <LinkBrandIcon kind={brand} className={stylex.props(styles.brandIcon).className} /> : fallbackIcon;
       const displaySub = e.kind === "file" && e.subtitle ? shortHome(e.subtitle) : e.subtitle;
       const subParts = [displaySub, e.conversationTitle].filter(Boolean);
-      const badge = e.kind === "pr" ? prBadge(e.prState, t) : undefined;
+      const badge = e.prTone ? { label: t(prStateKey(e.prTone)), tone: PR_BADGE_TONE[e.prTone] } : undefined;
       return {
         key: `ent:${e.kind}:${e.key}:${e.conversationId}:${e.seq}`,
         group: e.kind,

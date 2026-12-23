@@ -27,7 +27,7 @@ import type { AssistantInfo, ConversationInfo, ProjectInfo } from "../client.ts"
 import { modalIsOpen } from "../components/focusTrap.ts";
 import { PrMark } from "../components/PrMark.tsx";
 import { draftStore } from "../drafts.ts";
-import { prStateKey, prTone } from "../format.ts";
+import { prStateKey } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import type { Page } from "../navigation.ts";
@@ -188,8 +188,7 @@ export function SidebarTasks({
     const session = sessionOf.get(task.id);
     const current = isCurrent(task);
     const says = rowLine(task);
-    const pr =
-      !session || session.setup === "preparing" || session.setup === "failed" || !session.pr || prTone(session.pr) !== "failed" ? undefined : session.pr;
+    const pr = !session || session.setup === "preparing" || session.setup === "failed" || !session.pr || session.pr.tone !== "failed" ? undefined : session.pr;
     const hasDraft = !current && draftStore.hasDraft(task.id);
     const menuOpen = openMenu === task.id;
     const tipText = task.title.length > 22 ? (says ? `${task.title} · ${says}` : task.title) : says;
@@ -198,11 +197,8 @@ export function SidebarTasks({
     const meta = hasDraft ? (
       <span {...stylex.props(styles.navMeta, styles.sessionMeta, styles.navDraftMeta, menuOpen && styles.sessionMetaHidden)}>{t("nav.draft")}</span>
     ) : pr ? (
-      <span
-        {...stylex.props(styles.navMeta, styles.sessionMeta, menuOpen && styles.sessionMetaHidden)}
-        title={`PR #${pr.number} · ${t(prStateKey(prTone(pr)))}`}
-      >
-        <PrMark number={pr.number} tone={prTone(pr)} quiet iconOnly />
+      <span {...stylex.props(styles.navMeta, styles.sessionMeta, menuOpen && styles.sessionMetaHidden)} title={`PR #${pr.number} · ${t(prStateKey(pr.tone))}`}>
+        <PrMark number={pr.number} tone={pr.tone} quiet iconOnly />
       </span>
     ) : null;
 

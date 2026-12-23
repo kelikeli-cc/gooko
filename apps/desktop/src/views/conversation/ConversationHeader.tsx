@@ -1,7 +1,7 @@
 // Conversation top bar: title, project/branch breadcrumbs, live PR/changes pills, contextual next action, and open-in menu.
 
 import * as stylex from "@stylexjs/stylex";
-import { memo, type ReactNode, type Ref, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, type Ref, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
@@ -29,19 +29,12 @@ import { isLongTermId, isMainId } from "../../../../../src/shared/conversation-i
 import { type AssistantInfo, type ConnectionStatus, type ConversationInfo, type GookoClient, useClient } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { AssistantAvatar, SpecialistAvatar } from "../../components/StatusMark.tsx";
-import { connectionStatusKey, prTone } from "../../format.ts";
+import { connectionStatusKey } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import type { SettingsSection } from "../Sidebar.tsx";
-import {
-  buildFixCiPrompt,
-  buildPrPrompt,
-  buildResolveConflictsPrompt,
-  buildReviewFeedbackPrompt,
-  buildSshCommand,
-  type SessionDetailsTab,
-  type SessionInfoData,
-} from "../session/sessionPrompts.ts";
+import { buildSshCommand, type SessionDetailsTab, type SessionInfoData } from "../session/sessionInfo.ts";
+import { runStep, STEP_LABEL } from "../session/sessionSteps.ts";
 import { shellStyles } from "../shell.styles.ts";
 import { useTaskListName, useTaskText } from "../tasks/taskText.ts";
 import { HeaderJobsPill } from "./HeaderJobsPill.tsx";
@@ -332,8 +325,7 @@ export const ConversationHeader = memo(function ConversationHeader({
   const livePr = sessionInfoStale ? undefined : git?.pr;
   const summaryPr = !sessionInfoStale && isPrimaryWorkspace ? info?.pr : undefined;
   const pr = livePr ?? summaryPr;
-  const prChecks = livePr?.checks ? (livePr.checks.failed > 0 ? "fail" : livePr.checks.pending > 0 ? "pending" : "pass") : summaryPr?.checks;
-  const tone = pr ? prTone({ state: pr.state, draft: pr.draft, checks: prChecks }) : undefined;
+  const tone = livePr?.tone ?? summaryPr?.tone;
 
   const pageTitleText = info?.title ?? title ?? "";
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -350,47 +342,9 @@ export const ConversationHeader = memo(function ConversationHeader({
     return () => ro.disconnect();
   }, [pageTitleText, collapsed, finished]);
 
-  const nextAction = useMemo<{ label: string; variant: "primary" | "secondary"; icon?: ReactNode; tooltip?: string; onClick: () => void } | undefined>(() => {
-    if (!session || info?.setup !== "ready" || running || sessionInfoStale) return undefined;
-    if (pr) {
-      if (pr.state === "MERGED") {
-        if (finished) return undefined;
-        return { label: t("tasks.markDone"), variant: "secondary", icon: <Icon icon={IconCheckmark1} size={13} />, onClick: onDone };
-      }
-      if (livePr && livePr.state === "OPEN") {
-        if (livePr.mergeable === "CONFLICTING") {
-          return {
-            label: t("session.resolveConflicts"),
-            variant: "secondary",
-            onClick: () => onSendPrompt(buildResolveConflictsPrompt(livePr, sessionInfo?.base, sessionInfo)),
-          };
-        }
-        if ((livePr.checks?.failed ?? 0) > 0) {
-          return { label: t("session.fixCi"), variant: "secondary", onClick: () => onSendPrompt(buildFixCiPrompt(livePr, sessionInfo)) };
-        }
-        if (livePr.reviewDecision === "CHANGES_REQUESTED") {
-          return { label: t("session.addressReviews"), variant: "secondary", onClick: () => onSendPrompt(buildReviewFeedbackPrompt(livePr, sessionInfo)) };
-        }
-        if (!livePr.draft) {
-          return { label: t("session.mergePr"), variant: "primary", onClick: onOpenMerge };
-        }
-      }
-      return undefined;
-    }
-    if (git && sessionInfo?.worktree && ((git.dirty ?? 0) > 0 || (git.ahead ?? 0) > 0)) {
-      return { label: t("session.commitAndPr"), variant: "secondary", onClick: () => onSendPrompt(buildPrPrompt(sessionInfo)) };
-    }
-    if (openTask?.reason === "ready") {
-      return {
-        label: t("tasks.markDone"),
-        variant: "secondary",
-        icon: <Icon icon={IconCheckmark1} size={13} />,
-        tooltip: openTask.line || undefined,
-        onClick: onDone,
-      };
-    }
-    return undefined;
-  }, [session, info, running, git, pr, livePr, sessionInfo, sessionInfoStale, t, onDone, onOpenMerge, onSendPrompt, finished, openTask]);
+  // Nothing while it runs: what comes next is known once it stops. `finish` goes as soon as the task is finished.
+  const ready = session && info?.setup === "ready" && !running && !sessionInfoStale;
+  const next = ready ? sessionInfo?.steps?.find((step) => step.kind === sessionInfo.next && !(step.kind === "finish" && finished)) : undefined;
 
   const [jobsOpenState, setJobsOpenState] = useState<{ readonly id?: string; readonly open: boolean }>({ open: false });
   const jobsOpen = jobsOpenState.id === info?.id && jobsOpenState.open;
@@ -463,7 +417,7 @@ export const ConversationHeader = memo(function ConversationHeader({
   const dirtyCount = git?.dirty ?? 0;
   const runningJobs = info?.runningJobs ?? 0;
   const pendingJobs = info?.pendingJobs ?? 0;
-  const hasContextActions = dirtyCount > 0 || runningJobs > 0 || pendingJobs > 0 || jobsOpen || Boolean(nextAction);
+  const hasContextActions = dirtyCount > 0 || runningJobs > 0 || pendingJobs > 0 || jobsOpen || Boolean(next);
 
   const pausedReason = openTask && openTask.attention === "parked" ? openTask : undefined;
   const doneDisabled = Boolean(running || merging || info?.setup === "preparing");
@@ -554,10 +508,17 @@ export const ConversationHeader = memo(function ConversationHeader({
                   </button>
                 </Tooltip>
               )}
-              {nextAction && (
-                <Tooltip content={nextAction.tooltip ?? ""} side="bottom" disabled={!nextAction.tooltip}>
-                  <Button size="sm" variant={nextAction.variant} icon={nextAction.icon} loading={actionBusy} disabled={actionBusy} onClick={nextAction.onClick}>
-                    {nextAction.label}
+              {next && (
+                <Tooltip content={next.note ?? ""} side="bottom" disabled={!next.note}>
+                  <Button
+                    size="sm"
+                    variant={next.kind === "merge" ? "primary" : "secondary"}
+                    icon={next.kind === "finish" ? <Icon icon={IconCheckmark1} size={13} /> : undefined}
+                    loading={actionBusy}
+                    disabled={actionBusy}
+                    onClick={() => runStep(next, { onSendPrompt, onOpenMerge, onDone })}
+                  >
+                    {t(STEP_LABEL[next.kind])}
                   </Button>
                 </Tooltip>
               )}

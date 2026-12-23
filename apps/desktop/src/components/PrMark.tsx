@@ -3,7 +3,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { IconMerged, IconPullRequest } from "@/icons/central";
 import { colors, typography } from "@/theme/tokens.stylex";
-import type { PrTone } from "../format.ts";
+import type { PrTone } from "../../../../src/protocol.ts";
 import { Icon } from "../icon.tsx";
 
 const styles = stylex.create({

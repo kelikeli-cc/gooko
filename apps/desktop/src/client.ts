@@ -26,6 +26,7 @@ import type {
   SecretsSnapshot,
   ServerMessage,
   SuggestionInfo,
+  TaskCounts,
   TaskInfo,
 } from "../../../src/protocol.ts";
 import { runningParts } from "../../../src/shared/draft-parts.ts";
@@ -47,7 +48,7 @@ import { type Attempt, whileRestarting } from "./commandRetry.ts";
 import { uploadFileViaBridge } from "./files/resolver.ts";
 import { applyEntryUpdateToView, mergeSnapshotEntries } from "./historyMerge.ts";
 import { language, t } from "./i18n.ts";
-import { entriesFromOlderServer, fromOlderServer } from "./olderServer.ts";
+import { conversationsFromOlderServer, entriesFromOlderServer, fromOlderServer, tasksFromOlderServer } from "./olderServer.ts";
 
 export { useClient, useConversationView } from "./clientHooks.ts";
 export * from "./clientTypes.ts";
@@ -68,6 +69,8 @@ const EMPTY: ConversationView = {
   interrupted: [],
   loadingHistory: false,
 };
+
+const NO_COUNTS: TaskCounts = { waiting: 0, news: 0 };
 
 const MAX_CACHED_VIEWS = 15;
 export class GookoClient {
@@ -97,6 +100,7 @@ export class GookoClient {
   assistants: readonly AssistantInfo[] = [];
   tasks: readonly TaskInfo[] = [];
   suggestions: readonly SuggestionInfo[] = [];
+  taskCounts: TaskCounts = NO_COUNTS;
   connection?: ConnectionInfo;
   /** The server paired with is this computer's own: the main process says (`createServerPlace`), connected or not. */
   isLocal = false;
@@ -175,11 +179,14 @@ export class GookoClient {
         this.#receivedLiveStatus &&
         (this.status === "unpaired" || this.status === "revoked" || this.status === "unauthorized" || this.status === "fingerprint");
       if (!terminal) {
-        if (!this.#liveFields.has("conversations")) this.conversations = state.conversations;
+        if (!this.#liveFields.has("conversations")) this.conversations = conversationsFromOlderServer(state.conversations);
         if (!this.#liveFields.has("projects")) this.projects = state.projects ?? [];
         if (!this.#liveFields.has("assistants")) this.assistants = state.assistants ?? [];
-        if (!this.#liveFields.has("tasks")) this.tasks = state.tasks ?? [];
-        if (!this.#liveFields.has("tasks")) this.suggestions = state.suggestions ?? [];
+        if (!this.#liveFields.has("tasks")) {
+          this.tasks = tasksFromOlderServer(state.tasks ?? []);
+          this.suggestions = state.suggestions ?? [];
+          this.taskCounts = state.taskCounts ?? NO_COUNTS;
+        }
         if (!this.#liveFields.has("host")) this.hostInfo = state.host;
         if (!this.#liveFields.has("self")) this.selfInfo = state.self;
         if (!this.#liveFields.has("onlineDevices")) this.onlineDevices = state.onlineDevices ?? [];
@@ -817,6 +824,7 @@ export class GookoClient {
       this.assistants = [];
       this.tasks = [];
       this.suggestions = [];
+      this.taskCounts = NO_COUNTS;
       this.connection = undefined;
       this.hostInfo = undefined;
       this.selfInfo = undefined;
@@ -884,6 +892,7 @@ export class GookoClient {
         this.assistants = message.assistants ?? [];
         this.tasks = message.tasks ?? [];
         this.suggestions = message.suggestions ?? [];
+        this.taskCounts = message.taskCounts ?? NO_COUNTS;
         this.hostInfo = message.host;
         this.selfInfo = message.self;
         this.onlineDevices = message.onlineDevices ?? [];
@@ -926,8 +935,11 @@ export class GookoClient {
         this.#liveFields.add(message.t);
         if (message.t === "projects") this.projects = message.projects;
         else if (message.t === "assistants") this.assistants = message.assistants;
-        else this.tasks = message.tasks;
-        if (message.t === "tasks") this.suggestions = message.suggestions ?? [];
+        else {
+          this.tasks = message.tasks;
+          this.suggestions = message.suggestions ?? [];
+          this.taskCounts = message.taskCounts ?? NO_COUNTS;
+        }
         this.#emit();
         return;
       case "response": {

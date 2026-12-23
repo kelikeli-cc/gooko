@@ -11,6 +11,7 @@ import type { PushNotifyEvent } from "../src/push/routing.ts";
 import { handleRoutineDialog } from "../src/routines/dialog.ts";
 import { saveRoutineSchedule, watchExpiredNote } from "../src/routines/run.ts";
 import { validateScheduleInput } from "../src/routines/scheduler.ts";
+import { prBadgeOf } from "../src/shared/pr-tone.ts";
 import { FOLDER_KEEP_MS, folderCleanup, WEEK_OLD_MS, weekOld } from "../src/tasks/cleanup.ts";
 import { taskInfoOf } from "../src/tasks/requests.ts";
 import { DONE_BY_SERVER, type TaskStatus } from "../src/tasks/state.ts";
@@ -119,7 +120,7 @@ test("the watch finishes a week-old quiet or ready task by itself, says nothing,
   const ready = tasks.get(session("s-ready", 8 * DAY))!;
   tasks.update(ready.id, { proposedDone: true, doneNote: "查完了" });
   const withPr = tasks.get(session("s-pr", 8 * DAY))!;
-  info.set("s-pr", { pr: { number: 5, url: "https://example.com/pr/5", state: "OPEN", draft: false } });
+  info.set("s-pr", { pr: prBadgeOf({ number: 5, url: "https://example.com/pr/5", state: "OPEN", draft: false }) });
   const busy = tasks.get(session("s-busy", 8 * DAY))!;
   running.add("s-busy");
   const fresh = tasks.get(session("s-fresh", 2 * DAY))!;
@@ -195,7 +196,7 @@ test("a week after its last word, a task that waits on someone comes back to its
 test("cleanup: finished tasks' folders go, the branch only with a merged PR; an open task's never; one running or taken up again stays", async () => {
   const { store, watch, tasks, info, running, archived, session, settle } = setup("cleanup-sessions");
   const pr = (id: string, number: number, state: "MERGED" | "OPEN") =>
-    info.set(id, { pr: { number, url: `https://github.com/acme/app/pull/${number}`, state, draft: false } });
+    info.set(id, { pr: prBadgeOf({ number, url: `https://github.com/acme/app/pull/${number}`, state, draft: false }) });
   const finish = (id: string, ago = DAY) => {
     tasks.close(id, "person");
     store.tasks.update(id, { doneAt: Date.now() - ago });
@@ -256,7 +257,7 @@ test("cleanup: a finished task with something unsent in it stays, also when that
   // Many newer ones elsewhere do not crowd it out.
   for (let i = 0; i < 60; i++) store.setDraft(session(`other-${i}`), "hi", Date.now());
   finish("s-typing");
-  info.set("s-typing", { pr: { number: 7, url: "https://github.com/acme/app/pull/7", state: "MERGED", draft: false } });
+  info.set("s-typing", { pr: prBadgeOf({ number: 7, url: "https://github.com/acme/app/pull/7", state: "MERGED", draft: false }) });
   watch.hasOpenPr = async () => {
     store.setDraft("s-typing", "wait");
     return false;

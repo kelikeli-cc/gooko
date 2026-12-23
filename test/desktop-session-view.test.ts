@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { detailsOpen, sessionHasWorktree } from "../apps/desktop/src/views/conversation/detailsPanel.ts";
 import { type EscContext, type EscFocus, escapeOutcome, escFocusOf } from "../apps/desktop/src/views/conversation/escapeStop.ts";
+import type { SessionInfoData } from "../apps/desktop/src/views/session/sessionInfo.ts";
 import { showsPorts } from "../apps/desktop/src/views/session/sessionPorts.ts";
-import type { SessionInfoData } from "../apps/desktop/src/views/session/sessionPrompts.ts";
 
 describe("the details panel when a session opens", () => {
   test("a session with a worktree: open, unless the person closed it last", () => {

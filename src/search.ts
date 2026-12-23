@@ -3,7 +3,7 @@
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { extractCommandUserPayload, projectUserText } from "./files/user-entry.ts";
 import type {
-  ConversationPrSummary,
+  PrBadge,
   PrInfo,
   SearchConversationHit,
   SearchEntityHit,
@@ -24,6 +24,7 @@ import {
 import { stripGookoComments } from "./shared/gooko-comments.ts";
 import { withoutFencedBlocks } from "./shared/markdown-fences.ts";
 import { safeSlice } from "./shared/message-format.ts";
+import { prToneOf } from "./shared/pr-tone.ts";
 
 export { safeSlice };
 
@@ -1192,7 +1193,7 @@ export class SearchIndex {
   }
 
   /** Executes a ranked search across conversations, structured entities, and full-text messages. */
-  search(input: SearchQueryInput, prLookup?: (conversationId: string) => ConversationPrSummary | undefined): SearchResponse {
+  search(input: SearchQueryInput, prLookup?: (conversationId: string) => PrBadge | undefined): SearchResponse {
     const started = performance.now();
     const rawQuery = (input.query ?? "").trim().slice(0, 200);
     const scope = input.scope === "conversation" && input.conversationId ? "conversation" : "all";
@@ -1390,7 +1391,7 @@ export class SearchIndex {
                 count: existing.hit.count + 1,
                 ...(!existing.hit.url && row.url ? { url: row.url } : {}),
                 ...(!existing.hit.iconKind && row.icon_kind ? { iconKind: row.icon_kind } : {}),
-                ...(!existing.hit.prState && meta?.prState ? { prState: meta.prState } : {}),
+                ...(!existing.hit.prTone && meta?.prState ? { prTone: prToneOf({ state: meta.prState }) } : {}),
                 ...(existing.hit.prNumber === undefined && meta?.prNumber !== undefined ? { prNumber: meta.prNumber } : {}),
                 ...(existingIsBare && candidateIsRich ? { title: candidateTitle } : {}),
               },
@@ -1423,7 +1424,7 @@ export class SearchIndex {
               entryId: row.entry_id,
               timestampMs: row.timestamp_ms,
               count: 1,
-              ...(meta?.prState ? { prState: meta.prState } : {}),
+              ...(meta?.prState ? { prTone: prToneOf({ state: meta.prState }) } : {}),
               ...(meta?.prNumber !== undefined ? { prNumber: meta.prNumber } : {}),
             },
           });

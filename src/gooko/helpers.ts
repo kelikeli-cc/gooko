@@ -10,11 +10,13 @@ import type {
   ClientContext,
   ConversationPrSummary,
   FileObject,
+  PrBadge,
   PrInfo,
   ScheduleInfo,
   SessionFolderWorktreeInput,
 } from "../protocol.ts";
 import { leakedToolCallName, stripLeakedToolCalls } from "../shared/leaked-tool-call.ts";
+import { prBadgeOf } from "../shared/pr-tone.ts";
 import { messageTodo, replyWrapUp } from "../shared/wrap-up.ts";
 import type { Kind, NotePriority, NoteRow, Origin, RunNoteDetails, Store } from "../store.ts";
 
@@ -460,6 +462,12 @@ export function loadPrSummaries(store: Store, cache: Map<string, ConversationPrS
   }
 }
 
+/** A session's PR as the apps get it. */
+export function prBadgeIn(cache: ReadonlyMap<string, ConversationPrSummary>, id: string): PrBadge | undefined {
+  const pr = cache.get(id);
+  return pr && prBadgeOf(pr);
+}
+
 /** Records a session's PR (none: removes it); true when it changed. */
 export function updatePrSummary(store: Store, cache: Map<string, ConversationPrSummary>, id: string, next?: ConversationPrSummary): boolean {
   if (JSON.stringify(cache.get(id)) === JSON.stringify(next)) return false;
@@ -469,6 +477,8 @@ export function updatePrSummary(store: Store, cache: Map<string, ConversationPrS
   return true;
 }
 
+export function prSummaryFromInfo(pr: PrInfo): ConversationPrSummary;
+export function prSummaryFromInfo(pr?: PrInfo): ConversationPrSummary | undefined;
 export function prSummaryFromInfo(pr?: PrInfo): ConversationPrSummary | undefined {
   if (!pr) return undefined;
   const checks: ConversationPrSummary["checks"] = pr.checks ? (pr.checks.failed > 0 ? "fail" : pr.checks.pending > 0 ? "pending" : "pass") : undefined;

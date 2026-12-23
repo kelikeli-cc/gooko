@@ -36,12 +36,13 @@ import { clientReadsConversations, PROTOCOL_VERSION } from "./protocol.ts";
 import type { ClientPresenceSnapshot } from "./push/service.ts";
 import { applyClientStateParams, resolveInitialPresence, snapshotPresenceForUser } from "./push/triggers.ts";
 import { noteClientLanguage } from "./reply-language.ts";
+import { type AppBadges, appBadges } from "./server-badges.ts";
 import { type Listeners, startListeners } from "./server-listen.ts";
 import { isString, parseFileInputs, parseMessage } from "./server-parse.ts";
 import type { ListenAddress } from "./settings.ts";
 import type { MethodsIn, RequestMethod } from "./shared/methods.ts";
 import type { Store } from "./store.ts";
-import { suggestionInfoOf, taskInfoOf, tasksPayload } from "./tasks/requests.ts";
+import { taskBoardOf, tasksPayload } from "./tasks/requests.ts";
 import { notePersonTimeZone } from "./time-zone.ts";
 import type { TlsIdentity } from "./tls.ts";
 import type { UpdateService } from "./update/service.ts";
@@ -182,9 +183,18 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
       socket.send(payload);
     }
   };
-  const offHubList = options.host.watchList((conversations) =>
-    broadcastPerUser((userId) => ({ t: "conversations", conversations: ofUser(conversations, userId) })),
-  );
+  const gooko = options.gooko;
+  const badges: AppBadges<WebSocket> | undefined =
+    gooko &&
+    appBadges({
+      live,
+      count: (userId, onScreen) => gooko.push.badgeOf(userId, onScreen),
+      send: (socket, badge) => writable(socket) && socket.send(JSON.stringify({ t: "badge", badge } satisfies ServerMessage)),
+    });
+  const offHubList = options.host.watchList((conversations) => {
+    broadcastPerUser((userId) => ({ t: "conversations", conversations: ofUser(conversations, userId) }));
+    badges?.changed();
+  });
   const offHubProjects = options.gooko?.watchProjects((projects) => broadcastPerUser((userId) => ({ t: "projects", projects: ofUser(projects, userId) })));
   const offHubAssistants = options.gooko?.watchAssistants((assistants) =>
     broadcastPerUser((userId) => ({ t: "assistants", assistants: ofUser(assistants, userId) })),
@@ -192,6 +202,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
   const offHubTasks = options.gooko?.tasks.watch((userId, tasks, suggestions) => {
     const payload = tasksPayload(tasks, suggestions);
     for (const [socket, ctx] of live.entries()) if (ctx.userId === userId && writable(socket)) socket.send(payload);
+    badges?.changed();
   });
   const conversationHubs = new Map<string, { sockets: Set<WebSocket>; off: () => void }>();
   const attachConversation = (conversation: string, socket: WebSocket) => {
@@ -224,6 +235,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     offHubProjects?.();
     offHubAssistants?.();
     offHubTasks?.();
+    badges?.stop();
     for (const hub of conversationHubs.values()) hub.off();
     conversationHubs.clear();
   };
@@ -521,8 +533,8 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
           conversations: ofUser(options.host.list(), user.id),
           projects: ofUser(options.gooko?.projects() ?? [], user.id),
           assistants: ofUser(options.gooko?.assistants() ?? [], user.id),
-          tasks: options.gooko?.tasks.tasks.list(user.id).map(taskInfoOf) ?? [],
-          suggestions: options.gooko ? options.store.suggestions.waiting(user.id).map(suggestionInfoOf) : [],
+          ...taskBoardOf(gooko?.tasks.tasks.list(user.id) ?? [], gooko ? options.store.suggestions.waiting(user.id) : []),
+          ...(badges ? { badge: badges.first(socket, clientCtx) } : {}),
           drafts: options.store.listDrafts(Date.now(), (id) => ownsConversation(options.store, { userId: user.id, role: user.role }, id)),
           host: buildHostInfo(),
           self: {
@@ -603,6 +615,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
                 const { stateChanged, state } = applyClientStateParams(client, params);
                 if (stateChanged) broadcastPresence();
                 presenceChanged([client.userId]);
+                badges?.changed(); // what it has on screen is not counted
                 return { ok: true, state };
               },
               server_update: async () => {

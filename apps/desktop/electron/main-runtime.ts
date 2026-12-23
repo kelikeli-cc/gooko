@@ -18,6 +18,7 @@ import type {
   ProjectInfo,
   ServerMessage,
   SuggestionInfo,
+  TaskCounts,
   TaskInfo,
 } from "../../../src/protocol.ts";
 import type { ConnectionInfo, ConnectionStatus, SafePairLink } from "../src/clientTypes.ts";
@@ -84,6 +85,7 @@ type MainConnection = InstanceType<MainTransport["Connection"]>;
 interface TaskBoard {
   tasks: readonly TaskInfo[];
   suggestions: readonly SuggestionInfo[];
+  taskCounts?: TaskCounts;
 }
 
 export interface MainRuntimeDeps {
@@ -190,7 +192,6 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       if (shown) whenLoaded(shown, () => pendingSelect && toRenderer("gooko:select", pendingSelect));
     },
   });
-  const syncDockBadge = () => notifications.syncDockBadge(conversations, taskBoard.tasks, subscribedConversations);
 
   function isLoopbackHost(host: string): boolean {
     return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
@@ -265,7 +266,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     initialSubscribe.clearAll();
     droppedLiveWhileHidden = false;
     historyWrites.clear();
-    syncDockBadge();
+    notifications.showBadge(0);
   }
 
   const pendingDraftSaves = new Map<string, string>();
@@ -419,13 +420,10 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       if (message.t === "welcome" || message.t === "projects") projects = message.projects ?? [];
       if (message.t === "welcome" || message.t === "assistants") assistants = message.assistants ?? [];
       if (message.t === "welcome" || message.t === "tasks") {
-        taskBoard = { tasks: message.tasks ?? [], suggestions: message.suggestions ?? [] };
-        syncDockBadge();
+        taskBoard = { tasks: message.tasks ?? [], suggestions: message.suggestions ?? [], taskCounts: message.taskCounts };
       }
-      if (message.t === "welcome" || message.t === "conversations") {
-        conversations = message.conversations;
-        syncDockBadge();
-      }
+      if (message.t === "welcome" || message.t === "conversations") conversations = message.conversations;
+      if (message.t === "welcome" || message.t === "badge") notifications.showBadge(message.badge ?? 0);
       if (message.t === "notify") {
         notifications.show(message.notification, { conversations, assistants });
         return;
@@ -467,6 +465,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
         assistants: [...assistants],
         tasks: [...taskBoard.tasks],
         suggestions: [...taskBoard.suggestions],
+        taskCounts: taskBoard.taskCounts,
         drafts: draftsKnown ? drafts : undefined,
         connection: connectionInfo ? { ...connectionInfo, activeUrl: connection?.url } : undefined,
         host: hostInfo,
@@ -568,10 +567,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       conversationEpochs,
       pendingHistoryEpochs,
       pendingDraftSaves,
-      onSubscriptionsChanged: () => {
-        syncDockBadge();
-        presenceTracker.sync();
-      },
+      onSubscriptionsChanged: () => presenceTracker.sync(),
     }),
   });
   const historyChannels = registerHistoryCacheIpc({ ipcMain, trusted, getHistoryCache, flushHistoryCacheWrites: historyWrites.flush });
@@ -697,7 +693,6 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     currentWin.on("show", onWindowReveal);
     currentWin.on("restore", onWindowReveal);
     presenceTracker.attachWindow(currentWin, (focused) => {
-      syncDockBadge();
       if (focused) connection?.probeIfQuiet(15_000);
     });
 
@@ -710,7 +705,6 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
         resetWindowRendererState();
         showCreatedWindow = undefined;
         win = null;
-        syncDockBadge();
         presenceTracker.sync();
       }
     });

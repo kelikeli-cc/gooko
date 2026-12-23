@@ -4,7 +4,9 @@
 // cannot draw a conversation without, so the window stands and conversations can be read until the server is
 // updated. A message that lacks nothing comes back as the same object.
 
-import type { LiveDraft, ProjectedEntry, ServerMessage } from "../../../src/protocol.ts";
+import type { ConversationInfo, LiveDraft, ProjectedEntry, ServerMessage, TaskInfo } from "../../../src/protocol.ts";
+import { prBadgeOf } from "../../../src/shared/pr-tone.ts";
+import { byPlace, taskCountsOf, taskView } from "../../../src/shared/task-view.ts";
 import { toolStepOf } from "../../../src/shared/tool-step.ts";
 
 /** A tool call sent without its step (before protocol 13). */
@@ -34,8 +36,33 @@ function readableDraft(draft: LiveDraft | undefined): LiveDraft {
   return { parts: [], ...(draft?.dock ? { dock: draft.dock } : {}) };
 }
 
+/** Conversations whose pull request came without its tone. */
+export function conversationsFromOlderServer(conversations: readonly ConversationInfo[]): readonly ConversationInfo[] {
+  if (!conversations.some((c) => c.pr && !c.pr.tone)) return conversations;
+  return conversations.map((c) => (c.pr && !c.pr.tone ? { ...c, pr: prBadgeOf(c.pr) } : c));
+}
+
+/** Tasks sent without what their rows say, and so in no order. */
+export function tasksFromOlderServer(tasks: readonly TaskInfo[]): readonly TaskInfo[] {
+  return tasks.every((task) => task.row) ? tasks : tasks.map(taskView).sort(byPlace);
+}
+
 export function fromOlderServer(message: ServerMessage): ServerMessage {
   switch (message.t) {
+    case "welcome": {
+      const conversations = conversationsFromOlderServer(message.conversations);
+      const tasks = tasksFromOlderServer(message.tasks ?? []);
+      return conversations === message.conversations && message.taskCounts ? message : { ...message, conversations, tasks, taskCounts: taskCountsOf(tasks) };
+    }
+    case "conversations": {
+      const conversations = conversationsFromOlderServer(message.conversations);
+      return conversations === message.conversations ? message : { ...message, conversations };
+    }
+    case "tasks": {
+      if (message.taskCounts) return message;
+      const tasks = tasksFromOlderServer(message.tasks);
+      return { ...message, tasks, taskCounts: taskCountsOf(tasks) };
+    }
     case "snapshot": {
       const entries = entriesFromOlderServer(message.entries);
       const draft = readableDraft(message.draft);

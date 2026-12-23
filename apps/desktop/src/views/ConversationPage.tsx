@@ -35,7 +35,7 @@ import { detailsOpen, sessionHasWorktree } from "./conversation/detailsPanel.ts"
 import { isReadOnly } from "./conversation/readOnly.ts";
 import { useSessionInfo } from "./conversation/useSessionInfo.ts";
 import type { SettingsSection } from "./Sidebar.tsx";
-import type { SessionDetailsTab } from "./session/sessionPrompts.ts";
+import type { SessionDetailsTab } from "./session/sessionInfo.ts";
 import type { NewTaskSeed } from "./tasks/NewTaskDialog.tsx";
 import { NewTaskActionContext } from "./tasks/newTaskContext.ts";
 import { useTaskActions } from "./tasks/taskText.ts";
@@ -227,7 +227,13 @@ export function ConversationPage({
   }, []);
 
   const infoPr = effectiveInfo?.pr;
-  const infoPrKey = infoPr ? `${infoPr.number}:${infoPr.state}:${infoPr.draft ? 1 : 0}:${infoPr.checks ?? ""}` : "";
+  // What `session_info` words its next step by, beside the folder: its pull request, and whether its task is finished or
+  // proposed as finished.
+  const finishKey = useClient(client, () => {
+    const task = client.tasks.find((item) => item.id === id);
+    return task?.reason === "ready" ? `ready:${task.line ?? ""}` : task?.reason === "done" ? "done" : "";
+  });
+  const factsKey = `${infoPr ? `${infoPr.number}:${infoPr.tone}` : ""}|${finishKey}`;
   const { sessionInfo, sessionRefreshTick, sessionLoading, sessionFailed, loadSessionInfo, refreshSession } = useSessionInfo(
     client,
     id,
@@ -235,7 +241,7 @@ export function ConversationPage({
     effectiveInfo?.setup,
     effectiveInfo?.running,
     selectedWorkspace,
-    infoPrKey,
+    factsKey,
   );
 
   // Switch details to a floating drawer when page-body is too narrow for a comfortable side-by-side split.

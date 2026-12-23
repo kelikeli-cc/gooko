@@ -15,7 +15,7 @@ import { SessionBranchTab } from "./session/SessionBranchTab.tsx";
 import { SessionChangesTab } from "./session/SessionChangesTab.tsx";
 import { SessionRunnerDrawer } from "./session/SessionRunnerDrawer.tsx";
 import { sessionStyles } from "./session/session.styles.ts";
-import type { SessionDetailsTab, SessionInfoData } from "./session/sessionPrompts.ts";
+import type { SessionDetailsTab, SessionInfoData } from "./session/sessionInfo.ts";
 
 export type { SessionDetailsTab, SessionInfoData };
 

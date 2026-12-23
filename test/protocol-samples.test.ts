@@ -86,7 +86,7 @@ const conversationFull = {
   userId: "u1",
   avatar: { kind: "art", art },
   lastClientDeviceId: "dev-1",
-  pr: { number: 12, url: "https://github.com/acme/app/pull/12", state: "open", draft: false, checks: "pending" },
+  pr: { number: 12, url: "https://github.com/acme/app/pull/12", state: "open", draft: false, checks: "pending", tone: "pending" },
   runningJobs: 1,
   pendingJobs: 2,
 } satisfies ConversationInfo;
@@ -470,6 +470,8 @@ const taskFull = {
   summary: "Draft is written; the numbers in section 3 are not checked yet.",
   attention: "parked",
   reason: "parked",
+  word: "parked",
+  row: { line: "Dana: the numbers in section 3", until: 1_765_800_000_000 },
   line: "Look at the draft",
   activity: "checks",
   project: "app",
@@ -493,8 +495,20 @@ const taskMinimal = {
   title: "Renew the domain",
   attention: "quiet",
   reason: "idle",
+  word: "idle",
+  row: {},
   createdAt: 1_765_000_000_000,
   updatedAt: 1_765_000_000_000,
+} satisfies TaskInfo;
+
+const taskWorded = {
+  ...taskMinimal,
+  id: "s-3",
+  attention: "yours",
+  reason: "woke",
+  line: "Waiting on the invoice",
+  word: "woke",
+  row: { word: "woke", line: "Waiting on the invoice" },
 } satisfies TaskInfo;
 
 const suggestionFull = {
@@ -581,6 +595,8 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
       assistants: [assistantFull, assistantMinimal],
       tasks: [taskFull, taskMinimal],
       suggestions: [suggestionFull, suggestionMinimal],
+      taskCounts: { waiting: 2, news: 1 },
+      badge: 3,
       drafts: {
         main_u1: {
           text: "half a thought",
@@ -620,7 +636,11 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
   { name: "conversations", message: { t: "conversations", conversations: [conversationFull, conversationMinimal] } },
   { name: "projects", message: { t: "projects", projects: [projectFull, projectMinimal] } },
   { name: "assistants", message: { t: "assistants", assistants: [assistantFull, assistantMinimal] } },
-  { name: "tasks", message: { t: "tasks", tasks: [taskFull, taskMinimal], suggestions: [suggestionFull, suggestionMinimal] } },
+  {
+    name: "tasks",
+    message: { t: "tasks", tasks: [taskFull, taskWorded, taskMinimal], suggestions: [suggestionFull, suggestionMinimal], taskCounts: { waiting: 1, news: 0 } },
+  },
+  { name: "badge", message: { t: "badge", badge: 3 } },
   { name: "tasks, none", message: { t: "tasks", tasks: [] } },
   {
     name: "presence",

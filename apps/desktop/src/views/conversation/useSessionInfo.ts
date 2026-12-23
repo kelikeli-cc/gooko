@@ -1,10 +1,10 @@
 // A session's session_info, kept per session and workspace by TanStack Query (a session opened again shows its last
-// answer while it asks again), asked again when its setup or run settles, a PR changes or the window comes back, and
+// answer while it asks again), asked again when its setup or run settles, its PR or its task changes or the window comes back, and
 // every 1.2 s while its setup is preparing (not while the window is hidden).
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ConversationInfo, GookoClient } from "../../client.ts";
-import type { SessionInfoData } from "../session/sessionPrompts.ts";
+import type { SessionInfoData } from "../session/sessionInfo.ts";
 
 export interface UseSessionInfoResult {
   sessionInfo?: SessionInfoData;
@@ -25,7 +25,7 @@ export function useSessionInfo(
   setup: ConversationInfo["setup"] | undefined,
   infoRunning: boolean | undefined,
   workspace?: string,
-  infoPrKey?: string,
+  factsKey?: string,
 ): UseSessionInfoResult {
   const query = useQuery({
     queryKey: ["session-info", id, workspace ?? ""],
@@ -59,8 +59,8 @@ export function useSessionInfo(
     void loadSessionInfo(false);
   }, [loadSessionInfo]);
 
-  // Asked again when setup changes, a run finishes (true -> false) or a PR push arrives; a new target asks by itself.
-  const prevRef = useRef<{ target?: string; setup?: ConversationInfo["setup"]; running?: boolean; prKey?: string }>({});
+  // Asked again when setup changes, a run finishes (true -> false) or what the server words the next step by does (`factsKey`); a new target asks by itself.
+  const prevRef = useRef<{ target?: string; setup?: ConversationInfo["setup"]; running?: boolean; factsKey?: string }>({});
   useEffect(() => {
     // Not a session (yet): its first facts are a start, which Query asks for by itself.
     if (!session) {
@@ -68,11 +68,11 @@ export function useSessionInfo(
       return;
     }
     const prev = prevRef.current;
-    prevRef.current = { target, setup, running: infoRunning, prKey: infoPrKey };
+    prevRef.current = { target, setup, running: infoRunning, factsKey };
     if (prev.target !== target) return;
-    const prChanged = prev.prKey !== infoPrKey;
-    if (prev.setup !== setup || (prev.running === true && !infoRunning) || prChanged) void loadSessionInfo(prChanged && prev.setup === setup);
-  }, [session, target, setup, infoRunning, infoPrKey, loadSessionInfo]);
+    const factsChanged = prev.factsKey !== factsKey;
+    if (prev.setup !== setup || (prev.running === true && !infoRunning) || factsChanged) void loadSessionInfo(factsChanged && prev.setup === setup);
+  }, [session, target, setup, infoRunning, factsKey, loadSessionInfo]);
 
   // The window coming back (git or GitHub changed outside): Query's own focus refetch follows visibility only.
   useEffect(() => {

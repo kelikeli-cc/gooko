@@ -21,7 +21,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconFolderAddRight, IconInbox, IconMagnifyingGlass, IconPencil, IconSettingsGear2, IconSidebarSimpleLeftWide, IconStopCircle } from "@/icons/central";
 import { rowHoverMarker, searchHoverMarker } from "@/theme/markers.stylex";
-import type { TaskInfo } from "../../../../src/protocol.ts";
+import type { TaskCounts, TaskInfo } from "../../../../src/protocol.ts";
 import type { AssistantInfo, ConnectionStatus, ConversationInfo, ProjectInfo } from "../client.ts";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { AssistantAvatar, SpecialistAvatar } from "../components/StatusMark.tsx";
@@ -43,7 +43,6 @@ import { styles } from "./Sidebar.styles.ts";
 import { SidebarTasks } from "./SidebarTasks.tsx";
 import { SettingsSidebarNav } from "./settings/SettingsSidebarNav.tsx";
 import { projectMenuItems, type TaskMenuHandlers, taskMenuItems } from "./tasks/sidebarMenus.ts";
-import { waitingCounts } from "./tasks/sidebarTasks.ts";
 
 const COLLAPSED_KEY = "gooko.collapsedFolders";
 
@@ -87,6 +86,7 @@ export interface SidebarProps {
   collapsed?: boolean;
   /** The person's tasks: what the list shows. */
   tasks: readonly TaskInfo[];
+  taskCounts: TaskCounts;
   homeId: string;
   onTaskDone: (task: TaskInfo) => Promise<unknown>;
   onTaskPark: (task: TaskInfo, until: number, note?: string) => void;
@@ -127,6 +127,7 @@ export const Sidebar = memo(function Sidebar({
   resizing,
   collapsed: sidebarCollapsed = false,
   tasks,
+  taskCounts,
   homeId,
   onTaskDone,
   onTaskPark,
@@ -272,7 +273,6 @@ export const Sidebar = memo(function Sidebar({
   );
 
   // "For you": what waits on the person in red, new replies in grey.
-  const waiting = waitingCounts(tasks);
   const onInbox = page.kind === "tasks" && !page.done;
 
   const connTone: BadgeTone = status === "revoked" || status === "unauthorized" || status === "fingerprint" ? "danger" : "warning";
@@ -319,8 +319,8 @@ export const Sidebar = memo(function Sidebar({
               <Icon icon={IconInbox} size={16} className={stylex.props(styles.navItemIcon, onInbox && styles.navItemIconCurrent).className} />
             </span>
             <span {...stylex.props(styles.navTitle)}>{t("nav.inbox")}</span>
-            {waiting.waiting > 0 && <span {...stylex.props(styles.inboxCount, styles.inboxCountDanger)}>{waiting.waiting}</span>}
-            {waiting.news > 0 && <span {...stylex.props(styles.inboxCount)}>{waiting.news}</span>}
+            {taskCounts.waiting > 0 && <span {...stylex.props(styles.inboxCount, styles.inboxCountDanger)}>{taskCounts.waiting}</span>}
+            {taskCounts.news > 0 && <span {...stylex.props(styles.inboxCount)}>{taskCounts.news}</span>}
           </button>
           <button type="button" data-shot="nav-new" {...stylex.props(styles.navItem, searchHoverMarker)} onClick={() => onNewTask()}>
             <span {...stylex.props(styles.leadSlot)} aria-hidden="true">
