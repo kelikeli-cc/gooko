@@ -315,9 +315,8 @@ struct ChatRow: Sendable, Equatable {
                 let liveLabel: String =
                     waitingForAnswer
                     ? L10n.t("chat.row.waitingForAnswer")
-                    : triggerLinks.liveTriggers.isEmpty
-                        ? L10n.t("chat.row.thinking")
-                        : "\(TimelinePolicy.combinedHeadline(triggerLinks.liveTriggers)) · \(L10n.t("chat.row.thinking"))"
+                    : triggerLinks.liveTriggers.last.map { "\($0.turnTitle) · \(L10n.t("chat.row.thinking"))" }
+                        ?? L10n.t("chat.row.thinking")
                 rows.append(ChatRow(id: "live-thinking", kind: .thinking(label: liveLabel), gapAbove: draftGap))
             }
         }

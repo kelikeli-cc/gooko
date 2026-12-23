@@ -1,5 +1,5 @@
 // How a wake-up's line is worded. What it says is the server's (src/shared/system-trigger.ts); this only puts it in the
-// reader's language, as apps/ios/Gooko/Store/TimelinePolicy.swift does on iOS.
+// reader's language, as apps/ios/Gooko/Store/TriggerLine.swift does on iOS.
 // Pure: the root tests import this file, so no `@/` alias here.
 
 import type { InputDetails } from "../../../../../src/protocol.ts";

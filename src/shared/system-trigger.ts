@@ -1,7 +1,8 @@
 // What a wake-up says: the one line a system trigger stands as (a background command ended, a PR moved, a task was
 // handed over, a secret was answered) and what opens under it. Worked out once, on the server, and sent with the entry
 // or the waiting message (`trigger.line`, `QueuedMessage.trigger`); the apps only word it in their reader's language
-// (apps/desktop/src/views/conversation/triggerWords.ts, apps/ios/Gooko/Store/TimelinePolicy.swift).
+// (apps/desktop/src/views/conversation/triggerWords.ts, apps/ios/Gooko/Store/TriggerLine.swift), the same words in both
+// (test/fixtures/trigger-words.json).
 
 import type { InputDetails, InputIntent, QueuedSender } from "../protocol.ts";
 import { safeSlice } from "./message-format.ts";

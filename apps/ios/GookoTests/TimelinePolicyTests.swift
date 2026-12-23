@@ -68,7 +68,8 @@ struct TimelinePolicyTests {
                                 title: "Pip",
                                 state: "done",
                                 at: 1_797_211_200_000,
-                                reply: "改好了。\n- **SOUL.md**：更新规则\n```ts\nconst x = 1;\n```"
+                                reply: "改好了。\n- **SOUL.md**：更新规则\n```ts\nconst x = 1;\n```",
+                                preview: "改好了。 SOUL.md：更新规则"
                             ),
                             RunResultCard(
                                 kind: "session",
@@ -77,7 +78,8 @@ struct TimelinePolicyTests {
                                 state: "asking",
                                 at: 1_797_211_260_000,
                                 reply: "需要你定一下方案",
-                                questions: ["选方案 A 还是 B？"]
+                                questions: ["选方案 A 还是 B？"],
+                                expanded: true
                             ),
                         ]
                     ))
@@ -92,109 +94,65 @@ struct TimelinePolicyTests {
         #expect(cards.count == 2)
         #expect(cards[0].title == "Pip")
         #expect(cards[0].isExpanded == false)
-        #expect(cards[0].plainSnippet == "改好了。 SOUL.md：更新规则")
+        #expect(cards[0].preview == "改好了。 SOUL.md：更新规则")
         #expect(cards[1].isExpanded == true)
         #expect(cards[1].questions == ["选方案 A 还是 B？"])
         #expect(rest == nil)
     }
 
+    private func trigger(
+        _ id: String, _ line: TriggerLine, lines: [TriggerLine]? = nil, absorb: Bool = true,
+        details: InputDetails? = nil, body: String = "raw"
+    ) -> DisplayItem? {
+        MessageParser.buildSingleNonAssistantItem(
+            from: .trigger(
+                ProjectedTriggerEntry(
+                    seq: 1, id: id, intent: "job", name: "Background command", absorb: absorb, line: line,
+                    lines: lines, details: details, body: body)))
+    }
+
     @Test(
-        "Builds structured handover/secret/job/pr triggers from server details, degrades cleanly without details (D21), and folds only absorbable triggers"
-    )
-    func parsesAndLinksActionTriggers() throws {
-        let hItem = TimelinePolicy.systemTriggerNotice(
-            id: "u1",
-            intent: "handover",
-            name: "Task handed over",
-            details: .handover(taskId: "task_abc123", title: "调研竞品定价", project: "acme-app"),
-            body: "任务页：把「调研竞品定价」交给你来做",
-            time: nil
-        )
-        let sItem = TimelinePolicy.systemTriggerNotice(
-            id: "u2",
-            intent: "secret_resume",
-            name: "Secret",
-            details: .secretResume(items: [
-                SecretOutcomeDetail(name: "JIRA_TOKEN", action: "authorized"),
-                SecretOutcomeDetail(name: "NPM_TOKEN", action: "cancelled"),
-            ]),
-            body: "已授权密钥「JIRA_TOKEN」\n已取消提供密钥 `NPM_TOKEN`",
-            time: nil
-        )
-        guard case .trigger(_, let hTrig) = hItem, case .trigger(_, let sTrig) = sItem else {
+        "A turn takes in the wake-ups the server says it absorbs, and its head says what the last one carries for all")
+    func foldsAbsorbedTriggers() throws {
+        let failed = TriggerLine.job(name: "Run tests", code: 1, failed: true)
+        let reply: DisplayItem = .assistant(
+            id: "a1", segments: [.text(id: "t1", markdown: "好的")], toolImages: [], stop: nil, files: [:])
+        try L10n.withLanguage(.en) {
+            let items = try [
+                #require(
+                    trigger("t1", .handover(name: "Compare prices", project: "acme-app"), absorb: false, body: "")),
+                #require(trigger("t2", failed)),
+                #require(trigger("t3", .pr(number: 42), lines: [failed, .pr(number: 42)])),
+                reply,
+            ]
+            let linked = ChatRow.linkSystemTriggers(items, hasLiveDraft: false)
+            #expect(linked.absorbedIndices == [1, 2])
+            let head = try #require(linked.triggersByAssistantIndex[3]?.last)
+            #expect(head.turnTitle == "Background command “Run tests” exited with code 1 · PR #42 follow-up")
+            // The turn is marked for the failed command, though the last line is the pull request's.
+            #expect(head.turnFailed)
+            #expect(!head.failed)
+        }
+    }
+
+    @Test("A background command's outcome opens under its line, any other wake-up opens on its body")
+    func triggerDetail() {
+        let job = JobOutcomeDetail(
+            id: "job_1", description: "Run tests", outcome: "exited with code 1", exitCode: 1, failed: true,
+            tail: "2 failed")
+        let line = TriggerLine.job(name: "Run tests", code: 1, failed: true)
+        guard case .trigger(_, let withJob) = trigger("t1", line, details: .job(jobs: [job], failed: true)),
+            case .trigger(_, let withBody) = trigger("t2", .pr(number: 42), body: "PR #42 CI failed")
+        else {
             Issue.record("Expected .trigger items")
             return
         }
-        #expect(hTrig.kind == .taskHandover)
-        #expect(hTrig.title.contains("调研竞品定价"))
-        #expect(hTrig.title.contains("acme-app"))
-        #expect(hTrig.absorbable == false)
-        #expect(sTrig.kind == .secret)
-        #expect(sTrig.count == 2)
-        #expect(sTrig.absorbable == true)
-
-        // Structured job & pr_follow triggers.
-        let jobTrig = TimelinePolicy.buildSystemTrigger(
-            id: "u-job",
-            intent: "job",
-            name: "Background command",
-            details: .job(
-                jobs: [
-                    JobOutcomeDetail(
-                        id: "job_1", description: "Run tests", outcome: "exited with code 1", exitCode: 1, failed: true)
-                ],
-                failed: true
-            ),
-            body: "fallback",
-            time: nil
-        )
-        #expect(jobTrig.kind == .jobs)
-        #expect(jobTrig.failed == true)
-        #expect(jobTrig.title.contains("Run tests"))
-
-        let prTrig = TimelinePolicy.buildSystemTrigger(
-            id: "u-pr",
-            intent: "pr_follow",
-            name: "PR follow-up",
-            details: .prFollow(
-                prNumbers: [42], failedChecks: 1, hasConflict: false, commentCount: 0, summaryBody: "PR #42 CI failed"),
-            body: "fallback",
-            time: nil
-        )
-        #expect(prTrig.kind == .prFollow)
-        #expect(prTrig.title.contains("42"))
-        #expect(prTrig.body == "PR #42 CI failed")
-
-        // D21 fallback when pre-P2 entry has intent but no details.
-        let legacyJob = TimelinePolicy.buildSystemTrigger(
-            id: "u-legacy-job", intent: "job", name: "Background command", details: nil, body: "Legacy job text",
-            time: nil)
-        #expect(legacyJob.kind == .jobs)
-        #expect(legacyJob.body == "Legacy job text")
-        let legacyHandover = TimelinePolicy.buildSystemTrigger(
-            id: "u-legacy-ho", intent: "handover", name: "Task handed over", details: nil, body: "Legacy handover",
-            time: nil)
-        #expect(legacyHandover.kind == .taskHandover)
-        #expect(legacyHandover.title == "Task handed over")
-        #expect(legacyHandover.body == "Legacy handover")
-        #expect(legacyHandover.absorbable == false)
-
-        let reply: DisplayItem = .assistant(
-            id: "a1", segments: [.text(id: "t1", markdown: "好的")], toolImages: [], stop: nil, files: [:])
-
-        let linked = ChatRow.linkSystemTriggers([hItem, sItem, reply], hasLiveDraft: false)
-        #expect(!linked.absorbedIndices.contains(0))
-        #expect(linked.absorbedIndices.contains(1))
-        #expect(linked.triggersByAssistantIndex[2]?.count == 1)
-        #expect(linked.triggersByAssistantIndex[2]?.first?.kind == .secret)
+        #expect(withJob.body == "Run tests\nexited with code 1\n```\n2 failed\n```")
+        #expect(withBody.body == "PR #42 CI failed")
     }
 
-    @Test("Expanded RunResultCard lays out card.images and plainPreview strips nested-paren links and headings")
-    func runResultCardImagesAndPreview() {
-        let preview = RunResultCardItem.plainPreview(
-            "Done. ### Summary\nSee [Spec](https://example.com/a_(b)) and __bold__.")
-        #expect(preview == "Done. Summary See Spec and bold.")
-
+    @Test("A result card that stands open lays out its screenshots")
+    func runResultCardImages() {
         let imgId = String(repeating: "a", count: 64)
         let imgFile = FileObject(
             id: imgId, name: "shot.png", mediaType: "image/png", size: 1024, width: 800, height: 600)
@@ -208,7 +166,8 @@ struct TimelinePolicyTests {
             questions: [],
             files: [imgId: imgFile],
             embeddedFileIds: [],
-            galleryIds: [imgId]
+            galleryIds: [imgId],
+            isExpanded: true
         )
         let row = ChatRow(id: "n-img", kind: .runResultCards(cards: [card], rest: nil, time: "10:00"), gapAbove: 0)
         let palette = ChatPalette.resolve(UITraitCollection(userInterfaceStyle: .light))

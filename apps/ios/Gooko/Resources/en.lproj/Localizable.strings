@@ -399,14 +399,15 @@
 "chat.row.prFollow" = "PR follow-up";
 "chat.trigger.jobEnded" = "Background command “%@” ended";
 "chat.trigger.jobFailed" = "Background command “%@” failed";
+"chat.trigger.jobFailedCode" = "Background command “%@” exited with code %lld";
 "chat.trigger.jobsEnded" = "%lld background commands ended";
 "chat.trigger.jobsFailed" = "%lld background commands ended with errors";
 "chat.trigger.prFollowNumber" = "PR #%lld follow-up";
+"chat.trigger.prFollowMany" = "%lld PR follow-ups";
 "chat.trigger.taskHandover" = "Handed over “%@”";
 "chat.trigger.secretAuthorized" = "Authorized secret “%@”";
 "chat.trigger.secretCancelled" = "Canceled secret “%@”";
-"chat.trigger.secretsUpdated.one" = "%lld secret updated";
-"chat.trigger.secretsUpdated.other" = "%lld secrets updated";
+"chat.trigger.secretsUpdated" = "%lld secrets updated";
 "chat.row.memberNoticeFrom" = "From %@’s %@";
 "chat.result.done" = "Done";
 "chat.result.asking" = "Needs input";

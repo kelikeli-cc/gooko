@@ -129,7 +129,7 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   `test/entry-projection.test.ts`,
   `test/input-origin.test.ts`, `test/desktop-history-cache.test.ts`, `test/pbt-desktop-state.test.ts`,
   `test/desktop-client.test.ts` (an older server), `test/draft-parts.test.ts`, `test/tool-summary.test.ts`,
-  `test/receipts.test.ts`, `test/system-trigger.test.ts`, `test/run-card-view.test.ts`, `test/entry-facts.test.ts` (I12), `test/turn-assembly.test.ts` (the cases both apps run:
+  `test/receipts.test.ts`, `test/system-trigger.test.ts`, `test/trigger-words.test.ts`, `test/run-card-view.test.ts`, `test/entry-facts.test.ts` (I12), `test/turn-assembly.test.ts` (the cases both apps run:
   `test/fixtures/turn-assembly.json`)
 - `pnpm verify`: `test/turn-aligned-window.test.ts`, the older-history cases in `test/desktop-client.test.ts`
 - `pnpm test:tear`: `test/models/protocol-sync.tear.ts`, `test/models/history-paging.tear.ts`

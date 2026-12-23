@@ -143,12 +143,12 @@ extension HistoryCacheStore {
                 }
                 if let rest = n.rest, !rest.body.isEmpty { parts.append(rest.body) }
                 rawText = parts.joined(separator: "\n")
-            case .routineResult(_, _, let body), .extensionError(_, _, let body), .dream(let body):
+            case .routineResult(_, _, let body), .extensionError(_, _, let body), .dream(let body, _):
                 rawText = body
             }
         case .trigger(let e):
             role = "notice"
-            rawText = [e.name, e.body].filter { !$0.isEmpty }.joined(separator: "\n")
+            rawText = [e.line.words, e.body].filter { !$0.isEmpty }.joined(separator: "\n")
         case .hidden, .toolResult, .compaction:
             return nil
         }

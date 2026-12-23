@@ -224,6 +224,9 @@ public struct RunResultCard: Codable, Sendable, Equatable {
     public let embeddedFileIds: [String]?
     public let galleryIds: [String]?
     public let questions: [String]?
+    /// How it is shown, worked out by the server (protocol 17, src/run-card-view.ts).
+    public let expanded: Bool?
+    public let preview: String?
 
     public init(
         kind: String = "session",
@@ -236,7 +239,9 @@ public struct RunResultCard: Codable, Sendable, Equatable {
         files: [String: FileObject]? = nil,
         embeddedFileIds: [String]? = nil,
         galleryIds: [String]? = nil,
-        questions: [String]? = nil
+        questions: [String]? = nil,
+        expanded: Bool? = nil,
+        preview: String? = nil
     ) {
         self.kind = kind
         self.conversationId = conversationId
@@ -249,6 +254,8 @@ public struct RunResultCard: Codable, Sendable, Equatable {
         self.embeddedFileIds = embeddedFileIds
         self.galleryIds = galleryIds
         self.questions = questions
+        self.expanded = expanded
+        self.preview = preview
     }
 }
 
@@ -289,7 +296,8 @@ public struct ProjectedNotesNotice: Codable, Sendable, Equatable {
 public enum ProjectedNotice: Codable, Sendable, Equatable {
     case routineResult(name: String?, conversationId: String?, body: String)
     case extensionError(extensionPath: String?, event: String?, body: String)
-    case dream(body: String)
+    /// `preview`: the body on one line (protocol 17); the same as `body` when there is nothing more to open.
+    case dream(body: String, preview: String? = nil)
     case notes(ProjectedNotesNotice)
 
     private enum CodingKeys: String, CodingKey {
@@ -314,7 +322,10 @@ public enum ProjectedNotice: Codable, Sendable, Equatable {
                 body: try c.decodeIfPresent(String.self, forKey: .body) ?? ""
             )
         case "dream":
-            self = .dream(body: try c.decodeIfPresent(String.self, forKey: .body) ?? "")
+            self = .dream(
+                body: try c.decodeIfPresent(String.self, forKey: .body) ?? "",
+                preview: try c.decodeIfPresent(String.self, forKey: .preview)
+            )
         default:
             self = .notes(
                 ProjectedNotesNotice(
@@ -344,9 +355,10 @@ public enum ProjectedNotice: Codable, Sendable, Equatable {
             try c.encodeIfPresent(extensionPath, forKey: .extensionPath)
             try c.encodeIfPresent(event, forKey: .event)
             try c.encode(body, forKey: .body)
-        case .dream(let body):
+        case .dream(let body, let preview):
             try c.encode("dream", forKey: .kind)
             try c.encode(body, forKey: .body)
+            try c.encodeIfPresent(preview, forKey: .preview)
         case .notes(let n):
             try c.encode("notes", forKey: .kind)
             try c.encode(n.count, forKey: .count)
@@ -499,6 +511,11 @@ public struct ProjectedTriggerEntry: Sendable, Equatable {
     public let intent: String
     public let name: String
     public let absorb: Bool
+    /// What it says as one line; by its name from a server before protocol 17.
+    public let line: TriggerLine
+    /// What the turn's wake-ups up to this one say together, when it is not the turn's first.
+    public let lines: [TriggerLine]?
+    /// A job's outcomes are drawn from it.
     public let details: InputDetails?
     public let body: String
 
@@ -509,6 +526,8 @@ public struct ProjectedTriggerEntry: Sendable, Equatable {
         intent: String,
         name: String,
         absorb: Bool,
+        line: TriggerLine? = nil,
+        lines: [TriggerLine]? = nil,
         details: InputDetails? = nil,
         body: String
     ) {
@@ -518,6 +537,8 @@ public struct ProjectedTriggerEntry: Sendable, Equatable {
         self.intent = intent
         self.name = name
         self.absorb = absorb
+        self.line = line ?? .named(name)
+        self.lines = lines
         self.details = details
         self.body = body
     }
@@ -618,7 +639,7 @@ public enum ProjectedEntry: Codable, Sendable, Equatable, Identifiable {
         case text, files, peer, answers
         case parts, embeddedFileIds, todo, thinkingMs, turnMs, stop, expectingTools, tooLarge
         case callId, toolName, isError, aborted, durationMs, receipt, output, nestedCalls
-        case intent, name, absorb, details, body
+        case intent, name, absorb, line, lines, details, body
         case notice, summary
     }
 
@@ -685,6 +706,8 @@ public enum ProjectedEntry: Codable, Sendable, Equatable, Identifiable {
                     intent: try c.decode(String.self, forKey: .intent),
                     name: try c.decodeIfPresent(String.self, forKey: .name) ?? "",
                     absorb: try c.decodeIfPresent(Bool.self, forKey: .absorb) ?? true,
+                    line: try c.decodeIfPresent(TriggerLine.self, forKey: .line),
+                    lines: try c.decodeIfPresent([TriggerLine].self, forKey: .lines),
                     details: try c.decodeIfPresent(InputDetails.self, forKey: .details),
                     body: try c.decodeIfPresent(String.self, forKey: .body) ?? ""
                 ))
@@ -753,6 +776,8 @@ public enum ProjectedEntry: Codable, Sendable, Equatable, Identifiable {
             try c.encode(e.intent, forKey: .intent)
             try c.encode(e.name, forKey: .name)
             try c.encode(e.absorb, forKey: .absorb)
+            try c.encode(e.line, forKey: .line)
+            try c.encodeIfPresent(e.lines, forKey: .lines)
             try c.encodeIfPresent(e.details, forKey: .details)
             try c.encode(e.body, forKey: .body)
         case .notice(let e):

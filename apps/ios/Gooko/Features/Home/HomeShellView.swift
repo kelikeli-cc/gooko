@@ -422,8 +422,7 @@ struct ConversationRow: View {
 
     private var displayPreview: String? {
         if let preview = conversation.preview, !preview.isEmpty {
-            let cleaned = Self.plainPreview(preview)
-            if !cleaned.isEmpty { return cleaned }
+            return preview
         }
         if conversation.setup == "preparing" {
             return L10n.t("home.setupPreparing")
@@ -470,10 +469,6 @@ struct ConversationRow: View {
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
         }
-    }
-
-    static func plainPreview(_ raw: String) -> String {
-        MarkdownPlainText.strip(raw, maxChars: 4096)
     }
 
     static func compactRelativeTime(fromMillis ms: Double) -> String {

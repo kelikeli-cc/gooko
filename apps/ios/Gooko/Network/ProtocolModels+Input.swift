@@ -58,6 +58,12 @@ public enum InputDetails: Codable, Sendable, Equatable {
     case peer(assistantId: String, conversationId: String, name: String)
     case unknown(kind: String)
 
+    /// The outcomes of the background commands it tells of.
+    public var jobs: [JobOutcomeDetail] {
+        if case .job(let jobs, _) = self { return jobs }
+        return []
+    }
+
     private enum CodingKeys: String, CodingKey {
         case kind, jobs, failed, prNumbers, failedChecks, hasConflict, commentCount, summaryBody
         case taskId, title, project, items, request, answers, note, assistantId, conversationId, name

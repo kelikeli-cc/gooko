@@ -30,6 +30,10 @@ public struct RunResultCardItem: Sendable, Equatable {
     public let files: [String: FileObject]
     public let embeddedFileIds: [String]
     public let galleryIds: [String]
+    /// It stands open: it waits on the person, or has pictures to see (src/run-card-view.ts).
+    public let isExpanded: Bool
+    /// What a closed card says of its reply, on one line.
+    public let preview: String
 
     public init(
         conversationId: String,
@@ -41,7 +45,9 @@ public struct RunResultCardItem: Sendable, Equatable {
         questions: [String] = [],
         files: [String: FileObject] = [:],
         embeddedFileIds: [String] = [],
-        galleryIds: [String] = []
+        galleryIds: [String] = [],
+        isExpanded: Bool = false,
+        preview: String = ""
     ) {
         self.conversationId = conversationId
         self.title = title
@@ -53,6 +59,8 @@ public struct RunResultCardItem: Sendable, Equatable {
         self.files = files
         self.embeddedFileIds = embeddedFileIds
         self.galleryIds = galleryIds
+        self.isExpanded = isExpanded
+        self.preview = preview
     }
 
     public init(from card: RunResultCard) {
@@ -66,7 +74,9 @@ public struct RunResultCardItem: Sendable, Equatable {
             questions: card.questions ?? [],
             files: card.files ?? [:],
             embeddedFileIds: card.embeddedFileIds ?? [],
-            galleryIds: card.galleryIds ?? []
+            galleryIds: card.galleryIds ?? [],
+            isExpanded: card.expanded == true,
+            preview: card.preview ?? ""
         )
     }
 
@@ -78,40 +88,11 @@ public struct RunResultCardItem: Sendable, Equatable {
         }
     }
 
-    /// Mirrors Desktop `isExpandedRunCard`: opens directly when awaiting a decision or carrying visuals.
-    public var isExpanded: Bool {
-        state == .asking || !galleryFiles.isEmpty || !questions.isEmpty
-            || files.values.contains { $0.isRenderableInlineImage || $0.isVideo }
-    }
-
-    public var plainSnippet: String {
-        Self.plainPreview(GookoURI.humanize(reply, files: files))
-    }
-
     public var formattedClock: String {
         let date = Date(timeIntervalSince1970: at / 1000)
         let cal = Calendar.current
         let hour = cal.component(.hour, from: date)
         let minute = cal.component(.minute, from: date)
         return String(format: "%02d:%02d", hour, minute)
-    }
-
-    /// Strips fenced code blocks, hidden Gooko tags, and inline Markdown for a clean single-line snippet.
-    public static func plainPreview(_ text: String) -> String {
-        var s = String(text.prefix(4096))
-        s = s.replacingOccurrences(of: #"<!--gooko:[\s\S]*?(?:-->|$)"#, with: "", options: .regularExpression)
-        s = s.replacingOccurrences(of: #"(`{3,}|~{3,})[\s\S]*?(?:\1|$)"#, with: " ", options: .regularExpression)
-        s = s.replacingOccurrences(of: #"<br\s*/?>"#, with: " ", options: [.regularExpression, .caseInsensitive])
-        s = s.replacingOccurrences(
-            of: #"!\[([^\]\n]*)\]\((?:[^()\s\n]|\([^()\s\n]*\))*\)"#, with: "$1", options: .regularExpression)
-        s = s.replacingOccurrences(
-            of: #"\[([^\]\n]*)\]\((?:[^()\s\n]|\([^()\s\n]*\))*\)"#, with: "$1", options: .regularExpression)
-        s = s.replacingOccurrences(
-            of: #"(?:^|\n)[ \t]*(?:#{1,6}\s+|>\s*|[-*+]\s+)"#, with: " ", options: .regularExpression)
-        s = s.replacingOccurrences(of: #"(?:^|\s)#{1,6}\s+"#, with: " ", options: .regularExpression)
-        s = s.replacingOccurrences(of: #"(\*\*|__|~~)([^\n]*?)\1"#, with: "$2", options: .regularExpression)
-        s = s.replacingOccurrences(of: #"`([^`\n]+)`"#, with: "$1", options: .regularExpression)
-        s = s.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-        return s.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

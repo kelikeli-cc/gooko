@@ -222,25 +222,26 @@ struct MessageParserTests {
         #expect(body == "## 昨天\n- 合并了 PR")
     }
 
-    @Test("A memory tidy-up's report is the line itself; a long one opens to the whole text")
+    @Test("A memory tidy-up's report is the line itself; one with a shorter line opens to the whole text")
     func memoryReport() {
-        func item(_ content: String) -> DisplayItem? {
+        func item(_ content: String, preview: String) -> DisplayItem? {
             let entry = ProjectedEntry.notice(
-                ProjectedNoticeEntry(seq: 12, id: "d-1", notice: .dream(body: content)))
+                ProjectedNoticeEntry(seq: 12, id: "d-1", notice: .dream(body: content, preview: preview)))
             return MessageParser.buildDisplayItems(from: [entry]).first
         }
-        guard case .notice(_, let title, _, let body, _, _) = item("开始整理记忆") else {
+        guard case .notice(_, let title, _, let body, _, _) = item("开始整理记忆", preview: "开始整理记忆") else {
             Issue.record("Expected a notice")
             return
         }
         #expect(title == "开始整理记忆")
         #expect(body.isEmpty)
-        let long = "记忆整理完了：处理了 4 条笔记，改了 preferences.md、money.md。"
-        guard case .notice(_, let longTitle, _, let longBody, _, _) = item(long) else {
+        let long = "记忆整理完了：处理了 4 条笔记，改了 preferences.md、money.md。下次整理在周日。"
+        let first = "记忆整理完了：处理了 4 条笔记，改了 preferences.md、money.md"
+        guard case .notice(_, let longTitle, _, let longBody, _, _) = item(long, preview: first) else {
             Issue.record("Expected a notice")
             return
         }
-        #expect(longTitle == long)
+        #expect(longTitle == first)
         #expect(longBody == long)
     }
 
@@ -727,48 +728,21 @@ struct MessageParserTests {
         #expect(items[1].copyableText?.contains("gooko://") == false)
     }
 
-    @Test("v11 trigger entries parse as absorbable SystemTriggerItems with details and fallback")
-    func parsesBackgroundCustomMessageTriggers() {
-        let jobEntry = ProjectedEntry.trigger(
-            ProjectedTriggerEntry(
-                seq: 1,
-                id: "bg-job-1",
-                intent: "job",
-                name: "Background command",
-                absorb: true,
-                details: .job(
-                    jobs: [
-                        JobOutcomeDetail(
-                            id: "job_1", description: "Build", command: "pnpm build", outcome: "exited with 0",
-                            duration: "4s", exitCode: 0, failed: false, logPath: nil, tail: nil)
-                    ], failed: false),
-                body: "Background command \"Build\" exited with 0."
-            ))
-        let prFallbackEntry = ProjectedEntry.trigger(
-            ProjectedTriggerEntry(
-                seq: 2,
-                id: "bg-pr-1",
-                intent: "pr_follow",
-                name: "PR follow-up",
-                absorb: true,
-                details: nil,
-                body: "PR #42 CI failed."
-            ))
-        let items = MessageParser.buildDisplayItems(from: [jobEntry, prFallbackEntry])
-        #expect(items.count == 2)
-        guard case .trigger(_, let jobTrigger) = items[0] else {
-            Issue.record("Expected job trigger to parse as .trigger")
+    @Test("A wake-up from a server that sends no line is said by its name")
+    func triggerWithoutLine() throws {
+        let entry = try decodeEntry(
+            """
+            {"seq":2,"id":"t1","kind":"trigger","intent":"pr_follow","name":"PR follow-up","absorb":true,
+             "body":"PR #42 CI failed."}
+            """)
+        guard case .trigger(_, let trigger) = MessageParser.buildDisplayItems(from: [entry]).first else {
+            Issue.record("Expected a trigger")
             return
         }
-        #expect(jobTrigger.kind == .jobs)
-        #expect(jobTrigger.absorbable)
-        #expect(!jobTrigger.failed)
-        guard case .trigger(_, let prTrigger) = items[1] else {
-            Issue.record("Expected pr_follow trigger to parse as .trigger")
-            return
-        }
-        #expect(prTrigger.kind == .prFollow)
-        #expect(prTrigger.absorbable)
+        #expect(trigger.title == "PR follow-up")
+        #expect(trigger.turnTitle == "PR follow-up")
+        #expect(trigger.body == "PR #42 CI failed.")
+        #expect(trigger.absorbable)
     }
 
     @Test("Decodes server-projected owner to-do and handles omitted todo cleanly")

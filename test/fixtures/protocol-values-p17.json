@@ -14,5 +14,6 @@
   "ConversationInfo.kind": ["assistant", "main", "run", "session"],
   "AvatarShape.kind": ["circle", "ellipse", "path"],
   "AvatarSpec.kind": ["art", "image", "monogram", "preset"],
+  "TriggerLine.label": ["handover", "job", "jobs", "named", "pr", "prs", "secret", "secret_cancelled", "secrets"],
   "ReceiptKind": ["action", "action-delete", "memory", "profile", "project", "schedule", "schedule-delete", "skill", "skill-delete"]
 }

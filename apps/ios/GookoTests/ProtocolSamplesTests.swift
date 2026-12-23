@@ -215,6 +215,7 @@ struct ProtocolSamplesTests {
         if case .trigger(let t) = running.entries[6], case .job(let jobs, let failed) = t.details {
             #expect(jobs.count == 1)
             #expect(failed == false)
+            #expect(t.line == .job(name: "Run tests", code: nil, failed: false))
         } else {
             Issue.record("expected .job trigger")
         }
@@ -230,6 +231,8 @@ struct ProtocolSamplesTests {
             #expect(nums == [42])
             #expect(failedChecks == 1)
             #expect(comments == 2)
+            #expect(t.line == .pr(number: 42))
+            #expect(t.lines == [.jobs(count: 2, failed: true), .pr(number: 42)])
         } else {
             Issue.record("expected .prFollow trigger")
         }
@@ -248,6 +251,8 @@ struct ProtocolSamplesTests {
         }
         if case .notice(let n) = running.entries[11], case .notes(let notes) = n.notice {
             #expect(notes.cards?.first?.title == "Fix login")
+            #expect(notes.cards?.first?.expanded == true)
+            #expect(notes.cards?.last?.preview == "Stopped at the second page, see the shot")
             #expect(notes.rest?.finding?.title == "Nightly")
         } else {
             Issue.record("expected .notes notice")
@@ -263,8 +268,9 @@ struct ProtocolSamplesTests {
         } else {
             Issue.record("expected .extensionError notice")
         }
-        if case .notice(let n) = running.entries[14], case .dream(let body) = n.notice {
+        if case .notice(let n) = running.entries[14], case .dream(let body, let preview) = n.notice {
             #expect(body == "Organized 3 notes")
+            #expect(preview == "Organized 3 notes")
         } else {
             Issue.record("expected .dream notice")
         }
@@ -276,6 +282,9 @@ struct ProtocolSamplesTests {
         #expect(running.draft.dock?.queue.first?.intent == "answer")
         #expect(running.draft.dock?.queue.first?.answers?.count == 1)
         #expect(running.draft.dock?.handoff.first?.intent == "handover")
+        #expect(
+            running.draft.dock?.handoff.first?.trigger
+                == SystemTrigger(line: .handover(name: "Ship v11", project: "App"), body: ""))
     }
 
     @Test("A Stop's answer carries the waiting messages it took, with their attachments")

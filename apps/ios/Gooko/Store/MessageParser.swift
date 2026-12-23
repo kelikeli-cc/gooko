@@ -325,15 +325,11 @@ public enum MessageParser {
             )
 
         case .trigger(let t):
-            return TimelinePolicy.systemTriggerNotice(
+            return .trigger(
                 id: t.id,
-                intent: t.intent,
-                name: t.name,
-                details: t.details,
-                body: t.body,
-                time: formatClock(fromMs: t.timestamp),
-                absorbable: t.absorb
-            )
+                trigger: SystemTriggerItem(
+                    id: t.id, line: t.line, lines: t.lines, jobs: t.details?.jobs ?? [], body: t.body,
+                    absorbable: t.absorb))
 
         case .notice(let n):
             let fallbackTime = formatClock(fromMs: n.timestamp)
@@ -352,14 +348,14 @@ public enum MessageParser {
                     body: [source, body].filter { !$0.isEmpty }.joined(separator: "\n\n")
                 )
 
-            case .dream(let body):
-                let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !text.isEmpty else { return nil }
+            case .dream(let body, let preview):
+                let title = preview ?? body
+                guard !title.isEmpty else { return nil }
                 return .notice(
                     id: n.id,
-                    title: text,
+                    title: title,
                     preview: "",
-                    body: text.count > 24 || text.contains("\n") ? text : "",
+                    body: title == body ? "" : body,
                     time: fallbackTime,
                     count: 1
                 )
