@@ -419,7 +419,7 @@ struct TaskRow: View {
     private var time: some View {
         let at = task.isDone ? task.doneAt ?? task.updatedAt : task.updatedAt
         if at > 0 {
-            Text(ConversationRow.compactRelativeTime(fromMillis: at))
+            RelativeTimeText(millis: at)
                 .font(GookoFont.metaDigits)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)

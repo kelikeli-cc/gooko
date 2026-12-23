@@ -123,7 +123,7 @@ private final class TransferProgressDelegate: NSObject, URLSessionTaskDelegate, 
 
 /// Pools long-lived ephemeral `URLSession`s keyed by `(normalizedFingerprint, profile)` so thumbnail grids and
 /// media transfers reuse keep-alive / HTTP/2 connections instead of doing a fresh TCP+TLS handshake per request.
-private enum PinnedSessionPool {
+enum PinnedSessionPool {
     enum Profile: Hashable, Sendable {
         case media
         case transfer
@@ -159,7 +159,8 @@ private enum PinnedSessionPool {
             switch profile {
             case .media:
                 config.timeoutIntervalForRequest = 30
-                config.timeoutIntervalForResource = 60
+                // The whole image, however slow the link; a stalled one ends with the request timeout above.
+                config.timeoutIntervalForResource = 600
             case .transfer:
                 config.timeoutIntervalForRequest = 60
                 // The whole of a file, however large: one that stops moving is given up after the minute above.

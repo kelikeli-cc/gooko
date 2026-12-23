@@ -133,7 +133,7 @@ extension AppState {
                 return (liveDest, false)
             } catch {
                 try? fm.removeItem(at: liveDest)
-                if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                if Task.isCancelled || error.isCancellation {
                     throw error
                 }
                 guard let fileId, PinnedHTTPSClient.isValidFileId(fileId) else { throw error }

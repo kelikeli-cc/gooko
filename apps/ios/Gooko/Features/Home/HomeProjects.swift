@@ -105,7 +105,7 @@ struct HomeProjectRow: View {
     @ViewBuilder
     private var trailing: some View {
         if let lead = item.lead {
-            Text(ConversationRow.compactRelativeTime(fromMillis: lead.updatedAt))
+            RelativeTimeText(millis: lead.updatedAt)
                 .font(GookoFont.metaDigits)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)

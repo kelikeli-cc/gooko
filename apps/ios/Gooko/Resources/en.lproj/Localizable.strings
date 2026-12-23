@@ -141,6 +141,8 @@
 "pairing.qr.unavailableTitle" = "Camera unavailable";
 "pairing.qr.unavailableDesc" = "Use a pairing link instead";
 "pairing.qr.title" = "Scan QR code";
+"pairing.qr.torchOnA11y" = "Turn on flashlight";
+"pairing.qr.torchOffA11y" = "Turn off flashlight";
 
 /* Pairing & Transport Errors */
 "error.pairing.tooLong" = "Pairing link is too long. Generate a new QR code.";
@@ -220,6 +222,12 @@
 "composer.tapToRetry" = "Tap to retry";
 "home.time.daysAgo.one" = "%lldd";
 "home.time.daysAgo.other" = "%lldd";
+"home.time.minutesAgoA11y.one" = "%lld minute ago";
+"home.time.minutesAgoA11y.other" = "%lld minutes ago";
+"home.time.hoursAgoA11y.one" = "%lld hour ago";
+"home.time.hoursAgoA11y.other" = "%lld hours ago";
+"home.time.daysAgoA11y.one" = "%lld day ago";
+"home.time.daysAgoA11y.other" = "%lld days ago";
 "search.indexing" = "Indexing %lld/%lld…";
 "search.openInBrowser" = "Open in browser";
 "search.copyLink" = "Copy link";

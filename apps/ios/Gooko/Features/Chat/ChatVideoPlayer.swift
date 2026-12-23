@@ -154,12 +154,18 @@ private struct ChatVideoScreen: View {
                 let player = AVPlayer(url: url)
                 self.player = player
                 player.play()
-            } catch is CancellationError {
             } catch {
-                failure = error.localizedDescription
+                failure = error.textUnlessCancelled
             }
         }
-        .onDisappear { player?.pause() }
+        .onDisappear {
+            guard let player else { return }
+            player.pause()
+            // Music another app was playing goes on. Off the main thread: it waits for the audio hardware.
+            Task.detached(priority: .userInitiated) {
+                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            }
+        }
     }
 }
 

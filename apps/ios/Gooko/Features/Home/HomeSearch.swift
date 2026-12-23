@@ -334,7 +334,7 @@ struct SearchConversationHitRow: View {
                 }
             }
             Spacer(minLength: 4)
-            Text(ConversationRow.compactRelativeTime(fromMillis: hit.updatedAt))
+            RelativeTimeText(millis: hit.updatedAt)
                 .font(GookoFont.metaDigits)
                 .foregroundStyle(.secondary)
         }
@@ -395,7 +395,7 @@ struct SearchEntityHitRow: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     Spacer(minLength: 4)
-                    Text(ConversationRow.compactRelativeTime(fromMillis: entity.timestampMs))
+                    RelativeTimeText(millis: entity.timestampMs)
                         .font(GookoFont.metaDigits)
                         .foregroundStyle(.secondary)
                 }
@@ -437,7 +437,7 @@ struct SearchMessageHitRow: View {
                     .font(GookoFont.meta)
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 4)
-                Text(ConversationRow.compactRelativeTime(fromMillis: hit.timestampMs))
+                RelativeTimeText(millis: hit.timestampMs)
                     .font(GookoFont.metaDigits)
                     .foregroundStyle(.secondary)
             }

@@ -192,7 +192,7 @@ struct DevicesSettingsView: View {
             apply(try await appState.request(method: "get_settings"))
             errorText = nil
         } catch {
-            errorText = error.localizedDescription
+            if let text = error.textUnlessCancelled { errorText = text }
         }
     }
 
