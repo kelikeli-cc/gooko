@@ -1,6 +1,6 @@
 // General settings section: ordered by priority and scope — Appearance (this Mac), About you + reply language
 // (personal), Memory (host-wide), and Interaction details folded at the bottom (this Mac). Host-level controls
-// (keep awake, HTTP proxy) live under Settings → Host & devices.
+// (keep awake, HTTP proxy) live under Settings → Computer & devices.
 
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";

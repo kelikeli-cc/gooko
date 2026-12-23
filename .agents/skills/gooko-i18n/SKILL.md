@@ -41,7 +41,7 @@ The full specification is in `docs/i18n.md` and the canonical machine-readable g
 3. **Punctuation & typography:**
    - **English:** US English, sentence case everywhere (including iOS), curly `’` and `“ ”`, single `…`. Do not overuse
      em-dashes (`—`) as a default cause–action joiner — prefer two short sentences or a comma.
-   - **Simplified Chinese:** Full-width punctuation, `「」` for UI labels/menu paths/names (`「设置 → 主机与设备」`),
+   - **Simplified Chinese:** Full-width punctuation, `「」` for UI labels/menu paths/names (`「设置 → 电脑与设备」`),
      single `…`, half-width space between Chinese and Latin letters/digits (no space before `%` or next to full-width
      punctuation). Address the person as `你` (never `您` or `用户`).
 4. **No positional language:** Never write `above`, `below`, `on the right`, `under`, `上方`, `下方`, `右上角`, `右侧` —
@@ -49,7 +49,8 @@ The full specification is in `docs/i18n.md` and the canonical machine-readable g
 5. **Beginner-friendly, zero AI-slop, unified glossary:**
    - Call assistants by `{name}` or `assistant` / `助手` (never `Agent`, `Coding Agent`, `智能体`, or role titles; also
      avoid `"main assistant"` — `test/naming.test.ts` checks this).
-   - The machine Gooko runs on is `computer` / `电脑` (`host` / `主机` in Settings), the one in hand a `device` / `设备`;
+   - The machine Gooko runs on is `this computer` / `这台电脑` when the person sits at it and `{host}` (its name) from
+     another computer (`useHostPlace`); never `host` / `主机`. `设备` / `device` covers phones and computers together;
      `Mac` only where the sentence is about macOS itself (docs/i18n.md).
    - Use canonical terms from `apps/desktop/src/locales/glossary.json`: `应用集成（MCP）` / `集成` (not `外部工具` or
      `MCP 连接`), `基础分支` (not `基线分支`), `安全校验码` (not `证书指纹`), `已移除` (not `已撤销` / `吊销`),

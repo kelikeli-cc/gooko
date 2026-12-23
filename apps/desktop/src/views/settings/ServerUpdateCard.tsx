@@ -12,8 +12,9 @@ import { AlertDialog } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/Toaster";
 import { IconArrowRotateClockwise } from "@/icons/central";
 import { typography } from "@/theme/tokens.stylex";
-import { type GookoClient, useClient } from "../../client.ts";
+import type { GookoClient } from "../../client.ts";
 import { useClock } from "../../clock.ts";
+import { useHostPlace } from "../../hostPlace.ts";
 import { type t as translate, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { errorText, settingsKeys } from "./queries.ts";
@@ -103,7 +104,8 @@ export function ServerUpdateCard({ client }: { client: GookoClient }) {
   const t = useT();
   const clock = useClock();
   const queryClient = useQueryClient();
-  const isLocal = useClient(client, () => client.isLocal);
+  const { isLocal, host } = useHostPlace(client);
+  const title = isLocal ? t("serverUpdate.sectionTitle") : t("about.serverUpdateOn", { host });
   const [starting, setStarting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [byDeadline, setByDeadline] = useState(true);
@@ -171,7 +173,7 @@ export function ServerUpdateCard({ client }: { client: GookoClient }) {
   if (!state)
     return (
       <>
-        <SettingsSectionHeader title={t("serverUpdate.sectionTitle")} />
+        <SettingsSectionHeader title={title} />
         <CardSkeleton rows={1} variant="toggle" label={t("chat.loading")} />
       </>
     );
@@ -187,8 +189,8 @@ export function ServerUpdateCard({ client }: { client: GookoClient }) {
 
   return (
     <>
-      <SettingsSectionHeader title={t("serverUpdate.sectionTitle")} />
-      <section {...stylex.props(settingsStyles.card)} aria-label={t("serverUpdate.sectionTitle")}>
+      <SettingsSectionHeader title={title} />
+      <section {...stylex.props(settingsStyles.card)} aria-label={title}>
         <div {...stylex.props(settingsStyles.row)}>
           <span {...stylex.props(settingsStyles.label)}>
             <span {...stylex.props(styles.titleRow)}>

@@ -41,7 +41,7 @@ import type { GookoRequestContext, RequestCall } from "./requests.ts";
 export const invalidProxy = () =>
   clientError(
     "Enter the proxy as http://host:port or https://host:port without a username or password (for an authenticated proxy, set GOOKO_HTTP_PROXY on the host)",
-    "代理地址请填写 http://主机:端口 或 https://主机:端口，不要包含用户名和密码（需要认证的代理请在主机上通过环境变量 GOOKO_HTTP_PROXY 设置）",
+    "代理地址请填写 http://地址:端口 或 https://地址:端口，不要包含用户名和密码（需要认证的代理请通过环境变量 GOOKO_HTTP_PROXY 设置）",
   );
 
 /**
@@ -133,7 +133,10 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: Read
   const proxy = str("httpProxy");
   if (proxy !== undefined) {
     if (ctx.home.httpProxy) {
-      throw clientError("The proxy is set by GOOKO_HTTP_PROXY on the host. Change it there.", "代理由主机上的 GOOKO_HTTP_PROXY 指定，请在那里修改");
+      throw clientError(
+        "The proxy is set by the GOOKO_HTTP_PROXY environment variable. Change it on the computer running Gooko.",
+        "代理由环境变量 GOOKO_HTTP_PROXY 指定，请在运行 Gooko 的电脑上修改",
+      );
     }
     const url = proxy.trim() ? proxyUrl(proxy) : null;
     if (url === undefined) throw invalidProxy();
@@ -151,8 +154,8 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: Read
   if (listenOnNetwork !== undefined) {
     if (listenAddress(ctx.home).source === "env") {
       throw clientError(
-        "Where the server listens is set by GOOKO_BIND on the host. Change it there.",
-        "服务端的监听地址由主机上的 GOOKO_BIND 指定，请在那里修改",
+        "Where the server listens is set by the GOOKO_BIND environment variable. Change it on the computer running Gooko.",
+        "监听地址由环境变量 GOOKO_BIND 指定，请在运行 Gooko 的电脑上修改",
       );
     }
     patch.listenOnNetwork = listenOnNetwork;

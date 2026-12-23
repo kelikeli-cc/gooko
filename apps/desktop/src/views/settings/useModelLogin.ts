@@ -3,6 +3,7 @@
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { GookoClient } from "../../client.ts";
+import { useHostPlace } from "../../hostPlace.ts";
 import { type LoginMethod, type LoginStep, loginEnded, loginStep, mayBeBlank, ownWay } from "./loginFlow.ts";
 import type { ModelAuthList, ModelLoginView, ModelProvider } from "./modelAuthTypes.ts";
 import { errorText } from "./queries.ts";
@@ -16,6 +17,8 @@ export interface ModelLoginFlow {
   readonly step: LoginStep;
   /** The app runs on the host, so the browser it opens can come back by itself. */
   readonly onHost: boolean;
+  /** The host's name, for what has to be done there. */
+  readonly host: string;
   readonly answer: string;
   readonly busy: boolean;
   /** Why it did not start, or an answer was refused. */
@@ -38,7 +41,7 @@ export function useModelLogin(
   onSignedIn: () => void,
   first?: { readonly provider: ModelProvider; readonly method: LoginMethod },
 ): ModelLoginFlow {
-  const onHost = client.isLocal;
+  const { isLocal: onHost, host } = useHostPlace(client);
   const [provider, setProvider] = useState(first?.provider);
   const [method, setMethod] = useState(first?.method);
   const [login, setLogin] = useState<ModelLoginView>();
@@ -217,6 +220,7 @@ export function useModelLogin(
     // Not started, or the way in refused: nothing is on its way any more.
     step: error && now === "connecting" ? "failed" : now,
     onHost,
+    host,
     answer,
     busy,
     error,

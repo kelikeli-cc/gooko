@@ -57,6 +57,16 @@ const ERRORS: Words = [
 const find = (words: Words, text: string) => words.find(([known]) => known.test(text))?.[1];
 
 export const questionWords = (message: string) => find(QUESTIONS, message);
+/** What a question or a notice asks for has to be on the host: a command run there, a file, a profile. */
+const ON_HOST = new Set<PlainMessageKey | undefined>([
+  "modelAuth.askAwsProfile",
+  "modelAuth.askAwsReady",
+  "modelAuth.askGoogleFile",
+  "modelAuth.noticeGoogleAdc",
+  "modelAuth.noticeGoogleFile",
+]);
+export const doneOnHost = (message: string | undefined) => message !== undefined && ON_HOST.has(find(QUESTIONS, message) ?? find(NOTICES, message));
+
 export const wayWords = (id: string): PlainMessageKey | undefined => (Object.hasOwn(WAYS, id) ? WAYS[id] : undefined);
 export const noticeWords = (message: string) => find(NOTICES, message);
 export const errorWords = (message: string) => find(ERRORS, message);

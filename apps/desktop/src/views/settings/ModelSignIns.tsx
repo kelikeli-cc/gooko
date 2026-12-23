@@ -15,6 +15,7 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowBoxLeft, IconArrowRotateClockwise, IconDotGrid1x3Horizontal, IconPlusLarge } from "@/icons/central";
 import type { GookoClient } from "../../client.ts";
 import { ProviderMark } from "../../components/ProviderMark.tsx";
+import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { providerName } from "./loginWords.ts";
@@ -30,6 +31,7 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
   // Alone on the host, "everyone" is just them.
   const hasOthers = useHasOtherPeople(client);
   const t = useT();
+  const { isLocal, host } = useHostPlace(client);
   const queryClient = useQueryClient();
   const listQuery = useQuery({
     queryKey: settingsKeys.modelAuth,
@@ -89,7 +91,13 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
 
   const signedIn = list?.providers.filter((p) => p.configured || p.stored) ?? [];
   const link = list?.piLink;
-  const linkDesc = link?.dangling ? t("modelAuth.piLinkGone") : link?.linked ? t("modelAuth.piLinkOn") : t("modelAuth.piLinkOff");
+  const linkDesc = link?.dangling
+    ? t("modelAuth.piLinkGone")
+    : link?.linked
+      ? t("modelAuth.piLinkOn")
+      : isLocal
+        ? t("modelAuth.piLinkOff")
+        : t("modelAuth.piLinkOffRemote", { host });
 
   const addBtn = list ? (
     <Button

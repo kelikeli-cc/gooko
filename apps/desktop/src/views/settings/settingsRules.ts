@@ -161,7 +161,7 @@ export function replyLanguageChoices(
   return { value, options: value && !listed ? [...options, { value, label: value }] : options };
 }
 
-/** Which settings page a failed turn's recovery link opens: proxy settings live in Host & devices, sign-ins in Models. */
+/** Which settings page a failed turn's recovery link opens: proxy settings live in Computer & devices, sign-ins in Models. */
 export function modelErrorSettingsSection(kind: ModelErrorKind): "devices" | "models" | undefined {
   if (kind === "network" || kind === "timeout") return "devices";
   if (kind === "auth") return "models";

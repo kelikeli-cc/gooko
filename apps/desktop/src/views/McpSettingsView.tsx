@@ -28,7 +28,6 @@ import { useHasOtherPeople } from "./settings/useHasOtherPeople.ts";
 
 export function McpSettingsView({ client }: { client: GookoClient }) {
   const t = useT();
-  const isLocal = useClient(client, () => client.isLocal);
   // Shared servers are the owner's to change; a member turns one off for themselves, signs in, picks its scopes.
   const owner = useClient(client, () => client.selfInfo?.user.role !== "member");
   const hasOthers = useHasOtherPeople(client);
@@ -264,7 +263,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
                 />
               </Tooltip>
               <Button size="sm" variant="secondary" icon={<Icon icon={IconArrowDownWall} size={14} />} onClick={() => setDiscoverOpen(true)}>
-                {isLocal ? t("mcp.discoverLocal") : t("mcp.discoverRemote")}
+                {t("mcp.discover")}
               </Button>
               <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={() => setEditorState({ open: true })}>
                 {t("mcp.add")}
@@ -313,7 +312,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
           action={
             <span {...stylex.props(settingsStyles.control)}>
               <Button size="sm" variant="secondary" icon={<Icon icon={IconArrowDownWall} size={14} />} onClick={() => setDiscoverOpen(true)}>
-                {isLocal ? t("mcp.discoverLocal") : t("mcp.discoverRemote")}
+                {t("mcp.discover")}
               </Button>
               <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={() => setEditorState({ open: true })}>
                 {t("mcp.add")}

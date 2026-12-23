@@ -404,14 +404,14 @@ export function saveSettings(home: GookoHome, patch: Partial<Record<keyof Settin
   if (Array.isArray(patch.publicUrls)) {
     const cleaned: string[] = [];
     for (const entry of patch.publicUrls) {
-      if (typeof entry !== "string") throw clientError("Use the format wss://host:port for remote addresses", "远程地址格式应为 wss://主机:端口");
+      if (typeof entry !== "string") throw clientError("Use the format wss://host:port for remote addresses", "远程地址格式应为 wss://地址:端口");
       const trimmed = entry.trim();
       if (!trimmed) continue;
       const normalized = normalizeServerUrl(trimmed);
       if (!normalized)
         throw clientError(
           `Invalid remote address (wss://host:port, without a path or credentials): ${trimmed}`,
-          `无效的远程地址（需为 wss://主机:端口 且不含路径或凭据）：${trimmed}`,
+          `无效的远程地址（需为 wss://地址:端口 且不含路径或凭据）：${trimmed}`,
         );
       if (!cleaned.includes(normalized)) cleaned.push(normalized);
     }

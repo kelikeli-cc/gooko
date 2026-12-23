@@ -13,7 +13,9 @@ import { ToggleGroup } from "@/components/ui/ToggleGroup";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowRotateClockwise, IconCircleInfo, IconGlobe2, IconMacbook, IconSquareArrowTopRight, IconStopCircle } from "@/icons/central";
 import { type AutomationControlSettings, type GookoClient, type McpRoleScope, useClient } from "../client.ts";
+import { friendlyDeviceName } from "../deviceName.ts";
 import { shortHome } from "../format.ts";
+import { useHostPlace } from "../hostPlace.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { ControlSetupCard } from "./settings/ControlSetupCard.tsx";
@@ -46,7 +48,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const saving = save.isPending;
   const browserBusy = openBrowser.isPending ? "open" : closeBrowser.isPending ? "stop" : null;
 
-  const isLocal = useClient(client, () => client.isLocal);
+  const { isLocal, host } = useHostPlace(client);
   const serverHost = useClient(client, () => client.serverHost);
   const hostInfo = useClient(client, () => client.hostInfo);
   // The switches are the shared setup: the owner's to change, everyone's to see. A person's own browser is theirs.
@@ -65,7 +67,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const updateControl = (target: "browserControl" | "computerControl", next: AutomationControlSettings) =>
     save.mutate({ [target]: next }, { onError: showError });
 
-  const hostName = status?.host?.name || hostInfo?.name || serverHost || "Mac";
+  const hostName = friendlyDeviceName(status?.host?.name || hostInfo?.name || serverHost || "") || host;
 
   const openLoginBrowser = () =>
     openBrowser.mutate(
@@ -255,7 +257,10 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
             )
           )}
 
-          <SettingsSectionHeader title={t("automation.computerTitle")} description={t("automation.computerDesc")} />
+          <SettingsSectionHeader
+            title={t("automation.computerTitle")}
+            description={isLocal ? t("automation.computerDesc") : t("automation.computerDescRemote", { host: hostName })}
+          />
           {loading && !status ? (
             <CardSkeleton rows={1} variant="list" label={t("chat.loading")} />
           ) : (

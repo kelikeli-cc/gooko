@@ -278,6 +278,7 @@ export interface MessageParams {
   "skills.shadowedTip": { readonly by: string | number };
   "skills.deleteTitle": { readonly name: string | number };
   "mcp.presetConnect": { readonly name: string | number };
+  "mcp.discoverTitleRemote": { readonly host: string | number };
   "mcp.noMatch": { readonly query: string | number };
   "mcp.importAction": { readonly count: string | number };
   "mcp.expPartial": { readonly count: number };
@@ -288,6 +289,7 @@ export interface MessageParams {
   "mcp.signInResumes": { readonly name: string | number };
   "mcp.loginTitle": { readonly name: string | number };
   "mcp.deleteTitle": { readonly name: string | number };
+  "automation.screenSharingHint": { readonly host: string | number };
   "automation.browserRunning": { readonly count: number };
   "automation.leasedBy": { readonly who: string | number };
   "automation.openLoginRemoteTip": { readonly host: string | number };
@@ -356,4 +358,16 @@ export interface MessageParams {
   "automation.setup.driverRemote": { readonly host: string | number };
   "automation.setup.permissionsRemote": { readonly host: string | number };
   "automation.setup.chromeRemote": { readonly host: string | number };
+  "modelAuth.piLinkOffRemote": { readonly host: string | number };
+  "modelAuth.introKeyRemote": { readonly host: string | number };
+  "modelAuth.onHost": { readonly host: string | number };
+  "devices.listenHintRemote": { readonly host: string | number };
+  "devices.listenOffRemote": { readonly host: string | number };
+  "automation.computerDescRemote": { readonly host: string | number };
+  "automation.setup.descRemote": { readonly host: string | number };
+  "project.onHost": { readonly host: string | number };
+  "project.chooseOnHost": { readonly host: string | number };
+  "about.serverUpdateOn": { readonly host: string | number };
+  "about.statusOn": { readonly host: string | number };
+  "about.commandsOn": { readonly host: string | number };
 }

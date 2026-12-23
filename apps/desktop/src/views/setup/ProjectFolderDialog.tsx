@@ -13,9 +13,10 @@ import { TextField } from "@/components/ui/TextField";
 import { IconFolderOpen, IconMagnifyingGlass } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import { colors } from "@/theme/tokens.stylex";
-import { type GookoClient, useClient } from "../../client.ts";
+import type { GookoClient } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { shortHome } from "../../format.ts";
+import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { isProtectedFolder } from "./guideSteps.ts";
@@ -37,7 +38,7 @@ const styles = stylex.create({
 export function ProjectFolderDialog({ client, onClose, onChoose }: { client: GookoClient; onClose: () => void; onChoose: (path: string) => void }) {
   const t = useT();
   const { name } = useGookoIdentity();
-  const isLocal = useClient(client, () => client.isLocal);
+  const { isLocal, host } = useHostPlace(client);
   const [folders, setFolders] = useState<readonly HostFolder[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -75,6 +76,7 @@ export function ProjectFolderDialog({ client, onClose, onChoose }: { client: Goo
       open
       onOpenChange={(open) => !open && onClose()}
       title={t("starter.project.pickTitle")}
+      description={isLocal ? undefined : t("project.chooseOnHost", { host })}
       size="md"
       closeButton
       closeLabel={t("common.close")}

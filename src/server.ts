@@ -338,8 +338,8 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
         `这台服务端只在本机监听：它的环境变量里设置了 GOOKO_BIND=${listeningAddress()}（通常在 ~/.gooko/server/gooko.env），其他设备连不上。删掉 GOOKO_BIND 后重启服务端，或添加一个能到达这台电脑的远程访问地址。`,
       );
     throw clientError(
-      "This server only accepts connections from this computer. Ask its admin to let other devices connect (Settings → Host & devices).",
-      "这台服务端只接受本机连接。请让管理员允许其他设备连接（「设置 → 主机与设备」）。",
+      "This server only accepts connections from this computer. Ask its admin to let other devices connect (Settings → Computer & devices).",
+      "这台服务端只接受本机连接。请让管理员允许其他设备连接（「设置 → 电脑与设备」）。",
     );
   };
   /** A one-time pairing link for a device of `userId` (the owner's own, or an invited member's): the addresses listened on. */

@@ -73,8 +73,8 @@ export class ModelAuthLive {
       else this.#save({ failures: {}, told: [], expired: {} });
       if (change.link === "repaired")
         this.#tell(
-          `Pi’s sign-in file on the host (${hostPiAuth()}) is gone, so Gooko went back to its own sign-ins. Sign in again in Settings → Models & providers if none work.`,
-          `主机上 Pi 的登录文件（${hostPiAuth()}）已不存在，Gooko 已改回用自己的登录。如果没有可用的登录，请在「设置 → 模型与服务商」里重新登录。`,
+          `Pi’s sign-in file (${hostPiAuth()}) is gone, so Gooko went back to its own sign-ins. Sign in again in Settings → Models & providers if none work.`,
+          `Pi 的登录文件（${hostPiAuth()}）已不存在，Gooko 已改回用自己的登录。如果没有可用的登录，请在「设置 → 模型与服务商」里重新登录。`,
         );
     });
   }

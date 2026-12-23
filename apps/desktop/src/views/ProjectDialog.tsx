@@ -15,6 +15,7 @@ import { IconCrossMedium, IconFolder1, IconFolderAddRight, IconMagnifyingGlass }
 import { sharedStyles } from "@/theme/shared.styles";
 import type { GookoClient, ProjectInfo } from "../client.ts";
 import { shortHome } from "../format.ts";
+import { useHostPlace } from "../hostPlace.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 
@@ -36,6 +37,7 @@ export function ProjectDialog({
   onAdded: (id: string) => void;
 }) {
   const t = useT();
+  const { isLocal, host } = useHostPlace(client);
   const [hostFolders, setHostFolders] = useState<{ path: string; name: string; git: boolean }[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
@@ -134,7 +136,7 @@ export function ProjectDialog({
       open
       onOpenChange={(open) => !open && !busy && onClose()}
       title={t("project.addTitle")}
-      description={selected.length > 1 ? t("project.sourceFoldersHint") : undefined}
+      description={selected.length > 1 ? t("project.sourceFoldersHint") : isLocal ? undefined : t("project.chooseOnHost", { host })}
       size="md"
       closeButton
       closeLabel={t("common.close")}
