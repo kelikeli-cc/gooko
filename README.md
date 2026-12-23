@@ -1,102 +1,133 @@
+<div align="center">
+
+<img src=".github/readme/logo.png" alt="" width="96">
+
 # Gooko
 
-**Put your AI to work.** Gooko runs AI agents on a Mac or Linux machine you keep on (the host) and lets you work
-with them from the desktop app: a long-lived personal assistant with memory, coding sessions in your projects and
-their own Git worktrees, and routines that run while you are away.
+**AI agents that live on your own computer, and keep working while you’re away.**
 
-It is built on [Pi](https://github.com/earendil-works/pi): every conversation is a Pi agent with Pi's tools, skills,
-MCP servers and model providers, and Gooko adds what a multi-device, always-on assistant needs around it.
+[Download](https://github.com/yikZero/gooko/releases/latest) · [Install guide](docs/install.md) · [Security](SECURITY.md) · English · [简体中文](README.zh-CN.md)
 
-**Status:** the macOS desktop app is released. The iOS app's source is in `apps/ios`; it is not distributed yet, so
-to use it you build it yourself ([apps/ios/README.md](apps/ios/README.md)).
+</div>
 
-## What it does
+<!-- Waiting for its picture, see .github/readme/README.md
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/readme/en/chat-dark.png">
+    <img src=".github/readme/en/chat-light.png" alt="Gooko on the Mac: the assistants and tasks on the left, a conversation with a launch plan on the right" width="960">
+  </picture>
+</p>
+-->
 
-- **Your own assistant.** One long-lived conversation with a personality (`SOUL.md`), memory it keeps tidy, and
-  skills. Add more assistants for other areas.
-- **Coding sessions.** Start a session in a project, optionally in its own worktree with your setup script already
-  run. Gooko tracks branches, uncommitted changes, pull requests and checks, and follows a PR until it is merged.
-  Pull request features work with GitHub only, through the GitHub CLI.
-- **Routines.** Ask for something to happen every morning or every Friday; it runs in the background and reports back.
-- **From other devices.** The desktop app on another Mac (and the iOS app, if you build it) connects to the host over
-  your LAN or a private network, with pinned TLS and per-device tokens. Several people can share one host, each with
+Gooko puts a personal assistant and your coding agents on a computer you keep on, and gives you one place to talk to
+them. They remember, work in the background, and tell you when something needs you. It is built on
+[Pi](https://github.com/earendil-works/pi) and uses the model providers you already have.
+
+## What you get
+
+### An assistant that remembers
+
+One long conversation, not a new chat every time. Gooko has a personality you can edit, keeps notes on what matters and
+tidies them at night. Add more assistants for other parts of your life, each with its own memory.
+
+### Coding sessions that end in a pull request
+
+Hand over a bug or an idea, and a session works on it in its own Git worktree. Read the changes, answer its questions,
+and let it follow the pull request until it is merged, through failing checks and review comments. Pull requests work
+with GitHub.
+
+<!-- Waiting for its picture, see .github/readme/README.md
+<p align="center">
+  <img src=".github/readme/en/session.png" alt="A coding session: what was wrong and how it was fixed, beside its pull request with all checks passing" width="800">
+</p>
+-->
+
+### One list of what needs you
+
+A question to answer, a pull request to merge, a draft to read: everything that waits for you is in one place. What is
+still running stays out of the way, and the rest can wait until the day you choose.
+
+<!-- Waiting for its picture, see .github/readme/README.md
+<p align="center">
+  <img src=".github/readme/en/tasks.png" alt="The task list: three things waiting for an answer or a review, one new reply, one session running" width="800">
+</p>
+-->
+
+### And also
+
+- **Routines.** “Every morning”, “every Friday at ten”: ask in plain words. It runs in the background and reports back.
+- **Everything findable.** Search a chat’s messages, pictures, files and links, by word or by day.
+- **Files where you talk.** Pictures, video, Markdown, tables and code open in place. Quote any passage to reply to it.
+- **Your other devices.** Work from another Mac over your own network. Several people can share one host, each with
   their own assistants and data.
-- **Computer and browser control** on the host, when you allow it.
+- **Computer and browser control** on the host, if you allow it.
+- **On the iPhone.** Share to any assistant, reply from a notification, and pick up a chat from your Mac with Handoff.
+  The iOS app is not distributed yet: you [build it yourself](apps/ios/README.md).
+
+<!-- Waiting for its picture, see .github/readme/README.md
+<p align="center">
+  <img src=".github/readme/en/ios-chat.png" alt="A conversation with Gooko on the iPhone" width="280">
+  &nbsp;&nbsp;
+  <img src=".github/readme/en/ios-tasks.png" alt="The task list on the iPhone" width="280">
+</p>
+-->
 
 ## Install
 
-Gooko is in early development.
+**On a Mac** with Apple silicon and macOS 15 or later:
 
-1. Download `Gooko.dmg` from [Releases](https://github.com/yikZero/gooko/releases), open it and drag Gooko to
-   Applications.
-2. Open Gooko and choose **Get started**, then **Install and start**: the server inside the app is set up as a
-   background service on this Mac.
-3. Follow the first-run setup: command line tools, a model sign-in and a test message (and a proxy, when this Mac
-   seems to need one).
+1. Download `Gooko.dmg` from [Releases](https://github.com/yikZero/gooko/releases/latest) and drag Gooko to Applications.
+2. Open it, choose **Get started**, then **Install**. This sets up the server as a background service.
+3. Sign in to a model provider: Anthropic, OpenAI, Google or another that Pi supports.
 
-You need an Apple silicon Mac with macOS 15 or later that stays on, and an account with a model provider Pi supports
-(Anthropic, OpenAI, Google and others). The app keeps itself up to date from Releases. More, including where your
-data lives and how to uninstall: [docs/install.md](docs/install.md), which also covers installing from source for
-development.
+The app keeps itself up to date.
 
-Gooko signs in to model providers the ways Pi offers: an account sign-in in the browser (for some providers, the one
-that uses your paid plan), an API key, or the sign-ins of a Pi already set up on the Mac. Whether a subscription may be
-used from a third-party client such as Gooko is set by each provider's terms; check them for the account you use.
-
-The app carries the server, its Node and Pi's search tools: conversations, memory, routines and the apps work with
-nothing else installed. Some features use tools of their own. First-run setup offers to install Git, and Settings →
-Updates & about → System status checks for Git and has a line for each tool in the table below but Xcode and the
-Android SDK (for `gh`, whether it is signed in); Settings → Browser & computer use installs cua-driver. The other tools
-are used when they are found on the server's `PATH`, which it takes from your login shell when it starts: a tool
-installed later is found once the server restarts.
-
-| Feature | Needs |
-|---|---|
-| Coding sessions in Git projects, versioned memory | Git (Apple's command line tools: `xcode-select --install`) |
-| Pull request follow-up (GitHub only) | [GitHub CLI](https://cli.github.com) (`gh`), signed in |
-| Computer control | [cua-driver](https://github.com/trycua/cua) (Settings → Browser & computer use installs it), with Accessibility and Screen Recording allowed |
-| Browser control (a dedicated Chrome per person) | cua-driver and Google Chrome |
-| Reminders and Calendar (Settings → Integrations, off by default) | The server on a Mac, with access to them allowed when macOS asks |
-| Agents testing web pages and Electron apps | [agent-browser](https://github.com/vercel-labs/agent-browser) |
-| Agents testing on simulators and devices | [agent-device](https://github.com/callstack/agent-device); Xcode for iOS simulators, the Android SDK for Android |
-| Video in conversations (previews, frames for the model) | `ffmpeg` and `ffprobe` |
-
-### On a Linux server
-
-The server also runs on its own, without the app, on a Linux machine that stays on; your Mac connects to it:
+**On a Linux machine** that stays on, the server runs without the app, and your Mac connects to it:
 
 ```bash
 curl -fsSL https://github.com/yikZero/gooko/releases/latest/download/install-server.sh | sh
 ```
 
-It listens on that machine alone until you choose how your devices reach it: [docs/server.md](docs/server.md).
+See [docs/server.md](docs/server.md) for the next steps. Some features use tools of their own, such as Git or the GitHub
+CLI: [the list](docs/install.md#tools-some-features-need).
 
-## Security
+Gooko signs in the ways Pi offers: your account in the browser, an API key, or a Pi already set up on the computer.
+Whether a subscription may be used from an app like Gooko is up to each provider; check the terms of yours.
 
-Agents in Gooko have **full access** to the host user's files, commands and logins, as a coding agent in a terminal
-does. There is no sandbox. Read [SECURITY.md](SECURITY.md) before you run it.
+## Before you run it
+
+Agents in Gooko have **full access** to the files, commands and logins of the account they run as, as a coding agent in
+a terminal does. There is no sandbox. Your conversations and memory stay on your computer; what a request needs is sent
+to the model provider you chose. Read [SECURITY.md](SECURITY.md) first.
+
+Gooko is in early development and changes often.
+
+## How it fits together
+
+The **server** runs on the computer you keep on. It holds the conversations, memory and projects, and gives every
+conversation its own Pi agent. The **apps** for Mac and iPhone are windows onto it: close them and the work goes on. They
+connect over your own network, encrypted, and each device is paired once.
 
 ## Documentation
 
-- [docs/install.md](docs/install.md): installing the app, where data lives, uninstalling, installing from source
-- [docs/server.md](docs/server.md): the server on a Linux machine of its own
-- [docs/architecture.md](docs/architecture.md): how the pieces fit
-- [docs/update.md](docs/update.md): how the app and the server update
-- [docs/memory.md](docs/memory.md): how long-lived conversations keep their memory
-- [docs/multi-user.md](docs/multi-user.md): several people on one host
-- [docs/follow-ups.md](docs/follow-ups.md): follow-ups and the built-in routines
-- [apps/ios/README.md](apps/ios/README.md): building the iOS app
-- For contributors: [docs/testing.md](docs/testing.md) (the tests), [docs/guardrails/README.md](docs/guardrails/README.md)
-  (invariants to read before changing certain areas), [docs/design-system.md](docs/design-system.md) (interface),
-  [docs/i18n.md](docs/i18n.md) (interface text and languages), [docs/prompt-audit.md](docs/prompt-audit.md) (the
-  prompts models read)
+| I want to | Read |
+|---|---|
+| Install or remove Gooko, or see where my data lives | [docs/install.md](docs/install.md) |
+| Run the server on Linux | [docs/server.md](docs/server.md) |
+| Know how updates work | [docs/update.md](docs/update.md) |
+| Understand what it remembers | [docs/memory.md](docs/memory.md) |
+| Know how it follows up on tasks | [docs/follow-ups.md](docs/follow-ups.md) |
+| Share one host with other people | [docs/multi-user.md](docs/multi-user.md) |
+| Build the iOS app | [apps/ios/README.md](apps/ios/README.md) |
+| See how the pieces fit | [docs/architecture.md](docs/architecture.md) |
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
+Issues and pull requests are welcome; please open an issue before a large change. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). `pnpm demo` opens the app with made-up
+data, without a sign-in.
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE). The Gooko name, icon and characters are not covered: see
-[TRADEMARKS.md](TRADEMARKS.md), which also lists what a fork changes to publish its own build. Some vendored UI
-components and the icons are under their own licenses: see [NOTICE](NOTICE).
+[Apache License 2.0](LICENSE). The Gooko name, icon and characters are not covered: see [TRADEMARKS.md](TRADEMARKS.md),
+which also says what a fork changes. Some interface components and icons have their own licenses: see [NOTICE](NOTICE).

@@ -41,6 +41,8 @@
     "deps:inspect": "pnpx node-modules-inspector",
     "serve": "node src/main.ts",
     "gooko": "node src/cli.ts",
+    "demo": "node scripts/demo/main.ts",
+    "demo:clean": "node scripts/demo/main.ts --clean",
     "desktop:dev": "pnpm --filter @gooko/desktop dev:app",
     "desktop:package": "pnpm --filter @gooko/desktop package",
     "desktop:dmg": "pnpm --filter @gooko/desktop dmg",

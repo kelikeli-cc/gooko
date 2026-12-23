@@ -9,8 +9,8 @@
   },
   "workspaces": {
     ".": {
-      "entry": ["extensions/*.ts", "spikes/*.ts", "scripts/*.mjs", "test/*.test.ts", "test/e2e/*.test.ts", "test/models/*.tear.ts"],
-      "project": ["src/**/*.ts", "extensions/**/*.ts", "spikes/**/*.ts", "evals/*.ts", "scripts/**/*.mjs", "test/**/*.ts"]
+      "entry": ["extensions/*.ts", "spikes/*.ts", "scripts/*.mjs", "scripts/demo/gh.mjs", "test/*.test.ts", "test/e2e/*.test.ts", "test/models/*.tear.ts"],
+      "project": ["src/**/*.ts", "extensions/**/*.ts", "spikes/**/*.ts", "evals/*.ts", "scripts/**/*.{mjs,ts}", "test/**/*.ts"]
     },
     "apps/desktop": {
       "entry": ["electron/main.ts", "electron/preload.ts", "scripts/*.mjs", "src/scrollLab/main.tsx"],

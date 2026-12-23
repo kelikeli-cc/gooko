@@ -9,6 +9,7 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 IOS_DIR="$ROOT_DIR/apps/ios"
 SIM_DEVICE="${GOOKO_SIM_DEVICE:-iPhone 17 Pro}"
 OPEN_URL=""
+UDID=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -20,8 +21,12 @@ while [ $# -gt 0 ]; do
       SIM_DEVICE="${2:-}"
       shift 2
       ;;
+    --udid)
+      UDID="${2:-}"
+      shift 2
+      ;;
     *)
-      echo "usage: scripts/ios-sim.sh [--device <name>] [--open <gooko://url>]" >&2
+      echo "usage: scripts/ios-sim.sh [--device <name> | --udid <booted simulator>] [--open <gooko://url>]" >&2
       exit 1
       ;;
   esac
@@ -45,15 +50,27 @@ if [ -z "$BUNDLE_ID" ]; then
   BUNDLE_ID="$(read_xcconfig_var "$IOS_DIR/Config.xcconfig" GOOKO_BUNDLE_ID)"
 fi
 
-# Never the simulator `scripts/ios-test.sh` runs the unsigned test build on.
-UDID="$(node -e '
-  const { execFileSync } = require("node:child_process");
-  const data = JSON.parse(execFileSync("xcrun", ["simctl", "list", "devices", "booted", "-j"], { encoding: "utf8" }));
-  for (const list of Object.values(data.devices || {})) {
-    const dev = list.find((d) => d.state === "Booted" && d.isAvailable && d.name !== process.argv[1]);
-    if (dev) { console.log(dev.udid); process.exit(0); }
-  }
-' "${GOOKO_TEST_SIM_NAME:-Gooko Tests}")"
+show_simulator() {
+  if [ -d "/Applications/Xcode.app/Contents/Applications/DeviceHub.app" ]; then
+    open -a "/Applications/Xcode.app/Contents/Applications/DeviceHub.app"
+  else
+    open -a Simulator 2>/dev/null || true
+  fi
+}
+
+if [ -n "$UDID" ]; then
+  show_simulator
+else
+  # Never the simulator `scripts/ios-test.sh` runs the unsigned test build on, nor the one of `pnpm demo`.
+  UDID="$(node -e '
+    const { execFileSync } = require("node:child_process");
+    const data = JSON.parse(execFileSync("xcrun", ["simctl", "list", "devices", "booted", "-j"], { encoding: "utf8" }));
+    for (const list of Object.values(data.devices || {})) {
+      const dev = list.find((d) => d.state === "Booted" && d.isAvailable && !process.argv.slice(1).includes(d.name));
+      if (dev) { console.log(dev.udid); process.exit(0); }
+    }
+  ' "${GOOKO_TEST_SIM_NAME:-Gooko Tests}" "Gooko Demo")"
+fi
 
 if [ -z "$UDID" ]; then
   echo "==> Booting simulator ($SIM_DEVICE)"
@@ -72,11 +89,7 @@ if [ -z "$UDID" ]; then
     exit 1
   fi
   xcrun simctl boot "$UDID"
-  if [ -d "/Applications/Xcode.app/Contents/Applications/DeviceHub.app" ]; then
-    open -a "/Applications/Xcode.app/Contents/Applications/DeviceHub.app"
-  else
-    open -a Simulator 2>/dev/null || true
-  fi
+  show_simulator
 fi
 
 echo "==> Generating project & building signed Simulator app ($BUNDLE_ID -> $UDID)"

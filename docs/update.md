@@ -5,7 +5,7 @@ each with its own release source:
 
 - **From a checkout** (`scripts/launchd.sh`): the git checkout the server runs from moves to a newer commit
   (`src/update/git-source.ts`). Most of this page.
-- **By the app** (Install and start in the desktop app): the copy of the server in `~/.gooko/server/Gooko Server.app`
+- **By the app** (Get started → Install in the desktop app): the copy of the server in `~/.gooko/server/Gooko Server.app`
   is replaced by the one inside a newer Gooko.app (`src/update/app-source.ts`, see [The app's copy](#the-apps-copy)).
 - **On its own** ([server.md](server.md)): the package in `~/.gooko/server/release` is replaced by a release's
   (`src/update/standalone-source.ts`, see [The standalone server](#the-standalone-server)).
