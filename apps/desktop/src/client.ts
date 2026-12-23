@@ -31,6 +31,7 @@ import type {
   UploadLimits,
 } from "../../../src/protocol.ts";
 import { runningParts } from "../../../src/shared/draft-parts.ts";
+import type { SystemSettingsPane } from "../electron/ipc-contract.ts";
 import type { OpenInAppInfo, OpenInAppKey } from "../electron/open-in-apps.ts";
 import { NO_LIMITS } from "./attachments.ts";
 import type { Bridge } from "./clientBridge.ts";
@@ -316,7 +317,7 @@ export class GookoClient {
     return (await this.#bridge?.openScreenSharing?.()) ?? false;
   }
 
-  async openSystemSettings(pane: "accessibility" | "screenRecording"): Promise<boolean> {
+  async openSystemSettings(pane: SystemSettingsPane): Promise<boolean> {
     return (await this.#bridge?.openSystemSettings?.(pane)) ?? false;
   }
 

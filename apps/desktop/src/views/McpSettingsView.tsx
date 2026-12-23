@@ -21,6 +21,7 @@ import { McpPresetGrid } from "./mcp/McpPresetGrid.tsx";
 import { McpServerCard } from "./mcp/McpServerCard.tsx";
 import { mcpStyles } from "./mcp/mcp.styles.ts";
 import { mcpGroups, type RemotePreset } from "./mcp/presets.ts";
+import { MacAppsSection } from "./settings/MacAppsSection.tsx";
 import { errorText } from "./settings/queries.ts";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
 import { CardSkeleton } from "./settings/SettingsSkeletons.tsx";
@@ -363,6 +364,8 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
           </section>
         ))
       )}
+
+      {owner && <MacAppsSection client={client} />}
 
       {servers && <McpPresetGrid servers={servers} onPick={(preset) => setEditorState({ open: true, preset })} />}
 

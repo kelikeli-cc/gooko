@@ -69,6 +69,9 @@ export interface UploadProgress {
   readonly progress: number;
 }
 
+/** The pages of Privacy & Security the app opens (os-bridge.ts). */
+export type SystemSettingsPane = "accessibility" | "screenRecording" | "reminders" | "calendar";
+
 /** What the preload gives the window as `window.gooko`: the renderer's whole view of the server connection and the Mac. */
 export interface DesktopBridge {
   hasFileProtocol?(): boolean;
@@ -108,7 +111,7 @@ export interface DesktopBridge {
   onLocalInstallProgress?(listener: (step: LocalInstallStep) => void): () => void;
   unpair?(): Promise<UnpairResult>;
   openScreenSharing?(): Promise<boolean>;
-  openSystemSettings?(pane: "accessibility" | "screenRecording"): Promise<boolean>;
+  openSystemSettings?(pane: SystemSettingsPane): Promise<boolean>;
   openLocalPath?(path: string): Promise<boolean>;
   revealInFinder?(path: string): Promise<boolean>;
   /** Asks for a folder with the system's own picker; only when the server is on this Mac (the path must be the host's). */

@@ -8,7 +8,7 @@ import { proxyFor, withoutPassword } from "../home.ts";
 import { handleModelAuthRequest } from "../model-auth/requests.ts";
 import { mainOf } from "../people.ts";
 import { validateBranchPrefix } from "../projects.ts";
-import type { AutomationControlSettings, ClientContext } from "../protocol.ts";
+import type { ClientContext } from "../protocol.ts";
 import { checkProxy } from "../proxy-check.ts";
 import type { PushService } from "../push/service.ts";
 import { runningRelease } from "../release.ts";
@@ -25,6 +25,7 @@ import {
   offeredModel,
   onlyOnItsMachine,
   PERSONAL_MODEL_KEYS,
+  parseAutomationControl,
   proxyUrl,
   type Settings,
   savePersonSettings,
@@ -328,22 +329,9 @@ export async function handleSettingsRequest(ctx: GookoRequestContext, method: Me
     }
     case "save_automation_settings": {
       const current = loadSettings(ctx.home);
-      const parsePatch = (raw: unknown, prev: AutomationControlSettings): AutomationControlSettings => {
-        if (!raw || typeof raw !== "object" || Array.isArray(raw)) return prev;
-        const obj = raw as Record<string, unknown>;
-        const sc = obj.scopes && typeof obj.scopes === "object" && !Array.isArray(obj.scopes) ? (obj.scopes as Record<string, unknown>) : {};
-        return {
-          enabled: typeof obj.enabled === "boolean" ? obj.enabled : prev.enabled,
-          scopes: {
-            main: typeof sc.main === "boolean" ? sc.main : prev.scopes.main,
-            session: typeof sc.session === "boolean" ? sc.session : prev.scopes.session,
-            run: typeof sc.run === "boolean" ? sc.run : prev.scopes.run,
-          },
-        };
-      };
       const patch: Record<string, unknown> = {};
-      if (params.browserControl !== undefined) patch.browserControl = parsePatch(params.browserControl, current.browserControl);
-      if (params.computerControl !== undefined) patch.computerControl = parsePatch(params.computerControl, current.computerControl);
+      if (params.browserControl !== undefined) patch.browserControl = parseAutomationControl(params.browserControl, current.browserControl);
+      if (params.computerControl !== undefined) patch.computerControl = parseAutomationControl(params.computerControl, current.computerControl);
       if (params.keepAwake !== undefined) {
         if (params.keepAwake !== "off" && params.keepAwake !== "running" && params.keepAwake !== "always") {
           throw new Error("keepAwake must be off, running, or always");

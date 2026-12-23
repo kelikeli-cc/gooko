@@ -10,14 +10,16 @@ import { filePreviewKind } from "../../../src/shared/file-preview.ts";
 import blockedOpenExts from "./blocked-open-exts.json" with { type: "json" };
 import { createFileAppsLookup, fileAppBundleIds } from "./file-apps.ts";
 import type { FileCopies } from "./file-copies.ts";
-import type { FileProgress } from "./ipc-contract.ts";
+import type { FileProgress, SystemSettingsPane } from "./ipc-contract.ts";
 import { answerIpcEvent, handleIpc, type IpcRegistrar, type IpcSenderEvent, onIpc, type Trusted } from "./ipc-main.ts";
 import { createOpenInAppsLookup, openInAppBundleId } from "./open-in-apps.ts";
 import safePreviewExts from "./safe-preview-exts.json" with { type: "json" };
 
-const SYSTEM_SETTINGS_URLS: Readonly<Record<string, string>> = {
+const SYSTEM_SETTINGS_URLS: Readonly<Record<SystemSettingsPane, string>> = {
   accessibility: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
   screenRecording: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+  reminders: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders",
+  calendar: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars",
 };
 
 const BLOCKED_OPEN_EXTS = new Set<string>(blockedOpenExts);
@@ -152,7 +154,7 @@ export function registerOsBridge({
 
     "gooko:openSystemSettings": async (event, pane) => {
       if (!trusted(event) || !isLocalSession() || process.platform !== "darwin") return false;
-      const url = typeof pane === "string" && Object.hasOwn(SYSTEM_SETTINGS_URLS, pane) ? SYSTEM_SETTINGS_URLS[pane] : undefined;
+      const url = typeof pane === "string" && Object.hasOwn(SYSTEM_SETTINGS_URLS, pane) ? SYSTEM_SETTINGS_URLS[pane as SystemSettingsPane] : undefined;
       if (!url) return false;
       try {
         await shell.openExternal(url);

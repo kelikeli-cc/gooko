@@ -113,6 +113,10 @@ export interface MessageParams {
   "chat.step.done.saveMcp": { readonly target: string | number };
   "chat.step.running.removeMcp": { readonly target: string | number };
   "chat.step.done.removeMcp": { readonly target: string | number };
+  "chat.step.running.saveReminder": { readonly target: string | number };
+  "chat.step.done.saveReminder": { readonly target: string | number };
+  "chat.step.running.saveEvent": { readonly target: string | number };
+  "chat.step.done.saveEvent": { readonly target: string | number };
   "chat.step.running.browser": { readonly target: string | number };
   "chat.step.done.browser": { readonly target: string | number };
   "chat.step.running.computer": { readonly target: string | number };
@@ -387,4 +391,10 @@ export interface MessageParams {
   "mcp.problemEnvMissing": { readonly name: string | number };
   "mcp.problemValueFailed": { readonly name: string | number };
   "mcp.deleteBodySecrets": { readonly body: string | number; readonly names: string | number };
+  "macApps.desc": { readonly host: string | number };
+  "macApps.askingRemote": { readonly host: string | number };
+  "macApps.deniedRemote": { readonly app: string | number; readonly host: string | number };
+  "macApps.needsMac": { readonly host: string | number };
+  "macApps.needsAppRemote": { readonly host: string | number };
+  "macApps.scopeOf": { readonly app: string | number };
 }

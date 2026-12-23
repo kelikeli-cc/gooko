@@ -11,6 +11,8 @@ import type { ConversationHost } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import { handleJobDialog } from "../jobs/dialog.ts";
 import type { Jobs } from "../jobs/jobs.ts";
+import { handleMacAppsDialog } from "../mac-apps/dialog.ts";
+import type { MacApps } from "../mac-apps/helper.ts";
 import { handleMcpDialog } from "../mcp/dialog.ts";
 import type { McpLive } from "../mcp/live.ts";
 import type { DreamRunner } from "../memory/dream.ts";
@@ -52,6 +54,7 @@ export interface GookoDialogContext {
   readonly host: ConversationHost;
   readonly browser: BrowserController;
   readonly computer: ComputerController;
+  readonly macApps: MacApps; // Reminders and Calendar of the host Mac (src/mac-apps)
   readonly secrets: SecretVault;
   readonly scheduler: RoutineScheduler;
   readonly activeRuns: ReadonlyMap<string, ActiveRoutineRun>;
@@ -158,6 +161,8 @@ export async function handleGookoDialog(ctx: GookoDialogContext, row: Conversati
   switch (spec.area) {
     case "automation":
       return await handleAutomationDialog(ctx, row, method, input);
+    case "macApps":
+      return await handleMacAppsDialog(ctx, row, method, input);
     case "secrets":
       return await handleSecretDialog(ctx, row, method, input);
     case "routines":

@@ -122,6 +122,7 @@
     "gookoIdentity": "Dialog to edit your default assistant's name, avatar, and personality",
     "guide": "Sidebar getting-started card: first steps for a new person (model, profile, first project, first task) and optional extras",
     "history": "Panel beside a conversation: search its messages, browse its media, files and links, filter by day",
+    "macApps": "Settings → Integrations (MCP): switches for the Reminders and Calendar apps of the Mac Gooko runs on; app and permission names as macOS has them",
     "mcp": "Settings → Integrations (MCP): adding, scanning, signing into, and configuring MCP integrations",
     "media": "Image lightbox, video player, file preview chips, and host folder browser",
     "members": "Settings → Members: inviting and managing people sharing the same host",

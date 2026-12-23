@@ -11,6 +11,7 @@ import type { SettingsSnapshot } from "./types.ts";
 export const settingsKeys = {
   snapshot: ["settings", "snapshot"],
   automation: ["settings", "automation"],
+  macApps: ["settings", "mac-apps"],
   secrets: ["settings", "secrets"],
   skills: ["settings", "skills"],
   routines: ["settings", "routines"],

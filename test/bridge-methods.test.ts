@@ -61,11 +61,14 @@ function inspectBridge(env: Record<string, string>): {
 /** The tools the bridge registers in a conversation launched with `env`. */
 const registered = (env: Record<string, string>): Set<string> => inspectBridge(env).tools;
 
+/** Reminders and Calendar turned on (they are off by default, and never a member's: test/mac-apps.test.ts). */
+const MAC_APPS = { GOOKO_MAC_APPS: "reminders,calendar" };
+
 const LAUNCH: Record<BridgeAudience, Record<string, string>> = {
-  main: { GOOKO_KIND: "main", GOOKO_MEMBERS: JSON.stringify([{ name: "Bob", assistant: "Gooko" }]) },
-  assistant: { GOOKO_KIND: "assistant" },
-  session: { GOOKO_KIND: "session", GOOKO_PROJECT: "app" },
-  run: { GOOKO_KIND: "run", GOOKO_ROUTINE_SECRETS: "1" },
+  main: { ...MAC_APPS, GOOKO_KIND: "main", GOOKO_MEMBERS: JSON.stringify([{ name: "Bob", assistant: "Gooko" }]) },
+  assistant: { ...MAC_APPS, GOOKO_KIND: "assistant" },
+  session: { ...MAC_APPS, GOOKO_KIND: "session", GOOKO_PROJECT: "app" },
+  run: { ...MAC_APPS, GOOKO_KIND: "run", GOOKO_ROUTINE_SECRETS: "1" },
 };
 
 test("the bridge registers exactly the tools the table gives each kind of conversation", () => {
@@ -74,7 +77,7 @@ test("the bridge registers exactly the tools the table gives each kind of conver
     assert.deepEqual(has, bridgeTools(audience).sort(), audience);
   }
   // What changes the shared setup is not offered to a member at all.
-  const member = registered({ ...LAUNCH.main, GOOKO_MEMBER: "1" });
+  const member = registered({ ...LAUNCH.main, GOOKO_MAC_APPS: "", GOOKO_MEMBER: "1" });
   for (const [method, spec] of Object.entries(BRIDGE_METHODS)) {
     if ("ownerOnly" in spec) assert.equal(member.has(method), false, method);
   }
@@ -102,13 +105,17 @@ test("subagents: a person's conversations have them, explore gets the read-only 
     "computer_call",
     "computer_list_tools",
     "create_session",
+    "delete_calendar_event",
+    "delete_reminder",
     "delete_schedule",
     "delete_skill",
     "dismiss_suggestion",
     "follow_pr",
     "job_status",
     "list_available_secrets",
+    "list_calendar_events",
     "list_mcp_servers",
+    "list_reminders",
     "mark_time_sensitive",
     "note_project",
     "notify_owner",
@@ -118,8 +125,10 @@ test("subagents: a person's conversations have them, explore gets the read-only 
     "run_schedule",
     "run_with_secrets",
     "save_assistant",
+    "save_calendar_event",
     "save_mcp_server",
     "save_project",
+    "save_reminder",
     "save_schedule",
     "save_skill",
     "save_user_context",

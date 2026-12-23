@@ -58,6 +58,13 @@ if (!/^\d+(?:\.\d+)*$/.test(minMacos) || helperMin !== minMacos || !launcherMin 
 if (plistValue(join(helper, "Contents", "Info.plist"), "NSAppleEventsUsageDescription") === "none") {
   throw new Error("the helper's Info.plist has no NSAppleEventsUsageDescription");
 }
+// The same for Reminders and Calendar, which macOS refuses without asking when the words are missing. The program that
+// reaches them says what macOS allows; that asks for nothing.
+for (const key of ["NSCalendarsFullAccessUsageDescription", "NSRemindersFullAccessUsageDescription"]) {
+  if (plistValue(join(helper, "Contents", "Info.plist"), key) === "none") throw new Error(`the helper's Info.plist has no ${key}`);
+}
+const macApps = JSON.parse(execFileSync(join(helper, "Contents", "MacOS", "gooko-mac-apps"), ["access"], { input: "{}", encoding: "utf8", timeout: 30_000 }));
+if (typeof macApps.data?.access?.calendar !== "string") throw new Error(`gooko-mac-apps answered ${JSON.stringify(macApps)}`);
 
 const home = mkdtempSync(join(tmpdir(), "gooko-app-smoke-"));
 try {

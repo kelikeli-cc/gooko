@@ -31,9 +31,13 @@ const stage = join(root, "out", ".stage");
 const iconBundle = join(root, "build", "Gooko.icon");
 const iconOut = join(root, "out", ".icon");
 const launcherSrc = join(root, "scripts", "gooko-server-launcher.c");
+const macAppsSrc = join(root, "scripts", "gooko-mac-apps.swift");
 const entitlementsPath = join(root, "build", "entitlements.mac.plist");
 
-/** Builds Gooko.app/Contents/Helpers/Gooko Server.app with a compiled Mach-O supervisor and Gooko's icon. */
+/**
+ * Builds Gooko.app/Contents/Helpers/Gooko Server.app with a compiled Mach-O supervisor, the program that reads and
+ * writes Reminders and Calendar for the server, and Gooko's icon.
+ */
 function buildEmbeddedServerHelper(appPath, icnsPath, assetsCarPath) {
   const helperApp = join(appPath, "Contents", "Helpers", "Gooko Server.app");
   const helperMacOS = join(helperApp, "Contents", "MacOS");
@@ -48,6 +52,9 @@ function buildEmbeddedServerHelper(appPath, icnsPath, assetsCarPath) {
     stdio: "inherit",
   });
   chmodSync(helperBin, 0o755);
+  // Run by the server, so macOS takes the usage descriptions below and the launcher's entitlements for it.
+  const swiftFlags = ["-O", "-warnings-as-errors", "-swift-version", "5", "-parse-as-library", "-target", `${arch}-apple-macos${MIN_MACOS}`];
+  execFileSync("xcrun", ["swiftc", ...swiftFlags, "-o", join(helperMacOS, "gooko-mac-apps"), macAppsSrc], { stdio: "inherit" });
 
   if (icnsPath && existsSync(icnsPath)) cpSync(icnsPath, join(helperRes, "Gooko.icns"));
   if (assetsCarPath && existsSync(assetsCarPath)) cpSync(assetsCarPath, join(helperRes, "Assets.car"));
@@ -70,6 +77,8 @@ function buildEmbeddedServerHelper(appPath, icnsPath, assetsCarPath) {
   <key>LSMinimumSystemVersion</key><string>${MIN_MACOS}</string>
   <key>LSUIElement</key><true/>
   <key>NSAppleEventsUsageDescription</key><string>Gooko’s assistants use this to work with other apps on your Mac when a task calls for it.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>Gooko’s assistants use this to see your calendar and add events when you ask.</string>
+  <key>NSRemindersFullAccessUsageDescription</key><string>Gooko’s assistants use this to see, add and complete your reminders when you ask.</string>
 </dict>
 </plist>
 `;
@@ -216,12 +225,15 @@ function pruneUnusedLocales(appBundle) {
 const appBundle = join(app, "Gooko.app");
 pruneUnusedLocales(appBundle);
 const helperApp = buildEmbeddedServerHelper(appBundle, iconFile, assetsCarFile);
-const serverCode = await bundleServer({
-  repoRoot: join(root, "..", ".."),
-  resources: join(helperApp, "Contents", "Resources"),
-  release: { version, build: gookoBuild },
-  cacheDir: join(root, "out", ".cache"),
-});
+const serverCode = [
+  join(helperApp, "Contents", "MacOS", "gooko-mac-apps"),
+  ...(await bundleServer({
+    repoRoot: join(root, "..", ".."),
+    resources: join(helperApp, "Contents", "Resources"),
+    release: { version, build: gookoBuild },
+    cacheDir: join(root, "out", ".cache"),
+  })),
+];
 rmSync(stage, { recursive: true, force: true });
 rmSync(iconOut, { recursive: true, force: true });
 
