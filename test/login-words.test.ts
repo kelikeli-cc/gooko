@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
-import { noticeWords, providerName, questionWords, signInName, wayWords } from "../apps/desktop/src/views/settings/loginWords.ts";
+import { doneOnHost, noticeWords, providerName, questionWords, signInName, wayWords } from "../apps/desktop/src/views/settings/loginWords.ts";
 import { scratch } from "./helpers.ts";
 
 const ENGLISH = /\b(sign|log ?in|with|or|plan|subscription)\b/i;
@@ -67,4 +67,10 @@ test("a sign-in button names the account, not Pi's English sentence", () => {
   assert.equal(named("Google AI Ultra plan", "Google AI Ultra plan", "Sign in with Google (AI Ultra)"), "Google AI Ultra");
   assert.equal(named("Anthropic", "Anthropic (Claude Pro/Max)"), "Claude Pro/Max");
   assert.equal(named("GitHub Copilot", "GitHub Copilot"), "GitHub Copilot");
+});
+
+test("from another computer, what has to be run or kept on Gooko's computer is told from what is typed here", () => {
+  for (const there of ["Enter service account credentials file path", "Run `gcloud auth application-default login` first", "Enter AWS profile name"])
+    assert.equal(doneOnHost(there), true, there);
+  for (const here of ["Enter Cloudflare account ID", "Enter Google Cloud project ID", undefined]) assert.equal(doneOnHost(here), false, here);
 });

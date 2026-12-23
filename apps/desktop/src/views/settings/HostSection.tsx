@@ -1,4 +1,4 @@
-// Settings → Host & devices → Host: the host Mac itself (identity, live connection status, network access for other
+// Settings → Computer & devices → Host: the host Mac itself (identity, live connection status, network access for other
 // devices, remote screen sharing, sleep prevention, and HTTP proxy). Host-wide settings are the owner's to change,
 // everyone's to see.
 import * as stylex from "@stylexjs/stylex";
@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { AlertDialog } from "@/components/ui/Dialog";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
@@ -15,6 +16,7 @@ import { IconImac, IconSquareArrowTopRight } from "@/icons/central";
 import { type ConnectionStatus, type GookoClient, type KeepAwakeMode, useClient } from "../../client.ts";
 import { friendlyDeviceName } from "../../deviceName.ts";
 import { connectionStatusKey } from "../../format.ts";
+import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { ProxySettingRow } from "./ProxySettingRow.tsx";
@@ -34,7 +36,7 @@ export function HostSection({ client, status, controller }: { client: GookoClien
   const save = useAutomationAction<{ keepAwake: KeepAwakeMode }>(client, "save_automation_settings");
   const saving = save.isPending;
 
-  const isLocal = useClient(client, () => client.isLocal);
+  const { isLocal, host } = useHostPlace(client);
   const serverHost = useClient(client, () => client.serverHost);
   const hostInfo = useClient(client, () => client.hostInfo);
   const owner = useClient(client, () => client.selfInfo?.user.role !== "member");
@@ -49,6 +51,7 @@ export function HostSection({ client, status, controller }: { client: GookoClien
 
   const listen = listenOnNetworkRow(owner, snapshot);
   const [listenPicked, setListenPicked] = useState<boolean>();
+  const [listenOffOpen, setListenOffOpen] = useState(false);
   const saveListen = async (next: boolean) => {
     setListenPicked(next);
     try {
@@ -58,7 +61,7 @@ export function HostSection({ client, status, controller }: { client: GookoClien
     }
   };
 
-  const hostName = friendlyDeviceName(automation?.host?.name || hostInfo?.name || serverHost || "") || "Mac";
+  const hostName = friendlyDeviceName(automation?.host?.name || hostInfo?.name || serverHost || "") || host;
   const hostMeta = isLocal
     ? t("automation.hostLocalHint")
     : serverHost && serverHost !== hostName
@@ -72,10 +75,12 @@ export function HostSection({ client, status, controller }: { client: GookoClien
   const pendingKeepAwake = !keepAwake && hostLoading;
   const showPendingRows = pendingListenAndProxy || pendingKeepAwake;
 
+  const title = isLocal ? t("automation.hostSection") : t("automation.hostSectionRemote");
+
   return (
     <>
-      <SettingsSectionHeader title={t("automation.hostSection")} description={!owner ? t("settings.ownerManaged") : undefined} first />
-      <section {...stylex.props(settingsStyles.card)} aria-label={t("automation.hostSection")}>
+      <SettingsSectionHeader title={title} description={!owner ? t("settings.ownerManaged") : undefined} first />
+      <section {...stylex.props(settingsStyles.card)} aria-label={title}>
         <div {...stylex.props(settingsStyles.row)}>
           <span {...stylex.props(settingsStyles.rowMain)}>
             <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
@@ -97,7 +102,7 @@ export function HostSection({ client, status, controller }: { client: GookoClien
           </span>
           {!isLocal && (
             <span {...stylex.props(settingsStyles.control)}>
-              <Tooltip content={t("automation.screenSharingHint")} side="top">
+              <Tooltip content={t("automation.screenSharingHint", { host })} side="top">
                 <Button size="sm" variant="secondary" icon={<Icon icon={IconSquareArrowTopRight} size={14} />} onClick={() => void client.openScreenSharing()}>
                   {t("automation.screenSharing")}
                 </Button>
@@ -111,7 +116,11 @@ export function HostSection({ client, status, controller }: { client: GookoClien
             <span {...stylex.props(settingsStyles.label)}>
               <b {...stylex.props(settingsStyles.labelTitle)}>{t("devices.listenTitle")}</b>
               <small {...stylex.props(settingsStyles.labelDesc)}>
-                {listen.fromEnv ? t("devices.listenFromEnv") : owner ? t("devices.listenHint") : t("devices.listenHintMember")}
+                {listen.fromEnv
+                  ? t("devices.listenFromEnv")
+                  : isLocal
+                    ? t(owner ? "devices.listenHint" : "devices.listenHintMember")
+                    : t("devices.listenHintRemote", { host })}
               </small>
             </span>
             <span {...stylex.props(settingsStyles.control)}>
@@ -119,7 +128,8 @@ export function HostSection({ client, status, controller }: { client: GookoClien
                 aria-label={t("devices.listenTitle")}
                 checked={listenPicked ?? listen.checked}
                 disabled={!connected || listen.disabled || listenPicked !== undefined}
-                onCheckedChange={(next) => void saveListen(next)}
+                // From another computer this may end its own connection, with no way back from here.
+                onCheckedChange={(next) => (next || isLocal ? void saveListen(next) : setListenOffOpen(true))}
               />
             </span>
           </div>
@@ -198,6 +208,19 @@ export function HostSection({ client, status, controller }: { client: GookoClien
           </Loading>
         )}
       </section>
+      <AlertDialog
+        open={listenOffOpen}
+        onOpenChange={setListenOffOpen}
+        title={t("devices.listenOffTitle")}
+        description={t("devices.listenOffRemote", { host })}
+        cancelLabel={t("common.cancel")}
+        confirmLabel={t("devices.listenOffConfirm")}
+        danger
+        onConfirm={() => {
+          setListenOffOpen(false);
+          void saveListen(false);
+        }}
+      />
     </>
   );
 }

@@ -13,14 +13,15 @@ import { ScrollArea } from "@/components/ui/ScrollArea";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { IconPlugin1 } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
-import { type DiscoveredMcpServer, type GookoClient, type McpServerConfig, useClient } from "../../client.ts";
+import type { DiscoveredMcpServer, GookoClient, McpServerConfig } from "../../client.ts";
+import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { settingsStyles } from "../settings/settings.styles.ts";
 import { mcpStyles } from "./mcp.styles.ts";
 
 export function McpDiscoverDialog({ client, onClose, onImported }: { client: GookoClient; onClose: () => void; onImported: (count: number) => void }) {
   const t = useT();
-  const isLocal = useClient(client, () => client.isLocal);
+  const { isLocal, host } = useHostPlace(client);
   const [discovering, setDiscovering] = useState(true);
   const [discoverError, setDiscoverError] = useState("");
   const [candidates, setCandidates] = useState<DiscoveredMcpServer[]>([]);
@@ -77,8 +78,8 @@ export function McpDiscoverDialog({ client, onClose, onImported }: { client: Goo
     <Dialog
       open
       onOpenChange={(open) => !open && !importing && onClose()}
-      title={isLocal ? t("mcp.discoverTitleLocal") : t("mcp.discoverTitleRemote")}
-      description={isLocal ? t("mcp.discoverSubLocal") : t("mcp.discoverSubRemote")}
+      title={isLocal ? t("mcp.discoverTitleLocal") : t("mcp.discoverTitleRemote", { host })}
+      description={t("mcp.discoverSub")}
       size="lg"
       closeLabel={t("common.close")}
       error={importError}

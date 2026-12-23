@@ -1,4 +1,4 @@
-// Settings → Host & devices: this host (connection status, network access, keep awake, HTTP proxy), paired devices and
+// Settings → Computer & devices: this host (connection status, network access, keep awake, HTTP proxy), paired devices and
 // pairing a new one; server address, proxy scope, repairing or removing this Mac's server, remote URLs and
 // disconnecting live under Advanced.
 

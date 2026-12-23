@@ -14,7 +14,7 @@ import { ProviderMark } from "../../components/ProviderMark.tsx";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { accountName, type LoginStep, loginIntro, loginNotice } from "./loginFlow.ts";
-import { errorWords, noticeWords, questionWords, wayWords } from "./loginWords.ts";
+import { doneOnHost, errorWords, noticeWords, questionWords, wayWords } from "./loginWords.ts";
 import { type ModelLoginFlow, openPage } from "./useModelLogin.ts";
 
 const FORM_ID = "model-auth-answer-form";
@@ -59,7 +59,8 @@ export function useLoginHead(flow: ModelLoginFlow): { title: string; intro?: str
   const { provider, method, step } = flow;
   if (!provider) return { title: t("modelAuth.title") };
   const name = accountName(provider, method);
-  if (method === "api_key") return { title: t("modelAuth.titleKey", { name }), intro: t("modelAuth.introKey") };
+  if (method === "api_key")
+    return { title: t("modelAuth.titleKey", { name }), intro: flow.onHost ? t("modelAuth.introKey") : t("modelAuth.introKeyRemote", { host: flow.host }) };
   const intro = step === "failed" || step === "choose" || step === "answer" ? undefined : loginIntro(flow.login, flow.onHost);
   return { title: t("modelAuth.titleProvider", { name }), intro: intro && t(INTROS[intro]) };
 }
@@ -164,6 +165,9 @@ export function ModelLoginSteps({ flow, action }: { flow: ModelLoginFlow; action
       )}
       {(step === "answer" || step === "code") && field}
       {notice && <small {...stylex.props(styles.note)}>{inWords(noticeWords, notice)}</small>}
+      {!flow.onHost && (doneOnHost(notice) || (step === "answer" && doneOnHost(prompt?.message))) && (
+        <small {...stylex.props(styles.note)}>{t("modelAuth.onHost", { host: flow.host })}</small>
+      )}
       {action}
       {step === "browser" && authUrl && (
         // The browser normally finishes by itself; pasting its address is the way out when it can't.

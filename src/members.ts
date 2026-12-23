@@ -87,7 +87,7 @@ export function handleMembers(
   }
 }
 
-/** Devices that still work, with whether each is online now (Settings › Host & devices; the server keeps each person's own). */
+/** Devices that still work, with whether each is online now (Settings › Computer & devices; the server keeps each person's own). */
 export function devicesSnapshot(store: Store, online: readonly OnlineDeviceInfo[]) {
   const onlineById = new Map(online.map((d) => [d.deviceId, d]));
   return store

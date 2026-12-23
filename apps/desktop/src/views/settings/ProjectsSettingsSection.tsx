@@ -12,6 +12,7 @@ import { IconChevronRightMedium, IconCrossMedium, IconFolder1, IconPlusLarge } f
 import { sharedStyles } from "@/theme/shared.styles";
 import { type GookoClient, type ProjectInfo, useClient } from "../../client.ts";
 import { shortHome } from "../../format.ts";
+import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import type { SettingsSection } from "../Sidebar.tsx";
@@ -35,6 +36,7 @@ export interface ProjectsSettingsSectionProps {
 
 export function ProjectsSettingsSection({ client, projects, controller, loadError, onSelectSection, onAddProject }: ProjectsSettingsSectionProps) {
   const t = useT();
+  const { isLocal, host } = useHostPlace(client);
   const { snapshot, snapshotRef, loading, applySnapshot, enqueuePatch, patchServer, showToast } = controller;
   // The worktree defaults and the folders to browse are the shared setup: the owner's to change, everyone's to see.
   const owner = useClient(client, () => client.selfInfo?.user.role !== "member");
@@ -166,6 +168,7 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
     <>
       <SettingsPageHeader
         title={t("settings.projects")}
+        description={isLocal ? undefined : t("project.onHost", { host })}
         action={
           projects.length > 0 ? (
             <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={onAddProject}>

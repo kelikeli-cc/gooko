@@ -1,4 +1,4 @@
-// The HTTP proxy rows in Settings → Host & devices → Host: what model requests go through, where that comes from, and
+// The HTTP proxy rows in Settings → Computer & devices → Host: what model requests go through, where that comes from, and
 // (for the owner) changing it with a connection test first; and, folded under Advanced, whether Gooko's own requests
 // take it too. A changed address applies from each conversation's next turn.
 

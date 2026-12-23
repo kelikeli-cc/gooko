@@ -79,7 +79,8 @@ const styles = stylex.create({
 const FOLD_OVER = 8;
 const FOLDED_LINES = 6;
 
-export function AppUpdateCard() {
+/** `title`: where the page also shows another computer's server, the one that says which app this is. */
+export function AppUpdateCard({ title }: { title?: string }) {
   const t = useT();
   const openLicenses = async () => {
     if (!(await window.gooko?.openThirdPartyNotices?.())) toast.error(t("update.licensesFailed"));
@@ -160,7 +161,7 @@ export function AppUpdateCard() {
 
   return (
     <>
-      <SettingsSectionHeader title={t("update.sectionTitle")} first />
+      <SettingsSectionHeader title={title ?? t("update.sectionTitle")} first />
       <section {...stylex.props(settingsStyles.card)} aria-label={t("update.sectionTitle")}>
         <div {...stylex.props(settingsStyles.row)}>
           <span {...stylex.props(settingsStyles.label)}>

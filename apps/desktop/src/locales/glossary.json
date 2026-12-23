@@ -117,7 +117,7 @@
     "compat": "Version compatibility warning banner between desktop app and host server",
     "composer": "Message input box: placeholders, send/queue/stop buttons, attachments, send notices",
     "decision": "Interactive confirmation / question card when the assistant asks for your input",
-    "devices": "Settings → Host & devices: connection, host (keep awake, HTTP proxy), who may connect, pairing dialog, paired devices; under Advanced: server address, proxy scope, remote URLs, repair/remove server, disconnect",
+    "devices": "Settings → Computer & devices: connection, host (keep awake, HTTP proxy), who may connect, pairing dialog, paired devices; under Advanced: server address, proxy scope, remote URLs, repair/remove server, disconnect",
     "error": "Generic network/request error toasts",
     "gookoIdentity": "Dialog to edit your default assistant's name, avatar, and personality",
     "guide": "Sidebar getting-started card: first steps for a new person (model, profile, first project, first task) and optional extras",
@@ -299,13 +299,14 @@
     },
     "host": {
       "pos": "noun",
-      "zh-CN": "主机",
+      "zh-CN": "电脑",
       "avoid": {
         "zh-CN": [
+          "主机",
           "服务器"
         ]
       },
-      "note": "The always-on computer running Gooko (a Mac today). Avoid '服务器' which sounds like a cloud server."
+      "note": "The always-on computer running Gooko (a Mac today). Not a word for the UI: say 'this computer' / '这台电脑' when it is the one in front of the person, its name ({host}) from another computer, and nothing where the place is clear. '这台电脑' never means the other one. '服务器' sounds like a cloud server."
     },
     "server": {
       "pos": "noun",

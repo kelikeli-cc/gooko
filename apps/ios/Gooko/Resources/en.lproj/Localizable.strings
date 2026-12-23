@@ -60,7 +60,7 @@
 "settings.appearance.light" = "Light";
 "settings.appearance.dark" = "Dark";
 "settings.section.connection" = "Connection";
-"settings.hostFallback" = "Gooko host";
+"settings.hostFallback" = "Your computer";
 "settings.reconnect" = "Reconnect";
 "settings.signedInAs" = "Signed in as";
 "settings.httpProxy" = "HTTP proxy";
@@ -68,7 +68,7 @@
 "settings.fingerprint" = "Security code";
 "settings.secrets" = "Secrets";
 "settings.section.diagnostics" = "Advanced & diagnostics";
-"settings.candidateUrls" = "Host addresses";
+"settings.candidateUrls" = "Addresses";
 "settings.diagnosticsLogs" = "Connection log";
 "devices.title" = "Devices";
 "devices.onlineCount.one" = "%lld online";
@@ -77,7 +77,7 @@
 "devices.removeTitle" = "Remove “%@”?";
 "devices.removeMessage" = "It will need to pair again to reconnect";
 "devices.online" = "Online";
-"devices.onlineHost" = "Online, on the host";
+"devices.onlineHost" = "Online, running Gooko";
 "devices.lastSeen" = "Last seen %@";
 "devices.neverSeen" = "Not seen yet";
 "devices.pairNew" = "Pair new device";
@@ -87,7 +87,7 @@
 "devices.pairExpired" = "This code has expired";
 "devices.securityCode" = "Security code %@";
 "devices.pairRefresh" = "New code";
-"devices.pairFailed" = "The host didn’t return a pairing code";
+"devices.pairFailed" = "Your computer didn’t return a pairing code";
 "settings.thisDevice" = "This device";
 "settings.renameDevice.title" = "Rename device";
 "settings.renameDevice.placeholder" = "Device name";
@@ -118,7 +118,7 @@
 "push.sendTest" = "Send test notification";
 "push.testFailed" = "Couldn’t send test notification";
 "push.statusNotEntitled" = "Push notifications aren’t available in this build";
-"push.statusHostNotReady" = "Push isn’t set up on your host yet";
+"push.statusHostNotReady" = "Push notifications aren’t set up on your computer yet";
 "push.statusDenied" = "Notifications are turned off in iOS Settings";
 "push.statusSyncing" = "Syncing push settings…";
 "push.footerSmart" = "End-to-end encrypted, sent if unread on desktop";
@@ -134,10 +134,10 @@
 "pairing.pasteAndConnect" = "Paste & connect";
 "pairing.linkSheetTitle" = "Pairing link";
 "pairing.hostName" = "Name";
-"pairing.confirmHostTitle" = "Verify host";
+"pairing.confirmHostTitle" = "Confirm computer";
 "pairing.fingerprintFooter" = "Match this with the code shown on your computer";
 "pairing.fingerprintSection" = "Security code";
-"pairing.urlsSection" = "Host addresses";
+"pairing.urlsSection" = "Addresses";
 "pairing.confirmConnect" = "Connect";
 "pairing.qr.hint" = "Point at the pairing QR code";
 "pairing.qr.unavailableTitle" = "Camera unavailable";
@@ -152,8 +152,8 @@
 "error.pairing.missingFingerprint" = "Pairing link is missing the security code";
 "error.pairing.missingCode" = "Pairing link is missing a pairing code";
 "error.pairing.noValidUrls" = "Pairing link has no usable wss:// address";
-"error.transport.invalidUrl" = "Malformed host address: %@";
-"error.transport.fingerprintMismatch" = "Host security code doesn’t match. Scan the QR code to pair again.";
+"error.transport.invalidUrl" = "Invalid address: %@";
+"error.transport.fingerprintMismatch" = "Security code doesn’t match. Scan the QR code to pair again.";
 "error.transport.handshakeTimeout" = "Connection timed out (%@)";
 "error.transport.closedBeforeOpen" = "Closed before handshake (%@: %@)";
 "error.transport.pairingFailed" = "Pairing failed: %@";
@@ -161,11 +161,11 @@
 "error.transport.revoked" = "This device was removed. Scan the QR code to pair again.";
 "error.transport.unauthorized" = "Device credentials no longer work. Scan the QR code to pair again.";
 "error.transport.disconnected" = "Disconnected";
-"error.transport.noAddresses" = "No host addresses available";
+"error.transport.noAddresses" = "No addresses available";
 "error.keychain.unexpectedStatus" = "Keychain error (status %lld)";
 "error.url.format" = "Use format wss://host[:port]";
 "error.notPaired" = "Not paired";
-"error.notConnected" = "Not connected to host";
+"error.notConnected" = "Not connected to your computer";
 "error.supersededByRetry" = "Replaced by a newer retry";
 "error.ackTimeout" = "Confirmation timed out. Retry to resend.";
 "error.sendFailed" = "Couldn’t send. Check your network and try again.";
@@ -197,7 +197,7 @@
 "home.empty.searchPrompt" = "Search messages";
 "home.empty.noConversations" = "No conversations";
 "home.empty.noProjects" = "No projects or assistants";
-"home.empty.connecting" = "Connecting to Gooko host…";
+"home.empty.connecting" = "Connecting to your computer…";
 "home.terminalBanner" = "Pair again to reconnect";
 "home.repairAction" = "Pair again";
 "compat.serverOlder" = "Server out of date";
@@ -528,7 +528,7 @@
 "secrets.tempHeader" = "Temporary";
 "secrets.savedEmpty" = "No saved secrets";
 "secrets.savedHeader" = "Saved";
-"secrets.savedFooter" = "Encrypted on your host, never in chat history";
+"secrets.savedFooter" = "Encrypted on your computer, never in chat history";
 "secrets.remainingMinutes.one" = "%lldm left";
 "secrets.remainingMinutes.other" = "%lldm left";
 "secrets.meta.updatedUsed" = "Updated %@, last used %@";
@@ -744,7 +744,7 @@
 "log.pairingStart" = "Pairing started (%lld candidate URLs)";
 "log.pairingSuccess" = "Paired as device %@";
 "log.pairingRejected" = "Pairing rejected: %@";
-"log.syncHostUrls" = "Synced host addresses (%lld total)";
+"log.syncHostUrls" = "Synced addresses (%lld total)";
 "log.addedUrl" = "Added candidate address (%lld total)";
 "log.removedUrl" = "Removed candidate address (%lld left)";
 "log.reason.addedUrl" = "Added address";

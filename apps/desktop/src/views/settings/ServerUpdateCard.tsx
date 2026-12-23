@@ -12,8 +12,9 @@ import { AlertDialog } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/Toaster";
 import { IconArrowRotateClockwise } from "@/icons/central";
 import { typography } from "@/theme/tokens.stylex";
-import { type GookoClient, useClient } from "../../client.ts";
+import type { GookoClient } from "../../client.ts";
 import { useClock } from "../../clock.ts";
+import { useHostPlace } from "../../hostPlace.ts";
 import { type t as translate, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { errorText, settingsKeys } from "./queries.ts";
@@ -72,6 +73,8 @@ export function serverUpdateSubtitle(
   state: ServerUpdateState,
   t: typeof translate,
   clock: (at: number) => string,
+  /** The server's computer, when it is not this one. */
+  elsewhere?: string,
 ): { readonly text: string; readonly error?: boolean } {
   const { run, check } = state;
   if (run?.status === "running") {
@@ -95,7 +98,10 @@ export function serverUpdateSubtitle(
   if (!check) return { text: t("serverUpdate.checking") };
   if (check.behind === 0) return { text: t("serverUpdate.upToDate") };
   // The app's copy: the newer one is in the app on the server's Mac.
-  if (state.mode === "app") return { text: t("serverUpdate.behindApp", { release: short(check.to) }) };
+  if (state.mode === "app") {
+    const release = short(check.to);
+    return { text: elsewhere ? t("serverUpdate.behindAppRemote", { release, host: elsewhere }) : t("serverUpdate.behindApp", { release }) };
+  }
   return { text: t("serverUpdate.behind", { count: check.behind }) };
 }
 
@@ -103,7 +109,8 @@ export function ServerUpdateCard({ client }: { client: GookoClient }) {
   const t = useT();
   const clock = useClock();
   const queryClient = useQueryClient();
-  const isLocal = useClient(client, () => client.isLocal);
+  const { isLocal, host } = useHostPlace(client);
+  const title = isLocal ? t("serverUpdate.sectionTitle") : t("about.serverUpdateOn", { host });
   const [starting, setStarting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [byDeadline, setByDeadline] = useState(true);
@@ -171,13 +178,13 @@ export function ServerUpdateCard({ client }: { client: GookoClient }) {
   if (!state)
     return (
       <>
-        <SettingsSectionHeader title={t("serverUpdate.sectionTitle")} />
+        <SettingsSectionHeader title={title} />
         <CardSkeleton rows={1} variant="toggle" label={t("chat.loading")} />
       </>
     );
   // The app keeps a server it installed here in step: the card is for when it is not (or could not).
   if (!running && !serverUpdateCardVisible(state, isLocal)) return null;
-  const subtitle = serverUpdateSubtitle(state, t, clock.time);
+  const subtitle = serverUpdateSubtitle(state, t, clock.time, isLocal ? undefined : host);
   const version = serverVersionHeadline(state.commit);
   const behind = state.check?.behind ?? 0;
   // A run still waiting for idle on an older commit gives way to this one (the server keeps its deadline).
@@ -187,8 +194,8 @@ export function ServerUpdateCard({ client }: { client: GookoClient }) {
 
   return (
     <>
-      <SettingsSectionHeader title={t("serverUpdate.sectionTitle")} />
-      <section {...stylex.props(settingsStyles.card)} aria-label={t("serverUpdate.sectionTitle")}>
+      <SettingsSectionHeader title={title} />
+      <section {...stylex.props(settingsStyles.card)} aria-label={title}>
         <div {...stylex.props(settingsStyles.row)}>
           <span {...stylex.props(settingsStyles.label)}>
             <span {...stylex.props(styles.titleRow)}>

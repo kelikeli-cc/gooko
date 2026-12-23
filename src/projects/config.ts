@@ -384,7 +384,7 @@ async function normalizeProjectFolders(
     if (!expanded || !isAbsolute(expanded) || !isDir(expanded)) {
       throw rawPath
         ? clientError(`Folder does not exist: ${rawPath}`, `文件夹不存在：${rawPath}`)
-        : clientError("Choose an existing folder on this computer", "请选择这台电脑上已有的文件夹");
+        : clientError("Choose an existing folder on the computer running Gooko", "请选择运行 Gooko 的电脑上已有的文件夹");
     }
     const real = realpathSync(expanded);
     if (seen.has(real)) continue;
@@ -411,8 +411,8 @@ async function normalizeProjectFolders(
     setDiskFact(`git:${item.path}`, git);
     if (git && !existingByReal.has(item.path) && !gitAvailable())
       throw clientError(
-        "Git isn’t installed on this Mac, so a Git folder can’t be added yet. Install Apple’s command line tools (xcode-select --install), then try again.",
-        "这台 Mac 还没装 Git，暂时不能添加 Git 文件夹。先安装 Apple 命令行工具（xcode-select --install）再试。",
+        "Git isn’t installed on the computer running Gooko, so a Git folder can’t be added yet. Install Apple’s command line tools there (xcode-select --install), then try again.",
+        "运行 Gooko 的电脑还没装 Git，暂时不能添加 Git 文件夹。先在那里安装 Apple 命令行工具（xcode-select --install）再试。",
       );
     let base = git ? item.base : undefined;
     if (git && base === undefined && !existingByReal.has(item.path)) {

@@ -10,6 +10,7 @@ import { IconArrowRotateClockwise } from "@/icons/central";
 import { colors, typography } from "@/theme/tokens.stylex";
 import type { DoctorCheck } from "../../../../../src/setup/types.ts";
 import { type GookoClient, useClient } from "../../client.ts";
+import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { AppUpdateCard } from "./AppUpdateCard.tsx";
@@ -49,6 +50,8 @@ function SystemStatus({ client }: { client: GookoClient }) {
   const [exporting, setExporting] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const { attention, details } = splitChecks(checks ?? []);
+  const { isLocal, host } = useHostPlace(client);
+  const hinted = [...attention, ...(detailsOpen ? details : [])].some((c) => c.hint);
 
   const checkRow = (c: DoctorCheck, divided: boolean) => {
     const tone = checkTone(c);
@@ -87,7 +90,8 @@ function SystemStatus({ client }: { client: GookoClient }) {
   return (
     <>
       <SettingsSectionHeader
-        title={t("about.statusTitle")}
+        title={isLocal ? t("about.statusTitle") : t("about.statusOn", { host })}
+        description={!isLocal && hinted ? t("about.commandsOn", { host }) : undefined}
         action={
           <>
             <Button size="sm" variant="secondary" loading={checking} icon={<Icon icon={IconArrowRotateClockwise} size={14} />} onClick={check}>
@@ -135,10 +139,11 @@ function SystemStatus({ client }: { client: GookoClient }) {
 export function AboutSettingsSection({ client }: { client: GookoClient }) {
   const t = useT();
   const role = useClient(client, () => client.selfInfo?.user.role);
+  const { isLocal } = useHostPlace(client);
   return (
     <>
       <SettingsPageHeader title={t("settings.about")} />
-      <AppUpdateCard />
+      <AppUpdateCard title={isLocal ? undefined : t("about.appUpdateHere")} />
       {role !== "member" && <ServerUpdateCard client={client} />}
       {role === "owner" && <SystemStatus client={client} />}
     </>

@@ -75,7 +75,7 @@ test("isQuietHoursActive matches boundary inclusivity and server isInQuietHours 
   assert.equal(quietHoursNowPct(new Date(2026, 0, 1, 12, 0)), 50);
 });
 
-test("modelErrorSettingsSection routes network/timeout errors to Host & devices (proxy) and auth errors to Models", () => {
+test("modelErrorSettingsSection routes network/timeout errors to Computer & devices (proxy) and auth errors to Models", () => {
   assert.equal(modelErrorSettingsSection("network"), "devices");
   assert.equal(modelErrorSettingsSection("timeout"), "devices");
   assert.equal(modelErrorSettingsSection("auth"), "models");

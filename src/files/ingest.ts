@@ -49,7 +49,7 @@ export async function convertHeicToJpeg(from: string, to: string): Promise<void>
 
 async function cropSquareAvatarPng(file: string): Promise<Buffer> {
   const sips = "/usr/bin/sips";
-  if (!existsSync(sips)) throw clientError("Couldn’t process this image on this computer", "这台电脑无法处理这张图片");
+  if (!existsSync(sips)) throw clientError("Couldn’t process this image", "无法处理这张图片");
   return await withSipsSlot(async () => {
     const dir = await mkdtemp(join(tmpdir(), "gooko-avatar-"));
     try {

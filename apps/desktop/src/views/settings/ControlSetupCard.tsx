@@ -112,7 +112,11 @@ export function ControlSetupCard({
 
   return (
     <>
-      <SettingsSectionHeader title={t("automation.setup.title")} description={t("automation.setup.desc")} first />
+      <SettingsSectionHeader
+        title={t("automation.setup.title")}
+        description={isLocal ? t("automation.setup.desc") : t("automation.setup.descRemote", { host: hostName })}
+        first
+      />
       <section {...stylex.props(settingsStyles.card)} aria-label={t("automation.setup.title")}>
         {steps.map(({ id, done }, index) => {
           const { title, text, action } = rows[id];

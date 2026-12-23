@@ -122,7 +122,7 @@ export async function linkPiAuth(home: GookoHome, userHome = homedir()): Promise
     () => [source, target],
     () => {
       if (linkTarget(target) === source) return;
-      if (!existsSync(source)) throw clientError("This computer has no Pi sign-ins to use", "这台电脑上没有可用的 Pi 登录");
+      if (!existsSync(source)) throw clientError("The computer running Gooko has no Pi sign-ins to use", "运行 Gooko 的电脑上没有可用的 Pi 登录");
       if (sameFile(target, kept)) rmSync(kept);
       const own = present(target);
       if (own && present(kept))

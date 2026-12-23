@@ -104,7 +104,7 @@ export function outcomeNotice(report: UpdateReport): string {
 function localizeUpdateReason(reason: string, language?: ClientLanguage): string {
   if (language !== "zh-CN") return reason;
   if (reason === "the server does not run under a service manager, so nothing would start it again") {
-    return "Gooko 在这台电脑上未以系统后台服务运行，更新后无法自动重启";
+    return "Gooko 未以系统后台服务运行，更新后无法自动重启";
   }
   if (reason === "the install's checkout is not on a branch (detached HEAD), so it cannot fast-forward") {
     return "当前代码目录处于游离 HEAD 状态，无法直接更新";

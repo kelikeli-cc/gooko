@@ -17,7 +17,8 @@ import type { NetworkReason, SetupStatus, SetupStep } from "../../../../../src/s
 import { type GookoClient, useClient } from "../../client.ts";
 import { DEFAULT_GOOKO, gookoIdentityOf } from "../../components/GookoIdentity.tsx";
 import { ProviderMark, providerLabel } from "../../components/ProviderMark.tsx";
-import { type PlainMessageKey, useT } from "../../i18n.ts";
+import { useHostPlace } from "../../hostPlace.ts";
+import { type ParamMessageKey, type PlainMessageKey, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { styles } from "../Onboarding.styles.ts";
 import { GookoFace } from "../onboarding/GookoFace.tsx";
@@ -53,12 +54,18 @@ const MODEL_HEADS: Record<Exclude<ModelStage["at"], "ready">, { title: PlainMess
   testing: { title: "setup.modelTestingTitle", subtitle: "setup.modelTestingHint" },
 };
 
-/** Why the network step is shown, in place of its general description. */
-const NETWORK_REASONS: Record<NetworkReason, PlainMessageKey> = {
+/** Why the network step is shown, or its general description; it is the host's network, which may not be this computer's. */
+const NETWORK_WHY = {
   env: "setup.networkWhyEnv",
   system: "setup.networkWhySystem",
   test: "setup.networkWhyTest",
-};
+  none: "setup.networkDesc",
+} as const satisfies Record<NetworkReason | "none", PlainMessageKey>;
+const NETWORK_WHY_REMOTE = {
+  system: "setup.networkWhySystemRemote",
+  test: "setup.networkWhyTestRemote",
+  none: "setup.networkDescRemote",
+} as const satisfies Record<Exclude<NetworkReason, "env"> | "none", ParamMessageKey>;
 
 /** A provider's error is often its JSON body: its `message` is the part worth reading. */
 const providerMessage = (error: string) => /"message"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(error)?.[1] ?? error;
@@ -118,8 +125,11 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onMod
   }, []);
   const stage: ModelStage = modelStage ?? { at: step === "test" ? "choosing" : "signIn" };
   const gooko = gookoIdentityOf(useClient(client, () => client.conversations.find((c) => c.kind === "main")));
-  const remote = useClient(client, () => !client.isLocal);
+  const { isLocal, host } = useHostPlace(client);
+  const remote = !isLocal;
   const networkReason = status.network.reason ?? (back === "network" ? "test" : undefined);
+  const why = networkReason ?? "none";
+  const networkWhy = remote && why !== "env" ? t(NETWORK_WHY_REMOTE[why], { host }) : t(NETWORK_WHY[why]);
   const ready = visibleStep === "model" && stage.at === "ready";
   const signingIn = visibleStep === "model" && stage.at === "signIn" && picked !== undefined;
   const of = hostStep || shown.includes("git") ? 3 : 2;
@@ -162,9 +172,7 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onMod
             <GitStep client={client} onStatus={onStatus} />
           </>
         )}
-        {visibleStep === "network" && (
-          <NetworkStep client={client} status={status} why={networkReason ? NETWORK_REASONS[networkReason] : "setup.networkDesc"} onDone={refresh} />
-        )}
+        {visibleStep === "network" && <NetworkStep client={client} status={status} why={networkWhy} onDone={refresh} />}
         {visibleStep === "model" && (
           <>
             {stage.at === "ready" ? (
@@ -173,7 +181,9 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onMod
             ) : (
               <OnboardingHead
                 title={signingIn ? (signInHead?.title ?? "") : t(MODEL_HEADS[stage.at].title)}
-                subtitle={signingIn ? signInHead?.intro : t(MODEL_HEADS[stage.at].subtitle)}
+                subtitle={
+                  signingIn ? signInHead?.intro : remote && stage.at === "signIn" ? t("setup.modelDescRemote", { host }) : t(MODEL_HEADS[stage.at].subtitle)
+                }
               />
             )}
             <ModelVerifyStep
