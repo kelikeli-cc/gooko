@@ -82,7 +82,7 @@ type DraftParts = ConversationView["draft"]["parts"];
 type DisplayItem =
   | { kind: "notice"; id: string; entry: ProjectedNoticeEntry }
   | { kind: "compaction"; id: string; entry: ProjectedCompactionEntry }
-  | { kind: "trigger"; id: string; entry: ProjectedTriggerEntry; trigger: ParsedSystemTrigger; absorb: boolean; timestamp?: number }
+  | { kind: "trigger"; id: string; entry: ProjectedTriggerEntry; trigger: ParsedSystemTrigger; absorb: boolean }
   | { kind: "user"; id: string; entry: ProjectedUserEntry }
   | { kind: "assistant"; id: string; entries: ProjectedAssistantEntry[] };
 
@@ -719,7 +719,6 @@ export function Conversation({
             entry,
             trigger: buildSystemTrigger({ intent: entry.intent, name: entry.name, details: entry.details, rawBody: entry.body }),
             absorb: entry.absorb,
-            timestamp: entry.timestamp,
           });
           break;
         case "user":

@@ -9,7 +9,6 @@ export interface TriggerTimelineItem {
   readonly id: string;
   readonly trigger: ParsedSystemTrigger;
   readonly absorb?: boolean;
-  readonly timestamp?: number;
 }
 
 export type TriggerLinkableItem = TriggerTimelineItem | { readonly kind: "notice" | "compaction" | "user" | "assistant"; readonly id: string };
