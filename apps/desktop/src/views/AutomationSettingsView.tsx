@@ -3,9 +3,8 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { StatusText } from "@/components/StatusText";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { Switch } from "@/components/ui/Switch";
@@ -13,13 +12,12 @@ import { toast } from "@/components/ui/Toaster";
 import { ToggleGroup } from "@/components/ui/ToggleGroup";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowRotateClockwise, IconCircleInfo, IconGlobe2, IconMacbook, IconSquareArrowTopRight, IconStopCircle } from "@/icons/central";
-import { sharedStyles } from "@/theme/shared.styles";
-import { CUA_DRIVER_INSTALL } from "../../../../src/shared/cua-driver.ts";
 import { type AutomationControlSettings, type GookoClient, type McpRoleScope, useClient } from "../client.ts";
-import { CopyButton } from "../components/CopyButton.tsx";
 import { shortHome } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
+import { ControlSetupCard } from "./settings/ControlSetupCard.tsx";
+import { controlSteps } from "./settings/controlSetup.ts";
 import { automationQuery, errorText, useAutomationAction, useQueryErrorNotice } from "./settings/queries.ts";
 import { SettingsFold } from "./settings/SettingsFold.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
@@ -31,10 +29,16 @@ const ROLES = ["main", "session", "run"] as const;
 
 export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const t = useT();
-  const statusQuery = useQuery(automationQuery(client));
+  const owner = useClient(client, () => client.selfInfo?.user.role !== "member");
+  const statusQuery = useQuery({
+    ...automationQuery(client),
+    // Something is still to be set up on the host: seen as soon as it is done, without a refresh.
+    refetchInterval: (query) => (owner && query.state.data && controlSteps(query.state.data).length > 0 ? 3_000 : false),
+  });
   const status = statusQuery.data;
   const loading = statusQuery.isPending && statusQuery.isFetching;
-  const refreshing = statusQuery.isFetching && Boolean(status);
+  const [asked, setAsked] = useState(false);
+  const refreshing = asked && statusQuery.isFetching;
   const loadError = statusQuery.isError ? errorText(statusQuery.error) : "";
   const save = useAutomationAction<Partial<Record<"browserControl" | "computerControl", AutomationControlSettings>>>(client, "save_automation_settings");
   const openBrowser = useAutomationAction(client, "browser_open_login");
@@ -46,14 +50,16 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const serverHost = useClient(client, () => client.serverHost);
   const hostInfo = useClient(client, () => client.hostInfo);
   // The switches are the shared setup: the owner's to change, everyone's to see. A person's own browser is theirs.
-  const owner = useClient(client, () => client.selfInfo?.user.role !== "member");
   const hasOthers = useHasOtherPeople(client);
 
   // A failed load says so in the app's error banner (the page keeps the last status it had).
   const showLoadError = useCallback((message: string) => client.showError(message), [client]);
   useQueryErrorNotice(statusQuery, showLoadError);
 
-  const load = () => void statusQuery.refetch();
+  const load = () => {
+    setAsked(true);
+    void statusQuery.refetch().finally(() => setAsked(false));
+  };
   const showError = (err: unknown) => client.showError(errorText(err));
 
   const updateControl = (target: "browserControl" | "computerControl", next: AutomationControlSettings) =>
@@ -115,8 +121,9 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const browser = status?.browser;
   const computer = status?.computer;
   const cuaPermsReady = Boolean(computer?.installed && computer.accessibility === true && computer.screenRecording === true);
-  const cuaNeedsPermission = Boolean(computer?.installed && (computer.accessibility === false || computer.screenRecording === false));
-  const showPermsRow = Boolean(computer?.installed && computer.settings.enabled && !cuaPermsReady);
+  const steps = status ? controlSteps(status) : [];
+  // Not usable yet: the owner has the steps above, anyone else is told whose they are.
+  const pending = steps.length === 0 ? undefined : owner ? t("automation.setup.afterSetup") : t("automation.setup.ownerSetsUp");
 
   const openLoginBtn = browser && (
     <Button
@@ -134,8 +141,13 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const browserScoped = Boolean(browser?.settings.enabled);
   const computerScoped = Boolean(computer?.installed && computer.settings.enabled);
 
-  const computerPermText = !computer?.installed ? undefined : cuaPermsReady ? t("automation.permsReadySummary") : t("automation.permsPendingSummary");
-  const computerToggleSubtitle = computerPermText && computer?.version ? `${computerPermText} (CuaDriver v${computer.version})` : computerPermText;
+  const computerToggleSubtitle = !cuaPermsReady
+    ? computer?.settings.enabled
+      ? pending
+      : undefined
+    : computer?.version
+      ? `${t("automation.permsReadySummary")} (CuaDriver v${computer.version})`
+      : t("automation.permsReadySummary");
 
   return (
     <>
@@ -169,10 +181,11 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
         </section>
       ) : (
         <>
+          {owner && status && steps.length > 0 && <ControlSetupCard client={client} steps={steps} computer={status.computer} hostName={hostName} />}
           <SettingsSectionHeader
             title={t("automation.browserTitle")}
             description={t(hasOthers ? "automation.browserDesc" : "automation.browserDescSolo")}
-            first
+            first={!owner || steps.length === 0}
           />
           {loading && !status ? (
             <CardSkeleton rows={1} variant="list" label={t("chat.loading")} />
@@ -187,7 +200,6 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                     <span {...stylex.props(settingsStyles.label)}>
                       <b {...stylex.props(settingsStyles.labelTitle)}>
                         <span>{t("automation.browserToggle")}</span>
-                        {!browser.available && <Badge tone="danger">{t("automation.chromeMissing")}</Badge>}
                         {browser.lease ? (
                           <StatusText tone="ok">{t("automation.leasedBy", { who: browser.lease.holderTitle ?? browser.lease.holder })}</StatusText>
                         ) : (
@@ -195,7 +207,9 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                           browser.running && <StatusText tone="ok">{t("automation.browserRunning", { count: browser.tabCount })}</StatusText>
                         )}
                       </b>
-                      <small {...stylex.props(settingsStyles.labelDesc)}>{t("automation.browserToggleHint")}</small>
+                      <small {...stylex.props(settingsStyles.labelDesc)}>
+                        {(!browser.available && browser.settings.enabled && pending) || t("automation.browserToggleHint")}
+                      </small>
                     </span>
                   </span>
                   <span {...stylex.props(settingsStyles.control)}>
@@ -208,7 +222,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                   </span>
                 </div>
 
-                {(browser.settings.enabled || browser.running) && (
+                {browser.available && (browser.settings.enabled || browser.running) && (
                   <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
                     <span {...stylex.props(settingsStyles.label)} title={shortHome(browser.profileDir)}>
                       <b {...stylex.props(settingsStyles.labelTitle)}>{t("automation.browserLoginRow")}</b>
@@ -256,11 +270,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                       <span {...stylex.props(settingsStyles.label)}>
                         <b {...stylex.props(settingsStyles.labelTitle)}>
                           <span>{t("automation.computerToggle")}</span>
-                          {!computer.installed ? (
-                            <Badge tone="warning">{t("automation.notInstalled")}</Badge>
-                          ) : cuaNeedsPermission ? (
-                            <Badge tone="warning">{t("automation.needsPermission")}</Badge>
-                          ) : computer.lease ? (
+                          {computer.lease ? (
                             <StatusText tone="ok">{t("automation.leasedBy", { who: computer.lease.holderTitle ?? computer.lease.holder })}</StatusText>
                           ) : computer.updateAvailable && computer.latestVersion ? (
                             <StatusText dot={false}>{`↑ v${computer.latestVersion}`}</StatusText>
@@ -278,75 +288,6 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                       />
                     </span>
                   </div>
-
-                  {!computer.installed && (
-                    <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-                      <span {...stylex.props(settingsStyles.label)}>
-                        <b {...stylex.props(settingsStyles.labelTitle)}>
-                          {isLocal ? t("automation.installTitle") : t("automation.installTitleRemote", { host: hostName })}
-                        </b>
-                        <small {...stylex.props(settingsStyles.labelDesc, sharedStyles.mono)}>{CUA_DRIVER_INSTALL}</small>
-                        <small {...stylex.props(settingsStyles.labelDesc)}>{t("automation.installHint")}</small>
-                      </span>
-                      <span {...stylex.props(settingsStyles.control)}>
-                        <CopyButton value={CUA_DRIVER_INSTALL} label={t("automation.copyInstall")} />
-                      </span>
-                    </div>
-                  )}
-
-                  {showPermsRow && (
-                    <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-                      <span {...stylex.props(settingsStyles.label)}>
-                        <b {...stylex.props(settingsStyles.labelTitle)}>{t("automation.permsTitle")}</b>
-                        <small {...stylex.props(settingsStyles.labelDesc)}>
-                          {isLocal ? t("automation.permsHintLocal") : t("automation.permsHintRemote", { host: hostName })}
-                        </small>
-                      </span>
-                      <span {...stylex.props(settingsStyles.control, settingsStyles.controlWrap)}>
-                        {computer.accessibility !== true &&
-                          (isLocal && owner ? (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              icon={<Icon icon={IconSquareArrowTopRight} size={14} />}
-                              onClick={() => void client.openSystemSettings("accessibility")}
-                            >
-                              {t("automation.openPermAccessibility")}
-                            </Button>
-                          ) : (
-                            <StatusText tone={computer.accessibility === false ? "warn" : "muted"}>
-                              {t("automation.permAccessibility")} ·{" "}
-                              {computer.accessibility === false ? t("automation.permMissing") : t("automation.permUnknown")}
-                            </StatusText>
-                          ))}
-                        {computer.screenRecording !== true &&
-                          (isLocal && owner ? (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              icon={<Icon icon={IconSquareArrowTopRight} size={14} />}
-                              onClick={() => void client.openSystemSettings("screenRecording")}
-                            >
-                              {t("automation.openPermScreen")}
-                            </Button>
-                          ) : (
-                            <StatusText tone={computer.screenRecording === false ? "warn" : "muted"}>
-                              {t("automation.permScreen")} · {computer.screenRecording === false ? t("automation.permMissing") : t("automation.permUnknown")}
-                            </StatusText>
-                          ))}
-                        {!isLocal && (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            icon={<Icon icon={IconSquareArrowTopRight} size={14} />}
-                            onClick={() => void client.openScreenSharing()}
-                          >
-                            {t("automation.screenSharing")}
-                          </Button>
-                        )}
-                      </span>
-                    </div>
-                  )}
 
                   {computer.installed &&
                     computer.settings.enabled &&

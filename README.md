@@ -46,7 +46,7 @@ used from a third-party client such as Gooko is set by each provider's terms; ch
 The app carries the server, its Node and Pi's search tools: conversations, memory, routines and the apps work with
 nothing else installed. Some features use tools of their own. First-run setup offers to install Git, and Settings →
 Updates & about → System status checks for Git and has a line for each tool in the table below but Xcode and the
-Android SDK (for `gh`, whether it is signed in); Settings → Browser & computer use shows the command that installs
+Android SDK (for `gh`, whether it is signed in); Settings → Browser & computer use shows how to install
 cua-driver. The other tools are used when they are found on the server's `PATH`, which it takes from your login shell
 when it starts: a tool installed later is found once the server restarts.
 
@@ -54,7 +54,7 @@ when it starts: a tool installed later is found once the server restarts.
 |---|---|
 | Coding sessions in Git projects, versioned memory | Git (Apple's command line tools: `xcode-select --install`) |
 | Pull request follow-up (GitHub only) | [GitHub CLI](https://cli.github.com) (`gh`), signed in |
-| Computer control | [cua-driver](https://github.com/trycua/cua) (`CUA_DRIVER_RS_VERSION=0.78.0 /bin/bash -c "$(curl -fsSL https://cua.ai/driver/install.sh)"`), with Accessibility and Screen Recording allowed |
+| Computer control | [cua-driver](https://github.com/trycua/cua) (Settings → Browser & computer use installs it), with Accessibility and Screen Recording allowed |
 | Browser control (a dedicated Chrome per person) | cua-driver and Google Chrome |
 | Agents testing web pages and Electron apps | [agent-browser](https://github.com/vercel-labs/agent-browser) |
 | Agents testing on simulators and devices | [agent-device](https://github.com/callstack/agent-device); Xcode for iOS simulators, the Android SDK for Android |

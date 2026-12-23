@@ -23,10 +23,11 @@ import { classifyDriverError, readDriverOutcome } from "./computer-errors.ts";
 import { isBlockedHotkey } from "./computer-hotkeys.ts";
 import { CuaSessions, SESSION_TOOLS } from "./computer-sessions.ts";
 import { type ReadScope, SnapshotTracker, withElements } from "./computer-snapshots.ts";
+import { type CuaDaemonKeeper, driverPermissions } from "./cua-daemon.ts";
 import { HostActivity } from "./host-activity.ts";
 import type { LeaseInfo, LeaseManager } from "./lease.ts";
 import { type McpCallResponse, type McpToolSchema, StdioMcpClient } from "./mcp-stdio.ts";
-import { CUA_DRIVER_INSTALL, olderThanTested, TESTED_CUA_DRIVER } from "./shared/cua-driver.ts";
+import { olderThanTested, TESTED_CUA_DRIVER } from "./shared/cua-driver.ts";
 
 const MACOS_CUA_CANDIDATES = ["/Applications/CuaDriver.app/Contents/MacOS/cua-driver", "/opt/homebrew/bin/cua-driver", "/usr/local/bin/cua-driver"];
 /** Where the driver's Linux installer puts it (cua.ai/docs/cua-driver), before PATH. */
@@ -120,8 +121,9 @@ export function findCuaDriverBinary(env: NodeJS.ProcessEnv = process.env, option
     return cuaBinCache.bin;
   }
   let found: string | undefined;
-  if (override && existsSync(override)) {
-    found = override;
+  if (override) {
+    // The one it names, or none: not another one that happens to be there.
+    if (existsSync(override)) found = override;
   } else {
     for (const candidate of process.platform === "darwin" ? MACOS_CUA_CANDIDATES : linuxCuaCandidates(env)) {
       if (existsSync(candidate)) {
@@ -232,6 +234,22 @@ function parseMcpContent(
   return { text: joined, parsed, imagePath, mimeType };
 }
 
+const NOT_INSTALLED =
+  "CuaDriver is not installed on the host Mac. Your person sets it up in Gooko's Settings → Browser & computer use (one install and two macOS permissions).";
+
+const SETTING_UP =
+  "CuaDriver was just installed and is still being set up. Your person finishes its guide, or grants the permissions in Gooko's Settings → Browser & computer use; then try again.";
+/** How long a driver that just appeared may be in its own guide. */
+const GUIDE_MS = 10 * 60_000;
+const LOOK_AGAIN_MS = 15_000;
+
+export interface DriverSetup {
+  /** Keeps the driver's daemon Gooko's own (the live install only). */
+  readonly daemon?: Pick<CuaDaemonKeeper, "has" | "ready" | "forget"> | undefined;
+  /** The driver was not there before and is now. */
+  readonly installed?: () => void;
+}
+
 export class ComputerController {
   readonly #leases: LeaseManager;
   readonly #snapshots = new SnapshotTracker();
@@ -246,11 +264,48 @@ export class ComputerController {
   readonly #sessions: CuaSessions;
   readonly #host: HostActivity;
 
-  constructor(leases: LeaseManager, people: ComputerPeople = NO_PEOPLE, host: HostActivity = new HostActivity()) {
+  readonly #setup: DriverSetup;
+  /** No driver when last looked. */
+  #absent = !this.installed();
+  #appearedAt = Number.NEGATIVE_INFINITY;
+  #watch: NodeJS.Timeout | undefined;
+  #stopped = false;
+
+  constructor(leases: LeaseManager, people: ComputerPeople = NO_PEOPLE, host: HostActivity = new HostActivity(), setup: DriverSetup = {}) {
+    this.#setup = setup;
     this.#leases = leases;
     this.#people = people;
     this.#host = host;
     this.#sessions = new CuaSessions((id) => people.sessionLabel(id));
+    // It may be installed with nobody looking at the settings.
+    if (this.#absent && setup.installed) this.#watch = setInterval(() => this.#look(), LOOK_AGAIN_MS).unref();
+  }
+
+  /** The driver's path, noticing when it comes and goes. */
+  #look(): string | undefined {
+    const bin = findCuaDriverBinary(process.env, { fresh: true });
+    if (!bin) {
+      this.#absent = true;
+      this.#setup.daemon?.forget();
+    } else if (this.#absent) {
+      this.#absent = false;
+      this.#appearedAt = Date.now();
+      clearInterval(this.#watch);
+      this.#setup.installed?.();
+    }
+    return bin;
+  }
+
+  /** Its daemon is not Gooko's yet and its own guide may be open: a restart would break into it. */
+  async #inGuide(bin: string): Promise<{ accessibility?: boolean; screenRecording?: boolean } | undefined> {
+    if (!this.#setup.daemon || this.#setup.daemon.has(bin)) return undefined;
+    const permissions = await driverPermissions(bin);
+    return permissions?.accessibility && permissions.screenRecording ? undefined : (permissions ?? {});
+  }
+
+  /** Why there is no client. */
+  #unavailable(): { code: string; error: string } {
+    return this.installed() ? { code: "CUA_SETTING_UP", error: SETTING_UP } : { code: "CUA_NOT_INSTALLED", error: NOT_INSTALLED };
   }
 
   /** Waits (up to QUEUE_WAIT_MS, in turn) for the computer; undefined once it is this conversation's. */
@@ -269,11 +324,16 @@ export class ComputerController {
     };
   }
 
-  #getClient(): StdioMcpClient | undefined {
+  async #getClient(): Promise<StdioMcpClient | undefined> {
     const bin = findCuaDriverBinary();
     if (!bin) return undefined;
+    // A browser needs neither permission, so without them this holds only while the guide may be open.
+    if (Date.now() - this.#appearedAt < GUIDE_MS && (await this.#inGuide(bin))) return undefined;
+    // Before the connection: the daemon may be replaced by one with Gooko's policy.
+    await this.#setup.daemon?.ready(bin);
+    if (this.#stopped) return undefined;
     if (this.#client && this.#clientBin === bin) return this.#client;
-    void this.#client?.close();
+    void this.#client?.close().catch(() => undefined);
     this.#clientBin = bin;
     this.#client = new StdioMcpClient(bin);
     return this.#client;
@@ -289,8 +349,11 @@ export class ComputerController {
    * (src/browser-control.ts) runs in a session of its own. A refusal comes back as not ok, with its code.
    */
   async driverCall(sessionKey: string, tool: string, args: Record<string, unknown>, evidenceDir: string, timeoutMs?: number): Promise<DriverResult> {
-    const client = this.#getClient();
-    if (!client) return { ok: false, code: "CUA_NOT_INSTALLED", text: "CuaDriver is not installed on the host Mac." };
+    const client = await this.#getClient();
+    if (!client) {
+      const { code, error } = this.#unavailable();
+      return { ok: false, code, text: error };
+    }
     try {
       const resp = await this.#sessions.call(client, sessionKey, tool, args, timeoutMs);
       const parsed = parseMcpContent(resp, evidenceDir, `cua-${tool}`);
@@ -323,6 +386,8 @@ export class ComputerController {
   }
 
   async stop(): Promise<void> {
+    this.#stopped = true;
+    clearInterval(this.#watch);
     this.#recordings.clear();
     this.#leases.forceRelease("computer");
     await this.#client?.close();
@@ -330,7 +395,7 @@ export class ComputerController {
   }
 
   async status(options: { connect?: boolean } = {}): Promise<ComputerStatus> {
-    const binaryPath = findCuaDriverBinary(process.env, { fresh: true });
+    const binaryPath = this.#look();
     if (!binaryPath) {
       return {
         installed: false,
@@ -348,7 +413,10 @@ export class ComputerController {
         lease: this.#leases.inspect("computer"),
       };
     }
-    const client = this.#getClient()!;
+    // Just looking restarts no daemon before both permissions are there.
+    const guide = await this.#inGuide(binaryPath);
+    const client = guide ? undefined : await this.#getClient();
+    if (!client) return { installed: true, binaryPath, connected: false, toolCount: 0, ...guide, lease: this.#leases.inspect("computer") };
     try {
       const tools = await client.listTools();
       let version: string | undefined;
@@ -476,12 +544,11 @@ export class ComputerController {
   }
 
   async listTools(names?: readonly string[]) {
-    const client = this.#getClient();
+    const client = await this.#getClient();
     if (!client) {
       return {
         ok: false,
-        code: "CUA_NOT_INSTALLED",
-        error: `CuaDriver is not installed on the host Mac. Your person installs it with \`${CUA_DRIVER_INSTALL}\` and grants Accessibility + Screen Recording permissions.`,
+        ...this.#unavailable(),
       };
     }
     const tools = (await client.listTools()).filter((t) => !SESSION_TOOLS.has(t.name) && !BROWSER_ONLY(t.name) && !RETIRED_TOOLS.has(t.name));
@@ -518,12 +585,11 @@ export class ComputerController {
       return { ok: true, data: { released } };
     }
 
-    const client = this.#getClient();
+    const client = await this.#getClient();
     if (!client) {
       return {
         ok: false,
-        code: "CUA_NOT_INSTALLED",
-        error: `CuaDriver is not installed on the host Mac. Your person installs it with \`${CUA_DRIVER_INSTALL}\` and grants Accessibility + Screen Recording permissions.`,
+        ...this.#unavailable(),
       };
     }
 

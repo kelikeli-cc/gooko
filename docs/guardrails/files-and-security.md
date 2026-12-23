@@ -54,7 +54,9 @@ Read this before changing `src/files/`, the desktop file proxy (`apps/desktop/el
   caught; it also refuses a regular file with any execute bit (`(mode & 0o111) !== 0`). `gooko:openInApp` opens only a
   folder, only on the server's own Mac, and only in an app of the table in `apps/desktop/electron/open-in-apps.ts`,
   launched by its bundle identifier (`open -b`); `gooko:openInApps` lists the table's apps Launch Services finds by the
-  same identifiers, under the same conditions, and launches nothing. `gooko:openMediaInApp` accepts
+  same identifiers, under the same conditions, and launches nothing. `gooko:installComputerControl` takes nothing from
+  the window: it writes the app's own script `0700` to a new temporary folder and opens it in Terminal, only on the
+  server's own Mac. `gooko:openMediaInApp` accepts
   only extensions in `apps/desktop/electron/safe-preview-exts.json` and writes the preview `0600`. On iOS, `FileCache`
   keeps `maxDiskBytes` 100 MiB on disk and 40 MiB in memory, and opens a file through a hard link at
   `open/<id>/<sanitizedDisplayName>`.

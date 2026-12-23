@@ -68,6 +68,8 @@ export interface BrowserDriver {
 
 export interface BrowserStatus {
   readonly available: boolean;
+  /** Google Chrome is on the host (`available` also wants the driver). */
+  readonly chrome: boolean;
   readonly running: boolean;
   readonly profileDir: string;
   readonly tabCount: number;
@@ -234,8 +236,10 @@ export class BrowserController {
 
   status(): BrowserStatus {
     const running = this.#bound !== undefined && alive(this.#bound.pid);
+    const chrome = process.platform !== "darwin" || existsSync(CHROME_APP);
     return {
-      available: this.#driver.installed() && (process.platform !== "darwin" || existsSync(CHROME_APP)),
+      available: this.#driver.installed() && chrome,
+      chrome,
       running,
       profileDir: this.profileDir,
       tabCount: running ? (this.#bound?.tabs.length ?? 0) : 0,

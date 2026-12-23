@@ -293,8 +293,6 @@ export interface MessageParams {
   "automation.leasedBy": { readonly who: string | number };
   "automation.openLoginRemoteTip": { readonly host: string | number };
   "automation.browserOpenedRemote": { readonly host: string | number };
-  "automation.permsHintRemote": { readonly host: string | number };
-  "automation.installTitleRemote": { readonly host: string | number };
   "assistants.editTitle": { readonly name: string | number };
   "assistants.deleteTitle": { readonly name: string | number };
   "assistants.deleteBody": { readonly name: string | number };
@@ -356,4 +354,7 @@ export interface MessageParams {
   "onboarding.preview.hello": { readonly name: string | number };
   "onboarding.remoteHow2": { readonly path: string | number };
   "modelAuth.titleKey": { readonly name: string | number };
+  "automation.setup.driverRemote": { readonly host: string | number };
+  "automation.setup.permissionsRemote": { readonly host: string | number };
+  "automation.setup.chromeRemote": { readonly host: string | number };
 }
