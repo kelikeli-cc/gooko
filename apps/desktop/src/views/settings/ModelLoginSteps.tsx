@@ -78,7 +78,8 @@ export function ModelLoginSteps({ flow, action }: { flow: ModelLoginFlow; action
     const key = words(text);
     return key ? t(key) : text;
   };
-  const notice = login?.notice;
+  // A server from before `notice` had it as the latest line, the one with links.
+  const notice = login?.notice ?? (login?.links?.length ? login.messages.at(-1) : undefined);
   const reason = login?.error || error;
   const field = (
     <form id={FORM_ID} onSubmit={flow.submit}>

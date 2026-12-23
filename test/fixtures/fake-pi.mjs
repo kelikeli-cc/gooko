@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 
-// The models it can use, read once at start like Pi's snapshot (FAKE_PI_MODELS_FILE: a JSON list; FAKE_PI_MODELS_MS: how long it takes to say them).
+// The models it can use, read once at start like Pi's snapshot (FAKE_PI_MODELS_FILE: a JSON list; FAKE_PI_MODELS_MS: how long it takes to say them; FAKE_PI_SET_MODEL_MS: to take one).
 const models = process.env.FAKE_PI_MODELS_FILE ? JSON.parse(readFileSync(process.env.FAKE_PI_MODELS_FILE, "utf8")) : [{ provider: "test", id: "mock" }];
 
 const entries = [];
@@ -65,20 +65,27 @@ const run = (message) => {
   }
 };
 
+// How long it takes to say how it is (a slow start).
+const slow = Number(process.env.FAKE_PI_STATE_MS ?? 0);
+
 function handle(command) {
   if (hung && (command.type === "clear_queue" || command.type === "abort")) return;
   const reply = (data, extra = {}) =>
     write({ id: command.id, type: "response", command: command.type, success: true, ...(data === undefined ? {} : { data }), ...extra });
   switch (command.type) {
-    case "get_state":
-      return reply({
+    case "get_state": {
+      const state = {
         model: { provider: "test", id: "mock" },
         thinkingLevel: "off",
         isStreaming: streaming,
         isCompacting: compacting,
         sessionFile: undefined,
         pendingMessageCount: queue.steering.length + queue.followUp.length,
-      });
+      };
+      return slow ? setTimeout(() => reply(state), slow) : reply(state);
+    }
+    case "set_model":
+      return setTimeout(() => reply(), Number(process.env.FAKE_PI_SET_MODEL_MS ?? 0));
     case "get_entries": {
       const at = command.since ? entries.findIndex((e) => e.id === command.since) : -1;
       if (command.since && at === -1) return write({ id: command.id, type: "response", command: "get_entries", success: false, error: "unknown entry" });

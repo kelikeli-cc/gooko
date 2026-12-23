@@ -239,12 +239,15 @@ test("the window is told whether the server is this computer's own: before it an
     connect({ urls: ["wss://192.168.1.3:4801"], fp: fingerprint, token: "t", deviceId: "d1" });
     assert.deepEqual(told.at(-1), ["connecting", true], "its certificate is here");
     // The server knows better: this connection reached it through something that forwards.
-    status("connected");
     welcome(false);
+    assert.deepEqual(status("connected"), ["connected", false]);
     assert.deepEqual(status("offline"), ["offline", false]);
     // Another computer's server through a port forwarded to this one.
     connect({ urls: ["wss://127.0.0.1:4801"], fp: "AA", token: "t", deviceId: "d2" });
     assert.deepEqual(told.at(-1), ["connecting", false]);
+    // Its word alone opens nothing on this Mac.
+    welcome(true);
+    assert.deepEqual(status("connected"), ["connected", false]);
     connect({ urls: ["wss://192.168.1.3:4801"], fp: fingerprint, token: "t", deviceId: "d1" });
     assert.deepEqual(status("revoked"), ["revoked", false]);
   } finally {

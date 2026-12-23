@@ -75,7 +75,10 @@ async function fakeClient(
   send: (message: ClientMessage, reply: (message: ServerMessage) => void) => void,
   bridgeExtra: Record<string, unknown> = {},
 ) {
-  const bridge: { onStatus: (status: ConnectionStatus) => void; onMessage: (message: ServerMessage) => void } = { onStatus: () => {}, onMessage: () => {} };
+  const bridge: { onStatus: (status: ConnectionStatus, isLocal?: boolean) => void; onMessage: (message: ServerMessage) => void } = {
+    onStatus: () => {},
+    onMessage: () => {},
+  };
   const globals = {
     document: { documentElement: {} },
     localStorage: { getItem: () => "en" },
@@ -83,7 +86,7 @@ async function fakeClient(
       addEventListener() {},
       gooko: {
         state: async () => undefined,
-        onStatus: (listener: (status: ConnectionStatus) => void) => {
+        onStatus: (listener: (status: ConnectionStatus, isLocal?: boolean) => void) => {
           bridge.onStatus = listener;
           return () => undefined;
         },
@@ -463,4 +466,14 @@ test("older history the host could not be sent, the connection going before its 
   bridge.onMessage(snapshot([], { delta: 79, total: 79 }));
   assert.deepEqual(historyAsks(sent), [30, 30]);
   stop();
+});
+
+test("whether the server is this computer's own is what the main process says, kept until it says otherwise", async (ctx) => {
+  const { client, bridge } = await fakeClient(ctx, () => {});
+  bridge.onStatus("connecting", true);
+  assert.equal(client.isLocal, true);
+  bridge.onMessage({ t: "welcome", conversations: [], projects: [], self: { isLocal: false } } as unknown as ServerMessage);
+  assert.equal(client.isLocal, true);
+  bridge.onStatus("connected", false);
+  assert.equal(client.isLocal, false);
 });

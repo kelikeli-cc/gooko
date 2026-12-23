@@ -78,9 +78,9 @@ function livesHere(fp: string): boolean {
 }
 
 /**
- * Whether the server paired with is this computer's own. What it last said counts, connected or not: it alone knows of a
- * connection forwarded to it. Before its first `welcome` its certificate tells. The one answer there is: the window
- * gets it with every status (`gooko:status`) and works out none itself.
+ * Whether the server paired with is this computer's own: its certificate is here, and it did not say otherwise (it alone
+ * knows of a connection forwarded to it). That it says so is not enough, as this opens the Mac's files and apps to what
+ * it sends. The one answer there is: the window gets it with every status (`gooko:status`) and works out none itself.
  */
 export function createServerPlace() {
   let fp: string | undefined;
@@ -94,7 +94,7 @@ export function createServerPlace() {
     said(isLocal: boolean | undefined): void {
       last = isLocal ?? last;
     },
-    isHere: (): boolean => last ?? (fp !== undefined && livesHere(fp)),
+    isHere: (): boolean => fp !== undefined && last !== false && livesHere(fp),
   };
 }
 

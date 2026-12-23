@@ -445,8 +445,9 @@ test("after a sign-in change the model list comes from a child started since, no
   }
 });
 
-test("a sign-in while the models are being listed neither cuts the answer off nor gives the list from before it", async () => {
-  const dir = scratch("host-models-in-use");
+/** A host whose main conversation is idle, whose Pi takes a while to list its models, and what a sign-in does to it. */
+async function listingHost(name: string, env: Record<string, string>) {
+  const dir = scratch(name);
   const home = gookoHome({ GOOKO_HOME: dir });
   prepareHome(home);
   const store = testStore(join(dir, "app.sqlite"));
@@ -455,21 +456,81 @@ test("a sign-in while the models are being listed neither cuts the answer off no
   const host = new ConversationHost(home, store, {
     model: "test/mock",
     stopTimeoutMs: 300,
-    env: { FAKE_PI_MODELS_FILE: modelsFile, FAKE_PI_MODELS_MS: "200" },
+    env: { FAKE_PI_MODELS_FILE: modelsFile, ...env },
     prepare: async (_argv, env) => ({ argv: [process.execPath, FAKE_PI], env }),
   });
   host.create(TEST_MAIN, "main", dir, "", TEST_USER);
-  try {
+  // As src/model-auth/live.ts does.
+  const signIn = () => {
+    writeFileSync(modelsFile, JSON.stringify([{ provider: "new", id: "b" }]));
+    host.forgetModels();
+    return host.recycle(TEST_MAIN);
+  };
+  const idle = async () => {
     assert.equal((await host.command("k1", TEST_MAIN, { type: "prompt", message: "hi" })).t, "ack");
     await until(() => host.pgid(TEST_MAIN) !== undefined && !host.isRunning(TEST_MAIN), "the process to be idle");
+  };
+  return { host, store, signIn, idle };
+}
+const NEW = [{ provider: "new", id: "b" }];
+const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test("a sign-in while the models are being listed cuts nobody's answer off, and none gets the list from before it", async () => {
+  const { host, store, signIn, idle } = await listingHost("host-models-in-use", { FAKE_PI_MODELS_MS: "200" });
+  try {
+    await idle();
     const pid = host.pgid(TEST_MAIN);
+    const first = host.availableModels();
+    await later(50);
+    await signIn();
+    // Asked by another meanwhile, which wants a process started since: not at the first one's cost.
+    const second = host.availableModels();
+    assert.deepEqual(await Promise.all([first, second]), [NEW, NEW]);
+    assert.notEqual(host.pgid(TEST_MAIN), pid);
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
+test("a model being set is not cut off by a relaunch another question brings", async () => {
+  const { host, store, signIn, idle } = await listingHost("host-set-model-in-use", { FAKE_PI_SET_MODEL_MS: "200" });
+  try {
+    await idle();
+    const set = host.setModel(TEST_MAIN, "test/mock");
+    await later(50);
+    await signIn();
+    assert.deepEqual(await host.availableModels(), NEW);
+    await set;
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
+test("models asked for of a process that was starting as the sign-in came are those of after it", async () => {
+  const { host, store, signIn } = await listingHost("host-models-starting", { FAKE_PI_STATE_MS: "300" });
+  try {
+    const first = host.availableModels();
+    await until(() => host.pgid(TEST_MAIN) !== undefined, "the process to start");
+    await later(150);
+    await signIn();
+    assert.deepEqual(await Promise.all([first, host.availableModels()]), [NEW, NEW]);
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
+test("archiving the conversation whose process lists the models lets it answer first", async () => {
+  const { host, store, idle } = await listingHost("host-models-archived", { FAKE_PI_MODELS_MS: "200" });
+  try {
+    await idle();
     const asked = host.availableModels();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    writeFileSync(modelsFile, JSON.stringify([{ provider: "new", id: "b" }]));
-    // What a sign-in does (src/model-auth/live.ts).
-    host.forgetModels();
-    await host.recycle(TEST_MAIN);
-    assert.deepEqual(await asked, [{ provider: "new", id: "b" }]);
+    await later(50);
+    const pid = host.pgid(TEST_MAIN);
+    await host.retire(TEST_MAIN);
+    assert.deepEqual(await asked, [{ provider: "old", id: "a" }]);
     assert.notEqual(host.pgid(TEST_MAIN), pid);
   } finally {
     await host.drainAll(1000);

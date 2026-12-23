@@ -886,7 +886,6 @@ export class GookoClient {
         this.suggestions = message.suggestions ?? [];
         this.hostInfo = message.host;
         this.selfInfo = message.self;
-        this.isLocal = message.self?.isLocal ?? this.isLocal;
         this.onlineDevices = message.onlineDevices ?? [];
         if (this.#onDrafts) this.#onDrafts(message.drafts ?? {});
         else this.#pendingDrafts = message.drafts ?? {};
