@@ -92,7 +92,7 @@ export async function handleSessionDialog(
     const id = text(key)!;
     const found = ctx.store.conversation(id);
     if (found?.kind !== "session" || (found.status === "archived" && !archived) || found.userId !== row.userId)
-      throw clientError(`No such session: ${id}`, `没有这个会话：${id}`);
+      throw clientError(`No such task: ${id}`, `没有这个任务：${id}`);
     return found;
   };
 

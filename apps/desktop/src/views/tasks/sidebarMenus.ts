@@ -1,8 +1,7 @@
-// Shared dropdown and right-click context menu builders for sidebar projects, tasks, and standalone sessions.
+// Shared dropdown and right-click context menu builders for sidebar projects and tasks.
 import type { MenuItem } from "@/components/ui/Menu";
 import { toast } from "@/components/ui/Toaster";
 import {
-  IconArchive,
   IconCheckmark1,
   IconEyeOpen,
   IconFolderOpen,
@@ -11,25 +10,20 @@ import {
   IconSquareBehindSquare1,
   IconStopCircle,
   IconTextEdit,
-  IconTrashCan,
 } from "@/icons/central";
 import type { TaskInfo } from "../../../../../src/protocol.ts";
 import type { ConversationInfo, ProjectInfo } from "../../client.ts";
 import type { useT } from "../../i18n.ts";
-import type { Page } from "../../navigation.ts";
 import { sessionBusy } from "./taskFinish.ts";
 
-/** Actions a task or session menu can invoke from either a row button or a right-click context menu. */
+/** Actions a task's menu can invoke from either a row button or a right-click context menu. */
 export interface TaskMenuHandlers {
   isLocal: boolean;
-  onPage: (page: Page) => void;
   onDone: (task: TaskInfo) => void;
   onPark: (task: TaskInfo, until?: number, note?: string) => void;
   onUnpark: (task: TaskInfo) => void;
-  onRemove: (task: TaskInfo) => void;
-  onRename: (sessionId: string) => void;
-  onStop: (sessionId: string) => void;
-  onArchiveSession: (sessionId: string) => void;
+  onRename: (id: string, title: string) => void;
+  onStop: (id: string) => void;
   onRevealInFinder?: (path: string) => void;
 }
 
@@ -66,30 +60,18 @@ export function projectMenuItems(
   ];
 }
 
-/** Menu items for a task (with its session, if any) or a standalone session. */
-export function taskMenuItems(t: ReturnType<typeof useT>, task: TaskInfo | undefined, session: ConversationInfo | undefined, h: TaskMenuHandlers): MenuItem[] {
-  if (!task && !session) return [];
+/** Menu items for a task. `session`: its conversation, as the list has it. */
+export function taskMenuItems(t: ReturnType<typeof useT>, task: TaskInfo, session: ConversationInfo | undefined, h: TaskMenuHandlers): MenuItem[] {
   const reveal = h.onRevealInFinder;
   const cwd = session?.cwd;
   const branch = session?.branch;
   return [
-    ...(task ? [{ label: t("tasks.markDone"), icon: IconCheckmark1, disabled: sessionBusy(session), onSelect: () => h.onDone(task) }] : []),
-    ...(task?.attention === "parked" ? [{ label: t("tasks.unpark"), icon: IconEyeOpen, onSelect: () => h.onUnpark(task) }] : []),
-    ...(task ? [{ label: t("tasks.details"), icon: IconPencil, onSelect: () => h.onPage({ kind: "tasks", task: task.id }) }] : []),
-    ...(session ? [{ label: t("session.rename"), icon: IconTextEdit, divider: Boolean(task), onSelect: () => h.onRename(session.id) }] : []),
-    ...(session?.running ? [{ label: t("nav.stop"), icon: IconStopCircle, onSelect: () => h.onStop(session.id) }] : []),
-    ...(cwd && h.isLocal && reveal ? [{ label: t("media.revealInFinder"), icon: IconFolderOpen, onSelect: () => reveal(cwd) }] : []),
-    ...(cwd ? [{ label: t("nav.copyPath"), icon: IconSquareBehindSquare1, onSelect: () => copyWithToast(t, cwd) }] : []),
+    { label: t("tasks.markDone"), icon: IconCheckmark1, disabled: sessionBusy(session), onSelect: () => h.onDone(task) },
+    ...(task.attention === "parked" ? [{ label: t("tasks.unpark"), icon: IconEyeOpen, onSelect: () => h.onUnpark(task) }] : []),
+    ...(session?.running ? [{ label: t("nav.stop"), icon: IconStopCircle, onSelect: () => h.onStop(task.id) }] : []),
+    { label: t("tasks.rename"), icon: IconTextEdit, onSelect: () => h.onRename(task.id, task.title) },
+    ...(cwd && h.isLocal && reveal ? [{ label: t("media.revealInFinder"), icon: IconFolderOpen, divider: true, onSelect: () => reveal(cwd) }] : []),
+    ...(cwd ? [{ label: t("nav.copyPath"), icon: IconSquareBehindSquare1, divider: !(h.isLocal && reveal), onSelect: () => copyWithToast(t, cwd) }] : []),
     ...(branch ? [{ label: t("session.copyBranch"), icon: IconSquareBehindSquare1, onSelect: () => copyWithToast(t, branch) }] : []),
-    task
-      ? { label: t("tasks.remove"), icon: IconTrashCan, danger: true, divider: true, disabled: sessionBusy(session), onSelect: () => h.onRemove(task) }
-      : {
-          label: t("session.archive"),
-          icon: IconArchive,
-          danger: true,
-          divider: true,
-          disabled: sessionBusy(session),
-          onSelect: () => session && h.onArchiveSession(session.id),
-        },
   ];
 }

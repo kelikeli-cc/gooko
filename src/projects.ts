@@ -81,7 +81,6 @@ export {
   isOwnedWorktree,
   listBranches,
   processesIn,
-  processesInMany,
   refillWarmWorktree,
   sweepOrphanWarmSlots,
   warmWorktreeStale,

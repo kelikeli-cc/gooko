@@ -49,7 +49,7 @@ export function resolveSessionWorkspace(
     const reqReal = safeRealPath(req);
     selectedWs = workspaces.find((w) => safeRealPath(w.path) === reqReal || safeRealPath(w.repo) === reqReal);
     if (!selectedWs) {
-      throw clientError(`This workspace does not belong to the session: ${req}`, `工作区不属于当前会话：${req}`);
+      throw clientError(`This workspace does not belong to the task: ${req}`, `工作区不属于当前任务：${req}`);
     }
   } else {
     selectedWs =

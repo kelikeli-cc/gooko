@@ -203,7 +203,7 @@ test("project scripts: per-folder setup and archive, reuse across folders, share
   assert.equal(detailA.folders[1]?.scripts.setup.path, detailA.folders[0]?.scripts.setup.path);
   assert.deepEqual(detailA.folders[0]?.scripts.setup.sharedWith, ["alpha · lib"]);
   assert.deepEqual(detailA.folders[1]?.scripts.setup.sharedWith, ["alpha · repo"]);
-  await assert.rejects(saveProject(home, { userId: TEST_USER, id: idA, folder: lib, archiveFrom: repoA }), zhError(/没有归档脚本/));
+  await assert.rejects(saveProject(home, { userId: TEST_USER, id: idA, folder: lib, archiveFrom: repoA }), zhError(/没有清理脚本/));
   await assert.rejects(saveProject(home, { userId: TEST_USER, id: idA, folder: "/nowhere", setupScript: "x" }), zhError(/没有这个源文件夹/));
 
   // Scripts follow their folder when the Primary changes.

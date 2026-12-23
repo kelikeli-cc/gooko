@@ -32,32 +32,32 @@
     "done": "查找工具 {target}"
   },
   "listSessions": {
-    "running": "正在查看会话列表",
-    "done": "查看会话列表"
+    "running": "正在查看任务列表",
+    "done": "查看任务列表"
   },
   "checkSession": {
-    "running": "正在查看会话{target}",
-    "done": "查看会话{target}"
+    "running": "正在查看任务{target}",
+    "done": "查看任务{target}"
   },
   "createSession": {
-    "running": "正在新建会话{target}",
-    "done": "新建会话{target}"
+    "running": "正在开始任务{target}",
+    "done": "开始任务{target}"
   },
   "addWorktree": {
     "running": "正在添加 worktree {target}",
     "done": "添加 worktree {target}"
   },
   "messageSession": {
-    "running": "正在发消息给会话{target}",
-    "done": "发消息给会话{target}"
+    "running": "正在发消息给任务{target}",
+    "done": "发消息给任务{target}"
   },
   "stopSession": {
-    "running": "正在停止会话{target}",
-    "done": "停止会话{target}"
+    "running": "正在停止任务{target}",
+    "done": "停止任务{target}"
   },
   "archiveSession": {
-    "running": "正在归档会话{target}",
-    "done": "归档会话{target}"
+    "running": "正在完成任务{target}",
+    "done": "完成任务{target}"
   },
   "designAvatars": {
     "running": "正在画头像",

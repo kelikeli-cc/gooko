@@ -121,9 +121,9 @@ struct ToolStepLabelTests {
         L10n.withLanguage(.zhHans) {
             let label = ToolStepLabel(
                 verb: .messageSession, target: "s_1", ref: .session, quote: true, activity: .session)
-            #expect(label.text(running: true) == "正在发消息给会话「s_1」")
+            #expect(label.text(running: true) == "正在发消息给任务「s_1」")
             let names = StepNames(session: ["s_1": "Fix login flow", "main": "Gooko"])
-            #expect(label.text(running: false, names: names) == "发消息给会话「Fix login flow」")
+            #expect(label.text(running: false, names: names) == "发消息给任务「Fix login flow」")
             #expect(
                 ToolStepLabel(
                     verb: .createSession, target: String(repeating: "x", count: 80), quote: true, activity: .session
@@ -136,8 +136,8 @@ struct ToolStepLabelTests {
                     if case .tools(let tools) = row { tools.map(\.words) } else { [] }
                 }
             }
-            #expect(words(StepNames()) == ["发消息给会话「s_1」"])
-            #expect(words(names) == ["发消息给会话「Fix login flow」"])
+            #expect(words(StepNames()) == ["发消息给任务「s_1」"])
+            #expect(words(names) == ["发消息给任务「Fix login flow」"])
             // Only a row that names an id gets a new layout key when names arrive.
             let row = ChatRow(
                 id: "a",

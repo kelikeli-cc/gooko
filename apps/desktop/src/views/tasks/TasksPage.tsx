@@ -1,21 +1,21 @@
 // The "For you" page is a list: across projects, what waits on the
-// person now (waiting on you, new replies) under one line of what runs, then suggestions; what is set aside;
-// what is done. Every task is also in the sidebar, by project, which is where all of them are.
+// person now (waiting on you, new replies) under one line of what runs, then what waits to be started (what they asked
+// to note, then suggestions); what is set aside; what is done, all of it. Open tasks are also in the sidebar, by project.
 import * as stylex from "@stylexjs/stylex";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import type { MenuItem } from "@/components/ui/Menu";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import {
-  IconArchive,
   IconArrowCornerUpLeft,
   IconCheckCircle2,
   IconCheckmark1,
   IconChevronDownMedium,
   IconChevronRightMedium,
   IconEyeOpen,
-  IconPencil,
-  IconTrashCan,
+  IconTextEdit,
 } from "@/icons/central";
 import { colors, motion, radii } from "@/theme/tokens.stylex";
 import type { SuggestionInfo, TaskInfo } from "../../../../../src/protocol.ts";
@@ -26,14 +26,14 @@ import { Icon } from "../../icon.tsx";
 import { ago } from "../../time.ts";
 import { settingsStyles } from "../settings/settings.styles.ts";
 import { useOnboarding } from "../setup/useOnboarding.ts";
-import { type DismissReason, SuggestionCardDialog } from "./SuggestionCardDialog.tsx";
+import { SuggestionCardDialog } from "./SuggestionCardDialog.tsx";
 import { SuggestionRow } from "./SuggestionRow.tsx";
-import { TaskCardDialog } from "./TaskCardDialog.tsx";
 import { TaskList, TaskRow } from "./TaskRow.tsx";
 import { sessionBusy } from "./taskFinish.ts";
 import {
   canPark,
-  doneTasks,
+  type DoneSpan,
+  doneGroups,
   filterCounts,
   parkedTasks,
   runningTasks,
@@ -44,6 +44,14 @@ import {
 } from "./taskList.ts";
 import { useSuggestionActions, useTaskActions, useTaskListName, useTaskText } from "./taskText.ts";
 
+const DONE_PAGE = 50;
+const DONE_HEADING = {
+  today: "tasks.done.today",
+  yesterday: "tasks.done.yesterday",
+  week: "tasks.done.week",
+  month: "tasks.done.month",
+  earlier: "tasks.done.earlier",
+} as const satisfies Record<DoneSpan, string>;
 const ZONE_HEADING = { waiting: "tasks.section.waiting", news: "tasks.section.news" } as const satisfies Record<WaitingZone, string>;
 
 export function TasksPage({
@@ -52,33 +60,27 @@ export function TasksPage({
   suggestions,
   assistants,
   homeId,
-  openTask,
   showDone,
-  onOpenTask,
   onOpenConversation,
-  onCleanUp,
+  onRename,
 }: {
   readonly client: GookoClient;
   readonly tasks: readonly TaskInfo[];
-  /** What scheduled tasks and assistants hung out for the person to pick up or leave. */
+  /** What waits to be started: what the person asked to note, and what scheduled tasks and assistants noticed. */
   readonly suggestions: readonly SuggestionInfo[];
   readonly assistants: readonly AssistantInfo[];
   /** The person's own Gooko: the list a task goes on unless an assistant is picked. */
   readonly homeId: string;
-  /** The task whose card is open (the sidebar opens a task with no session this way). */
-  readonly openTask?: string;
   /** Came here for what is done: selects the Done filter. */
   readonly showDone?: boolean;
-  readonly onOpenTask: (id: string | undefined) => void;
-  readonly onOpenConversation: (id: string) => void;
-  /** Archives a done task's session now, asked first (the server would in time). */
-  readonly onCleanUp: (sessionId: string) => void;
+  readonly onOpenConversation: (id: string, title?: string) => void;
+  readonly onRename: (id: string, title: string) => void;
 }) {
   const t = useT();
   const listName = useTaskListName(assistants, homeId);
   const { rowLine } = useTaskText(listName);
   const actions = useTaskActions(client);
-  const suggestionActions = useSuggestionActions(client);
+  const suggestionActions = useSuggestionActions(client, onOpenConversation);
   const listRootRef = useRef<HTMLDivElement>(null);
   const [filter, setFilter] = useState<TaskFilter>(showDone ? "done" : "waiting");
   const [suggestionCard, setSuggestionCard] = useState<string>();
@@ -94,14 +96,20 @@ export function TasksPage({
 
   const projects = client.projects;
   const projectTitle = useMemo(() => new Map(projects.map((p) => [p.id, p.title])), [projects]);
-  const sessionOf = useMemo(
-    () => new Map(client.conversations.filter((c) => c.kind === "session" && c.setup !== "archived").map((c) => [c.id, c])),
-    [client.conversations],
-  );
+  const sessionOf = useMemo(() => new Map(client.conversations.filter((c) => c.kind === "session").map((c) => [c.id, c])), [client.conversations]);
   const sections = useMemo(() => waitingSections(tasks), [tasks]);
   const running = useMemo(() => runningTasks(tasks), [tasks]);
   const parked = useMemo(() => parkedTasks(tasks), [tasks]);
-  const done = useMemo(() => doneTasks(tasks), [tasks]);
+  // The live list has only the last days' finished ones; the others are asked for, a page at a time.
+  const history = useInfiniteQuery({
+    queryKey: ["task-history"],
+    queryFn: ({ pageParam }) =>
+      client.request<{ tasks: readonly TaskInfo[]; more: boolean }>("task_history", { limit: DONE_PAGE, ...(pageParam ? { after: pageParam } : {}) }),
+    initialPageParam: "",
+    getNextPageParam: (last) => (last.more ? last.tasks.at(-1)?.id : undefined),
+    enabled: filter === "done",
+  });
+  const done = useMemo(() => doneGroups(history.data?.pages.flatMap((page) => page.tasks) ?? [], tasks), [history.data, tasks]);
   const counts = useMemo(() => filterCounts(tasks), [tasks]);
   // The project (or assistant) a row is filed under is said only when not all of them are in one.
   const manyScopes = useMemo(
@@ -120,48 +128,34 @@ export function TasksPage({
     return [scope, at > 0 ? ago(at) : undefined].filter(Boolean).join(" · ") || undefined;
   };
 
-  const whoOfSuggestion = (list: string) => (list !== homeId ? listName(list) : undefined);
-  const accept = (suggestion: SuggestionInfo, start: boolean) => suggestionActions.accept(suggestion.id, start);
-  const dismiss = (suggestion: SuggestionInfo, reason: DismissReason) => suggestionActions.dismissWithToast(suggestion.id, reason);
+  const asked = useMemo(() => suggestions.filter((s) => s.asked), [suggestions]);
+  const noticed = useMemo(() => suggestions.filter((s) => !s.asked), [suggestions]);
+  const whereOf = (s: SuggestionInfo) => (s.project ? projectTitle.get(s.project) : undefined) ?? (s.list !== homeId ? listName(s.list) : undefined);
+  const start = (s: SuggestionInfo) => suggestionActions.start(s.id);
 
-  const suggestionMenu = (suggestion: SuggestionInfo): MenuItem[] => [
-    { label: t("tasks.suggestion.start"), onSelect: () => suggestionActions.acceptWithToast(suggestion.id, true) },
-    { label: t("tasks.details"), onSelect: () => setSuggestionCard(suggestion.id) },
-    { label: t("tasks.suggestion.irrelevant"), divider: true, onSelect: () => dismiss(suggestion, "irrelevant") },
-    { label: t("tasks.suggestion.handled"), onSelect: () => dismiss(suggestion, "handled") },
-    { label: t("tasks.suggestion.later"), onSelect: () => dismiss(suggestion, "later") },
+  const suggestionMenu = (s: SuggestionInfo): MenuItem[] => [
+    { label: t("tasks.suggestion.start"), onSelect: () => void start(s) },
+    { label: t("tasks.details"), onSelect: () => setSuggestionCard(s.id) },
+    ...(s.asked
+      ? [{ label: t("tasks.suggestion.remove"), divider: true, onSelect: () => suggestionActions.dismiss(s.id) }]
+      : (["irrelevant", "handled", "later"] as const).map((reason, i) => ({
+          label: t(`tasks.suggestion.${reason}`),
+          divider: i === 0,
+          onSelect: () => suggestionActions.dismiss(s.id, reason),
+        }))),
   ];
 
   const openSuggestion = suggestions.find((s) => s.id === suggestionCard);
   if (suggestionCard && !openSuggestion) setSuggestionCard(undefined);
 
-  function open(task: TaskInfo) {
-    if (task.sessionId && sessionOf.has(task.sessionId)) onOpenConversation(task.sessionId);
-    else onOpenTask(task.id);
-  }
-
   function menuOf(task: TaskInfo): MenuItem[] {
-    const session = task.sessionId ? sessionOf.get(task.sessionId) : undefined;
     const isDone = task.attention === "done";
     return [
-      ...(!isDone ? [{ label: t("tasks.markDone"), icon: IconCheckmark1, disabled: sessionBusy(session), onSelect: () => void actions.done(task) }] : []),
-      ...(task.attention === "parked" ? [{ label: t("tasks.unpark"), icon: IconEyeOpen, onSelect: () => void actions.unpark(task) }] : []),
       ...(isDone
-        ? [{ label: task.auto ? t("tasks.restore") : t("tasks.reopen"), icon: IconArrowCornerUpLeft, onSelect: () => void actions.reopen(task) }]
-        : []),
-      ...(session ? [{ label: t("tasks.openSession"), onSelect: () => onOpenConversation(session.id) }] : []),
-      { label: t("tasks.details"), icon: IconPencil, onSelect: () => onOpenTask(task.id) },
-      ...(isDone && session
-        ? [{ label: t("tasks.cleanUp"), icon: IconArchive, divider: true, disabled: sessionBusy(session), onSelect: () => onCleanUp(session.id) }]
-        : []),
-      {
-        label: t("tasks.remove"),
-        icon: IconTrashCan,
-        danger: true,
-        divider: !(isDone && session),
-        disabled: sessionBusy(session),
-        onSelect: () => void actions.remove(task),
-      },
+        ? [{ label: t("tasks.reopen"), icon: IconArrowCornerUpLeft, onSelect: () => void actions.reopen(task) }]
+        : [{ label: t("tasks.markDone"), icon: IconCheckmark1, disabled: sessionBusy(sessionOf.get(task.id)), onSelect: () => void actions.done(task) }]),
+      ...(task.attention === "parked" ? [{ label: t("tasks.unpark"), icon: IconEyeOpen, onSelect: () => void actions.unpark(task) }] : []),
+      { label: t("tasks.rename"), icon: IconTextEdit, onSelect: () => onRename(task.id, task.title) },
     ];
   }
 
@@ -198,8 +192,7 @@ export function TasksPage({
   const rows = (label: string, items: readonly TaskInfo[], at?: (task: TaskInfo) => number | undefined) => (
     <TaskList label={label}>
       {items.map((task) => {
-        const session = task.sessionId ? sessionOf.get(task.sessionId) : undefined;
-        const busy = sessionBusy(session);
+        const busy = sessionBusy(sessionOf.get(task.id));
         const isDone = task.attention === "done";
         return (
           <TaskRow
@@ -208,7 +201,7 @@ export function TasksPage({
             second={rowLine(task)}
             who={metaOf(task, at?.(task))}
             menu={menuOf(task)}
-            onOpen={() => open(task)}
+            onOpen={() => onOpenConversation(task.id, task.title)}
             onDone={!isDone ? () => void actions.done(task) : undefined}
             doneDisabled={busy}
             doneTooltip={busy ? t("tasks.stopFirst") : t("tasks.markDone")}
@@ -222,7 +215,7 @@ export function TasksPage({
   );
 
   // Small headings only where there is more than one kind of thing to tell apart.
-  const headed = sections.length + (suggestions.length > 0 ? 1 : 0) > 1;
+  const headed = sections.length + (asked.length > 0 ? 1 : 0) + (noticed.length > 0 ? 1 : 0) > 1;
   const heading = (title: string, count: number) =>
     headed && (
       <h3 {...stylex.props(styles.heading)}>
@@ -230,7 +223,21 @@ export function TasksPage({
         <span {...stylex.props(styles.count)}>{count}</span>
       </h3>
     );
-  const shownSuggestions = allSuggestions ? suggestions : suggestions.slice(0, SUGGESTIONS_SHOWN);
+  const suggestionRows = (label: string, items: readonly SuggestionInfo[]) => (
+    <TaskList label={label}>
+      {items.map((s) => (
+        <SuggestionRow
+          key={s.id}
+          suggestion={s}
+          who={whereOf(s)}
+          menu={suggestionMenu(s)}
+          busy={suggestionActions.isBusy(s.id)}
+          onOpen={() => setSuggestionCard(s.id)}
+          onStart={() => void start(s)}
+        />
+      ))}
+    </TaskList>
+  );
 
   const waiting = (
     <>
@@ -258,24 +265,19 @@ export function TasksPage({
               {rows(t(ZONE_HEADING[section.zone]), section.tasks)}
             </section>
           ))}
-          {suggestions.length > 0 && (
+          {asked.length > 0 && (
             <section {...stylex.props(headed ? styles.section : styles.sectionPlain)}>
-              {heading(t("tasks.section.suggestions"), suggestions.length)}
-              <TaskList label={t("tasks.section.suggestions")}>
-                {shownSuggestions.map((suggestion) => (
-                  <SuggestionRow
-                    key={suggestion.id}
-                    suggestion={suggestion}
-                    who={whoOfSuggestion(suggestion.list)}
-                    menu={suggestionMenu(suggestion)}
-                    onOpen={() => setSuggestionCard(suggestion.id)}
-                    onAdd={() => suggestionActions.acceptWithToast(suggestion.id, false)}
-                  />
-                ))}
-              </TaskList>
-              {suggestions.length > SUGGESTIONS_SHOWN && !allSuggestions && (
+              {heading(t("tasks.section.asked"), asked.length)}
+              {suggestionRows(t("tasks.section.asked"), asked)}
+            </section>
+          )}
+          {noticed.length > 0 && (
+            <section {...stylex.props(headed ? styles.section : styles.sectionPlain)}>
+              {heading(t("tasks.section.suggestions"), noticed.length)}
+              {suggestionRows(t("tasks.section.suggestions"), allSuggestions ? noticed : noticed.slice(0, SUGGESTIONS_SHOWN))}
+              {noticed.length > SUGGESTIONS_SHOWN && !allSuggestions && (
                 <button type="button" onClick={() => setAllSuggestions(true)} {...stylex.props(styles.more)}>
-                  {t("tasks.moreSuggestions", { count: suggestions.length - SUGGESTIONS_SHOWN })}
+                  {t("tasks.moreSuggestions", { count: noticed.length - SUGGESTIONS_SHOWN })}
                 </button>
               )}
             </section>
@@ -315,20 +317,34 @@ export function TasksPage({
           ))}
 
         {filter === "done" &&
-          (done.length === 0 ? (
-            <EmptyState bare icon={IconCheckCircle2} title={t("tasks.doneEmpty")} xstyle={styles.empty} />
+          (done.length > 0 ? (
+            <>
+              {done.map((group) => (
+                <section key={group.span} {...stylex.props(styles.section)}>
+                  <h3 {...stylex.props(styles.heading)}>{t(DONE_HEADING[group.span])}</h3>
+                  {rows(t(DONE_HEADING[group.span]), group.tasks, (task) => task.doneAt)}
+                </section>
+              ))}
+              {history.hasNextPage && (
+                <Button size="sm" variant="ghost" loading={history.isFetchingNextPage} xstyle={styles.olderDone} onClick={() => void history.fetchNextPage()}>
+                  {t("tasks.done.more")}
+                </Button>
+              )}
+            </>
+          ) : history.isPending ? null : history.isError ? (
+            <EmptyState bare icon={IconCheckCircle2} title={t("tasks.done.failed")} text={history.error.message} xstyle={styles.empty} />
           ) : (
-            <section {...stylex.props(styles.sectionPlain)}>{rows(t("tasks.tab.done"), done, (task) => task.doneAt)}</section>
+            <EmptyState bare icon={IconCheckCircle2} title={t("tasks.doneEmpty")} xstyle={styles.empty} />
           ))}
       </div>
       <SuggestionCardDialog
         suggestion={openSuggestion}
-        listName={listName}
+        where={openSuggestion && whereOf(openSuggestion)}
+        busy={Boolean(openSuggestion && suggestionActions.isBusy(openSuggestion.id))}
         onClose={() => setSuggestionCard(undefined)}
-        onAccept={accept}
-        onDismiss={dismiss}
+        onStart={(s) => void start(s)}
+        onDismiss={(s, reason) => suggestionActions.dismiss(s.id, reason)}
       />
-      <TaskCardDialog client={client} taskId={openTask} listName={listName} onClose={() => onOpenTask(undefined)} onOpenSession={onOpenConversation} />
     </div>
   );
 }
@@ -340,6 +356,7 @@ const styles = stylex.create({
     gap: 10,
   },
   empty: { marginTop: 48 },
+  olderDone: { marginTop: 8, marginInlineStart: -8 },
   section: { marginTop: 22 },
   sectionPlain: { marginTop: 14 },
   heading: {

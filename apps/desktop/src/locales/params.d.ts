@@ -203,15 +203,8 @@ export interface MessageParams {
   "session.runnerExited": { readonly code: string | number };
   "session.setupStepFolder": { readonly folder: string | number; readonly step: string | number };
   "session.mergePrTitle": { readonly number: string | number };
-  "session.archivePreviewFailed": { readonly error: string | number };
   "session.mergeChecksFailedWarn": { readonly count: number };
   "session.mergeChecksPendingWarn": { readonly count: number };
-  "session.archivePr": { readonly state: string | number };
-  "session.archiveKept": { readonly reasons: string | number };
-  "session.archiveDirty": { readonly count: number };
-  "session.archiveProcs": { readonly count: number };
-  "session.archiveUsed": { readonly who: string | number };
-  "session.archiveDeleteBranch": { readonly branch: string | number };
   "session.openPr": { readonly number: string | number; readonly state: string | number };
   "session.prompt.workspace": { readonly path: string | number };
   "session.prompt.base": { readonly branch: string | number };
@@ -346,6 +339,7 @@ export interface MessageParams {
   "tasks.reason.withLine": { readonly line: string | number; readonly word: string | number };
   "tasks.parkedDays": { readonly count: number };
   "tasks.parkedUntil": { readonly when: string | number };
+  "tasks.prMerged": { readonly number: string | number };
   "tasks.park.menu": { readonly title: string | number };
   "tasks.park.until": { readonly when: string | number };
   "mcp.importSecrets": { readonly keys: string | number };

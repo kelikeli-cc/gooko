@@ -1,5 +1,5 @@
-// Global ⌘K search: sessions (archived ones too), PRs and issues, links and files the conversations mention, and on
-// request the messages themselves. Opens on the recent sessions; the project is the first filter, the type the second.
+// Global ⌘K search: tasks (finished ones too), PRs and issues, links and files the conversations mention, and on
+// request the messages themselves. Opens on the recent tasks; the project is the first filter, the type the second.
 
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, memo, type ReactNode, useCallback, useDeferredValue, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
@@ -17,7 +17,6 @@ import {
   IconArrowUpRight,
   IconBubble3,
   IconChainLink1,
-  IconCheckCircle2,
   IconChevronDownMedium,
   IconCrossMedium,
   IconFileBend,
@@ -27,7 +26,6 @@ import {
   IconSquareBehindSquare1,
   IconTicket,
 } from "@/icons/central";
-import type { TaskInfo } from "../../../../src/protocol.ts";
 import {
   type AssistantInfo,
   type ConversationInfo,
@@ -79,13 +77,12 @@ export interface CommandPaletteProps {
   conversations: readonly ConversationInfo[];
   projects: readonly ProjectInfo[];
   assistants: readonly AssistantInfo[];
-  tasks: readonly TaskInfo[];
   onClose: () => void;
   onPage: (page: Page) => void;
   onNewTask: (seed?: NewTaskSeed) => void;
 }
 
-export function CommandPalette({ client, conversations, projects, assistants, tasks, onClose, onPage, onNewTask }: CommandPaletteProps) {
+export function CommandPalette({ client, conversations, projects, assistants, onClose, onPage, onNewTask }: CommandPaletteProps) {
   const t = useT();
   const isOwner = useClient(client, () => client.selfInfo?.user.role === "owner");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -137,7 +134,6 @@ export function CommandPalette({ client, conversations, projects, assistants, ta
           scope: "all",
           kinds: TAB_KINDS[tab],
           ...(project ? { project } : {}),
-          includeArchived: true,
           limit: tab === "all" ? 18 : 30,
         })
         .then((res) => {
@@ -160,13 +156,13 @@ export function CommandPalette({ client, conversations, projects, assistants, ta
   const projectTitle = useCallback((id?: string) => (id ? (projectTitles.get(id) ?? id) : undefined), [projectTitles]);
 
   const jumpTo = useCallback(
-    (conversationId: string, seq?: number, archived?: boolean, archivedTitle?: string) => {
+    (conversationId: string, title: string, seq?: number) => {
       onClose();
       onPage({
         kind: "conversation",
         id: conversationId,
+        title,
         ...(seq && seq > 0 ? { jumpSeq: seq, jumpNonce: Date.now() } : {}),
-        ...(archived ? { archived: true, archivedTitle } : {}),
       });
     },
     [onClose, onPage],
@@ -214,29 +210,7 @@ export function CommandPalette({ client, conversations, projects, assistants, ta
     () => conversations.filter((c) => c.kind === "session" && (!project || c.project === project)).sort((a, b) => b.updatedAt - a.updatedAt),
     [conversations, project],
   );
-  // Open tasks without a live session: searchable alongside sessions so every task is reachable via ⌘K.
-  const openCardTasks = useMemo(() => {
-    const liveIds = new Set(conversations.map((c) => c.id));
-    return tasks
-      .filter((task) => task.attention !== "done" && (!task.sessionId || !liveIds.has(task.sessionId)) && (!project || task.project === project))
-      .sort((a, b) => b.updatedAt - a.updatedAt);
-  }, [tasks, conversations, project]);
-  const toTaskCardRow = useCallback(
-    (task: TaskInfo): PaletteRow => ({
-      key: `task:${task.id}`,
-      group: "sessions",
-      kind: "conversation",
-      title: task.title,
-      subtitle: [task.summary, project ? undefined : projectTitle(task.project)].filter(Boolean).join(" · ") || undefined,
-      meta: ago(task.updatedAt),
-      icon: <Icon icon={IconCheckCircle2} size={15} />,
-      onSelect: () => {
-        onClose();
-        onPage({ kind: "tasks", task: task.id });
-      },
-    }),
-    [onClose, onPage, project, projectTitle],
-  );
+  const doneBadge = useCallback((done: boolean) => (done ? { label: t("tasks.reason.done"), tone: "neutral" as BadgeTone } : undefined), [t]);
   const toSessionRow = useCallback(
     (s: ConversationInfo): PaletteRow => ({
       key: `conv:${s.id}`,
@@ -245,10 +219,11 @@ export function CommandPalette({ client, conversations, projects, assistants, ta
       title: s.title || s.id,
       subtitle: whereItStands(s, s.project, s.branch),
       meta: ago(s.updatedAt),
+      badge: doneBadge(Boolean(s.doneAt)),
       icon: <SessionGlyph info={s} />,
-      onSelect: () => jumpTo(s.id),
+      onSelect: () => jumpTo(s.id, s.title),
     }),
-    [jumpTo, whereItStands],
+    [jumpTo, whereItStands, doneBadge],
   );
 
   const sections = useMemo<PaletteSection[]>(() => {
@@ -258,20 +233,15 @@ export function CommandPalette({ client, conversations, projects, assistants, ta
     };
     // Nothing typed: where the owner left off.
     if (!deferredTrimmed && tab === "all") {
-      const recent = [
-        ...sessions.map((s) => ({ at: s.updatedAt, row: toSessionRow(s) })),
-        ...openCardTasks.map((task) => ({ at: task.updatedAt, row: toTaskCardRow(task) })),
-      ]
-        .sort((a, b) => b.at - a.at)
-        .slice(0, 12)
-        .map((item) => item.row);
-      push("recent", t("search.recent"), recent);
+      push("recent", t("search.recent"), sessions.slice(0, 12).map(toSessionRow));
       return list;
     }
     const liveById = new Map(conversations.map((c) => [c.id, c]));
+    /** Its folder was put away, or it is in the list and says so. */
+    const finished = (c: SearchConversationHit) => c.archived || Boolean(liveById.get(c.id)?.doneAt);
     const toConversationRow = (c: SearchConversationHit): PaletteRow => {
       const specialist = c.kind === "assistant" ? assistants.find((a) => a.conversationId === c.id) : undefined;
-      const live = !c.archived ? liveById.get(c.id) : undefined;
+      const live = liveById.get(c.id);
       const icon =
         c.kind === "main" ? (
           <AssistantAvatar size={20} />
@@ -287,9 +257,9 @@ export function CommandPalette({ client, conversations, projects, assistants, ta
         title: c.title,
         subtitle: whereItStands(live, c.project, c.branch),
         meta: ago(c.updatedAt),
-        badge: c.archived ? { label: t("session.archived"), tone: "neutral" } : undefined,
+        badge: doneBadge(finished(c)),
         icon,
-        onSelect: () => jumpTo(c.id, undefined, c.archived, c.title),
+        onSelect: () => jumpTo(c.id, c.title),
       };
     };
 
@@ -308,7 +278,7 @@ export function CommandPalette({ client, conversations, projects, assistants, ta
       const icon = brand ? <LinkBrandIcon kind={brand} className={stylex.props(styles.brandIcon).className} /> : fallbackIcon;
       const displaySub = e.kind === "file" && e.subtitle ? shortHome(e.subtitle) : e.subtitle;
       const subParts = [displaySub, e.conversationTitle].filter(Boolean);
-      const badge = e.kind === "pr" ? prBadge(e.prState, t) : e.archived ? { label: t("session.archived"), tone: "neutral" as BadgeTone } : undefined;
+      const badge = e.kind === "pr" ? prBadge(e.prState, t) : undefined;
       return {
         key: `ent:${e.kind}:${e.key}:${e.conversationId}:${e.seq}`,
         group: e.kind,
@@ -320,7 +290,7 @@ export function CommandPalette({ client, conversations, projects, assistants, ta
         icon,
         url: e.url,
         copyValue: e.url ?? e.key,
-        onSelect: () => jumpTo(e.conversationId, e.seq > 0 ? e.seq : undefined, e.archived, e.conversationTitle),
+        onSelect: () => jumpTo(e.conversationId, e.conversationTitle, e.seq),
       };
     };
 
@@ -349,9 +319,8 @@ export function CommandPalette({ client, conversations, projects, assistants, ta
         subtitle: `${roleLabel(m.role)} · ${ago(m.timestampMs)}`,
         snippet: m.snippet,
         highlights: m.highlights,
-        badge: m.archived ? { label: t("session.archived"), tone: "neutral" } : undefined,
         icon,
-        onSelect: () => jumpTo(m.conversationId, m.seq, m.archived, m.conversationTitle),
+        onSelect: () => jumpTo(m.conversationId, m.conversationTitle, m.seq),
       };
     };
 
@@ -382,19 +351,16 @@ export function CommandPalette({ client, conversations, projects, assistants, ta
       );
     }
     if (tab === "all" || tab === "sessions") {
-      // Live hits and active sessionless tasks first, archived conversations after so open tasks aren't buried.
+      // Open ones first, so they are not buried under the finished.
       const serverConvHits = (response?.conversations ?? []).filter((c) => c.kind === "session");
-      const liveServerRows = serverConvHits.filter((c) => !c.archived).map(toConversationRow);
-      const archivedServerRows = serverConvHits.filter((c) => c.archived).map(toConversationRow);
-      const seen = new Set([...liveServerRows, ...archivedServerRows].map((r) => r.key));
+      const openRows = serverConvHits.filter((c) => !finished(c)).map(toConversationRow);
+      const finishedRows = serverConvHits.filter(finished).map(toConversationRow);
+      const seen = new Set([...openRows, ...finishedRows].map((r) => r.key));
       const localRows = sessions
         .filter((c) => [c.title, c.branch, projectTitle(c.project)].some((f) => f?.toLowerCase().includes(qLower)))
         .map(toSessionRow)
         .filter((r) => !seen.has(r.key));
-      const taskRows = openCardTasks
-        .filter((task) => [task.title, task.summary, projectTitle(task.project)].some((f) => f?.toLowerCase().includes(qLower)))
-        .map(toTaskCardRow);
-      push("sessions", t("search.groupSessions"), [...liveServerRows, ...localRows, ...taskRows, ...archivedServerRows].slice(0, tab === "all" ? 6 : 30));
+      push("sessions", t("search.groupSessions"), [...openRows, ...localRows, ...finishedRows].slice(0, tab === "all" ? 6 : 30));
     }
     const entities = response?.entities ?? [];
     const cap = tab === "all" ? 5 : 30;
@@ -450,9 +416,8 @@ export function CommandPalette({ client, conversations, projects, assistants, ta
     tab,
     project,
     sessions,
-    openCardTasks,
     toSessionRow,
-    toTaskCardRow,
+    doneBadge,
     response,
     conversations,
     assistants,

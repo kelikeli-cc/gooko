@@ -632,7 +632,7 @@ export async function changedFiles(cwd: string): Promise<number> {
 /**
  * Runs ONE `lsof` pass for multiple directories and partitions matching PIDs per directory in memory.
  */
-export async function processesInMany(dirs: readonly string[], excludePgids?: number | readonly number[]): Promise<Map<string, number[]>> {
+async function processesInMany(dirs: readonly string[], excludePgids?: number | readonly number[]): Promise<Map<string, number[]>> {
   const result = new Map<string, number[]>();
   if (dirs.length === 0) return result;
   const entries: { dir: string; root: string; found: Map<number, number> }[] = [];

@@ -202,7 +202,7 @@ describe("project secret grants", () => {
 
     handleSecretRequest(ctx, "submit_secret", { ...base, scope: "permanent", project: "acme-app" }, "k3", CLIENT);
     assert.deepEqual(vault.projectGrants("acme-app"), ["JIRA_TOKEN"]);
-    assert.match(messages.at(-1) ?? "", /Every session of project “Acme” may use it/);
+    assert.match(messages.at(-1) ?? "", /Every task of project “Acme” may use it/);
     assert.ok(!(messages.at(-1) ?? "").includes("jira-1234567890"));
 
     const set = handleSecretRequest(ctx, "set_project_secrets", { id: "acme-app", names: [] }, "k4", CLIENT) as { secrets: string[] };

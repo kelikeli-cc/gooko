@@ -1140,7 +1140,7 @@ export const conversationStyles = stylex.create({
     color: colors.danger,
   },
 
-  // Search jump highlight pulse, anchor return pill, and archived read-only bar
+  // Search jump highlight pulse, anchor return pill, and read-only bar
   msgJumpHighlight: {
     borderRadius: radii.lg,
     animationName: {
@@ -1178,7 +1178,7 @@ export const conversationStyles = stylex.create({
       backgroundColor: colors.hover,
     },
   },
-  archivedBar: {
+  readOnlyBar: {
     flexShrink: 0,
     display: "flex",
     alignItems: "center",

@@ -46,8 +46,7 @@ export function findDirUser(home: GookoHome, store: Store, dir: string, except: 
   const session = store
     .listActiveConversations()
     .find((c) => c.id !== except && (inside(c.cwd) || c.extraDirs.some(inside) || c.workspaces.some((w) => inside(w.path))));
-  if (session)
-    return session.userId === userId ? say(`session “${session.title}”`, `会话「${session.title}」`) : say("someone else’s session", "另一个人的会话");
+  if (session) return session.userId === userId ? say(`task “${session.title}”`, `任务「${session.title}」`) : say("someone else’s task", "另一个人的任务");
   const project = loadProjects(home).find((p) => p.folders.some((f) => inside(f.path)));
   if (!project) return undefined;
   return project.userId === userId ? say(`project “${project.title}”`, `项目「${project.title}」`) : say("someone else’s project", "另一个人的项目");
@@ -56,15 +55,12 @@ export function findDirUser(home: GookoHome, store: Store, dir: string, except: 
 function assertCanArchive(ctx: SessionLifecycleContext, id: string): ConversationRow {
   if (ctx.isDraining()) throw clientError("Gooko is restarting. Try again in a moment.", "Gooko 正在重启，请稍后再试");
   const row = ctx.store.conversation(id);
-  if (row?.kind !== "session" || row.status === "archived") throw clientError(`Session not found: ${id}`, `找不到这个会话：${id}`);
+  if (row?.kind !== "session" || row.status === "archived") throw clientError(`Task not found: ${id}`, `找不到这个任务：${id}`);
   if (row.status === "preparing")
-    throw clientError(
-      "This session is still setting up. Cancel setup or wait for it to finish before archiving.",
-      "会话仍在初始化，请先取消或等待初始化完成后再归档",
-    );
+    throw clientError("This task is still setting up, so its folder can’t be put away yet", "任务仍在初始化，暂时无法清理它的工作目录");
   if (ctx.syncingSessions.has(id))
-    throw clientError("This session is syncing with the base branch. Archive it after syncing finishes.", "会话正在同步基础分支，请等待同步完成后再归档");
-  if (ctx.archivingSessions.has(id)) throw clientError("This session is already being archived. Please wait.", "会话正在归档中，请稍候");
+    throw clientError("This task is syncing with the base branch, so its folder can’t be put away yet", "任务正在同步基础分支，暂时无法清理它的工作目录");
+  if (ctx.archivingSessions.has(id)) throw clientError("This task’s folder is already being put away", "正在清理这个任务的工作目录");
   return row;
 }
 
@@ -98,11 +94,11 @@ async function archiveSessionUnlocked(
   await whileClosing(id, async () => {
     try {
       // No new work is admitted from here; a run in progress keeps it open.
-      if (!(await ctx.host.retire(id))) throw clientError("This session is currently running. Stop it before archiving.", "会话仍在运行中，请先停止后再归档");
+      if (!(await ctx.host.retire(id))) throw clientError("This task is running, so its folder can’t be put away", "任务仍在运行，无法清理它的工作目录");
       // Mark archived synchronously right after retire so no concurrent command/runner can reopen this session while start.sh stops.
       ctx.setupTrackers.delete(id);
       ctx.prCache.delete(id);
-      if (!ctx.store.archiveConversation(id)) throw clientError(`Session not found: ${id}`, `找不到这个会话：${id}`);
+      if (!ctx.store.archiveConversation(id)) throw clientError(`Task not found: ${id}`, `找不到这个任务：${id}`);
     } finally {
       ctx.archivingSessions.delete(id);
     }
@@ -138,9 +134,9 @@ async function archiveSessionUnlocked(
       note: stays
         ? say(
             `Archived. The worktree didn’t match this session’s Git metadata, so it was kept at ${archivedRow.cwd}`,
-            `已归档，worktree 与当前会话的 Git 记录不一致，未自动删除，已保留在 ${archivedRow.cwd}`,
+            `已清理，worktree 与这个任务的 Git 记录不一致，未自动删除，已保留在 ${archivedRow.cwd}`,
           )
-        : say("Archived", "已归档"),
+        : say("Put away", "已清理"),
       kept: stays,
     };
   }
@@ -163,7 +159,7 @@ async function archiveSessionUnlocked(
           pfx +
             say(
               `the worktree didn’t match this session’s Git metadata, so it was kept at ${ws.path}`,
-              `worktree 与当前会话的 Git 记录不一致，未自动删除，已保留在 ${ws.path}`,
+              `worktree 与这个任务的 Git 记录不一致，未自动删除，已保留在 ${ws.path}`,
             ),
         );
       }
@@ -212,7 +208,7 @@ async function archiveSessionUnlocked(
         await runArchiveScript(folder.archiveFile, ws.path, log, env);
       } catch {
         scriptFailed = true;
-        scriptWarning = say(`; the archive script failed, its log is at ${log}`, `；归档脚本失败，日志在 ${log}`);
+        scriptWarning = say(`; the cleanup script failed, its log is at ${log}`, `；清理脚本失败，日志在 ${log}`);
       }
     }
 
@@ -300,7 +296,7 @@ async function archiveSessionUnlocked(
 
   removeEmptyDir(archivedRow.sessionDir);
   sweepTrash(ctx.trashLedger());
-  const note = notes.length === 0 ? say("Archived", "已归档") : say(`Archived; ${notes.join("; ")}`, `已归档，${notes.join("；")}`);
+  const note = notes.length === 0 ? say("Put away", "已清理") : say(`Put away; ${notes.join("; ")}`, `已清理，${notes.join("；")}`);
   return {
     note,
     kept: anyKept,

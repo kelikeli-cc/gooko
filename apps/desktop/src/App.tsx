@@ -21,7 +21,6 @@ import {
 } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Dialog } from "@/components/ui/Dialog";
 import { IconButton } from "@/components/ui/IconButton";
 import { ContextMenu } from "@/components/ui/Menu";
 import { Toaster, toast } from "@/components/ui/Toaster";
@@ -40,7 +39,7 @@ import { isPrimaryModifier } from "./keys.ts";
 import { mentionTargets } from "./mentions.ts";
 import { resetModels, useModels } from "./models.ts";
 import "./theme.ts";
-import { homeIdOf, isGookoId, isRunConversation } from "./navigation.ts";
+import { homeIdOf } from "./navigation.ts";
 import { syncNotificationAvatars } from "./notificationAvatars.ts";
 import { serverCompat } from "./protocolCompat.ts";
 import { queryClient } from "./queryClient.ts";
@@ -54,15 +53,14 @@ import { GettingStartedCard } from "./views/setup/GettingStartedCard.tsx";
 import { SetupGate } from "./views/setup/SetupGate.tsx";
 import { shellStyles } from "./views/shell.styles.ts";
 import type { NewTaskSeed } from "./views/tasks/NewTaskDialog.tsx";
-import { TaskRemoveDialog, useTaskFinish } from "./views/tasks/TaskFinish.tsx";
+import { useTaskActions } from "./views/tasks/taskText.ts";
 import { initWindowPauseSync } from "./visibility.ts";
 
-const ArchiveSessionDialog = lazy(() => import("./components/ArchiveSessionDialog.tsx").then((m) => ({ default: m.ArchiveSessionDialog })));
 const AssistantDialog = lazy(() => import("./views/AssistantDialog.tsx").then((m) => ({ default: m.AssistantDialog })));
 const CommandPalette = lazy(() => import("./components/CommandPalette.tsx").then((m) => ({ default: m.CommandPalette })));
 const Onboarding = lazy(() => import("./views/Onboarding.tsx").then((m) => ({ default: m.Onboarding })));
 const ProjectDialog = lazy(() => import("./views/ProjectDialog.tsx").then((m) => ({ default: m.ProjectDialog })));
-const RenameSessionDialog = lazy(() => import("./views/RenameSessionDialog.tsx").then((m) => ({ default: m.RenameSessionDialog })));
+const RenameTaskDialog = lazy(() => import("./views/tasks/RenameTaskDialog.tsx").then((m) => ({ default: m.RenameTaskDialog })));
 const SettingsPage = lazy(() => import("./views/SettingsPage.tsx").then((m) => ({ default: m.SettingsPage })));
 const NewTaskDialog = lazy(() => import("./views/tasks/NewTaskDialog.tsx").then((m) => ({ default: m.NewTaskDialog })));
 const TasksPage = lazy(() => import("./views/tasks/TasksPage.tsx").then((m) => ({ default: m.TasksPage })));
@@ -80,7 +78,7 @@ const clampSidebar = (w: number) => Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, 
 
 function pageKey(p: Page): string {
   if (p.kind === "tasks") return "t";
-  return p.kind === "conversation" ? `c:${p.id}:${p.archived ? 1 : 0}:${p.jumpSeq ?? 0}` : `s:${p.section}`;
+  return p.kind === "conversation" ? `c:${p.id}:${p.jumpSeq ?? 0}` : `s:${p.section}`;
 }
 
 export function App() {
@@ -224,28 +222,12 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
     [commitPage],
   );
   const backFromSettings = useCallback(() => {
-    const target = returnPage.current;
-    const currentConversations = client.conversations;
-    if (
-      target.kind === "conversation" &&
-      target.id !== homeIdOf(client.conversations) &&
-      !target.archived &&
-      currentConversations.length > 0 &&
-      !currentConversations.some((c) => c.id === target.id)
-    ) {
-      const fallback: Exclude<Page, { kind: "settings" }> = { kind: "conversation", id: homeIdOf(client.conversations) };
-      returnPage.current = fallback;
-      commitPage(fallback);
-      return;
-    }
-    commitPage(target);
+    commitPage(returnPage.current);
   }, [commitPage]);
   const [addProjectOpen, setAddProjectOpen] = useState(false);
   const [assistantModal, setAssistantModal] = useState<{ mode: "create" } | { mode: "edit"; assistant: AssistantInfo } | null>(null);
   const [commandOpen, setCommandOpen] = useState(false);
-  const [archiveTarget, setArchiveTarget] = useState<string | null>(null);
-  const [renameTarget, setRenameTarget] = useState<string | null>(null);
-  const [kept, setKept] = useState("");
+  const [renameTarget, setRenameTarget] = useState<{ readonly id: string; readonly title: string }>();
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(SIDEBAR_KEY) === "collapsed");
   const [sidebarWidth, setSidebarWidth] = useState(() => {
     const saved = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY));
@@ -258,7 +240,6 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
   useEffect(() => () => resizeCleanupRef.current?.(), []);
   const [lastProject, setLastProject] = useState<string | undefined>(() => localStorage.getItem(LAST_PROJECT) ?? undefined);
   const selected = page.kind === "conversation" ? page.id : undefined;
-  const viewingArchived = page.kind === "conversation" && Boolean(page.archived);
   const current = conversations.find((c) => c.id === selected);
 
   const onGlobalKey = useEffectEvent((e: KeyboardEvent) => {
@@ -266,7 +247,7 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
     const modalOpen = modalIsOpen();
     if (e.key === "Escape" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
       // A form that took the Esc (cancelling an edit) marks it handled.
-      if (page.kind === "settings" && !e.defaultPrevented && !commandOpen && !addProjectOpen && !archiveTarget && !kept && !modalOpen) {
+      if (page.kind === "settings" && !e.defaultPrevented && !commandOpen && !addProjectOpen && !modalOpen) {
         const active = document.activeElement;
         if (
           !active ||
@@ -291,21 +272,21 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
         previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         setCommandOpen(true);
       }
-    } else if (key === "n" && !e.shiftKey && !commandOpen && !addProjectOpen && !archiveTarget && !kept && !modalOpen) {
+    } else if (key === "n" && !e.shiftKey && !commandOpen && !addProjectOpen && !modalOpen) {
       e.preventDefault();
       setNewTask({});
-    } else if (key === "," && !e.shiftKey && !commandOpen && !addProjectOpen && !archiveTarget && !kept && !modalOpen) {
+    } else if (key === "," && !e.shiftKey && !commandOpen && !addProjectOpen && !modalOpen) {
       e.preventDefault();
       if (page.kind === "settings") backFromSettings();
       else setPage({ kind: "settings", section: "general" });
-    } else if (key === "b" && !e.shiftKey && !commandOpen && !addProjectOpen && !archiveTarget && !kept && !modalOpen) {
+    } else if (key === "b" && !e.shiftKey && !commandOpen && !addProjectOpen && !modalOpen) {
       e.preventDefault();
       setCollapsed((c) => {
         const next = !c;
         localStorage.setItem(SIDEBAR_KEY, next ? "collapsed" : "open");
         return next;
       });
-    } else if ((e.key === "[" || e.key === "]") && !e.shiftKey && !commandOpen && !addProjectOpen && !archiveTarget && !kept && !modalOpen) {
+    } else if ((e.key === "[" || e.key === "]") && !e.shiftKey && !commandOpen && !addProjectOpen && !modalOpen) {
       e.preventDefault();
       navigateHistory(e.key === "[" ? -1 : 1);
     }
@@ -318,9 +299,8 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
     return () => window.removeEventListener("keydown", handler);
   }, []);
 
-  // Only the open active conversation is followed live (archived sessions are loaded read-only via history_around).
-  const subscribable = Boolean(selected && (viewingArchived ? isRunConversation(selected) : isGookoId(selected) || conversations.length === 0 || current));
-  useEffect(() => (selected && subscribable ? client.subscribe(selected) : undefined), [selected, subscribable]);
+  // The open conversation is followed live, also one that is not in the list (a finished task's, a routine's run).
+  useEffect(() => (selected ? client.subscribe(selected) : undefined), [selected]);
   // A notification click: open that conversation (also in a window opened for it).
   const pendingSelect = useClient(client, () => client.pendingSelect);
   useEffect(() => {
@@ -336,13 +316,11 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
     client.consumePairLink();
     toast.info(t("pair.disconnectFirst"));
   }, [pendingPairLink, hasConnection, t]);
-  // An archived or unknown session falls back to Gooko's main conversation unless opened explicitly as read-only archived.
   // Before the list arrives there is no page; then it is the person's own Gooko.
+  const homeId = homeIdOf(conversations);
   useEffect(() => {
-    const home = homeIdOf(client.conversations);
-    if (page.kind === "conversation" && !page.id && home) setPage({ kind: "conversation", id: home });
-    else if (selected && selected !== home && !viewingArchived && conversations.length && !current) setPage({ kind: "conversation", id: home });
-  }, [page, selected, viewingArchived, current, conversations.length, setPage]);
+    if (page.kind === "conversation" && !page.id && homeId) setPage({ kind: "conversation", id: homeId });
+  }, [page, homeId, setPage]);
   // A removed project's settings page falls back to the Projects overview section.
   useEffect(() => {
     if (page.kind !== "settings") return;
@@ -383,10 +361,7 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
     },
     [assistants],
   );
-  const onOpenConversation = useCallback(
-    (id: string) => setPage({ kind: "conversation", id, ...(isRunConversation(id) ? { archived: true } : {}) }),
-    [setPage],
-  );
+  const onOpenConversation = useCallback((id: string, title?: string) => setPage({ kind: "conversation", id, ...(title ? { title } : {}) }), [setPage]);
   const onEditProject = useCallback((id: string) => setPage({ kind: "settings", section: `project:${id}` }), [setPage]);
   const onOpenSettings = useCallback((section: Extract<Page, { kind: "settings" }>["section"]) => setPage({ kind: "settings", section }), [setPage]);
   const onStopConversation = useCallback((id: string) => {
@@ -401,7 +376,7 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
       if (result.status === "failed" || result.status === "unknown") client.showError(result.error);
     });
   }, []);
-  const finish = useTaskFinish(client, setArchiveTarget);
+  const taskActions = useTaskActions(client);
   // "New task": the one dialog a task starts from (⌘N, the sidebar's first row, a project's "+", a message action, ⌘K).
   const [newTask, setNewTask] = useState<NewTaskSeed | null>(null);
   const [newTaskMounted, setNewTaskMounted] = useState(false);
@@ -413,7 +388,6 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
     [setPage, onNewTask, onOpenAddProject],
   );
   const closeNewTask = useCallback(() => setNewTask(null), []);
-  const onRequestArchive = finish.archive;
   const onRevealInFinder = useCallback((path: string) => {
     void client.revealInFinder(path);
   }, []);
@@ -463,20 +437,7 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
       return next;
     });
   }, []);
-  const onArchived = useCallback((archivedId: string, note?: string) => {
-    draftStore.clear(archivedId, { syncCloud: false });
-    if (note) setKept(note);
-    const home = homeIdOf(client.conversations);
-    if (returnPage.current.kind === "conversation" && returnPage.current.id === archivedId) {
-      returnPage.current = { kind: "conversation", id: home };
-    }
-    setKeptConv((prev) => (prev?.id === archivedId ? null : prev));
-    if (currentPageRef.current.kind === "conversation" && currentPageRef.current.id === archivedId) {
-      const next: Page = { kind: "conversation", id: home };
-      currentPageRef.current = next;
-      setPageState(next);
-    }
-  }, []);
+  const onRename = useCallback((id: string, title: string) => setRenameTarget({ id, title }), []);
   const onCreatedSession = useCallback(
     (id: string, project?: string) => {
       if (project) {
@@ -528,7 +489,6 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
     </div>
   ) : null;
 
-  const homeId = homeIdOf(conversations);
   const mainConversation = useMemo(() => conversations.find((c) => c.id === homeId), [conversations, homeId]);
   const gookoIdentity = useMemo(() => gookoIdentityOf(mainConversation), [mainConversation]);
   useEffect(() => {
@@ -548,12 +508,8 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
   // via Esc / ⌘, restores TipTap cursor, open process accordions, and scroll position with zero remount cost.
   const activeConvPage = page.kind === "conversation" ? page : page.kind === "settings" && keptConv ? keptConv : null;
   const activeConvInfo = activeConvPage ? conversations.find((c) => c.id === activeConvPage.id) : undefined;
-  const keepConvAlive = Boolean(
-    activeConvPage && (page.kind === "conversation" || activeConvPage.archived || activeConvPage.id === homeId || conversations.length === 0 || activeConvInfo),
-  );
-  const renameSessionObj = renameTarget ? conversations.find((c) => c.id === renameTarget) : undefined;
   const [renameMounted, setRenameMounted] = useState(false);
-  if (renameSessionObj && !renameMounted) setRenameMounted(true);
+  if (renameTarget && !renameMounted) setRenameMounted(true);
 
   const shell = (
     <div
@@ -580,10 +536,9 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
         collapsed={collapsed}
         tasks={tasks}
         homeId={homeId}
-        onTaskDone={finish.done}
-        onTaskPark={finish.park}
-        onTaskUnpark={finish.unpark}
-        onTaskRemove={finish.remove}
+        onTaskDone={taskActions.done}
+        onTaskPark={taskActions.park}
+        onTaskUnpark={taskActions.unpark}
         onNewTask={onNewTask}
         onPage={setPage}
         onBackFromSettings={backFromSettings}
@@ -593,8 +548,7 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
         onAddProject={onOpenAddProject}
         onEditProject={onEditProject}
         onStopConversation={onStopConversation}
-        onArchiveSession={onRequestArchive}
-        onRenameSession={setRenameTarget}
+        onRename={onRename}
         onRevealInFinder={onRevealInFinder}
         onResizeStart={onResizeStart}
         onResizeReset={onResizeReset}
@@ -604,7 +558,7 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
       />
       <ContextMenu aria-label="Gooko" items={buildWorkspaceContextItems}>
         <main {...stylex.props(shellStyles.main, collapsed && shellStyles.mainCollapsed)}>
-          {keepConvAlive && activeConvPage && (
+          {activeConvPage && (
             <Activity mode={page.kind === "conversation" ? "visible" : "hidden"}>
               <ConversationPage
                 key={activeConvPage.id}
@@ -613,15 +567,13 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
                 errorBanner={errorBanner}
                 id={activeConvPage.id}
                 info={activeConvInfo}
-                archived={activeConvPage.archived}
-                archivedTitle={activeConvPage.archivedTitle}
+                title={activeConvPage.title}
                 jumpSeq={activeConvPage.jumpSeq}
                 jumpNonce={activeConvPage.jumpNonce}
                 models={models}
                 collapsed={collapsed}
                 onExpand={onExpandSidebar}
-                onRequestArchive={onRequestArchive}
-                onArchived={onArchived}
+                onRename={onRename}
                 onOpenSettings={onOpenSettings}
                 onEditAssistant={onOpenEditAssistant}
                 onSelectConversation={onOpenConversation}
@@ -650,11 +602,9 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
                       suggestions={suggestions}
                       assistants={assistants}
                       homeId={homeId}
-                      openTask={page.task}
                       showDone={page.done}
-                      onOpenTask={(id) => setPage(id ? { kind: "tasks", task: id } : { kind: "tasks" })}
                       onOpenConversation={onOpenConversation}
-                      onCleanUp={onRequestArchive}
+                      onRename={onRename}
                     />
                   </Suspense>
                 )}
@@ -681,12 +631,6 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
           )}
         </main>
       </ContextMenu>
-      {archiveTarget && (
-        <Suspense fallback={null}>
-          <ArchiveSessionDialog client={client} conversationId={archiveTarget} onClose={() => setArchiveTarget(null)} onArchived={onArchived} />
-        </Suspense>
-      )}
-      <TaskRemoveDialog client={client} onArchived={onArchived} />
       {newTaskMounted && (
         <Suspense fallback={null}>
           <NewTaskDialog
@@ -706,18 +650,9 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
       )}
       {renameMounted && (
         <Suspense fallback={null}>
-          <RenameSessionDialog client={client} session={renameSessionObj} onClose={() => setRenameTarget(null)} />
+          <RenameTaskDialog client={client} task={renameTarget} onClose={() => setRenameTarget(undefined)} />
         </Suspense>
       )}
-      <Dialog
-        open={Boolean(kept)}
-        onOpenChange={(open) => !open && setKept("")}
-        title={t("tasks.sessionKept")}
-        description={kept}
-        size="sm"
-        closeLabel={t("common.close")}
-        footer={<Button onClick={() => setKept("")}>{t("common.close")}</Button>}
-      />
       {commandOpen && (
         <Suspense fallback={null}>
           <CommandPalette
@@ -725,7 +660,6 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
             conversations={conversations}
             projects={projects}
             assistants={assistants}
-            tasks={tasks}
             onClose={onCloseCommand}
             onPage={setPage}
             onNewTask={openNewTask}

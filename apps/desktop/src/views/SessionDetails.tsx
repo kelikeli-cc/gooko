@@ -36,7 +36,7 @@ export interface SessionDetailsProps {
   onRefresh: () => void;
   onSendPrompt: (text: string) => void;
   onOpenMerge: () => void;
-  onOpenArchive: () => void;
+  onDone: () => void;
   onClose?: () => void;
   closeButtonRef?: Ref<HTMLButtonElement>;
 }
@@ -58,7 +58,7 @@ export const SessionDetails = memo(function SessionDetails({
   onRefresh,
   onSendPrompt,
   onOpenMerge,
-  onOpenArchive,
+  onDone,
   onClose,
   closeButtonRef,
 }: SessionDetailsProps) {
@@ -215,7 +215,7 @@ export const SessionDetails = memo(function SessionDetails({
                 onRefresh={onRefresh}
                 onSendPrompt={onSendPrompt}
                 onOpenMerge={onOpenMerge}
-                onOpenArchive={onOpenArchive}
+                onDone={onDone}
               />
             </div>
           </ScrollArea>

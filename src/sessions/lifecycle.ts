@@ -155,7 +155,7 @@ export function sessionPlace(ctx: SessionLifecycleContext, id: string, workspace
 
 export async function handleSetupAction(ctx: SessionLifecycleContext, id: string, action: "retry" | "skip" | "cancel"): Promise<{ ok: true; setup: string }> {
   const row = ctx.store.conversation(id);
-  if (row?.kind !== "session" || row.status === "archived") throw clientError(`Session not found: ${id}`, `找不到这个会话：${id}`);
+  if (row?.kind !== "session" || row.status === "archived") throw clientError(`Task not found: ${id}`, `找不到这个任务：${id}`);
   const project = row.project ? loadProjects(ctx.home).find((p) => p.id === row.project) : undefined;
   const tracker = ctx.setupTrackers.get(id);
 
@@ -224,7 +224,7 @@ export async function handleSetupAction(ctx: SessionLifecycleContext, id: string
   }
 
   // action === "retry"
-  if (row.status !== "failed") throw clientError("Only a session whose setup failed can retry", "只有初始化失败的会话才能重试");
+  if (row.status !== "failed") throw clientError("Only a task whose setup failed can retry", "只有初始化失败的任务才能重试");
   if (!project) throw clientError("Can’t find the session’s project to retry setup", "找不到关联的项目，无法重试初始化");
   const request: CreateSession = tracker?.request ?? {
     project: project.id,
@@ -634,9 +634,10 @@ export async function addSessionWorktree(ctx: SessionLifecycleContext, id: strin
 async function addSessionWorktreeUnlocked(ctx: SessionLifecycleContext, id: string, options: AddSessionWorktreeOptions): Promise<AddedSessionWorktree> {
   if (ctx.isDraining()) throw clientError("Gooko is restarting. Try again in a moment.", "Gooko 正在重启，请稍后再试");
   const row = ctx.store.conversation(id);
-  if (row?.kind !== "session" || row.status === "archived") throw clientError(`Session not found: ${id}`, `找不到这个会话：${id}`);
-  if (row.status !== "ready") throw clientError("This session isn’t ready yet, so a worktree can’t be added", "会话尚未就绪，暂时无法新建 worktree");
-  if (ctx.archivingSessions.has(id)) throw clientError("This session is being archived, so a worktree can’t be added", "会话正在归档中，无法新建 worktree");
+  if (row?.kind !== "session" || row.status === "archived") throw clientError(`Task not found: ${id}`, `找不到这个任务：${id}`);
+  if (row.status !== "ready") throw clientError("This task isn’t ready yet, so a worktree can’t be added", "任务尚未就绪，暂时无法新建 worktree");
+  if (ctx.archivingSessions.has(id))
+    throw clientError("This task’s folder is being cleaned up, so a worktree can’t be added", "正在清理任务的工作目录，无法新建 worktree");
 
   const rawRepo = expandPath(options.repo.trim());
   if (!rawRepo || !existsSync(rawRepo)) throw clientError(`Folder does not exist: ${options.repo}`, `目录不存在：${options.repo}`);
@@ -644,8 +645,8 @@ async function addSessionWorktreeUnlocked(ctx: SessionLifecycleContext, id: stri
   if (!existsSync(join(repoReal, ".git"))) throw clientError(`Not a Git repository: ${options.repo}`, `目录不是 Git 仓库：${options.repo}`);
   if (row.cwd && safeRealPath(row.cwd) === repoReal) {
     throw clientError(
-      "A running local session cannot switch its working folder to a worktree; start a new session with a worktree",
-      "不能在运行中的本地会话里把主工作目录换成 worktree，请新建带 worktree 的会话",
+      "A running local task cannot switch its working folder to a worktree; start a new task with a worktree",
+      "不能在运行中的本地任务里把主工作目录换成 worktree，请新建带 worktree 的任务",
     );
   }
 
@@ -680,8 +681,8 @@ async function addSessionWorktreeUnlocked(ctx: SessionLifecycleContext, id: stri
   const existingWorkspaces = buildBaseWorkspaces(row);
   if (existingWorkspaces.some((w) => w.worktree && (safeRealPath(w.repo) === repoReal || safeRealPath(w.path) === repoReal))) {
     throw clientError(
-      `This repository already has its own worktree in this session: ${basename(repoReal)}`,
-      `这个仓库在当前会话里已经有独立 worktree：${basename(repoReal)}`,
+      `This repository already has its own worktree in this task: ${basename(repoReal)}`,
+      `这个仓库在当前任务里已经有独立 worktree：${basename(repoReal)}`,
     );
   }
 
@@ -720,14 +721,14 @@ async function addSessionWorktreeUnlocked(ctx: SessionLifecycleContext, id: stri
   const latest = ctx.store.conversation(id);
   if (latest?.status !== "ready") {
     await cleanupCreated();
-    throw clientError("The session changed; the new worktree could not be attached", "会话状态已变更，无法附加新建的 worktree");
+    throw clientError("The task changed; the new worktree could not be attached", "任务状态已变更，无法附加新建的 worktree");
   }
   const latestWorkspaces = buildBaseWorkspaces(latest);
   if (latestWorkspaces.some((w) => w.worktree && (safeRealPath(w.repo) === repoReal || safeRealPath(w.path) === repoReal))) {
     await cleanupCreated();
     throw clientError(
-      `This repository already has its own worktree in this session: ${basename(repoReal)}`,
-      `这个仓库在当前会话里已经有独立 worktree：${basename(repoReal)}`,
+      `This repository already has its own worktree in this task: ${basename(repoReal)}`,
+      `这个仓库在当前任务里已经有独立 worktree：${basename(repoReal)}`,
     );
   }
 

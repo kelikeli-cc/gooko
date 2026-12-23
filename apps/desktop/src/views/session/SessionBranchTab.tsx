@@ -56,7 +56,7 @@ export interface SessionBranchTabProps {
   onRefresh: () => void;
   onSendPrompt: (text: string) => void;
   onOpenMerge: () => void;
-  onOpenArchive: () => void;
+  onDone: () => void;
 }
 
 export const SessionBranchTab = memo(function SessionBranchTab({
@@ -71,11 +71,9 @@ export const SessionBranchTab = memo(function SessionBranchTab({
   onRefresh,
   onSendPrompt,
   onOpenMerge,
-  onOpenArchive,
+  onDone,
 }: SessionBranchTabProps) {
   const t = useT();
-  // A session that is a task is put away by finishing the task: its button says that.
-  const isTask = useClient(client, () => client.tasks.some((task) => task.sessionId === info.id && task.attention !== "done"));
   const isLocal = useClient(client, () => client.isLocal);
   const serverHost = useClient(client, () => client.serverHost);
   const git = data?.git;
@@ -187,7 +185,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
   const hasPrActions = Boolean(
     pr &&
       (canMergePr ||
-        pr.state === "MERGED" ||
+        (pr.state === "MERGED" && !info.doneAt) ||
         (pr.state === "OPEN" && pr.mergeable === "CONFLICTING") ||
         (pr.state === "OPEN" && (pr.checks?.failed ?? 0) > 0) ||
         (pr.state === "OPEN" && (pr.reviewDecision === "CHANGES_REQUESTED" || (pr.commentCount ?? 0) > 0))),
@@ -342,9 +340,9 @@ export const SessionBranchTab = memo(function SessionBranchTab({
                       {t("session.mergePr")}
                     </Button>
                   )}
-                  {pr.state === "MERGED" && (
-                    <Button size="sm" variant="primary" disabled={controlsDisabled} onClick={onOpenArchive}>
-                      {isTask ? t("tasks.markDone") : t("session.archiveMerged")}
+                  {pr.state === "MERGED" && !info.doneAt && (
+                    <Button size="sm" variant="primary" disabled={controlsDisabled} onClick={onDone}>
+                      {t("tasks.markDone")}
                     </Button>
                   )}
                   {pr.state === "OPEN" && pr.mergeable === "CONFLICTING" && (

@@ -44,7 +44,6 @@ export type {
   SearchResultKind,
   SecretScope,
   SecretsSnapshot,
-  SessionArchivePreview,
   SessionCommitInfo,
   SessionDiffFile,
   SessionDiffResponse,
@@ -95,7 +94,8 @@ export interface ConversationView {
   readonly mediaRev?: number;
   readonly fromCache?: boolean;
   readonly anchorHasNewer?: boolean;
-  readonly archivedInfo?: ConversationInfo;
+  /** What it is, while it is not among the client's `conversations` (a finished task whose folder was put away, a run). */
+  readonly info?: ConversationInfo;
   readonly entries: ProjectedEntry[];
   readonly total: number;
   readonly state: ConversationState;

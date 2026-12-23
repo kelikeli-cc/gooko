@@ -133,7 +133,7 @@ export function handleSecretRequest(
                 )
               : "";
         const projectNote = grantedProject
-          ? say(`Every session of project “${grantedProject.title}” may use it from now on`, `以后项目「${grantedProject.title}」的所有会话都可以用`)
+          ? say(`Every task of project “${grantedProject.title}” may use it from now on`, `以后项目「${grantedProject.title}」的所有任务都可以用`)
           : "";
         const mainNote = useExisting
           ? say(`Authorized saved secret “${name}” for this conversation`, `已授权本次对话使用已保存的密钥「${name}」`)

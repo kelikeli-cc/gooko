@@ -18,9 +18,10 @@ export type SettingsSection =
   | `project:${string}`;
 
 export type Page =
-  /** The task page: suggestions and what was recently done. `task` opens that task's card; `done` brings what was done into view. */
-  | { kind: "tasks"; task?: string; done?: boolean }
-  | { kind: "conversation"; id: string; jumpSeq?: number; jumpNonce?: number; archived?: boolean; archivedTitle?: string }
+  /** The task page: what waits on the person, and what waits to be started. `done` brings what was finished into view. */
+  | { kind: "tasks"; done?: boolean }
+  /** `title`: what to call it until the server said what it is (one that is not in the list of conversations). */
+  | { kind: "conversation"; id: string; jumpSeq?: number; jumpNonce?: number; title?: string }
   | { kind: "settings"; section: SettingsSection };
 
 /** A routine run's conversation (`run-…` on the server): opened read-only, followed live while it runs. */

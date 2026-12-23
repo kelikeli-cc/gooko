@@ -8,12 +8,13 @@ import type { Translate } from "../apps/desktop/src/i18n.ts";
 import { formatMessage } from "../apps/desktop/src/i18nFormat.ts";
 import en from "../apps/desktop/src/locales/en.json" with { type: "json" };
 import zhCN from "../apps/desktop/src/locales/zh-CN.json" with { type: "json" };
+import { isReadOnly } from "../apps/desktop/src/views/conversation/readOnly.ts";
 import { folderMark, markOf, NO_PROJECT_FOLDER, tasksByProject, waitingCounts } from "../apps/desktop/src/views/tasks/sidebarTasks.ts";
-import { linkLabel, taskLists, titleAndSummary } from "../apps/desktop/src/views/tasks/taskGroups.ts";
+import { linkLabel } from "../apps/desktop/src/views/tasks/taskGroups.ts";
 import {
   canPark,
   daysParked,
-  doneTasks,
+  doneGroups,
   filterCounts,
   parkedTasks,
   parkTimes,
@@ -23,7 +24,7 @@ import {
   TASK_FILTERS,
   waitingSections,
 } from "../apps/desktop/src/views/tasks/taskList.ts";
-import { cardText, REASON_KEY, reasonText, reasonWord } from "../apps/desktop/src/views/tasks/taskReasons.ts";
+import { REASON_KEY, reasonText } from "../apps/desktop/src/views/tasks/taskReasons.ts";
 import type { TaskAttention, TaskInfo, TaskReason } from "../src/protocol.ts";
 
 let n = 0;
@@ -33,7 +34,6 @@ const task = (attention: TaskAttention, extra: Partial<TaskInfo> = {}): TaskInfo
   userId: "u1",
   list: "main_u1",
   title: `T${n}`,
-  owner: "assistant",
   attention,
   reason: (
     { blocked: "question", yours: "todo", news: "reply", running: "running", parked: "parked", quiet: "idle", done: "done" } as const satisfies Record<
@@ -41,7 +41,6 @@ const task = (attention: TaskAttention, extra: Partial<TaskInfo> = {}): TaskInfo
       TaskReason
     >
   )[attention],
-  priority: "medium",
   createdAt: n,
   updatedAt: n,
   ...extra,
@@ -81,16 +80,6 @@ test("set-aside tasks are collected at the end of their folder, the newest first
   assert.equal(folderMark(loose?.parked ?? []), "none");
 });
 
-test("a list filter keeps the lists in use in the sidebar's order", () => {
-  const tasks = [task("blocked"), task("yours", { list: "assistant_u1_a1" }), task("quiet")];
-  // The lists in use, in the sidebar's order; one whose assistant is gone still shows, last.
-  assert.deepEqual(taskLists([...tasks, task("running", { list: "assistant_u1_gone" })], ["main_u1", "assistant_u1_a0", "assistant_u1_a1"]), [
-    "main_u1",
-    "assistant_u1_a1",
-    "assistant_u1_gone",
-  ]);
-});
-
 test("a link is shown as what it points at, not its whole address", () => {
   assert.deepEqual(
     [
@@ -123,7 +112,7 @@ test("the sidebar is a map: every project, an empty one too, then the tasks in n
     task("blocked", { id: "ask", project: "site" }),
     task("news", { id: "new", project: "app" }),
     task("blocked", { id: "err", project: "app", reason: "failed" }),
-    task("quiet", { id: "mine", owner: "person", reason: "mine" }),
+    task("quiet", { id: "loose" }),
     task("quiet", { id: "gone-project", project: "deleted" }),
     task("done", { id: "done", project: "app" }),
   ];
@@ -133,7 +122,7 @@ test("the sidebar is a map: every project, an empty one too, then the tasks in n
       ["project", "app", ["err", "ready", "new", "run"]],
       ["project", "site", ["ask"]],
       ["project", "empty", []],
-      ["none", NO_PROJECT_FOLDER, ["gone-project", "mine"]],
+      ["none", NO_PROJECT_FOLDER, ["gone-project", "loose"]],
     ],
   );
   assert.deepEqual(
@@ -181,8 +170,7 @@ test("the For you list: running in one line, then what waits on you (stopped on 
     task("parked", { id: "parked-old", parkedAt: 10 }),
     task("parked", { id: "parked-new", parkedAt: 20 }),
     task("quiet", { id: "quiet" }),
-    task("done", { id: "done-old", doneAt: 5 }),
-    task("done", { id: "done-new", doneAt: 50, auto: true }),
+    task("done", { id: "done", doneAt: 5 }),
   ];
   assert.deepEqual(
     waitingSections(tasks).map((section) => [section.zone, section.tasks.map((x) => x.id)]),
@@ -204,10 +192,6 @@ test("the For you list: running in one line, then what waits on you (stopped on 
   assert.deepEqual(
     parkedTasks(tasks).map((x) => x.id),
     ["parked-new", "parked-old"],
-  );
-  assert.deepEqual(
-    doneTasks(tasks).map((x) => x.id),
-    ["done-new", "done-old"],
   );
   assert.equal(SUGGESTIONS_SHOWN, 3);
 });
@@ -235,15 +219,6 @@ test("the Dock badge counts, of the tasks, only what is stuck on the person", ()
   assert.equal(countDockBadge([], [null, undefined, {}]), 0);
 });
 
-test("what is typed for a new task: its first line is the title, the rest says more", () => {
-  assert.deepEqual(titleAndSummary("  续签域名 \n"), { title: "续签域名" });
-  assert.deepEqual(titleAndSummary("修登录\n\nSafari 上会循环重定向\n先看 cookie"), { title: "修登录", summary: "Safari 上会循环重定向\n先看 cookie" });
-  // A long single line stays whole in the summary; the title is its beginning.
-  const long = "长".repeat(150);
-  const clipped = titleAndSummary(long);
-  assert.deepEqual([clipped.title.length, clipped.title.endsWith("…"), clipped.summary], [120, true, long]);
-});
-
 test("Later offers 18:00 today (not in the evening), 9:00 tomorrow and 9:00 next Monday; a picked time must be ahead", () => {
   const at = (month: number, day: number, hour: number, minute = 0) => new Date(2026, month, day, hour, minute).getTime();
   // Thursday 2026-12-17, mid-morning.
@@ -268,7 +243,7 @@ test("Later offers 18:00 today (not in the evening), 9:00 tomorrow and 9:00 next
 });
 
 test("every reason has its words in both languages, and a row says the server's line, led by the reason where the line alone would not say why", () => {
-  const reasons: TaskReason[] = ["question", "failed", "todo", "ready", "woke", "due", "reply", "running", "parked", "idle", "no_session", "mine", "done"];
+  const reasons: TaskReason[] = ["question", "failed", "todo", "ready", "woke", "reply", "running", "parked", "idle", "done"];
   assert.deepEqual(Object.keys(REASON_KEY).sort(), [...reasons].sort());
   for (const key of Object.values(REASON_KEY)) {
     assert.ok(Object.hasOwn(en, key), `en: ${key}`);
@@ -297,22 +272,31 @@ test("every reason has its words in both languages, and a row says the server's 
   assert.equal(line({ attention: "parked", reason: "parked", parkedAt: now - 86_400_000 }), "Set aside 1 day ago");
   assert.equal(line({ attention: "parked", reason: "parked", parkedAt: now }), "Set aside");
   assert.equal(line({ attention: "quiet", reason: "idle", summary: "Migrate the orders table" }), "Migrate the orders table");
-  assert.equal(line({ attention: "quiet", reason: "no_session" }), "Not started");
-  assert.equal(line({ attention: "done", reason: "done", auto: true }), "Marked as done automatically");
+  assert.equal(line({ attention: "done", reason: "done", auto: true, summary: "Fix the export" }), "Fix the export");
   assert.equal(line({ attention: "done", reason: "done", doneNote: "Shipped" }), "Shipped");
-  assert.equal(reasonWord(task("yours", { reason: "due" }), t, say), "Due");
 });
 
-test("a task card says where it stands once: the reason, then the row's line unless it already leads with the reason", () => {
-  const now = new Date(2026, 11, 17, 10).getTime();
-  const card = (extra: Partial<TaskInfo> & Pick<TaskInfo, "attention" | "reason">) => cardText(task(extra.attention, extra), t, { ...say, now });
-  assert.equal(card({ attention: "yours", reason: "woke", line: "waiting on the invoice" }), "Time’s up: waiting on the invoice");
-  assert.equal(card({ attention: "yours", reason: "woke" }), "Time’s up");
-  assert.equal(card({ attention: "yours", reason: "ready", line: "PR #12 merged" }), "Can be marked as done: PR #12 merged");
-  assert.equal(card({ attention: "parked", reason: "parked", parkedAt: now - 3 * 86_400_000 }), "Set aside 3 days ago");
-  assert.equal(card({ attention: "parked", reason: "parked", parkNote: "waiting on alice", parkedAt: now }), "Set aside · waiting on alice");
-  assert.equal(card({ attention: "blocked", reason: "question", line: "Which timeout?" }), "Needs your answer · Which timeout?");
-  assert.equal(card({ attention: "blocked", reason: "question" }), "Needs your answer");
-  // The summary is shown whole under the line: not a second time in it.
-  assert.equal(card({ attention: "quiet", reason: "idle", summary: "Migrate the orders table" }), "Idle");
+test("what is done, by when: older pages and the last days' live list as one, without what was opened again", () => {
+  const now = new Date(2026, 11, 17, 10);
+  const done = (id: string, daysAgo: number, hour = 9) => task("done", { id, doneAt: new Date(2026, 11, 17 - daysAgo, hour).getTime() });
+  const pages = [done("yesterday", 1), done("reopened", 2), done("six-days", 6), done("seven-days", 7), done("months", 100)];
+  const live = [done("late-today", 0, 9), done("early-today", 0, 0), done("yesterday", 1), task("quiet", { id: "reopened" })];
+  assert.deepEqual(
+    doneGroups(pages, live, now).map((group) => [group.span, group.tasks.map((x) => x.id)]),
+    [
+      ["today", ["late-today", "early-today"]],
+      ["yesterday", ["yesterday"]],
+      ["week", ["six-days"]],
+      ["month", ["seven-days"]],
+      ["earlier", ["months"]],
+    ],
+  );
+});
+
+test("a finished task can be written in; a routine's run and a removed assistant are only looked at", () => {
+  assert.equal(isReadOnly("t1", { kind: "session", setup: "archived" }), false);
+  assert.equal(isReadOnly("t1", undefined), false);
+  assert.equal(isReadOnly("run-r1", undefined), true);
+  assert.equal(isReadOnly("a1", { kind: "assistant", setup: "archived" }), true);
+  assert.equal(isReadOnly("a1", { kind: "assistant", setup: "ready" }), false);
 });

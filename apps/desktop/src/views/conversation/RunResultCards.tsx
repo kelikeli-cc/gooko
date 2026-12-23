@@ -101,7 +101,8 @@ function ResultCard({
   const expandedByDefault = isExpandedRunCard(card);
   const title = live?.title || card.title;
   const pr = card.kind === "session" ? live?.pr : undefined;
-  const target = live ? card.conversationId : undefined;
+  // A task's conversation can be opened whether or not it is finished; a removed assistant's is not linked.
+  const target = live || card.kind === "session" ? card.conversationId : undefined;
   const files = card.files;
 
   if (!expandedByDefault) {

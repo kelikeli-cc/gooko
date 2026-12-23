@@ -1,11 +1,12 @@
-// A suggestion on the task page: work a scheduled task or an assistant noticed, with why. The row opens its card;
-// adding it as a task, starting it and saying no are beside it, shown under the pointer and reachable by Tab.
+// What waits to be started, on the task page: what the person asked to note, or work a scheduled task or an assistant
+// noticed, with why. The row opens its card; starting it and turning it down are beside it, shown under the pointer and
+// reachable by Tab.
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { IconButton } from "@/components/ui/IconButton";
 import { DropdownMenu, type MenuItem } from "@/components/ui/Menu";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconDotGrid1x3Horizontal, IconPlusLarge } from "@/icons/central";
+import { IconDotGrid1x3Horizontal, IconPlay } from "@/icons/central";
 import { colors } from "@/theme/tokens.stylex";
 import type { SuggestionInfo } from "../../../../../src/protocol.ts";
 import { useT } from "../../i18n.ts";
@@ -16,14 +17,16 @@ export function SuggestionRow({
   who,
   menu,
   onOpen,
-  onAdd,
+  busy,
+  onStart,
 }: {
   suggestion: SuggestionInfo;
-  /** The assistant whose list it would go on, when that is not the person's own Gooko. */
+  /** Its project, or the assistant whose list it would go on when that is not the person's own Gooko. */
   who?: string;
   menu: MenuItem[];
   onOpen: () => void;
-  onAdd: () => void;
+  busy?: boolean;
+  onStart: () => void;
 }) {
   const t = useT();
   // Its menu is drawn outside the row: while it is open the row keeps its buttons and its highlight.
@@ -49,8 +52,8 @@ export function SuggestionRow({
         <span {...stylex.props(rowStyles.meta, menuOpen && rowStyles.metaAway)}>{who}</span>
       </button>
       <span {...stylex.props(rowStyles.actions, menuOpen && rowStyles.actionsOn)}>
-        <Tooltip content={t("tasks.suggestion.add")} side="top">
-          <IconButton icon={IconPlusLarge} size="sm" label={t("tasks.suggestion.add")} title="" onClick={onAdd} />
+        <Tooltip content={t("tasks.suggestion.start")} side="top">
+          <IconButton icon={IconPlay} size="sm" label={t("tasks.suggestion.start")} title="" disabled={busy} onClick={onStart} />
         </Tooltip>
         <DropdownMenu
           aria-label={t("tasks.menu", { title: suggestion.title })}

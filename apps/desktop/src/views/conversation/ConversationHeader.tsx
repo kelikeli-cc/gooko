@@ -10,7 +10,7 @@ import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
 import {
-  IconArchive,
+  IconArrowCornerUpLeft,
   IconArrowRotateClockwise,
   IconBranch,
   IconCheckmark1,
@@ -18,14 +18,14 @@ import {
   IconConsole,
   IconDotGrid1x3Horizontal,
   IconFolderOpen,
-  IconPencil,
   IconSettingsGear2,
   IconSidebarSimpleLeftWide,
   IconSidebarSimpleRightWide,
   IconSquareBehindSquare1,
-  IconTrashCan,
+  IconTextEdit,
 } from "@/icons/central";
 import { colors, radii, typography } from "@/theme/tokens.stylex";
+import { isLongTermId, isMainId } from "../../../../../src/shared/conversation-ids.ts";
 import { type AssistantInfo, type ConnectionStatus, type ConversationInfo, type GookoClient, useClient } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { AssistantAvatar, SpecialistAvatar } from "../../components/StatusMark.tsx";
@@ -43,8 +43,7 @@ import {
   type SessionInfoData,
 } from "../session/sessionPrompts.ts";
 import { shellStyles } from "../shell.styles.ts";
-import { TaskCardDialog } from "../tasks/TaskCardDialog.tsx";
-import { useTaskActions, useTaskListName, useTaskText } from "../tasks/taskText.ts";
+import { useTaskListName, useTaskText } from "../tasks/taskText.ts";
 import { HeaderJobsPill } from "./HeaderJobsPill.tsx";
 import { HeaderPrPill } from "./HeaderPrPill.tsx";
 import { openInRows, rememberedOpenInApps, rememberOpenInApps, sameOpenInApps } from "./openInMenu.ts";
@@ -188,9 +187,12 @@ export interface ConversationHeaderProps {
   client: GookoClient;
   status?: ConnectionStatus;
   info?: ConversationInfo;
+  id: string;
+  /** What to call it until the server said what it is. */
+  title?: string;
+  /** A task's conversation with its folder in place. */
   session: boolean;
-  archived?: boolean;
-  archivedTitle?: string;
+  readOnly: boolean;
   specialist?: AssistantInfo;
   projectTitle: string;
   sessionInfo?: SessionInfoData;
@@ -210,7 +212,9 @@ export interface ConversationHeaderProps {
   onRefreshSession: () => void;
   onSendPrompt: (text: string) => void;
   onOpenMerge: () => void;
-  onOpenArchive: () => void;
+  onDone: () => void;
+  onReopen: () => void;
+  onRename: (id: string, title: string) => void;
   onOpenSettings?: (section: SettingsSection) => void;
   onEditAssistant?: (id: string) => void;
 }
@@ -219,9 +223,10 @@ export const ConversationHeader = memo(function ConversationHeader({
   client,
   status,
   info,
+  id,
+  title,
   session,
-  archived,
-  archivedTitle,
+  readOnly,
   specialist,
   projectTitle,
   sessionInfo,
@@ -239,7 +244,9 @@ export const ConversationHeader = memo(function ConversationHeader({
   onRefreshSession,
   onSendPrompt,
   onOpenMerge,
-  onOpenArchive,
+  onDone,
+  onReopen,
+  onRename,
   onOpenSettings,
   onEditAssistant,
 }: ConversationHeaderProps) {
@@ -248,15 +255,11 @@ export const ConversationHeader = memo(function ConversationHeader({
   const isLocal = useClient(client, () => client.isLocal);
   const assistants = useClient(client, () => client.assistants);
   const homeId = useClient(client, () => client.conversations.find((c) => c.kind === "main")?.id ?? "");
-  // A conversation that belongs to an open task is put away by finishing or removing the task.
-  const openTask = useClient(client, () => (info?.id ? client.tasks.find((task) => task.sessionId === info.id && task.attention !== "done") : undefined));
-  const isTask = Boolean(openTask);
-  const failedTask = isTask && info?.setup === "failed";
+  const openTask = useClient(client, () => client.tasks.find((task) => task.id === id && task.attention !== "done"));
+  const finished = Boolean(info?.doneAt) && !running;
   const serverHost = useClient(client, () => client.serverHost);
   const listName = useTaskListName(assistants, homeId);
   const { label: taskLabel, rowLine: taskLine } = useTaskText(listName);
-  const taskActions = useTaskActions(client);
-  const [taskCardOpen, setTaskCardOpen] = useState(false);
 
   const branchCopy = useCopyFeedback();
   // From the menu, where nothing changes, a toast says it was copied.
@@ -332,7 +335,7 @@ export const ConversationHeader = memo(function ConversationHeader({
   const prChecks = livePr?.checks ? (livePr.checks.failed > 0 ? "fail" : livePr.checks.pending > 0 ? "pending" : "pass") : summaryPr?.checks;
   const tone = pr ? prTone({ state: pr.state, draft: pr.draft, checks: prChecks }) : undefined;
 
-  const pageTitleText = info?.title ?? archivedTitle ?? "";
+  const pageTitleText = info?.title ?? title ?? "";
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [titleTruncated, setTitleTruncated] = useState(false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure title overflow when text or header chrome changes
@@ -345,18 +348,14 @@ export const ConversationHeader = memo(function ConversationHeader({
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [pageTitleText, collapsed, archived]);
+  }, [pageTitleText, collapsed, finished]);
 
   const nextAction = useMemo<{ label: string; variant: "primary" | "secondary"; icon?: ReactNode; tooltip?: string; onClick: () => void } | undefined>(() => {
     if (!session || info?.setup !== "ready" || running || sessionInfoStale) return undefined;
     if (pr) {
       if (pr.state === "MERGED") {
-        return {
-          label: isTask ? t("tasks.markDone") : t("session.archiveMerged"),
-          variant: "secondary",
-          icon: <Icon icon={isTask ? IconCheckmark1 : IconArchive} size={13} />,
-          onClick: onOpenArchive,
-        };
+        if (finished) return undefined;
+        return { label: t("tasks.markDone"), variant: "secondary", icon: <Icon icon={IconCheckmark1} size={13} />, onClick: onDone };
       }
       if (livePr && livePr.state === "OPEN") {
         if (livePr.mergeable === "CONFLICTING") {
@@ -387,11 +386,11 @@ export const ConversationHeader = memo(function ConversationHeader({
         variant: "secondary",
         icon: <Icon icon={IconCheckmark1} size={13} />,
         tooltip: openTask.line || undefined,
-        onClick: onOpenArchive,
+        onClick: onDone,
       };
     }
     return undefined;
-  }, [session, info, running, git, pr, livePr, sessionInfo, sessionInfoStale, t, onOpenArchive, onOpenMerge, onSendPrompt, isTask, openTask]);
+  }, [session, info, running, git, pr, livePr, sessionInfo, sessionInfoStale, t, onDone, onOpenMerge, onSendPrompt, finished, openTask]);
 
   const [jobsOpenState, setJobsOpenState] = useState<{ readonly id?: string; readonly open: boolean }>({ open: false });
   const jobsOpen = jobsOpenState.id === info?.id && jobsOpenState.open;
@@ -407,8 +406,8 @@ export const ConversationHeader = memo(function ConversationHeader({
       </button>
     ) : null;
 
-  if (!session && !archived) {
-    const assistantName = specialist ? specialist.name : own.name;
+  if (isLongTermId(id) && !readOnly) {
+    const assistantName = specialist?.name ?? (isMainId(id) ? own.name : pageTitleText);
     return (
       <header data-drag-region="" {...stylex.props(shellStyles.pageHead, shellStyles.pageHeadAssistant, collapsed && shellStyles.pageHeadAssistantCollapsed)}>
         <div {...stylex.props(shellStyles.pageHeadLeft, collapsed && shellStyles.pageHeadLeftCollapsed)}>
@@ -458,7 +457,7 @@ export const ConversationHeader = memo(function ConversationHeader({
     );
   }
 
-  const showProjectCrumb = Boolean(projectTitle && (collapsed || archived));
+  const showProjectCrumb = Boolean(projectTitle && info && (collapsed || readOnly || finished));
   const prBranch = livePr?.headRef ?? activeBranch;
   const prBase = livePr?.baseRef ?? sessionInfo?.base;
   const dirtyCount = git?.dirty ?? 0;
@@ -466,129 +465,122 @@ export const ConversationHeader = memo(function ConversationHeader({
   const pendingJobs = info?.pendingJobs ?? 0;
   const hasContextActions = dirtyCount > 0 || runningJobs > 0 || pendingJobs > 0 || jobsOpen || Boolean(nextAction);
 
-  const pausedReason = openTask && !archived && openTask.attention === "parked" ? openTask : undefined;
-  const archiveDisabled = Boolean(running || merging || info?.setup === "preparing");
+  const pausedReason = openTask && openTask.attention === "parked" ? openTask : undefined;
+  const doneDisabled = Boolean(running || merging || info?.setup === "preparing");
 
   return (
-    <>
-      <header data-drag-region="" {...stylex.props(shellStyles.pageHead, collapsed && shellStyles.pageHeadCollapsed)}>
-        {collapsed && (
+    <header data-drag-region="" {...stylex.props(shellStyles.pageHead, collapsed && shellStyles.pageHeadCollapsed)}>
+      {collapsed && (
+        <>
+          <Tooltip content={t("nav.expand")} shortcut="⌘B" side="bottom">
+            <IconButton icon={IconSidebarSimpleLeftWide} label={t("nav.expand")} title="" xstyle={shellStyles.noDrag} onClick={onExpand} />
+          </Tooltip>
+          {offlineBadge}
+        </>
+      )}
+      <div {...stylex.props(shellStyles.pageTitle)}>
+        {showProjectCrumb && (
           <>
-            <Tooltip content={t("nav.expand")} shortcut="⌘B" side="bottom">
-              <IconButton icon={IconSidebarSimpleLeftWide} label={t("nav.expand")} title="" xstyle={shellStyles.noDrag} onClick={onExpand} />
-            </Tooltip>
-            {offlineBadge}
+            <span {...stylex.props(pillStyles.projectCrumb)} title={projectTitle}>
+              {projectTitle}
+            </span>
+            <span {...stylex.props(pillStyles.projectSlash)} aria-hidden="true">
+              /
+            </span>
           </>
         )}
-        <div {...stylex.props(shellStyles.pageTitle)}>
-          {showProjectCrumb && (
-            <>
-              <span {...stylex.props(pillStyles.projectCrumb)} title={projectTitle}>
-                {projectTitle}
-              </span>
-              <span {...stylex.props(pillStyles.projectSlash)} aria-hidden="true">
-                /
-              </span>
-            </>
-          )}
-          <Tooltip content={pageTitleText} side="bottom" align="start" delay={350} disabled={!titleTruncated}>
-            <h1 ref={titleRef} {...stylex.props(shellStyles.pageTitleHeading, pillStyles.titleText)}>
-              {pageTitleText}
-            </h1>
+        <Tooltip content={pageTitleText} side="bottom" align="start" delay={350} disabled={!titleTruncated}>
+          <h1 ref={titleRef} {...stylex.props(shellStyles.pageTitleHeading, pillStyles.titleText)}>
+            {pageTitleText}
+          </h1>
+        </Tooltip>
+        {finished && (
+          <Badge size="sm" tone="neutral">
+            {t("tasks.reason.done")}
+          </Badge>
+        )}
+        {pausedReason && (
+          <Tooltip content={taskLine(pausedReason)} side="bottom" disabled={taskLine(pausedReason) === taskLabel(pausedReason)}>
+            <span>
+              <Badge size="sm" tone="neutral">
+                {taskLabel(pausedReason)}
+              </Badge>
+            </span>
           </Tooltip>
-          {archived && info?.kind !== "run" && (
-            <Badge size="sm" tone="neutral">
-              {t("session.archived")}
-            </Badge>
-          )}
-          {pausedReason && (
-            <Tooltip content={taskLine(pausedReason)} side="bottom" disabled={taskLine(pausedReason) === taskLabel(pausedReason)}>
-              <span>
-                <Badge size="sm" tone="neutral">
-                  {taskLabel(pausedReason)}
-                </Badge>
+        )}
+        {pr && tone && !readOnly && <HeaderPrPill pr={pr} livePr={livePr} tone={tone} branch={prBranch} base={prBase} />}
+        {!pr && activeBranch && session && (
+          <Tooltip
+            side="bottom"
+            content={
+              <span {...stylex.props(pillStyles.branchTip)}>
+                <span {...stylex.props(pillStyles.branchTipName)}>{activeBranch}</span>
+                <span {...stylex.props(pillStyles.branchTipHint)}>{t("session.copyBranch")}</span>
               </span>
-            </Tooltip>
-          )}
-          {pr && tone && !archived && <HeaderPrPill pr={pr} livePr={livePr} tone={tone} branch={prBranch} base={prBase} />}
-          {!pr && activeBranch && !archived && (
-            <Tooltip
-              side="bottom"
-              content={
-                <span {...stylex.props(pillStyles.branchTip)}>
-                  <span {...stylex.props(pillStyles.branchTipName)}>{activeBranch}</span>
-                  <span {...stylex.props(pillStyles.branchTipHint)}>{t("session.copyBranch")}</span>
-                </span>
-              }
+            }
+          >
+            <button
+              type="button"
+              {...stylex.props(pillStyles.branchPill)}
+              aria-label={`${t("session.copyBranch")}: ${activeBranch}`}
+              onClick={() => void branchCopy.copy(activeBranch)}
             >
-              <button
-                type="button"
-                {...stylex.props(pillStyles.branchPill)}
-                aria-label={`${t("session.copyBranch")}: ${activeBranch}`}
-                onClick={() => void branchCopy.copy(activeBranch)}
-              >
-                <Icon icon={branchCopy.copied ? IconCheckmark1 : IconBranch} size={11} />
-                <span {...stylex.props(pillStyles.branchPillText)}>{activeBranch}</span>
-              </button>
-            </Tooltip>
-          )}
-        </div>
-        {!archived && (
-          <div {...stylex.props(shellStyles.pageActions)}>
-            {hasContextActions && (
-              <div {...stylex.props(pillStyles.actionContext)}>
-                {info && (
-                  <HeaderJobsPill
-                    key={info.id}
-                    client={client}
-                    conversationId={info.id}
-                    count={runningJobs}
-                    pendingCount={pendingJobs}
-                    onOpenChange={handleJobsOpenChange}
-                  />
-                )}
-                {dirtyCount > 0 && (
-                  <Tooltip content={t("session.uncommittedChanges", { count: dirtyCount })} side="bottom">
-                    <button type="button" {...stylex.props(pillStyles.headPill)} onClick={() => onOpenDetailsOn("changes")}>
-                      <span {...stylex.props(pillStyles.diffAdd)}>+{git?.insertions ?? 0}</span>
-                      <span {...stylex.props(pillStyles.diffDel)}>-{git?.deletions ?? 0}</span>
-                      <span {...stylex.props(pillStyles.headPillCount)}>{dirtyCount}</span>
-                    </button>
-                  </Tooltip>
-                )}
-                {nextAction && (
-                  <Tooltip content={nextAction.tooltip ?? ""} side="bottom" disabled={!nextAction.tooltip}>
-                    <Button
-                      size="sm"
-                      variant={nextAction.variant}
-                      icon={nextAction.icon}
-                      loading={actionBusy}
-                      disabled={actionBusy}
-                      onClick={nextAction.onClick}
-                    >
-                      {nextAction.label}
-                    </Button>
-                  </Tooltip>
-                )}
-              </div>
-            )}
-            {hasContextActions && <span {...stylex.props(pillStyles.actionDivider)} aria-hidden="true" />}
-            <div {...stylex.props(pillStyles.actionTools)}>
-              {openInItems.length > 0 && (
-                <DropdownMenu
-                  aria-label={t("session.openIn")}
-                  align="end"
-                  items={openInItems}
-                  onOpenChange={(open) => {
-                    if (open && canOpenLocally) refreshOpenInApps();
-                  }}
-                  trigger={({ triggerProps }) => (
-                    <Tooltip content={t("session.openIn")} side="bottom">
-                      <IconButton icon={IconConsole} label={t("session.openIn")} title="" {...triggerProps} />
-                    </Tooltip>
-                  )}
+              <Icon icon={branchCopy.copied ? IconCheckmark1 : IconBranch} size={11} />
+              <span {...stylex.props(pillStyles.branchPillText)}>{activeBranch}</span>
+            </button>
+          </Tooltip>
+        )}
+      </div>
+      {info && !readOnly && (
+        <div {...stylex.props(shellStyles.pageActions)}>
+          {hasContextActions && (
+            <div {...stylex.props(pillStyles.actionContext)}>
+              {info && (
+                <HeaderJobsPill
+                  key={info.id}
+                  client={client}
+                  conversationId={info.id}
+                  count={runningJobs}
+                  pendingCount={pendingJobs}
+                  onOpenChange={handleJobsOpenChange}
                 />
               )}
+              {dirtyCount > 0 && (
+                <Tooltip content={t("session.uncommittedChanges", { count: dirtyCount })} side="bottom">
+                  <button type="button" {...stylex.props(pillStyles.headPill)} onClick={() => onOpenDetailsOn("changes")}>
+                    <span {...stylex.props(pillStyles.diffAdd)}>+{git?.insertions ?? 0}</span>
+                    <span {...stylex.props(pillStyles.diffDel)}>-{git?.deletions ?? 0}</span>
+                    <span {...stylex.props(pillStyles.headPillCount)}>{dirtyCount}</span>
+                  </button>
+                </Tooltip>
+              )}
+              {nextAction && (
+                <Tooltip content={nextAction.tooltip ?? ""} side="bottom" disabled={!nextAction.tooltip}>
+                  <Button size="sm" variant={nextAction.variant} icon={nextAction.icon} loading={actionBusy} disabled={actionBusy} onClick={nextAction.onClick}>
+                    {nextAction.label}
+                  </Button>
+                </Tooltip>
+              )}
+            </div>
+          )}
+          {hasContextActions && <span {...stylex.props(pillStyles.actionDivider)} aria-hidden="true" />}
+          <div {...stylex.props(pillStyles.actionTools)}>
+            {session && openInItems.length > 0 && (
+              <DropdownMenu
+                aria-label={t("session.openIn")}
+                align="end"
+                items={openInItems}
+                onOpenChange={(open) => {
+                  if (open && canOpenLocally) refreshOpenInApps();
+                }}
+                trigger={({ triggerProps }) => (
+                  <Tooltip content={t("session.openIn")} side="bottom">
+                    <IconButton icon={IconConsole} label={t("session.openIn")} title="" {...triggerProps} />
+                  </Tooltip>
+                )}
+              />
+            )}
+            {session && (
               <Tooltip content={t("session.details")} shortcut="⌘\\" side="bottom">
                 <IconButton
                   ref={detailsToggleRef}
@@ -599,60 +591,35 @@ export const ConversationHeader = memo(function ConversationHeader({
                   onClick={onToggleDetails}
                 />
               </Tooltip>
-              <DropdownMenu
-                aria-label={t("session.more")}
-                align="end"
-                items={[
-                  { label: t("session.refresh"), icon: <Icon icon={IconArrowRotateClockwise} size={14} />, onSelect: onRefreshSession },
-                  ...(openTask
-                    ? [
-                        {
-                          label: t("tasks.details"),
-                          icon: <Icon icon={IconPencil} size={14} />,
-                          onSelect: () => setTaskCardOpen(true),
-                        },
-                      ]
-                    : []),
-                  ...(info?.project && onOpenSettings
-                    ? [
-                        {
-                          label: t("new.projectSettings"),
-                          icon: <Icon icon={IconSettingsGear2} size={14} />,
-                          onSelect: () => onOpenSettings(`project:${info.project}`),
-                        },
-                      ]
-                    : []),
-                  {
-                    label: failedTask ? t("tasks.remove") : isTask ? t("tasks.markDone") : t("session.archive"),
-                    icon: <Icon icon={failedTask ? IconTrashCan : isTask ? IconCheckmark1 : IconArchive} size={14} />,
-                    danger: !isTask || failedTask,
-                    divider: true,
-                    disabled: archiveDisabled,
-                    onSelect: onOpenArchive,
-                  },
-                  ...(openTask && !failedTask
-                    ? [
-                        {
-                          label: t("tasks.remove"),
-                          icon: <Icon icon={IconTrashCan} size={14} />,
-                          danger: true,
-                          disabled: archiveDisabled,
-                          onSelect: () => void taskActions.remove(openTask),
-                        },
-                      ]
-                    : []),
-                ]}
-                trigger={({ triggerProps }) => (
-                  <Tooltip content={t("session.more")} side="bottom">
-                    <IconButton icon={IconDotGrid1x3Horizontal} label={t("session.more")} title="" {...triggerProps} />
-                  </Tooltip>
-                )}
-              />
-            </div>
+            )}
+            <DropdownMenu
+              aria-label={t("session.more")}
+              align="end"
+              items={[
+                { label: t("tasks.rename"), icon: <Icon icon={IconTextEdit} size={14} />, onSelect: () => onRename(id, pageTitleText) },
+                ...(session ? [{ label: t("session.refresh"), icon: <Icon icon={IconArrowRotateClockwise} size={14} />, onSelect: onRefreshSession }] : []),
+                ...(info.project && onOpenSettings
+                  ? [
+                      {
+                        label: t("new.projectSettings"),
+                        icon: <Icon icon={IconSettingsGear2} size={14} />,
+                        onSelect: () => onOpenSettings(`project:${info.project}`),
+                      },
+                    ]
+                  : []),
+                finished
+                  ? { label: t("tasks.reopen"), icon: <Icon icon={IconArrowCornerUpLeft} size={14} />, divider: true, onSelect: onReopen }
+                  : { label: t("tasks.markDone"), icon: <Icon icon={IconCheckmark1} size={14} />, divider: true, disabled: doneDisabled, onSelect: onDone },
+              ]}
+              trigger={({ triggerProps }) => (
+                <Tooltip content={t("session.more")} side="bottom">
+                  <IconButton icon={IconDotGrid1x3Horizontal} label={t("session.more")} title="" {...triggerProps} />
+                </Tooltip>
+              )}
+            />
           </div>
-        )}
-      </header>
-      <TaskCardDialog client={client} taskId={taskCardOpen ? openTask?.id : undefined} listName={listName} onClose={() => setTaskCardOpen(false)} />
-    </>
+        </div>
+      )}
+    </header>
   );
 });

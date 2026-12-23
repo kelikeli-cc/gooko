@@ -27,6 +27,7 @@ export const PendingNotes = memo(function PendingNotes({
   const clock = useClock();
   const headline = usePendingNotesHeadline();
   const known = useClient(client, () => client.conversations);
+  const tasks = useClient(client, () => client.tasks);
   const suggestions = useClient(client, () => client.suggestions);
   const own = useGookoIdentity();
   if (notes.length === 0) return null;
@@ -36,13 +37,13 @@ export const PendingNotes = memo(function PendingNotes({
   return (
     <NotesLine label={headline(notes)} tag={tag}>
       {notes.map((note) => {
-        const target = note.subject && known.some((c) => c.id === note.subject) ? note.subject : undefined;
+        const target = note.subject && [...known, ...tasks].some((c) => c.id === note.subject) ? note.subject : undefined;
         const waitingSuggestion = note.suggestionId ? suggestions.find((s) => s.id === note.suggestionId) : undefined;
         return (
           <div key={note.id} {...stylex.props(local.row)}>
             <span {...stylex.props(local.time)}>{clock.time(note.createdAt)}</span>
             <span {...stylex.props(local.text)}>{note.routine ? t("chat.findingLine", { title: note.routine, text: note.text }) : note.text}</span>
-            {waitingSuggestion && <SuggestionInlineActions client={client} suggestionId={waitingSuggestion.id} />}
+            {waitingSuggestion && <SuggestionInlineActions client={client} suggestionId={waitingSuggestion.id} onOpenConversation={onSelectConversation} />}
             {target && onSelectConversation && (
               <button type="button" {...stylex.props(local.open)} onClick={() => onSelectConversation(target)}>
                 {t("chat.notesOpen")}
