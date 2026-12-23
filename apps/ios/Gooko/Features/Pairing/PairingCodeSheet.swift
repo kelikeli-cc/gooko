@@ -26,7 +26,8 @@ final class NearbyServers {
     }
 }
 
-/// Pairing by typing the 8 digits a computer shows. One nearby fills in its address by itself; any other is typed.
+/// Pairing by typing the 8 digits a computer shows. One nearby is found by itself; only without one, or on request, is
+/// there an address to type.
 struct PairingCodeSheet: View {
     @Bindable var appState: AppState
     /// A pairing link instead of the digits: it goes on to be confirmed.
@@ -34,24 +35,23 @@ struct PairingCodeSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var nearby = NearbyServers()
     @State private var digits = ""
+    @State private var picked: String?
+    /// What was typed for an address; nil while a computer nearby is chosen instead.
     @State private var typedAddress: String?
     @State private var problem: String?
     @FocusState private var focus: Field?
 
     private enum Field { case code, address }
 
-    private var address: String {
-        typedAddress ?? (nearby.found.count == 1 ? PairingCodeText.shortAddress(nearby.found[0].url) : "")
-    }
+    private var typing: Bool { typedAddress != nil || nearby.found.isEmpty }
+    /// One that is gone from the network is not chosen any more, and with several the person says which.
     private var chosen: NearbyServer? {
-        let url = PairingCodeText.addressURL(address)
-        return nearby.found.first { $0.url == url }
+        nearby.found.first { $0.url == picked } ?? (nearby.found.count == 1 ? nearby.found.first : nil)
     }
-    private var addressHint: String {
-        if let chosen { return L10n.t("pairing.addressFound", chosen.name) }
-        return nearby.found.count > 1 ? L10n.t("pairing.addressPick") : L10n.t("pairing.addressFooter")
+    private var ready: Bool {
+        let known = typing ? !(typedAddress ?? "").isEmpty : chosen != nil
+        return digits.count == PairingCodeText.digitCount && known && !appState.isPairing
     }
-    private var ready: Bool { digits.count == PairingCodeText.digitCount && !address.isEmpty && !appState.isPairing }
 
     var body: some View {
         NavigationStack {
@@ -67,8 +67,11 @@ struct PairingCodeSheet: View {
                     Text(L10n.t("pairing.codeFooter")).font(GookoFont.meta)
                 }
 
-                Section {
-                    TextField("192.168.1.20", text: Binding(get: { address }, set: { typedAddress = $0 }))
+                if typing {
+                    Section {
+                        TextField(
+                            "192.168.1.20", text: Binding(get: { typedAddress ?? "" }, set: { typedAddress = $0 })
+                        )
                         .font(GookoFont.body)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
@@ -77,10 +80,20 @@ struct PairingCodeSheet: View {
                         .focused($focus, equals: .address)
                         .onSubmit(connect)
                         .accessibilityLabel(L10n.t("pairing.address"))
-                    if nearby.found.count > 1 {
+                    } header: {
+                        gookoSectionHeader(L10n.t("pairing.address"))
+                    } footer: {
+                        if nearby.found.isEmpty {
+                            Text(L10n.t("pairing.addressFooter")).font(GookoFont.meta)
+                        } else {
+                            quietButton(L10n.t("pairing.addressNearby")) { typedAddress = nil }
+                        }
+                    }
+                } else {
+                    Section {
                         ForEach(nearby.found) { server in
                             Button {
-                                typedAddress = PairingCodeText.shortAddress(server.url)
+                                picked = server.url
                             } label: {
                                 HStack {
                                     Text(server.name).font(GookoFont.body).foregroundStyle(.primary)
@@ -94,11 +107,14 @@ struct PairingCodeSheet: View {
                             .buttonStyle(.plain)
                             .accessibilityAddTraits(server == chosen ? .isSelected : [])
                         }
+                    } header: {
+                        gookoSectionHeader(L10n.t("pairing.nearby"))
+                    } footer: {
+                        quietButton(L10n.t("pairing.addressByHand")) {
+                            typedAddress = ""
+                            focus = .address
+                        }
                     }
-                } header: {
-                    gookoSectionHeader(L10n.t("pairing.address"))
-                } footer: {
-                    Text(addressHint).font(GookoFont.meta)
                 }
 
                 // In ink: a typo or a computer that is off is no danger.
@@ -143,6 +159,13 @@ struct PairingCodeSheet: View {
         }
     }
 
+    private func quietButton(_ label: String, action: @escaping () -> Void) -> some View {
+        Button(label, action: action)
+            .font(GookoFont.meta)
+            .foregroundStyle(.secondary)
+            .buttonStyle(.plain)
+    }
+
     private func enter(_ text: String) {
         problem = nil
         if let link = PairingLinkParser.parseSafe(text) { return onLink(link) }
@@ -160,7 +183,7 @@ struct PairingCodeSheet: View {
     private func connect() {
         guard ready else { return }
         problem = nil
-        guard let url = PairingCodeText.addressURL(address) else {
+        guard let url = typing ? PairingCodeText.addressURL(typedAddress ?? "") : chosen?.url else {
             problem = L10n.t("pairing.badAddress")
             return
         }
