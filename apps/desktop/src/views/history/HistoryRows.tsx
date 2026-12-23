@@ -158,7 +158,7 @@ export const MediaCell = memo(function MediaCell({
       <button
         type="button"
         {...stylex.props(styles.cellOpen)}
-        data-history-file={file.id}
+        data-history-file={`file:${file.id}`}
         aria-label={t(video ? "media.playVideoNamed" : "media.zoom", { name: file.name })}
         onClick={() => onOpen(record)}
       >

@@ -203,12 +203,12 @@ struct ChatHistorySheet: View {
             .contextMenu {
                 let actions = HostFileActions(appState: appState, presenter: { UIViewController.topMost })
                 Button {
-                    actions.saveToFiles(hostFile(file))
+                    actions.saveToFiles(HostFile(file))
                 } label: {
                     Label(L10n.t("chat.file.saveToFiles"), systemImage: "square.and.arrow.down")
                 }
                 Button {
-                    actions.share(hostFile(file))
+                    actions.share(HostFile(file))
                 } label: {
                     Label(L10n.t("common.share"), systemImage: "square.and.arrow.up")
                 }
@@ -297,10 +297,6 @@ struct ChatHistorySheet: View {
     }
 
     private func open(_ file: FileObject) {
-        HostFileOpener.shared.open(hostFile(file), appState: appState) { UIViewController.topMost }
-    }
-
-    private func hostFile(_ file: FileObject) -> HostFile {
-        HostFile(fileId: file.id, sourcePath: file.sourcePath, name: file.name)
+        HostFileOpener.shared.open(HostFile(file), appState: appState) { UIViewController.topMost }
     }
 }
