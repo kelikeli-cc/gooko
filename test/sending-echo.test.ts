@@ -78,3 +78,12 @@ test("an assistant's held message keeps its sender", () => {
   assert.deepEqual(entry.peer, { id: "biscuit", conversationId: "assistant_u_biscuit", name: "Biscuit" });
   assert.equal(entry.text, "看看这个");
 });
+
+test("a wake-up the host holds gives way to a stored trigger, not to an owner's message", () => {
+  const trigger = { line: { label: "job" as const, name: "Run tests" }, body: "" };
+  const shown = withHandoff([], [{ ...held("k1", "prompt", "A command ended."), trigger }], "c");
+  assert.deepEqual(shown[0]?.trigger, trigger);
+  assert.equal(stillSending(shown, [user(7, "u7")]).length, 1);
+  const stored: ProjectedEntry = { seq: 7, id: "t7", kind: "trigger", intent: "job", name: "Background command", absorb: true, ...trigger };
+  assert.deepEqual(stillSending(shown, [stored]), []);
+});

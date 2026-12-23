@@ -5,7 +5,7 @@
 // reported as interrupted.
 
 import type { PreparedCommand } from "./conversation-input.ts";
-import { buildTrackedQueuedItem, type TrackedQueuedItem } from "./conversation-queue.ts";
+import { buildTrackedQueuedItem, publicTrigger, type TrackedQueuedItem } from "./conversation-queue.ts";
 import type { Command, HandoffMessage, ServerMessage } from "./protocol.ts";
 
 type MessageCommand = Exclude<Command, { readonly type: "abort" }>;
@@ -101,6 +101,7 @@ export class Handoff {
         ...(item.intent ? { intent: item.intent } : {}),
         ...(item.details ? { details: item.details } : {}),
         ...(item.answers?.length ? { answers: item.answers } : {}),
+        ...publicTrigger(item),
         createdAt: item.createdAt,
       }));
   }

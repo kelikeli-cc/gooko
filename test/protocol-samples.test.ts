@@ -10,6 +10,7 @@ import { test } from "node:test";
 import {
   type AssistantInfo,
   type ConversationInfo,
+  type InputDetails,
   type LiveEvent,
   PROTOCOL_VERSION,
   type ProjectedEntry,
@@ -19,6 +20,7 @@ import {
   type TaskInfo,
 } from "../src/protocol.ts";
 import { receiptOf } from "../src/shared/receipts.ts";
+import { systemTriggerOf } from "../src/shared/system-trigger.ts";
 import { toolStepOf } from "../src/shared/tool-step.ts";
 
 const FIXTURE = new URL("./fixtures/protocol-samples.json", import.meta.url);
@@ -336,6 +338,33 @@ const answerDetails = {
   answers: [{ header: "Scope", question: "Ship now?", answer: "Ship", skipped: false }],
   note: "Looks good",
 };
+const jobDetails = {
+  kind: "job",
+  failed: false,
+  jobs: [
+    {
+      id: "job_1234abcd",
+      description: "Run tests",
+      command: "pnpm test",
+      outcome: "exited with code 0 after 12s",
+      duration: "12s",
+      exitCode: 0,
+      failed: false,
+      logPath: "/Users/me/.gooko/users/u1/jobs/s-1/job_1234abcd.log",
+      tail: "all green",
+    },
+  ],
+} satisfies InputDetails;
+const prFollowDetails = {
+  kind: "pr_follow",
+  prNumbers: [42],
+  failedChecks: 1,
+  hasConflict: false,
+  commentCount: 2,
+  summaryBody: "PR #42 failing lint",
+} satisfies InputDetails;
+const handoverDetails = { kind: "handover", taskId: "task_1", title: "Ship v11", project: "App" } satisfies InputDetails;
+const secretDetails = { kind: "secret_resume", items: [{ name: "API_KEY", action: "authorized" }] } satisfies InputDetails;
 const jobEntry = {
   seq: 7,
   id: "e4",
@@ -344,24 +373,8 @@ const jobEntry = {
   intent: "job",
   name: "Background command",
   absorb: true,
-  details: {
-    kind: "job",
-    failed: false,
-    jobs: [
-      {
-        id: "job_1234abcd",
-        description: "Run tests",
-        command: "pnpm test",
-        outcome: "exited with code 0 after 12s",
-        duration: "12s",
-        exitCode: 0,
-        failed: false,
-        logPath: "/Users/me/.gooko/users/u1/jobs/s-1/job_1234abcd.log",
-        tail: "all green",
-      },
-    ],
-  },
-  body: "A background command you started ended.",
+  details: jobDetails,
+  ...systemTriggerOf({ details: jobDetails, text: "A background command you started ended." }),
 } satisfies ProjectedEntry;
 const peerEntry = {
   seq: 8,
@@ -379,8 +392,12 @@ const prFollowEntry = {
   intent: "pr_follow",
   name: "PR follow-up",
   absorb: true,
-  details: { kind: "pr_follow", prNumbers: [42], failedChecks: 1, hasConflict: false, commentCount: 2, summaryBody: "PR #42 failing lint" },
-  body: "New activity on your PR",
+  details: prFollowDetails,
+  ...systemTriggerOf({ details: prFollowDetails, text: "New activity on your PR" }),
+  lines: [
+    { label: "jobs", count: 2, failed: true },
+    { label: "pr", number: 42 },
+  ],
 } satisfies ProjectedEntry;
 const handoverEntry = {
   seq: 10,
@@ -390,8 +407,8 @@ const handoverEntry = {
   intent: "handover",
   name: "Task handed over",
   absorb: false,
-  details: { kind: "handover", taskId: "task_1", title: "Ship v11", project: "App" },
-  body: "From the task page: “Ship v11” is yours to do",
+  details: handoverDetails,
+  ...systemTriggerOf({ details: handoverDetails, text: "From the task page: “Ship v11” is yours to do" }),
 } satisfies ProjectedEntry;
 const secretResumeEntry = {
   seq: 11,
@@ -401,8 +418,8 @@ const secretResumeEntry = {
   intent: "secret_resume",
   name: "Secret",
   absorb: true,
-  details: { kind: "secret_resume", items: [{ name: "API_KEY", action: "authorized" }] },
-  body: "Authorized secret API_KEY",
+  details: secretDetails,
+  ...systemTriggerOf({ details: secretDetails, text: "Authorized secret API_KEY" }),
 } satisfies ProjectedEntry;
 const notesNoticeEntry = {
   seq: 12,
@@ -427,6 +444,19 @@ const notesNoticeEntry = {
         files: { ["a".repeat(64)]: sampleImageFile },
         embeddedFileIds: ["a".repeat(64)],
         galleryIds: ["a".repeat(64)],
+        expanded: true,
+      },
+      {
+        kind: "session",
+        conversationId: "s-2",
+        title: "Tidy docs",
+        state: "error",
+        at: 1_765_440_041_000,
+        reply: `**Stopped** at the second page, see [the shot](gooko://files/${"a".repeat(64)})`,
+        files: { ["a".repeat(64)]: sampleImageFile },
+        embeddedFileIds: [],
+        galleryIds: [],
+        preview: "Stopped at the second page, see the shot",
       },
     ],
     rest: {
@@ -454,7 +484,7 @@ const dreamNoticeEntry = {
   seq: 15,
   id: "n4",
   kind: "notice",
-  notice: { kind: "dream", body: "Organized 3 notes" },
+  notice: { kind: "dream", body: "Organized 3 notes", preview: "Organized 3 notes" },
 } satisfies ProjectedEntry;
 const compactionEntry = {
   seq: 16,
@@ -707,6 +737,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
               sender: { kind: "system", id: "task-handover", conversationId: "s-1", name: "Task handed over" },
               intent: "handover",
               details: handoverEntry.details,
+              trigger: { line: handoverEntry.line, body: handoverEntry.body },
               createdAt: 1_765_000_000_000,
             },
           ],

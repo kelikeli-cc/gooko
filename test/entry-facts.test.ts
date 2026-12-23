@@ -1,6 +1,6 @@
 // What the server works out for an entry from the entries stored before it:
 // how long a tool call took, how long a message's thinking took, what a maintenance call changed, and what the turn has
-// come to at it (its time, its receipts joined, the calls a stop broke off). Every way an entry
+// come to at it (its time, its receipts joined, the calls a stop broke off, what its wake-ups say together). Every way an entry
 // reaches a client must give the same: a whole page, a page that starts after the entry it depends on, one entry alone.
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
@@ -322,6 +322,40 @@ test("a turn several wake-ups folded into counts from the first, not from the la
     assistant("a2", 75_000, [{ type: "text", text: "Both ended." }], "stop"),
   ]);
   assert.deepEqual(turnMsOf(page, "r1", "a2"), [2000, 15_000]);
+});
+
+const linesOf = (page: ReadonlyMap<string, ProjectedEntry>, ...ids: string[]) =>
+  ids.map((id) => {
+    const entry = page.get(id);
+    assert.ok(entry?.kind === "trigger", id);
+    return entry.lines;
+  });
+
+test("the last wake-up of a turn says what all of them do; one alone, or the next turn's, does not", (t) => {
+  const page = everyWay(t, "tally-lines", TEST_MAIN, [
+    user("u1", 0, "Go."),
+    wakeUp("w1", 1000),
+    // Not shown in a long-lived conversation: the wake-ups around it are still one row.
+    compaction("k1", 1500),
+    wakeUp("w2", 2000),
+    wakeUp("w3", 3000),
+    assistant("a1", 4000, [{ type: "text", text: "All ended." }], "stop"),
+    wakeUp("w4", 60_000),
+  ]);
+  assert.deepEqual(linesOf(page, "w1", "w2", "w3", "w4"), [undefined, [{ label: "jobs", count: 2 }], [{ label: "jobs", count: 3 }], undefined]);
+});
+
+test("a compaction shown between two wake-ups leaves the first on its own line, so the turn does not say it again", (t) => {
+  const page = everyWay(t, "tally-lines-compaction", "s-facts", [
+    user("u1", 0, "Go."),
+    wakeUp("w1", 1000),
+    compaction("k1", 2000),
+    wakeUp("w2", 3000),
+    wakeUp("w3", 4000),
+    assistant("a1", 9000, [{ type: "text", text: "Both ended." }], "stop"),
+  ]);
+  assert.deepEqual(linesOf(page, "w1", "w2", "w3"), [undefined, undefined, [{ label: "jobs", count: 2 }]]);
+  assert.deepEqual(turnMsOf(page, "a1"), [8000]);
 });
 
 test("a session compacted before its reply still counts from the message; compacted after work, what follows is a turn of its own", (t) => {

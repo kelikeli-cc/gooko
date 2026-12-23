@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bareGithubPr, decodeMarkdownUrl, plainPreview, prRepoLabel, prTone } from "../apps/desktop/src/format.ts";
+import { bareGithubPr, decodeMarkdownUrl, prRepoLabel, prTone } from "../apps/desktop/src/format.ts";
+import { plainPreview } from "../src/shared/plain-preview.ts";
 
 test("plainPreview unwraps markdown links, images, and inline formatting", () => {
   assert.equal(plainPreview("PR [#12345](https://github.com/org/repo/pull/12345) 已经处理到只差人工审批"), "PR #12345 已经处理到只差人工审批");

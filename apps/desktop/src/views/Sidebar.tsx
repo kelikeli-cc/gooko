@@ -26,7 +26,7 @@ import type { AssistantInfo, ConnectionStatus, ConversationInfo, ProjectInfo } f
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { AssistantAvatar, SpecialistAvatar } from "../components/StatusMark.tsx";
 import { draftStore, useDraftRevision } from "../drafts.ts";
-import { connectionStatusKey, plainPreview } from "../format.ts";
+import { connectionStatusKey } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import type { Page, SettingsSection } from "../navigation.ts";
@@ -175,7 +175,7 @@ export const Sidebar = memo(function Sidebar({
 
   const main = conversations.find((c) => c.kind === "main");
   const own = useGookoIdentity();
-  const mainPreview = main?.preview ? plainPreview(main.preview) : undefined;
+  const mainPreview = main?.preview;
   const specialistRows = useMemo(() => {
     const byId = new Map(conversations.filter((c) => c.kind === "assistant").map((c) => [c.id, c]));
     return assistants
@@ -409,7 +409,7 @@ export const Sidebar = memo(function Sidebar({
                       </button>
                     )}
                     {specialistRows.map(({ assistant, conv }) => {
-                      const subText = conv.preview ? plainPreview(conv.preview) : assistant.description;
+                      const subText = conv.preview || assistant.description;
                       const isSelected = selected === conv.id;
                       const draftText = !isSelected ? draftStore.draftPreview(conv.id) : undefined;
                       return (

@@ -11,7 +11,8 @@ import type {
   ScheduleRunStatus,
   SessionWorkspace,
 } from "./protocol.ts";
-import { stripGookoComments } from "./shared/gooko-comments.ts";
+import { safeSlice } from "./shared/message-format.ts";
+import { plainPreview } from "./shared/plain-preview.ts";
 import type { ConversationRow, EntryRow, Kind, Origin, SetupStatus } from "./store.ts";
 
 export const asRow = <T>(row: unknown): T | undefined => row as T | undefined;
@@ -135,23 +136,13 @@ export function extractPreview(entry: unknown, commandMessage?: string): { role:
   if (message?.role === "user" || message?.role === "assistant") {
     role = message.role;
     // Unified projection: command-bound user entries read clean text from `commands.command`, never Pi's attachment paths.
-    raw = (role === "user" && commandMessage !== undefined ? commandMessage : textOf(message.content)).slice(0, 4096);
+    raw = role === "user" && commandMessage !== undefined ? commandMessage : textOf(message.content);
   } else {
     return undefined;
   }
-  // Bound input length before regex passes so pathological messages never stall SQLite transactions,
-  // and strip Markdown links, images, and inline syntax before slicing to 160 chars.
-  const text = stripGookoComments(raw)
-    .replace(/<br\s*\/?>/gi, " ")
-    .replace(/!\[([^[\]\n]*)\]\((?:[^()\s\n]|\([^()\s\n]*\))*\)/g, "$1")
-    .replace(/\[([^[\]\n]*)\]\((?:[^()\s\n]|\([^()\s\n]*\))*\)/g, "$1")
-    .replace(/(?:^|\n)[ \t]*(?:#{1,6}\s+|>\s*|[-*+]\s+)/g, " ")
-    .replace(/(\*\*|~~)([^\n]*?)\1/g, "$2")
-    .replace(/(^|[^\w`])__([^\n`]+?)__(?=[^\w`]|$)/g, "$1$2")
-    .replace(/`([^`\n]+)`/g, "$1")
-    .replace(/\s+/g, " ")
-    .trim();
-  return text ? { role, text: text.slice(0, 160) } : undefined;
+  // Code is left out of a preview, unless the message is nothing else.
+  const text = plainPreview(raw) || plainPreview(raw.slice(0, 4096).replace(/^[ \t]*(?:`{3,}|~{3,}).*$/gm, ""));
+  return text ? { role, text: safeSlice(text, 0, 160) } : undefined;
 }
 
 const nonNeg = (value: unknown): number => {

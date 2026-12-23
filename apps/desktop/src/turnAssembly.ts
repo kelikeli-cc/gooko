@@ -5,13 +5,13 @@
 
 import type { AnswerItem, DraftToolCall, FileObject, LiveDraft, ProjectedEntry } from "../../../src/protocol.ts";
 import { latestReceipts, type ToolReceipt } from "../../../src/shared/receipts.ts";
-import type { ParsedSystemTrigger } from "../../../src/shared/timeline-events.ts";
 import type { ToolStep } from "../../../src/shared/tool-step.ts";
 import type { AskQuestion } from "./decisions.ts";
 import type { NestedCalls } from "./toolSummary.ts";
 import { type NarrationThought, resolveTurnStop, type TurnStop } from "./turnFolding.ts";
 import { collectCallImages, shownInAnswer } from "./views/conversation/toolImages.ts";
 import type { TriggerTimelineItem } from "./views/conversation/triggerLinking.ts";
+import type { TriggerView } from "./views/conversation/triggerWords.ts";
 
 type ProjectedAssistantEntry = Extract<ProjectedEntry, { readonly kind: "assistant" }>;
 type ProjectedToolResultEntry = Extract<ProjectedEntry, { readonly kind: "tool_result" }>;
@@ -26,7 +26,7 @@ export type ProcessStep =
   | {
       kind: "trigger";
       key: string;
-      trigger: ParsedSystemTrigger;
+      trigger: TriggerView;
     }
   | {
       kind: "thinking";
@@ -211,7 +211,7 @@ export function assembleTurnBase({ entries, results, runningTools, streaming, tr
   const embeddedFileIds = new Set<string>();
   const embeddedSourcePaths = new Set<string>();
   const turnFiles: Record<string, FileObject> = {};
-  for (const trig of triggers ?? []) run.step({ kind: "trigger", key: `trig-${trig.id}`, trigger: trig.trigger });
+  for (const trig of triggers ?? []) run.step({ kind: "trigger", key: `trig-${trig.id}`, trigger: trig.entry });
   const seenImagePaths = new Set<string>();
   const callIds = new Set<string>();
   const receipts: ToolReceipt[] = [];

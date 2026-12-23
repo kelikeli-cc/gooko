@@ -26,7 +26,6 @@ import { messageHoverMarker } from "@/theme/markers.stylex";
 import { sharedStyles } from "@/theme/shared.styles";
 import type { DockNext, ProjectedEntry, RetryStatus } from "../../../../src/protocol.ts";
 import { isLongTermId } from "../../../../src/shared/conversation-ids.ts";
-import { buildSystemTrigger, isSystemSender, isTriggerIntent, type ParsedSystemTrigger } from "../../../../src/shared/timeline-events.ts";
 import { liveTurnStartedAt } from "../../../../src/shared/turn-start.ts";
 import type { ConversationView, GookoClient, QueuedMessage } from "../client.ts";
 import { ImageGalleryProvider } from "../components/imageGallery.tsx";
@@ -57,11 +56,11 @@ import { PendingNotes } from "./conversation/PendingNotes.tsx";
 import { PendingSteerBubbles } from "./conversation/PendingSteerBubbles.tsx";
 import { AskPreviewContent, DecisionReceiptCard, ReceiptPreviewContent, receiptIcon } from "./conversation/PreviewCards.tsx";
 import { initialRenderFrom, revealOlder, windowEntries } from "./conversation/renderWindow.ts";
-import { type Rhythm, rhythmChain, runCardReplies } from "./conversation/rhythm.ts";
+import { hasOpenRunCard, type Rhythm, rhythmChain } from "./conversation/rhythm.ts";
 import { getRememberedScrollPosition, RememberScrollPosition, ROW_ID_ATTR, restoreViewportAnchor, rowSelector } from "./conversation/scrollMemory.ts";
 import { type SendingMessage, sendingEntry } from "./conversation/sendingEcho.ts";
 import { StandaloneTriggerLine } from "./conversation/systemTriggers.tsx";
-import { linkSystemTriggers, type TriggerTimelineItem } from "./conversation/triggerLinking.ts";
+import { linkSystemTriggers, type ProjectedTriggerEntry, type TriggerTimelineItem } from "./conversation/triggerLinking.ts";
 import { createTurnStabilizerCache, pruneTurnStabilizerCache, rememberedTurnIds, rememberTurnIds, stabilizeTurnSlice } from "./conversation/turnMemo.ts";
 import { MessageTimestamp, UserItem } from "./conversation/UserItem.tsx";
 import { useReaderScroll } from "./conversation/useReaderScroll.ts";
@@ -73,7 +72,6 @@ type ProjectedToolResultEntry = Extract<ProjectedEntry, { readonly kind: "tool_r
 type ProjectedUserEntry = Extract<ProjectedEntry, { readonly kind: "user" }>;
 type ProjectedNoticeEntry = Extract<ProjectedEntry, { readonly kind: "notice" }>;
 type ProjectedCompactionEntry = Extract<ProjectedEntry, { readonly kind: "compaction" }>;
-type ProjectedTriggerEntry = Extract<ProjectedEntry, { readonly kind: "trigger" }>;
 
 const EMPTY_ENTRIES: readonly ProjectedAssistantEntry[] = [];
 
@@ -82,7 +80,7 @@ type DraftParts = ConversationView["draft"]["parts"];
 type DisplayItem =
   | { kind: "notice"; id: string; entry: ProjectedNoticeEntry }
   | { kind: "compaction"; id: string; entry: ProjectedCompactionEntry }
-  | { kind: "trigger"; id: string; entry: ProjectedTriggerEntry; trigger: ParsedSystemTrigger; absorb: boolean; timestamp?: number }
+  | { kind: "trigger"; id: string; entry: ProjectedTriggerEntry }
   | { kind: "user"; id: string; entry: ProjectedUserEntry }
   | { kind: "assistant"; id: string; entries: ProjectedAssistantEntry[] };
 
@@ -717,9 +715,6 @@ export function Conversation({
             kind: "trigger",
             id: entry.id,
             entry,
-            trigger: buildSystemTrigger({ intent: entry.intent, name: entry.name, details: entry.details, rawBody: entry.body }),
-            absorb: entry.absorb,
-            timestamp: entry.timestamp,
           });
           break;
         case "user":
@@ -782,7 +777,7 @@ export function Conversation({
   const liveStartedAt = useMemo(() => liveTurnStartedAt(runStartedAt, view.entries), [runStartedAt, view.entries]);
   // A message drawn at the tail starts a turn (one sent while a turn runs queues instead): its live line shows with it,
   // so the run starting a moment later changes nothing on screen.
-  const startsTurn = !view.anchorHasNewer && !hasLiveDraft && !isCompacting && Boolean(sending?.some((item) => !isSystemSender(item.sender)));
+  const startsTurn = !view.anchorHasNewer && !hasLiveDraft && !isCompacting && Boolean(sending?.some((item) => !item.trigger));
   const showStandaloneLiveTurn = (hasLiveDraft && !attachLiveToLastTurn) || startsTurn;
 
   const { answersByTurnId, absorbedAnswersByTurnId, askedQuestionsByUserId, absorbedAnswerIds, absorbedToTurnId, absorbedSendingKeys } = useMemo(
@@ -790,7 +785,7 @@ export function Conversation({
     [items, results, sending, view.anchorHasNewer, isCompacting],
   );
 
-  const hasVisibleUserSending = Boolean(!view.anchorHasNewer && sending?.some((item) => !absorbedSendingKeys.has(item.key) && !isSystemSender(item.sender)));
+  const hasVisibleUserSending = Boolean(!view.anchorHasNewer && sending?.some((item) => !absorbedSendingKeys.has(item.key) && !item.trigger));
   const { triggersByTurnId, liveTriggers, absorbedTriggerIds, absorbedTriggerToTurnId } = useMemo(
     () => linkSystemTriggers(items, showStandaloneLiveTurn && !hasVisibleUserSending && (!isCompacting || Boolean(retry))),
     [items, showStandaloneLiveTurn, hasVisibleUserSending, isCompacting, retry],
@@ -812,7 +807,7 @@ export function Conversation({
       item.kind === "compaction" || item.kind === "trigger"
         ? "line"
         : item.kind === "notice"
-          ? item.entry.notice.kind === "routine_result" || runCardReplies(item.entry).some((card) => card.expanded)
+          ? item.entry.notice.kind === "routine_result" || hasOpenRunCard(item.entry)
             ? "assistant"
             : "line"
           : item.kind === "assistant" && absorbedAnswersByTurnId.has(item.id) && !hasProse(item.entries)
@@ -896,7 +891,7 @@ export function Conversation({
       if (item.kind === "trigger") {
         return (
           <EntryBoundary key={item.id} fallback={renderFailedFallback} gap={gaps[idx]}>
-            <StandaloneTriggerLine trigger={item.trigger} client={client} itemId={item.id} highlighted={highlightItemId === item.id} />
+            <StandaloneTriggerLine trigger={item.entry} client={client} itemId={item.id} highlighted={highlightItemId === item.id} />
           </EntryBoundary>
         );
       }
@@ -1152,13 +1147,9 @@ export function Conversation({
                   sending
                     ?.filter((item) => !absorbedSendingKeys.has(item.key))
                     .map((item) =>
-                      isSystemSender(item.sender) || isTriggerIntent(item.intent) ? (
+                      item.trigger ? (
                         <EntryBoundary key={`sending-${item.key}`} fallback={renderFailedFallback} gap={tailGap("line")}>
-                          <StandaloneTriggerLine
-                            trigger={buildSystemTrigger({ intent: item.intent, name: item.sender?.name, details: item.details, rawBody: item.text })}
-                            client={client}
-                            itemId={`sending-${item.key}`}
-                          />
+                          <StandaloneTriggerLine trigger={{ ...item.trigger, details: item.details }} client={client} itemId={`sending-${item.key}`} />
                         </EntryBoundary>
                       ) : (
                         waitingMessage(`sending-${item.key}`, sendingEntry(item), heldNote)

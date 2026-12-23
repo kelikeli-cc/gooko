@@ -54,6 +54,7 @@ const waitingItem = (item: HandoffMessage): QueuedMessage => ({
   ...(item.sender ? { sender: item.sender } : {}),
   ...(item.intent ? { intent: item.intent } : {}),
   ...(item.details ? { details: item.details } : {}),
+  ...(item.trigger ? { trigger: item.trigger } : {}),
   ...(item.answers?.length ? { answers: item.answers } : {}),
   createdAt: item.createdAt,
 });

@@ -155,7 +155,10 @@ of asking a model.
   what an `ask_user` card got while its turn waited (`tool_result.answers`, with `AttentionItem.inTurn`, protocol
   `v14`)
   and what its turn has come to at it: how long it has taken (`turnMs`), its receipts joined and the calls a stop broke
-  off (`EntryStop.brokenOff`; `src/shared/turn-tally.ts`, protocol `v17`), which the apps read off the turn's last entry
+  off (`EntryStop.brokenOff`; `src/shared/turn-tally.ts`, protocol `v17`), which the apps read off the turn's last entry,
+  and what a system wake-up says in one line (`trigger.line`, a label and its values for the app to word, on a waiting
+  message too: `src/shared/system-trigger.ts`; `lines` when several began one turn) and how a result card stands
+  (`expanded`, `preview`: `src/run-card-view.ts`), both protocol `v17`
   (`src/entry-projection.ts`, `src/entry-projection-batch.ts`, `src/entry-projection-fit.ts`). Clients render projected fields without parsing raw Pi JSONL, body comments, or
   regex-matching provider/system text, and idle reclaim or compaction never changes visible history.
 - Client history caches (Desktop and iOS SQLite, schema `v5`) key cache invalidation on `historyGeneration` plus

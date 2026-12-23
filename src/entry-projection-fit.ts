@@ -248,6 +248,8 @@ function tooLargeFallback(entry: ProjectedEntry): ProjectedEntry {
         intent: entry.intent,
         name: entry.name,
         absorb: entry.absorb,
+        line: entry.line,
+        ...(entry.lines ? { lines: entry.lines } : {}),
         body: placeholder,
       };
     case "compaction":

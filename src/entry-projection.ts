@@ -23,6 +23,7 @@ import type {
   RunResultCard,
   ToolFileItem,
 } from "./protocol.ts";
+import { runCardView } from "./run-card-view.ts";
 import { extractAskQuestionsFromCall } from "./shared/ask-questions.ts";
 import { leakedToolCallName } from "./shared/leaked-tool-call.ts";
 import { isFailedToolResultEntry, safeSlice } from "./shared/message-format.ts";
@@ -30,6 +31,7 @@ import { readModelError } from "./shared/model-error.ts";
 import { stripOwnerTodo } from "./shared/owner-todo.ts";
 import { receiptOf } from "./shared/receipts.ts";
 import { thinkingDurationMs, thoughtShare, toolDurationMs } from "./shared/step-time.ts";
+import { systemTriggerOf } from "./shared/system-trigger.ts";
 import { isHiddenCustomMessage, isTriggerIntent, isVisibleNotesRest } from "./shared/timeline-events.ts";
 import { toolStepOf } from "./shared/tool-step.ts";
 import { messageTodo, onlyWrapUpCalls, WRAP_UP_TOOL, type WrapUp } from "./shared/wrap-up.ts";
@@ -133,6 +135,11 @@ function readHeadline(part: Record<string, unknown> | undefined): ProjectedNotes
   return person && assistant ? { member: { person, assistant } } : {};
 }
 
+/** The first sentence of a text, as the one line it stands under. */
+function firstSentence(text: string): string {
+  return capBounded(text.split(/[。；\n]/)[0]?.trim() || text, 64);
+}
+
 function buildNotesBody(
   rawBody: string,
   detailCount: number | undefined,
@@ -164,8 +171,7 @@ function buildNotesBody(
     rawLines[0] ??
     "";
   const first = stripSessionSlugs(meaningfulLine.replace(STAMP_LINE_RE, "").trim()).replace(/\s+/g, " ").trim();
-  const sentence = first.split(/[。；]/)[0]?.trim() || first;
-  const preview = sentence.length > 64 ? `${safeSlice(sentence, 0, 63)}…` : sentence;
+  const preview = firstSentence(first);
   const cleaned = stripSessionSlugs(strippedRaw)
     .replace(MEMBER_WRAPPER_RE, (_m, person, assistant) => (count > 1 ? `**${String(person).trim()} · ${String(assistant).trim()}**\n` : ""))
     .replace(MEMBER_CLOSE_RE, "");
@@ -245,7 +251,7 @@ function parseRunCards(raw: unknown): RunResultCard[] {
       ? o.embeddedFileIds.filter((s): s is string => typeof s === "string" && FILE_ID_RE.test(s))
       : undefined;
     const galleryIds = Array.isArray(o?.galleryIds) ? o.galleryIds.filter((s): s is string => typeof s === "string" && FILE_ID_RE.test(s)) : undefined;
-    out.push({
+    const card: RunResultCard = {
       kind,
       conversationId,
       title,
@@ -257,7 +263,8 @@ function parseRunCards(raw: unknown): RunResultCard[] {
       ...(embeddedFileIds?.length ? { embeddedFileIds } : {}),
       ...(galleryIds?.length ? { galleryIds } : {}),
       ...(questions && questions.length > 0 ? { questions } : {}),
-    });
+    };
+    out.push(runCardView(card));
   }
   return out;
 }
@@ -430,7 +437,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
         name: from?.name ?? defaultIntentLabel(triggerIntent),
         absorb: triggerIntent !== "handover",
         ...(cmdDetails ? { details: cmdDetails } : {}),
-        body: stripCommandKeyMarker(bodyText).trim(),
+        ...systemTriggerOf({ intent, name: from?.name ?? defaultIntentLabel(triggerIntent), details: cmdDetails, text: stripCommandKeyMarker(bodyText) }),
       };
     }
     if (customType === "gooko-routine-result") {
@@ -465,7 +472,9 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
     if (customType === "gooko-dream") {
       const body = bodyText.trim();
       if (!body) return hidden();
-      return { ...base, kind: "notice", notice: { kind: "dream", body } };
+      // A short one is its own line; a longer one opens under its first sentence.
+      const short = body.length <= 60 && !body.includes("\n");
+      return { ...base, kind: "notice", notice: { kind: "dream", body, preview: short ? body : firstSentence(body) } };
     }
     const cards = customType === "gooko-notes" ? parseRunCards(details?.cards) : [];
     const suggestionIds = Array.isArray(details?.suggestionIds) ? details.suggestionIds.filter((s): s is string => typeof s === "string" && s.length > 0) : [];
@@ -512,7 +521,6 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
     const rawJoined = extractTextBlocks(message.content).join("\n");
     if (from && isTriggerIntent(from.intent)) {
       const triggerIntent = from.intent as "job" | "pr_follow" | "handover" | "secret_resume";
-      const body = (row.commandKey ? stripCommandKeyMarker(rawJoined) : rawJoined).trim();
       return {
         ...base,
         kind: "trigger",
@@ -520,7 +528,12 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
         name: from.name ?? defaultIntentLabel(triggerIntent),
         absorb: triggerIntent !== "handover",
         ...(cmdDetails ? { details: cmdDetails } : {}),
-        body,
+        ...systemTriggerOf({
+          intent: from.intent,
+          name: from.name ?? defaultIntentLabel(triggerIntent),
+          details: cmdDetails,
+          text: row.commandKey ? stripCommandKeyMarker(rawJoined) : rawJoined,
+        }),
       };
     }
 

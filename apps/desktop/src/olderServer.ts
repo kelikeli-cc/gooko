@@ -5,6 +5,7 @@
 // updated. A message that lacks nothing comes back as the same object.
 
 import type { LiveDraft, ProjectedEntry, ServerMessage } from "../../../src/protocol.ts";
+import { systemTriggerOf } from "../../../src/shared/system-trigger.ts";
 import { toolStepOf } from "../../../src/shared/tool-step.ts";
 
 /** A tool call sent without its step (before protocol 13). */
@@ -12,6 +13,8 @@ const lacksStep = (call: { readonly step?: unknown }): boolean => typeof call.st
 
 /** The entry with a step for each tool call: one that came without is worded here, from its arguments as the wire cut them. */
 function readableEntry(entry: ProjectedEntry): ProjectedEntry {
+  // A wake-up without its line (before protocol 17).
+  if (entry.kind === "trigger" && !entry.line) return { ...entry, ...systemTriggerOf({ ...entry, text: entry.body }) };
   if (entry.kind !== "assistant" || !entry.parts.some((part) => part.type === "tool_call" && lacksStep(part))) return entry;
   return {
     ...entry,

@@ -16,8 +16,9 @@ import { groupStepRuns, type NestedCall, visibleSteps } from "../toolSummary.ts"
 import type { ProcessStep } from "../turnAssembly.ts";
 import { attachThoughtsToNarration, foldThoughts, formatTurnDuration, previewText, thoughtLine } from "../turnFolding.ts";
 import { usePersistedOpen } from "../views/conversation/expandState.tsx";
-import { formatTriggerHeadline, formatTriggersHeadline, TriggerDetailContent } from "../views/conversation/systemTriggers.tsx";
+import { TriggerDetailContent } from "../views/conversation/systemTriggers.tsx";
 import { ToolImageStrip } from "../views/conversation/ToolImageStrip.tsx";
+import { anyFailed, triggerWords, turnLines } from "../views/conversation/triggerWords.ts";
 import { CopyButton } from "./CopyButton.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { labelText, listedTarget, type StepNames, stepText } from "./stepWords.ts";
@@ -88,14 +89,9 @@ export const TurnProcess = memo(function TurnProcess({
   const t = useT();
   const triggerSteps = steps.filter((s): s is Extract<ProcessStep, { kind: "trigger" }> => s.kind === "trigger");
   const hasOtherSteps = steps.length > triggerSteps.length;
-  const triggerFailed = triggerSteps.some((s) => s.trigger.kind === "jobs" && s.trigger.failed);
-  const triggerPrefix =
-    triggerSteps.length > 0
-      ? formatTriggersHeadline(
-          triggerSteps.map((s) => s.trigger),
-          t,
-        )
-      : "";
+  const triggerLines = turnLines(triggerSteps.map((s) => s.trigger));
+  const triggerFailed = anyFailed(triggerLines);
+  const triggerPrefix = triggerWords(triggerLines, t);
   const thinkingCount = steps.reduce((n, s) => n + (s.kind === "thinking" ? 1 : 0), 0);
   const toolSteps = steps.filter((s): s is Extract<ProcessStep, { kind: "tool" }> => s.kind === "tool");
   const liveThinking = steps.some((s) => s.kind === "thinking" && s.streaming);
@@ -618,7 +614,7 @@ const TriggerRow = memo(function TriggerRow({ step, client, scopeKey }: { step: 
   const t = useT();
   const [open, setOpen] = usePersistedOpen(scopedPersistKey(scopeKey, "trigger", step.key));
   return (
-    <Row text={formatTriggerHeadline(step.trigger, t)} open={open} onToggle={() => setOpen(!open)}>
+    <Row text={triggerWords([step.trigger.line], t)} open={open} onToggle={() => setOpen(!open)}>
       {open ? <TriggerDetailContent trigger={step.trigger} client={client} /> : null}
     </Row>
   );

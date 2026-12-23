@@ -355,6 +355,7 @@ describe("v11 entry projection guardrails", () => {
     assert.equal(cardFiles?.["a".repeat(64)]?.sourcePath, "/repo/src/a.ts");
     assert.equal(cardFiles?.["a".repeat(64)]?.line, 12);
     assert.match(cardNotice.notice.cards?.[0]?.reply ?? "", /gooko:\/\/fs\?kind=dir&path=%2Frepo%2Fsrc/);
+    assert.equal(cardNotice.notice.cards?.[0]?.preview, "See src and dir");
     assert.equal(cardNotice.notice.rest?.count, 2);
     assert.equal(cardNotice.notice.rest?.finding?.title, "Lint");
   });
@@ -384,6 +385,8 @@ describe("v11 entry projection guardrails", () => {
       intent: "job",
       name: "Background command",
       absorb: true,
+      line: { label: "jobs", count: 20, failed: true },
+      lines: [{ label: "jobs", count: 21, failed: true }],
       details: {
         kind: "job",
         failed: true,
@@ -400,6 +403,8 @@ describe("v11 entry projection guardrails", () => {
     const fittedTrigger = fitProjectedEntry(hugeTrigger);
     assert.equal(fittedTrigger.kind, "trigger");
     assert.ok(Buffer.byteLength(JSON.stringify(fittedTrigger)) <= 512 * 1024);
+    // Dropped to its bare self or not, it still says what woke the turn.
+    assert.deepEqual([fittedTrigger.line, fittedTrigger.lines], [hugeTrigger.line, hugeTrigger.lines]);
 
     // fitProjectedPage and fitProjectedAround respect page ordering and anchor priority.
     const entries: ProjectedEntry[] = Array.from({ length: 5 }, (_, i) => ({ seq: i + 1, id: `u-${i + 1}`, kind: "user", text: `m-${i + 1}` }));

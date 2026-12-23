@@ -1,80 +1,18 @@
-// Calm, structured presentation of system wake-up triggers (`jobs`, `pr-follow`):
-// headline for the TurnProcess header, structured detail inside the expanded timeline, and quiet NotesLine fallback.
+// Calm, structured presentation of system wake-up triggers (a command ended, a PR moved): structured detail inside the
+// expanded timeline, and the quiet NotesLine of one no turn followed. Their words: triggerWords.ts.
 
 import * as stylex from "@stylexjs/stylex";
 import { memo } from "react";
 import { colors, radii, typography } from "@/theme/tokens.stylex";
-import type { ParsedJobOutcome, ParsedSystemTrigger } from "../../../../../src/shared/timeline-events.ts";
+import type { JobOutcomeDetail } from "../../../../../src/protocol.ts";
 import type { GookoClient } from "../../client.ts";
 import { CopyButton } from "../../components/CopyButton.tsx";
 import { Markdown } from "../../components/Markdown.tsx";
 import { useT } from "../../i18n.ts";
 import { NotesLine } from "./NotesLine.tsx";
+import { type TriggerView, triggerWords } from "./triggerWords.ts";
 
-type T = ReturnType<typeof useT>;
-
-function clipLabel(text: string, max = 36): string {
-  const clean = text.replace(/\s+/g, " ").trim();
-  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
-}
-
-/** Concise localized headline for a system wake-up (used in TurnProcess header and standalone NotesLine). */
-export function formatTriggerHeadline(trigger: ParsedSystemTrigger, t: T): string {
-  if (trigger.kind === "jobs") {
-    if (trigger.jobs.length === 1) {
-      const job = trigger.jobs[0]!;
-      const name = clipLabel(job.description);
-      if (job.failed) {
-        return job.exitCode !== undefined ? t("chat.triggerJobFailedCode", { name, code: job.exitCode }) : t("chat.triggerJobFailed", { name });
-      }
-      return t("chat.triggerJobEnded", { name });
-    }
-    if (trigger.jobs.length > 1) {
-      return trigger.failed ? t("chat.triggerJobsFailed", { count: trigger.jobs.length }) : t("chat.triggerJobsEnded", { count: trigger.jobs.length });
-    }
-    return t("chat.fromJobs");
-  }
-  if (trigger.kind === "pr-follow") {
-    if (trigger.prNumbers.length === 1) {
-      return t("chat.triggerPrFollowNumber", { number: trigger.prNumbers[0]! });
-    }
-    if (trigger.prNumbers.length > 1) {
-      return t("chat.triggerPrFollowMany", { count: trigger.prNumbers.length });
-    }
-    return t("chat.fromPrFollow");
-  }
-  if (trigger.kind === "task-handover") {
-    if (!trigger.title) return trigger.name;
-    const base = t("chat.triggerTaskHandover", { title: clipLabel(trigger.title, 48) });
-    return trigger.project ? `${base} · ${clipLabel(trigger.project, 24)}` : base;
-  }
-  if (trigger.kind === "secret") {
-    if (trigger.items.length === 1) {
-      const item = trigger.items[0]!;
-      return item.action === "cancelled" ? t("chat.triggerSecretCancelled", { name: item.name }) : t("chat.triggerSecretAuthorized", { name: item.name });
-    }
-    if (trigger.items.length > 1) {
-      return t("chat.triggerSecretsUpdated", { count: trigger.items.length });
-    }
-    return trigger.name;
-  }
-  return trigger.name;
-}
-
-/** Combined headline when multiple system triggers precede a single turn. */
-export function formatTriggersHeadline(triggers: readonly ParsedSystemTrigger[], t: T): string {
-  if (triggers.length === 0) return "";
-  if (triggers.length === 1) return formatTriggerHeadline(triggers[0]!, t);
-  const allJobs = triggers.every((item) => item.kind === "jobs");
-  if (allJobs) {
-    const total = triggers.reduce((n, item) => n + (item.kind === "jobs" ? Math.max(1, item.jobs.length) : 0), 0);
-    const failed = triggers.some((item) => item.kind === "jobs" && item.failed);
-    return failed ? t("chat.triggerJobsFailed", { count: total }) : t("chat.triggerJobsEnded", { count: total });
-  }
-  return triggers.map((item) => formatTriggerHeadline(item, t)).join(" · ");
-}
-
-function JobOutcomeBlock({ job }: { job: ParsedJobOutcome }) {
+function JobOutcomeBlock({ job }: { job: JobOutcomeDetail }) {
   const t = useT();
   const statusText = job.exitCode !== undefined ? t("chat.jobExitCode", { code: job.exitCode }) : job.failed ? t("chat.step.failed") : t("chat.resultDone");
   const meta = [statusText, job.duration].filter(Boolean).join(" · ");
@@ -105,18 +43,21 @@ function JobOutcomeBlock({ job }: { job: ParsedJobOutcome }) {
   );
 }
 
+const jobsOf = (trigger: TriggerView): readonly JobOutcomeDetail[] => (trigger.details?.kind === "job" ? trigger.details.jobs : []);
+
 /** Structured detail shown when the user expands a system trigger inside TurnProcess or NotesLine. */
-export const TriggerDetailContent = memo(function TriggerDetailContent({ trigger, client }: { trigger: ParsedSystemTrigger; client?: GookoClient }) {
-  if (trigger.kind === "jobs" && trigger.jobs.length > 0) {
+export const TriggerDetailContent = memo(function TriggerDetailContent({ trigger, client }: { trigger: TriggerView; client?: GookoClient }) {
+  const jobs = jobsOf(trigger);
+  if (jobs.length > 0) {
     return (
       <div {...stylex.props(styles.detail)}>
-        {trigger.jobs.map((job) => (
+        {jobs.map((job) => (
           <JobOutcomeBlock key={job.id} job={job} />
         ))}
       </div>
     );
   }
-  const text = trigger.kind === "pr-follow" ? trigger.summaryBody || trigger.rawBody : trigger.rawBody;
+  const text = trigger.body;
   return (
     <div {...stylex.props(styles.detail, styles.prose)}>
       {client ? <Markdown client={client}>{text}</Markdown> : <pre {...stylex.props(styles.code, styles.output)}>{text}</pre>}
@@ -131,23 +72,16 @@ export const StandaloneTriggerLine = memo(function StandaloneTriggerLine({
   itemId,
   highlighted,
 }: {
-  trigger: ParsedSystemTrigger;
+  trigger: TriggerView;
   client: GookoClient;
   itemId?: string;
   highlighted?: boolean;
 }) {
   const t = useT();
-  const label = formatTriggerHeadline(trigger, t);
-  if (trigger.kind === "task-handover" && (trigger.title || !trigger.rawBody.trim())) {
-    return (
-      <NotesLine label={label} itemId={itemId} highlighted={highlighted}>
-        {null}
-      </NotesLine>
-    );
-  }
+  const opens = Boolean(trigger.body) || jobsOf(trigger).length > 0;
   return (
-    <NotesLine label={label} itemId={itemId} highlighted={highlighted}>
-      <TriggerDetailContent trigger={trigger} client={client} />
+    <NotesLine label={triggerWords([trigger.line], t)} itemId={itemId} highlighted={highlighted}>
+      {opens ? <TriggerDetailContent trigger={trigger} client={client} /> : null}
     </NotesLine>
   );
 });

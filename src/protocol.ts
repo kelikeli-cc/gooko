@@ -4,6 +4,7 @@ import type { ClientLanguage } from "./client-errors.ts";
 import type { CuaInstallState } from "./shared/cua-driver.ts";
 import type { DraftPart, DraftToolCall } from "./shared/draft-parts.ts";
 import type { ToolReceipt } from "./shared/receipts.ts";
+import type { SystemTrigger, TriggerLine } from "./shared/system-trigger.ts";
 import type { ToolStep } from "./shared/tool-step.ts";
 
 /** Unified file descriptor shared across protocol v12, storage projection, and HTTP APIs. */
@@ -155,7 +156,8 @@ export interface ProjectedNotesRest extends ProjectedNotesHeadline {
 export type ProjectedNotice =
   | { readonly kind: "routine_result"; readonly name?: string; readonly conversationId?: string; readonly body: string }
   | { readonly kind: "extension_error"; readonly extensionPath?: string; readonly event?: string; readonly body: string }
-  | { readonly kind: "dream"; readonly body: string }
+  /** `preview`: the body on one line (protocol 17); the same as `body` when there is nothing more to open. */
+  | { readonly kind: "dream"; readonly body: string; readonly preview?: string }
   | ({
       readonly kind: "notes";
       readonly count: number;
@@ -251,7 +253,16 @@ export type ProjectedEntry =
       readonly name: string;
       /** True when folded into the following assistant turn's process header (`turn-trigger`); false for standalone `quiet-line`. */
       readonly absorb: boolean;
+      /** What it says as one line, for the apps to word (protocol 17, `src/shared/system-trigger.ts`). */
+      readonly line: TriggerLine;
+      /**
+       * What the turn's wake-ups up to this one say together, when it is not the turn's first (protocol 17,
+       * `src/shared/turn-tally.ts`): the last one's stands for the turn.
+       */
+      readonly lines?: readonly TriggerLine[];
+      /** A job's outcomes are drawn from it. The rest of it only an app from before `line` reads. */
       readonly details?: InputDetails;
+      /** Markdown that opens under the line; empty when there is no more to say. */
       readonly body: string;
     })
   | (ProjectedEntryBase & {
@@ -1277,6 +1288,8 @@ export interface QueuedMessage {
   readonly intent?: InputIntent;
   readonly details?: InputDetails;
   readonly answers?: readonly AnswerItem[];
+  /** Set when it is Gooko waking the agent, not a message: drawn as the trigger it will be (protocol 17). */
+  readonly trigger?: SystemTrigger;
   readonly createdAt: number;
 }
 
@@ -1297,6 +1310,8 @@ export interface HandoffMessage {
   readonly intent?: InputIntent;
   readonly details?: InputDetails;
   readonly answers?: readonly AnswerItem[];
+  /** As on a queued message. */
+  readonly trigger?: SystemTrigger;
   readonly createdAt: number;
 }
 
@@ -1321,6 +1336,10 @@ export interface RunResultCard {
   /** Screenshots the run's tools returned that `reply` does not embed, newest last. */
   readonly galleryIds?: readonly string[];
   readonly questions?: readonly string[];
+  /** It stands open: it waits on the person, or has pictures to see (protocol 17). Set as it is sent, like `preview` (`src/run-card-view.ts`). */
+  readonly expanded?: true;
+  /** What a closed card says of its reply, on one line. */
+  readonly preview?: string;
 }
 
 export interface BackgroundJobInfo {
