@@ -327,7 +327,7 @@ test("--by is the next time the host's clock shows it: today while ahead, else t
 
 test("a release's tag names its release; the releases before the workflow are tagged with their build", () => {
   assert.deepEqual(releaseOfTag("v0.2.0"), { version: "0.2.0", build: 0 });
-  assert.deepEqual(releaseOfTag("refs/tags/v0.3.0-beta.2"), { version: "0.3.0-beta.2", build: 0 });
+  assert.deepEqual(releaseOfTag("refs/tags/v0.3.0-beta.1"), { version: "0.3.0-beta.1", build: 0 });
   assert.deepEqual(releaseOfTag("v0.1.1-203"), { version: "0.1.1", build: 203 });
   for (const tag of ["0.2.0", "v0.2", "v0.2.0-rc.1", "v01.2.0", "main", "v0.2.0-beta"]) assert.equal(releaseOfTag(tag), undefined, tag);
 });

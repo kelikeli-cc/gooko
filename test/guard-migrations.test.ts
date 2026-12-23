@@ -9,7 +9,7 @@ import { MIGRATIONS } from "../src/store-migrations.ts";
 import { git, scratch } from "./helpers.ts";
 
 type Tree = { baseline: number; files: Record<string, string> };
-type Tag = Tree & { tag: string; stable: boolean; older: boolean };
+type Tag = Tree & { tag: string; older: boolean };
 const guard: {
   MIGRATIONS_DIR: string;
   migrationVersion(name: string): number | undefined;
@@ -18,7 +18,7 @@ const guard: {
   migrationViolations(head: Tree, tags: Tag[]): string[];
 } = await import(new URL("../scripts/guard-migrations.mjs", import.meta.url).href);
 
-const tag = (name: string, tree: Tree, over: Partial<Tag> = {}): Tag => ({ tag: name, stable: true, older: true, ...tree, ...over });
+const tag = (name: string, tree: Tree, over: Partial<Tag> = {}): Tag => ({ tag: name, older: true, ...tree, ...over });
 
 test("a migration file's name is its version", () => {
   assert.equal(guard.migrationVersion("015-task-due.ts"), 15);
@@ -53,23 +53,17 @@ test("a published migration stays as it is: changed, removed or renamed is refus
   // which keeps its migration.
   const fix = tag("v0.2.1", { baseline: 14, files: { "015-a.ts": "blob-a" } });
   assert.match(guard.migrationViolations({ baseline: 14, files: {} }, [fix]).join("\n"), /015-a\.ts was published in v0\.2\.1 and is gone/);
-  // A beta's migrations ran on its testers' databases: they stay too.
-  const beta = tag("v0.4.0-beta.1", { baseline: 14, files: { "015-a.ts": "blob-a", "016-b.ts": "blob-b", "017-c.ts": "blob-c" } }, { stable: false });
-  assert.match(
-    guard.migrationViolations({ baseline: 14, files: { "015-a.ts": "blob-a", "016-b.ts": "blob-b", "017-c.ts": "fixed" } }, [published, beta]).join("\n"),
-    /017-c\.ts was published in v0\.4\.0-beta\.1/,
-  );
 });
 
 test("a release's databases update to HEAD when its version is at most HEAD's, or it fixes HEAD's line", () => {
   const updatesTo = (guard as unknown as { updatesTo(tag: string, head: string): boolean }).updatesTo;
   assert.deepEqual(
-    ["v0.2.0", "v0.2.1", "v0.3.0-beta.1", "v0.3.0", "v0.1.1-203", "v0.4.0-beta.1", "v0.4.0", "v1.3.0"].map((tag) => updatesTo(tag, "0.3.0")),
-    [true, true, true, true, true, false, false, false],
+    ["v0.2.0", "v0.2.1", "v0.3.0", "v0.1.1-203", "v0.4.0", "v1.3.0"].map((tag) => updatesTo(tag, "0.3.0")),
+    [true, true, true, true, false, false],
   );
   // Main still at 0.3.0 when 0.3.1 ships from release/0.3 (it says its next version only in that release's PR): it
   // holds v0.3.1's migrations already. And a fix branch behind a newer fix of its line holds that one's.
-  assert.deepEqual([updatesTo("v0.3.1", "0.3.0"), updatesTo("v0.3.2", "0.3.1"), updatesTo("v0.3.1-beta.1", "0.3.0")], [true, true, true]);
+  assert.deepEqual([updatesTo("v0.3.1", "0.3.0"), updatesTo("v0.3.2", "0.3.1")], [true, true]);
 });
 
 test("raising BASELINE retires the migrations below it, never past the newest release's schema", () => {
@@ -77,10 +71,9 @@ test("raising BASELINE retires the migrations below it, never past the newest re
   // Squashed into the CREATE statements up to 16: every database of v0.3.0 is at 16, so it still opens.
   assert.deepEqual(guard.migrationViolations({ baseline: 16, files: {} }, [release]), []);
   assert.match(guard.migrationViolations({ baseline: 17, files: {} }, [release]).join("\n"), /BASELINE 17 is above v0\.3\.0's schema \(16\)/);
-  // Neither a prerelease nor a release of another line holds it back.
-  const beta = tag("v0.4.0-beta.1", { baseline: 14, files: {} }, { stable: false });
+  // A release of another line does not hold it back.
   const other = tag("v0.4.0", { baseline: 14, files: {} }, { older: false });
-  assert.deepEqual(guard.migrationViolations({ baseline: 16, files: {} }, [release, beta, other]), []);
+  assert.deepEqual(guard.migrationViolations({ baseline: 16, files: {} }, [release, other]), []);
   // A fix of an older line that carries one of main's migrations has more of them than the newest release: the newest
   // by version is the one its databases' schema holds BASELINE to.
   const newer = tag("v0.4.0", { baseline: 14, files: {} });

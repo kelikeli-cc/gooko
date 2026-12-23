@@ -26,16 +26,6 @@ export function releaseFeedUrl(appPath: string, env: NodeJS.ProcessEnv = process
   return httpsUrl(url);
 }
 
-/**
- * The Beta channel's manifest beside a Stable feed on GitHub (`…/releases/latest/download/latest.json`): the rolling
- * `beta` release's, which the release workflow points at the newest release or beta (docs/releases/README.md). None
- * beside any other feed: no Beta channel there.
- */
-export function betaFeedUrl(stable: string | undefined): string | undefined {
-  const match = stable ? /^(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases\/)latest\/download\/latest\.json$/.exec(stable) : null;
-  return match ? `${match[1]}download/beta/latest.json` : undefined;
-}
-
 function httpsUrl(value: unknown): string | undefined {
   if (typeof value !== "string" || !value.trim() || value.length > 2048) return undefined;
   try {

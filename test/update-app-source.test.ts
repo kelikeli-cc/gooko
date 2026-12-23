@@ -54,7 +54,7 @@ test("the app's copy updates by build: newer is the target, the same is up to da
   assert.deepEqual(await older.source.plan({}), { ok: false, reason: "the app's server (0.1.0+116) is older than the running one (0.1.0+117)" });
 });
 
-test("the version goes before the build: a hotfix of the version before is refused over the next one's beta", async () => {
+test("the version goes before the build: a hotfix of the version before is refused; an old beta gets its release", async () => {
   const at = (name: string, installed: [string, number], app: [string, number]) => {
     const { root, source } = setup(name);
     helper(join(root, "server", "Gooko Server.app"), installed[1], installed[0]);

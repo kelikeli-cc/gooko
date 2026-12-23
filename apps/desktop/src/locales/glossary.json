@@ -698,8 +698,6 @@
     "pair.localUnreachable",
     "session.openAppFailed",
     "settings.appearanceSectionSub",
-    "setup.networkFoundDesc",
-    "update.betaOnHost",
-    "update.betaOnHostTitle"
+    "setup.networkFoundDesc"
   ]
 }

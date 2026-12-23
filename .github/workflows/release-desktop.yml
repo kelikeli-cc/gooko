@@ -1,22 +1,14 @@
-# Desktop releases (docs/releases/README.md). Pushing a release tag publishes it: v1.2.3 a release, served to every
-# Gooko.app as the latest when it is newer than the latest; v1.2.3-beta.4 a prerelease, never the latest. A manual run
-# rehearses one: built, signed, notarized and smoke-tested from the branch it runs on, published nowhere, its DMG left
-# as the run's artifact.
+# Desktop releases (docs/releases/README.md). Pushing a release tag (v1.2.3) publishes it, served to every Gooko.app as
+# the latest when it is newer than the latest. A manual run rehearses the version its branch declares: built, signed,
+# notarized and smoke-tested, published nowhere, its DMG left as the run's artifact.
 name: Release desktop
-run-name: "${{ github.event_name == 'push' && format('Release {0}', github.ref_name) || format('Rehearse {0}', inputs.tag || 'a release') }}"
+run-name: "${{ github.event_name == 'push' && format('Release {0}', github.ref_name) || 'Rehearse a release' }}"
 
 on:
   push:
     tags:
       - "v[0-9]+.[0-9]+.[0-9]+"
-      - "v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+"
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "The tag to rehearse, e.g. v0.2.0-beta.1 (empty: v + apps/desktop/package.json's version)"
-        required: false
-        default: ""
-        type: string
 
 permissions:
   contents: read
@@ -57,7 +49,7 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+          TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
           RUN_NUMBER: ${{ github.run_number }}
           REHEARSAL: ${{ github.event_name == 'push' && '0' || '1' }}
         run: node scripts/desktop-release.mjs plan
@@ -103,7 +95,6 @@ jobs:
       - name: Build, sign and notarize Gooko.app
         working-directory: apps/desktop
         env:
-          GOOKO_VERSION: ${{ steps.plan.outputs.version }}
           GOOKO_BUILD: ${{ steps.plan.outputs.build }}
           GOOKO_NOTARIZE: "1"
           APPLE_API_KEY: ${{ runner.temp }}/notary-key.p8
@@ -119,7 +110,6 @@ jobs:
       - name: ${{ github.event_name == 'push' && 'Publish the release' || 'Stage the release' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          GOOKO_VERSION: ${{ steps.plan.outputs.version }}
           GOOKO_BUILD: ${{ steps.plan.outputs.build }}
           TAG: ${{ steps.plan.outputs.tag }}
           GOOKO_NOTARIZE: "1"
