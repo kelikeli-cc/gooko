@@ -2,10 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { ConversationHost } from "../src/conversations.ts";
 import { FirstModel } from "../src/gooko/first-model.ts";
-import { saveDefaultModel } from "../src/gooko/settings-requests.ts";
-import { mainOf } from "../src/people.ts";
 import { greetingLanguage, noteClientLanguage, noteOwnMessage } from "../src/reply-language.ts";
 import { saveSettings } from "../src/settings.ts";
 import { skipStep } from "../src/setup/status.ts";
@@ -35,7 +32,6 @@ function setup(name: string, { skipped = true, passes = true } = {}) {
       await during.available?.();
       return MODELS;
     },
-    retryMs: 1,
     use: async (model) => {
       used.push(model);
       saveSettings(home, { model, assistantModel: model });
@@ -97,17 +93,6 @@ test("a model the owner picks while the server looks for one stays, and is the o
   }
 });
 
-test("a model list cut off by the restart a sign-in causes is asked for again", async () => {
-  const s = setup("first-model-cut-off");
-  s.signedIn.push("deepseek");
-  s.during.available = () => {
-    delete s.during.available;
-    throw new Error("Pi exited (code 0, signal null). ");
-  };
-  await s.changed();
-  assert.deepEqual(s.tested, ["deepseek/deepseek-chat"]);
-});
-
 test("the owner's model for tasks is taken before a recommendation when only the assistants' is out of reach", async () => {
   const s = setup("first-model-own");
   saveSettings(s.home, { model: "deepseek/mine" });
@@ -121,34 +106,6 @@ test("while first-run setup asks for the model itself, the server picks none", a
   s.signedIn.push("deepseek");
   await s.changed();
   assert.deepEqual([s.used, s.tested], [[], []]);
-});
-
-test("a new default reaches the conversation also when its Pi restarts for the sign-in at that very moment", async () => {
-  const home = testHome(scratch("first-model-restart"));
-  const store = testStore(join(home.root, "app.sqlite"));
-  const id = mainOf(TEST_USER);
-  store.upsertConversation({
-    id,
-    kind: "main",
-    cwd: home.root,
-    title: "Gooko",
-    userId: TEST_USER,
-    ownerConversation: id,
-    model: "anthropic/claude-sonnet-5-5",
-  });
-  saveSettings(home, { model: "anthropic/claude-sonnet-5-5", assistantModel: "anthropic/claude-sonnet-5-5" });
-  let told = 0;
-  const listChanged = () => {
-    told += 1;
-  };
-  const setModel = () => Promise.reject(new Error("Pi exited (code 0, signal null). "));
-  await saveDefaultModel({ home, store, host: { setModel, listChanged } as unknown as ConversationHost, assistants: () => [] }, "deepseek/deepseek-chat");
-  assert.equal(store.conversation(id)?.model, "deepseek/deepseek-chat");
-  assert.equal(told, 1);
-  // One Pi refused stays out.
-  const refuses = () => Promise.reject(new Error("set_model: Model not found"));
-  await saveDefaultModel({ home, store, host: { setModel: refuses, listChanged } as unknown as ConversationHost, assistants: () => [] }, "deepseek/gone");
-  assert.equal(store.conversation(id)?.model, "deepseek/deepseek-chat");
 });
 
 test("a first greeting speaks the app's language, and the person's own once they wrote", () => {

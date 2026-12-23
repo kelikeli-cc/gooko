@@ -678,5 +678,33 @@
     "tasks.unpark": "Button on a task set aside: end the setting aside now and put it back where it stands",
     "tasks.cleanUp": "Menu item on a done task whose session is still there: archive that session now (the server would later)",
     "tasks.restore": "Button on a task the server marked as done automatically after a week untouched: bring it back as it was"
-  }
+  },
+  "thisComputer": [
+    "about.appUpdateHere",
+    "automation.hostLocalHint",
+    "devices.disconnectConfirmOffline",
+    "devices.disconnectConfirmOnline",
+    "devices.disconnectHint",
+    "devices.disconnectOfflineReminder",
+    "devices.listenHintMember",
+    "devices.listenOffRemote",
+    "devices.removeLocalConfirm",
+    "devices.removeLocalHint",
+    "mcp.discoverTitleLocal",
+    "modelAuth.onHost",
+    "notify.thisMacSection",
+    "onboarding.localConnect",
+    "onboarding.localStepTitle",
+    "onboarding.preview.hostBusy",
+    "onboarding.preview.hostDone",
+    "onboarding.preview.hostPending",
+    "pair.localUnauthorized",
+    "pair.localUnavailable",
+    "pair.localUnreachable",
+    "session.openAppFailed",
+    "settings.appearanceSectionSub",
+    "setup.networkFoundDesc",
+    "update.betaOnHost",
+    "update.betaOnHostTitle"
+  ]
 }

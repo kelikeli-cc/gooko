@@ -46,7 +46,7 @@ import { conversationSessionDir, type GookoHome, piEnv, userEnv } from "./home.t
 import { jobsDir } from "./jobs/jobs.ts";
 import { LiveDeltaCoalescer } from "./live-coalesce.ts";
 import { mainOf, personHome } from "./people.ts";
-import { type CommandBody, type PiEvent, PiProcess } from "./pi/rpc.ts";
+import { type PiEvent, PiProcess } from "./pi/rpc.ts";
 import type {
   ClientContext,
   Command,
@@ -99,6 +99,7 @@ export class ConversationHost {
   #models?: { at: number; list: unknown[] };
   /** Counts sign-in changes: a child started before the last one may list models it can no longer (or not yet) use. */
   #signIns = 0;
+  readonly #recycle = (id: string) => this.recycle(id);
 
   constructor(home: GookoHome, store: Store, options: HostOptions) {
     this.#home = home;
@@ -212,13 +213,12 @@ export class ConversationHost {
     const job = runtime.dispatch
       .then(async () => {
         await runtime.starting?.catch(() => undefined);
-        const pi = runtime.pi;
+        // One marked to relaunch does not know the models of a new sign-in.
+        const pi = runtime.stale && runtime.pi?.running ? await this.#ensure(id) : runtime.pi;
         let notified = false;
         if (pi?.running && runState.isProcessReady(runtime.process)) {
           // Pi validates it; only an accepted choice is saved, with the thinking level Pi actually applied.
-          await pi.call({ type: "set_model", provider, modelId: rest.join("/") });
-          if (thinking) await pi.call({ type: "set_thinking_level", level: thinking as Extract<CommandBody, { type: "set_thinking_level" }>["level"] });
-          const state = await pi.getState();
+          const state = await rt.borrowPi(runtime, () => rt.setPiModel(pi, model, thinking), this.#recycle);
           runtime.model = state.model ? `${state.model.provider}/${state.model.id}` : model;
           runtime.thinkingLevel = state.thinkingLevel;
           this.#store.setModel(id, runtime.model, runtime.thinkingLevel ?? null);
@@ -230,7 +230,7 @@ export class ConversationHost {
           // Listing the models may have started this very conversation (main): apply it now; otherwise show it.
           const started = runtime.pi;
           if (started?.running && runState.isProcessReady(runtime.process)) {
-            await this.#applyModel(id, started);
+            await rt.borrowPi(runtime, () => this.#applyModel(id, started), this.#recycle);
             notified = true;
           } else {
             runtime.model = model;
@@ -249,14 +249,20 @@ export class ConversationHost {
   async availableModels(): Promise<unknown[]> {
     if (this.#models && Date.now() - this.#models.at < 10 * 60_000) return this.#models.list;
     const signIns = this.#signIns;
-    const ready = [...this.#runtimes.values()].find((r) => runState.isProcessReady(r.process) && r.pi?.running && r.signIns === signIns)?.pi;
-    const pi = ready ?? (await this.#ensure(mainOf(this.#store.accounts.owner().id)));
-    const data = await pi.call<{ models: unknown[] }>({ type: "get_available_models" });
-    // Kept only when that child started after the last sign-in change (a main mid-turn may predate it).
-    if (signIns === this.#signIns && [...this.#runtimes.values()].some((r) => r.pi === pi && r.signIns === signIns)) {
-      this.#models = { at: Date.now(), list: data.models };
+    const ready = [...this.#runtimes.values()].find(
+      (r) => runState.isProcessReady(r.process) && r.pi?.running && r.signIns === signIns && !r.stale && !r.retired,
+    );
+    const runtime = ready ?? this.#runtime(mainOf(this.#store.accounts.owner().id));
+    const pi = await this.#ensure(runtime.id);
+    if (runtime.pi !== pi || !runState.isProcessReady(runtime.process)) return this.availableModels(); // stopped just now
+    const { models } = await rt.borrowPi(runtime, () => pi.call<{ models: unknown[] }>({ type: "get_available_models" }), this.#recycle);
+    if (signIns === this.#signIns && runtime.signIns === signIns) this.#models = { at: Date.now(), list: models };
+    else {
+      // A list from before a sign-in: a child started since says what there is, unless this one is busy.
+      runtime.stale ||= runtime.signIns !== this.#signIns;
+      if (runtime.process !== "compacting" && !runState.hasActiveRun(runtime.runs)) return this.availableModels();
     }
-    return data.models;
+    return models;
   }
 
   forgetModels(): void {
@@ -270,13 +276,12 @@ export class ConversationHost {
     const runtime = this.#runtime(id);
     let changed = false;
     if (row?.model && row.model !== runtime.model) {
-      const [provider, ...rest] = row.model.split("/");
-      await pi.call({ type: "set_model", provider: provider!, modelId: rest.join("/") });
+      await rt.setPiModel(pi, row.model);
       runtime.model = row.model;
       changed = true;
     }
     if (row?.thinking && row.thinking !== runtime.thinkingLevel) {
-      await pi.call({ type: "set_thinking_level", level: row.thinking as Extract<CommandBody, { type: "set_thinking_level" }>["level"] });
+      await rt.setPiModel(pi, undefined, row.thinking);
       runtime.thinkingLevel = row.thinking;
       changed = true;
     }
@@ -639,6 +644,7 @@ export class ConversationHost {
         runtime.retired = false;
         return false;
       }
+      while (runtime.borrowed.size > 0) await Promise.allSettled(runtime.borrowed);
     }
     clearTimeout(runtime.idleTimer);
     this.#liveCoalescer.clear(id);
@@ -1004,17 +1010,7 @@ export class ConversationHost {
 
   #ensure(id: string, refresh = true): Promise<PiProcess> {
     const runtime = this.#runtime(id);
-    // Marked to relaunch while busy (`recycle`) and now between turns: work queued meanwhile (a wake, routine results)
-    // kept it from closing at the end of the run, and goes to a new child rather than this one. Pi's own state has the
-    // last word: a run it has begun shows here only from agent_start.
-    const old = runtime.pi;
-    if (refresh && runtime.process === "ready" && old?.running && runtime.stale && !runState.hasActiveRun(runtime.runs)) {
-      return old.getState().then((state) => {
-        if (state.isStreaming || state.isCompacting || runtime.pi !== old || runtime.process !== "ready" || !runtime.stale) return this.#ensure(id, false);
-        clearTimeout(runtime.idleTimer);
-        return rt.closeRuntimePi(runtime, old).then(() => this.#ensure(id));
-      });
-    }
+    if (refresh && rt.isOutdated(runtime)) return rt.stopOutdated(runtime).then((stopped) => this.#ensure(id, stopped));
     if (runState.isProcessReady(runtime.process) && runtime.pi?.running) return Promise.resolve(runtime.pi);
     if (this.#draining) return Promise.reject(refusalError(REFUSALS.restarting));
     // The old process is still stopping: never two children for one conversation.

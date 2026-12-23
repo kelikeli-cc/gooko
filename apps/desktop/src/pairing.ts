@@ -18,17 +18,6 @@ export function isServerUrl(value: string): boolean {
   }
 }
 
-/** True when a `wss://` URL points to this Mac's loopback address. */
-export function isLocalServerUrl(value: string | undefined): boolean {
-  if (!value) return false;
-  try {
-    const host = new URL(value).hostname;
-    return host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]";
-  } catch {
-    return false;
-  }
-}
-
 /** Parses `gooko://pair#<base64url>` in the browser/renderer without Node APIs. */
 export function parseClientPairingLink(raw: string): ParsedPairingLink | undefined {
   const trimmed = raw.trim();

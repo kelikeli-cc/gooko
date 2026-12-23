@@ -49,7 +49,6 @@ import { applyEntryUpdateToView, mergeSnapshotEntries } from "./historyMerge.ts"
 import { language, t } from "./i18n.ts";
 import { isGookoId, isRunConversation } from "./navigation.ts";
 import { entriesFromOlderServer, fromOlderServer } from "./olderServer.ts";
-import { isLocalServerUrl } from "./pairing.ts";
 
 export { useClient, useConversationView } from "./clientHooks.ts";
 export * from "./clientTypes.ts";
@@ -100,8 +99,8 @@ export class GookoClient {
   tasks: readonly TaskInfo[] = [];
   suggestions: readonly SuggestionInfo[] = [];
   connection?: ConnectionInfo;
-  /** What the server last said of it, while the connection is down. */
-  #wasLocal: boolean | undefined;
+  /** The server paired with is this computer's own: the main process says (`createServerPlace`), connected or not. */
+  isLocal = false;
   hostInfo?: HostInfo;
   selfInfo?: ClientSelfInfo;
   onlineDevices: readonly OnlineDeviceInfo[] = [];
@@ -154,8 +153,9 @@ export class GookoClient {
     });
     if (unsubMessages) this.#unsubs.push(unsubMessages);
     this.#unsubs.push(
-      this.#bridge.onStatus((status) => {
+      this.#bridge.onStatus((status, isLocal) => {
         this.#receivedLiveStatus = true;
+        this.isLocal = isLocal;
         this.#setStatus(status);
       }),
     );
@@ -193,15 +193,11 @@ export class GookoClient {
       }
       if (state.select && !this.pendingSelect) this.pendingSelect = state.select;
       if (state.pairLink && !this.pendingPairLink) this.pendingPairLink = state.pairLink;
-      if (!this.#receivedLiveStatus) this.#setStatus(state.status);
-      else this.#emit();
+      if (!this.#receivedLiveStatus) {
+        this.isLocal = state.isLocal;
+        this.#setStatus(state.status);
+      } else this.#emit();
     });
-  }
-
-  get isLocal(): boolean {
-    const known = this.selfInfo?.isLocal ?? this.#wasLocal;
-    if (known !== undefined) return known;
-    return isLocalServerUrl(this.connection?.activeUrl ?? this.connection?.urls[0]);
   }
 
   get hasFileProtocol(): boolean {
@@ -819,7 +815,6 @@ export class GookoClient {
       this.connection = undefined;
       this.hostInfo = undefined;
       this.selfInfo = undefined;
-      this.#wasLocal = undefined;
       this.onlineDevices = [];
       this.pendingSelect = undefined;
       this.#liveFields.clear();
@@ -829,7 +824,6 @@ export class GookoClient {
       for (const id of this.#viewListeners.keys()) this.#emitView(id);
     }
     if (status !== "connected") {
-      this.#wasLocal = this.selfInfo?.isLocal ?? this.#wasLocal;
       this.selfInfo = undefined;
       this.onlineDevices = [];
       this.#awaitingSnapshot.clear();

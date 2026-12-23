@@ -1,6 +1,7 @@
 // Read-only local Gooko server inspection, 0600 local-credential lookup, and local ComputerName lookup (Electron main process only).
 // Server inspection never spawns child processes or restarts launchd; never exposes the local secret to the renderer.
 import { execFileSync } from "node:child_process";
+import { X509Certificate } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -65,6 +66,36 @@ export function readLocalCredential(): LocalCredential | undefined {
 export function localSecretFor(fp: string): string | undefined {
   const cred = readLocalCredential();
   return cred && cred.fp === fp ? cred.secret : undefined;
+}
+
+/** Whether the server with this certificate is this person's on this Mac, also while it is not running (`local.json` goes with it). */
+function livesHere(fp: string): boolean {
+  try {
+    return new X509Certificate(fs.readFileSync(path.join(serverDir(), "tls", "cert.pem"))).fingerprint256 === fp;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether the server paired with is this computer's own: its certificate is here, and it did not say otherwise (it alone
+ * knows of a connection forwarded to it). That it says so is not enough, as this opens the Mac's files and apps to what
+ * it sends. The one answer there is: the window gets it with every status (`gooko:status`) and works out none itself.
+ */
+export function createServerPlace() {
+  let fp: string | undefined;
+  let last: boolean | undefined;
+  return {
+    /** Paired with the server of this certificate, or (undefined) with none any more. */
+    paired(next: string | undefined): void {
+      fp = next;
+      last = undefined;
+    },
+    said(isLocal: boolean | undefined): void {
+      last = isLocal ?? last;
+    },
+    isHere: (): boolean => fp !== undefined && last !== false && livesHere(fp),
+  };
 }
 
 /** Verifies the local server is listening via a raw TLS handshake only (no WebSocket upgrade, no server authTimer). */

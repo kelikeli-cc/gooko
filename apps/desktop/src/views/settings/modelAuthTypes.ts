@@ -26,6 +26,7 @@ export interface ModelLoginView {
   authUrl?: string;
   instructions?: string;
   deviceCode?: { userCode: string; verificationUri: string; expiresAt?: number };
+  notice?: string;
   messages: string[];
   links?: { url: string; label?: string }[];
   error?: string;

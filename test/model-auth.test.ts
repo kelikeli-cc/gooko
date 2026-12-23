@@ -46,6 +46,16 @@ test("an API key login asks for the key, stores it in Gooko's Pi directory and c
   await assert.rejects(auth.logout("../x"), zhError(/没有这个模型服务商/));
 });
 
+test("what a sign-in asks the person to do is told apart from its progress lines", async () => {
+  const auth = new ModelAuthManager(testHome(scratch("model-auth-notice")), () => undefined);
+  const vertex = await auth.start("google-vertex", "api_key");
+  assert.equal(vertex.prompt?.type, "select");
+  assert.equal(vertex.notice, undefined);
+  const next = await auth.answer(vertex.loginId, vertex.prompt!.id, "adc");
+  assert.match(next.notice ?? "", /gcloud auth application-default login/);
+  auth.stop();
+});
+
 test("a question that may be left blank takes a blank answer (Copilot: github.com); a key may not be blank", async () => {
   const home = testHome(scratch("model-auth-blank"));
   const auth = new ModelAuthManager(home, () => undefined);

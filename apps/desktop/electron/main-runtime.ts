@@ -37,7 +37,7 @@ import { createMessageBatcher } from "./ipc-batch.ts";
 import type { IpcEventMap } from "./ipc-contract.ts";
 import { handleIpc, type IpcSenderEvent, onIpc, requireEveryChannel, sendIpcEvent } from "./ipc-main.ts";
 import { createLinkPreviewFetcher } from "./link-preview.ts";
-import { inspectLocal, localDeviceName, localSecretFor, readLocalCredential } from "./local.ts";
+import { createServerPlace, inspectLocal, localDeviceName, localSecretFor, readLocalCredential } from "./local.ts";
 import { say, setTextLanguage, textLanguage } from "./main-text.ts";
 import { createMediaOverlayController } from "./media-overlay.ts";
 import { createAppMenu } from "./menu.ts";
@@ -161,11 +161,11 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   /** Server-authoritative host & client identity from `welcome` and live `presence` updates. */
   let hostInfo: HostInfo | undefined;
   let selfInfo: ClientSelfInfo | undefined;
+  const place = createServerPlace();
   let onlineDevices: readonly OnlineDeviceInfo[] = [];
   /** Safe metadata of the active pairing (never tokens or fingerprints). */
   let connectionInfo: ConnectionInfo | undefined;
   /** The certificate of the server this app is paired with. */
-  let pinnedFp: string | undefined;
   /** A conversation a notification asked to open before a window existed; handed to the next window that asks. */
   let pendingSelect: string | undefined;
   /** A `gooko://pair#...` link opened externally (including cold start); always confirmed in the UI before pairing. */
@@ -249,6 +249,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   function clearServerState() {
     hostInfo = undefined;
     selfInfo = undefined;
+    place.paired(undefined);
     onlineDevices = [];
     conversations = [];
     projects = [];
@@ -336,7 +337,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       droppedLiveWhileHidden = false;
     }
     status = next;
-    toRenderer("gooko:status", status);
+    toRenderer("gooko:status", status, place.isHere());
   }
 
   function connect(pairing: Pairing): void {
@@ -349,7 +350,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       if (pairing.deviceId) getHistoryCache().bindDevice(pairing.deviceId);
     } catch {}
     connectionInfo = { deviceId: pairing.deviceId, urls: pairing.urls ?? [] };
-    pinnedFp = pairing.fp;
+    place.paired(pairing.fp);
     const conn = new Connection(pairing, {
       getInitialSubscribe: () => initialSubscribe.build(),
       getInitialState: () => presenceTracker.snapshot(),
@@ -380,6 +381,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
         if (pairingStore.learn(pairing, conn.candidateUrls)) connectionInfo = { deviceId: pairing.deviceId, urls: conn.candidateUrls };
         initialSubscribe.reconcileAfterWelcome((conv) => conn.send({ t: "unsubscribe", conversation: conv }));
         selfInfo = message.self;
+        place.said(message.self?.isLocal);
         onlineDevices = Array.isArray(message.onlineDevices) ? message.onlineDevices : [];
         drafts = message.drafts && typeof message.drafts === "object" ? { ...message.drafts } : {};
         draftsKnown = true;
@@ -439,12 +441,6 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     setStatus("connecting");
   }
 
-  /** As the server says; before its `welcome`, whether this Mac holds the credential of the server it is paired with. */
-  function isLocalSession(): boolean {
-    if (selfInfo && typeof selfInfo.isLocal === "boolean") return selfInfo.isLocal;
-    return Boolean(connection && pinnedFp && localSecretFor(pinnedFp));
-  }
-
   /** Only Gooko's own top-level page may call the bridge. */
   function trusted(event: IpcSenderEvent): boolean {
     const url = event.senderFrame?.url ?? "";
@@ -475,6 +471,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
         connection: connectionInfo ? { ...connectionInfo, activeUrl: connection?.url } : undefined,
         host: hostInfo,
         self: selfInfo,
+        isLocal: place.isHere(),
         onlineDevices: [...onlineDevices],
         select: pendingSelect,
         pairLink: pendingPairLink,
@@ -496,7 +493,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     },
   });
   const serverInstallChannels = registerServerInstallIpc({ ipcMain, app, trusted, inspectLocal, getWindow: () => win });
-  const setupChannels = registerSetupIpc({ ipcMain, trusted, session, isLocalSession, chooseFolder: () => pickFolder(dialog, win) });
+  const setupChannels = registerSetupIpc({ ipcMain, trusted, session, isLocalSession: place.isHere, chooseFolder: () => pickFolder(dialog, win) });
   const onLocalConnect = handleIpc(ipcMain, {
     "gooko:localConnect": async (event) => {
       if (!trusted(event)) throw new Error("untrusted sender");
@@ -583,7 +580,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     ipcMain,
     shell,
     trusted,
-    isLocalSession,
+    isLocalSession: place.isHere,
     getActiveConnectionUrl: () => connection?.url ?? connectionInfo?.urls?.[0],
     getHostInfo: () => hostInfo,
     isLoopbackHost,

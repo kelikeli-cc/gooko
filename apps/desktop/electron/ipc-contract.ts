@@ -63,6 +63,7 @@ export interface DesktopBridge {
         connection?: ConnectionInfo;
         host?: HostInfo;
         self?: ClientSelfInfo;
+        isLocal: boolean;
         onlineDevices?: OnlineDeviceInfo[];
         select?: string;
         pairLink?: SafePairLink;
@@ -109,7 +110,8 @@ export interface DesktopBridge {
   cacheSearch?(query: string, options?: { conversationId?: string; limit?: number }): Promise<LocalCacheSearchResult | undefined>;
   onMessage(listener: (message: ServerMessage) => void): () => void;
   onMessages?(listener: (messages: ServerMessage[]) => void): () => void;
-  onStatus(listener: (status: ConnectionStatus) => void): () => void;
+  /** `isLocal`: the server paired with is this computer's own. */
+  onStatus(listener: (status: ConnectionStatus, isLocal: boolean) => void): () => void;
   onSelect?(listener: (conversation: string) => void): () => void;
   onPairLink?(listener: (payload: SafePairLink) => void): () => void;
   setTheme?(mode: "system" | "light" | "dark"): void;
@@ -205,7 +207,7 @@ export interface IpcSendMap {
 export interface IpcEventMap {
   "gooko:message": [message: ServerMessage];
   "gooko:messages": [messages: ServerMessage[]];
-  "gooko:status": [status: ConnectionStatus];
+  "gooko:status": [status: ConnectionStatus, isLocal: boolean];
   "gooko:presence": [state: ClientPresenceState];
   "gooko:select": [conversation: string];
   "gooko:pairLink": [payload: SafePairLink];

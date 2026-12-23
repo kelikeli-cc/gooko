@@ -24,7 +24,7 @@ import { DOCK_NEXT_REACH, dockNextOf } from "./dock-next.ts";
 import { fitProjectedAround } from "./entry-projection.ts";
 import { externalizeEntryImages } from "./files/ingest.ts";
 import type { GookoHome } from "./home.ts";
-import type { PiProcess } from "./pi/rpc.ts";
+import type { CommandBody, PiProcess } from "./pi/rpc.ts";
 import type {
   ClientContext,
   CompactionReason,
@@ -80,6 +80,8 @@ export interface Runtime {
   idleTimer?: NodeJS.Timeout;
   /** Commands and internal calls queued or in flight (a conversation with any is never reclaimed). */
   pending: number;
+  /** Questions its process is answering that are none of the conversation's (`borrowPi`). */
+  readonly borrowed: Set<Promise<unknown>>;
   /** Set while its Pi process is being stopped; a start waits for it. */
   closing?: Promise<void>;
   /** Its launch settings changed during a run: stop the process once the run settles (`recycle`). */
@@ -136,6 +138,7 @@ export function createRuntime(id: string, retired: boolean): Runtime {
     slotHeld: false,
     lastActive: Date.now(),
     pending: 0,
+    borrowed: new Set(),
     retired,
     stopEpoch: 0,
     queuedKeys: [],
@@ -355,7 +358,60 @@ export function buildHistoryAround(
 
 /** Whether a conversation's process can be stopped now: idle, nothing queued, not starting or closing. */
 export function isReclaimable(r: Runtime): boolean {
-  return Boolean(r.pi?.running && r.process === "ready" && !hasActiveRun(r.runs) && r.pending === 0 && !r.starting && !r.closing);
+  return Boolean(r.pi?.running && r.process === "ready" && !hasActiveRun(r.runs) && r.pending === 0 && r.borrowed.size === 0 && !r.starting && !r.closing);
+}
+
+/** Sets the model (provider/id) and the thinking level, each where given; what Pi made of them. */
+export async function setPiModel(pi: PiProcess, model?: string, thinking?: string): Promise<Awaited<ReturnType<PiProcess["getState"]>>> {
+  const [provider = "", ...rest] = model?.split("/") ?? [];
+  if (model) await pi.call({ type: "set_model", provider, modelId: rest.join("/") });
+  if (thinking) await pi.call({ type: "set_thinking_level", level: thinking as Extract<CommandBody, { type: "set_thinking_level" }>["level"] });
+  return pi.getState();
+}
+
+/**
+ * Asks a running Pi something outside its conversation's turns: it stays until it has answered, whoever wants it
+ * stopped (`isReclaimable`, `ConversationHost.#ensure`), and one marked to relaunch meanwhile does so then. The
+ * conversation does not count as busy for it.
+ */
+export async function borrowPi<T>(r: Runtime, ask: () => Promise<T>, recycle: (id: string) => Promise<unknown>): Promise<T> {
+  const answer = ask();
+  r.borrowed.add(answer);
+  try {
+    return await answer;
+  } finally {
+    r.borrowed.delete(answer);
+    if (r.stale) void recycle(r.id).catch(() => undefined);
+  }
+}
+
+/**
+ * Marked to relaunch while busy (`recycle`) and now between turns: work queued meanwhile (a wake, routine results) kept
+ * it from closing at the end of the run, and goes to a new child rather than this one.
+ */
+export const isOutdated = (r: Runtime): boolean => Boolean(r.process === "ready" && r.pi?.running && r.stale && !r.retired && !hasActiveRun(r.runs));
+
+/** Stops an outdated child once it has answered what it is being asked; false when it turns out to be in a run. */
+export async function stopOutdated(r: Runtime): Promise<boolean> {
+  while (true) {
+    while (r.borrowed.size > 0) await Promise.allSettled(r.borrowed);
+    const { pi } = r;
+    if (!pi || !isOutdated(r)) return true;
+    // Pi's own state has the last word: a run it has begun shows here only from agent_start.
+    const state = await borrowPi(
+      r,
+      () => pi.getState(),
+      async () => undefined,
+    ).catch((error) => {
+      if (pi.running) throw error;
+    });
+    if (!state || r.pi !== pi || !isOutdated(r)) return true;
+    if (state.isStreaming || state.isCompacting) return false;
+    if (r.borrowed.size > 0) continue; // asked something else meanwhile
+    clearTimeout(r.idleTimer);
+    await closeRuntimePi(r, pi);
+    return true;
+  }
 }
 
 /** Stops `pi` after a final projection sync; a start of the same conversation waits for this. */
