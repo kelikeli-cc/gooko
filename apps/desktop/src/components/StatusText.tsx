@@ -2,6 +2,7 @@
 // needs the person; this is for the rest (connected, online, signed in, ready).
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
+import { Dot, type DotTone } from "@/components/ui/Dot";
 import { mergeStylexClass } from "@/theme/shared.styles";
 import { colors } from "@/theme/tokens.stylex";
 
@@ -11,7 +12,7 @@ export type StatusTone = "ok" | "warn" | "danger" | "muted";
 export function StatusText({ tone = "muted", dot = true, children, className }: { tone?: StatusTone; dot?: boolean; children: ReactNode; className?: string }) {
   return (
     <span {...mergeStylexClass(className, stylex.props(styles.root, tone === "warn" && styles.warnText, tone === "danger" && styles.dangerText))}>
-      {dot && <span {...stylex.props(styles.dot, DOT[tone])} aria-hidden="true" />}
+      {dot && <Dot tone={DOT[tone]} />}
       {children}
     </span>
   );
@@ -37,24 +38,6 @@ const styles = stylex.create({
   dangerText: {
     color: colors.danger,
   },
-  dot: {
-    flex: "none",
-    width: 6,
-    height: 6,
-    borderRadius: "50%",
-  },
-  ok: {
-    backgroundColor: colors.ok,
-  },
-  warn: {
-    backgroundColor: colors.dotWait,
-  },
-  danger: {
-    backgroundColor: colors.dotFail,
-  },
-  muted: {
-    backgroundColor: colors.faint,
-  },
 });
 
-const DOT = { ok: styles.ok, warn: styles.warn, danger: styles.danger, muted: styles.muted } as const;
+const DOT: Record<StatusTone, DotTone> = { ok: "ok", warn: "wait", danger: "fail", muted: "idle" };

@@ -125,7 +125,6 @@
   "nav.projectMenu": "Menu for {project}",
   "nav.projectSettings": "Project settings…",
   "nav.empty": "No tasks yet",
-  "nav.preparing": "Setting up",
   "nav.failed": "Setup failed",
   "nav.draft": "Draft",
   "nav.unread": "Unread",

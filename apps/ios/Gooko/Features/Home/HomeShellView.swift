@@ -279,6 +279,8 @@ struct ConversationRow: View {
     var assistantAvatar: AvatarSpec? = nil
     var projectBadgeTitle: String? = nil
     var draftPreview: String? = nil
+    /// The task a session does, where the row stands for both (search): its dot is the one the task has elsewhere.
+    var task: TaskInfo? = nil
     /// One line of preview: session rows in a list of tasks and sessions. Assistant rows always keep two lines (space for
     /// both reserved, so every assistant row is the same height, as in a messenger's chat list).
     var compactPreview = false
@@ -388,9 +390,11 @@ struct ConversationRow: View {
     @ViewBuilder
     private var sessionLeadingIndicator: some View {
         if conversation.setup == "failed" {
-            AlertDot(tone: .failed)
+            AlertDot(tone: .failed, label: L10n.t("common.failed"))
+        } else if let task, let tone = task.alert {
+            AlertDot(tone: tone, label: TaskText.word(task, listName: ""))
         } else if isActive {
-            QuietActivityDot(size: Self.sessionIndicatorSize)
+            QuietActivityDot()
         } else if conversation.unread {
             AlertDot(tone: .new, label: L10n.t("home.unreadA11y"))
         } else {
@@ -488,7 +492,6 @@ struct ConversationRow: View {
 
 /// Whisper-quiet monochrome breathing dot for active conversations.
 struct QuietActivityDot: View {
-    var size = AlertDot.size
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulsing = false
@@ -496,7 +499,7 @@ struct QuietActivityDot: View {
     var body: some View {
         Circle()
             .fill(Color.primary.opacity(0.55))
-            .frame(width: size, height: size)
+            .frame(width: AlertDot.size, height: AlertDot.size)
             .opacity(pulsing ? 0.22 : 1.0)
             .onAppear { updatePulse(active: scenePhase == .active) }
             .onDisappear { pulsing = false }

@@ -5,6 +5,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Dot, type DotTone } from "@/components/ui/Dot";
 import { toast } from "@/components/ui/Toaster";
 import { IconArrowRotateClockwise } from "@/icons/central";
 import { colors, typography } from "@/theme/tokens.stylex";
@@ -23,15 +24,21 @@ import { checkTone, splitChecks } from "./settingsRules.ts";
 
 const local = stylex.create({
   checkTitle: { display: "inline-flex", alignItems: "center", gap: 8 },
-  dot: { width: 6, height: 6, borderRadius: "50%", flexShrink: 0 },
-  ok: { backgroundColor: colors.ok },
-  warn: { backgroundColor: colors.dotWait },
-  fail: { backgroundColor: colors.dotFail },
-  // A missing optional tool: information, no colour of health.
-  info: { backgroundColor: colors.muted },
   detail: { fontFamily: typography.mono, fontSize: 11.5, overflowWrap: "anywhere" },
   hint: { color: colors.text },
 });
+
+/** `info`, a missing optional tool, has no color of health. */
+const CHECK_DOT = { ok: "ok", warn: "wait", fail: "fail", info: "idle" } as const satisfies Record<ReturnType<typeof checkTone>, DotTone>;
+
+function CheckDot({ tone }: { tone: ReturnType<typeof checkTone> }) {
+  const t = useT();
+  return (
+    <span role="img" aria-label={t(`about.level.${tone}`)}>
+      <Dot tone={CHECK_DOT[tone]} />
+    </span>
+  );
+}
 
 const toastError = (message: string) => {
   toast.error(message);
@@ -59,7 +66,7 @@ function SystemStatus({ client }: { client: GookoClient }) {
       <div key={c.id} {...stylex.props(settingsStyles.row, divided && settingsStyles.rowDivider)}>
         <span {...stylex.props(settingsStyles.label)}>
           <b {...stylex.props(settingsStyles.labelTitle, local.checkTitle)}>
-            <span role="img" aria-label={t(`about.level.${tone}`)} {...stylex.props(local.dot, local[tone])} />
+            <CheckDot tone={tone} />
             {c.title}
           </b>
           <small {...stylex.props(settingsStyles.labelDesc, local.detail)}>{c.detail}</small>
@@ -112,7 +119,7 @@ function SystemStatus({ client }: { client: GookoClient }) {
             <div {...stylex.props(settingsStyles.row)}>
               <span {...stylex.props(settingsStyles.label)}>
                 <b {...stylex.props(settingsStyles.labelTitle, local.checkTitle)}>
-                  <span role="img" aria-label={t("about.level.ok")} {...stylex.props(local.dot, local.ok)} />
+                  <CheckDot tone="ok" />
                   {t("about.allGood")}
                 </b>
               </span>

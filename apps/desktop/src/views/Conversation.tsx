@@ -16,6 +16,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { Dot } from "@/components/ui/Dot";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { HoverCard } from "@/components/ui/HoverCard";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
@@ -325,7 +326,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
                 {...stylex.props(styles.receiptPill, styles.receiptPillLink, styles.receiptPillAskPending)}
                 onClick={onRevealDecision}
               >
-                <span {...stylex.props(styles.receiptPillDot)} aria-hidden="true" />
+                <Dot tone="wait" />
                 <span {...stylex.props(styles.receiptPillText)}>{t("decision.askedWaiting", { summary })}</span>
               </button>
             ) : (

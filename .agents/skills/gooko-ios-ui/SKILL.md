@@ -64,7 +64,7 @@ fallback scaffolding needed; this overrides generic SwiftUI skills).
   contrast fails WCAG). Use `.secondary` for timestamps, subtitles, metadata, and empty states; reserve `.tertiary` /
   `.tertiaryLabel` for decorative chevrons, arrows, and input placeholders.
 - What asks for the person takes its color from `AlertTone` (`new` blue, `waiting` orange, `failed` red; `ink` for words),
-  never `.blue`/`.orange`/`.red` by hand, and its dot from `AlertDot`: before a title, or `.alertDot(_:diameter:)` on the
+  never `.blue`/`.orange`/`.red` by hand for one, and its dot from `AlertDot`: before a title, or `.alertDot(_:diameter:)` on the
   picture a row starts with (`docs/design-system.md` §3). Running state uses `QuietActivityDot`. Keep PR status
   calm via `PrStatusTag` (`apps/ios/Gooko/Features/Sessions/PrTone.swift`) — tinted 6pt dot + secondary `#123` + state
   word (only `failed` tints red).

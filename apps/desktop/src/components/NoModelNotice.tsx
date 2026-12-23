@@ -6,6 +6,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Dot } from "@/components/ui/Dot";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconBubble2 } from "@/icons/central";
 import { colors } from "@/theme/tokens.stylex";
@@ -19,7 +20,6 @@ import { useGookoIdentity } from "./GookoIdentity.tsx";
 const styles = stylex.create({
   row: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, paddingBlock: 6, paddingInline: 12, minHeight: 32 },
   text: { display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12.5, color: colors.text },
-  dot: { width: 6, height: 6, borderRadius: "50%", flexShrink: 0, backgroundColor: colors.dotWait },
 });
 
 /** Loaded (the server named a default) and empty. */
@@ -54,7 +54,7 @@ export function NoModelNotice({ client, onOpenModels, resumeSetup }: { client: G
   return (
     <div role="status" {...stylex.props(styles.row)}>
       <span {...stylex.props(styles.text)}>
-        <span aria-hidden="true" {...stylex.props(styles.dot)} />
+        <Dot tone="wait" />
         {owner ? t("composer.noModel") : t("composer.noModelMember")}
       </span>
       {go && (

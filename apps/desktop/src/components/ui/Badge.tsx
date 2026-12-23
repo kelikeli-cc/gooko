@@ -36,7 +36,7 @@ export function Badge({ tone = "neutral", size = "sm", dot, live, icon, count, m
         stylex.props(styles.badge, toneStyles[tone], md && styles.md, lead && (md ? styles.leadMd : styles.lead), isCount && styles.count, xstyle),
       )}
     >
-      {lead === "dot" && <span {...stylex.props(styles.dot, tone === "neutral" && styles.dotNeutral, live && styles.live)} aria-hidden="true" />}
+      {lead === "dot" && <span {...stylex.props(styles.dot, dotTones[tone], live && styles.live)} aria-hidden="true" />}
       {lead === "icon" && (
         <span {...stylex.props(styles.icon, md && styles.iconMd)} aria-hidden="true">
           <Glyph icon={icon} />
@@ -103,7 +103,6 @@ const styles = stylex.create({
     borderRadius: "50%",
     backgroundColor: "currentColor",
   },
-  dotNeutral: { backgroundColor: colors.hint },
   live: {
     "::after": {
       content: '""',
@@ -120,6 +119,15 @@ const styles = stylex.create({
   },
   icon: { display: "grid", flex: "none", placeItems: "center", width: 12, height: 12 },
   iconMd: { width: 13, height: 13 },
+});
+
+const dotTones = stylex.create({
+  neutral: { backgroundColor: colors.hint },
+  info: {},
+  success: {},
+  warning: { backgroundColor: colors.dotWait },
+  danger: { backgroundColor: colors.dotFail },
+  purple: {},
 });
 
 const toneStyles = stylex.create({

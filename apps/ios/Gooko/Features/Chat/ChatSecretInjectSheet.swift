@@ -182,7 +182,7 @@ struct ChatSecretInjectSheet: View {
                     Section {
                         Text(errorMessage)
                             .font(GookoFont.meta)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(AlertTone.failed.ink)
                     }
                 }
             }

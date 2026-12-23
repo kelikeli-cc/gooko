@@ -9,9 +9,10 @@
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Dot } from "@/components/ui/Dot";
 import { IconChevronRightMedium } from "@/icons/central";
 import { turnHeadMarker } from "@/theme/markers.stylex";
-import { colors, layout, radii, typography } from "@/theme/tokens.stylex";
+import { colors, layout, typography } from "@/theme/tokens.stylex";
 import type { ModelErrorKind } from "../../../../src/protocol.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
@@ -105,7 +106,7 @@ export function TurnEndLine({
   }
   const body = (
     <>
-      <span {...stylex.props(styles.dot, stop?.kind === "error" && styles.dotError)} aria-hidden="true" />
+      <Dot tone={stop?.kind === "error" ? "fail" : "wait"} xstyle={styles.dot} />
       <span {...stylex.props(styles.text)}>
         {text}
         {details && <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.chevron, open && styles.chevronOpen).className} />}
@@ -145,17 +146,8 @@ const styles = stylex.create({
     lineHeight: 1.6,
     color: colors.text,
   },
-  dot: {
-    flexShrink: 0,
-    width: 7,
-    height: 7,
-    borderRadius: radii.pill,
-    backgroundColor: colors.dotWait,
-    transform: "translateY(-1px)",
-  },
-  dotError: {
-    backgroundColor: colors.dotFail,
-  },
+  // On the middle of the letters, not on their baseline.
+  dot: { transform: "translateY(-1px)" },
   // Under the reply, flush with its text; the second takes the next line when both do not fit.
   replies: {
     display: "flex",

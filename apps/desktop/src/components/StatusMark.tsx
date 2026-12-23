@@ -1,15 +1,17 @@
-// Shared conversation status indicator and Gooko's mascot avatar.
+// The mark of a session in a mixed list, and the assistants' avatars with their unread dot.
 
 import * as stylex from "@stylexjs/stylex";
 import { Avatar, type AvatarSize } from "@/components/ui/Avatar";
-import { type DotTone, WithDot } from "@/components/ui/Dot";
+import { WithDot } from "@/components/ui/Dot";
 import { Spinner } from "@/components/ui/Spinner";
 import { IconConsole } from "@/icons/central";
 import { colors } from "@/theme/tokens.stylex";
+import type { TaskInfo } from "../../../../src/protocol.ts";
 import type { AvatarSpec, ConversationInfo } from "../client.ts";
-import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { isGookoId } from "../navigation.ts";
+import { sessionMark } from "../views/tasks/sidebarTasks.ts";
+import { ALERT_TONE } from "../views/tasks/TaskRow.tsx";
 import { avatarSrc, useGookoIdentity } from "./GookoIdentity.tsx";
 
 const styles = stylex.create({
@@ -23,39 +25,18 @@ const styles = stylex.create({
   },
 });
 
-/** What a session at rest says with a dot, the most urgent first; nothing when there is nothing to say. */
-function toneOf(info: ConversationInfo | undefined): DotTone | undefined {
-  if (!info) return undefined;
-  if (info.setup === "failed") return "fail";
-  // The first message was not delivered after setup; the composer waits for a resend.
-  if (info.setup === "ready" && (info.unsentMessage || info.unsentFiles?.length)) return "wait";
-  return info.unread ? "new" : undefined;
-}
-
-/** A session in a mixed list (search): running or preparing spins as everywhere; otherwise the session mark, with a dot. */
-export function SessionGlyph({ info }: { info?: ConversationInfo }) {
-  if (info?.running)
-    return (
-      <span {...stylex.props(styles.mark)}>
+/** A session in a mixed list (search): a spinner while it runs, otherwise the session mark with the dot it has in the sidebar. */
+export function SessionGlyph({ info, task }: { info?: ConversationInfo; task?: TaskInfo }) {
+  const mark = sessionMark(info, task);
+  return (
+    <span {...stylex.props(styles.mark)}>
+      {mark === "running" ? (
         <Spinner size={12} />
-      </span>
-    );
-  // Setting up looks like running (busy, nothing to do), but says so to screen readers: the row has no text for it.
-  if (info?.setup === "preparing") return <PreparingMark />;
-  return (
-    <span {...stylex.props(styles.mark)}>
-      <WithDot icon tone={toneOf(info)}>
-        <Icon icon={IconConsole} size={15} />
-      </WithDot>
-    </span>
-  );
-}
-
-function PreparingMark() {
-  const t = useT();
-  return (
-    <span {...stylex.props(styles.mark)}>
-      <Spinner size={12} label={t("nav.preparing")} />
+      ) : (
+        <WithDot icon tone={ALERT_TONE[mark]}>
+          <Icon icon={IconConsole} size={15} />
+        </WithDot>
+      )}
     </span>
   );
 }

@@ -4,6 +4,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { createContext, Fragment, memo, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Dot } from "@/components/ui/Dot";
 import { IconChevronRightMedium } from "@/icons/central";
 import { turnHeadMarker } from "@/theme/markers.stylex";
 import type { RunningToolActivity } from "../../../../src/shared/tool-step.ts";
@@ -260,7 +261,7 @@ export const TurnProcess = memo(function TurnProcess({
             ))}
           </span>
         )}
-        {!active && triggerFailed && <span {...stylex.props(styles.triggerDotDanger)} aria-hidden="true" />}
+        {!active && triggerFailed && <Dot tone="fail" />}
         <span {...stylex.props(styles.label, active && styles.labelActive)}>{label}</span>
         <Icon
           icon={IconChevronRightMedium}

@@ -14,14 +14,14 @@ extension AlertTone {
     var ink: Color {
         switch self {
         case .new, .failed: color
-        case .waiting:
-            Color(
-                uiColor: UIColor { traits in
-                    traits.userInterfaceStyle == .dark
-                        ? .systemOrange : UIColor(red: 0.64, green: 0.34, blue: 0, alpha: 1)
-                })
+        case .waiting: Self.waitingInk
         }
     }
+
+    private static let waitingInk = Color(
+        uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark ? .systemOrange : UIColor(red: 0.64, green: 0.34, blue: 0, alpha: 1)
+        })
 }
 
 /// The dot before a title or beside one. `label` says it to VoiceOver, where no words around it do.

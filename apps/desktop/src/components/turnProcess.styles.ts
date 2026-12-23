@@ -57,13 +57,6 @@ export const turnProcessStyles = stylex.create({
   labelActive: {
     color: colors.text,
   },
-  triggerDotDanger: {
-    width: 6,
-    height: 6,
-    borderRadius: "50%",
-    backgroundColor: colors.dotFail,
-    flexShrink: 0,
-  },
   chevron: {
     flexShrink: 0,
     color: {

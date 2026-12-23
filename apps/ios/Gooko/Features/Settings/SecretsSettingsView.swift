@@ -22,7 +22,7 @@ public struct SecretsSettingsView: View {
                 Section {
                     Text(errorMessage)
                         .font(GookoFont.meta)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(AlertTone.failed.ink)
                 }
             }
 
@@ -156,7 +156,7 @@ public struct SecretsSettingsView: View {
                         confirmClearTemporary = true
                     }
                     .font(GookoFont.metaMedium)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(AlertTone.failed.ink)
                     .textCase(nil)
                     .disabled(busy)
                 }

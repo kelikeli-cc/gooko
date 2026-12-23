@@ -726,13 +726,6 @@ export const conversationStyles = stylex.create({
   receiptPillAskPending: {
     color: colors.ink,
   },
-  receiptPillDot: {
-    width: 6,
-    height: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.dotWait,
-    flexShrink: 0,
-  },
 
   // Inline decision receipt card (merged into the assistant turn that asked)
   decisionSkippedPill: {

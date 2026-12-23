@@ -95,8 +95,8 @@ enum TaskText {
 
 /// "For you": what waits on the person, most pressing first, then what waits to be started: what they asked to have noted,
 /// and the suggestions. The rest needs nothing from them: a row each at the end leads to what is running, set aside and
-/// done (`TaskShelfView`). Nothing here has a mark, as all of it asks for them; the line under a title says why, in red
-/// when the task has stopped on them.
+/// done (`TaskShelfView`). Nothing here has a mark, as all of it asks for them; the line under a title says why, in
+/// the color of its `AlertTone` when the task has stopped on them.
 struct TasksView: View {
     @Bindable var appState: AppState
     let onOpen: (HomeRoute) -> Void

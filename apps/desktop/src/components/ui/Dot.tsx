@@ -20,7 +20,7 @@ export function Dot({ tone, xstyle }: { tone: DotTone; xstyle?: XStyle }) {
  */
 export function WithDot({ tone, icon, children }: { tone?: DotTone; icon?: boolean; children: ReactNode }) {
   return (
-    <span {...stylex.props(styles.wrap)} data-dot={tone}>
+    <span {...stylex.props(styles.wrap)}>
       <span {...stylex.props(styles.picture, tone && (icon ? styles.cutIcon : styles.cutAvatar))}>{children}</span>
       {tone && <span aria-hidden="true" {...stylex.props(styles.dot, icon ? styles.onIcon : styles.onAvatar, TONE[tone])} />}
     </span>

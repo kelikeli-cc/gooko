@@ -22,14 +22,14 @@ export function TaskList({ label, children }: { label: string; children: ReactNo
   );
 }
 
-/** The color of each mark that is a dot. */
-export const MARK_TONE = { waiting: "wait", failed: "fail", news: "new", done: "idle" } as const satisfies Partial<Record<TaskMarkKind, DotTone>>;
+/** The marks that ask for the person, each with its dot; a title beside one is emphasized. */
+export const ALERT_TONE: Partial<Record<TaskMarkKind, DotTone>> = { waiting: "wait", failed: "fail", news: "new" };
 
 /** The mark before a task's title: a dot in the color of what it says, or a spinner while it runs. */
 export function TaskMark({ mark }: { mark: TaskMarkKind }) {
   if (mark === "running") return <Spinner size={12} />;
-  if (mark === "none") return null;
-  return <Dot tone={MARK_TONE[mark]} />;
+  const tone = mark === "done" ? "idle" : ALERT_TONE[mark];
+  return tone ? <Dot tone={tone} /> : null;
 }
 
 export function TaskRow({

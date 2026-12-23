@@ -200,7 +200,8 @@ struct HomeSearchResults: View {
                 ConversationRow(
                     conversation: live,
                     projectBadgeTitle: project == nil ? projectTitle(live.project) : nil,
-                    draftPreview: appState.draftStore.draftPreview(for: live.id)
+                    draftPreview: appState.draftStore.draftPreview(for: live.id),
+                    task: appState.tasks.first { $0.id == live.id }
                 )
             } else if let hit {
                 SearchConversationHitRow(hit: hit, projectTitle: projectTitle(hit.project))

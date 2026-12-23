@@ -165,7 +165,7 @@ public struct ConnectionSettingsView: View {
                 .fill(statusColor)
                 .frame(width: 6, height: 6)
             Text(appState.connectionStatus.displayLabel)
-                .foregroundStyle(appState.connectionStatus.isTerminalError ? .red : .secondary)
+                .foregroundStyle(appState.connectionStatus.alert?.ink ?? .secondary)
             if let kind = appState.activeRouteKind, appState.connectionStatus == .connected {
                 Text("·")
                     .foregroundStyle(.quaternary)
@@ -225,12 +225,7 @@ public struct ConnectionSettingsView: View {
     // MARK: - Helpers
 
     private var statusColor: Color {
-        switch appState.connectionStatus {
-        case .connected: .green
-        case .revoked, .unauthorized, .fingerprintMismatch: AlertTone.failed.color
-        // It reconnects by itself.
-        case .connecting, .offline, .unpaired: .secondary
-        }
+        appState.connectionStatus == .connected ? .green : appState.connectionStatus.alert?.color ?? .secondary
     }
 
     static func platformSymbol(_ platform: DevicePlatform) -> String {
@@ -370,7 +365,7 @@ private struct CandidateURLsView: View {
                     if let urlError {
                         Text(urlError)
                             .font(GookoFont.meta)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(AlertTone.failed.ink)
                     }
                 } header: {
                     settingsSectionHeader(L10n.t("settings.urls.addSection"))

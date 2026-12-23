@@ -94,7 +94,7 @@ public struct PairingView: View {
             if let error = localError ?? appState.pairingError {
                 Text(error)
                     .font(GookoFont.meta)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(AlertTone.failed.ink)
                     .multilineTextAlignment(.center)
                     .padding(.top, 16)
                     .padding(.horizontal, 28)
@@ -201,7 +201,7 @@ public struct PairingView: View {
                     if let localError {
                         Label(localError, systemImage: "exclamationmark.circle")
                             .font(GookoFont.meta)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(AlertTone.failed.ink)
                     }
 
                     let actionFill = Color(uiColor: ChatPalette.composerActionFill)
@@ -354,7 +354,7 @@ private struct PairingConfirmSheet: View {
                     Section {
                         Text(error)
                             .font(GookoFont.meta)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(AlertTone.failed.ink)
                     }
                 }
             }

@@ -125,7 +125,6 @@
   "nav.projectMenu": "{project} 的菜单",
   "nav.projectSettings": "项目设置…",
   "nav.empty": "还没有任务",
-  "nav.preparing": "初始化中",
   "nav.failed": "初始化失败",
   "nav.draft": "草稿",
   "nav.unread": "未读",

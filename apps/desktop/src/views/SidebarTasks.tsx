@@ -35,7 +35,7 @@ import { styles } from "./Sidebar.styles.ts";
 import { ParkMenu } from "./tasks/ParkMenu.tsx";
 import { projectMenuItems, type TaskMenuHandlers, taskMenuItems } from "./tasks/sidebarMenus.ts";
 import { folderMark, markOf, tasksByProject } from "./tasks/sidebarTasks.ts";
-import { MARK_TONE, TaskMark } from "./tasks/TaskRow.tsx";
+import { ALERT_TONE, TaskMark } from "./tasks/TaskRow.tsx";
 import { sessionBusy } from "./tasks/taskFinish.ts";
 import { canPark } from "./tasks/taskList.ts";
 import { useTaskListName, useTaskText } from "./tasks/taskText.ts";
@@ -224,9 +224,7 @@ export function SidebarTasks({
             <span {...stylex.props(local.mark)} role="img" aria-label={label(task)}>
               <TaskMark mark={mark} />
             </span>
-            <span {...stylex.props(styles.navTitle, (mark === "waiting" || mark === "failed" || mark === "news") && styles.sessionTitleMarked)}>
-              {task.title}
-            </span>
+            <span {...stylex.props(styles.navTitle, ALERT_TONE[mark] && styles.sessionTitleMarked)}>{task.title}</span>
             {meta}
           </button>
         </Tooltip>
@@ -304,7 +302,7 @@ export function SidebarTasks({
             onClick={() => (has ? onFold(id) : toggleEmpty(id))}
           >
             <span {...stylex.props(styles.folderLead)} aria-hidden="true">
-              <WithDot icon tone={mark === "none" || mark === "running" || mark === "done" ? undefined : MARK_TONE[mark]}>
+              <WithDot icon tone={ALERT_TONE[mark]}>
                 <Icon icon={open ? IconFolderOpen : IconFolder1} size={16} className={stylex.props(styles.folderIcon).className} />
               </WithDot>
             </span>

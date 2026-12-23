@@ -71,7 +71,8 @@ What asks for the person has one color each, on the desktop and on iOS alike:
   or done. A pull request's own colors (`PrMark`, `PrTone`) are its state, not a call for attention.
 - Where it sits: before the title, in the row's leading slot; on the top right corner of the picture when the row starts
   with one (an avatar, a folder, a button), cut out of the picture (`WithDot`, `.alertDot`). Never in the column of times
-  and counts at the end, which is uneven: dots down a list stand in one line. What runs shows there instead, so a row can say both.
+  and counts at the end, which is uneven: dots down a list stand in one line. What runs shows in the leading slot too,
+  but at the end of a row that starts with a picture, so that row can say both.
 - Dots take `colors.dot*` (`components/ui/Dot.tsx`), brighter than `warn` and `danger`, which are for text. One size in rows
   (6 px, 7 pt on iOS), a larger one on a picture. The color never says it alone: the row, its label or its tooltip has the words.
 - A count is plain digits: in amber the number that waits on the person, muted the rest. The badges the system draws (the

@@ -49,7 +49,7 @@ struct RoutinesView: View {
             if let errorMessage {
                 Text(errorMessage)
                     .font(GookoFont.meta)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(AlertTone.failed.ink)
             }
             section(
                 all.filter { $0.enabled || $0.isRunning }.sorted {
@@ -108,7 +108,7 @@ struct RoutinesView: View {
             if let state = state(routine) {
                 Text(state)
                     .font(GookoFont.secondaryDigits)
-                    .foregroundStyle(routine.enabled && routine.lastFailed ? .red : .secondary)
+                    .foregroundStyle(routine.enabled && routine.lastFailed ? AlertTone.failed.ink : .secondary)
                     .lineLimit(1)
                     .layoutPriority(1)
             }
@@ -174,7 +174,7 @@ private struct RoutineDetailView: View {
                 .disabled(isRunning || runs == nil)
             } footer: {
                 if let errorMessage {
-                    Text(errorMessage).font(GookoFont.meta).foregroundStyle(.red)
+                    Text(errorMessage).font(GookoFont.meta).foregroundStyle(AlertTone.failed.ink)
                 } else if routine.enabled && allPaused {
                     Text(L10n.t("routines.allPaused")).font(GookoFont.meta)
                 } else if routine.enabled, let upcoming = routine.upcoming, !upcoming.isEmpty {

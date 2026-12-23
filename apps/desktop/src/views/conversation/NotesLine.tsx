@@ -4,6 +4,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
+import { Dot } from "@/components/ui/Dot";
 import { IconChevronRightMedium } from "@/icons/central";
 import { turnHeadMarker } from "@/theme/markers.stylex";
 import { colors, layout, radii } from "@/theme/tokens.stylex";
@@ -69,7 +70,7 @@ export function NotesLine({
   const [open, setOpen] = usePersistedOpen(itemId ? `notes:${itemId}` : undefined);
   const [everOpened, setEverOpened] = useState(open);
   if (open && !everOpened) setEverOpened(true);
-  const mark = dot ? <span {...stylex.props(styles.dot, styles.dotDanger)} aria-hidden="true" /> : null;
+  const mark = dot ? <Dot tone="fail" /> : null;
   // Nothing to open (a memory note without its summary): just the words.
   if (children == null) {
     return (
@@ -130,15 +131,6 @@ const styles = stylex.create({
   },
   still: {
     cursor: "default",
-  },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: "50%",
-    flexShrink: 0,
-  },
-  dotDanger: {
-    backgroundColor: colors.dotFail,
   },
   chevron: {
     flexShrink: 0,

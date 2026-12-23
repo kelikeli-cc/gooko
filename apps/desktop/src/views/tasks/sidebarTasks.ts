@@ -1,7 +1,7 @@
 // The sidebar is a map: tasks by project, each in a place of its own
 // whose mark changes with where it stands. Where a task stands (`attention`) and the order they come in are the
 // server's; this only files them. No React: tested from Node (test/desktop-tasks.test.ts).
-import type { TaskInfo } from "../../../../../src/protocol.ts";
+import type { ConversationInfo, TaskInfo } from "../../../../../src/protocol.ts";
 import { waitsOnPerson } from "../../../../../src/shared/task-view.ts";
 
 /** The mark before a task's title: a dot (waits on the person, went wrong, has a new reply, done), a spinner, or none. */
@@ -15,6 +15,19 @@ export const markOf = (task: Pick<TaskInfo, "attention" | "reason">): TaskMarkKi
     : task.attention === "running" || task.attention === "news" || task.attention === "done"
       ? task.attention
       : "none";
+
+/** The mark of a session in search: its task's, as in the sidebar, and what only the session knows (its setup, a message not sent). */
+export function sessionMark(
+  info: Pick<ConversationInfo, "running" | "setup" | "unsentMessage" | "unsentFiles" | "unread"> | undefined,
+  task: Pick<TaskInfo, "attention" | "reason"> | undefined,
+): TaskMarkKind {
+  if (task && waitsOnPerson(task)) return markOf(task);
+  if (info?.running || info?.setup === "preparing") return "running";
+  if (info?.setup === "failed") return "failed";
+  // The first message was not delivered after setup; the composer waits for a resend.
+  if (info?.setup === "ready" && (info.unsentMessage || info.unsentFiles?.length)) return "waiting";
+  return info?.unread ? "news" : "none";
+}
 
 export const isOpen = (task: Pick<TaskInfo, "attention">): boolean => task.attention !== "done";
 

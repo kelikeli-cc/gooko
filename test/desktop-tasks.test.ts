@@ -8,7 +8,7 @@ import { formatMessage } from "../apps/desktop/src/i18nFormat.ts";
 import en from "../apps/desktop/src/locales/en.json" with { type: "json" };
 import zhCN from "../apps/desktop/src/locales/zh-CN.json" with { type: "json" };
 import { isReadOnly } from "../apps/desktop/src/views/conversation/readOnly.ts";
-import { folderMark, markOf, NO_PROJECT_FOLDER, tasksByProject } from "../apps/desktop/src/views/tasks/sidebarTasks.ts";
+import { folderMark, markOf, NO_PROJECT_FOLDER, sessionMark, tasksByProject } from "../apps/desktop/src/views/tasks/sidebarTasks.ts";
 import { linkLabel } from "../apps/desktop/src/views/tasks/taskGroups.ts";
 import {
   canPark,
@@ -278,4 +278,14 @@ test("a finished task can be written in; a routine's run and a removed assistant
   assert.equal(isReadOnly("run-r1", undefined), true);
   assert.equal(isReadOnly("a1", { kind: "assistant", setup: "archived" }), true);
   assert.equal(isReadOnly("a1", { kind: "assistant", setup: "ready" }), false);
+});
+
+test("search marks a session as the sidebar marks its task, even while its turn runs on", () => {
+  assert.equal(sessionMark({ running: true, unread: true, setup: "ready" }, task("blocked")), "waiting");
+  assert.equal(sessionMark({ running: false, unread: true, setup: "ready" }, task("blocked", { reason: "failed" })), "failed");
+  assert.equal(sessionMark({ running: true, unread: true, setup: "ready" }, task("running")), "running");
+  assert.equal(sessionMark({ running: false, unread: true, setup: "ready" }, task("news")), "news");
+  // What only the session knows.
+  assert.equal(sessionMark({ running: false, unread: false, setup: "failed" }, undefined), "failed");
+  assert.equal(sessionMark({ running: false, unread: true, setup: "ready", unsentMessage: "hi" }, undefined), "waiting");
 });
