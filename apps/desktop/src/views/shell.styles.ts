@@ -132,8 +132,8 @@ export const shellStyles = stylex.create({
   },
   pageTitleHeading: {
     margin: 0,
-    fontSize: 13.5,
-    fontWeight: 600,
+    fontSize: 13,
+    fontWeight: 500,
     color: colors.strong,
     overflow: "hidden",
     whiteSpace: "nowrap",

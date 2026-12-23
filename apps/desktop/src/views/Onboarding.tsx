@@ -25,6 +25,7 @@ import { Icon } from "../icon.tsx";
 import { pairingAttempts, pairingErrorMessage, parseClientPairingLink, shortFingerprint } from "../pairing.ts";
 import { styles } from "./Onboarding.styles.ts";
 import { GookoFace } from "./onboarding/GookoFace.tsx";
+import { shellStyles } from "./onboarding/OnboardingShell.styles.ts";
 import { OnboardingHead, OnboardingShell } from "./onboarding/OnboardingShell.tsx";
 
 type Step = "choose" | "local" | "remote";
@@ -253,7 +254,7 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
       }
     >
       {step === "choose" ? (
-        <OnboardingHead title={t("onboarding.title")} subtitle={t("onboarding.tagline")} />
+        <OnboardingHead title={t("onboarding.title")} subtitle={t("onboarding.tagline")} more={t("onboarding.taglineMore")} />
       ) : step === "local" ? (
         <OnboardingHead
           title={t("onboarding.localStepTitle")}
@@ -510,8 +511,7 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
               </div>
 
               {/* No device paired yet: pair from the host Mac's own app, or, on a host without the app, from its checkout.
-                  Folded: most people never need it. It opens downward only (the column is anchored above), so nothing
-                  above it moves. */}
+                  Folded: most people never need it. It hangs from the column, so opening it moves nothing. */}
               <div {...stylex.props(styles.remoteGuide)}>
                 <button
                   type="button"
@@ -527,13 +527,15 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
                     className={stylex.props(styles.devFoldChevron, cliOpen && styles.devFoldChevronOpen).className}
                   />
                 </button>
-                <div id="ob-remote-cli" inert={!cliOpen} {...stylex.props(styles.fold, cliOpen && styles.foldOpen)}>
-                  <p {...stylex.props(styles.remoteGuideParagraph)}>
-                    {cliBefore}
-                    {/* biome-ignore lint/plugin: a command, not interface text */}
-                    <code {...stylex.props(styles.remoteGuideCode)}>node src/cli.ts pair</code>
-                    {cliAfter}
-                  </p>
+                <div {...stylex.props(shellStyles.hang)}>
+                  <div id="ob-remote-cli" inert={!cliOpen} {...stylex.props(styles.fold, cliOpen && styles.foldOpen)}>
+                    <p {...stylex.props(styles.remoteGuideParagraph)}>
+                      {cliBefore}
+                      {/* biome-ignore lint/plugin: a command, not interface text */}
+                      <code {...stylex.props(styles.remoteGuideCode)}>node src/cli.ts pair</code>
+                      {cliAfter}
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>

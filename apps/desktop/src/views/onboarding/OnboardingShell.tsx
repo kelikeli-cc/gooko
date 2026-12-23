@@ -37,16 +37,18 @@ export function OnboardingShell({ children, preview, stage, shotId, mark, onBack
         <div {...stylex.props(shellStyles.scroll)}>
           {children !== undefined && (
             <div data-shot={shotId} {...stylex.props(shellStyles.column)}>
-              <div {...stylex.props(shellStyles.over)}>
-                {onBack ? (
-                  <button type="button" {...stylex.props(shellStyles.back)} disabled={backDisabled} onClick={onBack}>
-                    <Icon icon={IconChevronLeftMedium} size={14} />
-                    {t("settings.back")}
-                  </button>
-                ) : (
-                  mark
-                )}
-              </div>
+              {(onBack || mark) && (
+                <div {...stylex.props(shellStyles.over)}>
+                  {onBack ? (
+                    <button type="button" {...stylex.props(shellStyles.back)} disabled={backDisabled} onClick={onBack}>
+                      <Icon icon={IconChevronLeftMedium} size={14} />
+                      {t("settings.back")}
+                    </button>
+                  ) : (
+                    mark
+                  )}
+                </div>
+              )}
               {children}
             </div>
           )}
@@ -63,11 +65,12 @@ export function OnboardingShell({ children, preview, stage, shotId, mark, onBack
 }
 
 /** The top of every first-run screen: the title, and at most two short sentences on why it is there. */
-export function OnboardingHead({ title, subtitle }: { title: ReactNode; subtitle?: ReactNode }) {
+export function OnboardingHead({ title, subtitle, more }: { title: ReactNode; subtitle?: ReactNode; more?: ReactNode }) {
   return (
     <div {...stylex.props(shellStyles.head)}>
       <h1 {...stylex.props(shellStyles.title)}>{title}</h1>
-      {subtitle && <p {...stylex.props(shellStyles.subtitle)}>{subtitle}</p>}
+      {subtitle && <p {...stylex.props(shellStyles.subtitle, more !== undefined && shellStyles.lead)}>{subtitle}</p>}
+      {more && <p {...stylex.props(shellStyles.subtitle, shellStyles.quiet)}>{more}</p>}
     </div>
   );
 }

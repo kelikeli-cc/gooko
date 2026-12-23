@@ -293,6 +293,16 @@ if (isFullRepo) {
   }
 }
 
+// Type (docs/design-system.md §4): the sizes and weights of the scale, so a new one is a decision and not a typo.
+const TYPE_SIZES = new Set(["0", "11", "11.5", "12", "12.5", "13", "14", "16", "20"]);
+const TYPE_WEIGHTS = new Set(["400", "500", "600"]);
+for (const path of activeFiles) {
+  if (!/^apps\/desktop\/src\/.*\.(ts|tsx)$/.test(path)) continue;
+  for (const [, name, value] of readFileSync(path, "utf8").matchAll(/\b(fontSize|fontWeight): (\d+(?:\.\d+)?)/g)) {
+    if (!(name === "fontSize" ? TYPE_SIZES : TYPE_WEIGHTS).has(value)) fail(`${path}: ${name} ${value} is not in the type scale (docs/design-system.md §4)`);
+  }
+}
+
 // Motion and stacking (docs/design-system.md): no `transition: all` (it animates layout and shadows too) nor on
 // box-shadow, width or height, and a layer above 20 is a named step in `zIndex` (tokens).
 for (const path of activeFiles) {

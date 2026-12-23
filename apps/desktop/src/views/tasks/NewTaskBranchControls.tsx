@@ -444,6 +444,6 @@ const styles = stylex.create({
   configureRowLast: { paddingBottom: 0, borderBottomWidth: 0 },
   configureTop: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 },
   configureRepo: { display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0 },
-  configureRepoName: { fontSize: 13.5, fontWeight: 500, color: colors.strong },
+  configureRepoName: { fontSize: 13, fontWeight: 500, color: colors.strong },
   configureControls: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 },
 });

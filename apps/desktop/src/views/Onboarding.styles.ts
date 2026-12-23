@@ -94,7 +94,7 @@ export const styles = stylex.create({
     textWrap: "pretty",
   },
   // What installing means: a word in ink and a sentence each, so it can be read at a glance or in full.
-  facts: { display: "flex", flexDirection: "column", gap: 18, margin: 0, padding: 0, listStyleType: "none" },
+  facts: { display: "flex", flexDirection: "column", gap: 16, margin: 0, padding: 0, listStyleType: "none" },
   fact: { display: "flex", alignItems: "flex-start", gap: 14 },
   factIcon: {
     display: "grid",
@@ -107,8 +107,8 @@ export const styles = stylex.create({
     color: colors.ink,
   },
   factText: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0 },
-  factTitle: { fontSize: 14, lineHeight: "20px", fontWeight: 500, color: colors.strong },
-  factNote: { fontSize: 13, lineHeight: "20px", color: colors.text, textWrap: "pretty" },
+  factTitle: { fontSize: 13, lineHeight: "20px", fontWeight: 500, color: colors.strong },
+  factNote: { fontSize: 13, lineHeight: "20px", color: colors.muted, textWrap: "pretty" },
   factLink: {
     color: colors.link,
     whiteSpace: "nowrap",
@@ -155,7 +155,7 @@ export const styles = stylex.create({
     margin: 0,
     display: "flex",
     flexDirection: "column",
-    borderRadius: radii.md,
+    borderRadius: radii.lg,
     backgroundColor: colors.tray,
   },
   confirmRow: {
@@ -206,7 +206,7 @@ export const styles = stylex.create({
   // The main action first, then the others beside it as text; they wrap in a language that needs the room.
   actions: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 },
   // First-run setup has one thing to press a page, so its buttons are larger than the app's.
-  cta: { height: 40, minWidth: 96, paddingInline: 18, borderRadius: radii.md, fontSize: 14 },
+  cta: { height: 36, minWidth: 88, paddingInline: 16, borderRadius: radii.md, fontSize: 13 },
   // The way out of a step, not one of its answers.
   leave: { minWidth: 0, color: colors.muted },
   // How to get the link, numbered, with a line from one step to the next.
@@ -215,7 +215,7 @@ export const styles = stylex.create({
     position: "relative",
     display: "flex",
     gap: 12,
-    fontSize: 14,
+    fontSize: 13,
     lineHeight: "22px",
     color: colors.text,
     "::before": {
@@ -284,6 +284,8 @@ export const styles = stylex.create({
     display: "grid",
     gridTemplateRows: "0fr",
     opacity: 0,
+    // It hangs from its column, over the ground that drags the window: what it holds is pressed, not dragged.
+    WebkitAppRegion: "no-drag",
     transitionProperty: "grid-template-rows, opacity",
     transitionDuration: { default: motion.base, "@media (prefers-reduced-motion: reduce)": "0s" },
     transitionTimingFunction: layout.ease,

@@ -181,7 +181,8 @@ export class ModelAuthManager {
     const login = this.#find(loginId);
     if (terminal(login.state)) return this.#view(login, language);
     if (login.prompt?.id !== promptId) throw clientError("This question has already been answered", "这个问题已经回答过了");
-    if (!value.trim() || value.length > MAX_ANSWER) throw clientError("Enter an answer", "请输入内容");
+    // A plain question may be left blank ("blank for github.com"); a key, a code or a choice may not.
+    if ((!value.trim() && login.prompt.type !== "text") || value.length > MAX_ANSWER) throw clientError("Enter an answer", "请输入内容");
     login.prompt = undefined;
     const settled = this.#next(login, 5_000);
     login.child.stdin?.write(`${JSON.stringify({ t: "answer", id: promptId, value })}\n`);

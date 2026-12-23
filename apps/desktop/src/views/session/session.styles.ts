@@ -662,7 +662,7 @@ export const sessionStyles = stylex.create({
     height: 15,
     borderRadius: radii.xs,
     fontFamily: typography.mono,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: 600,
     lineHeight: 1,
   },

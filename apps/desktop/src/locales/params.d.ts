@@ -234,10 +234,8 @@ export interface MessageParams {
   "modelAuth.descAvailableSolo": { readonly name: string | number };
   "modelAuth.wayPlan": { readonly plan: string | number };
   "modelAuth.signInWith": { readonly name: string | number };
-  "modelAuth.openPageHint": { readonly name: string | number };
   "modelAuth.deviceCode": { readonly url: string | number };
   "modelAuth.getKey": { readonly name: string | number };
-  "modelAuth.signedInTo": { readonly name: string | number };
   "modelAuth.refreshFailed": { readonly reason: string | number };
   "settings.modelsNoMatch": { readonly query: string | number };
   "settings.removeRoot": { readonly path: string | number };
@@ -357,4 +355,5 @@ export interface MessageParams {
   "onboarding.preview.accountDone": { readonly name: string | number };
   "onboarding.preview.hello": { readonly name: string | number };
   "onboarding.remoteHow2": { readonly path: string | number };
+  "modelAuth.titleKey": { readonly name: string | number };
 }

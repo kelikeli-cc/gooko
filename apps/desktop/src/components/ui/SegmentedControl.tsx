@@ -260,7 +260,7 @@ const styles = stylex.create({
     fontVariantNumeric: "tabular-nums",
     color: colors.text,
   },
-  countSm: { minWidth: 14, height: 14, paddingInline: 3, borderRadius: 4, fontSize: 10, lineHeight: "14px" },
+  countSm: { minWidth: 14, height: 14, paddingInline: 3, borderRadius: 4, fontSize: 11, lineHeight: "14px" },
   countOn: { backgroundColor: colors.card, boxShadow: `0 0 0 0.5px ${colors.line}`, color: colors.ink },
   pill: { position: "absolute", left: 0, zIndex: 0, pointerEvents: "none" },
   pillTray: { top: 0, bottom: 0, borderRadius: 6, backgroundColor: colors.raised, boxShadow: shadows.control },

@@ -46,6 +46,19 @@ test("an API key login asks for the key, stores it in Gooko's Pi directory and c
   await assert.rejects(auth.logout("../x"), zhError(/没有这个模型服务商/));
 });
 
+test("a question that may be left blank takes a blank answer (Copilot: github.com); a key may not be blank", async () => {
+  const home = testHome(scratch("model-auth-blank"));
+  const auth = new ModelAuthManager(home, () => undefined);
+  const copilot = await auth.start("github-copilot", "oauth");
+  assert.equal(copilot.prompt?.type, "text");
+  // Past the question, it goes to GitHub, through the test home's closed proxy port.
+  await auth.answer(copilot.loginId, copilot.prompt!.id, "");
+  await until(() => auth.status(copilot.loginId).state === "error", "the sign-in to reach the network");
+  const key = await auth.start("deepseek", "api_key");
+  await assert.rejects(auth.answer(key.loginId, key.prompt!.id, " "), zhError(/请输入内容/));
+  auth.stop();
+});
+
 test("an answer holding U+2028 reaches the sign-in whole, and a line of the worker's comes back whole", async () => {
   // readline ends a line at U+2028 too, which JSON.stringify leaves raw: the key arrived as two lines that do not parse.
   const home = testHome(scratch("model-auth-u2028"));

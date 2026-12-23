@@ -255,7 +255,7 @@ const styles = stylex.create({
   },
   rowOn: { backgroundColor: { default: colors.select, ":hover": colors.select } },
   rowText: { display: "grid", minWidth: 0 },
-  rowName: { overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", fontSize: 13.5, lineHeight: "18px", color: colors.ink },
+  rowName: { overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", fontSize: 13, lineHeight: "18px", color: colors.ink },
   rowPlan: { overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", fontSize: 12, lineHeight: "18px", color: colors.muted },
   tile: {
     display: "grid",
@@ -294,7 +294,7 @@ const styles = stylex.create({
   ringInner: { width: 112, height: 112 },
   swap: { position: "relative", fontSize: 16, color: colors.text },
   detailBody: { display: "grid", gap: 4, paddingTop: 16, paddingInline: 8, alignContent: "start" },
-  detailTitle: { margin: 0, fontSize: 15, fontWeight: 500, lineHeight: "22px", color: colors.strong },
+  detailTitle: { margin: 0, fontSize: 14, fontWeight: 500, lineHeight: "22px", color: colors.strong },
   kindRow: { display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: colors.muted },
   tag: { paddingInline: 6, borderRadius: radii.xs, backgroundColor: colors.tray, fontSize: 12, lineHeight: "18px", color: colors.text },
   description: { marginTop: 8, marginBottom: 6, fontSize: 13, lineHeight: "20px", color: colors.text },

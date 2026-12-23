@@ -75,7 +75,7 @@ const styles = stylex.create({
     // Over a picture: the same in both themes, like the video's play mark.
     backgroundColor: overlay.scrim,
     color: overlay.ink,
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: 600,
     letterSpacing: "-0.01em",
     fontVariantNumeric: "tabular-nums",

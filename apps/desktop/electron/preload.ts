@@ -49,6 +49,7 @@ const bridge: Required<DesktopBridge> = {
   /** Resolves false when the app is not connected: the message was not sent. */
   send: (message) => ask("gooko:send", message),
   notifyOnline: () => tell("gooko:online"),
+  comeForward: () => tell("gooko:comeForward"),
   getPathForFile: (file) => {
     try {
       return webUtils.getPathForFile(file) || undefined;

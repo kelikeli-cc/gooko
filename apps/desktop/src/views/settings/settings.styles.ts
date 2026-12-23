@@ -32,7 +32,7 @@ export const settingsStyles = stylex.create({
   },
   pageHeadTitle: {
     margin: 0,
-    fontSize: 24,
+    fontSize: 20,
     lineHeight: "32px",
     fontWeight: 500,
     letterSpacing: "-0.015em",

@@ -119,7 +119,7 @@ const styles = stylex.create({
     borderRadius: radii.xs,
     backgroundColor: "transparent",
     fontSize: 12.5,
-    fontWeight: 450,
+    fontWeight: 400,
     lineHeight: 1,
     color: {
       default: colors.muted,

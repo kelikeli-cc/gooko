@@ -107,7 +107,7 @@ const styles = stylex.create({
     backgroundColor: colors.kbdFill,
     boxShadow: `inset 0 0 0 0.5px ${colors.kbdEdge}`,
     fontFamily: typography.sans,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: 500,
     fontStyle: "normal",
     lineHeight: 1,

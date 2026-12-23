@@ -311,7 +311,7 @@ const styles = stylex.create({
   headAlert: { paddingTop: 20, paddingInlineEnd: 20 },
   headOnly: { paddingBottom: 20 },
   heading: { display: "grid", flex: 1, gap: 4, minWidth: 0 },
-  title: { margin: 0, fontSize: 15, lineHeight: "22px", fontWeight: 500, letterSpacing: "-0.005em", color: colors.strong, overflowWrap: "anywhere" },
+  title: { margin: 0, fontSize: 14, lineHeight: "22px", fontWeight: 500, letterSpacing: "-0.005em", color: colors.strong, overflowWrap: "anywhere" },
   desc: { margin: 0, color: colors.text, overflowWrap: "anywhere" },
   close: { marginTop: -3 },
   // The content scrolls between the head and the buttons; a hairline shows at the edge that has more.

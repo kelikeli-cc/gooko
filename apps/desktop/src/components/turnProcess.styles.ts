@@ -30,7 +30,7 @@ export const turnProcessStyles = stylex.create({
     borderRadius: radii.xs,
     backgroundColor: "transparent",
     fontSize: 12.5,
-    fontWeight: 450,
+    fontWeight: 400,
     lineHeight: 1,
     // "Working for 1m 09s" ticks every second without the line shifting.
     fontVariantNumeric: "tabular-nums",

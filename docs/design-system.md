@@ -20,9 +20,13 @@ Three levels, no more:
 | 1 | menus, popovers, hover cards, toasts, the command palette | `shadows.pop` (`--pop-shadow`): a hairline ring and one soft shadow |
 | 2 | dialogs | `--modal-shadow`: the same ring and a deeper soft shadow |
 
-First-run setup is the one screen in two halves: on the left one thing to do at a time, on the panel color, with 40 px
+First-run setup is the one screen in two halves: on the left one thing to do at a time, on the panel color, with 36 px
 buttons and the main action first; on the right a picture of the app that fills in as setup goes on
 (`apps/desktop/src/views/onboarding/WorkspacePreview.tsx`), on `colors.stageWash`, the only tinted ground in the app.
+Its cards are `colors.tray` without an edge, rounded `lg`; a logo in one stands on a white tile.
+What a step holds is centered a little above the middle; a fold at its end hangs from it (`shellStyles.hang`), so opening
+it moves nothing. A sign-in takes the step's place instead of opening a dialog, and does not ask what it can tell
+(`apps/desktop/src/views/settings/loginFlow.ts`).
 
 No new multi-layer `box-shadow`, and no `backdrop-filter` on things shown often (tooltips, rows, chips). Marks drawn
 over photos and video, and the dim behind a drawer, use `overlay` in the tokens: they are the same in both themes.
@@ -47,7 +51,13 @@ button 6, a field 6 · 7 · 8 (sm · md · lg), a menu or select 12 with 8 on it
 
 ## 4. Type and numbers
 
-Sizes: 11.5, 12, 12.5, 13, 14, 16 and 20 px, and 24 for the titles of first-run setup. Every number that changes or lines up with others (times, counts,
+Sizes: 11, 11.5, 12, 12.5, 13, 14, 16 and 20 px (the guard refuses others). 13 is the app's text; 11 is for counts,
+keycaps and group labels, 20 for the title of a first-run page and a large figure.
+
+Weights: 400, 500 for a name, a title or a button, 600 for the title of a page and headings in a document. Next to its
+description a name differs by color (`colors.strong`, `colors.muted`) before it differs by size, and never by 600.
+
+Every number that changes or lines up with others (times, counts,
 costs, percentages, line numbers) uses `fontVariantNumeric: "tabular-nums"`. Code and paths use `typography.mono`.
 
 ## 5. Motion

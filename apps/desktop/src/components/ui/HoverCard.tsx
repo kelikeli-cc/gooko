@@ -58,7 +58,7 @@ const styles = stylex.create({
     maxWidth: "min(360px, calc(100vw - 16px))",
     padding: 16,
     borderRadius: 16,
-    fontSize: 13.5,
+    fontSize: 13,
     overflow: "auto",
     overflowWrap: "anywhere",
     overscrollBehavior: "contain",

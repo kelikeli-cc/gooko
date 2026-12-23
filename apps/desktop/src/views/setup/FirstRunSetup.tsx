@@ -22,6 +22,7 @@ import { Icon } from "../../icon.tsx";
 import { styles } from "../Onboarding.styles.ts";
 import { GookoFace } from "../onboarding/GookoFace.tsx";
 import { OnboardingHead, OnboardingShell } from "../onboarding/OnboardingShell.tsx";
+import { accountName } from "../settings/loginFlow.ts";
 import { ModelSignIns } from "../settings/ModelSignIns.tsx";
 import { setupStyles as local } from "./FirstRunSetup.styles.ts";
 import {
@@ -35,7 +36,7 @@ import {
   visibleSetupSteps,
 } from "./modelVerifyState.ts";
 import { NetworkStep } from "./NetworkStep.tsx";
-import { SignInChoices } from "./SignInChoices.tsx";
+import { type PickedSignIn, SignInChoices, type SignInHead, SignInPane } from "./SignInChoices.tsx";
 import { STEP_TITLES } from "./setupSteps.ts";
 
 /** Signing in and testing happen inside the model step without a new status, so the step tells the page where it is. */
@@ -96,15 +97,23 @@ export function FirstRunSetup({ client, status, steps, onStatus, onLater }: Prop
   }, [client, onStatus]);
 
   const [modelStage, setModelStage] = useState<ModelStage>();
+  /** The account being signed in to, and what its screen says; Back returns to the list. */
+  const [picked, setPicked] = useState<PickedSignIn>();
+  const [signInHead, setSignInHead] = useState<SignInHead>();
+  const pick = useCallback((next: PickedSignIn | undefined) => {
+    setPicked(next);
+    setSignInHead(undefined);
+  }, []);
   const stage: ModelStage = modelStage ?? { at: step === "test" ? "choosing" : "signIn" };
   const gooko = gookoIdentityOf(useClient(client, () => client.conversations.find((c) => c.kind === "main")));
   const remote = useClient(client, () => !client.isLocal);
   const networkReason = status.network.reason ?? (back === "network" ? "test" : undefined);
   const ready = visibleStep === "model" && stage.at === "ready";
+  const signingIn = visibleStep === "model" && stage.at === "signIn" && picked !== undefined;
 
   return (
     <OnboardingShell
-      onBack={back === "network" ? () => setBack(undefined) : undefined}
+      onBack={back === "network" ? () => setBack(undefined) : signingIn ? () => pick(undefined) : undefined}
       mark={
         !ready ? undefined : gooko.src === DEFAULT_GOOKO.src ? (
           <GookoFace hop />
@@ -117,8 +126,8 @@ export function FirstRunSetup({ client, status, steps, onStatus, onLater }: Prop
         scene: "setup",
         remote,
         host: "done",
-        account: visibleStep !== "model" ? "pending" : ready ? "done" : stage.at === "testing" ? "busy" : "pending",
-        provider: stage.provider,
+        account: visibleStep !== "model" ? "pending" : ready ? "done" : stage.at === "testing" || signingIn ? "busy" : "pending",
+        provider: signingIn ? accountName(picked.provider, picked.method) : stage.provider,
         ready,
         gooko,
       }}
@@ -145,9 +154,23 @@ export function FirstRunSetup({ client, status, steps, onStatus, onLater }: Prop
               // The last screen is the assistant's: what was set up is a line under it.
               <OnboardingHead title={t("setup.readyTitle", { name: gooko.name })} />
             ) : (
-              <OnboardingHead title={t(MODEL_HEADS[stage.at].title)} subtitle={t(MODEL_HEADS[stage.at].subtitle)} />
+              <OnboardingHead
+                title={signingIn ? (signInHead?.title ?? "") : t(MODEL_HEADS[stage.at].title)}
+                subtitle={signingIn ? signInHead?.intro : t(MODEL_HEADS[stage.at].subtitle)}
+              />
             )}
-            <ModelVerifyStep client={client} status={status} onStatus={onStatus} onDone={refresh} onBack={setBack} onLater={onLater} onStage={setModelStage} />
+            <ModelVerifyStep
+              client={client}
+              status={status}
+              picked={picked}
+              onPick={pick}
+              onSignInHead={setSignInHead}
+              onStatus={onStatus}
+              onDone={refresh}
+              onBack={setBack}
+              onLater={onLater}
+              onStage={setModelStage}
+            />
           </>
         )}
       </div>
@@ -229,6 +252,9 @@ function GitStep({ client, onStatus }: { client: GookoClient; onStatus: (next: S
 function ModelVerifyStep({
   client,
   status,
+  picked,
+  onPick,
+  onSignInHead,
   onStatus,
   onDone,
   onBack,
@@ -237,6 +263,9 @@ function ModelVerifyStep({
 }: {
   client: GookoClient;
   status: SetupStatus;
+  picked: PickedSignIn | undefined;
+  onPick: (next: PickedSignIn | undefined) => void;
+  onSignInHead: (head: SignInHead) => void;
   onStatus: (next: SetupStatus) => void;
   onDone: () => Promise<SetupStatus>;
   onBack: (step: SetupStep) => void;
@@ -248,7 +277,10 @@ function ModelVerifyStep({
   const at: ModelStage["at"] =
     state.phase === "unsigned" ? "signIn" : state.phase === "verified" ? "ready" : state.phase === "testing" ? "testing" : "choosing";
   const usedProvider = (state.verifiedModel ?? state.model).split("/")[0];
-  useEffect(() => onStage({ at, provider: usedProvider ? providerLabel(usedProvider) : undefined }), [onStage, at, usedProvider]);
+  useEffect(
+    () => onStage({ at, provider: usedProvider ? accountName({ id: usedProvider, name: providerLabel(usedProvider) }, "oauth") : undefined }),
+    [onStage, at, usedProvider],
+  );
   // Sign-ins are managed in Settings; here they are for who used the wrong account.
   const [showSignIns, setShowSignIns] = useState(false);
   const [models, setModels] = useState<PickerModelChoice[]>([]);
@@ -308,12 +340,15 @@ function ModelVerifyStep({
         dispatch({ type: "auth_changed", signedIn: hasSignIn, main: next.models.main, mainReachable: next.models.mainReachable });
         setModels([]);
         if (hasSignIn) setAuthTick((n) => n + 1);
+        onPick(undefined);
       },
       (reason) => {
-        if (mountedRef.current) toast.error(errorText(reason));
+        if (!mountedRef.current) return;
+        toast.error(errorText(reason));
+        onPick(undefined);
       },
     );
-  }, [client]);
+  }, [client, onPick]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `authTick` re-fetches models after each sign-in change
   useEffect(() => {
@@ -392,7 +427,12 @@ function ModelVerifyStep({
 
   return (
     <div {...stylex.props(styles.pane)}>
-      {state.phase === "unsigned" && <SignInChoices client={client} onChanged={handleAuthChanged} onLater={() => void skip()} leaving={skipping} />}
+      {state.phase === "unsigned" &&
+        (picked ? (
+          <SignInPane client={client} picked={picked} onHead={onSignInHead} onSignedIn={handleAuthChanged} />
+        ) : (
+          <SignInChoices client={client} onPick={onPick} onChanged={handleAuthChanged} onLater={() => void skip()} leaving={skipping} />
+        ))}
       {state.phase !== "unsigned" && !isVerified && !isTesting && (
         <>
           <Select

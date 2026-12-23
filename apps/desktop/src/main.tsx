@@ -29,7 +29,7 @@ const styles = stylex.create({
     gap: 12,
     color: colors.ink,
   },
-  title: { margin: 0, fontSize: 18, fontWeight: 600 },
+  title: { margin: 0, fontSize: 16, fontWeight: 600 },
 });
 
 // This Mac's clock settings before the first frame, so no time is drawn twice; again whenever the window comes forward.

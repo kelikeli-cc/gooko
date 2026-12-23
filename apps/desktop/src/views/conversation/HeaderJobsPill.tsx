@@ -48,7 +48,7 @@ const styles = stylex.create({
       ":hover": colors.ink,
     },
     fontSize: 12,
-    fontWeight: 450,
+    fontWeight: 400,
     fontVariantNumeric: "tabular-nums",
     lineHeight: 1,
     whiteSpace: "nowrap",

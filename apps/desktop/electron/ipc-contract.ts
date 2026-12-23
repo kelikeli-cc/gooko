@@ -96,6 +96,8 @@ export interface DesktopBridge {
   consumePairLink?(): void;
   send(message: ClientMessage): Promise<boolean>;
   notifyOnline?(): void;
+  /** Brings the window back in front once a sign-in it opened in the browser is done. */
+  comeForward?(): void;
   getPathForFile?(file: File): string | undefined;
   uploadBinary?(payload: UploadBinaryPayload): Promise<FileObject>;
   onUploadProgress?(listener: (payload: UploadProgress) => void): () => void;
@@ -187,6 +189,7 @@ export interface IpcInvokeMap {
 export interface IpcSendMap {
   "gooko:consumePairLink": Tells<"consumePairLink">;
   "gooko:online": Tells<"notifyOnline">;
+  "gooko:comeForward": Tells<"comeForward">;
   "gooko:theme": Tells<"setTheme">;
   "gooko:language": Tells<"setLanguage">;
   "gooko:setNotifications": Tells<"setNotifications">;

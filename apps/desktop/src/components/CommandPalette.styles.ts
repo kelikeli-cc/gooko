@@ -127,7 +127,7 @@ export const styles = stylex.create({
     paddingBottom: 4,
     paddingInline: 10,
     fontSize: 11,
-    fontWeight: 600,
+    fontWeight: 500,
     letterSpacing: "0.02em",
     color: colors.muted,
   },
@@ -179,7 +179,7 @@ export const styles = stylex.create({
     minWidth: 0,
   },
   rowTitle: {
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: 500,
     color: colors.strong,
     overflow: "hidden",

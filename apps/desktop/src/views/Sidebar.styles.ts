@@ -66,7 +66,7 @@ export const styles = stylex.create({
     borderRadius: radii.xs,
     backgroundColor: colors.kbdFill,
     boxShadow: `inset 0 0 0 0.5px ${colors.kbdEdge}`,
-    fontSize: 10.5,
+    fontSize: 11,
     fontFamily: "var(--mono)",
     color: colors.muted,
     letterSpacing: "0.02em",
@@ -113,7 +113,7 @@ export const styles = stylex.create({
     paddingBottom: 0,
     paddingLeft: 6,
     borderRadius: radii.sm,
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: 500,
     color: colors.strong,
     backgroundColor: { default: "transparent", ":hover": colors.hover },
@@ -409,7 +409,7 @@ export const styles = stylex.create({
   },
   sessionTitleUnread: {
     color: colors.strong,
-    fontWeight: 550,
+    fontWeight: 500,
   },
   // Fades cleanly on hover without removing layout width, so titles never jump.
   sessionMeta: {

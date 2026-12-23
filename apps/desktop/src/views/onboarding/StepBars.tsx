@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex";
 import { colors, layout, motion } from "@/theme/tokens.stylex";
 import { useT } from "../../i18n.ts";
 
-/** This Mac (or the pairing), the account, the first conversation. A git or proxy question belongs to the step it serves, so the count never changes. */
+/** This computer (or the pairing), the account, the first conversation. A git or proxy question belongs to the step it serves, so the count never changes. */
 export type SetupStage = 1 | 2 | 3;
 const STAGES: readonly SetupStage[] = [1, 2, 3];
 
@@ -14,7 +14,7 @@ export function StepBars({ current }: { current: SetupStage }) {
     <div {...stylex.props(styles.root)}>
       <span {...stylex.props(styles.bars)} aria-hidden="true">
         {STAGES.map((stage) => (
-          <span key={stage} {...stylex.props(styles.bar, stage < current && styles.barDone, stage === current && styles.barCurrent)} />
+          <span key={stage} {...stylex.props(styles.bar, stage <= current && styles.barReached)} />
         ))}
       </span>
       <span {...stylex.props(styles.label)}>{t("onboarding.progress", { step: current, total: STAGES.length })}</span>
@@ -34,7 +34,7 @@ const styles = stylex.create({
     transitionDuration: motion.panel,
     transitionTimingFunction: layout.ease,
   },
-  barDone: { backgroundColor: colors.ok },
-  barCurrent: { backgroundColor: colors.strong },
+  // One color for how far it is: green would say a result, and three grounds in a row read as three meanings.
+  barReached: { backgroundColor: colors.strong },
   label: { fontSize: 12, color: colors.muted, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
 });

@@ -207,7 +207,7 @@ const styles = stylex.create({
     display: "inline-flex",
     alignItems: "center",
     gap: 8,
-    fontSize: 13.5,
+    fontSize: 13,
     color: colors.ink,
   },
   count: {

@@ -92,40 +92,44 @@ export const shellStyles = stylex.create({
     scrollbarWidth: "thin",
     display: "flex",
     flexDirection: "column",
-    paddingTop: 8,
-    paddingBottom: 24,
     paddingInline: 40,
     WebkitAppRegion: "drag",
+    // What is left over goes a little more under the column than over it: the middle of a page looks low. In a short
+    // window there is none, and the column starts at the top and scrolls.
+    "::before": { content: '""', flexGrow: 4, flexShrink: 0, flexBasis: 8 },
+    "::after": { content: '""', flexGrow: 5, flexShrink: 0, flexBasis: 24 },
   },
   column: {
+    // Over the room left under it, which an opened fold reaches into (`hang`).
+    position: "relative",
+    zIndex: 1,
     width: "100%",
     maxWidth: 420,
     marginInline: "auto",
-    // Anchored, not centered: the title is at the same height on every screen, and what grows (a fold, an error) grows
-    // downward. A bit above the middle on a usual window, at the top of a short one.
-    marginTop: "clamp(0px, calc(72vh - 430px), 320px)",
-    marginBottom: "auto",
+    flexShrink: 0,
     display: "flex",
     flexDirection: "column",
-    gap: 28,
+    gap: 24,
     WebkitAppRegion: "no-drag",
     animationName: { default: columnEnter, [REDUCED_MOTION]: "none" },
     animationDuration: motion.panel,
     animationTimingFunction: layout.ease,
     animationFillMode: "both",
   },
-  // The room over the title: Gooko's face, the way back, or nothing.
-  over: { display: "flex", alignItems: "flex-end", height: 56, marginBottom: -8 },
+  // Over the title: Gooko's face or the way back.
+  over: { display: "flex", marginBottom: -8 },
+  // Around a fold that ends a screen: opened, it hangs from the column without moving what is centered.
+  hang: { height: 0 },
   head: {
     display: "flex",
     flexDirection: "column",
     alignItems: "flex-start",
-    gap: 8,
+    gap: 6,
   },
   title: {
     margin: 0,
-    fontSize: 24,
-    lineHeight: "32px",
+    fontSize: 20,
+    lineHeight: "28px",
     fontWeight: 600,
     color: colors.strong,
     letterSpacing: "-0.015em",
@@ -133,10 +137,13 @@ export const shellStyles = stylex.create({
   },
   subtitle: {
     margin: 0,
-    fontSize: 14,
-    lineHeight: "22px",
-    color: colors.text,
+    fontSize: 13,
+    lineHeight: "20px",
+    color: colors.muted,
     // Two lines of a like length, not a word left alone on the second.
     textWrap: "balance",
   },
+  // The welcome screen's two lines: what Gooko is, then what to know about it.
+  lead: { color: colors.strong },
+  quiet: { marginTop: -6 },
 });

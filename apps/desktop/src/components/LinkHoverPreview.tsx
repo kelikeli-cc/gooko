@@ -400,7 +400,7 @@ const styles = stylex.create({
   },
   title: {
     fontSize: 13,
-    fontWeight: 600,
+    fontWeight: 500,
     lineHeight: 1.38,
     color: colors.strong,
     display: "-webkit-box",

@@ -55,6 +55,7 @@ import { registerSystemClockIpc } from "./system-clock.ts";
 import * as realTransport from "./transport.ts";
 import { type Pairing, PROTOCOL_VERSION } from "./transport.ts";
 import { createDesktopUpdater } from "./updater.ts";
+import { registerWindowIpc } from "./window-ipc.ts";
 import { createWindowStateSaver, loadWindowState, MIN_HEIGHT, MIN_WIDTH, nextWindowState, resolveWindowBounds, type WindowState } from "./window-state.ts";
 
 /** What of Electron the main process uses. */
@@ -229,6 +230,13 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     windowState = { ...windowState, ...patch };
     scheduleWindowStateSave();
   }
+
+  const onTheme = (theme: WindowState["theme"]) => windowState.theme !== theme && rememberWindowState({ theme });
+  const onLanguage = (value: unknown) => {
+    language = setTextLanguage(value);
+    appMenu.apply();
+    if (windowState.language !== language) rememberWindowState({ language });
+  };
 
   function clearLocalCaches() {
     try {
@@ -541,21 +549,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     "gooko:consumePairLink": (event) => {
       if (trusted(event)) pendingPairLink = undefined;
     },
-    // The window's own chrome (title bar area, scroll bars, vibrancy) follows the app's appearance choice.
-    "gooko:theme": (event, mode) => {
-      if (!trusted(event) || (mode !== "system" && mode !== "light" && mode !== "dark")) return;
-      nativeTheme.themeSource = mode;
-      win?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#0e0e10" : "#f8f8f8");
-      if (windowState.theme !== mode) rememberWindowState({ theme: mode });
-    },
     "gooko:selected": (event, id) => {
       if (trusted(event) && id === pendingSelect) pendingSelect = undefined;
-    },
-    "gooko:language": (event, value) => {
-      if (!trusted(event)) return;
-      language = setTextLanguage(value);
-      appMenu.apply();
-      if (windowState.language !== language) rememberWindowState({ language });
     },
   });
   const notificationChannels = notifications.registerIpc({ ipcMain, trusted, rememberWindowState, onNotificationsChanged: () => presenceTracker.sync() });
@@ -774,6 +769,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     ...onState,
     ...onLocalConnect,
     ...onConsumePairLink,
+    ...registerWindowIpc({ ipcMain, trusted, app, nativeTheme, window: () => win, revealWindow, onTheme, onLanguage }),
     ...onLinkPreview,
     ...registerPresenceIpc({ ipcMain, trusted, presence: presenceTracker }),
     ...onSend,

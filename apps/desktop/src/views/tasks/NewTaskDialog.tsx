@@ -468,7 +468,7 @@ const styles = stylex.create({
     outline: "none",
     color: colors.strong,
     fontFamily: "inherit",
-    fontSize: 15,
+    fontSize: 14,
     lineHeight: 1.55,
     resize: "none",
     overflowY: "auto",

@@ -134,8 +134,8 @@ export const mediaStyles = stylex.create({
     color: colors.ink,
   },
   dropHintTitle: {
-    fontSize: 14.5,
-    fontWeight: 600,
+    fontSize: 14,
+    fontWeight: 500,
     letterSpacing: "-0.01em",
     color: colors.strong,
   },

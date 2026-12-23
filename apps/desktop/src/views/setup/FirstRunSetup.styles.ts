@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { colors, layout, motion, radii } from "@/theme/tokens.stylex";
+import { colors, layout, motion, radii, shadows } from "@/theme/tokens.stylex";
 
 const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
 
@@ -44,7 +44,7 @@ export const setupStyles = stylex.create({
     overflowWrap: "anywhere",
   },
   /** A step's title and its controls, moving as one. */
-  step: { display: "flex", flexDirection: "column", gap: 28 },
+  step: { display: "flex", flexDirection: "column", gap: 24 },
   more: {
     alignSelf: "flex-start",
     padding: 0,
@@ -66,7 +66,7 @@ export const setupStyles = stylex.create({
     paddingBlock: 8,
     paddingInlineStart: 14,
     paddingInlineEnd: 10,
-    borderRadius: radii.md,
+    borderRadius: radii.lg,
     backgroundColor: colors.tray,
   },
   foundIcon: { flexShrink: 0, color: colors.muted },
@@ -77,22 +77,21 @@ export const setupStyles = stylex.create({
     gap: 12,
     minWidth: 0,
     paddingBlock: 12,
-    paddingInline: 14,
-    borderRadius: radii.md,
+    paddingInlineStart: 12,
+    paddingInlineEnd: 16,
+    borderRadius: radii.lg,
     backgroundColor: colors.tray,
   },
   verifiedLogo: {
     display: "grid",
     flexShrink: 0,
     placeItems: "center",
-    width: 36,
-    height: 36,
+    width: 32,
+    height: 32,
     borderRadius: radii.sm,
     backgroundColor: colors.card,
-    borderWidth: "0.5px",
-    borderStyle: "solid",
-    borderColor: colors.line,
-    color: colors.strong,
+    boxShadow: shadows.card,
+    color: colors.ink,
   },
   verifiedText: {
     display: "flex",
@@ -102,8 +101,9 @@ export const setupStyles = stylex.create({
     flex: 1,
   },
   verifiedModel: {
-    fontSize: 14,
-    fontWeight: 550,
+    fontSize: 13,
+    lineHeight: "18px",
+    fontWeight: 500,
     color: colors.strong,
     overflow: "hidden",
     textOverflow: "ellipsis",
@@ -111,6 +111,7 @@ export const setupStyles = stylex.create({
   },
   verifiedProvider: {
     fontSize: 12,
+    lineHeight: "16px",
     color: colors.muted,
   },
 });

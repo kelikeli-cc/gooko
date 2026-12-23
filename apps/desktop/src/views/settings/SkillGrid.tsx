@@ -219,7 +219,7 @@ const styles = stylex.create({
     whiteSpace: "nowrap",
     textOverflow: "ellipsis",
     fontFamily: typography.mono,
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: 500,
     color: colors.strong,
   },

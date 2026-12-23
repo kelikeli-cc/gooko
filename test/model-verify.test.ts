@@ -2,7 +2,8 @@
 // PairDeviceDialog finds.
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ModelProvider } from "../apps/desktop/src/views/settings/modelAuthTypes.ts";
+import { loginStep, mayBeBlank, ownWay } from "../apps/desktop/src/views/settings/loginFlow.ts";
+import type { ModelLoginView, ModelProvider } from "../apps/desktop/src/views/settings/modelAuthTypes.ts";
 import { findNewlyPairedDeviceId } from "../apps/desktop/src/views/settings/pairDeviceDiff.ts";
 import { featuredSignIns, recommendedModel } from "../apps/desktop/src/views/setup/featuredSignIns.ts";
 import {
@@ -189,4 +190,41 @@ test("the accounts offered by name are the ones this host's Pi can sign in to th
     ["claude:anthropic:oauth", "chatgpt:openai-codex:oauth", "gemini:google:api_key"],
   );
   assert.deepEqual(offered(provider("groq", "apiKey"), provider("anthropic", "apiKey")), []);
+});
+
+test("how to sign in is answered by where the app runs, and asked only when there is a way not known here", () => {
+  const ask = (...ids: string[]) => ({ id: 1, type: "select" as const, message: "", options: ids.map((id) => ({ id, label: id })) });
+  assert.equal(ownWay(ask("browser", "copy_code"), true), "browser");
+  // A browser on another computer cannot come back to the host: a code can.
+  assert.equal(ownWay(ask("browser", "copy_code"), false), "copy_code");
+  assert.equal(ownWay(ask("browser", "device_code"), false), "device_code");
+  // Radius spells it with a hyphen.
+  assert.equal(ownWay(ask("browser", "device-code"), false), "device-code");
+  assert.equal(ownWay(ask("browser", "company_sso"), true), undefined);
+  assert.equal(ownWay(ask("team", "personal"), true), undefined);
+});
+
+test("a sign-in page that comes back to the host waits for it; one that shows a code asks for the code", () => {
+  const view = (redirect: string): ModelLoginView => ({
+    loginId: "l",
+    provider: "anthropic",
+    method: "oauth",
+    state: "waiting",
+    messages: [],
+    authUrl: `https://claude.ai/oauth/authorize?redirect_uri=${encodeURIComponent(redirect)}`,
+    prompt: { id: 2, type: "manual_code", message: "" },
+  });
+  assert.equal(loginStep(view("http://localhost:53692/callback"), true), "browser");
+  assert.equal(loginStep(view("https://platform.claude.com/oauth/code/callback"), false), "code");
+  // OpenRouter names the address it goes back to `callback_url`.
+  assert.equal(loginStep({ ...view(""), authUrl: "https://openrouter.ai/auth?callback_url=http%3A%2F%2Flocalhost%3A3000%2F" }, true), "browser");
+  // The browser came back: the question closes, and nothing is left to do but wait.
+  assert.equal(loginStep({ ...view("http://localhost:53692/callback"), prompt: undefined }, true), "finishing");
+});
+
+test("a question goes through empty only when it says it may: an account id left out would be saved as nothing", () => {
+  const text = (message: string) => ({ id: 1, type: "text" as const, message });
+  assert.equal(mayBeBlank(text("GitHub Enterprise URL/domain (blank for github.com)")), true);
+  assert.equal(mayBeBlank(text("Enter Cloudflare account ID")), false);
+  assert.equal(mayBeBlank({ id: 1, type: "secret", message: "Enter API key (blank to cancel)" }), false);
 });
