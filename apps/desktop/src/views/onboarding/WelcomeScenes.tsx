@@ -104,8 +104,8 @@ function Task({ title, steps }: { title: string; steps: readonly TaskStep[] }) {
 function AwayScene() {
   const t = useT();
   return (
-    <div {...stylex.props(styles.away)}>
-      <div {...stylex.props(styles.desktop, styles.fadeIn, styles.at(0))}>
+    <div {...stylex.props(styles.away, styles.fadeIn, styles.asOne)}>
+      <div {...stylex.props(styles.desktop, styles.settle)}>
         <span {...stylex.props(styles.desktopHead)}>
           <span {...stylex.props(styles.lights)}>
             <span {...stylex.props(styles.light)} />
@@ -128,7 +128,7 @@ function AwayScene() {
           <FileRow icon={IconFileText} width={84} />
         </span>
       </div>
-      <div {...stylex.props(styles.phone, styles.arrive, styles.at(80))}>
+      <div {...stylex.props(styles.phone, styles.settle, styles.near)}>
         <span {...stylex.props(styles.phoneHead)}>
           <Face size={28} />
           {DEFAULT_GOOKO.name}

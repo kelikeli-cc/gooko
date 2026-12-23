@@ -1,4 +1,4 @@
-// Where first-run setup is, at the top of the page: a bar a step, and the count in words.
+// Where first-run setup is, at the top of the page: a bar a step. The count in words is for screen readers.
 
 import * as stylex from "@stylexjs/stylex";
 import { colors, layout, motion } from "@/theme/tokens.stylex";
@@ -16,19 +16,15 @@ export interface SetupStage {
 export function StepBars({ stage: { at, of } }: { stage: SetupStage }) {
   const t = useT();
   return (
-    <div {...stylex.props(styles.root)}>
-      <span {...stylex.props(styles.bars)} aria-hidden="true">
-        {Array.from({ length: of }, (_, i) => (
-          <span key={i} {...stylex.props(styles.bar, i < at && styles.barReached)} />
-        ))}
-      </span>
-      <span {...stylex.props(styles.label)}>{t("onboarding.progress", { step: at, total: of })}</span>
+    <div role="img" aria-label={t("onboarding.progress", { step: at, total: of })} {...stylex.props(styles.bars)}>
+      {Array.from({ length: of }, (_, i) => (
+        <span key={i} {...stylex.props(styles.bar, i < at && styles.barReached)} />
+      ))}
     </div>
   );
 }
 
 const styles = stylex.create({
-  root: { display: "flex", alignItems: "center", gap: 12 },
   bars: { display: "flex", alignItems: "center", gap: 4 },
   bar: {
     width: 22,
@@ -41,5 +37,4 @@ const styles = stylex.create({
   },
   // One color for how far it is: green would say a result, and three grounds in a row read as three meanings.
   barReached: { backgroundColor: colors.strong },
-  label: { fontSize: 12, color: colors.muted, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
 });

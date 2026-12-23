@@ -21,6 +21,10 @@ const comeOver = stylex.keyframes({
   from: { opacity: 0, transform: "translateX(-18px)" },
   to: { opacity: 1, transform: "none" },
 });
+// Two things fading in one over the other would show through each other: they fade as one picture, and what is nearer
+// comes a longer way.
+const settleFar = stylex.keyframes({ from: { transform: "translateY(8px)" }, to: { transform: "none" } });
+const settleNear = stylex.keyframes({ from: { transform: "translateY(28px)" }, to: { transform: "none" } });
 const pop = stylex.keyframes({
   from: { opacity: 0, transform: "scale(0.9)" },
   to: { opacity: 1, transform: "none" },
@@ -84,12 +88,20 @@ export const sceneStyles = stylex.create({
     animationTimingFunction: layout.ease,
     animationFillMode: "backwards",
   },
+  settle: {
+    animationName: { default: settleFar, [REDUCED_MOTION]: "none" },
+    animationDuration: "560ms",
+    animationTimingFunction: layout.ease,
+    animationFillMode: "backwards",
+  },
+  near: { animationName: { default: settleNear, [REDUCED_MOTION]: "none" } },
   fadeIn: {
     animationName: { default: appear, [REDUCED_MOTION]: "none" },
     animationDuration: motion.panel,
     animationTimingFunction: layout.ease,
     animationFillMode: "backwards",
   },
+  asOne: { animationDuration: "420ms" },
 
   // What the person says.
   ask: {
