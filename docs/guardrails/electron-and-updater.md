@@ -45,6 +45,8 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
   app holds the single-instance lock, prevents `will-attach-webview`, and grants only `clipboard-sanitized-write` and
   `fullscreen`, to the main frame of Gooko's own page (`apps/desktop/electron/desktop-policy.ts`). `will-navigate`
   stays on Gooko's page and `setWindowOpenHandler` denies every window.
+  The page's Content-Security-Policy (`apps/desktop/index.html`) allows scripts of its own only, and no plugin, frame,
+  `<base>` or native form submit: `base-uri` and `form-action` do not fall back to `default-src`.
   The application menu (`apps/desktop/electron/menu.ts`) is Gooko's own, never Electron's default: Reload, Force
   Reload and Toggle Developer Tools are in it only when `!app.isPackaged`, and those roles are the only way their
   shortcuts exist.
@@ -71,6 +73,8 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
 - **I10 `delta-update.ts` reads and writes `.asar` through `original-fs`.** Electron's `node:fs` treats an `.asar` as a
   directory. The module is loaded lazily with `createRequire`, falls back to `node:fs` outside Electron, and
   `original-fs` stays external in the bundle.
+  `applyDeltaUpdate` runs in the main process while the window is in use: its file work and decompression are
+  asynchronous. Only `buildDeltaPack`, which the publish script runs, is synchronous.
 - **I11 Server update order.** `src/update/engine.ts` runs preflight, prepare (beside the live install), `wait_idle`
   (which takes the hold), `backup`, `switch`, `restart`, `health`, and `rollback` when health fails. Nothing live is
   touched before the hold is taken. Health waits `DEFAULT_HEALTH_TIMEOUT_MS = 120_000` (plus

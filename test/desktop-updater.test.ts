@@ -176,6 +176,37 @@ describe("desktop updater", () => {
     }
   });
 
+  it("goes on answering the window while a delta update copies the installed app", async () => {
+    const root = mkdtempSync(join(tmpdir(), "gooko-delta-loop-"));
+    try {
+      const app = join(root, "Gooko.app");
+      mkdirSync(app);
+      for (let i = 0; i < 40; i++) writeFileSync(join(app, `lib-${i}`), Buffer.alloc(1024 * 1024, i));
+      const manifestPath = join(root, "Gooko.delta.json");
+      buildDeltaPack(app, join(root, "Gooko.pack"), manifestPath);
+      // An unchanged app downloads nothing, so nothing but the file work can let other events in.
+      let turns = 0;
+      let done = false;
+      const count = () => {
+        turns += 1;
+        if (!done) setImmediate(count);
+      };
+      setImmediate(count);
+      await applyDeltaUpdate({
+        manifest: JSON.parse(readFileSync(manifestPath, "utf8")),
+        currentAppDir: app,
+        stagedAppDir: join(root, "staged", "Gooko.app"),
+        packUrl: `${RELEASE_HOST}/Gooko.pack`,
+        signal: new AbortController().signal,
+        net: { fetch: () => assert.fail("an unchanged app downloads nothing") },
+      });
+      done = true;
+      assert.ok(turns >= 40, `the main process handled other events ${turns} times while 40 files were copied`);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("packages only Gooko.app in LZMA .aar archives so validateAaEntries accepts them", { skip: process.platform !== "darwin" }, () => {
     const dir = mkdtempSync(join(tmpdir(), "gooko-aa-pack-"));
     try {
