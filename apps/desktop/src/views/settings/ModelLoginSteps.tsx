@@ -14,6 +14,7 @@ import { ProviderMark } from "../../components/ProviderMark.tsx";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { accountName, type LoginStep, loginNotice } from "./loginFlow.ts";
+import { errorWords, noticeWords, questionWords, wayWords } from "./loginWords.ts";
 import { type ModelLoginFlow, openPage } from "./useModelLogin.ts";
 
 const FORM_ID = "model-auth-answer-form";
@@ -74,12 +75,18 @@ export function ModelLoginSteps({ flow, action }: { flow: ModelLoginFlow; action
   const { prompt, deviceCode, authUrl } = login ?? {};
   const keyPage = method === "api_key" ? KEY_PAGES[provider.id] : undefined;
   const status = step === "done" ? (login?.refreshing ? "modelAuth.fetchingModels" : "modelAuth.signedIn") : STATUS[step];
+  /** In the reader's words where they are known, else as Pi wrote it. */
+  const inWords = (words: (text: string) => PlainMessageKey | undefined, text: string) => {
+    const key = words(text);
+    return key ? t(key) : text;
+  };
   const notice = loginNotice(login);
+  const reason = login?.error || error;
   const field = (
     <form id={FORM_ID} onSubmit={flow.submit}>
       <TextField
         size="lg"
-        label={step === "answer" && prompt ? answerLabel(prompt.message, t) : undefined}
+        label={step === "answer" && prompt ? inWords(questionWords, prompt.message) : undefined}
         aria-label={step === "browser" ? t("modelAuth.pasteAddress") : step === "code" ? t("modelAuth.codeLabel") : undefined}
         type={prompt?.type === "secret" ? "password" : "text"}
         autoComplete="off"
@@ -128,7 +135,7 @@ export function ModelLoginSteps({ flow, action }: { flow: ModelLoginFlow; action
           <Icon icon={IconExclamationTriangle} size={15} className={stylex.props(styles.alertIcon).className} />
           <span {...stylex.props(styles.alertText)}>
             {t(login?.state === "cancelled" ? "modelAuth.cancelled" : "modelAuth.failed")}
-            {(login?.error || error) && <small {...stylex.props(styles.detail)}>{login?.error || error}</small>}
+            {reason && <small {...stylex.props(styles.detail)}>{inWords(errorWords, reason)}</small>}
           </span>
         </div>
       )}
@@ -145,15 +152,21 @@ export function ModelLoginSteps({ flow, action }: { flow: ModelLoginFlow; action
       )}
       {step === "choose" && prompt?.type === "select" && (
         <div {...stylex.props(styles.ways)}>
-          <p {...stylex.props(styles.note)}>{prompt.message}</p>
+          <p {...stylex.props(styles.note)}>{inWords(questionWords, prompt.message)}</p>
           {prompt.options.map((option) => (
-            <WayCard key={option.id} label={option.label} hint={option.description} disabled={busy} onClick={() => flow.submit(undefined, option.id)} />
+            <WayCard
+              key={option.id}
+              label={inWords(() => wayWords(option.id), option.label)}
+              hint={option.description}
+              disabled={busy}
+              onClick={() => flow.submit(undefined, option.id)}
+            />
           ))}
           {error && <small {...stylex.props(styles.note, styles.bad)}>{error}</small>}
         </div>
       )}
       {(step === "answer" || step === "code") && field}
-      {notice && <small {...stylex.props(styles.note)}>{notice}</small>}
+      {notice && <small {...stylex.props(styles.note)}>{inWords(noticeWords, notice)}</small>}
       {action}
       {step === "browser" && authUrl && (
         // The browser normally finishes by itself; pasting its address is the way out when it can't.
@@ -205,12 +218,6 @@ export function useLoginAction(flow: ModelLoginFlow, xstyle?: XStyle): ReactNode
       </Button>
     );
   return undefined;
-}
-
-/** Pi's label for a question, in the reader's words where it is a known one. */
-function answerLabel(message: string, t: ReturnType<typeof useT>): string {
-  if (/github enterprise/i.test(message)) return t("modelAuth.copilotDomain");
-  return /api key/i.test(message) ? t("modelAuth.withKey") : message;
 }
 
 /** `hangs`: on a page that centers what it holds, the opened part takes no room, so nothing over it moves. */

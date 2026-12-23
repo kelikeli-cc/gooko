@@ -8,6 +8,7 @@ import type { GookoClient } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { IntegrationPicker, type ProviderChoice } from "./IntegrationPicker.tsx";
 import type { LoginMethod } from "./loginFlow.ts";
+import { providerName, signInName } from "./loginWords.ts";
 import { ModelLoginSteps, useLoginAction, useLoginHead } from "./ModelLoginSteps.tsx";
 import { type ModelProvider, planName } from "./modelAuthTypes.ts";
 import { useHasOtherPeople } from "./useHasOtherPeople.ts";
@@ -57,11 +58,11 @@ export function ModelLoginDialog({
           const plan = planName(p);
           return {
             id: p.id,
-            name: p.name,
+            name: providerName(p),
             plan: plan ?? (p.oauth?.subscription ? t("modelAuth.subscription") : p.apiKey ? t("modelAuth.withKey") : t("modelAuth.withAccount")),
             description: p.configured
               ? t(hasOthers ? "modelAuth.descSignedIn" : "modelAuth.descSignedInSolo")
-              : t(hasOthers ? "modelAuth.descAvailable" : "modelAuth.descAvailableSolo", { name: p.name }),
+              : t(hasOthers ? "modelAuth.descAvailable" : "modelAuth.descAvailableSolo", { name: providerName(p) }),
             connected: p.configured,
           };
         }),
@@ -103,13 +104,8 @@ export function ModelLoginDialog({
           initial={picked}
           primary={(item) => {
             const target = byId(item.id);
-            const plan = target ? planName(target) : undefined;
             return {
-              label: !target?.oauth
-                ? t("modelAuth.addKey")
-                : plan
-                  ? t("modelAuth.signInWith", { name: plan })
-                  : (target.oauth.label ?? t("modelAuth.withAccount")),
+              label: target?.oauth ? t("modelAuth.signInWith", { name: signInName(target) }) : t("modelAuth.addKey"),
               onClick: () => target && choose(target, target.oauth ? "oauth" : "api_key"),
             };
           }}

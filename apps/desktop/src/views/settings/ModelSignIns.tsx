@@ -17,6 +17,7 @@ import type { GookoClient } from "../../client.ts";
 import { ProviderMark } from "../../components/ProviderMark.tsx";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
+import { providerName } from "./loginWords.ts";
 import { ModelLoginDialog } from "./ModelLoginDialog.tsx";
 import { type ModelAuthList, type ModelProvider, planName } from "./modelAuthTypes.ts";
 import { errorText, settingsKeys } from "./queries.ts";
@@ -165,7 +166,7 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
                   <ProviderMark provider={p.id} {...stylex.props(settingsStyles.logoSvg)} />
                 </span>
                 <span {...stylex.props(settingsStyles.label)}>
-                  <b {...stylex.props(settingsStyles.labelTitle)}>{p.name}</b>
+                  <b {...stylex.props(settingsStyles.labelTitle)}>{providerName(p)}</b>
                   <small {...stylex.props(settingsStyles.labelDesc, broken(p) && settingsStyles.errorText)}>{describe(p)}</small>
                 </span>
               </span>
@@ -210,7 +211,7 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
       <AlertDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title={t("modelAuth.signOutTitle", { name: signingOut?.name ?? "" })}
+        title={t("modelAuth.signOutTitle", { name: signingOut ? providerName(signingOut) : "" })}
         description={t(
           link?.linked
             ? hasOthers

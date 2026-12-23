@@ -1,6 +1,7 @@
 // What a model sign-in shows next, read from the server's view of it (`model_auth`). Pi words its questions in English
 // and for a terminal; what is known of them is worded here, and the ones with one sensible answer are not asked.
 // Framework-free so `node --test` reads it directly.
+import { providerName } from "./loginWords.ts";
 import type { ModelLoginPrompt, ModelLoginView, ModelProvider } from "./modelAuthTypes.ts";
 
 export type LoginMethod = "oauth" | "api_key";
@@ -55,8 +56,8 @@ export const mayBeBlank = (prompt: ModelLoginPrompt | undefined) => prompt?.type
 /** What people call the account; brand names, the same in every language. A key belongs to the company, except Gemini's. */
 export function accountName(provider: Pick<ModelProvider, "id" | "name">, method: LoginMethod | undefined): string {
   if (provider.id === "google") return "Gemini";
-  if (method !== "oauth") return provider.name;
-  return { anthropic: "Claude", openai: "ChatGPT", "openai-codex": "ChatGPT" }[provider.id] ?? provider.name;
+  if (method !== "oauth") return providerName(provider);
+  return { anthropic: "Claude", openai: "ChatGPT", "openai-codex": "ChatGPT" }[provider.id] ?? providerName(provider);
 }
 
 /** Pi's progress lines ("Exchanging authorization code…") say what the step already shows; a notice is worth reading. */
