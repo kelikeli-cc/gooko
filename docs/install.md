@@ -7,17 +7,35 @@ supports.
 
 1. Download `Gooko.dmg` from [Releases](https://github.com/yikZero/gooko/releases), open it and drag Gooko to
    Applications.
-2. Open Gooko and choose **Get started**, then **Install and start**. The app copies the server it carries
+2. Open Gooko and choose **Get started**, then **Install**. The app copies the server it carries
    (`Gooko Server.app`, checked with `codesign`) to `~/.gooko/server/`, writes a LaunchAgent that runs it with its own
    Node, starts it and waits until it answers, then connects to it. macOS says a background item was added: the
-   server starts at login and restarts after a crash. When it starts, the server takes your login shell's `PATH`
-   (`src/login-path.ts`), so a command line tool installed later is found once the server restarts.
+   server starts at login and restarts after a crash.
 3. First-run setup walks through what is still missing, one step at a time: Apple's command line tools (Git), the
    network (a direct connection or an HTTP proxy), a model sign-in and a test message. A step that is already done
    is not shown, and the network step only when this Mac seems to need a proxy (see Network below). Git and the
    sign-in can be skipped; a skipped step stays in Settings → General under **Continue setup**.
 
 Other Macs connect to this host by pairing (see Connect the apps below). The app updates itself from Releases (`docs/update.md`).
+
+## Tools some features need
+
+The app carries the server, its Node and Pi's search tools: conversations, memory, routines and the apps work with
+nothing else installed. Some features use tools of their own. First-run setup offers to install Git, and Settings →
+Updates & about → System status checks for Git and has a line for each tool in the table below but Xcode and the
+Android SDK (for `gh`, whether it is signed in); Settings → Browser & computer use shows how to install
+cua-driver. The other tools are used when they are found on the server's `PATH`, which it takes from your login shell
+when it starts: a tool installed later is found once the server restarts.
+
+| Feature | Needs |
+|---|---|
+| Coding sessions in Git projects, versioned memory | Git (Apple's command line tools: `xcode-select --install`) |
+| Pull request follow-up (GitHub only) | [GitHub CLI](https://cli.github.com) (`gh`), signed in |
+| Computer control | [cua-driver](https://github.com/trycua/cua) (Settings → Browser & computer use installs it), with Accessibility and Screen Recording allowed |
+| Browser control (a dedicated Chrome per person) | cua-driver and Google Chrome |
+| Agents testing web pages and Electron apps | [agent-browser](https://github.com/vercel-labs/agent-browser) |
+| Agents testing on simulators and devices | [agent-device](https://github.com/callstack/agent-device); Xcode for iOS simulators, the Android SDK for Android |
+| Video in conversations (previews, frames for the model) | `ffmpeg` and `ffprobe` |
 
 ## Where your data lives
 
@@ -175,7 +193,7 @@ does that. To keep the server stopped without uninstalling: `launchctl disable g
 (`KEY=value` lines; see Environment variables above).
 
 A packaged app (`pnpm desktop:package`) carries the server, its own Node and Pi's search tools: on a Mac where no
-server runs, **Get started → Install and start** sets that copy up as the background service, with no
+server runs, **Get started → Install** sets that copy up as the background service, with no
 checkout, Node or pnpm. It copies `Gooko Server.app` to `~/.gooko/server/` and writes the same LaunchAgent; Settings
 → Computer & devices → Advanced → Remove background service takes it away again (the data stays), and Repair background service
 there installs it again. A service installed from a checkout is never touched by the app.
