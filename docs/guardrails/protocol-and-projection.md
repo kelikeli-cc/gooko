@@ -5,7 +5,8 @@
 Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/entry-projection-fit.ts`,
 `src/conversation-input.ts`, `src/store-commands.ts`, `src/conversation-runtime.ts` (`buildSnapshotMessage`),
 `src/conversation-fit.ts` (`projectLiveEvent`, `fitDraft`), what the server works out for the apps
-(`src/shared/tool-step.ts`, `src/shared/step-time.ts`, `src/shared/receipts.ts`, `src/shared/draft-parts.ts`),
+(`src/shared/tool-step.ts`, `src/shared/step-time.ts`, `src/shared/receipts.ts`, `src/shared/draft-parts.ts`,
+`src/conversation-records.ts`),
 `src/shared/turn-start.ts`, `apps/desktop/src/historyMerge.ts`, `apps/desktop/src/olderServer.ts`,
 `apps/desktop/src/clientEarlier.ts`, `apps/desktop/electron/history-cache.ts`,
 `apps/ios/Gooko/Store/EarlierHistory.swift`, `apps/ios/Gooko/Network/ProtocolModels.swift`,

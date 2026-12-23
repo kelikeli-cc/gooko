@@ -30,6 +30,37 @@ struct ProtocolSamplesTests {
         }
     }
 
+    @Test("Reads each kind of a conversation's records")
+    func readsConversationRecords() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(
+            "../../../test/fixtures/protocol-samples.json")
+        let samples = try JSONDecoder().decode([Sample].self, from: Data(contentsOf: file))
+        let sample = try #require(samples.first { $0.name == "response, conversation records" })
+        guard
+            case .response(_, let result?, _) = try JSONDecoder().decode(
+                ServerMessage.self, from: JSONEncoder().encode(sample.message))
+        else {
+            Issue.record("not a response")
+            return
+        }
+        let page = try JSONDecoder().decode(
+            ConversationRecordsResponse.self, from: JSONEncoder().encode(result))
+        let kinds = page.records.map { record in
+            switch record.content {
+            case .message(let message): "\(message.role) \(message.senderName ?? "-")"
+            case .media(let file): "media \(file.name)"
+            case .file(let file): "file \(file.name)"
+            case .link(let link): "link \(link.host) \(link.iconKind ?? "-")"
+            }
+        }
+        #expect(
+            kinds == [
+                "user Release notes", "assistant -", "media shot.png", "file report.md", "link github.com github",
+                "link example.com -",
+            ])
+        #expect(page.cursor == "37:5")
+    }
+
     /// The frozen samples of each protocol version in the server's window (test/protocol-window.test.ts): this app
     /// reads a server of an older version within it, as it read the samples when that version shipped.
     @Test("Decodes the frozen samples of every protocol version still in the window")

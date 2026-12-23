@@ -1417,7 +1417,7 @@ export class SearchIndex {
       }
 
       if (scope === "conversation") {
-        // In-conversation ⌘F keeps exact chronological descending order (newest match first) + total count.
+        // A search within one conversation keeps exact chronological descending order (newest match first) + total count.
         ranked.sort((a, b) => b.row.seq - a.row.seq);
         totalMessages = ranked.length;
       } else {

@@ -292,7 +292,7 @@
 "chat.decisionCount" = "%lld 项待回复";
 "chat.decisionTapReply" = "轻点回复";
 "chat.backWithUnread" = "返回，另有 %lld 个未读对话";
-"chat.searchInChatA11y" = "在对话中搜索";
+"chat.searchInChatA11y" = "聊天记录";
 "chat.switcher.a11yHint" = "切换到其他助手、待处理或新建任务";
 "chat.switcher.to" = "切换到 %@";
 "chat.switcher.draft" = "草稿";
@@ -300,11 +300,18 @@
 "chat.switcher.forYou.other" = "%lld 项待处理";
 "chat.undeliveredSteer" = "有消息未送达";
 "chat.selectText" = "选择文本";
-"chat.inChatSearch.placeholder" = "搜索消息";
-"chat.inChatSearch.noResults" = "无结果";
-"chat.inChatSearch.prevA11y" = "上一条匹配";
-"chat.inChatSearch.nextA11y" = "下一条匹配";
-"chat.inChatSearch.closeA11y" = "关闭搜索";
+"chat.history.title" = "聊天记录";
+"chat.history.placeholder" = "搜索聊天记录";
+"chat.history.byDay" = "按日期查找";
+"chat.history.clearDayA11y" = "取消按日期查找";
+"chat.history.media" = "媒体";
+"chat.history.empty.message" = "还没有消息";
+"chat.history.empty.media" = "还没有图片或视频";
+"chat.history.empty.file" = "还没有文件";
+"chat.history.empty.link" = "还没有链接";
+"chat.history.failed" = "没能读取聊天记录";
+"chat.history.offlineHint" = "仍可搜索离线保存的消息";
+"chat.history.offlineResults" = "离线保存的消息";
 
 /* Chat Composer & Queue */
 "composer.editingMessage" = "正在编辑消息";

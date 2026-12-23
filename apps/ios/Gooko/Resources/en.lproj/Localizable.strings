@@ -292,7 +292,7 @@
 "chat.decisionCount" = "%lld to answer";
 "chat.decisionTapReply" = "Tap to reply";
 "chat.backWithUnread" = "Back, %lld unread";
-"chat.searchInChatA11y" = "Search in chat";
+"chat.searchInChatA11y" = "Chat history";
 "chat.switcher.a11yHint" = "Switch to another assistant, the inbox or a new task";
 "chat.switcher.to" = "Switch to %@";
 "chat.switcher.draft" = "Draft";
@@ -300,11 +300,18 @@
 "chat.switcher.forYou.other" = "%lld waiting on you";
 "chat.undeliveredSteer" = "Message wasn’t delivered";
 "chat.selectText" = "Select text";
-"chat.inChatSearch.placeholder" = "Search messages";
-"chat.inChatSearch.noResults" = "No results";
-"chat.inChatSearch.prevA11y" = "Previous match";
-"chat.inChatSearch.nextA11y" = "Next match";
-"chat.inChatSearch.closeA11y" = "Close search";
+"chat.history.title" = "Chat history";
+"chat.history.placeholder" = "Search chat history";
+"chat.history.byDay" = "Find by date";
+"chat.history.clearDayA11y" = "Stops filtering by date";
+"chat.history.media" = "Media";
+"chat.history.empty.message" = "No messages yet";
+"chat.history.empty.media" = "No photos or videos yet";
+"chat.history.empty.file" = "No files yet";
+"chat.history.empty.link" = "No links yet";
+"chat.history.failed" = "Couldn’t load the chat history";
+"chat.history.offlineHint" = "You can still search the messages kept offline";
+"chat.history.offlineResults" = "Messages kept offline";
 
 /* Chat Composer & Queue */
 "composer.editingMessage" = "Editing message";

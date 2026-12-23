@@ -4,6 +4,17 @@ import Testing
 
 @Suite("Search & Anchor History")
 struct SearchTests {
+    @Test("A day picked in a chat's history is whole, also when the clocks change")
+    func historyDaySpan() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+        let noon = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 12)))
+        let span = try #require(ChatHistorySearch(day: noon).span(calendar: calendar))
+        #expect(span.upperBound - span.lowerBound == 25 * 3_600_000)
+        #expect(span.lowerBound == 1_793_505_600_000)
+        #expect(ChatHistorySearch().span(calendar: calendar) == nil)
+    }
+
     @Test("Decodes SearchResponse with conversations, entities, messages, and highlights")
     func decodesSearchResponse() throws {
         let json = """
