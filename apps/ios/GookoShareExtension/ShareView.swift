@@ -14,7 +14,10 @@ struct ShareView: View {
                 .toolbar {
                     if case .saved = model.phase {
                         ToolbarItem(placement: .confirmationAction) {
+                            // Ink, as the app's own buttons: an extension does not get the app's accent.
                             Button(L10n.t("common.done")) { model.finish() }
+                                .tint(Color(uiColor: .label))
+                                .foregroundStyle(Color(uiColor: .systemBackground))
                         }
                     } else {
                         ToolbarItem(placement: .cancellationAction) {
@@ -58,7 +61,7 @@ struct ShareView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if model.unreadable > 0 {
                         Text(L10n.plural("share.unreadable", count: model.unreadable))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.primary)
                     }
                     Text(L10n.t("share.hint"))
                 }
