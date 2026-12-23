@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isShownInTurn, shownReceipts } from "../apps/desktop/src/receipts.ts";
-import { joinReceipts, latestReceipts, receiptOf, type ToolReceipt } from "../src/shared/receipts.ts";
+import { latestReceipts, receiptOf, type ToolReceipt } from "../src/shared/receipts.ts";
+import { tallyEntries } from "../src/shared/turn-tally.ts";
 
 interface Call {
   readonly id: string;
@@ -20,12 +21,10 @@ function receiptsOf(calls: readonly Call[], results: ReadonlyMap<string, { isErr
 
 /** The receipts of one turn as the server sends them: each joined with those before it that changed the same thing. */
 function joinedReceipts(receipts: readonly ToolReceipt[]): ToolReceipt[] {
-  const soFar = new Map<string, ToolReceipt>();
-  return receipts.map((receipt) => {
-    const joined = joinReceipts(soFar.get(receipt.key), receipt);
-    soFar.set(receipt.key, joined);
-    return joined;
-  });
+  const results = receipts.map(
+    (receipt, seq) => ({ seq, id: `r${seq}`, kind: "tool_result", callId: `c${seq}`, isError: false, output: "", receipt }) as const,
+  );
+  return tallyEntries(results).entries.flatMap((entry) => (entry.kind === "tool_result" && entry.receipt ? [entry.receipt] : []));
 }
 
 /** A turn's receipts as the desktop shows them: one for each thing changed, with project names. */
