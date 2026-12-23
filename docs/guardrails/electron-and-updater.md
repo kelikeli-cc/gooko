@@ -96,7 +96,8 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
   missing from the bundle's `Info.plist`, or a hardened-runtime entitlement missing from its signature
   (`apps/desktop/build/entitlements.mac.plist`), is a refusal without a prompt. Reminders and Calendar need
   `NSRemindersFullAccessUsageDescription`, `NSCalendarsFullAccessUsageDescription` and
-  `com.apple.security.personal-information.calendars` (it covers both); `gooko-mac-apps`
+  `com.apple.security.personal-information.calendars` (it covers both), Shortcuts (Apple events to Shortcuts Events)
+  `NSAppleEventsUsageDescription` and `com.apple.security.automation.apple-events`; `gooko-mac-apps`
   (`apps/desktop/scripts/gooko-mac-apps.swift`) reaches them from inside the bundle. Changing the bundle's identifier or
   signing identity makes macOS ask everyone again.
 

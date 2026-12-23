@@ -128,7 +128,7 @@ export const BRIDGE_METHODS = {
   computer_list_tools: { for: WORKING, area: "automation", parentOnly: true },
   computer_call: { for: WORKING, area: "automation", parentOnly: true },
 
-  // Reminders and Calendar of the host Mac: the owner's, whose Mac account they are in. Off until the owner turns one
+  // Reminders, Calendar and Shortcuts of the host Mac: the owner's, whose Mac account they are in. Off until the owner turns one
   // on, per kind of conversation, checked on every call; what deletes or reaches others asks them first (src/mac-apps).
   list_reminders: { for: WORKING, area: "macApps", ownerOnly: true, parentOnly: true },
   save_reminder: { for: WORKING, area: "macApps", ownerOnly: true, parentOnly: true },
@@ -136,6 +136,8 @@ export const BRIDGE_METHODS = {
   list_calendar_events: { for: WORKING, area: "macApps", ownerOnly: true, parentOnly: true },
   save_calendar_event: { for: WORKING, area: "macApps", ownerOnly: true, parentOnly: true },
   delete_calendar_event: { for: INTERACTIVE, area: "macApps", ownerOnly: true, parentOnly: true },
+  list_shortcuts: { for: WORKING, area: "macApps", ownerOnly: true, parentOnly: true },
+  run_shortcut: { for: WORKING, area: "macApps", ownerOnly: true, parentOnly: true },
 } as const satisfies Record<string, BridgeMethodSpec>;
 
 const specs: Readonly<Record<string, BridgeMethodSpec>> = BRIDGE_METHODS;

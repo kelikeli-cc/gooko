@@ -934,6 +934,21 @@
       "en": ["Asking to delete an event", "Asked to delete an event"]
     },
     {
+      "name": "run_shortcut",
+      "args": {
+        "name": "Lights off",
+        "input": "bedroom"
+      },
+      "step": {
+        "verb": "runShortcut",
+        "target": "Lights off",
+        "quote": true,
+        "activity": "generic"
+      },
+      "zh": ["正在运行快捷指令「Lights off」", "运行快捷指令「Lights off」"],
+      "en": ["Running shortcut “Lights off”", "Ran shortcut “Lights off”"]
+    },
+    {
       "name": "remove_mcp_server",
       "args": {
         "name": "gmail"

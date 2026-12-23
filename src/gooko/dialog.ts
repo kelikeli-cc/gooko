@@ -54,7 +54,7 @@ export interface GookoDialogContext {
   readonly host: ConversationHost;
   readonly browser: BrowserController;
   readonly computer: ComputerController;
-  readonly macApps: MacApps; // Reminders and Calendar of the host Mac (src/mac-apps)
+  readonly macApps: MacApps; // Reminders, Calendar and Shortcuts of the host Mac (src/mac-apps)
   readonly secrets: SecretVault;
   readonly scheduler: RoutineScheduler;
   readonly activeRuns: ReadonlyMap<string, ActiveRoutineRun>;

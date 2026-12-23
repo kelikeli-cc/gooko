@@ -42,6 +42,7 @@ const bridge: Required<DesktopBridge> = {
   pickDirectory: () => ask("gooko:pickDirectory"),
   openInApp: (targetPath, appName) => ask("gooko:openInApp", targetPath, appName),
   openInApps: () => ask("gooko:openInApps"),
+  macAppIcons: () => ask("gooko:macAppIcons"),
   openMediaInApp: (payload) => ask("gooko:openMediaInApp", payload),
   openThirdPartyNotices: () => ask("gooko:openThirdPartyNotices"),
   readPairingClipboard: () => ask("gooko:readPairingClipboard"),

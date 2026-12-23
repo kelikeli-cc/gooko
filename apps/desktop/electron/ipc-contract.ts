@@ -30,6 +30,7 @@ import type {
   UnpairResult,
 } from "../src/clientTypes.ts";
 import type { SystemClock } from "../src/systemClock.ts";
+import type { MacAppIcons } from "./mac-app-icons.ts";
 import type { OpenInAppInfo, OpenInAppKey } from "./open-in-apps.ts";
 
 export interface UploadBinaryPayload {
@@ -48,7 +49,7 @@ export interface UploadProgress {
 }
 
 /** The pages of Privacy & Security the app opens (os-bridge.ts). */
-export type SystemSettingsPane = "accessibility" | "screenRecording" | "reminders" | "calendar";
+export type SystemSettingsPane = "accessibility" | "screenRecording" | "reminders" | "calendar" | "shortcuts";
 
 /** What the preload gives the window as `window.gooko`: the renderer's whole view of the server connection and the Mac. */
 export interface DesktopBridge {
@@ -93,6 +94,8 @@ export interface DesktopBridge {
   openInApp?(path: string, app: OpenInAppKey): Promise<boolean>;
   /** The apps of the "Open in" menu this Mac has, in menu order; none when the server is on another machine. */
   openInApps?(): Promise<OpenInAppInfo[]>;
+  /** The icons of Reminders, Calendar and Shortcuts as this Mac shows them; none off a Mac. */
+  macAppIcons?(): Promise<MacAppIcons>;
   openMediaInApp?(payload: { name: string; dataBase64?: string; bytes?: Uint8Array }): Promise<boolean>;
   /** Opens the packaged app's THIRD_PARTY_NOTICES.txt with the system; false when there is none (a development run). */
   openThirdPartyNotices?(): Promise<boolean>;
@@ -168,6 +171,7 @@ export interface IpcInvokeMap {
   "gooko:pickDirectory": Asks<"pickDirectory">;
   "gooko:openInApp": Asks<"openInApp">;
   "gooko:openInApps": Asks<"openInApps">;
+  "gooko:macAppIcons": Asks<"macAppIcons">;
   "gooko:openMediaInApp": Asks<"openMediaInApp">;
   "gooko:openThirdPartyNotices": Asks<"openThirdPartyNotices">;
   "gooko:readPairingClipboard": Asks<"readPairingClipboard">;

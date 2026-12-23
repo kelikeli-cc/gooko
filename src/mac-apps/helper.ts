@@ -1,4 +1,4 @@
-// Reminders and Calendar of the Mac the server runs on, through EventKit: `gooko-mac-apps`
+// Reminders and Calendar (EventKit) and Shortcuts (Apple events) of the Mac the server runs on: `gooko-mac-apps`
 // (apps/desktop/scripts/gooko-mac-apps.swift), a small program inside the installed Gooko Server.app, runs once per
 // operation with JSON in and JSON out. It is in that bundle because macOS asks for, and remembers, the permission of the
 // bundle whose launcher started the server; a program outside it would be refused without a prompt
@@ -10,14 +10,18 @@ import { join } from "node:path";
 import { clientError } from "../client-errors.ts";
 import type { GookoHome } from "../home.ts";
 import { hostDisplayName } from "../hostname.ts";
-import type { MacAppAccess, MacAppId, MacAppsStatus } from "../protocol.ts";
+import type { MacAppAccess, MacAppId, MacAppStatus, MacAppsStatus } from "../protocol.ts";
 import { loadSettings } from "../settings.ts";
 import { installedHelper } from "../update/system.ts";
 
-export const MAC_APPS: readonly MacAppId[] = ["reminders", "calendar"];
+export const MAC_APPS: readonly MacAppId[] = ["reminders", "calendar", "shortcuts"];
 
 /** EventKit answers in well under a second; without a signed-in desktop it may never. */
 const CALL_MS = 30_000;
+/** macOS now and then never says whether an app may be used; the page asks again. */
+const ACCESS_MS = 10_000;
+/** Longer than the helper lets a shortcut take (`runSeconds`), which then says so itself. */
+export const RUN_MS = 300_000;
 /** The person may be away from the Mac when macOS asks. */
 const ASK_MS = 10 * 60_000;
 
@@ -55,11 +59,21 @@ export interface MacEvent {
   readonly writable: boolean;
 }
 
+export interface MacShortcut {
+  readonly id: string;
+  readonly name: string;
+  readonly takesInput: boolean;
+}
+
 export interface MacData {
-  readonly access?: Readonly<Record<MacAppId, MacAppAccess>>;
+  readonly access?: MacAppAccess;
   readonly places?: readonly MacPlace[];
   readonly reminders?: readonly MacReminder[];
   readonly events?: readonly MacEvent[];
+  readonly shortcuts?: readonly MacShortcut[];
+  /** What a shortcut gave back; `unreadable` when that is not text. */
+  readonly result?: string;
+  readonly unreadable?: boolean;
   readonly total?: number;
 }
 
@@ -81,7 +95,7 @@ const runHelper: RunHelper = (helper, operation, input, timeoutMs) =>
   new Promise((resolve, reject) => {
     const child = execFile(helper, [operation], { encoding: "utf8", timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: 32 * 2 ** 20 }, (error, stdout) => {
       if (!error) return resolve(stdout);
-      reject(new Error(error.killed ? "macOS did not answer in time" : `the Reminders and Calendar helper failed: ${error.message}`));
+      reject(new Error(error.killed ? "macOS did not answer in time" : `the Mac apps helper failed: ${error.message}`));
     });
     // A helper that ended before reading its input says why through its exit.
     child.stdin?.on("error", () => undefined);
@@ -122,27 +136,27 @@ export class MacApps {
   }
 
   async status(): Promise<MacAppsStatus> {
-    const { macApps } = loadSettings(this.#home);
+    const { macApps, trustedShortcuts } = loadSettings(this.#home);
     const { unavailable } = this;
-    // macOS's answer matters only to an app that is on, and asking takes a process.
-    const access =
-      unavailable || !MAC_APPS.some((id) => macApps[id].enabled)
-        ? undefined
-        : await this.call("access").then(
-            (data) => data.access,
-            () => undefined,
-          );
-    const app = (id: MacAppId) => ({
-      settings: macApps[id],
-      ...(access ? { access: access[id] } : {}),
-      ...(access?.[id] === "undecided" && this.#asking.has(id) ? { asking: true } : {}),
-    });
-    return { host: hostDisplayName(), ...(unavailable ? { unavailable } : {}), apps: { reminders: app("reminders"), calendar: app("calendar") } };
+    const app = async (id: MacAppId): Promise<MacAppStatus> => {
+      const settings = macApps[id];
+      // macOS's answer matters only to an app that is on, and asking takes a process.
+      if (unavailable || !settings.enabled) return { settings };
+      const { access } = await this.call("access", { app: id }, ACCESS_MS).catch((): MacData => ({}));
+      return { settings, ...(access ? { access } : {}), ...(access === "undecided" && this.#asking.has(id) ? { asking: true } : {}) };
+    };
+    const [reminders, calendar, shortcuts] = await Promise.all([app("reminders"), app("calendar"), app("shortcuts")]);
+    return {
+      host: hostDisplayName(),
+      ...(unavailable ? { unavailable } : {}),
+      apps: { reminders, calendar, shortcuts },
+      trustedShortcuts,
+    };
   }
 
   /** Has macOS ask on the Mac's screen, unless it is asking already; `status` tells how it went. */
   ask(app: MacAppId): void {
-    if (this.unavailable) throw clientError("Reminders and Calendar are not available on this server", "这台服务端用不了提醒事项和日历");
+    if (this.unavailable) throw clientError("Mac apps are not available on this server", "这台服务端用不了 Mac 应用");
     if (this.#asking.has(app)) return;
     this.#asking.add(app);
     void this.call("ask", { app }, ASK_MS)

@@ -235,6 +235,14 @@
     "running": "正在请求删除日程",
     "done": "请求删除日程"
   },
+  "listShortcuts": {
+    "running": "正在查看快捷指令",
+    "done": "查看快捷指令"
+  },
+  "runShortcut": {
+    "running": "正在运行快捷指令{target}",
+    "done": "运行快捷指令{target}"
+  },
   "browser": {
     "running": "正在操作浏览器：{target}",
     "done": "操作浏览器：{target}"

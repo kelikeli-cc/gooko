@@ -1,4 +1,5 @@
-// The owner's switches for the Mac's Reminders and Calendar (Settings), and macOS's question that goes with them.
+// The owner's switches for the Mac's Reminders, Calendar and Shortcuts (Settings), macOS's question that goes with them,
+// and the shortcuts that run without asking.
 
 import { isAutomationAllowed, makeParamHelpers, unknownRequest } from "../gooko/helpers.ts";
 import type { GookoRequestContext, RequestCall } from "../gooko/requests.ts";
@@ -30,8 +31,14 @@ export async function handleMacAppsRequest(ctx: GookoRequestContext, method: Met
     case "grant_mac_app": {
       const { need } = makeParamHelpers(params);
       const app = MAC_APPS.find((id) => id === need("app"));
-      if (!app) throw new Error("app must be reminders or calendar");
+      if (!app) throw new Error(`app must be one of ${MAC_APPS.join(", ")}`);
       ctx.macApps.ask(app);
+      return ctx.macApps.status();
+    }
+    case "distrust_shortcut": {
+      const { need } = makeParamHelpers(params);
+      const id = need("id");
+      saveSettings(ctx.home, { trustedShortcuts: loadSettings(ctx.home).trustedShortcuts.filter((shortcut) => shortcut.id !== id) });
       return ctx.macApps.status();
     }
     default:

@@ -335,6 +335,8 @@ export type StepVerb =
   | "listEvents"
   | "saveEvent"
   | "deleteEvent"
+  | "listShortcuts"
+  | "runShortcut"
   | "browser"
   | "computer"
   | "listActions"

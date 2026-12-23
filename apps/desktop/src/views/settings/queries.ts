@@ -12,6 +12,7 @@ export const settingsKeys = {
   snapshot: ["settings", "snapshot"],
   automation: ["settings", "automation"],
   macApps: ["settings", "mac-apps"],
+  macAppIcons: ["settings", "mac-app-icons"],
   secrets: ["settings", "secrets"],
   skills: ["settings", "skills"],
   routines: ["settings", "routines"],

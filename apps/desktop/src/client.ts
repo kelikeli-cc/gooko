@@ -30,6 +30,7 @@ import type {
 } from "../../../src/protocol.ts";
 import { runningParts } from "../../../src/shared/draft-parts.ts";
 import type { SystemSettingsPane } from "../electron/ipc-contract.ts";
+import type { MacAppIcons } from "../electron/mac-app-icons.ts";
 import type { OpenInAppInfo, OpenInAppKey } from "../electron/open-in-apps.ts";
 import { EarlierPages } from "./clientEarlier.ts";
 import { reduceClientLiveEvent } from "./clientLive.ts";
@@ -323,6 +324,10 @@ export class GookoClient {
   /** The apps of the "Open in" menu this Mac has; the main process asks Launch Services at most every 30 s. */
   async openInApps(): Promise<OpenInAppInfo[]> {
     return (await this.#bridge?.openInApps?.()) ?? [];
+  }
+
+  async macAppIcons(): Promise<MacAppIcons> {
+    return (await this.#bridge?.macAppIcons?.()) ?? {};
   }
 
   async openMediaInApp(name: string, data: string | Uint8Array): Promise<boolean> {

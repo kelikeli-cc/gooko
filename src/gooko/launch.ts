@@ -180,7 +180,7 @@ export function automationMissing(member: boolean): string {
 
 /** Said to the owner's assistants while both are off for them: a request for one gets pointed to the switch. */
 const MAC_APPS_OFF =
-  "Your person's Apple Reminders and Calendar are off for you. If they ask for something there, say they can turn them on in Gooko's Settings → Integrations.";
+  "Your person's Apple Reminders, Calendar and Shortcuts are off for you. If they ask for something there, say they can turn them on in Gooko's Settings → Integrations.";
 
 const OWNER_MEETS_KEY = "setup.ownerFirstMeeting";
 
@@ -208,7 +208,7 @@ export interface LaunchContext {
   readonly projectSecrets?: (userId: string, projectId: string) => readonly string[];
   /** Whether cua-driver is on the host (default: looked up now); without it no browser or computer tools are offered. */
   readonly cuaDriverInstalled?: () => boolean;
-  /** Reminders and Calendar of the host Mac; without it, or where they are unavailable, nothing is offered or said. */
+  /** Reminders, Calendar and Shortcuts of the host Mac; without it, or where they are unavailable, nothing is offered or said. */
   readonly macApps?: Pick<MacApps, "unavailable">;
 }
 

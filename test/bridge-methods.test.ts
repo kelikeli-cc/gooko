@@ -62,7 +62,7 @@ function inspectBridge(env: Record<string, string>): {
 const registered = (env: Record<string, string>): Set<string> => inspectBridge(env).tools;
 
 /** Reminders and Calendar turned on (they are off by default, and never a member's: test/mac-apps.test.ts). */
-const MAC_APPS = { GOOKO_MAC_APPS: "reminders,calendar" };
+const MAC_APPS = { GOOKO_MAC_APPS: "reminders,calendar,shortcuts" };
 
 const LAUNCH: Record<BridgeAudience, Record<string, string>> = {
   main: { ...MAC_APPS, GOOKO_KIND: "main", GOOKO_MEMBERS: JSON.stringify([{ name: "Bob", assistant: "Gooko" }]) },
@@ -116,6 +116,7 @@ test("subagents: a person's conversations have them, explore gets the read-only 
     "list_calendar_events",
     "list_mcp_servers",
     "list_reminders",
+    "list_shortcuts",
     "mark_time_sensitive",
     "note_project",
     "notify_owner",
@@ -123,6 +124,7 @@ test("subagents: a person's conversations have them, explore gets the read-only 
     "request_secret",
     "request_update",
     "run_schedule",
+    "run_shortcut",
     "run_with_secrets",
     "save_assistant",
     "save_calendar_event",

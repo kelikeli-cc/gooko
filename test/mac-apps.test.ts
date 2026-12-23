@@ -7,7 +7,7 @@ import { handleGookoDialog } from "../src/gooko/dialog.ts";
 import { buildLaunch } from "../src/gooko/launch.ts";
 import type { GookoRequestContext } from "../src/gooko/requests.ts";
 import { handleGookoRequest } from "../src/gooko/requests.ts";
-import { MacApps, type MacEvent, type MacReminder } from "../src/mac-apps/helper.ts";
+import { MacApps, type MacEvent, type MacReminder, type MacShortcut } from "../src/mac-apps/helper.ts";
 import { mainOf } from "../src/people.ts";
 import type { MacAppsStatus, QuestionAttentionPayload } from "../src/protocol.ts";
 import { loadSettings, saveSettings } from "../src/settings.ts";
@@ -33,6 +33,10 @@ const LUNCH: MacEvent = {
 };
 const REVIEW: MacEvent = { ...LUNCH, id: "e2", title: "Design review", attendees: ["Alice", "Bob"], repeats: true };
 
+const LIGHTS: MacShortcut = { id: "sc1", name: "Lights off", takesInput: false };
+const TEXT_ALICE: MacShortcut = { id: "sc2", name: "Text Alice", takesInput: true };
+const TWINS: MacShortcut[] = ["sc3", "sc4"].map((id) => ({ id, name: "Backup", takesInput: false }));
+
 /** A server on a Mac whose helper answers from memory and writes down what it was asked to do. */
 function setup(options: { platform?: NodeJS.Platform; helper?: boolean; access?: string; waitMs?: number } = {}) {
   const home = testHome(scratch("mac-apps"));
@@ -53,13 +57,14 @@ function setup(options: { platform?: NodeJS.Platform; helper?: boolean; access?:
     run: async (_helper, operation, raw) => {
       const input = JSON.parse(raw) as Record<string, unknown>;
       if (operation !== "access") calls.push({ operation, input });
-      const both = () => JSON.stringify({ ok: true, data: { access: { reminders: access, calendar: access } } });
-      if (operation === "access") return both();
+      if (operation === "access") return JSON.stringify({ ok: true, data: { access } });
       if (operation === "ask") {
         await new Promise<void>((resolve) => (answerAsk = resolve));
-        return both();
+        return JSON.stringify({ ok: true, data: {} });
       }
       if (access !== "granted") return JSON.stringify({ ok: false, code: "not_allowed", message: access });
+      if (operation === "list-shortcuts") return JSON.stringify({ ok: true, data: { shortcuts: [LIGHTS, TEXT_ALICE, ...TWINS] } });
+      if (operation === "run-shortcut") return JSON.stringify({ ok: true, data: { result: "done" } });
       const ids = (input.ids ?? [input.id]) as string[];
       const reminders = [MILK, RENT].filter((item) => operation === "list-reminders" || ids.includes(item.id));
       const events = [LUNCH, REVIEW].filter((item) => operation === "list-events" || ids.includes(item.id));
@@ -84,11 +89,11 @@ function setup(options: { platform?: NodeJS.Platform; helper?: boolean; access?:
   const ctx = { home, store, host, macApps, activeRuns: new Map() } as unknown as Parameters<typeof handleGookoDialog>[0];
   const call = (method: string, input: Record<string, unknown> = {}, from = TEST_MAIN) =>
     handleGookoDialog(ctx, store.conversation(from)!, method, input) as Promise<Record<string, unknown>>;
-  const request = (method: "get_mac_apps" | "save_mac_apps" | "grant_mac_app", params: Record<string, unknown> = {}) =>
+  const request = (method: "get_mac_apps" | "save_mac_apps" | "grant_mac_app" | "distrust_shortcut", params: Record<string, unknown> = {}) =>
     handleGookoRequest({ home, store, host, macApps, isDraining: () => false } as unknown as GookoRequestContext, method, params, "k", {
       userId: TEST_USER,
     } as never) as Promise<MacAppsStatus>;
-  const turnOn = () => saveSettings(home, { macApps: { reminders: { enabled: true }, calendar: { enabled: true } } });
+  const turnOn = () => saveSettings(home, { macApps: { reminders: { enabled: true }, calendar: { enabled: true }, shortcuts: { enabled: true } } });
   /** The card waiting now, answered with `answer`. */
   const card = async (answer: string, note?: string) => {
     for (let i = 0; i < 100 && !asks.waiting(TEST_MAIN); i++) await new Promise((resolve) => setTimeout(resolve, 2));
@@ -142,7 +147,7 @@ test("the tools are the owner's alone, whatever the switches say", async () => {
   await assert.rejects(call("list_calendar_events", {}, theirs), /owner's/);
   const launch = (id: string, apps: Pick<MacApps, "unavailable"> = macApps) =>
     buildLaunch({ home, store, activeRunSchedule: () => undefined, sessionPort: () => undefined, macApps: apps }, store.conversation(id)!);
-  assert.equal((await launch(TEST_MAIN)).env?.GOOKO_MAC_APPS, "reminders,calendar");
+  assert.equal((await launch(TEST_MAIN)).env?.GOOKO_MAC_APPS, "reminders,calendar,shortcuts");
   assert.equal((await launch("s1")).env?.GOOKO_MAC_APPS, undefined);
   assert.equal((await launch(theirs)).env?.GOOKO_MAC_APPS, undefined);
   assert.equal((await launch(TEST_MAIN, { unavailable: "mac" })).env?.GOOKO_MAC_APPS, undefined);
@@ -155,7 +160,7 @@ test("a server that is not on a Mac, or whose Gooko.app is older, says so and ke
   ] as const) {
     const { home, request, calls, call, turnOn } = setup(options);
     assert.equal((await request("get_mac_apps")).unavailable, unavailable);
-    await assert.rejects(request("save_mac_apps", { reminders: { enabled: true } }), zhError(/用不了提醒事项和日历/));
+    await assert.rejects(request("save_mac_apps", { reminders: { enabled: true } }), zhError(/用不了 Mac 应用/));
     assert.equal(loadSettings(home).macApps.reminders.enabled, false);
     // Turned on before the home moved to such a server.
     turnOn();
@@ -253,6 +258,48 @@ test("changing an event asks first when other people are in it, and never in a b
   saveSettings(home, { macApps: { calendar: { enabled: true, scopes: { main: true, session: false, run: true } } } });
   await assert.rejects(call("save_calendar_event", { callId: "c4", id: "e2", title: "Moved" }, "run-1"), /background run/);
   assert.deepEqual(did(), ["save-event", "save-event"]);
+});
+
+test("a shortcut runs after a yes each time, until its owner lets that one always run, and asks again once they take it back", async () => {
+  const { home, call, card, calls, request } = setup();
+  saveSettings(home, { macApps: { shortcuts: { enabled: true, scopes: { run: true } } } });
+  const ran = () => calls.filter((c) => c.operation === "run-shortcut").map((c) => c.input);
+
+  const refused = call("run_shortcut", { callId: "c1", name: "Text Alice", input: "On my way" });
+  const question = await card("Don’t run");
+  assert.deepEqual(
+    question.facts?.map((fact) => fact.value),
+    ["On my way"],
+  );
+  assert.equal((await refused).done, false);
+  assert.deepEqual(ran(), []);
+
+  const once = call("run_shortcut", { callId: "c2", name: "text alice", input: "On my way" });
+  await card("Run");
+  assert.deepEqual(await once, { ok: true, done: true, ran: "Text Alice", result: "done" });
+  assert.deepEqual(ran(), [{ id: "sc2", text: "On my way" }]);
+  await assert.rejects(call("run_shortcut", { callId: "c3", name: "Text Alice" }, "run-1"), /Nobody is there to say yes/);
+
+  const always = call("run_shortcut", { callId: "c4", name: "Lights off" });
+  await card("Always run this one");
+  await always;
+  await call("run_shortcut", { callId: "c5", name: "Lights off" });
+  await call("run_shortcut", { callId: "c6", name: "Lights off" }, "run-1");
+  assert.equal(ran().length, 4);
+  // Of that one only.
+  await assert.rejects(call("run_shortcut", { callId: "c7", name: "Text Alice" }, "run-1"), /Nobody is there to say yes/);
+
+  assert.deepEqual((await request("distrust_shortcut", { id: "sc1" })).trustedShortcuts, []);
+  await assert.rejects(call("run_shortcut", { callId: "c8", name: "Lights off" }, "run-1"), /Nobody is there to say yes/);
+});
+
+test("a shortcut that is not there, or whose name several have, is never guessed", async () => {
+  const { call, did, turnOn } = setup();
+  turnOn();
+  await assert.rejects(call("run_shortcut", { callId: "c1", name: "Lights" }), /no shortcut “Lights”/);
+  await assert.rejects(call("run_shortcut", { callId: "c2", name: "Backup" }), /sc3, sc4/);
+  await assert.rejects(call("run_shortcut", { callId: "c3", name: "Lights off", id: "sc2" }), /no shortcut/);
+  assert.deepEqual(did(), []);
 });
 
 test("dates are the person's: their clock, whole days to the last second, offsets as given", async () => {
