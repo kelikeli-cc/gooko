@@ -6,6 +6,7 @@
 // - Keeps staged attachments in memory across conversation switches (including in-flight uploads) and revokes blob URLs
 //   only when attachments are removed, sent, evicted, or cleared on archive/unpair.
 import { useCallback, useSyncExternalStore } from "react";
+import { parseQuote } from "../../../src/shared/message-quote.ts";
 import type { DraftRecord, FileObject, MessageQuote } from "./client.ts";
 import { isRenderableInlineImageMime, isSvgMime, isVideoMime } from "./files/resolver.ts";
 
@@ -65,12 +66,6 @@ type DraftContent = Pick<StoredTextDraft, "text" | "files" | "quote">;
 
 /** Text, files or a quote: anything to keep. */
 const hasContent = (entry: DraftContent | undefined) => Boolean(entry && (entry.text.trim() || entry.files?.length || entry.quote));
-
-/** What a draft holds besides its text, for a change to the text alone. */
-const besidesText = (entry: StoredTextDraft | undefined): Pick<StoredTextDraft, "files" | "quote"> => ({
-  ...(entry?.files ? { files: entry.files } : {}),
-  ...(entry?.quote ? { quote: entry.quote } : {}),
-});
 
 const sameQuote = (a: MessageQuote | undefined, b: MessageQuote | undefined) => a?.text === b?.text && a?.seq === b?.seq;
 
@@ -155,14 +150,14 @@ export function createDraftStore(
           let pruned = false;
           for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
             if (!k || !v || typeof v !== "object") continue;
-            const entry = v as { text?: unknown; updatedAt?: unknown; dirtyCloud?: unknown; files?: unknown; quote?: MessageQuote };
+            const entry = v as { text?: unknown; updatedAt?: unknown; dirtyCloud?: unknown; files?: unknown; quote?: unknown };
             if (typeof entry.text !== "string") continue;
             const files =
               Array.isArray(entry.files) && entry.files.length > 0
                 ? (entry.files as FileObject[]).filter((f) => f && typeof f.id === "string" && typeof f.name === "string" && typeof f.mediaType === "string")
                 : undefined;
             const validFiles = files && files.length > 0 ? files : undefined;
-            const quote = typeof entry.quote?.text === "string" && entry.quote.text ? entry.quote : undefined;
+            const quote = parseQuote(entry.quote);
             const empty = !entry.text.trim() && !validFiles && !quote;
             const isTombstone = empty && entry.dirtyCloud === true && isCloudKey(k);
             if (empty && !isTombstone) continue;
@@ -291,7 +286,7 @@ export function createDraftStore(
         const current = textMap.get(key);
         if (current && current.updatedAt === updatedAt && current.dirtyCloud) {
           if (!hasContent(current)) textMap.delete(key);
-          else textMap.set(key, { text: current.text, updatedAt: current.updatedAt, ...besidesText(current) });
+          else textMap.set(key, { ...current, dirtyCloud: undefined });
           scheduleSave();
         }
       })
@@ -329,6 +324,13 @@ export function createDraftStore(
     }
   }
 
+  /** Changes one part of a draft on this device: the rest of it stays, and all of it is stamped now and owed to the cloud. */
+  function edit(key: string, change: Partial<DraftContent>): StoredTextDraft {
+    const next = { text: "", ...textMap.get(key), ...change, updatedAt: now(), dirtyCloud: true };
+    textMap.set(key, next);
+    return next;
+  }
+
   function revokeList(list: readonly DraftAttachment[] | undefined): void {
     if (!list) return;
     for (const item of list) revokeBlobUrl(item.previewUrl);
@@ -342,12 +344,10 @@ export function createDraftStore(
     const entry = textMap.get(key);
     const text = seedText?.trim() ? seedText.slice(0, MAX_DRAFT_CHARS) : (entry?.text ?? "");
     if (text === (entry?.text ?? "") && sameFiles(entry?.files, refs) && !(entry && recoveredDrafts.has(entry))) return false;
-    const ts = now();
-    const quote = entry?.quote;
-    textMap.set(key, { text, updatedAt: ts, ...(refs.length ? { files: refs } : {}), ...(quote ? { quote } : {}), dirtyCloud: true });
+    const { updatedAt } = edit(key, { text, files: refs.length ? refs : undefined });
     enforceLimit();
     scheduleSave();
-    if (push) scheduleCloudPush(key, text, ts, true);
+    if (push) scheduleCloudPush(key, text, updatedAt, true);
     return true;
   }
 
@@ -392,27 +392,19 @@ export function createDraftStore(
       const prevEntry = currentDraft(key);
       const existing = prevEntry?.text ?? "";
       if (clamped === existing) return;
-      const ts = now();
-      const kept = besidesText(prevEntry);
       if (!clamped.trim()) {
         if (!prevEntry?.text.trim()) return;
-        if (isCloudKey(key)) {
-          // Keep a dirty tombstone until the server acknowledges the clear so reconnect never resurrects it.
-          textMap.set(key, { text: "", updatedAt: ts, ...kept, dirtyCloud: true });
-        } else if (kept.files || kept.quote) {
-          textMap.set(key, { text: "", updatedAt: ts, ...kept });
-        } else {
-          textMap.delete(key);
-        }
+        // Keep a dirty tombstone until the server acknowledges the clear so reconnect never resurrects it.
+        if (isCloudKey(key) || prevEntry.files) scheduleCloudPush(key, "", edit(key, { text: "" }).updatedAt, true);
+        else textMap.delete(key);
         scheduleSave();
-        scheduleCloudPush(key, "", ts, true);
         emit(key);
         return;
       }
-      textMap.set(key, { text: clamped, updatedAt: ts, ...kept, dirtyCloud: true });
+      const { updatedAt } = edit(key, { text: clamped });
       enforceLimit();
       scheduleSave();
-      scheduleCloudPush(key, clamped, ts, false);
+      scheduleCloudPush(key, clamped, updatedAt, false);
       emit(key);
     },
 
@@ -420,21 +412,14 @@ export function createDraftStore(
       return currentDraft(key)?.quote;
     },
 
-    setQuote(key: string, quote: MessageQuote | undefined): void {
-      const entry = currentDraft(key);
-      if (sameQuote(entry?.quote, quote)) return;
-      const next: StoredTextDraft = {
-        text: entry?.text ?? "",
-        updatedAt: now(),
-        ...(entry?.files ? { files: entry.files } : {}),
-        ...(quote ? { quote } : {}),
-        ...(isCloudKey(key) ? { dirtyCloud: true } : {}),
-      };
-      if (hasContent(next) || isCloudKey(key)) textMap.set(key, next);
-      else textMap.delete(key);
+    setQuote(key: string, picked: MessageQuote | undefined): void {
+      // Cut as the host cuts it: a whole long message is not kept here and sent again with every change to the text.
+      const quote = parseQuote(picked);
+      if (!isCloudKey(key) || sameQuote(currentDraft(key)?.quote, quote)) return;
+      const { text, updatedAt } = edit(key, { quote });
       enforceLimit();
       scheduleSave();
-      scheduleCloudPush(key, next.text, next.updatedAt, true);
+      scheduleCloudPush(key, text, updatedAt, true);
       emit();
     },
 
@@ -505,12 +490,10 @@ export function createDraftStore(
       }
       const stored = textMap.get(key);
       // The quote goes with the message sent; one picked meanwhile is for the next.
-      const current = stored && quote && sameQuote(stored.quote, quote) ? { ...stored, quote: undefined } : stored;
-      if (current && (current !== stored || current.text === expectedText)) {
-        const ts = now();
-        const text = current.text === expectedText ? "" : current.text;
-        if (isCloudKey(key)) textMap.set(key, { text, updatedAt: ts, ...besidesText(current), dirtyCloud: true });
-        else if (text || current.quote) textMap.set(key, { text, updatedAt: ts, ...besidesText(current) });
+      const quoteSent = Boolean(quote && sameQuote(stored?.quote, quote));
+      if (stored && (quoteSent || stored.text === expectedText)) {
+        const text = stored.text === expectedText ? "" : stored.text;
+        if (isCloudKey(key)) edit(key, { text, ...(quoteSent ? { quote: undefined } : {}) });
         else textMap.delete(key);
         scheduleSave();
         push = true;

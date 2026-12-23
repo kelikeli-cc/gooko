@@ -202,7 +202,7 @@ export function queryOwnerWrote(db: DatabaseSync, conversationId: string): boole
 export function queryUndeliveredCommands(db: DatabaseSync, conversationId: string, inFlight: ReadonlySet<string>): { key: string; message: string }[] {
   const rows = db
     .prepare(
-      "SELECT key, command, state, disposition, origin, intent, details, file_ids, created_at FROM commands WHERE conversation_id = ? AND state IN ('pending', 'sent', 'unknown') ORDER BY created_at",
+      `SELECT key, command, state, disposition, origin, intent, details, file_ids, created_at, ${MARKED_COMMAND} AS marked FROM commands WHERE conversation_id = ? AND state IN ('pending', 'sent', 'unknown') ORDER BY created_at`,
     )
     .all(conversationId) as {
     key: string;
@@ -214,6 +214,7 @@ export function queryUndeliveredCommands(db: DatabaseSync, conversationId: strin
     details: string | null;
     file_ids: string | null;
     created_at: number;
+    marked: number;
   }[];
   if (rows.length === 0) return [];
   const minCreatedAt = rows[0]!.created_at - 5000;
@@ -234,7 +235,7 @@ export function queryUndeliveredCommands(db: DatabaseSync, conversationId: strin
   try {
     for (const row of rows) {
       if (row.state === "pending" && inFlight.has(row.key)) continue;
-      const command = JSON.parse(row.command) as { type: string; message?: string; language?: string; files?: FileObject[]; quote?: unknown };
+      const command = JSON.parse(row.command) as { type: string; message?: string; language?: string; files?: FileObject[] };
       const details = parseInputDetails(row.details);
       const rawMessage =
         command.type === "answer" && details?.kind === "answer"
@@ -248,7 +249,7 @@ export function queryUndeliveredCommands(db: DatabaseSync, conversationId: strin
         continue;
       }
       // Match by recorded command_key first (exact for every marked command); text fallback ONLY for plain unmarked chat.
-      const allowTextFallback = !row.file_ids && !command.quote && (row.intent === null || row.intent === "chat") && Boolean(trimmed);
+      const allowTextFallback = !row.marked && Boolean(trimmed);
       const match =
         stored.find((entry) => !entry.used && entry.key === row.key) ??
         (allowTextFallback

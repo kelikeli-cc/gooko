@@ -4,14 +4,13 @@
 import { Popover } from "@base-ui/react/popover";
 import * as stylex from "@stylexjs/stylex";
 import { memo, useContext, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/Button.tsx";
 import { away, floatingStyles } from "@/components/ui/floating.tsx";
 import { sx } from "@/components/ui/sx.ts";
 import { IconArrowCornerUpLeft } from "@/icons/central";
-import { colors } from "@/theme/tokens.stylex";
-import type { ProjectedEntry } from "../../../../../src/protocol.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
-import { QuoteActionsContext, type QuotedSelection, quotedSelection, quotedSeq } from "./quoting.ts";
+import { type DrawnMessage, QuoteActionsContext, type QuotedSelection, quotedSelection, quotedSeq } from "./quoting.ts";
 
 /** Where the button hangs: the selection, or the part of it on screen when it starts above the conversation's top. */
 function anchorOf({ range, item }: QuotedSelection, scrollEl: HTMLElement) {
@@ -27,7 +26,13 @@ function anchorOf({ range, item }: QuotedSelection, scrollEl: HTMLElement) {
   };
 }
 
-export const QuoteToolbar = memo(function QuoteToolbar({ scrollEl, entries }: { scrollEl: HTMLDivElement | null; entries: readonly ProjectedEntry[] }) {
+export const QuoteToolbar = memo(function QuoteToolbar({
+  scrollEl,
+  items,
+}: {
+  scrollEl: HTMLDivElement | null;
+  items: readonly (DrawnMessage & { readonly id: string })[];
+}) {
   const { quote } = useContext(QuoteActionsContext);
   const enabled = Boolean(quote);
   const t = useT();
@@ -78,7 +83,8 @@ export const QuoteToolbar = memo(function QuoteToolbar({ scrollEl, entries }: { 
 
   const take = () => {
     if (!selected || !quote) return;
-    const seq = quotedSeq(entries, selected.itemId);
+    const message = items.find((item) => item.id === selected.itemId);
+    const seq = message && quotedSeq(message);
     document.getSelection()?.removeAllRanges();
     setSelected(undefined);
     quote({ text: selected.text, ...(seq ? { seq } : {}) });
@@ -102,10 +108,15 @@ export const QuoteToolbar = memo(function QuoteToolbar({ scrollEl, entries }: { 
             className={(s) => sx(floatingStyles.surface, styles.bar, away(s) && floatingStyles.away)}
           >
             {/* The press must not take the selection it is about. */}
-            <button type="button" {...stylex.props(styles.button)} onMouseDown={(event) => event.preventDefault()} onClick={take}>
-              <Icon icon={IconArrowCornerUpLeft} size={14} />
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<Icon icon={IconArrowCornerUpLeft} size={14} />}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={take}
+            >
               {t("chat.quote")}
-            </button>
+            </Button>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -115,23 +126,4 @@ export const QuoteToolbar = memo(function QuoteToolbar({ scrollEl, entries }: { 
 
 const styles = stylex.create({
   bar: { minWidth: 0, padding: 3, borderRadius: 10 },
-  button: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 6,
-    height: 26,
-    paddingInline: 8,
-    borderWidth: 0,
-    borderRadius: 7,
-    backgroundColor: { default: "transparent", ":hover": colors.hover, ":active": colors.select },
-    color: colors.strong,
-    fontFamily: "inherit",
-    fontSize: 12.5,
-    fontWeight: 500,
-    lineHeight: "18px",
-    whiteSpace: "nowrap",
-    userSelect: "none",
-    transitionProperty: "background-color",
-    transitionDuration: "120ms",
-  },
 });

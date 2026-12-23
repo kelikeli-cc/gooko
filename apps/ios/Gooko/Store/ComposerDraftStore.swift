@@ -44,6 +44,10 @@ public final class ComposerDraftStore {
     /// Bumped when a full `welcome` snapshot reconciles drafts.
     public private(set) var remoteSnapshotRevision: Int = 0
 
+    /// Bumped when a quote is picked, taken out or synced: the chat reads its quote, and must not be drawn again for every
+    /// step of an upload (`revision`).
+    public private(set) var quoteRevision: Int = 0
+
     @ObservationIgnored private var previewCache: [String: String] = [:]
 
     @ObservationIgnored public var cloudPusher: (@MainActor (String, DraftRecord) async -> Bool)?
@@ -136,7 +140,7 @@ public final class ComposerDraftStore {
 
     /// What the draft replies to.
     public func quote(for key: String) -> MessageQuote? {
-        _ = revision
+        _ = quoteRevision
         return textDrafts[key]?.quote
     }
 
@@ -145,6 +149,7 @@ public final class ComposerDraftStore {
         guard Self.isCloudKey(key), textDrafts[key]?.quote != quote else { return }
         edit(key) { $0.quote = quote }
         enforceLimit()
+        quoteRevision &+= 1
         revision &+= 1
         listPreviewRevision &+= 1
         schedulePersist()
@@ -273,6 +278,7 @@ public final class ComposerDraftStore {
                     $0.text = ""
                     if $0.quote == quote { $0.quote = nil }
                 }
+                if quote != nil { quoteRevision &+= 1 }
             } else {
                 textDrafts.removeValue(forKey: key)
             }
@@ -305,6 +311,7 @@ public final class ComposerDraftStore {
         cloudTasks.removeValue(forKey: key)?.cancel()
         let prev = textDrafts[key]
         let hadContent = prev?.hasContent ?? false
+        if prev?.quote != nil { quoteRevision &+= 1 }
         if prev != nil {
             if syncCloud && Self.isCloudKey(key) {
                 let ts = nowMs()
@@ -339,6 +346,7 @@ public final class ComposerDraftStore {
         dirty = true
         flush()
         if hadAny {
+            quoteRevision &+= 1
             revision &+= 1
             listPreviewRevision &+= 1
         }
@@ -427,6 +435,7 @@ public final class ComposerDraftStore {
             previewCache.removeAll()
             enforceLimit()
             schedulePersist()
+            quoteRevision &+= 1
             revision &+= 1
             listPreviewRevision &+= 1
             remoteSnapshotRevision &+= 1
@@ -439,6 +448,7 @@ public final class ComposerDraftStore {
         guard Self.isCloudKey(conversation) else { return }
         if let local = textDrafts[conversation], local.updatedAt > updatedAt { return }
         cloudTasks.removeValue(forKey: conversation)?.cancel()
+        if textDrafts[conversation]?.quote != quote { quoteRevision &+= 1 }
         let clamped = text.count > Self.maxDraftChars ? String(text.prefix(Self.maxDraftChars)) : text
         if clamped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && files.isEmpty && quote == nil {
             let hadRefs = (stagedAttachments[conversation] ?? []).contains { $0.uploadedFile != nil }

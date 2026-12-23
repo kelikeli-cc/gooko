@@ -1,8 +1,9 @@
 import UIKit
 
 extension ChatHistoryController {
-    /// What a long press offers for some text of a row: the whole message, or one part of it.
-    func textActions(_ text: String, of row: ChatRow, copyTitle: String) -> [UIAction] {
+    /// What a long press offers for some text of a row: the whole message, or one part of it. `quoting` is that text as
+    /// a quote of it reads.
+    func textActions(_ text: String, quoting: String, of row: ChatRow, copyTitle: String) -> [UIAction] {
         let seq = viewModel.quotedSeq(itemId: row.id)
         var actions = [
             UIAction(title: copyTitle, image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
@@ -17,10 +18,9 @@ extension ChatHistoryController {
             },
         ]
         if let onQuote {
-            let whole = text == row.copyableText
             actions.insert(
                 UIAction(title: L10n.t("chat.quote"), image: UIImage(systemName: "arrow.turn.up.left")) { _ in
-                    onQuote(MessageQuote(text: whole ? row.quotableText ?? text : text, seq: seq))
+                    onQuote(MessageQuote(text: quoting, seq: seq))
                 }, at: 0)
         }
         return actions

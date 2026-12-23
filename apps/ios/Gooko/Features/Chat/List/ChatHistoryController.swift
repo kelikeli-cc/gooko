@@ -1153,7 +1153,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
                 children.append(
                     UIMenu(
                         title: region.title, options: .displayInline,
-                        children: textActions(region.text, of: row, copyTitle: L10n.t("chat.context.copySection"))))
+                        children: textActions(
+                            region.text, quoting: region.text, of: row, copyTitle: L10n.t("chat.context.copySection"))))
             }
             if let self, let text = row.copyableText {
                 let share = UIAction(
@@ -1162,7 +1163,9 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
                 children.append(
                     UIMenu(
                         options: .displayInline,
-                        children: textActions(text, of: row, copyTitle: L10n.t("chat.context.copyAll")) + [share]))
+                        children: textActions(
+                            text, quoting: row.quotableText ?? text, of: row, copyTitle: L10n.t("chat.context.copyAll"))
+                            + [share]))
             }
             return UIMenu(children: children)
         })

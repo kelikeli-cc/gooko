@@ -37,17 +37,13 @@ public enum MarkdownPlainText {
 
     /// The same, with the line breaks kept and code blocks as written.
     public static func lines(_ raw: String) -> String {
-        var fence: String?
+        var open: String?
         var out: [String] = []
-        for line in raw.prefix(16_384).split(separator: "\n", omittingEmptySubsequences: false) {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if let open = fence {
-                if trimmed.hasPrefix(open) { fence = nil } else { out.append(String(line)) }
-            } else if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
-                fence = String(trimmed.prefix(3))
-            } else {
-                out.append(strip(String(line)))
-            }
+        for line in raw.prefix(16_384).components(separatedBy: "\n") {
+            let inside = open != nil
+            open = GookoURI.nextFence(open, line)
+            if inside != (open != nil) { continue }
+            out.append(inside ? line : strip(line))
         }
         return out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }

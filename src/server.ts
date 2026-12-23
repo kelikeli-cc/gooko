@@ -24,10 +24,10 @@ import type {
   ClientPresenceState,
   DesktopNotification,
   DevicePlatform,
+  DraftRecord,
   FileObject,
   HistoryAroundResponse,
   HostInfo,
-  MessageQuote,
   OnlineDeviceInfo,
   ServerMessage,
   SubscribeSpec,
@@ -265,15 +265,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     }
   };
 
-  const broadcastDraft = (
-    conversation: string,
-    text: string,
-    updatedAt: number,
-    exclude?: WebSocket,
-    sourceDeviceId?: string,
-    files?: readonly FileObject[],
-    quote?: MessageQuote,
-  ) => {
+  const broadcastDraft = (conversation: string, { text, updatedAt, files, quote }: DraftRecord, exclude?: WebSocket, sourceDeviceId?: string) => {
     const payload = JSON.stringify({
       t: "draft",
       conversation,
@@ -289,7 +281,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
       if (socket !== exclude && writable(socket)) socket.send(payload);
     }
   };
-  const offDraftCleared = options.store.onDraftCleared((conversation, updatedAt) => broadcastDraft(conversation, "", updatedAt));
+  const offDraftCleared = options.store.onDraftCleared((conversation, updatedAt) => broadcastDraft(conversation, { text: "", updatedAt }));
 
   /** Who is where changed for these people: push routing looks again (a held phone push may go now). */
   const presenceChanged = (userIds: Iterable<string>) => {
@@ -656,7 +648,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
                 const userId = client.userId;
                 const resolveFiles = fileIds !== undefined ? () => options.store.files.resolveOwned(userId, fileIds) : undefined;
                 const saved = options.store.setDraft(convId, text, updatedAt, resolveFiles, quote);
-                if (saved.applied) broadcastDraft(convId, saved.text, saved.updatedAt, socket, client.deviceId, saved.files, saved.quote);
+                if (saved.applied) broadcastDraft(convId, saved, socket, client.deviceId);
                 return saved;
               },
             } satisfies Record<MethodsIn<"connection">, (() => unknown) | undefined>;

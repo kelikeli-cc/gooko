@@ -13,21 +13,14 @@ export interface QuoteActions {
 
 export const QuoteActionsContext = createContext<QuoteActions>({});
 
-/**
- * The entry a jump back to the message drawn as `itemId` should aim at: a person's message itself, and for an
- * assistant's turn its last words, since a jump to one of its tool calls would open its steps.
- */
-export function quotedSeq(entries: readonly ProjectedEntry[], itemId: string): number | undefined {
-  const start = entries.findIndex((entry) => entry.id === itemId);
-  const first = entries[start];
-  if (first?.kind !== "assistant") return first?.seq;
-  let seq = first.seq;
-  for (const entry of entries.slice(start + 1)) {
-    if (entry.kind === "tool_result" || entry.kind === "hidden") continue;
-    if (entry.kind !== "assistant") break;
-    if (entry.parts.some((part) => part.type === "text" && part.text.trim())) seq = entry.seq;
-  }
-  return seq;
+/** A message as the list draws it: a person's own, or an assistant's turn. */
+export type DrawnMessage = { readonly entry: ProjectedEntry } | { readonly entries: readonly ProjectedEntry[] };
+
+/** The entry a jump back to a message should aim at: of a turn its last words, since a jump to a tool call would open its steps. */
+export function quotedSeq(message: DrawnMessage): number | undefined {
+  if ("entry" in message) return message.entry.seq;
+  const words = message.entries.findLast((entry) => entry.kind === "assistant" && entry.parts.some((part) => part.type === "text" && part.text.trim()));
+  return (words ?? message.entries[0])?.seq;
 }
 
 export interface QuotedSelection {
@@ -54,8 +47,9 @@ export function quotedSelection(root: HTMLElement): QuotedSelection | undefined 
     const inside = range.cloneRange();
     if (!item.contains(range.startContainer)) inside.setStart(item, 0);
     if (!item.contains(range.endContainer)) inside.setEnd(item, item.childNodes.length);
+    if (inside.toString().trim() !== words) continue;
     const text = selection.toString().trim();
-    if (text && inside.toString().trim() === words) return { text, range: inside, item, itemId: item.dataset.itemId! };
+    if (text) return { text, range: inside, item, itemId: item.dataset.itemId! };
   }
   return undefined;
 }

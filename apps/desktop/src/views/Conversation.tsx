@@ -215,8 +215,8 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const showDecisionReceipt = Boolean(absorbedAnswerItems && absorbedAnswerItems.length > 0) && latestAskedQuestions.length > 0 && !pendingAskCallId;
   const visibleAskedBatches = askedBatches.filter((batch) => batch.callId === pendingAskCallId || !hasStructuredAnswer);
   const copySource = folded.folded ? (folded.finalText?.text ?? "") : assistantText;
-  const answerSeq = quotedSeq(entries, entries[0]?.id ?? "");
   const showCopy = !streaming && Boolean(copySource.trim());
+  const answerSeq = showCopy ? quotedSeq({ entries }) : undefined;
   const turnTimestamp = streaming ? undefined : base.repliedAt;
   const hasVisibleSegments = folded.folded
     ? foldedSteps.length > 0 || Boolean(folded.finalText)
@@ -1204,7 +1204,7 @@ export function Conversation({
         streaming={view.state.streaming}
         onScrollToBottom={scrollToBottom}
       />
-      <QuoteToolbar scrollEl={scrollEl} entries={view.entries} />
+      <QuoteToolbar scrollEl={scrollEl} items={items} />
     </div>
   );
 }
