@@ -60,7 +60,7 @@
 "settings.appearance.light" = "浅色";
 "settings.appearance.dark" = "深色";
 "settings.section.connection" = "当前连接";
-"settings.hostFallback" = "Gooko 主机";
+"settings.hostFallback" = "你的电脑";
 "settings.reconnect" = "重连";
 "settings.signedInAs" = "登录为";
 "settings.httpProxy" = "HTTP 代理";
@@ -68,7 +68,7 @@
 "settings.fingerprint" = "安全校验码";
 "settings.secrets" = "密钥";
 "settings.section.diagnostics" = "高级与诊断";
-"settings.candidateUrls" = "主机地址";
+"settings.candidateUrls" = "连接地址";
 "settings.diagnosticsLogs" = "连接日志";
 "devices.title" = "设备";
 "devices.onlineCount.one" = "%lld 台在线";
@@ -77,7 +77,7 @@
 "devices.removeTitle" = "移除「%@」？";
 "devices.removeMessage" = "移除后需重新配对才能连接";
 "devices.online" = "在线";
-"devices.onlineHost" = "在线，主机";
+"devices.onlineHost" = "在线，运行 Gooko";
 "devices.lastSeen" = "上次在线：%@";
 "devices.neverSeen" = "还没连接过";
 "devices.pairNew" = "配对新设备";
@@ -87,7 +87,7 @@
 "devices.pairExpired" = "配对码已过期";
 "devices.securityCode" = "安全校验码 %@";
 "devices.pairRefresh" = "重新生成";
-"devices.pairFailed" = "主机没有返回配对码";
+"devices.pairFailed" = "电脑没有返回配对码";
 "settings.thisDevice" = "本机";
 "settings.renameDevice.title" = "重命名设备";
 "settings.renameDevice.placeholder" = "设备名称";
@@ -118,7 +118,7 @@
 "push.sendTest" = "发送测试通知";
 "push.testFailed" = "测试通知发送失败";
 "push.statusNotEntitled" = "当前安装包不支持推送通知";
-"push.statusHostNotReady" = "主机尚未配置推送服务";
+"push.statusHostNotReady" = "电脑上还没配置推送通知";
 "push.statusDenied" = "推送通知已在系统设置中关闭";
 "push.statusSyncing" = "正在同步推送配置…";
 "push.footerSmart" = "端到端加密，电脑未读时再推到手机";
@@ -134,10 +134,10 @@
 "pairing.pasteAndConnect" = "粘贴并连接";
 "pairing.linkSheetTitle" = "配对链接";
 "pairing.hostName" = "名称";
-"pairing.confirmHostTitle" = "核对主机";
+"pairing.confirmHostTitle" = "确认电脑";
 "pairing.fingerprintFooter" = "请确认与电脑上显示的校验码一致";
 "pairing.fingerprintSection" = "安全校验码";
-"pairing.urlsSection" = "主机地址";
+"pairing.urlsSection" = "连接地址";
 "pairing.confirmConnect" = "连接";
 "pairing.qr.hint" = "对准配对二维码";
 "pairing.qr.unavailableTitle" = "无法使用摄像头";
@@ -152,8 +152,8 @@
 "error.pairing.missingFingerprint" = "配对链接缺少安全校验码";
 "error.pairing.missingCode" = "配对链接缺少配对码";
 "error.pairing.noValidUrls" = "配对链接缺少可用的 wss:// 地址";
-"error.transport.invalidUrl" = "主机地址格式有误：%@";
-"error.transport.fingerprintMismatch" = "主机安全校验码不一致，请重新扫码配对";
+"error.transport.invalidUrl" = "连接地址格式有误：%@";
+"error.transport.fingerprintMismatch" = "安全校验码不一致，请重新扫码配对";
 "error.transport.handshakeTimeout" = "连接超时（%@）";
 "error.transport.closedBeforeOpen" = "建立连接前已断开（%@：%@）";
 "error.transport.pairingFailed" = "配对失败：%@";
@@ -161,11 +161,11 @@
 "error.transport.revoked" = "这台设备已被移除，请重新扫码配对";
 "error.transport.unauthorized" = "设备凭证已失效，请重新扫码配对";
 "error.transport.disconnected" = "连接已断开";
-"error.transport.noAddresses" = "没有可用的主机地址";
+"error.transport.noAddresses" = "没有可用的连接地址";
 "error.keychain.unexpectedStatus" = "钥匙串访问失败（状态码 %lld）";
 "error.url.format" = "地址须为 wss://host[:port] 格式";
 "error.notPaired" = "尚未配对";
-"error.notConnected" = "当前未连接到主机";
+"error.notConnected" = "未连接到电脑";
 "error.supersededByRetry" = "已被新的重试替代";
 "error.ackTimeout" = "等待确认超时，重试即可";
 "error.sendFailed" = "发送失败，检查网络后重试";
@@ -197,7 +197,7 @@
 "home.empty.searchPrompt" = "输入关键词搜索消息";
 "home.empty.noConversations" = "还没有对话";
 "home.empty.noProjects" = "暂无项目与助手";
-"home.empty.connecting" = "正在连接 Gooko 主机…";
+"home.empty.connecting" = "正在连接你的电脑…";
 "home.terminalBanner" = "请重新配对以恢复连接";
 "home.repairAction" = "重新配对";
 "compat.serverOlder" = "服务端版本较旧";
@@ -528,7 +528,7 @@
 "secrets.tempHeader" = "临时密钥";
 "secrets.savedEmpty" = "还没有保存密钥";
 "secrets.savedHeader" = "已保存";
-"secrets.savedFooter" = "加密保存在主机，不写入聊天记录";
+"secrets.savedFooter" = "加密保存在电脑上，不写入聊天记录";
 "secrets.remainingMinutes.one" = "剩 %lld 分钟";
 "secrets.remainingMinutes.other" = "剩 %lld 分钟";
 "secrets.meta.updatedUsed" = "更新于 %@，最近使用 %@";
@@ -744,7 +744,7 @@
 "log.pairingStart" = "开始配对，候选地址 %lld 个";
 "log.pairingSuccess" = "配对成功，设备 ID：%@";
 "log.pairingRejected" = "配对被拒绝：%@";
-"log.syncHostUrls" = "同步主机地址列表（共 %lld 个）";
+"log.syncHostUrls" = "同步连接地址（共 %lld 个）";
 "log.addedUrl" = "新增候选地址（共 %lld 个）";
 "log.removedUrl" = "移除候选地址（剩余 %lld 个）";
 "log.reason.addedUrl" = "新增候选地址";
@@ -761,7 +761,7 @@
 "log.probeOk" = "前台探活成功（%lld ms）";
 "log.probeTimeout" = "前台探活超时，重新建连";
 "log.racingDial" = "竞速建连（%lld 个地址）";
-"log.connectedRoute" = "已连接主机（%@，%lld ms）";
+"log.connectedRoute" = "已连接（%@，%lld ms）";
 "log.serverClosed" = "连接被服务端终止：%@";
 "log.disconnected" = "连接中断：%@";
 "log.retryAfterMs" = "%lld ms 后重试";
