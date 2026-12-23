@@ -16,6 +16,8 @@
 // version and build from GOOKO_VERSION and GOOKO_BUILD, the notes from docs/releases/<version>.md. Its files go up
 // before its latest.json; then it is published, a prerelease for a beta, and the latest only when it is newer than
 // the latest. --skip-build goes on from a run that broke off: what is done (DMG, notarization, stapling) is not redone.
+// --server-packages <dir> publishes the Linux server's packages of the same version and build with it
+// (scripts/server-package.mjs, built on Linux), and the feed standalone servers update from; --github needs it.
 // --install-local puts the build in this Mac's /Applications; --sync-host <ssh alias> in that Mac's.
 import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -38,6 +40,7 @@ import {
   releaseTag,
 } from "./desktop-release.mjs";
 import { readNotesArg, releaseNotes, releaseNotesFile } from "./release-notes.mjs";
+import { serverFeed } from "./server-feed.mjs";
 
 const require = createRequire(import.meta.url);
 const { buildDeltaPack } = require("../apps/desktop/electron/delta-update.ts");
@@ -72,6 +75,7 @@ function parseArgs(argv) {
     syncHost: "",
     github: false,
     tag: "",
+    serverPackages: "",
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -84,6 +88,9 @@ function parseArgs(argv) {
     else if (arg === "--sync-host") {
       opts.syncHost = argv[++i] ?? "";
       if (!opts.syncHost || opts.syncHost.startsWith("--")) throw new Error("--sync-host needs the ssh alias of the Mac to install on");
+    } else if (arg === "--server-packages") {
+      opts.serverPackages = argv[++i] ?? "";
+      if (!opts.serverPackages || opts.serverPackages.startsWith("--")) throw new Error("--server-packages needs the folder of the Linux packages");
     } else if (arg === "--github") opts.github = true;
     else if (arg === "--tag") {
       opts.tag = argv[++i] ?? "";
@@ -146,6 +153,8 @@ if (!opts.dryRun && !opts.github && !opts.installLocal && !opts.syncHost) {
   console.error("error: name where the build goes: --github, --install-local and/or --sync-host <ssh alias> (or use --dry-run).");
   process.exit(1);
 }
+// Without them the latest release would have no server.json, and no standalone server could update.
+if (opts.github && !opts.serverPackages) throw new Error("--github needs --server-packages: a release has the Linux server's packages too");
 const githubRepo = opts.github ? githubRepoOf(readDesktopPkg().feed) : "";
 // The release is its tag's commit, which is what is built, on GitHub already; checked before the long build.
 const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim();
@@ -267,6 +276,7 @@ console.log(
 // The public release's manifest, with every file at its GitHub download address.
 const GITHUB_DIR = join(STAGE_DIR, "github");
 const githubTag = tag?.tag ?? "";
+let serverFiles = [];
 if (opts.github) {
   const asset = (name) => `https://github.com/${githubRepo}/releases/download/${githubTag}/${name}`;
   const githubManifest = {
@@ -295,6 +305,9 @@ if (opts.github) {
   };
   mkdirSync(GITHUB_DIR, { recursive: true });
   writeFileSync(join(GITHUB_DIR, "latest.json"), `${JSON.stringify(githubManifest, null, 2)}\n`, "utf8");
+  const server = serverFeed({ dir: opts.serverPackages, version, build, commit: head, asset });
+  writeFileSync(join(GITHUB_DIR, "server.json"), `${JSON.stringify(server.feed, null, 2)}\n`, "utf8");
+  serverFiles = [...server.publish, join(ROOT, "scripts/install-server.sh")];
   // The two sections as the notes file has them: a group's ### stays under its ## on the release page.
   writeFileSync(join(GITHUB_DIR, "notes.md"), `## English\n\n${notes.en}\n\n## 简体中文\n\n${notes.zh}\n`, "utf8");
 }
@@ -311,7 +324,7 @@ if (opts.github) {
     throw new Error("--github: the app and the DMG must be Developer ID signed, notarized and stapled");
   }
   const gh = (args) => execFileSync("gh", [...args, "--repo", githubRepo], { cwd: ROOT, stdio: "inherit" });
-  const files = [ZIP_NAME, AAR_NAME, DELTA_MANIFEST_NAME, DELTA_PACK_NAME, "Gooko.dmg"].map((name) => join(STAGE_DIR, name));
+  const files = [...[ZIP_NAME, AAR_NAME, DELTA_MANIFEST_NAME, DELTA_PACK_NAME, "Gooko.dmg"].map((name) => join(STAGE_DIR, name)), ...serverFiles];
   let state = "";
   try {
     state = execFileSync("gh", ["release", "view", githubTag, "--repo", githubRepo, "--json", "isDraft", "--jq", ".isDraft"], {
@@ -339,7 +352,7 @@ if (opts.github) {
   checkRemoteTag(githubRepo, githubTag, head);
   if (state === "true") gh(["release", "upload", githubTag, ...files, "--clobber"]);
   else gh(args.create);
-  gh(["release", "upload", githubTag, join(GITHUB_DIR, "latest.json"), "--clobber"]);
+  gh(["release", "upload", githubTag, join(GITHUB_DIR, "latest.json"), join(GITHUB_DIR, "server.json"), "--clobber"]);
   checkRemoteTag(githubRepo, githubTag, head);
   // A draft from a run that broke off gets this run's title and notes too. A prerelease is never the latest: Gooko 0.1.x
   // reads the latest release only, and orders 0.2.0-beta.1 as 0.2.0.
