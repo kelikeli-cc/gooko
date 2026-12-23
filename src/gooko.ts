@@ -26,6 +26,7 @@ import {
   VALID_ASSISTANT_ID,
 } from "./assistant.ts";
 import { ConversationStatusTracker } from "./attention/status.ts";
+import { withTint } from "./avatar-hue.ts";
 import { syncAvatarRef } from "./avatar-store.ts";
 import { NotesBackgroundSource } from "./background/notes-source.ts";
 import { type BackgroundPump, createHostBackgroundPump } from "./background/pump.ts";
@@ -502,7 +503,7 @@ export class Gooko {
   }
 
   assistants(): AssistantInfo[] {
-    return listAssistants(this.#home);
+    return listAssistants(this.#home).map((a) => withTint(this.#home, a));
   }
 
   /** Called with the full specialist assistant list whenever one is added, updated, or deleted. */

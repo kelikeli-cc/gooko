@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { SaveAssistantInput } from "../assistant.ts";
+import { withTint } from "../avatar-hue.ts";
 import { resolveAvatarInput } from "../avatar-store.ts";
 import type { BrowserController } from "../browser-control.ts";
 import { clientError, type LocalText } from "../client-errors.ts";
@@ -155,11 +156,12 @@ async function handleCoreRequest(ctx: GookoRequestContext, method: MethodsIn<"co
         description: str("description"),
         soul: str("soul"),
         avatar: await resolveAvatarInput(ctx.home, ctx.store, client.userId, params.avatar, "assistant", { allowHostPath: false }),
+        color: params.color === null ? null : str("color"),
         model: str("model"),
         thinking: str("thinking"),
         userId: client.userId,
       });
-      return { assistant };
+      return { assistant: withTint(ctx.home, assistant) };
     }
     case "delete_assistant": {
       await ctx.deleteAssistant(client.userId, need("id"));

@@ -335,7 +335,7 @@ export function ConversationPage({
           client={client}
           id={id}
           info={effectiveInfo}
-          assistantAvatar={specialist?.avatar}
+          assistantTint={specialist?.tint}
           readOnly={readOnly}
           jumpSeq={activeJump?.seq}
           jumpNonce={activeJump?.nonce}

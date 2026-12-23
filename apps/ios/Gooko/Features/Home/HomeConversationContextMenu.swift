@@ -5,12 +5,12 @@ extension View {
     /// Telegram-style long-press context menu for Home conversation rows with quick actions and a cached message peek.
     func conversationContextMenu(
         conversation: ConversationInfo,
-        assistantAvatar: AvatarSpec? = nil,
+        assistantTint: AssistantTint? = nil,
         appState: AppState,
         onOpen: (() -> Void)? = nil
     ) -> some View {
         let bubbleTone = ChatBubbleTone.resolve(
-            conversationId: conversation.id, kind: conversation.kind, avatar: assistantAvatar)
+            conversationId: conversation.id, kind: conversation.kind, tint: assistantTint)
         return contextMenu {
             if let onOpen {
                 Button {

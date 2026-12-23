@@ -155,7 +155,7 @@ struct HomeShellView: View {
                 }
                 .conversationContextMenu(
                     conversation: conv,
-                    assistantAvatar: assistant?.avatar,
+                    assistantTint: assistant?.tint,
                     appState: appState,
                     onOpen: { path.append(HomeRoute.conversation(conv.id)) }
                 )

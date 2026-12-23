@@ -105,7 +105,7 @@ const styles = stylex.create({
       position: "absolute",
       inset: 0,
       borderRadius: "inherit",
-      boxShadow: `inset 0 0 0 0.5px ${colors.lineStrong}`,
+      boxShadow: `inset 0 0 0 0.5px ${colors.imgHairline}`,
       pointerEvents: "none",
     },
   },

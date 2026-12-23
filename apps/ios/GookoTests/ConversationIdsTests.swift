@@ -1,4 +1,5 @@
 import Testing
+import UIKit
 @testable import Gooko
 
 /// The same rules as the server's (src/shared/conversation-ids.ts, test/conversation-ids.test.ts).
@@ -22,6 +23,9 @@ struct ConversationIdsTests {
     func bubbleSeed() {
         // `u5e6f7a8b:a9b8c7d6e` hashed into bucket 0 when the id was `assistant:u5e6f7a8b:a9b8c7d6e`; the new id
         // whole would be bucket 2, the slug alone 3.
-        #expect(ChatBubbleTone.resolve(conversationId: "assistant_u5e6f7a8b_a9b8c7d6e", kind: "assistant") == .a0)
+        let tone = ChatBubbleTone.resolve(conversationId: "assistant_u5e6f7a8b_a9b8c7d6e", kind: "assistant")
+        #expect(
+            tone.fill.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
+                == AvatarArtRenderer.color("#5f3d6f"))
     }
 }

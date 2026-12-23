@@ -9,11 +9,12 @@ import { TextField } from "@/components/ui/TextField";
 import { sharedStyles } from "@/theme/shared.styles";
 import { colors } from "@/theme/tokens.stylex";
 import type { AssistantInfo, GookoClient } from "../client.ts";
-import { type AvatarDraft, AvatarPicker, avatarForSave, sameAvatar } from "../components/AvatarPicker.tsx";
+import { type AvatarDraft, avatarForSave, sameAvatar } from "../components/AvatarPicker.tsx";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { useT } from "../i18n.ts";
 import type { ModelChoices } from "../models.ts";
 import { homeIdOf } from "../navigation.ts";
+import { AssistantLookPicker } from "./AssistantLookPicker.tsx";
 
 export interface AssistantDialogProps {
   client: GookoClient;
@@ -33,6 +34,7 @@ export function AssistantDialog({ client, models, editing, onClose, onSaved, onD
   const [name, setName] = useState(editing?.name ?? "");
   const [description, setDescription] = useState(editing?.description ?? "");
   const [avatar, setAvatar] = useState<AvatarDraft>(editing?.avatar);
+  const [color, setColor] = useState(editing?.color);
   const [soul, setSoul] = useState(editing?.soul ?? "");
   const [model, setModel] = useState(editing?.model ?? "");
   const [error, setError] = useState("");
@@ -70,6 +72,7 @@ export function AssistantDialog({ client, models, editing, onClose, onSaved, onD
         name: trimmedName,
         description: description.trim(),
         ...(avatarChanged ? { avatar: await avatarForSave(client, uploadTo, avatar) } : {}),
+        ...(color !== editing?.color ? { color: color ?? null } : {}),
         soul,
         model: model || "",
       });
@@ -102,6 +105,7 @@ export function AssistantDialog({ client, models, editing, onClose, onSaved, onD
     name !== (editing?.name ?? "") ||
     description !== (editing?.description ?? "") ||
     !sameAvatar(avatar, editing?.avatar) ||
+    color !== editing?.color ||
     soul !== (editing?.soul ?? "") ||
     model !== (editing?.model ?? "");
 
@@ -144,6 +148,17 @@ export function AssistantDialog({ client, models, editing, onClose, onSaved, onD
       >
         <form {...stylex.props(sharedStyles.form)} onSubmit={(e) => e.preventDefault()} onKeyDown={onFormKeyDown}>
           <div {...stylex.props(styles.formRow)}>
+            <AssistantLookPicker
+              client={client}
+              name={name.trim()}
+              seed={editing?.id ?? (name.trim().toLowerCase() || "new")}
+              current={editing?.avatar}
+              value={avatar}
+              onChange={setAvatar}
+              conversationId={editing?.conversationId}
+              color={color}
+              onColorChange={setColor}
+            />
             <div {...stylex.props(styles.formField, styles.formFieldGrow)}>
               <label {...stylex.props(styles.fieldLabel)} htmlFor="asst-name">
                 {t("assistants.name")}
@@ -161,16 +176,6 @@ export function AssistantDialog({ client, models, editing, onClose, onSaved, onD
               <Select aria-label={t("assistants.model")} value={model} options={modelOptions} onChange={setModel} />
             </div>
           </div>
-
-          <AvatarPicker
-            client={client}
-            owner="assistant"
-            name={name.trim()}
-            seed={editing?.id ?? (name.trim().toLowerCase() || "new")}
-            current={editing?.avatar}
-            value={avatar}
-            onChange={setAvatar}
-          />
 
           <div {...stylex.props(styles.formField)}>
             <label {...stylex.props(styles.fieldLabel)} htmlFor="asst-desc">
@@ -233,8 +238,8 @@ const styles = stylex.create({
   },
   formRow: {
     display: "flex",
-    alignItems: "flex-start",
-    gap: 12,
+    alignItems: "flex-end",
+    gap: 14,
     flexWrap: "wrap",
   },
   formField: {

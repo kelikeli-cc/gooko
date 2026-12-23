@@ -69,6 +69,7 @@ struct ProtocolSamplesTests {
         #expect(payload.conversations.first?.unread == true)
         #expect(payload.projects.first?.folders.count == 2)
         #expect(payload.assistants?.map(\.name) == ["Alice", "Bob"])
+        #expect(payload.assistants?.map(\.tint?.dark.bubble) == ["#1a3d26", nil])
         #expect(payload.host?.push?.modes == ["direct"])
         #expect(payload.selfInfo?.push?.status == "active")
         // Protocol 15: where a task stands is the server's, as it said it.

@@ -1,5 +1,5 @@
 // StyleX typed design tokens: maps directly to the single-source CSS variables in `src/styles/tokens.css`,
-// while keeping per-assistant user bubble themes in StyleX `defineVars` / `createTheme`.
+// while keeping the colors a conversation may change (its bubbles, its send button) in StyleX `defineVars`.
 // Must live in a `*.stylex.ts` file so StyleX's compiler can statically resolve cross-file references.
 import * as stylex from "@stylexjs/stylex";
 
@@ -162,6 +162,12 @@ export const bubbleColors = stylex.defineVars({
   border: "transparent",
 });
 
+/** The composer's send button: ink, except in an assistant's chat (`chatColors.ts`). */
+export const sendColors = stylex.defineVars({
+  bg: "var(--button)",
+  ink: "var(--on-button)",
+});
+
 export const typography = stylex.defineConsts({
   sans: "var(--font)",
   mono: "var(--mono)",
@@ -196,73 +202,11 @@ export const darkBubbleDefaultTheme = stylex.createTheme(bubbleColors, {
   border: "rgba(255, 255, 255, 0.08)",
 });
 
-const lightBubbleMain = stylex.createTheme(bubbleColors, { bg: "#0d1620", hover: "#152230" });
-const lightBubbleA0 = stylex.createTheme(bubbleColors, { bg: "#1c0f24", hover: "#291635" });
-const lightBubbleA1 = stylex.createTheme(bubbleColors, { bg: "#0a2026", hover: "#113039" });
-const lightBubbleA2 = stylex.createTheme(bubbleColors, { bg: "#240e16", hover: "#351521" });
-const lightBubbleA3 = stylex.createTheme(bubbleColors, { bg: "#12122b", hover: "#1c1b40" });
-const lightBubbleA4 = stylex.createTheme(bubbleColors, { bg: "#21150d", hover: "#311f13" });
-const lightBubbleA5 = stylex.createTheme(bubbleColors, { bg: "#0c1c2c", hover: "#132a42" });
+export const lightBubbleMain = stylex.createTheme(bubbleColors, { bg: "#0d1620", hover: "#152230" });
 
-const darkBubbleMain = stylex.createTheme(bubbleColors, {
+export const darkBubbleMain = stylex.createTheme(bubbleColors, {
   bg: "#213040",
   hover: "#293b4f",
   ink: "rgba(255, 255, 255, 0.92)",
   border: "rgba(164, 200, 236, 0.14)",
 });
-const darkBubbleA0 = stylex.createTheme(bubbleColors, {
-  bg: "#35213e",
-  hover: "#42294d",
-  ink: "rgba(255, 255, 255, 0.92)",
-  border: "rgba(216, 176, 236, 0.14)",
-});
-const darkBubbleA1 = stylex.createTheme(bubbleColors, {
-  bg: "#183840",
-  hover: "#204852",
-  ink: "rgba(255, 255, 255, 0.92)",
-  border: "rgba(144, 214, 228, 0.14)",
-});
-const darkBubbleA2 = stylex.createTheme(bubbleColors, {
-  bg: "#40212b",
-  hover: "#502936",
-  ink: "rgba(255, 255, 255, 0.92)",
-  border: "rgba(236, 170, 190, 0.14)",
-});
-const darkBubbleA3 = stylex.createTheme(bubbleColors, {
-  bg: "#27264c",
-  hover: "#32315f",
-  ink: "rgba(255, 255, 255, 0.92)",
-  border: "rgba(176, 178, 240, 0.14)",
-});
-const darkBubbleA4 = stylex.createTheme(bubbleColors, {
-  bg: "#3b2a1e",
-  hover: "#4a3526",
-  ink: "rgba(255, 255, 255, 0.92)",
-  border: "rgba(228, 192, 160, 0.14)",
-});
-const darkBubbleA5 = stylex.createTheme(bubbleColors, {
-  bg: "#1c344a",
-  hover: "#24435f",
-  ink: "rgba(255, 255, 255, 0.92)",
-  border: "rgba(160, 204, 240, 0.14)",
-});
-
-export const lightBubbleThemes = {
-  main: lightBubbleMain,
-  a0: lightBubbleA0,
-  a1: lightBubbleA1,
-  a2: lightBubbleA2,
-  a3: lightBubbleA3,
-  a4: lightBubbleA4,
-  a5: lightBubbleA5,
-};
-
-export const darkBubbleThemes = {
-  main: darkBubbleMain,
-  a0: darkBubbleA0,
-  a1: darkBubbleA1,
-  a2: darkBubbleA2,
-  a3: darkBubbleA3,
-  a4: darkBubbleA4,
-  a5: darkBubbleA5,
-};

@@ -625,6 +625,22 @@ export interface OnlineDeviceInfo {
   readonly lastActiveAt: number;
 }
 
+/** The colors of one theme in an assistant's chat, each `#rrggbb`. */
+export interface AssistantShades {
+  /** The person's own messages, at rest and hovered; their text is near white in both themes. */
+  readonly bubble: string;
+  readonly bubbleHover: string;
+  /** The send button and the arrow on it. */
+  readonly send: string;
+  readonly onSend: string;
+}
+
+/** The colors of an assistant's chat, worked out by the server (src/shared/assistant-color.ts), so every app shows the same. */
+export interface AssistantTint {
+  readonly light: AssistantShades;
+  readonly dark: AssistantShades;
+}
+
 export interface AssistantInfo {
   /** Whose assistant it is. */
   readonly userId: string;
@@ -634,6 +650,10 @@ export interface AssistantInfo {
   readonly description: string;
   readonly soul: string;
   readonly avatar?: AvatarSpec;
+  /** The color its person chose, a name in `ASSISTANT_COLORS`; left out, it follows the avatar. */
+  readonly color?: string;
+  /** The colors `color` or the avatar gives its chat (left out by an older server). */
+  readonly tint?: AssistantTint;
   readonly model?: string;
   readonly thinking?: string;
   readonly createdAt: number;
