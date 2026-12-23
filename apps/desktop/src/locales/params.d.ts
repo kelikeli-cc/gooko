@@ -375,4 +375,5 @@ export interface MessageParams {
   "setup.networkDescRemote": { readonly host: string | number };
   "setup.networkWhySystemRemote": { readonly host: string | number };
   "setup.networkWhyTestRemote": { readonly host: string | number };
+  "starter.project.folderPermHintRemote": { readonly host: string | number; readonly name: string | number };
 }

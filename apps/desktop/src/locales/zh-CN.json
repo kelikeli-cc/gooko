@@ -1289,7 +1289,7 @@
   "mcp.discoverTitleLocal": "从这台电脑导入",
   "mcp.discoverTitleRemote": "从 {host} 导入",
   "mcp.discoverEmpty": "没有可导入的集成",
-  "mcp.discoverEmptyHint": "配置在另一台电脑上时，点击「添加集成」粘贴它的 mcpServers JSON",
+  "mcp.discoverEmptyHint": "配置在别的电脑上时，点击「添加集成」粘贴它的 mcpServers JSON",
   "mcp.alreadyAdded": "已存在（将覆盖）",
   "mcp.probe": "重新检测",
   "mcp.searchServers": "搜索集成",
@@ -1901,5 +1901,6 @@
   "setup.modelDescRemote": "用已有的订阅登录就行，登录信息只存在 {host} 上",
   "setup.networkDescRemote": "大多数网络可以直接连接。如果 {host} 需要通过代理访问模型服务商，请填写 HTTP 代理。",
   "setup.networkWhySystemRemote": "{host} 的系统设置里有代理。只有在这里选择后，Gooko 才会使用代理。",
-  "setup.networkWhyTestRemote": "测试消息连不上模型服务商。如果 {host} 需要 HTTP 代理，请在这里填写。"
+  "setup.networkWhyTestRemote": "测试消息连不上模型服务商。如果 {host} 需要 HTTP 代理，请在这里填写。",
+  "starter.project.folderPermHintRemote": "{host} 可能会弹出权限请求，在那里选择「允许」，{name} 才能读取这个文件夹"
 }

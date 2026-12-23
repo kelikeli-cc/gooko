@@ -159,7 +159,11 @@ export function ProjectFolderDialog({ client, onClose, onChoose }: { client: Goo
             <span {...stylex.props(styles.pickedPath, sharedStyles.mono)}>{shortHome(picked)}</span>
           </div>
         )}
-        {isProtectedFolder(chosen) && <p {...stylex.props(sharedStyles.note)}>{t("starter.project.folderPermHint", { name })}</p>}
+        {isProtectedFolder(chosen) && (
+          <p {...stylex.props(sharedStyles.note)}>
+            {isLocal ? t("starter.project.folderPermHint", { name }) : t("starter.project.folderPermHintRemote", { name, host })}
+          </p>
+        )}
       </form>
       {error && <p {...stylex.props(sharedStyles.note, sharedStyles.noteError)}>{error}</p>}
     </Dialog>

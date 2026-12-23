@@ -1289,7 +1289,7 @@
   "mcp.discoverTitleLocal": "Import from this computer",
   "mcp.discoverTitleRemote": "Import from {host}",
   "mcp.discoverEmpty": "No integrations to import",
-  "mcp.discoverEmptyHint": "If the config is on another computer, click “Add integration” and paste its mcpServers JSON",
+  "mcp.discoverEmptyHint": "If the config is on a different computer, click “Add integration” and paste its mcpServers JSON",
   "mcp.alreadyAdded": "Already added (will overwrite)",
   "mcp.probe": "Retest",
   "mcp.searchServers": "Search integrations",
@@ -1901,5 +1901,6 @@
   "setup.modelDescRemote": "Sign in with a plan you already have. Your sign-in stays on {host}.",
   "setup.networkDescRemote": "Most networks connect directly. If {host} needs an HTTP proxy to reach model providers, enter it here.",
   "setup.networkWhySystemRemote": "{host} has a proxy in its system settings. Gooko uses a proxy only if you choose one here.",
-  "setup.networkWhyTestRemote": "The test message couldn’t reach the model provider. If {host} needs an HTTP proxy, enter it here."
+  "setup.networkWhyTestRemote": "The test message couldn’t reach the model provider. If {host} needs an HTTP proxy, enter it here.",
+  "starter.project.folderPermHintRemote": "{host} may ask to allow access to this folder. Allow it there so {name} can read it."
 }

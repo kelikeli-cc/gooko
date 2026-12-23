@@ -259,7 +259,7 @@ test("pairing another device lets a loopback server onto the network; the host's
     assert.ok(bobDevice.ok);
     const member = await connect("127.0.0.1", port, bobDevice.token);
     const refused = await request(member, "create_pairing");
-    assert.match(String(refused.t === "response" && refused.error), /only accepts connections from this computer/);
+    assert.match(String(refused.t === "response" && refused.error), /Only the computer running Gooko can connect/);
     assert.equal(raw(home).listenOnNetwork, false);
     member.ws.close();
 
@@ -311,7 +311,7 @@ test("a server GOOKO_BIND keeps on loopback says so instead of a link no device 
   try {
     const owner = await connect("127.0.0.1", port, store.registerDevice("Mac").token);
     const refused = await request(owner, "create_pairing");
-    assert.match(String(refused.t === "response" && refused.error), /only listens on this computer: GOOKO_BIND=127\.0\.0\.1/);
+    assert.match(String(refused.t === "response" && refused.error), /only listens on its own computer: GOOKO_BIND=127\.0\.0\.1/);
     assert.equal(server.listenAddress(), "127.0.0.1");
     // A remote access URL (a tunnel ending on this Mac) is a way in: the link carries it alone.
     saveSettings(home, { publicUrls: ["wss://host.example.com:443"] });

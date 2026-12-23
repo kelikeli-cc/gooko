@@ -464,3 +464,14 @@ test("older history the host could not be sent, the connection going before its 
   assert.deepEqual(historyAsks(sent), [30, 30]);
   stop();
 });
+
+test("the computer in hand stays the one in hand while its server is away, also when paired by a network address", async (ctx) => {
+  const { client, bridge } = await fakeClient(ctx, () => {});
+  bridge.onStatus("connected");
+  bridge.onMessage({ t: "welcome", conversations: [], projects: [], self: { isLocal: true } } as unknown as ServerMessage);
+  assert.equal(client.isLocal, true);
+  bridge.onStatus("offline");
+  assert.equal(client.isLocal, true);
+  bridge.onStatus("unpaired");
+  assert.equal(client.isLocal, false);
+});
