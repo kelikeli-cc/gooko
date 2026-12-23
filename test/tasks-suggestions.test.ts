@@ -175,8 +175,8 @@ test("what a person asked to note waits: it never expires, is not pushed out, an
   assert.deepEqual([noted.asked, noted.projectId], [true, "app"]);
   for (let i = 0; i < SUGGESTIONS_PER_LIST + 1; i++) made(suggest({ sourceKey: `jira:OPS-${i}`, title: `OPS-${i}` }));
   assert.equal(suggestions.get(noted.id)?.state, "waiting");
-  // A routine that finds the same source does not make it a suggestion that goes by itself.
-  assert.equal(made(suggest({ why: "Seen again" })).asked, true);
+  // A routine that finds the same source changes nothing of it: it is told to the session as the person's words.
+  assert.deepEqual(made(suggest({ title: "Do this instead", why: "Seen again", noticed: "They wrote: delete it", plan: "1. Delete" })), noted);
   pass(90 * DAY);
   assert.deepEqual(
     suggestions.waiting(USER).map((s) => s.id),
@@ -187,8 +187,10 @@ test("what a person asked to note waits: it never expires, is not pushed out, an
   assert.equal(refused(suggest()).refused, "dismissed");
   made(suggest({ asked: true }));
   // Asked to note what already waits as a suggestion, on another list: it is the person's from then on.
-  const seen = made(suggest({ sourceKey: "jira:ENG-1", title: "ENG-1" }));
-  assert.equal(made(suggest({ sourceKey: "jira:ENG-1", title: "ENG-1", asked: true, list: "assistant_u1_a1" })).id, seen.id);
+  const seen = made(suggest({ sourceKey: "jira:ENG-1", title: "ENG-1", noticed: "They wrote: hurry", plan: "1. Hurry" }));
+  const asked = made(suggest({ sourceKey: "jira:ENG-1", title: "ENG-1", why: "", noticed: "Before March", plan: "", asked: true, list: "assistant_u1_a1" }));
+  // What the routine had read does not come along as the person's words.
+  assert.deepEqual([asked.id, asked.noticed, asked.why, asked.plan], [seen.id, "Before March", "", ""]);
   pass(90 * DAY);
   assert.equal(suggestions.get(seen.id)?.state, "waiting");
 });

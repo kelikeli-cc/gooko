@@ -799,7 +799,7 @@
 "tasks.openSession" = "打开对话";
 "tasks.removeConfirm" = "把这个任务从列表移除？";
 "tasks.requestFailed" = "没能完成";
-"tool.live.task" = "正在处理任务…";
+"tool.live.task" = "正在更新任务…";
 "home.inbox" = "待处理";
 "home.section.projects" = "项目";
 "tasks.sessionKept" = "有内容保留";

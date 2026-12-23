@@ -6,6 +6,7 @@ import { clientError } from "../client-errors.ts";
 import { isLiveUserList, makeParamHelpers, unknownRequest } from "../gooko/helpers.ts";
 import type { GookoRequestContext, RequestCall } from "../gooko/requests.ts";
 import { mainOf } from "../people.ts";
+import { loadProjects } from "../projects.ts";
 import type { ServerMessage, SuggestionInfo, TaskInfo } from "../protocol.ts";
 import type { MethodsIn } from "../shared/methods.ts";
 import { DONE_BY_SERVER } from "./state.ts";
@@ -152,23 +153,22 @@ export async function handleTaskRequest(ctx: GookoRequestContext, method: Method
       // (src/tasks/cleanup.ts). What it left running stops with it (`Tasks.close`). A turn in progress is its person's
       // to stop first.
       const task = own(need("id"));
-      if (ctx.host.isRunning(task.id)) throw clientError("This task is still running. Stop it before finishing it.", "任务还在运行，请先停止再完成");
+      if (ctx.host.isRunning(task.id) || ctx.store.conversation(task.id)?.status === "preparing")
+        throw clientError("This task is still running. Stop it before finishing it.", "任务还在运行，请先停止再完成");
       return { task: taskInfoOf(tasks.close(task.id, "person")) };
     }
     case "task_reopen": {
       const { id } = own(need("id"));
-      const task = tasks.reopen(id);
-      // Its folder was put away already: made again, as when it is written in.
+      // Its folder was put away already: made again, as when it is written in. Refused, the task stays as it was.
       const refused = ctx.store.conversation(id)?.status === "archived" ? ctx.revive(id) : undefined;
-      if (refused) {
-        tasks.close(id, "person");
-        throw clientError(refused.en, refused.zh);
-      }
-      return { task: taskInfoOf(task) };
+      if (refused) throw clientError(refused.en, refused.zh);
+      return { task: taskInfoOf(tasks.reopen(id)) };
     }
     case "task_history": {
       const limit = typed("limit", "number") as number | undefined;
-      const page = tasks.finished(client.userId, Math.max(1, Math.min(200, Math.floor(limit ?? 50))), str("after"));
+      const after = typed("after", "object") as { readonly doneAt?: unknown; readonly id?: unknown } | undefined;
+      const from = typeof after?.doneAt === "number" && typeof after.id === "string" ? { doneAt: after.doneAt, id: after.id } : undefined;
+      const page = tasks.finished(client.userId, Math.max(1, Math.min(200, Math.floor(limit ?? 50))), from);
       return { tasks: page.tasks.map(taskInfoOf), more: page.more };
     }
     case "task_park": {
@@ -196,7 +196,8 @@ export async function handleTaskRequest(ctx: GookoRequestContext, method: Method
       const mine = mainOf(client.userId);
       const list = isLiveUserList(client.userId, mine, suggestion.list, ctx.assistants()) ? suggestion.list : mine;
       const conversation = ctx.createSession({
-        ...(suggestion.projectId ? { project: suggestion.projectId } : {}),
+        // Its project may have been removed since it was noted.
+        ...(loadProjects(ctx.home).some((p) => p.id === suggestion.projectId && p.userId === client.userId) ? { project: suggestion.projectId! } : {}),
         title: suggestion.title,
         message: suggestionBrief(suggestion, Date.now()),
         origin: "gooko",

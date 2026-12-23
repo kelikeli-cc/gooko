@@ -318,7 +318,7 @@ test("a session started from what waited takes it off, with where it came from; 
 });
 
 test("the task tools: lists, marks, and closing only on the person's word", async () => {
-  const { tasks, call, main, biscuit, session, add, store, watch } = setup("task-tools");
+  const { running, tasks, call, main, biscuit, session, add, store, watch } = setup("task-tools");
   const own = session(main.id, { title: "续签 TLS 证书" });
   const quote = session(biscuit.id, { title: "询价" });
   const waits = await call<{
@@ -390,6 +390,9 @@ test("the task tools: lists, marks, and closing only on the person's word", asyn
   // Closing: only in a turn their own message started, in the assistant's conversation or in the task's.
   await assert.rejects(() => call(main, "close_task", { task: quote }), zhError(/亲口说完成/));
   add(main.id, person("询价那个搞定了"));
+  running.add(quote);
+  await assert.rejects(() => call(main, "close_task", { task: quote }), zhError(/还在进行/));
+  running.delete(quote);
   assert.equal((await call<{ closed: boolean }>(main, "close_task", { task: quote })).closed, true);
   assert.equal(tasks.get(quote)?.status.attention, "done");
 
@@ -617,6 +620,11 @@ test("suggestions through the tools: hung out by a routine or an assistant, take
   assert.deepEqual([store.suggestions.get(idea.id)?.list, store.suggestions.get(idea.id)?.sourceKind], [main.id, "conversation"]);
   await assert.rejects(() => call(biscuit, "dismiss_suggestion", { id: idea.id }), zhError(/没有这条建议/));
   await assert.rejects(() => call(main, "dismiss_suggestion", { id: "sug_nope" }), zhError(/没有这条建议/));
+  // What the person asked to note is not a routine's to take off.
+  const asked = store.suggestions.suggest({ userId: TEST_USER, list: biscuit.id, title: "Renew the domain", asked: true, sourceKind: "conversation" });
+  assert.ok("suggestion" in asked);
+  assert.equal((await call<{ withdrawn: boolean }>(watchRun, "dismiss_suggestion", { id: asked.suggestion.id })).withdrawn, false);
+  store.suggestions.dismiss(asked.suggestion.id);
   // Taken back by the one that hung it out: not the person's no, so its source may be suggested again.
   assert.deepEqual(await call(watchRun, "dismiss_suggestion", { id: hung.id }), { withdrawn: true });
   assert.equal(store.suggestions.get(hung.id)?.state, "withdrawn");

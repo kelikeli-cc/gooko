@@ -5,6 +5,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { TextField } from "@/components/ui/TextField";
 import type { GookoClient } from "../../client.ts";
 import { useT } from "../../i18n.ts";
+import { queryClient } from "../../queryClient.ts";
 
 export function RenameTaskDialog({
   client,
@@ -33,6 +34,8 @@ export function RenameTaskDialog({
     setError("");
     try {
       await client.renameTask(task.id, name.trim());
+      // An older finished one is only on the pages the Done list asked for.
+      void queryClient.invalidateQueries({ queryKey: ["task-history"] });
       onClose();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));

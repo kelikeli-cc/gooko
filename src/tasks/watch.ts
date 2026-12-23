@@ -13,9 +13,10 @@ import { mainOf } from "../people.ts";
 import { pushEvent } from "../push/notice.ts";
 import type { PushNotifyEvent } from "../push/routing.ts";
 import { clientUiLanguage, noteOwnMessage } from "../reply-language.ts";
+import type { PutAwayOptions } from "../sessions/archive.ts";
 import { loadPersonSettings } from "../settings.ts";
 import type { Kind, Store } from "../store.ts";
-import { autoDoneCandidates, cleanupCandidates, sessionPrs } from "./cleanup.ts";
+import { autoDoneCandidates, cleanupCandidates, hasDraft, sessionPrs } from "./cleanup.ts";
 import { DONE_BY_SERVER, parkDue, type SessionFacts, sessionFacts } from "./state.ts";
 import type { SuggestionRow } from "./suggestions.ts";
 import { Tasks, type TaskTransition, type TaskView } from "./tasks.ts";
@@ -134,7 +135,7 @@ export class TaskWatch {
   readonly #running = new Set<string>();
   /** Finished sessions whose folder is being put away, and the ones where that just failed. */
   readonly #puttingAway = new Set<string>();
-  readonly #archive: ((sessionId: string, options?: { readonly deleteBranch?: boolean }) => Promise<unknown>) | undefined;
+  readonly #archive: ((sessionId: string, options: PutAwayOptions) => Promise<{ readonly note: string } | undefined>) | undefined;
   /** Each person's tasks stopped on them at the last look (what the app icon's count adds to the unread chats). */
   readonly #blocked = new Map<string, number>();
   readonly #badge: AppBadge | undefined;
@@ -158,7 +159,7 @@ export class TaskWatch {
     host: Host,
     notify: (event: PushNotifyEvent) => void,
     /** Archives a session by the usual rules (what cannot be deleted safely is kept; `deleteBranch`: a local branch its merged pull request covers goes too). */
-    archive?: (sessionId: string, options?: { readonly deleteBranch?: boolean }) => Promise<unknown>,
+    archive?: (sessionId: string, options: PutAwayOptions) => Promise<{ readonly note: string } | undefined>,
     /** The app icon's count (src/push/service.ts): it adds each person's tasks stopped on them, and is synced when that number moves. */
     badge?: AppBadge,
   ) {
@@ -232,6 +233,8 @@ export class TaskWatch {
   turnEnded(conversationId: string, by: "session" | "session_person" = "session", fromSeq = 0): void {
     // Also while the server drains: the turns it lets finish still say where they stopped (the store is open till the end).
     if (this.#host.isRunning(conversationId)) return;
+    // Closed in this very turn: what the turn went on to start is stopped with it.
+    if (this.tasks.finishedOf(conversationId)) this.stopWork?.(conversationId);
     const last = lastWord(this.#store, conversationId, fromSeq);
     // A reply that broke off or failed is not a stop on a to-do line (the apps do not show its line either).
     const todo = last && !last.error && !last.aborted ? last.todo : undefined;
@@ -247,8 +250,10 @@ export class TaskWatch {
     this.#puttingAway.add(sessionId);
     void (merged && this.hasOpenPr ? this.hasOpenPr(sessionId) : Promise.resolve(false))
       .then(async (open) => {
-        // Taken up again while its pull requests were asked about: it stays.
-        if (this.#store.tasks.get(sessionId)?.doneAt) await this.#archive?.(sessionId, merged && !open ? { deleteBranch: true } : undefined);
+        // Taken up again, or being written in, while its pull requests were asked about or its process was let go: it stays.
+        const still = () => Boolean(this.#store.tasks.get(sessionId)?.doneAt) && !hasDraft(this.#store, sessionId);
+        const done = still() ? await this.#archive?.(sessionId, { still, ...(merged && !open ? { deleteBranch: true } : {}) }) : undefined;
+        if (done) console.log(`${sessionId}: ${done.note}`);
         this.#puttingAway.delete(sessionId);
       })
       // Said once and left for a while: the look every hour tries again.

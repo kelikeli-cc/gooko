@@ -59,15 +59,17 @@ function up(db: DatabaseSync): void {
     `INSERT INTO task_suggestions (id, user_id, list, title, noticed, source_kind, source_key, source_link, project_id, asked, created_at, updated_at, expires_at)
      VALUES (?, ?, ?, ?, ?, 'conversation', ?, ?, ?, 1, ?, ?, 0)`,
   );
+  const sessionsOf = (task: Sql) => [...pastOf(task), ...(task.session_id ? [String(task.session_id)] : [])].filter((id) => session.get(id));
   const taken = new Set<string>();
   // The ones that still stand first: where two name a session, it is theirs.
   const tasks = db.prepare("SELECT * FROM tasks ORDER BY archived_at IS NOT NULL, done_at IS NOT NULL, updated_at DESC").all() as Sql[];
+  const currents = new Set(tasks.map((task) => sessionsOf(task).at(-1)));
   for (const task of tasks) {
-    const ids = [...pastOf(task), ...(task.session_id ? [String(task.session_id)] : [])].filter((id) => session.get(id));
+    const ids = sessionsOf(task);
     const current = ids.at(-1);
     if (!current) {
       const open = task.done_at === null && task.archived_at === null;
-      const words = [task.summary, task.needs_text, task.park_note].filter(Boolean).join("\n");
+      const words = [task.summary, task.needs_text, task.park_note, task.due_on && `Due ${task.due_on}`].filter(Boolean).join("\n");
       if (open)
         note.run(
           `sug_${String(task.id).replace(/^task_/, "")}`,
@@ -78,7 +80,7 @@ function up(db: DatabaseSync): void {
     }
     // Two sessions of one task are two from now on, the one before finished.
     for (const id of ids) {
-      if (id === current || taken.has(id)) continue;
+      if (currents.has(id) || taken.has(id)) continue;
       taken.add(id);
       finish.run(task.list!, id);
     }

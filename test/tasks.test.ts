@@ -397,7 +397,7 @@ test("lists keep a finished task for three days; after that it is among the fini
   tasks.close(b.id, "person");
   tasks.close(c.id, "person");
   const all: string[] = [];
-  for (let page = tasks.finished("u1", 1); ; page = tasks.finished("u1", 1, all.at(-1))) {
+  for (let page = tasks.finished("u1", 1); ; page = tasks.finished("u1", 1, { id: all.at(-1)!, doneAt: tasks.get(all.at(-1)!)!.doneAt! })) {
     all.push(...ids(page.tasks));
     if (!page.more) break;
   }

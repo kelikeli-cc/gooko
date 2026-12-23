@@ -40,7 +40,7 @@ import { resolveAssistantSender } from "../sender-tag.ts";
 import { expandPath, loadSettings } from "../settings.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { withSessionFolders } from "./folders.ts";
-import { type PlannedSessionWorktree, plannedSteps, setupItems } from "./layout.ts";
+import { defaultRetryPlannedWorktrees, firstRequest, type PlannedSessionWorktree, plannedSteps, setupItems } from "./layout.ts";
 import type { SessionRunner } from "./runner.ts";
 import { safeRealPath } from "./workspace.ts";
 
@@ -131,18 +131,6 @@ export function buildSetupProgress(
   };
 }
 
-function defaultRetryPlannedWorktrees(project: Project, row: ConversationRow): PlannedSessionWorktree[] {
-  const existingWorktreeRepos = new Set(row.workspaces.filter((w) => w.worktree).map((w) => safeRealPath(w.repo)));
-  const targets = project.folders.filter((f) => f.git && (f.defaultWorktree || existingWorktreeRepos.has(safeRealPath(f.path))));
-  const chosen = targets.length > 0 ? targets : project.folders.filter((f) => f.git).slice(0, 1);
-  return chosen.map((f, idx) => ({
-    repo: f.path,
-    name: f.name,
-    isPrimary: f.primary,
-    ...(idx === 0 && row.base ? { base: row.base } : f.base ? { base: f.base } : {}),
-  }));
-}
-
 /** Where a session's scripts find its folders, its own folder and its ports. */
 export function sessionPlace(ctx: SessionLifecycleContext, id: string, workspaces?: readonly SessionWorkspace[]): SessionPlace {
   const row = ctx.store.conversation(id);
@@ -225,20 +213,8 @@ export async function handleSetupAction(ctx: SessionLifecycleContext, id: string
 
   // action === "retry"
   if (row.status !== "failed") throw clientError("Only a task whose setup failed can retry", "只有初始化失败的任务才能重试");
-  if (!project) throw clientError("Can’t find the session’s project to retry setup", "找不到关联的项目，无法重试初始化");
-  const request: CreateSession = tracker?.request ?? {
-    project: project.id,
-    title: row.title,
-    ...ctx.store.rawFirstPrompt(id),
-    worktree: true,
-    base: row.base ?? undefined,
-    branch: row.branch ?? undefined,
-    origin: row.origin,
-    userId: row.userId,
-    ownerConversation: row.ownerConversation,
-    followUp: row.followUp,
-    client: ctx.host.lastClient(id),
-  };
+  if (!project) throw clientError("Can’t find the task’s project to retry setup", "找不到关联的项目，无法重试初始化");
+  const request = tracker?.request ?? firstRequest(ctx, row, project);
   const slug = tracker?.slug ?? slugify(row.title);
   const plans = tracker?.plannedWorktrees?.length ? tracker.plannedWorktrees : defaultRetryPlannedWorktrees(project, row);
   const setupDone = new Set(tracker?.setupDone ?? []);

@@ -1,6 +1,7 @@
 // A task is a session: the columns of its conversation's row that say whose list it is on, why its work stopped, whether
 // it is set aside or finished. Where it stands is never stored (src/tasks/state.ts works it out).
 import type { DatabaseSync } from "node:sqlite";
+import { DONE_BY_SERVER } from "./state.ts";
 
 export type TaskParker = "person" | "assistant" | "session";
 
@@ -175,6 +176,12 @@ export class TaskStore {
       .prepare(`${SELECT} AND user_id = ? AND done_at IS NOT NULL AND (done_at < ? OR (done_at = ? AND id > ?)) ORDER BY done_at DESC, id LIMIT ?`)
       .all(userId, at, at, after?.id ?? "", limit) as Sql[];
     return rows.map(toRow);
+  }
+
+  /** Finished on its person's word (not tidied up by the server): only they, or someone they ask, take it up again. */
+  finishedByPerson(id: string): boolean {
+    const task = this.get(id);
+    return Boolean(task?.doneAt && task.doneBy !== DONE_BY_SERVER);
   }
 
   /** The task that stands for a source: not finished, or finished since `doneSince`. */

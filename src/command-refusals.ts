@@ -25,6 +25,7 @@ export const REFUSALS = {
   },
   setupFailed: (error: string): LocalText => ({ en: `This task’s setup failed: ${error}`, zh: `这个任务初始化失败：${error}` }),
   archiving: { en: "This task’s folder is being cleaned up. Try again in a moment.", zh: "正在清理这个任务的工作目录，请稍后再试" },
+  finished: { en: "This task was finished meanwhile", zh: "这个任务已经完成" },
   stopped: { en: "Stopped. This message wasn’t sent.", zh: "已停止，这条消息未发出" },
   disabled: { en: "This member is disabled", zh: "该成员已停用" },
   answerSubmitting: { en: "Your answer is already being submitted.", zh: "回答正在提交中" },

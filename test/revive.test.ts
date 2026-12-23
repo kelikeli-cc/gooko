@@ -352,3 +352,36 @@ test("a message waiting for its session's folder does not hold up the person's o
   turns.wake();
   await waiting;
 });
+
+test("finished before its first setup ever made a folder: it is set up as a new one is, never at work without a folder", async () => {
+  const s = await finished("nofolder");
+  try {
+    const project = s.row().project!;
+    const row = {
+      userId: TEST_USER,
+      ownerConversation: TEST_MAIN,
+      id: "s2",
+      kind: "session",
+      cwd: "",
+      title: "Fix the logout",
+      project,
+      status: "failed",
+    } as const;
+    s.store.upsertConversation({ ...row, firstMessage: "Fix the logout" });
+    await archiveSession(s.ctx, "s2");
+    const sent: string[] = [];
+    const command = async (_key: string, id: string, input: { message?: string }) => {
+      sent.push(`${id}: ${input.message}`);
+      return { t: "ack", key: "", status: "accepted" };
+    };
+    assert.equal(reviveSession({ ...s.ctx, host: { ...s.ctx.host, command } as never }, "s2"), undefined);
+    await s.done();
+    const now = s.store.conversation("s2")!;
+    assert.equal(now.status, "ready", now.error ?? "");
+    assert.ok(now.cwd && existsSync(now.cwd));
+    assert.notEqual(now.branch, s.branch);
+    assert.deepEqual(sent, ["s2: Fix the logout"]);
+  } finally {
+    await s.close();
+  }
+});

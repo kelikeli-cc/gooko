@@ -312,7 +312,7 @@ const sessionTools = [
     name: "create_session",
     label: "Create session",
     description:
-      "Open an isolated session (coding or non-coding research/testing) and send `message` as its first prompt; returns its id at once; the session is a task on your list. In a git project it gets worktrees by the project's defaults (Primary; secondary folders stay attached as references) unless worktree=false or `folder_worktrees` gives the plan per repo. Omit `project` for a scratch folder (API evaluations, browser investigations, comparisons, or documents).",
+      "Open an isolated session (coding or non-coding research/testing) and send `message` as its first prompt; returns its id at once; the session is a task on your list, and to your person you call it a task (任务), never a session. In a git project it gets worktrees by the project's defaults (Primary; secondary folders stay attached as references) unless worktree=false or `folder_worktrees` gives the plan per repo. Omit `project` for a scratch folder (API evaluations, browser investigations, comparisons, or documents).",
     parameters: Type.Object({
       project: Type.Optional(Type.String({ description: "Project id (see <gooko-projects>); omit for a scratch folder" })),
       title: Type.String({ description: "Short title; also names the branch (English works best)" }),

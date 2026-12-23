@@ -105,8 +105,11 @@ export function TasksPage({
     queryKey: ["task-history"],
     queryFn: ({ pageParam }) =>
       client.request<{ tasks: readonly TaskInfo[]; more: boolean }>("task_history", { limit: DONE_PAGE, ...(pageParam ? { after: pageParam } : {}) }),
-    initialPageParam: "",
-    getNextPageParam: (last) => (last.more ? last.tasks.at(-1)?.id : undefined),
+    initialPageParam: undefined as { doneAt?: number; id: string } | undefined,
+    getNextPageParam: ({ more, tasks: page }) => {
+      const last = page.at(-1);
+      return more && last ? { doneAt: last.doneAt, id: last.id } : undefined;
+    },
     enabled: filter === "done",
   });
   const done = useMemo(() => doneGroups(history.data?.pages.flatMap((page) => page.tasks) ?? [], tasks), [history.data, tasks]);

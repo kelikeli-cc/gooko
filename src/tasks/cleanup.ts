@@ -83,13 +83,18 @@ export function autoDoneCandidates(store: Store, tasks: Tasks, userId: string, p
   });
 }
 
+/** Whether something unsent is written in a conversation: putting its folder away would take that with it. */
+export const hasDraft = (store: Store, id: string, now?: number): boolean =>
+  Object.hasOwn(
+    store.listDrafts(now, (one) => one === id),
+    id,
+  );
+
 /** The finished sessions (everyone's) whose folder the server would put away now, and whether their pull request was merged. */
 export function cleanupCandidates(store: Store, prOf: PrOf, now: number): { session: ConversationRow; merged: boolean }[] {
-  // Not one its person has begun to write in again: putting its folder away would take what they typed with it.
-  const drafts = store.listDrafts(now);
   return store
     .listActiveConversations()
     .filter((session) => session.kind === "session" && folderCleanup({ doneAt: session.doneAt, lastActivity: sessionLastActivity(session) }, now))
-    .filter((session) => !Object.hasOwn(drafts, session.id))
+    .filter((session) => !hasDraft(store, session.id, now))
     .map((session) => ({ session, merged: sessionPrs(store, session.id, prOf(session.id)).merged }));
 }

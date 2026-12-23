@@ -11,7 +11,6 @@ import { briefWithPersonWords, holdForOwner, holdStopForOwner, personSaidThisTur
 import { MAX_WAKES_PER_DAY, MIN_GAP_MS } from "../sessions/pr-follow.ts";
 import type { ConversationRow } from "../store.ts";
 import { takenFrom } from "../tasks/requests.ts";
-import { DONE_BY_SERVER } from "../tasks/state.ts";
 import type { DialogTools, GookoDialogContext } from "./dialog.ts";
 import { clip, formatActorLabel, lastAssistantFromEntries, parseFolderWorktrees } from "./helpers.ts";
 
@@ -223,10 +222,9 @@ export async function handleSessionDialog(
       if (input.only_if_running === true && !ctx.host.isRunning(found.id)) {
         return { sent: false, reason: "not_running", note: "Session is not currently running a turn; nothing was sent." };
       }
-      const finished = ctx.tasks.finishedOf(found.id);
       const asked = personSaidThisTurn(ctx.store, row.id) !== undefined;
       // Finished is finished: it is taken up again on its person's word, not by an assistant that was woken or runs on a schedule.
-      if ((found.status === "archived" || (finished && finished.doneBy !== DONE_BY_SERVER)) && !asked)
+      if ((found.status === "archived" || ctx.store.tasks.finishedByPerson(found.id)) && !asked)
         return {
           sent: false,
           reason: "finished",

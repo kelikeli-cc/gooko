@@ -29,7 +29,7 @@ import { ConversationStatusTracker } from "./attention/status.ts";
 import { syncAvatarRef } from "./avatar-store.ts";
 import { NotesBackgroundSource } from "./background/notes-source.ts";
 import { type BackgroundPump, createHostBackgroundPump } from "./background/pump.ts";
-import { type ClientLanguage, clientError, pick } from "./client-errors.ts";
+import { clientError, pick } from "./client-errors.ts";
 import { REFUSALS } from "./command-refusals.ts";
 import { ComputerController, type DriverSetup } from "./computer-control.ts";
 import type { ConversationHost, Launch, SettledRun } from "./conversations.ts";
@@ -112,7 +112,7 @@ import {
 import { RoutineScheduler, type ScheduleInput } from "./routines/scheduler.ts";
 import { routineSecretNotices } from "./routines/secrets.ts";
 import { keepScratchPruned } from "./scratch.ts";
-import { archiveSession } from "./sessions/archive.ts";
+import { archiveSession, type PutAwayOptions } from "./sessions/archive.ts";
 import { DelegationBatches } from "./sessions/delegation-batches.ts";
 import { planSessionWorktrees } from "./sessions/layout.ts";
 import {
@@ -229,7 +229,7 @@ export class Gooko {
     // D7: retire pre-restart `update` cards before clients connect or timers arm (callbacks wire after boot init).
     store.attention.retireUpdatesOnBoot();
     this.#wakeGate = new WakeGate({
-      isArchived: (id) => !store.conversation(id) || store.conversation(id)?.status === "archived",
+      isArchived: (id) => !store.conversation(id) || store.conversation(id)?.status === "archived" || store.tasks.finishedByPerson(id),
       awaitingOwnerInput: (id) => this.#store.attention.hasOpen(id),
       isRunning: (id) => host.isRunning(id),
       sessionSlotFree: (id) => host.sessionSlotFree(id),
@@ -788,10 +788,7 @@ export class Gooko {
   /**
    * Puts a session away and stops its process; a worktree with uncommitted changes stays (`kept`, and why in `note`).
    */
-  async archive(
-    id: string,
-    options: { deleteBranch?: boolean; language?: ClientLanguage } = {},
-  ): Promise<{ note: string; kept: boolean; scriptFailed?: boolean }> {
+  async archive(id: string, options: PutAwayOptions = {}): Promise<{ note: string; kept: boolean }> {
     const wasArchived = this.#store.conversation(id)?.status === "archived";
     let retired = false;
     const clearArchived = (archivedRow?: ConversationRow) => {

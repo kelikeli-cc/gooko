@@ -115,6 +115,18 @@ test("two sessions of one task are two tasks, the earlier one finished", () => {
   store.close();
 });
 
+test("an open task keeps its session and its marks, though a newer one names that session among its earlier ones", () => {
+  const old = before("tasks-shared");
+  old.session("shared", { last_activity_at: 2000 });
+  old.session("later", { last_activity_at: 3000 });
+  old.task("task_new", { title: "Newer", past_sessions: '["shared"]', session_id: "later", updated_at: 9000 });
+  old.task("task_old", { title: "Older", session_id: "shared", needs_kind: "review", needs_text: "Look at it", updated_at: 5000 });
+  const store = old.open();
+  const shared = store.tasks.get("shared")!;
+  assert.deepEqual([shared.title, shared.doneAt, shared.needsText], ["Older", null, "Look at it"]);
+  store.close();
+});
+
 test("what was only written down waits to be started; a finished one of those is not brought back", () => {
   const old = before("tasks-noted");
   old.task("task_note", { title: "Renew the domain", summary: "Before March", owner: "person", project_id: "app" });

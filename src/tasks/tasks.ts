@@ -126,9 +126,8 @@ export class Tasks {
   }
 
   /** A person's finished tasks, a page at a time, the last finished first. */
-  finished(userId: string, limit: number, after?: string): { readonly tasks: TaskView[]; readonly more: boolean } {
-    const last = after ? this.#store.get(after) : undefined;
-    const rows = this.#store.finished(userId, limit + 1, last?.doneAt ? { doneAt: last.doneAt, id: last.id } : undefined);
+  finished(userId: string, limit: number, after?: { readonly doneAt: number; readonly id: string }): { readonly tasks: TaskView[]; readonly more: boolean } {
+    const rows = this.#store.finished(userId, limit + 1, after);
     return { tasks: rows.slice(0, limit).map((row) => this.view(row)), more: rows.length > limit };
   }
 

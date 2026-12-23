@@ -30,6 +30,8 @@ const owner = store.accounts.owner().id;
 const host = new ConversationHost(home, store, { model: MODEL });
 const gooko = new Gooko(home, store, host, { scheduler: false, autoGreet: false });
 const main = mainOf(owner);
+// Made with the default model, before there are settings to say another.
+store.setModel(main, MODEL, "medium");
 const client = {
   deviceId: "spike",
   userId: owner,
@@ -42,7 +44,7 @@ const client = {
   lastActiveAt: 0,
 };
 writeFileSync(join(personPiDir(home, owner), "settings.json"), JSON.stringify({ quietStartup: true }));
-savePersonSettings(home, owner, { replyLanguage: "Simplified Chinese" });
+savePersonSettings(home, owner, { replyLanguage: "Simplified Chinese", defaults: { model: MODEL } });
 saveUserContext(home, owner, "# 关于 Alice\n\n- Alice，写中文，做后端。\n");
 // Something only the assistant's memory says: a task session that reads it writes the conclusion first.
 const memory = join(personGookoDir(home, owner), "memory");
@@ -122,7 +124,7 @@ const fromChat = async () => {
   // 2026-12-13). Said, not checked.
   console.log(opened ? "   handed to a session by itself" : `   did it in the conversation (${calls.map((c) => c.name).join(", ")}); asked to open a session`);
   if (!opened) {
-    calls = await say(main, "这件事开一个会话去做吧。");
+    calls = await say(main, "这件事开一个任务去做吧。");
     opened = calls.find((c) => c.name === "create_session");
   }
   check(

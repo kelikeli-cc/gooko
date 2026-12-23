@@ -3,7 +3,6 @@ import { execFile } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { promisify } from "node:util";
-import { type ClientLanguage, clientError, localizer } from "../client-errors.ts";
 import { conversationSessionDir, type GookoHome, toolEnv } from "../home.ts";
 import { git } from "../projects/common.ts";
 import {
@@ -24,16 +23,14 @@ import {
 } from "../projects.ts";
 import type { SessionWorkspace } from "../protocol.ts";
 import { reapConversationOrphans } from "../reaper.ts";
-import { personLanguage } from "../reply-language.ts";
 import { removeScratch } from "../scratch.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { whileClosing, withSessionFolders } from "./folders.ts";
 import { removeEmptyDir, type SessionLifecycleContext, sessionPlace, sessionWorktreeList } from "./lifecycle.ts";
 
-/** Who else uses a folder or something inside it: another open session or a project (someone else's, unnamed), in `except`'s person's language. */
-export function findDirUser(home: GookoHome, store: Store, dir: string, except: string, language?: ClientLanguage): string | undefined {
+/** Who else uses a folder or something inside it: another open session or a project (someone else's, unnamed). */
+export function findDirUser(home: GookoHome, store: Store, dir: string, except: string): string | undefined {
   const userId = store.conversation(except)?.userId;
-  const say = localizer(language ?? (userId ? personLanguage(home, store, userId) : undefined));
   const real = (path: string) => {
     try {
       return realpathSync(path);
@@ -46,27 +43,29 @@ export function findDirUser(home: GookoHome, store: Store, dir: string, except: 
   const session = store
     .listActiveConversations()
     .find((c) => c.id !== except && (inside(c.cwd) || c.extraDirs.some(inside) || c.workspaces.some((w) => inside(w.path))));
-  if (session) return session.userId === userId ? say(`task “${session.title}”`, `任务「${session.title}」`) : say("someone else’s task", "另一个人的任务");
+  if (session) return session.userId === userId ? `task “${session.title}”` : "someone else’s task";
   const project = loadProjects(home).find((p) => p.folders.some((f) => inside(f.path)));
   if (!project) return undefined;
-  return project.userId === userId ? say(`project “${project.title}”`, `项目「${project.title}」`) : say("someone else’s project", "另一个人的项目");
+  return project.userId === userId ? `project “${project.title}”` : "someone else’s project";
 }
 
 function assertCanArchive(ctx: SessionLifecycleContext, id: string): ConversationRow {
-  if (ctx.isDraining()) throw clientError("Gooko is restarting. Try again in a moment.", "Gooko 正在重启，请稍后再试");
+  if (ctx.isDraining()) throw new Error("Gooko is restarting. Try again in a moment.");
   const row = ctx.store.conversation(id);
-  if (row?.kind !== "session" || row.status === "archived") throw clientError(`Task not found: ${id}`, `找不到这个任务：${id}`);
-  if (row.status === "preparing")
-    throw clientError("This task is still setting up, so its folder can’t be put away yet", "任务仍在初始化，暂时无法清理它的工作目录");
-  if (ctx.syncingSessions.has(id))
-    throw clientError("This task is syncing with the base branch, so its folder can’t be put away yet", "任务正在同步基础分支，暂时无法清理它的工作目录");
-  if (ctx.archivingSessions.has(id)) throw clientError("This task’s folder is already being put away", "正在清理这个任务的工作目录");
+  if (row?.kind !== "session" || row.status === "archived") throw new Error(`Task not found: ${id}`);
+  if (row.status === "preparing") throw new Error("This task is still setting up, so its folder can’t be put away yet");
+  if (ctx.syncingSessions.has(id)) throw new Error("This task is syncing with the base branch, so its folder can’t be put away yet");
+  if (ctx.archivingSessions.has(id)) throw new Error("This task’s folder is already being put away");
   return row;
 }
 
-interface ArchiveSessionOptions {
+export interface PutAwayOptions {
+  /** Asked once nothing can be written in it any more: whether it may still go. */
+  readonly still?: () => boolean;
   readonly deleteBranch?: boolean;
-  readonly language?: ClientLanguage;
+}
+
+interface ArchiveSessionOptions extends PutAwayOptions {
   readonly onArchived?: (row: ConversationRow) => void;
 }
 
@@ -74,38 +73,32 @@ interface ArchiveSessionOptions {
  * Hides a session and stops its process. Its worktrees are removed only when each has no uncommitted changes.
  * Returns what happened; `kept` when any worktree this session made stays on disk (and why, in `note`).
  */
-export async function archiveSession(
-  ctx: SessionLifecycleContext,
-  id: string,
-  options: ArchiveSessionOptions = {},
-): Promise<{ note: string; kept: boolean; scriptFailed?: boolean }> {
+export async function archiveSession(ctx: SessionLifecycleContext, id: string, options: ArchiveSessionOptions = {}): Promise<{ note: string; kept: boolean }> {
   assertCanArchive(ctx, id); // refused at once, not after what is at work on its folders
   // To the end of the cleanup, not only until it is marked archived: a message that has its folder made again waits.
   return withSessionFolders(id, () => archiveSessionUnlocked(ctx, id, options));
 }
 
-async function archiveSessionUnlocked(
-  ctx: SessionLifecycleContext,
-  id: string,
-  options: ArchiveSessionOptions,
-): Promise<{ note: string; kept: boolean; scriptFailed?: boolean }> {
+async function archiveSessionUnlocked(ctx: SessionLifecycleContext, id: string, options: ArchiveSessionOptions): Promise<{ note: string; kept: boolean }> {
   const row = assertCanArchive(ctx, id);
   ctx.archivingSessions.add(id);
   await whileClosing(id, async () => {
     try {
       // No new work is admitted from here; a run in progress keeps it open.
-      if (!(await ctx.host.retire(id))) throw clientError("This task is running, so its folder can’t be put away", "任务仍在运行，无法清理它的工作目录");
+      if (!(await ctx.host.retire(id))) throw new Error("This task is running, so its folder can’t be put away");
+      if (options.still && !options.still()) {
+        ctx.host.unretire(id);
+        throw new Error("It was taken up again");
+      }
       // Mark archived synchronously right after retire so no concurrent command/runner can reopen this session while start.sh stops.
       ctx.setupTrackers.delete(id);
       ctx.prCache.delete(id);
-      if (!ctx.store.archiveConversation(id)) throw clientError(`Task not found: ${id}`, `找不到这个任务：${id}`);
+      if (!ctx.store.archiveConversation(id)) throw new Error(`Task not found: ${id}`);
     } finally {
       ctx.archivingSessions.delete(id);
     }
   });
   const archivedRow = ctx.store.conversation(id) ?? row;
-  const archiveLang = options.language ?? personLanguage(ctx.home, ctx.store, archivedRow.userId);
-  const say = localizer(archiveLang);
   ctx.host.listChanged();
   if (options.onArchived) {
     options.onArchived(archivedRow);
@@ -131,18 +124,12 @@ async function archiveSessionUnlocked(
   if (worktrees.length === 0) {
     const stays = Boolean(archivedRow.branch && archivedRow.cwd && existsSync(archivedRow.cwd));
     return {
-      note: stays
-        ? say(
-            `Archived. The worktree didn’t match this session’s Git metadata, so it was kept at ${archivedRow.cwd}`,
-            `已清理，worktree 与这个任务的 Git 记录不一致，未自动删除，已保留在 ${archivedRow.cwd}`,
-          )
-        : say("Put away", "已清理"),
+      note: stays ? `Archived. The worktree didn’t match this session’s Git metadata, so it was kept at ${archivedRow.cwd}` : "Put away",
       kept: stays,
     };
   }
 
   let anyKept = false;
-  let scriptFailed = false;
   const notes: string[] = [];
   const multi = worktrees.length > 1;
   const prefixOf = (ws: SessionWorkspace) => (multi ? `[${ws.name}] ` : "");
@@ -155,19 +142,13 @@ async function archiveSessionUnlocked(
       const stays = Boolean(ws.path && existsSync(ws.path));
       if (stays) {
         anyKept = true;
-        notes.push(
-          pfx +
-            say(
-              `the worktree didn’t match this session’s Git metadata, so it was kept at ${ws.path}`,
-              `worktree 与这个任务的 Git 记录不一致，未自动删除，已保留在 ${ws.path}`,
-            ),
-        );
+        notes.push(pfx + `the worktree didn’t match this session’s Git metadata, so it was kept at ${ws.path}`);
       }
       continue;
     }
     if (wt.locked) {
       anyKept = true;
-      notes.push(pfx + say(`the worktree is locked by Git and stays at ${ws.path}`, `worktree 被 Git 锁定，保留在 ${ws.path}`));
+      notes.push(pfx + `the worktree is locked by Git and stays at ${ws.path}`);
       continue;
     }
     let changed: number;
@@ -175,26 +156,18 @@ async function archiveSessionUnlocked(
       changed = await changedFiles(ws.path);
     } catch {
       anyKept = true;
-      notes.push(
-        pfx + say(`couldn’t check whether the worktree is clean, so it was kept at ${ws.path}`, `无法确认 worktree 是否有未提交改动，已保留在 ${ws.path}`),
-      );
+      notes.push(pfx + `couldn’t check whether the worktree is clean, so it was kept at ${ws.path}`);
       continue;
     }
     if (changed) {
       anyKept = true;
-      notes.push(
-        pfx +
-          say(
-            `the worktree has ${changed === 1 ? "1 uncommitted change" : `${changed} uncommitted changes`}, so it was kept at ${ws.path}`,
-            `worktree 有 ${changed} 处未提交的改动，已保留在 ${ws.path}`,
-          ),
-      );
+      notes.push(pfx + `the worktree has ${changed === 1 ? "1 uncommitted change" : `${changed} uncommitted changes`}, so it was kept at ${ws.path}`);
       continue;
     }
-    const user = findDirUser(ctx.home, ctx.store, ws.path, id, archiveLang);
+    const user = findDirUser(ctx.home, ctx.store, ws.path, id);
     if (user) {
       anyKept = true;
-      notes.push(pfx + say(`the worktree is still in use by ${user} and was kept at ${ws.path}`, `worktree 仍被${user}占用，已保留在 ${ws.path}`));
+      notes.push(pfx + `the worktree is still in use by ${user} and was kept at ${ws.path}`);
       continue;
     }
 
@@ -207,46 +180,27 @@ async function archiveSessionUnlocked(
         const env = folderScriptEnv(project, folder, ws.path, sessionPlace(ctx, id), { ...process.env, ...toolEnv(ctx.home), PATH: await toolPath(ws.path) });
         await runArchiveScript(folder.archiveFile, ws.path, log, env);
       } catch {
-        scriptFailed = true;
-        scriptWarning = say(`; the cleanup script failed, its log is at ${log}`, `；清理脚本失败，日志在 ${log}`);
+        scriptWarning = `; the cleanup script failed, its log is at ${log}`;
       }
     }
 
     const pids = await processesIn(ws.path).catch(() => [-1]);
     if (pids[0] === -1) {
       anyKept = true;
-      notes.push(
-        pfx +
-          say(
-            `couldn’t verify whether any processes are running in the worktree, so it was kept at ${ws.path}`,
-            `无法确认 worktree 中是否仍有运行中的进程，已保留在 ${ws.path}`,
-          ) +
-          scriptWarning,
-      );
+      notes.push(pfx + `couldn’t verify whether any processes are running in the worktree, so it was kept at ${ws.path}` + scriptWarning);
       continue;
     }
     if (pids.length) {
       anyKept = true;
       const running = pids.slice(0, 5).join(", ");
-      notes.push(
-        pfx +
-          say(
-            `processes are still running in the worktree (PID ${running}), so it was kept at ${ws.path}`,
-            `worktree 中仍有进程正在运行（PID ${running}），已保留在 ${ws.path}`,
-          ) +
-          scriptWarning,
-      );
+      notes.push(pfx + `processes are still running in the worktree (PID ${running}), so it was kept at ${ws.path}` + scriptWarning);
       continue;
     }
 
-    const lateUser = findDirUser(ctx.home, ctx.store, ws.path, id, archiveLang);
+    const lateUser = findDirUser(ctx.home, ctx.store, ws.path, id);
     if (lateUser) {
       anyKept = true;
-      notes.push(
-        pfx +
-          say(`the worktree is still in use by ${lateUser} and was kept at ${ws.path}`, `worktree 仍被${lateUser}占用，已保留在 ${ws.path}`) +
-          scriptWarning,
-      );
+      notes.push(pfx + `the worktree is still in use by ${lateUser} and was kept at ${ws.path}` + scriptWarning);
       continue;
     }
 
@@ -262,12 +216,12 @@ async function archiveSessionUnlocked(
       );
     } catch {
       anyKept = true;
-      notes.push(pfx + say(`the worktree could not be moved and stays at ${ws.path}`, `worktree 没能移走，留在 ${ws.path}`) + scriptWarning);
+      notes.push(pfx + `the worktree could not be moved and stays at ${ws.path}` + scriptWarning);
       continue;
     }
     await promisify(execFile)("git", ["-C", ws.repo, "worktree", "prune"], { timeout: 60_000 }).catch(() => undefined);
 
-    let branchNote = say(`branch ${branch} kept`, `分支 ${branch} 保留`);
+    let branchNote = `branch ${branch} kept`;
     if (options.deleteBranch) {
       // Never from the cached PR state: commits made after the merge would go with the branch.
       const freshPr = await fetchPrInfo(ws.repo, branch, ws.base, { ...process.env, ...toolEnv(ctx.home) }).catch(() => undefined);
@@ -275,31 +229,23 @@ async function archiveSessionUnlocked(
       const outcome = await deleteLocalBranch(ws.repo, branch, mergedPrCoversBranch(freshPr, tip));
       branchNote =
         outcome === "deleted"
-          ? say(`local branch ${branch} deleted`, `本地分支 ${branch} 已删除`)
+          ? `local branch ${branch} deleted`
           : outcome === "missing"
-            ? say(`local branch ${branch} was already gone`, `本地分支 ${branch} 已不存在`)
+            ? `local branch ${branch} was already gone`
             : outcome === "checked_out"
-              ? say(`branch ${branch} is checked out elsewhere and was kept`, `分支 ${branch} 仍被其他工作区检出，已保留`)
+              ? `branch ${branch} is checked out elsewhere and was kept`
               : outcome === "unmerged"
-                ? say(`branch ${branch} is not merged and was kept`, `分支 ${branch} 未合并无法安全删除，已保留`)
-                : say(`local branch ${branch} could not be deleted and was kept`, `本地分支 ${branch} 删除失败，已保留`);
+                ? `branch ${branch} is not merged and was kept`
+                : `local branch ${branch} could not be deleted and was kept`;
     }
-    notes.push(
-      pfx +
-        say(
-          `the worktree moved to ${trash} (deleted after ${TRASH_DAYS} days; ${branchNote})`,
-          `worktree 移到了 ${trash}（${TRASH_DAYS} 天后删除；${branchNote}）`,
-        ) +
-        scriptWarning,
-    );
+    notes.push(pfx + `the worktree moved to ${trash} (deleted after ${TRASH_DAYS} days; ${branchNote})` + scriptWarning);
   }
 
   removeEmptyDir(archivedRow.sessionDir);
   sweepTrash(ctx.trashLedger());
-  const note = notes.length === 0 ? say("Put away", "已清理") : say(`Put away; ${notes.join("; ")}`, `已清理，${notes.join("；")}`);
+  const note = notes.length === 0 ? "Put away" : `Put away; ${notes.join("; ")}`;
   return {
     note,
     kept: anyKept,
-    ...(scriptFailed ? { scriptFailed: true } : {}),
   };
 }

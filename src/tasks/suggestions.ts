@@ -260,21 +260,24 @@ export class Suggestions {
       // On another assistant's list: theirs to word and to take back. It waits; that is all this caller needs to know.
       // One on the caller's own list that it now names another assistant for goes over to that one.
       if (!input.asked && String(waiting.list) !== input.list && String(waiting.list) !== input.movesFrom) return { suggestion: toRow(waiting), updated: true };
+      // What the person asked to note is in their words: nothing a routine or an assistant read elsewhere goes into it.
+      if (!input.asked && waiting.asked) return { suggestion: toRow(waiting), updated: true };
       // Kept where it is, with its own time left: said again is not a reason to wait on the person longer. What this
-      // call leaves out stays as it was, and its source never moves back in time.
+      // call leaves out stays as it was (unless the person now asks for it: then only what was said for them stands),
+      // and its source never moves back in time.
+      const kept = (said: string, before: unknown) => said || (input.asked && !waiting.asked ? "" : String(before ?? ""));
       this.#db
         .prepare(
-          `UPDATE task_suggestions SET list = ?, title = ?, why = COALESCE(NULLIF(?, ''), why), noticed = COALESCE(NULLIF(?, ''), noticed),
-             plan = COALESCE(NULLIF(?, ''), plan), asked = MAX(asked, ?), project_id = COALESCE(?, project_id), source_link = COALESCE(?, source_link),
+          `UPDATE task_suggestions SET list = ?, title = ?, why = ?, noticed = ?, plan = ?, asked = MAX(asked, ?), project_id = COALESCE(?, project_id), source_link = COALESCE(?, source_link),
              source_updated_at = CASE WHEN ? IS NULL THEN source_updated_at ELSE MAX(COALESCE(source_updated_at, 0), ?) END, updated_at = ?
            WHERE id = ?`,
         )
         .run(
           input.list,
           fields.title,
-          fields.why,
-          fields.noticed,
-          fields.plan,
+          kept(fields.why, waiting.why),
+          kept(fields.noticed, waiting.noticed),
+          kept(fields.plan, waiting.plan),
           input.asked ? 1 : 0,
           input.projectId ?? null,
           input.sourceLink ?? null,

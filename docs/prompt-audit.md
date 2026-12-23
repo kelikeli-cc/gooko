@@ -315,5 +315,7 @@ A task and the session on it are one thing now (`docs/architecture.md`, decision
 - "Note this for later" is `suggest_task` with `asked_by_person`; before, `save_task` made a task nobody was on. A
   routine does not have the parameter: it never heard its person ask.
 
-Not measured yet against a real model: `spikes/tasks.ts` covers it (hand-off, changing the same work, waiting, closing,
-noting for later).
+Measured with `spikes/tasks.ts` on DeepSeek (`deepseek-flash`): 19 of 21. It handed work to a session, sent a change of the
+same work to that session, marked who it waits on, listed, closed on the person's word, and noted something for later
+without starting it. The two that failed are one choice: for "next Monday" it set a reminder instead of setting the task
+aside until then. It also said "session" (会话) to the person, so `create_session` now says that they know it as a task.

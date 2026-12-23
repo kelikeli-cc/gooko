@@ -177,6 +177,7 @@ export async function handleGookoDialog(ctx: GookoDialogContext, row: Conversati
           suggestions: ctx.store.suggestions,
           routineOf: (run) => ctx.activeRuns.get(run.id)?.schedule.id,
           // Their own message started the turn (`personSaidThisTurn` already excludes `handover` and system/peer intents structurally).
+          isBusy: (id) => ctx.host.isRunning(id) || ctx.store.conversation(id)?.status === "preparing",
           personStartedTurn: (id) => personSaidThisTurn(ctx.store, id) !== undefined,
           listOf: (_row, assistant) => listByName(assistant),
           listName: (list) =>

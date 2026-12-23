@@ -663,6 +663,25 @@ test("Stop drops a message waiting for a session slot and reports it, so its tex
   }
 });
 
+test("an assistant's message that waits for a slot does not reopen what the person finished meanwhile; one the server tidied up goes on", async () => {
+  const { host, store } = sessionHost("host-session-turn-finished");
+  try {
+    await host.command("k1", "s1", { type: "prompt", message: "hold" });
+    await until(() => host.isRunning("s1"), "the first session to run");
+    for (const id of ["s2", "s3"])
+      await host.command(`k-${id}`, id, { type: "prompt", message: "one more thing" }, undefined, undefined, true, { origin: "assistant:a", onlyIfOpen: true });
+    store.tasks.update("s2", { doneAt: Date.now(), doneBy: "person" });
+    store.tasks.update("s3", { doneAt: Date.now(), doneBy: "auto" });
+    await host.command("k4", "s1", { type: "abort" });
+    await until(() => store.commandState("k-s3")?.state === "sent", "the other's message to go");
+    assert.equal(store.commandState("k-s2")?.state, "failed");
+    assert.equal(host.pgid("s2"), undefined, "nothing was started for it");
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
 test("messages waiting for a slot take no Pi process, go oldest first, and archiving drops one", async () => {
   const { host, store } = sessionHost("host-session-turn-order");
   try {

@@ -8,6 +8,7 @@ import { ConversationHost } from "../src/conversations.ts";
 import type { CreateSession } from "../src/gooko/helpers.ts";
 import { handleGookoRequest } from "../src/gooko/requests.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
+import { removeProjectConfig, saveProject } from "../src/projects.ts";
 import type { ServerMessage, TaskInfo } from "../src/protocol.ts";
 import { startServer } from "../src/server.ts";
 import { suggestionInfoOf, taskInfoOf } from "../src/tasks/requests.ts";
@@ -16,7 +17,7 @@ import type { NewSuggestion } from "../src/tasks/suggestions.ts";
 import { Tasks, type TaskView } from "../src/tasks/tasks.ts";
 import { TaskWatch } from "../src/tasks/watch.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
-import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
+import { repoWithUpstream, scratch, TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
 import { makeTask, type TaskInput } from "./task-rows.ts";
 
 const ASSISTANT = "assistant_u-test_a1";
@@ -94,8 +95,9 @@ test("a finished task whose folder is gone has it made again when taken up; refu
   await request("task_done", { id });
   store.archiveConversation(id);
   refuseRevival({ en: "Its project was removed", zh: "所属项目已移除" });
+  const before = tasks.get(id);
   await assert.rejects(request("task_reopen", { id }), zhError(/项目已移除/));
-  assert.ok(tasks.get(id)?.doneAt);
+  assert.deepEqual(tasks.get(id), before, "refused, it is as it was: when, by whom, with what note");
   refuseRevival(undefined);
   assert.equal((await request("task_reopen", { id })).attention, "quiet");
   assert.deepEqual(revived, [id]);
@@ -123,7 +125,11 @@ test("the finished tasks, all of them, a page at a time", async () => {
     return [tasks.map((t) => t.id), more];
   };
   assert.deepEqual(await page({ limit: 2 }), [["new", "mid"], true]);
-  assert.deepEqual(await page({ limit: 2, after: "mid" }), [["old"], false]);
+  const mid = store.tasks.get("mid")!.doneAt;
+  assert.deepEqual(await page({ limit: 2, after: { id: "mid", doneAt: mid } }), [["old"], false]);
+  // The one the page ended on was opened again: the next page is still the next.
+  store.tasks.update("mid", { doneAt: null });
+  assert.deepEqual(await page({ limit: 2, after: { id: "mid", doneAt: mid } }), [["old"], false]);
 });
 
 test("the apps are sent a person's tasks whole when a card changes, and not when nothing on one did", async () => {
@@ -357,19 +363,25 @@ test("a person starts a suggestion in a session, or says no and why", async () =
 });
 
 test("what they asked to note starts in its project, told as their own ask; it is taken off without a reason", async () => {
-  const { store, ask, sessions } = setup("task-requests-noted");
+  const { root, store, ask, sessions } = setup("task-requests-noted");
+  const project = await saveProject(testHome(root), { userId: TEST_USER, path: repoWithUpstream(root) });
   const note = (title: string) => {
-    const input = { userId: TEST_USER, list: TEST_MAIN, title, noticed: "Before March", asked: true, projectId: "app", sourceKind: "conversation" };
+    const input = { userId: TEST_USER, list: TEST_MAIN, title, noticed: "Before March", asked: true, projectId: project, sourceKind: "conversation" };
     const outcome = store.suggestions.suggest(input);
     assert.ok("suggestion" in outcome);
     return outcome.suggestion;
   };
   const domain = note("Renew the domain");
   const info = suggestionInfoOf(domain);
-  assert.deepEqual([info.asked, info.project, info.expiresAt], [true, "app", undefined]);
+  assert.deepEqual([info.asked, info.project, info.expiresAt], [true, project, undefined]);
   await ask("suggestion_accept", { id: domain.id });
-  assert.equal(sessions[0]?.project, "app");
+  assert.equal(sessions[0]?.project, project);
   assert.match(sessions[0]?.message ?? "", /Your person asked .* noted for later[\s\S]*Renew the domain[\s\S]*Before March/);
+  // Its project was removed since: it starts without one.
+  const orphan = note("Write the notes");
+  removeProjectConfig(testHome(root), project);
+  await ask("suggestion_accept", { id: orphan.id });
+  assert.deepEqual([sessions.length, sessions[1]?.project], [2, undefined]);
   const other = note("Clean the logs");
   await ask("suggestion_dismiss", { id: other.id });
   assert.equal(store.suggestions.get(other.id)?.state, "dismissed");

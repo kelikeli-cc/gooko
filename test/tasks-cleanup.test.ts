@@ -77,9 +77,11 @@ function setup(name: string) {
     store,
     host as never,
     (event) => sent.push(event),
-    async (id: string, options?: { readonly deleteBranch?: boolean }) => {
-      archived.push({ id, deleteBranch: options?.deleteBranch === true });
+    async (id, options) => {
+      if (!options.still?.()) return undefined;
+      archived.push({ id, deleteBranch: options.deleteBranch === true });
       store.setStatus(id, "archived");
+      return { note: "Put away" };
     },
     { countBlockedTasks: () => undefined, syncBadge: (userId) => badge.push(userId) },
   );
@@ -198,6 +200,41 @@ test("cleanup: finished tasks' folders go, the branch only with a merged PR; an 
   await settle();
   await settle();
   assert.deepEqual(archived.at(-1), { id: "s-busy", deleteBranch: false });
+  watch.stop();
+  store.close();
+});
+
+test("cleanup: a finished task with something unsent in it stays, also when that was typed while its pull requests were asked about", async () => {
+  const { store, watch, tasks, info, archived, session, settle } = setup("cleanup-drafts");
+  const finish = (id: string) => {
+    tasks.close(session(id, 20 * DAY), "person");
+    store.tasks.update(id, { doneAt: Date.now() - DAY });
+  };
+  finish("s-old");
+  store.setDraft("s-old", "one more thing", Date.now() - 1000);
+  // Many newer ones elsewhere do not crowd it out.
+  for (let i = 0; i < 60; i++) store.setDraft(session(`other-${i}`), "hi", Date.now());
+  finish("s-typing");
+  info.set("s-typing", { pr: { number: 7, url: "https://github.com/acme/app/pull/7", state: "MERGED", draft: false } });
+  watch.hasOpenPr = async () => {
+    store.setDraft("s-typing", "wait");
+    return false;
+  };
+  watch.sync();
+  await settle();
+  await settle();
+  assert.deepEqual(archived, []);
+  watch.stop();
+  store.close();
+});
+
+test("a task closed in its own turn: what that turn goes on to start is stopped when it ends", () => {
+  const { store, watch, tasks, session } = setup("cleanup-closing-turn");
+  const stopped: string[] = [];
+  tasks.close(session("s-1"), "s-1");
+  watch.stopWork = (id) => stopped.push(id);
+  watch.turnEnded("s-1");
+  assert.deepEqual([stopped, tasks.finishedOf("s-1")?.id], [["s-1"], "s-1"]);
   watch.stop();
   store.close();
 });

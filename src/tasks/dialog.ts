@@ -18,6 +18,8 @@ export interface TaskDialogContext {
   readonly routineOf: (row: ConversationRow) => string | undefined;
   /** Whether the turn a conversation is in began with its person's own message. */
   readonly personStartedTurn: (conversationId: string) => boolean;
+  /** Whether a session is in a turn or being set up. */
+  readonly isBusy: (conversationId: string) => boolean;
   /** The person's assistants' conversations, by id or name (`main` for their own Gooko): to move a task to another list. */
   readonly listOf: (row: ConversationRow, assistant: string) => string;
   /** The name a list goes by (the assistant's). */
@@ -270,6 +272,8 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
       if (!suggestion || suggestion.userId !== row.userId || (suggestion.list !== mine && !isMainId(mine)))
         throw clientError(`No such suggestion: ${text("id") ?? ""}`, `没有这条建议：${text("id") ?? ""}`);
       if (suggestion.state !== "waiting") return { withdrawn: false, note: `It is no longer waiting (${suggestion.state}).` };
+      if (suggestion.asked && !ctx.personStartedTurn(row.id))
+        return { withdrawn: false, note: "Your person asked to have this noted: it goes when they start it, remove it or tell you to." };
       ctx.suggestions.withdraw(suggestion.id);
       return { withdrawn: true };
     }
@@ -292,6 +296,11 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
           "任务只在本人这一轮亲口说完成时才能关。请改为标记「可完成」（ready_to_close 加 done_note）",
         );
       }
+      if (task.id !== row.id && ctx.isBusy(task.id))
+        throw clientError(
+          "This task is still working. Stop it first (stop_session), or close it once it is done.",
+          "这个任务还在进行，请先停止（stop_session），或等它结束后再关闭",
+        );
       return { task: taskForModel(tasks.close(task.id, row.id)), closed: true };
     }
     case "update_own_task": {

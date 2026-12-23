@@ -39,7 +39,7 @@ export interface CommandInputMeta {
   readonly includeAssistantPrefix?: boolean;
   /** D16: if true, refuse cleanly at delivery time (`not_running`) unless the conversation is currently running a turn. */
   readonly onlyIfRunning?: boolean;
-  /** Refused rather than taking a finished session up again (nobody's person asked for that). */
+  /** Refused rather than taking up again what its person finished, also when that is while it waits (they did not ask for it). */
   readonly onlyIfOpen?: boolean;
 }
 
@@ -58,6 +58,7 @@ export interface PreparedCommand {
   readonly rawMessage: string;
   readonly includeAssistantPrefix?: boolean;
   readonly onlyIfRunning?: boolean;
+  readonly onlyIfOpen?: boolean;
   readonly recordMeta: CommandRecordMeta;
 }
 
@@ -145,6 +146,7 @@ export function prepareCommandInput(
     rawMessage,
     ...(meta?.includeAssistantPrefix ? { includeAssistantPrefix: true } : {}),
     ...(meta?.onlyIfRunning ? { onlyIfRunning: true } : {}),
+    ...(meta?.onlyIfOpen ? { onlyIfOpen: true } : {}),
     recordMeta: { origin, intent, ...(details ? { details } : {}), ...(files ? { files } : {}) },
   };
 }
