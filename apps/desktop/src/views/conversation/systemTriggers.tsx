@@ -3,7 +3,6 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { memo } from "react";
-import { Dot } from "@/components/ui/Dot";
 import { colors, radii, typography } from "@/theme/tokens.stylex";
 import type { ParsedJobOutcome, ParsedSystemTrigger } from "../../../../../src/shared/timeline-events.ts";
 import type { GookoClient } from "../../client.ts";
@@ -83,7 +82,7 @@ function JobOutcomeBlock({ job }: { job: ParsedJobOutcome }) {
   return (
     <div {...stylex.props(styles.jobBlock)}>
       <div {...stylex.props(styles.jobHead)}>
-        <Dot tone={job.failed ? "fail" : "idle"} />
+        <span {...stylex.props(styles.jobDot, job.failed ? styles.jobDotFailed : styles.jobDotOk)} aria-hidden="true" />
         <span {...stylex.props(styles.jobName)}>{job.description}</span>
         <span {...stylex.props(styles.jobMeta, job.failed && styles.jobMetaFailed)}>{meta}</span>
       </div>
@@ -185,6 +184,18 @@ const styles = stylex.create({
     minWidth: 0,
     fontSize: 12.5,
     lineHeight: 1.4,
+  },
+  jobDot: {
+    width: 6,
+    height: 6,
+    borderRadius: "50%",
+    flexShrink: 0,
+  },
+  jobDotOk: {
+    backgroundColor: colors.muted,
+  },
+  jobDotFailed: {
+    backgroundColor: colors.danger,
   },
   jobName: {
     flexGrow: 1,

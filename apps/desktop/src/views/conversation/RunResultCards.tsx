@@ -6,7 +6,6 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Dot } from "@/components/ui/Dot";
 import { IconArrowUpRight, IconChevronRightMedium } from "@/icons/central";
 import { rowHoverMarker, turnHeadMarker } from "@/theme/markers.stylex";
 import { colors, layout, radii } from "@/theme/tokens.stylex";
@@ -120,7 +119,7 @@ function ResultCard({
             disabled={!hasDetail}
             onClick={() => hasDetail && setOpen((v) => !v)}
           >
-            {card.state !== "done" && <Dot tone={card.state === "error" ? "fail" : "idle"} />}
+            {card.state !== "done" && <span {...stylex.props(styles.dot, card.state === "error" ? styles.dotError : styles.dotMuted)} aria-hidden="true" />}
             <span {...stylex.props(styles.compactTitle, showPreview && styles.compactTitleWithPreview)}>{title}</span>
             {card.state !== "done" && <span {...stylex.props(styles.meta, card.state === "error" && styles.error)}>{t(STATE_KEY[card.state])}</span>}
             {pr && (
@@ -317,6 +316,18 @@ const styles = stylex.create({
   },
   compactStatic: {
     cursor: "default",
+  },
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: "50%",
+    flexShrink: 0,
+  },
+  dotMuted: {
+    backgroundColor: colors.faint,
+  },
+  dotError: {
+    backgroundColor: colors.danger,
   },
   compactTitle: {
     flexShrink: 1,
