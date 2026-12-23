@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "context": "Gooko is a macOS and iOS app for a private assistant running on an always-on Mac (the host). Each person has their own assistant (named Gooko until renamed) and may create additional assistants with their own names: always call them by name or 'assistant' / '助手', never 'Agent', 'Coding Agent', or by a role (NAMING_RULE in src/prompt.ts). Coding sessions run in Git worktrees. Write calm, direct, beginner-friendly product UI in sentence case (Apple HIG / Linear tone; full guide in docs/i18n.md).",
+  "context": "Gooko is a macOS and iOS app for a private assistant running on the person’s own always-on computer (the host; a Mac today). Say computer / 电脑, not Mac, unless the string is about macOS itself; a phone only connects to it. Each person has their own assistant (named Gooko until renamed) and may create additional assistants with their own names: always call them by name or 'assistant' / '助手', never 'Agent', 'Coding Agent', or by a role (NAMING_RULE in src/prompt.ts). Coding sessions run in Git worktrees. Write calm, direct, beginner-friendly product UI in sentence case (Apple HIG / Linear tone; full guide in docs/i18n.md).",
   "rules": {
     "placeholders": "Preserve every {placeholder} verbatim without translating or renaming it. Keep singular *One keys paired with their base key.",
     "punctuation": "No trailing period (. or 。) on titles, labels, buttons, tooltips, empty states, toasts, error lines, or single-sentence subtitles/hints. Use periods on every sentence only inside multi-sentence body paragraphs (2+ sentences).",
@@ -128,7 +128,7 @@
     "nav": "Left sidebar navigation, session list items, and search trigger",
     "new": "New session screen: greeting, project/branch/worktree chips, extra folders",
     "notify": "Settings → Notifications: desktop notification toggle and quiet hours",
-    "onboarding": "First-run welcome screen: run locally on this Mac or connect to another Mac",
+    "onboarding": "First-run welcome screen: run on this computer or connect to another one",
     "pair": "Pairing screen error and status messages",
     "picker": "Model and thinking-effort popover picker",
     "project": "Project settings page and add-project dialog (Git, scripts, env vars, actions, secrets)",
@@ -305,7 +305,7 @@
           "服务器"
         ]
       },
-      "note": "The always-on Mac running Gooko. Avoid '服务器' which sounds like a cloud server."
+      "note": "The always-on computer running Gooko (a Mac today). Avoid '服务器' which sounds like a cloud server."
     },
     "server": {
       "pos": "noun",

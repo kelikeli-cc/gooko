@@ -94,7 +94,7 @@ export function validateLoopbackRedirect(pastedUrl: string, authUrl?: string): {
   }
   if (parsed.protocol !== "http:" || (parsed.hostname !== "localhost" && parsed.hostname !== "127.0.0.1")) {
     throw clientError(
-      "The callback URL must point to this Mac (http://localhost or http://127.0.0.1)",
+      "The callback URL must point to this computer (http://localhost or http://127.0.0.1)",
       "回调 URL 必须指向本机地址（http://localhost 或 http://127.0.0.1）",
     );
   }

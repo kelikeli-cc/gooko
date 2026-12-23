@@ -1,6 +1,6 @@
 # Gooko
 
-**A private agent workstation for your Mac.** Gooko runs AI agents on a Mac you keep on (the host) and lets you work
+**A personal assistant on your own computer.** Gooko runs AI agents on a Mac you keep on (the host) and lets you work
 with them from the desktop app: a long-lived personal assistant with memory, coding sessions in your projects and
 their own Git worktrees, and routines that run while you are away.
 
@@ -29,7 +29,7 @@ Gooko is in early development.
 
 1. Download `Gooko.dmg` from [Releases](https://github.com/yikZero/gooko/releases), open it and drag Gooko to
    Applications.
-2. Open Gooko and choose **Use on this Mac**, then **Install and start**: the server inside the app is set up as a
+2. Open Gooko and choose **Use on this computer**, then **Install and start**: the server inside the app is set up as a
    background service on this Mac.
 3. Follow the first-run setup: command line tools, a model sign-in and a test message (and a proxy, when this Mac
    seems to need one).

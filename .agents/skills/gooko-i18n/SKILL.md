@@ -49,6 +49,8 @@ The full specification is in `docs/i18n.md` and the canonical machine-readable g
 5. **Beginner-friendly, zero AI-slop, unified glossary:**
    - Call assistants by `{name}` or `assistant` / `助手` (never `Agent`, `Coding Agent`, `智能体`, or role titles; also
      avoid `"main assistant"` — `test/naming.test.ts` checks this).
+   - The machine Gooko runs on is `computer` / `电脑` (`host` / `主机` in Settings), the one in hand a `device` / `设备`;
+     `Mac` only where the sentence is about macOS itself (docs/i18n.md).
    - Use canonical terms from `apps/desktop/src/locales/glossary.json`: `应用集成（MCP）` / `集成` (not `外部工具` or
      `MCP 连接`), `基础分支` (not `基线分支`), `安全校验码` (not `证书指纹`), `已移除` (not `已撤销` / `吊销`),
      `跟进` / `检查` (not `待跟进线索` / `巡检`), `快捷指令` (not `动作`), `废纸篓`

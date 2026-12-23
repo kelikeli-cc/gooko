@@ -53,7 +53,7 @@ if (command === "update") {
   const urls = pairingUrls(port, publicUrls, env, undefined, undefined, listen.address);
   if (isLoopbackBind(listen.address) && urls.length === 0) {
     console.error(
-      `This server only listens on this Mac: GOOKO_BIND=${listen.address} is set (in ${join(home.root, "server", "gooko.env")} or the environment), so no other device can reach it.\nRemove GOOKO_BIND and restart the server, or add a remote access URL that reaches this Mac (settings.publicUrls or GOOKO_PUBLIC_URLS).`,
+      `This server only listens on this computer: GOOKO_BIND=${listen.address} is set (in ${join(home.root, "server", "gooko.env")} or the environment), so no other device can reach it.\nRemove GOOKO_BIND and restart the server, or add a remote access URL that reaches this computer (settings.publicUrls or GOOKO_PUBLIC_URLS).`,
     );
     process.exitCode = 1;
   } else {
@@ -65,7 +65,7 @@ if (command === "update") {
     console.error(`\ncode ${code} (10 minutes, once)\naddresses ${payload.urls.join(" ")}\ncertificate ${tls.fingerprint}`);
     if (listen.turnedOn)
       console.error(
-        "\nThe server listened on this Mac only; it now listens on the network too (settings.json listenOnNetwork), within a few seconds if it is running.",
+        "\nThe server listened on this computer only; it now listens on the network too (settings.json listenOnNetwork), within a few seconds if it is running.",
       );
   }
 } else if (command === "doctor") {

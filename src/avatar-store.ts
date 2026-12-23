@@ -23,7 +23,7 @@ const run = promisify(execFile);
 /** An image file as a square PNG of at most 512 px, cut from its middle (macOS `sips`, concurrency-capped). */
 async function squarePng(file: string): Promise<Buffer> {
   const sips = "/usr/bin/sips";
-  if (!existsSync(sips)) throw clientError("Couldn’t process this image on this Mac", "这台 Mac 无法处理这张图片");
+  if (!existsSync(sips)) throw clientError("Couldn’t process this image on this computer", "这台电脑无法处理这张图片");
   return await withSipsSlot(async () => {
     const dir = mkdtempSync(join(tmpdir(), "gooko-avatar-"));
     try {

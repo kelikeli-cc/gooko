@@ -36,12 +36,12 @@ const TEXT = {
   alreadyInstalling: { en: "Already installing", "zh-CN": "正在安装中" },
   noBundledServer: { en: "This build doesn’t include a server (only packaged releases do)", "zh-CN": "当前版本的 App 未内置服务端（仅正式打包版本包含）" },
   runsFromCheckout: {
-    en: "This Mac runs Gooko from a source checkout (scripts/launchd.sh), so it was left unchanged",
-    "zh-CN": "这台 Mac 正通过源码目录运行 Gooko（scripts/launchd.sh），已跳过修改",
+    en: "This computer runs Gooko from a source checkout (scripts/launchd.sh), so it was left unchanged",
+    "zh-CN": "这台电脑正通过源码目录运行 Gooko（scripts/launchd.sh），已跳过修改",
   },
   removeCheckout: {
-    en: "This Mac runs Gooko from a source checkout. Remove it with scripts/launchd.sh uninstall.",
-    "zh-CN": "这台 Mac 正通过源码目录运行 Gooko，请运行 scripts/launchd.sh uninstall 移除",
+    en: "This computer runs Gooko from a source checkout. Remove it with scripts/launchd.sh uninstall.",
+    "zh-CN": "这台电脑正通过源码目录运行 Gooko，请运行 scripts/launchd.sh uninstall 移除",
   },
   checkTimeout: { en: "Checking for updates timed out", "zh-CN": "检查更新超时" },
   feedUnreachable: { en: "Couldn’t reach the update feed. Check the network and try again.", "zh-CN": "无法连接更新源，请检查网络后重试" },

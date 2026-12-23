@@ -10,7 +10,7 @@ import type { PiLinkState } from "./types.ts";
 const USAGE = `usage: node src/cli.ts auth status
        node src/cli.ts auth login <provider> [--api-key] [--no-browser]
        node src/cli.ts auth logout <provider>
-       node src/cli.ts auth link-pi | unlink-pi   use (or stop using) this Mac's own Pi sign-ins`;
+       node src/cli.ts auth link-pi | unlink-pi   use (or stop using) this computer's own Pi sign-ins`;
 
 const pi = (home: GookoHome, args: readonly string[]) =>
   new Promise<number>((resolve) => {
@@ -24,11 +24,11 @@ const pi = (home: GookoHome, args: readonly string[]) =>
 
 const linkLine = (link: PiLinkState) =>
   link.dangling
-    ? `this Mac's Pi sign-ins: linked, but ${hostPiAuth()} is gone (run \`auth unlink-pi\`, then sign in)`
+    ? `this computer's Pi sign-ins: linked, but ${hostPiAuth()} is gone (run \`auth unlink-pi\`, then sign in)`
     : link.linked
-      ? `this Mac's Pi sign-ins: in use (${hostPiAuth()})`
+      ? `this computer's Pi sign-ins: in use (${hostPiAuth()})`
       : link.available
-        ? "this Mac's Pi sign-ins: available, not in use (`auth link-pi` uses them)"
+        ? "this computer's Pi sign-ins: available, not in use (`auth link-pi` uses them)"
         : undefined;
 
 export async function authCommand(home: GookoHome, args: readonly string[]): Promise<number> {
@@ -60,7 +60,7 @@ export async function authCommand(home: GookoHome, args: readonly string[]): Pro
   if (sub === "link-pi" || sub === "unlink-pi") {
     try {
       const state = await (sub === "link-pi" ? linkPiAuth(home) : unlinkPiAuth(home));
-      console.log(linkLine(state) ?? "this Mac's Pi sign-ins: not in use");
+      console.log(linkLine(state) ?? "this computer's Pi sign-ins: not in use");
       return 0;
     } catch (error) {
       console.error(error instanceof Error ? error.message : String(error));
