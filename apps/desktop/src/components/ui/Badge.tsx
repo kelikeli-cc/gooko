@@ -126,7 +126,7 @@ const dotTones = stylex.create({
   info: {},
   success: {},
   warning: { backgroundColor: colors.dotWait },
-  danger: { backgroundColor: colors.dotFail },
+  danger: {},
   purple: {},
 });
 

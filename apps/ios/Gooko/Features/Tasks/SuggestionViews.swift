@@ -30,7 +30,7 @@ struct SuggestionsSection: View {
                 .gookoListRow()
                 // Not by a swipe all the way: it starts work.
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    if isConnected { startButton(suggestion).tint(.green) }
+                    if isConnected { startButton(suggestion).tint(.gray) }
                 }
                 .contextMenu {
                     if isConnected {
@@ -169,7 +169,7 @@ struct SuggestionDetailSheet: View {
                     }
                     // A refusal is said here, where the person is looking.
                     if let errorText {
-                        Text(errorText).font(GookoFont.meta).foregroundStyle(.red)
+                        Text(errorText).font(GookoFont.meta).foregroundStyle(.primary)
                     }
                     HStack(spacing: 10) {
                         if suggestion.asked == true {
@@ -203,8 +203,10 @@ struct SuggestionDetailSheet: View {
                     Button(L10n.t("common.close")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.t("tasks.startAction")) { send("suggestion_accept", ["id": .string(opened.id)]) }
-                        .disabled(!isConnected || busy)
+                    ConfirmButton(title: L10n.t("tasks.startAction")) {
+                        send("suggestion_accept", ["id": .string(opened.id)])
+                    }
+                    .disabled(!isConnected || busy)
                 }
             }
         }

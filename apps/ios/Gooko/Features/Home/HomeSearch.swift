@@ -476,7 +476,7 @@ struct SearchMessageHitRow: View {
                 let upper = AttributedString.Index(stringRange.upperBound, within: attr)
             else { continue }
             attr[lower..<upper].font = GookoFont.secondarySemibold
-            attr[lower..<upper].backgroundColor = Color.accentColor.opacity(0.18)
+            attr[lower..<upper].backgroundColor = Color.primary.opacity(0.12)
         }
         return attr
     }

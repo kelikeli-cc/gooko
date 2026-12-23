@@ -22,7 +22,7 @@ export const sharedStyles = stylex.create({
     color: colors.muted,
   },
   noteError: {
-    color: colors.danger,
+    color: colors.ink,
   },
   folderList: {
     maxHeight: 260,

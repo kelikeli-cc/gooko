@@ -130,15 +130,15 @@ test("the sidebar is a map: every project, an empty one too, then the tasks in n
     tasksByProject([task("quiet", { id: "filed", project: "app" })], ["app"]).map((folder) => folder.id),
     ["app"],
   );
-  // The marks: one for all that waits on the person, but another for what went wrong; new reply, spinner, none. A folded
+  // The marks: one for all that waits on the person, a failed task included; new reply, spinner, none. A folded
   // folder's is its first row's.
   assert.deepEqual(
     (["blocked", "yours", "running", "news", "quiet", "parked", "done"] as const).map((attention) => markOf(task(attention))),
     ["waiting", "waiting", "running", "news", "none", "none", "done"],
   );
-  assert.equal(markOf(task("blocked", { reason: "failed" })), "failed");
+  assert.equal(markOf(task("blocked", { reason: "failed" })), "waiting");
   assert.equal(folderMark(tasks.filter((x) => x.project === "site")), "waiting");
-  assert.equal(folderMark(tasks.filter((x) => x.project === "app")), "failed");
+  assert.equal(folderMark(tasks.filter((x) => x.project === "app")), "waiting");
   assert.equal(folderMark(sent(task("running"), task("news"))), "news");
   assert.equal(folderMark(sent(task("quiet"), task("running"))), "running");
   assert.equal(folderMark([]), "none");
@@ -282,10 +282,10 @@ test("a finished task can be written in; a routine's run and a removed assistant
 
 test("search marks a session as the sidebar marks its task, even while its turn runs on", () => {
   assert.equal(sessionMark({ running: true, unread: true, setup: "ready" }, task("blocked")), "waiting");
-  assert.equal(sessionMark({ running: false, unread: true, setup: "ready" }, task("blocked", { reason: "failed" })), "failed");
+  assert.equal(sessionMark({ running: false, unread: true, setup: "ready" }, task("blocked", { reason: "failed" })), "waiting");
   assert.equal(sessionMark({ running: true, unread: true, setup: "ready" }, task("running")), "running");
   assert.equal(sessionMark({ running: false, unread: true, setup: "ready" }, task("news")), "news");
   // What only the session knows.
-  assert.equal(sessionMark({ running: false, unread: false, setup: "failed" }, undefined), "failed");
+  assert.equal(sessionMark({ running: false, unread: false, setup: "failed" }, undefined), "waiting");
   assert.equal(sessionMark({ running: false, unread: true, setup: "ready", unsentMessage: "hi" }, undefined), "waiting");
 });

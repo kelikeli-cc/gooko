@@ -94,7 +94,7 @@ public struct PairingView: View {
             if let error = localError ?? appState.pairingError {
                 Text(error)
                     .font(GookoFont.meta)
-                    .foregroundStyle(AlertTone.failed.ink)
+                    .foregroundStyle(.primary)
                     .multilineTextAlignment(.center)
                     .padding(.top, 16)
                     .padding(.horizontal, 28)
@@ -148,7 +148,7 @@ public struct PairingView: View {
     private var terminalErrorCard: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(AlertTone.failed.color)
+                .foregroundStyle(AlertTone.unpaired.color)
             VStack(alignment: .leading, spacing: 4) {
                 Text(appState.connectionStatus.displayLabel)
                     .font(GookoFont.secondarySemibold)
@@ -201,7 +201,7 @@ public struct PairingView: View {
                     if let localError {
                         Label(localError, systemImage: "exclamationmark.circle")
                             .font(GookoFont.meta)
-                            .foregroundStyle(AlertTone.failed.ink)
+                            .foregroundStyle(.primary)
                     }
 
                     let actionFill = Color(uiColor: ChatPalette.composerActionFill)
@@ -354,7 +354,7 @@ private struct PairingConfirmSheet: View {
                     Section {
                         Text(error)
                             .font(GookoFont.meta)
-                            .foregroundStyle(AlertTone.failed.ink)
+                            .foregroundStyle(.primary)
                     }
                 }
             }

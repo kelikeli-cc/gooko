@@ -37,7 +37,7 @@ export const outcomeTone: Record<RunOutcome, BadgeTone> = {
   done: "success",
   needs: "warning",
   blocked: "warning",
-  failed: "danger",
+  failed: "warning",
   skipped: "neutral",
   running: "neutral",
 };
@@ -47,7 +47,7 @@ export const markTone = stylex.create({
   done: { backgroundColor: colors.ok },
   needs: { backgroundColor: colors.dotWait },
   blocked: { backgroundColor: colors.dotWait },
-  failed: { backgroundColor: colors.dotFail },
+  failed: { backgroundColor: colors.dotWait },
   skipped: { backgroundColor: colors.faint },
   running: { backgroundColor: colors.accent },
   none: { backgroundColor: colors.faint },

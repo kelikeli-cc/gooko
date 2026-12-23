@@ -1,7 +1,7 @@
 import { Toast } from "@base-ui/react/toast";
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
-import { IconCheckmark1, IconCrossMedium } from "@/icons/central";
+import { IconCheckmark1, IconCrossMedium, IconExclamationTriangle } from "@/icons/central";
 import { colors, layout, radii, shadows, zIndex } from "@/theme/tokens.stylex";
 import { useUi } from "@/uiText";
 import { sx } from "./sx.ts";
@@ -97,7 +97,7 @@ function List() {
       <Toast.Content className={(s) => sx(styles.content, s.behind && !s.expanded && styles.behind)}>
         {t.type === "success" || t.type === "error" ? (
           <span {...stylex.props(styles.mark, t.type === "error" ? styles.markError : styles.markOk)} aria-hidden="true">
-            {t.type === "error" ? <IconCrossMedium size={14} /> : <IconCheckmark1 size={14} />}
+            {t.type === "error" ? <IconExclamationTriangle size={14} /> : <IconCheckmark1 size={14} />}
           </span>
         ) : null}
         <div {...stylex.props(styles.text)}>
@@ -173,7 +173,7 @@ const styles = stylex.create({
   behind: { opacity: 0 },
   mark: { display: "grid", flex: "none", placeItems: "center", width: 20, height: 20 },
   markOk: { color: colors.ok },
-  markError: { color: colors.danger },
+  markError: { color: colors.warn },
   text: { display: "grid", flex: 1, minWidth: 0 },
   title: { margin: 0, fontSize: "inherit", fontWeight: 500, color: colors.strong, overflowWrap: "anywhere" },
   desc: { margin: 0, color: colors.text, overflowWrap: "anywhere" },

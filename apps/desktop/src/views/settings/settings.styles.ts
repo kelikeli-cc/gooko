@@ -385,7 +385,7 @@ export const settingsStyles = stylex.create({
     color: colors.faint,
   },
   errorText: {
-    color: colors.danger,
+    color: colors.ink,
   },
   bottomError: {
     marginTop: 12,

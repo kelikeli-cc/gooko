@@ -6,12 +6,12 @@ import { Dot, type DotTone } from "@/components/ui/Dot";
 import { mergeStylexClass } from "@/theme/shared.styles";
 import { colors } from "@/theme/tokens.stylex";
 
-export type StatusTone = "ok" | "warn" | "danger" | "muted";
+export type StatusTone = "ok" | "warn" | "muted";
 
 /** `dot={false}` for a plain attribute (primary, built-in) said in muted text. */
 export function StatusText({ tone = "muted", dot = true, children, className }: { tone?: StatusTone; dot?: boolean; children: ReactNode; className?: string }) {
   return (
-    <span {...mergeStylexClass(className, stylex.props(styles.root, tone === "warn" && styles.warnText, tone === "danger" && styles.dangerText))}>
+    <span {...mergeStylexClass(className, stylex.props(styles.root, tone === "warn" && styles.warnText))}>
       {dot && <Dot tone={DOT[tone]} />}
       {children}
     </span>
@@ -35,9 +35,6 @@ const styles = stylex.create({
   warnText: {
     color: colors.ink,
   },
-  dangerText: {
-    color: colors.danger,
-  },
 });
 
-const DOT: Record<StatusTone, DotTone> = { ok: "ok", warn: "wait", danger: "fail", muted: "idle" };
+const DOT: Record<StatusTone, DotTone> = { ok: "ok", warn: "wait", muted: "idle" };

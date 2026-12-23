@@ -105,7 +105,7 @@ struct RootTabsView: View {
                 ConnectionSettingsView(appState: appState)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button(L10n.t("common.done")) { showSettings = false }
+                            ConfirmButton(title: L10n.t("common.done")) { showSettings = false }
                         }
                     }
             }

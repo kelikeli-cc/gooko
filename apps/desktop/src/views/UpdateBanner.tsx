@@ -55,7 +55,7 @@ const styles = stylex.create({
     margin: 0,
     fontSize: "12px",
     lineHeight: "17px",
-    color: colors.danger,
+    color: colors.ink,
   },
   progressTrack: {
     width: "100%",

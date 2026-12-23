@@ -29,7 +29,7 @@ const local = stylex.create({
 });
 
 /** `info`, a missing optional tool, has no color of health. */
-const CHECK_DOT = { ok: "ok", warn: "wait", fail: "fail", info: "idle" } as const satisfies Record<ReturnType<typeof checkTone>, DotTone>;
+const CHECK_DOT = { ok: "ok", warn: "wait", fail: "wait", info: "idle" } as const satisfies Record<ReturnType<typeof checkTone>, DotTone>;
 
 function CheckDot({ tone }: { tone: ReturnType<typeof checkTone> }) {
   const t = useT();

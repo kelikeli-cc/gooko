@@ -29,11 +29,11 @@ struct TaskTests {
         }
     }
 
-    @Test("a task's dot: one color for what waits on the person, another for what went wrong, another for a new reply")
+    @Test("a task's dot: one color for what waits on the person, a failed task included, another for a new reply")
     func alertTones() {
         #expect(task("ask", .blocked, .question).alert == .waiting)
         #expect(task("ready", .yours, .ready).alert == .waiting)
-        #expect(task("failed", .blocked, .failed).alert == .failed)
+        #expect(task("failed", .blocked, .failed).alert == .waiting)
         #expect(task("reply", .news).alert == .new)
         for attention in [TaskAttention.running, .quiet, .parked, .done] {
             #expect(task("rest", attention).alert == nil)

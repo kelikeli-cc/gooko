@@ -330,7 +330,7 @@ const styles = stylex.create({
   errorText: {
     margin: 0,
     fontSize: 12,
-    color: colors.danger,
+    color: colors.ink,
   },
   form: {
     display: "flex",

@@ -335,7 +335,7 @@ const styles = stylex.create({
   // With the footer's own top, still 20 to the actions; that part stays below the line when the content scrolls.
   bodyAboveFoot: { paddingBottom: 8 },
   bodyFlush: { display: "flex", flexDirection: "column", paddingTop: 4, paddingInline: 0, paddingBottom: 0, overflow: "hidden" },
-  error: { margin: 0, paddingInline: 20, paddingBottom: 12, fontSize: 12.5, lineHeight: "18px", color: colors.danger, overflowWrap: "anywhere" },
+  error: { margin: 0, paddingInline: 20, paddingBottom: 12, fontSize: 12.5, lineHeight: "18px", color: colors.ink, overflowWrap: "anywhere" },
   errorAlone: { paddingTop: 12 },
   errorAboveFoot: { paddingTop: 4, paddingBottom: 0 },
   foot: {

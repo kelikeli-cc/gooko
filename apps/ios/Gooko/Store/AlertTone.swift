@@ -5,22 +5,22 @@ import Foundation
 enum AlertTone {
     /// Something they have not read.
     case new
-    /// It waits on them.
+    /// It waits on them, or stopped until they look at it.
     case waiting
-    /// It went wrong.
-    case failed
+    /// The server no longer knows this device: nothing works until they pair it again.
+    case unpaired
 }
 
 extension ConnectionStatus {
     /// Only what the person has to put right (pair again): the rest reconnects by itself.
-    var alert: AlertTone? { isTerminalError ? .failed : nil }
+    var alert: AlertTone? { isTerminalError ? .unpaired : nil }
 }
 
 extension TaskInfo {
     /// What its dot says, if it has one.
     var alert: AlertTone? {
         switch attention {
-        case .blocked, .yours: reason == .failed ? .failed : .waiting
+        case .blocked, .yours: .waiting
         case .news: .new
         case .running, .quiet, .parked, .done: nil
         }

@@ -83,7 +83,7 @@ export const McpServerCard = memo(function McpServerCard({
     if (probe.state === "needs-auth" || /auth|login|unauth/i.test(probe.state)) {
       return { label: t("mcp.stateNeedsAuth"), tone: "warning" };
     }
-    return { label: t("mcp.stateError"), tone: "danger" };
+    return { label: t("mcp.stateError"), tone: "warning" };
   }, [item.enabled, item.transport, item.oauth, item.hasOAuthToken, probe, t]);
 
   const fullEndpoint = `${item.transport === "http" ? "HTTP" : "stdio"} · ${item.transport === "http" ? (item.url ?? "") : [item.command, ...(item.args ?? [])].join(" ")}`;

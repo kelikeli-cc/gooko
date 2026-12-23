@@ -150,7 +150,7 @@ struct HomeShellView: View {
                         } label: {
                             Label(L10n.t("home.markRead"), systemImage: "checkmark.bubble")
                         }
-                        .tint(.blue)
+                        .tint(.gray)
                     }
                 }
                 .conversationContextMenu(
@@ -199,7 +199,7 @@ struct HomeShellView: View {
                         } label: {
                             Label(L10n.t("home.markRead"), systemImage: "checkmark.bubble")
                         }
-                        .tint(.blue)
+                        .tint(.gray)
                     }
                 }
             }
@@ -214,7 +214,7 @@ struct HomeShellView: View {
         VStack(alignment: .leading, spacing: 8) {
             Label(appState.connectionStatus.displayLabel, systemImage: "exclamationmark.triangle.fill")
                 .font(GookoFont.secondarySemibold)
-                .foregroundStyle(AlertTone.failed.ink)
+                .foregroundStyle(AlertTone.unpaired.ink)
             Text(L10n.t("home.terminalBanner"))
                 .font(GookoFont.meta)
                 .foregroundStyle(.secondary)
@@ -230,7 +230,7 @@ struct HomeShellView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(AlertTone.failed.color.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(AlertTone.unpaired.color.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var inlineSubtitle: String {
@@ -390,7 +390,7 @@ struct ConversationRow: View {
     @ViewBuilder
     private var sessionLeadingIndicator: some View {
         if conversation.setup == "failed" {
-            AlertDot(tone: .failed, label: L10n.t("common.failed"))
+            AlertDot(tone: .waiting, label: L10n.t("common.failed"))
         } else if let task, let tone = task.alert {
             AlertDot(tone: tone, label: TaskText.word(task, listName: ""))
         } else if isActive {
@@ -459,7 +459,7 @@ struct ConversationRow: View {
         if conversation.setup == "failed" {
             Text(L10n.t("common.failed"))
                 .font(GookoFont.metaMedium)
-                .foregroundStyle(AlertTone.failed.ink)
+                .foregroundStyle(AlertTone.waiting.ink)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
         } else {

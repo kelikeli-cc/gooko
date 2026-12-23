@@ -83,7 +83,7 @@ struct ChatBackButton: View {
                 Text(unread > 99 ? "99+" : "\(unread)")
                     .font(GookoFont.badgeSemibold)
                     .monospacedDigit()
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color(.systemBackground))
                     .padding(.horizontal, unread > 9 ? 5.5 : 0)
                     .frame(minWidth: 20, minHeight: 20)
                     .background(AlertTone.new.color, in: Capsule())

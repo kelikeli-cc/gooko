@@ -80,7 +80,7 @@ struct ChatSecretInjectSheet: View {
                                 if alreadyAuthorized {
                                     Label(L10n.t("secrets.inject.authorized"), systemImage: "checkmark.circle.fill")
                                         .font(GookoFont.metaMedium)
-                                        .foregroundStyle(.green)
+                                        .foregroundStyle(.secondary)
                                 } else {
                                     Button {
                                         Task { await authorizeExisting(item.name, conversationId: conversationId) }
@@ -157,7 +157,7 @@ struct ChatSecretInjectSheet: View {
                     if !name.isEmpty && !isValidName {
                         Text(L10n.t("secrets.inject.nameRule"))
                             .font(GookoFont.meta)
-                            .foregroundStyle(AlertTone.failed.ink)
+                            .foregroundStyle(.primary)
                     } else {
                         Text(L10n.t("secrets.inject.securityNote"))
                             .font(GookoFont.meta)
@@ -182,7 +182,7 @@ struct ChatSecretInjectSheet: View {
                     Section {
                         Text(errorMessage)
                             .font(GookoFont.meta)
-                            .foregroundStyle(AlertTone.failed.ink)
+                            .foregroundStyle(.primary)
                     }
                 }
             }
@@ -197,10 +197,11 @@ struct ChatSecretInjectSheet: View {
                     .disabled(busy || authorizingName != nil)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(conversationId != nil ? L10n.t("secrets.inject.action") : L10n.t("common.save")) {
+                    ConfirmButton(
+                        title: conversationId != nil ? L10n.t("secrets.inject.action") : L10n.t("common.save")
+                    ) {
                         Task { await submitNewSecret() }
                     }
-                    .fontWeight(.semibold)
                     .disabled(!canSubmit)
                 }
             }

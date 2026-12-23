@@ -82,7 +82,6 @@ export const rowStyles = stylex.create({
     transitionDuration: motion.fast,
   },
   metaAway: { opacity: 0 },
-  late: { color: colors.danger },
   actions: {
     position: "absolute",
     insetInlineEnd: 12,

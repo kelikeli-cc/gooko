@@ -106,7 +106,7 @@ export function TurnEndLine({
   }
   const body = (
     <>
-      <Dot tone={stop?.kind === "error" ? "fail" : "wait"} xstyle={styles.dot} />
+      <Dot tone="wait" xstyle={styles.dot} />
       <span {...stylex.props(styles.text)}>
         {text}
         {details && <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.chevron, open && styles.chevronOpen).className} />}

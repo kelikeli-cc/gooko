@@ -591,8 +591,7 @@ const styles = stylex.create({
   },
   prOpen: { color: colors.ok },
   prMerged: { color: colors.merged },
-  prFailed: { color: colors.danger },
-  prPending: { color: colors.warn },
+  prFailed: { color: colors.warn },
   pendingImg: {
     marginBlock: 8,
     marginInline: 0,
@@ -619,5 +618,4 @@ const PR_ICON_TONE: Partial<Record<PrTone, (typeof styles)[keyof typeof styles]>
   open: styles.prOpen,
   merged: styles.prMerged,
   failed: styles.prFailed,
-  pending: styles.prPending,
 };

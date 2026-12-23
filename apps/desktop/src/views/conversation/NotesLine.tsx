@@ -70,7 +70,7 @@ export function NotesLine({
   const [open, setOpen] = usePersistedOpen(itemId ? `notes:${itemId}` : undefined);
   const [everOpened, setEverOpened] = useState(open);
   if (open && !everOpened) setEverOpened(true);
-  const mark = dot ? <Dot tone="fail" /> : null;
+  const mark = dot ? <Dot tone="wait" /> : null;
   // Nothing to open (a memory note without its summary): just the words.
   if (children == null) {
     return (

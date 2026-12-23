@@ -737,7 +737,7 @@ final class ChatTableScrollView: UIScrollView, ChatReleasable, UIScrollViewDeleg
         super.init(frame: frame)
         delegate = self
         addSubview(grid)
-        linkHighlightLayer.fillColor = UIColor.link.withAlphaComponent(0.18).cgColor
+        linkHighlightLayer.fillColor = Palette.link.withAlphaComponent(0.18).cgColor
         linkHighlightLayer.opacity = 0
         linkHighlightLayer.actions = ["path": NSNull()]
         grid.layer.addSublayer(linkHighlightLayer)
@@ -827,7 +827,7 @@ final class ChatTableScrollView: UIScrollView, ChatReleasable, UIScrollViewDeleg
             }
         }
         linkHighlightLayer.fillColor =
-            UIColor.link.resolvedColor(with: traitCollection).withAlphaComponent(0.18).cgColor
+            Palette.link.resolvedColor(with: traitCollection).withAlphaComponent(0.18).cgColor
         linkHighlightLayer.path = path
         CATransaction.begin()
         CATransaction.setDisableActions(true)

@@ -129,8 +129,8 @@ const styles = stylex.create({
     color: colors.muted,
     fontVariantNumeric: "tabular-nums",
   },
-  metaDanger: {
-    color: colors.danger,
+  metaFailed: {
+    color: colors.ink,
   },
   stopBtn: {
     flexShrink: 0,
@@ -142,17 +142,17 @@ const styles = stylex.create({
     borderStyle: "solid",
     borderColor: {
       default: colors.line,
-      ":hover": colors.danger,
+      ":hover": colors.lineStrong,
       ":disabled": colors.line,
     },
     backgroundColor: {
       default: colors.panel,
-      ":hover": colors.dangerSoft,
+      ":hover": colors.hover,
       ":disabled": colors.panel,
     },
     color: {
       default: colors.text,
-      ":hover": colors.danger,
+      ":hover": colors.ink,
       ":disabled": colors.muted,
     },
     opacity: {
@@ -232,11 +232,11 @@ function JobCard({ job, now, stopping, onStop }: { job: BackgroundJobInfo; now: 
   return (
     <div {...stylex.props(styles.item)}>
       <div {...stylex.props(styles.itemTop)}>
-        <Dot tone={failed ? "fail" : "idle"} xstyle={running && styles.liveDot} />
+        <Dot tone="idle" xstyle={running && styles.liveDot} />
         <span {...stylex.props(styles.desc)} title={job.description}>
           {job.description}
         </span>
-        <span {...stylex.props(styles.meta, failed && styles.metaDanger)}>{statusLabel}</span>
+        <span {...stylex.props(styles.meta, failed && styles.metaFailed)}>{statusLabel}</span>
         {running && (
           <button type="button" {...stylex.props(styles.stopBtn)} disabled={stopping} onClick={() => onStop(job.id)}>
             {t("composer.stop")}

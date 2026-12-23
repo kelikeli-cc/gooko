@@ -5,9 +5,9 @@ import type { XStyle } from "./sx.ts";
 
 /**
  * What a dot says, the same wherever one shows and the same as on iOS (`AlertTone`): `new`, something not read yet;
- * `wait`, it waits on the person; `fail`, it went wrong. `ok` and `idle` ask for nothing (docs/design-system.md §3).
+ * `wait`, it waits on the person, or stopped until they look. `ok` and `idle` ask for nothing (docs/design-system.md §3).
  */
-export type DotTone = "new" | "wait" | "fail" | "ok" | "idle";
+export type DotTone = "new" | "wait" | "ok" | "idle";
 
 /** The 6 px dot before a title or a line of text. Drawn only: what it says is said in words by what holds it. */
 export function Dot({ tone, xstyle }: { tone: DotTone; xstyle?: XStyle }) {
@@ -41,7 +41,6 @@ const styles = stylex.create({
 const TONE = stylex.create({
   new: { backgroundColor: colors.dotNew },
   wait: { backgroundColor: colors.dotWait },
-  fail: { backgroundColor: colors.dotFail },
   ok: { backgroundColor: colors.ok },
   idle: { backgroundColor: colors.faint },
 });

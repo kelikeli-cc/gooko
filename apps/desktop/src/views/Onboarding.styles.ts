@@ -23,8 +23,8 @@ export const styles = stylex.create({
     paddingBlock: 10,
     paddingInline: 12,
     borderRadius: radii.md,
-    backgroundColor: colors.dangerSoft,
-    color: colors.danger,
+    backgroundColor: colors.chip,
+    color: colors.ink,
     fontSize: 13,
     lineHeight: "20px",
     overflowWrap: "anywhere",
@@ -32,6 +32,7 @@ export const styles = stylex.create({
   alertIcon: {
     flexShrink: 0,
     marginTop: 2,
+    color: colors.warn,
   },
   choices: {
     display: "flex",
@@ -220,7 +221,7 @@ export const styles = stylex.create({
   },
   urlWhy: {
     fontSize: 11.5,
-    color: colors.danger,
+    color: colors.ink,
   },
   // The main action first, then the others beside it as text; they wrap in a language that needs the room.
   actions: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 },

@@ -3,20 +3,18 @@ import SwiftUI
 struct SettingsRowLabel: View {
     let title: String
     let systemImage: String
-    var iconTint: Color = .secondary
-    var textTint: Color = .primary
 
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: systemImage)
                 .font(GookoFont.body)
-                .foregroundStyle(iconTint)
+                .foregroundStyle(.secondary)
                 .symbolVariant(.none)
                 .frame(width: 22, alignment: .center)
                 .accessibilityHidden(true)
             Text(title)
                 .font(GookoFont.body)
-                .foregroundStyle(textTint)
+                .foregroundStyle(.primary)
         }
         // Snap PingFang SC's 23.8pt line height to an integer pt so iOS 26 insetGrouped cells never leave a 1px dark seam.
         .frame(minHeight: 24)
@@ -225,7 +223,8 @@ public struct ConnectionSettingsView: View {
     // MARK: - Helpers
 
     private var statusColor: Color {
-        appState.connectionStatus == .connected ? .green : appState.connectionStatus.alert?.color ?? .secondary
+        appState.connectionStatus == .connected
+            ? Color(uiColor: Palette.ok) : appState.connectionStatus.alert?.color ?? .secondary
     }
 
     static func platformSymbol(_ platform: DevicePlatform) -> String {
@@ -334,7 +333,7 @@ private struct CandidateURLsView: View {
                             if url == appState.activeURL {
                                 Image(systemName: "checkmark")
                                     .font(GookoFont.metaSemibold)
-                                    .foregroundStyle(.green)
+                                    .foregroundStyle(.primary)
                             }
                         }
                         .padding(.vertical, 1)
@@ -365,7 +364,7 @@ private struct CandidateURLsView: View {
                     if let urlError {
                         Text(urlError)
                             .font(GookoFont.meta)
-                            .foregroundStyle(AlertTone.failed.ink)
+                            .foregroundStyle(.primary)
                     }
                 } header: {
                     settingsSectionHeader(L10n.t("settings.urls.addSection"))

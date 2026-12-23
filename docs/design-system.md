@@ -56,16 +56,36 @@ button 6, a field 6 · 7 · 8 (sm · md · lg), a menu or select 12 with 8 on it
   white text in `src/shared/assistant-color.ts`. Nothing else in the window takes an assistant's color.
 - Badges: a normal state (connected, signed in, on, the default) gets no colored pill. At most one badge per row;
   counts, paths and other details are plain muted text separated by `·`. Prefer a 6 px status dot and plain text
-  (`components/StatusText.tsx`; `dot={false}` for a plain attribute) to a colored badge. Keep `warning` for something
-  waiting on the person and `danger` for an error or a limit reached.
+  (`components/StatusText.tsx`; `dot={false}` for a plain attribute) to a colored badge.
 
-What asks for the person has one color each, on the desktop and on iOS alike:
+**Neutral by default, on both clients.** A screen with nothing new and nothing waiting has no color in it but its links.
+Black, white and gray carry the order: ink for what is read first and for what can be pressed, muted for the rest.
+A color is added only when it says one of these, and it always says the same thing:
 
-| It says | Color | Dot (desktop) | iOS |
+| Color | Says | Never for |
+|---|---|---|
+| Blue: `link`, `dotNew` | a link in text; something not read yet | a button, a selection, a switch, focus, an icon, a heading, a list whose rows all open something |
+| Amber: `warn`, `dotWait` | it waits on the person, or stopped until they look: a question, their turn, a sign-in, a failed task, setup or check, a merge conflict, a limit reached, a message to send again | something that goes on by itself (running, pending, reconnecting) |
+| Red: `danger` | a control that destroys something; data lost; a server that no longer knows this device | an error, however it is worded; a failed task; a refused field; decline, stop, cancel |
+| Green: `ok` | connected; checks passed; an open pull request; done, for the moment after the click | "saved", "on", "allowed" and other normal states |
+| Purple: `merged` | a merged pull request | anything else |
+
+- Buttons, selections, focus, the cursor and the desktop's switches are ink. An error line, a refused form and "could not do X, try
+  again" are plain ink too: the words say what went wrong, at the place where it did. An icon beside them may be amber.
+- Added and removed lines are green and red: a notation, not an alert.
+- One definition: `apps/desktop/src/styles/tokens.css`. `pnpm colors:gen` writes the iOS copy from it (`App/Palette.swift`
+  and the app's accent color); `scripts/guard.mjs` fails when the copy is out of date or a color is too faint on the
+  grounds of either client. Never `.blue`, `.orange`, `.green`, `.red`, `.accentColor` or `UIColor.link` by hand on iOS.
+- What iOS draws by itself keeps the system's colors: a switch, a `.destructive` menu item or swipe, the badge of a tab
+  and of the app icon. Other swipe actions are gray.
+
+What asks for the person, as a dot or a mark:
+
+| It says | Color | Desktop | iOS |
 |---|---|---|---|
-| Something not read yet: a reply, a message further down | blue | `new` | `AlertTone.new` |
-| It waits on them: a question, their turn, a sign-in, a message to send again | amber | `wait` | `AlertTone.waiting` |
-| It went wrong: a failed task, upload or send, a device to pair again | red | `fail` | `AlertTone.failed` |
+| Something not read yet: a reply, a message further down | blue | `Dot` `new` | `AlertTone.new` |
+| It waits on them, or stopped until they look | amber | `Dot` `wait` | `AlertTone.waiting` |
+| The server no longer knows this device: pair it again | red | the banner | `AlertTone.unpaired` |
 
 - Everything else stays neutral: what runs (a spinner, a breathing dot), reconnecting by itself, a draft, what is set aside
   or done. A pull request's own colors (`PrMark`, `PrTone`) are its state, not a call for attention.
@@ -73,7 +93,7 @@ What asks for the person has one color each, on the desktop and on iOS alike:
   with one (an avatar, a folder, a button), cut out of the picture (`WithDot`, `.alertDot`). Never in the column of times
   and counts at the end, which is uneven: dots down a list stand in one line. What runs shows in the leading slot too,
   but at the end of a row that starts with a picture, so that row can say both.
-- Dots take `colors.dot*` (`components/ui/Dot.tsx`), brighter than `warn` and `danger`, which are for text. One size in rows
+- Dots take `colors.dot*` (`components/ui/Dot.tsx`), brighter than `warn`, which is for text. One size in rows
   (6 px, 7 pt on iOS), a larger one on a picture. The color never says it alone: the row, its label or its tooltip has the words.
 - A count is plain digits: in amber the number that waits on the person, muted the rest. The badges the system draws (the
   app icon, the iPhone's tab) keep the system's red.

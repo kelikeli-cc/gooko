@@ -346,7 +346,7 @@ public struct ChatView: View {
                             if appState.presentedStatus.isTerminalError {
                                 Image(systemName: "exclamationmark.triangle.fill")
                                     .font(GookoFont.meta)
-                                    .foregroundStyle(AlertTone.failed.color)
+                                    .foregroundStyle(AlertTone.unpaired.color)
                             } else if appState.presentedStatus == .connecting {
                                 ProgressView()
                                     .controlSize(.mini)
@@ -818,7 +818,7 @@ public struct ChatView: View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.circle.fill")
                 .font(GookoFont.secondary)
-                .foregroundStyle(AlertTone.failed.color)
+                .foregroundStyle(AlertTone.waiting.color)
             Text(message)
                 .font(GookoFont.meta)
                 .foregroundStyle(.primary)

@@ -151,7 +151,7 @@ struct AttachSheet: View {
                     } label: {
                         Text(L10n.t("attach.manage"))
                             .font(GookoFont.secondaryMedium)
-                            .foregroundStyle(Color(uiColor: .link))
+                            .foregroundStyle(.primary)
                             .frame(minHeight: 44)
                             .contentShape(.rect)
                     }
@@ -163,7 +163,7 @@ struct AttachSheet: View {
                 } label: {
                     Text(L10n.t("attach.library"))
                         .font(GookoFont.secondaryMedium)
-                        .foregroundStyle(Color(uiColor: .link))
+                        .foregroundStyle(.primary)
                         .frame(minHeight: 44)
                         .contentShape(.rect)
                 }

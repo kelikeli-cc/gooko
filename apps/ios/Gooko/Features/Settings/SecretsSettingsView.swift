@@ -22,7 +22,7 @@ public struct SecretsSettingsView: View {
                 Section {
                     Text(errorMessage)
                         .font(GookoFont.meta)
-                        .foregroundStyle(AlertTone.failed.ink)
+                        .foregroundStyle(.primary)
                 }
             }
 
@@ -156,7 +156,7 @@ public struct SecretsSettingsView: View {
                         confirmClearTemporary = true
                     }
                     .font(GookoFont.metaMedium)
-                    .foregroundStyle(AlertTone.failed.ink)
+                    .foregroundStyle(Color(uiColor: Palette.danger))
                     .textCase(nil)
                     .disabled(busy)
                 }
@@ -213,7 +213,7 @@ public struct SecretsSettingsView: View {
                         Button(L10n.t("common.update")) {
                             updatingSecret = item
                         }
-                        .tint(.blue)
+                        .tint(.gray)
                     }
                 }
             }

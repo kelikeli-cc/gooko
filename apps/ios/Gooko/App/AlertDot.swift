@@ -4,24 +4,19 @@ extension AlertTone {
     /// For what is drawn: dots, icons, tinted backgrounds.
     var color: Color {
         switch self {
-        case .new: .blue
-        case .waiting: .orange
-        case .failed: .red
+        case .new: Color(uiColor: Palette.dotNew)
+        case .waiting: Color(uiColor: Palette.dotWait)
+        case .unpaired: Color(uiColor: Palette.danger)
         }
     }
 
-    /// For words: the system orange is too light to read on white, so there it is a deeper one.
+    /// For words, which need more contrast than a dot.
     var ink: Color {
         switch self {
-        case .new, .failed: color
-        case .waiting: Self.waitingInk
+        case .waiting: Color(uiColor: Palette.warn)
+        case .new, .unpaired: color
         }
     }
-
-    private static let waitingInk = Color(
-        uiColor: UIColor { traits in
-            traits.userInterfaceStyle == .dark ? .systemOrange : UIColor(red: 0.64, green: 0.34, blue: 0, alpha: 1)
-        })
 }
 
 /// The dot before a title or beside one. `label` says it to VoiceOver, where no words around it do.

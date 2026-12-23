@@ -143,7 +143,7 @@ export const SessionDetails = memo(function SessionDetails({
                 label={t("session.startScriptTitle")}
                 title=""
                 aria-expanded={runnerOpen}
-                xstyle={[sessionStyles.runnerToggle, runnerOpen && sessionStyles.runnerToggleExpanded, runnerRunning && sessionStyles.runnerToggleRunning]}
+                xstyle={[sessionStyles.runnerToggle, runnerOpen && sessionStyles.runnerToggleExpanded]}
                 data-running={runnerRunning || undefined}
                 onClick={() => setRunnerOpen((v) => !v)}
               />

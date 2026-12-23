@@ -23,7 +23,7 @@ export function TaskList({ label, children }: { label: string; children: ReactNo
 }
 
 /** The marks that ask for the person, each with its dot; a title beside one is emphasized. */
-export const ALERT_TONE: Partial<Record<TaskMarkKind, DotTone>> = { waiting: "wait", failed: "fail", news: "new" };
+export const ALERT_TONE: Partial<Record<TaskMarkKind, DotTone>> = { waiting: "wait", news: "new" };
 
 /** The mark before a task's title: a dot in the color of what it says, or a spinner while it runs. */
 export function TaskMark({ mark }: { mark: TaskMarkKind }) {

@@ -52,7 +52,7 @@ const CONNECTION_STATUS_KEY: Partial<Record<ConnectionStatus, PlainMessageKey>> 
   "no-bridge": "status.noBridge",
 };
 
-/** Red once only the person can fix it (pair again); quiet while it reconnects by itself. */
+/** Red once the server no longer accepts this device (only pairing again helps); quiet while it reconnects by itself. */
 export const connectionTone = (status: ConnectionStatus): "danger" | "neutral" =>
   status === "revoked" || status === "unauthorized" || status === "fingerprint" ? "danger" : "neutral";
 
@@ -73,8 +73,8 @@ export const PR_BADGE_TONE = {
   draft: "neutral",
   closed: "neutral",
   merged: "purple",
-  failed: "danger",
-  pending: "warning",
+  failed: "warning",
+  pending: "neutral",
 } as const satisfies Record<PrTone, string>;
 
 /** The status a PR's color stands for, in words (for screen readers and hover titles). */

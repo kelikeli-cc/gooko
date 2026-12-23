@@ -167,7 +167,7 @@ export const SessionRunnerDrawer = memo(function SessionRunnerDrawer({
       <div {...stylex.props(sessionStyles.runnerDrawerHead)}>
         <span {...stylex.props(sessionStyles.runnerDrawerTitle)}>{t("session.startScriptTitle")}</span>
         {runner && (
-          <StatusText tone={runnerRunning ? "ok" : runner.status === "exited" && runner.exitCode !== 0 ? "danger" : "muted"} dot={runnerRunning}>
+          <StatusText tone={runnerRunning ? "ok" : runner.status === "exited" && runner.exitCode !== 0 ? "warn" : "muted"} dot={runnerRunning}>
             {runnerRunning
               ? t("session.runnerRunning")
               : runner.status === "stopped"
