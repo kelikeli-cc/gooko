@@ -55,11 +55,11 @@ export function AttachmentChip({
       {/* The name is read out with the reason: several files can fail at once. */}
       <span role={failed ? "alert" : undefined} {...stylex.props(styles.text)}>
         <span {...stylex.props(styles.name, failed && styles.nameFailed)}>
-          <span {...stylex.props(styles.nameHead)}>{head}</span>
-          {tail && <span {...stylex.props(styles.nameTail)}>{tail}</span>}
+          <span {...stylex.props(styles.letters, styles.nameHead)}>{head}</span>
+          {tail && <span {...stylex.props(styles.letters, styles.nameTail)}>{tail}</span>}
         </span>
-        {failed && <span {...stylex.props(styles.reason)}>{error}</span>}
-        {percent !== undefined && <span {...stylex.props(styles.percent)}>{percent}%</span>}
+        {failed && <span {...stylex.props(styles.letters, styles.reason)}>{error}</span>}
+        {percent !== undefined && <span {...stylex.props(styles.letters, styles.percent)}>{percent}%</span>}
       </span>
       <span {...stylex.props(styles.actions)}>
         {failed && onRetry && (
@@ -125,7 +125,16 @@ const styles = stylex.create({
   text: {
     display: "flex",
     gap: 7,
+    alignItems: "center",
     minWidth: 0,
+  },
+  // Centred on its letters, not on its line box: where the letters sit in that box differs by font, and beside a small
+  // mark one pixel shows. The padding keeps what hangs below the letters from being cut off.
+  letters: {
+    display: "block",
+    paddingBlock: 5,
+    textBoxTrim: "trim-both",
+    textBoxEdge: "cap alphabetic",
   },
   name: {
     display: "flex",
