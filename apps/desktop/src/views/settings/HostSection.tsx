@@ -116,7 +116,11 @@ export function HostSection({ client, status, controller }: { client: GookoClien
             <span {...stylex.props(settingsStyles.label)}>
               <b {...stylex.props(settingsStyles.labelTitle)}>{t("devices.listenTitle")}</b>
               <small {...stylex.props(settingsStyles.labelDesc)}>
-                {listen.fromEnv ? t("devices.listenFromEnv") : isLocal ? t("devices.listenHint") : t("devices.listenHintRemote", { host })}
+                {listen.fromEnv
+                  ? t("devices.listenFromEnv")
+                  : isLocal
+                    ? t(owner ? "devices.listenHint" : "devices.listenHintMember")
+                    : t("devices.listenHintRemote", { host })}
               </small>
             </span>
             <span {...stylex.props(settingsStyles.control)}>

@@ -70,7 +70,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
     try {
       setLocal(await client.localStatus());
     } catch (reason) {
-      setLocalError(pairingErrorMessage(reason, t));
+      setLocalError(pairingErrorMessage(reason, t, true));
     } finally {
       setCheckingLocal(false);
     }
@@ -132,7 +132,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
     try {
       await client.localConnect();
     } catch (reason) {
-      setLocalError(pairingErrorMessage(reason, t));
+      setLocalError(pairingErrorMessage(reason, t, true));
       void refreshLocal();
     } finally {
       setLocalBusy(false);
@@ -150,7 +150,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
       setInstallStep(undefined);
       await client.localConnect();
     } catch (reason) {
-      setLocalError(pairingErrorMessage(reason, t));
+      setLocalError(pairingErrorMessage(reason, t, true));
       void refreshLocal();
     } finally {
       setInstallStep(undefined);

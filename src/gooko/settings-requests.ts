@@ -40,8 +40,8 @@ import type { GookoRequestContext, RequestCall } from "./requests.ts";
 
 export const invalidProxy = () =>
   clientError(
-    "Enter the proxy as http://host:port or https://host:port without a username or password (for an authenticated proxy, set GOOKO_HTTP_PROXY on the host)",
-    "代理地址请填写 http://地址:端口 或 https://地址:端口，不要包含用户名和密码（需要认证的代理请通过环境变量 GOOKO_HTTP_PROXY 设置）",
+    "Enter the proxy as http://host:port or https://host:port without a username or password (for an authenticated proxy, set the GOOKO_HTTP_PROXY environment variable on the computer running Gooko)",
+    "代理地址请填写 http://地址:端口 或 https://地址:端口，不要包含用户名和密码（需要认证的代理请在运行 Gooko 的电脑上通过环境变量 GOOKO_HTTP_PROXY 设置）",
   );
 
 /**

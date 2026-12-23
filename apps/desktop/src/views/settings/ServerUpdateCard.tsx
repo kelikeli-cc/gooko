@@ -73,6 +73,8 @@ export function serverUpdateSubtitle(
   state: ServerUpdateState,
   t: typeof translate,
   clock: (at: number) => string,
+  /** The server's computer, when it is not this one. */
+  elsewhere?: string,
 ): { readonly text: string; readonly error?: boolean } {
   const { run, check } = state;
   if (run?.status === "running") {
@@ -96,7 +98,10 @@ export function serverUpdateSubtitle(
   if (!check) return { text: t("serverUpdate.checking") };
   if (check.behind === 0) return { text: t("serverUpdate.upToDate") };
   // The app's copy: the newer one is in the app on the server's Mac.
-  if (state.mode === "app") return { text: t("serverUpdate.behindApp", { release: short(check.to) }) };
+  if (state.mode === "app") {
+    const release = short(check.to);
+    return { text: elsewhere ? t("serverUpdate.behindAppRemote", { release, host: elsewhere }) : t("serverUpdate.behindApp", { release }) };
+  }
   return { text: t("serverUpdate.behind", { count: check.behind }) };
 }
 
@@ -179,7 +184,7 @@ export function ServerUpdateCard({ client }: { client: GookoClient }) {
     );
   // The app keeps a server it installed here in step: the card is for when it is not (or could not).
   if (!running && !serverUpdateCardVisible(state, isLocal)) return null;
-  const subtitle = serverUpdateSubtitle(state, t, clock.time);
+  const subtitle = serverUpdateSubtitle(state, t, clock.time, isLocal ? undefined : host);
   const version = serverVersionHeadline(state.commit);
   const behind = state.check?.behind ?? 0;
   // A run still waiting for idle on an older commit gives way to this one (the server keeps its deadline).

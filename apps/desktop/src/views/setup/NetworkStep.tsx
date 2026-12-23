@@ -11,7 +11,7 @@ import { IconExclamationTriangle, IconGlobe2 } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import type { SetupStatus } from "../../../../../src/setup/types.ts";
 import type { GookoClient } from "../../client.ts";
-import { type PlainMessageKey, useT } from "../../i18n.ts";
+import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { styles } from "../Onboarding.styles.ts";
 import { OnboardingHead } from "../onboarding/OnboardingShell.tsx";
@@ -30,7 +30,7 @@ export function NetworkStep({
   client: GookoClient;
   status: SetupStatus;
   /** Why the step is here, under its title. */
-  why: PlainMessageKey;
+  why: string;
   onDone: () => Promise<unknown>;
   onBack?: () => void;
 }) {
@@ -138,7 +138,7 @@ export function NetworkStep({
 
   return (
     <>
-      <OnboardingHead title={t("setup.networkTitle")} subtitle={t(why)} />
+      <OnboardingHead title={t("setup.networkTitle")} subtitle={why} />
       <div {...stylex.props(styles.pane)}>
         <SegmentedControl
           aria-label={t("setup.networkTitle")}

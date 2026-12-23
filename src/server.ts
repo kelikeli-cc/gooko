@@ -334,12 +334,12 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
       return;
     if (options.listen.wanted().source === "env")
       throw clientError(
-        `This server only listens on this computer: GOOKO_BIND=${listeningAddress()} is set in its environment (usually ~/.gooko/server/gooko.env), so no other device can reach it. Remove GOOKO_BIND and restart the server, or add a remote access URL that reaches this computer.`,
-        `这台服务端只在本机监听：它的环境变量里设置了 GOOKO_BIND=${listeningAddress()}（通常在 ~/.gooko/server/gooko.env），其他设备连不上。删掉 GOOKO_BIND 后重启服务端，或添加一个能到达这台电脑的远程访问地址。`,
+        `The server only listens on its own computer: GOOKO_BIND=${listeningAddress()} is set in its environment (usually ~/.gooko/server/gooko.env), so no other device can reach it. Remove GOOKO_BIND and restart the server, or add a remote access URL that reaches it.`,
+        `服务端只在运行 Gooko 的电脑上监听：它的环境变量里设置了 GOOKO_BIND=${listeningAddress()}（通常在 ~/.gooko/server/gooko.env），其他设备连不上。删掉 GOOKO_BIND 后重启服务端，或添加一个能连到它的远程访问地址。`,
       );
     throw clientError(
-      "This server only accepts connections from this computer. Ask its admin to let other devices connect (Settings → Computer & devices).",
-      "这台服务端只接受本机连接。请让管理员允许其他设备连接（「设置 → 电脑与设备」）。",
+      "Only the computer running Gooko can connect right now. Ask the admin to let other devices connect (Settings → Computer & devices).",
+      "现在只有运行 Gooko 的电脑能连接。请让管理员允许其他设备连接（「设置 → 电脑与设备」）。",
     );
   };
   /** A one-time pairing link for a device of `userId` (the owner's own, or an invited member's): the addresses listened on. */

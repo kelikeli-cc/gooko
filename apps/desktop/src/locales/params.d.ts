@@ -370,4 +370,9 @@ export interface MessageParams {
   "about.serverUpdateOn": { readonly host: string | number };
   "about.statusOn": { readonly host: string | number };
   "about.commandsOn": { readonly host: string | number };
+  "serverUpdate.behindAppRemote": { readonly host: string | number; readonly release: string | number };
+  "setup.modelDescRemote": { readonly host: string | number };
+  "setup.networkDescRemote": { readonly host: string | number };
+  "setup.networkWhySystemRemote": { readonly host: string | number };
+  "setup.networkWhyTestRemote": { readonly host: string | number };
 }

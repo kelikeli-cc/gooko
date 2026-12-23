@@ -92,7 +92,8 @@ export function pairingAttempts(reason: unknown): { url: string; why: PlainMessa
 }
 
 /** Maps raw IPC/transport errors into localized user-facing pairing errors. */
-export function pairingErrorMessage(reason: unknown, t: (key: PlainMessageKey) => string): string {
+export function pairingErrorMessage(reason: unknown, t: (key: PlainMessageKey) => string, local = false): string {
+  const unreachable = local ? "pair.localUnreachable" : "pair.unreachable";
   const raw = String(reason)
     .replace(/^Error: (Error invoking remote method 'gooko:(?:pair|localConnect)': )?(Error: )?/, "")
     .replace(ATTEMPTS, "");
@@ -110,8 +111,8 @@ export function pairingErrorMessage(reason: unknown, t: (key: PlainMessageKey) =
   if (why && known[why]) return t(known[why]);
   if (/FINGERPRINT|fingerprint/i.test(raw)) return t("pair.fingerprint");
   if (/closed before TLS check|ECONN|ETIMEDOUT|EHOST|ENETUNREACH|ENOTFOUND|EAI_AGAIN|handshake|timed out|timeout/i.test(raw)) {
-    return t("pair.unreachable");
+    return t(unreachable);
   }
   if (/link|wss:|address/i.test(raw)) return t("pair.badLink");
-  return raw || t("pair.unreachable");
+  return raw || t(unreachable);
 }

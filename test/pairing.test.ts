@@ -194,6 +194,8 @@ test("pairingErrorMessage maps network and TLS close errors to unreachable inste
   assert.equal(pairingErrorMessage(new Error("closed before TLS check at wss://192.168.1.3:4801"), id), "pair.unreachable");
   assert.equal(pairingErrorMessage(new Error("getaddrinfo ENOTFOUND host.local"), id), "pair.unreachable");
   assert.equal(pairingErrorMessage(new Error("Opening handshake has timed out"), id), "pair.unreachable");
+  // The server on this very computer: no other device or network to look at.
+  assert.equal(pairingErrorMessage(new Error("Opening handshake has timed out"), id, true), "pair.localUnreachable");
   assert.equal(pairingErrorMessage(new Error("not a Gooko pairing link"), id), "pair.badLink");
   assert.equal(pairingErrorMessage(new Error("certificate fingerprint mismatch at wss://192.168.1.3:4801"), id), "pair.fingerprint");
 });

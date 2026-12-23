@@ -7,6 +7,7 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { toast } from "@/components/ui/Toaster";
 import type { SetupStatus } from "../../../../../src/setup/types.ts";
 import { type GookoClient, useClient } from "../../client.ts";
+import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { resetModels } from "../../models.ts";
 import { styles as onboarding } from "../Onboarding.styles.ts";
@@ -41,6 +42,7 @@ export function SetupGate({
   const owner = useClient(client, () => client.selfInfo?.user?.role === "owner");
   const isLocal = useClient(client, () => client.isLocal);
   // Not known for a moment after pairing: said only once it is.
+  const { host: hostName } = useHostPlace(client);
   const remote = useClient(client, () => Boolean(client.selfInfo ?? client.connection) && !client.isLocal);
   const [status, setStatus] = useState<SetupStatus | undefined>();
   const [checked, setChecked] = useState(false);
@@ -130,7 +132,7 @@ export function SetupGate({
     >
       {slow ? (
         <div {...stylex.props(setupStyles.step)}>
-          <OnboardingHead title={t(STEP_TITLES.model)} subtitle={t("setup.modelDesc")} />
+          <OnboardingHead title={t(STEP_TITLES.model)} subtitle={remote ? t("setup.modelDescRemote", { host: hostName }) : t("setup.modelDesc")} />
           <div {...stylex.props(onboarding.pane)}>
             <SignInSkeleton />
             <SignInFoot onLater={onLater} />
