@@ -14,7 +14,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { findCuaDriverBinary } from "./computer-control.ts";
 import { ConversationHost } from "./conversations.ts";
-import { ensureCuaDaemon } from "./cua-daemon.ts";
+import { CuaDaemonKeeper, ensureCuaDaemon } from "./cua-daemon.ts";
 import { ensurePersonGooko } from "./gooko/person.ts";
 import { Gooko } from "./gooko.ts";
 import { gookoHome, hostProxy, prepareHome, withoutPassword } from "./home.ts";
@@ -61,7 +61,12 @@ const host = new ConversationHost(home, store, {
   maxProcesses: numberEnv("GOOKO_MAX_PROCESSES", 8),
   maxRunningSessions,
 });
-const gooko = new Gooko(home, store, host, { maxRunningSessions, secrets, ...(smoke ? { scheduler: false, autoGreet: false } : {}) });
+// The live install only: a smoke test or a throwaway home (a spike) must not restart the Mac's driver.
+const cuaDaemon =
+  !smoke && process.platform === "darwin" && home.root === join(homedir(), ".gooko")
+    ? new CuaDaemonKeeper((bin) => ensureCuaDaemon(serverDir, bin))
+    : undefined;
+const gooko = new Gooko(home, store, host, { maxRunningSessions, secrets, cuaDaemon, ...(smoke ? { scheduler: false, autoGreet: false } : {}) });
 const setHold = (on: boolean) => {
   host.beginDrain(on);
   gooko.setHold(on);
@@ -80,12 +85,8 @@ const updateControl = createUpdateControl({
   ],
   setHold,
 });
-// The live install only: a smoke test or a throwaway home (a spike) must not restart the Mac's driver.
 const cuaBin = findCuaDriverBinary();
-if (!smoke && process.platform === "darwin" && cuaBin && home.root === join(homedir(), ".gooko")) {
-  const outcome = await ensureCuaDaemon(serverDir, cuaBin).catch((error: unknown) => `failed: ${error instanceof Error ? error.message : String(error)}`);
-  if (outcome !== "ok") console.error(`${new Date().toISOString()} cua-driver daemon: ${outcome}`);
-}
+if (cuaBin) await cuaDaemon?.ready(cuaBin);
 const tls = ensureTlsIdentity(join(serverDir, "tls"));
 let localSecret: string | undefined = randomBytes(32).toString("hex");
 

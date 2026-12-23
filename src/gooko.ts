@@ -33,6 +33,7 @@ import { type ClientLanguage, clientError, pick } from "./client-errors.ts";
 import { REFUSALS } from "./command-refusals.ts";
 import { ComputerController } from "./computer-control.ts";
 import type { ConversationHost, Launch, SettledRun } from "./conversations.ts";
+import type { CuaDaemonKeeper } from "./cua-daemon.ts";
 import { cleanFilesTmpDir } from "./files/blobs.ts";
 import { Browsers, computerDriver, leaseView } from "./gooko/browsers.ts";
 import { handleGookoDialog } from "./gooko/dialog.ts";
@@ -191,7 +192,14 @@ export class Gooko {
     home: GookoHome,
     store: Store,
     host: ConversationHost,
-    options: { maxRunningSessions?: number; scheduler?: boolean; autoGreet?: boolean; wakeDebounceMs?: number; secrets?: SecretVaults } = {},
+    options: {
+      maxRunningSessions?: number;
+      scheduler?: boolean;
+      autoGreet?: boolean;
+      wakeDebounceMs?: number;
+      secrets?: SecretVaults;
+      cuaDaemon?: CuaDaemonKeeper | undefined;
+    } = {},
   ) {
     this.#home = home;
     this.#store = store;
@@ -210,6 +218,11 @@ export class Gooko {
       this.#leases,
       this.#browsers.computerPeople((id) => this.#host.isRunning(id)),
       this.hostActivity,
+      {
+        daemon: options.cuaDaemon,
+        // A conversation gets the tools when its Pi starts: the ones open now start again, between their turns.
+        installed: () => void Promise.allSettled(this.#host.list().map((c) => this.#host.recycle(c.id))),
+      },
     );
     cleanFilesTmpDir(home);
     this.#secrets = options.secrets ?? new SecretVaults(home, store);
@@ -883,29 +896,13 @@ export class Gooko {
       },
       browser: {
         settings: settings.browserControl,
-        available: browser.available,
-        running: browser.running,
-        profileDir: browser.profileDir,
-        tabCount: browser.tabCount,
+        ...browser,
         lease: leaseView(this.#store, browser.lease, userId),
-        error: browser.error,
       },
       computer: {
         settings: settings.computerControl,
-        installed: computer.installed,
-        binaryPath: computer.binaryPath,
-        connected: computer.connected,
-        version: computer.version,
-        latestVersion: computer.latestVersion,
-        updateAvailable: computer.updateAvailable,
-        healthOverall: computer.healthOverall,
-        healthHints: computer.healthHints,
-        accessibility: computer.accessibility,
-        screenRecording: computer.screenRecording,
-        permissionsDetail: computer.permissionsDetail,
-        toolCount: computer.toolCount,
+        ...computer,
         lease: leaseView(this.#store, computer.lease, userId),
-        error: computer.error,
       },
     };
   }

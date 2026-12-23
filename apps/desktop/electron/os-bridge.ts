@@ -6,8 +6,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Shell } from "electron";
+import { CUA_DRIVER_INSTALL } from "../../../src/shared/cua-driver.ts";
 import blockedOpenExts from "./blocked-open-exts.json" with { type: "json" };
 import { handleIpc, type IpcRegistrar, type Trusted } from "./ipc-main.ts";
+import { say } from "./main-text.ts";
 import { createOpenInAppsLookup, openInAppBundleId } from "./open-in-apps.ts";
 import safePreviewExts from "./safe-preview-exts.json" with { type: "json" };
 
@@ -40,6 +42,20 @@ function isInsideGookoFilesCas(candidatePath: string): boolean {
     normCandidate === normRawRoot ||
     normCandidate.startsWith(`${normRawRoot}${path.sep}`)
   );
+}
+
+/** What Terminal runs: the pinned installer with its permission guide, then a word on where to go next. */
+export function computerControlScript(): string {
+  const said = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
+  return `#!/bin/bash
+clear
+printf '%s\\n\\n' ${said(say("installingCuaDriver"))}
+if ${CUA_DRIVER_INSTALL}; then
+  printf '\\n%s\\n' ${said(say("cuaDriverDone"))}
+else
+  printf '\\n%s\\n' ${said(say("cuaDriverFailed"))}
+fi
+`;
 }
 
 export interface OsBridgeDeps {
@@ -122,6 +138,19 @@ export function registerOsBridge({
       try {
         await shell.openExternal(url);
         return true;
+      } catch {
+        return false;
+      }
+    },
+
+    // A script of the app's own, the same text each time: the window names nothing. Terminal shows what runs.
+    "gooko:installComputerControl": async (event) => {
+      if (!trusted(event) || !isLocalSession() || process.platform !== "darwin") return false;
+      try {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gooko-install-"));
+        const file = path.join(dir, "CuaDriver.command");
+        fs.writeFileSync(file, computerControlScript(), { mode: 0o700 });
+        return (await shell.openPath(file)) === "";
       } catch {
         return false;
       }

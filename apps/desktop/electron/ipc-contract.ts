@@ -82,6 +82,8 @@ export interface DesktopBridge {
   unpair?(): Promise<UnpairResult>;
   openScreenSharing?(): Promise<boolean>;
   openSystemSettings?(pane: "accessibility" | "screenRecording"): Promise<boolean>;
+  /** Runs cua-driver's installer in Terminal, in front of the person; only when the server is on this Mac. */
+  installComputerControl?(): Promise<boolean>;
   openLocalPath?(path: string): Promise<boolean>;
   revealInFinder?(path: string): Promise<boolean>;
   /** Asks for a folder with the system's own picker; only when the server is on this Mac (the path must be the host's). */
@@ -158,6 +160,7 @@ export interface IpcInvokeMap {
   "gooko:unpair": Asks<"unpair">;
   "gooko:openScreenSharing": Asks<"openScreenSharing">;
   "gooko:openSystemSettings": Asks<"openSystemSettings">;
+  "gooko:installComputerControl": Asks<"installComputerControl">;
   "gooko:openLocalPath": Asks<"openLocalPath">;
   "gooko:revealInFinder": Asks<"revealInFinder">;
   "gooko:pickDirectory": Asks<"pickDirectory">;

@@ -992,6 +992,8 @@ export interface AutomationStatusResponse {
   readonly browser: {
     readonly settings: AutomationControlSettings;
     readonly available: boolean;
+    /** Google Chrome is on the host; missing from a server that does not say. */
+    readonly chrome?: boolean;
     readonly running: boolean;
     readonly profileDir: string;
     readonly tabCount: number;

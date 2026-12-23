@@ -5,8 +5,12 @@
 /** Older drivers have known problems this release works around or cannot fix. */
 export const TESTED_CUA_DRIVER = "0.78.0";
 
-/** cua.ai's installer pinned to the tested release; run again, it updates and keeps the permissions. */
-export const CUA_DRIVER_INSTALL = `CUA_DRIVER_RS_VERSION=${TESTED_CUA_DRIVER} /bin/bash -c "$(curl -fsSL https://cua.ai/driver/install.sh)"`;
+/**
+ * cua.ai's installer pinned to the tested release, then the driver's own guide through the two permissions; run again,
+ * it updates and keeps them. Without `NO_CONNECT` the installer also adds itself to the person's Claude Code, Codex and
+ * Cursor, which nobody asked Gooko for.
+ */
+export const CUA_DRIVER_INSTALL = `CUA_DRIVER_RS_VERSION=${TESTED_CUA_DRIVER} CUA_DRIVER_NO_CONNECT=1 CUA_DRIVER_NO_TEST=1 /bin/bash -c "$(curl -fsSL https://cua.ai/driver/install.sh)" && /Applications/CuaDriver.app/Contents/MacOS/cua-driver permissions grant`;
 
 /**
  * Whether `version` is an older release than the tested one (dotted numbers; anything after them, such as `-beta`, is

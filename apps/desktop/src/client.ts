@@ -301,6 +301,10 @@ export class GookoClient {
     return (await this.#bridge?.openScreenSharing?.()) ?? false;
   }
 
+  async installComputerControl(): Promise<boolean> {
+    return (await this.#bridge?.installComputerControl?.()) ?? false;
+  }
+
   async openSystemSettings(pane: "accessibility" | "screenRecording"): Promise<boolean> {
     return (await this.#bridge?.openSystemSettings?.(pane)) ?? false;
   }

@@ -256,3 +256,46 @@ export async function ensureCuaDaemon(serverDir: string, bin: string): Promise<s
   writeFileSync(shaPath, `${loaded}\n`);
   return "restarted with the policy";
 }
+
+/** The driver's permissions as its own app has them; asks for nothing. Undefined: it did not say. */
+export async function driverPermissions(bin: string): Promise<{ accessibility: boolean; screenRecording: boolean } | undefined> {
+  try {
+    const { stdout } = await execFileAsync(bin, ["permissions", "status", "--json"], { timeout: 10_000 });
+    const answer = JSON.parse(stdout) as { accessibility?: unknown; screen_recording?: unknown };
+    if (typeof answer.accessibility !== "boolean" || typeof answer.screen_recording !== "boolean") return undefined;
+    return { accessibility: answer.accessibility, screenRecording: answer.screen_recording };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Keeps the daemon Gooko's (`ensureCuaDaemon`) for a driver there at start and for one installed while Gooko runs, whose
+ * daemon would otherwise run without the policy until the next start. Once per driver, before Gooko connects to it.
+ */
+export class CuaDaemonKeeper {
+  readonly #ensure: (bin: string) => Promise<string>;
+  readonly #done = new Map<string, Promise<void>>();
+
+  constructor(ensure: (bin: string) => Promise<string>) {
+    this.#ensure = ensure;
+  }
+
+  /** Whether this driver's daemon was looked after. */
+  has(bin: string): boolean {
+    return this.#done.has(bin);
+  }
+
+  ready(bin: string): Promise<void> {
+    let done = this.#done.get(bin);
+    if (!done) {
+      done = this.#ensure(bin)
+        .catch((error: unknown) => `failed: ${error instanceof Error ? error.message : String(error)}`)
+        .then((outcome) => {
+          if (outcome !== "ok") console.error(`${new Date().toISOString()} cua-driver daemon: ${outcome}`);
+        });
+      this.#done.set(bin, done);
+    }
+    return done;
+  }
+}
