@@ -1,26 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Gooko">
-  <defs>
-    <linearGradient id="gooko-eye" x1="50%" y1="0%" x2="50%" y2="100%">
-      <stop offset="0%" stop-color="#03070E"/>
-      <stop offset="100%" stop-color="#0F2238"/>
-    </linearGradient>
-    <radialGradient id="gooko-lens" cx="44%" cy="74%" r="60%">
-      <stop offset="0%" stop-color="#1E4E7E" stop-opacity="0.72"/>
-      <stop offset="54%" stop-color="#091A2E" stop-opacity="0.18"/>
-      <stop offset="100%" stop-color="#02050A" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="gooko-core" cx="52%" cy="44%" r="48%">
-      <stop offset="0%" stop-color="#010307" stop-opacity="0.82"/>
-      <stop offset="78%" stop-color="#040A14" stop-opacity="0.22"/>
-      <stop offset="100%" stop-color="#040A14" stop-opacity="0"/>
-    </radialGradient>
-  </defs>
-  <g transform="translate(408, 602) rotate(25) scale(1.24) translate(-512, -520)">
-    <ellipse cx="354" cy="416" rx="128" ry="144" fill="url(#gooko-eye)"/>
-    <ellipse cx="670" cy="416" rx="128" ry="144" fill="url(#gooko-eye)"/>
-    <ellipse cx="354" cy="416" rx="122" ry="138" fill="url(#gooko-lens)"/>
-    <ellipse cx="670" cy="416" rx="122" ry="138" fill="url(#gooko-lens)"/>
-    <ellipse cx="354" cy="416" rx="110" ry="126" fill="url(#gooko-core)"/>
-    <ellipse cx="670" cy="416" rx="110" ry="126" fill="url(#gooko-core)"/>
-  </g>
-</svg>
+<defs>
+<linearGradient id="gooko-eye" x1=".5" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#02050A"/><stop offset=".55" stop-color="#050D18"/><stop offset="1" stop-color="#0B1A2B"/></linearGradient>
+<radialGradient id="gooko-iris" cx=".42" cy="1" r=".62"><stop offset="0" stop-color="#1C4468" stop-opacity=".8"/><stop offset=".5" stop-color="#12304C" stop-opacity=".5"/><stop offset="1" stop-color="#12304C" stop-opacity="0"/></radialGradient>
+<linearGradient id="gooko-sheen" x1=".3" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#8FA9C2" stop-opacity=".24"/><stop offset=".38" stop-color="#8FA9C2" stop-opacity="0"/></linearGradient>
+</defs>
+<g id="eyes-layer"><g transform="translate(424,612) rotate(20) scale(1.2) translate(-512,-520)"><ellipse cx="350" cy="416" rx="135" ry="151" fill="url(#gooko-eye)"/><ellipse cx="350" cy="416" rx="130" ry="146" fill="url(#gooko-iris)"/><ellipse cx="350" cy="414" rx="126" ry="141" fill="url(#gooko-sheen)"/><ellipse cx="674" cy="416" rx="135" ry="151" fill="url(#gooko-eye)"/><ellipse cx="674" cy="416" rx="130" ry="146" fill="url(#gooko-iris)"/><ellipse cx="674" cy="414" rx="126" ry="141" fill="url(#gooko-sheen)"/></g></g></svg>

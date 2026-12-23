@@ -20,9 +20,10 @@ export const shellStyles = stylex.create({
   main: {
     display: "flex",
     flexDirection: "column",
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: { default: "46%", [NARROW]: "100%" },
+    // Whole pixels, or everything on this half is drawn between two of them.
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: { default: "round(46%, 2px)", [NARROW]: "100%" },
     minWidth: 0,
     minHeight: 0,
   },
@@ -30,7 +31,7 @@ export const shellStyles = stylex.create({
     display: { default: "block", [NARROW]: "none" },
     flexGrow: 1,
     flexShrink: 1,
-    flexBasis: "54%",
+    flexBasis: 0,
     minWidth: 0,
     // As the app's own panel stands in the window, so nothing moves when setup ends.
     padding: layout.gap,
@@ -116,7 +117,7 @@ export const shellStyles = stylex.create({
     animationName: { default: columnEnter, [REDUCED_MOTION]: "none" },
     animationDuration: motion.panel,
     animationTimingFunction: layout.ease,
-    animationFillMode: "both",
+    animationFillMode: "backwards",
   },
   // Over the title: Gooko's face or the way back.
   over: { display: "flex", marginBottom: -8 },

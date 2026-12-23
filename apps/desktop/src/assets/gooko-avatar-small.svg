@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 1024 1024" role="img" aria-label="Gooko">
+<defs>
+<linearGradient id="gooko-bg" x1=".5" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#060C16"/><stop offset="1" stop-color="#101E31"/></linearGradient>
+<linearGradient id="gooko-body" gradientUnits="userSpaceOnUse" x1="230" y1="190" x2="800" y2="1000"><stop offset="0" stop-color="#EDFF62"/><stop offset=".42" stop-color="#C8FA2C"/><stop offset="1" stop-color="#72D40C"/></linearGradient>
+</defs>
+<rect width="1024" height="1024" fill="url(#gooko-bg)"/><g transform="translate(440,628) rotate(20) scale(1.2) translate(-512,-520)"><path d="M-260 1360 C-140 1120 -30 970 22 800 C-2 690 14 592 80 512 C112 472 118 432 130 386 C156 270 240 200 352 200 C434 200 458 258 512 258 C566 258 590 200 672 200 C784 200 868 270 894 386 C906 432 912 472 944 512 C1010 592 1026 690 1002 800 C970 930 890 1010 810 1060 L770 1360Z" fill="url(#gooko-body)"/><ellipse cx="350" cy="416" rx="140" ry="156" fill="#081320"/><ellipse cx="392" cy="352" rx="52" ry="56" fill="#fff"/><ellipse cx="674" cy="416" rx="140" ry="156" fill="#081320"/><ellipse cx="716" cy="352" rx="52" ry="56" fill="#fff"/><ellipse cx="464" cy="646" rx="22" ry="25" fill="#081320"/><ellipse cx="560" cy="646" rx="22" ry="25" fill="#081320"/></g></svg>

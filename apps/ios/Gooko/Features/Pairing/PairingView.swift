@@ -66,6 +66,11 @@ public struct PairingView: View {
                     .allowsHitTesting(false)
                     .frame(width: 88, height: 88)
                     .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    // Nearly black at its edge: the hairline sets it off from a black page.
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.5)
+                    }
                     .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
 
                 VStack(spacing: 8) {

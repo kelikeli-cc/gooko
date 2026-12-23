@@ -3,20 +3,23 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { layout } from "@/theme/tokens.stylex";
+import { colors, layout } from "@/theme/tokens.stylex";
 import artwork from "../../assets/gooko-avatar.svg?raw";
 import { reducedMotion } from "../../components/imageLightboxMotion.ts";
 
 const SIZE = 56;
+const BLINK = 280;
 /** How far the eyes and the light in them move, in the picture's own units (1024 across). */
 const EYES = 12;
 const LIGHT = 26;
 /** The head is drawn tilted; undone, so the eyes follow the pointer on screen. */
-const TILT = (-25 * Math.PI) / 180;
+const TILT = (-20 * Math.PI) / 180;
 
 const parts = (host: HTMLElement) => ({
   eyes: host.querySelector<SVGGElement>("#eyes"),
-  lights: [...host.querySelectorAll<SVGCircleElement>("#glints circle")],
+  /** What the eyes cast on the face: it closes with them. */
+  shade: host.querySelector<SVGGElement>("#shade"),
+  lights: [...host.querySelectorAll<SVGElement>("#glints > *")],
 });
 
 export function GookoFace({ hop = false }: { hop?: boolean }) {
@@ -32,28 +35,43 @@ export function GookoFace({ hop = false }: { hop?: boolean }) {
     svg.removeAttribute("role");
     svg.removeAttribute("aria-label");
     el.replaceChildren(svg);
-    const { eyes, lights } = parts(el);
+    const { eyes, shade, lights } = parts(el);
     for (const part of [eyes, ...lights]) part?.style.setProperty("transition", "translate 160ms ease-out");
-    eyes?.style.setProperty("transform-box", "fill-box");
-    eyes?.style.setProperty("transform-origin", "center");
+    for (const part of [eyes, shade]) {
+      part?.style.setProperty("transform-box", "fill-box");
+      part?.style.setProperty("transform-origin", "center");
+    }
   }, []);
 
   useEffect(() => {
     const el = host.current;
     if (!el || reducedMotion()) return;
-    const { eyes, lights } = parts(el);
-    const blink = () => {
-      eyes?.animate([{ scale: "1 1" }, { scale: "1 0.08", offset: 0.45 }, { scale: "1 1" }], { duration: 170, easing: "ease-in-out" });
-      for (const light of lights) light.animate([{ opacity: 1 }, { opacity: 0, offset: 0.25 }, { opacity: 0, offset: 0.7 }, { opacity: 1 }], 170);
+    const { eyes, shade, lights } = parts(el);
+    // Quick to close, a moment shut, slower to open.
+    const blink = (delay = 0) => {
+      const lids = [
+        { scale: "1 1", easing: "ease-in" },
+        { scale: "1 0.1", offset: 0.34 },
+        { scale: "1 0.1", offset: 0.48, easing: "ease-out" },
+        { scale: "1 1" },
+      ];
+      for (const part of [eyes, shade]) part?.animate(lids, { duration: BLINK, delay });
+      for (const light of lights) {
+        light.animate([{ opacity: 1 }, { opacity: 0, offset: 0.2 }, { opacity: 0, offset: 0.66 }, { opacity: 1 }], { duration: BLINK, delay });
+      }
     };
     let timer = 0;
     const later = (ms: number) => {
       timer = window.setTimeout(() => {
-        if (!document.hidden) blink();
-        later(2800 + Math.random() * 3200);
+        if (!document.hidden) {
+          blink();
+          // Now and then twice, as eyes do.
+          if (Math.random() < 0.3) blink(BLINK + 60);
+        }
+        later(2400 + Math.random() * 2600);
       }, ms);
     };
-    later(700);
+    later(900);
     const look = (event: PointerEvent) => {
       const box = el.getBoundingClientRect();
       const x = event.clientX - box.left - box.width / 2;
@@ -96,8 +114,21 @@ const styles = stylex.create({
     flexShrink: 0,
     width: SIZE,
     height: SIZE,
-    borderRadius: SIZE / 4,
+    // The curve of the app's icon: a longer, flatter corner than a circle's.
+    borderRadius: 20,
+    cornerShape: "superellipse(1.7)",
     overflow: "hidden",
+    position: "relative",
+    // The picture is nearly black: the hairline is what sets it off from a dark page (as Avatar's does).
+    "::after": {
+      content: '""',
+      position: "absolute",
+      inset: 0,
+      borderRadius: "inherit",
+      cornerShape: "inherit",
+      boxShadow: `inset 0 0 0 0.5px ${colors.lineStrong}`,
+      pointerEvents: "none",
+    },
     transformOrigin: "50% 100%",
     transitionTimingFunction: layout.ease,
   },
