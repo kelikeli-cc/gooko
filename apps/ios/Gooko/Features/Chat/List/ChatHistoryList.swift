@@ -25,7 +25,7 @@ struct ChatHistoryList: UIViewControllerRepresentable {
     var onContinue: () -> Void
     var onSelectText: (String) -> Void
     var onSaveAsTask: (String) -> Void = { _ in }
-    var onCopied: () -> Void = {}
+    var onDone: (String) -> Void = { _ in }
 
     final class Coordinator {
         var scrollToBottomTick = 0
@@ -120,7 +120,7 @@ struct ChatHistoryList: UIViewControllerRepresentable {
         controller.onContinue = onContinue
         controller.onSelectText = onSelectText
         controller.onSaveAsTask = onSaveAsTask
-        controller.onCopied = onCopied
+        controller.onDone = onDone
     }
 
     private func flushPendingCallbacks(from controller: ChatHistoryController, coordinator: Coordinator) {

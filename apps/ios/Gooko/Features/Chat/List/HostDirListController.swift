@@ -129,7 +129,7 @@ final class HostDirListController: UITableViewController {
             config.secondaryText = nil
             cell.accessoryType = .disclosureIndicator
         } else {
-            config.image = UIImage(systemName: "doc")
+            config.image = ChatFileMarks.image(.forFile(entry.name), side: 24, traits: traitCollection)
             config.secondaryText = ByteCountFormatter.string(fromByteCount: Int64(entry.size), countStyle: .file)
             config.secondaryTextProperties.color = .secondaryLabel
             cell.accessoryType = .none
@@ -148,7 +148,7 @@ final class HostDirListController: UITableViewController {
                 HostDirListController(path: childPath, appState: appState), animated: true)
         } else {
             HostFileOpener.shared.open(
-                fileId: nil, sourcePath: childPath, displayName: entry.name, appState: appState
+                HostFile(sourcePath: childPath, name: entry.name), appState: appState
             ) { [weak self] in self }
         }
     }

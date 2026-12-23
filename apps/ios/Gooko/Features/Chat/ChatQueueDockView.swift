@@ -315,8 +315,7 @@ public struct ChatQueueDockView: View {
                         }
                         ForEach(otherAttachments, id: \.id) { file in
                             HStack(spacing: 4) {
-                                Image(systemName: "doc")
-                                    .font(GookoFont.badge)
+                                ChatLinkBrandView(icon: .forFile(file.name), size: 13)
                                 Text(file.name)
                                     .font(GookoFont.badge)
                                     .lineLimit(1)
@@ -441,7 +440,9 @@ private struct QueueThumbButton: View {
         .accessibilityLabel(L10n.t("queue.previewImageA11y", file.name))
         .task(id: file.id) {
             let fileId = file.id
-            image = try? await appState.fileCache.image(for: "file:\(fileId)#thumb", maxPixelSize: 256) { _ in
+            image = try? await appState.fileCache.image(
+                for: "file:\(fileId)#thumb", maxPixelSize: 256, topOnly: true
+            ) { _ in
                 try await appState.readFileData(fileId: fileId, thumb: true)
             }
         }

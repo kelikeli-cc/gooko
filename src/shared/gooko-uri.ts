@@ -5,7 +5,8 @@
 import type { FileObject } from "../protocol.ts";
 import { fenceReader } from "./markdown-fences.ts";
 
-const FILE_ID_RE = /^[0-9a-f]{64}$/;
+/** A kept file's id: the SHA-256 of its bytes. */
+export const FILE_ID_RE = /^[0-9a-f]{64}$/;
 const LINE_FRAGMENT_RE = /^#L?(\d+)(?:-L?(\d+))?$/i;
 const FILE_URI_GLOBAL_RE = /gooko:\/\/files\/([0-9a-f]{64})(#L?\d+(?:-L?\d+)?)?/gi;
 const FS_URI_GLOBAL_RE = /gooko:\/\/fs\/?\?([^\s)>\]"']+)/gi;

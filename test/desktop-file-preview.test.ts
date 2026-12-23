@@ -1,23 +1,27 @@
 // The bytes behind the desktop app's file preview: which kind a name is, tables, text encodings, reading only the
 // start of a large file, and how wide a tall picture opens.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { readingScale } from "../apps/desktop/src/components/imageLightboxMotion.ts";
 import { delimiterOf, parseDelimited } from "../apps/desktop/src/files/delimited.ts";
 import { decodeText, fileNameFor, readStart } from "../apps/desktop/src/files/fileSource.ts";
-import { filePreviewKind, isTallImage } from "../src/shared/file-preview.ts";
+import { filePreviewIcon, filePreviewKind, isTallImage } from "../src/shared/file-preview.ts";
 
-test("a name's kind: hidden files and bare names are not extensions, and the media type fills in", () => {
-  const cases: [string, string | undefined, string][] = [
-    ["/work/Dockerfile", undefined, "text"],
-    ["/work/v1.2/README", undefined, "unknown"],
-    [".mp4", undefined, "unknown"],
-    ["main.TS", "video/mp2t", "text"],
-    ["季度 图表", "image/png", "image"],
-    ["logo.svg", "image/png", "svg"],
-    ["notes", "text/plain; charset=utf-8", "text"],
-  ];
-  for (const [name, mediaType, kind] of cases) assert.equal(filePreviewKind(name, mediaType), kind, name);
+test("a name says what a file is, as on iOS; a hidden file or a folder's dot is not an extension", () => {
+  const { cases } = JSON.parse(readFileSync(new URL("./fixtures/file-kinds.json", import.meta.url), "utf8")) as {
+    cases: { name: string; kind: string | null; icon: string | null }[];
+  };
+  for (const { name, kind, icon } of cases) {
+    assert.equal(filePreviewKind(name), kind ?? "unknown", name);
+    assert.equal(filePreviewIcon(filePreviewKind(name)) ?? null, icon, name);
+  }
+});
+
+test("the media type says what an unnamed file is, and never overrules a known extension", () => {
+  assert.equal(filePreviewKind("季度 图表", "image/png"), "image");
+  assert.equal(filePreviewKind("notes", "text/plain; charset=utf-8"), "text");
+  assert.equal(filePreviewKind("main.ts", "video/mp2t"), "text");
 });
 
 test("only a picture much taller than wide is cut; one without a size is not", () => {

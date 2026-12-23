@@ -12,10 +12,25 @@ public struct PreparedPhotoUpload: Sendable {
     public let previewImage: UIImage?
 }
 
+/// A decoded picture, and the size of the whole one: a tall picture may have been cut to its top (`topOnly`).
+public final class DecodedImage: @unchecked Sendable {
+    public let image: UIImage
+    public let fullSize: CGSize
+
+    init(image: UIImage, fullSize: CGSize) {
+        self.image = image
+        self.fullSize = fullSize
+    }
+
+    fileprivate var cost: Int {
+        max(1, Int(image.size.width * image.size.height * image.scale * image.scale * 4))
+    }
+}
+
 /// Actor-isolated content-addressed file cache with:
 /// - Single thread-safe NSCache memory tier (synchronous same-frame lookups for UIKit cells, cleared on memory warning).
 /// - Three isolated disk subdirectories under `Caches/GookoFileCache/`:
-///   - `thumbs/<id>.thumb` (thumbnails & video posters, never collides with video blobs)
+///   - `thumbs/<id>.thumb2` (thumbnails & video posters, never collides with video blobs)
 ///   - `blobs/<id><ext>` (immutable full blobs, videos, documents)
 ///   - `open/<id>/<sanitizedDisplayName>` (APFS zero-copy hardlink for QLPreviewController with original display name & UTI)
 public actor FileCache {
@@ -28,18 +43,18 @@ public actor FileCache {
     }
 
     private final class SendableImageCache: @unchecked Sendable {
-        let storage: NSCache<NSString, UIImage> = {
-            let cache = NSCache<NSString, UIImage>()
+        let storage: NSCache<NSString, DecodedImage> = {
+            let cache = NSCache<NSString, DecodedImage>()
             cache.totalCostLimit = 40 * 1024 * 1024
             return cache
         }()
 
-        func object(forKey key: NSString) -> UIImage? {
-            storage.object(forKey: key)
+        func object(forKey key: String) -> DecodedImage? {
+            storage.object(forKey: key as NSString)
         }
 
-        func setObject(_ image: UIImage, forKey key: NSString, cost: Int) {
-            storage.setObject(image, forKey: key, cost: cost)
+        func setObject(_ image: DecodedImage, forKey key: String) {
+            storage.setObject(image, forKey: key as NSString, cost: image.cost)
         }
 
         func removeAllObjects() {
@@ -120,9 +135,14 @@ public actor FileCache {
         }
     }
 
-    /// Synchronous same-frame memory lookup for UIKit chat cells without hopping to the actor executor.
+    private nonisolated static func variantKey(_ key: String, _ maxPixelSize: CGFloat, topOnly: Bool) -> String {
+        "\(key)#\(Int(maxPixelSize))\(topOnly ? "top" : "")"
+    }
+
+    /// Synchronous same-frame memory lookup for UIKit chat cells (which decode `topOnly`) without hopping to the actor
+    /// executor.
     public nonisolated func cachedImage(for key: String, maxPixelSize: CGFloat) -> UIImage? {
-        memoryCache.object(forKey: "\(key)#\(Int(maxPixelSize))" as NSString)
+        memoryCache.object(forKey: Self.variantKey(key, maxPixelSize, topOnly: true))?.image
     }
 
     /// Holds the tapped thumbnail outside the evictable NSCache during full-screen viewer hero transitions.
@@ -135,7 +155,8 @@ public actor FileCache {
         pinnedEntry.withLock { $0 = nil }
     }
 
-    /// Returns any decoded thumbnail already in RAM for `cacheKey` (used as an instant preview while full-res loads).
+    /// Returns any decoded thumbnail already in RAM for `cacheKey` (used as an instant preview while full-res loads); a
+    /// tall picture's is its top.
     public nonisolated func anyCachedImage(for cacheKey: String) -> UIImage? {
         if let pinned = pinnedEntry.withLock({ $0 }), pinned.key == cacheKey {
             return pinned.image
@@ -143,17 +164,18 @@ public actor FileCache {
         let keyVariants = cacheKey.hasPrefix("file:") ? ["\(cacheKey)#thumb", cacheKey] : [cacheKey]
         for variant in keyVariants {
             for size in [1200, 960, 640] {
-                if let image = memoryCache.object(forKey: "\(variant)#\(size)" as NSString) {
-                    return image
+                if let decoded = memoryCache.object(forKey: Self.variantKey(variant, CGFloat(size), topOnly: true)) {
+                    return decoded.image
                 }
             }
         }
         return nil
     }
 
-    /// Disk location for an immutable thumbnail (`thumbs/<id>.thumb`).
+    /// Disk location for an immutable thumbnail (`thumbs/<id>.thumb2`). Kept ones never expire, so the name changes with
+    /// how the host makes them (2: a tall picture's is sized by its width).
     public nonisolated func thumbDiskURL(for id: String) -> URL {
-        thumbsDirectory.appendingPathComponent("\(id).thumb")
+        thumbsDirectory.appendingPathComponent("\(id).thumb2")
     }
 
     /// Disk location for an immutable full blob (`blobs/<id><ext>`).
@@ -222,14 +244,30 @@ public actor FileCache {
         return String(cleaned.prefix(120))
     }
 
-    /// Loads an image by cache key (`file:<id>#thumb`, `file:<id>`, or `fs:<path>`), downsampled off-actor to `maxPixelSize`.
+    /// Loads an image by cache key (`file:<id>#thumb`, `file:<id>`, or `fs:<path>`), downsampled off-actor to
+    /// `maxPixelSize` (`decodedLongSide`).
     public func image(
         for key: String,
         maxPixelSize: CGFloat = 640,
+        topOnly: Bool = false,
         persistOnDisk: Bool = true,
         fetcher: @escaping @Sendable (String) async throws -> Data
     ) async throws -> UIImage {
-        let variantKey = "\(key)#\(Int(maxPixelSize))" as NSString
+        try await decoded(
+            for: key, maxPixelSize: maxPixelSize, topOnly: topOnly, persistOnDisk: persistOnDisk, fetcher: fetcher
+        ).image
+    }
+
+    /// As `image`, with the size of the whole picture. `topOnly` is for a small box: a tall picture is cut to the square
+    /// at its top, sharp and small in memory.
+    public func decoded(
+        for key: String,
+        maxPixelSize: CGFloat = 640,
+        topOnly: Bool = false,
+        persistOnDisk: Bool = true,
+        fetcher: @escaping @Sendable (String) async throws -> Data
+    ) async throws -> DecodedImage {
+        let variantKey = Self.variantKey(key, maxPixelSize, topOnly: topOnly)
         if let cached = memoryCache.object(forKey: variantKey) {
             return cached
         }
@@ -238,7 +276,7 @@ public actor FileCache {
         if let fileURL,
             let fromDisk = await Task.detached(
                 priority: .userInitiated,
-                operation: { () -> UIImage? in
+                operation: { () -> DecodedImage? in
                     guard
                         let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
                         (values.fileSize ?? 0) > 0
@@ -246,38 +284,37 @@ public actor FileCache {
                     if let mtime = values.contentModificationDate, Date().timeIntervalSince(mtime) > 3600 {
                         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: fileURL.path)
                     }
-                    return Self.decodeImage(at: fileURL, maxPixelSize: maxPixelSize)
+                    return Self.decode(at: fileURL, maxPixelSize: maxPixelSize, topOnly: topOnly)
                 }
             ).value
         {
-            let cost = Int(fromDisk.size.width * fromDisk.size.height * fromDisk.scale * fromDisk.scale * 4)
-            memoryCache.setObject(fromDisk, forKey: variantKey, cost: max(cost, 1))
+            memoryCache.setObject(fromDisk, forKey: variantKey)
             return fromDisk
         }
 
         let rawData = try await loadRawData(for: key, fileURL: fileURL, fetcher: fetcher)
-        let image = await Task.detached(priority: .userInitiated) {
-            Self.decodeImage(from: rawData, maxPixelSize: maxPixelSize)
+        let decoded = await Task.detached(priority: .userInitiated) {
+            Self.decode(from: rawData, maxPixelSize: maxPixelSize, topOnly: topOnly)
         }.value
 
-        guard let image else {
+        guard let decoded else {
             throw TransportError.disconnected
         }
 
-        let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
-        memoryCache.setObject(image, forKey: variantKey, cost: max(cost, 1))
-        return image
+        memoryCache.setObject(decoded, forKey: variantKey)
+        return decoded
     }
 
-    /// Downsamples & JPEG-encodes a picked photo off `@MainActor` (capped at 2048px to prevent 48MP Jetsam OOM).
+    /// Downsamples & JPEG-encodes a picked photo off `@MainActor` (capped at 2048px to prevent 48MP Jetsam OOM; a long
+    /// screenshot keeps its width, or its text could not be read).
     public nonisolated static func preparePhotoForUpload(
         rawData: Data,
         index: Int
     ) async -> PreparedPhotoUpload? {
         await Task.detached(priority: .userInitiated) {
-            let preview = decodeImage(from: rawData, maxPixelSize: 240)
+            let preview = decode(from: rawData, maxPixelSize: 240, topOnly: true)?.image
             let timestamp = Int(Date().timeIntervalSince1970)
-            if let downsampled = decodeImage(from: rawData, maxPixelSize: 2048),
+            if let downsampled = decode(from: rawData, maxPixelSize: 2048, topOnly: false)?.image,
                 let jpeg = downsampled.jpegData(compressionQuality: 0.85)
             {
                 return PreparedPhotoUpload(
@@ -472,41 +509,74 @@ public actor FileCache {
         }
     }
 
-    public nonisolated static func decodeImage(at url: URL, maxPixelSize: CGFloat?) -> UIImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary)
-        else {
-            return nil
-        }
-        return decodeFromSource(source, maxPixelSize: maxPixelSize) ?? UIImage(contentsOfFile: url.path)
+    /// The longest side to decode a `size` picture to. `maxPixelSize` is for one of an ordinary shape; a tall one is read
+    /// by its width, so it keeps that many pixels across, within what a layer can hold and a sane amount of memory.
+    nonisolated static func decodedLongSide(of size: CGSize, maxPixelSize: CGFloat) -> CGFloat {
+        guard size.width > 0, FilePreviewRules.isTall(aspect: size.width / size.height) else { return maxPixelSize }
+        let maxSide: CGFloat = 16_384
+        let maxPixels: CGFloat = 16_000_000
+        let ratio = size.height / size.width
+        let across = min(size.width, maxPixelSize, maxSide / ratio, (maxPixels / ratio).squareRoot())
+        return max(1, (across * ratio).rounded(.down))
     }
 
-    public nonisolated static func decodeImage(from data: Data, maxPixelSize: CGFloat?) -> UIImage? {
-        guard
-            let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary)
-        else {
-            return UIImage(data: data)
-        }
-        return decodeFromSource(source, maxPixelSize: maxPixelSize) ?? UIImage(data: data)
+    nonisolated static func decode(at url: URL, maxPixelSize: CGFloat, topOnly: Bool) -> DecodedImage? {
+        let options = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, options) else { return nil }
+        return decode(source, maxPixelSize: maxPixelSize, topOnly: topOnly)
+            ?? UIImage(contentsOfFile: url.path).map { DecodedImage(image: $0, fullSize: $0.size) }
     }
 
-    private nonisolated static func decodeFromSource(_ source: CGImageSource, maxPixelSize: CGFloat?) -> UIImage? {
-        if let maxPixelSize, maxPixelSize > 0 {
-            let options: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceShouldCacheImmediately: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: Int(maxPixelSize),
-            ]
-            if let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
-                return UIImage(cgImage: cgImage)
-            }
-        }
-        if let cgImage = CGImageSourceCreateImageAtIndex(
-            source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
-        {
+    nonisolated static func decode(from data: Data, maxPixelSize: CGFloat, topOnly: Bool) -> DecodedImage? {
+        let options = [kCGImageSourceShouldCache: false] as CFDictionary
+        return CGImageSourceCreateWithData(data as CFData, options)
+            .flatMap { decode($0, maxPixelSize: maxPixelSize, topOnly: topOnly) }
+            ?? UIImage(data: data).map { DecodedImage(image: $0, fullSize: $0.size) }
+    }
+
+    private nonisolated static func decode(
+        _ source: CGImageSource, maxPixelSize: CGFloat, topOnly: Bool
+    ) -> DecodedImage? {
+        let fullSize = uprightSize(of: source)
+        let longSide = fullSize.map { decodedLongSide(of: $0, maxPixelSize: maxPixelSize) } ?? maxPixelSize
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: Int(longSide),
+        ]
+        let cgImage =
+            CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+            ?? CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+        guard let cgImage else { return nil }
+        let size = fullSize ?? CGSize(width: cgImage.width, height: cgImage.height)
+        let isTall = FilePreviewRules.isTall(aspect: size.width / size.height)
+        let image = topOnly && isTall ? topSquare(of: cgImage) : UIImage(cgImage: cgImage)
+        return DecodedImage(image: image, fullSize: size)
+    }
+
+    /// The picture's size as it is shown, turned as its EXIF orientation says; read without decoding it.
+    private nonisolated static func uprightSize(of source: CGImageSource) -> CGSize? {
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue, width > 0,
+            let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue, height > 0
+        else { return nil }
+        let orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+        return orientation >= 5 ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
+    }
+
+    /// Drawn anew, so the rest of the picture is not kept in memory with it.
+    private nonisolated static func topSquare(of cgImage: CGImage) -> UIImage {
+        let side = min(cgImage.width, cgImage.height)
+        guard let top = cgImage.cropping(to: CGRect(x: 0, y: 0, width: side, height: side)) else {
             return UIImage(cgImage: cgImage)
         }
-        return nil
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let size = CGSize(width: side, height: side)
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            UIImage(cgImage: top).draw(in: CGRect(origin: .zero, size: size))
+        }
     }
 
     private nonisolated func diskURL(for key: String) -> URL {

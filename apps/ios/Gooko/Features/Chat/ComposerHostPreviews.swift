@@ -9,7 +9,7 @@ enum ComposerHostPreviews {
             guard let file = item.uploadedFile, file.isRenderableInlineImage || file.isVideo else { continue }
             guard
                 let image = try? await appState.fileCache.image(
-                    for: "file:\(file.id)#thumb", maxPixelSize: 256,
+                    for: "file:\(file.id)#thumb", maxPixelSize: 256, topOnly: true,
                     fetcher: { _ in
                         try await appState.readFileData(fileId: file.id, thumb: true)
                     })

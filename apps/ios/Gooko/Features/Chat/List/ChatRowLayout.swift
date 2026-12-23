@@ -470,6 +470,8 @@ enum ChatNode: @unchecked Sendable {
     case fill(CGRect, color: UIColor, radius: CGFloat, stroke: UIColor? = nil)
     case text(CGRect, ChatTextLayout)
     case symbol(CGRect, name: String, size: CGFloat, weight: UIImage.SymbolWeight, color: UIColor)
+    /// The mark of a file, drawn at its frame's size.
+    case fileMark(CGRect, ChatLinkIcon)
     case spinner(CGRect)
     case code(CGRect, ChatCodeNode)
     case table(CGRect, ChatTableNode)
@@ -1171,6 +1173,11 @@ enum ChatRowLayoutEngine {
             }
             guard let aspect, aspect > 0 else {
                 return CGSize(width: min(fallback.width, max.width), height: min(fallback.height, max.height))
+            }
+            if FilePreviewRules.isTall(aspect: aspect) {
+                // Cut to the top of it (FileCache decodes just that); whole, it would be a sliver or a very long row.
+                let side = floor(min(FilePreviewRules.tallImageBox, max.width, max.height))
+                return CGSize(width: side, height: side)
             }
             var width = max.width
             var height = width / aspect
