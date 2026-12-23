@@ -12,6 +12,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { type ExtensionAPI, type ExtensionToolContext, estimateTokens, truncateTail } from "@earendil-works/pi-coding-agent";
+import { THIS_MACHINE } from "../../src/shared/machine.ts";
 import { ConcurrencySemaphore, createTimedSignal, raceWithAbort } from "./concurrency.ts";
 
 export { ConcurrencySemaphore };
@@ -121,7 +122,7 @@ function buildSystemPrompt(params: {
   const role =
     params.type === "explore"
       ? "You are an explore subagent running inside Gooko: you find and read things, and change nothing. Use bash only to look (rg, git log/show/diff, gh view/list/search/api GET, curl GET, and the like): never to write files, commit, push, install, or call anything that changes state."
-      : "You are a general subagent running inside Gooko: you can read, search, run commands and edit files in your working directory to get the task done. What reaches outside this Mac (sending or changing things through apps, the browser, the computer) and saved secrets are the calling assistant's, not yours.";
+      : `You are a general subagent running inside Gooko: you can read, search, run commands and edit files in your working directory to get the task done. What reaches outside ${THIS_MACHINE} (sending or changing things through apps, the browser, the computer) and saved secrets are the calling assistant's, not yours.`;
   const sections = [
     `${role} You have no access to the conversation that called you: the task is all you know. Your output goes back to the calling assistant, never to a person, and you cannot ask anyone anything.`,
     `Today is ${localToday()}. Working directory: ${params.targetCwd}.`,

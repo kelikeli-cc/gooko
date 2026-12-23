@@ -139,7 +139,7 @@ const requestUpdateTool = defineTool({
   // Asks the person: the model's own call, not a script's.
   exposure: "model-only",
   description:
-    "Ask your person to update the running Gooko server. A server run from a git checkout moves to the newest commit of the branch that checkout tracks; a server the Gooko app installed moves to the copy of the server inside the Gooko app on this Mac (a newer app brings a newer server). " +
+    "Ask your person to update the running Gooko server. A server run from a git checkout moves to the newest commit of the branch that checkout tracks; a server the Gooko app installed moves to the copy of the server inside the Gooko app on this Mac (a newer app brings a newer server); the server's own package moves to the newest release. " +
     "This only shows them a confirmation card with the current and target release; the update runs after they confirm it there, never from a command. " +
     "Use it when they ask to update Gooko itself. After calling it, end your turn; you get a note with the outcome after the restart.",
   parameters: Type.Object({}),
@@ -241,7 +241,7 @@ const computerTools = [
     name: "computer_list_tools",
     label: "Computer tools",
     description:
-      "Discover local macOS desktop control tools via host-managed CuaDriver (the only entry for GUI input on the host Mac, which everyone on this Gooko shares: calls wait in turn; do not substitute osascript keystrokes, cliclick, or CGEvent scripts). Pass `names` to retrieve schemas for only the tools you need.",
+      "Discover local desktop control tools via host-managed CuaDriver (the only entry for GUI input on the host computer, which everyone on this Gooko shares: calls wait in turn; do not substitute osascript keystrokes, cliclick, or CGEvent scripts). Pass `names` to retrieve schemas for only the tools you need.",
     parameters: Type.Object({
       names: Type.Optional(Type.Array(Type.String(), { description: "Optional tool names to inspect schemas for" })),
     }),

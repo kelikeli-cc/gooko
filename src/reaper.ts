@@ -1,4 +1,4 @@
-// Automatic orphan process reaper for Gooko (macOS), by env cookie and session port-block ownership:
+// Automatic orphan process reaper for Gooko (`ps` and `lsof` on a Mac, /proc on Linux), by env cookie and session port-block ownership:
 //   - Reaps escaped background children (nohup/setsid dev servers, watchers, emulators) carrying `GOOKO_CONVERSATION=<id>`
 //     or listening on a session's port range (`port .. port + PORT_SPAN - 1`) without another conversation's cookie.
 //   - Triggered immediately on session archive, once on server startup (for archived/unknown sessions), and periodically
@@ -6,6 +6,7 @@
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { linuxListening, linuxProcesses } from "./proc-linux.ts";
 import { PORT_SPAN } from "./projects.ts";
 import type { ConversationRow } from "./store.ts";
 
@@ -105,6 +106,7 @@ export function defaultReaperPorts(): ReaperSystemPorts {
     selfPid: process.pid,
     selfPpid: process.ppid,
     async listProcesses() {
+      if (process.platform === "linux") return linuxProcesses();
       if (process.platform !== "darwin") return [];
       try {
         const { stdout } = await execFileAsync("ps", ["-xEww", "-u", uid, "-o", "pid=,ppid=,pgid=,command="], {
@@ -117,6 +119,7 @@ export function defaultReaperPorts(): ReaperSystemPorts {
       }
     },
     async listListening() {
+      if (process.platform === "linux") return linuxListening();
       if (process.platform !== "darwin") return [];
       try {
         const { stdout } = await execFileAsync("lsof", ["-a", "-u", uid, "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"], {

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type { GookoHome } from "../home.ts";
 import { acquireLock } from "../lock.ts";
+import { cliCommand } from "../release.ts";
 import type { Store } from "../store.ts";
 import { SecretVaults } from "../vault/vaults.ts";
 import { PushService } from "./service.ts";
@@ -53,7 +54,7 @@ export async function pushCommand(home: GookoHome, store: Store, args: readonly 
         return 64;
       }
       if (!values["key-id"] || !values["team-id"] || !values.topic) {
-        console.error("usage: node src/cli.ts push setup --key-id <10-char> --team-id <10-char> --topic <bundle-id> [--key-file <path.p8>]");
+        console.error(`usage: ${cliCommand()} push setup --key-id <10-char> --team-id <10-char> --topic <bundle-id> [--key-file <path.p8>]`);
         return 64;
       }
       try {
@@ -102,7 +103,7 @@ export async function pushCommand(home: GookoHome, store: Store, args: readonly 
       }
     }
     console.error(
-      "usage: node src/cli.ts push status | setup --key-id <id> --team-id <id> --topic <bundle-id> [--key-file <path.p8>] | test [--user <id>] [--device <id>]",
+      `usage: ${cliCommand()} push status | setup --key-id <id> --team-id <id> --topic <bundle-id> [--key-file <path.p8>] | test [--user <id>] [--device <id>]`,
     );
     return 64;
   } finally {

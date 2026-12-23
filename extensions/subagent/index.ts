@@ -2,6 +2,7 @@
 
 import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { THIS_MACHINE } from "../../src/shared/machine.ts";
 import { ConcurrencySemaphore, runSubagent, SUBAGENT_MAX_CONCURRENCY } from "./runner.ts";
 
 export { SUBAGENT_MAX_CONCURRENCY };
@@ -14,8 +15,7 @@ const subagentParameters = Type.Object({
   }),
   type: Type.Optional(
     Type.Union([Type.Literal("general"), Type.Literal("explore")], {
-      description:
-        "Split by whether the task changes anything. explore: changes nothing (no edit/write, read-only Gooko tools; bash only to look); for searching, reading, reviewing code and any read-only analysis, deep ones too (raise `thinking` for those). general (default): can also edit files and run commands that change things in its working directory. Neither gets what reaches outside this Mac or speaks for you: MCP tools that write (sending, posting, changing tickets), the browser and the computer, saved secrets, project notes, talking to people, starting sessions or routines, changing assistants or settings.",
+      description: `Split by whether the task changes anything. explore: changes nothing (no edit/write, read-only Gooko tools; bash only to look); for searching, reading, reviewing code and any read-only analysis, deep ones too (raise \`thinking\` for those). general (default): can also edit files and run commands that change things in its working directory. Neither gets what reaches outside ${THIS_MACHINE} or speaks for you: MCP tools that write (sending, posting, changing tickets), the browser and the computer, saved secrets, project notes, talking to people, starting sessions or routines, changing assistants or settings.`,
     }),
   ),
   cwd: Type.Optional(Type.String({ description: "Optional working directory for its files and commands (defaults to yours)" })),

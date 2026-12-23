@@ -255,7 +255,7 @@ test("an emulator a session booted carries its cookie and goes with the session;
   );
 });
 
-test("reapConversationOrphans terminates a real detached child carrying GOOKO_CONVERSATION on macOS", { skip: process.platform !== "darwin" }, async () => {
+test("reapConversationOrphans terminates a real detached child carrying GOOKO_CONVERSATION", async () => {
   const tag = `reaper-live-test-${process.pid}-${Date.now()}`;
   const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
     detached: true,
@@ -278,6 +278,24 @@ test("reapConversationOrphans terminates a real detached child carrying GOOKO_CO
   } finally {
     try {
       process.kill(child.pid, "SIGKILL");
+    } catch {}
+  }
+});
+
+test("a dev server left on a session's port without its cookie is found by that port and stopped", async () => {
+  const env = { ...process.env };
+  delete env.GOOKO_CONVERSATION;
+  const code = 'require("node:net").createServer().listen(0, "127.0.0.1", function () { console.log(this.address().port); })';
+  const child = spawn(process.execPath, ["-e", code], { detached: true, stdio: ["ignore", "pipe", "ignore"], env });
+  const ended = new Promise((resolve) => child.once("exit", resolve));
+  try {
+    const port = await new Promise<number>((resolve) => child.stdout.once("data", (chunk) => resolve(Number(String(chunk).trim()))));
+    const reaped = await reapConversationOrphans(`reaper-port-test-${process.pid}`, { port, graceMs: 1_500 });
+    assert.ok(reaped.some((r) => r.pid === child.pid && r.ports.includes(port)));
+    await ended;
+  } finally {
+    try {
+      process.kill(child.pid!, "SIGKILL");
     } catch {}
   }
 });

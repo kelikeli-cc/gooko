@@ -236,6 +236,7 @@ test("doctor says what is wrong and what to do; its export leaves secrets and na
       live: { running: true, detail: "pid 1" },
       env: { PATH: "/nowhere", GOOKO_VAULT_KEY: process.env.GOOKO_VAULT_KEY },
       tools: NO_TOOLS,
+      platform: "darwin",
     });
     const level = (id: string) => checks.find((c) => c.id === id)?.level;
     assert.equal(level("git"), "warn");
@@ -244,6 +245,9 @@ test("doctor says what is wrong and what to do; its export leaves secrets and na
     assert.equal(checks.find((c) => c.id === "gh")?.info, true);
     assert.equal(level("sign-ins"), "fail");
     assert.match(checks.find((c) => c.id === "git")?.hint ?? "", /xcode-select --install/);
+    // A server on Linux is not sent to Apple's tools.
+    const linux = doctorChecks({ home, status: s, live: { running: true, detail: "pid 1" }, tools: NO_TOOLS, platform: "linux" });
+    assert.doesNotMatch(JSON.stringify(linux), /xcode-select/);
     // Settings shows them in the owner's language; the ids and levels stay.
     const zh = doctorChecks({
       home,

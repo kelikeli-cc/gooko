@@ -635,7 +635,7 @@ export class Jobs implements BackgroundSource {
       // It may have written its code just now.
       const late = readExit(job.logPath);
       if (late !== undefined) this.#end(job, "exited", late);
-      else this.#end(job, "lost", undefined, "ended without leaving its exit code (stopped from outside, or the Mac restarted)");
+      else this.#end(job, "lost", undefined, "ended without leaving its exit code (stopped from outside, or the computer restarted)");
     }
   }
 

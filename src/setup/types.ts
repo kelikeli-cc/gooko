@@ -18,10 +18,10 @@ export type FirstModelView =
 
 export interface SetupStatus {
   readonly server: {
-    /** The release id: a commit (checkout) or version+build (the app's copy). */
+    /** The release id: a commit (checkout) or version+build (a packaged copy). */
     readonly release: string;
     readonly version: string;
-    readonly mode: "app" | "source";
+    readonly mode: "app" | "standalone" | "source";
     readonly node: string;
     readonly pi: string;
     readonly protocol: number;

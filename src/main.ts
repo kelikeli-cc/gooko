@@ -1,9 +1,10 @@
 // `node src/main.ts` — the Gooko server: the app database, the conversation host and the client API (wss, paired
-// devices). Runs under launchd (scripts/launchd.sh). Pair a device with `node src/cli.ts pair`.
+// devices). Runs under launchd (scripts/launchd.sh, or the app's service) or, as its own package on a machine without
+// the app, under systemd (src/standalone). Pair a device with `node src/cli.ts pair` (`gooko-server pair`).
 // Projects are ~/.gooko/projects/<id>/project.json (src/projects.ts); each person's things are ~/.gooko/users/<id>/
 // (src/people.ts, docs/multi-user.md).
 // Settings (default model, branch prefix, worktree root) are ~/.gooko/settings.json (src/settings.ts).
-// Env: GOOKO_BIND (instead of the settings' listenOnNetwork: 0.0.0.0 or 127.0.0.1), GOOKO_PORT (default 4801),
+// Env: GOOKO_BIND (instead of the settings' listenOnNetwork and listenOn: 0.0.0.0, 127.0.0.1 or one address), GOOKO_PORT (default 4801),
 //      GOOKO_MODEL (overrides the settings' model), GOOKO_IDLE_MINUTES (default 30),
 //      GOOKO_MAX_PROCESSES (default 8), GOOKO_MAX_RUNNING_SESSIONS (per person, default 3),
 //      GOOKO_VAULT_KEY / GOOKO_VAULT_KEY_FILE (the saved secrets' master key instead of the Keychain: src/vault).
@@ -34,9 +35,9 @@ import { writeSecretGet } from "./vault/helper.ts";
 import { takeVaultKeyFromEnv } from "./vault/master-key.ts";
 import { SecretVaults } from "./vault/vaults.ts";
 
-// launchd gives the service its plist's fixed PATH: the person's tools are on their login shell's, read before anything
+// A service manager gives the server a fixed PATH: the person's tools are on their login shell's, read before anything
 // else is spawned (src/login-path.ts).
-if (detectService().manager === "launchd") process.env.PATH = await loginShellPath(process.env.PATH ?? "");
+if (detectService().manager !== "none") process.env.PATH = await loginShellPath(process.env.PATH ?? "");
 const home = gookoHome();
 prepareHome(home);
 const serverDir = join(home.root, "server");

@@ -3,14 +3,15 @@
 import { spawn } from "node:child_process";
 import type { GookoHome } from "../home.ts";
 import { PI_CLI_ENTRY } from "../pi/rpc.ts";
+import { cliCommand } from "../release.ts";
 import { runWorker, workerEnv } from "./manager.ts";
 import { hostPiAuth, linkPiAuth, piLinkState, repairPiLink, unlinkPiAuth } from "./pi-link.ts";
 import type { PiLinkState } from "./types.ts";
 
-const USAGE = `usage: node src/cli.ts auth status
-       node src/cli.ts auth login <provider> [--api-key] [--no-browser]
-       node src/cli.ts auth logout <provider>
-       node src/cli.ts auth link-pi | unlink-pi   use (or stop using) this computer's own Pi sign-ins`;
+const USAGE = `usage: ${cliCommand()} auth status
+       ${cliCommand()} auth login <provider> [--api-key] [--no-browser]
+       ${cliCommand()} auth logout <provider>
+       ${cliCommand()} auth link-pi | unlink-pi   use (or stop using) this computer's own Pi sign-ins`;
 
 const pi = (home: GookoHome, args: readonly string[]) =>
   new Promise<number>((resolve) => {
@@ -51,7 +52,7 @@ export async function authCommand(home: GookoHome, args: readonly string[]): Pro
       const how = p.stored === "oauth" ? "signed in" : p.stored === "api_key" ? "API key" : `${p.source ?? "configured"}${p.label ? ` (${p.label})` : ""}`;
       console.log(`${p.id.padEnd(24)} ${p.name.padEnd(28)} ${how}`);
     }
-    if (!configured.length) console.log("No model provider is signed in. `node src/cli.ts auth login <provider>`; providers:");
+    if (!configured.length) console.log(`No model provider is signed in. ${cliCommand()} auth login <provider>; providers:`);
     if (!configured.length) console.log(output.providers.map((p) => p.id).join(", "));
     const line = linkLine(piLinkState(home));
     if (line) console.log(line);

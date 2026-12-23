@@ -6,6 +6,7 @@
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { acquireLock } from "../lock.ts";
+import { cliCommand } from "../release.ts";
 import { keyIdOf, open, openServer, personKey, seal, sealServer, serverKey } from "./crypto.ts";
 import { readVaultFile, VaultKey, vaultFiles, writeVaultFile } from "./envelope.ts";
 import { vaultGet } from "./get.ts";
@@ -109,7 +110,7 @@ export function vaultCommand(root: string, args: readonly string[]): number {
   const [sub, ...rest] = args;
   if (sub === "get") return vaultGet(root, rest);
   const usage = () => {
-    console.error("usage: node src/cli.ts vault status [--json] | get --user <id> --name <NAME> [--prefix <p>] | rotate-key");
+    console.error(`usage: ${cliCommand()} vault status [--json] | get --user <id> --name <NAME> [--prefix <p>] | rotate-key`);
     return 64;
   };
   let values: { json?: boolean };

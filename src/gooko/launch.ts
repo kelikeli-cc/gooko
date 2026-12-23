@@ -18,6 +18,7 @@ import { routineDir } from "../routines/run.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
 import { autoFollows } from "../sessions/pr-follow-state.ts";
 import { loadPersonSettings, loadSettings } from "../settings.ts";
+import { THIS_MACHINE } from "../shared/machine.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { evidenceDir, sharedSkillArgs, withAutomation } from "../tools.ts";
 import { otherGookos, otherPeople } from "./dialog-access.ts";
@@ -173,8 +174,8 @@ export function firstMeeting(home: GookoHome, userId: string): string | undefine
  */
 export function automationMissing(member: boolean): string {
   return member
-    ? "Browser and computer control are not set up on this Mac (cua-driver is not installed). If your person asks for them, say the admin can set them up in Gooko's Settings → Browser & computer use."
-    : "Browser and computer control are not set up on this Mac (cua-driver is not installed). If your person asks for them, point them to Gooko's Settings → Browser & computer use, where they can install it.";
+    ? `Browser and computer control are not set up on ${THIS_MACHINE} (cua-driver is not installed). If your person asks for them, say the admin can set them up in Gooko's Settings → Browser & computer use.`
+    : `Browser and computer control are not set up on ${THIS_MACHINE} (cua-driver is not installed). If your person asks for them, point them to Gooko's Settings → Browser & computer use, where they can install it.`;
 }
 
 const OWNER_MEETS_KEY = "setup.ownerFirstMeeting";

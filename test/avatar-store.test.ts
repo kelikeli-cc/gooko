@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -84,8 +85,9 @@ test("a picture that is already a small square PNG is kept as it is; anything el
   await assert.rejects(() => ingestAvatarImage(home, file("d.svg", Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'))), zhError(/请选/));
 });
 
-test("macOS cuts a wide picture to its middle square of at most 512 px", { skip: !existsSync("/usr/bin/sips") }, async () => {
-  const { home, file } = setup("avatar-sips");
+const hasFfmpeg = spawnSync("ffmpeg", ["-version"]).status === 0;
+test("a wide picture is cut to its middle square of at most 512 px", { skip: !existsSync("/usr/bin/sips") && !hasFfmpeg }, async () => {
+  const { home, file } = setup("avatar-cut");
   const { fileId, width, height } = await ingestAvatarImage(home, file("wide.png", png(900, 600)));
   assert.deepEqual([width, height], [512, 512]);
   assert.deepEqual(imageSize(readFileSync(blobPath(home, fileId))), { width: 512, height: 512 });

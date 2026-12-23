@@ -20,8 +20,10 @@ import {
   listenAddress,
   loadPersonSettings,
   loadSettings,
+  networkOpening,
   normalizeClockHHMM,
   offeredModel,
+  onlyOnItsMachine,
   PERSONAL_MODEL_KEYS,
   proxyUrl,
   type Settings,
@@ -146,7 +148,8 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: Read
     if (scope !== "all" && scope !== "conversations") throw new Error("httpProxyScope must be all or conversations");
     patch.httpProxyScope = scope;
   }
-  // Every interface or this Mac alone (the server applies it before it answers). Not while GOOKO_BIND decides it.
+  // The network or this machine alone (the server applies it before it answers). Not while GOOKO_BIND decides it, and a
+  // server that is no Mac opens no more than `networkOpening` lets it.
   const listenOnNetwork = typed("listenOnNetwork", "boolean") as boolean | undefined;
   if (listenOnNetwork !== undefined) {
     if (listenAddress(ctx.home).source === "env") {
@@ -155,7 +158,9 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: Read
         "监听地址由环境变量 GOOKO_BIND 指定，请在运行 Gooko 的电脑上修改",
       );
     }
-    patch.listenOnNetwork = listenOnNetwork;
+    const opening = listenOnNetwork ? networkOpening(ctx.home) : { listenOnNetwork };
+    if (!opening) throw onlyOnItsMachine();
+    Object.assign(patch, opening);
   }
   // The memory switches and the settle check, `{ enabled }` each: the owner's, as each one's model and thinking (left as
   // they are here).

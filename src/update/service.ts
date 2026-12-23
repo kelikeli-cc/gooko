@@ -1,7 +1,8 @@
 // The server's side of an update asked for from the app or by an agent: what the owner sees before they confirm
 // (the running release, the target, the commits between), the pending requests of conversations, starting the
 // updater outside the server's process tree, and telling the requester how a run ended. A server run from a checkout
-// updates from git; one the app installed, from the copy inside the app on this Mac (src/update/app-source.ts).
+// updates from git; one the app installed, from the copy inside the app on this Mac (src/update/app-source.ts); the
+// server's own package, from the newest release (src/update/standalone-source.ts).
 import { randomUUID } from "node:crypto";
 import { MemoryAttentionBackend } from "../attention/backend.ts";
 import { AttentionStore } from "../attention/store.ts";
@@ -46,9 +47,9 @@ export interface UpdateRunView {
 }
 
 export interface ServerUpdateState {
-  /** The release this server process started from (src/release.ts): a commit, or `version+build` for the app's copy. */
+  /** The release this server process started from (src/release.ts): a commit, or `version+build` for a packaged copy. */
   readonly commit?: string;
-  /** How it was installed: from a checkout (updates from git) or by the app (updates from the app's copy). */
+  /** How it was installed: from a checkout (updates from git), by the app (from its copy) or as a package (from the releases). */
   readonly mode: Release["mode"];
   readonly check?: UpdateCheck;
   /** Why an update cannot be started or checked (no service manager, local changes, no upstream…). */
@@ -119,6 +120,12 @@ function localizeUpdateReason(reason: string, language?: ClientLanguage): string
   if (incomparable) return `无法比较应用内置的服务版本（${incomparable[1]}）和当前运行版本（${incomparable[2]}）`;
   const moved = /^the app now carries (.+), not (.+); check for updates again$/.exec(reason);
   if (moved) return `应用内置版本已变为 ${moved[1]}（而非 ${moved[2]}），请重新检查更新`;
+  const oldRelease = /^the release \((.+)\) is older than the running one \((.+)\)$/.exec(reason);
+  if (oldRelease) return `最新发布的版本（${oldRelease[1]}）比当前运行版本（${oldRelease[2]}）更旧`;
+  const newerFeed = /^the newest release is now (.+), not (.+); check for updates again$/.exec(reason);
+  if (newerFeed) return `最新版本已变为 ${newerFeed[1]}（而非 ${newerFeed[2]}），请重新检查更新`;
+  const noPackage = /^release (.+) has no package for (.+)$/.exec(reason);
+  if (noPackage) return `版本 ${noPackage[1]} 没有适用于 ${noPackage[2]} 的服务端安装包`;
   const missing = /^(.+) does not exist$/.exec(reason);
   if (missing) return `找不到 ${missing[1]}`;
   const notInPlace = /^the server runs (.+), not the copy in place \((.+)\); restart the server \(it starts .+\), then update$/.exec(reason);

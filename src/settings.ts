@@ -1,12 +1,13 @@
 // Gooko-wide settings (~/.gooko/settings.json): defaults every project and session can override. Edited from the app.
 
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { homedir } from "node:os";
+import { isIP } from "node:net";
+import { homedir, type NetworkInterfaceInfo } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { writeFileAtomic } from "./atomic-write.ts";
 import { clientError } from "./client-errors.ts";
 import type { GookoHome } from "./home.ts";
-import { isLoopbackBind, normalizeServerUrl } from "./pairing.ts";
+import { collectHostLanAddresses, isLoopbackBind, isMeshVpnAddress, normalizeServerUrl } from "./pairing.ts";
 import { personDir } from "./people.ts";
 import type { AutomationControlSettings, KeepAwakeMode, McpRoleScope, PersonPushSettings, QuietHoursSettings } from "./protocol.ts";
 import { supportedThinkingLevels, THINKING_LEVELS } from "./shared/thinking.ts";
@@ -63,6 +64,11 @@ export interface Settings {
    * says whether that address is reachable from other devices, and Settings cannot change it.
    */
   readonly listenOnNetwork: boolean;
+  /**
+   * The one address of this machine to listen on, beside loopback, instead of every interface while `listenOnNetwork`
+   * is on. Set on the machine itself (`gooko-server listen`) or when a server that is no Mac opens for pairing.
+   */
+  readonly listenOn?: string;
   /** What a self-update tracks instead of the install checkout's upstream (src/update). */
   readonly update: { readonly remote?: string; readonly branch?: string };
   /**
@@ -208,7 +214,16 @@ function readRawSettings(file: string): Record<string, unknown> {
   }
 }
 
-export function loadSettings(home: Pick<GookoHome, "root">, env: NodeJS.ProcessEnv = process.env): Settings {
+/**
+ * `listenOnNetwork` of a file that does not say, or does not read: a Mac's is from before the setting, when it listened
+ * on every interface. A server elsewhere never did, and may be on the public internet.
+ */
+const listensByDefault = (value: unknown, platform: NodeJS.Platform) => (platform === "darwin" ? value !== false : value === true);
+
+/** An IP address or nothing: a name could resolve to anything by the next start. */
+const listenOnAddress = (value: unknown) => (typeof value === "string" && isIP(value.trim()) !== 0 ? value.trim() : undefined);
+
+export function loadSettings(home: Pick<GookoHome, "root">, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): Settings {
   const file = join(home.root, "settings.json");
   const raw = readRawSettings(file);
   const text = (key: string) => (typeof raw[key] === "string" ? (raw[key] as string) : undefined);
@@ -236,9 +251,10 @@ export function loadSettings(home: Pick<GookoHome, "root">, env: NodeJS.ProcessE
     browserControl: parseAutomationControl(raw.browserControl),
     computerControl: parseAutomationControl(raw.computerControl),
     keepAwake: raw.keepAwake === "off" || raw.keepAwake === "running" || raw.keepAwake === "always" ? raw.keepAwake : "running",
-    // Absent: a home from before the setting that was never pinned (or an unreadable file), which listened on every
-    // interface. A new home has it written as false before anything else (pinListenOnNetwork).
-    listenOnNetwork: env.GOOKO_BIND !== undefined ? !isLoopbackBind(env.GOOKO_BIND) : raw.listenOnNetwork !== false,
+    // Absent: a home that was never pinned (or an unreadable file). A new home has it written as false before anything
+    // else (pinListenOnNetwork).
+    listenOnNetwork: env.GOOKO_BIND !== undefined ? !isLoopbackBind(env.GOOKO_BIND) : listensByDefault(raw.listenOnNetwork, platform),
+    listenOn: listenOnAddress(raw.listenOn),
     update: parseUpdateSettings(raw.update),
     memoryDream: parseMemoryDream(raw.memoryDream),
     memoryRecall: parseMemoryRecall(raw.memoryRecall),
@@ -345,26 +361,38 @@ export const NETWORK_BIND = "0.0.0.0";
 /** This Mac alone (the host's own app connects to 127.0.0.1). */
 export const LOOPBACK_BIND = "127.0.0.1";
 
-/** Where the client API listens and what decides it: `GOOKO_BIND` in the environment, else `listenOnNetwork`. */
+/** Where the client API listens and what decides it: `GOOKO_BIND` in the environment, else the settings. */
 export interface ListenAddress {
   readonly address: string;
   readonly source: "env" | "settings";
 }
 
-export function listenAddress(home: Pick<GookoHome, "root">, env: NodeJS.ProcessEnv = process.env): ListenAddress {
+/** The machine a listen address is chosen for: this one, unless a test says otherwise. */
+export interface ListenHost {
+  readonly platform?: NodeJS.Platform;
+  readonly interfaces?: NodeJS.Dict<NetworkInterfaceInfo[]>;
+}
+
+export function listenAddress(
+  home: Pick<GookoHome, "root">,
+  env: NodeJS.ProcessEnv = process.env,
+  { platform = process.platform }: ListenHost = {},
+): ListenAddress {
   if (env.GOOKO_BIND !== undefined) return { address: env.GOOKO_BIND, source: "env" };
-  return { address: loadSettings(home, env).listenOnNetwork ? NETWORK_BIND : LOOPBACK_BIND, source: "settings" };
+  const settings = loadSettings(home, env, platform);
+  return { address: settings.listenOnNetwork ? (settings.listenOn ?? NETWORK_BIND) : LOOPBACK_BIND, source: "settings" };
 }
 
 /**
  * Writes `listenOnNetwork` once, before the server or a command opens the database: false for a new home (no
- * settings.json and no server/app.sqlite yet), true for a home that has either but not the key (it listened on every
- * interface before the setting existed, and devices may reach it from elsewhere). A settings file that does not read
- * is left alone (it reads as true).
+ * settings.json and no server/app.sqlite yet) and for any that is not on a Mac, true for a Mac's home that has either
+ * but not the key (it listened on every interface before the setting existed, and devices may reach it from
+ * elsewhere). A settings file that does not read is left alone (`listensByDefault` says how it reads).
  */
-export function pinListenOnNetwork(home: GookoHome, exists: (path: string) => boolean = existsSync): void {
+export function pinListenOnNetwork(home: GookoHome, { platform = process.platform }: ListenHost = {}): void {
   const file = join(home.root, "settings.json");
-  if (exists(file)) {
+  const before = platform === "darwin";
+  if (existsSync(file)) {
     let raw: unknown;
     try {
       raw = JSON.parse(readFileSync(file, "utf8"));
@@ -372,22 +400,48 @@ export function pinListenOnNetwork(home: GookoHome, exists: (path: string) => bo
       return;
     }
     if (!raw || typeof raw !== "object" || Array.isArray(raw) || "listenOnNetwork" in raw) return;
-    saveSettings(home, { listenOnNetwork: true });
+    saveSettings(home, { listenOnNetwork: before });
     return;
   }
-  saveSettings(home, { listenOnNetwork: exists(join(home.root, "server", "app.sqlite")) });
+  saveSettings(home, { listenOnNetwork: before && existsSync(join(home.root, "server", "app.sqlite")) });
 }
 
 /**
- * Before a pairing link for a device that is not this Mac: a server kept on loopback by the setting starts listening
- * on the network (`listenOnNetwork: true`; the running server applies it). `GOOKO_BIND` is left as it is. Returns
- * where the server is to listen now and whether this turned it on.
+ * What lets other devices in: every interface on a Mac, which sits on a home or office network. A server that is no
+ * Mac may have a public address, so it opens on its mesh VPN address alone, or on the address chosen on the machine
+ * itself; with neither, undefined: only `gooko-server listen` on that machine opens it.
  */
-export function openForPairing(home: GookoHome, env: NodeJS.ProcessEnv = process.env): ListenAddress & { readonly turnedOn: boolean } {
-  const now = listenAddress(home, env);
+export function networkOpening(home: Pick<GookoHome, "root">, { platform = process.platform, interfaces }: ListenHost = {}): NetworkOpening | undefined {
+  const chosen = loadSettings(home, {}, platform).listenOn;
+  if (platform === "darwin" || chosen) return { listenOnNetwork: true };
+  const mesh = collectHostLanAddresses(interfaces).find(isMeshVpnAddress);
+  return mesh ? { listenOnNetwork: true, listenOn: mesh } : undefined;
+}
+
+/** Why a client cannot open a server that has no address it may open by itself (`networkOpening`). */
+export const onlyOnItsMachine = () =>
+  clientError(
+    "The server listens on its own computer only, and has no mesh VPN address (such as Tailscale’s) to open. Choose an address there with gooko-server listen",
+    "服务端目前只在自己的电脑上监听，也没有可开放的组网地址（例如 Tailscale）。请在那台电脑上用 gooko-server listen 选择监听地址",
+  );
+
+export interface NetworkOpening {
+  readonly listenOnNetwork: true;
+  readonly listenOn?: string;
+}
+
+/**
+ * Before a pairing link for another device is made: a server the settings keep on loopback is let onto the network
+ * (`networkOpening`; the running server applies it). `GOOKO_BIND` is left as it is, and so is a server that may only be
+ * opened on its own machine. Returns where it is to listen now and whether this changed it.
+ */
+export function openForPairing(home: GookoHome, env: NodeJS.ProcessEnv = process.env, host: ListenHost = {}): ListenAddress & { readonly turnedOn: boolean } {
+  const now = listenAddress(home, env, host);
   if (now.source === "env" || !isLoopbackBind(now.address)) return { ...now, turnedOn: false };
-  saveSettings(home, { listenOnNetwork: true });
-  return { ...listenAddress(home, env), turnedOn: true };
+  const opening = networkOpening(home, host);
+  if (!opening) return { ...now, turnedOn: false };
+  saveSettings(home, opening);
+  return { ...listenAddress(home, env, host), turnedOn: true };
 }
 
 /** Merges `patch` into settings.json (unknown keys kept). */

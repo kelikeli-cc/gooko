@@ -237,7 +237,7 @@ function parseMcpContent(
 }
 
 const NOT_INSTALLED =
-  "CuaDriver is not installed on the host Mac. Your person sets it up in Gooko's Settings → Browser & computer use (one install and two macOS permissions).";
+  "CuaDriver is not installed on the host computer. Your person sets it up in Gooko's Settings → Browser & computer use (one install and two macOS permissions).";
 
 const NOT_ALLOWED =
   "macOS does not allow CuaDriver to control apps on the host Mac yet. Your person allows it in Gooko's Settings → Browser & computer use (Accessibility and Screen Recording). The browser tool works without it.";
