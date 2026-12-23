@@ -12,7 +12,7 @@ import { colors, radii } from "@/theme/tokens.stylex";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { mcpStyles } from "./mcp.styles.ts";
-import { type KvRow, newKvRow, savedValue } from "./values.ts";
+import { type KvRow, newKvRow, type SavedValue, savedValue } from "./values.ts";
 
 export function McpValueRows({
   kind,
@@ -26,11 +26,10 @@ export function McpValueRows({
   const t = useT();
   const [focused, setFocused] = useState<number>();
   const change = (id: number, next: Partial<KvRow>) => onChange((prev) => prev.map((row) => (row.id === id ? { ...row, ...next } : row)));
-  const said = (value: string): string => {
-    const saved = savedValue(value);
-    if (saved?.kind === "secret") return t("mcp.valueFromSecret", { name: saved.name });
-    return t(saved?.kind === "kept" ? "mcp.valueKept" : saved?.kind === "gh" ? "mcp.valueFromGh" : "mcp.valueFromCommand");
-  };
+  const said = (saved: SavedValue): string =>
+    saved.kind === "secret"
+      ? t("mcp.valueFromSecret", { name: saved.name })
+      : t(saved.kind === "kept" ? "mcp.valueKept" : saved.kind === "gh" ? "mcp.valueFromGh" : "mcp.valueFromCommand");
   return (
     <div {...stylex.props(mcpStyles.formField, styles.section)}>
       <div {...stylex.props(styles.head)}>
@@ -39,58 +38,61 @@ export function McpValueRows({
           {t("mcp.addKv")}
         </Button>
       </div>
-      {rows.map((row) => (
-        <div key={row.id} {...stylex.props(mcpStyles.kvRow)}>
-          <TextField
-            xstyle={styles.name}
-            inputXstyle={sharedStyles.mono}
-            aria-label={t("mcp.name")}
-            placeholder={kind === "headers" ? "Authorization" : "API_KEY"}
-            spellCheck={false}
-            value={row.key}
-            onChange={(e) => change(row.id, { key: e.target.value })}
-          />
-          {row.saved !== undefined && !row.replacing ? (
-            <span {...stylex.props(styles.saved)}>
-              <span {...stylex.props(styles.savedText)}>{said(row.saved)}</span>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  // The person's own command is theirs to edit; anything else gets a new value.
-                  const command = savedValue(row.saved ?? "")?.kind === "command";
-                  change(row.id, { replacing: true, ...(command ? { value: row.saved, plain: true } : {}) });
-                  setFocused(row.id);
-                }}
-              >
-                {t(savedValue(row.saved)?.kind === "command" ? "common.edit" : "mcp.valueReplace")}
-              </Button>
-            </span>
-          ) : (
+      {rows.map((row) => {
+        const saved = row.replacing || row.saved === undefined ? undefined : savedValue(row.saved);
+        // The person's own command is theirs to edit; anything else gets a new value.
+        const command = saved?.kind === "command";
+        return (
+          <div key={row.id} {...stylex.props(mcpStyles.kvRow)}>
             <TextField
-              xstyle={mcpStyles.kvVal}
+              xstyle={styles.name}
               inputXstyle={sharedStyles.mono}
-              type={row.plain ? "text" : "password"}
-              autoComplete="off"
+              aria-label={t("mcp.name")}
+              placeholder={kind === "headers" ? "Authorization" : "API_KEY"}
               spellCheck={false}
-              aria-label={row.key || t("mcp.value")}
-              placeholder={row.saved !== undefined ? t("mcp.valueReplaceHint") : kind === "headers" ? "Bearer $" + "{TOKEN}" : "$" + "{MY_TOKEN}"}
-              value={row.value}
-              autoFocus={focused === row.id}
-              onChange={(e) => change(row.id, { value: e.target.value })}
+              value={row.key}
+              onChange={(e) => change(row.id, { key: e.target.value })}
             />
-          )}
-          <Tooltip content={t("project.envRemoveRow")}>
-            <IconButton
-              icon={IconCrossMedium}
-              size="sm"
-              label={t("project.envRemoveRow")}
-              title=""
-              onClick={() => onChange((prev) => prev.filter((r) => r.id !== row.id))}
-            />
-          </Tooltip>
-        </div>
-      ))}
+            {saved ? (
+              <span {...stylex.props(styles.saved)}>
+                <span {...stylex.props(styles.savedText)}>{said(saved)}</span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    change(row.id, { replacing: true, ...(command ? { value: row.saved, plain: true } : {}) });
+                    setFocused(row.id);
+                  }}
+                >
+                  {t(command ? "common.edit" : "mcp.valueReplace")}
+                </Button>
+              </span>
+            ) : (
+              <TextField
+                xstyle={mcpStyles.kvVal}
+                inputXstyle={sharedStyles.mono}
+                type={row.plain ? "text" : "password"}
+                autoComplete="off"
+                spellCheck={false}
+                aria-label={row.key || t("mcp.value")}
+                placeholder={row.saved !== undefined ? t("mcp.valueReplaceHint") : kind === "headers" ? "Bearer $" + "{TOKEN}" : "$" + "{MY_TOKEN}"}
+                value={row.value}
+                autoFocus={focused === row.id}
+                onChange={(e) => change(row.id, { value: e.target.value })}
+              />
+            )}
+            <Tooltip content={t("project.envRemoveRow")}>
+              <IconButton
+                icon={IconCrossMedium}
+                size="sm"
+                label={t("project.envRemoveRow")}
+                title=""
+                onClick={() => onChange((prev) => prev.filter((r) => r.id !== row.id))}
+              />
+            </Tooltip>
+          </div>
+        );
+      })}
     </div>
   );
 }

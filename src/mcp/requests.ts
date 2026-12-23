@@ -4,28 +4,25 @@
 import { clientError } from "../client-errors.ts";
 import { makeParamHelpers, unknownRequest } from "../gooko/helpers.ts";
 import type { GookoRequestContext } from "../gooko/requests.ts";
-import { piEnv } from "../home.ts";
 import {
   deleteMcpServer,
   discoverExternalMcpServers,
   importDiscoveredMcpServers,
   importPastedMcpServers,
-  listMcpServers,
   previewMcpImport,
   probeMcpServers,
   saveMcpServer,
   toggleMcpServer,
 } from "../mcp.ts";
-import { personGookoDir, personHome } from "../people.ts";
-import { loadProjects, toolPath } from "../projects.ts";
+import { personHome } from "../people.ts";
+import { loadProjects } from "../projects.ts";
 import type { ClientContext, McpExposure, McpOAuthConfig, McpRoleScope, McpTransport } from "../protocol.ts";
 import { DEFAULT_MCP_SCOPE, loadPersonSettings, savePersonSettings } from "../settings.ts";
 import type { MethodsIn } from "../shared/methods.ts";
-import { withAutomation } from "../tools.ts";
 import { mcpFileWith, normalizeNameKey, readRawMcpFile, type SaveMcpInput } from "./config.ts";
 import { forClient, restoreKept, sealCredentials } from "./credentials.ts";
+import { mcpEnv } from "./env.ts";
 import { carryMcpChoices, listLayeredMcp, type McpLayer, personalMcp, sharedMcp, writeEffectiveMcp } from "./layers.ts";
-import { withKeyRefused } from "./problems.ts";
 
 export async function handleMcpRequest(
   ctx: GookoRequestContext,
@@ -49,25 +46,23 @@ export async function handleMcpRequest(
     for (const id of people) writeEffectiveMcp(ctx.home, id);
     ctx.mcp.renew(people);
   };
-  const piEnvOf = async (userId: string) => {
-    const home = personHome(ctx.home, userId);
-    return { ...process.env, ...piEnv(home), PATH: withAutomation(await toolPath(personGookoDir(home, userId))) };
-  };
   // On or off, for the caller alone: a shared server's own file says nothing of it (src/mcp/layers.ts).
   const turnSharedOn = (name: string, on: boolean) => {
-    const others = loadPersonSettings(ctx.home, client.userId).sharedMcpOff.filter((n) => n !== name);
+    const { sharedMcpOff } = loadPersonSettings(ctx.home, client.userId);
+    if (sharedMcpOff.includes(name) !== on) return;
+    const others = sharedMcpOff.filter((n) => n !== name);
     savePersonSettings(ctx.home, client.userId, { sharedMcpOff: on ? others : [...others, name] });
   };
   /**
    * Signs people out of a server that is going, or going to another name or URL: Pi keeps a sign-in by both, so it
    * would stay behind with nothing to show it. While the server is still in the file Pi reads.
    */
-  const signOut = async (of: McpLayer, name: string, people = peopleOf(of)) => {
+  const signOut = async (of: McpLayer, name: string, people: readonly string[]) => {
     const signedIn = people.filter((id) => listLayeredMcp(ctx.home, id, {}).some((s) => s.name === name && s.layer === of && s.hasOAuthToken));
     await Promise.all(
       signedIn.map(async (id) => {
         try {
-          await ctx.mcpLogin.logout(personHome(ctx.home, id), name, await piEnvOf(id));
+          await ctx.mcpLogin.logout(personHome(ctx.home, id), name, await mcpEnv(ctx.home, id));
         } catch (error) {
           console.error(`signing ${id} out of the MCP server ${name}:`, error);
         }
@@ -135,8 +130,7 @@ export async function handleMcpRequest(
       const before = previousName ?? saving.name;
       const next = saving.file.mcpServers?.[saving.name];
       const others = moved && from === "shared" ? peopleOf(from).filter((id) => id !== client.userId) : [];
-      if (stored && (before !== saving.name || stored.url !== next?.url)) await signOut(from, before);
-      else if (others.length > 0) await signOut(from, before, others);
+      await signOut(from, before, stored && (before !== saving.name || stored.url !== next?.url) ? peopleOf(from) : others);
       const server = saveMcpServer(source, sealCredentials(input, client.userId, ctx.secrets, { stored }), moved);
       if (moved) deleteMcpServer(placeOf(from), before);
       const people = [...new Set([...peopleOf(layer), ...peopleOf(from)])];
@@ -155,7 +149,8 @@ export async function handleMcpRequest(
       if (!stored) throw clientError(`Integration not found: ${name}`, `找不到这个应用集成：${name}`);
       // The shared server an own one stood in for takes over, with the same sign-in when it is at the same URL.
       const shared = layer === "personal" ? Object.entries(readRawMcpFile(placeOf("shared")).mcpServers ?? {}) : [];
-      if (!shared.some(([other, entry]) => normalizeNameKey(other) === normalizeNameKey(name) && entry.url === stored.url)) await signOut(layer, name);
+      if (!shared.some(([other, entry]) => normalizeNameKey(other) === normalizeNameKey(name) && entry.url === stored.url))
+        await signOut(layer, name, peopleOf(layer));
       deleteMcpServer(source, name);
       const people = peopleOf(layer);
       carryMcpChoices(ctx.home, people, name);
@@ -167,24 +162,16 @@ export async function handleMcpRequest(
       const name = need("name");
       const enabled = bool("enabled");
       if (enabled === undefined) throw new Error("enabled is required");
-      if (layer === "shared") {
-        // A shared server is turned on or off for the caller alone.
-        if (!listMcpServers(sharedMcp(ctx.home), {}).some((s) => s.name === name))
-          throw clientError(`Integration not found: ${name}`, `找不到这个应用集成：${name}`);
-        turnSharedOn(name, enabled);
-        rewrite([client.userId]);
-        if (!enabled) ctx.mcp.forget([client.userId], name);
-        return { name, enabled };
-      }
-      if (!toggleMcpServer(source, name, enabled)) throw clientError(`Integration not found: ${name}`, `找不到这个应用集成：${name}`);
+      const found = layer === "shared" ? Boolean(readRawMcpFile(source).mcpServers?.[name]) : toggleMcpServer(source, name, enabled);
+      if (!found) throw clientError(`Integration not found: ${name}`, `找不到这个应用集成：${name}`);
+      // A shared server is turned on or off for the caller alone.
+      if (layer === "shared") turnSharedOn(name, enabled);
       rewrite([client.userId]);
       if (!enabled) ctx.mcp.forget([client.userId], name);
       return { name, enabled };
     }
     case "probe_mcp": {
-      const { servers, errors } = await probeMcpServers(mine, await piEnvOf(client.userId));
-      const settings = new Map(listed().map((s) => [s.name, s]));
-      return { servers: servers.map((s) => withKeyRefused(s, settings.get(s.name))), errors };
+      return await probeMcpServers(mine, await mcpEnv(ctx.home, client.userId));
     }
     // The host account's own tool configs hold its owner's tokens: only the owner is shown them.
     case "discover_mcp":
@@ -209,7 +196,7 @@ export async function handleMcpRequest(
       return { imported: servers.filter((s) => names.has(s.name) && s.layer === layer), servers };
     }
     case "mcp_login_start": {
-      return await ctx.mcpLogin.start(mine, need("name"), await piEnvOf(client.userId), {
+      return await ctx.mcpLogin.start(mine, need("name"), await mcpEnv(ctx.home, client.userId), {
         deviceId: client.deviceId,
         isLocal: client.isLocal,
         language: client.language,
@@ -225,7 +212,7 @@ export async function handleMcpRequest(
       ctx.mcp.dismiss(need("conversation"), need("server"));
       return { dismissed: true };
     case "mcp_logout": {
-      await ctx.mcpLogin.logout(mine, need("name"), await piEnvOf(client.userId));
+      await ctx.mcpLogin.logout(mine, need("name"), await mcpEnv(ctx.home, client.userId));
       return { loggedOut: true };
     }
     default:

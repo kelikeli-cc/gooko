@@ -91,15 +91,16 @@ function scopeRootDir(home: GookoHome, assistantDir: string, scope: Exclude<Skil
   return join(home.root, "projects", project, "skills");
 }
 
+const loadedSkills = (root: string) => (isDir(root) ? loadSkillsFromDir({ dir: root, source: "gooko" }).skills : []);
+
 /**
  * The `SKILL.md` (or plain `.md`) of the skill of this name under `root`. Pi reads the name from the file, so a folder
  * put there by hand may be called something else, or lie deeper; a file Pi does not load (`SkillInfo.problem`) goes by
  * its folder.
  */
-function skillFile(root: string, name: string): string | undefined {
-  if (!isDir(root)) return undefined;
-  const loaded = loadSkillsFromDir({ dir: root, source: "gooko" }).skills.find((skill) => skill.name === name);
-  if (loaded) return loaded.filePath;
+function skillFile(root: string, name: string, loaded = loadedSkills(root)): string | undefined {
+  const file = loaded.find((skill) => skill.name === name)?.filePath;
+  if (file) return file;
   const unread = join(root, name, "SKILL.md");
   return EXISTING_SKILL_NAME.test(name) && existsSync(unread) ? unread : undefined;
 }
@@ -124,45 +125,32 @@ function collectFromDir(
 ): SkillInfo[] {
   if (!isDir(dir)) return [];
   const { skills: loaded, diagnostics } = loadSkillsFromDir({ dir, source: scope });
-  const out: SkillInfo[] = [];
+  const infoOf = (name: string, file: string, folder: string) => ({
+    id: makeSkillId(scope, name, options.project),
+    name,
+    scope,
+    ...(options.project ? { project: options.project } : {}),
+    ...(options.sourceLabel ? { sourceLabel: options.sourceLabel } : {}),
+    editable: options.editable,
+    hasScripts: isDir(join(folder, "scripts")),
+    hasReferences: isDir(join(folder, "references")) || isDir(join(folder, "assets")),
+    filePath: safeRealpath(file),
+  });
+  const out: SkillInfo[] = loaded.map((skill) => {
+    const info = infoOf(skill.name, skill.filePath, skill.baseDir);
+    return {
+      ...info,
+      description: skill.description,
+      enabled: !disabled.has(info.id),
+      disableModelInvocation: Boolean(skill.disableModelInvocation),
+    };
+  });
   const read = new Set(loaded.map((skill) => skill.filePath));
   // A SKILL.md Pi leaves out: listed with why, so it can be put right or deleted.
   for (const path of new Set(diagnostics.flatMap((d) => (d.path && basename(d.path) === "SKILL.md" && !read.has(d.path) ? [d.path] : [])))) {
     const name = basename(dirname(path));
     if (!EXISTING_SKILL_NAME.test(name) || loaded.some((skill) => skill.name === name)) continue;
-    out.push({
-      id: makeSkillId(scope, name, options.project),
-      name,
-      description: "",
-      scope,
-      ...(options.project ? { project: options.project } : {}),
-      ...(options.sourceLabel ? { sourceLabel: options.sourceLabel } : {}),
-      enabled: false,
-      editable: options.editable,
-      disableModelInvocation: false,
-      hasScripts: isDir(join(dirname(path), "scripts")),
-      hasReferences: isDir(join(dirname(path), "references")) || isDir(join(dirname(path), "assets")),
-      filePath: safeRealpath(path),
-      problem: skillProblem(path),
-    });
-  }
-  for (const skill of loaded) {
-    const id = makeSkillId(scope, skill.name, options.project);
-    const baseDir = skill.baseDir;
-    out.push({
-      id,
-      name: skill.name,
-      description: skill.description,
-      scope,
-      ...(options.project ? { project: options.project } : {}),
-      ...(options.sourceLabel ? { sourceLabel: options.sourceLabel } : {}),
-      enabled: !disabled.has(id),
-      editable: options.editable,
-      disableModelInvocation: Boolean(skill.disableModelInvocation),
-      hasScripts: isDir(join(baseDir, "scripts")),
-      hasReferences: isDir(join(baseDir, "references")) || isDir(join(baseDir, "assets")),
-      filePath: safeRealpath(skill.filePath),
-    });
+    out.push({ ...infoOf(name, path, dirname(path)), description: "", enabled: false, disableModelInvocation: false, problem: skillProblem(path) });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -319,6 +307,7 @@ export function disabledSkillFilePaths(home: GookoHome, assistantDir: string, pr
   const projectIds = new Set(projects.map((p) => p.id));
   const out = new Set<string>();
   const builtinNames = new Set<string>();
+  const byRoot = new Map<string, ReturnType<typeof loadedSkills>>();
   for (const id of disabledSkills) {
     const parsed = parseSkillId(id);
     if (!parsed) continue;
@@ -326,12 +315,17 @@ export function disabledSkillFilePaths(home: GookoHome, assistantDir: string, pr
       builtinNames.add(parsed.name);
       continue;
     }
-    let file: string | undefined;
-    if (parsed.scope === "assistant") file = skillFile(join(assistantDir, "skills"), parsed.name);
-    else if (parsed.scope === "shared") file = skillFile(join(home.root, "shared", "skills"), parsed.name);
-    else if (parsed.scope === "project" && parsed.project && projectIds.has(parsed.project)) {
-      file = skillFile(join(home.root, "projects", parsed.project, "skills"), parsed.name);
-    }
+    if (parsed.scope === "project" && !projectIds.has(parsed.project ?? "")) continue;
+    const root =
+      parsed.scope === "assistant"
+        ? join(assistantDir, "skills")
+        : parsed.scope === "shared"
+          ? join(home.root, "shared", "skills")
+          : join(home.root, "projects", parsed.project!, "skills");
+    // Asked every turn: each folder is read once, however many of its skills are off.
+    const loaded = byRoot.get(root) ?? loadedSkills(root);
+    byRoot.set(root, loaded);
+    const file = skillFile(root, parsed.name, loaded);
     if (file) out.add(safeRealpath(file));
   }
   if (builtinNames.size > 0) {

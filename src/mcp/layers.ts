@@ -68,10 +68,9 @@ export function listLayeredMcp(home: Pick<GookoHome, "root">, userId: string, sc
 export function carryMcpChoices(home: Pick<GookoHome, "root">, userIds: readonly string[], from: string, to?: string): void {
   for (const userId of userIds) {
     const { mcpScopes, sharedMcpOff } = loadPersonSettings(home, userId);
-    if (listLayeredMcp(home, userId, {}).some((s) => s.name === from)) continue;
     const { [from]: scopes, ...others } = mcpScopes;
     const off = sharedMcpOff.includes(from);
-    if (!scopes && !off) continue;
+    if ((!scopes && !off) || listLayeredMcp(home, userId, {}).some((s) => s.name === from)) continue;
     savePersonSettings(home, userId, {
       mcpScopes: { ...others, ...(to && scopes ? { [to]: scopes } : {}) },
       sharedMcpOff: [...sharedMcpOff.filter((name) => name !== from), ...(to && off ? [to] : [])],

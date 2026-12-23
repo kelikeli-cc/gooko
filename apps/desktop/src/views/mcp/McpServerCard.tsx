@@ -22,7 +22,7 @@ import { type Translate, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { settingsStyles } from "../settings/settings.styles.ts";
 import { McpScopeToggle } from "./McpScopeToggle.tsx";
-import { isDefaultScopes, mcpState } from "./presets.ts";
+import { mcpState } from "./presets.ts";
 
 export interface McpServerCardProps {
   item: McpServerConfig;

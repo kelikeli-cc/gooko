@@ -3,8 +3,9 @@
 import { ClientError, clientError } from "../client-errors.ts";
 import { MCP_VALUE_KEPT, type McpServerConfig, type McpSignIn } from "../protocol.ts";
 import { SECRET_LIKE } from "../shared/memory-notes.ts";
+import { secretReference } from "../shared/secret-reference.ts";
 import type { SecretVault } from "../vault/secrets.ts";
-import { endpoint, SENSITIVE_KEY, secretCommand } from "./agent.ts";
+import { endpoint, SENSITIVE_KEY, secretCommand, signsIn } from "./agent.ts";
 import type { RawMcpEntry, SaveMcpInput } from "./config.ts";
 
 /** Where credentials are saved: the vault of the person who adds or changes the server. */
@@ -47,12 +48,10 @@ function maskedArgs(args: readonly string[]): string[] {
 export const serverSummary = (server: Pick<McpServerConfig, "transport" | "url" | "command" | "args">): string =>
   server.transport === "http" ? (endpoint(server.url) ?? "") : [server.command ?? "", ...maskedArgs(server.args ?? [])].join(" ");
 
-const SECRET_REFERENCE = /\/secret-get" --user ([A-Za-z0-9_-]+) --name ([A-Za-z0-9_]+)/;
-
 /** The saved secret a value reads (`secretCommand`), of this person when one is given. */
 export function secretOf(value: unknown, userId?: string): string | undefined {
-  const found = typeof value === "string" ? SECRET_REFERENCE.exec(value) : null;
-  return found && (userId === undefined || found[1] === userId) ? found[2] : undefined;
+  const found = typeof value === "string" ? secretReference(value) : undefined;
+  return found && (userId === undefined || found.userId === userId) ? found.name : undefined;
 }
 
 /**
@@ -127,8 +126,7 @@ export function restoreKept(input: SaveMcpInput, stored: RawMcpEntry | undefined
 }
 
 function signInOf(server: McpServerConfig): McpSignIn {
-  const authorized = Object.keys(server.headers ?? {}).some((name) => name.toLowerCase() === "authorization");
-  if (server.transport !== "http" || authorized) return "none";
+  if (!signsIn(server)) return "none";
   if (server.hasOAuthToken) return "in";
   return server.oauth ? "needed" : "out";
 }

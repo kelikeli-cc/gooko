@@ -1,5 +1,6 @@
 // The values of an integration's headers and environment variables, as its form holds them.
 import { MCP_VALUE_KEPT } from "../../../../../src/protocol.ts";
+import { secretReference } from "../../../../../src/shared/secret-reference.ts";
 
 export interface KvRow {
   readonly id: number;
@@ -36,11 +37,11 @@ export function kvRecordOf(rows: readonly KvRow[]): Record<string, string> | und
 
 export type SavedValue = { readonly kind: "secret"; readonly name: string } | { readonly kind: "kept" | "gh" | "command" };
 
-/** What a value that is not shown is: kept by the server, a saved secret (src/mcp/agent.ts secretCommand), the GitHub CLI's login, or a command's output. */
+/** What a value that is not shown is: kept by the server, a saved secret, the GitHub CLI's login, or a command's output. */
 export function savedValue(value: string): SavedValue | undefined {
   if (value === MCP_VALUE_KEPT) return { kind: "kept" };
   if (!value.trimStart().startsWith("!")) return undefined;
-  const name = /\/secret-get" --user \S+ --name ([A-Za-z0-9_]+)/.exec(value)?.[1];
-  if (name) return { kind: "secret", name };
+  const secret = secretReference(value);
+  if (secret) return { kind: "secret", name: secret.name };
   return { kind: /\bgh auth token\b/.test(value) ? "gh" : "command" };
 }

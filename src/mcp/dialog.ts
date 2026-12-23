@@ -6,14 +6,13 @@ import { promisify } from "node:util";
 import type { GookoDialogContext } from "../gooko/dialog.ts";
 import { piEnv } from "../home.ts";
 import { probeMcpServers, saveMcpServer } from "../mcp.ts";
-import { personGookoDir, personHome } from "../people.ts";
-import { toolPath } from "../projects.ts";
+import { personHome } from "../people.ts";
 import type { McpRoleScope } from "../protocol.ts";
 import { DEFAULT_MCP_SCOPE, loadPersonSettings, savePersonSettings } from "../settings.ts";
 import type { ConversationRow } from "../store.ts";
-import { withAutomation } from "../tools.ts";
 import { agentMcpInput, awaitsSignIn, describeForAgent, maySignIn } from "./agent.ts";
 import { readRawMcpFile } from "./config.ts";
+import { mcpEnv } from "./env.ts";
 import { listLayeredMcp, personalMcp, writeEffectiveMcp } from "./layers.ts";
 
 const TAKES_EFFECT =
@@ -76,8 +75,7 @@ export async function handleMcpDialog(
   const listed = () => listLayeredMcp(ctx.home, userId, scopes());
   const probe = async () => {
     const home = personHome(ctx.home, userId);
-    const env = { ...process.env, ...piEnv(home), PATH: withAutomation(await toolPath(personGookoDir(home, userId))) };
-    return await probeMcpServers(home, env);
+    return await probeMcpServers(home, await mcpEnv(ctx.home, userId));
   };
   const name = () => {
     const value = typeof input.name === "string" ? input.name.trim() : "";

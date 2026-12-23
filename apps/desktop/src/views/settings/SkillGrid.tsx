@@ -8,9 +8,17 @@ import { Switch } from "@/components/ui/Switch";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconFileText } from "@/icons/central";
 import { colors, radii, shadows, typography } from "@/theme/tokens.stylex";
+import type { SkillInfo } from "../../client.ts";
+import type { PlainMessageKey } from "../../i18n.ts";
 import { Icon, type IconComponent } from "../../icon.tsx";
 
 export type SkillTag = { label: string; tone?: "warning"; title?: string };
+
+/** Why a skill cannot be used, on its card and in its form. */
+export const SKILL_PROBLEM = {
+  "no-description": "skills.problemNoDescription",
+  unreadable: "skills.problemUnreadable",
+} as const satisfies Record<NonNullable<SkillInfo["problem"]>, PlainMessageKey>;
 
 export function SkillGrid({ label, children }: { label: string; children: ReactNode }) {
   return (

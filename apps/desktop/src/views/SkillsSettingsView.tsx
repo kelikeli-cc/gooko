@@ -19,7 +19,7 @@ import { SkillsSkeleton } from "./settings/PageSkeletons.tsx";
 import { errorText, settingsKeys } from "./settings/queries.ts";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
 import { type EditableScope, SkillEditorDialog } from "./settings/SkillEditorDialog.tsx";
-import { SkillGrid, type SkillTag, SkillTile } from "./settings/SkillGrid.tsx";
+import { SKILL_PROBLEM, SkillGrid, type SkillTag, SkillTile } from "./settings/SkillGrid.tsx";
 import { settingsStyles } from "./settings/settings.styles.ts";
 import { useHasOtherPeople } from "./settings/useHasOtherPeople.ts";
 
@@ -239,9 +239,7 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
                   <SkillTile
                     key={item.id}
                     name={item.name}
-                    description={
-                      item.problem ? t(item.problem === "unreadable" ? "skills.problemUnreadable" : "skills.problemNoDescription") : item.description
-                    }
+                    description={item.problem ? t(SKILL_PROBLEM[item.problem]) : item.description}
                     icon={SCOPE_ICON[scope]}
                     tags={tagsOf(item)}
                     enabled={item.problem ? undefined : item.enabled}

@@ -358,6 +358,18 @@ test("a server that does not connect says why, for the errors Pi gives", () => {
   );
 });
 
+test("a refused key of a server's own is a wrong key, never a sign-in to do", () => {
+  const listed = JSON.stringify({ servers: ["keyed", "open"].map((name) => ({ name, state: "needs-auth", transport: "http", error: "unauthorized" })) });
+  const { servers } = parseProbeMcpJson(listed, { keyed: { headers: { authorization: "!cmd" } }, open: {} });
+  assert.deepEqual(
+    servers.map((s) => [s.state, s.problem?.kind]),
+    [
+      ["failed", "key-refused"],
+      ["needs-auth", undefined],
+    ],
+  );
+});
+
 test("validateLoopbackRedirect accepts matching loopback callback and blocks non-loopback or mismatched targets", () => {
   const authUrl = "https://slack.com/oauth/v2_user/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A3118%2Fcallback&state=abc";
   assert.deepEqual(validateLoopbackRedirect("http://localhost:3118/callback?code=xyz&state=abc", authUrl), {

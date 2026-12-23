@@ -17,7 +17,7 @@ import { shortHome } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { errorText } from "./queries.ts";
-import { SkillFileDrop } from "./SkillGrid.tsx";
+import { SKILL_PROBLEM, SkillFileDrop } from "./SkillGrid.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 import { sharedScopeOffered } from "./settingsRules.ts";
 
@@ -152,7 +152,7 @@ export function SkillEditorDialog({
       >
         {skill?.problem && (
           <p role="status" {...stylex.props(settingsStyles.noteBox, styles.note)}>
-            {t(skill.problem === "unreadable" ? "skills.problemUnreadable" : "skills.problemNoDescription")}
+            {t(SKILL_PROBLEM[skill.problem])}
           </p>
         )}
         {!skill && (
