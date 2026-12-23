@@ -20,7 +20,6 @@ import { GookoFace } from "./onboarding/GookoFace.tsx";
 import { shellStyles } from "./onboarding/OnboardingShell.styles.ts";
 import { OnboardingHead, OnboardingShell } from "./onboarding/OnboardingShell.tsx";
 import { loadSetup } from "./setup/loadSetup.ts";
-import type { PairedHost } from "./setup/SetupGate.tsx";
 
 type Step = "choose" | "local" | "remote";
 
@@ -37,11 +36,11 @@ interface Props {
   client: GookoClient;
   status: ConnectionStatus;
   pendingPairLink?: SafePairLink;
-  /** Said before connecting: which computer it is, before the connection can tell. */
-  onHost: (host: PairedHost) => void;
+  /** Said before connecting: whether the way there had a page of its own. */
+  onHostStep: (own: boolean) => void;
 }
 
-export function Onboarding({ client, status, pendingPairLink, onHost }: Props) {
+export function Onboarding({ client, status, pendingPairLink, onHostStep }: Props) {
   const t = useT();
   const [step, setStep] = useState<Step>(() => (pendingPairLink ? "remote" : "choose"));
   const [navDir, setNavDir] = useState<"forward" | "back" | null>(null);
@@ -129,7 +128,7 @@ export function Onboarding({ client, status, pendingPairLink, onHost }: Props) {
   const connectLocal = async () => {
     setLocalBusy(true);
     setLocalError("");
-    onHost({ ownStep: step !== "choose", remote: false });
+    onHostStep(step !== "choose");
     try {
       await client.localConnect();
     } catch (reason) {
@@ -145,7 +144,7 @@ export function Onboarding({ client, status, pendingPairLink, onHost }: Props) {
     setLocalBusy(true);
     setLocalError("");
     setInstallStep("copying");
-    onHost({ ownStep: true, remote: false });
+    onHostStep(true);
     try {
       await client.localInstall(setInstallStep);
       setInstallStep(undefined);
@@ -162,7 +161,7 @@ export function Onboarding({ client, status, pendingPairLink, onHost }: Props) {
   const submitRemote = async () => {
     if (!parsedLink) return;
     setRemoteBusy(true);
-    onHost({ ownStep: true, remote: true });
+    onHostStep(true);
     setRemoteError("");
     try {
       await client.pair(parsedLink.link);

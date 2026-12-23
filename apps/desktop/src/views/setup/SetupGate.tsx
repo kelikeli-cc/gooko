@@ -23,38 +23,29 @@ const FIRST_CHECK_WAIT_MS = 4000;
 /** A quick answer never shows the page that waits for it. */
 const SLOW_MS = 150;
 
-/** The computer paired with in this window, as the welcome screen knows it. */
-export interface PairedHost {
-  /** The way to it had a page of its own, which setup counts as its first step. */
-  readonly ownStep: boolean;
-  readonly remote: boolean;
-}
-
 export function SetupGate({
   client,
   connected,
   waitForFirstCheck = false,
-  host,
+  hostStep,
   children,
 }: {
   client: GookoClient;
   connected: boolean;
   /** True right after pairing in this window: wait briefly for `setup_status` instead of flashing the workspace first. */
   waitForFirstCheck?: boolean;
-  host?: PairedHost;
+  /** The way to the computer had a page of its own, which setup counts as its first step. */
+  hostStep: boolean;
   children: ReactNode;
 }) {
   const t = useT();
-  const hostStep = host?.ownStep ?? false;
   // The role goes with the connection; setup keeps its place while that comes back.
   const role = useClient(client, () => client.selfInfo?.user?.role);
   const lastRole = useRef(role);
   if (role) lastRole.current = role;
   const owner = lastRole.current === "owner";
-  const isLocal = useClient(client, () => client.isLocal);
-  const { host: hostName } = useHostPlace(client);
-  // The connection doesn't say which computer it is until it is up; the pairing knew.
-  const remote = useClient(client, () => (client.selfInfo || client.connection || !host ? !client.isLocal : host.remote));
+  const { isLocal, host: hostName } = useHostPlace(client);
+  const remote = !isLocal;
   const [status, setStatus] = useState<SetupStatus | undefined>();
   const [checked, setChecked] = useState(false);
   const [later, setLater] = useState(false);

@@ -51,7 +51,7 @@ import { clearTurnIdMemory } from "./views/conversation/turnMemo.ts";
 import { type Page, projectSectionId, Sidebar } from "./views/Sidebar.tsx";
 import { snapshotQuery } from "./views/settings/queries.ts";
 import { GettingStartedCard } from "./views/setup/GettingStartedCard.tsx";
-import { type PairedHost, SetupGate } from "./views/setup/SetupGate.tsx";
+import { SetupGate } from "./views/setup/SetupGate.tsx";
 import { shellStyles } from "./views/shell.styles.ts";
 import type { NewTaskSeed } from "./views/tasks/NewTaskDialog.tsx";
 import { TaskRemoveDialog, useTaskFinish } from "./views/tasks/TaskFinish.tsx";
@@ -108,7 +108,7 @@ export function App() {
     };
   }, []);
   const [justPaired, setJustPaired] = useState(false);
-  const [host, setHost] = useState<PairedHost>();
+  const [hostStep, setHostStep] = useState(false);
   useEffect(() => {
     if (unpaired) {
       setJustPaired(true);
@@ -126,12 +126,12 @@ export function App() {
       <TooltipProvider>
         {unpaired ? (
           <Suspense fallback={null}>
-            <Onboarding client={client} status={status} pendingPairLink={pendingPairLink} onHost={setHost} />
+            <Onboarding client={client} status={status} pendingPairLink={pendingPairLink} onHostStep={setHostStep} />
           </Suspense>
         ) : (
           <>
             <ClientActiveReporter client={client} connected={status === "connected"} />
-            <SetupGate client={client} connected={status === "connected"} waitForFirstCheck={justPaired} host={host}>
+            <SetupGate client={client} connected={status === "connected"} waitForFirstCheck={justPaired} hostStep={hostStep}>
               <Workspace status={status} pendingPairLink={pendingPairLink} />
             </SetupGate>
           </>

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { RendererErrorBoundary } from "../apps/desktop/src/components/RendererErrorBoundary.ts";
+import { ensureTlsIdentity } from "../src/tls.ts";
 
 const require = createRequire(import.meta.url);
 const { acquireSingleInstance, blockWebviewAttachment, installPermissionPolicy } = require("../apps/desktop/electron/desktop-policy.ts");
@@ -163,6 +164,94 @@ test("addresses the host announces in welcome are saved with the pairing, so a r
     assert.equal(saved.length, 1);
   } finally {
     rmSync(userData, { recursive: true, force: true });
+  }
+});
+
+test("the window is told whether the server is this computer's own: before it answers, through a forwarded port, while it is away", () => {
+  const home = mkdtempSync(join(tmpdir(), "gooko-runtime-"));
+  const before = process.env.GOOKO_HOME;
+  process.env.GOOKO_HOME = home;
+  // The server ran here once and is not running now: no `local.json`.
+  const { fingerprint } = ensureTlsIdentity(join(home, "server", "tls"));
+  const told: unknown[][] = [];
+  const webContents = Object.assign(new EventEmitter(), {
+    mainFrame: { url: "" },
+    isCrashed: () => false,
+    send: (channel: string, ...payload: unknown[]) => channel === "gooko:status" && told.push(payload),
+    setWindowOpenHandler() {},
+  });
+  class TestWindow extends EventEmitter {
+    webContents = webContents;
+    isDestroyed = () => false;
+    isVisible = () => false;
+    isMinimized = () => true;
+    loadURL() {}
+  }
+  let connection: TestConnection;
+  class TestConnection extends EventEmitter {
+    candidateUrls: string[] = [];
+    constructor() {
+      super();
+      connection = this;
+    }
+    mergeHostUrls() {}
+    send() {
+      return true;
+    }
+    close() {}
+  }
+  const { createWindow, connect, launch } = createMainRuntime({
+    electron: {
+      app: {
+        isPackaged: true,
+        requestSingleInstanceLock: () => true,
+        on() {},
+        whenReady: () => new Promise(() => {}),
+        getAppPath: () => "",
+        getPath: () => home,
+      },
+      ipcMain: { handle() {}, on() {} },
+      net: {},
+      nativeTheme: {},
+      screen: { getAllDisplays: () => [], getPrimaryDisplay: () => undefined },
+      BrowserWindow: TestWindow,
+    },
+    dirname: join(process.cwd(), "apps", "desktop", "electron"),
+    transport: { Connection: TestConnection, parseSafePairingLink: () => undefined },
+  });
+  const status = (next: string) => {
+    connection.emit("status", next);
+    return told.at(-1);
+  };
+  const welcome = (isLocal: boolean) =>
+    connection.emit("message", {
+      t: "welcome",
+      conversations: [],
+      projects: [],
+      host: { historyGeneration: "", name: "Host", platform: "darwin", lanAddresses: [], publicUrls: [] },
+      self: { deviceId: "d1", isLocal },
+      onlineDevices: [],
+    });
+  let win: TestWindow | undefined;
+  try {
+    launch();
+    win = createWindow() as TestWindow | undefined;
+    connect({ urls: ["wss://192.168.1.3:4801"], fp: fingerprint, token: "t", deviceId: "d1" });
+    assert.deepEqual(told.at(-1), ["connecting", true], "its certificate is here");
+    // The server knows better: this connection reached it through something that forwards.
+    status("connected");
+    welcome(false);
+    assert.deepEqual(status("offline"), ["offline", false]);
+    // Another computer's server through a port forwarded to this one.
+    connect({ urls: ["wss://127.0.0.1:4801"], fp: "AA", token: "t", deviceId: "d2" });
+    assert.deepEqual(told.at(-1), ["connecting", false]);
+    connect({ urls: ["wss://192.168.1.3:4801"], fp: fingerprint, token: "t", deviceId: "d1" });
+    assert.deepEqual(status("revoked"), ["revoked", false]);
+  } finally {
+    win?.emit("closed");
+    if (before === undefined) delete process.env.GOOKO_HOME;
+    else process.env.GOOKO_HOME = before;
+    rmSync(home, { recursive: true, force: true });
   }
 });
 
