@@ -148,9 +148,6 @@ public enum DevicePlatform: String, Codable, Sendable, Equatable {
 public struct ConversationPrSummary: Codable, Sendable, Equatable {
     public let number: Int
     public let url: String
-    public let state: String
-    public let draft: Bool
-    public let checks: String?
     /// The one state it shows, worked out by the server (src/shared/pr-tone.ts).
     public var tone: PrTone? = nil
 }

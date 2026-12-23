@@ -657,13 +657,14 @@ export class PushService {
   /**
    * The app icon's count, for the pushes and for the connected apps (src/server-badges.ts), which show what they are
    * told: the person's Gooko and assistants with something unread (not archived), plus their tasks stopped on them. A
-   * session's unread reply is its task's news and does not count by itself. `onScreen`: a conversation left out.
+   * session's unread reply is its task's news and does not count by itself. `onScreen`: a conversation left out. `blocked`:
+   * the stopped tasks, for a caller that has them counted (counting looks at every open task).
    */
-  badgeOf(userId: string, onScreen?: string): number {
+  badgeOf(userId: string, onScreen?: string, blocked = this.#blockedTasks(userId)): number {
     const chats = this.#store
       .listActiveConversations()
       .filter((c) => c.userId === userId && (c.kind === "main" || c.kind === "assistant") && c.unread && c.id !== onScreen).length;
-    return chats + this.#blockedTasks(userId);
+    return chats + blocked;
   }
 
   /** One alert to one phone, with quick retries in the request; `wanted`: whether its notice still wants it (none for a test). */

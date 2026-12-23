@@ -254,7 +254,7 @@ describe("linkSystemTriggers", () => {
     const items: TriggerLinkableItem[] = [
       { kind: "user", id: "u1" },
       { kind: "assistant", id: "a1" },
-      { kind: "trigger", id: "t1", trigger: jobTrigger, timestamp: Date.parse("2026-12-12T10:00:00.000Z") },
+      { kind: "trigger", id: "t1", trigger: jobTrigger },
       { kind: "assistant", id: "a2" },
     ];
     const linked = linkSystemTriggers(items, false);

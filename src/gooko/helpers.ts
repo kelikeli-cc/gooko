@@ -477,10 +477,7 @@ export function updatePrSummary(store: Store, cache: Map<string, ConversationPrS
   return true;
 }
 
-export function prSummaryFromInfo(pr: PrInfo): ConversationPrSummary;
-export function prSummaryFromInfo(pr?: PrInfo): ConversationPrSummary | undefined;
-export function prSummaryFromInfo(pr?: PrInfo): ConversationPrSummary | undefined {
-  if (!pr) return undefined;
+export function prSummaryFromInfo(pr: PrInfo): ConversationPrSummary {
   const checks: ConversationPrSummary["checks"] = pr.checks ? (pr.checks.failed > 0 ? "fail" : pr.checks.pending > 0 ? "pending" : "pass") : undefined;
   return { number: pr.number, url: pr.url, state: pr.state, draft: pr.draft, ...(checks ? { checks } : {}) };
 }

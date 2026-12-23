@@ -2,6 +2,7 @@
 // and their output, a Markdown answer with a list, a code block and a table), built the same way every run.
 import type { ProjectedEntry } from "../../../../src/protocol.ts";
 import { toolStepOf } from "../../../../src/shared/tool-step.ts";
+import { tallyEntries } from "../../../../src/shared/turn-tally.ts";
 
 export interface LabConversation {
   /** Settled history the conversation opens with. */
@@ -78,6 +79,10 @@ class Builder {
       ],
     });
   }
+  /** What was built since the last take, each entry with its turn's time as the server sends it. */
+  take(): ProjectedEntry[] {
+    return tallyEntries(this.out.splice(0)).entries;
+  }
 }
 
 /** `turns` settled turns of history (mixed: some answer directly, some after up to five tool calls), then two live ones. */
@@ -87,12 +92,12 @@ export function labConversation(turns = 24): LabConversation {
     b.user(i % 3 === 0 ? `Can you check case ${i}? It still moves when older messages load.` : `Next, look at item ${i} and tell me what you find.`);
     b.turn(i, i % 4 === 0 ? 0 : 1 + (i % 5), i % 5 === 2);
   }
-  const history = b.out.splice(0);
+  const history = b.take();
   b.user("Please go through the open cases and fix what you can.");
   b.turn(turns, 4, true);
-  const turn = b.out.splice(0);
+  const turn = b.take();
   b.user("Good. Now close the ones that are done.");
   b.turn(turns + 1, 6);
-  const turn2 = b.out.splice(0);
+  const turn2 = b.take();
   return { history, turn, turn2 };
 }

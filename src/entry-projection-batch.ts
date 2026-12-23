@@ -10,7 +10,7 @@ import { resolveAssistantSender } from "./sender-tag.ts";
 import { isLongTermId, isMainId } from "./shared/conversation-ids.ts";
 import { leavesReceipt } from "./shared/receipts.ts";
 import { toolDurationMs } from "./shared/step-time.ts";
-import { lastTurnStart, NEW_TURN, type TurnTally, tallyEntries } from "./shared/turn-tally.ts";
+import { lastTurnStart, type TurnTally, tallyEntries } from "./shared/turn-tally.ts";
 import { carriedWrapUps } from "./shared/wrap-up.ts";
 import type { EntryRow, Store } from "./store.ts";
 
@@ -59,10 +59,15 @@ export function projectEntries(
   const first = rows[0];
   const last = rows.at(-1);
   if (!first || !last) return [];
-  const projected = projectRows({ home, store, conversationId }, rows, fileRefsByEntryId);
+  const scope: ProjectionScope = { home, store, conversationId };
+  const projected = projectRows(scope, rows, fileRefsByEntryId);
   const { entries, tally } = tallyEntries(
     projected,
-    lastTurnStart(projected.slice(0, 1)) === 0 ? NEW_TURN : tallyBefore({ home, store, conversationId }, first.seq),
+    tallyBefore(
+      scope,
+      first.seq,
+      projected.find((entry) => entry.kind !== "hidden"),
+    ),
   );
   rememberTally(store, conversationId, { seq: last.seq, entryId: last.entryId, tally });
   return entries;
@@ -91,16 +96,22 @@ function rememberTally(store: Store, conversationId: string, at: TallyAt): void 
 
 const FIRST_LOOKBACK = 32;
 
-/** The tally of the turn that the entry at `seq` goes on with. */
-function tallyBefore(scope: ProjectionScope, seq: number): TurnTally {
+/**
+ * The tally of the turn that the entries from `seq` on go on with, read back only as far as that turn's start. `next`:
+ * the first of them that is shown; when it begins a turn itself, what came before is not needed.
+ */
+function tallyBefore(scope: ProjectionScope, seq: number, next: ProjectedEntry | undefined): TurnTally {
   const { store, conversationId } = scope;
   const newest = tallies.get(store)?.get(conversationId);
   if (newest?.seq === seq - 1 && store.entryIdAt(conversationId, newest.seq) === newest.entryId) return newest.tally;
-  for (let limit = FIRST_LOOKBACK; ; limit *= 4) {
-    const rows = store.entries(conversationId, limit, seq);
-    const projected = projectRows(scope, rows, undefined, false);
-    const start = lastTurnStart(projected);
-    if (start !== undefined || rows.length < limit) return tallyEntries(projected.slice(start ?? 0)).tally;
+  let turn: ProjectedEntry[] = [];
+  let from: number | undefined = seq;
+  for (let size = FIRST_LOOKBACK; ; size *= 2) {
+    const start = lastTurnStart(next ? [...turn, next] : turn);
+    if (start !== undefined || from === undefined) return tallyEntries(turn.slice(start ?? 0)).tally;
+    const older = store.entries(conversationId, size, from);
+    turn = [...projectRows(scope, older, undefined, false), ...turn];
+    from = older.length < size ? undefined : older[0]?.seq;
   }
 }
 

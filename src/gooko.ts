@@ -554,7 +554,7 @@ export class Gooko {
 
   #updatePrCache(id: string, pr?: PrInfo): void {
     if (pr) this.#store.upsertConversationPrEntity(id, pr);
-    if (updatePrSummary(this.#store, this.#prCache, id, prSummaryFromInfo(pr))) this.#host.listChanged();
+    if (updatePrSummary(this.#store, this.#prCache, id, pr && prSummaryFromInfo(pr))) this.#host.listChanged();
   }
 
   #trackJob(job: Promise<void>): void {

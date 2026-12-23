@@ -5,6 +5,7 @@ import { extractCommandUserPayload, projectUserText } from "./files/user-entry.t
 import type {
   PrBadge,
   PrInfo,
+  PrTone,
   SearchConversationHit,
   SearchEntityHit,
   SearchEntityKind,
@@ -1017,7 +1018,7 @@ export class SearchIndex {
     const subtitle = parsedEntity?.subtitle || "github.com";
     const iconKind = parsedEntity?.iconKind || "github";
     const title = pr.title?.trim() ? `#${pr.number} ${pr.title.trim()}` : parsedEntity?.title || `PR #${pr.number}`;
-    const meta = JSON.stringify({ prState: pr.draft ? "DRAFT" : pr.state, prNumber: pr.number });
+    const meta = JSON.stringify({ prState: pr.draft && pr.state === "OPEN" ? "DRAFT" : pr.state, prNumber: pr.number });
     const convRow = this.#stmt("SELECT COALESCE(last_activity_at, created_at) AS ts FROM conversations WHERE id = ?").get(conversationId) as
       | { ts: number }
       | undefined;
@@ -1363,6 +1364,12 @@ export class SearchIndex {
         ) as EntityRow[];
 
         const grouped = new Map<string, { hit: SearchEntityHit; score: number }>();
+        // The session's own pull request as its row shows it now; another one as it was last stored.
+        const prToneFor = (row: EntityRow, stored?: string): { prTone?: PrTone } => {
+          const live = row.kind === "pr" ? prLookup?.(row.conversation_id) : undefined;
+          if (live && extractUrlEntity(live.url)?.key === row.key) return { prTone: live.tone };
+          return stored ? { prTone: prToneOf({ state: stored }) } : {};
+        };
 
         for (const row of rows) {
           const hay = entityHaystack(row.key, row.title, row.subtitle, row.url, row.icon_kind);
@@ -1391,7 +1398,7 @@ export class SearchIndex {
                 count: existing.hit.count + 1,
                 ...(!existing.hit.url && row.url ? { url: row.url } : {}),
                 ...(!existing.hit.iconKind && row.icon_kind ? { iconKind: row.icon_kind } : {}),
-                ...(!existing.hit.prTone && meta?.prState ? { prTone: prToneOf({ state: meta.prState }) } : {}),
+                ...(existing.hit.prTone ? {} : prToneFor(row, meta?.prState)),
                 ...(existing.hit.prNumber === undefined && meta?.prNumber !== undefined ? { prNumber: meta.prNumber } : {}),
                 ...(existingIsBare && candidateIsRich ? { title: candidateTitle } : {}),
               },
@@ -1424,7 +1431,7 @@ export class SearchIndex {
               entryId: row.entry_id,
               timestampMs: row.timestamp_ms,
               count: 1,
-              ...(meta?.prState ? { prTone: prToneOf({ state: meta.prState }) } : {}),
+              ...prToneFor(row, meta?.prState),
               ...(meta?.prNumber !== undefined ? { prNumber: meta.prNumber } : {}),
             },
           });

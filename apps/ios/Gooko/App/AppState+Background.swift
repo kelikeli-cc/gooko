@@ -201,7 +201,6 @@ extension AppState {
             }
         }
         scheduleClientStateSync()
-        syncPushBadgeCount()
         Task { [weak self] in
             await self?.reconcilePushRegistration()
             self?.syncPushBadgeCount()

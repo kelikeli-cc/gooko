@@ -1,4 +1,4 @@
-// Desktop notifications, Dock badge counting (assistants' unread messages plus tasks stuck on the person), and avatar
+// Desktop notifications, the Dock's number (the server's, src/server-badges.ts), and avatar
 // PNG resolution/caching (Electron main). Which notification to show, with what words, is the server's decision (src/push/routing.ts): it sends `notify` and this draws it.
 import { createHash } from "node:crypto";
 import fs from "node:fs";

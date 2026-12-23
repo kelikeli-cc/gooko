@@ -228,21 +228,8 @@ export const sessionStyles = stylex.create({
     color: colors.muted,
     fontVariantNumeric: "tabular-nums",
   },
-  prCardIcon: {
-    flexShrink: 0,
-    color: colors.muted,
-  },
-  prCardSep: {
-    color: colors.faint,
-  },
-  prCardState: {
-    fontWeight: 500,
-  },
   toneSuccess: {
     color: colors.ok,
-  },
-  tonePurple: {
-    color: colors.merged,
   },
   toneDanger: {
     color: colors.danger,

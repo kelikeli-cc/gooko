@@ -12,6 +12,7 @@ import type { FileObject } from "../protocol.ts";
 import { parseFileInputs } from "../server-parse.ts";
 import type { MethodsIn } from "../shared/methods.ts";
 import { prToneOf } from "../shared/pr-tone.ts";
+import { sessionPrs } from "../tasks/cleanup.ts";
 import { withAutomation } from "../tools.ts";
 import { nextSteps } from "./next-steps.ts";
 import { resolveSessionWorkspace, safeRealPath } from "./workspace.ts";
@@ -102,7 +103,8 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
             ...facts,
             git,
             pr,
-            merged: (pr?.tone ?? (own ? ctx.prSummary(row.id)?.tone : undefined)) === "merged",
+            // As its task goes by it: another pull request still followed is work that goes on.
+            merged: (pr ? pr.tone === "merged" : own) && sessionPrs(ctx.store, row.id, ctx.prSummary(row.id)).merged,
             done: Boolean(task?.doneAt),
             ...(task?.status.reason === "ready" ? { ready: { line: task.status.line } } : {}),
           },
@@ -112,7 +114,7 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
         workspaces,
         activeWorkspace: activePath,
         availableRepos,
-        git: git && { ...git, ...(pr ? { pr } : {}) },
+        git: git && { ...git, pr },
         setupLog,
         setupProgress: ctx.buildSetupProgress(row, project, setupLog),
         runner: ctx.runner.status(row.id, hasStartScript),

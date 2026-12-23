@@ -378,7 +378,7 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
     });
   }, []);
   const taskActions = useTaskActions(client);
-  // "New task": the one dialog a task starts from (⌘N, the sidebar's first row, a project's "+", a message action, ⌘K).
+  // "New task": the one dialog a task starts from (⌘N, the sidebar's first row, a project's "+", selected text, ⌘K).
   const [newTask, setNewTask] = useState<NewTaskSeed | null>(null);
   const [newTaskMounted, setNewTaskMounted] = useState(false);
   if (newTask && !newTaskMounted) setNewTaskMounted(true);

@@ -2,6 +2,7 @@
 // are the server's (`steps` and `next` of `session_info`, src/sessions/next-steps.ts); this words them.
 import type { SessionStep, SessionStepKind } from "../../../../../src/protocol.ts";
 import type { PlainMessageKey } from "../../i18n.ts";
+import type { SessionInfoData } from "./sessionInfo.ts";
 
 export const STEP_LABEL = {
   resolve_conflicts: "session.resolveConflicts",
@@ -11,6 +12,10 @@ export const STEP_LABEL = {
   open_pr: "session.commitAndPr",
   finish: "tasks.markDone",
 } as const satisfies Record<SessionStepKind, PlainMessageKey>;
+
+/** The steps still to take: `finish` goes as soon as the task is finished, before the server is asked again. */
+export const stepsLeft = (data: SessionInfoData | undefined, done: boolean): readonly SessionStep[] =>
+  (data?.steps ?? []).filter((step) => !(step.kind === "finish" && done));
 
 /** What a step's button does: its message goes out as the person's own, or the app does it. */
 export function runStep(

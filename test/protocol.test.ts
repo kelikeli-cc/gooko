@@ -201,7 +201,7 @@ test("an app below the protocol window is welcomed and answered, but sent no con
   const none = () => () => undefined;
   const gooko = {
     handle: async (method: string) => (method === "history_around" ? around : {}),
-    tasks: { watch: none, tasks: { list: () => [] } },
+    tasks: { watch: none, blockedSeen: () => 0, tasks: { list: () => [] } },
     projects: () => [],
     assistants: () => [],
     watchProjects: none,
