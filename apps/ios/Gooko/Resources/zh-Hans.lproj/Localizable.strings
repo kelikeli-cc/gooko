@@ -293,9 +293,9 @@
 "session.setup.preparing" = "初始化中…";
 "session.setup.failed" = "初始化失败";
 "session.next.header" = "下一步";
-"session.next.resolveConflicts" = "解决合并冲突";
-"session.next.fixCi" = "修复失败的 CI";
-"session.next.addressReviews" = "处理审查意见";
+"session.next.resolveConflicts" = "解决冲突";
+"session.next.fixCi" = "修复 CI";
+"session.next.addressReviews" = "处理评论";
 "session.next.commitAndPr" = "提交并创建 PR";
 "pr.state.openBadge" = "进行中";
 "pr.state.draft" = "草稿";
@@ -304,7 +304,7 @@
 "pr.state.failed" = "CI 失败";
 "pr.state.pending" = "CI 运行中";
 "pr.mergeable.ready" = "可合并";
-"pr.mergeable.conflicting" = "存在冲突";
+"pr.mergeable.conflicting" = "有冲突";
 "pr.mergeable.checking" = "检查中";
 
 /* Chat */

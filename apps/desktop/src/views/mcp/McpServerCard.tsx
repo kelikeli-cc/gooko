@@ -3,6 +3,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { memo, useMemo, useState } from "react";
+import { ScopeToggle } from "@/components/ScopeToggle";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/Menu";
@@ -21,7 +22,6 @@ import { type Translate, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { settingsStyles } from "../settings/settings.styles.ts";
 import { IntegrationLogo } from "./IntegrationLogo.tsx";
-import { McpScopeToggle } from "./McpScopeToggle.tsx";
 import { mcpState } from "./presets.ts";
 
 export interface McpServerCardProps {
@@ -232,7 +232,7 @@ export const McpServerCard = memo(function McpServerCard({
 
             <div {...stylex.props(styles.drawerRow)}>
               <span {...stylex.props(styles.drawerLabel)}>{t("mcp.scopeLabel")}</span>
-              <McpScopeToggle scopes={item.scopes} onChange={(scopes) => onChangeScopes(item, scopes)} />
+              <ScopeToggle scopes={item.scopes} onChange={(scopes) => onChangeScopes(item, scopes)} />
             </div>
 
             {probe && probe.tools.length > 0 ? (

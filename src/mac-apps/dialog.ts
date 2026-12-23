@@ -14,7 +14,7 @@ import type { MacAppId } from "../protocol.ts";
 import { clientUiLanguage } from "../reply-language.ts";
 import { DEFAULT_TIMEZONE } from "../routines/cron.ts";
 import { loadSettings, saveSettings } from "../settings.ts";
-import { safeSlice } from "../shared/message-format.ts";
+import { cut } from "../shared/message-format.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { calendarDay, localIso, personTimeZone, wallClockTime } from "../time-zone.ts";
 import { MacAppRefused, type MacApps, type MacData, type MacEvent, type MacReminder, type MacShortcut, type MacWhen, RUN_MS } from "./helper.ts";
@@ -314,7 +314,6 @@ function found<T>(data: MacData, items: readonly T[], view: (item: T, whole: boo
   };
 }
 
-const cut = (text: string, max: number) => (text.length > max ? `${safeSlice(text, 0, max - 1)}…` : text);
 const shortNotes = (notes: string | undefined, whole: boolean) => (notes === undefined || whole ? notes : cut(notes, LISTED_NOTES));
 
 function reminderView(item: MacReminder, zone: string, whole: boolean) {

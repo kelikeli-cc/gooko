@@ -4,10 +4,10 @@
 import * as stylex from "@stylexjs/stylex";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, type ReactNode } from "react";
+import { ScopeToggle } from "@/components/ScopeToggle";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
 import { Switch } from "@/components/ui/Switch";
-import { ToggleGroup } from "@/components/ui/ToggleGroup";
 import { IconCalendar, IconCheckCircle2, IconCrossMedium, IconLayersTwo, IconSquareArrowTopRight } from "@/icons/central";
 import { colors } from "@/theme/tokens.stylex";
 import type { AutomationControlSettings, MacAppId, MacAppStatus, MacAppsStatus, McpRoleScope } from "../../../../../src/protocol.ts";
@@ -21,7 +21,6 @@ import { SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 
 const APPS: readonly MacAppId[] = ["reminders", "calendar", "shortcuts"];
-const ROLES = ["main", "session", "run"] as const;
 /** Where this is not a Mac, or it gives no icon. */
 const ICONS = { reminders: IconCheckCircle2, calendar: IconCalendar, shortcuts: IconLayersTwo } as const;
 
@@ -172,17 +171,11 @@ export function MacAppsSection({ client }: { client: GookoClient }) {
                 <div {...stylex.props(settingsStyles.row, styles.scopes)}>
                   <span {...stylex.props(settingsStyles.labelDesc)}>{t("mcp.scopeLabel")}</span>
                   <span {...stylex.props(settingsStyles.control)}>
-                    <ToggleGroup<keyof McpRoleScope>
-                      size="sm"
-                      aria-label={t("macApps.scopeOf", { app: name })}
+                    <ScopeToggle
+                      label={t("macApps.scopeOf", { app: name })}
                       disabled={change.isPending}
-                      value={ROLES.filter((role) => scopes[role])}
-                      onChange={(next) => save(id, { scopes: { main: next.includes("main"), session: next.includes("session"), run: next.includes("run") } })}
-                      items={[
-                        { value: "main", label: t("mcp.scopeMain") },
-                        { value: "session", label: t("mcp.scopeSession") },
-                        { value: "run", label: t("mcp.scopeRun") },
-                      ]}
+                      scopes={scopes}
+                      onChange={(next) => save(id, { scopes: next })}
                     />
                   </span>
                 </div>

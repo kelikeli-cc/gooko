@@ -4,12 +4,12 @@
 import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
+import { ScopeToggle } from "@/components/ScopeToggle";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toaster";
-import { ToggleGroup } from "@/components/ui/ToggleGroup";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowRotateClockwise, IconCircleInfo, IconGlobe2, IconMacbook, IconSquareArrowTopRight, IconStopCircle } from "@/icons/central";
 import { type AutomationControlSettings, type GookoClient, type McpRoleScope, useClient } from "../client.ts";
@@ -26,8 +26,6 @@ import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHe
 import { CardSkeleton } from "./settings/SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings/settings.styles.ts";
 import { useHasOtherPeople } from "./settings/useHasOtherPeople.ts";
-
-const ROLES = ["main", "session", "run"] as const;
 
 export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const t = useT();
@@ -99,24 +97,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
         <small {...stylex.props(settingsStyles.labelDesc)}>{t("mcp.scopeLabel")}</small>
       </span>
       <span {...stylex.props(settingsStyles.control)}>
-        <ToggleGroup<keyof McpRoleScope>
-          size="sm"
-          aria-label={t("mcp.scopeLabel")}
-          disabled={saving || !owner}
-          value={ROLES.filter((role) => current.scopes[role])}
-          onChange={(next) => {
-            const set = new Set(next);
-            updateControl(target, {
-              ...current,
-              scopes: { main: set.has("main"), session: set.has("session"), run: set.has("run") },
-            });
-          }}
-          items={[
-            { value: "main", label: t("mcp.scopeMain") },
-            { value: "session", label: t("mcp.scopeSession") },
-            { value: "run", label: t("mcp.scopeRun") },
-          ]}
-        />
+        <ScopeToggle disabled={saving || !owner} scopes={current.scopes} onChange={(scopes) => updateControl(target, { ...current, scopes })} />
       </span>
     </div>
   );

@@ -2,6 +2,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ScopeToggle } from "@/components/ScopeToggle";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
@@ -19,7 +20,6 @@ import { Icon } from "../../icon.tsx";
 import { errorText } from "../settings/queries.ts";
 import { hasMalformedMcpImportJson } from "./import-syntax.ts";
 import { type McpLayer, McpLayerField } from "./McpLayerField.tsx";
-import { McpScopeToggle } from "./McpScopeToggle.tsx";
 import { McpValueRows } from "./McpValueRows.tsx";
 import { mcpStyles } from "./mcp.styles.ts";
 import { DEFAULT_SCOPES, mcpAdvancedOpen, type RemotePreset } from "./presets.ts";
@@ -529,7 +529,7 @@ export function McpEditorDialog({
                     <div {...stylex.props(mcpStyles.formField)}>
                       <span {...stylex.props(mcpStyles.fieldLabel)}>{t("mcp.scopeLabel")}</span>
                       <div {...stylex.props(styles.scopesInline)}>
-                        <McpScopeToggle scopes={scopes} onChange={setScopes} />
+                        <ScopeToggle scopes={scopes} onChange={setScopes} />
                       </div>
                     </div>
                   </div>
