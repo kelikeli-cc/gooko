@@ -95,6 +95,9 @@ export function WorkspacePreview({ state }: { state: PreviewState }) {
   const shown = EXAMPLES[index]!;
   return (
     <div inert aria-hidden="true" {...stylex.props(styles.stage)}>
+      <p key={example ? shown.caption : "setup"} {...stylex.props(styles.caption, styles.fades, styles.captionIn, leaving && styles.gone)}>
+        {t(example ? shown.caption : "onboarding.preview.setupCaption")}
+      </p>
       <div {...stylex.props(styles.window)}>
         <div {...stylex.props(styles.sidebar)}>
           <span {...stylex.props(styles.lights)}>
@@ -177,9 +180,6 @@ export function WorkspacePreview({ state }: { state: PreviewState }) {
           </span>
         </div>
       </div>
-      <p key={example ? shown.caption : "setup"} {...stylex.props(styles.caption, styles.fades, styles.captionIn, leaving && styles.gone)}>
-        {t(example ? shown.caption : "onboarding.preview.setupCaption")}
-      </p>
     </div>
   );
 }

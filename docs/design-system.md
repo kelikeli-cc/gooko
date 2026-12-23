@@ -23,7 +23,8 @@ Three levels, no more:
 First-run setup is the one screen in two halves: on the left one thing to do at a time, on the panel color, with 36 px
 buttons and the main action first; on the right a picture of the app that fills in as setup goes on
 (`apps/desktop/src/views/onboarding/WorkspacePreview.tsx`), on `colors.stageWash`, the only tinted ground in the app.
-Its cards are `colors.tray` without an edge, rounded `lg`; a logo in one stands on a white tile.
+The picture is a close look, not a small whole: it runs off the right and the bottom, with all it says kept inside.
+The cards of a step are `colors.tray` without an edge, rounded `lg`; a logo in one stands on a white tile.
 What a step holds is centered a little above the middle; a fold at its end hangs from it (`shellStyles.hang`), so opening
 it moves nothing. A sign-in takes the step's place instead of opening a dialog, and does not ask what it can tell
 (`apps/desktop/src/views/settings/loginFlow.ts`).
