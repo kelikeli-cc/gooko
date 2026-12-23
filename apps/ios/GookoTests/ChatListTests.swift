@@ -988,7 +988,8 @@ struct ChatListTests {
                     onNearTopEdgeChange: { _ in },
                     onNeedOlder: {},
                     onContinue: {},
-                    onSelectText: { _ in }
+                    onSelectText: { _ in },
+                    onOpenQuote: { _ in }
                 )
                 .overlay(alignment: .bottomTrailing) {
                     if !isNearBottom {
