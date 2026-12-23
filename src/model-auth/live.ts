@@ -89,7 +89,9 @@ export class ModelAuthLive {
       }, delay);
       this.#timer.unref();
     };
-    void this.manager.repairLink();
+    const repaired = this.manager.repairLink();
+    // First-run setup opens on this list: read before someone waits for it.
+    if (!this.#store.answeredBefore()) void repaired.then(() => this.manager.providers()).catch(() => undefined);
     run(FIRST_CHECK_MS);
   }
 

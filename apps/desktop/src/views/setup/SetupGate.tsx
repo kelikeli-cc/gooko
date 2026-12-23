@@ -2,10 +2,13 @@
 // per connection; a working install answers with none and the workspace stays. Git is installed on the host only.
 
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
+import { Loading } from "@/components/ui/Skeleton";
+import { Spinner } from "@/components/ui/Spinner";
 import { toast } from "@/components/ui/Toaster";
 import type { SetupStatus } from "../../../../../src/setup/types.ts";
 import { type GookoClient, useClient } from "../../client.ts";
 import { resetModels } from "../../models.ts";
+import { shellStyles } from "../onboarding/OnboardingShell.styles.ts";
 import { OnboardingShell } from "../onboarding/OnboardingShell.tsx";
 import { onReopenSetup } from "./setupSteps.ts";
 
@@ -30,6 +33,8 @@ export function SetupGate({
 }) {
   const owner = useClient(client, () => client.selfInfo?.user?.role === "owner");
   const isLocal = useClient(client, () => client.isLocal);
+  // Not known for a moment after pairing: said only once it is.
+  const remote = useClient(client, () => Boolean(client.selfInfo ?? client.connection) && !client.isLocal);
   const [status, setStatus] = useState<SetupStatus | undefined>();
   const [checked, setChecked] = useState(false);
   const [later, setLater] = useState(false);
@@ -93,7 +98,14 @@ export function SetupGate({
   }, [waitForFirstCheck, checked]);
 
   // Between pairing and the first step: the same page, its picture already showing the host as done.
-  const handoff = <OnboardingShell stage={hostStep ? { at: 2, of: 3 } : { at: 1, of: 2 }} preview={{ remote: !isLocal, host: "done", account: "pending" }} />;
+  // A slow answer shows that something is under way.
+  const handoff = (
+    <OnboardingShell stage={hostStep ? { at: 2, of: 3 } : { at: 1, of: 2 }} preview={{ remote, host: "done", account: "pending" }}>
+      <Loading xstyle={shellStyles.waiting}>
+        <Spinner size={16} />
+      </Loading>
+    </OnboardingShell>
+  );
   if (waitForFirstCheck && !later && !checked && (!connected || owner)) {
     return handoff;
   }

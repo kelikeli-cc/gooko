@@ -119,6 +119,7 @@ export const shellStyles = stylex.create({
     animationTimingFunction: layout.ease,
     animationFillMode: "backwards",
   },
+  waiting: { display: "grid", placeItems: "center", color: colors.muted },
   // Over the title: Gooko's face or the way back.
   over: { display: "flex", marginBottom: -8 },
   // Around a fold that ends a screen: opened, it hangs from the column without moving what is centered.

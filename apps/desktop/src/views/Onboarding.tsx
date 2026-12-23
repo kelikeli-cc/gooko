@@ -88,6 +88,11 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
     setClipLink(found);
   }, [client]);
 
+  // The page after this one, so the button doesn't wait for its code.
+  useEffect(() => {
+    void import("./setup/FirstRunSetup.tsx").catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     void refreshLocal();
     void checkClipboard();

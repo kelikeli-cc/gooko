@@ -99,6 +99,26 @@ test("what is listed as signed in is what a conversation's Pi would see: not the
   }
 });
 
+test("the sign-ins read once are there at once, also later and on a new install, and read again after a change", async (t) => {
+  const home = testHome(scratch("model-auth-list"));
+  const auth = new ModelAuthManager(home, () => undefined);
+  const quick = async () => {
+    const started = performance.now();
+    const list = await auth.providers();
+    return { list, ms: performance.now() - started };
+  };
+  // Reading writes the empty sign-in file a new install lacks; that is no change.
+  assert.ok((await quick()).list.length > 0);
+  // A worker takes longer to start than this.
+  assert.ok((await quick()).ms < 150);
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now + 10 * 60_000);
+  assert.ok((await quick()).ms < 150, "an old list is answered while it is read again");
+  t.mock.restoreAll();
+  writeFileSync(authFile(home.piDir), JSON.stringify({ deepseek: { type: "api_key", key: "sk-test-key" } }));
+  assert.equal((await quick()).list.find((p) => p.id === "deepseek")?.configured, true);
+});
+
 test("a login can be cancelled, and a new one ends the one before", async () => {
   const home = testHome(scratch("model-auth-cancel"));
   const auth = new ModelAuthManager(home, () => undefined);

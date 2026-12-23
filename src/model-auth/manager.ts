@@ -17,6 +17,9 @@ const WORKER = fileURLToPath(new URL("./worker.ts", import.meta.url));
 /** A login nobody finishes is dropped after this long (a device code lasts about as long). */
 const LOGIN_LIMIT_MS = 15 * 60_000;
 const MAX_ANSWER = 16_384;
+const PROVIDERS_FRESH_MS = 30_000;
+/** `{}` */
+const EMPTY_FILE = 2;
 const METHODS = new Set(["oauth", "api_key"]);
 const PROVIDER_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const knownProvider = (provider: string) => {
@@ -102,7 +105,8 @@ export class ModelAuthManager {
     const statTag = (file: string) => {
       try {
         const st = statSync(file);
-        return `${st.mtimeMs}:${st.size}`;
+        // Reading the sign-ins writes an empty file where there was none: still none.
+        return st.size <= EMPTY_FILE ? "-" : `${st.mtimeMs}:${st.size}`;
       } catch {
         return "-";
       }
@@ -110,9 +114,19 @@ export class ModelAuthManager {
     return `${statTag(join(this.#home.piDir, "auth.json"))}\0${statTag(join(this.#home.piDir, "models.json"))}\0${proxyFor(this.#home).url ?? ""}`;
   }
 
+  /**
+   * What can be signed in to. A list read before is answered at once while the files it came from are the same, and read
+   * again behind the answer once it is old: the worker takes half a second or more, and someone looks at an empty page.
+   */
   async providers(): Promise<readonly WorkerProvider[]> {
     const sig = this.#providersSignature();
-    if (this.#providersCache?.sig === sig && Date.now() - this.#providersCache.at < 30_000) return this.#providersCache.list;
+    const known = this.#providersCache?.sig === sig ? this.#providersCache : undefined;
+    if (!known) return this.#readProviders(sig);
+    if (Date.now() - known.at >= PROVIDERS_FRESH_MS) void this.#readProviders(sig).catch(() => undefined);
+    return known.list;
+  }
+
+  #readProviders(sig: string): Promise<readonly WorkerProvider[]> {
     if (this.#providersInFlight?.sig === sig) return this.#providersInFlight.promise;
     const promise = runWorker(this.#home, ["list"])
       .then((output) => {
