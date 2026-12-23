@@ -113,11 +113,8 @@ export const sceneStyles = stylex.create({
     boxShadow: shadows.pop,
   },
   cardHead: { display: "flex", alignItems: "center", gap: 10, fontWeight: 500, color: colors.strong },
-  // Every row is a mark and its text: checks, dots and icons stand on one middle line, and what they say on one edge.
   step: { display: "flex", alignItems: "center", gap: 9, color: colors.text },
   mark: { display: "grid", flexShrink: 0, placeItems: "center", width: 16, height: 16 },
-  // Under a face the marks stand in its middle, the text under the title.
-  underFace: { width: 22, marginInlineEnd: 1 },
   // A ring has room around it; this puts its line on the edge of the text over it.
   flush: { marginInlineStart: -1 },
   marked: { display: "grid", gridArea: "1 / 1", placeItems: "center" },
@@ -137,9 +134,9 @@ export const sceneStyles = stylex.create({
   },
   quiet: { color: colors.muted },
   when: { display: "inline-flex", alignItems: "center", gap: 5, marginInlineStart: "auto", fontSize: 12, fontWeight: 400, color: colors.muted },
-  // Its text starts where the title and the step over it start.
-  list: { display: "flex", flexDirection: "column", gap: 8, paddingBlock: 12, borderRadius: radii.sm, backgroundColor: colors.chip },
-  point: { display: "flex", alignItems: "center", gap: 9, color: colors.strong },
+  // The same room on every side, and each dot close to what it marks.
+  list: { display: "flex", flexDirection: "column", gap: 8, padding: 12, borderRadius: radii.sm, backgroundColor: colors.chip },
+  point: { display: "flex", alignItems: "center", gap: 8, color: colors.strong },
   dot: { flexShrink: 0, width: 4, height: 4, borderRadius: "50%", backgroundColor: colors.hint },
 
   // The computer at home, and the phone in hand over it.
@@ -226,6 +223,8 @@ export const sceneStyles = stylex.create({
   },
   phoneSend: { display: "grid", placeItems: "center", width: 24, height: 24, borderRadius: "50%", backgroundColor: colors.button, color: colors.onButton },
   attachment: { display: "flex", flexDirection: "column", gap: 6, padding: 12, borderRadius: radii.md, backgroundColor: colors.chip },
+  // Under the name of the file, as its content.
+  summary: { display: "flex", flexDirection: "column", gap: 6, paddingInlineStart: 25 },
   attachmentName: { display: "flex", alignItems: "center", gap: 9, paddingBottom: 2, fontWeight: 500, color: colors.strong },
   line: { display: "block", flexShrink: 0, height: 5, borderRadius: radii.pill, backgroundColor: colors.chipHover },
 
@@ -251,8 +250,6 @@ export const sceneStyles = stylex.create({
     borderTopColor: colors.line,
     fontSize: 12,
   },
-  status: { display: "flex", alignItems: "center", gap: 9, gridArea: "1 / 1" },
-  statusDot: { width: 6, height: 6, borderRadius: "50%", backgroundColor: colors.hint },
-  warn: { backgroundColor: colors.warn },
+  status: { gridArea: "1 / 1" },
   waiting: { fontWeight: 500, color: colors.strong },
 });

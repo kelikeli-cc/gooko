@@ -95,18 +95,8 @@ function Task({ title, steps }: { title: string; steps: readonly { key: PlainMes
         ))}
       </span>
       <span {...stylex.props(styles.taskFoot)}>
-        <span {...stylex.props(styles.status, styles.busy, styles.at(over))}>
-          <span {...stylex.props(styles.mark, styles.flush)}>
-            <span {...stylex.props(styles.statusDot)} />
-          </span>
-          {t("onboarding.preview.working")}
-        </span>
-        <span {...stylex.props(styles.status, styles.waiting, styles.fadeIn, styles.at(over))}>
-          <span {...stylex.props(styles.mark, styles.flush)}>
-            <span {...stylex.props(styles.statusDot, styles.warn)} />
-          </span>
-          {t("onboarding.preview.review")}
-        </span>
+        <span {...stylex.props(styles.status, styles.busy, styles.at(over))}>{t("onboarding.preview.working")}</span>
+        <span {...stylex.props(styles.status, styles.waiting, styles.fadeIn, styles.at(over))}>{t("onboarding.preview.review")}</span>
       </span>
     </span>
   );
@@ -155,7 +145,9 @@ function AwayScene() {
             </span>
             {t("onboarding.preview.awayFile")}
           </span>
-          <Points of={["onboarding.preview.point1", "onboarding.preview.point2", "onboarding.preview.point3"]} at={2800} />
+          <span {...stylex.props(styles.summary)}>
+            <Points of={["onboarding.preview.point1", "onboarding.preview.point2", "onboarding.preview.point3"]} at={2800} />
+          </span>
         </span>
         <Reply at={3600}>{t("onboarding.preview.awayReply")}</Reply>
         <span {...stylex.props(styles.phoneComposer)}>
@@ -185,18 +177,15 @@ function DailyScene() {
       <Ask at={150}>{t("onboarding.preview.dailyAsk")}</Ask>
       <div {...stylex.props(styles.card, styles.arrive, styles.at(650))}>
         <span {...stylex.props(styles.cardHead)}>
-          <Face size={22} />
           {t("onboarding.preview.dailyTitle")}
           <span {...stylex.props(styles.when)}>
             <Icon icon={IconClock} size={14} />
             {t("onboarding.preview.dailyTime")}
           </span>
         </span>
-        <Step underFace doneAt={1800}>
-          {t("onboarding.preview.dailyStep")}
-        </Step>
+        <Step doneAt={1800}>{t("onboarding.preview.dailyStep")}</Step>
         <span {...stylex.props(styles.list, styles.fadeIn, styles.at(1950))}>
-          <Points underFace of={["onboarding.preview.change1", "onboarding.preview.change2", "onboarding.preview.change3"]} at={2000} />
+          <Points dots of={["onboarding.preview.change1", "onboarding.preview.change2", "onboarding.preview.change3"]} at={2000} />
         </span>
       </div>
       <Reply at={2900}>{t("onboarding.preview.dailyReply")}</Reply>
@@ -205,13 +194,11 @@ function DailyScene() {
 }
 
 /** Three short lines, each a little sooner after the last. */
-function Points({ of, at, underFace }: { of: readonly [PlainMessageKey, PlainMessageKey, PlainMessageKey]; at: number; underFace?: boolean }) {
+function Points({ of, at, dots }: { of: readonly [PlainMessageKey, PlainMessageKey, PlainMessageKey]; at: number; dots?: boolean }) {
   const t = useT();
   return of.map((key, i) => (
     <span key={key} {...stylex.props(styles.point, styles.arrive, styles.at(at + [0, 180, 320][i]!))}>
-      <span {...stylex.props(styles.mark, underFace && styles.underFace)}>
-        <span {...stylex.props(styles.dot)} />
-      </span>
+      {dots && <span {...stylex.props(styles.dot)} />}
       {t(key)}
     </span>
   ));
@@ -226,19 +213,19 @@ function Reply({ at, children }: { at: number; children: ReactNode }) {
 }
 
 /** With no `at` it is there with what holds it. */
-function Step({ at, doneAt, underFace, children }: { at?: number; doneAt: number; underFace?: boolean; children: ReactNode }) {
+function Step({ at, doneAt, children }: { at?: number; doneAt: number; children: ReactNode }) {
   return (
     <span {...stylex.props(styles.step, at !== undefined && styles.arrive, at !== undefined && styles.at(at))}>
-      <Mark at={doneAt} underFace={underFace} />
+      <Mark at={doneAt} />
       {children}
     </span>
   );
 }
 
 /** A spinner until `at`, then a check in its place. */
-function Mark({ at, underFace }: { at: number; underFace?: boolean }) {
+function Mark({ at }: { at: number }) {
   return (
-    <span {...stylex.props(styles.mark, underFace ? styles.underFace : styles.flush)}>
+    <span {...stylex.props(styles.mark, styles.flush)}>
       <span {...stylex.props(styles.marked, styles.busy, styles.at(at))}>
         <Spinner size={14} />
       </span>
