@@ -28,7 +28,11 @@ export interface FirstModelOptions {
   readonly poke: () => void;
   readonly stopped: () => boolean;
   readonly test?: (home: GookoHome, model: string) => Promise<ModelTest>;
+  readonly retryMs?: number;
 }
+
+/** A sign-in restarts the Pi that lists the models, which can cut the question off: asked again this often. */
+const TRIES = 3;
 
 export class FirstModel {
   readonly #o: FirstModelOptions;
@@ -44,7 +48,7 @@ export class FirstModel {
   changed(): void {
     this.#o.poke();
     this.#again = true;
-    if (!this.#running) void this.#run().catch((error) => console.error("first model:", error instanceof Error ? error.message : error));
+    if (!this.#running) void this.#run();
   }
 
   #due(): boolean {
@@ -53,33 +57,51 @@ export class FirstModel {
 
   async #run(): Promise<void> {
     this.#running = true;
-    try {
-      while (this.#again) {
-        this.#again = false;
+    let failed = 0;
+    while (this.#again) {
+      this.#again = false;
+      try {
         if (this.#due()) await this.#settle();
+        failed = 0;
+      } catch (error) {
+        console.error("first model:", error instanceof Error ? error.message : error);
+        failed += 1;
+        if (failed >= TRIES) continue;
+        await new Promise((resolve) => setTimeout(resolve, this.#o.retryMs ?? 2_000).unref());
+        this.#again = true;
       }
-    } finally {
-      this.#running = false;
     }
+    this.#running = false;
   }
 
   async #settle(): Promise<void> {
     const { home, store, signedIn, available, use, poke, test = testModel } = this.#o;
     const providers = new Set(await signedIn());
     if (providers.size === 0) return;
-    const settings = settingsFor(home, store.accounts.owner().id);
-    let model = settings.mainModel ?? settings.assistantModel ?? settings.model;
-    if (!providers.has(model.split("/")[0] ?? "")) {
-      const reachable = ((await available()) as { provider: string; id: string }[]).filter((m) => providers.has(m.provider));
-      const pick = recommendedModel(reachable);
-      if (!pick || !this.#due()) return;
-      model = `${pick.provider}/${pick.id}`;
+    const chosen = () => {
+      const { mainModel, assistantModel, model } = settingsFor(home, store.accounts.owner().id);
+      return [mainModel ?? assistantModel ?? model, assistantModel ?? model, model];
+    };
+    const reached = (m: string) => providers.has(m.split("/")[0] ?? "");
+    const before = chosen();
+    let model = before[0]!;
+    if (!reached(model)) {
+      // One the owner already has for something else comes before a recommendation.
+      let next = before.find(reached);
+      if (!next) {
+        const pick = recommendedModel(((await available()) as { provider: string; id: string }[]).filter((m) => providers.has(m.provider)));
+        if (!pick) throw new Error(`no model of ${[...providers].join(", ")} is listed`);
+        next = `${pick.provider}/${pick.id}`;
+      }
+      // Chosen or signed in meanwhile: that is what counts, and it is looked at next.
+      if (this.#again || !this.#due() || chosen().join() !== before.join()) return;
+      model = next;
       await use(model);
-      // Its own change is no news.
-      this.#again = false;
+      if (this.#again) return;
     }
     const last = readModelTest(home);
-    if ((last?.ok && last.model === model) || !this.#due()) return;
+    if (last?.ok && last.model === model) return poke();
+    if (!this.#due()) return;
     if ((await test(home, model)).ok) poke();
   }
 }

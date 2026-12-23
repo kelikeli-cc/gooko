@@ -25,16 +25,21 @@ function setup(name: string, { skipped = true, passes = true } = {}) {
   const used: string[] = [];
   const tested: string[] = [];
   let pokes = 0;
+  /** What happens while the server waits. */
+  const during: { available?: () => void; use?: () => void } = {};
   const first: FirstModel = new FirstModel({
     home,
     store,
     signedIn: async () => signedIn,
-    available: async () => MODELS,
+    available: async () => {
+      await during.available?.();
+      return MODELS;
+    },
+    retryMs: 1,
     use: async (model) => {
       used.push(model);
       saveSettings(home, { model, assistantModel: model });
-      // What saving a default does in the server.
-      first.changed();
+      await during.use?.();
     },
     poke: () => {
       pokes += 1;
@@ -54,7 +59,7 @@ function setup(name: string, { skipped = true, passes = true } = {}) {
     await new Promise((resolve) => setTimeout(resolve, 20));
     return pokes - before;
   };
-  return { home, store, signedIn, used, tested, changed };
+  return { home, store, signedIn, used, tested, changed, during, first };
 }
 
 test("signed in later, in Settings, to another provider than the default's: its model becomes the default, is tested once and the greeting may go", async () => {
@@ -75,6 +80,40 @@ test("a default the sign-in reaches is kept, and a failed test is tried again on
   assert.deepEqual([s.used, s.tested], [[], ["anthropic/claude-sonnet-5-5"]]);
   await s.changed();
   assert.equal(s.tested.length, 2);
+});
+
+test("a model the owner picks while the server looks for one stays, and is the one tested", async () => {
+  for (const when of ["available", "use"] as const) {
+    const s = setup(`first-model-picked-${when}`);
+    s.signedIn.push("deepseek");
+    s.during[when] = () => {
+      delete s.during[when];
+      saveSettings(s.home, { model: "deepseek/mine", assistantModel: "deepseek/mine" });
+      s.first.changed();
+    };
+    await s.changed();
+    assert.deepEqual(s.used, when === "available" ? [] : ["deepseek/deepseek-chat"]);
+    assert.deepEqual(s.tested, ["deepseek/mine"], when);
+  }
+});
+
+test("a model list cut off by the restart a sign-in causes is asked for again", async () => {
+  const s = setup("first-model-cut-off");
+  s.signedIn.push("deepseek");
+  s.during.available = () => {
+    delete s.during.available;
+    throw new Error("Pi exited (code 0, signal null). ");
+  };
+  await s.changed();
+  assert.deepEqual(s.tested, ["deepseek/deepseek-chat"]);
+});
+
+test("the owner's model for tasks is taken before a recommendation when only the assistants' is out of reach", async () => {
+  const s = setup("first-model-own");
+  saveSettings(s.home, { model: "deepseek/mine" });
+  s.signedIn.push("deepseek");
+  await s.changed();
+  assert.deepEqual([s.used, s.tested], [["deepseek/mine"], ["deepseek/mine"]]);
 });
 
 test("while first-run setup asks for the model itself, the server picks none", async () => {
@@ -98,8 +137,17 @@ test("a new default reaches the conversation also when its Pi restarts for the s
     model: "anthropic/claude-sonnet-5-5",
   });
   saveSettings(home, { model: "anthropic/claude-sonnet-5-5", assistantModel: "anthropic/claude-sonnet-5-5" });
-  const setModel = () => Promise.reject(new Error("pi exited"));
-  await saveDefaultModel({ home, store, host: { setModel } as unknown as ConversationHost, assistants: () => [] }, "deepseek/deepseek-chat");
+  let told = 0;
+  const listChanged = () => {
+    told += 1;
+  };
+  const setModel = () => Promise.reject(new Error("Pi exited (code 0, signal null). "));
+  await saveDefaultModel({ home, store, host: { setModel, listChanged } as unknown as ConversationHost, assistants: () => [] }, "deepseek/deepseek-chat");
+  assert.equal(store.conversation(id)?.model, "deepseek/deepseek-chat");
+  assert.equal(told, 1);
+  // One Pi refused stays out.
+  const refuses = () => Promise.reject(new Error("set_model: Model not found"));
+  await saveDefaultModel({ home, store, host: { setModel: refuses, listChanged } as unknown as ConversationHost, assistants: () => [] }, "deepseek/gone");
   assert.equal(store.conversation(id)?.model, "deepseek/deepseek-chat");
 });
 

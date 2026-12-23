@@ -235,7 +235,8 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: Read
     ctx,
     people.map((u) => [u.id, before.get(u.id)!, settingsFor(ctx.home, u.id)] as const),
   );
-  ctx.modelsReady();
+  // Only what can bring a model within reach: each time may cost a test.
+  if ([...PERSONAL_MODEL_KEYS, "httpProxy", "httpProxyScope"].some((key) => key in patch)) ctx.modelsReady();
 }
 
 /** One model for tasks and assistants on the whole install, the conversations that follow the default included. */
@@ -256,8 +257,13 @@ async function followDefaults(ctx: DefaultsContext, changes: readonly (readonly 
   const uses = (d: { model: string; thinking?: string }, own: { model?: string; thinking?: string }) =>
     `${own.model ?? d.model} ${own.thinking ?? d.thinking ?? ""}`;
   const follow = async (id: string, { model, thinking }: { model: string; thinking?: string | undefined }) => {
-    // A sign-in just before restarts the conversation's Pi, which can cut this off: kept, it is what the next start uses.
-    await ctx.host.setModel(id, model, thinking).catch(() => ctx.store.setModel(id, model, thinking ?? null));
+    await ctx.host.setModel(id, model, thinking).catch((error: unknown) => {
+      // A sign-in just before restarts the conversation's Pi, which can cut this off: kept, it is what the next start
+      // uses. A model that was refused is not.
+      if (!(error instanceof Error) || !/^Pi (exited|process not started|did not answer)/.test(error.message)) return;
+      ctx.store.setModel(id, model, thinking ?? ctx.store.conversation(id)?.thinking ?? null);
+      ctx.host.listChanged();
+    });
   };
   for (const [userId, was, now] of changes) {
     const [before, after] = [assistantDefaults(was), assistantDefaults(now)];
@@ -298,6 +304,8 @@ export async function handleSettingsRequest(ctx: GookoRequestContext, method: Me
       return setupStatus({ home: ctx.home, store: ctx.store, providers: () => ctx.modelAuth.providers(), language: client.language });
     case "setup_skip":
       skipStep(ctx.store, need("step"), params.skip !== false);
+      // Left for later with an account already there: the server sees to the model from here.
+      if (params.step === "model" && params.skip !== false) ctx.modelsReady();
       return setupStatus({ home: ctx.home, store: ctx.store, providers: () => ctx.modelAuth.providers(), language: client.language });
     case "onboarding_status":
       return readOnboarding(onboardingDeps(ctx), client.userId);

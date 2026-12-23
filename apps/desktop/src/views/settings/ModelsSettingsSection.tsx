@@ -57,6 +57,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
     if (shownModel.current === mainModel) return;
     shownModel.current = mainModel;
     void queryClient.invalidateQueries({ queryKey: settingsKeys.snapshot });
+    void queryClient.invalidateQueries({ queryKey: settingsKeys.models });
     modelsChanged();
   }, [mainModel, modelsChanged, queryClient]);
   const allModels = modelsQuery.data;
