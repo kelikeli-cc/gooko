@@ -23,6 +23,7 @@ import type {
 import type { ConnectionInfo, ConnectionStatus, SafePairLink } from "../src/clientTypes.ts";
 import { acquireSingleInstance, blockWebviewAttachment, installPermissionPolicy } from "./desktop-policy.ts";
 import { applyDraftUpdate } from "./draft-snapshot.ts";
+import { createErrorLog } from "./error-log.ts";
 import { destroyPinnedAgents, FileDiskCache, registerFileIpc, registerFileProtocol } from "./file-proxy.ts";
 import { HistoryCache } from "./history-cache.ts";
 import {
@@ -123,6 +124,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   ]);
 
   const pairingStore = createPairingStore(safeStorage, () => path.join(app.getPath("userData"), "pairing.bin"));
+  const errorLog = createErrorLog(app);
   const windowStateFile = () => path.join(app.getPath("userData"), "window-state.json");
   const historyCacheFile = () => path.join(app.getPath("userData"), "history-cache.sqlite");
   let historyCache: HistoryCache | undefined;
@@ -165,7 +167,6 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   let onlineDevices: readonly OnlineDeviceInfo[] = [];
   /** Safe metadata of the active pairing (never tokens or fingerprints). */
   let connectionInfo: ConnectionInfo | undefined;
-  /** The certificate of the server this app is paired with. */
   /** A conversation a notification asked to open before a window existed; handed to the next window that asks. */
   let pendingSelect: string | undefined;
   /** A `gooko://pair#...` link opened externally (including cold start); always confirmed in the UI before pairing. */
@@ -639,6 +640,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       resetRendererState: resetWindowRendererState,
       revealWindow,
       getLanguage: () => language,
+      log: errorLog.write,
     });
 
     let shownOnce = false;
@@ -728,6 +730,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     pendingPairLink = pairingLinkFromArgv(process.argv.slice(1));
 
     app.whenReady().then(async () => {
+      errorLog.watchMainProcess();
       if (protocol) {
         registerFileProtocol(protocol, () => connection?.getHttpTarget(), getFileCache());
         confineFilePages(protocol, net, dirname);
@@ -771,6 +774,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     ...onConsumePairLink,
     ...registerWindowIpc({ ipcMain, trusted, app, nativeTheme, window: () => win, revealWindow, onTheme, onLanguage }),
     ...onLinkPreview,
+    ...errorLog.registerIpc({ ipcMain, trusted }),
     ...registerPresenceIpc({ ipcMain, trusted, presence: presenceTracker }),
     ...onSend,
     ...serverInstallChannels,

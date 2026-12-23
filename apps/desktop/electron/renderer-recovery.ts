@@ -25,19 +25,23 @@ export function registerRendererRecovery(
     resetRendererState,
     revealWindow,
     getLanguage,
+    log,
   }: {
     dialog: Pick<Dialog, "showMessageBox">;
     isQuitting: () => boolean;
     resetRendererState: () => void;
     revealWindow: () => void;
     getLanguage: () => string;
+    /** The app's error log. */
+    log: (entry: string) => void;
   },
 ): void {
   const crashBudget = createRendererCrashBudget();
   const cannotRecover = () => isQuitting() || window.isDestroyed();
-  window.webContents.on("render-process-gone", async (_event, { reason }) => {
+  window.webContents.on("render-process-gone", async (_event, { reason, exitCode }) => {
     if (cannotRecover()) return;
     console.warn(`[desktop] renderer exited: ${reason}`);
+    log(`the window's process ended: ${reason} (${exitCode})`);
     resetRendererState();
     if (!crashBudget.take()) {
       revealWindow();

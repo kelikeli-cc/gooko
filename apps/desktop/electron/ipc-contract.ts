@@ -30,6 +30,7 @@ import type {
   UnpairResult,
 } from "../src/clientTypes.ts";
 import type { SystemClock } from "../src/systemClock.ts";
+import type { ErrorReport } from "./error-log.ts";
 import type { OpenInAppInfo, OpenInAppKey } from "./open-in-apps.ts";
 
 export interface UploadBinaryPayload {
@@ -112,6 +113,8 @@ export interface DesktopBridge {
   onStatus(listener: (status: ConnectionStatus, isLocal: boolean) => void): () => void;
   onSelect?(listener: (conversation: string) => void): () => void;
   onPairLink?(listener: (payload: SafePairLink) => void): () => void;
+  /** An error in the window, for the app's log (electron/error-log.ts). */
+  reportError?(report: ErrorReport): void;
   setTheme?(mode: "system" | "light" | "dark"): void;
   setLanguage?(language: string): void;
   /** How this Mac writes clock times (12 or 24 hours) and which day starts its week. */
@@ -192,6 +195,7 @@ export interface IpcSendMap {
   "gooko:consumePairLink": Tells<"consumePairLink">;
   "gooko:online": Tells<"notifyOnline">;
   "gooko:comeForward": Tells<"comeForward">;
+  "gooko:reportError": Tells<"reportError">;
   "gooko:theme": Tells<"setTheme">;
   "gooko:language": Tells<"setLanguage">;
   "gooko:setNotifications": Tells<"setNotifications">;
