@@ -1,8 +1,6 @@
 // What the composer and the new-task dialog do with files a person adds, before any is sent. The limits are the
 // server's (`HostInfo.uploads`); the app has no numbers of its own.
 import type { UploadLimits } from "../../../src/protocol.ts";
-import { formatBytes } from "./format.ts";
-import type { useT } from "./i18n.ts";
 
 /** Before the server has said what it takes (or an older one, which never does), nothing is refused here: it refuses. */
 export const NO_LIMITS: UploadLimits = { maxFileBytes: Number.POSITIVE_INFINITY, maxFiles: Number.POSITIVE_INFINITY };
@@ -20,10 +18,6 @@ export function sortIncoming<F extends { readonly size: number }>(files: readonl
   const room = Math.max(0, limits.maxFiles - held);
   return { take: fits.slice(0, room), tooLarge: files.filter((file) => file.size > limits.maxFileBytes), tooMany: fits.length > room };
 }
-
-/** What the card of a file that is too large says. */
-export const tooLargeText = (t: ReturnType<typeof useT>, size: number, limits: UploadLimits): string =>
-  t("composer.fileTooLarge", { size: formatBytes(size, "up"), max: formatBytes(limits.maxFileBytes) });
 
 /** Below this an upload is over before a number could be read. */
 const PROGRESS_FROM_BYTES = 4 * 1024 * 1024;

@@ -182,7 +182,7 @@ export interface MessageParams {
   "composer.removeAttachment": { readonly name: string | number };
   "composer.pastedFileN": { readonly n: string | number };
   "composer.tooManyFiles": { readonly max: string | number };
-  "composer.fileTooLarge": { readonly max: string | number; readonly size: string | number };
+  "composer.fileTooLarge": { readonly max: string | number };
   "media.zoom": { readonly name: string | number };
   "media.showMoreImages": { readonly count: number };
   "media.fileDownloaded": { readonly name: string | number };

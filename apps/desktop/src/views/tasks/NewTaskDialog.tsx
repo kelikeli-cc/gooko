@@ -2,7 +2,7 @@
 // dirs), and under it the attachments and the model beside the one button that starts it. Who follows it up is not asked: the assistant whose conversation it came from, else the person's Gooko.
 import * as stylex from "@stylexjs/stylex";
 import { type ClipboardEvent, type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FileCard } from "@/components/FileCard";
+import { AttachmentChip } from "@/components/AttachmentChip";
 import { ModelPicker } from "@/components/ModelPicker";
 import { mediaStyles } from "@/components/media.styles";
 import { NoModelNotice, noModelAvailable } from "@/components/NoModelNotice";
@@ -393,7 +393,7 @@ export function NewTaskDialog({
         {uploads.length + refused.length > 0 && (
           <div {...stylex.props(styles.uploads)}>
             {uploads.map((item) => (
-              <FileCard
+              <AttachmentChip
                 key={item.id}
                 name={item.file.name}
                 size={item.file.size}
@@ -406,7 +406,7 @@ export function NewTaskDialog({
               />
             ))}
             {refused.map((item) => (
-              <FileCard
+              <AttachmentChip
                 key={item.id}
                 name={item.name}
                 size={item.size}

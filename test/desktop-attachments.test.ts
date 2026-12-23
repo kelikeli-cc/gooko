@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NO_LIMITS, sortIncoming, splitFileName, tooLargeText } from "../apps/desktop/src/attachments.ts";
+import { NO_LIMITS, sortIncoming, splitFileName } from "../apps/desktop/src/attachments.ts";
 import { createDraftStore } from "../apps/desktop/src/drafts.ts";
 import { uploadFileViaBridge } from "../apps/desktop/src/files/resolver.ts";
 
@@ -25,12 +25,6 @@ test("files past the message's room are left out and said, also when it is full 
 test("nothing is refused while the server has not said what it takes", () => {
   const sorted = sortIncoming([file("huge.zip", 2 ** 40)], 50, NO_LIMITS);
   assert.deepEqual([names(sorted.take), sorted.tooLarge.length, sorted.tooMany], [["huge.zip"], 0, false]);
-});
-
-test("a file just over the limit is not said to be exactly as large as the limit", () => {
-  const max = 500 * 1024 * 1024;
-  const t = (_key: string, params?: object) => JSON.stringify(params);
-  assert.equal(tooLargeText(t as Parameters<typeof tooLargeText>[0], max + 1, { maxFileBytes: max, maxFiles: 1 }), '{"size":"500.1 MB","max":"500 MB"}');
 });
 
 test("taking an attachment out of the draft stops its upload, and only its own", async () => {

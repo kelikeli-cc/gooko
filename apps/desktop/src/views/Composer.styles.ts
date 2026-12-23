@@ -269,14 +269,20 @@ export const composerStyles = stylex.create({
     borderBottomColor: colors.line,
     marginBottom: 4,
   },
+  // Pictures in rows of their own, the files' chips under them.
   files: {
     display: "flex",
-    flexWrap: "wrap",
+    flexDirection: "column",
     gap: 8,
     paddingTop: 10,
     paddingRight: 14,
     paddingBottom: 0,
     paddingLeft: 14,
+  },
+  filesRow: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: 6,
   },
   thumb: {
     position: "relative",

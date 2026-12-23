@@ -7,14 +7,11 @@ import type { PlainMessageKey } from "./i18n.ts";
 /** Shortens /Users/<name>/... to ~/... for compact display. */
 export const shortHome = (path: string) => path.replace(/^\/Users\/[^/]+/, "~");
 
-/**
- * Formats a byte count into a compact human-readable label (B / KB / MB / GB), without a `.0`. `up` rounds up, for a size
- * shown because it is over a limit: "500.1 MB", not "500 MB, over the 500 MB limit".
- */
-export function formatBytes(bytes: number, rounding: "nearest" | "up" = "nearest"): string {
+/** Formats a byte count into a compact human-readable label (B / KB / MB / GB), without a `.0`. */
+export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "0 B";
   if (bytes < 1024) return `${Math.round(bytes)} B`;
-  const short = (value: number) => String(rounding === "up" ? Math.ceil(value * 10) / 10 : Number(value.toFixed(1)));
+  const short = (value: number) => String(Number(value.toFixed(1)));
   if (bytes < 1024 ** 2) return `${short(bytes / 1024)} KB`;
   if (bytes < 1024 ** 3) return `${short(bytes / 1024 ** 2)} MB`;
   return `${short(bytes / 1024 ** 3)} GB`;

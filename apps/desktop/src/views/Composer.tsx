@@ -154,7 +154,7 @@ export const Composer = memo(function Composer({
   const items = sendingIds.size === 0 ? allItems : allItems.filter((it) => !sendingIds.has(it.id));
   const input = useRef<ComposerEditorHandle>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const { notice, say, clear: clearNotice } = useComposerNotice();
+  const { notice, say } = useComposerNotice();
   const { refused, refuse, dismiss: dismissRefused, clear: clearRefused } = useRefusedFiles();
   /** Between the draft and a queued message being edited: what was added to that message, or refused, stays behind. */
   const dropEditItems = useCallback(() => {
@@ -583,7 +583,6 @@ export const Composer = memo(function Composer({
           </div>
         )}
         <div {...stylex.props(composerStyles.write)} onPointerDown={(e) => e.target === e.currentTarget && input.current?.focus()}>
-          {notice && <ComposerNotice text={notice} onDismiss={clearNotice} />}
           <ComposerAttachments
             items={refused.length ? [...items, ...refused] : items}
             busy={busy}
@@ -591,6 +590,7 @@ export const Composer = memo(function Composer({
             onRetry={retryItem}
             onRemove={removeItem}
           />
+          {notice && <ComposerNotice text={notice} />}
 
           <div {...stylex.props(composerStyles.inputWrap)}>
             {runningHint && !text && (

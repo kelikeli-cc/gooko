@@ -131,8 +131,8 @@ Say what happened where the person is looking, and only when they can't see it:
 1. **Nothing**, when the result shows itself: a deleted row goes, a switch moves, a dialog closes, a card changes.
 2. **In place**, when a visible button did it: a copy button turns into a check for 1.5 s (`useCopyFeedback()`).
 3. **Beside it**, when something failed where the person is: a dialog's `error` above its buttons (an
-   `AlertDialog` whose `onConfirm` rejects shows the reason by itself), the card of a file that is too
-   large or did not upload (`components/FileCard.tsx`), a settings row's own error.
+   `AlertDialog` whose `onConfirm` rejects shows the reason by itself), the chip of a file that is too
+   large or did not upload (`components/AttachmentChip.tsx`), a settings row's own error.
 4. **A toast**, for the rest: an action with an undo; something done from a menu or a shortcut, where no button
    changes (copying, a download); a failure or a note from the background or another place with nowhere else to go.
    Toasts sit top center; information goes after 2.2 s, errors and toasts with an action after 5 s; the same text

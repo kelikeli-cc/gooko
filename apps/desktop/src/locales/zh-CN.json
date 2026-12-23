@@ -508,7 +508,7 @@
   "composer.pastedAsFile": "长文本已转成附件",
   "composer.pasteInline": "直接粘贴文本",
   "composer.tooManyFiles": "单条消息最多附加 {max} 个文件",
-  "composer.fileTooLarge": "{size}，超过 {max} 上限",
+  "composer.fileTooLarge": "超过 {max}",
   "composer.uploadIncomplete": "上传未完成，再试一次",
   "media.unavailable": "图片无法加载",
   "media.copyPath": "复制路径",
