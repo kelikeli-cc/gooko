@@ -326,9 +326,9 @@ for (const path of activeFiles) {
 // Base UI dialogs use `data-modal` (not `aria-modal`); the four existing custom overlays are ratcheted below. The other
 // desktop UI rules of .agents/skills/gooko-ui/SKILL.md are scripts/biome/desktop-ui-rules.grit.
 const ARIA_MODAL_BUDGETS = {
-  "apps/desktop/src/components/ChatVideo.tsx": 1,
   "apps/desktop/src/components/CommandPalette.tsx": 1,
   "apps/desktop/src/components/ImageLightbox.tsx": 1,
+  "apps/desktop/src/components/VideoViewer.tsx": 1,
   "apps/desktop/src/views/ConversationPage.tsx": 1,
 };
 if (isFullRepo) {

@@ -73,6 +73,10 @@ export const mediaStyles = stylex.create({
     transitionDuration: "120ms",
     transitionTimingFunction: "ease",
   },
+  // The name gives the chip its baseline: an item centred like the mark would lift it off the line it sits in.
+  fileLinkName: {
+    alignSelf: "baseline",
+  },
   userAttachments: {
     display: "flex",
     flexWrap: "wrap",

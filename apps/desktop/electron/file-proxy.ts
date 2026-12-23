@@ -241,7 +241,8 @@ export function registerFileProtocol(protocol: Pick<Protocol, "handle">, getTarg
         return new Response("bad disposition", { status: 400, headers: CORS_HEADERS });
       }
       const isThumb = variant === "thumb";
-      const cacheKey = isThumb ? `${id}-thumb` : id;
+      // `thumb2`: a tall picture's thumbnail got wider, and one kept under the old name would stay blurred.
+      const cacheKey = isThumb ? `${id}-thumb2` : id;
       const diskHit = await cache.get(cacheKey);
       if (diskHit) {
         return respondFromCachedFile(diskHit, request, disposition ?? undefined);

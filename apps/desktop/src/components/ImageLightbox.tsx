@@ -1,22 +1,26 @@
 // Fullscreen image-first Lightbox: flies in from (and back into) the thumbnail; gallery navigation (←/→ keys, prev/next
 // buttons, a trackpad swipe that follows the fingers, thumbnail filmstrip); zoom around the pointer (pinch, double-click
-// fit ⇄ actual pixels, +/-/0/1 keys), 90° rotation (R), drag-to-pan within the image's edges; the controls fade out
-// while the pointer rests (copy image / Cmd+C, download, open in app).
+// fit ⇄ actual pixels, +/-/0/1 keys), 90° rotation (R), drag-to-pan within the image's edges; a tall picture opens as a
+// column from its top, to scroll through; the controls fade out while the pointer rests.
 
 import * as stylex from "@stylexjs/stylex";
 import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { ContextMenu } from "@/components/ui/Menu";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
-import { IconChevronLeftMedium, IconChevronRightMedium, IconCrossMedium } from "@/icons/central";
-import { type GookoClient, useClient } from "../client.ts";
+import { IconCrossMedium } from "@/icons/central";
+import { isTallImage } from "../../../../src/shared/file-preview.ts";
+import type { GookoClient } from "../client.ts";
+import type { FileSource } from "../files/fileSource.ts";
+import { useFileActions } from "../files/useFileActions.tsx";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { handleFocusTrapTab } from "./focusTrap.ts";
 import { lightboxStyles as styles } from "./ImageLightbox.styles.ts";
-import { ImageCopyMenu, ImageLightboxDock } from "./ImageLightboxDock.tsx";
-import { copyImageToClipboard, downloadImage, openImageInApp } from "./imageLightboxActions.ts";
+import { ImageLightboxDock, ImageLightboxNav } from "./ImageLightboxDock.tsx";
+import { copyImageToClipboard } from "./imageLightboxActions.ts";
 import {
   actualScale,
   clampOffset,
@@ -26,6 +30,7 @@ import {
   offsetForZoom,
   type Point,
   panLimits,
+  readingScale,
   reducedMotion,
   stripMask,
   ZERO,
@@ -95,7 +100,6 @@ export type ImageLightboxProps =
 export function ImageLightbox(props: ImageLightboxProps) {
   const { open, onOpenChange, client } = props;
   const t = useT();
-  const isLocal = useClient(client, () => client.isLocal);
 
   const items = useMemo<readonly LightboxImage[]>(() => {
     if (props.items) return props.items;
@@ -120,7 +124,7 @@ export function ImageLightbox(props: ImageLightboxProps) {
   const [chromeOn, setChromeOn] = useState(false);
   const [chromeReady, setChromeReady] = useState(false);
   const [exiting, setExiting] = useState(false);
-  const [busy, setBusy] = useState<"copy" | "open" | null>(null);
+  const [copying, setCopying] = useState(false);
   const [mask, setMask] = useState("none");
   const [fallbackState, setFallbackState] = useState<{ forUrl: string; url: string } | null>(null);
   const fallbackUrl = fallbackState && fallbackState.forUrl === current?.url ? fallbackState.url : null;
@@ -141,7 +145,8 @@ export function ImageLightbox(props: ImageLightboxProps) {
   const itemsRef = useRef(items);
   const activeIndexRef = useRef(activeIndex);
   useLayoutEffect(() => {
-    view.current = { scale, offset, rotation, fit };
+    // A view set by a gesture this frame is ahead of the state it is about to be written to.
+    view.current = viewSyncRaf.current ? { ...view.current, rotation } : { scale, offset, rotation, fit };
     chromeShownRef.current = chromeOn && !exiting;
     onOpenChangeRef.current = onOpenChange;
     onActiveIdChangeRef.current = props.onActiveIdChange;
@@ -153,6 +158,14 @@ export function ImageLightbox(props: ImageLightboxProps) {
   const swipe = useRef({ accumX: 0, lastEventAt: 0, lockedUntil: 0, settle: 0 });
   const motion = useRef({ entered: false, closing: false, shownId: null as string | null, dir: 1 as -1 | 1 });
   const idleTimer = useRef(0);
+
+  const source = useMemo<FileSource>(
+    () => ({ name: current?.name ?? "image", path: current?.hostPath, url: current?.url, mediaType: "image/*" }),
+    [current?.name, current?.hostPath, current?.url],
+  );
+  const actions = useFileActions(client, source);
+  /** The scale the open picture rests at: 1 (fitted), or a tall one's reading scale. `id`: the picture it was set for. */
+  const rest = useRef<{ id: string | null; scale: number }>({ id: null, scale: 1 });
 
   const originOf = useCallback((id: string | undefined) => (id ? originRef.current?.(id) : undefined), []);
   const chromeRef = useRef<HTMLDivElement>(null);
@@ -224,11 +237,11 @@ export function ImageLightbox(props: ImageLightboxProps) {
   );
 
   const fitView = useCallback(() => applyView(1, ZERO, true), [applyView]);
-  /** Fit ⇄ actual pixels: the zoom label, double-click and the 1 key */
+  /** Fit ⇄ actual pixels (a tall picture: ⇄ its reading width): the zoom label, double-click and the 1 key */
   const toggleActual = useCallback(
     (point?: Point) => {
       if (view.current.scale !== 1) fitView();
-      else zoomAt(actualScale(view.current.fit), true, point);
+      else zoomAt(rest.current.scale > 1 ? rest.current.scale : actualScale(view.current.fit), true, point);
     },
     [fitView, zoomAt],
   );
@@ -345,17 +358,28 @@ export function ImageLightbox(props: ImageLightboxProps) {
     scrim.style.opacity = "";
   }, [originOf, hideOrigin, showOrigin]);
 
+  /** Measures the fitted image; a tall one just opened (or still as it opened, in a window that changed) goes to its reading width. */
   const measureFit = useCallback(() => {
     const img = imgRef.current;
-    if (img?.naturalWidth && img.offsetWidth) setFit(Math.min(1, img.offsetWidth / img.naturalWidth));
-  }, []);
+    if (!img?.naturalWidth || !img.offsetWidth) return;
+    const nextFit = Math.min(1, img.offsetWidth / img.naturalWidth);
+    setFit(nextFit);
+    const { scale: s, offset: o, rotation: r } = view.current;
+    view.current = { ...view.current, fit: nextFit };
+    const id = itemsRef.current[activeIndexRef.current]?.id ?? null;
+    const opened = rest.current.id !== id;
+    if (!opened && s !== rest.current.scale) return;
+    const tall = isTallImage(img.naturalWidth, img.naturalHeight) && r % 180 === 0;
+    rest.current = { id, scale: tall ? readingScale(img.naturalWidth, img.offsetWidth, window.innerWidth) : 1 };
+    if (rest.current.scale > 1) applyView(rest.current.scale, opened ? { x: 0, y: Number.MAX_SAFE_INTEGER } : o, false);
+  }, [applyView]);
 
   // The dock's button turns into a check; from the menu or ⌘C, where nothing changes, a toast says it.
   const { copied, mark: markCopied } = useCopyFeedback();
   const copyCurrentRef = useRef<(from?: "button") => Promise<void>>(async () => undefined);
   copyCurrentRef.current = async (from) => {
-    if (!current || busy !== null) return;
-    setBusy("copy");
+    if (!current || copying) return;
+    setCopying(true);
     try {
       await copyImageToClipboard(current.url);
       if (from === "button") markCopied();
@@ -363,7 +387,7 @@ export function ImageLightbox(props: ImageLightboxProps) {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
-      setBusy(null);
+      setCopying(false);
     }
   };
 
@@ -375,12 +399,16 @@ export function ImageLightbox(props: ImageLightboxProps) {
   useLayoutEffect(() => {
     if (!active) return;
     motion.current = { entered: false, closing: false, shownId: null, dir: 1 };
+    rest.current = { id: null, scale: 1 };
     setChromeReady(false);
     setExiting(false);
     if (frameRef.current) frameRef.current.style.opacity = "0";
     if (scrimRef.current) scrimRef.current.style.opacity = "0";
     const img = imgRef.current;
-    if (img?.complete && img.naturalWidth) enter();
+    if (img?.complete && img.naturalWidth) {
+      measureFit();
+      enter();
+    }
     const late = window.setTimeout(enter, 300);
     const raf = requestAnimationFrame(() => wakeChrome());
     return () => {
@@ -390,7 +418,7 @@ export function ImageLightbox(props: ImageLightboxProps) {
       window.clearTimeout(swipe.current.settle);
       showOrigin();
     };
-  }, [active, enter, wakeChrome, showOrigin]);
+  }, [active, enter, measureFit, wakeChrome, showOrigin]);
 
   // Switching resets zoom/pan and settles cleanly with no opacity-0 black flash (like macOS Preview / Photos).
   // biome-ignore lint/correctness/useExhaustiveDependencies: current?.id is the switch
@@ -500,7 +528,7 @@ export function ImageLightbox(props: ImageLightboxProps) {
         e.preventDefault();
         e.stopPropagation();
         // Zoomed or turned: the first Esc fits it back, the next one closes
-        if (view.current.scale !== 1 || view.current.rotation % 360 !== 0) {
+        if ((view.current.scale !== 1 && view.current.scale !== rest.current.scale) || view.current.rotation % 360 !== 0) {
           fitView();
           setRotation((r) => Math.round(r / 360) * 360);
         } else requestClose();
@@ -519,6 +547,12 @@ export function ImageLightbox(props: ImageLightboxProps) {
         r: rotateCw,
         R: rotateCw,
       };
+      if (view.current.scale > 1) {
+        const page = window.innerHeight * 0.85;
+        const by = { ArrowUp: 90, ArrowDown: -90, PageUp: page, PageDown: -page }[key];
+        const { scale: s, offset: o } = view.current;
+        if (by) action[key] = () => applyView(s, { x: o.x, y: o.y + by }, true);
+      }
       const run = action[key];
       if (run) {
         e.preventDefault();
@@ -537,14 +571,17 @@ export function ImageLightbox(props: ImageLightboxProps) {
         zoomAt(s * Math.exp(-e.deltaY * 0.01), false, { x: e.clientX, y: e.clientY });
         return;
       }
-      if (s > 1) {
+      // A column narrower than the window only scrolls up and down; a swipe across it goes to the next image.
+      const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY) * 1.2;
+      const column = s > 1 && (geometry()?.box.w ?? 0) * s <= window.innerWidth;
+      if (s > 1 && !(column && sideways && several())) {
         e.preventDefault();
-        applyView(s, { x: o.x - e.deltaX, y: o.y - e.deltaY }, false);
+        applyView(s, { x: column ? o.x : o.x - e.deltaX, y: o.y - e.deltaY }, false);
         return;
       }
       // Allow horizontal scrolling inside the thumbnail filmstrip without triggering page switches.
       if (e.target instanceof HTMLElement && e.target.closest("[data-lightbox-strip]")) return;
-      if (!several() || Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 1.2) return;
+      if (!several() || !sideways) return;
       e.preventDefault();
       const sw = swipe.current;
       const frame = frameRef.current;
@@ -588,13 +625,13 @@ export function ImageLightbox(props: ImageLightboxProps) {
       el?.removeEventListener("wheel", onNativeWheel);
       if (!managedByGallery && prevFocus?.isConnected) prevFocus.focus({ preventScroll: true });
     };
-  }, [active, managedByGallery, applyView, zoomAt, fitView, rotateCw, goStep, goToIndex, requestClose, wakeChrome]);
+  }, [active, managedByGallery, applyView, geometry, zoomAt, fitView, rotateCw, goStep, goToIndex, requestClose, wakeChrome]);
 
   const isChromeVisible = chromeOn && !exiting;
 
   if (!active || !current) return null;
 
-  const { url, name, alt, meta, hostPath } = current;
+  const { url, name, alt, meta } = current;
   const caption = alt || name;
   const isSideways = rotation % 180 !== 0;
   const zoomText = zoomLabel(scale, fit) ?? t("media.fit");
@@ -630,31 +667,6 @@ export function ImageLightbox(props: ImageLightboxProps) {
     if (scale > 1) applyView(scale, view.current.offset, true);
   };
 
-  const handleDownload = async () => {
-    try {
-      toast.success(t("media.fileDownloaded", { name: await downloadImage(url, name) }));
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    }
-  };
-
-  const handleOpenInApp = async () => {
-    setBusy("open");
-    try {
-      if (!(await openImageInApp(client, isLocal, current))) toast.error(t("media.openInAppFailed"));
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const handleRevealInFinder = async () => {
-    if (!hostPath) return;
-    const ok = await client.revealInFinder(hostPath);
-    if (!ok) toast.error(t("media.openInAppFailed"));
-  };
-
   const closeOnBackdrop = (e: ReactPointerEvent<HTMLElement>) => {
     if (e.target === e.currentTarget) requestClose();
   };
@@ -676,7 +688,7 @@ export function ImageLightbox(props: ImageLightboxProps) {
 
       <div {...stylex.props(styles.stage, hasGallery && styles.stageWithStrip)} onPointerDown={closeOnBackdrop}>
         <div ref={frameRef} {...stylex.props(styles.frame)}>
-          <ImageCopyMenu caption={caption} onCopy={() => void copyCurrentRef.current()}>
+          <ContextMenu aria-label={caption} items={actions.items} onOpenChange={actions.onMenuOpenChange}>
             <img
               ref={imgRef}
               src={fallbackUrl ?? url}
@@ -707,7 +719,7 @@ export function ImageLightbox(props: ImageLightboxProps) {
               onPointerUp={(e) => endDrag(e, true)}
               onPointerCancel={(e) => endDrag(e, false)}
             />
-          </ImageCopyMenu>
+          </ContextMenu>
         </div>
       </div>
 
@@ -736,32 +748,7 @@ export function ImageLightbox(props: ImageLightboxProps) {
           </div>
         )}
 
-        {hasGallery && (
-          <>
-            <Tooltip content={t("media.prevImage")} shortcut="←" side="right" disabled={!canPrev}>
-              <button
-                type="button"
-                {...stylex.props(styles.navBtn, styles.navPrev)}
-                disabled={!canPrev}
-                aria-label={t("media.prevImage")}
-                onClick={() => goStep(-1)}
-              >
-                <Icon icon={IconChevronLeftMedium} size={18} />
-              </button>
-            </Tooltip>
-            <Tooltip content={t("media.nextImage")} shortcut="→" side="left" disabled={!canNext}>
-              <button
-                type="button"
-                {...stylex.props(styles.navBtn, styles.navNext)}
-                disabled={!canNext}
-                aria-label={t("media.nextImage")}
-                onClick={() => goStep(1)}
-              >
-                <Icon icon={IconChevronRightMedium} size={18} />
-              </button>
-            </Tooltip>
-          </>
-        )}
+        {hasGallery && <ImageLightboxNav canPrev={canPrev} canNext={canNext} onStep={goStep} />}
 
         <ImageLightboxDock
           items={items}
@@ -772,9 +759,8 @@ export function ImageLightbox(props: ImageLightboxProps) {
           scale={scale}
           zoomText={zoomText}
           mask={mask}
-          busy={busy}
-          isLocal={isLocal}
-          hostPath={hostPath}
+          copying={copying}
+          canReveal={actions.canReveal}
           stripRef={stripRef}
           activeThumbRef={activeThumbRef}
           onMaskChange={setMask}
@@ -786,9 +772,9 @@ export function ImageLightbox(props: ImageLightboxProps) {
           onToggleActual={() => toggleActual()}
           copied={copied}
           onCopy={() => void copyCurrentRef.current("button")}
-          onDownload={() => void handleDownload()}
-          onRevealInFinder={() => void handleRevealInFinder()}
-          onOpenInApp={() => void handleOpenInApp()}
+          onDownload={() => void actions.run("download")}
+          onRevealInFinder={() => void actions.run("reveal")}
+          onOpenInApp={() => void actions.run("openDefault")}
         />
       </div>
     </div>,

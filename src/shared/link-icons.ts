@@ -1,7 +1,8 @@
 // Which mark goes beside a link or a file: a site's brand, or the kind of document. The rules are one table,
 // src/shared/link-icons.json, read by the server (search), the desktop app and the iOS app, which ships the same file
 // (apps/ios/Gooko/Features/Chat/List/LinkIconRules.swift); test/fixtures/link-icons.json holds the cases all of them run.
-// Keep the table generic: well-known public platforms, usual names of self-hosted ones, and file extensions.
+// Keep the table generic: well-known public platforms and usual names of self-hosted ones. What kind of file an
+// extension is, and that kind's mark, is in src/shared/file-preview.json.
 //
 // `sites` is in order, the first rule that fits wins. A rule fits when one of its host conditions holds (`hosts`: the
 // whole host; `domains`: it or a subdomain; `labels`: a part of the host before the last) and one of its path
@@ -9,6 +10,7 @@
 // holds. Hosts and paths are compared in lowercase. With `download`, a link to a file shows the file's kind instead.
 // A link no rule fits shows the kind of the file it leads to, if that is one of `downloads`.
 
+import { filePreviewIcon, filePreviewKind } from "./file-preview.ts";
 import RULES_JSON from "./link-icons.json" with { type: "json" };
 
 const LINK_ICON_KINDS = [
@@ -40,6 +42,8 @@ const LINK_ICON_KINDS = [
   "archive",
   "code",
   "image",
+  "video",
+  "audio",
 ] as const;
 
 export type LinkIconKind = (typeof LINK_ICON_KINDS)[number];
@@ -56,8 +60,6 @@ interface SiteRule {
 }
 
 interface LinkIconRules {
-  readonly files: Readonly<Partial<Record<LinkIconKind, readonly string[]>>>;
-  readonly fileNames: Readonly<Partial<Record<LinkIconKind, readonly string[]>>>;
   readonly downloads: readonly LinkIconKind[];
   readonly nameParams: readonly string[];
   readonly sites: readonly SiteRule[];
@@ -65,10 +67,6 @@ interface LinkIconRules {
 
 const RULES = RULES_JSON as LinkIconRules;
 
-const byValue = (table: LinkIconRules["files"]) =>
-  new Map(Object.entries(table).flatMap(([kind, values]) => values.map((value) => [value, kind as LinkIconKind] as const)));
-const KIND_OF_EXTENSION = byValue(RULES.files);
-const KIND_OF_NAME = byValue(RULES.fileNames);
 const SITES = RULES.sites.map((rule) => ({ ...rule, pathRe: rule.pathMatches === undefined ? undefined : new RegExp(rule.pathMatches) }));
 
 /** `raw` as a kind the apps draw; undefined for any other word (another version's server may know more). */
@@ -78,10 +76,7 @@ export function asLinkIconKind(raw: string | undefined): LinkIconKind | undefine
 
 /** The kind of a file by its name or path (code and pictures included); undefined when the name does not say. */
 export function resolveFileIconKind(pathOrName: string): LinkIconKind | undefined {
-  const name = (pathOrName.split(/[?#]/, 1)[0] ?? "").split("/").pop()?.trim().toLowerCase() ?? "";
-  const dot = name.lastIndexOf(".");
-  // A leading dot is a hidden file's (`.env`), not an extension's.
-  return KIND_OF_NAME.get(name) ?? (dot > 0 ? KIND_OF_EXTENSION.get(name.slice(dot + 1)) : undefined);
+  return asLinkIconKind(filePreviewIcon(filePreviewKind(pathOrName.split(/[?#]/, 1)[0] ?? "")));
 }
 
 /** The kind of the document a web link downloads, by its path or a query parameter that names the file. */
