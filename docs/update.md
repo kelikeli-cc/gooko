@@ -91,7 +91,7 @@ package.
 | `backup`, `switch` | Backs up the database (`VACUUM INTO`), checks the checkout again, then `git merge --ff-only <target>` and `pnpm install --frozen-lockfile` in the live checkout | The checkout is put back, the hold is released, the old server never stopped |
 | `restart` | Through the service manager, from outside the service's process tree | Rollback |
 | `health` | Within 120 s a new process must answer on the loopback control endpoint and report the target commit | Rollback |
-| `rollback`, `rollback_health` | `git reset --keep <recorded commit>`, install, restart, verify the recorded commit the same way. The database is left as it is | `rollback_failed`: needs a person |
+| `rollback`, `rollback_health` | `git reset --keep <recorded commit>`, install, restart, verify the recorded commit the same way. The database is left as it is, so this fails when the new server had already migrated it ([below](#putting-the-backup-back)) | `rollback_failed`: needs a person |
 
 Statuses: `succeeded`, `up_to_date` (the server runs the target and the install holds it), `failed` (the old version never stopped), `rolled_back`, `rollback_failed`,
 `interrupted`, `superseded` (a newer update took its place before the hold).
@@ -138,9 +138,10 @@ One run at a time (the lock), but a newer one does not queue behind an older one
   lock) is an updater that crashed or was killed: the next server start, or the app reading the state, marks it
   `interrupted` and says whether the checkout had moved.
 - **Database**: one `VACUUM INTO` backup per run, before the switch, at `server/update/backups/<id>.sqlite`; its
-  path is in the report (`dbBackup`). A rollback never puts it back: migrations in `src/store.ts` only add (columns,
-  tables), so the previous release runs on the newer database, and swapping the file would lose what the new release
-  wrote. The backup is for a person, by hand, with the server stopped.
+  path is in the report (`dbBackup`). A rollback never puts it back, as that would lose what the new release
+  wrote. But a release refuses a database with a newer schema than it knows (`openableVersion`,
+  `src/store-migrations.ts`): once the new server has run a migration, the previous one does not start on it, and the
+  run ends `rollback_failed`. A person then puts the backup back ([below](#putting-the-backup-back)).
 - **Interrupted run**: nothing finishes it. It is marked `interrupted` (above) with whether the checkout had moved; a
   person runs the update again, which goes on from the release that runs (below).
 - **The install elsewhere than the server**: the checkout moved without a restart (a `git pull` in it, a run
@@ -156,6 +157,32 @@ One run at a time (the lock), but a newer one does not queue behind an older one
     install and the running server differ. Moving the checkout by hand skips the validation, and a restart in between
     (a crash, a restart from Settings) runs that code: let the update move it.
 - **Kept**: the last 20 reports and the last two database backups.
+
+## Putting the backup back
+
+Needed to go back to a release from before a schema change: after a `rollback_failed` whose server log says `The
+database is at schema version …; this server knows up to …`, or by choice. What was written since the backup is not in
+it. On a Mac, for the default home and service:
+
+1. Quit the desktop app, which loads a service it finds unloaded, and stop the server:
+   `launchctl bootout gui/$(id -u)/com.yikzero.gooko.server`. Wait until `launchctl print` of the same name fails:
+   `bootout` returns before the server has ended.
+2. Keep the newer database, with its two side files if they are there: move `app.sqlite`, `app.sqlite-wal` and
+   `app.sqlite-shm` out of `~/.gooko/server/`. A side file left beside the backup would be read as part of it.
+3. Copy the backup (`dbBackup` in the run's report) to `~/.gooko/server/app.sqlite`.
+4. Have the older release in place. After a failed rollback it is there already; otherwise check it out and run
+   `pnpm install`, or for the app's copy move the newer `Gooko Server.app` away and rename `Gooko Server.app.previous`
+   to it.
+5. Start it: `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.yikzero.gooko.server.plist`.
+
+Under systemd the steps are the same with `systemctl --user stop` and `start`, and `release.previous` for the package.
+
+An update that is not run by the updater (a new server started by hand on an existing home) makes no backup. Before
+one, with the server running or not:
+
+```bash
+sqlite3 ~/.gooko/server/app.sqlite ".backup '$HOME/gooko-backup.sqlite'"
+```
 
 ## From the app and from a conversation
 
