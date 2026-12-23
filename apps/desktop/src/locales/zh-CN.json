@@ -1894,5 +1894,9 @@
   "tasks.done.earlier": "更早",
   "tasks.done.more": "显示更多",
   "tasks.done.failed": "加载失败",
-  "chat.removedAssistant": "这个助手已移除，对话只能查看"
+  "chat.removedAssistant": "这个助手已移除，对话只能查看",
+  "chat.quote": "引用",
+  "chat.quoteOpen": "查看引用的原文：{text}",
+  "composer.quote": "正在回复",
+  "composer.removeQuote": "移除引用"
 }

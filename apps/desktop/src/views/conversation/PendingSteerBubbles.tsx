@@ -41,6 +41,7 @@ export function PendingSteerBubbles({
           conversation: "",
           text: item.text,
           files: item.files,
+          quote: item.quote,
           sender: item.sender,
           intent: item.intent,
           details: item.details,

@@ -20,7 +20,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowUp } from "@/icons/central";
-import type { FileObject, GookoClient, QueuedMessage } from "../client.ts";
+import type { FileObject, GookoClient, MessageQuote, QueuedMessage } from "../client.ts";
 import { modalIsOpen } from "../components/focusTrap.ts";
 import { ImageLightbox, type LightboxImage } from "../components/LazyImageLightbox.tsx";
 import { ModelPicker } from "../components/ModelPicker.tsx";
@@ -35,6 +35,7 @@ import { ComposerAttachments } from "./ComposerAttachments.tsx";
 import { ComposerAttachTrigger } from "./ComposerAttachTrigger.tsx";
 import { ComposerEditor, type ComposerEditorHandle } from "./ComposerEditor.tsx";
 import { ComposerNotice, useComposerNotice } from "./ComposerNotice.tsx";
+import { ComposerQuote, useDraftQuote } from "./ComposerQuote.tsx";
 import { escapeOutcome, windowEscContext } from "./conversation/escapeStop.ts";
 import { unsentTextFallback, useUnsentFirstMessage } from "./useUnsentFirstMessage.ts";
 
@@ -44,6 +45,8 @@ export interface ComposerHandle {
   insertPrefix(prefix: string): void;
   appendText(text: string): void;
   addFiles(files: FileList | File[]): void;
+  /** The message being written replies to this passage (in place of another). */
+  quote(quote: MessageQuote): void;
   focus(): void;
   /** Drops the queued-message edit in progress and restores the draft that was there before it. */
   cancelQueueEdit(): void;
@@ -77,7 +80,7 @@ export interface ComposerProps {
   onUploadFile?: (file: File, onProgress: (p: number) => void) => Promise<FileObject>;
   /** Optional handler to open the out-of-band secret injection dialog from the + menu. */
   /** Resolves true when the text was accepted (the box clears), false to keep it. */
-  onSend: (text: string, how: SendHow, files?: FileObject[]) => Promise<boolean>;
+  onSend: (text: string, how: SendHow, files?: FileObject[], extra?: { readonly quote?: MessageQuote }) => Promise<boolean>;
   onStop?: () => void;
   /** Optional shelf tucked cleanly on top of the composer card (inside the wrap, below the top fade gradient). */
   above?: ReactNode;
@@ -153,6 +156,7 @@ export const Composer = memo(function Composer({
   editItemsRef.current = editItems;
   const subscribeDrafts = useCallback((listener: () => void) => (draftKey ? draftStore.subscribe(listener) : () => undefined), [draftKey]);
   const storedItems = useSyncExternalStore(subscribeDrafts, () => (draftKey ? draftStore.getAttachments(draftKey) : EMPTY_ITEMS));
+  const { draftQuote, setQuote, setSendingQuote } = useDraftQuote(draftKey);
   // Attachments of a send in flight: off the composer at once, still kept until the host has them.
   const [sendingIds, setSendingIds] = useState<ReadonlySet<string>>(EMPTY_IDS);
   const allItems = isEditingQueue ? editItems : draftKey ? storedItems : localItems;
@@ -386,6 +390,11 @@ export const Composer = memo(function Composer({
     focusInput();
   };
 
+  const removeQuote = () => {
+    setQuote(undefined);
+    focusInput();
+  };
+
   // A long paste goes in as a text file (like Codex), so the box and the message stay readable; one click puts it back.
   const onPasteText = (text: string) => {
     if (!onUploadFile || (text.length < LONG_PASTE_CHARS && text.split("\n").length < LONG_PASTE_LINES)) return false;
@@ -433,10 +442,14 @@ export const Composer = memo(function Composer({
         requestAnimationFrame(() => input.current?.focus(true));
       },
       addFiles: enqueueFiles,
+      quote(quote: MessageQuote) {
+        setQuote(quote);
+        focusInput();
+      },
       focus: () => focusInput(),
       cancelQueueEdit,
     }),
-    [cancelQueueEdit, enqueueFiles, focusInput, updateText],
+    [cancelQueueEdit, setQuote, enqueueFiles, focusInput, updateText],
   );
 
   const current = model ?? models.fallback;
@@ -550,11 +563,12 @@ export const Composer = memo(function Composer({
     textRef.current = "";
     setTextState("");
     setSendingIds(submittedIds);
+    setSendingQuote(draftQuote);
     try {
-      const sent = await onSend(message, how, readyFiles.length > 0 ? readyFiles : undefined);
+      const sent = await onSend(message, how, readyFiles.length > 0 ? readyFiles : undefined, draftQuote && { quote: draftQuote });
       if (sent) {
         if (draftKey) {
-          draftStore.clearSubmitted(draftKey, raw, submittedIds);
+          draftStore.clearSubmitted(draftKey, raw, submittedIds, draftQuote);
         }
         if (mountedRef.current && !draftKey) {
           for (const url of submittedPreviews) URL.revokeObjectURL(url);
@@ -573,6 +587,7 @@ export const Composer = memo(function Composer({
       busyRef.current = false;
       if (mountedRef.current) {
         setSendingIds(EMPTY_IDS);
+        setSendingQuote(undefined);
         setBusy(false);
         input.current?.focus();
       }
@@ -632,6 +647,7 @@ export const Composer = memo(function Composer({
         )}
         <div {...stylex.props(composerStyles.write)} onPointerDown={(e) => e.target === e.currentTarget && input.current?.focus()}>
           {notice && <ComposerNotice text={notice} onDismiss={clearNotice} />}
+          <ComposerQuote quote={editingQueueItem ? editingQueueItem.quote : draftQuote} onRemove={editingQueueItem ? undefined : removeQuote} />
           <ComposerAttachments items={items} busy={busy} client={client} onPreview={openAttachmentLightbox} onRetry={retryItem} onRemove={removeItem} />
 
           <div {...stylex.props(composerStyles.inputWrap)}>

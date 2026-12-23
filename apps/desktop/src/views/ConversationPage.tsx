@@ -339,6 +339,7 @@ export function ConversationPage({
           readOnly={readOnly}
           jumpSeq={activeJump?.seq}
           jumpNonce={activeJump?.nonce}
+          onJumpTo={handleLocalJump}
           searchBar={searchBar}
           models={models}
           setupProgress={sessionInfo?.setupProgress}

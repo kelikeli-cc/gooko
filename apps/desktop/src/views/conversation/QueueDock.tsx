@@ -141,7 +141,7 @@ export const QueueDock = memo(function QueueDock({
                     </span>
                     {firstAttachment && item.text && !isSystem && (
                       <span {...stylex.props(styles.attachmentChip)} title={item.files?.map((att) => att.name).join("\n")}>
-                        <Icon icon={IconPaperclip1} size={14} />
+                        <Icon icon={IconPaperclip1} size={14} className={stylex.props(styles.attachmentIcon).className} />
                         <span {...stylex.props(styles.attachmentName)}>{firstAttachment.name}</span>
                         {attachmentCount > 1 && <span>+{attachmentCount - 1}</span>}
                       </span>
@@ -185,9 +185,15 @@ export const QueueDock = memo(function QueueDock({
                       {item.text || (attachmentCount > 0 ? t("queue.attachments", { count: attachmentCount }) : t("queue.emptyText"))}
                     </span>
                   </button>
+                  {item.quote && (
+                    <span {...stylex.props(styles.attachmentChip)} title={item.quote.text}>
+                      <Icon icon={IconArrowCornerUpLeft} size={14} className={stylex.props(styles.attachmentIcon).className} />
+                      <span {...stylex.props(styles.attachmentName)}>“{item.quote.text}”</span>
+                    </span>
+                  )}
                   {firstAttachment && item.text && (
                     <span {...stylex.props(styles.attachmentChip)} title={item.files?.map((att) => att.name).join("\n")}>
-                      <Icon icon={IconPaperclip1} size={14} />
+                      <Icon icon={IconPaperclip1} size={14} className={stylex.props(styles.attachmentIcon).className} />
                       <span {...stylex.props(styles.attachmentName)}>{firstAttachment.name}</span>
                       {attachmentCount > 1 && <span>+{attachmentCount - 1}</span>}
                     </span>

@@ -23,6 +23,7 @@ export type {
   McpServerConfig,
   McpSignInNotice,
   McpTransport,
+  MessageQuote,
   PendingNoteSummary,
   PendingSecretRequest,
   PermanentSecretInfo,

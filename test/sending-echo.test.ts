@@ -34,6 +34,13 @@ test("it goes when a new queue item has its text (the agent got busy first), not
   assert.deepEqual(stillSending(old, [], [queued]), old);
 });
 
+test("what it replies to shows with it from the start, on this device and on another", () => {
+  const quote = { text: "It failed.", seq: 4 };
+  assert.deepEqual(sendingEntry({ ...echo("k1", "why?", 0), quote }).quote, quote);
+  const [shown] = withHandoff([], [{ ...held("k1", "prompt", "why?"), quote }], "c");
+  assert.deepEqual(shown?.quote, quote);
+});
+
 test("its entry carries the files the way the conversation reads them", () => {
   const file = { id: "a".repeat(64), name: "a.png", mediaType: "image/png", size: 3 };
   const entry = sendingEntry({ ...echo("k1", "看图", 0), files: [file] });
