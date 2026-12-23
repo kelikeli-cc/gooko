@@ -46,6 +46,7 @@ import {
   isAutomationAllowed,
   loadPrSummaries,
   MAIN,
+  prBadgeIn,
   prSummaryFromInfo,
   resolveExtraDirs,
   shouldAutoGreetConversation,
@@ -545,7 +546,7 @@ export class Gooko {
       return avatar || jobsPart ? { ...(avatar ?? {}), ...(jobsPart ?? {}) } : undefined;
     }
     if (row.kind !== "session") return jobsPart;
-    const pr = this.#prCache.get(row.id);
+    const pr = prBadgeIn(this.#prCache, row.id);
     const setupStage =
       row.status === "preparing" ? [...(this.#setupTrackers.get(row.id)?.steps.values() ?? [])].find((s) => s.state === "running")?.id : undefined;
     return pr || setupStage || jobsPart ? { ...(pr ? { pr } : {}), ...(setupStage ? { setupStage } : {}), ...(jobsPart ?? {}) } : undefined;
@@ -553,7 +554,7 @@ export class Gooko {
 
   #updatePrCache(id: string, pr?: PrInfo): void {
     if (pr) this.#store.upsertConversationPrEntity(id, pr);
-    if (updatePrSummary(this.#store, this.#prCache, id, prSummaryFromInfo(pr))) this.#host.listChanged();
+    if (updatePrSummary(this.#store, this.#prCache, id, pr && prSummaryFromInfo(pr))) this.#host.listChanged();
   }
 
   #trackJob(job: Promise<void>): void {
@@ -657,7 +658,7 @@ export class Gooko {
         scheduleWarmRefill: (projectId) => this.#warm.fill(projectId),
         cancelWarmRefill: (projectId) => this.#warm.cancel(projectId),
         updatePrCache: (id, pr) => this.#updatePrCache(id, pr),
-        prSummary: (id) => this.#prCache.get(id),
+        prSummary: (id) => prBadgeIn(this.#prCache, id),
         prFollow: this.#prFollow,
         buildSetupProgress: (row, project, log) => buildSetupProgress(this.#setupTrackers, row, project, log),
         handleSetupAction: (id, action) => setupAction(this.#sessionCtx(), id, action),

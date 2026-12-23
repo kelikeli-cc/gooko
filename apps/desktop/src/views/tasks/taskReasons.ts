@@ -1,10 +1,10 @@
-// What a task's row says, from why it is where it is (`reason`, worked out by the server): one table for the sidebar
-// and the "For you" page. No React: tested from Node (test/desktop-tasks.test.ts).
-import type { TaskInfo, TaskReason } from "../../../../../src/protocol.ts";
+// The words for where a task stands. The server decides what a row says (`row`, `word`: src/shared/task-view.ts); this
+// words its keys and puts the line together, for the sidebar and the "For you" page. No React: tested from Node
+// (test/desktop-tasks.test.ts).
+import type { TaskInfo, TaskWord } from "../../../../../src/protocol.ts";
 import type { PlainMessageKey, Translate } from "../../i18n.ts";
 
-/** Every reason's own words, said when the server sent no line of its own for it. */
-export const REASON_KEY = {
+const WORD_KEY = {
   question: "tasks.reason.question",
   failed: "tasks.reason.failed",
   todo: "tasks.reason.todo",
@@ -15,65 +15,26 @@ export const REASON_KEY = {
   parked: "tasks.reason.parked",
   idle: "tasks.reason.idle",
   done: "tasks.reason.done",
-} as const satisfies Record<TaskReason, PlainMessageKey>;
-
-/** What keeps a running task busy, or what an idle one waits for (`checks`). */
-const ACTIVITY_KEY = {
-  running: "tasks.state.running",
   queued: "tasks.state.queued",
   preparing: "tasks.state.preparing",
   jobs: "tasks.state.jobs",
   checks: "tasks.state.checks",
-} as const satisfies Record<Exclude<NonNullable<TaskInfo["activity"]>, "handing_back">, PlainMessageKey>;
+} as const satisfies Record<Exclude<TaskWord, "handing_back">, PlainMessageKey>;
 
-export interface ReasonTextOptions {
+export interface RowTextOptions {
   /** A time ahead, as the interface says it ("18:00", "Dec 18, 09:00"). */
   readonly when: (at: number) => string;
   /** The assistant whose list a task is on (a result handed back goes to it). */
   readonly listName: (list: string) => string;
 }
 
-/** The words for where a task stands: its reason's word, or what is busy for one that runs or waits for its checks. */
-export function reasonWord(task: TaskInfo, t: Translate, opts: Pick<ReasonTextOptions, "listName">): string {
-  if ((task.reason === "running" || task.reason === "idle") && task.activity)
-    return task.activity === "handing_back" ? t("tasks.state.handingBack", { name: opts.listName(task.list) }) : t(ACTIVITY_KEY[task.activity]);
-  return t(REASON_KEY[task.reason]);
-}
+export const wordText = (task: Pick<TaskInfo, "list">, word: TaskWord, t: Translate, opts: Pick<RowTextOptions, "listName">): string =>
+  word === "handing_back" ? t("tasks.state.handingBack", { name: opts.listName(task.list) }) : t(WORD_KEY[word]);
 
-/** The one line the server writes itself, without knowing the language it is read in (`prMerged` in src/tasks/tasks.ts). */
-const serverWords = (line = "", t: Translate): string => {
-  const pr = /^PR #(\d+) merged$/.exec(line)?.[1];
-  return pr ? t("tasks.prMerged", { number: pr }) : line;
-};
-
-/** A set-aside task's line: its note, and until when. */
-function parkedLine(task: TaskInfo, t: Translate, opts: ReasonTextOptions): string {
-  return [task.parkNote || task.line, task.parkUntil ? t("tasks.parkedUntil", { when: opts.when(task.parkUntil) }) : ""].filter(Boolean).join(" · ");
-}
-
-/**
- * The one muted line of a task's row. The server's line says it best (the question, what went wrong, the to-do, the
- * reply); its reason's word stands in when there is none, and leads it where the line alone would not say why
- * ("Can be finished: PR #12 merged", "Time’s up: waiting on the invoice").
- */
-export function reasonText(task: TaskInfo, t: Translate, opts: ReasonTextOptions): string {
-  const word = reasonWord(task, t, opts);
-  switch (task.reason) {
-    case "ready":
-    case "woke":
-      return task.line ? t("tasks.reason.withLine", { word, line: serverWords(task.line, t) }) : word;
-    case "parked":
-      return parkedLine(task, t, opts) || word;
-    case "running":
-      return word;
-    case "idle":
-      return task.activity ? word : task.line || task.summary || word;
-    case "done":
-      return serverWords(task.doneNote, t) || task.summary || "";
-    // Its group is called this already.
-    case "reply":
-      return task.line || task.summary || "";
-    default:
-      return task.line || word;
-  }
+/** The one muted line of a task's row ("Time’s up: waiting on the invoice", "Needs the design · Until 18:00"). */
+export function rowText(task: Pick<TaskInfo, "list" | "row">, t: Translate, opts: RowTextOptions): string {
+  const { line, until } = task.row;
+  const word = task.row.word && wordText(task, task.row.word, t, opts);
+  const says = word && line ? t("tasks.reason.withLine", { word, line }) : word || line;
+  return [says, until ? t("tasks.parkedUntil", { when: opts.when(until) }) : ""].filter(Boolean).join(" · ");
 }

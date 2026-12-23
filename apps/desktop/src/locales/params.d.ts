@@ -206,13 +206,6 @@ export interface MessageParams {
   "session.mergeChecksFailedWarn": { readonly count: number };
   "session.mergeChecksPendingWarn": { readonly count: number };
   "session.openPr": { readonly number: string | number; readonly state: string | number };
-  "session.prompt.workspace": { readonly path: string | number };
-  "session.prompt.base": { readonly branch: string | number };
-  "session.prompt.pr": { readonly base: string | number; readonly dir: string | number };
-  "session.prompt.fixCi": { readonly dir: string | number; readonly list: string | number; readonly pr: string | number; readonly url: string | number };
-  "session.prompt.fixCiNoList": { readonly url: string | number };
-  "session.prompt.reviewFeedback": { readonly dir: string | number; readonly pr: string | number; readonly url: string | number };
-  "session.prompt.conflicts": { readonly base: string | number; readonly dir: string | number; readonly pr: string | number; readonly url: string | number };
   "avatar.option": { readonly n: string | number };
   "members.inviteTitle": { readonly name: string | number };
   "members.inviteDesc": { readonly name: string | number };
@@ -338,7 +331,6 @@ export interface MessageParams {
   "tasks.moreSuggestions": { readonly count: number };
   "tasks.reason.withLine": { readonly line: string | number; readonly word: string | number };
   "tasks.parkedUntil": { readonly when: string | number };
-  "tasks.prMerged": { readonly number: string | number };
   "tasks.park.menu": { readonly title: string | number };
   "tasks.park.until": { readonly when: string | number };
   "mcp.importSecrets": { readonly keys: string | number };

@@ -53,7 +53,7 @@ export function NewTaskDialog({
   onOpenModels,
 }: {
   readonly client: GookoClient;
-  /** Open seed (project from a project's "+", who/text from a message action, or empty); null when closed. */
+  /** Open seed (project from a project's "+", who/text from selected text, or empty); null when closed. */
   readonly opened: NewTaskSeed | null;
   readonly homeId: string;
   readonly models: ModelChoices;

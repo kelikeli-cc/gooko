@@ -19,12 +19,12 @@ import { extractEntryCommandKey } from "./gooko/input-format.ts";
 import { MemoryIndex } from "./memory/search-index.ts";
 import { MethodUse } from "./method-use.ts";
 import type {
-  ConversationPrSummary,
   DraftRecord,
   FileObject,
   InputDetails,
   InputIntent,
   InputOrigin,
+  PrBadge,
   PrInfo,
   ScheduleInfo,
   ScheduleRunInfo,
@@ -998,7 +998,7 @@ export class Store {
   }
 
   /** Full-text and structured entity search across conversations, messages, links, PRs, tickets, and files. */
-  search(input: SearchQueryInput, prLookup?: (conversationId: string) => ConversationPrSummary | undefined): SearchResponse {
+  search(input: SearchQueryInput, prLookup?: (conversationId: string) => PrBadge | undefined): SearchResponse {
     return this.#search.search(input, prLookup);
   }
 

@@ -14,6 +14,7 @@ import type {
   ProjectInfo,
   ServerMessage,
   SuggestionInfo,
+  TaskCounts,
   TaskInfo,
 } from "../../../src/protocol.ts";
 import type {
@@ -59,6 +60,7 @@ export interface DesktopBridge {
         assistants?: AssistantInfo[];
         tasks?: TaskInfo[];
         suggestions?: SuggestionInfo[];
+        taskCounts?: TaskCounts;
         drafts?: Record<string, DraftRecord>;
         connection?: ConnectionInfo;
         host?: HostInfo;

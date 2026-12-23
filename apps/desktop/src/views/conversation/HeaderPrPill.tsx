@@ -1,14 +1,14 @@
 // Compact session header PR pill with rich HoverCard (status badge, title, CI/review/conflict health, copyable branch).
 import * as stylex from "@stylexjs/stylex";
-import { Badge, type BadgeTone } from "@/components/ui/Badge";
+import { Badge } from "@/components/ui/Badge";
 import { HoverCard } from "@/components/ui/HoverCard";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
 import { IconBranch, IconCheckmark1 } from "@/icons/central";
 import { colors, radii, typography } from "@/theme/tokens.stylex";
-import type { ConversationPrSummary, PrInfo } from "../../../../../src/protocol.ts";
+import type { ConversationPrSummary, PrInfo, PrTone } from "../../../../../src/protocol.ts";
 import { openPr, PrMark } from "../../components/PrMark.tsx";
-import { type PrTone, prRepoLabel, prStateKey } from "../../format.ts";
+import { PR_BADGE_TONE, prRepoLabel, prStateKey } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 
@@ -152,15 +152,6 @@ const styles = stylex.create({
   },
 });
 
-const PR_BADGE_TONE: Record<PrTone, BadgeTone> = {
-  open: "success",
-  draft: "neutral",
-  closed: "neutral",
-  merged: "purple",
-  failed: "danger",
-  pending: "warning",
-};
-
 export function HeaderPrPill({
   pr,
   livePr,
@@ -168,7 +159,7 @@ export function HeaderPrPill({
   branch,
   base,
 }: {
-  pr: Pick<ConversationPrSummary, "number" | "url" | "state" | "draft">;
+  pr: Pick<ConversationPrSummary, "number" | "url">;
   livePr?: PrInfo;
   tone: PrTone;
   branch?: string;

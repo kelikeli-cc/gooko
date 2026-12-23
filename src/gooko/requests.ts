@@ -25,7 +25,7 @@ import type {
   AssistantInfo,
   AutomationStatusResponse,
   ClientContext,
-  ConversationPrSummary,
+  PrBadge,
   PrInfo,
   RequestMethod,
   ScheduleInfo,
@@ -87,7 +87,7 @@ export interface GookoRequestContext {
   readonly scheduleWarmRefill: (projectId: string) => void;
   readonly cancelWarmRefill: (projectId: string) => Promise<void>;
   readonly updatePrCache: (id: string, pr?: PrInfo) => void;
-  readonly prSummary: (id: string) => ConversationPrSummary | undefined;
+  readonly prSummary: (id: string) => PrBadge | undefined;
   readonly prFollow: Pick<PrFollower, "follows" | "setEnabled">;
   readonly buildSetupProgress: (row: ConversationRow, project?: Project, log?: string) => SetupProgress | undefined;
   readonly handleSetupAction: (id: string, action: "retry" | "skip" | "cancel") => Promise<{ ok: true; setup: string }>;

@@ -1,5 +1,6 @@
 // Shared presentation helpers for paths and connection status.
 
+import type { PrTone } from "../../../src/protocol.ts";
 import type { ConnectionStatus } from "./client.ts";
 import type { PlainMessageKey } from "./i18n.ts";
 
@@ -35,18 +36,6 @@ const CONNECTION_STATUS_KEY: Partial<Record<ConnectionStatus, PlainMessageKey>> 
 
 export const connectionStatusKey = (status: ConnectionStatus): PlainMessageKey => CONNECTION_STATUS_KEY[status] ?? "status.connecting";
 
-export type PrTone = "open" | "draft" | "closed" | "merged" | "failed" | "pending";
-
-/** One color rule for a PR wherever it shows (sidebar, header, iOS mirrors it in PrTone.swift). */
-export function prTone(pr: { state: string; draft: boolean; checks?: "pass" | "fail" | "pending" }): PrTone {
-  const state = pr.state.toUpperCase();
-  if (state === "MERGED") return "merged";
-  if (state === "CLOSED") return "closed";
-  if (pr.checks === "fail") return "failed";
-  if (pr.checks === "pending") return "pending";
-  return pr.draft ? "draft" : "open";
-}
-
 const PR_STATE_KEY: Record<PrTone, PlainMessageKey> = {
   open: "session.prOpen",
   draft: "session.prDraft",
@@ -55,6 +44,16 @@ const PR_STATE_KEY: Record<PrTone, PlainMessageKey> = {
   failed: "session.prChecksFailedState",
   pending: "session.prChecksPendingState",
 };
+
+/** The Badge tone of each. */
+export const PR_BADGE_TONE = {
+  open: "success",
+  draft: "neutral",
+  closed: "neutral",
+  merged: "purple",
+  failed: "danger",
+  pending: "warning",
+} as const satisfies Record<PrTone, string>;
 
 /** The status a PR's color stands for, in words (for screen readers and hover titles). */
 export const prStateKey = (tone: PrTone): PlainMessageKey => PR_STATE_KEY[tone];

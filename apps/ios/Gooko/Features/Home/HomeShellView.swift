@@ -185,7 +185,8 @@ struct HomeShellView: View {
         Section {
             ForEach(projects) { item in
                 NavigationLink(value: HomeRoute.project(item.id)) {
-                    HomeProjectRow(item: item)
+                    HomeProjectRow(
+                        item: item, listName: item.lead.map { appState.taskListName($0.list) } ?? "")
                 }
                 .navigationLinkIndicatorVisibility(.hidden)
                 .gookoListRow(separatorFrom: ConversationRow.separatorInset)

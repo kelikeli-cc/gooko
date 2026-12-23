@@ -201,13 +201,13 @@ test("an app below the protocol window is welcomed and answered, but sent no con
   const none = () => () => undefined;
   const gooko = {
     handle: async (method: string) => (method === "history_around" ? around : {}),
-    tasks: { watch: none, tasks: { list: () => [] } },
+    tasks: { watch: none, blockedSeen: () => 0, tasks: { list: () => [] } },
     projects: () => [],
     assistants: () => [],
     watchProjects: none,
     watchAssistants: none,
     hostActivity: { agentAlone: none },
-    push: { hostPushInfo: none, clientPushStatus: none, onPresenceChanged: none, cleanupUser: none, sweepOrphans: none },
+    push: { badgeOf: () => 0, hostPushInfo: none, clientPushStatus: none, onPresenceChanged: none, cleanupUser: none, sweepOrphans: none },
     reads: { presenceChanged: none },
   };
   const server = await startServer({ host, store, tls, port, bind: "127.0.0.1", gooko: gooko as never });

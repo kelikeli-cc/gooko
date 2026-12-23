@@ -15,13 +15,13 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { IconPullRequest } from "@/icons/central";
 import { mergeStylexClass } from "@/theme/shared.styles";
 import { colors } from "@/theme/tokens.stylex";
-import type { FileObject } from "../../../../src/protocol.ts";
+import type { FileObject, PrTone } from "../../../../src/protocol.ts";
 import { isLocalTarget } from "../../../../src/shared/local-target.ts";
 import { nextFence } from "../../../../src/shared/markdown-fences.ts";
 import type { GookoClient } from "../client.ts";
 import { codePlugin } from "../codeHighlighter.ts";
 import { isRenderableInlineImageMime, isVideoMime, parseGookoUri } from "../files/resolver.ts";
-import { bareGithubPr, type PrTone, prStateKey, prTone } from "../format.ts";
+import { bareGithubPr, prStateKey } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { resolveLinkIconKind } from "../linkIcons.ts";
@@ -367,11 +367,11 @@ function MarkdownLink({ href, children: linkChildren, ...rest }: { href?: string
     const known = env.client.conversations.find((c) => c.pr && c.pr.number === pr.number && pr.url.startsWith(c.pr.url))?.pr;
     const mark = (
       <>
-        <Icon icon={IconPullRequest} size={14} className={stylex.props(styles.prIcon, known && PR_ICON_TONE[prTone(known)]).className} />
+        <Icon icon={IconPullRequest} size={14} className={stylex.props(styles.prIcon, known && PR_ICON_TONE[known.tone]).className} />
         {pr.label}
       </>
     );
-    const name = known ? `${pr.label} · ${env.t(prStateKey(prTone(known)))}` : pr.label;
+    const name = known ? `${pr.label} · ${env.t(prStateKey(known.tone))}` : pr.label;
     return env.disableLinkPreview ? (
       <a href={href} target="_blank" rel="noopener noreferrer" {...rest} data-pr-link="" aria-label={name} {...stylex.props(styles.prLink)}>
         {mark}

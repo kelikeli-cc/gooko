@@ -143,6 +143,12 @@ describe("SearchIndex (FTS5 + structured entities + history_around)", () => {
     const resPr = store.search({ query: "#88" });
     assert.ok(resPr.entities.some((e) => e.kind === "pr" && e.prNumber === 88 && e.title.includes("Fix OAuth refresh")));
 
+    // The hit shows what the session's row shows: its checks failed since the title was stored.
+    const live = { number: 88, url: "https://github.com/acme/app/pull/88", state: "OPEN", draft: false, checks: "fail", tone: "failed" } as const;
+    const tones = (found: typeof resPr) => found.entities.filter((e) => e.prNumber === 88).map((e) => e.prTone);
+    assert.deepEqual(tones(resPr), ["open"]);
+    assert.deepEqual(tones(store.search({ query: "#88" }, (id) => (id === "sess-1" ? live : undefined))), ["failed"]);
+
     // Tool file path indexed via tool_meta, while noisy toolResult stdout is excluded
     const resFile = store.search({ query: "auth.ts" });
     assert.ok(resFile.entities.some((e) => e.kind === "file" && e.title === "auth.ts"));

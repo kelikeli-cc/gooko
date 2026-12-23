@@ -34,7 +34,7 @@ struct ChatTitleItem: View {
                         assistants.compactMap { conv in
                             appState.draftStore.draftPreview(for: conv.id)?.isEmpty == false ? conv.id : nil
                         }),
-                    blocking: TaskInbox.badgeCount(appState.tasks),
+                    waiting: appState.board.counts.waiting,
                     onSwitch: { switchConversation($0) },
                     onSearch: other == nil ? nil : onSearch,
                     onOpenInbox: { openTab(.inbox) },
@@ -139,8 +139,8 @@ struct ChatSwitcherMenu: View {
     let assistants: [ConversationInfo]
     let currentId: String
     let draftIds: Set<String>
-    /// What has stopped on the person (the inbox tab's red badge).
-    let blocking: Int
+    /// How many tasks wait on the person (the inbox tab's red badge).
+    let waiting: Int
     let onSwitch: (String) -> Void
     /// Search in this chat, when the bar has no button for it.
     let onSearch: (() -> Void)?
@@ -169,8 +169,8 @@ struct ChatSwitcherMenu: View {
             if let onSearch { Button(L10n.t("chat.searchInChatA11y"), action: onSearch) }
             Button(action: onOpenInbox) {
                 Text(L10n.t("home.inbox"))
-                if blocking > 0 {
-                    Text(L10n.plural("chat.switcher.forYou", count: blocking))
+                if waiting > 0 {
+                    Text(L10n.plural("chat.switcher.forYou", count: waiting))
                 }
             }
             Button(L10n.t("tasks.new"), action: onNewTask)

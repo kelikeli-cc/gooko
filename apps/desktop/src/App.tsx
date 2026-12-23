@@ -147,6 +147,7 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
   const assistants = useClient(client, () => client.assistants);
   const tasks = useClient(client, () => client.tasks);
   const suggestions = useClient(client, () => client.suggestions);
+  const taskCounts = useClient(client, () => client.taskCounts);
   const isLocal = useClient(client, () => client.isLocal);
   const showMembers = useClient(client, () => client.selfInfo?.user?.role === "owner");
   const compat = useClient(client, () => serverCompat(client.hostInfo));
@@ -377,7 +378,7 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
     });
   }, []);
   const taskActions = useTaskActions(client);
-  // "New task": the one dialog a task starts from (⌘N, the sidebar's first row, a project's "+", a message action, ⌘K).
+  // "New task": the one dialog a task starts from (⌘N, the sidebar's first row, a project's "+", selected text, ⌘K).
   const [newTask, setNewTask] = useState<NewTaskSeed | null>(null);
   const [newTaskMounted, setNewTaskMounted] = useState(false);
   if (newTask && !newTaskMounted) setNewTaskMounted(true);
@@ -535,6 +536,7 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
         resizing={resizing}
         collapsed={collapsed}
         tasks={tasks}
+        taskCounts={taskCounts}
         homeId={homeId}
         onTaskDone={taskActions.done}
         onTaskPark={taskActions.park}
@@ -577,7 +579,6 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
                 onOpenSettings={onOpenSettings}
                 onEditAssistant={onOpenEditAssistant}
                 onSelectConversation={onOpenConversation}
-                onNewTask={openNewTask}
               />
             </Activity>
           )}
@@ -599,10 +600,10 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
                     <TasksPage
                       client={client}
                       tasks={tasks}
+                      counts={taskCounts}
                       suggestions={suggestions}
                       assistants={assistants}
                       homeId={homeId}
-                      showDone={page.done}
                       onOpenConversation={onOpenConversation}
                       onRename={onRename}
                     />

@@ -13,7 +13,7 @@ import { type ConversationInfo, type GookoClient, type SessionRunnerState, useCl
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { sessionStyles } from "./session.styles.ts";
-import { rewriteRunnerUrl } from "./sessionPrompts.ts";
+import { rewriteRunnerUrl } from "./sessionInfo.ts";
 import { TerminalLog } from "./TerminalLog.tsx";
 
 export interface SessionRunnerDrawerProps {

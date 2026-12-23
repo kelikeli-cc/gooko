@@ -636,12 +636,6 @@
     "new.modeWorktreePlain": "Short chip label for creating a new Git worktree",
     "new.warmReadyShort": "Very short tooltip/badge on a lightning icon indicating a pre-warmed worktree is ready",
     "session.prOpen": "Pull request state (Open / 进行中), displayed beside Draft / Merged / Closed",
-    "session.prompt.pr": "Sent to the assistant as the person's own message when they ask it to open a pull request: an instruction, keep every step; {dir} and {base} are optional parenthesised notes",
-    "session.prompt.workspace": "Optional note inside a prompt to the assistant, inserted right after the words it qualifies (the English starts with a space)",
-    "session.prompt.base": "Optional note inside a prompt to the assistant, inserted right after the words it qualifies (the English starts with a space)",
-    "session.prompt.fixCi": "Sent to the assistant as the person's own message: the failing checks ({list}, one per line) and what to do; keep every step",
-    "session.prompt.reviewFeedback": "Sent to the assistant as the person's own message: handle each review comment; keep every step",
-    "session.prompt.conflicts": "Sent to the assistant as the person's own message: resolve merge conflicts with {base}; keep every step",
     "search.emptyHintAllProjects": "Empty search results while one project is picked; ⌘1 picks All projects",
     "settings.projects": "Sidebar nav item",
     "settings.devices": "Sidebar nav item",
@@ -672,7 +666,7 @@
     "tasks.tab.parked": "Filter on the For you page: tasks set aside with “Later” or by an assistant waiting on someone (Chinese: 稍后, the same word as the button that sends a task there)",
     "tasks.unpark": "Button on a task set aside: end the setting aside now and put it back where it stands",
     "tasks.section.asked": "Heading: things the person asked an assistant to note, not started yet (Chinese: 待开始)",
-    "tasks.saveFromMessage": "Menu item on a message: open the new task dialog with its text"
+    "tasks.saveFromMessage": "Menu item on selected text: open the new task dialog with its text"
   },
   "thisComputer": [
     "about.appUpdateHere",

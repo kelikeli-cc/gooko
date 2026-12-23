@@ -9,7 +9,7 @@ import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { useT } from "../../i18n.ts";
 import { formatMessageTime } from "../../time.ts";
 import { finishBlocked } from "./taskFinish.ts";
-import { reasonText, reasonWord } from "./taskReasons.ts";
+import { rowText, wordText } from "./taskReasons.ts";
 
 export type DismissReason = "irrelevant" | "handled" | "later";
 
@@ -18,9 +18,9 @@ export function useTaskText(listName: (list: string) => string) {
   const t = useT();
   const opts = { when: (at: number) => formatMessageTime(at), listName };
   /** Where it stands, in a few words (the mark in the sidebar, the pill in its conversation's header). */
-  const label = (task: TaskInfo): string => reasonWord(task, t, opts);
+  const label = (task: TaskInfo): string => wordText(task, task.word, t, opts);
   /** The one muted line of its row: the question, the to-do, the reply, why it is set aside. */
-  const rowLine = (task: TaskInfo): string => reasonText(task, t, opts);
+  const rowLine = (task: TaskInfo): string => rowText(task, t, opts);
   return { label, rowLine };
 }
 

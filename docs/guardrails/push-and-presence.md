@@ -2,7 +2,7 @@
 
 ## Scope
 
-Read this before changing `src/push/`, `src/time-zone.ts`, `apps/desktop/electron/presence.ts`,
+Read this before changing `src/push/`, `src/server-badges.ts`, `src/time-zone.ts`, `apps/desktop/electron/presence.ts`,
 `apps/ios/GookoNotificationService/NotificationService.swift`, `apps/ios/GookoPushShared/PushEnvelope.swift` or
 `apps/ios/GookoPushShared/PushKeyStore.swift`. The design behind the notice is `docs/plans/2026-12-20-push-notices.md`.
 
@@ -83,6 +83,10 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
   nothing and takes nothing off the phone.
 - **I13 The person's own time zone.** Quiet hours and the day that counts judged emergencies follow the IANA zone the
   person's devices report in `hello`, kept in the store (`src/time-zone.ts`); without one, the host's.
+- **I14 One number on the app icon.** `PushService.badgeOf` counts it (chats with something unread, and tasks stopped
+  on the person) for the pushes and for the connected apps alike; `src/server-badges.ts` tells those in
+  `welcome` and with `badge`, less the conversation a device has on screen. An app shows the last number it was told and
+  never counts itself.
 
 ## Before you change it
 
@@ -122,7 +126,7 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
 - `pnpm verify`: `test/push.test.ts`, `test/push-plan.test.ts` (I3, I4: `plan()` against the earlier routing over
   every small device set), `test/push-notices.test.ts` (I5, I7, I10, F8), `test/push-notice.test.ts` (I11),
   `test/in-turn-ask.test.ts` (I10), `test/push-reads.test.ts` (I12), `test/time-zone.test.ts` (I13),
-  `test/pbt-push-crypto.test.ts`, `test/time-sensitive.test.ts`, `test/notifications.test.ts`, `test/pairing.test.ts` (I9)
+  `test/pbt-push-crypto.test.ts`, `test/time-sensitive.test.ts`, `test/notifications.test.ts`, `test/server-badges.test.ts` (I14), `test/pairing.test.ts` (I9)
 - `pnpm test:tear`: `test/models/push-routing.tear.ts` (an unread notice reaches the phone once nobody is at a
   desktop and the timers have run, whatever happened before: restarts, APNs outages, holds)
 - `pnpm verify:ios`: `apps/ios/GookoTests/PushCryptoTests.swift`

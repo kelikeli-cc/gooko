@@ -18,11 +18,12 @@ import {
   IconTextEdit,
 } from "@/icons/central";
 import { colors, motion, radii } from "@/theme/tokens.stylex";
-import type { SuggestionInfo, TaskInfo } from "../../../../../src/protocol.ts";
+import type { SuggestionInfo, TaskCounts, TaskInfo } from "../../../../../src/protocol.ts";
 import type { AssistantInfo, GookoClient } from "../../client.ts";
 import { modalIsOpen } from "../../components/focusTrap.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
+import { tasksFromOlderServer } from "../../olderServer.ts";
 import { ago } from "../../time.ts";
 import { settingsStyles } from "../settings/settings.styles.ts";
 import { useOnboarding } from "../setup/useOnboarding.ts";
@@ -34,7 +35,6 @@ import {
   canPark,
   type DoneSpan,
   doneGroups,
-  filterCounts,
   parkedTasks,
   runningTasks,
   SUGGESTIONS_SHOWN,
@@ -57,22 +57,21 @@ const ZONE_HEADING = { waiting: "tasks.section.waiting", news: "tasks.section.ne
 export function TasksPage({
   client,
   tasks,
+  counts,
   suggestions,
   assistants,
   homeId,
-  showDone,
   onOpenConversation,
   onRename,
 }: {
   readonly client: GookoClient;
   readonly tasks: readonly TaskInfo[];
+  readonly counts: TaskCounts;
   /** What waits to be started: what the person asked to note, and what scheduled tasks and assistants noticed. */
   readonly suggestions: readonly SuggestionInfo[];
   readonly assistants: readonly AssistantInfo[];
   /** The person's own Gooko: the list a task goes on unless an assistant is picked. */
   readonly homeId: string;
-  /** Came here for what is done: selects the Done filter. */
-  readonly showDone?: boolean;
   readonly onOpenConversation: (id: string, title?: string) => void;
   readonly onRename: (id: string, title: string) => void;
 }) {
@@ -82,17 +81,13 @@ export function TasksPage({
   const actions = useTaskActions(client);
   const suggestionActions = useSuggestionActions(client, onOpenConversation);
   const listRootRef = useRef<HTMLDivElement>(null);
-  const [filter, setFilter] = useState<TaskFilter>(showDone ? "done" : "waiting");
+  const [filter, setFilter] = useState<TaskFilter>("waiting");
   const [suggestionCard, setSuggestionCard] = useState<string>();
   const [runningOpen, setRunningOpen] = useState(false);
   const [allSuggestions, setAllSuggestions] = useState(false);
   // Someone new, with nothing yet: what will land here, rather than "all caught up".
   const onboarding = useOnboarding(client);
   const firstRun = tasks.length === 0 && Boolean(onboarding?.eligible && !onboarding.dismissed && !onboarding.done.task);
-
-  useEffect(() => {
-    if (showDone) setFilter("done");
-  }, [showDone]);
 
   const projects = client.projects;
   const projectTitle = useMemo(() => new Map(projects.map((p) => [p.id, p.title])), [projects]);
@@ -112,8 +107,9 @@ export function TasksPage({
     },
     enabled: filter === "done",
   });
-  const done = useMemo(() => doneGroups(history.data?.pages.flatMap((page) => page.tasks) ?? [], tasks), [history.data, tasks]);
-  const counts = useMemo(() => filterCounts(tasks), [tasks]);
+  const done = useMemo(() => doneGroups(history.data?.pages.flatMap((page) => tasksFromOlderServer(page.tasks)) ?? [], tasks), [history.data, tasks]);
+  // "For you" counts its rows, not the suggestions.
+  const forYou = counts.waiting + counts.news;
   // The project (or assistant) a row is filed under is said only when not all of them are in one.
   const manyScopes = useMemo(
     () => new Set(tasks.map((task) => (task.project && projectTitle.has(task.project) ? `p:${task.project}` : `l:${task.list}`))).size > 1,
@@ -303,8 +299,8 @@ export function TasksPage({
             value={filter}
             onChange={setFilter}
             options={[
-              { value: "waiting", label: t("tasks.tab.waiting"), count: counts.waiting > 0 ? counts.waiting : undefined },
-              { value: "parked", label: t("tasks.tab.parked"), count: counts.parked > 0 ? counts.parked : undefined },
+              { value: "waiting", label: t("tasks.tab.waiting"), count: forYou > 0 ? forYou : undefined },
+              { value: "parked", label: t("tasks.tab.parked"), count: parked.length > 0 ? parked.length : undefined },
               { value: "done", label: t("tasks.tab.done") },
             ]}
           />

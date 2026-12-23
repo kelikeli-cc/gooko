@@ -35,9 +35,7 @@ import { detailsOpen, sessionHasWorktree } from "./conversation/detailsPanel.ts"
 import { isReadOnly } from "./conversation/readOnly.ts";
 import { useSessionInfo } from "./conversation/useSessionInfo.ts";
 import type { SettingsSection } from "./Sidebar.tsx";
-import type { SessionDetailsTab } from "./session/sessionPrompts.ts";
-import type { NewTaskSeed } from "./tasks/NewTaskDialog.tsx";
-import { NewTaskActionContext } from "./tasks/newTaskContext.ts";
+import type { SessionDetailsTab } from "./session/sessionInfo.ts";
 import { useTaskActions } from "./tasks/taskText.ts";
 
 const SessionDetails = lazy(() => import("./SessionDetails.tsx").then((m) => ({ default: m.SessionDetails })));
@@ -72,7 +70,6 @@ export interface ConversationPageProps {
   onOpenSettings?: (section: SettingsSection) => void;
   onEditAssistant?: (id: string) => void;
   onSelectConversation?: (id: string) => void;
-  onNewTask?: (seed?: NewTaskSeed) => void;
 }
 
 export function ConversationPage({
@@ -91,7 +88,6 @@ export function ConversationPage({
   onOpenSettings,
   onEditAssistant,
   onSelectConversation,
-  onNewTask,
 }: ConversationPageProps) {
   const t = useT();
   const own = useGookoIdentity();
@@ -227,7 +223,13 @@ export function ConversationPage({
   }, []);
 
   const infoPr = effectiveInfo?.pr;
-  const infoPrKey = infoPr ? `${infoPr.number}:${infoPr.state}:${infoPr.draft ? 1 : 0}:${infoPr.checks ?? ""}` : "";
+  // What `session_info` words its next step by, beside the folder: its pull request, and whether its task is finished or
+  // proposed as finished.
+  const finishKey = useClient(client, () => {
+    const task = client.tasks.find((item) => item.id === id);
+    return task?.reason === "ready" ? `ready:${task.line ?? ""}` : task?.reason === "done" ? "done" : "";
+  });
+  const prKey = infoPr ? `${infoPr.number}:${infoPr.tone}:${infoPr.draft ? "draft" : ""}` : "";
   const { sessionInfo, sessionRefreshTick, sessionLoading, sessionFailed, loadSessionInfo, refreshSession } = useSessionInfo(
     client,
     id,
@@ -235,7 +237,8 @@ export function ConversationPage({
     effectiveInfo?.setup,
     effectiveInfo?.running,
     selectedWorkspace,
-    infoPrKey,
+    prKey,
+    finishKey,
   );
 
   // Switch details to a floating drawer when page-body is too narrow for a comfortable side-by-side split.
@@ -315,40 +318,26 @@ export function ConversationPage({
     </Suspense>
   ) : undefined;
 
-  const saveAsTask = useMemo(
-    () =>
-      onNewTask
-        ? (text: string) =>
-            onNewTask({
-              text: text.trim(),
-              ...(effectiveInfo?.project ? { project: effectiveInfo.project } : {}),
-              ...(effectiveInfo?.kind === "assistant" ? { who: effectiveInfo.id } : {}),
-            })
-        : undefined,
-    [onNewTask, effectiveInfo?.project, effectiveInfo?.kind, effectiveInfo?.id],
-  );
   const chatColumn = (
-    <NewTaskActionContext value={saveAsTask}>
-      <StepNamesContext value={stepNames}>
-        <ConversationChatColumn
-          chatHandleRef={chatHandleRef}
-          client={client}
-          id={id}
-          info={effectiveInfo}
-          assistantTint={specialist?.tint}
-          readOnly={readOnly}
-          jumpSeq={activeJump?.seq}
-          jumpNonce={activeJump?.nonce}
-          searchBar={searchBar}
-          models={models}
-          setupProgress={sessionInfo?.setupProgress}
-          onRefreshSessionQuiet={refreshSessionQuiet}
-          onDone={finishTask}
-          onOpenSettings={onOpenSettings}
-          onSelectConversation={onSelectConversation}
-        />
-      </StepNamesContext>
-    </NewTaskActionContext>
+    <StepNamesContext value={stepNames}>
+      <ConversationChatColumn
+        chatHandleRef={chatHandleRef}
+        client={client}
+        id={id}
+        info={effectiveInfo}
+        assistantTint={specialist?.tint}
+        readOnly={readOnly}
+        jumpSeq={activeJump?.seq}
+        jumpNonce={activeJump?.nonce}
+        searchBar={searchBar}
+        models={models}
+        setupProgress={sessionInfo?.setupProgress}
+        onRefreshSessionQuiet={refreshSessionQuiet}
+        onDone={finishTask}
+        onOpenSettings={onOpenSettings}
+        onSelectConversation={onSelectConversation}
+      />
+    </StepNamesContext>
   );
 
   return (

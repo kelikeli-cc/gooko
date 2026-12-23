@@ -263,6 +263,8 @@ test("tasks and suggestions come whole with welcome and with each `tasks` messag
       title: id,
       attention: "quiet",
       reason: "idle",
+      word: "idle",
+      row: {},
       createdAt: 1,
       updatedAt: 1,
     }) as const;
@@ -286,6 +288,30 @@ test("tasks and suggestions come whole with welcome and with each `tasks` messag
   assert.equal(client.tasks.length, 1);
   bridge.onStatus("unpaired");
   assert.deepEqual([client.tasks, client.suggestions], [[], []]);
+});
+
+test("tasks and pull requests from a server that does not say how they are shown are listed all the same", async (ctx) => {
+  // As protocol 16 sent them: no `row`, `word`, `taskCounts` or `tone`, the tasks in any order.
+  const { client, bridge } = await fakeClient(ctx, () => undefined);
+  const task = (id: string, attention: string, reason: string, line?: string) =>
+    ({ id, userId: "u1", list: "main_u1", title: id, attention, reason, ...(line ? { line } : {}), createdAt: 1, updatedAt: 1 }) as never;
+  const conversation = { id: "s1", kind: "session", pr: { number: 7, url: "https://example.com/pr/7", state: "OPEN", draft: false, checks: "fail" } } as never;
+  const tasks = [task("later", "quiet", "idle"), task("first", "blocked", "question", "Which one?")];
+  const listed = () => [client.tasks.map((t) => [t.id, t.row.line]), client.taskCounts, client.conversations[0]?.pr?.tone];
+  const expected = [
+    [
+      ["first", "Which one?"],
+      ["later", undefined],
+    ],
+    { waiting: 1, news: 0 },
+    "failed",
+  ];
+  bridge.onStatus("connected");
+  bridge.onMessage({ t: "welcome", conversations: [conversation], projects: [], tasks });
+  assert.deepEqual(listed(), expected);
+  bridge.onMessage({ t: "conversations", conversations: [conversation] });
+  bridge.onMessage({ t: "tasks", tasks });
+  assert.deepEqual(listed(), expected);
 });
 
 // Older history: a request for the page above what is loaded is answered, or ends with the history it was for. The

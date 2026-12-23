@@ -282,6 +282,17 @@ export interface ConversationPrSummary {
   readonly checks?: "pass" | "fail" | "pending";
 }
 
+/**
+ * The one state a pull request shows, wherever it shows: its color and its word. Worked out by the server
+ * (src/shared/pr-tone.ts): merged or closed first, then its checks, then whether it is a draft.
+ */
+export type PrTone = "open" | "draft" | "closed" | "merged" | "failed" | "pending";
+
+/** A session's pull request as the apps get it. */
+export interface PrBadge extends ConversationPrSummary {
+  readonly tone: PrTone;
+}
+
 export type SetupStepId = "fetch" | "worktree" | "copy" | "setup";
 export type SetupStepState = "pending" | "running" | "done" | "failed" | "skipped";
 
@@ -345,6 +356,21 @@ export interface PrInfo {
     readonly pending: number;
     readonly items: readonly PrCheckItem[];
   };
+}
+
+/**
+ * What a session's work can go on with, from its folder, its pull request and its task (src/sessions/next-steps.ts):
+ * `resolve_conflicts`, `fix_ci`, `address_reviews` and `open_pr` are messages to the assistant, `merge` merges the pull
+ * request, `finish` marks the task done.
+ */
+export type SessionStepKind = "resolve_conflicts" | "fix_ci" | "address_reviews" | "merge" | "open_pr" | "finish";
+
+export interface SessionStep {
+  readonly kind: SessionStepKind;
+  /** The message to send as the person's own, in the language they read the app in. None: the app does the step itself. */
+  readonly prompt?: string;
+  /** Why it is offered, when the button alone does not say (what the assistant wrote as it proposed to finish). */
+  readonly note?: string;
 }
 
 export interface SessionCommitInfo {
@@ -446,7 +472,7 @@ export interface ConversationInfo {
   /** Device that most recently sent a message/command to this conversation (for multi-device notification routing). */
   readonly lastClientDeviceId?: string;
   /** Last known PR status for this session (populated asynchronously when inspected). */
-  readonly pr?: ConversationPrSummary;
+  readonly pr?: PrBadge;
 }
 
 export type UserRole = "owner" | "member";
@@ -813,6 +839,27 @@ export type TaskAttention = "blocked" | "yours" | "news" | "running" | "parked" 
  */
 export type TaskReason = "question" | "failed" | "todo" | "ready" | "woke" | "reply" | "running" | "parked" | "idle" | "done";
 
+/** The few words for where a task stands, as a key the apps word: its reason, or what it is busy with or waits for. */
+export type TaskWord = TaskReason | "queued" | "preparing" | "jobs" | "checks" | "handing_back";
+
+/**
+ * The one muted line of a task's row, ready to be put together: `word: line` when there are both, else the one there
+ * is (nothing when there is neither), then until when. What each says is decided by the server
+ * (src/shared/task-view.ts); the apps word the key and write the time their person's way.
+ */
+export interface TaskRowText {
+  readonly word?: TaskWord;
+  readonly line?: string;
+  /** `parked`: until when. */
+  readonly until?: number;
+}
+
+/** How many tasks wait on their person, and how many have a reply they have not read: the numbers beside "For you". */
+export interface TaskCounts {
+  readonly waiting: number;
+  readonly news: number;
+}
+
 /**
  * A task as the apps show it: a session, by where it stands for its person. The open ones come with every update, each
  * finished one until some days after (the older ones: `task_history`); its conversation, name and folder are the
@@ -828,8 +875,12 @@ export interface TaskInfo {
   readonly summary?: string;
   readonly attention: TaskAttention;
   readonly reason: TaskReason;
+  /** Where it stands in a few words (`handing_back`: to the assistant whose list it is on). */
+  readonly word: TaskWord;
+  /** What its row says under the title. */
+  readonly row: TaskRowText;
   /**
-   * The one line its row shows for its reason: the question, what went wrong, the to-do, the result. `woke`: the note
+   * What was said for its reason, which `row` words: the question, what went wrong, the to-do, the result. `woke`: the note
    * it was set aside with. `parked`: the to-do it was set aside with, if any (the note itself is `parkNote`). `idle`: who
    * or what the work waits on, if it was said.
    */
@@ -1126,7 +1177,7 @@ export interface SearchConversationHit {
   readonly archived: boolean;
   readonly updatedAt: number;
   readonly preview?: string;
-  readonly pr?: ConversationPrSummary;
+  readonly pr?: PrBadge;
 }
 
 export interface SearchEntityHit {
@@ -1145,7 +1196,7 @@ export interface SearchEntityHit {
   readonly entryId: string;
   readonly timestampMs: number;
   readonly count: number;
-  readonly prState?: string;
+  readonly prTone?: PrTone;
   readonly prNumber?: number;
 }
 
@@ -1609,8 +1660,11 @@ export type ServerMessage =
       readonly conversations: readonly ConversationInfo[];
       readonly projects: readonly ProjectInfo[];
       readonly assistants?: readonly AssistantInfo[];
-      /** The person's tasks that are not finished, and the ones finished in the last days. */
+      /** The person's tasks that are not finished, and the ones finished in the last days, in the order they are listed. */
       readonly tasks?: readonly TaskInfo[];
+      readonly taskCounts?: TaskCounts;
+      /** What the app icon counts (`badge`). */
+      readonly badge?: number;
       /** What waits for the person among their suggestions. */
       readonly suggestions?: readonly SuggestionInfo[];
       readonly drafts?: Readonly<Record<string, DraftRecord>>;
@@ -1631,8 +1685,16 @@ export type ServerMessage =
   | { readonly t: "conversations"; readonly conversations: readonly ConversationInfo[] }
   | { readonly t: "projects"; readonly projects: readonly ProjectInfo[] }
   | { readonly t: "assistants"; readonly assistants: readonly AssistantInfo[] }
-  /** The person's tasks and waiting suggestions, whole, whenever something a card shows changed. */
-  | { readonly t: "tasks"; readonly tasks: readonly TaskInfo[]; readonly suggestions?: readonly SuggestionInfo[] }
+  /**
+   * The person's tasks and waiting suggestions, whole, whenever something a card shows changed. The tasks come in the
+   * order they are listed (src/shared/task-view.ts): an app filters them, it does not sort them.
+   */
+  | { readonly t: "tasks"; readonly tasks: readonly TaskInfo[]; readonly suggestions?: readonly SuggestionInfo[]; readonly taskCounts?: TaskCounts }
+  /**
+   * What the app icon counts on this device, whenever it changes: the same number the pushes carry (src/push/service.ts),
+   * less the conversation this device has on screen.
+   */
+  | { readonly t: "badge"; readonly badge: number }
   | { readonly t: "response"; readonly key: string; readonly result?: unknown; readonly error?: string }
   | { readonly t: "error"; readonly message: string }
   | { readonly t: "paired"; readonly deviceId: string; readonly token: string }

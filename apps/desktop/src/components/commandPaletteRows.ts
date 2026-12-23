@@ -54,20 +54,6 @@ export function normalizeIconKind(raw?: string): LinkIconKind | undefined {
   return VALID_LINK_ICONS.has(raw) ? (raw as LinkIconKind) : undefined;
 }
 
-/** The Badge tones a PR state takes (a subset of the Badge component's). */
-type PrTone = "info" | "success" | "neutral" | "danger";
-
-export type PrBadgeKey = "session.prMerged" | "session.prOpen" | "session.prDraft" | "session.prClosed";
-
-export function prBadge(state: string | undefined, translate: (key: PrBadgeKey) => string): { label: string; tone: PrTone } | undefined {
-  if (!state) return undefined;
-  if (state === "MERGED") return { label: translate("session.prMerged"), tone: "info" };
-  if (state === "OPEN") return { label: translate("session.prOpen"), tone: "success" };
-  if (state === "DRAFT") return { label: translate("session.prDraft"), tone: "neutral" };
-  if (state === "CLOSED") return { label: translate("session.prClosed"), tone: "danger" };
-  return undefined;
-}
-
 /** Where a conversation stands, in words for its second line: running, preparing, failed, or its PR. */
 export function conversationState(
   info: Pick<ConversationInfo, "running" | "setup" | "pr"> | undefined,

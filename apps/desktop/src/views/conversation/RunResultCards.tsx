@@ -9,13 +9,13 @@ import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { IconArrowUpRight, IconChevronRightMedium } from "@/icons/central";
 import { rowHoverMarker, turnHeadMarker } from "@/theme/markers.stylex";
 import { colors, layout, radii } from "@/theme/tokens.stylex";
-import type { ConversationPrSummary, FileObject, RunResultCard } from "../../../../../src/protocol.ts";
+import type { FileObject, PrBadge, RunResultCard } from "../../../../../src/protocol.ts";
 import { type GookoClient, useClient } from "../../client.ts";
 import { useClock } from "../../clock.ts";
 import { Markdown } from "../../components/Markdown.tsx";
 import { PrMark } from "../../components/PrMark.tsx";
 import type { ProcessImage } from "../../components/TurnProcess.tsx";
-import { prStateKey, prTone } from "../../format.ts";
+import { prStateKey } from "../../format.ts";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { conversationStyles } from "./conversation.styles.ts";
@@ -107,8 +107,8 @@ function ResultCard({
             <span {...stylex.props(styles.compactTitle, showPreview && styles.compactTitleWithPreview)}>{title}</span>
             {card.state !== "done" && <span {...stylex.props(styles.meta, card.state === "error" && styles.error)}>{t(STATE_KEY[card.state])}</span>}
             {pr && (
-              <span {...stylex.props(styles.meta)} title={`PR #${pr.number} · ${t(prStateKey(prTone(pr)))}`}>
-                <PrMark number={pr.number} tone={prTone(pr)} />
+              <span {...stylex.props(styles.meta)} title={`PR #${pr.number} · ${t(prStateKey(pr.tone))}`}>
+                <PrMark number={pr.number} tone={pr.tone} />
               </span>
             )}
             {showPreview && (
@@ -185,7 +185,7 @@ function ExpandedResultCard({
   client: GookoClient;
   card: RunResultCard;
   title: string;
-  pr: ConversationPrSummary | undefined;
+  pr: PrBadge | undefined;
   target: string | undefined;
   files: Readonly<Record<string, FileObject>> | undefined;
   images: readonly ProcessImage[];
@@ -224,8 +224,8 @@ function ExpandedResultCard({
         )}
         <span {...stylex.props(styles.meta, card.state === "error" && styles.error, card.state === "asking" && styles.asking)}>{t(STATE_KEY[card.state])}</span>
         {pr && (
-          <span {...stylex.props(styles.meta)} title={`PR #${pr.number} · ${t(prStateKey(prTone(pr)))}`}>
-            <PrMark number={pr.number} tone={prTone(pr)} />
+          <span {...stylex.props(styles.meta)} title={`PR #${pr.number} · ${t(prStateKey(pr.tone))}`}>
+            <PrMark number={pr.number} tone={pr.tone} />
           </span>
         )}
         <span {...stylex.props(styles.meta)}>{clock.time(card.at)}</span>

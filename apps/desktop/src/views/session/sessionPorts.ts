@@ -1,7 +1,7 @@
 // Whether the session's Branch tab shows its ports ($GOOKO_PORT and the range after it). Every session has them, but
 // they mean something only to a project that serves something: one with a start script, or a runner that is up or
 // printed an address.
-import type { SessionInfoData } from "./sessionPrompts.ts";
+import type { SessionInfoData } from "./sessionInfo.ts";
 
 export function showsPorts(data: Pick<SessionInfoData, "port" | "hasStartScript" | "runner"> | undefined): boolean {
   if (!data?.port) return false;

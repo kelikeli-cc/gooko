@@ -23,6 +23,8 @@ public final class AppState {
     public internal(set) var projects: [ProjectInfo] = []
     public internal(set) var assistants: [AssistantInfo] = [] { didSet { prewarmAvatars() } }
     public let board = TaskBoard()
+    /// What the app icon counts, as the server last said (`welcome`, then `badge`).
+    var iconBadge: Int?
     public private(set) var hostInfo: HostInfo?
     public internal(set) var selfInfo: ClientSelfInfo?
     public private(set) var onlineDevices: [OnlineDeviceInfo] = []
@@ -293,6 +295,7 @@ public final class AppState {
         failAllPendingOperations(reason: L10n.t("error.transport.disconnected"))
         try? storage.delete()
         pushManager.clearLocalState()
+        iconBadge = nil
         pendingDeepLinkConversationId = nil
         PushBridge.shared.consumePendingConversationId()
         forgetRecentAssistants()
@@ -631,6 +634,7 @@ public final class AppState {
             if unpairing && status == .revoked { return }
             if status == .revoked {
                 pushManager.clearLocalState()
+                iconBadge = nil
                 let fCache = fileCache
                 Task.detached(priority: .utility) { await fCache.clearAll() }
                 AvatarImages.shared.clearAll()
@@ -678,7 +682,9 @@ public final class AppState {
             setConversations(payload.conversations)
             projects = payload.projects
             assistants = payload.assistants ?? []
-            board.set(payload.tasks ?? [], payload.suggestions ?? [], cache: taskCacheURL)
+            board.set(
+                payload.tasks ?? [], payload.suggestions ?? [], counts: payload.taskCounts, cache: taskCacheURL)
+            iconBadge = payload.badge
             syncPushBadgeCount()
             hostInfo = payload.host
             selfInfo = payload.selfInfo
@@ -721,7 +727,6 @@ public final class AppState {
         case .conversations(let list):
             setConversations(list)
             scheduleHomeCacheSave()
-            syncPushBadgeCount()
 
         case .projects(let list):
             projects = list
@@ -731,9 +736,11 @@ public final class AppState {
             assistants = list
             scheduleHomeCacheSave()
 
-        case .tasks(let list, let suggested):
-            board.set(list, suggested, cache: taskCacheURL)
-            // The icon's badge counts tasks stopped on the person, so it follows the list too.
+        case .tasks(let list, let suggested, let counts):
+            board.set(list, suggested, counts: counts, cache: taskCacheURL)
+
+        case .badge(let count):
+            iconBadge = count
             syncPushBadgeCount()
 
         case .response(let key, let result, let error):

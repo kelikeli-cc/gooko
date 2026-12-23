@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bareGithubPr, decodeMarkdownUrl, prRepoLabel, prTone } from "../apps/desktop/src/format.ts";
+import { bareGithubPr, decodeMarkdownUrl, prRepoLabel } from "../apps/desktop/src/format.ts";
 import { firstSentence, plainPreview } from "../src/shared/plain-preview.ts";
 
 test("plainPreview unwraps markdown links, images, and inline formatting", () => {
@@ -20,16 +20,6 @@ test("plainPreview cleans up partial markdown links truncated by older stored pr
   assert.equal(plainPreview("[![](https://a.com/badge.png)](https://a.com) 完成"), "完成");
   assert.equal(plainPreview("改完了。\n- **SOUL.md**：新加规则\n```ts\nconst a = 1;\n```"), "改完了。 SOUL.md：新加规则");
   assert.equal(plainPreview("已提交。\n```diff\n+unclosed fence when truncated"), "已提交。");
-});
-
-test("prTone maps a PR to one status color: lifecycle first, then checks, then draft", () => {
-  assert.equal(prTone({ state: "OPEN", draft: false }), "open");
-  assert.equal(prTone({ state: "OPEN", draft: false, checks: "pass" }), "open");
-  assert.equal(prTone({ state: "OPEN", draft: true }), "draft");
-  assert.equal(prTone({ state: "OPEN", draft: true, checks: "fail" }), "failed");
-  assert.equal(prTone({ state: "OPEN", draft: false, checks: "pending" }), "pending");
-  assert.equal(prTone({ state: "CLOSED", draft: false, checks: "fail" }), "closed");
-  assert.equal(prTone({ state: "merged", draft: false, checks: "pending" }), "merged");
 });
 
 test("prRepoLabel names the repository of a PR URL", () => {

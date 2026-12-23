@@ -140,7 +140,7 @@ struct TaskRows: View {
             }
             .buttonStyle(.pressable)
             // Where it stands is said: a mark is only drawn.
-            .accessibilityValue(TaskText.word(task.reason))
+            .accessibilityValue(TaskText.word(task, listName: appState.taskListName(task.list)))
             .gookoListRow(leading: TaskRow.leadingInset, separatorFrom: marked ? TaskRow.textLeadingOffset : 0)
             // Right: done (finishing deletes nothing, so a swipe all the way is enough), or back from done.
             .swipeActions(edge: .leading, allowsFullSwipe: true) {

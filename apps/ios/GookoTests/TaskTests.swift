@@ -7,12 +7,11 @@ import Testing
 struct TaskTests {
     private func task(
         _ id: String, _ attention: TaskAttention, _ reason: TaskReason? = nil, list: String = "main_u1",
-        activity: String? = nil, updatedAt: Double = 0,
-        doneAt: Double? = nil, project: String? = nil, line: String? = nil
+        updatedAt: Double = 0, doneAt: Double? = nil, project: String? = nil, row: TaskRowText? = nil
     ) -> TaskInfo {
         TaskInfo(
             id: id, userId: "u1", list: list, title: id,
-            attention: attention, reason: reason ?? Self.reason(of: attention), line: line, activity: activity,
+            attention: attention, reason: reason ?? Self.reason(of: attention), row: row,
             project: project, doneAt: doneAt, createdAt: 0,
             updatedAt: updatedAt)
     }
@@ -40,52 +39,36 @@ struct TaskTests {
             unread: unread, unsentMessage: nil, updatedAt: updatedAt, preview: nil, lastClientDeviceId: nil, pr: nil)
     }
 
-    @Test("For you lists what waits on the person: stopped on them, then their turn, then news; the rest is not in it")
+    @Test("For you lists what waits on the person, in the order the server sent: the app never sorts it again")
     func sections() {
-        let tasks = TaskAttention.allCases.map { task($0.rawValue, $0) }
-        #expect(TaskInbox.waiting(tasks).map(\.id) == ["blocked", "yours", "news"])
+        // Not by place, not by time, not by id: whatever order the server settles on is the one shown.
+        let tasks = [
+            task("news", .news, updatedAt: 1), task("b", .blocked, updatedAt: 2), task("run", .running),
+            task("a", .blocked, updatedAt: 9), task("yours", .yours, updatedAt: 5), task("later", .parked),
+            task("fin", .done),
+        ]
+        #expect(TaskInbox.waiting(tasks).map(\.id) == ["news", "b", "a", "yours"])
         #expect(TaskInbox.waiting([task("r", .running), task("p", .parked), task("d", .done)]).isEmpty)
-        #expect(TaskInbox.waiting([]).isEmpty)
-    }
-
-    @Test("Inside a place: what moved last first; done ones by when they were finished")
-    func order() {
-        let yours = [
-            task("old", .yours, updatedAt: 1),
-            task("fresh", .yours, updatedAt: 5),
-            task("latest", .yours, updatedAt: 9),
-        ]
-        #expect(TaskInbox.waiting(yours).map(\.id) == ["latest", "fresh", "old"])
-        // Same time: by id, so the order never flickers.
-        #expect(TaskInbox.parked([task("b", .parked), task("a", .parked)]).map(\.id) == ["a", "b"])
-
-        let done = [
-            task("old", .done, updatedAt: 99, doneAt: 10),
-            task("fresh", .done, doneAt: 20),
-            task("undated", .done, updatedAt: 15),
-        ]
-        #expect(TaskInbox.done(done).map(\.id) == ["fresh", "undated", "old"])
+        #expect(TaskInbox.parked([task("b", .parked), task("a", .parked, updatedAt: 9)]).map(\.id) == ["b", "a"])
     }
 
     @Test("The list keeps what runs, what is set aside and what is done out of For you; done is off the map")
     func homeGroups() {
         let tasks = [
             task("run", .running, project: "app"),
-            task("checks", .running, activity: "checks", updatedAt: 4, project: "app"),
             task("ask", .blocked, project: "site"),
             task("err", .blocked, .failed, project: "app"),
+            task("checks", .running, updatedAt: 4, project: "app"),
             task("held", .parked, list: "assistant_ops"),
             task("mine", .quiet),
             task("done", .done, project: "app"),
         ]
         #expect(TaskInbox.waiting(tasks).map(\.id) == ["ask", "err"])
-        #expect(TaskInbox.running(tasks).map(\.id) == ["checks", "run"])
+        #expect(TaskInbox.running(tasks).map(\.id) == ["run", "checks"])
         #expect(TaskInbox.parked(tasks).map(\.id) == ["held"])
         #expect(TaskInbox.done(tasks).map(\.id) == ["done"])
-        // The map shows every open task but the set-aside ones in its zone order, and no done one.
-        #expect(TaskMap.ordered(tasks).map(\.id) == ["ask", "err", "checks", "run", "mine"])
-        // The tab's badge: the question and the error.
-        #expect(TaskInbox.badgeCount(tasks) == 2)
+        // The map shows every open task but the set-aside ones, and no done one.
+        #expect(TaskMap.open(tasks).map(\.id) == ["run", "ask", "err", "checks", "mine"])
     }
 
     @Test(
@@ -97,12 +80,12 @@ struct TaskTests {
             (id: "blog", title: "Blog"),
         ]
         let tasks = [
-            task("run", .running, project: "app"),
             task("ask", .blocked, updatedAt: 5, project: "app"),
             task("news", .news, updatedAt: 2, project: "app"),
+            task("run", .running, project: "app"),
             task("later", .parked, updatedAt: 9, project: "app"),
-            task("loose", .quiet),
             task("gone", .quiet, project: "deleted"),
+            task("loose", .quiet),
             task("fin", .done, updatedAt: 50, project: "web"),
         ]
         let conversations = [
@@ -152,43 +135,20 @@ struct TaskTests {
             ])
     }
 
-    @Test("A project's page: stopped on the person, their turn, news, running, the rest; set aside ones apart")
-    func projectPage() {
-        let tasks = [
-            task("q", .quiet, updatedAt: 9),
-            task("n", .news, updatedAt: 8),
-            task("r", .running, updatedAt: 1),
-            task("y", .yours, updatedAt: 3),
-            task("y2", .yours, updatedAt: 4),
-            task("b", .blocked, updatedAt: 2),
-            task("p", .parked, updatedAt: 10),
-            task("d", .done, updatedAt: 11),
-        ]
-        #expect(TaskMap.ordered(tasks).map(\.id) == ["b", "y2", "y", "n", "r", "q"])
-        #expect(TaskMap.zoneOrder == [.blocked, .yours, .news, .running, .quiet])
-        var filed = tasks
-        for index in filed.indices { filed[index].project = "app" }
-        let item = HomeProjectItem.build(
-            projects: [(id: "app", title: "App")], tasks: filed, conversations: [], noProjectTitle: "No project")
-        #expect(item.first?.tasks.map(\.id) == ["b", "y2", "y", "n", "r", "q"])
-        #expect(item.first?.parked.map(\.id) == ["p"])
-        #expect(item.first?.lead?.attention == .blocked)
-        // News speaks for its project before running work does, however recent the running one is.
-        #expect(TaskMap.ordered([task("r", .running, updatedAt: 9), task("n", .news)]).first?.id == "n")
-    }
-
     @Test("A place or a reason from a newer server reads as quiet, not as a failure to read the list")
     func newerServerValues() throws {
-        func decode(attention: String, reason: String) throws -> TaskInfo {
+        func decode(attention: String, reason: String, word: String = "idle") throws -> TaskInfo {
             let json = """
                 {"id":"t","userId":"u1","list":"main_u1","title":"T","attention":"\(attention)",\
-                "reason":"\(reason)","createdAt":1,"updatedAt":1}
+                "reason":"\(reason)","word":"\(word)","row":{"word":"\(word)","line":"L"},"createdAt":1,"updatedAt":1}
                 """
             return try JSONDecoder().decode(TaskInfo.self, from: Data(json.utf8))
         }
-        let unknown = try decode(attention: "someday", reason: "weird")
+        let unknown = try decode(attention: "someday", reason: "weird", word: "odd")
         #expect(unknown.attention == .quiet)
         #expect(unknown.reason == .idle)
+        #expect(unknown.word == .unknown)
+        #expect(unknown.row == TaskRowText(word: .unknown, line: "L"))
         let known = try decode(attention: "yours", reason: "ready")
         #expect(known.reason == .ready)
         // What the app keeps for the next launch reads back the same.
@@ -232,7 +192,8 @@ struct TaskTests {
             "gooko-board-\(UUID().uuidString).tasks")
         defer { try? FileManager.default.removeItem(at: cache) }
         let board = TaskBoard()
-        board.set([task("a", .parked, project: "app")], [], cache: cache)
+        board.set(
+            [task("a", .parked, project: "app")], [], counts: TaskCounts(waiting: 2, news: 1), cache: cache)
         // The file is written off the main thread, at utility priority: wait for that write, not for a while (a busy
         // machine can take seconds to run it).
         await board.pendingWrite?.value
@@ -241,6 +202,7 @@ struct TaskTests {
         #expect(next.tasks.map(\.id) == ["a"])
         #expect(next.tasks.first?.project == "app")
         #expect(next.tasks.first?.attention == .parked)
+        #expect(next.counts == TaskCounts(waiting: 2, news: 1))
         // Until a host has said (or last time's list was read), "no tasks" would be a guess.
         #expect(TaskBoard().known == false)
         #expect(next.known)
@@ -252,6 +214,7 @@ struct TaskTests {
         board.clear(cache)
         await board.pendingWrite?.value
         #expect(board.tasks.isEmpty)
+        #expect(board.counts == TaskCounts())
         #expect(!FileManager.default.fileExists(atPath: cache.path))
     }
 
@@ -289,45 +252,6 @@ struct TaskTests {
         }
     }
 
-    @Test("The tab's red badge counts only what has stopped on the person, never their turn or news")
-    func badgeCount() {
-        let tasks = [
-            task("q", .blocked), task("f", .blocked, .failed, list: "assistant_u1_a1"), task("t", .yours),
-            task("ready", .yours, .ready), task("woke", .yours, .woke), task("n", .news),
-            task("w", .running), task("p", .parked), task("i", .quiet), task("d", .done),
-        ]
-        #expect(TaskInbox.badgeCount(tasks) == 2)
-        #expect(TaskInbox.badgeCount(tasks.filter { $0.attention != .blocked }) == 0)
-        #expect(TaskInbox.badgeCount([]) == 0)
-        // For you holds the rest that needs the person: their turn and news, every reason of them.
-        #expect(
-            TaskAttention.allCases.map { zone in TaskInbox.waiting(tasks).count { $0.attention == zone } }.filter {
-                $0 > 0
-            }
-                == [2, 3, 1])
-    }
-
-    @Test("The app icon's badge: unread Gooko and assistants, plus tasks stopped on the person; never sessions")
-    func iconBadgeCount() {
-        let conversations = [
-            session("main_u1", unread: true, kind: "main"),
-            session("assistant_u1_a1", unread: true, kind: "assistant"),
-            session("assistant_u1_a2", kind: "assistant"),
-            session("assistant_u1_old", unread: true, kind: "assistant", setup: "archived"),
-            session("s-news", unread: true), session("s-quiet"),
-        ]
-        let tasks = [
-            task("q", .blocked), task("f", .blocked, .failed), task("t", .yours), task("n", .news),
-            task("w", .running), task("p", .parked), task("i", .quiet), task("d", .done),
-        ]
-        #expect(TaskInbox.iconBadgeCount(conversations: conversations, tasks: tasks) == 4)
-        #expect(TaskInbox.iconBadgeCount(conversations: conversations, tasks: []) == 2)
-        #expect(TaskInbox.iconBadgeCount(conversations: [], tasks: tasks) == 2)
-        // An unread session alone, or an archived assistant, adds nothing.
-        #expect(TaskInbox.iconBadgeCount(conversations: Array(conversations.suffix(3)), tasks: []) == 0)
-        #expect(TaskInbox.iconBadgeCount(conversations: [], tasks: []) == 0)
-    }
-
     @Test("Keeps what the server's task samples say, with every field and with none")
     func samples() throws {
         struct Sample: Decodable {
@@ -339,12 +263,13 @@ struct TaskTests {
         let all = try JSONDecoder().decode([Sample].self, from: Data(contentsOf: file))
         let sample = try #require(all.first { $0.name == "tasks" })
         guard
-            case .tasks(let tasks, let suggestions) = try JSONDecoder().decode(
+            case .tasks(let tasks, let suggestions, let counts) = try JSONDecoder().decode(
                 ServerMessage.self, from: JSONEncoder().encode(sample.message))
         else {
             Issue.record("not a tasks message")
             return
         }
+        #expect(counts == TaskCounts(waiting: 1, news: 0))
         let full = try #require(tasks.first)
         #expect(full.attention == .parked)
         #expect(full.reason == .parked)
@@ -376,6 +301,8 @@ struct TaskTests {
         #expect(payload.tasks?.map(\.id) == ["s-1", "s-2"])
         #expect(payload.tasks?.map(\.attention) == [.parked, .quiet])
         #expect(payload.suggestions?.map(\.id) == ["sug_1", "sug_2"])
+        #expect(payload.taskCounts?.waiting == 2)
+        #expect(payload.badge == 3)
 
         // Suggestions travel with the tasks: every field, and none but the ones a suggestion always has.
         let hung = try #require(suggestions.first)
@@ -399,57 +326,44 @@ struct TaskTests {
         #expect(old == .tasks([], suggestions: []))
     }
 
-    @Test("Every reason has its words in both languages, and a row says the server's line the way its reason does")
-    func rowLines() {
+    @Test("Every word has its text in both languages, and one from a newer server says nothing")
+    func words() {
         for language in [ResolvedLanguage.en, .zhHans] {
             L10n.withLanguage(language) {
-                let words = TaskReason.allCases.map { TaskText.word($0) }
+                let known = TaskWord.allCases.filter { $0 != .unknown }
+                let words = known.map { TaskText.word($0, listName: "Pip") }
                 #expect(words.allSatisfy { !$0.isEmpty && !$0.hasPrefix("tasks.") })
                 // Each says something of its own.
-                #expect(Set(words).count == TaskReason.allCases.count)
+                #expect(Set(words).count == known.count)
+                #expect(TaskText.word(.handingBack, listName: "Pip").contains("Pip"))
             }
+        }
+        #expect(TaskText.word(.unknown, listName: "Pip") == "")
+    }
+
+    @Test("A row says the server's word, its line, or both, then until when; nothing when there is nothing to say")
+    func rowLines() {
+        let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 15))!
+        let nowMs = now.timeIntervalSince1970 * 1000
+        func line(_ row: TaskRowText?) -> String {
+            TaskText.line(task("t", .yours, row: row), listName: "Pip", now: now)
         }
         L10n.withLanguage(.en) {
-            func line(_ reason: TaskReason, _ attention: TaskAttention, _ edit: (inout TaskInfo) -> Void = { _ in })
-                -> String
-            {
-                var t = task("t", attention, reason)
-                edit(&t)
-                return TaskText.line(t, listName: "Pip")
-            }
-            // The question, the error, the to-do and the reply are the server's own line.
-            #expect(line(.question, .blocked) { $0.line = "A or B?" } == "A or B?")
-            #expect(line(.question, .blocked) == TaskText.word(.question))
-            #expect(line(.failed, .blocked) { $0.line = "429 rate limit" } == "429 rate limit")
-            #expect(line(.todo, .yours) { $0.line = "Look at the draft" } == "Look at the draft")
-            #expect(line(.reply, .news) { $0.line = "Pricing compared" } == "Pricing compared")
-            // Woken and ready say so before it.
-            #expect(line(.woke, .yours) { $0.line = "the numbers" } == "Time’s up: the numbers")
-            #expect(line(.woke, .yours) == "Time’s up")
-            #expect(line(.ready, .yours) { $0.line = "PR #12 merged" } == "Can be finished: PR #12 merged")
-            #expect(line(.ready, .yours) == "Can be finished")
-            // Running: what it says it is doing, or what keeps it busy.
-            #expect(line(.running, .running) { $0.summary = "Half way" } == "Half way")
-            #expect(line(.running, .running) { $0.activity = "checks" } == "Waiting for checks")
-            #expect(line(.running, .running) { $0.activity = "handing_back" }.contains("Pip"))
-            // Set aside: the note.
-            #expect(line(.parked, .parked) { $0.parkNote = "Dana" } == "Dana")
-            // Quiet: nothing to say but its summary; not started says so.
-            #expect(line(.idle, .quiet) { $0.summary = "Half way" } == "Half way")
-            #expect(line(.idle, .quiet) == "")
-            // Between turns while its pull request's checks run: that.
-            #expect(line(.idle, .quiet) { $0.activity = "checks" } == "Waiting for checks")
-            // Done: its note, else what it was about.
-            #expect(line(.done, .done) { $0.doneNote = "Shipped" } == "Shipped")
-            #expect(line(.done, .done) { $0.summary = "Half way" } == "Half way")
+            #expect(line(TaskRowText(word: .woke, line: "the numbers")) == "Time’s up: the numbers")
+            #expect(line(TaskRowText(word: .checks)) == "Waiting for checks")
+            #expect(line(TaskRowText(line: "A or B?")) == "A or B?")
+            #expect(line(TaskRowText()) == "")
+            // A word this version does not know leaves the line as it is.
+            #expect(line(TaskRowText(word: .unknown, line: "A or B?")) == "A or B?")
+            let held = TaskRowText(line: "Dana: the numbers", until: nowMs + 2 * 3_600_000)
+            #expect(line(held).hasPrefix("Dana: the numbers · Until "))
+            #expect(line(TaskRowText(until: nowMs + 2 * 3_600_000)).hasPrefix("Until "))
+            // Today's time alone; another day's with its date.
+            #expect(!TaskText.time(nowMs + 2 * 3_600_000, now: now).contains("Dec"))
+            #expect(TaskText.time(nowMs + 3 * 86_400_000, now: now).contains("Dec"))
         }
-        // What the server writes itself is said in the interface's language; what a person wrote stays.
         L10n.withLanguage(.zhHans) {
-            var merged = task("m", .done)
-            merged.doneNote = "PR #12 merged"
-            #expect(TaskText.line(merged, listName: "Pip") == "PR #12 已合并")
-            merged.doneNote = "PR #12 merged by hand"
-            #expect(TaskText.line(merged, listName: "Pip") == "PR #12 merged by hand")
+            #expect(line(TaskRowText(word: .ready, line: "PR #12 已合并")) == "可完成：PR #12 已合并")
         }
     }
 
@@ -483,26 +397,6 @@ struct TaskTests {
         #expect(TaskText.webLink("file:///etc/passwd") == nil)
         #expect(TaskText.webLink("javascript:alert(1)") == nil)
         #expect(TaskText.webLink(nil) == nil)
-    }
-
-    @Test("A set-aside row: the note, and until when")
-    func words() {
-        let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 15))!
-        let nowMs = now.timeIntervalSince1970 * 1000
-        L10n.withLanguage(.en) {
-            var held = task("w", .parked)
-            held.parkNote = "Dana: the numbers"
-            held.parkUntil = nowMs + 2 * 3_600_000
-            #expect(TaskText.parked(held, now: now).hasPrefix("Dana: the numbers · Until "))
-            // Today's time alone; another day's with its date.
-            #expect(!TaskText.time(nowMs + 2 * 3_600_000, now: now).contains("Dec"))
-            #expect(TaskText.time(nowMs + 3 * 86_400_000, now: now).contains("Dec"))
-            // Set aside with its to-do and no note of its own.
-            var fresh = task("f", .parked, line: "Look at the draft")
-            fresh.parkUntil = nowMs + 2 * 3_600_000
-            #expect(TaskText.parked(fresh, now: now).hasPrefix("Look at the draft · Until "))
-            #expect(TaskText.parked(task("bare", .parked), now: now) == "")
-        }
     }
 
     @Test("ConversationInfo.isBusy reflects running and preparing states")

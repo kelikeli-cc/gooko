@@ -129,7 +129,7 @@ export class PushService {
       debounceMs: Math.max(0, options.silentSyncDebounceMs ?? DEFAULT_SILENT_SYNC_DEBOUNCE_MS),
       ready: () => !this.#disabledByEnv && this.hasDirectApns(),
       hasNotice: (userId, conversationId) => this.#ledger.get(userId, conversationId) !== undefined,
-      badge: (userId) => this.#unreadBadge(userId),
+      badge: (userId) => this.badgeOf(userId),
       keySecret: pushKeySecret,
       tokenSecret: pushTokenSecret,
       unregister: (deviceId) => this.unregister(deviceId),
@@ -504,7 +504,7 @@ export class PushService {
         continue;
       }
       this.#limits.allowBurst(row.deviceId, now);
-      badge ??= this.#unreadBadge(userId);
+      badge ??= this.badgeOf(userId);
       started.push(this.#deliver(row, notice, level(notice, row.deviceId, pass.quiet), badge));
     }
     this.#ledger.wakeAt(userId, conversationId, retryAt);
@@ -632,7 +632,7 @@ export class PushService {
       throw clientError("Too many test notifications sent recently; try again in a minute", "测试通知发送过于频繁，请稍后再试");
     }
     const mainConv = this.#store.listActiveConversations().find((c) => c.userId === userId && c.kind === "main");
-    const badge = this.#unreadBadge(userId);
+    const badge = this.badgeOf(userId);
     const testBody = say(clientUiLanguage(this.#store, userId), "Encrypted push notifications are working.", "端到端加密推送工作正常");
     const errors: string[] = [];
     let sent = 0;
@@ -655,13 +655,16 @@ export class PushService {
   }
 
   /**
-   * The app icon's count, the same number the desktop's Dock and the iPhone work out themselves: the person's Gooko and
-   * assistants with something unread (not archived), plus their tasks stopped on them. A session's unread reply is its
-   * task's news and does not count by itself.
+   * The app icon's count, for the pushes and for the connected apps (src/server-badges.ts), which show what they are
+   * told: the person's Gooko and assistants with something unread (not archived), plus their tasks stopped on them. A
+   * session's unread reply is its task's news and does not count by itself. `onScreen`: a conversation left out. `blocked`:
+   * the stopped tasks, for a caller that has them counted (counting looks at every open task).
    */
-  #unreadBadge(userId: string): number {
-    const chats = this.#store.listActiveConversations().filter((c) => c.userId === userId && (c.kind === "main" || c.kind === "assistant") && c.unread).length;
-    return chats + this.#blockedTasks(userId);
+  badgeOf(userId: string, onScreen?: string, blocked = this.#blockedTasks(userId)): number {
+    const chats = this.#store
+      .listActiveConversations()
+      .filter((c) => c.userId === userId && (c.kind === "main" || c.kind === "assistant") && c.unread && c.id !== onScreen).length;
+    return chats + blocked;
   }
 
   /** One alert to one phone, with quick retries in the request; `wanted`: whether its notice still wants it (none for a test). */

@@ -1,12 +1,11 @@
-// Pure types, prompt builders, and shell/URL formatting helpers for session workspace views.
+// Pure types and shell/URL formatting helpers for session workspace views.
+import type { PrTone, SessionStep, SessionStepKind } from "../../../../../src/protocol.ts";
 import type { PrInfo, SessionCommitInfo, SessionRunnerState, SessionWorkspace, SetupProgress } from "../../client.ts";
-import { t } from "../../i18n.ts";
 
 export type SessionDetailsTab = "changes" | "branch";
 
 export interface SessionInfoData {
   cwd: string;
-  primaryCwd?: string;
   branch?: string | null;
   base?: string;
   worktree: boolean;
@@ -27,6 +26,9 @@ export interface SessionInfoData {
   portSpan?: number;
   /** PR follow-up wakes the session on new feedback (off until its person turns it on). */
   prFollow?: boolean;
+  /** What the work can go on with, the most pressing first, and the one to put forward. */
+  steps?: SessionStep[];
+  next?: SessionStepKind;
   git?: {
     branch?: string;
     head?: string;
@@ -37,7 +39,7 @@ export interface SessionInfoData {
     deletions?: number;
     ahead?: number;
     behind?: number;
-    pr?: PrInfo;
+    pr?: PrInfo & { tone?: PrTone };
     commits?: SessionCommitInfo[];
   };
 }
@@ -60,34 +62,6 @@ export const fileTone = (status: string): "add" | "del" | "rename" | "mod" => {
   if (s.includes("R") || s.includes("C")) return "rename";
   return "mod";
 };
-
-// These go out as the person's own message, so in the interface language (session.prompt.* in the locale files): the
-// reply language follows their messages.
-
-function workspaceNote(data?: SessionInfoData): string {
-  if (!data?.cwd || !data.primaryCwd || data.cwd === data.primaryCwd) return "";
-  return t("session.prompt.workspace", { path: data.cwd });
-}
-
-export function buildPrPrompt(data?: SessionInfoData): string {
-  const base = data?.base ? t("session.prompt.base", { branch: data.base }) : "";
-  return t("session.prompt.pr", { dir: workspaceNote(data), base });
-}
-
-export function buildFixCiPrompt(pr: PrInfo, data?: SessionInfoData): string {
-  const failed = pr.checks?.items.filter((c) => c.status === "fail") ?? [];
-  const list = failed.map((c) => `- ${c.name}${c.url ? ` (${c.url})` : ""}`).join("\n");
-  return t("session.prompt.fixCi", { pr: pr.number, url: pr.url, dir: workspaceNote(data), list: list || t("session.prompt.fixCiNoList", { url: pr.url }) });
-}
-
-export function buildReviewFeedbackPrompt(pr: PrInfo, data?: SessionInfoData): string {
-  return t("session.prompt.reviewFeedback", { pr: pr.number, url: pr.url, dir: workspaceNote(data) });
-}
-
-export function buildResolveConflictsPrompt(pr: PrInfo, base?: string, data?: SessionInfoData): string {
-  const target = base || pr.baseRef || t("session.prompt.baseFallback");
-  return t("session.prompt.conflicts", { pr: pr.number, url: pr.url, dir: workspaceNote(data), base: target });
-}
 
 /** Rewrites localhost/loopback preview URLs to `serverHost` when viewing from a remote client (IPv6-safe). */
 export function rewriteRunnerUrl(rawUrl: string, isLocal: boolean, serverHost?: string): string {
