@@ -1,16 +1,12 @@
 // Pictures chosen as avatars (AvatarSpec `image`): a square PNG of at most 512 px in `~/.gooko/files/blobs/`,
 // referenced from the conversation of the Gooko or assistant that shows it (`store.files.replaceAvatarRef`).
-import { execFile } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { promisify } from "node:util";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { mayReadPath } from "./access.ts";
 import { type AvatarOwner, parseAvatarSpec } from "./avatar-spec.ts";
 import { clientError } from "./client-errors.ts";
 import { storedBlobPath, writeBlobBufferSync } from "./files/blobs.ts";
+import { squareAvatarPng } from "./files/images.ts";
 import { FileTooLargeError } from "./files/ingest.ts";
-import { withSipsSlot } from "./files/semaphore.ts";
 import { isDeniedGookoInternalPath, normalizeHostPath } from "./files/target.ts";
 import { AVATAR_MAX_PX, imageSize, isHeicBytes, MAX_AVATAR_SOURCE_BYTES, sniffRasterImageMime } from "./files/types.ts";
 import type { GookoHome } from "./home.ts";
@@ -19,32 +15,6 @@ import type { Store } from "./store.ts";
 
 export { AVATAR_MAX_PX };
 
-const run = promisify(execFile);
-
-/** An image file as a square PNG of at most 512 px, cut from its middle (macOS `sips`, concurrency-capped). */
-async function squarePng(file: string): Promise<Buffer> {
-  const sips = "/usr/bin/sips";
-  if (!existsSync(sips)) throw clientError("Couldn’t process this image", "无法处理这张图片");
-  return await withSipsSlot(async () => {
-    const dir = mkdtempSync(join(tmpdir(), "gooko-avatar-"));
-    try {
-      const { stdout } = await run(sips, ["-g", "pixelWidth", "-g", "pixelHeight", file], { timeout: 30_000 });
-      const width = Number(/pixelWidth: (\d+)/.exec(stdout)?.[1]);
-      const height = Number(/pixelHeight: (\d+)/.exec(stdout)?.[1]);
-      if (!width || !height) throw new Error("no size");
-      const side = String(Math.min(width, height));
-      const out = join(dir, "avatar.png");
-      await run(sips, ["-s", "format", "png", "--cropToHeightWidth", side, side, file, "--out", out], { timeout: 30_000 });
-      if (Number(side) > AVATAR_MAX_PX) await run(sips, ["-Z", String(AVATAR_MAX_PX), out], { timeout: 30_000 });
-      return readFileSync(out);
-    } catch {
-      throw clientError("This image can’t be used as an avatar", "这张图片无法用作头像");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-}
-
 /**
  * Keeps the image at `file` as an avatar in `~/.gooko/files/blobs/` + `files` table: a PNG that is already square
  * and at most 512 px as it is, anything else cropped to a centered square and scaled down. Rejects SVG.
@@ -52,7 +22,7 @@ async function squarePng(file: string): Promise<Buffer> {
 export async function ingestAvatarImage(
   home: Pick<GookoHome, "root">,
   file: string,
-  convert: (file: string) => Promise<Buffer> = squarePng,
+  convert: (file: string) => Promise<Buffer> = squareAvatarPng,
 ): Promise<{ readonly fileId: string; readonly size: number; readonly width: number; readonly height: number }> {
   let stat: ReturnType<typeof statSync>;
   try {

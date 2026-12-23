@@ -274,7 +274,7 @@ export class BrowserController {
   async callTool(conversationId: string, name: string, args: Readonly<Record<string, unknown>>, evidenceDir: string): Promise<BrowserCallResult> {
     if (!TOOLS.has(name)) return { ok: false, code: "UNKNOWN_TOOL", error: `Unknown browser tool "${name}". Call browser_list_tools first.` };
     if (name === "release_lease") return { ok: true, data: { released: this.#leases.release(this.#resource, conversationId) } };
-    if (!this.#driver.installed()) return { ok: false, code: "CUA_NOT_INSTALLED", error: "CuaDriver is not installed on the host Mac." };
+    if (!this.#driver.installed()) return { ok: false, code: "CUA_NOT_INSTALLED", error: "CuaDriver is not installed on the host computer." };
     let url: string | undefined;
     if (name === "open") {
       const checked = validateBrowserUrl(typeof args.url === "string" ? args.url : "");

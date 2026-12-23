@@ -413,6 +413,7 @@ test("CI passed: the commit's own result, or the same tree's run of the pull req
     "Unit tests (1/2)": ok,
     "Unit tests (2/2)": ok,
     "E2E and model tests": ok,
+    "Linux server package": ok,
     "macOS tests and desktop app": { conclusion: "skipped", steps: {} },
     "iOS tests": { conclusion: "skipped", steps: {} },
     "CI result": ok,

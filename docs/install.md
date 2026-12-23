@@ -17,6 +17,8 @@ supports.
    is not shown, and the network step only when this Mac seems to need a proxy (see Network below). Git and the
    sign-in can be skipped; a skipped step stays in Settings → General under **Continue setup**.
 
+To run the server on a Linux machine without the app, see [server.md](server.md).
+
 Other Macs connect to this host by pairing (see Connect the apps below). The app updates itself from Releases (`docs/update.md`).
 
 ## Where your data lives
@@ -65,6 +67,8 @@ A server installed from a checkout is removed with `scripts/launchd.sh uninstall
   6 hours while it runs (`apps/desktop/electron/updater.ts`), and the download it names. `GOOKO_RELEASE_FEED` in the
   app's environment replaces the address; set to an empty value, it turns the check off
   (`apps/desktop/electron/public-release.ts`).
+- **A server on its own** ([server.md](server.md)) reads `server.json` of the latest release on GitHub when you check for
+  updates or start one, and downloads the package it names.
 - **Link previews**: when you point at a link in a conversation, the desktop app fetches that page's title, image and
   icon, without cookies and never from a private network address (`apps/desktop/electron/link-preview.ts`).
 - **Test connection** in the proxy setting checks `api.anthropic.com`, `api.openai.com`,
@@ -85,13 +89,14 @@ restart it after a change (Settings → Computer & devices → Advanced → Repa
 |---|---|---|
 | `GOOKO_HTTP_PROXY` | HTTP proxy for model requests; while set, Settings shows it and cannot change it | none (Settings) |
 | `GOOKO_PORT` | port of the client API (wss) | `4801` |
-| `GOOKO_BIND` | address it listens on, instead of the host setting below; while set, Settings shows it and cannot change it, and pairing does not change it | none: the setting (`127.0.0.1` on a new install, `0.0.0.0` on one from before the setting) |
+| `GOOKO_BIND` | address it listens on, instead of the host setting below; while set, Settings shows it and cannot change it, and pairing does not change it | none: the setting (`127.0.0.1` on a new install, `0.0.0.0` on one from before the setting; a Linux server: [server.md](server.md#who-can-reach-it)) |
 | `GOOKO_IDLE_MINUTES` | a conversation's Pi process is stopped after this long idle | `30` |
 | `GOOKO_LONG_TERM_IDLE_MINUTES` | the same for the long-lived conversations of Gooko and the assistants | `65` |
 | `GOOKO_MAX_PROCESSES` | Pi processes at once; at the limit the least recently used idle one is stopped | `8` |
 | `GOOKO_MAX_RUNNING_SESSIONS` | coding sessions running at once, per person; more wait their turn | `3` |
 | `GOOKO_MODEL` | model (`provider/model`) used instead of the one chosen in Settings | none |
 | `GOOKO_PUBLIC_URLS` | extra addresses for pairing links, comma-separated (`wss://host:4801`); Settings → Computer & devices → Advanced → Remote access URLs does the same | none |
+| `GOOKO_SERVER_FEED` | another feed than the latest release's for a server on its own to update from (`https://…/server.json`) | none |
 | `GOOKO_REQUIRE_MOUNT` | a volume that must be mounted before the server starts (code on an external drive); launchd tries again until it is | none |
 | `GOOKO_VAULT_KEY` | the vault master key (64 hex digits) instead of the Keychain | none |
 | `GOOKO_VAULT_KEY_FILE` | a file holding that key (mode 600; relative to `~/.gooko/server/`) | `server/vault.key` if it exists, else the Keychain |

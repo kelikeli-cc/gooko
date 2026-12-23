@@ -2,6 +2,7 @@
 // and save it only after the person has seen it and said yes.
 import { defineTool, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { THIS_MACHINE } from "../src/shared/machine.ts";
 
 type HostCall = <T>(ctx: ExtensionContext, method: string, payload: unknown) => Promise<T | undefined>;
 type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
@@ -23,7 +24,7 @@ export function createAvatarTools(host: HostCall, json: JsonWrap, isMain: boolea
         }),
       ),
       image_path: Type.Optional(
-        Type.String({ description: "A PNG, JPEG, HEIC or WebP picture on this Mac (not SVG); cut to its middle square, at most 512 px" }),
+        Type.String({ description: `A PNG, JPEG, HEIC or WebP picture on ${THIS_MACHINE} (not SVG); cut to its middle square, at most 512 px` }),
       ),
     }),
     async execute(_id, params, _signal, _onUpdate, ctx) {

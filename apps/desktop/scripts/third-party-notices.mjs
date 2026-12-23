@@ -103,6 +103,9 @@ export const declarationsOnly = (name) => name.startsWith("@types/");
 /** Every directory of every package in `found` (name → directories), read with `part`. */
 const readAll = (found, part) => [...found].filter(([name]) => !declarationsOnly(name)).flatMap(([, dirs]) => [...dirs].map((dir) => readPackage(dir, part)));
 
+/** The packages the server ships, with what Pi's bundle inlines. */
+export const serverPackages = (repoRoot) => readAll(serverPackageDirs(repoRoot, { inlinedByPi: true }), "server");
+
 /**
  * The installed packages the app ships, read from this checkout's install: the desktop app's production dependencies
  * and the server's (with what Pi's bundle inlines). Node, ripgrep, fd and Electron are added by the packaging, which
@@ -111,30 +114,13 @@ const readAll = (found, part) => [...found].filter(([name]) => !declarationsOnly
 export function installedPackages({ repoRoot, desktopDir }) {
   const desktop = JSON.parse(readFileSync(join(desktopDir, "package.json"), "utf8"));
   const desktopRoots = Object.keys(desktop.dependencies ?? {}).map((name) => [name, undefined, desktop.name]);
-  return [
-    ...readAll(dependencyDirs(desktopDir, desktopRoots, { what: "desktop app" }), "app"),
-    ...readAll(serverPackageDirs(repoRoot, { inlinedByPi: true }), "server"),
-  ];
+  return [...readAll(dependencyDirs(desktopDir, desktopRoots, { what: "desktop app" }), "app"), ...serverPackages(repoRoot)];
 }
 
-/**
- * What the packaging copies in besides npm packages, with the license files it ships them with: Electron (from the
- * distribution the packager used), and the server's Node, ripgrep and fd (`licenses/` of the server helper, written
- * by scripts/server-bundle.mjs).
- */
-export function bundledComponents({ electronDir, electronVersion, helperResources, nodeVersion }) {
-  const file = (dir, name) => ({ file: name, text: readFileSync(join(dir, name), "utf8") });
-  const licenses = join(helperResources, "licenses");
+/** The server's Node, ripgrep and fd, with the license files scripts/server-bundle.mjs ships in `resources`/licenses. */
+export function serverComponents({ resources, nodeVersion }) {
+  const licenses = join(resources, "licenses");
   return [
-    {
-      name: "Electron",
-      version: electronVersion,
-      license: "MIT",
-      source: "https://github.com/electron/electron",
-      parts: ["app"],
-      note: "Chromium's and its parts' licenses: LICENSES.chromium.html beside this file.",
-      texts: [file(electronDir, "LICENSE")],
-    },
     {
       name: "Node.js",
       version: nodeVersion.replace(/^v/, ""),
@@ -151,6 +137,25 @@ export function bundledComponents({ electronDir, electronVersion, helperResource
       parts: ["server"],
       texts: [{ file: `${tool.name}'s ${tool.licenses.join(", ")}`, text: readFileSync(join(licenses, `${tool.name}.txt`), "utf8") }],
     })),
+  ];
+}
+
+/**
+ * What the app's packaging copies in besides npm packages: Electron (from the distribution the packager used), and
+ * what the server helper brings.
+ */
+export function bundledComponents({ electronDir, electronVersion, helperResources, nodeVersion }) {
+  return [
+    {
+      name: "Electron",
+      version: electronVersion,
+      license: "MIT",
+      source: "https://github.com/electron/electron",
+      parts: ["app"],
+      note: "Chromium's and its parts' licenses: LICENSES.chromium.html beside this file.",
+      texts: [{ file: "LICENSE", text: readFileSync(join(electronDir, "LICENSE"), "utf8") }],
+    },
+    ...serverComponents({ resources: helperResources, nodeVersion }),
   ];
 }
 
@@ -214,10 +219,14 @@ export function renderNotices({ product, version, packages }) {
     `Third-party software in ${product} ${version}`,
     "",
     `${product} is licensed under the Apache License, Version 2.0. It includes the software listed below, each under`,
-    "its own license. Electron's license and Chromium's notices are in LICENSE.electron.txt and LICENSES.chromium.html",
-    "beside this file.",
-    "",
-    `${entries.length} packages. "Ships in" says where: app (the desktop app), server (the server inside it).`,
+    ...(entries.some((e) => e.parts.has("app"))
+      ? [
+          "its own license. Electron's license and Chromium's notices are in LICENSE.electron.txt and LICENSES.chromium.html",
+          "beside this file.",
+          "",
+          `${entries.length} packages. "Ships in" says where: app (the desktop app), server (the server inside it).`,
+        ]
+      : ["its own license.", "", `${entries.length} packages.`]),
   ];
   for (const e of entries) {
     out.push("", RULE, `${e.name} ${e.version}`, `License: ${e.license ?? "not stated"}`);

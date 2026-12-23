@@ -2,7 +2,7 @@
 
 ## What Gooko trusts
 
-Gooko runs AI agents on your Mac with **full access**, the same as running Pi or another coding agent in a terminal:
+Gooko runs AI agents on your Mac, or the Linux server you install it on ([docs/server.md](docs/server.md)), with **full access**, the same as running Pi or another coding agent in a terminal:
 
 - **No sandbox, no approvals.** A conversation can read and write any file your user can, run any command, reach the
   network and use the logins on that Mac (Git, GitHub CLI, cloud tools, the Keychain items your user can read).
@@ -30,6 +30,8 @@ Run Gooko on a Mac and a user account whose contents you are willing to let an a
   a pairing to get in. Settings → Computer & devices → Allow other devices to connect turns it off again. An install from before this setting keeps
   listening on every interface until you turn it off. `GOOKO_BIND` in `~/.gooko/server/gooko.env` overrides the
   setting (`127.0.0.1` keeps it to the host whatever you pair); to choose the port, `GOOKO_PORT`.
+- A server on a Linux machine of its own never listens on every interface by itself, since the machine may be on the
+  public internet: [docs/server.md](docs/server.md#who-can-reach-it) says how devices reach it.
 - The connection is TLS with a self-signed certificate. A client learns the certificate's SHA-256 fingerprint from the
   pairing link (or QR code) and accepts only that certificate. Treat a pairing link like a password: anyone who has an
   unused one can pair a device.
@@ -41,7 +43,8 @@ Run Gooko on a Mac and a user account whose contents you are willing to let an a
 The desktop app updates itself from the public releases on GitHub, over https only. It checks the download's size and
 SHA-256 against the release, and installs it only when the app inside is signed by the same developer as the app that
 is running. The server inside the app is replaced the same way
-(`docs/update.md`).
+(`docs/update.md`). A server on its own updates from the same releases, over https only, and holds the package to the size
+and SHA-256 its release names; the package is not signed.
 
 ## Several people on one host
 
@@ -51,8 +54,8 @@ each other's files. Share a host only with people you trust with that user's dat
 
 ## Secrets
 
-Secrets you save in Gooko are sealed in an encrypted file under a master key kept in the macOS Keychain (or given to
-the server in its environment), and handed to one command at a time; they are kept out of messages, the database and
+Secrets you save in Gooko are sealed in an encrypted file under a master key kept in the macOS Keychain (on Linux in a
+file only your user can read, or given to the server in its environment), and handed to one command at a time; they are kept out of messages, the database and
 session files, and command output is scrubbed of them. Model logins live in Pi's `~/.gooko/pi/auth.json` and each
 person's MCP logins in `~/.gooko/users/<id>/pi/mcp-auth.json`, readable by your user. An agent with full access can
 read all of these: the protections keep secrets out of transcripts, not away from the agent.

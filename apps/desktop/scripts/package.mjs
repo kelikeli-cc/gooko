@@ -217,9 +217,8 @@ pruneUnusedLocales(appBundle);
 const helperApp = buildEmbeddedServerHelper(appBundle, iconFile, assetsCarFile);
 const serverCode = await bundleServer({
   repoRoot: join(root, "..", ".."),
-  helperApp,
-  version,
-  build: gookoBuild,
+  resources: join(helperApp, "Contents", "Resources"),
+  release: { version, build: gookoBuild },
   cacheDir: join(root, "out", ".cache"),
 });
 rmSync(stage, { recursive: true, force: true });

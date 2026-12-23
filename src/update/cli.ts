@@ -5,6 +5,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { GookoHome } from "../home.ts";
+import { cliCommand } from "../release.ts";
 import { loadSettings } from "../settings.ts";
 import { appHelperFor } from "./app-source.ts";
 import { appRunner, DETACHED_ENV, launchUpdater, readServiceInfo } from "./control.ts";
@@ -13,7 +14,7 @@ import { activeRun, askToGiveWay, isRunId, newRunId, readReport, shortRelease, t
 import { systemPorts } from "./system.ts";
 import type { UpdateReport, UpdateRequester } from "./types.ts";
 
-const USAGE = "usage: node src/cli.ts update [--check] [--force] [--by HH:MM] [--ref <commit | tag> | --app <Gooko Server.app>]";
+const USAGE = `usage: ${cliCommand()} update [--check] [--force] [--by HH:MM] [--ref <commit | tag> | --app <Gooko Server.app>]`;
 /** How long a new run waits for the one in progress to give way or finish. */
 const GIVE_WAY_MS = 15 * 60_000;
 
@@ -120,7 +121,10 @@ export async function updateCommand(home: GookoHome, args: readonly string[]): P
   const { remote, branch } = loadSettings(home).update;
   const options = { ...(parsed.ref ? { ref: parsed.ref } : {}), ...(remote ? { remote } : {}), ...(branch ? { branch } : {}) };
   if (parsed.check) {
-    const result = await planFromRunning(ports, options);
+    const result = await planFromRunning(ports, options).catch((error: unknown) => ({
+      ok: false as const,
+      reason: error instanceof Error ? error.message : String(error),
+    }));
     if (!result.ok) {
       console.error(`cannot update: ${result.reason}`);
       return 1;

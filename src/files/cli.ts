@@ -4,13 +4,14 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
 import type { GookoHome } from "../home.ts";
+import { cliCommand } from "../release.ts";
 import { DEFAULT_GC_GRACE_MS, inspectFilesStore, runFilesGc } from "./gc.ts";
 import { verifyFilesStore } from "./verify.ts";
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 function usage(): number {
-  console.error("usage: node src/cli.ts files verify [--deep] [--json] | gc [--apply] [--grace-days <n>] [--json] | status [--json]");
+  console.error(`usage: ${cliCommand()} files verify [--deep] [--json] | gc [--apply] [--grace-days <n>] [--json] | status [--json]`);
   return 64;
 }
 

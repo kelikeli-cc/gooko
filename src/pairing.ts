@@ -6,8 +6,8 @@ import { type NetworkInterfaceInfo, networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { writeFileAtomic } from "./atomic-write.ts";
 
-/** Virtual / tunnel / peer-to-peer macOS interfaces that bloat pairing links and QR codes. */
-const EXCLUDED_NIC = /^(bridge|utun|awdl|llw|vmenet|anpi)/;
+/** Virtual / tunnel / peer-to-peer macOS interfaces and Linux container bridges, which bloat pairing links and QR codes. */
+const EXCLUDED_NIC = /^(bridge|utun|awdl|llw|vmenet|anpi|docker|podman|br-|veth|virbr|cni|flannel|lxcbr)/;
 
 /**
  * 100.64.0.0/10 (shared address space), the range a mesh VPN commonly gives each of its devices. On macOS such an address
@@ -127,7 +127,7 @@ export function isLoopbackBind(address: string): boolean {
 }
 
 /** A listen address that takes every interface (`0.0.0.0`, `::`; empty is what Node does with no host). */
-const isAnyBind = (address: string) => ["", "0.0.0.0", "::", "[::]"].includes(address.trim());
+export const isAnyBind = (address: string) => ["", "0.0.0.0", "::", "[::]"].includes(address.trim());
 
 /**
  * The addresses of `collectHostLanAddresses` a device can reach the server at when it listens on `bind`: all of them

@@ -1,12 +1,9 @@
 // Unified ingestion pipeline for uploads (attachments & avatars), inline Base64 externalization, and host target snapshots.
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, openSync, readFileSync, readSync, rmSync, statSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { basename, extname, join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { basename, extname } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { promisify } from "node:util";
 import { ClientError, clientError } from "../client-errors.ts";
 import type { GookoHome } from "../home.ts";
 import {
@@ -19,7 +16,7 @@ import {
   storedBlobPath,
   writeBlobBufferSync,
 } from "./blobs.ts";
-import { withSipsSlot } from "./semaphore.ts";
+import { convertHeicToJpeg, squareAvatarPng } from "./images.ts";
 import { getStoredFile, insertFileRef, upsertFile } from "./store.ts";
 import {
   AVATAR_MAX_PX,
@@ -39,37 +36,6 @@ import {
   sniffRasterImageMime,
 } from "./types.ts";
 import { loadVideoKeyframeImages, type PiImageContent, processVideoBlobAsync, processVideoBlobSync } from "./video.ts";
-
-const execFileAsync = promisify(execFile);
-
-export async function convertHeicToJpeg(from: string, to: string): Promise<void> {
-  await withSipsSlot(async () => {
-    await execFileAsync("/usr/bin/sips", ["-s", "format", "jpeg", "-s", "formatOptions", "85", from, "--out", to], { timeout: 30_000 });
-  });
-}
-
-async function cropSquareAvatarPng(file: string): Promise<Buffer> {
-  const sips = "/usr/bin/sips";
-  if (!existsSync(sips)) throw clientError("Couldn’t process this image", "无法处理这张图片");
-  return await withSipsSlot(async () => {
-    const dir = await mkdtemp(join(tmpdir(), "gooko-avatar-"));
-    try {
-      const { stdout } = await execFileAsync(sips, ["-g", "pixelWidth", "-g", "pixelHeight", file], { timeout: 30_000 });
-      const width = Number(/pixelWidth: (\d+)/.exec(stdout)?.[1]);
-      const height = Number(/pixelHeight: (\d+)/.exec(stdout)?.[1]);
-      if (!width || !height) throw new Error("no size");
-      const side = String(Math.min(width, height));
-      const out = join(dir, "avatar.png");
-      await execFileAsync(sips, ["-s", "format", "png", "--cropToHeightWidth", side, side, file, "--out", out], { timeout: 30_000 });
-      if (Number(side) > AVATAR_MAX_PX) await execFileAsync(sips, ["-Z", String(AVATAR_MAX_PX), out], { timeout: 30_000 });
-      return await readFile(out);
-    } catch {
-      throw clientError("This image can’t be used as an avatar", "这张图片无法用作头像");
-    } finally {
-      await rm(dir, { recursive: true, force: true }).catch(() => undefined);
-    }
-  });
-}
 
 function readHeadSync(filePath: string, maxBytes = 65_536): Buffer | undefined {
   let fd: number;
@@ -132,7 +98,7 @@ export async function ingestUploadedTempFile(home: Pick<GookoHome, "root">, db: 
         return dims && dims.width === dims.height && dims.width <= AVATAR_MAX_PX && sniffRasterImageMime(buf) === "image/png" ? dims : undefined;
       };
       const raw = await readFile(workingPath);
-      const png = fitsPng(raw) ? raw : await (options.cropAvatar ?? cropSquareAvatarPng)(workingPath);
+      const png = fitsPng(raw) ? raw : await (options.cropAvatar ?? squareAvatarPng)(workingPath);
       const dims = fitsPng(png);
       if (!dims) throw clientError("This image can’t be used as an avatar", "这张图片无法用作头像");
       const blob = writeBlobBufferSync(home, png);

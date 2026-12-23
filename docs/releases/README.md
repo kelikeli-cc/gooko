@@ -1,6 +1,7 @@
-# Desktop releases
+# Desktop and server releases
 
-A desktop release is a pushed tag. GitHub Actions builds, signs, notarizes and publishes it
+A release is a pushed tag: the desktop app, and the Linux server's packages of the same version and build
+([server.md](../server.md)). GitHub Actions builds, signs, notarizes and publishes it
 (`.github/workflows/release-desktop.yml`); nothing is published from a Mac. The iOS app is released on its own
 (`pnpm ios:release`), and a server installed from a checkout updates with `node src/cli.ts update` (`docs/update.md`).
 
@@ -38,11 +39,14 @@ A desktop release is a pushed tag. GitHub Actions builds, signs, notarizes and p
 
 ### What it does
 
-1. Builds and signs Gooko.app with the Developer ID certificate.
-2. Notarizes it.
-3. Boots its server the way the LaunchAgent does, and opens the window.
-4. Makes the DMG and notarizes it.
-5. Uploads every file before `latest.json`, then publishes the release.
+1. Builds the server's package on Linux x86-64 and ARM64 and boots each from its archive (`scripts/server-package.mjs`).
+   This is before the approval, and needs no secret.
+2. Builds and signs Gooko.app with the Developer ID certificate.
+3. Notarizes it.
+4. Boots its server the way the LaunchAgent does, and opens the window.
+5. Makes the DMG and notarizes it.
+6. Uploads every file, the packages, their checksums and `install-server.sh` too, before `latest.json` (the apps' feed)
+   and `server.json` (the feed of servers on their own), then publishes the release.
 
 ### Re-running a failed run
 
@@ -196,8 +200,12 @@ Only when Actions cannot run. Push the tag first, then publish it from a clean c
 the Developer ID certificate and a notary profile:
 
 ```sh
-GOOKO_BUILD=<build> pnpm desktop:publish --github --tag v<version>
+GOOKO_BUILD=<build> pnpm desktop:publish --github --tag v<version> --server-packages <dir>
 ```
+
+`<dir>` holds both Linux packages with their `.sha256`, of the same version and build: `node scripts/server-package.mjs`
+on a Linux machine of each kind, with the same `GOOKO_BUILD`. Without them the latest release would leave every server on
+its own without an update.
 
 `<build>` must be above every earlier one. If it is above 203 plus the workflow's next run number, raise `BUILD_BASE`
 in `scripts/desktop-release.mjs` in the same change, or every later run stops at the build check.

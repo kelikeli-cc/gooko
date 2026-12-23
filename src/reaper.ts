@@ -1,4 +1,4 @@
-// Automatic orphan process reaper for Gooko (macOS), by env cookie and session port-block ownership:
+// Automatic orphan process reaper for Gooko (`ps` and `lsof` on a Mac, /proc on Linux), by env cookie and session port-block ownership:
 //   - Reaps escaped background children (nohup/setsid dev servers, watchers, emulators) carrying `GOOKO_CONVERSATION=<id>`
 //     or listening on a session's port range (`port .. port + PORT_SPAN - 1`) without another conversation's cookie.
 //   - Triggered immediately on session archive, once on server startup (for archived/unknown sessions), and periodically
@@ -6,6 +6,7 @@
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { linuxListening, linuxProcesses } from "./proc-linux.ts";
 import { PORT_SPAN } from "./projects.ts";
 import type { ConversationRow } from "./store.ts";
 
@@ -99,37 +100,47 @@ export function parseLsofListening(stdout: string): ListeningSocket[] {
   return out;
 }
 
+type ProcessReaders = Pick<ReaperSystemPorts, "listProcesses" | "listListening">;
+
+const macReaders = (uid: string): ProcessReaders => ({
+  async listProcesses() {
+    try {
+      const { stdout } = await execFileAsync("ps", ["-xEww", "-u", uid, "-o", "pid=,ppid=,pgid=,command="], {
+        timeout: 10_000,
+        maxBuffer: 32 << 20,
+      });
+      return parsePsEnvOutput(stdout);
+    } catch {
+      return [];
+    }
+  },
+  async listListening() {
+    try {
+      const { stdout } = await execFileAsync("lsof", ["-a", "-u", uid, "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"], {
+        timeout: 10_000,
+        maxBuffer: 16 << 20,
+      });
+      return parseLsofListening(stdout);
+    } catch (error) {
+      // lsof exits 1 when no sockets match, often still with empty stdout.
+      const out = (error as { stdout?: unknown }).stdout;
+      return typeof out === "string" && out ? parseLsofListening(out) : [];
+    }
+  },
+});
+
+/** Reads nothing, so reaps nothing, on any other system. */
+function processReaders(): ProcessReaders {
+  if (process.platform === "darwin") return macReaders(String(process.getuid?.() ?? ""));
+  if (process.platform === "linux") return { listProcesses: async () => linuxProcesses(), listListening: async () => linuxListening() };
+  return { listProcesses: async () => [], listListening: async () => [] };
+}
+
 export function defaultReaperPorts(): ReaperSystemPorts {
-  const uid = String(process.getuid?.() ?? "");
   return {
     selfPid: process.pid,
     selfPpid: process.ppid,
-    async listProcesses() {
-      if (process.platform !== "darwin") return [];
-      try {
-        const { stdout } = await execFileAsync("ps", ["-xEww", "-u", uid, "-o", "pid=,ppid=,pgid=,command="], {
-          timeout: 10_000,
-          maxBuffer: 32 << 20,
-        });
-        return parsePsEnvOutput(stdout);
-      } catch {
-        return [];
-      }
-    },
-    async listListening() {
-      if (process.platform !== "darwin") return [];
-      try {
-        const { stdout } = await execFileAsync("lsof", ["-a", "-u", uid, "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"], {
-          timeout: 10_000,
-          maxBuffer: 16 << 20,
-        });
-        return parseLsofListening(stdout);
-      } catch (error) {
-        // lsof exits 1 when no sockets match, often still with empty stdout.
-        const out = (error as { stdout?: unknown }).stdout;
-        return typeof out === "string" && out ? parseLsofListening(out) : [];
-      }
-    },
+    ...processReaders(),
     signal(pid, sig) {
       try {
         process.kill(pid, sig);

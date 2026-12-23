@@ -1,6 +1,6 @@
 # Gooko
 
-**Put your AI to work.** Gooko runs AI agents on a Mac you keep on (the host) and lets you work
+**Put your AI to work.** Gooko runs AI agents on a Mac or Linux machine you keep on (the host) and lets you work
 with them from the desktop app: a long-lived personal assistant with memory, coding sessions in your projects and
 their own Git worktrees, and routines that run while you are away.
 
@@ -46,9 +46,9 @@ used from a third-party client such as Gooko is set by each provider's terms; ch
 The app carries the server, its Node and Pi's search tools: conversations, memory, routines and the apps work with
 nothing else installed. Some features use tools of their own. First-run setup offers to install Git, and Settings →
 Updates & about → System status checks for Git and has a line for each tool in the table below but Xcode and the
-Android SDK (for `gh`, whether it is signed in); Settings → Browser & computer use shows how to install
-cua-driver. The other tools are used when they are found on the server's `PATH`, which it takes from your login shell
-when it starts: a tool installed later is found once the server restarts.
+Android SDK (for `gh`, whether it is signed in); Settings → Browser & computer use installs cua-driver. The other tools
+are used when they are found on the server's `PATH`, which it takes from your login shell when it starts: a tool
+installed later is found once the server restarts.
 
 | Feature | Needs |
 |---|---|
@@ -60,6 +60,16 @@ when it starts: a tool installed later is found once the server restarts.
 | Agents testing on simulators and devices | [agent-device](https://github.com/callstack/agent-device); Xcode for iOS simulators, the Android SDK for Android |
 | Video in conversations (previews, frames for the model) | `ffmpeg` and `ffprobe` |
 
+### On a Linux server
+
+The server also runs on its own, without the app, on a Linux machine that stays on; your Mac connects to it:
+
+```bash
+curl -fsSL https://github.com/yikZero/gooko/releases/latest/download/install-server.sh | sh
+```
+
+It listens on that machine alone until you choose how your devices reach it: [docs/server.md](docs/server.md).
+
 ## Security
 
 Agents in Gooko have **full access** to the host user's files, commands and logins, as a coding agent in a terminal
@@ -68,6 +78,7 @@ does. There is no sandbox. Read [SECURITY.md](SECURITY.md) before you run it.
 ## Documentation
 
 - [docs/install.md](docs/install.md): installing the app, where data lives, uninstalling, installing from source
+- [docs/server.md](docs/server.md): the server on a Linux machine of its own
 - [docs/architecture.md](docs/architecture.md): how the pieces fit
 - [docs/update.md](docs/update.md): how the app and the server update
 - [docs/memory.md](docs/memory.md): how long-lived conversations keep their memory

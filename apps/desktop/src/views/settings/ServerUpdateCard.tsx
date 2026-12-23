@@ -1,5 +1,5 @@
 // Server version & self-update row inside Settings → Updates & about: the release the paired server runs (a commit, or the
-// app's version+build for a server the app installed), how far it is behind (its tracked branch, or the app on its
+// version+build for a server from the app or its own package), how far it is behind (its tracked branch, or the app on its
 // Mac), and an Update button that starts the server's own updater after a confirmation.
 
 import * as stylex from "@stylexjs/stylex";
@@ -38,7 +38,7 @@ interface ServerUpdateRun {
 export interface ServerUpdateState {
   readonly commit?: string;
   /** How the server was installed; missing from servers before it: a checkout. */
-  readonly mode?: "app" | "source";
+  readonly mode?: "app" | "standalone" | "source";
   readonly check?: { readonly from: string; readonly to: string; readonly source: string; readonly behind: number };
   readonly unavailable?: string;
   readonly run?: ServerUpdateRun;
@@ -102,6 +102,7 @@ export function serverUpdateSubtitle(
     const release = short(check.to);
     return { text: elsewhere ? t("serverUpdate.behindAppRemote", { release, host: elsewhere }) : t("serverUpdate.behindApp", { release }) };
   }
+  if (state.mode === "standalone") return { text: t("serverUpdate.behindRelease", { release: short(check.to) }) };
   return { text: t("serverUpdate.behind", { count: check.behind }) };
 }
 
@@ -227,7 +228,7 @@ export function ServerUpdateCard({ client }: { client: GookoClient }) {
         title={t("serverUpdate.confirmTitle", { commit: short(state.check?.to) })}
         description={
           <>
-            {state.mode === "app"
+            {state.mode === "app" || state.mode === "standalone"
               ? t("serverUpdate.confirmBodyApp", { current: short(state.commit) })
               : t("serverUpdate.confirmBody", { count: behind, current: short(state.commit) })}
             {replacing && (

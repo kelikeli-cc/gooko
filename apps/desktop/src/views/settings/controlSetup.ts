@@ -8,6 +8,10 @@ export interface ControlStep {
   readonly done: boolean;
 }
 
+/** Not a Mac and without the driver: it is installed on the machine itself, not from Settings. */
+export const driverElsewhere = ({ host, computer }: Pick<AutomationStatusResponse, "computer"> & { host: { platform: string } }): boolean =>
+  host.platform !== "darwin" && !computer.installed;
+
 /** Only what the switched-on parts want; nothing once all of it is there. */
 export function controlSteps({
   host,

@@ -32,7 +32,7 @@ const notices: {
 const bundle: {
   keptServerPackages(serverDir: string): Set<string>;
   dependencyDirs(fromDir: string, names: [string, string | undefined, string][]): Map<string, Set<string>>;
-  TOOLS: { url: string; version: string }[];
+  TOOLS: { download: string; version: string }[];
 } = await import(new URL("../apps/desktop/scripts/server-bundle.mjs", import.meta.url).href);
 
 const fixture: NoticePackage[] = [
@@ -142,7 +142,7 @@ describe("third-party notices: this checkout's install", () => {
   });
 
   it("pins each bundled tool's version in its download", () => {
-    for (const tool of bundle.TOOLS) assert.ok(tool.url.includes(`/${tool.version}/`) || tool.url.includes(`/v${tool.version}/`), tool.url);
+    for (const tool of bundle.TOOLS) assert.ok(tool.download.includes(`/${tool.version}/`) || tool.download.includes(`/v${tool.version}/`), tool.download);
   });
 });
 

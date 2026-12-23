@@ -3,7 +3,7 @@
   "ignoreExportsUsedInFile": true,
   "ignore": ["evals/probes/**"],
   "ignoreDependencies": ["streamdown"],
-  "ignoreBinaries": ["ffmpeg", "hdiutil", "lipo", "openssl", "otool", "scutil", "spctl", "strip", "xcodegen"],
+  "ignoreBinaries": ["ffmpeg", "flock", "hdiutil", "lipo", "openssl", "otool", "scutil", "sha256sum", "spctl", "strip"],
   "ignoreIssues": {
     "apps/desktop/src/components/ui/**": ["exports", "types", "files", "unlisted"]
   },

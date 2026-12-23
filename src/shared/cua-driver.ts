@@ -29,6 +29,15 @@ export const CUA_DRIVER_RELEASE = {
  */
 export const CUA_DRIVER_INSTALL = `installer="$(curl -fsSL https://cua.ai/driver/install.sh)" && CUA_DRIVER_RS_VERSION=${TESTED_CUA_DRIVER} CUA_DRIVER_NO_CONNECT=1 CUA_DRIVER_NO_TEST=1 /bin/bash -c "$installer" && /Applications/CuaDriver.app/Contents/MacOS/cua-driver permissions grant`;
 
+/** Its own guide, for a machine that is no Mac: Gooko does not install it there. */
+export const CUA_DRIVER_DOCS = "https://cua.ai/docs/cua-driver";
+
+/** Where a person sets it up, to end a sentence an agent reads. */
+export const whereToSetUpCuaDriver = (platform: string): string =>
+  platform === "darwin"
+    ? "in Gooko's Settings → Browser & computer use (one install and two macOS permissions)"
+    : `on the computer Gooko runs on, which needs a desktop session for it (${CUA_DRIVER_DOCS})`;
+
 /**
  * Whether `version` is an older release than the tested one (dotted numbers; anything after them, such as `-beta`, is
  * not compared). A newer release than the tested one is not offered as an update: Gooko has not been tested on it.

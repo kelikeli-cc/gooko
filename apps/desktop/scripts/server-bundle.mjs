@@ -1,15 +1,16 @@
-// Puts the Gooko server inside `Gooko Server.app/Contents/Resources`, so the app runs it on a Mac with no Node, git
-// checkout or Homebrew (docs/install.md, the app way):
-//   node       a Node binary: GOOKO_NODE_BINARY or the one running this script; arm64, only system libraries,
-//              stripped of local symbols before signing, and the version package.json's engines asks for
+// Lays out the Gooko server with everything it runs on, for a machine with no Node, git checkout or package manager: in
+// `Gooko Server.app/Contents/Resources` for the app (docs/install.md), or as the server's own package for Linux
+// (scripts/server-package.mjs, docs/server.md):
+//   node       a Node binary: GOOKO_NODE_BINARY or the one running this script, for the target; on a Mac only system
+//              libraries, stripped of local symbols before signing; the version package.json's engines asks for
 //   server/    src extensions skills templates package.json release.json, and node_modules: only the runtime
 //              packages needed when @earendil-works/pi-coding-agent runs from its prebuilt dist/bundle (dropping
 //              duplicated provider SDKs already bundled inside Pi), without source maps, type declarations and
 //              the native files of other systems
 //   bin/       rg and fd for Pi's search tools (pinned releases, SHA-256 checked), so Pi never downloads them
 //   licenses/  Node's, ripgrep's and fd's
-// Returns the Mach-O files inside, which are signed one by one before the bundle (codesign does not sign code kept
-// in Resources by itself).
+// It is built on a machine of the target's kind: its parts are run to check them. Returns the native files inside,
+// which the app signs one by one before the bundle (codesign does not sign code kept in Resources by itself).
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -32,6 +33,10 @@ import { dirname, join, relative } from "node:path";
 
 const SERVER_PARTS = ["src", "extensions", "skills", "templates", "package.json", "LICENSE", "NOTICE"];
 
+/** What a bundle is built for, by Node's names, and what its native files are (`binaryKind`). */
+const NATIVE = { "darwin-arm64": "macho-arm64", "linux-x64": "elf-x64", "linux-arm64": "elf-arm64" };
+export const HOST_TARGET = `${process.platform}-${process.arch}`;
+
 /** Pi's search tools (Pi would otherwise download the latest from GitHub on first use). */
 export const TOOLS = [
   {
@@ -40,8 +45,12 @@ export const TOOLS = [
     version: "16.0.0",
     spdx: "Unlicense OR MIT",
     source: "https://github.com/BurntSushi/ripgrep",
-    url: "https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-aarch64-apple-darwin.tar.gz",
-    sha256: "5a145656d5067144001bfce6648767fd3254599aa736f1ffdb7fb907760b8ca1",
+    download: "https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/",
+    builds: {
+      "darwin-arm64": { file: "ripgrep-16.0.0-aarch64-apple-darwin.tar.gz", sha256: "5a145656d5067144001bfce6648767fd3254599aa736f1ffdb7fb907760b8ca1" },
+      "linux-x64": { file: "ripgrep-16.0.0-x86_64-unknown-linux-musl.tar.gz", sha256: "54268ab4643c00a290a29b0086066d64b3f56236dd805ec64629a86f9bd29fd0" },
+      "linux-arm64": { file: "ripgrep-16.0.0-aarch64-unknown-linux-gnu.tar.gz", sha256: "0b0bddcfaf42be1f3c56bf929d70defd1a2d96f2577aecbd7029a3734ddb4740" },
+    },
     licenses: ["LICENSE-MIT", "UNLICENSE", "COPYING"],
   },
   {
@@ -50,19 +59,23 @@ export const TOOLS = [
     version: "10.5.2",
     spdx: "MIT OR Apache-2.0",
     source: "https://github.com/sharkdp/fd",
-    url: "https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-aarch64-apple-darwin.tar.gz",
-    sha256: "81bf98a16d3d7230e4a9123fcede243d71ea31a577113476ed43f1cdf4773162",
+    download: "https://github.com/sharkdp/fd/releases/download/v10.5.2/",
+    builds: {
+      "darwin-arm64": { file: "fd-v10.5.2-aarch64-apple-darwin.tar.gz", sha256: "81bf98a16d3d7230e4a9123fcede243d71ea31a577113476ed43f1cdf4773162" },
+      "linux-x64": { file: "fd-v10.5.2-x86_64-unknown-linux-musl.tar.gz", sha256: "7e2d07fa2b8807642aaec67b7e2972a9fbe4db26fcb340a7372392db42b26694" },
+      "linux-arm64": { file: "fd-v10.5.2-aarch64-unknown-linux-musl.tar.gz", sha256: "63ea52cb31586e6d98efa2f06d73d542f16c7d0c4af0f07b579aaf9714cf907a" },
+    },
     licenses: ["LICENSE-MIT", "LICENSE-APACHE"],
   },
 ];
 
-/** What a file is, from its first bytes: code for this Mac, code for another system, or anything else. */
+/** What a file is, from its first bytes: code for one of the targets, code for another system, or anything else. */
 function binaryKind(file) {
-  const head = Buffer.alloc(8);
+  const head = Buffer.alloc(20);
   const fd = openSync(file, "r");
   let read;
   try {
-    read = readSync(fd, head, 0, 8, 0);
+    read = readSync(fd, head, 0, 20, 0);
   } finally {
     closeSync(fd);
   }
@@ -73,7 +86,12 @@ function binaryKind(file) {
   // A universal file (also a Java class's magic: lipo tells them apart).
   if (magic === 0xcafebabe) return "macho-fat";
   if (magic === 0xfeedface || magic === 0xcefaedfe || magic === 0xfeedfacf) return "macho-other";
-  if (magic === 0x7f454c46 || head.toString("latin1", 0, 2) === "MZ") return "foreign";
+  if (magic === 0x7f454c46) {
+    // ELF: 64-bit little-endian, then the machine (62 x86-64, 183 AArch64).
+    const machine = head[4] === 2 && head[5] === 1 ? head.readUInt16LE(18) : 0;
+    return machine === 62 ? "elf-x64" : machine === 183 ? "elf-arm64" : "foreign";
+  }
+  if (head.toString("latin1", 0, 2) === "MZ") return "foreign";
   return "other";
 }
 
@@ -87,6 +105,7 @@ function* walk(dir) {
 
 /** Only system libraries: a Homebrew Node links its own, which a Mac without Homebrew does not have. */
 function systemLinkedOnly(file) {
+  if (process.platform !== "darwin") return;
   const libs = execFileSync("otool", ["-L", file], { encoding: "utf8" })
     .split("\n")
     .slice(1)
@@ -187,17 +206,17 @@ function bundleNode(repoRoot, resources) {
   const engines = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")).engines?.node;
   const version = execFileSync(node, ["--version"], { encoding: "utf8" }).trim();
   if (!meetsEngines(version, engines)) throw new Error(`${node} is Node ${version}; the server needs ${engines}`);
-  if (binaryKind(node) !== "macho-arm64") throw new Error(`${node} is not an arm64 Mac binary`);
+  if (binaryKind(node) !== NATIVE[HOST_TARGET]) throw new Error(`${node} is not a ${HOST_TARGET} binary`);
   systemLinkedOnly(node);
   const license = join(dirname(dirname(node)), "LICENSE");
   if (!existsSync(license)) throw new Error(`Node's LICENSE is not beside ${node} (expected ${license}); use an official Node build`);
   const dest = join(resources, "node");
   cpSync(node, dest);
   chmodSync(dest, 0o755);
-  // Strip local symbols (~23 MB saved) and apply a temporary ad-hoc signature so Apple Silicon lets bundleServer
-  // execute it for smoke checks before package.mjs signs all Mach-O files with the final certificate.
+  // Strip local symbols (~23 MB saved) and, on a Mac, apply a temporary ad-hoc signature so Apple Silicon lets
+  // bundleServer execute it for smoke checks before package.mjs signs all Mach-O files with the final certificate.
   execFileSync("strip", ["-x", dest], { stdio: "inherit" });
-  execFileSync("codesign", ["--force", "--sign", "-", dest], { stdio: "inherit" });
+  if (process.platform === "darwin") execFileSync("codesign", ["--force", "--sign", "-", dest], { stdio: "inherit" });
   cpSync(license, join(resources, "licenses", "node.txt"));
   return version;
 }
@@ -330,6 +349,7 @@ function bundleDependencies(repoRoot, server) {
     }
     const kind = binaryKind(path);
     if (kind === "macho-fat") {
+      // Without lipo (not on a Mac) a Java class cannot be told apart: neither has a place on Linux.
       let archs;
       try {
         archs = execFileSync("lipo", ["-archs", path], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
@@ -346,7 +366,7 @@ function bundleDependencies(repoRoot, server) {
       continue;
     }
     // Native files of other systems: they would only be dead weight, and the notary refuses code it cannot sign.
-    if (kind === "foreign" || kind === "macho-other") {
+    if (kind !== "other" && kind !== NATIVE[HOST_TARGET]) {
       removed += statSync(path).size;
       rmSync(path);
     }
@@ -363,16 +383,17 @@ function download(url, file) {
 function bundleTools(cacheDir, resources) {
   mkdirSync(cacheDir, { recursive: true });
   for (const tool of TOOLS) {
-    const archive = join(cacheDir, tool.url.split("/").pop());
+    const build = tool.builds[HOST_TARGET];
+    const archive = join(cacheDir, build.file);
     const sha = () => createHash("sha256").update(readFileSync(archive)).digest("hex");
-    if (!existsSync(archive) || sha() !== tool.sha256) download(tool.url, archive);
-    if (sha() !== tool.sha256) throw new Error(`${archive} does not match its pinned SHA-256`);
+    if (!existsSync(archive) || sha() !== build.sha256) download(`${tool.download}${build.file}`, archive);
+    if (sha() !== build.sha256) throw new Error(`${archive} does not match its pinned SHA-256`);
     const unpacked = join(cacheDir, `${tool.name}-unpacked`);
     rmSync(unpacked, { recursive: true, force: true });
     mkdirSync(unpacked);
     execFileSync("tar", ["xzf", archive, "-C", unpacked, "--strip-components", "1"]);
     const binary = join(unpacked, tool.name);
-    if (binaryKind(binary) !== "macho-arm64") throw new Error(`${binary} is not an arm64 Mac binary`);
+    if (binaryKind(binary) !== NATIVE[HOST_TARGET]) throw new Error(`${binary} is not a ${HOST_TARGET} binary`);
     systemLinkedOnly(binary);
     cpSync(binary, join(resources, "bin", tool.name));
     chmodSync(join(resources, "bin", tool.name), 0o755);
@@ -391,11 +412,11 @@ const gitHead = (repoRoot) => {
 };
 
 /**
- * Fills `<helper>/Contents/Resources` and returns the Mach-O files in it (to sign before the helper itself).
- * `version` and `build` are the app's: one release carries both.
+ * Fills `resources` and returns the native files in it (the app signs them before the helper itself). `release` goes
+ * into release.json: the app's version and build, or a package's with its `kind`.
  */
-export async function bundleServer({ repoRoot, helperApp, version, build, cacheDir }) {
-  const resources = join(helperApp, "Contents", "Resources");
+export async function bundleServer({ repoRoot, resources, release, cacheDir }) {
+  if (!NATIVE[HOST_TARGET]) throw new Error(`no server bundle for ${HOST_TARGET}`);
   const server = join(resources, "server");
   for (const dir of ["server", "bin", "licenses"]) rmSync(join(resources, dir), { recursive: true, force: true });
   rmSync(join(resources, "node"), { force: true });
@@ -405,7 +426,7 @@ export async function bundleServer({ repoRoot, helperApp, version, build, cacheD
 
   for (const part of SERVER_PARTS) cpSync(join(repoRoot, part), join(server, part), { recursive: true });
   const commit = gitHead(repoRoot);
-  writeFileSync(join(server, "release.json"), `${JSON.stringify({ version, build, ...(commit ? { commit } : {}) }, null, 2)}\n`);
+  writeFileSync(join(server, "release.json"), `${JSON.stringify({ ...release, ...(commit ? { commit } : {}) }, null, 2)}\n`);
   const removed = bundleDependencies(repoRoot, server);
   const nodeVersion = bundleNode(repoRoot, resources);
   bundleTools(cacheDir, resources);
@@ -443,10 +464,10 @@ export async function bundleServer({ repoRoot, helperApp, version, build, cacheD
     rmSync(smokePiDir, { recursive: true, force: true });
   }
 
-  const machO = [...walk(resources)].filter(({ entry, path }) => entry.isFile() && binaryKind(path) === "macho-arm64").map(({ path }) => path);
+  const native = [...walk(resources)].filter(({ entry, path }) => entry.isFile() && binaryKind(path) === NATIVE[HOST_TARGET]).map(({ path }) => path);
   const size = Number(execFileSync("du", ["-sk", resources], { encoding: "utf8" }).split("\t")[0]) * 1024;
   console.log(
-    `server bundled: Node ${nodeVersion}, Pi ${pi}, ${(size / 2 ** 20).toFixed(0)} MB (${(removed / 2 ** 20).toFixed(0)} MB of maps, types and other systems' files left out); ${machO.length} Mach-O files: ${machO.map((file) => relative(resources, file)).join(", ")}`,
+    `server bundled for ${HOST_TARGET}: Node ${nodeVersion}, Pi ${pi}, ${(size / 2 ** 20).toFixed(0)} MB (${(removed / 2 ** 20).toFixed(0)} MB of maps, types and other systems' files left out); ${native.length} native files: ${native.map((file) => relative(resources, file)).join(", ")}`,
   );
-  return machO;
+  return native;
 }

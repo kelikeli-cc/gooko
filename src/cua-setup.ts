@@ -2,12 +2,12 @@
 // use): the pinned release is downloaded, checked and put into /Applications without Terminal, and the two macOS
 // permissions are asked for one after the other. Only the person can allow those.
 import { type ExecFileOptions, execFile } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
-import { createReadStream, existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
+import { fileSha256 } from "./sha256.ts";
 import { CUA_DRIVER_RELEASE, type CuaInstallFailure, type CuaInstallState, olderThanTested } from "./shared/cua-driver.ts";
 
 const execFileAsync = promisify(execFile);
@@ -41,12 +41,6 @@ export interface InstallOptions {
 /** Signed by the driver's maker, under the identifier the permissions are kept for. */
 export const driverRequirement = ({ bundleId, teamId }: Pick<typeof CUA_DRIVER_RELEASE, "bundleId" | "teamId">) =>
   `identifier "${bundleId}" and anchor apple generic and certificate leaf[subject.OU] = "${teamId}"`;
-
-async function sha256(file: string): Promise<string> {
-  const hash = createHash("sha256");
-  await pipeline(createReadStream(file), hash);
-  return hash.digest("hex");
-}
 
 /**
  * Puts the pinned CuaDriver.app into /Applications. Nothing of the archive runs before its size, SHA-256 and signature
@@ -83,7 +77,7 @@ export async function installCuaDriver(options: InstallOptions = {}): Promise<vo
     });
     clearInterval(progress);
     onState?.({ phase: "installing" });
-    if (statSync(archive).size !== release.size || (await sha256(archive)) !== release.sha256) throw new InstallError("other", "not the pinned archive");
+    if (statSync(archive).size !== release.size || (await fileSha256(archive)) !== release.sha256) throw new InstallError("other", "not the pinned archive");
     await run("/usr/bin/tar", ["-xzf", archive, "-C", work]);
     const app = join(work, release.appPath);
     await run("/usr/bin/codesign", ["--verify", "--deep", "--strict", "-R", `=${driverRequirement(release)}`, app]);

@@ -11,7 +11,8 @@ import type { FilesStoreStats } from "../files/gc.ts";
 import type { GookoHome } from "../home.ts";
 import { type ClientLanguage, localizer } from "../local-text.ts";
 import { localizeModelTest } from "../model-auth/test.ts";
-import { CUA_DRIVER_INSTALL, olderThanTested, TESTED_CUA_DRIVER } from "../shared/cua-driver.ts";
+import { cliCommand } from "../release.ts";
+import { CUA_DRIVER_DOCS, CUA_DRIVER_INSTALL, olderThanTested, TESTED_CUA_DRIVER } from "../shared/cua-driver.ts";
 import { readServiceInfo } from "../update/control.ts";
 import { shortRelease } from "../update/report.ts";
 import { masterKeyStoreFor } from "../vault/master-key.ts";
@@ -37,6 +38,8 @@ export interface DoctorInput {
   readonly files?: FilesStoreStats;
   /** The optional tools found (`optionalTools`); without it their lines are left out. */
   readonly tools?: OptionalTools;
+  /** The server's machine: what installs a missing tool there. */
+  readonly platform?: NodeJS.Platform;
 }
 
 /** Tools Gooko does not install that some features use (README.md's table). Missing, a feature is off, nothing fails. */
@@ -98,7 +101,7 @@ export async function optionalTools(env: NodeJS.ProcessEnv = process.env): Promi
  * One line per optional tool: ok when it is there, else information (`info`) with the feature it is for and how to get
  * it. A cua-driver older than the tested release is a warning.
  */
-function optionalChecks(tools: OptionalTools, reinstall: string, l: (en: string, zh: string) => string): DoctorCheck[] {
+function optionalChecks(tools: OptionalTools, reinstall: string, platform: NodeJS.Platform, l: (en: string, zh: string) => string): DoctorCheck[] {
   const restart = l(`then restart the server: ${reinstall}`, `然后重启服务端：${reinstall}`);
   const line = (id: string, title: string, found: boolean, ok: string, missing: string, hint: string): DoctorCheck =>
     found ? { id, level: "ok", title, detail: ok } : { id, level: "ok", info: true, title, detail: missing, hint };
@@ -130,8 +133,10 @@ function optionalChecks(tools: OptionalTools, reinstall: string, l: (en: string,
     l("Computer control", "电脑操控"),
     tools.cuaDriver,
     l("cua-driver found; Settings → Browser & computer use shows its permissions", "已找到 cua-driver；权限见「设置 → 浏览器与电脑操控」"),
-    l("Optional, cua-driver not installed: agents can’t use the Mac’s apps", "可选，尚未安装 cua-driver：助手无法操作 Mac 上的应用"),
-    l(`Run ${CUA_DRIVER_INSTALL}, or see Settings → Browser & computer use`, `运行 ${CUA_DRIVER_INSTALL}，或看「设置 → 浏览器与电脑操控」`),
+    l("Optional, cua-driver not installed: agents can’t use the computer’s apps", "可选，尚未安装 cua-driver：助手无法操作电脑上的应用"),
+    platform === "darwin"
+      ? l(`Run ${CUA_DRIVER_INSTALL}, or see Settings → Browser & computer use`, `运行 ${CUA_DRIVER_INSTALL}，或看「设置 → 浏览器与电脑操控」`)
+      : l(`Needs a desktop session: ${CUA_DRIVER_DOCS}`, `需要桌面环境：${CUA_DRIVER_DOCS}`),
   );
   // An older driver still runs: a warning, with the browser and the computer's known problems behind it.
   const old = tools.cuaDriver && tools.cuaDriverVersion !== undefined && olderThanTested(tools.cuaDriverVersion);
@@ -207,7 +212,7 @@ function vaultCheck(vault: VaultStatus, l: (en: string, zh: string) => string): 
     return check(
       "fail",
       damaged.join("; "),
-      l("Restore the file from a backup; node src/cli.ts vault status shows the rest", "从备份恢复这个文件；node src/cli.ts vault status 可查看其余情况"),
+      l(`Restore the file from a backup; ${cliCommand()} vault status shows the rest`, `从备份恢复这个文件；${cliCommand()} vault status 可查看其余情况`),
     );
   }
   if (sealed > 0 && bad?.notHere) return check("warn", String(bad.present));
@@ -226,17 +231,28 @@ function vaultCheck(vault: VaultStatus, l: (en: string, zh: string) => string): 
   return check("ok", sealed ? l(`${sealed}, key in ${vault.where}`, `${sealed} 个，主密钥在 ${vault.where}`) : l("none yet", "还没有"));
 }
 
-export function doctorChecks({ home, status, live, env = process.env, language, vault, files, tools }: DoctorInput): DoctorCheck[] {
+export function doctorChecks({
+  home,
+  status,
+  live,
+  env = process.env,
+  language,
+  vault,
+  files,
+  tools,
+  platform = process.platform,
+}: DoctorInput): DoctorCheck[] {
   const l = localizer(language);
   const checks: DoctorCheck[] = [];
   const add = (check: DoctorCheck) => checks.push(check);
   const serverDir = join(home.root, "server");
   const { server, models } = status;
-  // How the service comes back with a fresh PATH: the app's Repair, or the checkout's script.
-  const reinstall =
-    server.mode === "app"
-      ? l("use Settings → Computer & devices → Advanced → Repair background service", "到「设置 → 电脑与设备 → 高级设置」点「修复后台服务」")
-      : l("run scripts/launchd.sh install in the checkout", "在源码目录运行 scripts/launchd.sh install");
+  // How the service comes back with a fresh PATH: the app's Repair, the package's command, or the checkout's script.
+  const reinstall = {
+    app: l("use Settings → Computer & devices → Advanced → Repair background service", "到「设置 → 电脑与设备 → 高级设置」点「修复后台服务」"),
+    standalone: l("run gooko-server service restart on it", "在服务端的电脑上运行 gooko-server service restart"),
+    source: l("run scripts/launchd.sh install in the checkout", "在源码目录运行 scripts/launchd.sh install"),
+  }[server.mode];
 
   const behind = live.running && live.release !== undefined && live.release !== server.release;
   add({
@@ -254,7 +270,7 @@ export function doctorChecks({ home, status, live, env = process.env, language, 
       : behind
         ? {
             hint:
-              server.mode === "app"
+              server.mode !== "source"
                 ? l(
                     "Update the server in Settings → Updates & about: it restarts onto the installed copy",
                     "到「设置 → 更新与关于」更新服务端，它会重启到已安装的版本",
@@ -269,13 +285,21 @@ export function doctorChecks({ home, status, live, env = process.env, language, 
   const service = readServiceInfo(serverDir);
   add(
     service && service.manager !== "none"
-      ? { id: "service", level: "ok", title: l("Service", "后台服务"), detail: "target" in service ? `${service.manager} ${service.target}` : service.manager }
+      ? {
+          id: "service",
+          level: "ok",
+          title: l("Service", "后台服务"),
+          detail: "target" in service ? `${service.manager} ${service.target}` : l("Started again when it exits", "退出后会自动重启"),
+        }
       : {
           id: "service",
           level: "warn",
           title: l("Service", "后台服务"),
           detail: l("Not managed as a background service (won’t restart automatically)", "未由系统后台服务管理（退出后不会自动重启）"),
-          hint: l("Install it from the app, or scripts/launchd.sh install from a checkout", "在 App 里安装，或在源码目录运行 scripts/launchd.sh install"),
+          hint:
+            server.mode === "standalone"
+              ? l("Run gooko-server service install", "运行 gooko-server service install")
+              : l("Install it from the app, or scripts/launchd.sh install from a checkout", "在 App 里安装，或在源码目录运行 scripts/launchd.sh install"),
         },
   );
   add({ id: "runtime", level: "ok", title: l("Runtime", "运行环境"), detail: `Node ${server.node}, Pi ${server.pi}, protocol ${server.protocol}` });
@@ -287,7 +311,10 @@ export function doctorChecks({ home, status, live, env = process.env, language, 
           level: "warn",
           title: "Git",
           detail: l("Not installed, so changes aren’t versioned and Git projects can’t be added", "尚未安装，改动不会留存版本记录，也无法添加 Git 项目"),
-          hint: l("Install Apple’s command line tools: xcode-select --install", "安装 Apple 命令行工具：xcode-select --install"),
+          hint:
+            platform === "darwin"
+              ? l("Install Apple’s command line tools: xcode-select --install", "安装 Apple 命令行工具：xcode-select --install")
+              : l("Install git with the system’s package manager", "用系统的包管理器安装 git"),
         },
   );
   const proxy = status.network;
@@ -450,7 +477,7 @@ export function doctorChecks({ home, status, live, env = process.env, language, 
     });
   }
   // Last: information about features, after what needs attention.
-  if (tools) for (const check of optionalChecks(tools, reinstall, l)) add(check);
+  if (tools) for (const check of optionalChecks(tools, reinstall, platform, l)) add(check);
   return checks;
 }
 
