@@ -1,12 +1,12 @@
 // Choosing a model provider to sign in to (inside ModelLoginDialog): a searchable list on the left, signed-in ones
-// first; the picked one, which points to the right, there with what signing in gives and its ways in. ↑ ↓ move from the search field,
+// first; the picked one, which points to the right, there with its ways in as buttons. ↑ ↓ move from the search field,
 // Enter takes the first way in.
 
 import * as stylex from "@stylexjs/stylex";
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Kbd } from "@/components/ui/Kbd";
-import { IconCheckmark1, IconChevronRightMedium, IconMagnifyingGlass } from "@/icons/central";
+import { IconChevronRightMedium, IconMagnifyingGlass } from "@/icons/central";
 import { colors, radii, shadows } from "@/theme/tokens.stylex";
 import { ProviderMark } from "../../components/ProviderMark.tsx";
 import { Icon } from "../../icon.tsx";
@@ -16,11 +16,7 @@ export type ProviderChoice = {
   name: string;
   /** Under the name in the list, e.g. the plan. */
   plan: string;
-  /** Under the name on the right: how it signs in. */
-  kind: string;
   description: string;
-  /** The ways in, ticked off on the right. */
-  ways: string[];
   connected: boolean;
 };
 
@@ -36,16 +32,12 @@ export type IntegrationPickerText = {
 
 export function IntegrationPicker({
   items,
-  appName,
-  appIcon,
   initial,
   primary,
   secondary,
   text,
 }: {
   items: ProviderChoice[];
-  appName: string;
-  appIcon: ReactNode;
   /** Picked at the start (the one picked last time). */
   initial?: string;
   primary: (item: ProviderChoice) => { label: string; onClick: () => void };
@@ -155,33 +147,14 @@ export function IntegrationPicker({
         </div>
         {current && first && (
           <section aria-label={current.name} {...stylex.props(styles.detail)}>
-            <div aria-hidden="true" {...stylex.props(styles.hero)}>
-              <span {...stylex.props(styles.ring, styles.ringOuter)} />
-              <span {...stylex.props(styles.ring, styles.ringInner)} />
-              <span {...stylex.props(styles.tile, styles.tileLarge, styles.appTile)}>{appIcon}</span>
-              <span {...stylex.props(styles.swap)}>⇄</span>
-              <span {...stylex.props(styles.tile, styles.tileLarge)}>
-                <ProviderMark provider={current.id} size={30} />
-              </span>
-            </div>
-            <div {...stylex.props(styles.detailBody)}>
-              <h3 {...stylex.props(styles.detailTitle)}>
-                {appName} + {current.name}
-              </h3>
-              <div {...stylex.props(styles.kindRow)}>
-                <span>{current.kind}</span>
-                {current.connected && <span {...stylex.props(styles.tag)}>{text.connected}</span>}
-              </div>
-              <p {...stylex.props(styles.description)}>{current.description}</p>
-              <ul {...stylex.props(styles.ways)}>
-                {current.ways.map((way) => (
-                  <li key={way} {...stylex.props(styles.way)}>
-                    <Icon icon={IconCheckmark1} size={14} />
-                    {way}
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <span aria-hidden="true" {...stylex.props(styles.tile, styles.tileLarge)}>
+              <ProviderMark provider={current.id} size={28} />
+            </span>
+            <h3 {...stylex.props(styles.detailTitle)}>
+              {current.name}
+              {current.connected && <span {...stylex.props(styles.tag)}>{text.connected}</span>}
+            </h3>
+            <p {...stylex.props(styles.description)}>{current.description}</p>
             <div {...stylex.props(styles.actions)}>
               <Button onClick={first.onClick}>{first.label}</Button>
               {second && (
@@ -195,7 +168,7 @@ export function IntegrationPicker({
       </div>
       <div {...stylex.props(styles.foot)}>
         <span {...stylex.props(styles.count)}>
-          <span aria-hidden="true" {...stylex.props(styles.dot)} />
+          {connectedCount > 0 && <span aria-hidden="true" {...stylex.props(styles.dot)} />}
           {text.count(connectedCount, items.length)}
         </span>
         <span aria-hidden="true" {...stylex.props(styles.hints)}>
@@ -268,43 +241,37 @@ const styles = stylex.create({
     color: colors.strong,
   },
   tileSmall: { width: 28, height: 28, borderRadius: 7 },
-  tileLarge: { position: "relative", width: 44, height: 44, borderRadius: 10, overflow: "hidden" },
-  appTile: { backgroundColor: "transparent", boxShadow: "none" },
-  detail: { display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0, overflowY: "auto", padding: 12, scrollbarWidth: "thin" },
-  hero: {
-    position: "relative",
+  tileLarge: { width: 52, height: 52, borderRadius: 12 },
+  // In the middle of its half, a little above the center; the buttons stay in place from one provider to the next.
+  detail: {
     display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    minWidth: 0,
+    minHeight: 0,
+    overflowY: "auto",
+    paddingInline: 32,
+    textAlign: "center",
+    scrollbarWidth: "thin",
+    "::before": { content: '""', flexGrow: 4, flexBasis: 16 },
+    "::after": { content: '""', flexGrow: 5, flexBasis: 16 },
+  },
+  detailTitle: {
+    display: "flex",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "center",
-    gap: 20,
-    flexShrink: 0,
-    // In a short window it gives its room to the buttons under it.
-    height: { default: 136, "@media (max-height: 660px)": 88 },
-    overflow: "hidden",
-    borderRadius: radii.md,
-    backgroundColor: colors.tray,
+    gap: 8,
+    marginTop: 16,
+    marginBottom: 0,
+    fontSize: 16,
+    fontWeight: 500,
+    lineHeight: "24px",
+    color: colors.strong,
   },
-  ring: {
-    position: "absolute",
-    top: "50%",
-    left: "50%",
-    borderRadius: "50%",
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: colors.line,
-    transform: "translate(-50%, -50%)",
-  },
-  ringOuter: { width: 248, height: 248 },
-  ringInner: { width: 144, height: 144 },
-  swap: { position: "relative", fontSize: 16, color: colors.text },
-  detailBody: { display: "grid", gap: 4, paddingTop: 20, paddingInline: 8, paddingBottom: 16, alignContent: "start" },
-  detailTitle: { margin: 0, fontSize: 14, fontWeight: 500, lineHeight: "22px", color: colors.strong },
-  kindRow: { display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, color: colors.muted },
-  tag: { paddingInline: 6, borderRadius: radii.xs, backgroundColor: colors.tray, fontSize: 12, lineHeight: "18px", color: colors.text },
-  description: { marginTop: 12, marginBottom: 8, fontSize: 13, lineHeight: "20px", color: colors.text },
-  ways: { display: "grid", gap: 8, margin: 0, padding: 0, listStyle: "none" },
-  way: { display: "flex", alignItems: "center", gap: 10, fontSize: 13, lineHeight: "20px", color: colors.muted },
-  actions: { display: "flex", flexWrap: "wrap", gap: 8, marginTop: "auto", paddingInline: 8, paddingBottom: 8 },
+  tag: { paddingInline: 6, borderRadius: radii.xs, backgroundColor: colors.tray, fontSize: 12, fontWeight: 400, lineHeight: "18px", color: colors.text },
+  description: { marginTop: 4, marginBottom: 24, fontSize: 13, lineHeight: "20px", color: colors.muted, textWrap: "balance" },
+  actions: { display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 8 },
   empty: { margin: 0, paddingBlock: 24, textAlign: "center", fontSize: 12.5, color: colors.muted },
   foot: {
     display: "flex",

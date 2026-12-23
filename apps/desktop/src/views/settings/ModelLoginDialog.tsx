@@ -4,7 +4,6 @@
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
-import gookoAvatarUrl from "../../assets/gooko-avatar.svg";
 import type { GookoClient } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { IntegrationPicker, type ProviderChoice } from "./IntegrationPicker.tsx";
@@ -60,20 +59,9 @@ export function ModelLoginDialog({
             id: p.id,
             name: p.name,
             plan: plan ?? (p.oauth?.subscription ? t("modelAuth.subscription") : p.apiKey ? t("modelAuth.withKey") : t("modelAuth.withAccount")),
-            kind: p.oauth?.subscription
-              ? p.apiKey
-                ? t("modelAuth.planOrKey")
-                : t("modelAuth.subscription")
-              : p.apiKey
-                ? t("modelAuth.withKey")
-                : t("modelAuth.withAccount"),
             description: p.configured
               ? t(hasOthers ? "modelAuth.descSignedIn" : "modelAuth.descSignedInSolo")
               : t(hasOthers ? "modelAuth.descAvailable" : "modelAuth.descAvailableSolo", { name: p.name }),
-            ways: [
-              p.oauth && (plan ? t("modelAuth.wayPlan", { plan }) : (p.oauth.label ?? t("modelAuth.withAccount"))),
-              p.apiKey && t("modelAuth.wayKey"),
-            ].filter((way): way is string => Boolean(way)),
             connected: p.configured,
           };
         }),
@@ -112,8 +100,6 @@ export function ModelLoginDialog({
       ) : (
         <IntegrationPicker
           items={choices}
-          appName="Gooko"
-          appIcon={<img src={gookoAvatarUrl} alt="" width={44} height={44} />}
           initial={picked}
           primary={(item) => {
             const target = byId(item.id);

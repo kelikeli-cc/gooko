@@ -232,7 +232,6 @@ export interface MessageParams {
   "modelAuth.pickerCount": { readonly count: string | number; readonly total: string | number };
   "modelAuth.descAvailable": { readonly name: string | number };
   "modelAuth.descAvailableSolo": { readonly name: string | number };
-  "modelAuth.wayPlan": { readonly plan: string | number };
   "modelAuth.signInWith": { readonly name: string | number };
   "modelAuth.deviceCode": { readonly url: string | number };
   "modelAuth.getKey": { readonly name: string | number };
