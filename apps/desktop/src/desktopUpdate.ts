@@ -1,6 +1,6 @@
 // External store bridging Electron main-process desktop updater state (`window.gooko`) to React views.
 import { useSyncExternalStore } from "react";
-import type { DesktopReleaseInfo, DesktopUpdateChannel, DesktopUpdateState } from "./clientTypes.ts";
+import type { DesktopReleaseInfo, DesktopUpdateState } from "./clientTypes.ts";
 import { language } from "./i18n.ts";
 
 let state: DesktopUpdateState | undefined;
@@ -63,13 +63,6 @@ export async function cancelDesktopUpdate(): Promise<DesktopUpdateState | undefi
 
 export async function dismissDesktopUpdate(): Promise<DesktopUpdateState | undefined> {
   const next = await window.gooko?.dismissUpdate?.();
-  if (next) setState(next);
-  return next;
-}
-
-/** Stable or Beta; the app checks again on the one chosen. */
-export async function setDesktopUpdateChannel(channel: DesktopUpdateChannel): Promise<DesktopUpdateState | undefined> {
-  const next = await window.gooko?.setUpdateChannel?.(channel);
   if (next) setState(next);
   return next;
 }

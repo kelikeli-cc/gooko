@@ -32,15 +32,8 @@ The desktop app updates itself (`apps/desktop/electron/updater.ts`) from the pub
 latest GitHub release (`gookoReleaseFeed` in `apps/desktop/package.json`, or `GOOKO_RELEASE_FEED` in the app's
 environment), read by the app itself (`public-release.ts`) shortly after it starts, every six hours and when asked,
 whichever server it is connected to. Every file in it is an `https://` address. A pushed release tag publishes one
-(`docs/releases/README.md`): a draft release with its files, then its `latest.json`, then published. A prerelease
-(`v0.2.0-beta.1`) is never the latest, so this feed does not serve it. Servers know nothing of desktop builds.
-
-Settings → Updates & about → Beta versions chooses the Beta channel (kept in `window-state.json`). It reads the
-rolling `beta` release's `latest.json` beside the Stable feed too (`betaFeedUrl`), which the release workflow points at
-the newest release or beta, and offers whichever of the two is newer. Turning it off goes back to Stable without
-going back: a beta that runs stays until a release is newer. On the host Mac (the app set up the server), turning it
-on asks first: the app's server follows the app, so a beta reaches every device. A feed other than GitHub's has no
-Beta channel, and the switch is not shown.
+(`docs/releases/README.md`): a draft release with its files, then its `latest.json`, then published. Every release goes
+to everyone. Servers know nothing of desktop builds.
 
 On the host Mac the app reads the public feed and downloads through the proxy Gooko is set to use for everything, if
 any (the server tells the app on its own Mac only, in its answer to `update_proxy`, and not one that needs a password
@@ -53,10 +46,10 @@ refuses; Settings → Computer & devices → Advanced → Repair background serv
 ## The app's copy
 
 Releases are `version+build` (`release.json` beside the server's `package.json`, written when the app is packaged).
-Which is newer is `compareReleases` (`src/shared/version.ts`), as for the desktop app's own update: the version by
-SemVer precedence (a prerelease before its release), then the build; a hotfix of the version before, built later, is
-older. The newer app on the Mac is the source: the desktop app records where it runs from
-(`~/.gooko/server/app.json`) and, after it updated itself, starts the server's update from its own copy
+Which is newer is `compareReleases` (`src/shared/version.ts`), as for the desktop app's own update: the version,
+then the build; a hotfix of the version before, built later, is older. The newer app on the Mac is the source: the
+desktop app records where it runs from (`~/.gooko/server/app.json`) and, after it updated itself, starts the server's
+update from its own copy
 (`update --app <…/Gooko.app/Contents/Helpers/Gooko Server.app> --by 03:00`). Settings → Updates & about → Server update
 on any device starts the same. The updater always runs from the newer app's copy, never from the one it replaces.
 

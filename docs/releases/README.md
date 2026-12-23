@@ -20,7 +20,7 @@ A desktop release is a pushed tag. GitHub Actions builds, signs, notarizes and p
 
 `scripts/desktop-release.mjs plan` stops the run when any of these fails:
 
-- The tag is `vX.Y.Z` or `vX.Y.Z-beta.N`, and X.Y.Z is the version in `apps/desktop/package.json` at that commit.
+- The tag is `vX.Y.Z`, the version in `apps/desktop/package.json` at that commit.
 - `docs/releases/<version>.md` exists and passes the notes checks.
 - The commit is on `main` or a `release/` branch, and CI passed. On a `release/` branch only, it brings no migration
   that main lacks or has otherwise (below). CI passed when:
@@ -86,8 +86,8 @@ that diverged is still refused.
 ## Migrations
 
 A change to a table that exists is a migration, one file `src/migrations/<NNN>-<what>.ts`
-(`src/store-migrations.ts`). A database that ran one is at its version for good, so once a release, betas included, has
-a migration it never changes:
+(`src/store-migrations.ts`). A database that ran one is at its version for good, so once a release has a migration it
+never changes:
 
 - A migration file a release has is never edited or renamed, and never removed while a release that updates to this
   version has it: one up to this version (a fix of an older line, cherry-picked, too), or a fix of this version's own
@@ -100,46 +100,14 @@ a migration it never changes:
 line, seen from a `release/` branch) only may not have a file it has otherwise. The plan takes a fix's release as the
 newest published one on its branch, never a tag whose release was refused.
 
-## Betas
-
-A tag `vX.Y.Z-beta.N` (N from 1) publishes a prerelease of the version main declares. It needs its own notes file,
-named for the beta (`0.2.0-beta.1.md`), and no commit of its own: the tag names the version, and CI passes it to the build
-(`GOOKO_VERSION`).
-
-A prerelease is never the latest release:
-
-- The Stable feed (`releases/latest/download/latest.json`) is what every installed app reads by default.
-- Gooko 0.1.x orders `0.2.0-beta.1` as `0.2.0`, so it must never see one.
-
-### The Beta channel
-
-The apps that chose Beta versions (Settings → Updates & about, from Gooko 0.3.0 and its betas on) also read
-`releases/download/beta/latest.json`, and are offered whichever is newer. That file belongs to a release named `Gooko
-Beta`, tag `beta`: a prerelease, never the latest, with that one file. Its tag doesn't move and names no release to
-update a checkout to.
-
-After publishing a release or a beta, the workflow points it there (`betaPointerCalls` in
-`scripts/desktop-release.mjs`): it makes the `beta` release the first time, then uploads the new `latest.json` over the
-old one, unless the one there is newer (a fix of an older line leaves it). A failure there doesn't fail the published
-release: the run says so. By hand, after checking that the one there is older:
-
-```sh
-gh release download beta -p latest.json -O - | jq '{version, build}'        # what it points at now
-gh release download v<version> -p latest.json                              # the release to point it at
-gh release create beta --title "Gooko Beta" --notes "The Beta channel." --prerelease --latest=false   # only if none
-gh release upload beta latest.json --clobber
-```
-
-The `beta` release is replaced in place, so the repository's releases must stay mutable (GitHub's immutable releases
-off).
-
-An app before the Beta channel only gets a beta from its release page (the DMG).
-
 ## The latest release
 
-A release (no `-beta`) becomes the latest only when it is newer than the current latest: SemVer first, then the build
-(`src/shared/version.ts`). A fix for an older line, such as `v0.1.2` after `v0.2.0`, is published without moving the
-Stable feed back.
+Every installed app reads the latest release's `latest.json` (`releases/latest/download/latest.json`). A release becomes
+the latest only when it is newer than the current latest: the version first, then the build (`src/shared/version.ts`). A
+fix for an older line, such as `v0.1.2` after `v0.2.0`, is published without moving the feed back.
+
+Gooko 0.3.0 to 0.3.6 had a Beta channel, which also reads the release tagged `beta`. Nothing updates that release any
+more, and it may be deleted: an app still set to Beta takes the newer of the two, so the latest release.
 
 ## Build numbers
 
@@ -153,19 +121,18 @@ CI picks the build: 203 plus the workflow's run number (`BUILD_BASE` in `scripts
 
 ## Rehearsing
 
-Run the workflow by hand (Actions, "Release desktop", Run workflow) with a tag name, `v0.2.0-beta.1` for example. The
-tag does not have to exist.
+Run the workflow by hand (Actions, "Release desktop", Run workflow) on a branch. No tag is needed.
 
-It builds the branch the run starts from with that version: signed, notarized, smoke-tested and staged. It publishes
-nothing, and the DMG is kept as the run's artifact for a week.
+It builds the version that branch declares: signed, notarized, smoke-tested and staged. It publishes nothing, and the
+DMG is kept as the run's artifact for a week.
 
 The notes file may be missing in a rehearsal. It still needs the `release` environment's approval.
 
 ## Notes files
 
-One file per version, named for it (`0.2.0.md`, `0.2.0-beta.1.md`): `## English` and then `## 简体中文`, nothing before
-them. The same Markdown goes to the release page on GitHub and to the desktop app, which shows it in Settings →
-Updates & about and its first line on the sidebar’s update card. Each language is a small subset of Markdown:
+One file per version, named for it (`0.2.0.md`): `## English` and then `## 简体中文`, nothing before them. The same
+Markdown goes to the release page on GitHub and to the desktop app, which shows it in Settings → Updates & about and
+its first line on the sidebar’s update card. Each language is a small subset of Markdown:
 
 - **Blocks:**
   - An optional paragraph to open (the update card’s line) or to close.
@@ -229,7 +196,7 @@ Only when Actions cannot run. Push the tag first, then publish it from a clean c
 the Developer ID certificate and a notary profile:
 
 ```sh
-GOOKO_VERSION=<version> GOOKO_BUILD=<build> pnpm desktop:publish --github --tag v<version>
+GOOKO_BUILD=<build> pnpm desktop:publish --github --tag v<version>
 ```
 
 `<build>` must be above every earlier one. If it is above 203 plus the workflow's next run number, raise `BUILD_BASE`

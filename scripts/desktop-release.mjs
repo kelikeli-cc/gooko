@@ -1,10 +1,9 @@
 // Plans a desktop release from its tag, for .github/workflows/release-desktop.yml (docs/releases/README.md):
 //   node scripts/desktop-release.mjs plan
-// reads TAG (v0.2.0, v0.2.0-beta.1), RUN_NUMBER and REHEARSAL ("1": build it, publish nothing) from the environment,
-// checks the release can be made, and writes tag, version, build and prerelease to $GITHUB_OUTPUT. Nothing is built.
+// reads TAG (v0.2.0), RUN_NUMBER and REHEARSAL ("1": build it, publish nothing) from the environment, checks the
+// release can be made, and writes tag, version and build to $GITHUB_OUTPUT. Nothing is built.
 //
-// - The tag names the version: vX.Y.Z is a release, vX.Y.Z-beta.N a prerelease of it. apps/desktop/package.json
-//   declares the X.Y.Z, so a beta needs no commit of its own.
+// - The tag is v<version>, the version apps/desktop/package.json declares at that commit.
 // - The build is BUILD_BASE + the workflow's run number: rising with every run, the same when a run is re-run. It must
 //   be above every release's build there is: Gooko 0.1.x compares builds alone when its app starts its server's update.
 // - The notes are docs/releases/<version>.md.
@@ -15,8 +14,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { desktopReleaseId } from "../apps/desktop/scripts/release-id.mjs";
-import { compareReleases, parseVersion } from "../src/shared/version.ts";
+import { compareReleases, compareVersions, releaseOfTag } from "../src/shared/version.ts";
 import { ciPassed } from "./ci-passed.mjs";
 import { releaseNotesFile } from "./release-notes.mjs";
 import { ciJobsSince } from "./verify-changed.mjs";
@@ -25,13 +23,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Builds before the release workflow: v0.1.1 was 203, published from a Mac. */
 export const BUILD_BASE = 203;
-
-/** `{ tag, version, prerelease }` for a release tag (`v1.2.3`, `v1.2.3-beta.4`); undefined for any other name. */
-export function releaseTag(tag) {
-  const match = /^v(\d+\.\d+\.\d+(?:-beta\.[1-9]\d*)?)$/.exec(tag);
-  if (!match || !parseVersion(match[1])) return undefined;
-  return { tag, version: match[1], prerelease: match[1].includes("-") };
-}
 
 /** The build of the workflow's run `runNumber`. */
 export function releaseBuild(runNumber) {
@@ -58,14 +49,11 @@ export function checkBuildAbove(build, releases, tag) {
 }
 
 /**
- * Whether the release becomes the one the Stable feed (`releases/latest`) serves: never a prerelease, and a release
- * only when it is newer than the latest one (a fix for an older line stays where it is). `latestTitle` is the latest
- * release's title, undefined when there is none.
+ * Whether the release becomes the one the feed (`releases/latest`) serves: only when it is newer than the latest one
+ * (a fix for an older line stays where it is). `latestTitle` is the latest release's title, undefined when there is
+ * none.
  */
 export function makesLatest(release, latestTitle) {
-  const parsed = parseVersion(release.version);
-  if (!parsed) throw new Error(`not a version: ${release.version}`);
-  if (parsed.pre.length) return false;
   if (latestTitle === undefined) return true;
   const latest = titleRelease(latestTitle);
   const order = latest && compareReleases(release, latest);
@@ -75,14 +63,14 @@ export function makesLatest(release, latestTitle) {
 
 /**
  * The arguments of `gh release create` (a draft, on the pushed tag) and of the `gh release edit` that publishes it,
- * for scripts/desktop-publish.mjs. Prerelease and latest are always said outright: left out, GitHub would choose.
+ * for scripts/desktop-publish.mjs. Latest is always said outright: left out, GitHub would choose.
  */
-export function releaseArgs({ tag, title, notesFile, files, prerelease, latest }) {
-  const shared = ["--title", title, "--notes-file", notesFile, `--prerelease=${prerelease}`];
+export function releaseArgs({ tag, title, notesFile, files, latest }) {
+  const shared = ["--title", title, "--notes-file", notesFile];
   return {
     // --verify-tag: never a tag made here, on the default branch.
     create: ["release", "create", tag, ...files, "--draft", "--verify-tag", ...shared],
-    publish: ["release", "edit", tag, ...shared, "--draft=false", `--latest=${prerelease ? false : latest}`],
+    publish: ["release", "edit", tag, ...shared, "--draft=false", `--latest=${latest}`],
   };
 }
 
@@ -128,59 +116,6 @@ export function remoteTagCommit(repo, tag, ghRun = gh) {
   return object?.type === "commit" ? object.sha : undefined;
 }
 
-/**
- * The rolling release the Beta channel reads (`betaFeedUrl`, apps/desktop/electron/public-release.ts): a prerelease,
- * never the latest, whose one file is the latest.json of the newest release or beta published since it began. Its own
- * tag does not move: what it points at is the manifest.
- */
-export const BETA_POINTER = "beta";
-const BETA_POINTER_NOTES =
-  "The Beta channel. Gooko reads the latest.json here to offer the newest release or beta to the Macs that chose betas. Install a beta from its own release page.";
-
-/**
- * What the Beta channel points at now: undefined when there is no `beta` release yet, `{}` when it has no readable
- * manifest, else the manifest's version and build.
- */
-export function betaPointer(repo, ghRun = gh) {
-  let release;
-  try {
-    release = JSON.parse(ghRun("api", `repos/${repo}/releases/tags/${BETA_POINTER}`));
-  } catch (error) {
-    if (/HTTP 404/.test(String(error?.stderr || error?.message || ""))) return undefined;
-    throw error;
-  }
-  const asset = release.assets?.find((file) => file.name === "latest.json");
-  if (!asset) return {};
-  // A download that fails is thrown: not knowing what it points at, a fix of an older line must not replace it.
-  const text = ghRun("api", "-H", "Accept: application/octet-stream", `repos/${repo}/releases/assets/${asset.id}`);
-  try {
-    const manifest = JSON.parse(text);
-    return typeof manifest.version === "string" && Number.isSafeInteger(manifest.build) ? { version: manifest.version, build: manifest.build } : {};
-  } catch {
-    return {};
-  }
-}
-
-/**
- * The gh calls that point the Beta channel at `release` (its `manifest`, latest.json, published already), none when
- * it points at a newer one: a fix for an older line leaves it. `pointed`: betaPointer's answer. `head`: where the `beta`
- * tag starts when the release is made.
- */
-export function betaPointerCalls({ release, pointed, manifest, head }) {
-  if (pointed?.version !== undefined) {
-    const order = compareReleases(release, pointed);
-    if (order !== undefined && order <= 0) return [];
-  }
-  const upload = ["release", "upload", BETA_POINTER, manifest, "--clobber"];
-  if (pointed) return [upload];
-  // Made without its file, then given it: with a file, gh makes a draft first, which a failed upload would leave
-  // behind where the next run cannot find it.
-  return [
-    ["release", "create", BETA_POINTER, "--title", "Gooko Beta", "--notes", BETA_POINTER_NOTES, "--prerelease", "--latest=false", "--target", head],
-    upload,
-  ];
-}
-
 /** Throws unless `tag` names `commit` on GitHub: what was built is what the tag is. */
 export function checkRemoteTag(repo, tag, commit, ghRun = gh) {
   const now = remoteTagCommit(repo, tag, ghRun);
@@ -204,25 +139,21 @@ export function plan(env, ports = {}) {
   const { git: gitRun = git, gh: ghRun = gh, notesFile = releaseNotesFile, ciJobs = ciJobsSince } = ports;
   const rehearsal = env.REHEARSAL === "1";
   const pkg = ports.pkg ?? JSON.parse(readFileSync(join(ROOT, "apps/desktop/package.json"), "utf8"));
-  const name = env.TAG?.trim() || (rehearsal ? `v${pkg.version}` : "");
-  const tag = releaseTag(name);
-  if (!tag) throw new Error(`${name || "(no tag)"} is not a release tag: v1.2.3, or v1.2.3-beta.4 for a prerelease`);
-  // Its core is the X.Y.Z the commit declares.
-  try {
-    desktopReleaseId(pkg, { GOOKO_VERSION: tag.version });
-  } catch {
-    throw new Error(`${tag.tag} is not a release of ${pkg.version}, the version apps/desktop/package.json declares at this commit`);
+  const { version } = pkg;
+  const tag = `v${version}`;
+  if (!rehearsal && env.TAG !== tag) {
+    throw new Error(`${env.TAG || "(no tag)"} is not ${tag}, the version apps/desktop/package.json declares at this commit`);
   }
   const build = releaseBuild(env.RUN_NUMBER);
-  const notes = notesFile(tag.version);
-  if (!notes && !rehearsal) throw new Error(`docs/releases/${tag.version}.md is missing: the release's notes (docs/releases/README.md)`);
+  const notes = notesFile(version);
+  if (!notes && !rehearsal) throw new Error(`docs/releases/${version}.md is missing: the release's notes (docs/releases/README.md)`);
   const repo = env.GITHUB_REPOSITORY;
   if (!repo) throw new Error("GITHUB_REPOSITORY is not set");
   const releases = listReleases(repo, ghRun);
-  if (!rehearsal && releases.some((release) => release.tagName === tag.tag && !release.isDraft)) {
-    throw new Error(`${tag.tag} is published already: a new release is a new tag`);
+  if (!rehearsal && releases.some((release) => release.tagName === tag && !release.isDraft)) {
+    throw new Error(`${tag} is published already: a new release is a new tag`);
   }
-  checkBuildAbove(build, releases, tag.tag);
+  checkBuildAbove(build, releases, tag);
 
   const head = gitRun("rev-parse", "HEAD");
   if (!rehearsal) {
@@ -231,13 +162,13 @@ export function plan(env, ports = {}) {
     if (changed) throw new Error(`the checkout has changes, so the build would not be ${head.slice(0, 9)}:\n${changed}`);
     let tagged = "";
     try {
-      tagged = gitRun("rev-parse", "--verify", "--quiet", `refs/tags/${tag.tag}^{commit}`);
+      tagged = gitRun("rev-parse", "--verify", "--quiet", `refs/tags/${tag}^{commit}`);
     } catch {}
-    if (tagged !== head) throw new Error(`${tag.tag} is not the commit checked out`);
-    checkRemoteTag(repo, tag.tag, head, ghRun);
+    if (tagged !== head) throw new Error(`${tag} is not the commit checked out`);
+    checkRemoteTag(repo, tag, head, ghRun);
     const branches = gitRun("branch", "-r", "--format=%(refname:short)", "--contains", head).split("\n");
     if (!branches.some((branch) => branch === "origin/main" || branch.startsWith("origin/release/"))) {
-      throw new Error(`${tag.tag} (${head.slice(0, 9)}) is on neither main nor a release/ branch`);
+      throw new Error(`${tag} (${head.slice(0, 9)}) is on neither main nor a release/ branch`);
     }
     // A fix on a release/ branch brings no migration of its own: the next release from main would not have it, and a
     // database that ran it could not go there (docs/releases/README.md, "Fixes of a release").
@@ -247,9 +178,8 @@ export function plan(env, ports = {}) {
       const published = new Set(releases.filter((release) => !release.isDraft).map((release) => release.tagName));
       const base = gitRun("tag", "--merged", `${head}^`, "--list", "v[0-9]*")
         .split("\n")
-        .map((name) => releaseTag(name))
-        .filter((release) => release && published.has(release.tag))
-        .sort((a, b) => compareReleases({ version: b.version, build: 0 }, { version: a.version, build: 0 }) ?? 0)[0]?.tag;
+        .filter((name) => releaseOfTag(name) && published.has(name))
+        .sort((a, b) => compareVersions(releaseOfTag(b).version, releaseOfTag(a).version))[0];
       const own = hotfixMigrations(
         gitRun("ls-tree", head, "src/migrations/"),
         gitRun("ls-tree", "origin/main", "src/migrations/"),
@@ -257,15 +187,15 @@ export function plan(env, ports = {}) {
       );
       if (own.length) {
         throw new Error(
-          `${tag.tag} has migrations main lacks (${own.join(", ")}): a fix of a release changes no schema. Delete the tag (git push origin :refs/tags/${tag.tag}), or main's checks will hold it to them`,
+          `${tag} has migrations main lacks (${own.join(", ")}): a fix of a release changes no schema. Delete the tag (git push origin :refs/tags/${tag}), or main's checks will hold it to them`,
         );
       }
     }
     console.log(`CI passed: ${ciPassed({ repo, head, gitRun, ghRun, ciJobs })}`);
   }
 
-  const out = { tag: tag.tag, version: tag.version, build: String(build), prerelease: String(tag.prerelease) };
-  console.log(`${rehearsal ? "Rehearsing" : "Releasing"} Gooko ${tag.version} (${build}) from ${head.slice(0, 9)}${tag.prerelease ? ", a prerelease" : ""}`);
+  const out = { tag, version, build: String(build) };
+  console.log(`${rehearsal ? "Rehearsing" : "Releasing"} Gooko ${version} (${build}) from ${head.slice(0, 9)}`);
   if (env.GITHUB_OUTPUT)
     appendFileSync(
       env.GITHUB_OUTPUT,

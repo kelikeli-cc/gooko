@@ -54,27 +54,27 @@ test("the app's copy updates by build: newer is the target, the same is up to da
   assert.deepEqual(await older.source.plan({}), { ok: false, reason: "the app's server (0.1.0+116) is older than the running one (0.1.0+117)" });
 });
 
-test("the version goes before the build: a hotfix of the version before is refused over the next one's beta", async () => {
+test("the version goes before the build: a hotfix of the version before is refused; an old beta gets its release", async () => {
   const at = (name: string, installed: [string, number], app: [string, number]) => {
     const { root, source } = setup(name);
     helper(join(root, "server", "Gooko Server.app"), installed[1], installed[0]);
     helper(join(root, "Gooko.app", "Contents", "Helpers", "Gooko Server.app"), app[1], app[0]);
     return { root, source };
   };
-  const hotfix = at("app-source-hotfix", ["0.2.0-beta.1", 204], ["0.1.2", 208]);
+  const hotfix = at("app-source-hotfix", ["0.2.0", 204], ["0.1.2", 208]);
   assert.deepEqual(await hotfix.source.plan({}), {
     ok: false,
-    reason: "the app's server (0.1.2+208) is older than the running one (0.2.0-beta.1+204)",
+    reason: "the app's server (0.1.2+208) is older than the running one (0.2.0+204)",
   });
   // Running another copy than the one in place: compared with the one that runs the same way.
-  assert.deepEqual(await hotfix.source.plan({}, "0.2.0-beta.2+206"), {
+  assert.deepEqual(await hotfix.source.plan({}, "0.2.1+206"), {
     ok: false,
-    reason: "the app's server (0.1.2+208) is older than the running one (0.2.0-beta.2+206)",
+    reason: "the app's server (0.1.2+208) is older than the running one (0.2.1+206)",
   });
-  const release = at("app-source-release", ["0.2.0-beta.2", 206], ["0.2.0", 205]);
+  const release = at("app-source-release", ["0.3.0-beta.1", 207], ["0.3.0", 208]);
   assert.deepEqual(await release.source.plan({}), {
     ok: true,
-    plan: { from: "0.2.0-beta.2+206", to: "0.2.0+205", source: join(release.root, "Gooko.app"), commits: [] },
+    plan: { from: "0.3.0-beta.1+207", to: "0.3.0+208", source: join(release.root, "Gooko.app"), commits: [] },
   });
   const unreadable = at("app-source-unreadable", ["0.1.1", 203], ["next", 204]);
   assert.deepEqual(await unreadable.source.plan({}), {

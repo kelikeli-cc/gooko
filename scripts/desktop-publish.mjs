@@ -13,9 +13,9 @@
 // --github --tag v<version> publishes to the repository of the app's release feed (`gookoReleaseFeed` in
 // apps/desktop/package.json), where every Gooko.app reads it (apps/desktop/electron/public-release.ts). The release
 // workflow runs it (.github/workflows/release-desktop.yml, docs/releases/README.md): the tag pushed already, the
-// version and build from GOOKO_VERSION and GOOKO_BUILD, the notes from docs/releases/<version>.md. Its files go up
-// before its latest.json; then it is published, a prerelease for a beta, and the latest only when it is newer than
-// the latest. --skip-build goes on from a run that broke off: what is done (DMG, notarization, stapling) is not redone.
+// build from GOOKO_BUILD, the notes from docs/releases/<version>.md. Its files go up before its latest.json; then it
+// is published, as the latest only when it is newer than the latest. --skip-build goes on from a run that broke off:
+// what is done (DMG, notarization, stapling) is not redone.
 // --install-local puts the build in this Mac's /Applications; --sync-host <ssh alias> in that Mac's.
 import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -26,17 +26,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { isDeveloperIdSigned, isStapled, notarizeAndStapleApp, notarizeAndStapleDmg, resolveNotaryAuthArgs } from "../apps/desktop/scripts/codesign.mjs";
 import { desktopReleaseId } from "../apps/desktop/scripts/release-id.mjs";
-import {
-  betaPointer,
-  betaPointerCalls,
-  checkBuildAbove,
-  checkRemoteTag,
-  latestReleaseTitle,
-  listReleases,
-  makesLatest,
-  releaseArgs,
-  releaseTag,
-} from "./desktop-release.mjs";
+import { checkBuildAbove, checkRemoteTag, latestReleaseTitle, listReleases, makesLatest, releaseArgs } from "./desktop-release.mjs";
 import { readNotesArg, releaseNotes, releaseNotesFile } from "./release-notes.mjs";
 
 const require = createRequire(import.meta.url);
@@ -87,7 +77,7 @@ function parseArgs(argv) {
     } else if (arg === "--github") opts.github = true;
     else if (arg === "--tag") {
       opts.tag = argv[++i] ?? "";
-      if (!opts.tag || opts.tag.startsWith("--")) throw new Error("--tag needs the release's tag (v1.2.3, v1.2.3-beta.4)");
+      if (!opts.tag || opts.tag.startsWith("--")) throw new Error("--tag needs the release's tag (v1.2.3)");
     } else throw new Error(`unknown option: ${arg}`);
   }
   return opts;
@@ -128,25 +118,23 @@ function sha256File(filePath) {
 }
 
 function githubNotesMissing() {
-  if (!opts.dryRun) throw new Error(`--github: docs/releases/${tag.version}.md is missing: the release's notes`);
+  if (!opts.dryRun) throw new Error(`--github: docs/releases/${declared.version}.md is missing: the release's notes`);
   return releaseNotes(opts);
 }
 
 const opts = parseArgs(process.argv.slice(2));
-const tag = opts.tag ? releaseTag(opts.tag) : undefined;
-if (opts.tag && !tag) throw new Error(`--tag: ${opts.tag} is not a release tag (v1.2.3, v1.2.3-beta.4)`);
-if (opts.github && !tag) throw new Error("--github needs --tag: a public release is a pushed tag (docs/releases/README.md)");
-if (tag && tag.version !== readDesktopPkg().version) {
-  throw new Error(`--tag ${tag.tag} is not this build's version, ${readDesktopPkg().version} (GOOKO_VERSION)`);
-}
+const declared = readDesktopPkg();
+const githubTag = `v${declared.version}`;
+if (opts.github && !opts.tag) throw new Error("--github needs --tag: a public release is a pushed tag (docs/releases/README.md)");
+if (opts.tag && opts.tag !== githubTag) throw new Error(`--tag ${opts.tag} is not this build's version, ${githubTag}`);
 // A public release's notes are the ones kept in the repository.
-if (opts.github && (opts.notes !== null || opts.notesZh !== null)) throw new Error(`--github takes its notes from docs/releases/${tag.version}.md`);
-const notes = opts.github ? (releaseNotesFile(tag.version) ?? githubNotesMissing()) : releaseNotes(opts);
+if (opts.github && (opts.notes !== null || opts.notesZh !== null)) throw new Error(`--github takes its notes from docs/releases/${declared.version}.md`);
+const notes = opts.github ? (releaseNotesFile(declared.version) ?? githubNotesMissing()) : releaseNotes(opts);
 if (!opts.dryRun && !opts.github && !opts.installLocal && !opts.syncHost) {
   console.error("error: name where the build goes: --github, --install-local and/or --sync-host <ssh alias> (or use --dry-run).");
   process.exit(1);
 }
-const githubRepo = opts.github ? githubRepoOf(readDesktopPkg().feed) : "";
+const githubRepo = opts.github ? githubRepoOf(declared.feed) : "";
 // The release is its tag's commit, which is what is built, on GitHub already; checked before the long build.
 const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim();
 if (opts.github && !opts.dryRun) {
@@ -155,16 +143,16 @@ if (opts.github && !opts.dryRun) {
   }
   let tagged = "";
   try {
-    tagged = execFileSync("git", ["rev-parse", "--verify", "--quiet", `refs/tags/${tag.tag}^{commit}`], { cwd: ROOT, encoding: "utf8" }).trim();
+    tagged = execFileSync("git", ["rev-parse", "--verify", "--quiet", `refs/tags/${githubTag}^{commit}`], { cwd: ROOT, encoding: "utf8" }).trim();
   } catch {}
-  if (tagged !== head) throw new Error(`--github: ${tag.tag} is not the commit checked out (${head.slice(0, 9)})`);
-  checkRemoteTag(githubRepo, tag.tag, head);
+  if (tagged !== head) throw new Error(`--github: ${githubTag} is not the commit checked out (${head.slice(0, 9)})`);
+  checkRemoteTag(githubRepo, githubTag, head);
   if (!execFileSync("git", ["branch", "-r", "--contains", head], { cwd: ROOT, encoding: "utf8" }).trim()) {
     throw new Error(`--github: push ${head.slice(0, 9)} first: the release is tagged on that commit`);
   }
   const releases = listReleases(githubRepo);
-  if (releases.some((release) => release.tagName === tag.tag && !release.isDraft)) throw new Error(`--github: ${tag.tag} is published already`);
-  checkBuildAbove(readDesktopPkg().build, releases, tag.tag);
+  if (releases.some((release) => release.tagName === githubTag && !release.isDraft)) throw new Error(`--github: ${githubTag} is published already`);
+  checkBuildAbove(declared.build, releases, githubTag);
 }
 if (opts.github && opts.bump) {
   // A release's build is the release workflow's (GOOKO_BUILD, scripts/desktop-release.mjs).
@@ -173,7 +161,7 @@ if (opts.github && opts.bump) {
 if (opts.bump && opts.skipBuild) {
   throw new Error("--bump cannot be combined with --skip-build (built bundle would not match bumped build number)");
 }
-const { version, build } = opts.bump ? bumpDesktopBuild() : readDesktopPkg();
+const { version, build } = opts.bump ? bumpDesktopBuild() : declared;
 
 const run = promisify(execFile);
 const timed = async (label, work) => {
@@ -266,7 +254,6 @@ console.log(
 
 // The public release's manifest, with every file at its GitHub download address.
 const GITHUB_DIR = join(STAGE_DIR, "github");
-const githubTag = tag?.tag ?? "";
 if (opts.github) {
   const asset = (name) => `https://github.com/${githubRepo}/releases/download/${githubTag}/${name}`;
   const githubManifest = {
@@ -330,7 +317,6 @@ if (opts.github) {
     title: `Gooko ${version} (${build})`,
     notesFile: join(GITHUB_DIR, "notes.md"),
     files,
-    prerelease: tag.prerelease,
     latest: makesLatest({ version, build }, latestReleaseTitle(githubRepo)),
   });
   console.log(`==> Publishing ${githubTag} to github.com/${githubRepo} (a draft until every file is up)`);
@@ -341,20 +327,8 @@ if (opts.github) {
   else gh(args.create);
   gh(["release", "upload", githubTag, join(GITHUB_DIR, "latest.json"), "--clobber"]);
   checkRemoteTag(githubRepo, githubTag, head);
-  // A draft from a run that broke off gets this run's title and notes too. A prerelease is never the latest: Gooko 0.1.x
-  // reads the latest release only, and orders 0.2.0-beta.1 as 0.2.0.
+  // A draft from a run that broke off gets this run's title and notes too.
   gh(args.publish);
-  // Then the Beta channel, releases and betas alike, unless it points at a newer one already. The release is out by
-  // now: a failure here is said, not a failed release (the next one points it again; or by hand, the command said).
-  try {
-    const calls = betaPointerCalls({ release: { version, build }, pointed: betaPointer(githubRepo), manifest: join(GITHUB_DIR, "latest.json"), head });
-    if (calls.length) console.log(`==> Pointing the Beta channel at ${version} (${build})`);
-    for (const call of calls) gh(call);
-  } catch (error) {
-    console.log(
-      `::warning::Couldn’t point the Beta channel at ${version} (${build}): ${error instanceof Error ? error.message : error}. By hand: docs/releases/README.md, “The Beta channel”.`,
-    );
-  }
 }
 
 if (opts.installLocal) {

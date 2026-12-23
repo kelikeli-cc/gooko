@@ -21,7 +21,6 @@ import type {
   CachedHistorySlice,
   ConnectionInfo,
   ConnectionStatus,
-  DesktopUpdateChannel,
   DesktopUpdateState,
   LinkPreview,
   LocalCacheSearchResult,
@@ -170,7 +169,6 @@ export interface DesktopBridge {
   installUpdate?(): Promise<DesktopUpdateState | undefined>;
   cancelUpdate?(): Promise<DesktopUpdateState | undefined>;
   dismissUpdate?(): Promise<DesktopUpdateState | undefined>;
-  setUpdateChannel?(channel: DesktopUpdateChannel): Promise<DesktopUpdateState | undefined>;
   openUpdateDmg?(): Promise<boolean>;
   onUpdateState?(listener: (state: DesktopUpdateState) => void): () => void;
   /** The app menu asked for settings: Settings… opens `general`, Check for Updates… opens `about`, where the check shows. */
@@ -225,7 +223,6 @@ export interface IpcInvokeMap {
   "gooko:installUpdate": Asks<"installUpdate">;
   "gooko:cancelUpdate": Asks<"cancelUpdate">;
   "gooko:dismissUpdate": Asks<"dismissUpdate">;
-  "gooko:setUpdateChannel": Asks<"setUpdateChannel">;
   "gooko:openUpdateDmg": Asks<"openUpdateDmg">;
 }
 

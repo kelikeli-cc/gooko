@@ -341,9 +341,6 @@ test("from a release's fix to a newer release on main: the branch moves there; a
   const broken = world({ diverged: new Set([B]), tags, broken: new Set([B]) });
   assert.equal((await run(broken, { ref: "v0.3.0" })).status, "rolled_back");
   assert.equal(broken.head, A);
-  // Asked for by name, a newer beta is a newer release too.
-  const beta = world({ diverged: new Set([B]), tags: { "v0.2.1": A, "v0.3.0-beta.1": B } });
-  assert.equal((await run(beta, { ref: "v0.3.0-beta.1" })).status, "succeeded");
   // An older release, one of the releases before the workflow (v<version>-<build>) that is not newer, a commit, or a
   // checkout that is no release: refused.
   for (const [over, ref] of [

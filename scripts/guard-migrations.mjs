@@ -5,15 +5,15 @@
 // - Each file of src/migrations/ that a release up to HEAD's version has (HEAD's own, the ones before it, a fix of an
 //   older line: their databases update to what HEAD becomes), above HEAD's BASELINE, is at HEAD with the same content
 //   (its blob). Of a newer release (main's, seen from a release/ branch), HEAD only may not have one otherwise.
-// - HEAD's BASELINE is at most the schema version of the newest release (not a prerelease) up to HEAD's version: the
-//   people on it can update.
+// - HEAD's BASELINE is at most the schema version of the newest release up to HEAD's version: the people on it can
+//   update.
 //
 //   node scripts/guard-migrations.mjs        (part of `pnpm check`; in CI, where the tags are fetched)
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { compareReleases } from "../src/shared/version.ts";
+import { compareVersions, releaseOfTag } from "../src/shared/version.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const MIGRATIONS_DIR = "src/migrations";
@@ -41,8 +41,7 @@ export function schemaOf(tree) {
 
 /**
  * What breaks the rules above. `head` and each tag: `{ baseline, files }` (file name → blob); a tag also has `tag`,
- * `stable` (not a prerelease) and `older` (its version is at most HEAD's: its databases update to HEAD). Returns the
- * messages, none when all is well.
+ * `older` (its version is at most HEAD's: its databases update to HEAD). Returns the messages, none when all is well.
  */
 export function migrationViolations(head, tags) {
   const out = [];
@@ -62,8 +61,8 @@ export function migrationViolations(head, tags) {
   }
   // The newest release by version, not the one with the most migrations: a fix of an older line may carry one of
   // main's that the newest release has not (docs/releases/README.md), and the newest's databases are behind it.
-  const releases = tags.filter((tag) => tag.stable && tag.older);
-  const later = (a, b) => (compareReleases({ version: tagVersion(a.tag), build: 0 }, { version: tagVersion(b.tag), build: 0 }) ?? 0) > 0;
+  const releases = tags.filter((tag) => tag.older);
+  const later = (a, b) => compareVersions(releaseOfTag(a.tag).version, releaseOfTag(b.tag).version) > 0;
   const newest = releases.reduce((best, tag) => (!best || later(tag, best) ? tag : best), undefined);
   if (newest && head.baseline > schemaOf(newest)) {
     out.push(
@@ -86,29 +85,20 @@ function treeAt(ref) {
   return { baseline: baselineOf(git("show", `${ref}:${STORE_MIGRATIONS}`)), files };
 }
 
-/** The version a release tag names: `v0.3.0-beta.1`, and `v0.1.1-203` of the releases before the workflow. */
-export function tagVersion(tag) {
-  return /^v(\d+\.\d+\.\d+)-\d+$/.exec(tag)?.[1] ?? tag.slice(1);
-}
-
 /**
  * Whether a release's databases update to HEAD: its version is at most HEAD's, or it is a later fix of HEAD's line
  * (main still says 0.3.0 when 0.3.1 ships from release/0.3; whatever it releases next is newer than both).
  */
 export function updatesTo(tag, headVersion) {
-  const version = tagVersion(tag);
-  const line = (v) => /^(\d+\.\d+)\./.exec(v)?.[1];
-  if (line(version) !== undefined && line(version) === line(headVersion)) return true;
-  return (compareReleases({ version, build: 0 }, { version: headVersion, build: 0 }) ?? 1) <= 0;
+  const { version } = releaseOfTag(tag);
+  const line = (v) => v.split(".", 2).join(".");
+  return line(version) === line(headVersion) || compareVersions(version, headVersion) <= 0;
 }
-
-/** The release tags: v1.2.3, v1.2.3-beta.4, and the v<version>-<build> of the releases before the workflow. */
-const RELEASE_TAG = /^v\d+\.\d+\.\d+(?:-beta\.\d+|-\d+)?$/;
 
 function main() {
   const names = git("tag", "--list", "v*")
     .split("\n")
-    .filter((name) => RELEASE_TAG.test(name));
+    .filter((name) => releaseOfTag(name));
   if (!names.length) {
     if (process.env.CI) throw new Error("no release tags here: CI checks out with its tags (fetch-depth: 0)");
     console.log("guard-migrations: no release tags here, nothing to compare");
@@ -116,7 +106,7 @@ function main() {
   }
   const head = treeAt("HEAD");
   const headVersion = JSON.parse(git("show", "HEAD:package.json")).version;
-  const tags = names.map((tag) => ({ tag, stable: !tag.includes("-beta."), older: updatesTo(tag, headVersion), ...treeAt(tag) }));
+  const tags = names.map((tag) => ({ tag, older: updatesTo(tag, headVersion), ...treeAt(tag) }));
   const violations = migrationViolations(head, tags);
   for (const message of violations) console.error(`✗ ${message}`);
   if (violations.length) process.exit(1);

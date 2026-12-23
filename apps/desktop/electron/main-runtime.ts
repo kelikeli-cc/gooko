@@ -602,8 +602,6 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     onStateChange: (next) => toRenderer("gooko:updateState", next),
     dismissedRelease: () => windowState.dismissedUpdate,
     rememberDismissedRelease: (dismissedUpdate) => rememberWindowState({ dismissedUpdate }),
-    channel: () => windowState.updateChannel,
-    rememberChannel: (channel) => rememberWindowState({ updateChannel: channel === "beta" ? "beta" : undefined }),
   });
 
   // The window the menu's Settings… shows: the one there is, brought forward, or a new one (still loading).
