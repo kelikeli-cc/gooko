@@ -391,7 +391,8 @@ async function handleGetFileById(
   let etag: string;
 
   if (variant === "thumb") {
-    const thumb = await resolveThumbOrOriginalAsync(home, id, owned.mediaType);
+    const { width, height } = owned.file;
+    const thumb = await resolveThumbOrOriginalAsync(home, id, owned.mediaType, width && height ? { width, height } : undefined);
     if (response.destroyed || response.closed || response.writableEnded) return;
     if (!thumb) return void sendJson(response, 404, { error: say("Not found", "未找到") });
     targetPath = thumb.file;
