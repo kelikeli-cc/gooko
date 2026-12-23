@@ -1,6 +1,6 @@
 # Gooko
 
-**One assistant that puts your AI to work.** Gooko runs AI agents on a Mac you keep on (the host) and lets you work
+**Put your AI to work.** Gooko runs AI agents on a Mac you keep on (the host) and lets you work
 with them from the desktop app: a long-lived personal assistant with memory, coding sessions in your projects and
 their own Git worktrees, and routines that run while you are away.
 

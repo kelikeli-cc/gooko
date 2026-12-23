@@ -254,7 +254,7 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
       }
     >
       {step === "choose" ? (
-        <OnboardingHead title={t("onboarding.title")} subtitle={t("onboarding.tagline")} more={t("onboarding.taglineMore")} />
+        <OnboardingHead title={t("onboarding.title")} subtitle={t("onboarding.tagline")} />
       ) : step === "local" ? (
         <OnboardingHead
           title={t("onboarding.localStepTitle")}

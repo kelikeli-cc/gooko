@@ -143,7 +143,4 @@ export const shellStyles = stylex.create({
     // Two lines of a like length, not a word left alone on the second.
     textWrap: "balance",
   },
-  // The welcome screen's two lines: what Gooko is, then what to know about it.
-  lead: { color: colors.strong },
-  quiet: { marginTop: -6 },
 });

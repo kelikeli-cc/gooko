@@ -65,12 +65,11 @@ export function OnboardingShell({ children, preview, stage, shotId, mark, onBack
 }
 
 /** The top of every first-run screen: the title, and at most two short sentences on why it is there. */
-export function OnboardingHead({ title, subtitle, more }: { title: ReactNode; subtitle?: ReactNode; more?: ReactNode }) {
+export function OnboardingHead({ title, subtitle }: { title: ReactNode; subtitle?: ReactNode }) {
   return (
     <div {...stylex.props(shellStyles.head)}>
       <h1 {...stylex.props(shellStyles.title)}>{title}</h1>
-      {subtitle && <p {...stylex.props(shellStyles.subtitle, more !== undefined && shellStyles.lead)}>{subtitle}</p>}
-      {more && <p {...stylex.props(shellStyles.subtitle, shellStyles.quiet)}>{more}</p>}
+      {subtitle && <p {...stylex.props(shellStyles.subtitle)}>{subtitle}</p>}
     </div>
   );
 }
