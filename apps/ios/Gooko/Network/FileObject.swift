@@ -141,12 +141,11 @@ public enum GookoURI: Sendable, Equatable {
         }
     }
 
-    private static let fileURIRegex = try? NSRegularExpression(
-        pattern: #"gooko://files/([0-9a-f]{64})(#L?\d+(?:-L?\d+)?)?"#,
-        options: [.caseInsensitive]
-    )
-    private static let fsURIRegex = try? NSRegularExpression(
-        pattern: #"gooko://fs/?\?([^\s)>\]"']+)"#,
+    /// A code span (group 1: its backticks) or a link, as in `src/shared/gooko-uri.ts`. The span comes first, so a link
+    /// inside one is not read as a link.
+    private static let codeSpanOrURIRegex = try? NSRegularExpression(
+        pattern: #"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|"#
+            + #"gooko://(?:files/[0-9a-f]{64}(?:#L?\d+(?:-L?\d+)?)?|fs/?\?[^\s)>\]"']+)"#,
         options: [.caseInsensitive]
     )
 
@@ -159,7 +158,7 @@ public enum GookoURI: Sendable, Equatable {
         return markdown.components(separatedBy: "\n").map { line in
             let inside = open != nil
             open = nextFence(open, line)
-            return inside || open != nil ? line : humanizeOutsideCodeSpans(line, files: files)
+            return inside || open != nil ? line : humanizeLine(line, files: files)
         }.joined(separator: "\n")
     }
 
@@ -177,58 +176,29 @@ public enum GookoURI: Sendable, Equatable {
         return String(marker)
     }
 
-    private static func humanizeOutsideCodeSpans(_ line: String, files: [String: FileObject]?) -> String {
-        guard line.range(of: "gooko://", options: .caseInsensitive) != nil else { return line }
-        guard line.contains("`") else { return humanizeSegment(line, files: files) }
-        let chars = Array(line)
-        var out = ""
-        var i = 0
-        var plainStart = 0
-        while i < chars.count {
-            guard chars[i] == "`" else {
-                i += 1
-                continue
-            }
-            var ticks = 1
-            while i + ticks < chars.count && chars[i + ticks] == "`" { ticks += 1 }
-            guard let close = backtickRun(in: chars, length: ticks, from: i + ticks) else {
-                i += ticks
-                continue
-            }
-            out += humanizeSegment(String(chars[plainStart..<i]), files: files)
-            out += String(chars[i..<(close + ticks)])
-            i = close + ticks
-            plainStart = i
+    private static func humanizeLine(_ line: String, files: [String: FileObject]?) -> String {
+        guard let regex = codeSpanOrURIRegex else { return line }
+        let source = line as NSString
+        let out = NSMutableString(string: line)
+        for match in regex.matches(in: line, range: NSRange(location: 0, length: source.length)).reversed()
+        where match.range(at: 1).location == NSNotFound {
+            let uri = source.substring(with: match.range)
+            guard let named = readableName(uri, files: files) else { continue }
+            let target = named + (uri.firstIndex(of: "#").map { String(uri[$0...]) } ?? "")
+            out.replaceCharacters(
+                in: match.range, with: humanizedTarget(target, source: source, at: match.range.location))
         }
-        if plainStart < chars.count { out += humanizeSegment(String(chars[plainStart...]), files: files) }
-        return out
+        return out as String
     }
 
-    /// Where `length` backticks in a row start at or after `from` (the next code span delimiter), if anywhere.
-    private static func backtickRun(in chars: [Character], length: Int, from: Int) -> Int? {
-        var j = from
-        while j + length <= chars.count {
-            if chars[j..<(j + length)].allSatisfy({ $0 == "`" }) { return j }
-            j += 1
-        }
-        return nil
-    }
-
-    private static func humanizeSegment(_ segment: String, files: [String: FileObject]?) -> String {
-        let afterFiles = replacingMatches(of: fileURIRegex, in: segment) { m, source in
-            let id = source.substring(with: m.range(at: 1)).lowercased()
+    /// The path or file name a link stands for; nil when it names nothing readable.
+    private static func readableName(_ uri: String, files: [String: FileObject]?) -> String? {
+        switch parse(uri) {
+        case .fs(let path, _, _, _): return path
+        case .file(let id, _, _):
             guard let file = files?[id] else { return nil }
-            let fragment = m.range(at: 2).location != NSNotFound ? source.substring(with: m.range(at: 2)) : ""
-            let label = file.sourcePath?.isEmpty == false ? file.sourcePath! : file.name
-            return humanizedTarget(label + fragment, source: source, at: m.range.location)
-        }
-        return replacingMatches(of: fsURIRegex, in: afterFiles) { m, source in
-            let queryAndHash = source.substring(with: m.range(at: 1))
-            let hashStart = queryAndHash.firstIndex(of: "#")
-            let query = hashStart.map { String(queryAndHash[..<$0]) } ?? queryAndHash
-            let hash = hashStart.map { String(queryAndHash[$0...]) } ?? ""
-            guard let path = queryValue("path", in: query), !path.isEmpty else { return nil }
-            return humanizedTarget(path + hash, source: source, at: m.range.location)
+            return file.sourcePath.flatMap { $0.isEmpty ? nil : $0 } ?? file.name
+        default: return nil
         }
     }
 
@@ -250,17 +220,5 @@ public enum GookoURI: Sendable, Equatable {
             target.rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "()")))
             != nil
         return inLinkDestination && needsBrackets ? "<\(target)>" : target
-    }
-
-    private static func replacingMatches(
-        of regex: NSRegularExpression?, in text: String, with replacement: (NSTextCheckingResult, NSString) -> String?
-    ) -> String {
-        guard let regex else { return text }
-        let source = text as NSString
-        let out = NSMutableString(string: text)
-        for m in regex.matches(in: text, range: NSRange(location: 0, length: source.length)).reversed() {
-            if let value = replacement(m, source) { out.replaceCharacters(in: m.range, with: value) }
-        }
-        return out as String
     }
 }

@@ -164,8 +164,8 @@ test("gooko:// links are read and turned back into paths as on iOS", () => {
     humanize: { why: string; markdown: string; text: string }[];
   };
   for (const { uri, parsed } of parse) {
-    // `raw` and `fragment` repeat the input; iOS has no `fragment`.
-    const { raw: _raw, fragment: _fragment, ...read } = { raw: "", fragment: "", ...parseGookoUri(uri) };
+    // `fragment` repeats the input; iOS has none.
+    const { fragment: _fragment, ...read } = { fragment: "", ...parseGookoUri(uri) };
     assert.deepEqual("kind" in read ? read : null, parsed, uri);
   }
   for (const { why, markdown, text } of humanize) assert.equal(humanizeGookoUris(markdown, files), text, why);

@@ -3,7 +3,6 @@ import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { mayReadPath } from "../access.ts";
 import type { GookoHome } from "../home.ts";
-import { parseGookoUri } from "../shared/gooko-uri.ts";
 import type { Store } from "../store.ts";
 import { archiveHostFileAsync, archiveHostFileSync } from "./ingest.ts";
 import { extractMarkdownTargets } from "./markdown-rewrite.ts";
@@ -42,11 +41,10 @@ export function extractEntryFileTargets(entry: unknown): EntryFileTarget[] {
     for (const text of texts) {
       for (const hit of extractMarkdownTargets(text)) {
         let probeTarget = hit.target;
-        if (hit.isGookoScheme) {
+        if (hit.gookoUri) {
           // Model-written `gooko://fs?...` is untrusted: probe its path through standard resolveTarget + mayReadPath.
-          const uri = parseGookoUri(hit.target);
-          if (uri?.kind !== "fs") continue;
-          probeTarget = uri.path;
+          if (hit.gookoUri.kind !== "fs") continue;
+          probeTarget = hit.gookoUri.path;
         }
         const item: EntryFileTarget = { target: hit.target, role: hit.role, probeTarget };
         // Keep distinct roles separate so `![doc](/a.pdf)` never shadows `[doc](/a.pdf)`.

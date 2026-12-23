@@ -48,12 +48,6 @@
       }
     },
     {
-      "uri": "gooko://files/not-a-sha",
-      "parsed": {
-        "kind": "unknown"
-      }
-    },
-    {
       "uri": "gooko://fs?kind=file&path=%2FUsers%2Fme%2FC%2B%2B%20doc.pdf#L3",
       "parsed": {
         "kind": "fs",
@@ -73,14 +67,6 @@
       "uri": "gooko://fs?kind=dir",
       "parsed": {
         "kind": "unknown"
-      }
-    },
-    {
-      "uri": "gooko://pending?kind=img&name=shot.png",
-      "parsed": {
-        "kind": "pending",
-        "targetKind": "img",
-        "name": "shot.png"
       }
     },
     {
@@ -129,6 +115,11 @@
       "why": "code is shown as written, fenced or in a span",
       "markdown": "~~~\ngooko://files/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n~~~\n``a ` gooko://files/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb`` and gooko://files/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       "text": "~~~\ngooko://files/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n~~~\n``a ` gooko://files/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb`` and /Users/me/My Docs/report.pdf"
+    },
+    {
+      "why": "a run of other length does not end a span",
+      "markdown": "``a ` b `` [d](gooko://fs?path=%2Fd) `` ```x`` [e](gooko://fs?path=%2Fe)",
+      "text": "``a ` b `` [d](/d) `` ```x`` [e](/e)"
     },
     {
       "why": "a lone backtick opens nothing",

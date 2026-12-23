@@ -10,7 +10,6 @@ import { say } from "../local-text.ts";
 import type { FileObject, RunResultCard } from "../protocol.ts";
 import { clientUiLanguage } from "../reply-language.ts";
 import { stripGookoComments } from "../shared/gooko-comments.ts";
-import { parseGookoUri } from "../shared/gooko-uri.ts";
 import type { ConversationRow, RunNoteDetails, Store } from "../store.ts";
 
 /**
@@ -103,9 +102,9 @@ export function runResultCard(store: Store, details: RunNoteDetails, at: number)
   const convUserId = store.conversation(details.conversationId)?.userId;
   const isMediaType = (mime: string) => mime.startsWith("image/") || mime.startsWith("video/");
   const rewritten = rewriteMarkdownTargets(rawReply, (hit) => {
-    if (hit.isGookoScheme) {
-      const uri = parseGookoUri(hit.target);
-      if (uri?.kind === "file" && convUserId) {
+    if (hit.gookoUri) {
+      const uri = hit.gookoUri;
+      if (uri.kind === "file" && convUserId) {
         const owned = store.files.ownedMeta(convUserId, uri.id);
         if (!owned) return { kind: "drop" };
         if (hit.role === "markdown_media" && !isMediaType(owned.mediaType)) return { kind: "drop" };
@@ -123,7 +122,7 @@ export function runResultCard(store: Store, details: RunNoteDetails, at: number)
           fragment: uri.fragment,
         };
       }
-      if (uri?.kind === "fs") {
+      if (uri.kind === "fs") {
         const f = replyByTarget.get(hit.target);
         if (f && (hit.role !== "markdown_media" || isMediaType(f.mediaType))) return { kind: "file", file: f, fragment: uri.fragment };
         const dir = replyDirByTarget.get(hit.target);
