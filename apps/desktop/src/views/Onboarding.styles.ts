@@ -34,7 +34,24 @@ export const styles = stylex.create({
   choices: {
     display: "flex",
     flexDirection: "column",
-    gap: 14,
+    gap: 16,
+  },
+  otherWay: { display: "flex", flexWrap: "wrap", columnGap: 6, margin: 0, fontSize: 13, lineHeight: "20px", color: colors.muted },
+  otherWayLink: {
+    // Easier to hit than the word is tall, without moving it.
+    position: "relative",
+    "::after": { content: '""', position: "absolute", insetBlock: -8, insetInline: -6 },
+    padding: 0,
+    borderWidth: 0,
+    borderRadius: radii.xs,
+    backgroundColor: "transparent",
+    fontSize: "inherit",
+    lineHeight: "inherit",
+    fontWeight: 500,
+    color: colors.strong,
+    textDecorationLine: { default: "none", ":hover": "underline" },
+    textUnderlineOffset: "3px",
+    opacity: { default: null, ":disabled": 0.5 },
   },
   choiceNote: {
     display: "inline-flex",

@@ -272,7 +272,7 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
 
       {step === "choose" && (
         <div key="choose" {...stylex.props(styles.choices, stepAnim)}>
-          {/* One clear way in for a first-time person (solid); pairing with a host Mac is for who already has one. */}
+          {/* One way in for a first-time person; the line under it is for who already has Gooko on another computer. */}
           <div {...stylex.props(styles.actions)}>
             <Button
               data-shot="ob-choice"
@@ -289,10 +289,20 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
             >
               {t("onboarding.localTitle")}
             </Button>
-            <Button
-              variant="ghost"
+          </div>
+          {(localNote || clipLink) && (
+            <p {...stylex.props(styles.choiceNote)}>
+              {localNote}
+              {localNote && clipLink && <span aria-hidden="true"> · </span>}
+              {clipLink && <StatusText tone="ok">{t("onboarding.clipboardDetectedBadge")}</StatusText>}
+            </p>
+          )}
+          <p {...stylex.props(styles.otherWay)}>
+            {t("onboarding.remoteChoiceLead")}
+            <button
+              type="button"
               data-shot="ob-choice"
-              xstyle={styles.cta}
+              {...stylex.props(styles.otherWayLink)}
               disabled={localBusy}
               onClick={() => {
                 setRemoteError("");
@@ -302,15 +312,8 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
               }}
             >
               {t("onboarding.remoteChoice")}
-            </Button>
-          </div>
-          {(localNote || clipLink) && (
-            <p {...stylex.props(styles.choiceNote)}>
-              {localNote}
-              {localNote && clipLink && <span aria-hidden="true"> · </span>}
-              {clipLink && <StatusText tone="ok">{t("onboarding.clipboardDetectedBadge")}</StatusText>}
-            </p>
-          )}
+            </button>
+          </p>
 
           {localError && (
             <div {...stylex.props(styles.alert)} role="alert">

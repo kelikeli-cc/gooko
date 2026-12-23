@@ -1851,5 +1851,6 @@
   "onboarding.preview.desktop": "桌面",
   "onboarding.preview.bothFile1": "会议纪要.docx",
   "onboarding.preview.bothFile2": "报名表.xlsx",
-  "onboarding.remoteChoice": "远程连接"
+  "onboarding.remoteChoice": "去连接",
+  "onboarding.remoteChoiceLead": "另一台电脑上已有 Gooko？"
 }

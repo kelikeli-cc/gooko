@@ -1851,5 +1851,6 @@
   "onboarding.preview.desktop": "Desktop",
   "onboarding.preview.bothFile1": "Minutes.docx",
   "onboarding.preview.bothFile2": "Sign-up.xlsx",
-  "onboarding.remoteChoice": "Connect remotely"
+  "onboarding.remoteChoice": "Connect",
+  "onboarding.remoteChoiceLead": "Already have Gooko on another computer?"
 }
