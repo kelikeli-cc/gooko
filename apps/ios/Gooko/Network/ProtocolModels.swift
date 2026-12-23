@@ -334,6 +334,8 @@ public struct QueuedMessage: Codable, Sendable, Equatable, Identifiable {
     public let intent: String?
     public let details: InputDetails?
     public let answers: [AnsweredItem]?
+    /// Set when it is Gooko waking the agent, not a message: drawn as the trigger it will be.
+    public let trigger: SystemTrigger?
     public let createdAt: Double
 
     public var isSteer: Bool { mode == "steer" }
@@ -347,6 +349,7 @@ public struct QueuedMessage: Codable, Sendable, Equatable, Identifiable {
         intent: String? = nil,
         details: InputDetails? = nil,
         answers: [AnsweredItem]? = nil,
+        trigger: SystemTrigger? = nil,
         createdAt: Double = 0
     ) {
         self.id = id
@@ -357,6 +360,7 @@ public struct QueuedMessage: Codable, Sendable, Equatable, Identifiable {
         self.intent = intent
         self.details = details
         self.answers = answers
+        self.trigger = trigger
         self.createdAt = createdAt
     }
 }

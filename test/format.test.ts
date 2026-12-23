@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bareGithubPr, decodeMarkdownUrl, plainPreview, prRepoLabel, prTone } from "../apps/desktop/src/format.ts";
+import { bareGithubPr, decodeMarkdownUrl, prRepoLabel, prTone } from "../apps/desktop/src/format.ts";
+import { firstSentence, plainPreview } from "../src/shared/plain-preview.ts";
 
 test("plainPreview unwraps markdown links, images, and inline formatting", () => {
   assert.equal(plainPreview("PR [#12345](https://github.com/org/repo/pull/12345) 已经处理到只差人工审批"), "PR #12345 已经处理到只差人工审批");
@@ -49,4 +50,9 @@ test("decodeMarkdownUrl restores a host path the Markdown renderer percent-encod
   assert.equal(decodeMarkdownUrl(encodeURI(path)), path);
   assert.equal(decodeMarkdownUrl(path), path);
   assert.equal(decodeMarkdownUrl("/tmp/100%.txt"), "/tmp/100%.txt");
+});
+
+test("the first sentence of a text is one plain line: the opened text draws its Markdown, the line does not", () => {
+  assert.equal(firstSentence("\n- 改了 **preferences.md** 和 [money.md](/m.md)。\n- 下次在周日"), "改了 preferences.md 和 money.md");
+  assert.equal(firstSentence("x".repeat(80)).length, 64);
 });

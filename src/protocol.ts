@@ -4,6 +4,7 @@ import type { ClientLanguage } from "./client-errors.ts";
 import type { CuaInstallState } from "./shared/cua-driver.ts";
 import type { DraftPart, DraftToolCall } from "./shared/draft-parts.ts";
 import type { ToolReceipt } from "./shared/receipts.ts";
+import type { SystemTrigger, TriggerLine } from "./shared/system-trigger.ts";
 import type { ToolStep } from "./shared/tool-step.ts";
 
 /** Unified file descriptor shared across protocol v12, storage projection, and HTTP APIs. */
@@ -97,7 +98,12 @@ export type ModelErrorKind = "quota" | "context_length" | "rate_limit" | "overlo
 
 /** Static per-entry abnormal stop state on an assistant entry (cross-entry `cut` is computed by clients from `expectingTools`). */
 export type EntryStop =
-  | { readonly kind: "aborted"; readonly leakedToolCall?: string }
+  | {
+      readonly kind: "aborted";
+      readonly leakedToolCall?: string;
+      /** The turn's calls whose failed result is the stop's doing, by call id (protocol 17, `src/shared/turn-tally.ts`): shown as broken off, not failed. */
+      readonly brokenOff?: readonly string[];
+    }
   | { readonly kind: "length" }
   | { readonly kind: "error"; readonly errorKind?: ModelErrorKind; readonly message: string; readonly raw: string };
 
@@ -150,7 +156,8 @@ export interface ProjectedNotesRest extends ProjectedNotesHeadline {
 export type ProjectedNotice =
   | { readonly kind: "routine_result"; readonly name?: string; readonly conversationId?: string; readonly body: string }
   | { readonly kind: "extension_error"; readonly extensionPath?: string; readonly event?: string; readonly body: string }
-  | { readonly kind: "dream"; readonly body: string }
+  /** `preview`: the body on one line (protocol 17); the same as `body` when there is nothing more to open. */
+  | { readonly kind: "dream"; readonly body: string; readonly preview?: string }
   | ({
       readonly kind: "notes";
       readonly count: number;
@@ -204,6 +211,11 @@ export type ProjectedEntry =
        * thought's share of what the message wrote (`src/shared/step-time.ts`). Absent without a thought or a time.
        */
       readonly thinkingMs?: number;
+      /**
+       * How long the turn had taken when this was stored (protocol 17, `src/shared/turn-tally.ts`): a settled turn took
+       * what its last message or result says. Absent when it says nothing (under a second, over a day).
+       */
+      readonly turnMs?: number;
       readonly stop?: EntryStop;
       /** True when Pi stopped with `stopReason === "toolUse"` (clients compute `cut` when tools remain unanswered after streaming ends). */
       readonly expectingTools?: true;
@@ -221,7 +233,12 @@ export type ProjectedEntry =
        * to this result when that says something (`src/shared/step-time.ts`). Clients show it as given.
        */
       readonly durationMs?: number;
-      /** What the call changed for good (a memory file, a project, a skill…), in a person's own Gooko; one turn's are joined by the client. */
+      /** The turn's time so far, as on a message. */
+      readonly turnMs?: number;
+      /**
+       * What the call changed for good (a memory file, a project, a skill…), in a person's own Gooko, joined with what
+       * its turn changed of the same thing before (protocol 17): the last one of a `key` stands for the turn's.
+       */
       readonly receipt?: ToolReceipt;
       /** An `ask_user` card answered while its turn waited (protocol 14): what was chosen, drawn where the call was. */
       readonly answers?: readonly AnswerItem[];
@@ -236,7 +253,16 @@ export type ProjectedEntry =
       readonly name: string;
       /** True when folded into the following assistant turn's process header (`turn-trigger`); false for standalone `quiet-line`. */
       readonly absorb: boolean;
+      /** What it says as one line, for the apps to word (protocol 17, `src/shared/system-trigger.ts`). */
+      readonly line: TriggerLine;
+      /**
+       * What the turn's wake-ups up to this one say together, when it is not the turn's first (protocol 17,
+       * `src/shared/turn-tally.ts`): the last one's stands for the turn.
+       */
+      readonly lines?: readonly TriggerLine[];
+      /** A job's outcomes are drawn from it. The rest of it only an app from before `line` reads. */
       readonly details?: InputDetails;
+      /** Markdown that opens under the line; empty when there is no more to say. */
       readonly body: string;
     })
   | (ProjectedEntryBase & {
@@ -468,7 +494,7 @@ export type AvatarSpec =
  * change needs the other side to know it. The apps and the server are updated separately: an app that meets a server of
  * another version says so (apps/desktop/src/protocolCompat.ts) instead of working around it.
  */
-export const PROTOCOL_VERSION = 16;
+export const PROTOCOL_VERSION = 17;
 
 /**
  * The oldest app protocol the server still sends conversations to (docs/guardrails/protocol-and-projection.md, I8). An
@@ -1262,6 +1288,8 @@ export interface QueuedMessage {
   readonly intent?: InputIntent;
   readonly details?: InputDetails;
   readonly answers?: readonly AnswerItem[];
+  /** Set when it is Gooko waking the agent, not a message: drawn as the trigger it will be (protocol 17). */
+  readonly trigger?: SystemTrigger;
   readonly createdAt: number;
 }
 
@@ -1282,6 +1310,8 @@ export interface HandoffMessage {
   readonly intent?: InputIntent;
   readonly details?: InputDetails;
   readonly answers?: readonly AnswerItem[];
+  /** As on a queued message. */
+  readonly trigger?: SystemTrigger;
   readonly createdAt: number;
 }
 
@@ -1306,6 +1336,10 @@ export interface RunResultCard {
   /** Screenshots the run's tools returned that `reply` does not embed, newest last. */
   readonly galleryIds?: readonly string[];
   readonly questions?: readonly string[];
+  /** It stands open: it waits on the person, or has pictures to see (protocol 17). Set as it is sent, like `preview` (`src/run-card-view.ts`). */
+  readonly expanded?: true;
+  /** What a closed card says of its reply, on one line. */
+  readonly preview?: string;
 }
 
 export interface BackgroundJobInfo {

@@ -10,6 +10,7 @@ import { say } from "../local-text.ts";
 import type { FileObject, RunResultCard } from "../protocol.ts";
 import { clientUiLanguage } from "../reply-language.ts";
 import { stripGookoComments } from "../shared/gooko-comments.ts";
+import { isRenderableInlineImageMime } from "../shared/media-type.ts";
 import type { ConversationRow, RunNoteDetails, Store } from "../store.ts";
 
 /**
@@ -163,7 +164,7 @@ export function runResultCard(store: Store, details: RunNoteDetails, at: number)
     for (const ref of refsByEntry.get(row.entryId) ?? []) {
       if (ref.role !== "tool_inline" && ref.role !== "tool_path") continue;
       const f = toFileObject(ref);
-      if (f?.mediaType.startsWith("image/") && f.mediaType !== "image/svg+xml") {
+      if (f && isRenderableInlineImageMime(f.mediaType)) {
         addGallery(f);
       }
     }

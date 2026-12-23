@@ -14,12 +14,12 @@ import { AttentionStore } from "../src/attention/store.ts";
 import { interruptedFallbackText, prepareCommandInput, recoverQueuedItem } from "../src/conversation-input.ts";
 import { applyQueueMutation, type TrackedQueuedItem } from "../src/conversation-queue.ts";
 import { ConversationHost } from "../src/conversations.ts";
-import { projectEntries } from "../src/entry-projection.ts";
+import { projectEntries } from "../src/entry-projection-batch.ts";
 import { formatCommandKeyMarker } from "../src/gooko/input-format.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import type { AnswerItem, InputDetails, ServerMessage } from "../src/protocol.ts";
 import { parseMessage } from "../src/server-parse.ts";
-import { buildSystemTrigger, isTriggerIntent, peerSenderFromEntry } from "../src/shared/timeline-events.ts";
+import { isTriggerIntent, peerSenderFromEntry } from "../src/shared/timeline-events.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
 
 const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-pi.mjs", import.meta.url));
@@ -92,12 +92,12 @@ test("projection strips legacy pre-v8 tags without mutating stored JSON and degr
   assert.equal(trig3.details, undefined);
   assert.equal(trig3.body, "A background command ended.");
   assert.equal(isTriggerIntent(trig3.intent), true);
-  assert.equal(buildSystemTrigger({ intent: trig3.intent, name: trig3.name, details: trig3.details, rawBody: trig3.body }).kind, "jobs");
+  assert.deepEqual(trig3.line, { label: "job" });
 
   const trig6 = bySeq(6);
   assert.equal(trig6.kind, "trigger");
   assert.equal(trig6.intent, "handover");
-  assert.equal(buildSystemTrigger({ intent: trig6.intent, name: trig6.name, details: trig6.details, rawBody: trig6.body }).kind, "task-handover");
+  assert.deepEqual(trig6.line, { label: "named", name: "Task handed over" });
 
   const user5 = bySeq(5);
   assert.equal(user5.kind, "user");

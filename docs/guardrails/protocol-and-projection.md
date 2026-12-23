@@ -2,10 +2,13 @@
 
 ## Scope
 
-Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/entry-projection-fit.ts`,
+Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/entry-projection-batch.ts`,
+`src/entry-projection-fit.ts`,
 `src/conversation-input.ts`, `src/store-commands.ts`, `src/conversation-runtime.ts` (`buildSnapshotMessage`),
 `src/conversation-fit.ts` (`projectLiveEvent`, `fitDraft`), what the server works out for the apps
-(`src/shared/tool-step.ts`, `src/shared/step-time.ts`, `src/shared/receipts.ts`, `src/shared/draft-parts.ts`),
+(`src/shared/tool-step.ts`, `src/shared/step-time.ts`, `src/shared/receipts.ts`, `src/shared/turn-tally.ts`,
+`src/shared/draft-parts.ts`, `src/shared/system-trigger.ts`, `src/shared/plain-preview.ts`, `src/shared/media-type.ts`,
+`src/run-card-view.ts`),
 `src/shared/turn-start.ts`, `apps/desktop/src/historyMerge.ts`, `apps/desktop/src/olderServer.ts`,
 `apps/desktop/src/clientEarlier.ts`, `apps/desktop/electron/history-cache.ts`,
 `apps/ios/Gooko/Store/EarlierHistory.swift`, `apps/ios/Gooko/Network/ProtocolModels.swift`,
@@ -85,6 +88,12 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   sent is kept, not ended; a late answer for an older top is set aside without ending the current one. The
   conversation asks again only when its history or `loadingHistory` changes: a request ended any other way leaves it
   stuck.
+- **I12 An entry says the same however it is sent.** What `projectEntries` takes from earlier entries (a call's
+  arguments, the time before a message, what the turn has come to: `src/shared/turn-tally.ts`) is the same for a whole
+  page, a page that starts inside a turn, a live entry and an `entry_updated`: it reads back in the store as far as it
+  needs. The tally kept of each conversation's newest entry only saves that reading, and is used only for the entry
+  right after it. An app reads what a turn came to off the turn's last entry and never works it out itself, nor what a
+  wake-up says (`line`, `lines`) or how a result card stands (`expanded`, `preview`): it only words and draws them.
 
 ## Before you change it
 
@@ -121,7 +130,7 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   `test/entry-projection.test.ts`,
   `test/input-origin.test.ts`, `test/desktop-history-cache.test.ts`, `test/pbt-desktop-state.test.ts`,
   `test/desktop-client.test.ts` (an older server), `test/draft-parts.test.ts`, `test/tool-summary.test.ts`,
-  `test/receipts.test.ts`, `test/turn-assembly.test.ts` (the cases both apps run:
+  `test/receipts.test.ts`, `test/system-trigger.test.ts`, `test/trigger-words.test.ts`, `test/run-card-view.test.ts`, `test/entry-facts.test.ts` (I12), `test/turn-assembly.test.ts` (the cases both apps run:
   `test/fixtures/turn-assembly.json`)
 - `pnpm verify`: `test/turn-aligned-window.test.ts`, the older-history cases in `test/desktop-client.test.ts`
 - `pnpm test:tear`: `test/models/protocol-sync.tear.ts`, `test/models/history-paging.tear.ts`

@@ -1,7 +1,7 @@
 // A shell command as one quiet step: what it reads, searches, lists or writes when that is plain, otherwise the
 // command without its plumbing. Part of src/shared/tool-step.ts; test/fixtures/tool-steps.json holds its cases.
 
-import { safeSlice } from "./message-format.ts";
+import { cut, safeSlice } from "./message-format.ts";
 
 export type ShellVerb = "read" | "search" | "list" | "edit" | "write" | "run" | "script";
 export type ShellGroup = "read" | "search" | "list";
@@ -41,11 +41,6 @@ const INTERPRETERS = /^(python[\d.]*|node|ruby|perl|php|deno|bun|osascript|swift
 const SECRET_FLAGS = new Set(["-H", "--header", "-u", "--user", "--password", "--token"]);
 const SSH_VALUE_FLAGS = new Set(["-p", "-i", "-o", "-l", "-F", "-J"]);
 const RISKY_HEADS = new Set(["sudo", "kill", "pkill", "killall", "dd", "mkfs", "shutdown", "reboot", "launchctl"]);
-
-/** At most `max` characters, never half of an emoji: a label goes on the wire, and a lone half is not valid JSON text for the apps. */
-export function cut(text: string, max: number): string {
-  return text.length > max ? `${safeSlice(text, 0, max - 1)}…` : text;
-}
 
 export function shortPath(raw: string): string {
   const cleaned = raw.trim().replace(/\/+$/, "");

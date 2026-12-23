@@ -21,7 +21,7 @@ import {
   startingRunOf,
 } from "./conversation-runs.ts";
 import { DOCK_NEXT_REACH, dockNextOf } from "./dock-next.ts";
-import { fitProjectedAround } from "./entry-projection.ts";
+import { fitProjectedAround } from "./entry-projection-fit.ts";
 import { externalizeEntryImages } from "./files/ingest.ts";
 import type { GookoHome } from "./home.ts";
 import type { CommandBody, PiProcess } from "./pi/rpc.ts";
@@ -41,6 +41,7 @@ import type {
   ServerMessage,
 } from "./protocol.ts";
 import { isLongTermId } from "./shared/conversation-ids.ts";
+import { plainPreview } from "./shared/plain-preview.ts";
 import { TURN_REACH_MAX } from "./shared/turn-start.ts";
 import type { ConversationRow, EntryRow, Store } from "./store.ts";
 
@@ -238,7 +239,8 @@ export function buildConversationInfo(
     model: row.model ?? runtime?.model,
     unread: row.unread,
     updatedAt: row.lastActivityAt ?? row.createdAt,
-    preview: row.lastPreview ?? undefined,
+    // Cleaned again: a line stored before previews left out code still has it.
+    preview: row.lastPreview === null ? undefined : plainPreview(row.lastPreview),
     ...(row.firstMessage !== null ? { unsentMessage: row.firstMessage, unsentFiles: row.firstFiles } : {}),
     ...(runtime?.lastClient ? { lastClientDeviceId: runtime.lastClient.deviceId } : {}),
     ...(extra ?? {}),

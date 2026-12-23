@@ -3,7 +3,6 @@
 // ends; one still on its way (`waitingIds`) says so, or that it waits for the conversation's memory to be organized.
 import type { ReactNode } from "react";
 import type { ProjectedEntry } from "../../../../../src/protocol.ts";
-import { buildSystemTrigger, isSystemSender, isTriggerIntent } from "../../../../../src/shared/timeline-events.ts";
 import type { GookoClient, QueuedMessage } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { sendingEntry } from "./sendingEcho.ts";
@@ -26,13 +25,8 @@ export function PendingSteerBubbles({
 }) {
   const t = useT();
   return items.map((item) =>
-    isSystemSender(item.sender) || isTriggerIntent(item.intent) ? (
-      <StandaloneTriggerLine
-        key={`steer-${item.id}`}
-        trigger={buildSystemTrigger({ intent: item.intent, name: item.sender?.name, details: item.details, rawBody: item.text })}
-        client={client}
-        itemId={`steer-${item.id}`}
-      />
+    item.trigger ? (
+      <StandaloneTriggerLine key={`steer-${item.id}`} trigger={item.trigger} details={item.details} client={client} itemId={`steer-${item.id}`} />
     ) : (
       render(
         `steer-${item.id}`,
@@ -43,7 +37,6 @@ export function PendingSteerBubbles({
           files: item.files,
           sender: item.sender,
           intent: item.intent,
-          details: item.details,
           answers: item.answers,
           afterSeq: 0,
           queuedIds: [],

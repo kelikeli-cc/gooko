@@ -2,7 +2,8 @@
 // Gooko's tools are one table, src/shared/tool-steps.json. Part of src/shared/tool-step.ts; test/fixtures/tool-steps.json
 // and tool-words.json hold the cases.
 
-import { cut, shortPath } from "./shell-steps.ts";
+import { cut } from "./message-format.ts";
+import { shortPath } from "./shell-steps.ts";
 import type { StepRef, StepVerb, ToolStepLabel } from "./tool-step.ts";
 import STEP_RULES from "./tool-steps.json" with { type: "json" };
 

@@ -4,6 +4,7 @@ import UIKit
 // - Plain completed/stopped/error runs sit as a quiet, borderless single line (`title · snippet  HH:MM ›`)
 //   that expands into a 2pt left-rail Markdown quote with a link to open the original session.
 // - Runs awaiting a decision (`asking` / `questions`) or carrying screenshots open directly as a 2pt left-rail card.
+// Which one a card is, and a closed one's line, are the server's (src/run-card-view.ts).
 
 extension ChatRowLayoutEngine.Builder {
     mutating func runResultCards(rowId: String, cards: [RunResultCardItem], rest: RunResultCardsRest?) {
@@ -49,7 +50,7 @@ extension ChatRowLayoutEngine.Builder {
         let stateW: CGFloat = stateWord.map { Self.measureWidth($0, font: palette.typography.footnote) } ?? 0
         let stateReserve: CGFloat = stateW > 0 ? stateW + 6 : 0
 
-        let snippet = card.plainSnippet
+        let snippet = card.preview
         let showSnippet = !snippet.isEmpty && !open
         let availForTitle = max(1, rightBound - x - stateReserve)
         let titleMaxW = showSnippet ? min(availForTitle, max(44, availForTitle * 0.42)) : availForTitle

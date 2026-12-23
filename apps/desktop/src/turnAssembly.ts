@@ -4,14 +4,14 @@
 // test/fixtures/turn-assembly.json, the cases every app's turn must match.
 
 import type { AnswerItem, DraftToolCall, FileObject, LiveDraft, ProjectedEntry } from "../../../src/protocol.ts";
-import { mergeReceipts, type ToolReceipt } from "../../../src/shared/receipts.ts";
-import type { ParsedSystemTrigger } from "../../../src/shared/timeline-events.ts";
+import { latestReceipts, type ToolReceipt } from "../../../src/shared/receipts.ts";
 import type { ToolStep } from "../../../src/shared/tool-step.ts";
 import type { AskQuestion } from "./decisions.ts";
 import type { NestedCalls } from "./toolSummary.ts";
-import { computeTurnDurationMs, type NarrationThought, resolveTurnStop, type TurnStop } from "./turnFolding.ts";
+import { type NarrationThought, resolveTurnStop, type TurnStop } from "./turnFolding.ts";
 import { collectCallImages, shownInAnswer } from "./views/conversation/toolImages.ts";
 import type { TriggerTimelineItem } from "./views/conversation/triggerLinking.ts";
+import type { TriggerView } from "./views/conversation/triggerWords.ts";
 
 type ProjectedAssistantEntry = Extract<ProjectedEntry, { readonly kind: "assistant" }>;
 type ProjectedToolResultEntry = Extract<ProjectedEntry, { readonly kind: "tool_result" }>;
@@ -26,7 +26,7 @@ export type ProcessStep =
   | {
       kind: "trigger";
       key: string;
-      trigger: ParsedSystemTrigger;
+      trigger: TriggerView;
     }
   | {
       kind: "thinking";
@@ -174,8 +174,6 @@ export interface TurnBaseInput {
   readonly streaming: boolean;
   /** System wake-ups folded into this turn's first process bar. */
   readonly triggers?: readonly TriggerTimelineItem[];
-  /** When what the turn answers (the person's message, a wake-up) was stored. */
-  readonly triggerTimestamp?: number;
 }
 
 /** What the stored entries of a turn come to, before the streamed draft is added. */
@@ -193,25 +191,27 @@ export interface TurnBase {
   readonly askedBatches: { callId: string; questions: AskQuestion[] }[];
   /** What those cards got while the turn waited on them (`tool_result.answers`), in order. */
   readonly answeredInTurn: readonly AnswerItem[];
-  /** How long the turn waited on them: not counted in its duration. */
+  /** How long the turn waited on them: its live clock leaves it out. */
   readonly waitedMs: number;
-  /** What the turn's calls changed for good, calls that changed the same thing joined. */
+  /** What the turn's calls changed for good, one for each thing changed. */
   readonly receipts: readonly ToolReceipt[];
   readonly stopNote: TurnStop | undefined;
   readonly todo: string | undefined;
-  readonly entryTimestamps: readonly number[];
-  readonly toolResultTimestamps: readonly number[];
+  /** How long the turn has taken, as its last message or result says (`turnMs`, worked out by the server). */
+  readonly turnMs: number | undefined;
+  /** When its last message was stored. */
+  readonly repliedAt: number | undefined;
   /** When the last stored step ended: a thought streaming now began then. */
   readonly lastAt: number | undefined;
 }
 
-export function assembleTurnBase({ entries, results, runningTools, streaming, triggers, triggerTimestamp }: TurnBaseInput): TurnBase {
+export function assembleTurnBase({ entries, results, runningTools, streaming, triggers }: TurnBaseInput): TurnBase {
   const run = new TurnSegments();
   // Files embedded via `![](gooko://files/<id>)` in this turn's Markdown: tool images already shown there are hidden.
   const embeddedFileIds = new Set<string>();
   const embeddedSourcePaths = new Set<string>();
   const turnFiles: Record<string, FileObject> = {};
-  for (const trig of triggers ?? []) run.step({ kind: "trigger", key: `trig-${trig.id}`, trigger: trig.trigger });
+  for (const trig of triggers ?? []) run.step({ kind: "trigger", key: `trig-${trig.id}`, trigger: trig.entry });
   const seenImagePaths = new Set<string>();
   const callIds = new Set<string>();
   const receipts: ToolReceipt[] = [];
@@ -223,17 +223,20 @@ export function assembleTurnBase({ entries, results, runningTools, streaming, tr
   let lastCalls: ProcessStep[] = [];
   let todo: string | undefined;
 
-  const entryTimestamps: number[] = [];
-  const toolResultTimestamps: number[] = [];
-  // When the last stored step ended (the owner's message, a tool's result): a thought streaming now began then.
-  let lastAt = triggerTimestamp;
+  let last: ProjectedAssistantEntry | ProjectedToolResultEntry | undefined;
+  let repliedAt: number | undefined;
+  // When the last stored step ended: a thought streaming now began then.
+  let lastAt: number | undefined;
 
   for (const entry of entries) {
     const storedAt = entry.timestamp;
-    if (storedAt !== undefined && Number.isFinite(storedAt)) entryTimestamps.push(storedAt);
+    if (!last || entry.seq > last.seq) last = entry;
     // The message's thinking time is its first thought's.
     let took = entry.thinkingMs;
-    if (storedAt !== undefined && Number.isFinite(storedAt)) lastAt = Math.max(lastAt ?? 0, storedAt);
+    if (storedAt !== undefined && Number.isFinite(storedAt)) {
+      repliedAt = storedAt;
+      lastAt = Math.max(lastAt ?? 0, storedAt);
+    }
     // The last message of the turn says whose turn it is: one that follows without a line clears the line before it.
     todo = entry.todo;
     let unanswered = false;
@@ -246,6 +249,7 @@ export function assembleTurnBase({ entries, results, runningTools, streaming, tr
       } else if (part.type === "tool_call") {
         callIds.add(part.callId);
         const result = results.get(part.callId);
+        if (result && result.seq > last.seq) last = result;
         if (result?.receipt) receipts.push(result.receipt);
         if (part.name === "ask_user" && part.questions?.length && !result?.isError) {
           askedBatches.push({ callId: part.callId, questions: [...part.questions] });
@@ -257,7 +261,6 @@ export function assembleTurnBase({ entries, results, runningTools, streaming, tr
         }
         if (!result) unanswered = true;
         if (result?.timestamp !== undefined && Number.isFinite(result.timestamp)) {
-          toolResultTimestamps.push(result.timestamp);
           lastAt = Math.max(lastAt ?? 0, result.timestamp);
         }
         const running = runningTools?.get(part.callId);
@@ -300,10 +303,13 @@ export function assembleTurnBase({ entries, results, runningTools, streaming, tr
     stopNote = resolveTurnStop(entry.stop, entry.expectingTools, unanswered && !streaming);
   }
 
-  // What the stop or the cut-off broke off is not a failure of its own.
+  // What the stop or the cut-off broke off is not a failure of its own: the calls left without a result, and those the
+  // server says so of (it knows which one the stop ended).
   if (stopNote?.kind === "aborted" || stopNote?.kind === "cut") {
-    // The call left without a result, or the one running when it stopped; an earlier call that failed on its own did fail.
-    for (const step of lastCalls) if (step.kind === "tool" && step.status === "error" && (!step.result || step === lastCalls.at(-1))) step.interrupted = true;
+    const stop = entries.at(-1)?.stop;
+    const brokenOff = stop?.kind === "aborted" ? stop.brokenOff : undefined;
+    for (const step of lastCalls)
+      if (step.kind === "tool" && step.status === "error" && (!results.has(step.id) || brokenOff?.includes(step.id))) step.interrupted = true;
   }
 
   return {
@@ -317,11 +323,11 @@ export function assembleTurnBase({ entries, results, runningTools, streaming, tr
     askedBatches,
     answeredInTurn,
     waitedMs,
-    receipts: mergeReceipts(receipts),
+    receipts: latestReceipts(receipts),
     stopNote,
     todo,
-    entryTimestamps,
-    toolResultTimestamps,
+    turnMs: last?.turnMs,
+    repliedAt,
     lastAt,
   };
 }
@@ -396,18 +402,4 @@ export function visibleTurnSegments(base: Pick<TurnBase, "embeddedFileIds" | "em
 /** How the turn stopped. At the end of a history window the next entries (a tool's result) are not loaded: no cut-off is inferred there. */
 export function turnStopNote(base: Pick<TurnBase, "stopNote">, atWindowEdge: boolean): TurnStop | undefined {
   return atWindowEdge && base.stopNote?.kind === "cut" ? undefined : base.stopNote;
-}
-
-/**
- * How long a settled turn took, from what it answers (or its first message) to its last message or tool result, less
- * the time it waited on its person.
- */
-export function turnDurationOf(
-  base: Pick<TurnBase, "entryTimestamps" | "toolResultTimestamps" | "waitedMs">,
-  streaming: boolean,
-  triggerTimestamp?: number,
-): number | undefined {
-  if (streaming) return undefined;
-  const { entryTimestamps, toolResultTimestamps, waitedMs } = base;
-  return computeTurnDurationMs({ entryTimestamps, toolResultTimestamps, triggerTimestamp, waitedMs });
 }

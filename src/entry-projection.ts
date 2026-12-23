@@ -14,6 +14,7 @@ import type {
   AssistantPart,
   EntryStop,
   FileObject,
+  InputDetails,
   ProjectedEntry,
   ProjectedNestedCall,
   ProjectedNestedCalls,
@@ -23,18 +24,19 @@ import type {
   RunResultCard,
   ToolFileItem,
 } from "./protocol.ts";
-import { resolveAssistantSender } from "./sender-tag.ts";
+import { runCardView } from "./run-card-view.ts";
 import { extractAskQuestionsFromCall } from "./shared/ask-questions.ts";
-import { isLongTermId, isMainId } from "./shared/conversation-ids.ts";
 import { leakedToolCallName } from "./shared/leaked-tool-call.ts";
-import { isFailedToolResultEntry, safeSlice } from "./shared/message-format.ts";
+import { cut, isFailedToolResultEntry } from "./shared/message-format.ts";
 import { readModelError } from "./shared/model-error.ts";
 import { stripOwnerTodo } from "./shared/owner-todo.ts";
-import { leavesReceipt, receiptOf } from "./shared/receipts.ts";
+import { firstSentence, plainPreview } from "./shared/plain-preview.ts";
+import { receiptOf } from "./shared/receipts.ts";
 import { thinkingDurationMs, thoughtShare, toolDurationMs } from "./shared/step-time.ts";
-import { isHiddenCustomMessage, isTriggerIntent, isVisibleNotesRest } from "./shared/timeline-events.ts";
+import { systemTriggerOf } from "./shared/system-trigger.ts";
+import { foldsIntoTurn, isHiddenCustomMessage, isTriggerIntent, isVisibleNotesRest, type TriggerIntent } from "./shared/timeline-events.ts";
 import { toolStepOf } from "./shared/tool-step.ts";
-import { carriedWrapUps, messageTodo, onlyWrapUpCalls, WRAP_UP_TOOL, type WrapUp } from "./shared/wrap-up.ts";
+import { messageTodo, onlyWrapUpCalls, WRAP_UP_TOOL, type WrapUp } from "./shared/wrap-up.ts";
 import type { CommandMetaRow, EntryRow, Store } from "./store.ts";
 
 const NOTES_HEADER_RE = /^\[Gooko notes\][^\n]*\n+/;
@@ -60,11 +62,11 @@ export function cleanPendingNoteText(raw: string): string {
   return stripSessionSlugs(raw).replace(MD_IMAGE_RE, "").replace(/\s+/g, " ").trim();
 }
 
-function asRecord(value: unknown): Record<string, unknown> | undefined {
+export function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 }
 
-function strField(obj: Record<string, unknown> | undefined, key: string): string | undefined {
+export function strField(obj: Record<string, unknown> | undefined, key: string): string | undefined {
   return typeof obj?.[key] === "string" ? (obj[key] as string) : undefined;
 }
 
@@ -73,7 +75,7 @@ function numField(obj: Record<string, unknown> | undefined, key: string): number
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;
 }
 
-function parseTimestampMs(raw: unknown): number | undefined {
+export function parseTimestampMs(raw: unknown): number | undefined {
   if (typeof raw !== "string" || !raw) return undefined;
   const ms = Date.parse(raw);
   return Number.isFinite(ms) ? ms : undefined;
@@ -135,6 +137,17 @@ function readHeadline(part: Record<string, unknown> | undefined): ProjectedNotes
   return person && assistant ? { member: { person, assistant } } : {};
 }
 
+/** A system wake-up as its entry carries it: a task handed over keeps a line of its own, the others fold into the turn they began. */
+function triggerOf(
+  intent: TriggerIntent,
+  sender: string | undefined,
+  details: InputDetails | undefined,
+  text: string,
+): Omit<Extract<ProjectedEntry, { readonly kind: "trigger" }>, "seq" | "id" | "timestamp"> {
+  const name = sender ?? defaultIntentLabel(intent);
+  return { kind: "trigger", intent, name, absorb: foldsIntoTurn(intent), ...(details ? { details } : {}), ...systemTriggerOf({ intent, name, details, text }) };
+}
+
 function buildNotesBody(
   rawBody: string,
   detailCount: number | undefined,
@@ -166,8 +179,7 @@ function buildNotesBody(
     rawLines[0] ??
     "";
   const first = stripSessionSlugs(meaningfulLine.replace(STAMP_LINE_RE, "").trim()).replace(/\s+/g, " ").trim();
-  const sentence = first.split(/[。；]/)[0]?.trim() || first;
-  const preview = sentence.length > 64 ? `${safeSlice(sentence, 0, 63)}…` : sentence;
+  const preview = firstSentence(first);
   const cleaned = stripSessionSlugs(strippedRaw)
     .replace(MEMBER_WRAPPER_RE, (_m, person, assistant) => (count > 1 ? `**${String(person).trim()} · ${String(assistant).trim()}**\n` : ""))
     .replace(MEMBER_CLOSE_RE, "");
@@ -247,7 +259,7 @@ function parseRunCards(raw: unknown): RunResultCard[] {
       ? o.embeddedFileIds.filter((s): s is string => typeof s === "string" && FILE_ID_RE.test(s))
       : undefined;
     const galleryIds = Array.isArray(o?.galleryIds) ? o.galleryIds.filter((s): s is string => typeof s === "string" && FILE_ID_RE.test(s)) : undefined;
-    out.push({
+    const card: RunResultCard = {
       kind,
       conversationId,
       title,
@@ -259,13 +271,10 @@ function parseRunCards(raw: unknown): RunResultCard[] {
       ...(embeddedFileIds?.length ? { embeddedFileIds } : {}),
       ...(galleryIds?.length ? { galleryIds } : {}),
       ...(questions && questions.length > 0 ? { questions } : {}),
-    });
+    };
+    out.push(runCardView(card));
   }
   return out;
-}
-
-function capBounded(text: string, max: number): string {
-  return text.length > max ? `${safeSlice(text, 0, max - 1)}…` : text;
 }
 
 function summarizeNestedArgs(args: unknown): string | undefined {
@@ -273,7 +282,7 @@ function summarizeNestedArgs(args: unknown): string | undefined {
   try {
     const encoded = JSON.stringify(args);
     if (!encoded || encoded === "{}") return undefined;
-    return capBounded(encoded, 160);
+    return cut(encoded, 160);
   } catch {
     return undefined;
   }
@@ -295,10 +304,10 @@ function extractNestedCalls(callId: string, message: Record<string, unknown>): P
       return {
         id: `${callId}/sub-${idx + 1}`,
         name: strField(c, "name") ?? "tool",
-        ...(summary ? { summary: capBounded(summary, 160) } : {}),
+        ...(summary ? { summary: cut(summary, 160) } : {}),
         status: c?.status === "error" ? "error" : "ok",
         ...(durationMs !== undefined ? { durationMs: Math.round(durationMs) } : {}),
-        ...(err ? { error: capBounded(err, 512) } : {}),
+        ...(err ? { error: cut(err, 512) } : {}),
       };
     });
     return { complete: true, calls };
@@ -309,7 +318,7 @@ function extractNestedCalls(callId: string, message: Record<string, unknown>): P
   const calls: ProjectedNestedCall[] = rawCalls.map((raw, idx) => {
     const c = asRecord(raw);
     const rawSummary = strField(c, "summary")?.trim();
-    const summary = rawSummary ? capBounded(rawSummary, 160) : summarizeNestedArgs(c?.arguments);
+    const summary = rawSummary ? cut(rawSummary, 160) : summarizeNestedArgs(c?.arguments);
     const err = strField(c, "error")?.trim();
     const durationMs = numField(c, "durationMs");
     const argumentsBytes = numField(c, "argumentsBytes");
@@ -321,7 +330,7 @@ function extractNestedCalls(callId: string, message: Record<string, unknown>): P
       ...(argumentsBytes !== undefined ? { argumentsBytes } : {}),
       status,
       ...(durationMs !== undefined ? { durationMs: Math.round(durationMs) } : {}),
-      ...(err ? { error: capBounded(err, 512) } : {}),
+      ...(err ? { error: cut(err, 512) } : {}),
     };
   });
   return { complete: nested?.complete !== false, calls };
@@ -396,34 +405,6 @@ export interface ToolCallContext {
   readonly at?: number;
 }
 
-/** The tool calls an assistant message makes, by call id. */
-function toolCallsOf(row: EntryRow): [string, ToolCallContext][] {
-  const raw = asRecord(row.entry);
-  const message = asRecord(raw?.message);
-  if (strField(raw, "type") !== "message" || strField(message, "role") !== "assistant" || !Array.isArray(message?.content)) return [];
-  const at = parseTimestampMs(raw?.timestamp);
-  const out: [string, ToolCallContext][] = [];
-  for (const rawBlock of message.content) {
-    const block = asRecord(rawBlock);
-    const callId = strField(block, "id");
-    const name = strField(block, "name");
-    if (strField(block, "type") === "toolCall" && callId && name) out.push([callId, { name, args: block?.arguments, ...(at !== undefined ? { at } : {}) }]);
-  }
-  return out;
-}
-
-/** What a tool result row answers and whether its call has to be looked up: only for a time nobody measured or a receipt. */
-function resultCallNeed(row: EntryRow, receipts: boolean): { readonly callId: string } | undefined {
-  const raw = asRecord(row.entry);
-  const message = asRecord(raw?.message);
-  if (strField(raw, "type") !== "message" || strField(message, "role") !== "toolResult") return undefined;
-  const callId = strField(message, "toolCallId");
-  if (!callId) return undefined;
-  const toolName = strField(message, "toolName");
-  const untimed = toolDurationMs(row.toolDurationMs, undefined, undefined) === undefined;
-  return untimed || (receipts && (!toolName || leavesReceipt(toolName))) ? { callId } : undefined;
-}
-
 /** Projects one stored `EntryRow` into a strongly-typed protocol v12 `ProjectedEntry` union item. */
 export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): ProjectedEntry {
   const raw = asRecord(row.entry);
@@ -450,18 +431,8 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
     }
     const intent = row.intent ?? (customType === "gooko-job" ? "job" : customType === "gooko-pr-follow" ? "pr_follow" : undefined);
     if (intent && isTriggerIntent(intent)) {
-      const cmdDetails = ctx.cmdMeta?.details;
-      const from = entryFromOf(row.origin, intent, cmdDetails, ctx.resolvePeer);
-      const triggerIntent = intent as "job" | "pr_follow" | "handover" | "secret_resume";
-      return {
-        ...base,
-        kind: "trigger",
-        intent: triggerIntent,
-        name: from?.name ?? defaultIntentLabel(triggerIntent),
-        absorb: triggerIntent !== "handover",
-        ...(cmdDetails ? { details: cmdDetails } : {}),
-        body: stripCommandKeyMarker(bodyText).trim(),
-      };
+      const from = entryFromOf(row.origin, intent, ctx.cmdMeta?.details, ctx.resolvePeer);
+      return { ...base, ...triggerOf(intent, from?.name, ctx.cmdMeta?.details, stripCommandKeyMarker(bodyText)) };
     }
     if (customType === "gooko-routine-result") {
       const name = strField(details, "name")?.trim();
@@ -495,7 +466,9 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
     if (customType === "gooko-dream") {
       const body = bodyText.trim();
       if (!body) return hidden();
-      return { ...base, kind: "notice", notice: { kind: "dream", body } };
+      // A short one is its own line; a longer one opens under its first sentence.
+      const line = plainPreview(body);
+      return { ...base, kind: "notice", notice: { kind: "dream", body, preview: line.length <= 60 && !body.includes("\n") ? line : firstSentence(body) } };
     }
     const cards = customType === "gooko-notes" ? parseRunCards(details?.cards) : [];
     const suggestionIds = Array.isArray(details?.suggestionIds) ? details.suggestionIds.filter((s): s is string => typeof s === "string" && s.length > 0) : [];
@@ -541,17 +514,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
     const from = entryFromOf(row.origin, row.intent, cmdDetails, ctx.resolvePeer ?? (() => undefined));
     const rawJoined = extractTextBlocks(message.content).join("\n");
     if (from && isTriggerIntent(from.intent)) {
-      const triggerIntent = from.intent as "job" | "pr_follow" | "handover" | "secret_resume";
-      const body = (row.commandKey ? stripCommandKeyMarker(rawJoined) : rawJoined).trim();
-      return {
-        ...base,
-        kind: "trigger",
-        intent: triggerIntent,
-        name: from.name ?? defaultIntentLabel(triggerIntent),
-        absorb: triggerIntent !== "handover",
-        ...(cmdDetails ? { details: cmdDetails } : {}),
-        body,
-      };
+      return { ...base, ...triggerOf(from.intent, from.name, cmdDetails, row.commandKey ? stripCommandKeyMarker(rawJoined) : rawJoined) };
     }
 
     const userFiles: FileObject[] = [];
@@ -714,77 +677,3 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
 
   return hidden();
 }
-
-/** How many assistant messages before a batch are read for the call of a result at its start: its caller, and one more to be safe. */
-const CALLER_LOOKBACK = 2;
-
-/**
- * Projects a batch of `EntryRow`s using batched command metadata lookup and pre-resolved `file_refs`. What an entry
- * takes from the entries before it (when the one before a message was stored, the call a result answers) comes from
- * the batch when it is there and from the store when the batch starts after it.
- */
-export function projectEntries(
-  home: GookoHome,
-  store: Store,
-  conversationId: string,
-  rows: readonly EntryRow[],
-  fileRefsByEntryId?: ReadonlyMap<string, readonly FileRefRow[]>,
-): ProjectedEntry[] {
-  const keys = rows.map((row) => row.commandKey).filter((k): k is string => Boolean(k));
-  const metaByKey = keys.length > 0 ? store.commandMetaBatch(keys) : undefined;
-  const resolvePeer = (convId: string) => resolveAssistantSender(home, store, convId);
-  const longTerm = isLongTermId(conversationId);
-  const refsMap =
-    fileRefsByEntryId ??
-    store.files.entryRefs(
-      conversationId,
-      rows.map((r) => r.entryId),
-    );
-  const receipts = isMainId(conversationId);
-  const calls = new Map<string, ToolCallContext>();
-  // The assistant messages just before the batch, read once and only when a result at its start needs its call.
-  let callsBefore: Map<string, ToolCallContext> | undefined;
-  const callOf = (row: EntryRow): ToolCallContext | undefined => {
-    const need = resultCallNeed(row, receipts);
-    if (!need) return undefined;
-    const inBatch = calls.get(need.callId);
-    if (inBatch || !rows[0]) return inBatch;
-    callsBefore ??= new Map(store.assistantEntriesBefore(conversationId, rows[0].seq, CALLER_LOOKBACK).flatMap(toolCallsOf));
-    return callsBefore.get(need.callId);
-  };
-  // The `wrap_up` each reply carries from the message before it; at the batch's start that one is read from the store.
-  const wrapUps = carriedWrapUps(
-    rows.map((row) => row.entry),
-    () => (rows[0] ? store.entries(conversationId, 2, rows[0].seq).map((row) => row.entry) : []),
-  );
-  // When the entry stored before each row was stored: the row before it in the batch, else the store's.
-  let lastSeq: number | undefined;
-  let lastAt: number | undefined;
-  return rows.map((row, index) => {
-    const isAssistant = asRecord(asRecord(row.entry)?.message)?.role === "assistant";
-    const wrapUp = wrapUps[index];
-    const previousAt = !isAssistant ? undefined : lastSeq === row.seq - 1 && lastAt !== undefined ? lastAt : store.entryTimeBefore(conversationId, row.seq);
-    const projected = projectEntry(row, {
-      home,
-      store,
-      conversationId,
-      cmdMeta: row.commandKey ? metaByKey?.get(row.commandKey) : undefined,
-      resolvePeer,
-      fileRefs: refsMap.get(row.entryId),
-      longTerm,
-      ...(previousAt !== undefined ? { previousAt } : {}),
-      call: callOf(row),
-      receipts,
-      ...(wrapUp ? { wrapUp } : {}),
-    });
-    for (const [callId, call] of toolCallsOf(row)) calls.set(callId, call);
-    const at = parseTimestampMs(asRecord(row.entry)?.timestamp);
-    // A row without a time keeps the time before it, as long as no row is missing in between.
-    if (at !== undefined) lastAt = at;
-    else if (lastSeq !== row.seq - 1) lastAt = undefined;
-    lastSeq = row.seq;
-    return projected;
-  });
-}
-
-export { fitProjectedAround, fitProjectedEntry, fitProjectedPage } from "./entry-projection-fit.ts";

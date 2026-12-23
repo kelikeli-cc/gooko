@@ -101,7 +101,7 @@ extension ChatRowLayoutEngine.Builder {
         let spinning = !runningTools.isEmpty || streaming
         var label: String
         if steps.isEmpty && !triggers.isEmpty && !spinning {
-            label = TimelinePolicy.combinedHeadline(triggers)
+            label = triggers.last?.turnTitle ?? ""
         } else {
             if streaming, let sec = context.elapsedSec, sec >= 1, sec < 86_400 {
                 label = L10n.t("process.workingFor", MessageParser.formatTurnDuration(sec * 1000))
@@ -123,14 +123,11 @@ extension ChatRowLayoutEngine.Builder {
             } else {
                 label = L10n.t("process.thought")
             }
-            if !triggers.isEmpty {
-                let prefix = TimelinePolicy.combinedHeadline(triggers)
-                if !prefix.isEmpty { label = "\(prefix) · \(label)" }
-            }
+            if let trigger = triggers.last { label = "\(trigger.turnTitle) · \(label)" }
         }
         if !spinning, !images.isEmpty { label += " · " + L10n.plural("process.images", count: images.count) }
         if !spinning, let stoppedSuffix { label += " · \(stoppedSuffix)" }
-        let triggerFailedDot: UIColor? = !spinning && triggers.contains(where: \.failed) ? .systemRed : nil
+        let triggerFailedDot: UIColor? = !spinning && triggers.last?.turnFailed == true ? .systemRed : nil
         // Finished headers always stay icon-less (clean text + subtle chevron, matching Desktop TurnProcess).
         disclosureHeader(
             key: key,

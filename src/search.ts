@@ -24,6 +24,7 @@ import {
 import { stripGookoComments } from "./shared/gooko-comments.ts";
 import { withoutFencedBlocks } from "./shared/markdown-fences.ts";
 import { safeSlice } from "./shared/message-format.ts";
+import { plainPreview } from "./shared/plain-preview.ts";
 
 export { safeSlice };
 
@@ -1255,7 +1256,7 @@ export class SearchIndex {
             ...(row.branch ? { branch: row.branch } : {}),
             archived: row.status === "archived",
             updatedAt: row.last_activity_at ?? row.created_at,
-            ...(row.last_preview ? { preview: row.last_preview } : {}),
+            ...(row.last_preview ? { preview: plainPreview(row.last_preview) } : {}),
             ...(pr ? { pr } : {}),
           },
         });

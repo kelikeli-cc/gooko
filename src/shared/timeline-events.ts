@@ -8,7 +8,7 @@
 //
 // Keep zero Node.js imports here so Vite can bundle it directly into the desktop renderer.
 
-import type { EntryFrom, InputDetails, InputIntent, JobOutcomeDetail, PendingNoteSummary, QueuedSender, SecretOutcomeDetail } from "../protocol.ts";
+import type { EntryFrom, InputIntent, PendingNoteSummary, ProjectedEntry, QueuedSender } from "../protocol.ts";
 
 /**
  * Where a timeline event belongs in the conversation view (docs/design-system.md §10):
@@ -151,8 +151,16 @@ export const INTENT_POLICIES = {
   },
 } as const satisfies Record<InputIntent, TimelineEventPolicy>;
 
+/** The inputs that are Gooko waking the agent. */
+export type TriggerIntent = Extract<ProjectedEntry, { readonly kind: "trigger" }>["intent"];
+
+/** Whether a turn takes this wake-up into its head; the others keep a line of their own above it. */
+export function foldsIntoTurn(intent: TriggerIntent): boolean {
+  return INTENT_POLICIES[intent].inAssistant === "turn-trigger";
+}
+
 /** Whether a user entry with this `intent` renders as a system/quiet trigger rather than a user/peer bubble. */
-export function isTriggerIntent(intent: InputIntent | null | undefined): boolean {
+export function isTriggerIntent(intent: InputIntent | null | undefined): intent is TriggerIntent {
   if (!intent) return false;
   const surface = INTENT_POLICIES[intent]?.inAssistant;
   return surface === "turn-trigger" || surface === "quiet-line";
@@ -230,50 +238,6 @@ export function visiblePendingNotes(notes: readonly PendingNoteSummary[], longTe
   return notes.filter((note) => note.routine !== undefined);
 }
 
-export type ParsedJobOutcome = JobOutcomeDetail;
-
-export type ParsedSystemTrigger =
-  | {
-      readonly kind: "jobs";
-      readonly name: string;
-      readonly jobs: readonly JobOutcomeDetail[];
-      readonly failed: boolean;
-      readonly rawBody: string;
-    }
-  | {
-      readonly kind: "pr-follow";
-      readonly name: string;
-      readonly prNumbers: readonly number[];
-      readonly failedChecks: number;
-      readonly hasConflict: boolean;
-      readonly commentCount: number;
-      readonly summaryBody: string;
-      readonly rawBody: string;
-    }
-  | {
-      readonly kind: "task-handover";
-      readonly name: string;
-      readonly title: string;
-      readonly project?: string;
-      readonly rawBody: string;
-    }
-  | {
-      readonly kind: "secret";
-      readonly name: string;
-      readonly items: readonly SecretOutcomeDetail[];
-      readonly rawBody: string;
-    }
-  | {
-      readonly kind: "system";
-      readonly name: string;
-      readonly rawBody: string;
-    };
-
-/** Whether a system trigger should fold into the following assistant turn's process header (`turn-trigger`) vs stay as its own quiet line (`quiet-line`). */
-export function shouldAbsorbTrigger(trigger: ParsedSystemTrigger): boolean {
-  return trigger.kind !== "task-handover";
-}
-
 /** Converts a peer `EntryFrom` into the `QueuedSender` shape expected by avatar/eyebrow components. */
 export function peerSenderFromEntry(from: EntryFrom | undefined): QueuedSender | undefined {
   if (from?.intent !== "peer") return undefined;
@@ -282,53 +246,4 @@ export function peerSenderFromEntry(from: EntryFrom | undefined): QueuedSender |
   const name = from.name ?? id;
   if (!id || !name) return undefined;
   return { kind: "assistant", id, conversationId, name };
-}
-
-/**
- * Builds a structured `ParsedSystemTrigger` directly from server-supplied `intent` and `details` (D9/D10/D21).
- * Pre-P2 history entries without `details` degrade cleanly to a generic one-line notice with expandable raw body.
- */
-export function buildSystemTrigger(input: {
-  readonly intent?: InputIntent;
-  readonly name?: string;
-  readonly details?: InputDetails;
-  readonly rawBody: string;
-}): ParsedSystemTrigger {
-  const { intent, details, rawBody } = input;
-  const name = input.name || "System";
-  if (details?.kind === "job") {
-    return { kind: "jobs", name, jobs: details.jobs, failed: details.failed, rawBody };
-  }
-  if (details?.kind === "pr_follow") {
-    return {
-      kind: "pr-follow",
-      name,
-      prNumbers: details.prNumbers,
-      failedChecks: details.failedChecks,
-      hasConflict: details.hasConflict,
-      commentCount: details.commentCount,
-      summaryBody: details.summaryBody,
-      rawBody,
-    };
-  }
-  if (details?.kind === "handover") {
-    return {
-      kind: "task-handover",
-      name,
-      title: details.title,
-      ...(details.project ? { project: details.project } : {}),
-      rawBody,
-    };
-  }
-  if (details?.kind === "secret_resume") {
-    return { kind: "secret", name, items: details.items, rawBody };
-  }
-  // D21: pre-P2 history without structured `details` renders as a generic one-line notice with expandable raw text.
-  if (intent === "job") return { kind: "jobs", name, jobs: [], failed: false, rawBody };
-  if (intent === "pr_follow") {
-    return { kind: "pr-follow", name, prNumbers: [], failedChecks: 0, hasConflict: false, commentCount: 0, summaryBody: rawBody, rawBody };
-  }
-  if (intent === "handover") return { kind: "task-handover", name, title: "", rawBody };
-  if (intent === "secret_resume") return { kind: "secret", name, items: [], rawBody };
-  return { kind: "system", name, rawBody };
 }

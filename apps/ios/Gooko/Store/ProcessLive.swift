@@ -121,24 +121,6 @@ public struct ToolStepDetail: Sendable, Equatable {
             nestedCallsComplete: nestedCallsComplete
         )
     }
-
-    /// The same step, broken off by a stop instead of failing on its own.
-    public func withInterrupted() -> ToolStepDetail {
-        ToolStepDetail(
-            label: label,
-            input: input,
-            tail: tail,
-            startedAt: startedAt,
-            durationMs: durationMs,
-            thought: thought,
-            thoughtMs: thoughtMs,
-            receipt: receipt,
-            unanswered: unanswered,
-            interrupted: true,
-            nestedCalls: nestedCalls,
-            nestedCallsComplete: nestedCallsComplete
-        )
-    }
 }
 
 /// What a live process block says about its running tools and thinking, mirroring Desktop (`turnFolding.ts` & `processStatus.ts`).

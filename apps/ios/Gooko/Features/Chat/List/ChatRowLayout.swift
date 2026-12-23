@@ -315,9 +315,8 @@ struct ChatRow: Sendable, Equatable {
                 let liveLabel: String =
                     waitingForAnswer
                     ? L10n.t("chat.row.waitingForAnswer")
-                    : triggerLinks.liveTriggers.isEmpty
-                        ? L10n.t("chat.row.thinking")
-                        : "\(TimelinePolicy.combinedHeadline(triggerLinks.liveTriggers)) · \(L10n.t("chat.row.thinking"))"
+                    : triggerLinks.liveTriggers.last.map { "\($0.turnTitle) · \(L10n.t("chat.row.thinking"))" }
+                        ?? L10n.t("chat.row.thinking")
                 rows.append(ChatRow(id: "live-thinking", kind: .thinking(label: liveLabel), gapAbove: draftGap))
             }
         }
@@ -820,7 +819,7 @@ enum ChatRowLayoutEngine {
             let isAborted: Bool = if case .aborted = stop { true } else { false }
             let isTruncated: Bool = if case .length = stop { true } else { false }
             let isError: Bool = if case .error = stop { true } else { false }
-            let isLeaked: Bool = if case .aborted(let leaked) = stop, leaked != nil { true } else { false }
+            let isLeaked: Bool = if case .aborted(let leaked, _) = stop, leaked != nil { true } else { false }
             let isCut = MessageParser.isCut(segments: segments, stop: stop, streaming: streaming)
             let processCount = segments.reduce(0) { count, seg in if case .process = seg { count + 1 } else { count } }
             let lastProcessIndex = segments.lastIndex { if case .process = $0 { true } else { false } }

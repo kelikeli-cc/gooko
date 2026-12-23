@@ -3,8 +3,6 @@
     "name": "an answer",
     "rule": "A reply with no steps is one text segment; it took from the message it answers to its own.",
     "input": {
-      "streaming": false,
-      "triggerAt": 1765000000000,
       "entries": [
         {
           "seq": 1,
@@ -16,9 +14,11 @@
               "type": "text",
               "text": "Done."
             }
-          ]
+          ],
+          "turnMs": 3000
         }
-      ]
+      ],
+      "streaming": false
     },
     "turn": {
       "segments": [
@@ -34,8 +34,6 @@
     "name": "a thought, a tool, an answer",
     "rule": "Steps before an answer are one process segment in order; a tool with a result that is not an error succeeded, in the time the server measured.",
     "input": {
-      "streaming": false,
-      "triggerAt": 1765000000000,
       "entries": [
         {
           "seq": 2,
@@ -61,7 +59,8 @@
               }
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turnMs": 2000
         },
         {
           "seq": 3,
@@ -72,7 +71,8 @@
           "isError": false,
           "toolName": "bash",
           "durationMs": 4200,
-          "output": "ok 12 - login"
+          "output": "ok 12 - login",
+          "turnMs": 6500
         },
         {
           "seq": 4,
@@ -84,9 +84,11 @@
               "type": "text",
               "text": "All green."
             }
-          ]
+          ],
+          "turnMs": 8000
         }
-      ]
+      ],
+      "streaming": false
     },
     "turn": {
       "segments": [
@@ -117,7 +119,6 @@
     "name": "text that follows text",
     "rule": "Text with no step between is one segment, its pieces joined by a blank line (each a paragraph), within a message and across messages; a blank thought is no step.",
     "input": {
-      "streaming": false,
       "entries": [
         {
           "seq": 5,
@@ -151,7 +152,8 @@
             }
           ]
         }
-      ]
+      ],
+      "streaming": false
     },
     "turn": {
       "segments": [
@@ -166,7 +168,6 @@
     "name": "steps on both sides of a narration",
     "rule": "Text between steps splits them: the steps before it and the steps after it are separate process segments.",
     "input": {
-      "streaming": false,
       "entries": [
         {
           "seq": 7,
@@ -235,7 +236,8 @@
           "callId": "c2",
           "isError": false,
           "toolName": "edit",
-          "durationMs": 30
+          "durationMs": 30,
+          "turnMs": 1300
         },
         {
           "seq": 11,
@@ -247,9 +249,11 @@
               "type": "text",
               "text": "Updated."
             }
-          ]
+          ],
+          "turnMs": 2500
         }
-      ]
+      ],
+      "streaming": false
     },
     "turn": {
       "segments": [
@@ -291,7 +295,6 @@
     "name": "how long a tool took",
     "rule": "The time its result carries, as given (0 counts): the server has worked it out. A result without one has none, whatever the stored times say.",
     "input": {
-      "streaming": false,
       "entries": [
         {
           "seq": 12,
@@ -361,7 +364,8 @@
           "kind": "tool_result",
           "callId": "measured",
           "isError": false,
-          "durationMs": 4200
+          "durationMs": 4200,
+          "turnMs": 8000
         },
         {
           "seq": 14,
@@ -370,7 +374,8 @@
           "kind": "tool_result",
           "callId": "zero",
           "isError": false,
-          "durationMs": 0
+          "durationMs": 0,
+          "turnMs": 8000
         },
         {
           "seq": 15,
@@ -379,7 +384,8 @@
           "kind": "tool_result",
           "callId": "worked-out",
           "isError": false,
-          "durationMs": 2500
+          "durationMs": 2500,
+          "turnMs": 8000
         },
         {
           "seq": 16,
@@ -387,9 +393,11 @@
           "timestamp": 1765000003500,
           "kind": "tool_result",
           "callId": "untimed",
-          "isError": false
+          "isError": false,
+          "turnMs": 8000
         }
-      ]
+      ],
+      "streaming": false
     },
     "turn": {
       "segments": [
@@ -429,8 +437,6 @@
     "name": "how long a thought took",
     "rule": "A message's thinking time is its first thought's, as given; its later thoughts, and the thoughts of a message that carries none, have no time.",
     "input": {
-      "streaming": false,
-      "triggerAt": 1765000000000,
       "entries": [
         {
           "seq": 17,
@@ -462,7 +468,8 @@
             }
           ],
           "expectingTools": true,
-          "thinkingMs": 2400
+          "thinkingMs": 2400,
+          "turnMs": 3000
         },
         {
           "seq": 18,
@@ -472,7 +479,8 @@
           "callId": "c1",
           "isError": false,
           "toolName": "read",
-          "durationMs": 15
+          "durationMs": 15,
+          "turnMs": 3200
         },
         {
           "seq": 19,
@@ -488,9 +496,11 @@
               "type": "text",
               "text": "The config is fine."
             }
-          ]
+          ],
+          "turnMs": 3300
         }
-      ]
+      ],
+      "streaming": false
     },
     "turn": {
       "segments": [
@@ -530,7 +540,6 @@
     "name": "a tool that failed",
     "rule": "A result marked an error is a failure of its own, not an interruption; the turn goes on.",
     "input": {
-      "streaming": false,
       "entries": [
         {
           "seq": 20,
@@ -574,9 +583,11 @@
               "type": "text",
               "text": "The tests fail on login."
             }
-          ]
+          ],
+          "turnMs": 2000
         }
-      ]
+      ],
+      "streaming": false
     },
     "turn": {
       "segments": [
@@ -603,8 +614,6 @@
     "name": "a call whose tool runs now",
     "rule": "A stored call with no result yet is running while its turn streams, whether or not the draft lists it; it is shown once; a streaming turn has no duration and no cut-off.",
     "input": {
-      "streaming": true,
-      "triggerAt": 1765000000000,
       "entries": [
         {
           "seq": 23,
@@ -640,9 +649,11 @@
               }
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turnMs": 1000
         }
       ],
+      "streaming": true,
       "draft": {
         "parts": [
           {
@@ -687,7 +698,6 @@
     "name": "cut off",
     "rule": "The last message waits for tool results that never came and nothing streams: the turn was cut off, and the calls left without a result were interrupted, not failed.",
     "input": {
-      "streaming": false,
       "entries": [
         {
           "seq": 24,
@@ -738,7 +748,8 @@
           "durationMs": 850,
           "output": "ok"
         }
-      ]
+      ],
+      "streaming": false
     },
     "turn": {
       "segments": [
@@ -771,7 +782,6 @@
     "name": "stopped during the tools",
     "rule": "A stop comes as one more, empty message: the turn is aborted; of the calls before it, the one the stop ended, the ones left without a result and the last one were interrupted, and an earlier one that failed with output failed on its own.",
     "input": {
-      "streaming": false,
       "entries": [
         {
           "seq": 26,
@@ -839,7 +849,8 @@
           "callId": "stopped",
           "isError": true,
           "aborted": true,
-          "durationMs": 1900
+          "durationMs": 1900,
+          "turnMs": 2000
         },
         {
           "seq": 29,
@@ -848,10 +859,13 @@
           "kind": "assistant",
           "parts": [],
           "stop": {
-            "kind": "aborted"
-          }
+            "kind": "aborted",
+            "brokenOff": ["stopped"]
+          },
+          "turnMs": 2100
         }
-      ]
+      ],
+      "streaming": false
     },
     "turn": {
       "segments": [
@@ -888,7 +902,6 @@
     "name": "stopped as its last tool failed",
     "rule": "Under a stop, the last call was the one running when it came, and a call that failed without a word was broken off too: both were interrupted, whatever their result says; a call before the last that failed with output failed on its own.",
     "input": {
-      "streaming": false,
       "entries": [
         {
           "seq": 30,
@@ -965,7 +978,8 @@
           "callId": "last",
           "isError": true,
           "durationMs": 1900,
-          "output": "Terminated"
+          "output": "Terminated",
+          "turnMs": 2000
         },
         {
           "seq": 34,
@@ -974,10 +988,13 @@
           "kind": "assistant",
           "parts": [],
           "stop": {
-            "kind": "aborted"
-          }
+            "kind": "aborted",
+            "brokenOff": ["quiet", "last"]
+          },
+          "turnMs": 2100
         }
-      ]
+      ],
+      "streaming": false
     },
     "turn": {
       "segments": [
@@ -1015,7 +1032,6 @@
     "name": "an answer that ran out of room",
     "rule": "The stop of the turn is its last message's: length here, with the text it got to.",
     "input": {
-      "streaming": false,
       "entries": [
         {
           "seq": 35,
@@ -1032,7 +1048,8 @@
             "kind": "length"
           }
         }
-      ]
+      ],
+      "streaming": false
     },
     "turn": {
       "segments": [
@@ -1048,7 +1065,6 @@
     "name": "a model error after a clean message",
     "rule": "An earlier message's clean end does not hide the error the turn ended on.",
     "input": {
-      "streaming": false,
       "entries": [
         {
           "seq": 36,
@@ -1094,7 +1110,8 @@
             "raw": "529 overloaded_error"
           }
         }
-      ]
+      ],
+      "streaming": false
     },
     "turn": {
       "segments": [
@@ -1117,7 +1134,6 @@
     "name": "a to-do line the turn moved past",
     "rule": "The to-do line is the last message's: a message after it without one clears it.",
     "input": {
-      "streaming": false,
       "entries": [
         {
           "seq": 39,
@@ -1165,9 +1181,11 @@
               "type": "text",
               "text": "Merged it myself."
             }
-          ]
+          ],
+          "turnMs": 1500
         }
-      ]
+      ],
+      "streaming": false
     },
     "turn": {
       "segments": [
@@ -1198,7 +1216,6 @@
     "name": "a to-do line the turn ended on",
     "rule": "The last message's to-do line is the turn's.",
     "input": {
-      "streaming": false,
       "entries": [
         {
           "seq": 42,
@@ -1242,9 +1259,11 @@
               "text": "The PR is up."
             }
           ],
-          "todo": "Review the PR"
+          "todo": "Review the PR",
+          "turnMs": 1500
         }
-      ]
+      ],
+      "streaming": false
     },
     "turn": {
       "segments": [
@@ -1272,7 +1291,6 @@
     "name": "a to-do line before a stop",
     "rule": "A stop's empty message is the last message too: the line before it is gone.",
     "input": {
-      "streaming": false,
       "entries": [
         {
           "seq": 45,
@@ -1311,7 +1329,8 @@
             "kind": "aborted"
           }
         }
-      ]
+      ],
+      "streaming": false
     },
     "turn": {
       "segments": [
@@ -1338,7 +1357,6 @@
     "name": "pictures from tools",
     "rule": "A tool's pictures are shown once each, in order, but not the one the answer embeds itself (by file id); files that are no pictures are never among them.",
     "input": {
-      "streaming": false,
       "entries": [
         {
           "seq": 47,
@@ -1464,9 +1482,11 @@
               "sourcePath": "/Users/me/Code/app/shots/login.png"
             }
           },
-          "embeddedFileIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
+          "embeddedFileIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+          "turnMs": 2000
         }
-      ]
+      ],
+      "streaming": false
     },
     "turn": {
       "segments": [
@@ -1500,7 +1520,6 @@
     "name": "a picture the model read",
     "rule": "A picture a tool read inline is also hidden when the answer embeds a file from the same path, whatever its id.",
     "input": {
-      "streaming": false,
       "entries": [
         {
           "seq": 51,
@@ -1569,9 +1588,11 @@
               "sourcePath": "/Users/me/Code/app/shots/login.png"
             }
           },
-          "embeddedFileIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
+          "embeddedFileIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+          "turnMs": 1200
         }
-      ]
+      ],
+      "streaming": false
     },
     "turn": {
       "segments": [
@@ -1598,7 +1619,6 @@
     "name": "a question asked as a card",
     "rule": "An ask_user call that carries its questions is a card, not a step; one whose result is an error is a failed step.",
     "input": {
-      "streaming": false,
       "entries": [
         {
           "seq": 54,
@@ -1688,7 +1708,8 @@
           "toolName": "ask_user",
           "durationMs": 3
         }
-      ]
+      ],
+      "streaming": false
     },
     "turn": {
       "segments": [
@@ -1715,8 +1736,6 @@
     "name": "what streams now, after what is stored",
     "rule": "The draft's parts follow the stored ones in their own order: a thought joins the steps after the last stored text, text opens a new text segment, and a running tool the stored entries do not hold yet is a step where it stands.",
     "input": {
-      "streaming": true,
-      "triggerAt": 1765000000000,
       "entries": [
         {
           "seq": 58,
@@ -1742,7 +1761,8 @@
               }
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turnMs": 1000
         },
         {
           "seq": 59,
@@ -1751,9 +1771,11 @@
           "kind": "tool_result",
           "callId": "c1",
           "isError": false,
-          "durationMs": 1800
+          "durationMs": 1800,
+          "turnMs": 3000
         }
       ],
+      "streaming": true,
       "draft": {
         "parts": [
           {
@@ -1844,7 +1866,6 @@
     "name": "an answer streaming after stored text",
     "rule": "Streamed text that follows stored text with no step between continues that segment as a new paragraph.",
     "input": {
-      "streaming": true,
       "entries": [
         {
           "seq": 60,
@@ -1859,6 +1880,7 @@
           ]
         }
       ],
+      "streaming": true,
       "draft": {
         "parts": [
           {
@@ -1881,7 +1903,6 @@
     "name": "a blank line streaming between two rounds of tools",
     "rule": "Text or a thought that is blank so far is nothing to show while it streams, as once it is stored: the steps before it stay open and no empty piece of answer starts.",
     "input": {
-      "streaming": true,
       "entries": [
         {
           "seq": 61,
@@ -1912,9 +1933,11 @@
           "kind": "tool_result",
           "callId": "c1",
           "isError": false,
-          "durationMs": 1800
+          "durationMs": 1800,
+          "turnMs": 1800
         }
       ],
+      "streaming": true,
       "draft": {
         "parts": [
           {
@@ -1968,8 +1991,6 @@
     "name": "a tool still running when the next thought streams",
     "rule": "A running tool the stored entries do not hold yet that started before what streams now stays before it: the draft's order is the order things happened in.",
     "input": {
-      "streaming": true,
-      "triggerAt": 1765000000000,
       "entries": [
         {
           "seq": 63,
@@ -1991,7 +2012,8 @@
               }
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turnMs": 1000
         },
         {
           "seq": 64,
@@ -2000,9 +2022,11 @@
           "kind": "tool_result",
           "callId": "c1",
           "isError": false,
-          "durationMs": 1800
+          "durationMs": 1800,
+          "turnMs": 3000
         }
       ],
+      "streaming": true,
       "draft": {
         "parts": [
           {
@@ -2056,8 +2080,6 @@
     "name": "how long a turn took",
     "rule": "From the message it answers when that is at most 15 minutes before its first message, otherwise from its first message, to its last message or tool result; under a second is no duration.",
     "input": {
-      "streaming": false,
-      "triggerAt": 1764999040000,
       "entries": [
         {
           "seq": 65,
@@ -2088,7 +2110,8 @@
           "kind": "tool_result",
           "callId": "c1",
           "isError": false,
-          "durationMs": 4900
+          "durationMs": 4900,
+          "turnMs": 5000
         },
         {
           "seq": 67,
@@ -2100,9 +2123,11 @@
               "type": "text",
               "text": "Done."
             }
-          ]
+          ],
+          "turnMs": 5400
         }
-      ]
+      ],
+      "streaming": false
     },
     "turn": {
       "segments": [
@@ -2129,7 +2154,6 @@
     "name": "what a turn kept",
     "rule": "Each result's receipt is shown once for each thing changed (its key), at the place of the first call that changed it, with the last detail given: two edits show their changes together, eight at most, and a whole write after an edit replaces the preview. A failed call has none.",
     "input": {
-      "streaming": false,
       "entries": [
         {
           "seq": 77,
@@ -2215,7 +2239,7 @@
           "expectingTools": true
         },
         {
-          "seq": 68,
+          "seq": 78,
           "id": "r68",
           "timestamp": 1765000000500,
           "kind": "tool_result",
@@ -2240,7 +2264,7 @@
           }
         },
         {
-          "seq": 69,
+          "seq": 79,
           "id": "r69",
           "timestamp": 1765000000600,
           "kind": "tool_result",
@@ -2258,7 +2282,7 @@
           }
         },
         {
-          "seq": 70,
+          "seq": 80,
           "id": "r70",
           "timestamp": 1765000000700,
           "kind": "tool_result",
@@ -2275,6 +2299,10 @@
               "mode": "edit",
               "changes": [
                 {
+                  "removed": "- Tabs",
+                  "added": "- Spaces"
+                },
+                {
                   "removed": "- Vim",
                   "added": "- Helix"
                 }
@@ -2283,7 +2311,7 @@
           }
         },
         {
-          "seq": 71,
+          "seq": 81,
           "id": "r71",
           "timestamp": 1765000000800,
           "kind": "tool_result",
@@ -2307,7 +2335,7 @@
           }
         },
         {
-          "seq": 72,
+          "seq": 82,
           "id": "r72",
           "timestamp": 1765000000900,
           "kind": "tool_result",
@@ -2318,7 +2346,7 @@
           "output": "EACCES"
         },
         {
-          "seq": 78,
+          "seq": 83,
           "id": "a78",
           "timestamp": 1765000001500,
           "kind": "assistant",
@@ -2423,10 +2451,11 @@
               }
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turnMs": 1500
         },
         {
-          "seq": 73,
+          "seq": 84,
           "id": "r73",
           "timestamp": 1765000002000,
           "kind": "tool_result",
@@ -2443,10 +2472,11 @@
               "mode": "write",
               "content": "# Notes\n- Never ship on Fridays"
             }
-          }
+          },
+          "turnMs": 2000
         },
         {
-          "seq": 74,
+          "seq": 85,
           "id": "r74",
           "timestamp": 1765000002100,
           "kind": "tool_result",
@@ -2461,10 +2491,11 @@
             "target": "acme-app",
             "project": "acme-app",
             "detail": "setup: pnpm install"
-          }
+          },
+          "turnMs": 2100
         },
         {
-          "seq": 75,
+          "seq": 86,
           "id": "r75",
           "timestamp": 1765000002200,
           "kind": "tool_result",
@@ -2502,10 +2533,11 @@
                 }
               ]
             }
-          }
+          },
+          "turnMs": 2200
         },
         {
-          "seq": 76,
+          "seq": 87,
           "id": "r76",
           "timestamp": 1765000002300,
           "kind": "tool_result",
@@ -2522,6 +2554,26 @@
               "mode": "edit",
               "changes": [
                 {
+                  "removed": "- old 0",
+                  "added": "- new 0"
+                },
+                {
+                  "removed": "- old 1",
+                  "added": "- new 1"
+                },
+                {
+                  "removed": "- old 2",
+                  "added": "- new 2"
+                },
+                {
+                  "removed": "- old 3",
+                  "added": "- new 3"
+                },
+                {
+                  "removed": "- old 4",
+                  "added": "- new 4"
+                },
+                {
                   "removed": "- old 5",
                   "added": "- new 5"
                 },
@@ -2532,21 +2584,14 @@
                 {
                   "removed": "- old 7",
                   "added": "- new 7"
-                },
-                {
-                  "removed": "- old 8",
-                  "added": "- new 8"
-                },
-                {
-                  "removed": "- old 9",
-                  "added": "- new 9"
                 }
               ]
             }
-          }
+          },
+          "turnMs": 2300
         },
         {
-          "seq": 79,
+          "seq": 88,
           "id": "a79",
           "timestamp": 1765000003000,
           "kind": "assistant",
@@ -2555,9 +2600,11 @@
               "type": "text",
               "text": "Noted."
             }
-          ]
+          ],
+          "turnMs": 3000
         }
-      ]
+      ],
+      "streaming": false
     },
     "turn": {
       "segments": [
@@ -2710,8 +2757,6 @@
     "name": "a turn too quick to time",
     "rule": "A turn that took under a second has no duration.",
     "input": {
-      "streaming": false,
-      "triggerAt": 1765000000000,
       "entries": [
         {
           "seq": 80,
@@ -2725,7 +2770,8 @@
             }
           ]
         }
-      ]
+      ],
+      "streaming": false
     },
     "turn": {
       "segments": [
@@ -2740,8 +2786,6 @@
     "name": "a question answered while the turn waited",
     "rule": "An ask_user result that carries answers is the turn's decision receipt; the time the turn waited on it is not the turn's.",
     "input": {
-      "streaming": false,
-      "triggerAt": 1765000000000,
       "entries": [
         {
           "seq": 81,
@@ -2787,7 +2831,8 @@
               ]
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turnMs": 1000
         },
         {
           "seq": 82,
@@ -2804,7 +2849,8 @@
               "question": "Deploy to staging now?",
               "answer": "Deploy"
             }
-          ]
+          ],
+          "turnMs": 1000
         },
         {
           "seq": 83,
@@ -2830,7 +2876,8 @@
               }
             }
           ],
-          "expectingTools": true
+          "expectingTools": true,
+          "turnMs": 2000
         },
         {
           "seq": 84,
@@ -2841,7 +2888,8 @@
           "isError": false,
           "toolName": "bash",
           "durationMs": 1900,
-          "output": "ok"
+          "output": "ok",
+          "turnMs": 4000
         },
         {
           "seq": 85,
@@ -2853,9 +2901,11 @@
               "type": "text",
               "text": "Deployed."
             }
-          ]
+          ],
+          "turnMs": 5000
         }
-      ]
+      ],
+      "streaming": false
     },
     "turn": {
       "segments": [

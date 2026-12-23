@@ -323,8 +323,7 @@ struct SearchConversationHitRow: View {
                             .background(Color(.tertiarySystemFill), in: Capsule())
                     }
                 }
-                let cleanPreview = hit.preview.map(ConversationRow.plainPreview)
-                let sub = [projectTitle, hit.branch, cleanPreview].compactMap { $0?.isEmpty == false ? $0 : nil }
+                let sub = [projectTitle, hit.branch, hit.preview].compactMap { $0?.isEmpty == false ? $0 : nil }
                     .joined(separator: " / ")
                 if !sub.isEmpty {
                     Text(sub)

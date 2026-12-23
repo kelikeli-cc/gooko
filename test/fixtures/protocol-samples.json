@@ -283,7 +283,7 @@
       },
       "host": {
         "historyGeneration": "g1",
-        "protocol": 16,
+        "protocol": 17,
         "name": "host.local",
         "platform": "darwin",
         "lanAddresses": ["192.168.1.2"],
@@ -777,6 +777,7 @@
           "embeddedFileIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
           "todo": "Verify screenshot",
           "thinkingMs": 1800,
+          "turnMs": 5000,
           "stop": {
             "kind": "error",
             "errorKind": "rate_limit",
@@ -797,7 +798,8 @@
           ],
           "stop": {
             "kind": "aborted",
-            "leakedToolCall": "ask_user"
+            "leakedToolCall": "ask_user",
+            "brokenOff": ["call-1"]
           },
           "tooLarge": true
         },
@@ -889,7 +891,11 @@
               }
             ]
           },
-          "body": "A background command you started ended."
+          "line": {
+            "label": "job",
+            "name": "Run tests"
+          },
+          "body": ""
         },
         {
           "seq": 8,
@@ -919,7 +925,22 @@
             "commentCount": 2,
             "summaryBody": "PR #42 failing lint"
           },
-          "body": "New activity on your PR"
+          "line": {
+            "label": "pr",
+            "number": 42
+          },
+          "body": "PR #42 failing lint",
+          "lines": [
+            {
+              "label": "jobs",
+              "count": 2,
+              "failed": true
+            },
+            {
+              "label": "pr",
+              "number": 42
+            }
+          ]
         },
         {
           "seq": 10,
@@ -935,7 +956,12 @@
             "title": "Ship v11",
             "project": "App"
           },
-          "body": "From the task page: “Ship v11” is yours to do"
+          "line": {
+            "label": "handover",
+            "name": "Ship v11",
+            "project": "App"
+          },
+          "body": ""
         },
         {
           "seq": 11,
@@ -953,6 +979,10 @@
                 "action": "authorized"
               }
             ]
+          },
+          "line": {
+            "label": "secret",
+            "name": "API_KEY"
           },
           "body": "Authorized secret API_KEY"
         },
@@ -987,7 +1017,29 @@
                   }
                 },
                 "embeddedFileIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
-                "galleryIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
+                "galleryIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+                "expanded": true
+              },
+              {
+                "kind": "session",
+                "conversationId": "s-2",
+                "title": "Tidy docs",
+                "state": "error",
+                "at": 1765440041000,
+                "reply": "**Stopped** at the second page, see [the shot](gooko://files/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)",
+                "files": {
+                  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+                    "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "name": "shot.png",
+                    "mediaType": "image/png",
+                    "size": 1024,
+                    "width": 640,
+                    "height": 480
+                  }
+                },
+                "embeddedFileIds": [],
+                "galleryIds": [],
+                "preview": "Stopped at the second page, see the shot"
               }
             ],
             "rest": {
@@ -1030,7 +1082,8 @@
           "kind": "notice",
           "notice": {
             "kind": "dream",
-            "body": "Organized 3 notes"
+            "body": "Organized 3 notes",
+            "preview": "Organized 3 notes"
           }
         },
         {
@@ -1133,6 +1186,14 @@
                 "taskId": "task_1",
                 "title": "Ship v11",
                 "project": "App"
+              },
+              "trigger": {
+                "line": {
+                  "label": "handover",
+                  "name": "Ship v11",
+                  "project": "App"
+                },
+                "body": ""
               },
               "createdAt": 1765000000000
             }
@@ -1854,6 +1915,7 @@
         "embeddedFileIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
         "todo": "Verify screenshot",
         "thinkingMs": 1800,
+        "turnMs": 5000,
         "stop": {
           "kind": "error",
           "errorKind": "rate_limit",
@@ -1971,6 +2033,7 @@
         "toolName": "edit",
         "isError": false,
         "durationMs": 20,
+        "turnMs": 30000,
         "receipt": {
           "key": "memory:memory/preferences.md",
           "kind": "memory",
@@ -2011,6 +2074,7 @@
         "toolName": "save_user_context",
         "isError": false,
         "durationMs": 20,
+        "turnMs": 30001,
         "receipt": {
           "key": "profile:USER.md",
           "kind": "profile",
@@ -2041,6 +2105,7 @@
         "toolName": "save_project",
         "isError": false,
         "durationMs": 20,
+        "turnMs": 30002,
         "receipt": {
           "key": "project:acme-app",
           "kind": "project",
@@ -2068,6 +2133,7 @@
         "toolName": "delete_action",
         "isError": false,
         "durationMs": 20,
+        "turnMs": 30003,
         "receipt": {
           "key": "action-delete:acme-app:review",
           "kind": "action-delete",
@@ -2188,6 +2254,7 @@
         "embeddedFileIds": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
         "todo": "Verify screenshot",
         "thinkingMs": 1800,
+        "turnMs": 5000,
         "stop": {
           "kind": "error",
           "errorKind": "rate_limit",

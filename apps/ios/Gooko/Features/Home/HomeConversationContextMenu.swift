@@ -157,8 +157,7 @@ private struct ConversationPeekPreview: View {
                 .lineLimit(2)
         case .runResultCards(_, let cards, _, _):
             let summary = cards.map { card in
-                let snippet = card.plainSnippet
-                return snippet.isEmpty ? card.title : "\(card.title)  \(snippet)"
+                card.preview.isEmpty ? card.title : "\(card.title)  \(card.preview)"
             }.joined(separator: "\n")
             Text(summary)
                 .font(GookoFont.badge)

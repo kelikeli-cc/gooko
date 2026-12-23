@@ -135,21 +135,7 @@ export class FileResolver {
 
 export const fileResolver = new FileResolver();
 
-/** True for bitmap images safe to display inline as `<img>` (user-uploaded SVG renders as a file chip instead). */
-export function isRenderableInlineImageMime(mediaType: string): boolean {
-  const mime = mediaType.split(";")[0]?.trim().toLowerCase() ?? "";
-  return mime.startsWith("image/") && mime !== "image/svg+xml";
-}
-
-export function isVideoMime(mediaType: string): boolean {
-  const mime = mediaType.split(";")[0]?.trim().toLowerCase() ?? "";
-  return mime.startsWith("video/");
-}
-
-export function isSvgMime(mediaType: string): boolean {
-  const mime = mediaType.split(";")[0]?.trim().toLowerCase() ?? "";
-  return mime === "image/svg+xml";
-}
+export { isRenderableInlineImageMime, isSvgMime, isVideoMime } from "../../../../src/shared/media-type.ts";
 
 function formatHumanizedTarget(target: string, source: string, offset: number): string {
   // Inside Markdown `](...)` destinations, wrap paths with whitespace or parentheses in `<...>` so link syntax stays valid.

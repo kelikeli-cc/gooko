@@ -1,7 +1,7 @@
 import Foundation
 
-/// Single-source Markdown stripper shared by offline local search (`HistoryCacheStore`)
-/// and conversation list previews (`HomeShellView`).
+/// Markdown as plain text for what this app makes a line of itself: offline local search (`HistoryCacheStore`) and a
+/// routine's summary. The one-line previews of messages come from the server (src/shared/plain-preview.ts).
 public enum MarkdownPlainText {
     private static let regexes: [(regex: NSRegularExpression, template: String)] = {
         let specs: [(String, NSRegularExpression.Options, String)] = [

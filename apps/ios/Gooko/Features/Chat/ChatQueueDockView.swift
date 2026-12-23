@@ -164,13 +164,7 @@ public struct ChatQueueDockView: View {
     }
 
     private func displayText(for item: QueuedMessage) -> String {
-        if item.sender?.kind == "system" || TimelinePolicy.isTriggerIntent(item.intent) {
-            return TimelinePolicy.buildSystemTrigger(
-                id: item.id, intent: item.intent, name: item.sender?.name, details: item.details, body: item.text,
-                time: nil
-            ).title
-        }
-        return item.text
+        item.trigger?.line.words ?? item.text
     }
 
     /// On its way to the agent: what it waits for, and its text; no actions until the agent has it.

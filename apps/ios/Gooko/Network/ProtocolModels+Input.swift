@@ -44,8 +44,6 @@ public struct SecretOutcomeDetail: Codable, Sendable, Equatable {
         self.name = name
         self.action = action
     }
-
-    public var isCancelled: Bool { action == "cancelled" }
 }
 
 public enum InputDetails: Codable, Sendable, Equatable {
@@ -57,6 +55,12 @@ public enum InputDetails: Codable, Sendable, Equatable {
     case answer(request: String, answers: [AnsweredItem], note: String?)
     case peer(assistantId: String, conversationId: String, name: String)
     case unknown(kind: String)
+
+    /// The outcomes of the background commands it tells of.
+    public var jobs: [JobOutcomeDetail] {
+        if case .job(let jobs, _) = self { return jobs }
+        return []
+    }
 
     private enum CodingKeys: String, CodingKey {
         case kind, jobs, failed, prNumbers, failedChecks, hasConflict, commentCount, summaryBody

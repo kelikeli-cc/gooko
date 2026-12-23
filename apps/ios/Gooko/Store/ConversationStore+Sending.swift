@@ -11,15 +11,20 @@ public struct SendingMessage: Sendable, Equatable {
     let queuedIds: Set<String>
     /// An assistant's message the host holds (`HandoffMessage.sender`).
     var sender: QueuedSender? = nil
-    var intent: String? = nil
     var details: InputDetails? = nil
+    /// Set when it is Gooko waking the agent, not a message (`HandoffMessage.trigger`).
+    var trigger: SystemTrigger? = nil
     var answers: [AnsweredItem] = []
 
     /// How it is drawn until the stored message replaces it.
     public var item: DisplayItem {
-        if (sender?.kind == "system") || TimelinePolicy.isTriggerIntent(intent) {
-            return TimelinePolicy.systemTriggerNotice(
-                id: "sending-\(key)", intent: intent, name: sender?.name, details: details, body: text, time: nil)
+        if let trigger {
+            // No turn took it in yet: a line of its own.
+            return .trigger(
+                id: "sending-\(key)",
+                trigger: SystemTriggerItem(
+                    line: trigger.line, jobs: details?.jobs ?? [], body: trigger.body,
+                    absorbable: false))
         }
         return .user(id: "sending-\(key)", text: text, files: files, answers: answers, sender: sender)
     }
@@ -64,8 +69,8 @@ extension ConversationViewModel {
             mine[item.key]
                 ?? SendingMessage(
                     key: item.key, text: item.text, files: item.files ?? [], afterSeq: item.afterSeq,
-                    queuedIds: queued, sender: item.sender, intent: item.intent, details: item.details,
-                    answers: item.answers ?? [])
+                    queuedIds: queued, sender: item.sender, details: item.details,
+                    trigger: item.trigger, answers: item.answers ?? [])
         }
         return unshown(host + sending.filter { !listed.contains($0.key) })
     }
@@ -83,8 +88,7 @@ extension ConversationViewModel {
         }
         var rest: [SendingMessage] = []
         for message in messages {
-            let isTrigger = (message.sender?.kind == "system") || TimelinePolicy.isTriggerIntent(message.intent)
-            if isTrigger {
+            if message.trigger != nil {
                 if storedTriggers > 0 {
                     storedTriggers -= 1
                     continue

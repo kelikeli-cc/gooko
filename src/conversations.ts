@@ -39,7 +39,8 @@ import { executeQueueMutation, type QueueMutation, toPublicQueue } from "./conve
 import * as runState from "./conversation-runs.ts";
 import type { Listener, Runtime } from "./conversation-runtime.ts";
 import * as rt from "./conversation-runtime.ts";
-import { fitProjectedEntry, fitProjectedPage, projectEntries } from "./entry-projection.ts";
+import { projectEntries } from "./entry-projection-batch.ts";
+import { fitProjectedEntry, fitProjectedPage } from "./entry-projection-fit.ts";
 import { loadPiImagesForFiles } from "./files/ingest.ts";
 import { FileProjectionScanner } from "./files/projection.ts";
 import { conversationSessionDir, type GookoHome, piEnv, userEnv } from "./home.ts";
@@ -500,8 +501,7 @@ export class ConversationHost {
   }
 
   #broadcastEntryUpdated(id: string, entryId: string, mediaRev: number): void {
-    const runtime = this.#runtimes.get(id);
-    const row = runtime?.listeners.size ? this.#store.entryById(id, entryId) : undefined;
+    const row = this.#runtimes.get(id)?.listeners.size ? this.#store.entryById(id, entryId) : undefined;
     const entry = row ? fitProjectedEntry(projectEntries(this.#home, this.#store, id, [row])[0]!) : undefined;
     if (entry) this.#broadcast(id, (epoch, seq) => ({ t: "entry_updated", conversation: id, epoch, seq, mediaRev, entry }));
   }

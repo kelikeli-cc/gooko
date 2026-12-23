@@ -13,13 +13,14 @@ public struct HandoffMessage: Codable, Sendable, Equatable, Identifiable {
     public let intent: String?
     public let details: InputDetails?
     public let answers: [AnsweredItem]?
+    public let trigger: SystemTrigger?
     public let createdAt: Double
 
     /// As the dock shows a queued message (nothing to edit: the agent does not have it yet).
     public var asQueued: QueuedMessage {
         QueuedMessage(
             id: id, mode: mode == "steer" ? "steer" : "follow_up", text: text, files: files, sender: sender,
-            intent: intent, details: details, answers: answers, createdAt: createdAt)
+            intent: intent, details: details, answers: answers, trigger: trigger, createdAt: createdAt)
     }
 }
 

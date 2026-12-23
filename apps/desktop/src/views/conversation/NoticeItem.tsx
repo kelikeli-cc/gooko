@@ -4,7 +4,6 @@ import * as stylex from "@stylexjs/stylex";
 import { memo, type ReactNode } from "react";
 import { colors } from "@/theme/tokens.stylex";
 import type { ProjectedEntry, ProjectedNotesHeadline } from "../../../../../src/protocol.ts";
-import { safeSlice } from "../../../../../src/shared/message-format.ts";
 import { type GookoClient, useClient } from "../../client.ts";
 import { Markdown } from "../../components/Markdown.tsx";
 import { SuggestionInlineActions } from "../tasks/SuggestionInlineActions.tsx";
@@ -98,12 +97,9 @@ export const NoticeEntryRow = memo(function NoticeEntryRow({
       />
     );
   } else if (notice.kind === "dream") {
-    const short = !notice.body.includes("\n") && notice.body.length <= 60;
-    const summary = notice.body.split(/[。；\n]/)[0]?.trim() || notice.body;
-    const label = short ? notice.body : summary.length > 64 ? `${safeSlice(summary, 0, 63)}…` : summary;
     node = (
-      <NotesLine label={label} itemId={entry.id} highlighted={highlighted}>
-        {short ? null : <Markdown client={client}>{notice.body}</Markdown>}
+      <NotesLine label={notice.preview ?? notice.body} itemId={entry.id} highlighted={highlighted}>
+        {(notice.preview ?? notice.body) === notice.body ? null : <Markdown client={client}>{notice.body}</Markdown>}
       </NotesLine>
     );
   } else if (notice.cards && notice.cards.length > 0) {
