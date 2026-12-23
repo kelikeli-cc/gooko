@@ -26,15 +26,6 @@ const TEXT = {
     en: `The update’s version doesn’t match (expected ${want}, got ${got})`,
     "zh-CN": `更新包版本信息不匹配（期望 ${want}，实际 ${got}）`,
   }),
-  installingCuaDriver: {
-    en: "Installing CuaDriver, which lets Gooko see the screen, click and type. A guide for two macOS permissions opens next.",
-    "zh-CN": "正在安装 CuaDriver，Gooko 靠它看屏幕、点击和输入。装好后会弹出引导，带你打开两项系统权限。",
-  },
-  cuaDriverDone: { en: "All set. Close this window and go back to Gooko.", "zh-CN": "都好了，关掉这个窗口，回到 Gooko 就行" },
-  cuaDriverFailed: {
-    en: "Not finished yet. Go back to Gooko to see what is left; you can start the installation again there.",
-    "zh-CN": "还没全部完成。回到 Gooko 看看还差哪一步，也可以在那里重新安装。",
-  },
   notConnected: { en: "Not connected to the server", "zh-CN": "未连接到服务端" },
   serverDidNotStop: { en: "The previous server didn’t stop within 190s", "zh-CN": "旧版服务端在 190 秒内未能停止" },
   serverDidNotStart: (seconds: number, log?: string) => ({

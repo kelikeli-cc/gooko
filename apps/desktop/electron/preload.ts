@@ -37,7 +37,6 @@ const bridge: Required<DesktopBridge> = {
   unpair: () => ask("gooko:unpair"),
   openScreenSharing: () => ask("gooko:openScreenSharing"),
   openSystemSettings: (pane) => ask("gooko:openSystemSettings", pane),
-  installComputerControl: () => ask("gooko:installComputerControl"),
   openLocalPath: (targetPath) => ask("gooko:openLocalPath", targetPath),
   revealInFinder: (targetPath) => ask("gooko:revealInFinder", targetPath),
   pickDirectory: () => ask("gooko:pickDirectory"),

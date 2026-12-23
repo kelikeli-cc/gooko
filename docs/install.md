@@ -220,7 +220,7 @@ node src/cli.ts doctor --export diagnostics.json
 The export is one file to share when asking for help: no keys, sign-ins, addresses or folder names, and only the
 problem lines of the log (read it before you share it). The app shows the same checks in Settings → Updates & about
 → System status, and **Export diagnostics** there writes the same file. The optional tools (the GitHub CLI and
-whether it is signed in, agent-browser, agent-device, cua-driver, Google Chrome, ffmpeg) have a line each, marked `--`:
+whether it is signed in, agent-browser, agent-device, cua-driver, a browser it can use, ffmpeg) have a line each, marked `--`:
 a missing one says which feature is off and how to get it, and never makes `doctor` fail.
 The terminal's view can differ from the service's (its `PATH`, its environment); the app's is the service's.
 

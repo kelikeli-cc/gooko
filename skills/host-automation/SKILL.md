@@ -6,12 +6,13 @@ description: Use your person's own signed-in browser on the host Mac (`browser_l
 # Host Automation (browser and desktop on the host Mac)
 
 Both tools run on cua-driver, which your person installs (Settings → Browser & computer use shows how), not Gooko: the
-browser also needs Google Chrome, native apps need Accessibility and Screen Recording allowed for it. When a call
+browser also needs Google Chrome, Edge or Brave, native apps need Accessibility and Screen Recording allowed for it
+(the browser works without). When a call
 answers `CUA_NOT_INSTALLED` or the browser is not available, say so in your summary, with what you could not do, and
 do not install anything yourself.
 
 ## Your person's browser (`browser_list_tools` / `browser_call`)
-- A Chrome of your person's own (cua-driver, their own profile): logins and cookies stay across sessions, it runs in the background and never takes the screen. Other people on this Gooko have their own; never touch theirs.
+- A browser of your person's own (Chrome, else Edge or Brave; cua-driver, their own profile): logins and cookies stay across sessions, it runs in the background and never takes the screen. Other people on this Gooko have their own; never touch theirs.
 - Prefer it over ad-hoc headless browsers for signed-in sites and long-lived sessions. A page under test goes through `agent-browser` instead (the `device-testing` skill).
 - Typical flow:
   1. `browser_call({ name: "open", args: { url: "https://...", snapshot: true } })`, or `snapshot` on the page already open.

@@ -199,7 +199,7 @@ export function scanScript(script: string): { readonly strings: string[]; readon
 /**
  * Checks a `run_script` body before it goes to the driver, which runs it on its own: Gooko never sees the calls inside.
  * So this reads the script text for what a direct call would be refused: blocked chords (keys may be spread over
- * several literals), other people's browser windows (their pids, or Chrome by name while theirs runs) and secure
+ * several literals), other people's browser windows (their pids, or Chrome, Edge and Brave by name while theirs runs) and secure
  * fields (a token seen as one, or typing next to a password-like target). It catches mistakes, not a script built to
  * hide its target (a pid from `listWindows`, a row number): like the shell, that is not what these guards are for
  * (docs/multi-user.md §0.1).
@@ -223,13 +223,13 @@ export function inspectRunScript(
   if (deps.foreignPids.size > 0) {
     const numbers = [...code.matchAll(/\b\d+\b/g)].map((m) => m[0]).concat(strings.filter((s) => /^\d+$/.test(s.trim())));
     const foreignPid = numbers.some((n) => deps.foreignPids.has(Number(n)));
-    if (foreignPid || strings.some((s) => /chrom(e|ium)/i.test(s))) {
+    if (foreignPid || strings.some((s) => /chrom(e|ium)|microsoft edge|msedge|edgemac|brave/i.test(s))) {
       return {
         ok: false,
         code: "FOREIGN_WINDOW",
         error: foreignPid
           ? "That window belongs to someone else using this Mac. Leave it alone."
-          : "Someone else's Chrome is running on this Mac and a script cannot tell theirs from yours: leave Chrome out of scripts. Web pages go through the browser tool (browser_call).",
+          : "Someone else's browser is running on this Mac and a script cannot tell theirs from yours: leave Chrome, Edge and Brave out of scripts. Web pages go through the browser tool (browser_call).",
       };
     }
   }

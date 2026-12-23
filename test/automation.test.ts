@@ -308,6 +308,8 @@ test("the cua-driver daemon runs under launchd with a policy that refuses every 
   assert.ok(plist.includes(`<string>${CUA_DAEMON_LABEL}</string>`));
   assert.ok(plist.includes("<key>CUA_DRIVER_POLICY_FILE</key>\n    <string>/Users/a&amp;b/.gooko/server/cua-driver-policy.rego</string>"));
   assert.ok(plist.includes("<string>serve</string>"));
+  // With its gate the driver refuses the browser too until both permissions are there, and opens a guide of its own.
+  assert.ok(plist.includes("<string>--no-permissions-gate</string>"));
 
   const sha = "4070e61169b4f0495a74116aabcf4c002a4967381c54a7e69cfa251f7af50aba";
   assert.deepEqual(
@@ -550,6 +552,32 @@ test("pickBrowserWindow skips hidden untitled Chrome helper windows and openForL
   assert.deepEqual(calls.at(-1), ["bring_to_front", { pid: process.pid, window_id: 10273 }]);
 });
 
+test("the sign-in window opens without the Accessibility permission, and still fails when it stayed behind", async () => {
+  // What cua-driver 0.78.0 answered without the permission: in front, but the focused window cannot be read.
+  let inFront = true;
+  const driver = {
+    installed: () => true,
+    end: async () => undefined,
+    call: async (_key: string, tool: string): Promise<DriverResult> => {
+      if (tool === "browser_prepare") return { ok: true, text: "", data: { prepared_pid: process.pid } };
+      if (tool === "list_windows") return { ok: true, text: "", data: { windows: [{ window_id: 7, layer: 0, is_on_screen: true, title: "" }] } };
+      if (tool === "get_browser_state") return { ok: true, text: "", data: { target_id: "bt-1", tabs: [{ tab_id: "t1", active: true }] } };
+      if (tool !== "bring_to_front") return { ok: true, text: "" };
+      return {
+        ok: false,
+        code: "bring_to_front_exact_window_unverified",
+        text: "not verified",
+        data: { process_activated: true, exact_window_effect: { front_in_process_on_display: inFront }, observed: { focused_window_id: null } },
+      };
+    },
+  };
+  const browser = new BrowserController("u-login-unseen", driver, new LeaseManager());
+  assert.equal((await browser.openForLogin("/tmp")).running, true);
+  inFront = false;
+  await assert.rejects(browser.openForLogin("/tmp"), /bring the browser to the front/);
+  await browser.stop();
+});
+
 test("a browser opening on a 'Restore pages?' bubble binds its tab window, and a crashed profile is marked clean before launch", async () => {
   const calls: [string, Record<string, unknown>][] = [];
   const driver = {
@@ -648,6 +676,8 @@ test("inspectRunScript refuses blocked chords, other people's windows and passwo
     "await cua.getApp({pid: 4242, windowId: 7})",
     'await cua.call("click", {pid: "4242", x: 1, y: 1})',
     'await cua.getApp("Google Chrome")',
+    'await cua.getApp("Microsoft Edge")',
+    'await cua.getApp("Brave Browser")',
   ]) {
     const r = inspectRunScript({ script }, foreign);
     assert.equal(!r.ok && r.code, "FOREIGN_WINDOW", script);

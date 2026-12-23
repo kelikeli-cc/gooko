@@ -24,10 +24,11 @@ import { isBlockedHotkey } from "./computer-hotkeys.ts";
 import { CuaSessions, SESSION_TOOLS } from "./computer-sessions.ts";
 import { type ReadScope, SnapshotTracker, withElements } from "./computer-snapshots.ts";
 import { type CuaDaemonKeeper, driverPermissions } from "./cua-daemon.ts";
+import type { CuaSetup, DriverPermissions } from "./cua-setup.ts";
 import { HostActivity } from "./host-activity.ts";
 import type { LeaseInfo, LeaseManager } from "./lease.ts";
 import { type McpCallResponse, type McpToolSchema, StdioMcpClient } from "./mcp-stdio.ts";
-import { olderThanTested, TESTED_CUA_DRIVER } from "./shared/cua-driver.ts";
+import { type CuaInstallState, olderThanTested, TESTED_CUA_DRIVER } from "./shared/cua-driver.ts";
 
 const MACOS_CUA_CANDIDATES = ["/Applications/CuaDriver.app/Contents/MacOS/cua-driver", "/opt/homebrew/bin/cua-driver", "/usr/local/bin/cua-driver"];
 /** Where the driver's Linux installer puts it (cua.ai/docs/cua-driver), before PATH. */
@@ -158,6 +159,7 @@ export interface ComputerStatus {
   readonly accessibility?: boolean;
   readonly screenRecording?: boolean;
   readonly permissionsDetail?: string;
+  readonly setup?: { readonly granting: boolean; readonly install?: CuaInstallState };
   readonly toolCount: number;
   readonly lease?: LeaseInfo;
   readonly error?: string;
@@ -237,15 +239,24 @@ function parseMcpContent(
 const NOT_INSTALLED =
   "CuaDriver is not installed on the host Mac. Your person sets it up in Gooko's Settings → Browser & computer use (one install and two macOS permissions).";
 
+const NOT_ALLOWED =
+  "macOS does not allow CuaDriver to control apps on the host Mac yet. Your person allows it in Gooko's Settings → Browser & computer use (Accessibility and Screen Recording). The browser tool works without it.";
+
 const SETTING_UP =
   "CuaDriver was just installed and is still being set up. Your person finishes its guide, or grants the permissions in Gooko's Settings → Browser & computer use; then try again.";
 /** How long a driver that just appeared may be in its own guide. */
 const GUIDE_MS = 10 * 60_000;
 const LOOK_AGAIN_MS = 15_000;
+/** A daemon that still says no after it was started again is not started again at every look. */
+const RESTART_EVERY_MS = 60_000;
+
+const allowed = (p: Partial<DriverPermissions> | undefined) => p?.accessibility === true && p.screenRecording === true;
 
 export interface DriverSetup {
   /** Keeps the driver's daemon Gooko's own (the live install only). */
-  readonly daemon?: Pick<CuaDaemonKeeper, "has" | "ready" | "forget"> | undefined;
+  readonly daemon?: (Pick<CuaDaemonKeeper, "has" | "ready" | "forget"> & Partial<Pick<CuaDaemonKeeper, "restart">>) | undefined;
+  /** Installs the driver and has macOS ask for its permissions, when the owner says so in Settings. */
+  readonly app?: Pick<CuaSetup, "install" | "state" | "grant" | "granting" | "permissions" | "stop"> | undefined;
   /** The driver was not there before and is now. */
   readonly installed?: () => void;
 }
@@ -270,6 +281,10 @@ export class ComputerController {
   #appearedAt = Number.NEGATIVE_INFINITY;
   #watch: NodeJS.Timeout | undefined;
   #stopped = false;
+  /** macOS allowed the driver both permissions when last asked. */
+  #allowed = false;
+  #restarting: Promise<void> | undefined;
+  #restartedAt = Number.NEGATIVE_INFINITY;
 
   constructor(leases: LeaseManager, people: ComputerPeople = NO_PEOPLE, host: HostActivity = new HostActivity(), setup: DriverSetup = {}) {
     this.#setup = setup;
@@ -286,6 +301,7 @@ export class ComputerController {
     const bin = findCuaDriverBinary(process.env, { fresh: true });
     if (!bin) {
       this.#absent = true;
+      this.#allowed = false;
       this.#setup.daemon?.forget();
     } else if (this.#absent) {
       this.#absent = false;
@@ -294,6 +310,48 @@ export class ComputerController {
       this.#setup.installed?.();
     }
     return bin;
+  }
+
+  /** Puts the driver on this Mac in the background; `status()` says how far it is. */
+  install(): void {
+    const { app, daemon } = this.#setup;
+    if (!app || this.#look()) return;
+    void app.install().then(async (done) => {
+      const bin = done && !this.#stopped ? this.#look() : undefined;
+      if (!bin) return;
+      // Gooko put it there: no guide of its own is open, and the browser can be used at once.
+      this.#appearedAt = Number.NEGATIVE_INFINITY;
+      await daemon?.ready(bin);
+    });
+  }
+
+  /** Has macOS ask the person at this Mac for the permissions that are missing. */
+  grant(): void {
+    const bin = this.#look();
+    if (!bin || !this.#setup.app) return;
+    void this.#setup.app.grant(bin).then(() => (this.#stopped ? undefined : this.#permissions(bin)));
+  }
+
+  /** What macOS allows the driver now. A daemon that was started before it was allowed does not know: it starts again. */
+  async #permissions(bin: string): Promise<DriverPermissions | undefined> {
+    const now = await this.#setup.app?.permissions(bin);
+    this.#allowed = allowed(now);
+    if (!this.#allowed) return now;
+    const daemon = await driverPermissions(bin);
+    if (daemon && !allowed(daemon) && Date.now() - this.#restartedAt > RESTART_EVERY_MS) {
+      this.#restartedAt = Date.now();
+      this.#restarting = (async () => {
+        await this.#setup.daemon?.ready(bin);
+        await this.#setup.daemon?.restart?.(bin);
+        const client = this.#client;
+        this.#client = undefined;
+        await client?.close().catch(() => undefined);
+      })().finally(() => {
+        this.#restarting = undefined;
+      });
+    }
+    await this.#restarting;
+    return now;
   }
 
   /** Its daemon is not Gooko's yet and its own guide may be open: a restart would break into it. */
@@ -327,6 +385,7 @@ export class ComputerController {
   async #getClient(): Promise<StdioMcpClient | undefined> {
     const bin = findCuaDriverBinary();
     if (!bin) return undefined;
+    await this.#restarting;
     // A browser needs neither permission, so without them this holds only while the guide may be open.
     if (Date.now() - this.#appearedAt < GUIDE_MS && (await this.#inGuide(bin))) return undefined;
     // Before the connection: the daemon may be replaced by one with Gooko's policy.
@@ -388,6 +447,7 @@ export class ComputerController {
   async stop(): Promise<void> {
     this.#stopped = true;
     clearInterval(this.#watch);
+    this.#setup.app?.stop();
     this.#recordings.clear();
     this.#leases.forceRelease("computer");
     await this.#client?.close();
@@ -395,6 +455,12 @@ export class ComputerController {
   }
 
   async status(options: { connect?: boolean } = {}): Promise<ComputerStatus> {
+    const status = await this.#status(options);
+    const { app } = this.#setup;
+    return app ? { ...status, setup: { granting: app.granting, ...(app.state ? { install: app.state } : {}) } } : status;
+  }
+
+  async #status(options: { connect?: boolean }): Promise<ComputerStatus> {
     const binaryPath = this.#look();
     if (!binaryPath) {
       return {
@@ -470,6 +536,12 @@ export class ComputerController {
             }
           }
         } catch {}
+      }
+
+      if (allowed({ accessibility, screenRecording })) this.#allowed = true;
+      else if (accessibility !== undefined && screenRecording !== undefined) {
+        const now = await this.#permissions(binaryPath);
+        ({ accessibility, screenRecording } = now ?? { accessibility, screenRecording });
       }
 
       // Invalidate cached update check whenever the binary path or reported version changes.
@@ -591,6 +663,12 @@ export class ComputerController {
         ok: false,
         ...this.#unavailable(),
       };
+    }
+    // The daemon runs without them for the browser's sake; what it would do to an app then fails in odd ways.
+    if (!this.#allowed && this.#setup.app) {
+      const permissions = await this.#permissions(findCuaDriverBinary() ?? "");
+      if (permissions && !this.#allowed)
+        return { ok: false, code: "CUA_UNAVAILABLE", reason: "app_control_not_allowed", next_step: "check_permissions", error: NOT_ALLOWED };
     }
 
     // 1. Block dangerous session-level hotkeys (lock screen, log out, sleep, shutdown).

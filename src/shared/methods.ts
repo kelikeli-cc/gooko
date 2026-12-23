@@ -91,6 +91,8 @@ export const METHODS = {
   dismiss_onboarding: { area: "settings", access: "self", mutating: true },
   browser_open_login: { area: "settings", access: "self" },
   browser_stop: { area: "settings", access: "self" },
+  computer_install: { area: "settings", access: "owner", mutating: true },
+  computer_grant: { area: "settings", access: "owner" },
   computer_check_permissions: { area: "settings", access: "self" },
   create_pairing: { area: "connection", access: "self" },
   rename_device: { area: "core", access: "device", mutating: true },

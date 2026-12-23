@@ -5,6 +5,23 @@
 /** Older drivers have known problems this release works around or cannot fix. */
 export const TESTED_CUA_DRIVER = "0.78.0";
 
+/** Why an install ended: no download, no right to write to /Applications, or anything else (a wrong file, no space). */
+export type CuaInstallFailure = "download" | "permission" | "other";
+export type CuaInstallState =
+  | { readonly phase: "downloading"; readonly percent: number }
+  | { readonly phase: "installing" }
+  | { readonly phase: "failed"; readonly reason: CuaInstallFailure };
+
+/** That release's archive as GitHub serves it, and who signed the app in it (src/cua-setup.ts checks all of it). */
+export const CUA_DRIVER_RELEASE = {
+  url: `https://github.com/trycua/cua/releases/download/cua-driver-rs-v${TESTED_CUA_DRIVER}/cua-driver-rs-${TESTED_CUA_DRIVER}-darwin-universal.tar.gz`,
+  size: 74_268_522,
+  sha256: "546c5d851bb98229ad40180dc990d00951d51564fa1e5c45d88b89d1216a8248",
+  appPath: `cua-driver-rs-${TESTED_CUA_DRIVER}-darwin-universal/CuaDriver.app`,
+  bundleId: "com.trycua.driver",
+  teamId: "YCK386LBJ7",
+};
+
 /**
  * cua.ai's installer pinned to the tested release, then the driver's own guide through the two permissions; run again,
  * it updates and keeps them. Without `NO_CONNECT` the installer also adds itself to the person's Claude Code, Codex and

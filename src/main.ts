@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { findCuaDriverBinary } from "./computer-control.ts";
 import { ConversationHost } from "./conversations.ts";
 import { CuaDaemonKeeper, ensureCuaDaemon } from "./cua-daemon.ts";
+import { askDriverApp, CuaSetup, installCuaDriver } from "./cua-setup.ts";
 import { ensurePersonGooko } from "./gooko/person.ts";
 import { Gooko } from "./gooko.ts";
 import { gookoHome, hostProxy, prepareHome, withoutPassword } from "./home.ts";
@@ -66,7 +67,12 @@ const cuaDaemon =
   !smoke && process.platform === "darwin" && home.root === join(homedir(), ".gooko")
     ? new CuaDaemonKeeper((bin) => ensureCuaDaemon(serverDir, bin))
     : undefined;
-const gooko = new Gooko(home, store, host, { maxRunningSessions, secrets, cuaDaemon, ...(smoke ? { scheduler: false, autoGreet: false } : {}) });
+// The driver's own processes send its maker usage counts unless told not to.
+process.env.CUA_DRIVER_RS_TELEMETRY_ENABLED ??= "0";
+const cuaApp =
+  !smoke && process.platform === "darwin" ? new CuaSetup({ install: installCuaDriver, ask: askDriverApp, proxy: () => hostProxy(home) }) : undefined;
+const driver = { daemon: cuaDaemon, app: cuaApp };
+const gooko = new Gooko(home, store, host, { maxRunningSessions, secrets, driver, ...(smoke ? { scheduler: false, autoGreet: false } : {}) });
 const setHold = (on: boolean) => {
   host.beginDrain(on);
   gooko.setHold(on);

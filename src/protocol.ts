@@ -1,6 +1,7 @@
 // The client protocol (docs/architecture.md, "Client protocol"): per conversation, a snapshot and then numbered updates. A client that sees a
 // gap in `seq` or a new `epoch` subscribes again and gets a fresh snapshot. Commands carry an idempotency key.
 import type { ClientLanguage } from "./client-errors.ts";
+import type { CuaInstallState } from "./shared/cua-driver.ts";
 import type { DraftPart, DraftToolCall } from "./shared/draft-parts.ts";
 import type { ToolReceipt } from "./shared/receipts.ts";
 import type { ToolStep } from "./shared/tool-step.ts";
@@ -992,7 +993,7 @@ export interface AutomationStatusResponse {
   readonly browser: {
     readonly settings: AutomationControlSettings;
     readonly available: boolean;
-    /** Google Chrome is on the host; missing from a server that does not say. */
+    /** A browser cua-driver can use (Google Chrome, Microsoft Edge or Brave) is on the host; missing from a server that does not say. */
     readonly chrome?: boolean;
     readonly running: boolean;
     readonly profileDir: string;
@@ -1013,6 +1014,8 @@ export interface AutomationStatusResponse {
     readonly accessibility?: boolean;
     readonly screenRecording?: boolean;
     readonly permissionsDetail?: string;
+    /** The server installs the driver and asks for its permissions itself (`computer_install`, `computer_grant`); missing from one that does not. */
+    readonly setup?: { readonly granting: boolean; readonly install?: CuaInstallState };
     readonly toolCount: number;
     readonly lease?: AutomationLeaseView;
     readonly error?: string;

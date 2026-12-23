@@ -8,6 +8,7 @@ import type { SaveAssistantInput } from "../assistant.ts";
 import { resolveAvatarInput } from "../avatar-store.ts";
 import type { BrowserController } from "../browser-control.ts";
 import { type ClientLanguage, clientError } from "../client-errors.ts";
+import type { ComputerController } from "../computer-control.ts";
 import { parseQueueMutation } from "../conversation-queue.ts";
 import type { ConversationHost } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
@@ -67,6 +68,7 @@ export interface GookoRequestContext {
   readonly modelsReady: () => void;
   readonly firstModel: Pick<FirstModel, "choose" | "view">;
   readonly browser: BrowserController;
+  readonly computer: Pick<ComputerController, "install" | "grant">;
   readonly keepAwake: KeepAwakeController;
   readonly secrets: SecretVault;
   readonly syncingSessions: Set<string>;
