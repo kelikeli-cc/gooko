@@ -3,9 +3,10 @@ import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { mayReadPath } from "../access.ts";
 import type { GookoHome } from "../home.ts";
+import { parseGookoUri } from "../shared/gooko-uri.ts";
 import type { Store } from "../store.ts";
 import { archiveHostFileAsync, archiveHostFileSync } from "./ingest.ts";
-import { extractMarkdownTargets, parseGookoFsUri } from "./markdown-rewrite.ts";
+import { extractMarkdownTargets } from "./markdown-rewrite.ts";
 import { bumpConversationMediaRev, insertFileRef, queryEntryFileRefs, queryPendingFileEntries, writeFileScan } from "./store.ts";
 import { extractToolImagePaths, resolveTarget, type TargetContext, toolImageRoots } from "./target.ts";
 import { FILE_SCANNER_VERSION, type FileRefRow, type FileRole } from "./types.ts";
@@ -43,9 +44,9 @@ export function extractEntryFileTargets(entry: unknown): EntryFileTarget[] {
         let probeTarget = hit.target;
         if (hit.isGookoScheme) {
           // Model-written `gooko://fs?...` is untrusted: probe its path through standard resolveTarget + mayReadPath.
-          const fsUri = parseGookoFsUri(hit.target);
-          if (!fsUri) continue;
-          probeTarget = fsUri.path;
+          const uri = parseGookoUri(hit.target);
+          if (uri?.kind !== "fs") continue;
+          probeTarget = uri.path;
         }
         const item: EntryFileTarget = { target: hit.target, role: hit.role, probeTarget };
         // Keep distinct roles separate so `![doc](/a.pdf)` never shadows `[doc](/a.pdf)`.

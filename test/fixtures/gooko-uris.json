@@ -1,0 +1,139 @@
+{
+  "files": {
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": {
+      "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "name": "report.pdf",
+      "mediaType": "application/pdf",
+      "size": 100,
+      "sourcePath": "/Users/me/My Docs/report.pdf"
+    },
+    "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd": {
+      "id": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "name": "upload.png",
+      "mediaType": "image/png",
+      "size": 10
+    }
+  },
+  "parse": [
+    {
+      "uri": " GOOKO://FILES/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB#L12-L20 ",
+      "parsed": {
+        "kind": "file",
+        "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "line": 12,
+        "lineEnd": 20
+      }
+    },
+    {
+      "uri": "gooko://files/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb#12",
+      "parsed": {
+        "kind": "file",
+        "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "line": 12
+      }
+    },
+    {
+      "uri": "gooko://files/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb#L20-L12",
+      "parsed": {
+        "kind": "file",
+        "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "line": 20
+      }
+    },
+    {
+      "uri": "gooko://files/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb#section",
+      "parsed": {
+        "kind": "file",
+        "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+    },
+    {
+      "uri": "gooko://files/not-a-sha",
+      "parsed": {
+        "kind": "unknown"
+      }
+    },
+    {
+      "uri": "gooko://fs?kind=file&path=%2FUsers%2Fme%2FC%2B%2B%20doc.pdf#L3",
+      "parsed": {
+        "kind": "fs",
+        "path": "/Users/me/C++ doc.pdf",
+        "fsKind": "file",
+        "line": 3
+      }
+    },
+    {
+      "uri": "gooko://fs/?path=%2FUsers%2Fme%2Fa+b",
+      "parsed": {
+        "kind": "fs",
+        "path": "/Users/me/a b"
+      }
+    },
+    {
+      "uri": "gooko://fs?kind=dir",
+      "parsed": {
+        "kind": "unknown"
+      }
+    },
+    {
+      "uri": "gooko://pending?kind=img&name=shot.png",
+      "parsed": {
+        "kind": "pending",
+        "targetKind": "img",
+        "name": "shot.png"
+      }
+    },
+    {
+      "uri": "gooko://pair#secret",
+      "parsed": {
+        "kind": "unknown"
+      }
+    },
+    {
+      "uri": "https://example.com/gooko://files",
+      "parsed": null
+    }
+  ],
+  "humanize": [
+    {
+      "why": "a path with a space keeps the link whole",
+      "markdown": "[r](gooko://files/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb#L3)",
+      "text": "[r](</Users/me/My Docs/report.pdf#L3>)"
+    },
+    {
+      "why": "outside a link destination it is written plain",
+      "markdown": "See gooko://files/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb, then go.",
+      "text": "See /Users/me/My Docs/report.pdf, then go."
+    },
+    {
+      "why": "an upload has only its name",
+      "markdown": "![u](gooko://files/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd)",
+      "text": "![u](upload.png)"
+    },
+    {
+      "why": "a file not in the list stays",
+      "markdown": "[x](gooko://files/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)",
+      "text": "[x](gooko://files/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc)"
+    },
+    {
+      "why": "a live folder",
+      "markdown": "[d](gooko://fs/?kind=dir&path=%2FUsers%2Fme%2Fa%28b%29#L3-L4)",
+      "text": "[d](</Users/me/a(b)#L3-L4>)"
+    },
+    {
+      "why": "two on a line, and one with no path",
+      "markdown": "[a](gooko://fs?path=%2Fa) [b](gooko://fs?path=%2Fb) [c](gooko://fs?kind=dir)",
+      "text": "[a](/a) [b](/b) [c](gooko://fs?kind=dir)"
+    },
+    {
+      "why": "code is shown as written, fenced or in a span",
+      "markdown": "~~~\ngooko://files/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n~~~\n``a ` gooko://files/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb`` and gooko://files/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "text": "~~~\ngooko://files/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n~~~\n``a ` gooko://files/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb`` and /Users/me/My Docs/report.pdf"
+    },
+    {
+      "why": "a lone backtick opens nothing",
+      "markdown": "it`s [d](gooko://fs?path=%2Fd)",
+      "text": "it`s [d](/d)"
+    }
+  ]
+}

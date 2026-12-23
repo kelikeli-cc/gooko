@@ -82,7 +82,8 @@ public struct ToolFileItem: Codable, Sendable, Equatable, Hashable {
     public var isInline: Bool { source == "inline" }
 }
 
-/// Parsed `gooko://` resource URI (`files`, `fs`, `pending`, or trapped `unknown`).
+/// Parsed `gooko://` resource URI (`files`, `fs`, `pending`, or trapped `unknown`), read as the server and the desktop
+/// app read it (`src/shared/gooko-uri.ts`): `test/fixtures/gooko-uris.json` holds the cases both run.
 public enum GookoURI: Sendable, Equatable {
     case file(id: String, line: Int?, lineEnd: Int?)
     case fs(path: String, kind: String?, line: Int?, lineEnd: Int?)
@@ -96,7 +97,7 @@ public enum GookoURI: Sendable, Equatable {
     private static let lineFragmentRegex = try? NSRegularExpression(
         pattern: #"^L?(\d+)(?:-L?(\d+))?$"#, options: [.caseInsensitive])
 
-    /// `L10`, `L10-L20`, `L10-20` or `10`, as the desktop app reads it (`LINE_FRAGMENT_RE`).
+    /// `L10`, `L10-L20`, `L10-20` or `10`.
     private static func parseLineFragment(_ fragment: String?) -> (Int?, Int?) {
         guard let fragment, !fragment.isEmpty, let regex = lineFragmentRegex else { return (nil, nil) }
         let ns = fragment as NSString
@@ -118,30 +119,28 @@ public enum GookoURI: Sendable, Equatable {
             return .unknown(raw: trimmed)
         }
         let (line, lineEnd) = parseLineFragment(comps.fragment)
+        let query = comps.percentEncodedQuery ?? ""
         switch host {
         case "files":
             let id = comps.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased()
             guard isValidFileId(id) else { return .unknown(raw: trimmed) }
             return .file(id: id, line: line, lineEnd: lineEnd)
         case "fs":
-            guard let targetPath = comps.queryItems?.first(where: { $0.name == "path" })?.value, !targetPath.isEmpty
-            else {
+            guard let targetPath = queryValue("path", in: query), !targetPath.isEmpty else {
                 return .unknown(raw: trimmed)
             }
-            let kind = comps.queryItems?.first(where: { $0.name == "kind" })?.value
+            let kind = queryValue("kind", in: query)
             let cleanKind = (kind == "dir" || kind == "file") ? kind : nil
             return .fs(path: targetPath, kind: cleanKind, line: line, lineEnd: lineEnd)
         case "pending":
-            let rawKind = comps.queryItems?.first(where: { $0.name == "kind" })?.value
-            let kind = rawKind == "img" ? "img" : "link"
-            let name = comps.queryItems?.first(where: { $0.name == "name" })?.value ?? ""
+            let kind = queryValue("kind", in: query) == "img" ? "img" : "link"
+            let name = queryValue("name", in: query) ?? ""
             return .pending(kind: kind, name: name)
         default:
             return .unknown(raw: trimmed)
         }
     }
 
-    // The same patterns as the desktop app's `humanizeGookoUris` (apps/desktop/src/files/resolver.ts).
     private static let fileURIRegex = try? NSRegularExpression(
         pattern: #"gooko://files/([0-9a-f]{64})(#L?\d+(?:-L?\d+)?)?"#,
         options: [.caseInsensitive]
@@ -151,8 +150,8 @@ public enum GookoURI: Sendable, Equatable {
         options: [.caseInsensitive]
     )
 
-    /// Rewrites `gooko://files/<id>` and `gooko://fs?path=...` back to readable paths/names for clipboard copy, the
-    /// way the desktop app does: code (fenced blocks, code spans) stays as written, and a path with spaces or
+    /// Rewrites `gooko://files/<id>` and `gooko://fs?path=...` back to readable paths/names for clipboard copy:
+    /// code (fenced blocks, code spans) stays as written, and a path with spaces or
     /// parentheses inside a Markdown link destination is wrapped in `<...>` so the link stays valid.
     public static func humanize(_ markdown: String, files: [String: FileObject]? = nil) -> String {
         guard markdown.range(of: "gooko://", options: .caseInsensitive) != nil else { return markdown }

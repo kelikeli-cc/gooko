@@ -26,6 +26,7 @@ import {
   IconSquareBehindSquare1,
   IconTicket,
 } from "@/icons/central";
+import { asLinkIconKind } from "../../../../src/shared/link-icons.ts";
 import {
   type AssistantInfo,
   type ConversationInfo,
@@ -46,7 +47,7 @@ import type { Page } from "../views/Sidebar.tsx";
 import { SETTINGS_GROUPS } from "../views/settings/settingsPages.ts";
 import type { NewTaskSeed } from "../views/tasks/NewTaskDialog.tsx";
 import { styles } from "./CommandPalette.styles.ts";
-import { conversationState, narrowResponse, normalizeIconKind, prBadge, type SearchScopeTab, TAB_KINDS } from "./commandPaletteRows.ts";
+import { conversationState, narrowResponse, prBadge, type SearchScopeTab, TAB_KINDS } from "./commandPaletteRows.ts";
 import { handleFocusTrapTab } from "./focusTrap.ts";
 import { HighlightedSnippet } from "./HighlightedSnippet.tsx";
 import { LinkBrandIcon } from "./LinkBrandIcon.tsx";
@@ -264,7 +265,7 @@ export function CommandPalette({ client, conversations, projects, assistants, on
     };
 
     const toEntityRow = (e: SearchEntityHit): PaletteRow => {
-      const brand = normalizeIconKind(e.iconKind);
+      const brand = asLinkIconKind(e.iconKind);
       const fallbackIcon =
         e.kind === "pr" ? (
           <Icon icon={IconPullRequest} size={15} />

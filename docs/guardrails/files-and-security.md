@@ -67,6 +67,9 @@ Read this before changing `src/files/`, the desktop file proxy (`apps/desktop/el
       headers of a response served from the desktop cache.
 - [ ] A write helper in `src/files/store.ts`? Do not open a nested `BEGIN`: callers wrap it in the `appendEntries` or
       draft transaction.
+- [ ] How a `gooko://` link is read or turned back into a path (`src/shared/gooko-uri.ts`)? The server and the desktop
+      share it; iOS has its own (`GookoURI` in `apps/ios/Gooko/Network/FileObject.swift`), so put the case in
+      `test/fixtures/gooko-uris.json`, which both run.
 - [ ] The Markdown rewrite (`src/files/markdown-rewrite.ts`)? It must skip `code` and `inlineCode` nodes, and
       `encodeGookoFsPath` must keep percent-encoding `(` `)` `'` `*` `!`.
 
