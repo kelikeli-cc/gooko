@@ -44,3 +44,31 @@ export function calendarDay(now: number, timeZone?: string): string {
   const zone = validTimeZone(timeZone);
   return new Date(now).toLocaleDateString("en-CA", zone ? { timeZone: zone } : undefined);
 }
+
+/** How far the clock of `zone` is ahead of UTC at `ms`. */
+function zoneOffset(ms: number, zone: string): number {
+  const minutes = wallClockMinutes(ms, zone);
+  const clock = Date.parse(`${calendarDay(ms, zone)}T00:00:00Z`) + minutes * 60_000;
+  return clock - Math.floor(ms / 60_000) * 60_000;
+}
+
+/**
+ * When the clock of `zone` shows `local` (`YYYY-MM-DDTHH:mm`); undefined when there is no such time (`2026-02-30`).
+ * Of a time the clock shows twice, the first; one it skips (02:30 in spring) is that long after midnight all the same.
+ */
+export function wallClockTime(local: string, zone: string): number | undefined {
+  const asUtc = Date.parse(`${local}Z`);
+  // Date.parse takes some days a month does not have into the next one.
+  if (Number.isNaN(asUtc) || !new Date(asUtc).toISOString().startsWith(local)) return undefined;
+  const before = asUtc - zoneOffset(asUtc - 86_400_000, zone);
+  const after = asUtc - zoneOffset(before, zone);
+  return zoneOffset(after, zone) === asUtc - after ? after : before;
+}
+
+/** `ms` as the clock of `zone` shows it, with its offset: `2026-12-24T09:30+08:00`. */
+export function localIso(ms: number, zone: string): string {
+  const offset = Math.round(zoneOffset(ms, zone) / 60_000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const away = Math.abs(offset);
+  return `${new Date(ms + offset * 60_000).toISOString().slice(0, 16)}${offset < 0 ? "-" : "+"}${pad(Math.floor(away / 60))}:${pad(away % 60)}`;
+}

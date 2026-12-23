@@ -14,7 +14,8 @@ export type Access = "conversation" | "schedule" | "device" | "project" | "self"
  * Which handler answers (src/gooko/requests.ts lists them); `connection`: src/server.ts itself, for what needs the
  * socket (pairing, presence, drafts, the update card).
  */
-export type MethodArea = "connection" | "core" | "sessions" | "projects" | "routines" | "tasks" | "skills" | "mcp" | "settings" | "push" | "secrets";
+export type MethodArea =
+  "connection" | "core" | "sessions" | "projects" | "routines" | "tasks" | "skills" | "mcp" | "settings" | "macApps" | "push" | "secrets";
 
 export interface MethodSpec {
   readonly area: MethodArea;
@@ -78,6 +79,9 @@ export const METHODS = {
   save_settings: { area: "settings", access: "self", mutating: true },
   get_automation_status: { area: "settings", access: "self" },
   save_automation_settings: { area: "settings", access: "owner", mutating: true },
+  get_mac_apps: { area: "macApps", access: "owner" },
+  save_mac_apps: { area: "macApps", access: "owner", mutating: true },
+  grant_mac_app: { area: "macApps", access: "owner", mutating: true },
   check_proxy: { area: "settings", access: "owner" },
   model_auth: { area: "settings", access: "owner" },
   setup_status: { area: "settings", access: "owner" },

@@ -23,6 +23,10 @@ type BareVerb =
   | "updateUserContext"
   | "listSecrets"
   | "listMcp"
+  | "listReminders"
+  | "deleteReminder"
+  | "listEvents"
+  | "deleteEvent"
   | "listActions";
 type TargetVerb = Exclude<Verb, BareVerb>;
 
@@ -42,6 +46,10 @@ const BARE_VERBS = new Set<string>([
   "updateUserContext",
   "listSecrets",
   "listMcp",
+  "listReminders",
+  "deleteReminder",
+  "listEvents",
+  "deleteEvent",
   "listActions",
 ]);
 const isBareVerb = (verb: Verb): verb is BareVerb => BARE_VERBS.has(verb);

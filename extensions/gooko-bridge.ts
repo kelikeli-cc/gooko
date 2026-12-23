@@ -22,6 +22,7 @@ import { hintAtHistory } from "./history-hint.ts";
 import { createJobTools, tellEndedJobs } from "./job-tools.ts";
 import { stopLeakedToolCalls } from "./leaked-tool-call.ts";
 import { compactAfterRuns, setupLongTermMemory, thresholds } from "./long-term-memory.ts";
+import { createMacAppTools } from "./mac-app-tools.ts";
 import { registerMcpLoadout } from "./mcp-loadout.ts";
 import { createMcpTools } from "./mcp-tools.ts";
 import { type HandedNotes, idleNotesMessage, readNotesOnOwnerTurns } from "./notes-delivery.ts";
@@ -184,6 +185,8 @@ const json = (value: unknown) => formatBridgeJson(value);
 const secretTools = createSecretTools(host, json);
 const mcpTools = createMcpTools(host, json);
 const routineTools = createRoutineTools(host, json);
+
+const macAppTools = createMacAppTools(host, json);
 const taskTools = createTaskTools(host, json);
 
 const MAX_INLINE_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -750,6 +753,13 @@ export default function gookoBridge(pi: ExtensionAPI) {
   }
   if (process.env.GOOKO_COMPUTER_ENABLED !== "0") {
     for (const tool of computerTools) pi.registerTool(tool);
+  }
+  // The Mac's own apps their owner turned on here (src/gooko/launch.ts); a run has nobody to say yes to a deletion.
+  const macApps = (process.env.GOOKO_MAC_APPS ?? "").split(",");
+  for (const [app, tools] of Object.entries(macAppTools)) {
+    if (!macApps.includes(app)) continue;
+    for (const tool of tools.always) pi.registerTool(tool);
+    if (process.env.GOOKO_KIND !== "run") for (const tool of tools.asks) pi.registerTool(tool);
   }
   // A person's own conversations; not background runs, which nobody watches.
   if (["main", "assistant", "session"].includes(process.env.GOOKO_KIND ?? "")) {

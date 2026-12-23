@@ -9,7 +9,7 @@
 
 import type { AttentionStore } from "./attention/store.ts";
 import type { ConversationHost } from "./conversations.ts";
-import type { AnswerItem, Command, ServerMessage } from "./protocol.ts";
+import type { AnswerItem, Command, PendingDecisionFact, PendingDecisionQuestion, ServerMessage } from "./protocol.ts";
 import { normalizeAskQuestions } from "./shared/ask-questions.ts";
 import type { ConversationRow, Store } from "./store.ts";
 
@@ -122,21 +122,59 @@ export class InTurnAsks {
   }
 }
 
+interface AskContext {
+  readonly store: Store;
+  readonly host: Pick<ConversationHost, "askWaiting" | "waitForAnswer">;
+}
+
 /**
  * The bridge's `ask_user`: opens the card, then waits in the turn for the answer, which is the call's result (or for
  * the card to be written past or parked).
  */
-export async function askUserDialog(
-  ctx: { readonly store: Store; readonly host: Pick<ConversationHost, "askWaiting" | "waitForAnswer"> },
-  row: ConversationRow,
-  input: Record<string, unknown>,
-): Promise<Record<string, unknown>> {
+export async function askUserDialog(ctx: AskContext, row: ConversationRow, input: Record<string, unknown>): Promise<Record<string, unknown>> {
   const callId = typeof input.callId === "string" && input.callId.trim() ? input.callId.trim() : "";
   if (!callId) throw new Error("callId is required");
   const questions = normalizeAskQuestions(callId, Array.isArray(input.questions) ? input.questions : []);
   if (!questions?.length) throw new Error("questions must be a non-empty array of valid ask_user questions");
   // One card waits at a time (D8): a second would close the first, which its own turn still waits on.
   if (ctx.host.askWaiting(row.id)) throw new Error("A card already waits for an answer in this turn: put every question in one ask_user call (up to 4).");
+  return { ok: true, id: callId, questionCount: questions.length, ...(await askInTurn(ctx, row, callId, questions)) };
+}
+
+/** What the server asks before it does something that cannot be taken back. */
+export interface Confirmation {
+  readonly question: string;
+  readonly context?: string;
+  readonly facts?: readonly PendingDecisionFact[];
+  readonly yes: string;
+  readonly no: string;
+}
+
+/**
+ * Asks the person on a card, inside the call `callId`, whether to go ahead; undefined when they said yes, else what the
+ * model is told. Only the exact `yes` with nothing added counts: more words, a skip, a message instead, Stop or no
+ * answer in time all leave things as they are, and the card does not stay to be answered after its call is over.
+ */
+export async function confirmInTurn(ctx: AskContext, row: ConversationRow, callId: string, ask: Confirmation): Promise<Record<string, unknown> | undefined> {
+  if (row.kind === "run")
+    throw new Error("This needs your person's yes, and nobody is there to give it in a background run: tell them what you would do instead.");
+  if (!callId) throw new Error("callId is required");
+  if (ctx.host.askWaiting(row.id)) throw new Error("A card already waits for your person's answer in this turn: call this again once it is answered.");
+  const { yes, no, ...card } = ask;
+  const questions = normalizeAskQuestions(callId, [{ ...card, options: [{ label: yes }, { label: no }] }]);
+  const outcome = await askInTurn(ctx, row, callId, questions);
+  if (outcome.status === "answered") {
+    const [answer] = outcome.answers;
+    if (answer?.answer === yes && !answer.skipped && !outcome.note?.trim()) return undefined;
+    return { ok: true, done: false, status: "declined", answer: answer?.answer, ...(outcome.note ? { note: outcome.note } : {}) };
+  }
+  if (outcome.status !== "awaiting_owner_response") return { ok: true, done: false, status: outcome.status };
+  ctx.store.attention.resolve(callId, "expired", "confirmation");
+  return { ok: true, done: false, status: "unanswered", next: "Nothing was changed. Say so in one line; your person can ask for it again." };
+}
+
+/** Opens a card and waits for it in the turn. */
+function askInTurn(ctx: AskContext, row: ConversationRow, callId: string, questions: readonly PendingDecisionQuestion[]): Promise<AskOutcome> {
   ctx.store.attention.open({ id: callId, conversationId: row.id, kind: "question", payload: { callId, questions } });
-  return { ok: true, id: callId, questionCount: questions.length, ...(await ctx.host.waitForAnswer(row.id, callId)) };
+  return ctx.host.waitForAnswer(row.id, callId);
 }

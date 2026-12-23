@@ -980,6 +980,28 @@ export interface AutomationControlSettings {
   readonly scopes: McpRoleScope;
 }
 
+/** The apps of the server's Mac that conversations can use (src/mac-apps). */
+export type MacAppId = "reminders" | "calendar";
+
+/** What macOS lets Gooko do with an app: `undecided` was never asked for, `restricted` is not the person's to give. */
+export type MacAppAccess = "granted" | "undecided" | "denied" | "restricted";
+
+export interface MacAppStatus {
+  readonly settings: AutomationControlSettings;
+  /** Missing where macOS did not say. */
+  readonly access?: MacAppAccess;
+  /** macOS shows its question on the server's screen now. */
+  readonly asking?: boolean;
+}
+
+export interface MacAppsStatus {
+  /** The computer the server runs on: the one whose apps these are, and where macOS asks. */
+  readonly host: string;
+  /** Why there are none: `mac`: the server does not run on one; `app`: its Gooko.app has no part that reads them. */
+  readonly unavailable?: "mac" | "app";
+  readonly apps: Readonly<Record<MacAppId, MacAppStatus>>;
+}
+
 export type KeepAwakeMode = "off" | "running" | "always";
 
 export interface AutomationLeaseView {

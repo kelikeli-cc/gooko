@@ -6,6 +6,7 @@ import { assistantDir, assistantSlugFromId, listAssistants, memoryIndex, ownerPr
 import { findCuaDriverBinary } from "../computer-control.ts";
 import type { Launch } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
+import { MAC_APPS, type MacApps } from "../mac-apps/helper.ts";
 import { mcpLaunchArgs } from "../mcp.ts";
 import { isMainId, personDataDir, personDir, personGookoDir, personHome } from "../people.ts";
 import { projectResources } from "../project.ts";
@@ -177,6 +178,10 @@ export function automationMissing(member: boolean): string {
     : "Browser and computer control are not set up on this Mac (cua-driver is not installed). If your person asks for them, point them to Gooko's Settings → Browser & computer use, where they can install it.";
 }
 
+/** Said to the owner's assistants while both are off for them: a request for one gets pointed to the switch. */
+const MAC_APPS_OFF =
+  "Your person's Apple Reminders and Calendar are off for you. If they ask for something there, say they can turn them on in Gooko's Settings → Integrations.";
+
 const OWNER_MEETS_KEY = "setup.ownerFirstMeeting";
 
 /**
@@ -203,6 +208,8 @@ export interface LaunchContext {
   readonly projectSecrets?: (userId: string, projectId: string) => readonly string[];
   /** Whether cua-driver is on the host (default: looked up now); without it no browser or computer tools are offered. */
   readonly cuaDriverInstalled?: () => boolean;
+  /** Reminders and Calendar of the host Mac; without it, or where they are unavailable, nothing is offered or said. */
+  readonly macApps?: Pick<MacApps, "unavailable">;
 }
 
 /** A person's Gooko and assistants get their own block too: a preview they start stays out of every session's block. */
@@ -261,6 +268,10 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
   const driver = (ctx.cuaDriverInstalled ?? (() => Boolean(findCuaDriverBinary())))();
   const browserEnabled = driver && isAutomationAllowed(settings.browserControl, row.kind);
   const computerEnabled = driver && isAutomationAllowed(settings.computerControl, row.kind);
+  // The owner's: it is their account on the Mac that these are in.
+  const macAppsHere = !member && ctx.macApps !== undefined && !ctx.macApps.unavailable;
+  const macApps = macAppsHere ? MAC_APPS.filter((app) => isAutomationAllowed(settings.macApps[app], row.kind)) : [];
+  const macAppsNote = macAppsHere && macApps.length === 0 ? MAC_APPS_OFF : undefined;
   const sharedData = personDataDir(ctx.home, row.userId);
   const sharedDataHint = `Shared cross-assistant data directory: ${sharedData} ($GOOKO_SHARED_DATA_DIR). Store watchlists, scraped data, and cross-assistant state files in topic subfolders there so they persist independently of individual assistants.`;
   const multiUser = otherPeople(ctx.store, row.userId).length > 0;
@@ -270,6 +281,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
     GOOKO_SHARED_DATA_DIR: sharedData,
     GOOKO_BROWSER_ENABLED: browserEnabled ? "1" : "0",
     GOOKO_COMPUTER_ENABLED: computerEnabled ? "1" : "0",
+    ...(macApps.length ? { GOOKO_MAC_APPS: macApps.join(",") } : {}),
     ...(member ? { GOOKO_MEMBER: "1" } : {}),
     ...(multiUser ? { GOOKO_USERS_ROOT: join(ctx.home.root, "users"), GOOKO_USER_DIR: personDir(ctx.home, row.userId) } : {}),
   };
@@ -285,6 +297,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
         member || ownerMeets(ctx.store) ? firstMeeting(ctx.home, row.userId) : undefined,
         sharedDataHint,
         driver ? undefined : automationMissing(member),
+        macAppsNote,
         own.note,
         BASE_RULES,
         ASSISTANT_DELEGATION_RULES,
@@ -316,6 +329,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
         `You are ${name}, one of the assistants inside Gooko.${desc} Your isolated home directory is ${row.cwd} (your private memory is in memory/ there).`,
         sharedDataHint,
         driver ? undefined : automationMissing(member),
+        macAppsNote,
         own.note,
         BASE_RULES,
         ASSISTANT_DELEGATION_RULES,

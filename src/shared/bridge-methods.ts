@@ -7,7 +7,7 @@
 export type BridgeAudience = "main" | "assistant" | "session" | "run";
 
 /** Which handler answers (src/gooko/dialog.ts hands the call over). */
-export type BridgeArea = "core" | "automation" | "secrets" | "routines" | "mcp" | "avatar" | "memory" | "jobs" | "tasks";
+export type BridgeArea = "core" | "automation" | "secrets" | "routines" | "mcp" | "avatar" | "memory" | "jobs" | "tasks" | "macApps";
 
 export interface BridgeMethodSpec {
   readonly for: readonly BridgeAudience[];
@@ -127,6 +127,15 @@ export const BRIDGE_METHODS = {
   browser_call: { for: WORKING, area: "automation", parentOnly: true },
   computer_list_tools: { for: WORKING, area: "automation", parentOnly: true },
   computer_call: { for: WORKING, area: "automation", parentOnly: true },
+
+  // Reminders and Calendar of the host Mac: the owner's, whose Mac account they are in. Off until the owner turns one
+  // on, per kind of conversation, checked on every call; what deletes or reaches others asks them first (src/mac-apps).
+  list_reminders: { for: WORKING, area: "macApps", ownerOnly: true, parentOnly: true },
+  save_reminder: { for: WORKING, area: "macApps", ownerOnly: true, parentOnly: true },
+  delete_reminder: { for: INTERACTIVE, area: "macApps", ownerOnly: true, parentOnly: true },
+  list_calendar_events: { for: WORKING, area: "macApps", ownerOnly: true, parentOnly: true },
+  save_calendar_event: { for: WORKING, area: "macApps", ownerOnly: true, parentOnly: true },
+  delete_calendar_event: { for: INTERACTIVE, area: "macApps", ownerOnly: true, parentOnly: true },
 } as const satisfies Record<string, BridgeMethodSpec>;
 
 const specs: Readonly<Record<string, BridgeMethodSpec>> = BRIDGE_METHODS;

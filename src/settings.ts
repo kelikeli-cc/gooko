@@ -8,7 +8,7 @@ import { clientError } from "./client-errors.ts";
 import type { GookoHome } from "./home.ts";
 import { isLoopbackBind, normalizeServerUrl } from "./pairing.ts";
 import { personDir } from "./people.ts";
-import type { AutomationControlSettings, KeepAwakeMode, McpRoleScope, PersonPushSettings, QuietHoursSettings } from "./protocol.ts";
+import type { AutomationControlSettings, KeepAwakeMode, MacAppId, McpRoleScope, PersonPushSettings, QuietHoursSettings } from "./protocol.ts";
 import { supportedThinkingLevels, THINKING_LEVELS } from "./shared/thinking.ts";
 import { wallClockMinutes } from "./time-zone.ts";
 
@@ -54,6 +54,8 @@ export interface Settings {
   readonly browserControl: AutomationControlSettings;
   /** Managed CuaDriver desktop control on the host Mac. */
   readonly computerControl: AutomationControlSettings;
+  /** Reminders and Calendar of the host Mac (src/mac-apps): off until the owner turns one on. */
+  readonly macApps: Readonly<Record<MacAppId, AutomationControlSettings>>;
   /** Host sleep prevention mode (macOS caffeinate -i -s): off, while runs are active, or always. */
   readonly keepAwake: KeepAwakeMode;
   /**
@@ -95,6 +97,7 @@ export function assistantDefaults(settings: Pick<Settings, "model" | "thinkingLe
 
 export const DEFAULT_MCP_SCOPE: McpRoleScope = { main: true, session: true, run: false };
 export const DEFAULT_AUTOMATION_CONTROL: AutomationControlSettings = { enabled: true, scopes: { main: true, session: true, run: false } };
+const DEFAULT_MAC_APP: AutomationControlSettings = { enabled: false, scopes: { main: true, session: false, run: false } };
 /** Off until the person turns them on; the window is where the pickers start. */
 export const DEFAULT_QUIET_HOURS: QuietHoursSettings = { enabled: false, start: "22:00", end: "09:00" };
 export const DEFAULT_PERSON_PUSH: PersonPushSettings = { enabled: true, alwaysPushToPhone: false, sessionAskUser: true };
@@ -153,7 +156,8 @@ export function isInQuietHours(quietHours: QuietHoursSettings, now = Date.now(),
   return startMin < endMin ? curMin >= startMin && curMin < endMin : curMin >= startMin || curMin < endMin;
 }
 
-function parseAutomationControl(raw: unknown, fallback: AutomationControlSettings = DEFAULT_AUTOMATION_CONTROL): AutomationControlSettings {
+/** `raw` over `fallback`, field by field: a file with only some of them, or a client's change of one. */
+export function parseAutomationControl(raw: unknown, fallback: AutomationControlSettings = DEFAULT_AUTOMATION_CONTROL): AutomationControlSettings {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fallback;
   const obj = raw as Record<string, unknown>;
   const scopesRaw = obj.scopes && typeof obj.scopes === "object" && !Array.isArray(obj.scopes) ? (obj.scopes as Record<string, unknown>) : {};
@@ -165,6 +169,11 @@ function parseAutomationControl(raw: unknown, fallback: AutomationControlSetting
       run: typeof scopesRaw.run === "boolean" ? scopesRaw.run : fallback.scopes.run,
     },
   };
+}
+
+function parseMacApps(raw: unknown): Settings["macApps"] {
+  const value = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  return { reminders: parseAutomationControl(value.reminders, DEFAULT_MAC_APP), calendar: parseAutomationControl(value.calendar, DEFAULT_MAC_APP) };
 }
 
 function parseMcpScopes(raw: unknown): Record<string, McpRoleScope> {
@@ -235,6 +244,7 @@ export function loadSettings(home: Pick<GookoHome, "root">, env: NodeJS.ProcessE
     httpProxyScope: raw.httpProxyScope === "all" ? "all" : "conversations",
     browserControl: parseAutomationControl(raw.browserControl),
     computerControl: parseAutomationControl(raw.computerControl),
+    macApps: parseMacApps(raw.macApps),
     keepAwake: raw.keepAwake === "off" || raw.keepAwake === "running" || raw.keepAwake === "always" ? raw.keepAwake : "running",
     // Absent: a home from before the setting that was never pinned (or an unreadable file), which listened on every
     // interface. A new home has it written as false before anything else (pinListenOnNetwork).

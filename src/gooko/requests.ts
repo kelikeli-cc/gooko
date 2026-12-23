@@ -15,6 +15,8 @@ import type { ConversationHost } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import type { Jobs } from "../jobs/jobs.ts";
 import type { KeepAwakeController } from "../keep-awake.ts";
+import type { MacApps } from "../mac-apps/helper.ts";
+import { handleMacAppsRequest } from "../mac-apps/requests.ts";
 import type { McpLive } from "../mcp/live.ts";
 import { handleMcpRequest } from "../mcp/requests.ts";
 import type { McpLoginManager } from "../mcp.ts";
@@ -69,6 +71,7 @@ export interface GookoRequestContext {
   readonly firstModel: Pick<FirstModel, "choose" | "view">;
   readonly browser: BrowserController;
   readonly computer: Pick<ComputerController, "install" | "grant">;
+  readonly macApps: MacApps;
   readonly keepAwake: KeepAwakeController;
   readonly secrets: SecretVault;
   readonly syncingSessions: Set<string>;
@@ -121,6 +124,7 @@ const AREAS: { readonly [A in Exclude<MethodArea, "connection">]: AreaHandler<A>
   skills: (ctx, method, { params, client }) => handleSkillRequest(ctx.home, method, params, client),
   mcp: (ctx, method, { params, client }) => handleMcpRequest(ctx, method, params, client),
   settings: handleSettingsRequest,
+  macApps: handleMacAppsRequest,
   push: handlePushRequest,
   secrets: (ctx, method, { params, key, client }) => handleSecretRequest(ctx, method, params, key, client),
 };

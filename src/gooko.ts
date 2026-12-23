@@ -68,6 +68,7 @@ import { hostDisplayName } from "./hostname.ts";
 import { Jobs } from "./jobs/jobs.ts";
 import { KeepAwakeController } from "./keep-awake.ts";
 import { LeaseManager } from "./lease.ts";
+import { MacApps } from "./mac-apps/helper.ts";
 import { createMcpLive, type McpLive } from "./mcp/live.ts";
 import { devicesSnapshot } from "./members.ts";
 import { ModelAuthLive } from "./model-auth/live.ts";
@@ -152,6 +153,7 @@ export class Gooko {
   readonly #leases = new LeaseManager();
   readonly #browsers: Browsers;
   readonly #computer: ComputerController;
+  readonly #macApps: MacApps;
   readonly hostActivity = new HostActivity();
   readonly #keepAwake = new KeepAwakeController();
   readonly #secrets: SecretVaults;
@@ -225,6 +227,7 @@ export class Gooko {
         installed: () => void Promise.allSettled(this.#host.list().map((c) => this.#host.recycle(c.id))),
       },
     );
+    this.#macApps = new MacApps(home);
     cleanFilesTmpDir(home);
     this.#secrets = options.secrets ?? new SecretVaults(home, store);
     // D7: retire pre-restart `update` cards before clients connect or timers arm (callbacks wire after boot init).
@@ -639,7 +642,7 @@ export class Gooko {
         modelsReady: () => this.#firstModel.changed(),
         firstModel: this.#firstModel,
         browser: this.#browsers.for(client.userId),
-        computer: this.#computer,
+        ...{ computer: this.#computer, macApps: this.#macApps },
         keepAwake: this.#keepAwake,
         secrets: this.#secrets.for(client.userId),
         syncingSessions: this.#syncingSessions,
@@ -1046,7 +1049,7 @@ export class Gooko {
           activeRunSchedule: (runId) => this.#activeRuns.get(runId)?.schedule,
           sessionPort: (id) => this.#store.sessionPort(id, PORT_SPAN),
           projectSecrets: (userId, projectId) => this.#secrets.for(userId).projectGrants(projectId),
-          store: this.#store,
+          ...{ store: this.#store, macApps: this.#macApps },
         },
         row,
       )
@@ -1117,7 +1120,7 @@ export class Gooko {
     return handleGookoDialog(
       {
         ...{ home: this.#home, store: this.#store, host: this.#host, computer: this.#computer, scheduler: this.#scheduler, activeRuns: this.#activeRuns },
-        browser: this.#browsers.for(row.userId),
+        ...{ browser: this.#browsers.for(row.userId), macApps: this.#macApps },
         secrets: this.#secrets.for(row.userId),
         dreams: this.#upkeep.dreams,
         maxRunningSessions: this.#maxRunningSessions,

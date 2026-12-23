@@ -232,6 +232,14 @@ export const IconChart1: IconComponent = (props) => (
   </Svg>
 );
 
+// Drawn for Gooko in the set's style.
+export const IconCalendar: IconComponent = (props) => (
+  <Svg {...props}>
+    <rect x="3.75" y="4.75" width="16.5" height="15.5" rx="2" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+    <path d="M3.75 9.75H20.25M8 2.75V6.25M16 2.75V6.25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>
+);
+
 export const IconCheckCircle2: IconComponent = (props) => (
   <Svg {...props}>
     <circle cx="12" cy="12" r="9.25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />

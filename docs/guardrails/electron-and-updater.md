@@ -91,6 +91,14 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
   resolves an unverified socket. A pairing link is at most 8192 characters and its addresses are `wss://` without
   user info. Addresses the host announces in `welcome` are saved with the pairing (`pairing.bin`), at most
   `MAX_CANDIDATE_URLS` (16); each is still opened through `openPinned`.
+- **I17 macOS asks for `Gooko Server.app`, whatever the server runs.** For a protected app or folder, macOS looks at the
+  responsible process, which is the launcher of that bundle for the server and everything it starts. A usage description
+  missing from the bundle's `Info.plist`, or a hardened-runtime entitlement missing from its signature
+  (`apps/desktop/build/entitlements.mac.plist`), is a refusal without a prompt. Reminders and Calendar need
+  `NSRemindersFullAccessUsageDescription`, `NSCalendarsFullAccessUsageDescription` and
+  `com.apple.security.personal-information.calendars` (it covers both); `gooko-mac-apps`
+  (`apps/desktop/scripts/gooko-mac-apps.swift`) reaches them from inside the bundle. Changing the bundle's identifier or
+  signing identity makes macOS ask everyone again.
 
 ## Before you change it
 
@@ -105,6 +113,8 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
       `apps/desktop/scripts/server-bundle.mjs`).
 - [ ] Changed `src/update/engine.ts`? Everything it touches is still a port of `UpdatePorts`, and every failure before
       the restart releases the hold (`undo`).
+- [ ] Reaching another protected app or folder of macOS? Its usage description and entitlement are on
+      `Gooko Server.app` (I17), and `apps/desktop/scripts/app-smoke.mjs` looks for the words.
 - [ ] Changed where files sit in the packaged app? Update from an older build once by hand, full and delta: the
       layout inside the `.asar` is not covered by a test.
 
