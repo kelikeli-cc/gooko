@@ -472,11 +472,13 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
           return send({ t: "paired", deviceId: result.device.id, token: result.token });
         }
         if (message.t === "pair_local") {
-          if (!allowPairing(address)) {
-            send({ t: "pair_failed", reason: "rate_limited" });
-            return socket.close(4429, "too many pairing attempts");
-          }
+          // Only a wrong secret counts as an attempt: the right one is no guess, and someone going back and forth in setup
+          // pairs this computer again each time.
           if (forwarded || !checkLocalPair(address, message.secret, currentLocalSecret())) {
+            if (!allowPairing(address)) {
+              send({ t: "pair_failed", reason: "rate_limited" });
+              return socket.close(4429, "too many pairing attempts");
+            }
             send({ t: "pair_failed", reason: "unauthorized" });
             return socket.close(4401, "local pairing refused");
           }

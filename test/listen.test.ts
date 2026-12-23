@@ -281,6 +281,31 @@ test("pairing another device lets a loopback server onto the network; the host's
   }
 });
 
+test("the host's own app can pair as often as it likes; wrong secrets are limited", async () => {
+  const { port, server } = await serverFor("listen-pair-again");
+  const pair = (secret: string) =>
+    new Promise<string>((resolve, reject) => {
+      const ws = new WebSocket(`wss://127.0.0.1:${port}`, { rejectUnauthorized: false });
+      ws.on("error", reject);
+      ws.on("open", () => ws.send(JSON.stringify({ t: "pair_local", secret, name: "Mac" })));
+      ws.on("message", (data) => {
+        const reply = JSON.parse(String(data)) as ServerMessage;
+        resolve(reply.t === "pair_failed" ? reply.reason : reply.t);
+        ws.close();
+      });
+    });
+  const right = "s".repeat(64);
+  try {
+    // Back and forth in first-run setup pairs anew each time.
+    for (let i = 0; i < 15; i++) assert.equal(await pair(right), "paired");
+    for (let i = 0; i < 10; i++) assert.equal(await pair("wrong"), "unauthorized");
+    assert.equal(await pair("wrong"), "rate_limited");
+    assert.equal(await pair(right), "paired");
+  } finally {
+    await server.close();
+  }
+});
+
 test("a server GOOKO_BIND keeps on loopback says so instead of a link no device can use", async () => {
   const { home, store, port, server } = await serverFor("listen-pair-env", { GOOKO_BIND: "127.0.0.1" });
   try {
