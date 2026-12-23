@@ -69,6 +69,7 @@ interface Login {
   instructions?: string;
   deviceCode?: ModelLoginView["deviceCode"];
   messages: string[];
+  notice?: string;
   links?: ModelLoginView["links"];
   /** Pi's own words, or Gooko's in both languages. */
   error?: string | LocalText;
@@ -307,7 +308,10 @@ export class ModelAuthManager {
         };
       } else {
         login.messages = [...login.messages, event.message].slice(-5);
-        if (event.type === "info" && event.links?.length) login.links = event.links;
+        if (event.type === "info") {
+          login.notice = event.message;
+          login.links = event.links?.length ? event.links : undefined;
+        }
       }
     } else if (message.t === "stored") {
       clearTimeout(login.timer);
@@ -364,6 +368,7 @@ export class ModelAuthManager {
       ...(login.authUrl ? { authUrl: login.authUrl } : {}),
       ...(login.instructions ? { instructions: login.instructions } : {}),
       ...(login.deviceCode ? { deviceCode: login.deviceCode } : {}),
+      ...(login.notice ? { notice: login.notice } : {}),
       messages: login.messages,
       ...(login.links ? { links: login.links } : {}),
       ...(login.error ? { error: typeof login.error === "string" ? login.error : pick(login.error, language) } : {}),

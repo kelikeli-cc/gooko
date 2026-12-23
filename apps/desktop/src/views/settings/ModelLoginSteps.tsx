@@ -13,7 +13,7 @@ import { colors, layout, motion, radii, shadows } from "@/theme/tokens.stylex";
 import { ProviderMark } from "../../components/ProviderMark.tsx";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
-import { accountName, type LoginStep, loginIntro, loginNotice } from "./loginFlow.ts";
+import { accountName, type LoginStep, loginIntro } from "./loginFlow.ts";
 import { doneOnHost, errorWords, noticeWords, questionWords, wayWords } from "./loginWords.ts";
 import { type ModelLoginFlow, openPage } from "./useModelLogin.ts";
 
@@ -78,7 +78,7 @@ export function ModelLoginSteps({ flow, action }: { flow: ModelLoginFlow; action
     const key = words(text);
     return key ? t(key) : text;
   };
-  const notice = loginNotice(login);
+  const notice = login?.notice;
   const reason = login?.error || error;
   const field = (
     <form id={FORM_ID} onSubmit={flow.submit}>

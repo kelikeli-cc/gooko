@@ -62,6 +62,8 @@ export interface ModelLoginView {
   readonly authUrl?: string;
   readonly instructions?: string;
   readonly deviceCode?: { readonly userCode: string; readonly verificationUri: string; readonly expiresAt?: number };
+  /** What the person has to know or do for this sign-in (Pi's `info`), which its progress lines are not. */
+  readonly notice?: string;
   /** The provider's latest status lines, newest last (English: they come from Pi). */
   readonly messages: readonly string[];
   readonly links?: readonly { url: string; label?: string }[];

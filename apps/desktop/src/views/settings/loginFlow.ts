@@ -66,6 +66,3 @@ export function accountName(provider: Pick<ModelProvider, "id" | "name">, method
   if (method !== "oauth") return providerName(provider);
   return { anthropic: "Claude", openai: "ChatGPT", "openai-codex": "ChatGPT" }[provider.id] ?? providerName(provider);
 }
-
-/** Pi's progress lines ("Exchanging authorization code…") say what the step already shows; a notice is worth reading. */
-export const loginNotice = (login: ModelLoginView | undefined): string | undefined => (login?.links?.length ? login.messages.at(-1) : undefined);
