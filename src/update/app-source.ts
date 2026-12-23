@@ -4,10 +4,10 @@
 // renames (the running copy becomes `Gooko Server.app.previous`), and the way back is the reverse. The updater runs
 // from the newer app's copy, never from the one it replaces. A run that stopped after its switch leaves the target in
 // place while the old copy still runs: the next run boot-tests that copy and restarts onto it, nothing to move.
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { sideBySide } from "./copies.ts";
-import type { ReleaseSource, UpdatePlan } from "./types.ts";
+import type { ReleaseSource } from "./types.ts";
 
 type Run = (command: string, args: readonly string[], options?: { timeoutMs?: number }) => Promise<string>;
 
