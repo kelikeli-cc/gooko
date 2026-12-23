@@ -12,7 +12,6 @@ struct SearchTabView: View {
     @State private var response: SearchResponse = .empty
     @State private var offline = false
     @State private var isLoading = false
-    @State private var desk = TaskDesk()
 
     private var query: String {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -46,8 +45,7 @@ struct SearchTabView: View {
                     project: project,
                     scope: scope,
                     response: response,
-                    onOpen: { path.append($0) },
-                    onOpenTask: { desk.detail = $0 }
+                    onOpen: { path.append($0) }
                 )
             }
             .listStyle(.plain)
@@ -59,7 +57,6 @@ struct SearchTabView: View {
             .navigationDestination(for: HomeRoute.self) { route in
                 HomeDestination(appState: appState, route: route, path: $path)
             }
-            .taskDesk(desk, appState: appState, listName: appState.taskListName)
         }
         .searchable(text: $searchText, prompt: L10n.t("common.search"))
         // The tab stays alive: a project removed meanwhile stops filtering, and a reconnect asks the host again.
@@ -105,23 +102,13 @@ struct SearchTabView: View {
             }
         } else if scope == .messages {
             ContentUnavailableView(L10n.t("home.empty.searchPrompt"), systemImage: "magnifyingglass")
-        } else if HomeSearchResults.recentSessions(appState.conversations, project: project).isEmpty
-            && HomeSearchResults.recentSessionlessTasks(
-                appState.tasks, conversations: appState.conversations, project: project
-            ).isEmpty
-        {
+        } else if HomeSearchResults.recentSessions(appState.conversations, project: project).isEmpty {
             ContentUnavailableView(L10n.t("home.empty.noConversations"), systemImage: "bubble.left")
         }
     }
 
     private var nothingFound: Bool {
-        let localTasks =
-            (scope == .all || scope == .sessions)
-            && !HomeSearchResults.matchingTasks(
-                appState.tasks, conversations: appState.conversations, project: project, query: query
-            ).isEmpty
-        return !localTasks
-            && !response.conversations.contains { $0.kind == "session" }
+        !response.conversations.contains { $0.kind == "session" }
             && response.entities.isEmpty
             && response.messages.isEmpty
     }

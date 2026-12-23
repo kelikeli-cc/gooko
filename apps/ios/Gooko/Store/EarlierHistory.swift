@@ -13,7 +13,7 @@ final class EarlierHistory {
         var epoch: @MainActor (String) -> Int?
         var isLoading: @MainActor (String) -> Bool
         var setLoading: @MainActor (String, Bool) -> Void
-        /// Whether the host answers for this conversation now: followed (or archived), connected, no snapshot on its way.
+        /// Whether the host answers for this conversation now: followed, connected, no snapshot on its way.
         var canAskHost: @MainActor (String) -> Bool
         var readCache:
             @MainActor (_ id: String, _ epoch: Int, _ beforeSeq: Int, _ limit: Int) async -> [ProjectedEntry]?

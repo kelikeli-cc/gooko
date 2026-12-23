@@ -15,9 +15,7 @@ public enum TaskAttention: String, Codable, Sendable, CaseIterable {
 /// Why a task is where it is, and what its row says (src/protocol.ts `TaskReason`). A value from a newer server reads
 /// as `idle` (its row then says what the server's line says, if anything).
 public enum TaskReason: String, Codable, Sendable, CaseIterable {
-    case question, failed, todo, ready, woke, due, reply, running, parked, idle
-    case noSession = "no_session"
-    case mine, done
+    case question, failed, todo, ready, woke, reply, running, parked, idle, done
 
     public init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
@@ -25,8 +23,8 @@ public enum TaskReason: String, Codable, Sendable, CaseIterable {
     }
 }
 
-/// A task as the server sends it (src/protocol.ts `TaskInfo`): what was handed to an assistant, or kept by the person
-/// as their own. `attention` and `reason` are worked out by the server and never set here.
+/// A task as the server sends it (src/protocol.ts `TaskInfo`): a piece of work and its conversation, which are one.
+/// `attention` and `reason` are worked out by the server and never set here.
 public struct TaskInfo: Codable, Sendable, Equatable, Identifiable {
     public struct Resource: Codable, Sendable, Equatable, Hashable {
         public let kind: String
@@ -34,21 +32,20 @@ public struct TaskInfo: Codable, Sendable, Equatable, Identifiable {
         public var link: String? = nil
     }
 
+    /// Its conversation's id.
     public let id: String
     public let userId: String
     /// The conversation whose list it is on: the person's Gooko or one of their assistants.
     public let list: String
-    public let title: String
+    public var title: String
     public var summary: String? = nil
-    /// `assistant` or `person`.
-    public let owner: String
     public var attention: TaskAttention
     public var reason: TaskReason
     /// The one line its row shows for its reason: the question, what went wrong, the to-do, the result.
     public var line: String? = nil
-    /// `running`: `running`, `queued`, `preparing`, `jobs`, `checks` or `handing_back`.
+    /// `running`: `running`, `queued`, `preparing`, `jobs` or `handing_back`. `idle`: `checks` while its pull request's
+    /// checks run.
     public var activity: String? = nil
-    public var sessionId: String? = nil
     /// The project it belongs to; none for work that is not in a project.
     public var project: String? = nil
     /// `parked`: who set it aside (`person`, `assistant` or `session`), when (ms), until when (ms; none: no time set),
@@ -60,7 +57,7 @@ public struct TaskInfo: Codable, Sendable, Equatable, Identifiable {
     public var resources: [Resource]? = nil
     public var doneAt: Double? = nil
     public var doneNote: String? = nil
-    /// `done`: the server finished it after a week nobody touched it (`task_reopen` brings it back).
+    /// `done`: the server finished it after a week nobody touched it.
     public var auto: Bool? = nil
     public let createdAt: Double
     public let updatedAt: Double
@@ -68,8 +65,8 @@ public struct TaskInfo: Codable, Sendable, Equatable, Identifiable {
     public var isDone: Bool { attention == .done }
 }
 
-/// Work a routine or an assistant noticed and hung out for the person (src/protocol.ts `SuggestionInfo`): it becomes a
-/// task only when they add it.
+/// Work that waits for the person to start it (src/protocol.ts `SuggestionInfo`): what a routine or an assistant noticed,
+/// or (`asked`) what they asked to have noted. It becomes a task when they start it.
 public struct SuggestionInfo: Codable, Sendable, Equatable, Identifiable {
     public let id: String
     public let userId: String
@@ -79,12 +76,15 @@ public struct SuggestionInfo: Codable, Sendable, Equatable, Identifiable {
     public var why: String? = nil
     public var noticed: String? = nil
     public var plan: String? = nil
-    public let priority: String
+    /// The person asked to have it noted: it waits, and is never taken back by itself.
+    public var asked: Bool? = nil
+    /// The project it is about.
+    public var project: String? = nil
     public var sourceApp: String? = nil
     public var sourceLink: String? = nil
     public var fromRoutine: Bool? = nil
     public let createdAt: Double
-    public let expiresAt: Double
+    public var expiresAt: Double? = nil
 }
 
 /// The person's tasks and waiting suggestions as the server last sent them, whole (`welcome`, then `tasks`).
@@ -95,8 +95,13 @@ public final class TaskBoard {
     public private(set) var suggestions: [SuggestionInfo] = []
     /// Whether the lists are what a host said (now, or kept from last time): until then "no tasks" would be a guess.
     public private(set) var known = false
-    /// What archiving a session with its task left behind (a worktree with changes in it), as the server said it.
-    public var keptNote: String?
+    /// The name a person last gave a task here.
+    public var lastRename: Rename?
+
+    public struct Rename: Equatable, Sendable {
+        public let id: String
+        public let title: String
+    }
 
     @ObservationIgnored private var io: Task<Void, Never>?
 
@@ -138,7 +143,6 @@ public final class TaskBoard {
         tasks = []
         suggestions = []
         known = false
-        keptNote = nil
         if let cache { write(cache) { try? FileManager.default.removeItem(at: cache) } }
     }
 
@@ -278,5 +282,53 @@ public enum TaskDate {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = timeZone
         return cal
+    }
+}
+
+/// The finished tasks by when they were finished, as the "Done" page lists them.
+public enum TaskDone {
+    public enum Span: String, CaseIterable, Sendable {
+        case today, yesterday, week, month, earlier
+    }
+
+    public struct Group: Equatable, Sendable, Identifiable {
+        public let span: Span
+        public let tasks: [TaskInfo]
+        public var id: Span { span }
+    }
+
+    /// A page of `task_history`.
+    struct Page: Decodable, Sendable {
+        let tasks: [TaskInfo]
+        let more: Bool
+    }
+
+    /// The pages asked for so far, with the first one asked for again. Those after it stay, so the person's place in the
+    /// list does; unless so much is new that they do not join it any more.
+    static func refreshed(_ pages: [TaskInfo], more: Bool, first: Page) -> (pages: [TaskInfo], more: Bool) {
+        guard first.more, let last = first.tasks.last,
+            let at = pages.firstIndex(where: { $0.id == last.id && $0.doneAt == last.doneAt })
+        else { return (first.tasks, first.more) }
+        return (first.tasks + pages[(at + 1)...], more)
+    }
+
+    /// The pages asked for so far, put right by the live list (which has the last days', and what was opened again
+    /// since). `week` and `month` are the last 7 and 30 days, today among them.
+    public static func groups(pages: [TaskInfo], live: [TaskInfo], now: Date = Date(), timeZone: TimeZone = .current)
+        -> [Group]
+    {
+        let all = Dictionary((pages + live).map { ($0.id, $0) }, uniquingKeysWith: { _, newer in newer })
+        let cal = TaskDate.gregorianCalendar(timeZone: timeZone)
+        let today = cal.startOfDay(for: now)
+        func from(_ daysAgo: Int) -> Double {
+            (cal.date(byAdding: .day, value: -daysAgo, to: today) ?? today).timeIntervalSince1970 * 1000
+        }
+        let starts: [(Span, Double)] = [
+            (.today, from(0)), (.yesterday, from(1)), (.week, from(6)), (.month, from(29)),
+        ]
+        let bySpan = Dictionary(grouping: TaskInbox.done(Array(all.values))) { task in
+            starts.first { (task.doneAt ?? task.updatedAt) >= $0.1 }?.0 ?? .earlier
+        }
+        return Span.allCases.compactMap { span in bySpan[span].map { Group(span: span, tasks: $0) } }
     }
 }

@@ -8,12 +8,12 @@ struct TaskTests {
     private func task(
         _ id: String, _ attention: TaskAttention, _ reason: TaskReason? = nil, list: String = "main_u1",
         activity: String? = nil, updatedAt: Double = 0,
-        doneAt: Double? = nil, project: String? = nil, sessionId: String? = nil, line: String? = nil
+        doneAt: Double? = nil, project: String? = nil, line: String? = nil
     ) -> TaskInfo {
         TaskInfo(
-            id: id, userId: "u1", list: list, title: id, owner: reason == .mine ? "person" : "assistant",
+            id: id, userId: "u1", list: list, title: id,
             attention: attention, reason: reason ?? Self.reason(of: attention), line: line, activity: activity,
-            sessionId: sessionId, project: project, doneAt: doneAt, createdAt: 0,
+            project: project, doneAt: doneAt, createdAt: 0,
             updatedAt: updatedAt)
     }
 
@@ -70,13 +70,13 @@ struct TaskTests {
     @Test("The list keeps what runs, what is set aside and what is done out of For you; done is off the map")
     func homeGroups() {
         let tasks = [
-            task("run", .running, project: "app", sessionId: "s-run"),
+            task("run", .running, project: "app"),
             task("checks", .running, activity: "checks", updatedAt: 4, project: "app"),
-            task("ask", .blocked, project: "site", sessionId: "s-ask"),
-            task("err", .blocked, .failed, project: "app", sessionId: "s-err"),
+            task("ask", .blocked, project: "site"),
+            task("err", .blocked, .failed, project: "app"),
             task("held", .parked, list: "assistant_ops"),
-            task("mine", .quiet, .mine),
-            task("done", .done, project: "app", sessionId: "s-done"),
+            task("mine", .quiet),
+            task("done", .done, project: "app"),
         ]
         #expect(TaskInbox.waiting(tasks).map(\.id) == ["ask", "err"])
         #expect(TaskInbox.running(tasks).map(\.id) == ["checks", "run"])
@@ -97,17 +97,17 @@ struct TaskTests {
             (id: "blog", title: "Blog"),
         ]
         let tasks = [
-            task("run", .running, project: "app", sessionId: "s-run"),
-            task("ask", .blocked, updatedAt: 5, project: "app", sessionId: "s-ask"),
-            task("news", .news, updatedAt: 2, project: "app", sessionId: "s-news"),
+            task("run", .running, project: "app"),
+            task("ask", .blocked, updatedAt: 5, project: "app"),
+            task("news", .news, updatedAt: 2, project: "app"),
             task("later", .parked, updatedAt: 9, project: "app"),
-            task("loose", .quiet, .mine),
+            task("loose", .quiet),
             task("gone", .quiet, project: "deleted"),
-            task("fin", .done, updatedAt: 50, project: "web", sessionId: "s-fin"),
+            task("fin", .done, updatedAt: 50, project: "web"),
         ]
         let conversations = [
-            session("s-run", project: "app"), session("s-ask", project: "app", unread: true),
-            session("s-news", project: "app", unread: true), session("s-fin", project: "web", unread: true),
+            session("run", project: "app"), session("ask", project: "app", unread: true),
+            session("news", project: "app", unread: true), session("fin", project: "web", unread: true),
             session("stray", project: nil),
         ]
         let items = HomeProjectItem.build(
@@ -120,10 +120,10 @@ struct TaskTests {
         #expect(items[0].lead?.id == "ask")
         // Not the 9 of the one set aside, which would put another task's time beside the title and move the project up.
         #expect(items[0].updatedAt == 5)
-        #expect(items[0].unreadSessionIds == ["s-ask", "s-news"])
+        #expect(items[0].unreadTaskIds == ["ask", "news"])
         #expect(items[1].count == 0 && items[2].count == 0 && items[3].count == 0)
-        // A finished task's session is not the map's: nothing unread is counted for it.
-        #expect(items[3].unreadSessionIds.isEmpty)
+        // A finished task is not on the map: nothing unread is counted for it.
+        #expect(items[3].unreadTaskIds.isEmpty)
         #expect(items[4].tasks.map(\.id) == ["gone", "loose"])
         #expect(!items[4].isProject)
         // Nothing in no project: no such row.
@@ -181,16 +181,16 @@ struct TaskTests {
     func newerServerValues() throws {
         func decode(attention: String, reason: String) throws -> TaskInfo {
             let json = """
-                {"id":"t","userId":"u1","list":"main_u1","title":"T","owner":"assistant","attention":"\(attention)",\
-                "reason":"\(reason)","priority":"medium","createdAt":1,"updatedAt":1}
+                {"id":"t","userId":"u1","list":"main_u1","title":"T","attention":"\(attention)",\
+                "reason":"\(reason)","createdAt":1,"updatedAt":1}
                 """
             return try JSONDecoder().decode(TaskInfo.self, from: Data(json.utf8))
         }
         let unknown = try decode(attention: "someday", reason: "weird")
         #expect(unknown.attention == .quiet)
         #expect(unknown.reason == .idle)
-        let known = try decode(attention: "quiet", reason: "no_session")
-        #expect(known.reason == .noSession)
+        let known = try decode(attention: "yours", reason: "ready")
+        #expect(known.reason == .ready)
         // What the app keeps for the next launch reads back the same.
         let again = try JSONDecoder().decode(TaskInfo.self, from: JSONEncoder().encode(known))
         #expect(again == known)
@@ -198,21 +198,6 @@ struct TaskTests {
         let old =
             #"{"id":"t","userId":"u1","list":"l","title":"T","owner":"person","state":"up_next","priority":"low","createdAt":1,"updatedAt":1}"#
         #expect((try? JSONDecoder().decode(TaskInfo.self, from: Data(old.utf8))) == nil)
-    }
-
-    @Test("What is typed for a new task: its first line is the title, the rest says more")
-    func titleAndSummary() {
-        #expect(TaskText.titleAndSummary("  续签域名 \n").title == "续签域名")
-        #expect(TaskText.titleAndSummary("续签域名").summary == nil)
-        let two = TaskText.titleAndSummary("修登录\n\nSafari 上会循环重定向\n先看 cookie")
-        #expect(two.title == "修登录")
-        #expect(two.summary == "Safari 上会循环重定向\n先看 cookie")
-        // A long single line stays whole in the summary; the title is its beginning.
-        let long = String(repeating: "长", count: 150)
-        let clipped = TaskText.titleAndSummary(long)
-        #expect(clipped.title.count == 120)
-        #expect(clipped.title.hasSuffix("…"))
-        #expect(clipped.summary == long)
     }
 
     @Test("Later's times: 18:00 today, 9:00 tomorrow, 9:00 next Monday; no later today once it is evening")
@@ -270,11 +255,45 @@ struct TaskTests {
         #expect(!FileManager.default.fileExists(atPath: cache.path))
     }
 
+    @Test("Done asked for again keeps the pages after the first, unless they do not join it any more")
+    func donePages() {
+        func at(_ time: Double) -> TaskInfo { task("t\(Int(time))", .done, doneAt: time) }
+        let old = [at(9), at(8), at(7), at(6)]
+        // One finished meanwhile, the page two long.
+        let joined = TaskDone.refreshed(old, more: false, first: TaskDone.Page(tasks: [at(10), at(9)], more: true))
+        #expect(joined.pages.map(\.id) == ["t10", "t9", "t8", "t7", "t6"])
+        #expect(!joined.more)
+        // As many new ones as a page holds: a gap, so from the start.
+        let apart = TaskDone.refreshed(old, more: false, first: TaskDone.Page(tasks: [at(12), at(11)], more: true))
+        #expect(apart.pages.map(\.id) == ["t12", "t11"])
+        #expect(apart.more)
+        // The first page is all there is.
+        let all = TaskDone.refreshed(old, more: true, first: TaskDone.Page(tasks: [at(9)], more: false))
+        #expect(all.pages.map(\.id) == ["t9"])
+        #expect(!all.more)
+    }
+
+    @Test("What a person does to a task is sent whether or not anything waits for the answer")
+    @MainActor
+    func deskSends() async throws {
+        let app = AppState(historyCache: HistoryCacheStore(databaseURL: nil))
+        // Not connected: a request that goes out is refused, and the refusal is said.
+        for send in [
+            { (desk: TaskDesk) in desk.done(app, "s-1") }, { $0.act(app, "task_reopen", "s-1") },
+            { $0.request(app, "task_park", ["id": .string("s-1")]) { _ in } },
+        ] {
+            let desk = TaskDesk()
+            send(desk)
+            for _ in 0..<200 where desk.errorText == nil { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(desk.errorText != nil)
+        }
+    }
+
     @Test("The tab's red badge counts only what has stopped on the person, never their turn or news")
     func badgeCount() {
         let tasks = [
             task("q", .blocked), task("f", .blocked, .failed, list: "assistant_u1_a1"), task("t", .yours),
-            task("ready", .yours, .ready), task("woke", .yours, .woke), task("due", .yours, .due), task("n", .news),
+            task("ready", .yours, .ready), task("woke", .yours, .woke), task("n", .news),
             task("w", .running), task("p", .parked), task("i", .quiet), task("d", .done),
         ]
         #expect(TaskInbox.badgeCount(tasks) == 2)
@@ -285,7 +304,7 @@ struct TaskTests {
             TaskAttention.allCases.map { zone in TaskInbox.waiting(tasks).count { $0.attention == zone } }.filter {
                 $0 > 0
             }
-                == [2, 4, 1])
+                == [2, 3, 1])
     }
 
     @Test("The app icon's badge: unread Gooko and assistants, plus tasks stopped on the person; never sessions")
@@ -336,13 +355,12 @@ struct TaskTests {
         #expect(full.parkUntil == 1_765_800_000_000)
         #expect(full.parkNote == "Dana: the numbers in section 3")
         #expect(full.auto == true)
-        #expect(full.sessionId == "s-1")
+        #expect(full.id == "s-1")
         #expect(full.resources?.map(\.name) == ["#12 Report generator", "report.md"])
         #expect(full.resources?.first?.link != nil)
         let minimal = try #require(tasks.last)
-        #expect(minimal.owner == "person")
         #expect(minimal.attention == .quiet)
-        #expect(minimal.reason == .mine)
+        #expect(minimal.reason == .idle)
         #expect(minimal.line == nil)
         #expect(minimal.parkNote == nil)
         #expect(minimal.auto == nil)
@@ -356,7 +374,7 @@ struct TaskTests {
             Issue.record("not a welcome")
             return
         }
-        #expect(payload.tasks?.map(\.id) == ["task_1", "task_2"])
+        #expect(payload.tasks?.map(\.id) == ["s-1", "s-2"])
         #expect(payload.tasks?.map(\.attention) == [.parked, .quiet])
         #expect(payload.suggestions?.map(\.id) == ["sug_1", "sug_2"])
 
@@ -368,10 +386,15 @@ struct TaskTests {
         #expect(hung.sourceApp == "github")
         #expect(hung.sourceLink != nil)
         #expect(hung.fromRoutine == true)
+        #expect(hung.project == "app")
+        #expect(hung.asked == nil)
         let bare = try #require(suggestions.last)
         #expect(bare.list == "main_u1")
         #expect(bare.why == nil)
         #expect(bare.sourceLink == nil)
+        // What the person asked to have noted waits, with no time it goes at.
+        #expect(bare.asked == true)
+        #expect(bare.expiresAt == nil)
         // A `tasks` message from a server that has no suggestions yet reads as none.
         let old = try JSONDecoder().decode(ServerMessage.self, from: Data(#"{"t":"tasks","tasks":[]}"#.utf8))
         #expect(old == .tasks([], suggestions: []))
@@ -415,38 +438,38 @@ struct TaskTests {
             // Quiet: nothing to say but its summary; not started says so.
             #expect(line(.idle, .quiet) { $0.summary = "Half way" } == "Half way")
             #expect(line(.idle, .quiet) == "")
-            #expect(line(.mine, .quiet) == "")
-            #expect(line(.noSession, .quiet) == "Not started")
-            // Done: by hand, its note; on its own, that it was.
-            #expect(line(.done, .done) { $0.doneNote = "PR #12 merged" } == "PR #12 merged")
-            #expect(line(.done, .done) { $0.auto = true } == "Finished automatically")
-            // Back from done: restored when it finished on its own, reopened otherwise.
-            var auto = task("a", .done)
-            auto.auto = true
-            #expect(TaskText.reopenWord(auto) == "Restore")
-            #expect(TaskText.reopenWord(task("h", .done)) == "Reopen")
+            // Between turns while its pull request's checks run: that.
+            #expect(line(.idle, .quiet) { $0.activity = "checks" } == "Waiting for checks")
+            // Done: its note, else what it was about.
+            #expect(line(.done, .done) { $0.doneNote = "Shipped" } == "Shipped")
+            #expect(line(.done, .done) { $0.summary = "Half way" } == "Half way")
+        }
+        // What the server writes itself is said in the interface's language; what a person wrote stays.
+        L10n.withLanguage(.zhHans) {
+            var merged = task("m", .done)
+            merged.doneNote = "PR #12 merged"
+            #expect(TaskText.line(merged, listName: "Pip") == "PR #12 已合并")
+            merged.doneNote = "PR #12 merged by hand"
+            #expect(TaskText.line(merged, listName: "Pip") == "PR #12 merged by hand")
         }
     }
 
-    @Test("A task's card says where it stands once: the reason, then the row's line unless it already leads with it")
-    func cardLines() {
-        L10n.withLanguage(.en) {
-            func card(_ reason: TaskReason, _ attention: TaskAttention, _ edit: (inout TaskInfo) -> Void = { _ in })
-                -> String
-            {
-                var t = task("t", attention, reason)
-                edit(&t)
-                return TaskText.cardLine(t, listName: "Pip")
-            }
-            #expect(card(.woke, .yours) { $0.line = "the numbers" } == "Time’s up: the numbers")
-            #expect(card(.woke, .yours) == "Time’s up")
-            #expect(card(.ready, .yours) { $0.line = "PR #12 merged" } == "Can be finished: PR #12 merged")
-            #expect(card(.question, .blocked) { $0.line = "A or B?" } == "Needs your answer · A or B?")
-            #expect(card(.parked, .parked) { $0.parkNote = "Dana" } == "Set aside · Dana")
-            // The summary is shown whole under the line: not a second time in it.
-            #expect(card(.idle, .quiet) { $0.summary = "Half way" } == "Idle")
-            #expect(card(.noSession, .quiet) == "Not started")
-        }
+    @Test("Done by when: the pages asked for, put right by the live list; what was opened again is not in it")
+    func doneGroups() throws {
+        let utc = try #require(TimeZone(secondsFromGMT: 0))
+        let cal = TaskDate.gregorianCalendar(timeZone: utc)
+        let now = try #require(cal.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 10)))
+        func ago(days: Double) -> Double { (now.timeIntervalSince1970 - days * 86_400) * 1000 }
+        let pages = [
+            task("yesterday", .done, doneAt: ago(days: 0.5)), task("again", .done, doneAt: ago(days: 2)),
+            task("week", .done, doneAt: ago(days: 6)), task("month", .done, doneAt: ago(days: 7)),
+            task("old", .done, doneAt: ago(days: 60)),
+        ]
+        // Finished a moment ago, after the page was asked for; and one that is open again.
+        let live = [task("now", .done, doneAt: ago(days: 0.01)), task("again", .running), pages[0]]
+        let groups = TaskDone.groups(pages: pages, live: live, now: now, timeZone: utc)
+        #expect(groups.map(\.span) == [.today, .yesterday, .week, .month, .earlier])
+        #expect(groups.map { $0.tasks.map(\.id) } == [["now"], ["yesterday"], ["week"], ["month"], ["old"]])
     }
 
     @Test("A link is shown as what it points at, and only a web address is one to open")

@@ -21,8 +21,6 @@
 "common.later" = "Later";
 "common.dismiss" = "Dismiss";
 "common.failed" = "Failed";
-"common.archive" = "Archive";
-"common.archived" = "Archived";
 "common.offline" = "Offline";
 "common.search" = "Search";
 "common.all" = "All";
@@ -243,11 +241,10 @@
 
 /* Session Detail & PR */
 "session.pr.accessibility" = "PR %@, %@";
-"session.detail.title" = "Session details";
+"session.detail.title" = "Task details";
 "session.detail.retrySetup" = "Retry setup";
 "session.detail.skipSetup" = "Skip setup script";
 "session.detail.setupFailedHeader" = "Setup failed";
-"session.detail.archiveButton" = "Archive session…";
 "session.detail.mergeConfirmTitle" = "Merge pull request?";
 "session.detail.mergeDeleteBranch" = "%@, delete remote branch";
 "session.detail.mergeKeepBranch" = "%@, keep remote branch";
@@ -261,23 +258,13 @@
 "session.detail.workspaceHeader" = "Workspace";
 "session.detail.viewOnGitHub" = "View PR on GitHub";
 "session.detail.autoFollowUp" = "Follow this PR";
-"session.detail.autoFollowUpDesc" = "Wake this session on failing checks, reviews or conflicts";
+"session.detail.autoFollowUpDesc" = "Continue this task by itself to fix failing checks, answer reviews and resolve conflicts";
 "session.detail.squashMerge" = "Squash and merge PR";
 "session.detail.otherMethods" = "Other methods";
-"session.detail.archiveDirtyFiles" = "Uncommitted files";
-"session.detail.archiveRunningProcs" = "Running processes";
-"session.detail.archivePrState" = "PR status";
-"session.detail.archiveDirtyWarning" = "Uncommitted changes; worktree will be kept";
-"session.detail.deleteLocalBranch" = "Delete local branch";
-"session.detail.archiveCheckHeader" = "Archive check";
-"session.detail.archiveTitle" = "Archive session";
-"session.detail.archiveConfirm" = "Archive session";
 "session.setup.ready" = "Ready";
 "session.setup.preparing" = "Setting up…";
 "session.setup.failed" = "Setup failed";
-"session.setup.archived" = "Archived";
 "session.next.header" = "Next step";
-"session.next.archiveMerged" = "Archive merged session";
 "session.next.resolveConflicts" = "Resolve conflicts";
 "session.next.fixCi" = "Fix CI";
 "session.next.addressReviews" = "Address reviews";
@@ -304,10 +291,8 @@
 "chat.decisionPending" = "Input needed";
 "chat.decisionCount" = "%lld to answer";
 "chat.decisionTapReply" = "Tap to reply";
-"chat.archivedReadOnly" = "Archived (read-only)";
 "chat.backWithUnread" = "Back, %lld unread";
 "chat.searchInChatA11y" = "Search in chat";
-"chat.sessionDetailA11y" = "Session details";
 "chat.switcher.a11yHint" = "Switch to another assistant, the inbox or a new task";
 "chat.switcher.to" = "Switch to %@";
 "chat.switcher.draft" = "Draft";
@@ -515,7 +500,7 @@
 "serverUpdate.notStarted" = "Update didn’t start: %@";
 
 /* Secrets */
-"secrets.scope.session" = "This session";
+"secrets.scope.session" = "This conversation";
 "secrets.scope.hour" = "1 hour";
 "secrets.scope.permanent" = "Permanently";
 "secrets.title" = "Secrets";
@@ -781,12 +766,7 @@
 "tasks.markDone" = "Mark as done";
 "tasks.reopen" = "Reopen";
 "tasks.remove" = "Remove";
-"tasks.details" = "Details";
-"tasks.resources" = "Resources";
 "tasks.section.suggestions" = "Suggestions";
-"tasks.suggestion.title" = "Suggestion";
-"tasks.suggestion.add" = "Add as task";
-"tasks.suggestion.start" = "Start now";
 "tasks.suggestion.dismiss" = "Dismiss";
 "tasks.suggestion.irrelevant" = "Not relevant";
 "tasks.suggestion.handled" = "Already handled";
@@ -794,16 +774,11 @@
 "tasks.suggestion.noticed" = "Context";
 "tasks.suggestion.plan" = "Plan";
 "tasks.suggestion.source" = "Source";
-"tasks.cardTitle" = "Task";
 "tasks.goneAssistant" = "Removed assistant";
-"tasks.openSession" = "Open conversation";
-"tasks.removeConfirm" = "Remove this task from the list?";
 "tasks.requestFailed" = "That didn’t go through";
 "tool.live.task" = "Updating tasks…";
 "home.inbox" = "For you";
 "home.section.projects" = "Projects";
-"tasks.sessionKept" = "Something was kept";
-"tasks.removeWithSession" = "%@\nIts conversation is archived with it and doesn’t come back";
 "tasks.inboxEmpty" = "All caught up";
 "tasks.inboxEmptyHint" = "Nothing waiting on you";
 "tasks.doneEmpty" = "No completed tasks yet";
@@ -816,9 +791,6 @@
 "tasks.followedBy" = "%@ follows up";
 "home.noProject" = "No project";
 "tab.home" = "Home";
-"tasks.titleLabel" = "Title";
-"tasks.summaryPlaceholder" = "Notes or details";
-"tasks.saveFromMessage" = "Save as task";
 "home.moreAssistants.one" = "%lld more assistant";
 "home.moreAssistants.other" = "%lld more assistants";
 "tasks.reason.question" = "Needs your answer";
@@ -828,13 +800,10 @@
 "tasks.reason.readyLine" = "Can be finished: %@";
 "tasks.reason.woke" = "Time’s up";
 "tasks.reason.wokeLine" = "Time’s up: %@";
-"tasks.reason.due" = "Due today";
 "tasks.reason.reply" = "New reply";
 "tasks.reason.running" = "Working";
 "tasks.reason.parked" = "Set aside";
 "tasks.reason.idle" = "Idle";
-"tasks.reason.noSession" = "Not started";
-"tasks.reason.mine" = "My task";
 "tasks.reason.done" = "Done";
 "tasks.section.other" = "Other tasks";
 "tasks.shelf.running" = "Running";
@@ -848,9 +817,6 @@
 "tasks.parkedDays.one" = "Set aside %lld day";
 "tasks.parkedDays.other" = "Set aside %lld days";
 "tasks.parkedUntil" = "Until %@";
-"tasks.autoDone" = "Finished automatically";
-"tasks.restore" = "Restore";
-"tasks.cleanSession" = "Clean up session…";
 "tasks.park" = "Later";
 "tasks.unpark" = "Look now";
 "tasks.parkTitle" = "Set aside until";
@@ -863,7 +829,6 @@
 "tasks.park.noTime" = "No time, just set it aside";
 "home.project.parked.one" = "%lld set aside";
 "home.project.parked.other" = "%lld set aside";
-"session.detail.archiveCheckFailed" = "Couldn’t check workspace status";
 "jobs.title" = "Background commands";
 "jobs.running.one" = "%lld background command";
 "jobs.running.other" = "%lld background commands";
@@ -907,3 +872,14 @@
 "routines.today" = "Today";
 "routines.tomorrow" = "Tomorrow";
 "routines.yesterday" = "Yesterday";
+"chat.removedAssistant" = "This assistant was removed. Its chat is read-only.";
+"tasks.rename" = "Rename";
+"tasks.renameTitle" = "Rename task";
+"tasks.prMerged" = "PR #%@ merged";
+"tasks.section.asked" = "To start";
+"tasks.done.today" = "Today";
+"tasks.done.yesterday" = "Yesterday";
+"tasks.done.week" = "Last 7 days";
+"tasks.done.month" = "Last 30 days";
+"tasks.done.earlier" = "Earlier";
+"tasks.done.failed" = "Couldn’t load finished tasks";

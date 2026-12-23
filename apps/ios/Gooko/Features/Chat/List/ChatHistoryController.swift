@@ -409,8 +409,11 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             longTerm
             ? viewModel.displayItems.filter { if case .compaction = $0 { false } else { true } }
             : viewModel.displayItems
-        let shownPending = viewModel.pendingNotes
-        let info = appState.conversations.first { $0.id == viewModel.id }
+        let info = appState.conversations.first { $0.id == viewModel.id } ?? viewModel.info
+        // Nobody is there to take a note or a quick reply any more.
+        let readOnly = info?.isReadOnly == true
+        let shownPending = readOnly ? [] : viewModel.pendingNotes
+        let next = readOnly ? nil : viewModel.dockNext
         var rows = ChatRow.rows(
             items: items, draft: viewModel.draftSegments, isGenerating: isGenerating,
             isCompacting: viewModel.state.isCompacting && (!longTerm || waiting),
@@ -418,8 +421,8 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             atLatest: !viewModel.anchorHasNewer, pendingNotes: shownPending,
             // A coding session has no one to name: it takes its notes with the next message.
             assistantName: info?.kind == "session" ? nil : (info?.title ?? "Gooko"), sending: outgoing,
-            next: viewModel.dockNext,
-            replySent: viewModel.dockNext.map { $0.callId == quickReplySent } ?? false,
+            next: next,
+            replySent: next.map { $0.callId == quickReplySent } ?? false,
             waitingForAnswer: isGenerating && viewModel.pendingDecisions?.inTurn == true)
         // What waits at the tail while the conversation compacts says so (it goes in once that ends).
         if viewModel.state.isCompacting {
@@ -1158,7 +1161,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
                                 title: L10n.t("chat.selectText"), image: UIImage(systemName: "selection.pin.in.out")
                             ) { _ in self?.onSelectText(region.text) },
                             UIAction(
-                                title: L10n.t("tasks.saveFromMessage"), image: UIImage(systemName: "checkmark.circle")
+                                title: L10n.t("tasks.new"), image: UIImage(systemName: "square.and.pencil")
                             ) { _ in self?.onSaveAsTask(region.text) },
                         ]))
             }
@@ -1176,7 +1179,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
                                 title: L10n.t("chat.selectText"), image: UIImage(systemName: "selection.pin.in.out")
                             ) { _ in self?.onSelectText(text) },
                             UIAction(
-                                title: L10n.t("tasks.saveFromMessage"), image: UIImage(systemName: "checkmark.circle")
+                                title: L10n.t("tasks.new"), image: UIImage(systemName: "square.and.pencil")
                             ) { _ in self?.onSaveAsTask(text) },
                             UIAction(title: L10n.t("common.share"), image: UIImage(systemName: "square.and.arrow.up")) {
                                 _ in self?.shareItem(text)
@@ -1269,9 +1272,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         case .openFile(let fileId, let sourcePath, let displayName, let isDir):
             openFile(fileId: fileId, sourcePath: sourcePath, displayName: displayName, isDir: isDir)
         case .openConversation(let conversationId):
-            if appState.conversations.contains(where: { $0.id == conversationId }) {
-                appState.pendingMentionConversationId = conversationId
-            }
+            appState.pendingMentionConversationId = conversationId
         case .quickReply(let callId, let label):
             sendQuickReply(label, callId: callId)
         }

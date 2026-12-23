@@ -56,7 +56,7 @@ struct RootTabsView: View {
             }
             Tab(L10n.t("home.inbox"), systemImage: "tray", value: AppTab.inbox) {
                 NavigationStack(path: $inboxPath) {
-                    TasksView(appState: appState, onOpenConversation: { inboxPath.append(.conversation($0)) })
+                    TasksView(appState: appState, onOpen: { inboxPath.append($0) })
                         .navigationDestination(for: HomeRoute.self) { route in
                             HomeDestination(appState: appState, route: route, path: $inboxPath)
                         }
@@ -115,16 +115,6 @@ struct RootTabsView: View {
                 openOnHome(id, project: project, isSession: true)
             }
         }
-        // What archiving a session with its task left behind, whichever screen finished it.
-        .alert(
-            L10n.t("tasks.sessionKept"),
-            isPresented: Binding(
-                get: { appState.board.keptNote != nil }, set: { if !$0 { appState.board.keptNote = nil } })
-        ) {
-            Button(L10n.t("common.close"), role: .cancel) { appState.board.keptNote = nil }
-        } message: {
-            Text(appState.board.keptNote ?? "")
-        }
         // A mention chip opens its conversation in the tab it was tapped in.
         .onChange(of: appState.pendingMentionConversationId) { _, target in
             guard let target else { return }
@@ -170,16 +160,15 @@ struct HomeDestination: View {
         switch route {
         case .project(let projectId):
             ProjectSessionsView(
-                appState: appState, projectId: projectId, onOpenConversation: { path.append(.conversation($0)) })
+                appState: appState, projectId: projectId, onOpen: { path.append($0) })
         case .tasks(let shelf):
-            TaskShelfView(appState: appState, shelf: shelf, onOpenConversation: { path.append(.conversation($0)) })
-        case .conversation(let conversationId, let jumpSeq, let archived, let archivedTitle):
+            TaskShelfView(appState: appState, shelf: shelf, onOpen: { path.append($0) })
+        case .conversation(let conversationId, let jumpSeq, let title):
             ChatView(
                 appState: appState,
                 conversationId: conversationId,
                 initialJumpSeq: jumpSeq,
-                isArchived: archived,
-                archivedTitle: archivedTitle
+                title: title
             )
             .modifier(
                 ChatSwitchFade(fades: appState.switchFadeConversationId == conversationId) {

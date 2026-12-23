@@ -120,10 +120,9 @@ struct HomeSearchResults: View {
     let scope: HomeSearchScope
     let response: SearchResponse
     let onOpen: (HomeRoute) -> Void
-    let onOpenTask: (TaskInfo) -> Void
     @Environment(\.openURL) private var openURL
 
-    /// Sessions by last activity, of the picked project (or all, then each says its project).
+    /// Tasks by last activity, of the picked project (or all, then each says its project).
     nonisolated static func recentSessions(_ conversations: [ConversationInfo], project: String?) -> [ConversationInfo]
     {
         Array(
@@ -134,37 +133,12 @@ struct HomeSearchResults: View {
         )
     }
 
-    /// Open tasks without a live session, sorted by last update (shown in empty-query browse mode too).
-    nonisolated static func recentSessionlessTasks(
-        _ tasks: [TaskInfo], conversations: [ConversationInfo], project: String?
-    ) -> [TaskInfo] {
-        let liveIds = Set(conversations.map(\.id))
-        return Array(
-            tasks
-                .filter { task in
-                    guard !task.isDone, task.sessionId == nil || !liveIds.contains(task.sessionId!) else {
-                        return false
-                    }
-                    return project == nil || task.project == project
-                }
-                .sorted { $0.updatedAt > $1.updatedAt }
-                .prefix(10)
-        )
-    }
-
     var body: some View {
         if query.isEmpty && (scope == .all || scope == .sessions) {
             let recent = Self.recentSessions(appState.conversations, project: project)
-            let looseTasks = Self.recentSessionlessTasks(
-                appState.tasks, conversations: appState.conversations, project: project)
-            if !recent.isEmpty || !looseTasks.isEmpty {
+            if !recent.isEmpty {
                 Section {
-                    ForEach(recent) {
-                        conversationLink(id: $0.id, archived: false, title: $0.title, live: $0, hit: nil)
-                    }
-                    ForEach(looseTasks) { task in
-                        taskRowButton(task)
-                    }
+                    ForEach(recent) { conversationLink(id: $0.id, title: $0.title, live: $0, hit: nil) }
                 } header: {
                     header(L10n.t("common.recent"))
                 }
@@ -175,61 +149,18 @@ struct HomeSearchResults: View {
         }
     }
 
-    private func taskRowButton(_ task: TaskInfo) -> some View {
-        Button {
-            onOpenTask(task)
-        } label: {
-            HStack(spacing: 10) {
-                TaskMark(attention: task.attention)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(task.title).font(GookoFont.body).foregroundStyle(.primary).lineLimit(1)
-                    if let summary = task.summary, !summary.isEmpty {
-                        Text(summary).font(GookoFont.secondary).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.pressable)
-        .gookoListRow()
-    }
-
-    /// Open tasks without a live session matching `query` (for local instant results alongside server hits).
-    static func matchingTasks(
-        _ tasks: [TaskInfo], conversations: [ConversationInfo], project: String?, query: String
-    ) -> [TaskInfo] {
-        let qLower = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !qLower.isEmpty else { return [] }
-        let liveIds = Set(conversations.map(\.id))
-        return tasks.filter { task in
-            guard !task.isDone, task.sessionId == nil || !liveIds.contains(task.sessionId!) else {
-                return false
-            }
-            if let project, task.project != project { return false }
-            return task.title.lowercased().contains(qLower)
-                || (task.summary?.lowercased().contains(qLower) ?? false)
-        }
-    }
-
     @ViewBuilder
     private var results: some View {
         let workEntities = response.entities.filter { $0.kind == "pr" || $0.kind == "ticket" }
         let linkEntities = response.entities.filter { $0.kind == "link" }
         let fileEntities = response.entities.filter { $0.kind == "file" }
 
-        // Tasks and sessions: server session hits plus open tasks without a live session.
-        let sessionHits = response.conversations.filter { $0.kind == "session" }
-        let taskHits = Self.matchingTasks(
-            appState.tasks, conversations: appState.conversations, project: project, query: query)
-        if (scope == .all || scope == .sessions) && (!sessionHits.isEmpty || !taskHits.isEmpty) {
+        let taskHits = response.conversations.filter { $0.kind == "session" }
+        if (scope == .all || scope == .sessions) && !taskHits.isEmpty {
             Section {
-                ForEach(sessionHits) { hit in
-                    let live = hit.archived ? nil : appState.conversations.first { $0.id == hit.id }
-                    conversationLink(id: hit.id, archived: hit.archived, title: hit.title, live: live, hit: hit)
-                }
-                ForEach(taskHits) { task in
-                    taskRowButton(task)
+                ForEach(taskHits) { hit in
+                    let live = appState.conversations.first { $0.id == hit.id }
+                    conversationLink(id: hit.id, title: hit.title, live: live, hit: hit)
                 }
             } header: {
                 header(L10n.t("tasks.title"))
@@ -244,10 +175,11 @@ struct HomeSearchResults: View {
                 ForEach(response.messages) { hit in
                     NavigationLink(
                         value: HomeRoute.conversation(
-                            hit.conversationId, jumpSeq: hit.seq, archived: hit.archived,
-                            archivedTitle: hit.conversationTitle)
+                            hit.conversationId, jumpSeq: hit.seq, title: hit.conversationTitle)
                     ) {
-                        SearchMessageHitRow(hit: hit)
+                        SearchMessageHitRow(
+                            hit: hit,
+                            isDone: isDone(hit.conversationId, kind: hit.conversationKind, archived: hit.archived))
                     }
                     .navigationLinkIndicatorVisibility(.hidden)
                     .gookoListRow()
@@ -259,11 +191,11 @@ struct HomeSearchResults: View {
         }
     }
 
-    /// A conversation as its list shows it (a live one), or the found record (an archived one).
+    /// A conversation as its list shows it (one in the list), or the found record (a task finished a while ago).
     private func conversationLink(
-        id: String, archived: Bool, title: String, live: ConversationInfo?, hit: SearchConversationHit?
+        id: String, title: String, live: ConversationInfo?, hit: SearchConversationHit?
     ) -> some View {
-        NavigationLink(value: HomeRoute.conversation(id, jumpSeq: nil, archived: archived, archivedTitle: title)) {
+        NavigationLink(value: HomeRoute.conversation(id, title: title)) {
             if let live {
                 ConversationRow(
                     conversation: live,
@@ -296,12 +228,13 @@ struct HomeSearchResults: View {
         let route = HomeRoute.conversation(
             entity.conversationId,
             jumpSeq: entity.seq > 0 ? entity.seq : nil,
-            archived: entity.archived,
-            archivedTitle: entity.conversationTitle
+            title: entity.conversationTitle
         )
         return HStack(spacing: 8) {
             NavigationLink(value: route) {
-                SearchEntityHitRow(entity: entity)
+                SearchEntityHitRow(
+                    entity: entity,
+                    isDone: isDone(entity.conversationId, kind: entity.conversationKind, archived: entity.archived))
             }
             .navigationLinkIndicatorVisibility(.hidden)
 
@@ -348,6 +281,11 @@ struct HomeSearchResults: View {
         }
     }
 
+    /// A finished task: its folder was put away, or it is in the list and says so.
+    private func isDone(_ id: String, kind: String, archived: Bool) -> Bool {
+        kind == "session" && (archived || appState.conversations.first { $0.id == id }?.doneAt != nil)
+    }
+
     private func projectTitle(_ id: String?) -> String? {
         guard let id else { return nil }
         return appState.projects.first { $0.id == id }?.title
@@ -377,7 +315,7 @@ struct SearchConversationHitRow: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     if hit.archived {
-                        Text(L10n.t("common.archived"))
+                        Text(L10n.t("tasks.reason.done"))
                             .font(GookoFont.badgeMedium)
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 6)
@@ -405,6 +343,8 @@ struct SearchConversationHitRow: View {
 
 struct SearchEntityHitRow: View {
     let entity: SearchEntityHit
+    /// Found in a finished task.
+    let isDone: Bool
 
     var body: some View {
         HStack(spacing: 12) {
@@ -434,8 +374,8 @@ struct SearchEntityHitRow: View {
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1.5)
                             .background(Color(.tertiarySystemFill), in: Capsule())
-                    } else if entity.archived {
-                        Text(L10n.t("common.archived"))
+                    } else if isDone {
+                        Text(L10n.t("tasks.reason.done"))
                             .font(GookoFont.badge)
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 5)
@@ -480,6 +420,8 @@ struct SearchEntityHitRow: View {
 
 struct SearchMessageHitRow: View {
     let hit: SearchMessageHit
+    /// Found in a finished task.
+    let isDone: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -488,8 +430,8 @@ struct SearchMessageHitRow: View {
                     .font(GookoFont.metaSemibold)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                if hit.archived {
-                    Text(L10n.t("common.archived"))
+                if isDone {
+                    Text(L10n.t("tasks.reason.done"))
                         .font(GookoFont.badge)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 5)

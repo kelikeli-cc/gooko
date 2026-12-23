@@ -16,8 +16,8 @@ extension AppState {
                 isLoading: { [weak self] id in self?.viewModels[id]?.loadingHistory ?? false },
                 setLoading: { [weak self] id, loading in self?.viewModels[id]?.setLoadingHistory(loading) },
                 canAskHost: { [weak self] id in
-                    guard let self, let vm = self.viewModels[id] else { return false }
-                    return (self.subscribed.contains(id) || vm.archivedInfo != nil)
+                    guard let self, self.viewModels[id] != nil else { return false }
+                    return self.subscribed.contains(id)
                         && self.connectionStatus == .connected
                         && !self.awaitingSnapshot.contains(id)
                 },

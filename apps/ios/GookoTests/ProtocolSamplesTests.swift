@@ -73,7 +73,7 @@ struct ProtocolSamplesTests {
         #expect(payload.selfInfo?.push?.status == "active")
         // Protocol 15: where a task stands is the server's, as it said it.
         #expect(payload.tasks?.map(\.attention) == [.parked, .quiet])
-        #expect(payload.tasks?.map(\.reason) == [.parked, .mine])
+        #expect(payload.tasks?.map(\.reason) == [.parked, .idle])
         #expect(payload.tasks?.first?.parkUntil == 1_765_800_000_000)
 
         let decisionSnap = try #require(samples.first { $0.name == "snapshot, idle with pending decision" })
@@ -91,6 +91,21 @@ struct ProtocolSamplesTests {
         #expect(snap.draft.dock?.routineSecretNotices.first?.routine == "nightly-check")
         #expect(snap.draft.dock?.notices.count == 2)
         #expect(snap.draft.dock?.mcpSignInNotices == [McpSignInNotice(server: "github", resumes: true)])
+
+        // A finished task whose folder was put away is not in the list: the snapshot says what it is, and it can be
+        // written in; a removed assistant can only be read.
+        let doneSnap = try #require(
+            samples.first { $0.name == "snapshot, a finished task whose folder was put away" })
+        guard
+            case .snapshot(let done) = try JSONDecoder().decode(
+                ServerMessage.self, from: JSONEncoder().encode(doneSnap.message))
+        else {
+            Issue.record("not a snapshot")
+            return
+        }
+        #expect(done.info?.title == "Fix the export")
+        #expect(done.info?.doneAt != nil)
+        #expect(done.info?.isReadOnly == false)
 
         let updateSnap = try #require(samples.first { $0.name == "snapshot, idle with update decision" })
         guard

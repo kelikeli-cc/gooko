@@ -1,61 +1,42 @@
 import SwiftUI
 
-/// The suggestions on the task screen: work a scheduled task or an assistant noticed, for the person to add as a
-/// task, start now, or turn down with a reason.
+/// What waits to be started on the task screen: what the person asked to have noted, or what a scheduled task or an
+/// assistant noticed. Starting it opens the conversation it becomes; a suggestion is turned down with a reason, a note is
+/// only taken off.
 struct SuggestionsSection: View {
+    let title: String
     /// The ones shown.
     let suggestions: [SuggestionInfo]
     /// How many more wait behind a row that shows them.
-    let hidden: Int
-    /// The assistant whose list one would go on, where the screen shows more than one list.
-    let who: (SuggestionInfo) -> String?
-    let isConnected: Bool
-    let onOpen: (SuggestionInfo) -> Void
-    let onShowAll: () -> Void
-    /// A person's answer: the request and its fields (the list itself comes back from the server).
-    let answer: (_ method: String, _ params: [String: JSONValue]) -> Void
+    var hidden = 0
+    let appState: AppState
+    let desk: TaskDesk
+    var onShowAll: () -> Void = {}
+    let onDetail: (SuggestionInfo) -> Void
+    let onOpen: (HomeRoute) -> Void
 
     var body: some View {
+        let isConnected = appState.connectionStatus == .connected
         Section {
             ForEach(suggestions) { suggestion in
                 Button {
-                    onOpen(suggestion)
+                    onDetail(suggestion)
                 } label: {
-                    SuggestionRow(suggestion: suggestion, who: who(suggestion))
+                    SuggestionRow(
+                        suggestion: suggestion,
+                        who: appState.filedUnder(project: suggestion.project, list: suggestion.list))
                 }
                 .buttonStyle(.pressable)
                 .gookoListRow()
-                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                    if isConnected {
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            answer("suggestion_accept", ["id": .string(suggestion.id)])
-                        } label: {
-                            Label(L10n.t("tasks.suggestion.add"), systemImage: "plus")
-                        }
-                        .tint(.green)
-                    }
+                // Not by a swipe all the way: it starts work.
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    if isConnected { startButton(suggestion).tint(.green) }
                 }
                 .contextMenu {
                     if isConnected {
-                        Button {
-                            answer("suggestion_accept", ["id": .string(suggestion.id)])
-                        } label: {
-                            Label(L10n.t("tasks.suggestion.add"), systemImage: "plus")
-                        }
-                        Button {
-                            answer("suggestion_accept", ["id": .string(suggestion.id), "start": .bool(true)])
-                        } label: {
-                            Label(L10n.t("tasks.suggestion.start"), systemImage: "play")
-                        }
+                        startButton(suggestion)
                         Divider()
-                        ForEach(SuggestionText.reasons, id: \.self) { reason in
-                            Button {
-                                answer("suggestion_dismiss", ["id": .string(suggestion.id), "reason": .string(reason)])
-                            } label: {
-                                Text(SuggestionText.reason(reason))
-                            }
-                        }
+                        SuggestionAnswers(suggestion: suggestion) { desk.request(appState, "suggestion_dismiss", $0) }
                     }
                 }
             }
@@ -71,26 +52,45 @@ struct SuggestionsSection: View {
                 .gookoListRow()
             }
         } header: {
-            gookoListHeader(L10n.t("tasks.section.suggestions"))
+            gookoListHeader(title)
         }
         .listSectionSeparator(.hidden)
     }
-}
 
-enum SuggestionText {
-    /// Why a person turns one down, as the server takes it.
-    static let reasons = ["irrelevant", "handled", "later"]
-
-    static func reason(_ reason: String) -> String {
-        switch reason {
-        case "irrelevant": L10n.t("tasks.suggestion.irrelevant")
-        case "handled": L10n.t("tasks.suggestion.handled")
-        default: L10n.t("tasks.suggestion.later")
+    private func startButton(_ suggestion: SuggestionInfo) -> some View {
+        Button {
+            desk.start(appState, suggestion, onOpen: onOpen)
+        } label: {
+            Label(L10n.t("tasks.startAction"), systemImage: "play")
         }
     }
 }
 
-/// A suggestion in the list, set like a task's row: its title, then whose list it would go on and why now (failing that,
+/// How a person says no, as the server takes it: why, for a suggestion; what they asked to note is only taken off.
+struct SuggestionAnswers: View {
+    let suggestion: SuggestionInfo
+    let dismiss: ([String: JSONValue]) -> Void
+
+    var body: some View {
+        if suggestion.asked == true {
+            Button(role: .destructive) {
+                dismiss(["id": .string(suggestion.id)])
+            } label: {
+                Label(L10n.t("tasks.remove"), systemImage: "minus.circle")
+            }
+        } else {
+            answer("irrelevant", L10n.t("tasks.suggestion.irrelevant"))
+            answer("handled", L10n.t("tasks.suggestion.handled"))
+            answer("later", L10n.t("tasks.suggestion.later"))
+        }
+    }
+
+    private func answer(_ reason: String, _ word: String) -> some View {
+        Button(word) { dismiss(["id": .string(suggestion.id), "reason": .string(reason)]) }
+    }
+}
+
+/// A suggestion in the list, set like a task's row: its title, then its project (or whose list it would go on) and why now (failing that,
 /// what was seen). The whole of it is in its card.
 struct SuggestionRow: View {
     let suggestion: SuggestionInfo
@@ -116,14 +116,14 @@ struct SuggestionRow: View {
     }
 }
 
-/// A suggestion's card: why now, what was noticed, how it would go, where it was seen, and the person's three answers.
+/// The card of what waits to be started: why now, what was noticed, how it would go, where it was seen; the button that
+/// starts it, and how to say no.
 struct SuggestionDetailSheet: View {
     @Bindable var appState: AppState
     /// The suggestion as it was when the sheet opened; shown as it is now while it still waits.
     let opened: SuggestionInfo
-    let listName: (String) -> String
-    /// Started: the session that was opened for it, to go to.
-    let onStarted: (String) -> Void
+    /// Started: on to the conversation it became.
+    let onOpen: (HomeRoute) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var busy = false
@@ -137,7 +137,9 @@ struct SuggestionDetailSheet: View {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(suggestion.title).font(GookoFont.bodySemibold)
-                        Text(listName(suggestion.list)).font(GookoFont.secondary).foregroundStyle(.secondary)
+                        if let filed = appState.filedUnder(project: suggestion.project, list: suggestion.list) {
+                            Text(filed).font(GookoFont.secondary).foregroundStyle(.secondary)
+                        }
                     }
                     // Why now leads, under the title, with no heading of its own.
                     if let why = suggestion.why, !why.isEmpty {
@@ -169,34 +171,24 @@ struct SuggestionDetailSheet: View {
                     if let errorText {
                         Text(errorText).font(GookoFont.meta).foregroundStyle(.red)
                     }
-                    // Two glass buttons side by side share one container.
-                    GlassEffectContainer(spacing: 10) {
-                        HStack(spacing: 10) {
+                    HStack(spacing: 10) {
+                        if suggestion.asked == true {
                             Button {
-                                send("suggestion_accept", ["start": .bool(true)])
+                                send("suggestion_dismiss", ["id": .string(opened.id)])
                             } label: {
-                                Text(L10n.t("tasks.suggestion.start"))
-                                    .font(GookoFont.secondarySemibold)
-                                    .padding(.horizontal, 8)
-                                    .frame(minHeight: GookoButton.sheetMinHeight)
+                                answerLabel(L10n.t("tasks.remove"))
                             }
                             .buttonStyle(.glass)
+                        } else {
                             Menu {
-                                ForEach(SuggestionText.reasons, id: \.self) { reason in
-                                    Button(SuggestionText.reason(reason)) {
-                                        send("suggestion_dismiss", ["reason": .string(reason)])
-                                    }
-                                }
+                                SuggestionAnswers(suggestion: suggestion) { send("suggestion_dismiss", $0) }
                             } label: {
-                                Text(L10n.t("tasks.suggestion.dismiss"))
-                                    .font(GookoFont.secondarySemibold)
-                                    .padding(.horizontal, 8)
-                                    .frame(minHeight: GookoButton.sheetMinHeight)
+                                answerLabel(L10n.t("tasks.suggestion.dismiss"))
                             }
                             .buttonStyle(.glass)
-                            // Under way: said, not only by buttons going grey.
-                            if busy { ProgressView().controlSize(.small) }
                         }
+                        // Under way: said, not only by buttons going grey.
+                        if busy { ProgressView().controlSize(.small) }
                     }
                     .disabled(!isConnected || busy)
                 }
@@ -204,14 +196,14 @@ struct SuggestionDetailSheet: View {
                 .padding(20)
             }
             .scrollBounceBehavior(.basedOnSize)
-            .navigationTitle(L10n.t("tasks.suggestion.title"))
+            .navigationTitle(L10n.t(suggestion.asked == true ? "tasks.section.asked" : "tasks.section.suggestions"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(L10n.t("common.close")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.t("tasks.suggestion.add")) { send("suggestion_accept", [:]) }
+                    Button(L10n.t("tasks.startAction")) { send("suggestion_accept", ["id": .string(opened.id)]) }
                         .disabled(!isConnected || busy)
                 }
             }
@@ -219,8 +211,15 @@ struct SuggestionDetailSheet: View {
         .presentationDetents([.medium, .large])
         // Answered elsewhere, taken back or past its time: nothing left to answer.
         .onChange(of: appState.suggestions.contains { $0.id == opened.id }) { _, waiting in
-            if !waiting { dismiss() }
+            if !waiting && !busy { dismiss() }
         }
+    }
+
+    private func answerLabel(_ title: String) -> some View {
+        Text(title)
+            .font(GookoFont.secondarySemibold)
+            .padding(.horizontal, 8)
+            .frame(minHeight: GookoButton.sheetMinHeight)
     }
 
     @ViewBuilder
@@ -233,21 +232,15 @@ struct SuggestionDetailSheet: View {
         }
     }
 
-    private func send(_ method: String, _ extra: [String: JSONValue]) {
+    private func send(_ method: String, _ params: [String: JSONValue]) {
         busy = true
         errorText = nil
         Task {
             defer { busy = false }
             do {
-                let answer = try await appState.request(
-                    method: method, params: extra.merging(["id": .string(opened.id)]) { _, id in id })
+                let answer = try await appState.request(method: method, params: params, timeout: .seconds(45))
                 dismiss()
-                // Started: on to the session that was opened for it.
-                if case .object(let result)? = answer, case .object(let task)? = result["task"],
-                    case .string(let session)? = task["sessionId"], extra["start"] == .bool(true)
-                {
-                    onStarted(session)
-                }
+                if let id = answer?["conversation"]?.stringValue { onOpen(.conversation(id, title: opened.title)) }
             } catch {
                 errorText = error.localizedDescription
             }

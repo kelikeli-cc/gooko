@@ -562,18 +562,13 @@ struct ProcessLiveTests {
             "worktree": .bool(true), "base": .string("main"), "git": .object(["dirty": .number(2)]),
         ])
         L10n.withLanguage(.en) {
-            if case .sendPrompt(let title, _, let prompt) = SessionNextAction.resolve(
-                conversation: conv, info: dirtyInfo)
-            {
-                #expect(title == "Commit & open PR")
-                #expect(prompt.contains("pull request"))
-            } else {
-                Issue.record("Expected Commit & Create PR action")
-            }
+            let open = SessionNextAction.resolve(conversation: conv, info: dirtyInfo)
+            #expect(open?.title == "Commit & open PR")
+            #expect(open?.prompt.contains("pull request") == true)
             let mergedInfo: JSONValue = .object([
                 "git": .object(["pr": .object(["number": .number(9), "state": .string("MERGED")])])
             ])
-            #expect(SessionNextAction.resolve(conversation: conv, info: mergedInfo) == .archiveMerged)
+            #expect(SessionNextAction.resolve(conversation: conv, info: mergedInfo) == nil)
             let failedCiInfo: JSONValue = .object([
                 "git": .object([
                     "pr": .object([
@@ -585,14 +580,9 @@ struct ProcessLiveTests {
                     ])
                 ])
             ])
-            if case .sendPrompt(let title, _, let prompt) = SessionNextAction.resolve(
-                conversation: conv, info: failedCiInfo)
-            {
-                #expect(title == "Fix CI")
-                #expect(prompt.contains("PR #9"))
-            } else {
-                Issue.record("Expected Fix Failing CI action")
-            }
+            let fix = SessionNextAction.resolve(conversation: conv, info: failedCiInfo)
+            #expect(fix?.title == "Fix CI")
+            #expect(fix?.prompt.contains("PR #9") == true)
         }
     }
 

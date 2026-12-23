@@ -3,7 +3,7 @@ extension HomeRoute {
     /// stack (mentions back and forth do not grow it), nowhere when it is the one on screen, else one step deeper.
     static func afterMention(_ path: [HomeRoute], target: String) -> [HomeRoute] {
         let index = path.lastIndex {
-            if case .conversation(let id, _, _, _) = $0 { return id == target }
+            if case .conversation(let id, _, _) = $0 { return id == target }
             return false
         }
         if let index { return Array(path[...index]) }
@@ -22,7 +22,7 @@ extension HomeRoute {
     /// where it did).
     static func switching(_ path: [HomeRoute], to target: String) -> [HomeRoute] {
         let index = path.lastIndex {
-            if case .conversation(let id, _, _, _) = $0 { return id == target }
+            if case .conversation(let id, _, _) = $0 { return id == target }
             return false
         }
         if let index { return Array(path[...index]) }

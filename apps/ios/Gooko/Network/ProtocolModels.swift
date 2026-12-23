@@ -168,15 +168,17 @@ public struct SessionWorkspace: Codable, Sendable, Equatable, Identifiable {
 public struct ConversationInfo: Codable, Sendable, Equatable, Identifiable {
     public let id: String
     public let kind: String
-    public let title: String
+    public var title: String
     public let cwd: String
     public let project: String?
     public let branch: String?
     public let origin: String
-    public let setup: String
+    /// `preparing`, `ready`, `failed`, or `archived`: not in the list (a finished task whose folder was put away, a
+    /// removed assistant).
+    public var setup: String
     public let setupStage: String?
     public let error: String?
-    public let running: Bool
+    public var running: Bool
     /// When the active run opened (ms, the server's clock): the live turn counts from it (`LiveTurnStart`).
     public var runStartedAt: Double? = nil
     public let createdAt: Double
@@ -193,9 +195,14 @@ public struct ConversationInfo: Codable, Sendable, Equatable, Identifiable {
     public var avatar: AvatarSpec? = nil  // a person's own Gooko with an avatar of its own
     public var runningJobs: Int? = nil
     public var pendingJobs: Int? = nil
+    /// A session is a task: when it was finished (ms).
+    public var doneAt: Double? = nil
 
-    /// Whether the session is mid-turn or preparing its workspace (cannot be archived until stopped).
+    /// Whether the session is mid-turn or preparing its workspace (its task cannot be finished until stopped).
     public var isBusy: Bool { running || setup == "preparing" }
+
+    /// Only looked at: what is left of a removed assistant. A finished task is not: writing in it goes on with it.
+    public var isReadOnly: Bool { kind == "assistant" && setup == "archived" }
 }
 
 public struct ProjectFolderInfo: Codable, Sendable, Equatable, Identifiable {
@@ -491,6 +498,9 @@ public struct SnapshotPayload: Codable, Sendable, Equatable {
     public let delta: Bool?
     public let baseSeq: Int?
     public let mediaRev: Int?
+    /// What the conversation is, when it is not in the list: a finished task whose folder was put away, what is left of
+    /// a removed assistant.
+    public let info: ConversationInfo?
 
     public init(
         conversation: String,
@@ -503,7 +513,8 @@ public struct SnapshotPayload: Codable, Sendable, Equatable {
         interrupted: [String],
         delta: Bool? = nil,
         baseSeq: Int? = nil,
-        mediaRev: Int? = nil
+        mediaRev: Int? = nil,
+        info: ConversationInfo? = nil
     ) {
         self.conversation = conversation
         self.epoch = epoch
@@ -516,6 +527,7 @@ public struct SnapshotPayload: Codable, Sendable, Equatable {
         self.delta = delta
         self.baseSeq = baseSeq
         self.mediaRev = mediaRev
+        self.info = info
     }
 }
 
@@ -601,7 +613,6 @@ public struct HistoryAroundResponse: Codable, Sendable, Equatable {
     public let total: Int
     public let hasOlder: Bool
     public let hasNewer: Bool
-    public let archived: Bool?
     public let info: ConversationInfo?
 }
 

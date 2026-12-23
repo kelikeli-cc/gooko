@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The words of a task, the same as the desktop's (apps/desktop/src/views/tasks/taskText.ts): what its row says for
-/// the reason the server gave. The one place a reason becomes text (the list, a project's page, a task's card).
+/// the reason the server gave. The one place a reason becomes text.
 enum TaskText {
     /// A few words for every reason: what a screen reader says of a row, and what a row says when it has no line of its
     /// own.
@@ -12,18 +12,15 @@ enum TaskText {
         case .todo: L10n.t("tasks.reason.todo")
         case .ready: L10n.t("tasks.reason.ready")
         case .woke: L10n.t("tasks.reason.woke")
-        case .due: L10n.t("tasks.reason.due")
         case .reply: L10n.t("tasks.reason.reply")
         case .running: L10n.t("tasks.reason.running")
         case .parked: L10n.t("tasks.reason.parked")
         case .idle: L10n.t("tasks.reason.idle")
-        case .noSession: L10n.t("tasks.reason.noSession")
-        case .mine: L10n.t("tasks.reason.mine")
         case .done: L10n.t("tasks.reason.done")
         }
     }
 
-    /// What keeps a running task busy. `listName`: the assistant its result goes back to.
+    /// What keeps a running task busy, or what an idle one waits for (`checks`). `listName`: the assistant its result goes back to.
     static func activity(_ task: TaskInfo, listName: String) -> String {
         switch task.activity {
         case "queued": L10n.t("tasks.state.queued")
@@ -44,33 +41,27 @@ enum TaskText {
         case .question, .failed, .todo, .reply:
             return said ?? word(task.reason)
         case .woke:
-            return said.map { L10n.t("tasks.reason.wokeLine", $0) } ?? word(.woke)
+            return said.map { L10n.t("tasks.reason.wokeLine", serverWords($0)) } ?? word(.woke)
         case .ready:
-            return said.map { L10n.t("tasks.reason.readyLine", $0) } ?? word(.ready)
-        case .due:
-            return word(.due)
+            return said.map { L10n.t("tasks.reason.readyLine", serverWords($0)) } ?? word(.ready)
         case .running:
             // At work on its own: what it says it is doing; anything else (queued, checks, handing back) is said.
             guard task.activity == nil || task.activity == "running" else { return activity(task, listName: listName) }
             return said ?? about ?? word(.running)
         case .parked:
             return parked(task, now: now)
-        case .idle, .mine:
-            return said ?? about ?? ""
-        case .noSession:
-            return word(.noSession)
+        case .idle:
+            return task.activity == nil ? said ?? about ?? "" : activity(task, listName: listName)
         case .done:
-            return task.auto == true ? L10n.t("tasks.autoDone") : task.doneNote ?? ""
+            return task.doneNote.map(serverWords) ?? about ?? ""
         }
     }
 
-    /// A task's card: where it stands, then its row's line, unless that already leads with the same words ("Time’s up:
-    /// …", "Set aside 3 days") or is the summary the card shows whole under it.
-    static func cardLine(_ task: TaskInfo, listName: String, now: Date = Date()) -> String {
-        let reason = Self.word(task.reason)
-        let row = Self.line(task, listName: listName, now: now)
-        if row.hasPrefix(reason) { return row }
-        return [reason, row == task.summary ? "" : row].filter { !$0.isEmpty }.joined(separator: " · ")
+    /// The one line the server writes itself, without knowing the language it is read in (`prMerged` in
+    /// src/tasks/tasks.ts).
+    static func serverWords(_ line: String) -> String {
+        guard let match = line.wholeMatch(of: /PR #(\d+) merged/) else { return line }
+        return L10n.t("tasks.prMerged", String(match.1))
     }
 
     /// A set-aside task's line: the note (or the to-do it was set aside with), how long ago, until when.
@@ -93,16 +84,21 @@ enum TaskText {
         return date.formatted(.dateTime.month(.abbreviated).day().hour().minute().locale(L10n.currentLocale))
     }
 
-    /// Back from done: an automatic finish is undone ("Restore"), one by hand reopened.
-    static func reopenWord(_ task: TaskInfo) -> String {
-        L10n.t(task.auto == true ? "tasks.restore" : "tasks.reopen")
-    }
-
     static func shelfTitle(_ shelf: TaskInbox.Shelf) -> String {
         switch shelf {
         case .running: L10n.t("tasks.shelf.running")
         case .parked: L10n.t("tasks.shelf.parked")
         case .done: L10n.t("tasks.shelf.done")
+        }
+    }
+
+    static func span(_ span: TaskDone.Span) -> String {
+        switch span {
+        case .today: L10n.t("tasks.done.today")
+        case .yesterday: L10n.t("tasks.done.yesterday")
+        case .week: L10n.t("tasks.done.week")
+        case .month: L10n.t("tasks.done.month")
+        case .earlier: L10n.t("tasks.done.earlier")
         }
     }
 
@@ -130,25 +126,15 @@ enum TaskText {
         }
         return url
     }
-
-    /// What was typed, as a task: its first line is the title, the rest says more (the desktop's `titleAndSummary`).
-    static func titleAndSummary(_ text: String) -> (title: String, summary: String?) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let lines = trimmed.components(separatedBy: "\n")
-        let title = (lines.first ?? "").trimmingCharacters(in: .whitespaces)
-        let more = lines.dropFirst().joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        // A long single line stays whole in the summary; the title is its beginning.
-        if title.count > 120 { return (String(title.prefix(119)) + "…", trimmed) }
-        return (title, more.isEmpty ? nil : more)
-    }
 }
 
-/// "For you": what waits on the person, most pressing first, then the suggestions. The rest needs nothing from them: a
-/// row each at the end leads to what is running, set aside and done (`TaskShelfView`). Nothing here has a mark, as all
-/// of it asks for them; the line under a title says why, in red when the task has stopped on them.
+/// "For you": what waits on the person, most pressing first, then what waits to be started: what they asked to have noted,
+/// and the suggestions. The rest needs nothing from them: a row each at the end leads to what is running, set aside and
+/// done (`TaskShelfView`). Nothing here has a mark, as all of it asks for them; the line under a title says why, in red
+/// when the task has stopped on them.
 struct TasksView: View {
     @Bindable var appState: AppState
-    let onOpenConversation: (String) -> Void
+    let onOpen: (HomeRoute) -> Void
 
     @State private var desk = TaskDesk()
     @State private var suggestionDetail: SuggestionInfo?
@@ -157,19 +143,22 @@ struct TasksView: View {
     var body: some View {
         let tasks = appState.tasks
         let waiting = TaskInbox.waiting(tasks)
-        let suggested = appState.suggestions
+        let asked = appState.suggestions.filter { $0.asked == true }
+        let suggested = appState.suggestions.filter { $0.asked != true }
         let shownSuggestions = showAllSuggestions ? suggested : Array(suggested.prefix(TaskInbox.suggestionsShown))
-        let shelves = TaskInbox.Shelf.allCases.map { ($0, TaskInbox.on($0, tasks).count) }.filter { $0.1 > 0 }
+        // What is done is always there to go to: its page asks for all of it, the list has only the last days'.
+        let shelves = TaskInbox.Shelf.allCases.map { ($0, TaskInbox.on($0, tasks).count) }
+            .filter { $0.0 == .done || $0.1 > 0 }
 
         List {
             if !waiting.isEmpty {
                 Section {
                     TaskRows(
-                        tasks: waiting, appState: appState, desk: desk, listName: appState.taskListName,
-                        filed: appState.filedUnder, marked: false, onOpenConversation: onOpenConversation)
+                        tasks: waiting, appState: appState, desk: desk, filed: appState.filedUnder, marked: false,
+                        onOpen: onOpen)
                 }
                 .listSectionSeparator(.hidden)
-            } else if suggested.isEmpty {
+            } else if appState.suggestions.isEmpty {
                 // A row, not over the list: what is running or set aside is still there to go to.
                 ContentUnavailableView {
                     Label(L10n.t("tasks.inboxEmpty"), systemImage: "checkmark.circle")
@@ -178,50 +167,47 @@ struct TasksView: View {
                 }
                 .listRowSeparator(.hidden)
             }
+            if !asked.isEmpty {
+                SuggestionsSection(
+                    title: L10n.t("tasks.section.asked"), suggestions: asked, appState: appState, desk: desk,
+                    onDetail: { suggestionDetail = $0 }, onOpen: onOpen)
+            }
             if !suggested.isEmpty {
                 SuggestionsSection(
-                    suggestions: shownSuggestions,
-                    hidden: suggested.count - shownSuggestions.count,
-                    who: { $0.list != appState.homeConversationId ? appState.taskListName($0.list) : nil },
-                    isConnected: appState.connectionStatus == .connected,
-                    onOpen: { suggestionDetail = $0 },
-                    onShowAll: { showAllSuggestions = true },
-                    answer: { method, params in desk.request(appState, method, params) }
-                )
+                    title: L10n.t("tasks.section.suggestions"), suggestions: shownSuggestions,
+                    hidden: suggested.count - shownSuggestions.count, appState: appState, desk: desk,
+                    onShowAll: { showAllSuggestions = true }, onDetail: { suggestionDetail = $0 }, onOpen: onOpen)
             }
-            if !shelves.isEmpty {
-                Section {
-                    ForEach(shelves, id: \.0) { shelf, count in
-                        NavigationLink(value: HomeRoute.tasks(shelf)) {
-                            HStack(spacing: 8) {
-                                Text(TaskText.shelfTitle(shelf)).font(GookoFont.body)
-                                Spacer(minLength: 4)
-                                // How many were ever done says nothing.
-                                if shelf != .done {
-                                    Text(verbatim: "\(count)")
-                                        .font(GookoFont.secondary)
-                                        .monospacedDigit()
-                                        .foregroundStyle(.secondary)
-                                }
+            Section {
+                ForEach(shelves, id: \.0) { shelf, count in
+                    NavigationLink(value: HomeRoute.tasks(shelf)) {
+                        HStack(spacing: 8) {
+                            Text(TaskText.shelfTitle(shelf)).font(GookoFont.body)
+                            Spacer(minLength: 4)
+                            // How many were ever done says nothing.
+                            if shelf != .done {
+                                Text(verbatim: "\(count)")
+                                    .font(GookoFont.secondary)
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
                             }
                         }
-                        .gookoListRow()
                     }
-                } header: {
-                    gookoListHeader(L10n.t("tasks.section.other"))
+                    .gookoListRow()
                 }
-                .listSectionSeparator(.hidden)
+            } header: {
+                gookoListHeader(L10n.t("tasks.section.other"))
             }
+            .listSectionSeparator(.hidden)
         }
         .listStyle(.plain)
         .listSectionSpacing(.compact)
         .refreshable { await appState.refresh() }
         .navigationTitle(L10n.t("home.inbox"))
         .toolbarTitleDisplayMode(.inlineLarge)
-        .taskDesk(desk, appState: appState, listName: appState.taskListName)
+        .taskDesk(desk, appState: appState)
         .sheet(item: $suggestionDetail) { suggestion in
-            SuggestionDetailSheet(
-                appState: appState, opened: suggestion, listName: appState.taskListName, onStarted: onOpenConversation)
+            SuggestionDetailSheet(appState: appState, opened: suggestion, onOpen: onOpen)
         }
     }
 }
@@ -230,41 +216,160 @@ struct TasksView: View {
 struct TaskShelfView: View {
     @Bindable var appState: AppState
     let shelf: TaskInbox.Shelf
-    let onOpenConversation: (String) -> Void
+    let onOpen: (HomeRoute) -> Void
     @State private var desk = TaskDesk()
 
     var body: some View {
-        let tasks = TaskInbox.on(shelf, appState.tasks)
+        Group {
+            if shelf == .done {
+                DoneTasksList(appState: appState, desk: desk, onOpen: onOpen)
+            } else {
+                let tasks = TaskInbox.on(shelf, appState.tasks)
+                List {
+                    TaskRows(
+                        tasks: tasks, appState: appState, desk: desk, filed: appState.filedUnder, marked: false,
+                        onOpen: onOpen
+                    )
+                    .listSectionSeparator(.hidden)
+                }
+                .listStyle(.plain)
+                .overlay {
+                    if tasks.isEmpty {
+                        if shelf == .running {
+                            ContentUnavailableView(L10n.t("tasks.runningEmpty"), systemImage: "checkmark.circle")
+                        } else {
+                            ContentUnavailableView(L10n.t("tasks.parkedEmpty"), systemImage: "moon.zzz")
+                        }
+                    }
+                }
+                .refreshable { await appState.refresh() }
+            }
+        }
+        .navigationTitle(TaskText.shelfTitle(shelf))
+        .toolbarTitleDisplayMode(.inline)
+        .taskDesk(desk, appState: appState)
+    }
+}
+
+/// Everything that is done, the most recently finished first, by when: a page at a time as it is scrolled to. Until the
+/// first page is here (or offline) it shows the last days', which come with the tasks.
+private struct DoneTasksList: View {
+    let appState: AppState
+    let desk: TaskDesk
+    let onOpen: (HomeRoute) -> Void
+
+    @State private var pages: [TaskInfo] = []
+    /// Whether there is more to ask for: until the first page has said, there may be.
+    @State private var more = true
+    @State private var loading: Task<Void, Never>?
+    @State private var failed = false
+    /// How many answers came: a new last row for each, so it appears (and asks) again while it is still on screen.
+    @State private var answers = 0
+
+    var body: some View {
+        let groups = TaskDone.groups(pages: pages, live: appState.tasks)
+        let isConnected = appState.connectionStatus == .connected
         List {
-            TaskRows(
-                tasks: tasks, appState: appState, desk: desk, listName: appState.taskListName,
-                filed: appState.filedUnder, marked: false, onOpenConversation: onOpenConversation
-            )
-            .listSectionSeparator(.hidden)
+            ForEach(groups) { group in
+                Section {
+                    TaskRows(
+                        tasks: group.tasks, appState: appState, desk: desk, filed: appState.filedUnder, marked: false,
+                        onOpen: onOpen)
+                } header: {
+                    gookoListHeader(TaskText.span(group.span))
+                }
+                .listSectionSeparator(.hidden)
+            }
+            // Once the first page is here: only then is there a place to go on from.
+            if more && isConnected && (answers > 0 || (failed && !groups.isEmpty)) {
+                Group {
+                    if failed {
+                        Button {
+                            Task { await load() }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Text(L10n.t("tasks.done.failed")).foregroundStyle(.secondary)
+                                Text(L10n.t("common.retry"))
+                            }
+                            .font(GookoFont.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.pressable)
+                    } else {
+                        ProgressView()
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .id(answers)
+                            .onAppear { Task { await load() } }
+                    }
+                }
+                .listRowSeparator(.hidden)
+            }
         }
         .listStyle(.plain)
+        .listSectionSpacing(.compact)
         .overlay {
-            if tasks.isEmpty {
-                switch shelf {
-                case .running:
-                    ContentUnavailableView(L10n.t("tasks.runningEmpty"), systemImage: "checkmark.circle")
-                case .parked: ContentUnavailableView(L10n.t("tasks.parkedEmpty"), systemImage: "moon.zzz")
-                case .done: ContentUnavailableView(L10n.t("tasks.doneEmpty"), systemImage: "checkmark.circle")
+            if groups.isEmpty {
+                if !more {
+                    ContentUnavailableView(L10n.t("tasks.doneEmpty"), systemImage: "checkmark.circle")
+                } else if appState.presentedStatus == .offline {
+                    ContentUnavailableView(L10n.t("common.offline"), systemImage: "wifi.slash")
+                } else if failed {
+                    ContentUnavailableView {
+                        Label(L10n.t("tasks.done.failed"), systemImage: "exclamationmark.circle")
+                    } actions: {
+                        Button(L10n.t("common.retry")) { Task { await load(fromStart: true) } }
+                    }
+                } else {
+                    ProgressView()
                 }
             }
         }
-        .refreshable { await appState.refresh() }
-        .navigationTitle(TaskText.shelfTitle(shelf))
-        .toolbarTitleDisplayMode(.inline)
-        .taskDesk(desk, appState: appState, listName: appState.taskListName)
+        // From the start on every connection, and on the way back from a task: what was finished meanwhile.
+        .task(id: isConnected) { if isConnected { await load(fromStart: true) } }
+        .refreshable {
+            await appState.refresh()
+            await load(fromStart: true)
+        }
+        // The server says nothing of an older one that is only called something else.
+        .onChange(of: appState.board.lastRename) { _, renamed in
+            guard let renamed, let at = pages.firstIndex(where: { $0.id == renamed.id }) else { return }
+            pages[at].title = renamed.title
+        }
+    }
+
+    /// The next page, or the first one again (after what is on its way: the last to answer would win).
+    private func load(fromStart: Bool = false) async {
+        if fromStart { await loading?.value } else if loading != nil { return }
+        let task = Task { await ask(fromStart: fromStart) }
+        loading = task
+        await task.value
+        if loading == task { loading = nil }
+    }
+
+    private func ask(fromStart: Bool) async {
+        failed = false
+        var params: [String: JSONValue] = ["limit": .number(50)]
+        if !fromStart, let last = pages.last, let doneAt = last.doneAt {
+            params["after"] = .object(["doneAt": .number(doneAt), "id": .string(last.id)])
+        }
+        do {
+            let page = try await appState.fetch(TaskDone.Page.self, method: "task_history", params: params)
+            (pages, more) =
+                fromStart ? TaskDone.refreshed(pages, more: more, first: page) : (pages + page.tasks, page.more)
+            answers += 1
+        } catch {
+            failed = true
+        }
     }
 }
 
 extension AppState {
     /// Where a row on "For you" is filed: its project, else the assistant whose list it is on (unless the person's Gooko).
-    func filedUnder(_ task: TaskInfo) -> String? {
-        projects.first { $0.id == task.project }?.title
-            ?? (task.list != homeConversationId ? taskListName(task.list) : nil)
+    func filedUnder(_ task: TaskInfo) -> String? { filedUnder(project: task.project, list: task.list) }
+
+    func filedUnder(project: String?, list: String) -> String? {
+        projects.first { $0.id == project }?.title ?? (list != homeConversationId ? taskListName(list) : nil)
     }
 }
 
@@ -355,11 +460,12 @@ struct TaskRow: View {
             .foregroundStyle(task.isDone ? .secondary : .primary)
     }
 
-    /// When it last changed.
+    /// When it last changed, or was finished.
     @ViewBuilder
     private var time: some View {
-        if task.updatedAt > 0 {
-            Text(ConversationRow.compactRelativeTime(fromMillis: task.updatedAt))
+        let at = task.isDone ? task.doneAt ?? task.updatedAt : task.updatedAt
+        if at > 0 {
+            Text(ConversationRow.compactRelativeTime(fromMillis: at))
                 .font(GookoFont.metaDigits)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)

@@ -72,6 +72,18 @@ extension AppState {
         pendingMarkReads.removeAll()
     }
 
+    /// The list as the server sent it. One that is open and leaves it (its folder was put away, its assistant removed)
+    /// keeps saying what it was.
+    func setConversations(_ next: [ConversationInfo]) {
+        let listed = Set(next.map(\.id))
+        for var was in conversations where !listed.contains(was.id) && subscribed.contains(was.id) {
+            was.setup = "archived"
+            was.running = false
+            viewModels[was.id]?.setInfo(was)
+        }
+        conversations = applyingPendingMarkRead(next)
+    }
+
     func applyingPendingMarkRead(_ list: [ConversationInfo]) -> [ConversationInfo] {
         guard !pendingMarkReads.isEmpty else { return list }
         return list.map { conv in

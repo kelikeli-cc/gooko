@@ -135,7 +135,6 @@ struct SearchTests {
             total: 200,
             hasOlder: true,
             hasNewer: true,
-            archived: nil,
             info: nil
         )
         vm.applyAnchorWindow(anchor)
@@ -235,7 +234,6 @@ struct SearchTests {
                 total: 100,
                 hasOlder: true,
                 hasNewer: true,
-                archived: nil,
                 info: nil
             ))
         #expect(vm.displayItemId(containingSeq: 42) == "seq-42")
