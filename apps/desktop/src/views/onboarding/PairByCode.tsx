@@ -134,7 +134,7 @@ export function PairByCode({
           spellCheck={false}
           placeholder="192.168.1.20"
           error={addressProblem && t(addressProblem)}
-          hint={nearby ? t("onboarding.addressFound", { name: nearby.name }) : t("onboarding.addressHint")}
+          hint={nearby ? t("onboarding.addressFound", { name: nearby.name }) : t(found.length > 1 ? "onboarding.addressPick" : "onboarding.addressHint")}
         />
         {found.length > 1 && (
           <div {...stylex.props(styles.nearby)}>

@@ -47,6 +47,10 @@ struct PairingCodeSheet: View {
         let url = PairingCodeText.addressURL(address)
         return nearby.found.first { $0.url == url }
     }
+    private var addressHint: String {
+        if let chosen { return L10n.t("pairing.addressFound", chosen.name) }
+        return nearby.found.count > 1 ? L10n.t("pairing.addressPick") : L10n.t("pairing.addressFooter")
+    }
     private var ready: Bool { digits.count == PairingCodeText.digitCount && !address.isEmpty && !appState.isPairing }
 
     var body: some View {
@@ -94,8 +98,7 @@ struct PairingCodeSheet: View {
                 } header: {
                     gookoSectionHeader(L10n.t("pairing.address"))
                 } footer: {
-                    Text(chosen.map { L10n.t("pairing.addressFound", $0.name) } ?? L10n.t("pairing.addressFooter"))
-                        .font(GookoFont.meta)
+                    Text(addressHint).font(GookoFont.meta)
                 }
 
                 // In ink: a typo or a computer that is off is no danger.

@@ -1758,6 +1758,7 @@
   "onboarding.address": "Address of that computer",
   "onboarding.addressHint": "Shown below the pairing code",
   "onboarding.addressFound": "Found “{name}” nearby",
+  "onboarding.addressPick": "Several computers nearby are waiting to be paired. Choose one.",
   "onboarding.useClipboardLink": "Use the pairing link on the clipboard",
   "onboarding.pair": "Pair",
   "onboarding.confirmTitle": "Check it’s the right computer",

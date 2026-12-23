@@ -132,6 +132,7 @@
 "pairing.address" = "电脑地址";
 "pairing.addressFooter" = "显示在配对码下方";
 "pairing.addressFound" = "已在附近找到「%@」";
+"pairing.addressPick" = "附近有几台电脑在等待配对，选一台";
 "pairing.badAddress" = "这不是一个地址，地址类似 192.168.1.20";
 "pairing.pasteLink" = "粘贴配对链接";
 "pairing.stoppedReconnect" = "已停止自动重连，重新扫码配对即可";

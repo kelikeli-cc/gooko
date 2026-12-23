@@ -1758,6 +1758,7 @@
   "onboarding.address": "那台电脑的地址",
   "onboarding.addressHint": "显示在配对码下方",
   "onboarding.addressFound": "已在附近找到「{name}」",
+  "onboarding.addressPick": "附近有几台电脑在等待配对，选一台",
   "onboarding.useClipboardLink": "使用剪贴板里的配对链接",
   "onboarding.pair": "配对",
   "onboarding.confirmTitle": "确认是那台电脑",

@@ -132,6 +132,7 @@
 "pairing.address" = "Computer address";
 "pairing.addressFooter" = "Shown below the pairing code";
 "pairing.addressFound" = "Found “%@” nearby";
+"pairing.addressPick" = "Several computers nearby are waiting to be paired. Choose one.";
 "pairing.badAddress" = "Not an address. One looks like 192.168.1.20.";
 "pairing.pasteLink" = "Paste pairing link";
 "pairing.stoppedReconnect" = "Auto-reconnect stopped. Scan a QR code to pair again.";
