@@ -51,7 +51,7 @@ const styles = stylex.create({
     fontSize: 12.5,
     lineHeight: "18px",
   },
-  mark: { flex: "none", marginTop: 2, color: colors.danger },
+  mark: { flex: "none", marginTop: 2, color: colors.warn },
   text: { flex: 1, minWidth: 0, overflowWrap: "anywhere" },
   close: {
     display: "inline-grid",

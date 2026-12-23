@@ -115,8 +115,8 @@ const styles = stylex.create({
     color: colors.muted,
   },
   tileFailed: {
-    backgroundColor: colors.dangerSoft,
-    color: colors.danger,
+    backgroundColor: colors.warnSoft,
+    color: colors.warn,
   },
   preview: {
     display: "block",
@@ -163,7 +163,8 @@ const styles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
+  // The file is still on this computer: said in ink, not in the red kept for what is lost or destroyed.
   metaFailed: {
-    color: colors.danger,
+    color: colors.ink,
   },
 });
