@@ -1,9 +1,9 @@
 // Keeps tasks in step with what happens to their sessions. Where a task stands is worked out when read, so nothing here
 // stores it; what this does is the few things that have to happen at a moment: the marks of the last stop go when a new
-// turn begins, the to-do line a turn ends on is written as one, a merged pull request makes a task ready to close, a
+// turn begins, the to-do line a turn ends on is written as one, a merged pull request finishes a task, a
 // park ends when its time comes or its task needs its person, a task that newly needs its person is notified once, and
-// what the server tidies up by itself (src/tasks/cleanup.ts) is done: a task nothing moved on for a week is finished, and
-// a finished one's folder is put away.
+// what the server tidies up by itself (src/tasks/cleanup.ts) is done: a task nothing moved on for a week is finished (or
+// asked about, when it waits on someone), and a finished one's folder is put away.
 
 import type { ConversationHost } from "../conversations.ts";
 import { lastAssistantFromEntries } from "../gooko/helpers.ts";
@@ -16,7 +16,7 @@ import { clientUiLanguage, noteOwnMessage } from "../reply-language.ts";
 import type { PutAwayOptions } from "../sessions/archive.ts";
 import { loadPersonSettings } from "../settings.ts";
 import type { Kind, Store } from "../store.ts";
-import { autoDoneCandidates, cleanupCandidates, hasDraft, sessionPrs } from "./cleanup.ts";
+import { cleanupCandidates, hasDraft, sessionPrs, weekOldTasks } from "./cleanup.ts";
 import { DONE_BY_SERVER, parkDue, type SessionFacts, sessionFacts } from "./state.ts";
 import type { SuggestionRow } from "./suggestions.ts";
 import { Tasks, type TaskTransition, type TaskView } from "./tasks.ts";
@@ -78,8 +78,8 @@ export function sessionFactsOf(store: Store, host: Pick<Host, "conversationInfo"
 
 /**
  * The notification of a task that newly needs its person, or undefined when this change tells them nothing new: once
- * on entering `blocked` and once on entering `yours`, never for news, parked, quiet, a result ready to finish (its
- * pull request merged is not news worth a sound: it waits on the list). A park whose time came is told by the watch when
+ * on entering `blocked` and once on entering `yours`, never for news, parked, quiet, a result ready to finish (it
+ * waits on the list). A park whose time came is told by the watch when
  * it ends it (`woke`), not here; a follow-up's result was told by its own note. `reported`: its session's result went
  * to the assistant that opened it, whose reply is the one notification. The body starts with why, as the task list
  * words it, so it reads on its own under the task's title.
@@ -346,12 +346,20 @@ export class TaskWatch {
       for (const { id } of this.#store.tasks.list(userId)) {
         const pr = prOf(id);
         // Another pull request of the session is still open: the work goes on there.
-        if (pr && sessionPrs(this.#store, id, pr).merged)
-          this.tasks.prMerged(id, pr.number, say(clientUiLanguage(this.#store, userId), `PR #${pr.number} merged`, `PR #${pr.number} 已合并`));
+        if (!pr || !sessionPrs(this.#store, id, pr).merged) continue;
+        const note = say(clientUiLanguage(this.#store, userId), `PR #${pr.number} merged`, `PR #${pr.number} 已合并`);
+        this.tasks.prMerged(id, pr.number, note, this.#store.tasks.followedUp(id));
       }
-      // A week with nothing moving on a task (a day, ready by a merge) finishes it for its person: silently, since
-      // finishing deletes nothing and writing in it takes it up again.
-      for (const { task } of autoDoneCandidates(this.#store, this.tasks, userId, prOf, now)) this.tasks.close(task.id, DONE_BY_SERVER);
+      // A week with nothing moving on a task finishes it for its person: silently, since finishing deletes nothing and
+      // writing in it takes it up again. One that waits on someone is asked about instead.
+      for (const { task, does } of weekOldTasks(this.#store, this.tasks, userId, prOf, now)) {
+        if (does === "finish") this.tasks.close(task.id, DONE_BY_SERVER);
+        else
+          this.tasks.stillWaiting(
+            task.id,
+            say(clientUiLanguage(this.#store, userId), `A week without news: ${task.waitingOn}`, `一周没有动静：${task.waitingOn}`),
+          );
+      }
       const woke = this.#settleParks(userId);
       const seen = this.tasks.changes(userId);
       // The app icon counts the tasks stopped on their person: a change in how many is synced to their phone.

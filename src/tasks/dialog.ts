@@ -5,6 +5,7 @@
 import { clientError } from "../client-errors.ts";
 import { isMainId } from "../shared/conversation-ids.ts";
 import type { ConversationRow } from "../store.ts";
+import { setAside } from "./requests.ts";
 import { type SourceInput, sourceOf } from "./source-key.ts";
 import { DONE_BY_SERVER } from "./state.ts";
 import type { TaskResource } from "./store.ts";
@@ -35,12 +36,9 @@ const MARKED_BY = {
   server: "the server",
 } as const;
 
-const PARKED_BY = { person: "your person", assistant: "an assistant", session: "its session" } as const;
-
 /** A task as an assistant reads it: what it would see on the card, in the tools' own words. */
-export function taskForModel(task: TaskView, listName?: string, now = Date.now()): Record<string, unknown> {
+export function taskForModel(task: TaskView, listName?: string): Record<string, unknown> {
   const { status } = task;
-  const parked = status.attention === "parked" && task.parkedBy && task.parkedAt;
   return {
     id: task.id,
     title: task.title,
@@ -49,13 +47,9 @@ export function taskForModel(task: TaskView, listName?: string, now = Date.now()
     reason: status.reason,
     ...(status.line ? { line: status.line } : {}),
     ...(status.activity ? { activity: status.activity } : {}),
-    ...(parked
-      ? {
-          parked_by: PARKED_BY[task.parkedBy!],
-          parked_days: Math.max(0, Math.floor((now - task.parkedAt!) / 86_400_000)),
-          ...(task.parkNote ? { park_note: task.parkNote } : {}),
-          ...(task.parkUntil ? { park_until: new Date(task.parkUntil).toISOString() } : {}),
-        }
+    ...(task.waitingOn && !task.doneAt ? { waiting_on: task.waitingOn } : {}),
+    ...(status.attention === "parked" && task.parkUntil
+      ? { ...(task.parkNote ? { park_note: task.parkNote } : {}), park_until: new Date(task.parkUntil).toISOString() }
       : {}),
     ...(listName ? { list: listName } : {}),
     ...(task.projectId ? { project: task.projectId } : {}),
@@ -169,9 +163,9 @@ export function hangSuggestion(
 }
 
 const WATCH_HINT =
-  "It is now set aside, off your person's list until its time comes or something needs them. Nobody looks for the answer it waits on by itself: when the work cannot move without it, set up a follow-up (save_schedule kind 'watch') with task set to this task's id, looking where it could come: what it finds comes back on this task as its to-do (have the watch pass wake: true when the answer should resume the task at once).";
+  "The task now says what it waits on; your person is asked about it when nothing moves for a week. Nobody looks for the answer by itself: when the work cannot move without it, set up a follow-up (save_schedule kind 'watch') with task set to this task's id, looking where it could come: what it finds comes back on this task as its to-do (have the watch pass wake: true when the answer should resume the task at once).";
 const SESSION_WATCH_HINT =
-  "It is now set aside, off your person's list until its time comes or something needs them. Nobody looks for the answer it waits on by itself: when the work cannot move without it, say so in your reply, so the assistant that opened you can set up a follow-up.";
+  "The task now says what it waits on; your person is asked about it when nothing moves for a week. Nobody looks for the answer by itself: when the work cannot move without it, say so in your reply, so the assistant that opened you can set up a follow-up.";
 
 /** A string field: its trimmed value, `null` for the word none (clears it), undefined when not given. */
 function field(input: Record<string, unknown>, key: string): string | null | undefined {
@@ -207,8 +201,6 @@ function fieldsOf(input: Record<string, unknown>): TaskFieldsInput {
   if (needs !== undefined && needs !== null && needs !== "input" && needs !== "review") throw new Error("needs_you is input, review or none");
   const resources = resourcesOf(input.resources);
   const waitingOn = field(input, "waiting_on");
-  const until = input.until === undefined ? undefined : timeOf(input.until);
-  if (input.until !== undefined && until === undefined) throw new Error("until is a time: ISO-8601 with its offset");
   const needsText = field(input, "needs_text");
   const doneNote = field(input, "done_note");
   // A title is whatever it says: `none` clears other fields, but is a word like any other here.
@@ -217,8 +209,7 @@ function fieldsOf(input: Record<string, unknown>): TaskFieldsInput {
   return {
     ...(title ? { title } : {}),
     ...(summary !== undefined ? { summary: summary ?? "" } : {}),
-    ...(waitingOn !== undefined ? { waitingOn, ...(waitingOn && until !== undefined ? { until } : {}) } : {}),
-    ...(until !== undefined && waitingOn === undefined ? { until } : {}),
+    ...(waitingOn !== undefined ? { waitingOn } : {}),
     ...(needs !== undefined ? { needsKind: needs as "input" | "review" | null, ...(needsText !== undefined ? { needsText } : {}) } : {}),
     ...(typeof input.ready_to_close === "boolean" ? { proposedDone: input.ready_to_close, ...(doneNote !== undefined ? { doneNote } : {}) } : {}),
     ...(resources ? { resources } : {}),
@@ -239,6 +230,24 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
     return task;
   };
   const text = (key: string) => (typeof input[key] === "string" && (input[key] as string).trim() ? (input[key] as string).trim() : undefined);
+  /** When a call sets the task aside for its person (`later_until`): theirs to say, so only in answer to them. */
+  const laterUntil = (): number | undefined => {
+    if (input.later_until === undefined) return undefined;
+    const until = timeOf(input.later_until);
+    if (until === undefined) throw new Error("later_until is a time: ISO-8601 with its offset");
+    if (!ctx.personStartedTurn(row.id))
+      throw clientError(
+        "Only your person sets a task aside: later_until goes with a turn their message started. Say what the work waits on with waiting_on instead.",
+        "只有本人能把任务放到「稍后」，later_until 只能在本人发话的这一轮用。请改用 waiting_on 说明在等什么",
+      );
+    return until;
+  };
+  /** The fields of a call written on a task, and the task set aside when its person asked for that. */
+  const write = (task: TaskView, fields: TaskFieldsInput, by?: "session" | "session_person"): TaskView => {
+    const until = laterUntil();
+    const written = tasks.update(task.id, fields, by);
+    return until === undefined ? written : setAside(tasks, written, until, fields.waitingOn ?? undefined);
+  };
 
   switch (method) {
     case "list_tasks": {
@@ -278,14 +287,14 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
       return { withdrawn: true };
     }
     case "update_task": {
-      const { id } = reachable(text("task") ?? "");
+      const target = reachable(text("task") ?? "");
       const fields = fieldsOf(input);
       const moveTo = text("list");
       const list = moveTo ? ctx.listOf(row, moveTo) : undefined;
       if (list && list !== row.id && !isMainId(row.id))
         throw clientError("Only Gooko moves a task to another assistant’s list", "只有 Gooko 能把任务移到别的助手的列表");
-      const task = tasks.update(id, { ...fields, ...(list ? { list } : {}) });
-      return { task: taskForModel(task), ...(fields.waitingOn && task.parkedAt ? { note: WATCH_HINT } : {}) };
+      const task = write(target, { ...fields, ...(list ? { list } : {}) });
+      return { task: taskForModel(task), ...(fields.waitingOn && task.waitingOn && !task.parkedAt ? { note: WATCH_HINT } : {}) };
     }
     case "close_task": {
       const task = row.kind === "session" ? own(row.id) : reachable(text("task") ?? "");
@@ -308,8 +317,8 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
       const fields = fieldsOf(input);
       // A session keeps its own task's standing; whose it is, where it is filed and what it is called stay its assistant's.
       const { title: _title, needsKind: _needs, needsText: _needsText, ...allowed } = fields;
-      const updated = tasks.update(task.id, allowed, ctx.personStartedTurn(row.id) ? "session_person" : "session");
-      return { task: taskForModel(updated), ...(allowed.waitingOn && updated.parkedAt ? { note: SESSION_WATCH_HINT } : {}) };
+      const updated = write(task, allowed, ctx.personStartedTurn(row.id) ? "session_person" : "session");
+      return { task: taskForModel(updated), ...(allowed.waitingOn && updated.waitingOn && !updated.parkedAt ? { note: SESSION_WATCH_HINT } : {}) };
     }
     default:
       throw new Error(`unknown task method ${method}`);

@@ -468,7 +468,6 @@ const taskFull = {
   line: "Look at the draft",
   activity: "checks",
   project: "app",
-  parkedBy: "session",
   parkedAt: 1_765_200_000_000,
   parkUntil: 1_765_800_000_000,
   parkNote: "Dana: the numbers in section 3",

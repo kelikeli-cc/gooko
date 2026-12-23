@@ -58,7 +58,7 @@ function expectedPlace(task: TaskMarks, facts: SessionFacts, now: number): [Task
   if (task.doneAt) return ["done", "done"];
   if (facts.phase === "asking" || task.needsKind === "input") return ["blocked", "question"];
   if (facts.phase === "failed") return ["blocked", "failed"];
-  const timeCame = task.parkUntil != null && task.parkUntil <= now;
+  const timeCame = task.parkUntil == null || task.parkUntil <= now;
   if (task.parkedAt && !timeCame) return ["parked", "parked"];
   if (task.needsKind === "review") return ["yours", "todo"];
   if (task.proposedDone) return ["yours", "ready"];
@@ -84,7 +84,7 @@ test("a task's place is the first row that holds, whatever marks, parks and fact
   for (const doneAt of [null, 5])
     for (const needsKind of [null, "input", "review"] as const)
       for (const proposedDone of [false, true])
-        for (const park of ["none", "open", "later", "came"] as const)
+        for (const park of ["none", "later", "came"] as const)
           for (const wokeAt of [null, NOW - 1])
             for (const phase of phases)
               for (const unread of [false, true]) {
@@ -103,7 +103,7 @@ test("a task's place is the first row that holds, whatever marks, parks and fact
                 assert.deepEqual([attention, reason], expectedPlace(task, facts, NOW), JSON.stringify({ task, facts }));
                 checked++;
               }
-  assert.equal(checked, 960);
+  assert.equal(checked, 720);
 });
 
 test("the order, row by row: what each place says on its row", () => {
@@ -116,7 +116,7 @@ test("the order, row by row: what each place says on its row", () => {
     line: "PR #7 merged",
   });
   // blocked: a question on the session's card, one its assistant wrote on the task, a failure. Before a park.
-  const parked = { parkedAt: NOW - DAY, parkNote: "下周再说" };
+  const parked = { parkedAt: NOW - DAY, parkUntil: NOW + DAY, parkNote: "下周再说" };
   assert.deepEqual(at({ ...mine, ...parked }, { phase: "asking", question: "Which theme?" }), {
     attention: "blocked",
     reason: "question",
@@ -159,6 +159,8 @@ test("the order, row by row: what each place says on its row", () => {
   assert.deepEqual(at(mine, { phase: "idle", unread: true, checksPending: true }), { attention: "news", reason: "reply" });
   assert.deepEqual(at(mine, { phase: "idle", checksPending: true }), { attention: "quiet", reason: "idle", activity: "checks" });
   assert.deepEqual(at(mine), { attention: "quiet", reason: "idle" });
+  // What the work waits on is said while nothing else is up.
+  assert.deepEqual(at({ ...mine, waitingOn: "等 Dana" }), { attention: "quiet", reason: "idle", line: "等 Dana" });
 });
 
 propTest(
@@ -206,50 +208,39 @@ function setup() {
 
 const place = (task: { status: { attention: string; reason: string } } | undefined) => (task ? `${task.status.attention}:${task.status.reason}` : "gone");
 
-test("the marks of a stop are cleared by the next turn and take each other off; a park its assistant wrote is one of them", () => {
-  const { tasks, create, phase, tick } = setup();
+test("the marks of a stop are cleared by the next turn and take each other off; what the work waits on is one of them", () => {
+  const { tasks, create, phase } = setup();
   phase.set("s1", { phase: "idle" });
   const made = create({ list: "main_u1", title: "询价", id: "s1" });
   assert.equal(place(made), "quiet:idle");
 
-  // The session says what it waits on, in one sentence: set aside, by it, since now.
-  let task = tasks.update(made.id, { waitingOn: "Dana: 报价" }, "session");
-  assert.deepEqual([place(task), task.parkNote, task.parkedBy, task.parkUntil], ["parked:parked", "Dana: 报价", "session", null]);
-  const since = task.parkedAt;
-  tick(2 * DAY + 5);
-  assert.equal(place(tasks.get(made.id)), "parked:parked");
+  // The session says what it waits on, in one sentence: it stays among the open ones, with that line.
+  let task = tasks.update(made.id, { waitingOn: "等 Dana 报价" }, "session");
+  assert.deepEqual([place(task), task.status.line, task.markedBy, task.parkedAt], ["quiet:idle", "等 Dana 报价", "session", null]);
 
-  // Ready to close takes the park off, and the other way round.
+  // Ready to close takes the wait off, and the other way round.
   task = tasks.update(made.id, { proposedDone: true, doneNote: "Dana 回了，报价已记下" });
-  assert.deepEqual([place(task), task.parkedAt, task.parkNote], ["yours:ready", null, null]);
+  assert.deepEqual([place(task), task.waitingOn], ["yours:ready", null]);
   task = tasks.update(made.id, { waitingOn: "没有文档权限" });
-  assert.deepEqual([place(task), task.proposedDone, task.doneNote, task.parkedBy], ["parked:parked", false, null, "assistant"]);
-  // One reason at a time: needing the person takes the park off, and a park takes that off again.
+  assert.deepEqual([place(task), task.proposedDone, task.doneNote, task.markedBy], ["quiet:idle", false, null, "assistant"]);
+  // One reason at a time: needing the person takes the wait off, and a wait takes that off again.
   task = tasks.update(made.id, { needsKind: "review", needsText: "看一下草稿" });
-  assert.deepEqual([place(task), task.status.line, task.parkedAt], ["yours:todo", "看一下草稿", null]);
-  task = tasks.update(made.id, { waitingOn: "卡在权限", until: 5 + tasks.get(made.id)!.updatedAt });
-  assert.deepEqual([place(task), task.needsKind, task.parkUntil !== null], ["parked:parked", null, true]);
-  // `until` goes with a park only.
-  assert.throws(() => tasks.update(made.id, { needsKind: "review", until: 1 }), /until goes with waiting_on/);
+  assert.deepEqual([place(task), task.status.line, task.waitingOn], ["yours:todo", "看一下草稿", null]);
+  task = tasks.update(made.id, { waitingOn: "卡在权限" });
+  assert.deepEqual([place(task), task.needsKind], ["quiet:idle", null]);
   // Taking a mark off says nothing new: the rest stays.
-  assert.equal(tasks.update(made.id, { proposedDone: false }).parkNote, "卡在权限");
+  assert.equal(tasks.update(made.id, { proposedDone: false }).waitingOn, "卡在权限");
   task = tasks.update(made.id, { waitingOn: null });
-  assert.deepEqual([place(task), task.parkedAt, task.markedBy], ["quiet:idle", null, null]);
+  assert.deepEqual([place(task), task.waitingOn, task.markedBy], ["quiet:idle", null, null]);
 
   // A new turn: its person said "don't wait, do B". Nothing of the last stop stands while it runs or after.
-  task = tasks.update(made.id, { waitingOn: "Dana: 报价" });
-  const parkedAt = task.parkedAt;
-  tick(DAY);
+  tasks.update(made.id, { waitingOn: "等 Dana 报价" });
   tasks.turnStarted("s1");
   phase.set("s1", { phase: "running", activity: "running" });
   assert.equal(place(tasks.get(made.id)), "running:running");
   phase.set("s1", { phase: "idle", unread: true });
   task = tasks.get(made.id)!;
-  assert.deepEqual([place(task), task.parkedAt], ["news:reply", null]);
-  // It only answered "any news?" and still waits on the same: the days go on counting.
-  task = tasks.update(made.id, { waitingOn: "Dana: 报价" });
-  assert.equal(task.parkedAt, parkedAt);
-  assert.notEqual(since, parkedAt);
+  assert.deepEqual([place(task), task.waitingOn], ["news:reply", null]);
 
   assert.throws(() => tasks.update("task_nope", { title: "x" }), /no such task/);
 });
@@ -262,30 +253,30 @@ test("the to-do line a turn ends on is the task's mark, and whatever is written 
   tasks.turnEnded("s1", "找人 approve");
   let task = tasks.get(made.id)!;
   assert.deepEqual([place(task), task.status.line, task.markedBy], ["yours:todo", "找人 approve", "session"]);
-  // Its assistant found the PR waits on reviewers: set aside, and its own earlier line is out of date.
+  // Its assistant found the PR waits on reviewers: its own earlier line is out of date.
   task = tasks.update(made.id, { waitingOn: "Reviewers: approve PR #42" });
-  assert.deepEqual(task.status, { attention: "parked", reason: "parked" });
-  assert.deepEqual([task.needsKind, task.needsText, task.markedBy, task.parkedBy], [null, null, "assistant", "assistant"]);
-  // A to-do written after the park ends it.
+  assert.deepEqual([place(task), task.waitingOn], ["news:reply", "Reviewers: approve PR #42"]);
+  assert.deepEqual([task.needsKind, task.needsText, task.markedBy], [null, null, "assistant"]);
+  // A to-do written after it replaces it.
   tasks.turnEnded("s1", "找人 approve");
   task = tasks.get(made.id)!;
-  assert.deepEqual([place(task), task.parkedAt], ["yours:todo", null]);
+  assert.deepEqual([place(task), task.waitingOn], ["yours:todo", null]);
   // The person did it elsewhere: its assistant takes the line off.
   task = tasks.update(made.id, { needsKind: null });
   assert.deepEqual([task.status, task.markedBy], [{ attention: "news", reason: "reply" }, null]);
 
-  // The session set itself aside earlier in the turn, then ended on a line: the line is its last word.
+  // The session said what it waits on earlier in the turn, then ended on a line: the line is its last word.
   tasks.turnStarted("s1");
   tasks.update(made.id, { waitingOn: "needs the admin password" }, "session");
   tasks.turnEnded("s1", "填一下管理员密码", "session_person");
   task = tasks.get(made.id)!;
-  assert.deepEqual([place(task), task.status.line, task.parkedAt, task.markedBy], ["yours:todo", "填一下管理员密码", null, "session_person"]);
+  assert.deepEqual([place(task), task.status.line, task.waitingOn, task.markedBy], ["yours:todo", "填一下管理员密码", null, "session_person"]);
   // A turn that ends on no line leaves what it marked; the next turn clears the line.
   tasks.turnStarted("s1");
   assert.equal(tasks.get(made.id)?.needsKind, null);
   tasks.update(made.id, { waitingOn: "Dana" }, "session");
   tasks.turnEnded("s1", undefined);
-  assert.deepEqual([place(tasks.get(made.id)), tasks.get(made.id)?.parkNote], ["parked:parked", "Dana"]);
+  assert.equal(tasks.get(made.id)?.waitingOn, "Dana");
   // A question still comes first; running comes after a to-do.
   tasks.turnEnded("s1", "看看");
   phase.set("s1", { phase: "running", activity: "running" });
@@ -298,8 +289,8 @@ test("the to-do line a turn ends on is the task's mark, and whatever is written 
   assert.equal(tasks.get(made.id)?.needsKind, null);
 });
 
-test("a merged pull request finishes a task, or makes it ready to close, only when nothing says otherwise", () => {
-  const { tasks, create, phase } = setup();
+test("a merged pull request finishes a task, unless it is stopped on its person or at work", () => {
+  const { tasks, create, phase, at } = setup();
   const task = create({ list: "main_u1", title: "修登录", id: "s1" });
   phase.set("s1", { phase: "running", activity: "running" });
   assert.equal(tasks.prMerged("s1", 12), undefined, "its session is still at work");
@@ -308,50 +299,49 @@ test("a merged pull request finishes a task, or makes it ready to close, only wh
   phase.set("s1", { phase: "failed", error: "boom" });
   assert.equal(tasks.prMerged("s1", 12), undefined, "it stopped on an error");
   phase.set("s1", { phase: "idle" });
-  tasks.update(task.id, { waitingOn: "Dana" });
-  assert.equal(tasks.prMerged("s1", 12), undefined, "it is set aside, waiting on someone");
-  tasks.unpark(task.id);
-  tasks.park(task.id);
-  assert.equal(tasks.prMerged("s1", 12), undefined, "its person set it aside");
-  tasks.unpark(task.id);
-  tasks.update(task.id, { needsKind: "review", needsText: "看下发布说明" });
-  assert.equal(tasks.prMerged("s1", 12), undefined, "its assistant gave its person something to look at");
-  // Stopped on its session's to-do line, most often the very ask to merge: ready, not finished, as it may name more.
-  tasks.turnEnded("s1", "合并 PR");
-  const merged = tasks.prMerged("s1", 12);
-  assert.deepEqual([place(merged), merged?.status.line, merged?.markedBy], ["yours:ready", "PR #12 merged", "server"]);
-  // It replaces the line, as any later mark does: taking ready off does not bring the line back.
-  assert.deepEqual([merged?.needsKind, merged?.needsText], [null, null]);
-  assert.equal(tasks.prMerged("s1", 12), undefined, "once");
-  // Its person asks for one more thing after the merge: the same merge does not make it ready again; a new one does.
-  tasks.turnStarted("s1");
-  phase.set("s1", { phase: "running", activity: "running" });
-  assert.equal(place(tasks.get(task.id)), "running:running");
-  phase.set("s1", { phase: "idle" });
-  assert.equal(tasks.prMerged("s1", 12), undefined);
-  // No to-do left: finished, by the server.
-  const finished = tasks.prMerged("s1", 13);
-  assert.deepEqual([place(finished), finished?.status.line, finished?.doneBy], ["done:done", "PR #13 merged", DONE_BY_SERVER]);
-  // More work in it (its assistant sent some) opens it again, and the same merge does not finish it twice.
-  tasks.turnStarted("s1");
-  assert.deepEqual([place(tasks.get(task.id)), tasks.prMerged("s1", 13)], ["quiet:idle", undefined]);
-  // Marked ready before the merge, by its assistant: finished by it, keeping the line it was given.
+  tasks.update(task.id, { needsKind: "input", needsText: "哪个日期？" });
+  assert.equal(tasks.prMerged("s1", 12), undefined, "its assistant asked its person something");
+  // Whatever else it stopped on was about getting there: the ask to merge, the review it waited for.
+  const stops = [
+    () => tasks.turnEnded("s1", "合并 PR"),
+    () => tasks.update(task.id, { waitingOn: "等 CI 和评审" }, "session"),
+    () => tasks.update(task.id, { needsKind: null, waitingOn: null }),
+  ];
+  for (const [i, stop] of stops.entries()) {
+    stop();
+    const finished = tasks.prMerged("s1", 20 + i);
+    assert.deepEqual([place(finished), finished?.status.line, finished?.doneBy], ["done:done", `PR #${20 + i} merged`, DONE_BY_SERVER]);
+    // Its person asks for one more thing: open again, and the same merge does not finish it twice.
+    tasks.turnStarted("s1");
+    assert.deepEqual([place(tasks.get(task.id)), tasks.prMerged("s1", 20 + i)], ["quiet:idle", undefined]);
+  }
+  // Marked ready before the merge, by its assistant: the line it was given stays.
   tasks.update(task.id, { proposedDone: true, doneNote: "登录修好了" });
-  const ready = tasks.prMerged("s1", 14);
-  assert.deepEqual([place(ready), ready?.status.line], ["done:done", "登录修好了"]);
+  assert.equal(tasks.prMerged("s1", 30)?.status.line, "登录修好了");
+  tasks.reopen(task.id);
+  // Merged while its person had it set aside: it comes back when they said, and stays until they act on it.
+  tasks.park(task.id, at() + DAY, "周一看线上");
+  assert.equal(tasks.prMerged("s1", 31), undefined);
+  assert.equal(place(tasks.get(task.id)), "parked:parked");
+  tasks.unpark(task.id);
+  assert.deepEqual([tasks.prMerged("s1", 31), place(tasks.get(task.id))], [undefined, "quiet:idle"]);
+  // Merged while a follow-up looks after it: what the follow-up finds is not finished away, then or later.
+  assert.equal(tasks.prMerged("s1", 32, undefined, true), undefined);
+  tasks.update(task.id, { needsKind: "review", needsText: "新版发出来了" });
+  assert.deepEqual([tasks.prMerged("s1", 32), place(tasks.get(task.id))], [undefined, "yours:todo"]);
   assert.equal(tasks.prMerged("s-unknown", 1), undefined);
 });
 
 test("finished while it is set aside: done, and the park says nothing any more; taken up again it stands where its session does", () => {
-  const { tasks, create, phase } = setup();
+  const { tasks, create, phase, at } = setup();
   const task = create({ list: "main_u1", title: "订会议室", id: "s1" });
   phase.set("s1", { phase: "failed", error: "boom" });
   assert.equal(place(tasks.get(task.id)), "blocked:failed");
   phase.set("s1", { phase: "idle" });
   tasks.update(task.id, { waitingOn: "Dana" }, "session");
-  assert.equal(tasks.get(task.id)?.markedBy, "session");
+  tasks.park(task.id, at() + DAY, "明天看");
   const done = tasks.close(task.id, "person");
-  assert.deepEqual([place(done), done.doneBy, done.parkedAt, done.parkNote], ["done:done", "person", null, null]);
+  assert.deepEqual([place(done), done.doneBy, done.parkedAt, done.parkNote, done.waitingOn], ["done:done", "person", null, null, null]);
   // Finished once: nothing after it says otherwise.
   assert.equal(tasks.close(task.id, DONE_BY_SERVER).doneBy, "person");
   assert.equal(place(tasks.reopen(task.id)), "quiet:idle");
@@ -406,7 +396,7 @@ test("lists keep a finished task for three days; after that it is among the fini
 });
 
 test("what changed since last looked at: the first look only takes stock; what the person did is theirs", () => {
-  const { tasks, create, phase } = setup();
+  const { tasks, create, phase, at } = setup();
   const task = create({ list: "main_u1", title: "查日志", id: "s1" });
   phase.set("s1", { phase: "running", activity: "running" });
   let seen = tasks.changes("u1");
@@ -427,7 +417,7 @@ test("what changed since last looked at: the first look only takes stock; what t
   seen = tasks.changes("u1");
   assert.deepEqual([seen.changed, seen.transitions.length], [true, 0]);
   // Set aside by its person, and taken back: changes of place, theirs.
-  tasks.park(task.id, undefined, "明天看");
+  tasks.park(task.id, at() + DAY, "明天看");
   seen = tasks.changes("u1");
   assert.deepEqual(
     seen.transitions.map((t) => [place(t.task), t.byPerson]),
@@ -474,21 +464,18 @@ test("a park ends: its person takes it back, writes in its session, or its time 
   tasks.turnEnded("s1", "看看方案");
   // The person sets it aside until tomorrow: the to-do stays, and is its row's line.
   let task = tasks.park(made.id, at() + DAY, "明天上午");
-  assert.deepEqual(
-    [place(task), task.status.line, task.parkedBy, task.parkNote, task.needsKind],
-    ["parked:parked", "看看方案", "person", "明天上午", "review"],
-  );
+  assert.deepEqual([place(task), task.status.line, task.parkNote, task.needsKind], ["parked:parked", "看看方案", "明天上午", "review"]);
   // One more reply in its session (a turn its assistant started, ending on no line) does not end it.
   phase.set("s1", { phase: "idle", unread: true });
   tasks.turnStarted("s1");
   tasks.turnEnded("s1", undefined);
-  assert.deepEqual([place(tasks.get(made.id)), tasks.get(made.id)?.parkedBy], ["parked:parked", "person"]);
+  assert.equal(place(tasks.get(made.id)), "parked:parked");
   // The new turn cleared its to-do; its person's park stays.
   assert.equal(tasks.get(made.id)?.needsKind, null);
   // (5) Taken back: where it stands without the park.
   assert.equal(place(tasks.unpark(made.id)), "news:reply");
   // (2) Its person writes in its session.
-  tasks.park(made.id);
+  tasks.park(made.id, at() + DAY);
   tasks.personWrote(made.id);
   assert.deepEqual([place(tasks.get(made.id)), tasks.get(made.id)?.parkedAt], ["news:reply", null]);
   // (3) Its time comes with nothing else on it: back as itself, its note the line, until its person acts.
@@ -517,49 +504,42 @@ test("a park ends: its person takes it back, writes in its session, or its time 
   tasks.park(made.id, at() + 1, "x");
   tick(1);
   tasks.parkTimeCame(made.id);
-  assert.equal(place(tasks.park(made.id)), "parked:parked");
+  assert.equal(place(tasks.park(made.id, at() + 1)), "parked:parked");
   assert.equal(tasks.get(made.id)?.wokeAt, null);
   // A finished task cannot be set aside.
   tasks.close(made.id, "person");
-  assert.throws(() => tasks.park(made.id), /done/);
+  assert.throws(() => tasks.park(made.id, at() + 1), /done/);
 });
 
-test("a park its assistant or its session wrote ends with the session's next turn; its person's does not", () => {
-  const { tasks, create, phase } = setup();
+test("its person's park stays while the session goes on in the background; what needs them ends it for good", () => {
+  const { tasks, create, phase, tick, at } = setup();
   phase.set("s1", { phase: "idle" });
   const a = create({ list: "main_u1", title: "等 Dana", id: "s1" });
-  tasks.update(a.id, { waitingOn: "Dana 的报价" }, "session");
-  tasks.turnStarted("s1");
-  assert.deepEqual([place(tasks.get(a.id)), tasks.get(a.id)?.parkedAt], ["quiet:idle", null]);
-  tasks.update(a.id, { waitingOn: "Dana 的报价" });
-  tasks.turnStarted("s1");
-  assert.equal(tasks.get(a.id)?.parkedAt, null);
-  // Its person's park stays while the session goes on in the background, and an assistant cannot take it off.
-  tasks.park(a.id, undefined, "先放着");
+  tasks.park(a.id, at() + DAY, "先放着");
   tasks.turnStarted("s1");
   phase.set("s1", { phase: "running", activity: "running" });
-  assert.deepEqual([place(tasks.get(a.id)), tasks.get(a.id)?.parkedBy], ["parked:parked", "person"]);
+  assert.equal(place(tasks.get(a.id)), "parked:parked");
+  // An assistant can neither take it off nor write over it with what the work waits on.
+  tasks.update(a.id, { waitingOn: "等 Dana 的报价" });
   tasks.update(a.id, { waitingOn: null });
-  assert.equal(tasks.get(a.id)?.parkedBy, "person");
+  assert.deepEqual([place(tasks.get(a.id)), tasks.get(a.id)?.parkNote], ["parked:parked", "先放着"]);
   // Something that needs its person ends it for good (the watch calls this when it finds the task blocked).
   phase.set("s1", { phase: "asking", question: "哪个？" });
   assert.equal(place(tasks.get(a.id)), "blocked:question");
   tasks.needsPerson(a.id);
   phase.set("s1", { phase: "idle" });
   assert.deepEqual([place(tasks.get(a.id)), tasks.get(a.id)?.parkedAt], ["quiet:idle", null]);
-});
-
-test("an assistant's park replaces its own to-do; its person's park keeps it, and it comes back with it", () => {
-  const { tasks, create, phase, tick, at } = setup();
-  phase.set("s1", { phase: "idle" });
-  const a = create({ list: "main_u1", title: "发版", id: "s1" });
+  // Set aside in the very turn that ends on a to-do, in answer to its person ("remind me on Monday"): it holds. A turn
+  // that went on in the background and ends on one needs them now.
+  tasks.park(a.id, at() + DAY);
+  tasks.turnEnded("s1", "合并 PR", "session_person");
+  assert.equal(place(tasks.get(a.id)), "parked:parked");
+  tasks.turnEnded("s1", "合并 PR", "session");
+  assert.equal(place(tasks.get(a.id)), "yours:todo");
+  // A to-do it was set aside with comes back with it.
   tasks.turnEnded("s1", "需要你：看看方案");
-  let task = tasks.update(a.id, { waitingOn: "等 CI 修好" });
-  assert.deepEqual([place(task), task.needsKind, task.needsText, task.status.line], ["parked:parked", null, null, undefined]);
-  tasks.update(a.id, { waitingOn: null });
-  tasks.turnEnded("s1", "需要你：看看方案");
-  task = tasks.park(a.id, at() + DAY);
-  assert.deepEqual([place(task), task.needsText, task.status.line], ["parked:parked", "需要你：看看方案", "需要你：看看方案"]);
+  const task = tasks.park(a.id, at() + DAY);
+  assert.deepEqual([place(task), task.status.line], ["parked:parked", "需要你：看看方案"]);
   tick(DAY);
   assert.deepEqual([place(tasks.get(a.id)), tasks.get(a.id)?.status.line], ["yours:todo", "需要你：看看方案"]);
 });

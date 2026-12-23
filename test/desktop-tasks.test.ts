@@ -13,7 +13,6 @@ import { folderMark, markOf, NO_PROJECT_FOLDER, tasksByProject, waitingCounts } 
 import { linkLabel } from "../apps/desktop/src/views/tasks/taskGroups.ts";
 import {
   canPark,
-  daysParked,
   doneGroups,
   filterCounts,
   parkedTasks,
@@ -239,7 +238,6 @@ test("Later offers 18:00 today (not in the evening), 9:00 tomorrow and 9:00 next
   assert.equal(pickedTime("", now), undefined);
   assert.equal(pickedTime("not a time", now), undefined);
   // How long it has been set aside, in whole days.
-  assert.deepEqual([daysParked(undefined, now), daysParked(now - 3_600_000, now), daysParked(now - 3 * 86_400_000 - 1, now)], [0, 0, 3]);
 });
 
 test("every reason has its words in both languages, and a row says the server's line, led by the reason where the line alone would not say why", () => {
@@ -250,7 +248,7 @@ test("every reason has its words in both languages, and a row says the server's 
     assert.ok(Object.hasOwn(zhCN, key), `zh-CN: ${key}`);
   }
   const now = new Date(2026, 11, 17, 10).getTime();
-  const line = (extra: Partial<TaskInfo> & Pick<TaskInfo, "attention" | "reason">) => reasonText(task(extra.attention, extra), t, { ...say, now });
+  const line = (extra: Partial<TaskInfo> & Pick<TaskInfo, "attention" | "reason">) => reasonText(task(extra.attention, extra), t, say);
   assert.equal(line({ attention: "blocked", reason: "question", line: "Which timeout?" }), "Which timeout?");
   assert.equal(line({ attention: "blocked", reason: "question" }), "Needs your answer");
   assert.equal(line({ attention: "blocked", reason: "failed", line: "Setup failed" }), "Setup failed");
@@ -264,12 +262,8 @@ test("every reason has its words in both languages, and a row says the server's 
   // An idle one whose pull request's checks run says so, before what it is about.
   assert.equal(line({ attention: "quiet", reason: "idle", activity: "checks", summary: "Fix the export" }), "Waiting for checks");
   assert.equal(line({ attention: "running", reason: "running", activity: "handing_back", list: "assistant_u1_a1" }), "Handing back to Pip");
-  // Set aside: its note, how long, until when.
-  assert.equal(
-    line({ attention: "parked", reason: "parked", parkNote: "waiting on alice", parkedAt: now - 3 * 86_400_000, parkUntil: now + 1000 }),
-    `waiting on alice · Set aside 3 days ago · Until @${now + 1000}`,
-  );
-  assert.equal(line({ attention: "parked", reason: "parked", parkedAt: now - 86_400_000 }), "Set aside 1 day ago");
+  // Set aside: its note, until when.
+  assert.equal(line({ attention: "parked", reason: "parked", parkNote: "after lunch", parkUntil: now + 1000 }), `after lunch · Until @${now + 1000}`);
   assert.equal(line({ attention: "parked", reason: "parked", parkedAt: now }), "Set aside");
   assert.equal(line({ attention: "quiet", reason: "idle", summary: "Migrate the orders table" }), "Migrate the orders table");
   assert.equal(line({ attention: "done", reason: "done", auto: true, summary: "Fix the export" }), "Fix the export");

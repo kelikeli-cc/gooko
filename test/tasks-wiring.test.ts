@@ -321,18 +321,21 @@ test("the task tools: lists, marks, and closing only on the person's word", asyn
   const { running, tasks, call, main, biscuit, session, add, store, watch } = setup("task-tools");
   const own = session(main.id, { title: "续签 TLS 证书" });
   const quote = session(biscuit.id, { title: "询价" });
-  const waits = await call<{
-    task: { id: string; attention: string; park_note: string; parked_by: string; parked_days: number; park_until: string };
-    note: string;
-  }>(biscuit, "update_task", { task: quote, waiting_on: "Dana 的报价", until: "2099-01-05T09:00:00+08:00" });
+  type Said = { task: { id: string; attention: string; waiting_on?: string; park_note?: string; park_until?: string }; note?: string };
+  const waits = await call<Said>(biscuit, "update_task", { task: quote, waiting_on: "等 Dana 的报价" });
+  assert.deepEqual([waits.task.id, waits.task.attention, waits.task.waiting_on], [quote, "quiet", "等 Dana 的报价"]);
+  assert.match(waits.note ?? "", /follow-up \(save_schedule kind 'watch'\)/);
+  // Set aside for its person only when they say so, in a turn their message started, and until a time.
+  const later = { task: quote, waiting_on: "等 Dana 的报价", later_until: "2099-01-05T09:00:00+08:00" };
+  await assert.rejects(() => call(biscuit, "update_task", later), zhError(/^只有本人能把任务放到「稍后」/));
+  assert.equal(tasks.get(quote)?.status.attention, "quiet");
+  add(biscuit.id, person("询价先放着，下周一再说"));
+  await assert.rejects(() => call(biscuit, "update_task", { ...later, later_until: "next week" }), /later_until is a time/);
+  const aside = await call<Said>(biscuit, "update_task", later);
   assert.deepEqual(
-    [waits.task.id, waits.task.attention, waits.task.park_note, waits.task.parked_by, waits.task.parked_days, waits.task.park_until],
-    [quote, "parked", "Dana 的报价", "an assistant", 0, "2099-01-05T01:00:00.000Z"],
+    [aside.task.attention, aside.task.park_note, aside.task.park_until, aside.note],
+    ["parked", "等 Dana 的报价", "2099-01-05T01:00:00.000Z", undefined],
   );
-  assert.match(waits.note, /follow-up \(save_schedule kind 'watch'\)/);
-  // A time is a time; and it goes with what the task waits on.
-  await assert.rejects(() => call(biscuit, "update_task", { task: quote, waiting_on: "Dana", until: "next week" }), /until is a time/);
-  await assert.rejects(() => call(biscuit, "update_task", { task: quote, until: "2099-01-05T09:00:00Z" }), /until goes with waiting_on/);
   await assert.rejects(() => call(main, "update_task", { title: "x" }), zhError(/没有这个任务/));
   // Ready to close takes the wait off, so nothing is said about watching for an answer.
   const both = await call<{ task: { attention: string; reason: string }; note?: string }>(biscuit, "update_task", {
@@ -399,15 +402,15 @@ test("the task tools: lists, marks, and closing only on the person's word", asyn
   // A session keeps its own task, and nothing else of it.
   const report = session(biscuit.id, { title: "Report" });
   const row = store.conversation(report)!;
-  const updated = await call<{ task: { attention: string; park_note: string; parked_by: string; marked_by: string }; note: string }>(row, "update_own_task", {
+  const updated = await call<{ task: { attention: string; waiting_on: string; marked_by: string }; note: string }>(row, "update_own_task", {
     waiting_on: "Eve",
     title: "renamed",
     needs_you: "input",
   });
   // Its assistant reads who said so: the session, by itself here; told by their person once their message starts a turn.
   assert.deepEqual(
-    [updated.task.attention, updated.task.park_note, updated.task.parked_by, updated.task.marked_by, tasks.get(report)?.title],
-    ["parked", "Eve", "its session", "its session", "Report"],
+    [updated.task.attention, updated.task.waiting_on, updated.task.marked_by, tasks.get(report)?.title],
+    ["quiet", "Eve", "its session", "Report"],
   );
   assert.match(updated.note, /say so in your reply/);
   await assert.rejects(() => call(row, "close_task"), zhError(/亲口说完成/));
@@ -447,11 +450,11 @@ test("a task that newly needs its person is notified once; a session about to wa
   // turn must not wipe what that turn is about to conclude).
   tasks.update(task.id, { waitingOn: "Dana" });
   watch.listChanged([{ id, kind: "session", running: false }]);
-  assert.equal(tasks.get(task.id)?.parkNote, "Dana");
+  assert.equal(tasks.get(task.id)?.waitingOn, "Dana");
   // Its person answers; while it runs nothing is said. Its own question is the turn's notification already (push/triggers).
   running.add(id);
   watch.listChanged([{ id, kind: "session", running: true }]);
-  assert.equal(tasks.get(task.id)?.parkNote, null);
+  assert.equal(tasks.get(task.id)?.waitingOn, null);
   watch.sync();
   running.delete(id);
   add(id, person("好"), asked("合并吗？"));
@@ -466,7 +469,7 @@ test("a task that newly needs its person is notified once; a session about to wa
   watch.sync();
   assert.deepEqual([tasks.get(task.id)?.status.reason, tasks.get(task.id)?.status.line, sent.length], ["done", "PR #9 merged", 1]);
 
-  // An error stops it: said. Set aside, waiting on someone else: not.
+  // An error stops it: said. Waiting on someone else: not.
   watch.turnStarted(id);
   add(id, person("再改一处"), said("", { stopReason: "error", errorMessage: "overloaded" }));
   watch.sync();
@@ -475,7 +478,7 @@ test("a task that newly needs its person is notified once; a session about to wa
   add(id, person("继续"), said("发给 Dana 了，等她回。"));
   tasks.update(task.id, { waitingOn: "Dana" });
   watch.sync();
-  assert.deepEqual([tasks.get(task.id)?.status.attention, sent.length], ["parked", 2]);
+  assert.deepEqual([tasks.get(task.id)?.status.line, sent.length], ["Dana", 2]);
 
   // A session that reports back to its assistant: its settling leaves a note there (by then the row's follow-up flag
   // is already off), and the assistant's reply is the one notification.
@@ -892,7 +895,7 @@ test("a park's time comes: back on its person's list and told once, not while it
   assert.equal(sent.length, 0, "the first look only takes stock");
 
   // Set aside by the person: nothing said for it, nor for taking it back.
-  tasks.park(task.id, undefined, "先放着");
+  tasks.park(task.id, Date.now() + 60_000, "先放着");
   watch.sync();
   assert.deepEqual([tasks.get(task.id)?.status.attention, sent.length], ["parked", 0]);
   tasks.unpark(task.id);
@@ -906,7 +909,7 @@ test("a park's time comes: back on its person's list and told once, not while it
   watch.listChanged([{ id, kind: "session", running: true }]);
   await wait(40);
   watch.sync();
-  assert.deepEqual([sent.length, tasks.get(task.id)?.parkedBy], [0, "person"]);
+  assert.deepEqual([sent.length, tasks.get(task.id)?.parkedAt !== null], [0, true]);
   // It stops: said once, the note its line, and it stays back on the list until the person acts.
   running.delete(id);
   add(id, said("还在等。"));
@@ -937,7 +940,7 @@ test("a park's time comes: back on its person's list and told once, not while it
 
   // A park of the person's own, and the session stops on a question meanwhile: the question shows, and the park ends
   // for good (answered, the task does not go back to being set aside).
-  tasks.park(task.id, undefined, "下周再说");
+  tasks.park(task.id, Date.now() + 60_000, "下周再说");
   watch.sync();
   add(id, person("继续"), asked("用哪个模板？"));
   watch.sync();
@@ -949,7 +952,7 @@ test("a park's time comes: back on its person's list and told once, not while it
   store.close();
 });
 
-test("finishing deletes nothing: the person writing in the session again opens the task, and a park its assistant wrote ends with the new turn", () => {
+test("finishing deletes nothing: the person writing in the session again opens the task, and what it waited on goes with the new turn", () => {
   const { tasks, watch, running, session, add, store, biscuit } = setup("task-done-reopens");
   const id = session(biscuit.id);
   const task = tasks.update(id, { title: "调研" });
@@ -959,17 +962,17 @@ test("finishing deletes nothing: the person writing in the session again opens t
   assert.deepEqual([tasks.get(task.id)?.status.attention, store.conversation(id)?.status], ["done", "ready"]);
   watch.personWrote(store.conversation(id)!, "再问一句");
   assert.equal(tasks.get(task.id)?.status.attention, "quiet");
-  // Its assistant set it aside (waiting on someone); the session's next turn ends that, its person's park it does not.
+  // It waits on someone: the session's next turn ends that, its person's park it does not.
   tasks.update(task.id, { waitingOn: "Dana 的回复" });
   running.add(id);
   watch.listChanged([{ id, kind: "session", running: true }]);
-  assert.equal(tasks.get(task.id)?.parkedAt, null);
+  assert.equal(tasks.get(task.id)?.waitingOn, null);
   running.delete(id);
   watch.listChanged([{ id, kind: "session", running: false }]);
-  tasks.park(task.id);
+  tasks.park(task.id, Date.now() + 60_000);
   running.add(id);
   watch.listChanged([{ id, kind: "session", running: true }]);
-  assert.equal(tasks.get(task.id)?.parkedBy, "person");
+  assert.equal(tasks.get(task.id)?.status.attention, "parked");
   watch.stop();
   store.close();
 });

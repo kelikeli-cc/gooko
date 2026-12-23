@@ -20,7 +20,7 @@ function before(name: string) {
   new Store(path).close();
   const db = new DatabaseSync(path);
   db.exec("DROP INDEX idx_conversations_tasks; DROP INDEX idx_conversations_source");
-  const added = "list summary source_key source_link parked_by parked_at park_until park_note woke_at needs_kind needs_text proposed_done done_note";
+  const added = "list summary source_key source_link waiting_on parked_at park_until park_note woke_at needs_kind needs_text proposed_done done_note";
   for (const column of `${added} marked_by auto_done_pr resources done_at done_by moved_at`.split(" "))
     db.exec(`ALTER TABLE conversations DROP COLUMN ${column}`);
   for (const column of ["asked", "project_id"]) db.exec(`ALTER TABLE task_suggestions DROP COLUMN ${column}`);
@@ -142,6 +142,30 @@ test("what was only written down waits to be started; a finished one of those is
     [["Renew the domain", "Before March", true, "app"]],
   );
   assert.equal(store.suggestions.get("sug_1")!.taskId, null);
+  store.close();
+});
+
+test("only what its person set aside stays set aside, and always until a time (src/migrations/016-later-is-the-persons.ts)", () => {
+  const old = before("tasks-later");
+  const parked = (id: string, more: Record<string, string | number | null>) => {
+    old.session(id);
+    old.task(`task_${id}`, { session_id: id, parked_at: 2000, park_note: "等 Dana", ...more });
+  };
+  parked("theirs", { parked_by: "person", park_until: 9000 });
+  parked("open-ended", { parked_by: "person" });
+  parked("waits", { parked_by: "session" });
+  parked("dated", { parked_by: "assistant", park_until: 9000 });
+  parked("done", { parked_by: "assistant", done_at: 4000 });
+  const store = old.open();
+  const of = (id: string) => {
+    const { parkedAt, parkUntil, parkNote, waitingOn } = store.tasks.get(id)!;
+    return [parkedAt, parkUntil, parkNote, waitingOn];
+  };
+  assert.deepEqual(of("theirs"), [2000, 9000, "等 Dana", null]);
+  assert.deepEqual(of("open-ended"), [2000, 2000 + 7 * 86_400_000, "等 Dana", null]);
+  assert.deepEqual(of("waits"), [null, null, null, "等 Dana"]);
+  assert.deepEqual(of("dated"), [2000, 9000, "等 Dana", null]);
+  assert.deepEqual(of("done"), [null, null, null, null]);
   store.close();
 });
 

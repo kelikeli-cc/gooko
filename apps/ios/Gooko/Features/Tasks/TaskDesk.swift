@@ -59,10 +59,9 @@ final class TaskDesk {
         act(appState, "task_done", id)
     }
 
-    /// Set aside until `until` (none: no time), with the person's one line on why.
-    func park(_ appState: AppState, _ task: TaskInfo, until: Date?, note: String) {
-        var extra: [String: JSONValue] = [:]
-        if let until { extra["until"] = .number(TaskParkTimes.millis(until)) }
+    /// Set aside until `until` with the person's one line on why.
+    func park(_ appState: AppState, _ task: TaskInfo, until: Date, note: String) {
+        var extra: [String: JSONValue] = ["until": .number(TaskParkTimes.millis(until))]
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { extra["note"] = .string(trimmed) }
         act(appState, "task_park", task.id, extra)

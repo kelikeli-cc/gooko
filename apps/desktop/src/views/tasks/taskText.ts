@@ -20,7 +20,7 @@ export function useTaskText(listName: (list: string) => string) {
   /** Where it stands, in a few words (the mark in the sidebar, the pill in its conversation's header). */
   const label = (task: TaskInfo): string => reasonWord(task, t, opts);
   /** The one muted line of its row: the question, the to-do, the reply, why it is set aside. */
-  const rowLine = (task: TaskInfo): string => reasonText(task, t, { ...opts, now: Date.now() });
+  const rowLine = (task: TaskInfo): string => reasonText(task, t, opts);
   return { label, rowLine };
 }
 
@@ -96,7 +96,7 @@ export function useTaskActions(client: GookoClient) {
       reopen: ({ id }: { readonly id: string }) => ask("task_reopen", { id }),
       /** Set aside until a time, or with none until the person looks again; `note` says why. */
       park: async ({ id }: { readonly id: string }, until?: number, note?: string) => {
-        if (!(await ask("task_park", { id, ...(until ? { until } : {}), ...(note ? { note } : {}) }))) return false;
+        if (!(await ask("task_park", { id, until, ...(note ? { note } : {}) }))) return false;
         toast(t("tasks.parkedToast"), { action: { label: t("queue.undo"), onClick: () => void ask("task_unpark", { id }) } });
         return true;
       },

@@ -350,7 +350,6 @@ struct TaskTests {
         #expect(full.reason == .parked)
         #expect(full.line == "Look at the draft")
         #expect(full.activity == "checks")
-        #expect(full.parkedBy == "session")
         #expect(full.parkedAt == 1_765_200_000_000)
         #expect(full.parkUntil == 1_765_800_000_000)
         #expect(full.parkNote == "Dana: the numbers in section 3")
@@ -486,24 +485,22 @@ struct TaskTests {
         #expect(TaskText.webLink(nil) == nil)
     }
 
-    @Test("A set-aside row: the note, how long ago, until when")
+    @Test("A set-aside row: the note, and until when")
     func words() {
         let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 15))!
         let nowMs = now.timeIntervalSince1970 * 1000
         L10n.withLanguage(.en) {
             var held = task("w", .parked)
             held.parkNote = "Dana: the numbers"
-            held.parkedAt = nowMs - 3 * 86_400_000
-            #expect(TaskText.parked(held, now: now) == "Dana: the numbers · Set aside 3 days")
             held.parkUntil = nowMs + 2 * 3_600_000
-            #expect(TaskText.parked(held, now: now).hasPrefix("Dana: the numbers · Set aside 3 days · Until "))
+            #expect(TaskText.parked(held, now: now).hasPrefix("Dana: the numbers · Until "))
             // Today's time alone; another day's with its date.
             #expect(!TaskText.time(nowMs + 2 * 3_600_000, now: now).contains("Dec"))
             #expect(TaskText.time(nowMs + 3 * 86_400_000, now: now).contains("Dec"))
-            // Set aside today, by the assistant with its to-do and no note of its own.
+            // Set aside with its to-do and no note of its own.
             var fresh = task("f", .parked, line: "Look at the draft")
-            fresh.parkedAt = nowMs - 60_000
-            #expect(TaskText.parked(fresh, now: now) == "Look at the draft · Set aside today")
+            fresh.parkUntil = nowMs + 2 * 3_600_000
+            #expect(TaskText.parked(fresh, now: now).hasPrefix("Look at the draft · Until "))
             #expect(TaskText.parked(task("bare", .parked), now: now) == "")
         }
     }

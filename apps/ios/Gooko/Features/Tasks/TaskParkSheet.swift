@@ -1,10 +1,10 @@
 import SwiftUI
 
 /// "Later": until when a task is set aside, and one optional line on why. The times are worked out once, as the sheet
-/// opens (`TaskParkTimes`); "No time" sets it aside until the person or its session brings it back.
+/// opens (`TaskParkTimes`).
 struct TaskParkSheet: View {
     let task: TaskInfo
-    let onPark: (_ until: Date?, _ note: String) -> Void
+    let onPark: (_ until: Date, _ note: String) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var note = ""
@@ -12,7 +12,7 @@ struct TaskParkSheet: View {
     @State private var picked: Date
     private let times: TaskParkTimes
 
-    init(task: TaskInfo, onPark: @escaping (_ until: Date?, _ note: String) -> Void) {
+    init(task: TaskInfo, onPark: @escaping (_ until: Date, _ note: String) -> Void) {
         self.task = task
         self.onPark = onPark
         let times = TaskParkTimes.at(Date())
@@ -65,15 +65,6 @@ struct TaskParkSheet: View {
                                 .contentShape(Rectangle())
                         }
                     }
-                    Button {
-                        park(nil)
-                    } label: {
-                        Text(L10n.t("tasks.park.noTime"))
-                            .font(GookoFont.body)
-                            .foregroundStyle(.primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }
                 }
             }
             .listStyle(.insetGrouped)
@@ -106,7 +97,7 @@ struct TaskParkSheet: View {
         }
     }
 
-    private func park(_ until: Date?) {
+    private func park(_ until: Date) {
         onPark(until, note)
         dismiss()
     }

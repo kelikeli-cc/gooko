@@ -2,15 +2,15 @@
 // everything that writes a task's side of a session; who may call it (the bridge tools, the apps' requests, the hooks
 // around a session's turns) is decided by its callers.
 //
-// The marks that say why work stopped (needs the person, ready to close, and a park its assistant or its session wrote:
-// waits on someone, stuck) are the conclusion of the last stop. A new turn of the task's session clears them, and
-// whoever stops next says again where it stands; writing one clears the ones it contradicts (D18). A session's to-do
-// line is written as one of them when its turn ends (D29). A park its person wrote is theirs: only they, a time, or
-// something that needs them ends it.
+// The marks that say why work stopped (needs the person, ready to close, waits on someone) are the conclusion of the last
+// stop. A new turn of the task's session clears them, and whoever stops next says again where it stands; writing one
+// clears the ones it contradicts (D18). A session's to-do line is written as one of them when its turn ends (D29).
+// A park ("Later") is its person's alone, and always until a time: that time, they themselves, or something that needs
+// them ends it. An assistant sets one only on their word.
 
 import type { TaskAttention, TaskReason } from "../protocol.ts";
 import type { SessionFacts, TaskStatus } from "./state.ts";
-import { attentionOf, DONE_BY_SERVER, parkDue } from "./state.ts";
+import { attentionOf, DONE_BY_SERVER, parkDue, parkHolds } from "./state.ts";
 import type { TaskPatch, TaskResource, TaskRow, TaskStore } from "./store.ts";
 
 /** Finished tasks are still sent with the open ones this long (an assistant reads them to not start one again). */
@@ -19,6 +19,8 @@ const TITLE_MAX = 120;
 const SUMMARY_MAX = 600;
 const NOTE_MAX = 280;
 const RESOURCES_MAX = 5;
+/** Set aside with no time given (apps up to 0.3.5 offer that): this long. */
+export const PARK_DEFAULT_MS = 7 * 24 * 3600_000;
 
 const clip = (text: string, max: number) => {
   const one = text.replace(/\s+/g, " ").trim();
@@ -48,10 +50,8 @@ export interface TaskTransition {
 
 /** The marks an assistant or a task's session may write. `null` clears one. */
 export interface TaskMarksInput {
-  /** Sets the task aside: who or what it waits on, or why it is stuck, one sentence. `null` takes it off. */
+  /** Who or what the work waits on, or why it is stuck: the line its row shows while nothing else is up. `null` takes it off. */
   readonly waitingOn?: string | null;
-  /** With `waitingOn`: when it comes back by itself (epoch ms). */
-  readonly until?: number | null;
   readonly needsKind?: "input" | "review" | null;
   readonly needsText?: string | null;
   readonly proposedDone?: boolean;
@@ -81,8 +81,10 @@ export interface TasksDeps {
   readonly reopened?: () => void;
 }
 
+/** Every mark that says why work stopped, off: the ones its assistant, its session and the server write. */
+const MARKS_OFF = { needsKind: null, needsText: null, proposedDone: false, doneNote: null, waitingOn: null, markedBy: null } satisfies TaskPatch;
 /** A park off: nobody set it aside, and nothing came back from one. */
-const PARK_OFF = { parkedBy: null, parkedAt: null, parkUntil: null, parkNote: null, wokeAt: null } satisfies TaskPatch;
+const PARK_OFF = { parkedAt: null, parkUntil: null, parkNote: null, wokeAt: null } satisfies TaskPatch;
 
 export const titleKey = (title: string) => title.toLowerCase().replace(/\s+/g, " ").trim();
 
@@ -95,8 +97,6 @@ export class Tasks {
   readonly #reopened: () => void;
   /** Each person's tasks as last looked at (`changes`): id to what a card shows. */
   readonly #seen = new Map<string, Map<string, { place: TaskPlace; shown: string }>>();
-  /** What a task's assistant or session set it aside with when its session's turn began, to keep counting the days when the same is written again. */
-  readonly #waited = new Map<string, { on: string; since: number }>();
   /** Tasks their person moved since the last look (`changes`): the change is theirs, not news to them. */
   readonly #movedByPerson = new Set<string>();
   /** Tasks moved since the last look by something that told their person itself (`changes`). */
@@ -152,54 +152,23 @@ export class Tasks {
    * needs its person now, so it ends a park whoever wrote it.
    */
   #marks(task: TaskRow, input: TaskMarksInput, by: TaskRow["markedBy"] = "assistant"): TaskPatch {
-    const reason = input.proposedDone === true ? "done" : input.waitingOn ? "park" : input.needsKind ? "needs" : undefined;
-    if (input.until != null && reason !== "park") throw new Error("until goes with waiting_on: when what it waits on comes back by itself");
-    if (reason !== "park" && reason !== undefined) this.#waited.delete(task.id);
-    if (reason === "done") return { ...this.#cleared(), markedBy: by, proposedDone: true, doneNote: input.doneNote ? clip(input.doneNote, NOTE_MAX) : null };
-    if (reason === "park") {
-      const on = clip(input.waitingOn!, NOTE_MAX);
-      const before = this.#waited.get(task.id);
-      // The same wait said again (after a new turn cleared it): its days go on counting.
-      const same = task.parkedAt && task.parkedBy !== "person" && task.parkNote === on;
-      const since = same ? task.parkedAt! : before?.on === on ? before.since : this.#now();
-      // Its own earlier to-do is out of date: what it waits on is what stands now.
-      return {
-        ...this.#cleared(),
-        markedBy: by,
-        parkedBy: by === "assistant" ? "assistant" : "session",
-        parkedAt: since,
-        parkUntil: input.until ?? null,
-        parkNote: on,
-        wokeAt: null,
-      };
+    if (input.proposedDone === true)
+      return { ...MARKS_OFF, ...PARK_OFF, markedBy: by, proposedDone: true, doneNote: input.doneNote ? clip(input.doneNote, NOTE_MAX) : null };
+    if (input.needsKind) {
+      const needsText = input.needsText ? clip(input.needsText, NOTE_MAX) : null;
+      return { ...MARKS_OFF, ...PARK_OFF, markedBy: by, needsKind: input.needsKind, needsText };
     }
-    if (reason === "needs")
-      return {
-        ...this.#cleared(),
-        markedBy: by,
-        needsKind: input.needsKind!,
-        needsText: input.needsText ? clip(input.needsText, NOTE_MAX) : null,
-      };
-    // Nothing new said: only what was explicitly taken off, and who wrote it once nothing is left. A park its person
-    // wrote is theirs to take off.
+    // Its own earlier to-do is out of date: what it waits on is what stands now. A park of its person's is theirs.
+    if (input.waitingOn) return { ...MARKS_OFF, markedBy: by, waitingOn: clip(input.waitingOn, NOTE_MAX) };
+    // Nothing new said: only what was explicitly taken off, and who wrote it once nothing is left.
     const off = {
       ...(input.proposedDone === false ? { proposedDone: false, doneNote: null } : {}),
-      ...(input.waitingOn === null && task.parkedAt && task.parkedBy !== "person" ? PARK_OFF : {}),
+      ...(input.waitingOn === null ? { waitingOn: null } : {}),
       ...(input.needsKind === null ? { needsKind: null, needsText: null } : {}),
     };
     const left = { ...task, ...off };
-    const stopped = left.proposedDone || (left.parkedAt && left.parkedBy !== "person") || left.needsKind;
+    const stopped = left.proposedDone || left.waitingOn || left.needsKind;
     return Object.keys(off).length && task.markedBy && !stopped ? { ...off, markedBy: null } : off;
-  }
-
-  /**
-   * Every mark that says why work stopped, off: the ones its assistant and its session write, and a park of theirs.
-   * `task` given: a park its person wrote stays, and so does one whose time came (theirs to act on). None given: those
-   * go too, as the caller writes a mark that replaces them.
-   */
-  #cleared(task?: Pick<TaskRow, "parkedBy" | "parkedAt">): TaskPatch {
-    const park = !task ? PARK_OFF : task.parkedAt && task.parkedBy !== "person" ? { ...PARK_OFF, wokeAt: undefined } : {};
-    return { needsKind: null, needsText: null, proposedDone: false, doneNote: null, markedBy: null, ...park };
   }
 
   /**
@@ -211,11 +180,7 @@ export class Tasks {
     if (task?.doneAt) return void this.reopen(id, false);
     if (!task) return;
     // Its person's park is not the last stop's conclusion: it stays while the session goes on in the background.
-    const theirs = task.parkedAt && task.parkedBy !== "person";
-    if (theirs && task.parkNote) this.#waited.set(task.id, { on: task.parkNote, since: task.parkedAt! });
-    else this.#waited.delete(task.id);
-    const stopped = theirs || task.needsKind || task.proposedDone;
-    if (stopped) this.#store.update(task.id, this.#cleared(task), this.#now());
+    if (task.waitingOn || task.needsKind || task.proposedDone) this.#store.update(task.id, MARKS_OFF, this.#now());
   }
 
   /**
@@ -223,39 +188,44 @@ export class Tasks {
    * "needs them, to look at", by the session, like a mark it wrote itself. Being its last word, it takes off what the
    * session marked earlier in the turn; whoever writes after it (its assistant finding the pull request waits on
    * reviewers, the server seeing it merged) replaces it in turn, and the next turn clears it.
+   * A park still on after a turn its person started (`session_person`) was set during it ("remind me on Monday"), as
+   * their message ends an older one: it holds, and the to-do comes back with it.
    */
   turnEnded(id: string, todo: string | undefined, by: "session" | "session_person" = "session", at = this.#now()): void {
     const task = this.#store.get(id);
     if (!todo || !task || task.doneAt) return;
-    this.#store.update(id, this.#marks(task, { needsKind: "review", needsText: todo }, by), at);
+    const { parkedAt, parkUntil, parkNote } = task;
+    const saidLater = by === "session_person" && parkHolds(task, this.#now()) ? { parkedAt, parkUntil, parkNote } : {};
+    this.#store.update(id, { ...this.#marks(task, { needsKind: "review", needsText: todo }, by), ...saidLater }, at);
     this.#changed();
   }
 
   /**
-   * The pull request of the task's session is merged (and no other of it is open): finished, for its person, unless
-   * something says otherwise (it is set aside, its assistant asked its person for something, or its session is doing
-   * something). One whose session left its person a to-do is ready to close first, and finished a day later (autoDone):
-   * the line is most often the ask to merge, but may name what comes after it. One already marked ready by its assistant or its session is finished, with
-   * the line they gave it. Once for a pull request: when its person takes it back or asks for more, the same merge does
-   * not settle it again.
+   * The pull request of the task's session is merged (and no other of it is open): the work is finished, and so is the
+   * task, for its person, unless it is stopped on them or its session is doing something. Once for a pull request: when
+   * its person takes it back or asks for more, the same merge does not finish it again. Nor does one that came while they
+   * had it set aside (they said when they look at it), or while a follow-up looks after it (`followedUp`): what that
+   * finds still has to reach them.
    */
-  prMerged(id: string, pr: number, note = `PR #${pr} merged`): TaskView | undefined {
+  prMerged(id: string, pr: number, note = `PR #${pr} merged`, followedUp = false): TaskView | undefined {
     const task = this.#store.get(id);
     if (!task || task.doneAt || task.autoDonePr === pr) return undefined;
-    const marked = task.proposedDone && task.markedBy !== "server";
-    if (task.proposedDone && !marked) return undefined;
-    // Set aside: it waits on someone, or its person said later. Once that ends, the merge is seen again.
-    if (task.parkedAt) return undefined;
-    // Stopped with nothing open, or on its session's to-do line (most often the very ask to merge it).
-    const sessionTodo = task.needsKind === "review" && (task.markedBy === "session" || task.markedBy === "session_person");
-    if (task.needsKind && !sessionTodo) return undefined;
-    if (this.#facts(id).phase !== "idle") return undefined;
-    const ready = this.#store.update(
-      task.id,
-      { ...this.#cleared(), proposedDone: true, doneNote: (marked && task.doneNote) || note, autoDonePr: pr, markedBy: "server" },
-      this.#now(),
-    )!;
-    return sessionTodo ? this.view(ready) : this.close(task.id, DONE_BY_SERVER);
+    if (task.parkedAt || task.wokeAt || followedUp) return void this.#store.update(id, { autoDonePr: pr }, task.updatedAt);
+    if (task.needsKind === "input" || this.#facts(id).phase !== "idle") return undefined;
+    const said = task.proposedDone && task.doneNote;
+    this.#store.update(id, { ...MARKS_OFF, doneNote: said || note, autoDonePr: pr, markedBy: "server" }, this.#now());
+    return this.close(id, DONE_BY_SERVER);
+  }
+
+  /**
+   * A task that waits on someone, and nothing came for a week: its person is asked, with that line as the to-do, rather
+   * than having it finished for them.
+   */
+  stillWaiting(id: string, text: string): void {
+    const task = this.#store.get(id);
+    if (!task || task.doneAt || !task.waitingOn) return;
+    this.#changed();
+    this.#store.update(id, this.#marks(task, { needsKind: "review", needsText: text }, "server"), this.#now());
   }
 
   /**
@@ -266,11 +236,10 @@ export class Tasks {
   close(id: string, by: string): TaskView {
     const task = this.#need(id);
     if (task.doneAt) return this.view(task);
-    this.#waited.delete(id);
     if (by === "person") this.#movedByPerson.add(id);
     this.#changed();
     // Done: whatever it waited on or what it needed of its person no longer says anything (a result it was ready with stays).
-    const settled = { needsKind: null, needsText: null, ...PARK_OFF };
+    const settled = { needsKind: null, needsText: null, waitingOn: null, ...PARK_OFF };
     const done = this.view(this.#store.update(id, { ...settled, doneAt: this.#now(), doneBy: by }, this.#now())!);
     this.#ended(id);
     return done;
@@ -280,25 +249,20 @@ export class Tasks {
     this.#need(id);
     if (byPerson) this.#movedByPerson.add(id);
     this.#changed();
-    const open = this.#store.update(id, { doneAt: null, doneBy: null, ...this.#cleared() }, this.#now())!;
+    const open = this.#store.update(id, { doneAt: null, doneBy: null, ...MARKS_OFF, ...PARK_OFF }, this.#now())!;
     this.#reopened();
     return this.view(open);
   }
 
-  /**
-   * Set aside by its person, until a time or with none (until they take it back or something needs them), with a line
-   * on why. A to-do on it stays and comes back with it.
-   */
-  park(id: string, until?: number, note?: string): TaskView {
+  /** Set aside by its person until a time, with a line on why. A to-do on it stays and comes back with it. */
+  park(id: string, until: number, note?: string): TaskView {
     const task = this.#need(id);
     if (task.doneAt) throw new Error("this task is done");
-    this.#waited.delete(id);
     this.#movedByPerson.add(id);
     this.#changed();
     const patch = {
-      parkedBy: "person" as const,
       parkedAt: this.#now(),
-      parkUntil: until ?? null,
+      parkUntil: until,
       parkNote: note?.trim() ? clip(note, NOTE_MAX) : null,
       wokeAt: null,
     };
@@ -308,20 +272,19 @@ export class Tasks {
   /**
    * A follow-up about the task (`save_schedule` kind `watch` with its id) came back: with what it found, or with
    * nothing by its last day. That is its person's to look at now: written as a to-do (the server's mark), which ends a
-   * park whoever wrote it. Not told as a change of the task: the follow-up's own note is how its
+   * park. Not told as a change of the task: the follow-up's own note is how its
    * person hears of it. Undefined when the task is finished or gone.
    */
   followUpCame(id: string, text: string): TaskView | undefined {
     const task = this.#store.get(id);
     if (!task || task.doneAt) return undefined;
-    this.#waited.delete(id);
     this.#told.add(id);
     this.#changed();
     const patch = this.#marks(task, { needsKind: "review", needsText: text }, "server");
     return this.view(this.#store.update(id, patch, this.#now())!);
   }
 
-  /** Taken back by its person (「现在看」): its park ends, whoever wrote it, and so does one whose time came. */
+  /** Taken back by its person (「现在看」): its park ends, and so does one whose time came. */
   unpark(id: string): TaskView {
     this.#need(id);
     this.#movedByPerson.add(id);
@@ -329,8 +292,8 @@ export class Tasks {
   }
 
   /**
-   * Its person wrote in its session: a park ends, whoever wrote it (a new reply alone ends none), and one whose time
-   * came has been answered.
+   * Its person wrote in its session: a park ends (a new reply alone ends none), and one whose time came has been
+   * answered.
    */
   personWrote(id: string): void {
     const task = this.#store.get(id);
@@ -349,7 +312,6 @@ export class Tasks {
   parkTimeCame(id: string): TaskView | undefined {
     const task = this.#store.get(id);
     if (!task || task.doneAt || !parkDue(task, this.#now())) return undefined;
-    this.#waited.delete(id);
     this.#changed();
     const waiting = task.needsKind || task.proposedDone;
     const patch = waiting ? PARK_OFF : { ...PARK_OFF, parkNote: task.parkNote, wokeAt: this.#now() };
@@ -357,7 +319,6 @@ export class Tasks {
   }
 
   #parkEnds(id: string): TaskView | undefined {
-    this.#waited.delete(id);
     this.#changed();
     const row = this.#store.update(id, PARK_OFF, this.#now());
     return row ? this.view(row) : undefined;
@@ -404,7 +365,6 @@ export class Tasks {
         task.summary,
         task.list,
         task.resources,
-        task.parkedBy,
         task.parkedAt,
         task.parkUntil,
         task.parkNote,
