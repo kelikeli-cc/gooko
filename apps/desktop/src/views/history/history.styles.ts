@@ -45,7 +45,8 @@ export const historyStyles = stylex.create({
     color: colors.ink,
   },
   tabs: { flexShrink: 0, paddingInline: 12, borderBottomWidth: 1, borderBottomStyle: "solid", borderBottomColor: colors.line },
-  tabList: { marginBottom: -1 },
+  // The hairline is the whole panel's (`tabs`), not only as long as the tabs.
+  tabList: { marginBottom: -1, boxShadow: "none" },
   note: { flexShrink: 0, margin: 0, paddingTop: 8, paddingInline: 14, fontSize: 11.5, color: colors.muted, fontVariantNumeric: "tabular-nums" },
   scroll: { flex: 1, minHeight: 0 },
   list: { display: "flex", flexDirection: "column", paddingBlock: 6, paddingInline: 6 },
@@ -122,9 +123,8 @@ export const historyStyles = stylex.create({
     color: colors.muted,
     fontVariantNumeric: "tabular-nums",
   },
-  locate: {
-    position: "relative",
-    zIndex: 1,
+  /** Shown while the row is pointed at or has the focus. */
+  reveal: {
     opacity: {
       default: 0,
       ":focus-visible": 1,
@@ -132,6 +132,7 @@ export const historyStyles = stylex.create({
       [stylex.when.ancestor(":focus-within", rowHoverMarker)]: 1,
     },
   },
+  locate: { position: "relative", zIndex: 1 },
 
   month: { display: "flex", flexDirection: "column", gap: 6, paddingInline: 6, paddingBottom: 10 },
   monthName: { margin: 0, paddingTop: 6, fontSize: 12, fontWeight: 500, color: colors.muted },
@@ -180,11 +181,5 @@ export const historyStyles = stylex.create({
     right: 4,
     backgroundColor: { default: overlay.button, ":hover:not(:disabled)": overlay.button },
     color: { default: overlay.ink, ":hover:not(:disabled)": overlay.ink },
-    opacity: {
-      default: 0,
-      ":focus-visible": 1,
-      [stylex.when.ancestor(":hover", rowHoverMarker)]: 1,
-      [stylex.when.ancestor(":focus-within", rowHoverMarker)]: 1,
-    },
   },
 });

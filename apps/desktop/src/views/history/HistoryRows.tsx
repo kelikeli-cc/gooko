@@ -14,7 +14,7 @@ import type { GookoClient } from "../../client.ts";
 import { HighlightedSnippet } from "../../components/HighlightedSnippet.tsx";
 import { FileMark, LinkBrandIcon } from "../../components/LinkBrandIcon.tsx";
 import type { FileSource } from "../../files/fileSource.ts";
-import { fileResolver } from "../../files/resolver.ts";
+import { fileResolver, isVideoMime } from "../../files/resolver.ts";
 import { useFileActions } from "../../files/useFileActions.tsx";
 import { useFilePreview } from "../../files/useFilePreview.ts";
 import { formatBytes, formatClock } from "../../format.ts";
@@ -43,7 +43,7 @@ function LocateButton({ seq, onGoTo, over }: { seq: number; onGoTo: GoTo; over?:
         size="sm"
         label={t("history.locate")}
         title=""
-        xstyle={over ? styles.cellLocate : styles.locate}
+        xstyle={[styles.reveal, over ? styles.cellLocate : styles.locate]}
         onClick={() => onGoTo(seq)}
       />
     </Tooltip>
@@ -54,14 +54,12 @@ export const MessageRow = memo(function MessageRow({
   record,
   assistantName,
   active,
-  index,
   onPick,
 }: {
   record: RecordOf<"message">;
   assistantName?: string;
   active: boolean;
-  index: number;
-  onPick: (index: number) => void;
+  onPick: GoTo;
 }) {
   const t = useT();
   const who =
@@ -75,8 +73,8 @@ export const MessageRow = memo(function MessageRow({
       type="button"
       {...stylex.props(styles.row, styles.message, active && styles.rowActive)}
       aria-current={active || undefined}
-      data-history-index={index}
-      onClick={() => onPick(index)}
+      data-history-seq={record.seq}
+      onClick={() => onPick(record.seq)}
     >
       <span {...stylex.props(styles.messageHead)}>
         <span {...stylex.props(styles.who)} dir="auto">
@@ -90,6 +88,19 @@ export const MessageRow = memo(function MessageRow({
     </button>
   );
 });
+
+function ItemLines({ title, detail, at }: { title: string; detail: string; at: number }) {
+  return (
+    <span {...stylex.props(styles.lines)}>
+      <span {...stylex.props(styles.name)} dir="auto">
+        {title}
+      </span>
+      <span {...stylex.props(styles.meta)}>
+        {detail} · {formatMessageTime(at)}
+      </span>
+    </span>
+  );
+}
 
 export const FileRow = memo(function FileRow({ client, record, onGoTo }: { client: GookoClient; record: RecordOf<"file">; onGoTo: GoTo }) {
   const t = useT();
@@ -106,14 +117,7 @@ export const FileRow = memo(function FileRow({ client, record, onGoTo }: { clien
           <span {...stylex.props(styles.tile)} aria-hidden="true">
             {preview.busy ? <Spinner size={14} /> : <FileMark name={file.name} mediaType={file.mediaType} size={16} />}
           </span>
-          <span {...stylex.props(styles.lines)}>
-            <span {...stylex.props(styles.name)} dir="auto">
-              {file.name}
-            </span>
-            <span {...stylex.props(styles.meta)}>
-              {formatBytes(file.size)} · {formatMessageTime(record.timestampMs)}
-            </span>
-          </span>
+          <ItemLines title={file.name} detail={formatBytes(file.size)} at={record.timestampMs} />
         </button>
         <LocateButton seq={seq} onGoTo={onGoTo} />
       </div>
@@ -129,14 +133,7 @@ export const LinkRow = memo(function LinkRow({ record, onGoTo }: { record: Recor
         <span {...stylex.props(styles.tile)} aria-hidden="true">
           {kind ? <LinkBrandIcon kind={kind} className={stylex.props(styles.tileMark).className} /> : <Icon icon={IconGlobe} size={16} />}
         </span>
-        <span {...stylex.props(styles.lines)}>
-          <span {...stylex.props(styles.name)} dir="auto">
-            {record.title}
-          </span>
-          <span {...stylex.props(styles.meta)}>
-            {record.host} · {formatMessageTime(record.timestampMs)}
-          </span>
-        </span>
+        <ItemLines title={record.title} detail={record.host} at={record.timestampMs} />
       </a>
       <LocateButton seq={record.seq} onGoTo={onGoTo} />
     </div>
@@ -155,7 +152,7 @@ export const MediaCell = memo(function MediaCell({
   const t = useT();
   const [broken, setBroken] = useState(false);
   const { file } = record;
-  const video = file.mediaType.startsWith("video/");
+  const video = isVideoMime(file.mediaType);
   return (
     <div {...stylex.props(rowHoverMarker, styles.cell)}>
       <button

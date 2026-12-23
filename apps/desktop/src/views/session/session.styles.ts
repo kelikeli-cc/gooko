@@ -51,6 +51,7 @@ export const sessionStyles = stylex.create({
   },
   topTabs: {
     marginBottom: -1,
+    boxShadow: "none",
   },
   topActions: {
     flexShrink: 0,

@@ -7,7 +7,8 @@ import { type GookoClient, useClient } from "../../client.ts";
 import { daySpan, type HistorySearch } from "./historySearch.ts";
 
 export type RecordOf<K extends RecordKind> = Extract<ConversationRecord, { kind: K }>;
-type Page = ConversationRecordsResponse & { readonly offline?: boolean };
+/** `asked`: the words this page answers. */
+type Page = ConversationRecordsResponse & { readonly asked: string; readonly offline?: boolean };
 
 const OFFLINE_LIMIT = 200;
 
@@ -15,6 +16,7 @@ async function searchKeptMessages(client: GookoClient, conversationId: string, s
   const found = await client.search({ query: search.query, scope: "conversation", conversationId, kinds: ["message"], limit: OFFLINE_LIMIT });
   const span = search.day ? daySpan(search.day) : undefined;
   return {
+    asked: search.query,
     offline: true,
     records: found.messages
       .filter(({ timestampMs }) => !span || (timestampMs >= span.sinceMs && timestampMs < span.untilMs))
@@ -25,6 +27,8 @@ async function searchKeptMessages(client: GookoClient, conversationId: string, s
 export interface ConversationRecords {
   readonly records: readonly ConversationRecord[];
   readonly indexing?: ConversationRecordsResponse["indexing"];
+  /** The words `records` were found by, while the next search is on its way too. */
+  readonly asked: string;
   /** Not connected: `records` is what this computer kept, or nothing. */
   readonly offline: boolean;
   /** Nothing to show yet: the first answer is on its way. */
@@ -41,16 +45,17 @@ export function useConversationRecords(client: GookoClient, conversationId: stri
   const answerable = connected || (search.kind === "message" && query !== "");
   const result = useInfiniteQuery({
     queryKey: ["conversation-records", conversationId, search.kind, query, search.day, connected],
-    queryFn: ({ pageParam }): Promise<Page> =>
-      connected
-        ? client.request<ConversationRecordsResponse>("conversation_records", {
-            conversation: conversationId,
-            kind: search.kind,
-            ...(query ? { query } : {}),
-            ...(search.day ? daySpan(search.day) : {}),
-            ...(pageParam ? { cursor: pageParam } : {}),
-          })
-        : searchKeptMessages(client, conversationId, { ...search, query }),
+    queryFn: async ({ pageParam }): Promise<Page> => {
+      if (!connected) return searchKeptMessages(client, conversationId, { ...search, query });
+      const page = await client.request<ConversationRecordsResponse>("conversation_records", {
+        conversation: conversationId,
+        kind: search.kind,
+        ...(query ? { query } : {}),
+        ...(search.day ? daySpan(search.day) : {}),
+        ...(pageParam ? { cursor: pageParam } : {}),
+      });
+      return { ...page, asked: query };
+    },
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.cursor,
     enabled: answerable,
@@ -73,6 +78,7 @@ export function useConversationRecords(client: GookoClient, conversationId: stri
   return {
     records,
     indexing: result.data?.pages[0]?.indexing,
+    asked: result.data?.pages[0]?.asked ?? "",
     offline: !connected,
     pending: answerable && result.isPending,
     stale: result.isPlaceholderData,

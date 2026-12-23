@@ -2,7 +2,7 @@
 // The lists are the server's (`conversation_records`). ⌘F opens it; a pick goes to the message in the chat.
 
 import * as stylex from "@stylexjs/stylex";
-import { type KeyboardEvent, type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, memo, type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconButton } from "@/components/ui/IconButton";
 import { ScrollArea } from "@/components/ui/ScrollArea";
@@ -16,7 +16,7 @@ import type { GookoClient } from "../../client.ts";
 import { modalIsOpen } from "../../components/focusTrap.ts";
 import { ImageLightbox, type LightboxImage } from "../../components/LazyImageLightbox.tsx";
 import { showFile } from "../../files/previewStore.ts";
-import { fileResolver } from "../../files/resolver.ts";
+import { fileResolver, isVideoMime } from "../../files/resolver.ts";
 import { formatBytes } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
@@ -67,20 +67,22 @@ export function ConversationHistory({
   const [search, setSearch] = useState<HistorySearch>(() => remembered.current ?? EMPTY_SEARCH);
   const [text, setText] = useState(search.query);
   const [composing, setComposing] = useState(false);
-  const [active, setActive] = useState(-1);
+  /** The message last gone to (its `seq`: a new answer moves the rows down). */
+  const [activeSeq, setActiveSeq] = useState<number>();
   const input = useRef<HTMLInputElement>(null);
   const dayInput = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLDivElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
 
-  const change = useCallback((next: Partial<HistorySearch>) => {
-    setSearch((was) => ({ ...was, ...next }));
-    setActive(-1);
-    viewport.current?.scrollTo({ top: 0 });
-  }, []);
-  useEffect(() => {
-    remembered.current = search;
-  }, [remembered, search]);
+  const change = useCallback(
+    (part: Partial<HistorySearch>) => {
+      const next = { ...(remembered.current ?? EMPTY_SEARCH), ...part };
+      remembered.current = next;
+      setSearch(next);
+      setActiveSeq(undefined);
+      viewport.current?.scrollTo({ top: 0 });
+    },
+    [remembered],
+  );
 
   // An input method's half-typed letters are not looked for.
   useEffect(() => {
@@ -97,37 +99,37 @@ export function ConversationHistory({
 
   const found = useConversationRecords(client, conversationId, search, running);
   const messages = useMemo(() => found.records.filter((record) => record.kind === "message"), [found.records]);
+  const media = useMemo(() => found.records.filter((record) => record.kind === "media"), [found.records]);
   const query = search.query.trim();
-  const terms = useMemo(
-    () => (search.kind === "message" && query && messages.length > 0 ? searchTerms(query, messages) : NO_TERMS),
-    [search.kind, query, messages],
-  );
+  // One string: another page with the same words in it does not read the whole chat again.
+  const words = useMemo(() => (found.asked && messages.length > 0 ? searchTerms(found.asked, messages).join("\n") : ""), [found.asked, messages]);
+  const terms = useMemo(() => (words ? words.split("\n") : NO_TERMS), [words]);
   useSearchHighlights(chat, terms);
 
+  const active = messages.findIndex(({ seq }) => seq === activeSeq);
   const pick = useCallback(
-    (index: number) => {
-      const record = messages[index];
-      if (!record) return;
-      setActive(index);
-      onGoTo(record.seq);
+    (seq: number) => {
+      setActiveSeq(seq);
+      onGoTo(seq);
     },
-    [messages, onGoTo],
+    [onGoTo],
   );
 
   /** Newest first: down is back in time. */
   const step = (delta: number) => {
-    if (found.stale || messages.length === 0) return;
-    const next = Math.max(0, Math.min(messages.length - 1, active + delta));
-    list.current?.querySelector(`[data-history-index="${next}"]`)?.scrollIntoView({ block: "nearest" });
-    if (floating) setActive(next);
-    else pick(next);
+    const seq = messages[Math.max(0, Math.min(messages.length - 1, active + delta))]?.seq;
+    if (found.stale || seq === undefined) return;
+    viewport.current?.querySelector(`[data-history-seq="${seq}"]`)?.scrollIntoView({ block: "nearest" });
+    if (floating) setActiveSeq(seq);
+    else pick(seq);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
     if (e.key === "Enter" && floating) {
       e.preventDefault();
-      pick(Math.max(0, active));
+      const chosen = messages[Math.max(0, active)];
+      if (chosen && !found.stale) pick(chosen.seq);
     } else if (e.key === "Enter" || e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       step(e.key === "ArrowUp" || (e.key === "Enter" && e.shiftKey) ? -1 : 1);
@@ -243,15 +245,15 @@ export function ConversationHistory({
       {found.indexing && <p {...stylex.props(styles.note)}>{t("search.indexing", found.indexing)}</p>}
       {found.offline && found.records.length > 0 && <p {...stylex.props(styles.note)}>{t("search.offlineBadge")}</p>}
       <ScrollArea fade fill viewportRef={viewport} xstyle={styles.scroll}>
-        <div ref={list} {...stylex.props(styles.list, found.stale && styles.stale)}>
+        <div {...stylex.props(styles.list, found.stale && styles.stale)}>
           {found.records.length === 0 ? (
             <div {...stylex.props(styles.empty)}>{empty()}</div>
           ) : search.kind === "media" ? (
-            <MediaGrid client={client} records={found.records.filter((record) => record.kind === "media")} onGoTo={onGoTo} />
+            <MediaGrid client={client} records={media} onGoTo={onGoTo} />
           ) : (
-            found.records.map((record, index) =>
+            found.records.map((record) =>
               record.kind === "message" ? (
-                <MessageRow key={record.seq} record={record} assistantName={assistantName} active={index === active} index={index} onPick={pick} />
+                <MessageRow key={record.seq} record={record} assistantName={assistantName} active={record.seq === activeSeq} onPick={pick} />
               ) : record.kind === "file" ? (
                 <FileRow key={record.file.id} client={client} record={record} onGoTo={onGoTo} />
               ) : record.kind === "link" ? (
@@ -281,7 +283,15 @@ function useMoreAtEnd(viewport: RefObject<HTMLElement | null>, more: (() => void
   return end;
 }
 
-function MediaGrid({ client, records, onGoTo }: { client: GookoClient; records: readonly RecordOf<"media">[]; onGoTo: (seq: number) => void }) {
+const MediaGrid = memo(function MediaGrid({
+  client,
+  records,
+  onGoTo,
+}: {
+  client: GookoClient;
+  records: readonly RecordOf<"media">[];
+  onGoTo: (seq: number) => void;
+}) {
   const grid = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<string>();
   const months = useMemo(() => byMonth(records), [records]);
@@ -289,14 +299,14 @@ function MediaGrid({ client, records, onGoTo }: { client: GookoClient; records: 
     () =>
       records.flatMap(({ file }): LightboxImage[] => {
         const url = fileResolver.fileUrl(file.id);
-        if (!url || file.mediaType.startsWith("video/")) return [];
+        if (!url || isVideoMime(file.mediaType)) return [];
         const meta = [file.width && file.height ? `${file.width} × ${file.height}` : undefined, formatBytes(file.size)].filter(Boolean).join(" · ");
         return [{ id: file.id, url, thumbUrl: fileResolver.thumbUrl(file.id), name: file.name, meta, hostPath: file.sourcePath }];
       }),
     [records],
   );
   const show = useCallback(({ file }: RecordOf<"media">) => {
-    if (file.mediaType.startsWith("video/")) showFile(sourceOf(file), { as: "video" });
+    if (isVideoMime(file.mediaType)) showFile(sourceOf(file), { as: "video" });
     else setOpen(file.id);
   }, []);
   return (
@@ -324,4 +334,4 @@ function MediaGrid({ client, records, onGoTo }: { client: GookoClient; records: 
       )}
     </div>
   );
-}
+});

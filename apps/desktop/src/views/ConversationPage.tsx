@@ -3,6 +3,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import {
+  Activity,
   addTransitionType,
   lazy,
   type ReactNode,
@@ -170,35 +171,43 @@ export function ConversationPage({
   const [merging, setMerging] = useState(false);
   const chatHandleRef = useRef<ChatColumnHandle>(null);
 
-  const toggleDetails = useCallback(() => {
-    const next = !detailsRef.current;
-    detailsRef.current = next;
-    localStorage.setItem(DETAILS_KEY, next ? "1" : "0");
+  /** Opens, closes or swaps the panel beside the chat; on a narrow page it slides over it. */
+  const movePanel = useCallback((update: () => void) => {
     startTransition(() => {
       if (narrowRef.current) addTransitionType("drawer");
-      if (next) setDetailsDefaultSize(readDetailsSize());
-      setDetailsChoice(next);
-      setHistoryOpen(false);
+      update();
     });
   }, []);
 
+  const showDetails = useCallback(
+    (next: boolean) => {
+      detailsRef.current = next;
+      localStorage.setItem(DETAILS_KEY, next ? "1" : "0");
+      movePanel(() => {
+        if (next) setDetailsDefaultSize(readDetailsSize());
+        setDetailsChoice(next);
+        setHistoryOpen(false);
+      });
+    },
+    [movePanel],
+  );
+  const toggleDetails = useCallback(() => showDetails(!detailsRef.current), [showDetails]);
+
   const openHistory = useCallback(() => {
-    startTransition(() => {
-      if (narrowRef.current) addTransitionType("drawer");
+    movePanel(() => {
       setDetailsDefaultSize(readDetailsSize());
       setHistoryOpen(true);
       setHistoryFocusTick((v) => v + 1);
     });
-  }, []);
+  }, [movePanel]);
 
   const closeHistory = useCallback(() => {
     historySearch.current = undefined;
-    startTransition(() => {
-      if (narrowRef.current) addTransitionType("drawer");
-      setHistoryOpen(false);
-    });
+    movePanel(() => setHistoryOpen(false));
     requestAnimationFrame(() => chatHandleRef.current?.focus());
-  }, []);
+  }, [movePanel]);
+
+  const closeFloating = floating === "history" ? closeHistory : toggleDetails;
 
   const onPageKey = useEffectEvent((e: KeyboardEvent) => {
     if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
@@ -206,17 +215,9 @@ export function ConversationPage({
     const modalOpen = modalIsOpen();
     if (modalOpen) return;
     if (e.key === "Escape" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
-      if (floating === "history") {
+      if (floating) {
         e.preventDefault();
-        closeHistory();
-      } else if (floating === "details") {
-        e.preventDefault();
-        detailsRef.current = false;
-        localStorage.setItem(DETAILS_KEY, "0");
-        startTransition(() => {
-          addTransitionType("drawer");
-          setDetailsChoice(false);
-        });
+        closeFloating();
       }
       return;
     }
@@ -245,15 +246,10 @@ export function ConversationPage({
   /** A pick in the history: the drawer makes room for the message, and keeps what was looked for. */
   const goToRecord = useCallback(
     (seq: number) => {
-      if (narrowRef.current) {
-        startTransition(() => {
-          addTransitionType("drawer");
-          setHistoryOpen(false);
-        });
-      }
+      if (narrowRef.current) movePanel(() => setHistoryOpen(false));
       handleLocalJump(seq);
     },
-    [handleLocalJump],
+    [handleLocalJump, movePanel],
   );
 
   const infoPr = effectiveInfo?.pr;
@@ -288,16 +284,9 @@ export function ConversationPage({
   const openDetailsOn = useCallback(
     (tab: SessionDetailsTab) => {
       setDetailsTab(tab);
-      detailsRef.current = true;
-      localStorage.setItem(DETAILS_KEY, "1");
-      startTransition(() => {
-        if (narrowRef.current) addTransitionType("drawer");
-        setDetailsDefaultSize(readDetailsSize());
-        setDetailsChoice(true);
-        setHistoryOpen(false);
-      });
+      showDetails(true);
     },
-    [setDetailsTab],
+    [setDetailsTab, showDetails],
   );
 
   const refreshSessionQuiet = useCallback(() => {
@@ -376,7 +365,7 @@ export function ConversationPage({
   const panelLabel = t(panel === "history" ? "history.title" : "session.details");
   const sidePanel = (
     <Suspense fallback={null}>
-      {panel === "history" ? (
+      {panel === "history" && (
         <ConversationHistory
           client={client}
           conversationId={id}
@@ -389,29 +378,33 @@ export function ConversationPage({
           onGoTo={goToRecord}
           onClose={closeHistory}
         />
-      ) : panel === "details" && effectiveInfo ? (
-        <SessionDetails
-          key={effectiveInfo.id}
-          client={client}
-          info={effectiveInfo}
-          running={running}
-          actionBusy={actionBusy}
-          models={models}
-          data={sessionInfo}
-          refreshTick={sessionRefreshTick}
-          loading={sessionLoading}
-          failed={sessionFailed}
-          tab={detailsTab}
-          workspace={selectedWorkspace ?? sessionInfo?.activeWorkspace}
-          onSelectWorkspace={setSelectedWorkspace}
-          onTabChange={setDetailsTab}
-          onRefresh={refreshSession}
-          onSendPrompt={sendPromptText}
-          onOpenMerge={openMergeDialog}
-          onDone={finishTask}
-          {...(floating ? { onClose: toggleDetails, closeButtonRef: drawerCloseRef } : {})}
-        />
-      ) : null}
+      )}
+      {/* Kept under the history: what was open in it, a file or a folder, is still open after. */}
+      {session && details && (
+        <Activity mode={panel === "details" ? "visible" : "hidden"}>
+          <SessionDetails
+            key={effectiveInfo.id}
+            client={client}
+            info={effectiveInfo}
+            running={running}
+            actionBusy={actionBusy}
+            models={models}
+            data={sessionInfo}
+            refreshTick={sessionRefreshTick}
+            loading={sessionLoading}
+            failed={sessionFailed}
+            tab={detailsTab}
+            workspace={selectedWorkspace ?? sessionInfo?.activeWorkspace}
+            onSelectWorkspace={setSelectedWorkspace}
+            onTabChange={setDetailsTab}
+            onRefresh={refreshSession}
+            onSendPrompt={sendPromptText}
+            onOpenMerge={openMergeDialog}
+            onDone={finishTask}
+            {...(floating ? { onClose: toggleDetails, closeButtonRef: drawerCloseRef } : {})}
+          />
+        </Activity>
+      )}
     </Suspense>
   );
 
@@ -489,7 +482,7 @@ export function ConversationPage({
                 {...stylex.props(conversationStyles.detailsBackdrop)}
                 aria-label={t("common.close")}
                 tabIndex={-1}
-                onClick={floating === "history" ? closeHistory : toggleDetails}
+                onClick={closeFloating}
               />
             </ViewTransition>
             <ViewTransition default="none" enter={{ drawer: "vt-drawer", default: "none" }} exit={{ drawer: "vt-drawer", default: "none" }}>

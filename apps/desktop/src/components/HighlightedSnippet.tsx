@@ -28,6 +28,8 @@ export function HighlightedSnippet({ text, spans }: { text: string; spans?: read
 const styles = stylex.create({
   mark: {
     backgroundColor: colors.accentSoft,
+    // Seen on a selected row too, whose gray is close to the mark's.
+    fontWeight: 500,
     color: colors.ink,
     borderRadius: 3,
     paddingInline: 2,

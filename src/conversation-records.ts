@@ -3,8 +3,8 @@
 // works any of it out. Searching across conversations is src/search.ts, whose index and word rules this reads.
 import type { StatementSync } from "node:sqlite";
 import { clientError } from "./client-errors.ts";
-import { mapStoredFileRow } from "./files/store.ts";
-import { type FileRole, toFileObject } from "./files/types.ts";
+import { FILE_REF_COLUMNS, type FileRefSql, fileRefOf } from "./files/store.ts";
+import { toFileObject } from "./files/types.ts";
 import type {
   ConversationRecord,
   ConversationRecordsResponse,
@@ -184,83 +184,44 @@ function fileRecords(prepare: Prepare, input: ConversationRecordsInput, from: Pl
   const media = input.kind === "media";
   const terms = buildFtsQuery(input.query ?? "").verifyTerms;
   const [since, until] = spanOf(input);
+  // A file sent or shown more than once is listed where it was last (SQLite takes the other columns from the MAX row).
   const rows = prepare(`
-    SELECT e.seq, r.id, r.file_id, r.conversation_id, r.entry_id, r.role, r.name, r.media_type, r.target, r.source_path,
-           r.created_at, COALESCE(e.timestamp_ms, r.created_at) AS timestamp_ms,
-           f.sniffed_type, f.size, f.width, f.height, f.duration_ms, f.frames_json, f.created_at AS file_created_at
-    FROM file_refs r
-    JOIN files f ON f.id = r.file_id
-    JOIN entries e ON e.conversation_id = r.conversation_id AND e.entry_id = r.entry_id
-    WHERE r.conversation_id = ? AND r.role IN ${SHOWN_ROLES} AND ${media ? "" : "NOT "}${IS_MEDIA}
-      AND (e.seq < ? OR (e.seq = ? AND r.id < ?))
-      AND COALESCE(e.timestamp_ms, r.created_at) >= ? AND COALESCE(e.timestamp_ms, r.created_at) < ?
-      AND NOT EXISTS (
-        SELECT 1 FROM file_refs later
-        JOIN entries le ON le.conversation_id = later.conversation_id AND le.entry_id = later.entry_id
-        WHERE later.file_id = r.file_id AND later.conversation_id = r.conversation_id AND later.role IN ${SHOWN_ROLES}
-          AND (le.seq > e.seq OR (le.seq = e.seq AND later.id > r.id))
-          AND COALESCE(le.timestamp_ms, later.created_at) < ?
-      )
-    ORDER BY e.seq DESC, r.id DESC`).iterate(input.conversationId, from.seq, from.seq, from.id, since, until, until);
+    SELECT * FROM (
+      SELECT ${FILE_REF_COLUMNS}, e.seq, COALESCE(e.timestamp_ms, r.created_at) AS timestamp_ms, MAX(e.seq)
+      FROM file_refs r
+      JOIN files f ON f.id = r.file_id
+      JOIN entries e ON e.conversation_id = r.conversation_id AND e.entry_id = r.entry_id
+      WHERE r.conversation_id = ? AND r.role IN ${SHOWN_ROLES} AND ${media ? "" : "NOT "}${IS_MEDIA}
+        AND COALESCE(e.timestamp_ms, r.created_at) >= ? AND COALESCE(e.timestamp_ms, r.created_at) < ?
+      GROUP BY r.file_id
+    )
+    WHERE seq < ? OR (seq = ? AND id < ?)
+    ORDER BY seq DESC, id DESC`).iterate(input.conversationId, since, until, from.seq, from.seq, from.id);
 
-  type Row = {
-    seq: number;
-    id: number;
-    file_id: string;
-    conversation_id: string;
-    entry_id: string;
-    role: FileRole;
-    name: string;
-    media_type: string;
-    target: string | null;
-    source_path: string | null;
-    created_at: number;
-    timestamp_ms: number;
-    sniffed_type: string | null;
-    size: number;
-    width: number | null;
-    height: number | null;
-    duration_ms: number | null;
-    frames_json: string | null;
-    file_created_at: number;
-  };
+  type Row = FileRefSql & { readonly seq: number; readonly timestamp_ms: number };
   return page<Row>(rows, limit, (row): MediaRecord | FileRecord | undefined => {
     if (terms.length > 0 && !matchesAllTerms(`${row.name} ${row.source_path ?? ""}`.toLowerCase(), terms)) return undefined;
-    const file = toFileObject({
-      id: row.id,
-      fileId: row.file_id,
-      conversationId: row.conversation_id,
-      entryId: row.entry_id,
-      role: row.role,
-      name: row.name,
-      mediaType: row.media_type,
-      target: row.target,
-      sourcePath: row.source_path,
-      createdAt: row.created_at,
-      file: mapStoredFileRow({ ...row, id: row.file_id, created_at: row.file_created_at }),
-    });
+    const file = toFileObject(fileRefOf(row));
     return file && { kind: media ? "media" : "file", seq: row.seq, entryId: row.entry_id, timestampMs: row.timestamp_ms, file };
   });
 }
 
 /** Written in a message, by anyone; not one that only a tool call names, nor the session's own PR (`seq` 0). */
-const isWrittenLink = (alias: string) =>
-  `${alias}.kind IN ('link', 'pr', 'ticket') AND ${alias}.url IS NOT NULL AND ${alias}.seq > 0 AND json_extract(${alias}.meta_json, '$.tool') IS NULL`;
+const IS_WRITTEN_LINK = "kind IN ('link', 'pr', 'ticket') AND url IS NOT NULL AND seq > 0 AND json_extract(meta_json, '$.tool') IS NULL";
 
 function linkRecords(prepare: Prepare, input: ConversationRecordsInput, from: Place, limit: number): ConversationRecordsResponse {
   const terms = buildFtsQuery(input.query ?? "").verifyTerms;
   const [since, until] = spanOf(input);
+  // Each link once, where it was last written, as a file is above.
   const rows = prepare(`
-    SELECT l.seq, l.id, l.entry_id, l.timestamp_ms, l.key, l.title, l.subtitle, l.url, l.icon_kind
-    FROM search_entities l
-    WHERE l.conversation_id = ? AND ${isWrittenLink("l")}
-      AND (l.seq < ? OR (l.seq = ? AND l.id < ?)) AND l.timestamp_ms >= ? AND l.timestamp_ms < ?
-      AND NOT EXISTS (
-        SELECT 1 FROM search_entities later
-        WHERE later.key = l.key AND later.kind = l.kind AND later.conversation_id = l.conversation_id AND ${isWrittenLink("later")}
-          AND later.seq > l.seq AND later.timestamp_ms < ?
-      )
-    ORDER BY l.seq DESC, l.id DESC`).iterate(input.conversationId, from.seq, from.seq, from.id, since, until, until);
+    SELECT * FROM (
+      SELECT id, entry_id, timestamp_ms, key, title, subtitle, url, icon_kind, MAX(seq) AS seq
+      FROM search_entities
+      WHERE conversation_id = ? AND ${IS_WRITTEN_LINK} AND timestamp_ms >= ? AND timestamp_ms < ?
+      GROUP BY kind, key
+    )
+    WHERE seq < ? OR (seq = ? AND id < ?)
+    ORDER BY seq DESC, id DESC`).iterate(input.conversationId, since, until, from.seq, from.seq, from.id);
 
   type Row = {
     seq: number;

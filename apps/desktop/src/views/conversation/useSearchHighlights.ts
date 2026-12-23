@@ -36,10 +36,10 @@ export function searchTerms(query: string, hits: readonly Pick<SearchMessageHit,
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** Highlights `terms` in the messages (`[data-item-id]`) in `chat`, until they change or the caller goes. */
-export function useSearchHighlights(chat: RefObject<HTMLElement | null>, terms: readonly string[]): void {
+/** Highlights `terms` in the messages (`[data-item-id]`) of the chat column in `page`, until they change or the caller goes. */
+export function useSearchHighlights(page: RefObject<HTMLElement | null>, terms: readonly string[]): void {
   useEffect(() => {
-    const root = chat.current;
+    const root = page.current?.querySelector("[data-chat-column]");
     if (!root || typeof CSS === "undefined" || !("highlights" in CSS) || typeof Highlight !== "function") return;
     if (terms.length === 0) {
       CSS.highlights.delete(NAME);
@@ -113,5 +113,5 @@ export function useSearchHighlights(chat: RefObject<HTMLElement | null>, terms: 
       window.clearTimeout(timer);
       CSS.highlights.delete(NAME);
     };
-  }, [chat, terms]);
+  }, [page, terms]);
 }
