@@ -88,6 +88,12 @@ extension ChatHistoryController {
 }
 
 extension UIWindow {
+    /// The window the person is looking at, for SwiftUI, which has none at hand.
+    static var current: UIWindow? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.keyWindow
+    }
+
     /// The controller on top of everything shown in this window: the one to present from.
     var topPresenter: UIViewController? {
         var top = rootViewController

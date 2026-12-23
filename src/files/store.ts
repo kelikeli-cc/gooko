@@ -381,6 +381,36 @@ export function queryOwnedFileMeta(
   return { file, name: row.name, mediaType: resolveDisplayMediaType(file.sniffedType, row.name) };
 }
 
+export interface ExportedFile {
+  readonly id: string;
+  readonly name: string;
+  readonly mediaType: string;
+  readonly size: number;
+  readonly createdAt: number;
+}
+
+/** Every kept file in this person's messages once, by its latest name; not avatars, nor what waits to be sent (`__…`). */
+export function queryPersonFiles(db: DatabaseSync, userId: string): ExportedFile[] {
+  const rows = db
+    .prepare(
+      `SELECT f.id, f.size, f.sniffed_type, f.created_at, r.name, MAX(r.id)
+       FROM file_refs r
+       JOIN conversations c ON c.id = r.conversation_id
+       JOIN files f ON f.id = r.file_id
+       WHERE c.user_id = ? AND r.role != 'avatar' AND r.entry_id NOT LIKE '\\_\\_%' ESCAPE '\\'
+       GROUP BY f.id
+       ORDER BY f.created_at, f.id`,
+    )
+    .all(userId) as { id: string; size: number; sniffed_type: string | null; created_at: number; name: string }[];
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    mediaType: resolveDisplayMediaType(row.sniffed_type, row.name),
+    size: row.size,
+    createdAt: row.created_at,
+  }));
+}
+
 const SQLITE_IN_CHUNK = 500;
 
 export function queryEntryFileRefs(db: DatabaseSync, conversationId: string, entryIds: readonly string[]): Map<string, FileRefRow[]> {

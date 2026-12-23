@@ -145,6 +145,8 @@ with them (`followDefaults`).
   (`file_id IS NULL`) do not count towards a file's owners (`queryFileOwners` in `src/files/store.ts`). Every way in
   that writes (messages, drafts, queued messages, new conversations, avatars) checks ownership through
   `resolveOwnedFiles`.
+- **Export:** `GET /v1/export` gives a person everything of their own as one ZIP (`src/export/`), read by their user id
+  alone. The owner cannot export a member's.
 - **Agents** (`src/gooko/dialog.ts`): lists and actions stay within the person's own (assistants, sessions, routines,
   notes, skills, secrets and MCP are looked up only among theirs); changing shared settings (self-update, shared
   skills) is only for the owner. Another person's project id is answered as "not found", as in the app

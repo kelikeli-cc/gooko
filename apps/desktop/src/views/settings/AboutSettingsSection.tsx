@@ -1,5 +1,5 @@
 // Updates & about: this app's and the server's updates, then the server's own health checks (src/setup/doctor.ts)
-// and a diagnostics file to share when asking for help. The checks and the file are the owner's.
+// and a diagnostics file to share when asking for help, both the owner's. Last, everyone's own data to take away.
 
 import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
@@ -15,6 +15,7 @@ import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { AppUpdateCard } from "./AppUpdateCard.tsx";
+import { DataExportSection } from "./DataExportSection.tsx";
 import { errorText, settingsKeys, useQueryErrorNotice } from "./queries.ts";
 import { ServerUpdateCard } from "./ServerUpdateCard.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
@@ -141,6 +142,7 @@ export function AboutSettingsSection({ client }: { client: GookoClient }) {
       <AppUpdateCard title={isLocal ? undefined : t("about.appUpdateHere")} />
       {role !== "member" && <ServerUpdateCard client={client} />}
       {role === "owner" && <SystemStatus client={client} />}
+      <DataExportSection client={client} />
     </>
   );
 }

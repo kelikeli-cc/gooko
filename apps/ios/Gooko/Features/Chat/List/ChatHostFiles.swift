@@ -105,9 +105,26 @@ final class HostFileOpener {
         presenter: @escaping () -> UIViewController?,
         then: @escaping (_ url: URL, _ copy: Bool) -> Void
     ) {
+        fetch(name: file.name, presenter: presenter) { onProgress in
+            try await appState.openFile(
+                fileId: file.fileId, sourcePath: file.sourcePath, displayName: file.name, onProgress: onProgress)
+        } then: {
+            then($0.file, $0.copy)
+        }
+    }
+
+    /// Runs `load` behind the sheet, which can cancel it, and hands over what it gave. `measured` is off for a download
+    /// that never says how far it is.
+    func fetch<Fetched: Sendable>(
+        name: String,
+        measured: Bool = true,
+        presenter: @escaping () -> UIViewController?,
+        load: @escaping @MainActor (_ onProgress: @escaping @MainActor (Double) -> Void) async throws -> Fetched,
+        then: @escaping (Fetched) -> Void
+    ) {
         task?.cancel()
         reveal?.cancel()
-        let sheet = HostFileLoadingController(name: file.name)
+        let sheet = HostFileLoadingController(name: name, measured: measured)
         // Cancelled with the download (here, Cancel, or the next file), so a late sheet never shows for a file gone.
         let reveal = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(350))
@@ -115,12 +132,10 @@ final class HostFileOpener {
         }
         let task = Task { @MainActor in
             do {
-                let fetched = try await appState.openFile(
-                    fileId: file.fileId, sourcePath: file.sourcePath, displayName: file.name
-                ) { sheet.progress = $0 }
+                let fetched = try await load { sheet.progress = $0 }
                 reveal.cancel()
                 guard !Task.isCancelled else { return sheet.finish(then: nil) }
-                sheet.finish { then(fetched.file, fetched.copy) }
+                sheet.finish { then(fetched) }
             } catch {
                 reveal.cancel()
                 guard !Task.isCancelled else { return sheet.finish(then: nil) }
@@ -221,14 +236,17 @@ final class HostFileLoadingController: UIViewController {
 
     private let name: String
     private let bar = UIProgressView(progressViewStyle: .default)
+    private let spinner = UIActivityIndicatorView(style: .medium)
+    private let measured: Bool
     private let status = UILabel()
     private let button = UIButton(configuration: .gray())
     private var appeared = false
     private var pending: (() -> Void)?
     private var finished = false
 
-    init(name: String) {
+    init(name: String, measured: Bool = true) {
         self.name = name
+        self.measured = measured
         super.init(nibName: nil, bundle: nil)
         isModalInPresentation = true
         if let sheet = sheetPresentationController {
@@ -250,7 +268,11 @@ final class HostFileLoadingController: UIViewController {
         title.text = name
         title.font = .preferredFont(forTextStyle: .headline)
         title.lineBreakMode = .byTruncatingMiddle
-        let header = UIStackView(arrangedSubviews: [icon, title])
+        // Beside the name, where the bar would only stand still.
+        spinner.setContentHuggingPriority(.required, for: .horizontal)
+        bar.isHidden = !measured
+        if !measured { spinner.startAnimating() }
+        let header = UIStackView(arrangedSubviews: [icon, title, spinner])
         header.spacing = 8
         header.alignment = .center
         status.font = .preferredFont(forTextStyle: .footnote)
@@ -296,6 +318,7 @@ final class HostFileLoadingController: UIViewController {
         isModalInPresentation = false
         loadViewIfNeeded()
         bar.isHidden = true
+        spinner.stopAnimating()
         status.text = message
         status.textColor = .label
         button.configuration?.title = L10n.t("common.close")

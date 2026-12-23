@@ -178,4 +178,32 @@ extension AppState {
         guard let target = await connection.currentHTTPSTarget() else { throw TransportError.disconnected }
         return try await PinnedHTTPSClient.listDirectory(target: target, path: path)
     }
+
+    /// What an export of the person's data would be; nil from a server that has none (`HEAD /v1/export`).
+    public func exportOffer() async throws -> PinnedHTTPSClient.ExportOffer? {
+        guard let target = await connection.currentHTTPSTarget() else { throw TransportError.disconnected }
+        return try await PinnedHTTPSClient.exportOffer(target: target)
+    }
+
+    /// Where exports wait to be shared. Emptied before each: what is in it is private, and may be large.
+    private nonisolated static let exportsFolder = FileManager.default.temporaryDirectory
+        .appendingPathComponent("gooko-export", isDirectory: true)
+
+    /// Downloads everything of the person's as one ZIP and returns where it is; `discardExports` once it was handed over.
+    public func downloadExport(
+        _ offer: PinnedHTTPSClient.ExportOffer, withFiles: Bool, onProgress: @escaping @MainActor (Double) -> Void
+    ) async throws -> URL {
+        guard let target = await connection.currentHTTPSTarget() else { throw TransportError.disconnected }
+        discardExports()
+        try FileManager.default.createDirectory(at: Self.exportsFolder, withIntermediateDirectories: true)
+        let file = Self.exportsFolder.appendingPathComponent(offer.name)
+        try await PinnedHTTPSClient.downloadExport(
+            target: target, withFiles: withFiles, expectedBytes: withFiles ? offer.filesBytes : 0, to: file,
+            onProgress: wrapProgress(onProgress))
+        return file
+    }
+
+    public func discardExports() {
+        try? FileManager.default.removeItem(at: Self.exportsFolder)
+    }
 }

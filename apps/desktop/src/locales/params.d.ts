@@ -219,6 +219,8 @@ export interface MessageParams {
   "session.prompt.fixCiNoList": { readonly url: string | number };
   "session.prompt.reviewFeedback": { readonly dir: string | number; readonly pr: string | number; readonly url: string | number };
   "session.prompt.conflicts": { readonly base: string | number; readonly dir: string | number; readonly pr: string | number; readonly url: string | number };
+  "dataExport.filesSize": { readonly size: string | number };
+  "dataExport.done": { readonly name: string | number };
   "avatar.option": { readonly n: string | number };
   "members.inviteTitle": { readonly name: string | number };
   "members.inviteDesc": { readonly name: string | number };

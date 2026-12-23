@@ -43,7 +43,7 @@ const STRICT_DIGITS_RE = /^\d+$/;
 
 const CORS_HEADERS = {
   "access-control-allow-origin": "*",
-  "access-control-expose-headers": "x-gooko-path, content-disposition, content-type, content-length, etag",
+  "access-control-expose-headers": "x-gooko-path, content-disposition, content-type, content-length, etag, x-gooko-files-bytes",
 };
 
 const PASSTHROUGH_HEADERS = [
@@ -57,6 +57,7 @@ const PASSTHROUGH_HEADERS = [
   "content-security-policy",
   "x-content-type-options",
   "x-gooko-path",
+  "x-gooko-files-bytes",
 ];
 
 /** Node's web stream of a readable, as the body of a fetch `Response` (the two stream types are one at run time). */
@@ -229,6 +230,7 @@ export function registerFileProtocol(protocol: Pick<Protocol, "handle">, fetchFi
  * - `gooko-file://files/<id>[?variant=thumb&disposition=inline|attachment]` -> `/v1/files/<id>` (200 MiB LRU cache)
  * - `gooko-file://fs/?path=<enc>[&kind=file|dir]` -> `/v1/fs` (uncached live host file/directory)
  * - `gooko-file://conversations/<convId>/files[?...]` -> `/v1/conversations/<convId>/files`
+ * - `gooko-file://export/[?files=0]` -> `/v1/export` (everything of the person's as one ZIP)
  */
 export function createFileFetch(getTarget: () => HttpTarget | undefined, getCache: () => FileDiskCache): FileFetch {
   return async (request) => {
@@ -417,6 +419,16 @@ export function createFileFetch(getTarget: () => HttpTarget | undefined, getCach
         return await streamPassthrough(target, request, `/v1/fs?${qs.toString()}`, 60_000);
       } catch (error) {
         return new Response(String(errorField(error, "message") || "fs error"), { status: 502, headers: CORS_HEADERS });
+      }
+    }
+
+    if (host === "export") {
+      const target = getTarget();
+      if (!target) return new Response("offline", { status: 503, headers: CORS_HEADERS });
+      try {
+        return await streamPassthrough(target, request, `/v1/export${url.searchParams.get("files") === "0" ? "?files=0" : ""}`, 60_000);
+      } catch (error) {
+        return new Response(String(errorField(error, "message") || "export error"), { status: 502, headers: CORS_HEADERS });
       }
     }
 

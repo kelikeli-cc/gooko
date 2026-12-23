@@ -421,7 +421,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     return entry.count <= PAIR_ATTEMPTS;
   };
 
-  // Native binary HTTPS routes (`/v1/files`, `/v1/files/:id`, `/v1/conversations/:id/files`, `/v1/fs`) plus loopback `/local/update`.
+  // Native binary HTTPS routes (`/v1/files`, `/v1/files/:id`, `/v1/conversations/:id/files`, `/v1/fs`, `/v1/export`) plus loopback `/local/update`.
   const onRequest = (request: IncomingMessage, response: ServerResponse) =>
     handleFilesHttpRequest(
       { store: options.store, db: options.store.files.db, homeRoot: options.homeRoot, localSecret: options.localSecret, updateControl: options.updateControl },

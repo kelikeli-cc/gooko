@@ -65,10 +65,13 @@ private final class TransferProgressDelegate: NSObject, URLSessionTaskDelegate, 
     @unchecked Sendable
 {
     private let pinDelegate: PinnedTLSDelegate
+    private let expectedBytes: Int64
     private let onProgress: (@Sendable (Double) -> Void)?
 
-    init(fingerprint: String, onProgress: (@Sendable (Double) -> Void)? = nil) {
+    /// `expectedBytes`: about how much is to come, for an answer that does not say so itself.
+    init(fingerprint: String, expectedBytes: Int64 = 0, onProgress: (@Sendable (Double) -> Void)? = nil) {
         self.pinDelegate = PinnedTLSDelegate(expectedFingerprint: fingerprint)
+        self.expectedBytes = expectedBytes
         self.onProgress = onProgress
         super.init()
     }
@@ -101,8 +104,9 @@ private final class TransferProgressDelegate: NSObject, URLSessionTaskDelegate, 
         totalBytesWritten: Int64,
         totalBytesExpectedToWrite: Int64
     ) {
-        guard totalBytesExpectedToWrite > 0 else { return }
-        let ratio = min(0.99, max(0, Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)))
+        let expected = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : expectedBytes
+        guard expected > 0 else { return }
+        let ratio = min(0.99, max(0, Double(totalBytesWritten) / Double(expected)))
         onProgress?(ratio)
     }
 
@@ -266,6 +270,50 @@ public enum PinnedHTTPSClient {
         return http.value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream"
     }
 
+    /// What an export of the person's data would be: its file name, and how much the pictures and files in it take.
+    public struct ExportOffer: Sendable, Equatable {
+        public let name: String
+        public let filesBytes: Int64
+    }
+
+    /// Asks what `GET /v1/export` would give; nil from a server that has no export.
+    public static func exportOffer(target: HTTPSMediaTarget) async throws -> ExportOffer? {
+        guard let url = requestURL(base: target.baseURL, path: "/v1/export", query: []) else {
+            throw TransportError.invalidURL(target.baseURL.absoluteString)
+        }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+        request.httpMethod = "HEAD"
+        request.setValue("Bearer \(target.token)", forHTTPHeaderField: "Authorization")
+        let session = PinnedSessionPool.session(fingerprint: target.fingerprint, profile: .media)
+        let (_, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw TransportError.disconnected }
+        if http.statusCode == 404 { return nil }
+        guard (200..<300).contains(http.statusCode) else {
+            throw TransportError.requestFailed(L10n.t("export.failedHttp", http.statusCode))
+        }
+        return ExportOffer(
+            name: http.suggestedFilename ?? "gooko-export.zip",
+            filesBytes: http.value(forHTTPHeaderField: "X-Gooko-Files-Bytes").flatMap(Int64.init) ?? 0)
+    }
+
+    /// Streams everything of the person's as one ZIP to disk. The server writes it as it goes and cannot say how large it
+    /// gets, so progress is measured against `expectedBytes`; 0 when nobody knows, and then none is reported.
+    public static func downloadExport(
+        target: HTTPSMediaTarget,
+        withFiles: Bool,
+        expectedBytes: Int64,
+        to destination: URL,
+        onProgress: (@Sendable (Double) -> Void)? = nil
+    ) async throws {
+        _ = try await downloadToDisk(
+            target: target, path: "/v1/export", query: withFiles ? [] : [URLQueryItem(name: "files", value: "0")],
+            to: destination, expectedBytes: expectedBytes, onProgress: onProgress
+        ) { status, body in
+            (try? JSONDecoder().decode(BinaryUploadResponse.self, from: body))?.error
+                ?? L10n.t("export.failedHttp", status)
+        }
+    }
+
     public struct HostDirEntry: Codable, Sendable, Equatable {
         public let name: String
         public let kind: String
@@ -328,6 +376,7 @@ public enum PinnedHTTPSClient {
         query: [URLQueryItem],
         to destination: URL,
         profile: PinnedSessionPool.Profile = .transfer,
+        expectedBytes: Int64 = 0,
         onProgress: (@Sendable (Double) -> Void)?,
         failure: (Int, Data) -> String
     ) async throws -> HTTPURLResponse {
@@ -342,7 +391,7 @@ public enum PinnedHTTPSClient {
 
         let session = PinnedSessionPool.session(fingerprint: target.fingerprint, profile: profile)
         let progressDelegate = onProgress.map {
-            TransferProgressDelegate(fingerprint: target.fingerprint, onProgress: $0)
+            TransferProgressDelegate(fingerprint: target.fingerprint, expectedBytes: expectedBytes, onProgress: $0)
         }
         let (tempURL, response) = try await session.download(for: req, delegate: progressDelegate)
         var moved = false
