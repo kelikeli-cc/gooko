@@ -69,7 +69,8 @@ enum LinkIconRules {
 
     /// The mark of the document a link downloads, by its path or a query parameter that names the file.
     private static func documentIcon(_ parts: URLComponents) -> ChatLinkIcon? {
-        let named = table.nameParams.map { param in parts.queryItems?.first { $0.name == param }?.value }
+        let query = parts.queryItems ?? []
+        let named = table.nameParams.map { param in query.first { $0.name == param }?.value }
         for name in [parts.percentEncodedPath] + named.compactMap({ $0 }) {
             if let ext = fileExtension(name), let icon = documentIcons[ext] { return icon }
         }

@@ -1,9 +1,8 @@
 // The desktop's file transport (`gooko-file://`), media-type checks and binary HTTPS uploader. Reading `gooko://` links is
 // src/shared/gooko-uri.ts.
 import type { FileObject } from "../../../../src/protocol.ts";
+import { FILE_ID_RE } from "../../../../src/shared/gooko-uri.ts";
 import { t } from "../i18n.ts";
-
-const FILE_ID_RE = /^[0-9a-f]{64}$/;
 
 export interface FileUploadBridge {
   hasFileProtocol?(): boolean;
