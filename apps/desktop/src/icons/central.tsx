@@ -195,6 +195,19 @@ export const IconBubble3: IconComponent = (props) => (
   </Svg>
 );
 
+// Drawn here in the same style.
+export const IconCalendar1: IconComponent = (props) => (
+  <Svg {...props}>
+    <path
+      d="M3.75 9.25H20.25M7.75 2.75V5.75M16.25 2.75V5.75M5.75 20.25H18.25C19.3546 20.25 20.25 19.3546 20.25 18.25V6.75C20.25 5.64543 19.3546 4.75 18.25 4.75H5.75C4.64543 4.75 3.75 5.64543 3.75 6.75V18.25C3.75 19.3546 4.64543 20.25 5.75 20.25Z"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
 export const IconChainLink1: IconComponent = (props) => (
   <Svg {...props}>
     <path

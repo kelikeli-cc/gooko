@@ -5,7 +5,16 @@ import type { StatementSync } from "node:sqlite";
 import { clientError } from "./client-errors.ts";
 import { mapStoredFileRow } from "./files/store.ts";
 import { type FileRole, toFileObject } from "./files/types.ts";
-import type { ConversationRecord, ConversationRecordsResponse, FileRecord, InputIntent, LinkRecord, MessageRecord, RecordKind } from "./protocol.ts";
+import type {
+  ConversationRecord,
+  ConversationRecordsResponse,
+  FileRecord,
+  InputIntent,
+  LinkRecord,
+  MediaRecord,
+  MessageRecord,
+  RecordKind,
+} from "./protocol.ts";
 import { buildFtsQuery, buildSnippet, entityHaystack, escapeLike, matchesAllTerms, type SearchDocKind, type SearchIndex } from "./search.ts";
 import { convKeyOf } from "./search-fts.ts";
 import { isLongTermId } from "./shared/conversation-ids.ts";
@@ -215,7 +224,7 @@ function fileRecords(prepare: Prepare, input: ConversationRecordsInput, from: Pl
     frames_json: string | null;
     file_created_at: number;
   };
-  return page<Row>(rows, limit, (row): FileRecord | undefined => {
+  return page<Row>(rows, limit, (row): MediaRecord | FileRecord | undefined => {
     if (terms.length > 0 && !matchesAllTerms(`${row.name} ${row.source_path ?? ""}`.toLowerCase(), terms)) return undefined;
     const file = toFileObject({
       id: row.id,

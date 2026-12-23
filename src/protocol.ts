@@ -1166,9 +1166,15 @@ export interface MessageRecord extends RecordBase {
   readonly highlights: readonly (readonly [number, number])[];
 }
 
-/** A picture or a video (`media`), or any other file (`file`), that was sent or shown in the conversation. */
+/** A picture or a video that was sent or shown in the conversation. */
+export interface MediaRecord extends RecordBase {
+  readonly kind: "media";
+  readonly file: FileObject;
+}
+
+/** Any other file that was. */
 export interface FileRecord extends RecordBase {
-  readonly kind: "media" | "file";
+  readonly kind: "file";
   readonly file: FileObject;
 }
 
@@ -1180,7 +1186,7 @@ export interface LinkRecord extends RecordBase {
   readonly iconKind?: string;
 }
 
-export type ConversationRecord = MessageRecord | FileRecord | LinkRecord;
+export type ConversationRecord = MessageRecord | MediaRecord | FileRecord | LinkRecord;
 
 /**
  * One conversation's records of one kind, newest first. A file or a link that came up more than once is listed once,

@@ -1,4 +1,4 @@
-// Highlighted full-text search snippet shared by CommandPalette (⌘K) and ConversationSearchBar (⌘F).
+// Highlighted full-text search snippet shared by CommandPalette (⌘K) and the history panel (⌘F).
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
 import { colors } from "@/theme/tokens.stylex";
