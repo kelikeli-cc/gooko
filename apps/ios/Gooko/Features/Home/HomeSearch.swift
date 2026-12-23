@@ -66,7 +66,7 @@ struct HomeSearchFilterBar: View {
                 } else if isOffline {
                     Text(L10n.t("common.offline"))
                         .font(GookoFont.badgeMedium)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.secondary)
                 }
                 Menu {
                     Picker(L10n.t("common.type"), selection: $scope) {

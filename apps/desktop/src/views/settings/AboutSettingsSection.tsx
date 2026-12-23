@@ -25,8 +25,8 @@ const local = stylex.create({
   checkTitle: { display: "inline-flex", alignItems: "center", gap: 8 },
   dot: { width: 6, height: 6, borderRadius: "50%", flexShrink: 0 },
   ok: { backgroundColor: colors.ok },
-  warn: { backgroundColor: colors.warn },
-  fail: { backgroundColor: colors.danger },
+  warn: { backgroundColor: colors.dotWait },
+  fail: { backgroundColor: colors.dotFail },
   // A missing optional tool: information, no colour of health.
   info: { backgroundColor: colors.muted },
   detail: { fontFamily: typography.mono, fontSize: 11.5, overflowWrap: "anywhere" },

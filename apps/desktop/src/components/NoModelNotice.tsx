@@ -19,7 +19,7 @@ import { useGookoIdentity } from "./GookoIdentity.tsx";
 const styles = stylex.create({
   row: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, paddingBlock: 6, paddingInline: 12, minHeight: 32 },
   text: { display: "inline-flex", alignItems: "center", gap: 8, fontSize: 12.5, color: colors.text },
-  dot: { width: 6, height: 6, borderRadius: "50%", flexShrink: 0, backgroundColor: colors.warn },
+  dot: { width: 6, height: 6, borderRadius: "50%", flexShrink: 0, backgroundColor: colors.dotWait },
 });
 
 /** Loaded (the server named a default) and empty. */

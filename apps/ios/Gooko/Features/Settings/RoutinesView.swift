@@ -232,7 +232,9 @@ private struct RoutineDetailView: View {
                 Spacer(minLength: 8)
                 Text(count > 1 ? L10n.t("routines.skippedTimes", count) : RoutineText.outcome(run.status))
                     .font(GookoFont.meta)
-                    .foregroundStyle(run.status == "error" ? .red : run.status == "blocked" ? .orange : .secondary)
+                    .foregroundStyle(
+                        run.status == "error"
+                            ? AlertTone.failed.ink : run.status == "blocked" ? AlertTone.waiting.ink : .secondary)
             }
             if let summary = run.summary, !summary.isEmpty, run.status != "skipped" {
                 Text(MarkdownPlainText.strip(summary))

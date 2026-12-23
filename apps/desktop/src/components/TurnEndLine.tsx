@@ -150,11 +150,11 @@ const styles = stylex.create({
     width: 7,
     height: 7,
     borderRadius: radii.pill,
-    backgroundColor: colors.warn,
+    backgroundColor: colors.dotWait,
     transform: "translateY(-1px)",
   },
   dotError: {
-    backgroundColor: colors.danger,
+    backgroundColor: colors.dotFail,
   },
   // Under the reply, flush with its text; the second takes the next line when both do not fit.
   replies: {

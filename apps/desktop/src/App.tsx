@@ -33,7 +33,7 @@ import { buildMainContextItems } from "./components/LinkHoverPreview.tsx";
 import { MentionContext } from "./components/MentionChip.tsx";
 import { ClientActiveReporter, ReadMarker } from "./components/WindowFocusReporters.tsx";
 import { draftStore } from "./drafts.ts";
-import { connectionStatusKey } from "./format.ts";
+import { connectionStatusKey, connectionTone } from "./format.ts";
 import { useT } from "./i18n.ts";
 import { isPrimaryModifier } from "./keys.ts";
 import { mentionTargets } from "./mentions.ts";
@@ -464,11 +464,10 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
     [t, openNewTask, current?.project, current?.kind, current?.id],
   );
 
-  const connTone = status === "revoked" || status === "unauthorized" || status === "fingerprint" ? "danger" : "warning";
   const offlineBadge =
     collapsed && status !== "connected" ? (
       <button type="button" {...stylex.props(shellStyles.noDrag, shellStyles.badgeButton)} onClick={() => onOpenSettings("devices")}>
-        <Badge size="sm" tone={connTone} dot>
+        <Badge size="sm" tone={connectionTone(status)} dot>
           {t(connectionStatusKey(status))}
         </Badge>
       </button>

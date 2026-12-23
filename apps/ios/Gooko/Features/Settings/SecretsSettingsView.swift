@@ -123,10 +123,10 @@ public struct SecretsSettingsView: View {
                                     .lineLimit(1)
                                 Text(temporaryScopeLabel(item))
                                     .font(GookoFont.badgeMedium)
-                                    .foregroundStyle(.orange)
+                                    .foregroundStyle(.secondary)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
-                                    .background(Color.orange.opacity(0.14), in: Capsule())
+                                    .background(Color(.tertiarySystemFill), in: Capsule())
                                     .fixedSize()
                             }
                             Text(item.conversationTitle ?? item.conversationId)

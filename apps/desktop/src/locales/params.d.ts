@@ -14,6 +14,8 @@ export interface MessageParams {
   "guide.why.task": { readonly name: string | number };
   "onboarding.remoteCliHint": { readonly command: string | number };
   "nav.projectMenu": { readonly project: string | number };
+  "nav.inboxWaiting": { readonly count: string | number };
+  "nav.inboxNews": { readonly count: string | number };
   "chat.processTools": { readonly count: number };
   "chat.processBoth": { readonly count: number };
   "chat.processImages": { readonly count: number };

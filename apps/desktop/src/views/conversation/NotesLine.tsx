@@ -138,7 +138,7 @@ const styles = stylex.create({
     flexShrink: 0,
   },
   dotDanger: {
-    backgroundColor: colors.danger,
+    backgroundColor: colors.dotFail,
   },
   chevron: {
     flexShrink: 0,

@@ -327,7 +327,7 @@ const styles = stylex.create({
     backgroundColor: colors.faint,
   },
   dotError: {
-    backgroundColor: colors.danger,
+    backgroundColor: colors.dotFail,
   },
   compactTitle: {
     flexShrink: 1,

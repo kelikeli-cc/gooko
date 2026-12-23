@@ -4,11 +4,17 @@
 import type { TaskInfo } from "../../../../../src/protocol.ts";
 import { waitsOnPerson } from "../../../../../src/shared/task-view.ts";
 
-/** The mark before a task's title: red dot (waits on the person), small dot (new reply), spinner, or none. */
-export type TaskMarkKind = "waiting" | "running" | "news" | "none" | "done";
+/** The mark before a task's title: a dot (waits on the person, went wrong, has a new reply, done), a spinner, or none. */
+export type TaskMarkKind = "waiting" | "failed" | "running" | "news" | "none" | "done";
 
-export const markOf = (task: Pick<TaskInfo, "attention">): TaskMarkKind =>
-  waitsOnPerson(task) ? "waiting" : task.attention === "running" || task.attention === "news" || task.attention === "done" ? task.attention : "none";
+export const markOf = (task: Pick<TaskInfo, "attention" | "reason">): TaskMarkKind =>
+  waitsOnPerson(task)
+    ? task.reason === "failed"
+      ? "failed"
+      : "waiting"
+    : task.attention === "running" || task.attention === "news" || task.attention === "done"
+      ? task.attention
+      : "none";
 
 export const isOpen = (task: Pick<TaskInfo, "attention">): boolean => task.attention !== "done";
 

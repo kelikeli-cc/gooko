@@ -80,13 +80,6 @@ const styles = stylex.create({
     backgroundColor: colors.muted,
     flexShrink: 0,
   },
-  pendingDot: {
-    width: 6,
-    height: 6,
-    borderRadius: "50%",
-    backgroundColor: colors.warn,
-    flexShrink: 0,
-  },
   popup: {
     width: 348,
     maxWidth: "calc(100vw - 16px)",
@@ -141,7 +134,7 @@ const styles = stylex.create({
     width: 6,
     height: 6,
     borderRadius: "50%",
-    backgroundColor: colors.danger,
+    backgroundColor: colors.dotFail,
     flexShrink: 0,
   },
   desc: {
@@ -263,10 +256,7 @@ function JobCard({ job, now, stopping, onStop }: { job: BackgroundJobInfo; now: 
   return (
     <div {...stylex.props(styles.item)}>
       <div {...stylex.props(styles.itemTop)}>
-        <span
-          {...stylex.props(running ? styles.liveDot : failed ? styles.dotDanger : job.pendingDelivery ? styles.pendingDot : styles.dotOk)}
-          aria-hidden="true"
-        />
+        <span {...stylex.props(running ? styles.liveDot : failed ? styles.dotDanger : styles.dotOk)} aria-hidden="true" />
         <span {...stylex.props(styles.desc)} title={job.description}>
           {job.description}
         </span>
@@ -380,7 +370,7 @@ export const HeaderJobsPill = memo(function HeaderJobsPill({
     <Popover.Root open={open} onOpenChange={handleOpenChange}>
       <Tooltip content={t("chat.fromJobs")} side="bottom" disabled={open}>
         <Popover.Trigger className={(s) => sx(styles.pill, s.open && styles.pillOpen)}>
-          <span {...stylex.props(count > 0 ? styles.liveDot : pendingCount > 0 ? styles.pendingDot : styles.idleDot)} aria-hidden="true" />
+          <span {...stylex.props(count > 0 ? styles.liveDot : styles.idleDot)} aria-hidden="true" />
           <span>{pillLabel}</span>
         </Popover.Trigger>
       </Tooltip>

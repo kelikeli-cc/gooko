@@ -16,7 +16,7 @@ struct ServerCompatNotice: View {
         VStack(alignment: .leading, spacing: 6) {
             Label(title, systemImage: "arrow.triangle.2.circlepath")
                 .font(GookoFont.secondarySemibold)
-                .foregroundStyle(.orange)
+                .foregroundStyle(AlertTone.waiting.ink)
             Text(detail)
                 .font(GookoFont.meta)
                 .foregroundStyle(.secondary)

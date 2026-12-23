@@ -195,7 +195,7 @@ const styles = stylex.create({
     backgroundColor: colors.muted,
   },
   jobDotFailed: {
-    backgroundColor: colors.danger,
+    backgroundColor: colors.dotFail,
   },
   jobName: {
     flexGrow: 1,

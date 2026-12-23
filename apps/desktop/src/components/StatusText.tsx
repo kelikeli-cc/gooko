@@ -47,10 +47,10 @@ const styles = stylex.create({
     backgroundColor: colors.ok,
   },
   warn: {
-    backgroundColor: colors.warn,
+    backgroundColor: colors.dotWait,
   },
   danger: {
-    backgroundColor: colors.danger,
+    backgroundColor: colors.dotFail,
   },
   muted: {
     backgroundColor: colors.faint,

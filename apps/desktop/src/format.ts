@@ -52,6 +52,10 @@ const CONNECTION_STATUS_KEY: Partial<Record<ConnectionStatus, PlainMessageKey>> 
   "no-bridge": "status.noBridge",
 };
 
+/** Red once only the person can fix it (pair again); quiet while it reconnects by itself. */
+export const connectionTone = (status: ConnectionStatus): "danger" | "neutral" =>
+  status === "revoked" || status === "unauthorized" || status === "fingerprint" ? "danger" : "neutral";
+
 export const connectionStatusKey = (status: ConnectionStatus): PlainMessageKey => CONNECTION_STATUS_KEY[status] ?? "status.connecting";
 
 const PR_STATE_KEY: Record<PrTone, PlainMessageKey> = {

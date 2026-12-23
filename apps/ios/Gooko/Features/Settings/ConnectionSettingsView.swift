@@ -227,9 +227,9 @@ public struct ConnectionSettingsView: View {
     private var statusColor: Color {
         switch appState.connectionStatus {
         case .connected: .green
-        case .connecting, .offline: .orange
-        case .revoked, .unauthorized, .fingerprintMismatch: .red
-        case .unpaired: .secondary
+        case .revoked, .unauthorized, .fingerprintMismatch: AlertTone.failed.color
+        // It reconnects by itself.
+        case .connecting, .offline, .unpaired: .secondary
         }
     }
 

@@ -3,6 +3,7 @@
 // What is set aside is collected in one folded row at the end of its folder; what is done is on the "For you" page.
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, useRef, useState } from "react";
+import { WithDot } from "@/components/ui/Dot";
 import { IconButton } from "@/components/ui/IconButton";
 import { DropdownMenu, type MenuItem } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
@@ -34,7 +35,7 @@ import { styles } from "./Sidebar.styles.ts";
 import { ParkMenu } from "./tasks/ParkMenu.tsx";
 import { projectMenuItems, type TaskMenuHandlers, taskMenuItems } from "./tasks/sidebarMenus.ts";
 import { folderMark, markOf, tasksByProject } from "./tasks/sidebarTasks.ts";
-import { TaskMark } from "./tasks/TaskRow.tsx";
+import { MARK_TONE, TaskMark } from "./tasks/TaskRow.tsx";
 import { sessionBusy } from "./tasks/taskFinish.ts";
 import { canPark } from "./tasks/taskList.ts";
 import { useTaskListName, useTaskText } from "./tasks/taskText.ts";
@@ -185,6 +186,7 @@ export function SidebarTasks({
   const taskRow = (task: TaskInfo, parentId: string, interactive: boolean) => {
     const session = sessionOf.get(task.id);
     const current = isCurrent(task);
+    const mark = markOf(task);
     const says = rowLine(task);
     const pr = !session || session.setup === "preparing" || session.setup === "failed" || !session.pr || session.pr.tone !== "failed" ? undefined : session.pr;
     const hasDraft = !current && draftStore.hasDraft(task.id);
@@ -220,9 +222,11 @@ export function SidebarTasks({
             onClick={() => onPage({ kind: "conversation", id: task.id })}
           >
             <span {...stylex.props(local.mark)} role="img" aria-label={label(task)}>
-              <TaskMark mark={markOf(task)} />
+              <TaskMark mark={mark} />
             </span>
-            <span {...stylex.props(styles.navTitle, task.attention === "news" && styles.sessionTitleUnread)}>{task.title}</span>
+            <span {...stylex.props(styles.navTitle, (mark === "waiting" || mark === "failed" || mark === "news") && styles.sessionTitleMarked)}>
+              {task.title}
+            </span>
             {meta}
           </button>
         </Tooltip>
@@ -296,19 +300,22 @@ export function SidebarTasks({
             data-tree-group={id}
             {...stylex.props(styles.folderToggle)}
             aria-expanded={open}
+            aria-description={mark !== "none" && rows[0] ? label(rows[0]) : undefined}
             onClick={() => (has ? onFold(id) : toggleEmpty(id))}
           >
             <span {...stylex.props(styles.folderLead)} aria-hidden="true">
-              <Icon icon={open ? IconFolderOpen : IconFolder1} size={16} className={stylex.props(styles.folderIcon).className} />
+              <WithDot icon tone={mark === "none" || mark === "running" || mark === "done" ? undefined : MARK_TONE[mark]}>
+                <Icon icon={open ? IconFolderOpen : IconFolder1} size={16} className={stylex.props(styles.folderIcon).className} />
+              </WithDot>
             </span>
             <span {...stylex.props(styles.folderTitle)} title={title}>
               {title}
             </span>
           </button>
-          {/* An open folder shows its tasks; a folded one their count and the most urgent mark among them. */}
+          {/* An open folder shows its tasks; a folded one their count and the most urgent mark among them (a dot on its icon). */}
           {!open && has && (
             <span {...stylex.props(styles.folderMeta, menuOpen && styles.folderMetaHidden)} aria-hidden="true">
-              <TaskMark mark={mark} />
+              {mark === "running" && <TaskMark mark={mark} />}
               <span {...stylex.props(styles.folderCount)}>{count}</span>
             </span>
           )}

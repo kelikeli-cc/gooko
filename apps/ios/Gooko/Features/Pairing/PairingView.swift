@@ -148,7 +148,7 @@ public struct PairingView: View {
     private var terminalErrorCard: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
+                .foregroundStyle(AlertTone.failed.color)
             VStack(alignment: .leading, spacing: 4) {
                 Text(appState.connectionStatus.displayLabel)
                     .font(GookoFont.secondarySemibold)

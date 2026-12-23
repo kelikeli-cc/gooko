@@ -130,12 +130,15 @@ test("the sidebar is a map: every project, an empty one too, then the tasks in n
     tasksByProject([task("quiet", { id: "filed", project: "app" })], ["app"]).map((folder) => folder.id),
     ["app"],
   );
-  // The marks: one red dot for all that waits on the person, small dot, spinner, none; a folded folder's is its first row's.
+  // The marks: one for all that waits on the person, but another for what went wrong; new reply, spinner, none. A folded
+  // folder's is its first row's.
   assert.deepEqual(
-    (["blocked", "yours", "running", "news", "quiet", "parked", "done"] as const).map((attention) => markOf({ attention })),
+    (["blocked", "yours", "running", "news", "quiet", "parked", "done"] as const).map((attention) => markOf(task(attention))),
     ["waiting", "waiting", "running", "news", "none", "none", "done"],
   );
-  assert.equal(folderMark(tasks.filter((x) => x.project === "app")), "waiting");
+  assert.equal(markOf(task("blocked", { reason: "failed" })), "failed");
+  assert.equal(folderMark(tasks.filter((x) => x.project === "site")), "waiting");
+  assert.equal(folderMark(tasks.filter((x) => x.project === "app")), "failed");
   assert.equal(folderMark(sent(task("running"), task("news"))), "news");
   assert.equal(folderMark(sent(task("quiet"), task("running"))), "running");
   assert.equal(folderMark([]), "none");

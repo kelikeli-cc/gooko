@@ -418,7 +418,7 @@ public struct ChatComposerBar: View {
                 }
                 .overlay {
                     shape.strokeBorder(
-                        item.error != nil ? Color.orange.opacity(0.6) : Color.primary.opacity(0.1),
+                        item.error != nil ? AlertTone.failed.color.opacity(0.6) : Color.primary.opacity(0.1),
                         lineWidth: item.error != nil ? 1 : 0.5
                     )
                 }
@@ -484,7 +484,7 @@ public struct ChatComposerBar: View {
             HStack(spacing: 8) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(item.error != nil ? Color.orange.opacity(0.12) : Color(.tertiarySystemFill))
+                        .fill(item.error != nil ? AlertTone.failed.color.opacity(0.12) : Color(.tertiarySystemFill))
                         .frame(width: 34, height: 34)
                     if isUploading {
                         ProgressView()
@@ -492,7 +492,7 @@ public struct ChatComposerBar: View {
                     } else if item.error != nil {
                         Image(systemName: item.canRetry ? "arrow.clockwise" : "exclamationmark.triangle.fill")
                             .font(GookoFont.badge)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(AlertTone.failed.color)
                     } else {
                         Image(systemName: Self.fileSymbol(for: item.name))
                             .font(GookoFont.secondaryMedium)
@@ -524,7 +524,7 @@ public struct ChatComposerBar: View {
             }
             .overlay {
                 shape.strokeBorder(
-                    item.error != nil ? Color.orange.opacity(0.6) : Color.primary.opacity(0.1),
+                    item.error != nil ? AlertTone.failed.color.opacity(0.6) : Color.primary.opacity(0.1),
                     lineWidth: item.error != nil ? 1 : 0.5
                 )
             }

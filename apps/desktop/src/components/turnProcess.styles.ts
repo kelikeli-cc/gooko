@@ -61,7 +61,7 @@ export const turnProcessStyles = stylex.create({
     width: 6,
     height: 6,
     borderRadius: "50%",
-    backgroundColor: colors.danger,
+    backgroundColor: colors.dotFail,
     flexShrink: 0,
   },
   chevron: {

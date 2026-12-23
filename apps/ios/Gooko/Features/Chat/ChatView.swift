@@ -346,7 +346,7 @@ public struct ChatView: View {
                             if appState.presentedStatus.isTerminalError {
                                 Image(systemName: "exclamationmark.triangle.fill")
                                     .font(GookoFont.meta)
-                                    .foregroundStyle(.orange)
+                                    .foregroundStyle(AlertTone.failed.color)
                             } else if appState.presentedStatus == .connecting {
                                 ProgressView()
                                     .controlSize(.mini)
@@ -818,7 +818,7 @@ public struct ChatView: View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.circle.fill")
                 .font(GookoFont.secondary)
-                .foregroundStyle(.orange)
+                .foregroundStyle(AlertTone.failed.color)
             Text(message)
                 .font(GookoFont.meta)
                 .foregroundStyle(.primary)
@@ -853,7 +853,7 @@ public struct ChatView: View {
             HStack {
                 Label(L10n.t("chat.undeliveredSteer"), systemImage: "exclamationmark.circle")
                     .font(GookoFont.metaSemibold)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(AlertTone.waiting.ink)
                 Spacer()
                 Button(L10n.t("common.dismiss")) {
                     appState.dismissInterrupted(conversation: conversationId)
@@ -868,7 +868,7 @@ public struct ChatView: View {
             }
         }
         .padding(12)
-        .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(AlertTone.waiting.color.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     // MARK: - Actions

@@ -15,7 +15,7 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import { IconImac, IconSquareArrowTopRight } from "@/icons/central";
 import { type ConnectionStatus, type GookoClient, type KeepAwakeMode, useClient } from "../../client.ts";
 import { friendlyDeviceName } from "../../deviceName.ts";
-import { connectionStatusKey } from "../../format.ts";
+import { connectionStatusKey, connectionTone } from "../../format.ts";
 import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
@@ -92,7 +92,7 @@ export function HostSection({ client, status, controller }: { client: GookoClien
                 {connected ? (
                   <StatusText tone="ok">{t(connectionStatusKey(status))}</StatusText>
                 ) : (
-                  <Badge size="md" dot tone="warning">
+                  <Badge size="md" dot tone={connectionTone(status)}>
                     {t(connectionStatusKey(status))}
                   </Badge>
                 )}

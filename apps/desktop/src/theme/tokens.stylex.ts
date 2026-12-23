@@ -36,6 +36,10 @@ export const colors = stylex.defineConsts({
   okSoft: "var(--ok-soft)",
   merged: "var(--merged)",
   mergedSoft: "var(--merged-soft)",
+  /** Dots only (`components/ui/Dot.tsx`): not read yet, waits on the person, went wrong. Text takes `warn` and `danger`. */
+  dotNew: "var(--dot-new)",
+  dotWait: "var(--dot-wait)",
+  dotFail: "var(--dot-fail)",
   button: "var(--button)",
   onButton: "var(--on-button)",
   focus: "var(--focus)",

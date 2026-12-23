@@ -51,10 +51,8 @@ struct ChatScrollToBottomButton: View {
                 // whose corner left the dot floating outside it. Here it sits just inside the rim, top right.
                 .overlay(alignment: .topTrailing) {
                     if hasNew {
-                        Circle()
-                            .fill(Color.blue)
-                            .frame(width: 8, height: 8)
-                            .offset(x: 1, y: -1)
+                        AlertDot(tone: .new, size: AlertDot.cornerSize)
+                            .offset(x: 1.5, y: -1.5)
                             .allowsHitTesting(false)
                             .motionTransition(.scale.combined(with: .opacity))
                     }

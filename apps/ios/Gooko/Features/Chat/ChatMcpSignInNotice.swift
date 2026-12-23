@@ -15,7 +15,7 @@ struct ChatMcpSignInNotice: View {
         HStack(spacing: 8) {
             Image(systemName: "key.fill")
                 .font(GookoFont.badgeMedium)
-                .foregroundStyle(.orange)
+                .foregroundStyle(AlertTone.waiting.color)
                 .accessibilityHidden(true)
             Text(errorMessage ?? L10n.t(notice.resumes ? "mcp.signInOnMacResumes" : "mcp.signInOnMac", notice.server))
                 .font(GookoFont.meta)

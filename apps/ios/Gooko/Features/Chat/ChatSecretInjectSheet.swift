@@ -157,7 +157,7 @@ struct ChatSecretInjectSheet: View {
                     if !name.isEmpty && !isValidName {
                         Text(L10n.t("secrets.inject.nameRule"))
                             .font(GookoFont.meta)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(AlertTone.failed.ink)
                     } else {
                         Text(L10n.t("secrets.inject.securityNote"))
                             .font(GookoFont.meta)

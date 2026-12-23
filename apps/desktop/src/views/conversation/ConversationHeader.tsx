@@ -29,7 +29,7 @@ import { isLongTermId, isMainId } from "../../../../../src/shared/conversation-i
 import { type AssistantInfo, type ConnectionStatus, type ConversationInfo, type GookoClient, useClient } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { AssistantAvatar, SpecialistAvatar } from "../../components/StatusMark.tsx";
-import { connectionStatusKey } from "../../format.ts";
+import { connectionStatusKey, connectionTone } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import type { SettingsSection } from "../Sidebar.tsx";
@@ -350,11 +350,10 @@ export const ConversationHeader = memo(function ConversationHeader({
   const jobsOpen = jobsOpenState.id === info?.id && jobsOpenState.open;
   const handleJobsOpenChange = useCallback((open: boolean) => setJobsOpenState({ id: info?.id, open }), [info?.id]);
 
-  const connTone = status === "revoked" || status === "unauthorized" || status === "fingerprint" ? "danger" : "warning";
   const offlineBadge =
     collapsed && status && status !== "connected" ? (
       <button type="button" {...stylex.props(shellStyles.noDrag, shellStyles.badgeButton)} onClick={() => onOpenSettings?.("devices")}>
-        <Badge size="sm" tone={connTone} dot>
+        <Badge size="sm" tone={connectionTone(status)} dot>
           {t(connectionStatusKey(status))}
         </Badge>
       </button>

@@ -86,7 +86,7 @@ struct ChatBackButton: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, unread > 9 ? 5.5 : 0)
                     .frame(minWidth: 20, minHeight: 20)
-                    .background(Color.blue, in: Capsule())
+                    .background(AlertTone.new.color, in: Capsule())
             }
         }
         .accessibilityLabel(L10n.t("chat.backWithUnread", unread))
@@ -108,19 +108,7 @@ struct ChatSwitchButton: View {
             // Set in the glass as the title's own picture is.
             AssistantAvatar(conversation: other, spec: spec, font: GookoFont.secondarySemibold)
                 .frame(width: 32, height: 32)
-                // The dot stands clear of the picture, whatever its color.
-                .mask {
-                    Rectangle()
-                        .overlay(alignment: .topTrailing) {
-                            if other.unread {
-                                Circle().frame(width: 13, height: 13).offset(x: 2, y: -2).blendMode(.destinationOut)
-                            }
-                        }
-                        .compositingGroup()
-                }
-                .overlay(alignment: .topTrailing) {
-                    if other.unread { Circle().fill(.blue).frame(width: 9, height: 9) }
-                }
+                .alertDot(other.unread ? .new : nil, diameter: 32)
                 .frame(width: 44, height: 44)
                 .glassEffect(.regular.interactive(), in: .circle)
                 .overlay { Circle().strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5) }

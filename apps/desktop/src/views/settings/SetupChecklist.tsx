@@ -17,7 +17,7 @@ const local = stylex.create({
   wrap: { marginTop: 24 },
   list: { display: "flex", flexWrap: "wrap", columnGap: 16, rowGap: 4, marginTop: 6, fontSize: 12, color: colors.muted },
   item: { display: "inline-flex", alignItems: "center", gap: 6 },
-  dot: { width: 6, height: 6, borderRadius: "50%", flexShrink: 0, backgroundColor: colors.warn },
+  dot: { width: 6, height: 6, borderRadius: "50%", flexShrink: 0, backgroundColor: colors.dotWait },
   dotSkipped: { backgroundColor: colors.faint },
 });
 

@@ -59,6 +59,24 @@ button 6, a field 6 · 7 · 8 (sm · md · lg), a menu or select 12 with 8 on it
   (`components/StatusText.tsx`; `dot={false}` for a plain attribute) to a colored badge. Keep `warning` for something
   waiting on the person and `danger` for an error or a limit reached.
 
+What asks for the person has one color each, on the desktop and on iOS alike:
+
+| It says | Color | Dot (desktop) | iOS |
+|---|---|---|---|
+| Something not read yet: a reply, a message further down | blue | `new` | `AlertTone.new` |
+| It waits on them: a question, their turn, a sign-in, a message to send again | amber | `wait` | `AlertTone.waiting` |
+| It went wrong: a failed task, upload or send, a device to pair again | red | `fail` | `AlertTone.failed` |
+
+- Everything else stays neutral: what runs (a spinner, a breathing dot), reconnecting by itself, a draft, what is set aside
+  or done. A pull request's own colors (`PrMark`, `PrTone`) are its state, not a call for attention.
+- Where it sits: before the title, in the row's leading slot; on the top right corner of the picture when the row starts
+  with one (an avatar, a folder, a button), cut out of the picture (`WithDot`, `.alertDot`). Never in the column of times
+  and counts at the end, which is uneven: dots down a list stand in one line. What runs shows there instead, so a row can say both.
+- Dots take `colors.dot*` (`components/ui/Dot.tsx`), brighter than `warn` and `danger`, which are for text. One size in rows
+  (6 px, 7 pt on iOS), a larger one on a picture. The color never says it alone: the row, its label or its tooltip has the words.
+- A count is plain digits: in amber the number that waits on the person, muted the rest. The badges the system draws (the
+  app icon, the iPhone's tab) keep the system's red.
+
 ## 4. Type and numbers
 
 Sizes: 11, 11.5, 12, 12.5, 13, 14, 16 and 20 px (the guard refuses others). 13 is the app's text; 11 is for counts,

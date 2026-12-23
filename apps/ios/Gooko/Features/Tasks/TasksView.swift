@@ -338,31 +338,20 @@ extension AppState {
     }
 }
 
-/// A task's mark on a project's page and in search: a red dot for what waits on the person (stopped on them or their
-/// turn: one thing to them), a small blue dot for a reply they have not read, a breathing dot for work under way,
-/// nothing for the rest.
+/// A task's mark on a project's page and in search: a dot for what asks for the person (`AlertTone`), a breathing one for
+/// work under way, nothing for the rest. Drawn only: the words beside it say the same.
 struct TaskMark: View {
-    let attention: TaskAttention
+    let task: TaskInfo
 
     var body: some View {
-        switch attention {
-        case .blocked, .yours:
-            Circle().fill(.red)
-                .frame(width: 7, height: 7)
+        if let tone = task.alert {
+            AlertDot(tone: tone)
+        } else if task.attention == .running {
+            QuietActivityDot().accessibilityHidden(true)
+        } else {
+            Circle().fill(task.isDone ? Color(uiColor: .tertiaryLabel) : .clear)
+                .frame(width: AlertDot.size, height: AlertDot.size)
                 .accessibilityHidden(true)
-        case .news:
-            Circle().fill(.blue)
-                .frame(width: 5, height: 5)
-                .accessibilityHidden(true)
-        case .running:
-            // The words beside it say what it is doing.
-            QuietActivityDot(size: 5).accessibilityHidden(true)
-        case .done:
-            Circle().fill(Color(uiColor: .tertiaryLabel))
-                .frame(width: 5, height: 5)
-                .accessibilityHidden(true)
-        case .parked, .quiet:
-            Color.clear.frame(width: 5, height: 5).accessibilityHidden(true)
         }
     }
 }
@@ -391,7 +380,7 @@ struct TaskRow: View {
                 // Centered on the title's single line at every Dynamic Type size.
                 ZStack {
                     Text(" ").font(GookoFont.bodyMedium).hidden()
-                    TaskMark(attention: task.attention)
+                    TaskMark(task: task)
                 }
                 .frame(width: Self.markSlotWidth)
             }
@@ -444,7 +433,7 @@ struct TaskRow: View {
             let word = TaskText.word(task, listName: "")
             if line == word { parts.removeLast() }
             var stopped = AttributedString(word)
-            stopped.foregroundColor = .red
+            stopped.foregroundColor = (task.alert ?? .waiting).ink
             parts.insert(stopped, at: who?.isEmpty == false ? 1 : 0)
         }
         return parts.dropFirst().reduce(parts.first ?? AttributedString()) { $0 + AttributedString(" · ") + $1 }

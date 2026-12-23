@@ -654,7 +654,7 @@ export const conversationStyles = stylex.create({
     width: 6,
     height: 6,
     borderRadius: radii.pill,
-    backgroundColor: colors.link,
+    backgroundColor: colors.dotNew,
     boxShadow: `0 0 0 2px ${colors.card}`,
   },
 
@@ -730,7 +730,7 @@ export const conversationStyles = stylex.create({
     width: 6,
     height: 6,
     borderRadius: radii.pill,
-    backgroundColor: colors.warn,
+    backgroundColor: colors.dotWait,
     flexShrink: 0,
   },
 

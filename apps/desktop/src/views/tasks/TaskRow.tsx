@@ -2,12 +2,12 @@
 // the pointer two buttons (done and later, or what fits a task set aside or done) beside its "…" menu.
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
+import { Dot, type DotTone } from "@/components/ui/Dot";
 import { IconButton } from "@/components/ui/IconButton";
 import { DropdownMenu, type MenuItem } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowCornerUpLeft, IconCheckmark1, IconClock, IconDotGrid1x3Horizontal, IconEyeOpen } from "@/icons/central";
-import { colors } from "@/theme/tokens.stylex";
 import type { TaskInfo } from "../../../../../src/protocol.ts";
 import { useT } from "../../i18n.ts";
 import { ParkMenu } from "./ParkMenu.tsx";
@@ -22,11 +22,14 @@ export function TaskList({ label, children }: { label: string; children: ReactNo
   );
 }
 
-/** The mark before a task's title: red dot (waits on you), small dot (new reply), spinner. */
+/** The color of each mark that is a dot. */
+export const MARK_TONE = { waiting: "wait", failed: "fail", news: "new", done: "idle" } as const satisfies Partial<Record<TaskMarkKind, DotTone>>;
+
+/** The mark before a task's title: a dot in the color of what it says, or a spinner while it runs. */
 export function TaskMark({ mark }: { mark: TaskMarkKind }) {
   if (mark === "running") return <Spinner size={12} />;
   if (mark === "none") return null;
-  return <span aria-hidden="true" {...stylex.props(styles.mark, MARK[mark])} />;
+  return <Dot tone={MARK_TONE[mark]} />;
 }
 
 export function TaskRow({
@@ -128,14 +131,5 @@ export function TaskRow({
 }
 
 const styles = stylex.create({
-  mark: { boxSizing: "border-box", width: 6, height: 6, borderRadius: "50%" },
   tipWrap: { display: "inline-flex" },
-});
-
-const MARK = stylex.create({
-  waiting: { width: 7, height: 7, backgroundColor: colors.danger },
-  news: { width: 5, height: 5, backgroundColor: colors.muted },
-  running: {},
-  none: {},
-  done: { backgroundColor: colors.faint },
 });

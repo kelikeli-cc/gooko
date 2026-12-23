@@ -14,7 +14,7 @@ import {
   useSyncExternalStore,
   ViewTransition,
 } from "react";
-import { Badge, type BadgeTone } from "@/components/ui/Badge";
+import { Badge } from "@/components/ui/Badge";
 import { IconButton } from "@/components/ui/IconButton";
 import { ContextMenu, type ContextMenuItem } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
@@ -26,7 +26,7 @@ import type { AssistantInfo, ConnectionStatus, ConversationInfo, ProjectInfo } f
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { AssistantAvatar, SpecialistAvatar } from "../components/StatusMark.tsx";
 import { draftStore, useDraftRevision } from "../drafts.ts";
-import { connectionStatusKey, plainPreview } from "../format.ts";
+import { connectionStatusKey, connectionTone, plainPreview } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import type { Page, SettingsSection } from "../navigation.ts";
@@ -272,16 +272,21 @@ export const Sidebar = memo(function Sidebar({
     ],
   );
 
-  // "For you": what waits on the person in red, new replies in grey.
+  // "For you": what waits on the person in the color of its dots, new replies in grey.
   const onInbox = page.kind === "tasks";
+  const inboxCounts = [
+    taskCounts.waiting > 0 && t("nav.inboxWaiting", { count: taskCounts.waiting }),
+    taskCounts.news > 0 && t("nav.inboxNews", { count: taskCounts.news }),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
-  const connTone: BadgeTone = status === "revoked" || status === "unauthorized" || status === "fingerprint" ? "danger" : "warning";
   const connectionLabel = t(connectionStatusKey(status));
   const connBadge =
     status === "connected" ? null : (
       <Badge
         size="sm"
-        tone={connTone}
+        tone={connectionTone(status)}
         icon={status === "connecting" ? <Spinner size={11} /> : undefined}
         dot={status !== "connecting"}
         live={status === "offline"}
@@ -308,20 +313,31 @@ export const Sidebar = memo(function Sidebar({
       </div>
       {!isSettings && (
         <div {...stylex.props(styles.inboxWrap)}>
-          <button
-            type="button"
-            data-shot="nav-inbox"
-            {...stylex.props(styles.navItem, onInbox && styles.navItemCurrent)}
-            aria-current={onInbox ? "page" : undefined}
-            onClick={() => onPage({ kind: "tasks" })}
-          >
-            <span {...stylex.props(styles.leadSlot)} aria-hidden="true">
-              <Icon icon={IconInbox} size={16} className={stylex.props(styles.navItemIcon, onInbox && styles.navItemIconCurrent).className} />
-            </span>
-            <span {...stylex.props(styles.navTitle)}>{t("nav.inbox")}</span>
-            {taskCounts.waiting > 0 && <span {...stylex.props(styles.inboxCount, styles.inboxCountDanger)}>{taskCounts.waiting}</span>}
-            {taskCounts.news > 0 && <span {...stylex.props(styles.inboxCount)}>{taskCounts.news}</span>}
-          </button>
+          <Tooltip content={inboxCounts} side="right" disabled={!inboxCounts}>
+            <button
+              type="button"
+              data-shot="nav-inbox"
+              {...stylex.props(styles.navItem, onInbox && styles.navItemCurrent)}
+              aria-current={onInbox ? "page" : undefined}
+              aria-description={inboxCounts || undefined}
+              onClick={() => onPage({ kind: "tasks" })}
+            >
+              <span {...stylex.props(styles.leadSlot)} aria-hidden="true">
+                <Icon icon={IconInbox} size={16} className={stylex.props(styles.navItemIcon, onInbox && styles.navItemIconCurrent).className} />
+              </span>
+              <span {...stylex.props(styles.navTitle)}>{t("nav.inbox")}</span>
+              {taskCounts.waiting > 0 && (
+                <span aria-hidden="true" {...stylex.props(styles.inboxCount, styles.inboxCountWaiting)}>
+                  {taskCounts.waiting}
+                </span>
+              )}
+              {taskCounts.news > 0 && (
+                <span aria-hidden="true" {...stylex.props(styles.inboxCount)}>
+                  {taskCounts.news}
+                </span>
+              )}
+            </button>
+          </Tooltip>
           <button type="button" data-shot="nav-new" {...stylex.props(styles.navItem, searchHoverMarker)} onClick={() => onNewTask()}>
             <span {...stylex.props(styles.leadSlot)} aria-hidden="true">
               <Icon icon={IconPencil} size={15} className={stylex.props(styles.navItemIcon).className} />
@@ -370,10 +386,11 @@ export const Sidebar = memo(function Sidebar({
                         data-main-assistant=""
                         data-conversation-id={main.id}
                         data-unread={main.unread || undefined}
+                        aria-description={main.unread ? t("nav.unread") : undefined}
                         aria-current={selected === main.id ? "page" : undefined}
                         onClick={() => onPage({ kind: "conversation", id: main.id })}
                       >
-                        <AssistantAvatar unread={main.unread} selected={selected === main.id} />
+                        <AssistantAvatar unread={main.unread} />
                         <span {...stylex.props(styles.navLines)}>
                           <span {...stylex.props(styles.navTop)}>
                             <span {...stylex.props(styles.navTitle, styles.navAssistantTitle, main.unread && styles.navAssistantTitleUnread)}>
@@ -420,10 +437,11 @@ export const Sidebar = memo(function Sidebar({
                           data-assistant-id={assistant.id}
                           data-conversation-id={conv.id}
                           data-unread={conv.unread || undefined}
+                          aria-description={conv.unread ? t("nav.unread") : undefined}
                           aria-current={isSelected ? "page" : undefined}
                           onClick={() => onPage({ kind: "conversation", id: conv.id })}
                         >
-                          <SpecialistAvatar id={assistant.id} name={assistant.name} avatar={assistant.avatar} unread={conv.unread} selected={isSelected} />
+                          <SpecialistAvatar id={assistant.id} name={assistant.name} avatar={assistant.avatar} unread={conv.unread} />
                           <span {...stylex.props(styles.navLines)}>
                             <span {...stylex.props(styles.navTop)}>
                               <span
