@@ -5,11 +5,12 @@ import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { toast } from "@/components/ui/Toaster";
 import { colors } from "@/theme/tokens.stylex";
 import { type GookoClient, useClient } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { reopenSetup, STEP_ORDER, STEP_TITLES } from "../setup/setupSteps.ts";
-import { setupQuery } from "./queries.ts";
+import { errorText, setupQuery } from "./queries.ts";
 import { settingsStyles } from "./settings.styles.ts";
 
 const local = stylex.create({
@@ -37,6 +38,8 @@ export function SetupChecklist({ client }: { client: GookoClient }) {
     try {
       await Promise.all(left.filter((s) => status.skipped.includes(s)).map((step) => client.request("setup_skip", { step, skip: false })));
       reopenSetup();
+    } catch (reason) {
+      toast.error(errorText(reason));
     } finally {
       setBusy(false);
     }

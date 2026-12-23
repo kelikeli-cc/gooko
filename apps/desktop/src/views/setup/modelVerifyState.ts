@@ -63,6 +63,14 @@ export function signInsMoved(state: ModelVerifyState, models: Pick<SetupStatus["
   return hasAnySignIn(models) !== (state.phase !== "unsigned");
 }
 
+/**
+ * Whether sign-ins read again change nothing for the step: a reconnect and the sign-in's own page can both report the
+ * same one, and the second must not stop the test the first started.
+ */
+export function sameSignIns(state: Pick<ModelVerifyState, "phase">, known: readonly string[], next: readonly string[]): boolean {
+  return (state.phase === "testing" || state.phase === "verified") && known.length === next.length && known.every((id) => next.includes(id));
+}
+
 export function initialModelVerifyState(models: Pick<SetupStatus["models"], "providers" | "unknown" | "main" | "mainReachable">): ModelVerifyState {
   if (!hasAnySignIn(models)) {
     return { phase: "unsigned", model: "", autoTestPending: false, error: "" };

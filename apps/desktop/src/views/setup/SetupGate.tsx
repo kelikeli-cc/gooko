@@ -68,7 +68,9 @@ export function SetupGate({
     void client.request<SetupStatus>("setup_status").then(
       (next) => {
         if (!current) return;
-        setStatus(next);
+        // Asked again after a lost connection: the page that says all is ready is still to be left by its button.
+        const again = reopened.current === asked;
+        setStatus((prev) => (again && prev?.steps.length && !next.steps.length && next.lastTest?.ok ? { ...next, steps: prev.steps } : next));
         setChecked(true);
         // Opened again with what is true now, not with the steps it was left at.
         if (reopened.current !== asked) setLater(false);
@@ -98,12 +100,12 @@ export function SetupGate({
     },
     [queryClient],
   );
-  // Signed in or out within the model step: the step goes on by itself, so only what it starts from is kept.
+  // Signed in or out, or another model chosen, within the model step: the step goes on by itself, so only what it starts from is kept.
   const onModels = useCallback(
-    (next: SetupStatus) => {
+    (models: SetupStatus["models"]) => {
       resetModels();
-      setStatus((prev) => prev && { ...prev, models: next.models });
-      queryClient.setQueryData(settingsKeys.setup, next);
+      setStatus((prev) => prev && { ...prev, models });
+      void queryClient.invalidateQueries({ queryKey: settingsKeys.setup });
       void queryClient.invalidateQueries({ queryKey: settingsKeys.modelAuth });
     },
     [queryClient],

@@ -31,6 +31,7 @@ import {
   modelRefOf,
   type PickerModelChoice,
   reduceModelVerify,
+  sameSignIns,
   signInsMoved,
   toVisibleStep,
   type VisibleSetupStep,
@@ -69,8 +70,8 @@ interface Props {
   status: SetupStatus;
   steps: readonly SetupStep[];
   onStatus: (next: SetupStatus) => void;
-  /** Sign-ins changed within the model step, which goes on by itself. */
-  onModels: (next: SetupStatus) => void;
+  /** Sign-ins or the default model changed within the model step, which goes on by itself. */
+  onModels: (next: SetupStatus["models"]) => void;
   connected: boolean;
   /** Leaves setup for now (it comes back at the next start while steps are due). */
   onLater: () => void;
@@ -285,7 +286,7 @@ function ModelVerifyStep({
   onPick: (next: PickedSignIn | undefined) => void;
   onSignInHead: (head: SignInHead) => void;
   onStatus: (next: SetupStatus) => void;
-  onModels: (next: SetupStatus) => void;
+  onModels: (next: SetupStatus["models"]) => void;
   onDone: () => Promise<SetupStatus>;
   onBack: (step: SetupStep) => void;
   onLater: () => void;
@@ -293,6 +294,8 @@ function ModelVerifyStep({
 }) {
   const t = useT();
   const [state, dispatch] = useReducer(reduceModelVerify, status.models, initialModelVerifyState);
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const at: ModelStage["at"] =
     state.phase === "unsigned" ? "signIn" : state.phase === "verified" ? "ready" : state.phase === "testing" ? "testing" : "choosing";
   const usedProvider = (state.verifiedModel ?? state.model).split("/")[0];
@@ -371,8 +374,8 @@ function ModelVerifyStep({
     void client.request<SetupStatus>("setup_status").then(
       (next) => {
         if (!mountedRef.current) return;
-        takeSignIns(next.models);
-        onModels(next);
+        if (!sameSignIns(stateRef.current, latestModelsMeta.current.providers, next.models.providers)) takeSignIns(next.models);
+        onModels(next.models);
       },
       (reason) => {
         if (!mountedRef.current) return;
@@ -398,6 +401,9 @@ function ModelVerifyStep({
         if (ref !== savedModelRef.current) {
           await client.request("save_settings", { model: ref, assistantModel: ref, mainModel: "" });
           savedModelRef.current = ref;
+          // Back from the network page, the step starts over from the model picked here.
+          latestModelsMeta.current = { ...latestModelsMeta.current, main: ref, mainReachable: true };
+          onModels(latestModelsMeta.current);
         }
         // The worker may take 30 s to start and 45 s to answer.
         const tested = await client.request<ModelTest>("model_auth", { action: "test", model: ref }, undefined, 100_000);
@@ -412,7 +418,7 @@ function ModelVerifyStep({
         dispatch({ type: "test_failed", error: errorText(reason) });
       }
     },
-    [client],
+    [client, onModels],
   );
 
   // Auto-test once only when the already-configured default model is reachable.

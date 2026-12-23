@@ -11,6 +11,7 @@ import {
   initialModelVerifyState,
   type PickerModelChoice,
   reduceModelVerify,
+  sameSignIns,
   signInsMoved,
   toVisibleStep,
   visibleSetupSteps,
@@ -179,6 +180,15 @@ test("a status asked for again after a lost connection moves the step on only wh
   const testing = reduceModelVerify(picking, { type: "test_started", model: "anthropic/claude-sonnet-4-6" });
   const verified = reduceModelVerify(testing, { type: "test_succeeded", model: "anthropic/claude-sonnet-4-6", result: OK_TEST });
   assert.equal(signInsMoved(verified, { providers: [] }), false);
+});
+
+test("a sign-in reported twice does not stop the test the first report started", () => {
+  const picking = initialModelVerifyState({ providers: ["anthropic"], main: "anthropic/claude-sonnet-4-6", mainReachable: true });
+  const testing = reduceModelVerify(picking, { type: "test_started", model: "anthropic/claude-sonnet-4-6" });
+  assert.equal(sameSignIns(testing, ["anthropic"], ["anthropic"]), true);
+  assert.equal(sameSignIns(testing, ["anthropic"], ["anthropic", "openai"]), false);
+  // Signed in to the same provider again after a refused test: that is a change.
+  assert.equal(sameSignIns({ phase: "failed" }, ["anthropic"], ["anthropic"]), false);
 });
 
 test("a signed-in provider without a single model says so and can be asked again, instead of a button that never works", () => {

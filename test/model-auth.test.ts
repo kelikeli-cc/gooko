@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { linkSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { ConversationHost } from "../src/conversations.ts";
@@ -125,10 +125,26 @@ test("a login can be cancelled, and a new one ends the one before", async () => 
   const first = await auth.start("deepseek", "api_key");
   const second = await auth.start("groq", "api_key");
   assert.throws(() => auth.status(first.loginId), zhError(/已结束/));
-  assert.equal(auth.cancel(second.loginId).state, "cancelled");
+  assert.equal((await auth.cancel(second.loginId)).state, "cancelled");
   assert.equal(auth.current()?.state, "cancelled");
   await assert.rejects(auth.start("deepseek", "password"), zhError(/没有这种登录方式/));
   auth.stop();
+});
+
+test("a cancel that comes while the key is being saved says signed in, not cancelled", async () => {
+  // The worker saves within a few milliseconds of the answer; one of these lands in between.
+  for (const delay of [0, 1, 2, 3, 4, 5]) {
+    const home = testHome(scratch(`model-auth-late-cancel-${delay}`));
+    const auth = new ModelAuthManager(home, () => undefined);
+    const login = await auth.start("deepseek", "api_key");
+    const answered = auth.answer(login.loginId, login.prompt!.id, "sk-test-key");
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    const { state } = await auth.cancel(login.loginId);
+    await answered;
+    const saved = existsSync(authFile(home.piDir)) && "deepseek" in readAuth(home.piDir);
+    assert.equal(state, saved ? "done" : "cancelled", `after ${delay} ms`);
+    auth.stop();
+  }
 });
 
 function linkSetup(name: string) {
