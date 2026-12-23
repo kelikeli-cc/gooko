@@ -24,12 +24,11 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import { IconBubble2, IconChevronRightMedium } from "@/icons/central";
 import { messageHoverMarker } from "@/theme/markers.stylex";
 import { sharedStyles } from "@/theme/shared.styles";
-import { darkBubbleThemes, lightBubbleThemes } from "@/theme/tokens.stylex";
 import type { DockNext, ProjectedEntry, RetryStatus } from "../../../../src/protocol.ts";
-import { isLongTermId, parseAssistantConversationId } from "../../../../src/shared/conversation-ids.ts";
+import { isLongTermId } from "../../../../src/shared/conversation-ids.ts";
 import { buildSystemTrigger, isSystemSender, isTriggerIntent, type ParsedSystemTrigger } from "../../../../src/shared/timeline-events.ts";
 import { liveTurnStartedAt } from "../../../../src/shared/turn-start.ts";
-import type { AvatarSpec, ConversationView, GookoClient, QueuedMessage } from "../client.ts";
+import type { ConversationView, GookoClient, QueuedMessage } from "../client.ts";
 import { ImageGalleryProvider } from "../components/imageGallery.tsx";
 import { Markdown } from "../components/Markdown.tsx";
 import { TurnEndLine } from "../components/TurnEndLine.tsx";
@@ -40,7 +39,6 @@ import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { copyableMarkdown } from "../markdownBreaks.ts";
 import { isShownInTurn, receiptLabel, shownReceipts } from "../receipts.ts";
-import { useIsDark } from "../theme.ts";
 import {
   assembleTurnBase,
   mergeTurnDraft,
@@ -96,22 +94,6 @@ type DisplayItem =
   | { kind: "trigger"; id: string; entry: ProjectedTriggerEntry; trigger: ParsedSystemTrigger; absorb: boolean; timestamp?: number }
   | { kind: "user"; id: string; entry: ProjectedUserEntry }
   | { kind: "assistant"; id: string; entries: ProjectedAssistantEntry[] };
-
-type BubbleTone = keyof typeof lightBubbleThemes | "session";
-
-function resolveBubbleTone(id: string, kind?: "main" | "assistant" | "session" | "run", avatar?: AvatarSpec): BubbleTone {
-  if (kind === "main") return "main";
-  const assistant = parseAssistantConversationId(id);
-  if (kind === "assistant" || assistant) {
-    if (avatar?.kind === "preset" && avatar.id === "starlight") return "a2";
-    // Seeded by the person and the assistant, not by how its id is spelled, so its color stays (ChatTextLayout.swift too).
-    const slug = assistant ? `${assistant.userId}:${assistant.slug}` : id;
-    let hash = 0;
-    for (let i = 0; i < slug.length; i++) hash = (hash * 31 + slug.charCodeAt(i)) >>> 0;
-    return `a${hash % 6}` as keyof typeof lightBubbleThemes;
-  }
-  return "session";
-}
 
 /** Memoized assistant turn: merges consecutive assistant entries (tool rounds + final answer) into one cohesive block. */
 const AssistantTurnItem = memo(function AssistantTurnItem({
@@ -486,7 +468,6 @@ export function Conversation({
   conversationRef,
   id,
   kind,
-  assistantAvatar,
   view,
   client,
   empty,
@@ -506,7 +487,6 @@ export function Conversation({
   conversationRef?: RefObject<ConversationHandle | null>;
   id: string;
   kind?: "main" | "assistant" | "session" | "run";
-  assistantAvatar?: AvatarSpec;
   view: ConversationView;
   client: GookoClient;
   /** What a conversation without a message shows. */
@@ -530,7 +510,6 @@ export function Conversation({
   onRestoreInterrupted?: (text: string) => void;
 }) {
   const t = useT();
-  const isDark = useIsDark();
   // Gooko and long-term assistants compact on their own (docs/memory.md): out of sight unless someone waits on it.
   const longTerm = kind ? kind === "main" || kind === "assistant" : isLongTermId(id);
   const box = useRef<HTMLDivElement>(null);
@@ -1057,9 +1036,6 @@ export function Conversation({
     [client.hasFileProtocol, items, results],
   );
 
-  const bubbleTone = resolveBubbleTone(id, kind, assistantAvatar);
-  const bubbleTheme = bubbleTone === "session" ? undefined : isDark ? darkBubbleThemes[bubbleTone] : lightBubbleThemes[bubbleTone];
-
   // Jump-to-message: fetch a window around `jumpSeq` if it is not loaded, glide to its row (or land on it, in a window
   // just fetched), then pulse the highlight.
   useEffect(() => {
@@ -1162,7 +1138,7 @@ export function Conversation({
   }, [isReaderScroll]);
 
   return (
-    <div {...stylex.props(styles.chatStage, bubbleTheme)} data-bubble-tone={bubbleTone}>
+    <div {...stylex.props(styles.chatStage)}>
       <div {...stylex.props(styles.messages)} ref={setBoxRef} onScroll={handleScroll} onClickCapture={handleToggleClick} data-chat-scroll="">
         {!view.loaded ? (
           <Loading label={t("chat.loading")} xstyle={styles.chatLoading}>

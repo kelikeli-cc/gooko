@@ -17,6 +17,7 @@ import type { GookoHome } from "./home.ts";
 import { personAssistantsDir, personUserFile } from "./people.ts";
 import type { AssistantInfo, AvatarSpec } from "./protocol.ts";
 import { loadPersonSettings } from "./settings.ts";
+import { isAssistantColor } from "./shared/assistant-color.ts";
 import { assistantConversationId, parseAssistantConversationId } from "./shared/conversation-ids.ts";
 
 const TEMPLATES = fileURLToPath(new URL("../templates/assistant/", import.meta.url));
@@ -45,6 +46,8 @@ export interface SaveAssistantInput {
   readonly soul?: string;
   /** Checked here (`parseAvatarSpec`); a picture already kept (`resolveAvatarInput`). Null: the initials. */
   readonly avatar?: AvatarSpec | null;
+  /** A name in `ASSISTANT_COLORS`. Null: the avatar's. */
+  readonly color?: string | null;
   readonly model?: string;
   readonly thinking?: string;
   /** Whose assistant it is. */
@@ -56,6 +59,7 @@ interface StoredAssistantConfig {
   name: string;
   description: string;
   avatar?: AvatarSpec;
+  color?: string;
   model?: string;
   thinking?: string;
   createdAt: number;
@@ -119,6 +123,7 @@ export function readAssistant(home: Pick<GookoHome, "root">, userId: string, id:
       description: typeof raw.description === "string" ? raw.description : "",
       soul,
       ...(avatar ? { avatar } : {}),
+      ...(isAssistantColor(raw.color) ? { color: raw.color } : {}),
       ...(typeof raw.model === "string" && raw.model.trim() ? { model: raw.model.trim() } : {}),
       ...(typeof raw.thinking === "string" && raw.thinking.trim() ? { thinking: raw.thinking.trim() } : {}),
       createdAt,
@@ -170,6 +175,8 @@ export function saveAssistant(
   const effectiveModel = input.model !== undefined ? rawModel : existing?.model;
   const effectiveThinking = input.thinking !== undefined ? rawThinking : existing?.thinking;
   const effectiveAvatar = input.avatar === undefined ? existing?.avatar : parseAvatarSpec(input.avatar, "assistant");
+  if (input.color && !isAssistantColor(input.color)) throw clientError(`No such color: ${input.color}`, `没有这个颜色：${input.color}`);
+  const effectiveColor = input.color === undefined ? existing?.color : input.color;
   const renamed = existing && existing.name !== name ? { from: existing.name, to: name } : undefined;
   const soulText = input.soul !== undefined ? input.soul.replace(/\r\n/g, "\n") : (existing?.soul ?? defaultSpecialistSoul(name, description));
   const soulRaw = renamed ? renamedSoul(soulText, renamed.from, renamed.to) : soulText;
@@ -183,6 +190,7 @@ export function saveAssistant(
     name,
     description,
     ...(effectiveAvatar ? { avatar: effectiveAvatar } : {}),
+    ...(effectiveColor ? { color: effectiveColor } : {}),
     ...(effectiveModel ? { model: effectiveModel } : {}),
     ...(effectiveThinking ? { thinking: effectiveThinking } : {}),
     createdAt: existing?.createdAt ?? now,

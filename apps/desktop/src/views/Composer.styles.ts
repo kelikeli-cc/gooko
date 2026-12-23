@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { colors, layout, overlay, radii, shadows } from "@/theme/tokens.stylex";
+import { colors, layout, overlay, radii, sendColors, shadows } from "@/theme/tokens.stylex";
 
 // A send answered within a moment never shows the spinner: the arrow gives way to it only after that.
 const busyIn = stylex.keyframes({ from: { opacity: 0 }, to: { opacity: 1 } });
@@ -140,8 +140,8 @@ export const composerStyles = stylex.create({
     transitionTimingFunction: `ease, ease, ease, ${layout.ease}`,
   },
   sendReady: {
-    backgroundColor: colors.button,
-    color: colors.onButton,
+    backgroundColor: sendColors.bg,
+    color: sendColors.ink,
     opacity: {
       default: null,
       ":hover": 0.88,

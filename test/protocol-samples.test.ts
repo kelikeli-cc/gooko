@@ -159,6 +159,11 @@ const assistantFull = {
   description: "Keeps the release notes",
   soul: "Short and exact.",
   avatar: { kind: "preset", id: "starlight" },
+  color: "green",
+  tint: {
+    light: { bubble: "#081d0f", bubbleHover: "#0f2d18", send: "#1f5832", onSend: "#ffffff" },
+    dark: { bubble: "#1a3d26", bubbleHover: "#274d33", send: "#8edc9d", onSend: "#081d0f" },
+  },
   model: "anthropic/claude-example",
   thinking: "medium",
   createdAt: 1_765_000_000_000,

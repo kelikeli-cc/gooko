@@ -4,11 +4,11 @@
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, type RefObject, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/Toaster";
+import { chatColors } from "@/theme/chatColors";
 import { sharedStyles } from "@/theme/shared.styles";
-import type { AnswerItem } from "../../../../../src/protocol.ts";
+import type { AnswerItem, AssistantTint } from "../../../../../src/protocol.ts";
 import { isLongTermId } from "../../../../../src/shared/conversation-ids.ts";
 import {
-  type AvatarSpec,
   type ConversationInfo,
   type FileObject,
   type GookoClient,
@@ -27,6 +27,7 @@ import { isRenderableInlineImageMime, isVideoMime } from "../../files/resolver.t
 import { useT } from "../../i18n.ts";
 import type { ModelChoices } from "../../models.ts";
 import { isRunConversation } from "../../navigation.ts";
+import { useIsDark } from "../../theme.ts";
 import { Composer, type ComposerHandle, type SendHow } from "../Composer.tsx";
 import { Conversation, type ConversationHandle } from "../Conversation.tsx";
 import { McpSignInDock } from "../mcp/McpSignInDock.tsx";
@@ -76,7 +77,7 @@ export interface ConversationChatColumnProps {
   client: GookoClient;
   id: string;
   info?: ConversationInfo;
-  assistantAvatar?: AvatarSpec;
+  assistantTint?: AssistantTint;
   readOnly: boolean;
   jumpSeq?: number;
   jumpNonce?: number;
@@ -94,7 +95,7 @@ export function ConversationChatColumn({
   client,
   id,
   info,
-  assistantAvatar,
+  assistantTint,
   readOnly,
   jumpSeq,
   jumpNonce,
@@ -107,6 +108,7 @@ export function ConversationChatColumn({
   onSelectConversation,
 }: ConversationChatColumnProps) {
   const t = useT();
+  const isDark = useIsDark();
   // Subscribing here isolates 60fps streaming token deltas from ConversationHeader, ResizablePanelGroup, and SessionDetails.
   const view = useConversationView(client, id);
   const [notice, setNotice] = useState("");
@@ -612,7 +614,7 @@ export function ConversationChatColumn({
 
   return (
     // A file drop target wrapping the chat column (useFileDrop).
-    <div {...stylex.props(conversationStyles.pageCol)} data-chat-column="" {...drop.handlers}>
+    <div {...stylex.props(conversationStyles.pageCol, chatColors(id, assistantTint, isDark))} data-chat-column="" {...drop.handlers}>
       {searchBar}
       {isSetupStage ? (
         <div {...stylex.props(conversationStyles.setupStage)}>
@@ -633,7 +635,6 @@ export function ConversationChatColumn({
             conversationRef={conversationRef}
             id={id}
             kind={info?.kind}
-            assistantAvatar={assistantAvatar}
             view={view}
             client={client}
             empty={

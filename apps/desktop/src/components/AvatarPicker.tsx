@@ -18,8 +18,9 @@ export type AvatarDraft = AvatarSpec | { readonly kind: "upload"; readonly file:
 
 type Owner = "main" | "assistant";
 
-/** A choice's side, its 2 px ring included. */
-const TILE = 48;
+/** A choice's side; the ring of the one picked goes around it, a gap away. */
+const TILE = 44;
+const RING = 4;
 
 const keyOf = (draft: AvatarDraft): string => {
   if (!draft || draft.kind === "monogram" || (draft.kind === "preset" && draft.id === "gooko")) return "default";
@@ -139,7 +140,7 @@ export function AvatarPicker({
               {...stylex.props(styles.tile, picked && styles.tilePicked)}
               onClick={() => onChange(choice.draft)}
             >
-              <Avatar name={name || "A"} seed={seed} shape="square" size={TILE - 4} src={src} aria-hidden="true" />
+              <Avatar name={name || "A"} seed={seed} shape="square" size={TILE} src={src} aria-hidden="true" />
             </button>
           );
         })}
@@ -171,24 +172,34 @@ const styles = stylex.create({
   root: { minWidth: 0, margin: 0, padding: 0, borderWidth: 0 },
   head: { display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
   label: { fontSize: 13, fontWeight: 500, color: colors.ink },
-  grid: { display: "grid", gridTemplateColumns: `repeat(auto-fill, ${TILE}px)`, gap: 8 },
+  grid: { display: "grid", gridTemplateColumns: `repeat(auto-fill, ${TILE}px)`, gap: 12 },
   tile: {
+    position: "relative",
     display: "grid",
     placeItems: "center",
     padding: 0,
-    borderWidth: 2,
-    borderStyle: "solid",
-    borderColor: "transparent",
-    // Around the avatar's own corners (a quarter of its side).
-    borderRadius: TILE / 4 + 2,
+    borderWidth: 0,
+    // The avatar's own corners (a quarter of its side).
+    borderRadius: TILE / 4,
     backgroundColor: "transparent",
-    overflow: "hidden",
     width: TILE,
     height: TILE,
     outline: { default: "none", ":focus-visible": `2px solid ${colors.focus}` },
     outlineOffset: 2,
   },
-  tilePicked: { borderColor: colors.ink },
+  tilePicked: {
+    outlineOffset: RING + 1,
+    "::after": {
+      content: '""',
+      position: "absolute",
+      inset: -RING,
+      borderWidth: 2,
+      borderStyle: "solid",
+      borderColor: colors.ink,
+      borderRadius: TILE / 4 + RING,
+      pointerEvents: "none",
+    },
+  },
   add: {
     borderStyle: "dashed",
     borderWidth: 1,
