@@ -1,6 +1,6 @@
 // Fullscreen image-first Lightbox: flies in from (and back into) the thumbnail; gallery navigation (←/→ keys, prev/next
 // buttons, a trackpad swipe that follows the fingers, thumbnail filmstrip); zoom around the pointer (pinch, double-click
-// fit ⇄ actual pixels, +/-/0/1 keys), 90° rotation (R), drag-to-pan within the image's edges; a tall picture opens as a
+// fit ⇄ actual pixels, +/-/0/1 keys), drag-to-pan within the image's edges; a tall picture opens as a
 // column from its top, to scroll through; the controls fade out while the pointer rests.
 
 import * as stylex from "@stylexjs/stylex";
@@ -57,6 +57,8 @@ export interface LightboxImage {
   readonly meta?: string;
   /** Canonical path on the execution host (used for direct open/reveal when connected locally). */
   readonly hostPath?: string;
+  /** Too many pixels to draw (`isOversizedImage`): its thumbnail shows, and what is done with it takes the original. */
+  readonly oversized?: boolean;
 }
 
 /** The element an image opens from and closes back into (its thumbnail in the conversation) */
@@ -77,6 +79,7 @@ export type ImageLightboxProps =
       alt?: undefined;
       meta?: undefined;
       hostPath?: undefined;
+      oversized?: undefined;
     }
   | {
       open: boolean;
@@ -93,6 +96,7 @@ export type ImageLightboxProps =
       meta?: string;
       /** Canonical path on the execution host (used for direct open/reveal when connected locally). */
       hostPath?: string;
+      oversized?: boolean;
     };
 
 export function ImageLightbox(props: ImageLightboxProps) {
@@ -101,8 +105,19 @@ export function ImageLightbox(props: ImageLightboxProps) {
 
   const items = useMemo<readonly LightboxImage[]>(() => {
     if (props.items) return props.items;
-    return [{ id: "__single__", url: props.url, thumbUrl: props.thumbUrl, name: props.name, alt: props.alt, meta: props.meta, hostPath: props.hostPath }];
-  }, [props.items, props.url, props.thumbUrl, props.name, props.alt, props.meta, props.hostPath]);
+    return [
+      {
+        id: "__single__",
+        url: props.url,
+        thumbUrl: props.thumbUrl,
+        name: props.name,
+        alt: props.alt,
+        meta: props.meta,
+        hostPath: props.hostPath,
+        oversized: props.oversized,
+      },
+    ];
+  }, [props.items, props.url, props.thumbUrl, props.name, props.alt, props.meta, props.hostPath, props.oversized]);
 
   const rawIndex = props.items ? items.findIndex((item) => item.id === props.activeId) : 0;
   const activeIndex = Math.max(0, rawIndex);
@@ -113,7 +128,6 @@ export function ImageLightbox(props: ImageLightboxProps) {
 
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState<Point>(ZERO);
-  const [rotation, setRotation] = useState(0);
   // Buttons, keys and double-click ease the zoom; pinch, scroll and drag follow the fingers with no lag
   const [smooth, setSmooth] = useState(true);
   const [dragging, setDragging] = useState(false);
@@ -134,7 +148,7 @@ export function ImageLightbox(props: ImageLightboxProps) {
   const imgRef = useRef<HTMLImageElement>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const activeThumbRef = useRef<HTMLButtonElement>(null);
-  const view = useRef({ scale, offset, rotation, fit });
+  const view = useRef({ scale, offset, fit });
   const viewSyncRaf = useRef(0);
   const chromeShownRef = useRef(false);
   const onOpenChangeRef = useRef(onOpenChange);
@@ -144,14 +158,14 @@ export function ImageLightbox(props: ImageLightboxProps) {
   const activeIndexRef = useRef(activeIndex);
   useLayoutEffect(() => {
     // A view set by a gesture this frame is ahead of the state it is about to be written to.
-    view.current = viewSyncRaf.current ? { ...view.current, rotation } : { scale, offset, rotation, fit };
+    if (!viewSyncRaf.current) view.current = { scale, offset, fit };
     chromeShownRef.current = chromeOn && !exiting;
     onOpenChangeRef.current = onOpenChange;
     onActiveIdChangeRef.current = props.onActiveIdChange;
     originRef.current = props.origin;
     itemsRef.current = items;
     activeIndexRef.current = activeIndex;
-  }, [scale, offset, rotation, fit, chromeOn, exiting, onOpenChange, props.onActiveIdChange, props.origin, items, activeIndex]);
+  }, [scale, offset, fit, chromeOn, exiting, onOpenChange, props.onActiveIdChange, props.origin, items, activeIndex]);
   useEffect(() => () => cancelAnimationFrame(viewSyncRaf.current), []);
   const swipe = useRef({ accumX: 0, lastEventAt: 0, lockedUntil: 0, settle: 0 });
   const motion = useRef({ entered: false, closing: false, shownId: null as string | null, dir: 1 as -1 | 1 });
@@ -168,15 +182,14 @@ export function ImageLightbox(props: ImageLightboxProps) {
   const originOf = useCallback((id: string | undefined) => (id ? originRef.current?.(id) : undefined), []);
   const chromeRef = useRef<HTMLDivElement>(null);
 
-  /** The image's untransformed box (sides swapped when it lies sideways) and centre on screen */
+  /** The image's untransformed box and centre on screen */
   const geometry = useCallback(() => {
     const img = imgRef.current;
     const frame = frameRef.current;
     if (!img || !frame) return null;
     const r = frame.getBoundingClientRect();
-    const sideways = view.current.rotation % 180 !== 0;
     return {
-      box: sideways ? { w: img.offsetHeight, h: img.offsetWidth } : { w: img.offsetWidth, h: img.offsetHeight },
+      box: { w: img.offsetWidth, h: img.offsetHeight },
       center: { x: r.left + r.width / 2, y: r.top + r.height / 2 },
       viewport: { w: window.innerWidth, h: window.innerHeight },
     };
@@ -190,14 +203,13 @@ export function ImageLightbox(props: ImageLightboxProps) {
       const s = Math.min(maxScale(), Math.max(MIN_SCALE, nextScale));
       const g = geometry();
       const o = s <= 1 || !g ? ZERO : clampOffset(nextOffset, panLimits(g.box, s, g.center, g.viewport), give);
-      const rot = view.current.rotation;
       // Several wheel/pointer events can land before the next frame; each builds on the last.
       view.current = { ...view.current, scale: s, offset: o };
       if (!ease) {
         const img = imgRef.current;
         if (img) {
           img.style.transition = "none";
-          img.style.transform = `translate3d(${o.x}px, ${o.y}px, 0) scale(${s}) rotate(${rot}deg)`;
+          img.style.transform = `translate3d(${o.x}px, ${o.y}px, 0) scale(${s})`;
         }
         if (!viewSyncRaf.current) {
           viewSyncRaf.current = requestAnimationFrame(() => {
@@ -248,15 +260,6 @@ export function ImageLightbox(props: ImageLightboxProps) {
     setSmooth(false);
     setScale(1);
     setOffset(ZERO);
-    setRotation(0);
-  }, []);
-
-  const rotateCw = useCallback(() => {
-    // Keep rotation monotonic so the 4th 90° turn spins 270° -> 360° instead of -270° backwards.
-    setSmooth(true);
-    setOffset(ZERO);
-    setScale(1);
-    setRotation((prev) => prev + 90);
   }, []);
 
   const goToIndex = useCallback(
@@ -328,8 +331,7 @@ export function ImageLightbox(props: ImageLightboxProps) {
     frame.style.transform = "";
     frame.style.opacity = "";
     scrim.style.opacity = "";
-    const { scale: s, rotation: r } = view.current;
-    const origin = s === 1 && r % 360 === 0 ? originOf(itemsRef.current[activeIndexRef.current]?.id) : null;
+    const origin = view.current.scale === 1 ? originOf(itemsRef.current[activeIndexRef.current]?.id) : null;
     const { frames, flies } = flight(frame, origin);
     const way = [{ transform: fromTransform, opacity: fromOpacity }, frames[0]!];
     const duration = reducedMotion() ? 0 : EXIT_MS;
@@ -362,12 +364,12 @@ export function ImageLightbox(props: ImageLightboxProps) {
     if (!img?.naturalWidth || !img.offsetWidth) return;
     const nextFit = Math.min(1, img.offsetWidth / img.naturalWidth);
     setFit(nextFit);
-    const { scale: s, offset: o, rotation: r } = view.current;
+    const { scale: s, offset: o } = view.current;
     view.current = { ...view.current, fit: nextFit };
     const id = itemsRef.current[activeIndexRef.current]?.id ?? null;
     const opened = rest.current.id !== id;
     if (!opened && s !== rest.current.scale) return;
-    const tall = isTallImage(img.naturalWidth, img.naturalHeight) && r % 180 === 0;
+    const tall = isTallImage(img.naturalWidth, img.naturalHeight);
     rest.current = { id, scale: tall ? readingScale(img.naturalWidth, img.offsetWidth, window.innerWidth) : 1 };
     if (rest.current.scale > 1) applyView(rest.current.scale, opened ? { x: 0, y: Number.MAX_SAFE_INTEGER } : o, false);
   }, [applyView]);
@@ -435,7 +437,8 @@ export function ImageLightbox(props: ImageLightboxProps) {
     if (!active || !hasGallery) return;
     const neighbors = [items[activeIndex - 1], items[activeIndex + 1]];
     for (const item of neighbors) {
-      if (!item?.url) continue;
+      // An oversized one shows its thumbnail, which the strip has loaded.
+      if (!item?.url || item.oversized) continue;
       const img = new Image();
       img.decoding = "async";
       img.src = item.url;
@@ -443,7 +446,7 @@ export function ImageLightbox(props: ImageLightboxProps) {
     }
   }, [active, hasGallery, items, activeIndex]);
 
-  // The fitted size changes with the window and with a quarter turn; a zoomed image stays within its new edges, and
+  // The fitted size changes with the window; a zoomed image stays within its new edges, and
   // the filmstrip's fades follow its width.
   useEffect(() => {
     const img = imgRef.current;
@@ -518,11 +521,9 @@ export function ImageLightbox(props: ImageLightboxProps) {
       if (key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        // Zoomed or turned: the first Esc fits it back, the next one closes
-        if ((view.current.scale !== 1 && view.current.scale !== rest.current.scale) || view.current.rotation % 360 !== 0) {
-          fitView();
-          setRotation((r) => Math.round(r / 360) * 360);
-        } else requestClose();
+        // Zoomed: the first Esc fits it back, the next one closes
+        if (view.current.scale !== 1 && view.current.scale !== rest.current.scale) fitView();
+        else requestClose();
         return;
       }
       const action: Record<string, (() => void) | undefined> = {
@@ -535,8 +536,6 @@ export function ImageLightbox(props: ImageLightboxProps) {
         "-": () => zoomAt(view.current.scale * 0.8, true),
         "0": fitView,
         "1": () => zoomAt(actualScale(view.current.fit), true),
-        r: rotateCw,
-        R: rotateCw,
       };
       if (view.current.scale > 1) {
         const page = window.innerHeight * 0.85;
@@ -616,15 +615,15 @@ export function ImageLightbox(props: ImageLightboxProps) {
       el?.removeEventListener("wheel", onNativeWheel);
       if (!managedByGallery && prevFocus?.isConnected) prevFocus.focus({ preventScroll: true });
     };
-  }, [active, managedByGallery, applyView, geometry, zoomAt, fitView, rotateCw, goStep, goToIndex, requestClose, wakeChrome]);
+  }, [active, managedByGallery, applyView, geometry, zoomAt, fitView, goStep, goToIndex, requestClose, wakeChrome]);
 
   const isChromeVisible = chromeOn && !exiting;
 
   if (!active || !current) return null;
 
-  const { url, name, alt, meta } = current;
+  const { url, name, alt } = current;
+  const meta = current.oversized && current.thumbUrl ? [current.meta, t("media.thumbnailShown")].filter(Boolean).join(" · ") : current.meta;
   const caption = alt || name;
-  const isSideways = rotation % 180 !== 0;
   const zoomText = zoomLabel(scale, fit) ?? t("media.fit");
 
   const onPointerDown = (e: ReactPointerEvent<HTMLImageElement>) => {
@@ -682,13 +681,11 @@ export function ImageLightbox(props: ImageLightboxProps) {
           <ContextMenu aria-label={caption} items={actions.items} onOpenChange={actions.onMenuOpenChange}>
             <img
               ref={imgRef}
-              src={fallbackUrl ?? url}
+              src={fallbackUrl ?? (current.oversized ? (current.thumbUrl ?? url) : url)}
               alt={caption}
               {...stylex.props(
                 styles.img,
                 hasGallery && styles.imgWithStrip,
-                isSideways && styles.imgSideways,
-                hasGallery && isSideways && styles.imgSidewaysWithStrip,
                 scale > 1 && styles.imgZoomed,
                 (dragging || !smooth) && styles.imgInstant,
                 dragging && styles.imgDragging,
@@ -697,7 +694,7 @@ export function ImageLightbox(props: ImageLightboxProps) {
               fetchPriority="high"
               data-zoomed={scale > 1 || undefined}
               data-dragging={dragging || undefined}
-              style={{ transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale}) rotate(${rotation}deg)` }}
+              style={{ transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})` }}
               onLoad={() => {
                 measureFit();
                 enter();
@@ -751,21 +748,19 @@ export function ImageLightbox(props: ImageLightboxProps) {
           zoomText={zoomText}
           mask={mask}
           copying={copying}
-          canReveal={actions.canReveal}
+          menuItems={actions.items}
           stripRef={stripRef}
           activeThumbRef={activeThumbRef}
           onMaskChange={setMask}
           onSelectIndex={goToIndex}
-          onZoomOut={() => zoomAt(view.current.scale * 0.8, true)}
-          onZoomIn={() => zoomAt(view.current.scale * 1.25, true)}
-          canZoomOut={scale > MIN_SCALE + 0.01}
-          canZoomIn={scale < maxScale() - 0.01}
           onToggleActual={() => toggleActual()}
           copied={copied}
           onCopy={() => void copyFromDock()}
           onDownload={() => void actions.run("download")}
-          onRevealInFinder={() => void actions.run("reveal")}
-          onOpenInApp={() => void actions.run("openDefault")}
+          onMenuOpenChange={(menuOpen) => {
+            wakeChrome(menuOpen);
+            actions.onMenuOpenChange(menuOpen);
+          }}
         />
       </div>
     </div>,

@@ -3,6 +3,7 @@
     "ratio": 2.5,
     "box": 240
   },
+  "maxImagePixels": 120000000,
   "extensions": {
     "image": ["png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "avif", "bmp"],
     "svg": ["svg"],

@@ -3,10 +3,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { isHighlightable } from "../apps/desktop/src/codeHighlighter.ts";
 import { readingScale } from "../apps/desktop/src/components/imageLightboxMotion.ts";
 import { delimiterOf, parseDelimited } from "../apps/desktop/src/files/delimited.ts";
-import { decodeText, fileNameFor, readStart } from "../apps/desktop/src/files/fileSource.ts";
-import { filePreviewIcon, filePreviewKind, isTallImage } from "../src/shared/file-preview.ts";
+import { decodeText, firstLines, markdownStart, readStart } from "../apps/desktop/src/files/fileSource.ts";
+import { fileNameFor, filePreviewIcon, filePreviewKind, isTallImage } from "../src/shared/file-preview.ts";
 
 test("a name says what a file is, as on iOS; a hidden file or a folder's dot is not an extension", () => {
   const { cases } = JSON.parse(readFileSync(new URL("./fixtures/file-kinds.json", import.meta.url), "utf8")) as {
@@ -74,6 +75,24 @@ test("a large file is read only to the limit, and a character cut there does not
   assert.equal((await readStart(new Response("short"), 10)).cut, false);
 });
 
+test("a log of hundreds of thousands of short lines is cut by lines, as its bytes alone would still freeze the window", () => {
+  const log = "a\n".repeat(260_000);
+  const start = firstLines(log, 10_000);
+  assert.equal(start.cut, true);
+  assert.equal(start.text.split("\n").length, 10_000);
+  // A file of exactly that many lines is whole, with or without its last newline.
+  for (const text of ["1\n2\n3", "1\n2\n3\n"]) assert.deepEqual(firstLines(text, 3), { text, cut: false });
+});
+
+test("a long Markdown file is drawn to the end of a paragraph, and one endless paragraph to the limit", () => {
+  const paragraph = `${"word ".repeat(50)}\n\n`;
+  const start = markdownStart(paragraph.repeat(2000));
+  assert.equal(start.cut, true);
+  assert.ok(start.text.length <= 100_000 && start.text.endsWith("word "));
+  assert.equal(markdownStart("x".repeat(500_000)).text.length, 100_000);
+  assert.equal(markdownStart(paragraph).cut, false);
+});
+
 test("a picture named by its caption is saved with its type's extension, a named file keeps its own", () => {
   assert.equal(fileNameFor("活动海报", "image/png"), "活动海报.png");
   assert.equal(fileNameFor("季度 表格", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), "季度 表格.xlsx");
@@ -87,4 +106,9 @@ test("a tall picture opens as a column no wider than its own pixels, the window 
   assert.equal(readingScale(400, 100, 1440), 4);
   assert.equal(readingScale(1080, 100, 556), 5);
   assert.equal(readingScale(1080, 0, 1440), 1);
+});
+
+test("a minified file is shown without colors, which would hang the window", () => {
+  assert.equal(isHighlightable("function a(b){return b+1};".repeat(4000)), false);
+  assert.equal(isHighlightable("const a = 1;\n".repeat(4000)), true);
 });

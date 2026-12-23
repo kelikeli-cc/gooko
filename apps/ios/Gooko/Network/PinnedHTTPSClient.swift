@@ -152,7 +152,8 @@ private enum PinnedSessionPool {
                 config.timeoutIntervalForResource = 60
             case .transfer:
                 config.timeoutIntervalForRequest = 60
-                config.timeoutIntervalForResource = 300
+                // The whole of a file, however large: one that stops moving is given up after the minute above.
+                config.timeoutIntervalForResource = 6 * 3600
             }
             let delegate = PinnedSessionDelegate(fingerprint: normalized)
             let created = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
@@ -196,53 +197,34 @@ public enum PinnedHTTPSClient {
             throw TransportError.requestFailed(L10n.t("error.media.invalidImageId"))
         }
         let query = thumb ? [URLQueryItem(name: "variant", value: "thumb")] : []
-        guard let url = requestURL(base: target.baseURL, path: "/v1/files/\(id)", query: query) else {
-            throw TransportError.invalidURL(target.baseURL.absoluteString)
+        return try await downloadMapped(
+            target: target, path: "/v1/files/\(id)", query: query, profile: thumb ? .media : .transfer
+        ) { status, _ in
+            L10n.t("error.media.loadFailedHttp", status)
         }
-        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
-        req.httpMethod = "GET"
-        req.setValue("Bearer \(target.token)", forHTTPHeaderField: "Authorization")
-        req.setValue(acceptLanguageHeader, forHTTPHeaderField: "Accept-Language")
-
-        let session = PinnedSessionPool.session(fingerprint: target.fingerprint, profile: .media)
-        let (data, response) = try await session.data(for: req)
-        guard let http = response as? HTTPURLResponse else {
-            throw TransportError.disconnected
-        }
-        guard (200..<300).contains(http.statusCode) else {
-            throw TransportError.requestFailed(L10n.t("error.media.loadFailedHttp", http.statusCode))
-        }
-        return data
     }
 
     /// Downloads raw bytes of a live host file from `GET /v1/fs?kind=file&path=<abs>` (used for unarchived live images).
     public static func downloadFsBytes(target: HTTPSMediaTarget, path: String) async throws -> Data {
-        guard
-            let url = requestURL(
-                base: target.baseURL,
-                path: "/v1/fs",
-                query: [URLQueryItem(name: "kind", value: "file"), URLQueryItem(name: "path", value: path)]
-            )
-        else {
-            throw TransportError.invalidURL(target.baseURL.absoluteString)
+        let query = [URLQueryItem(name: "kind", value: "file"), URLQueryItem(name: "path", value: path)]
+        return try await downloadMapped(target: target, path: "/v1/fs", query: query, profile: .transfer) {
+            status, body in
+            (try? JSONDecoder().decode(BinaryUploadResponse.self, from: body))?.error
+                ?? L10n.t("error.media.loadFailedHttp", status)
         }
-        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
-        req.httpMethod = "GET"
-        req.setValue("Bearer \(target.token)", forHTTPHeaderField: "Authorization")
-        req.setValue(acceptLanguageHeader, forHTTPHeaderField: "Accept-Language")
+    }
 
-        let session = PinnedSessionPool.session(fingerprint: target.fingerprint, profile: .media)
-        let (data, response) = try await session.data(for: req)
-        guard let http = response as? HTTPURLResponse else {
-            throw TransportError.disconnected
-        }
-        guard (200..<300).contains(http.statusCode) else {
-            let msg =
-                (try? JSONDecoder().decode(BinaryUploadResponse.self, from: data))?.error
-                ?? L10n.t("error.media.loadFailedHttp", http.statusCode)
-            throw TransportError.requestFailed(msg)
-        }
-        return data
+    /// The bytes of a download as a view of its file: an original of any size takes up memory only where it is read.
+    private static func downloadMapped(
+        target: HTTPSMediaTarget, path: String, query: [URLQueryItem], profile: PinnedSessionPool.Profile,
+        failure: (Int, Data) -> String
+    ) async throws -> Data {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("gooko-\(UUID().uuidString)")
+        // The view outlives the file's name.
+        defer { try? FileManager.default.removeItem(at: file) }
+        _ = try await downloadToDisk(
+            target: target, path: path, query: query, to: file, profile: profile, onProgress: nil, failure: failure)
+        return try Data(contentsOf: file, options: .mappedIfSafe)
     }
 
     /// Streams an immutable CAS blob (`GET /v1/files/<id>`) directly to disk with live progress, returning its Content-Type.
@@ -345,18 +327,20 @@ public enum PinnedHTTPSClient {
         path: String,
         query: [URLQueryItem],
         to destination: URL,
+        profile: PinnedSessionPool.Profile = .transfer,
         onProgress: (@Sendable (Double) -> Void)?,
         failure: (Int, Data) -> String
     ) async throws -> HTTPURLResponse {
         guard let url = requestURL(base: target.baseURL, path: path, query: query) else {
             throw TransportError.invalidURL(target.baseURL.absoluteString)
         }
-        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 180)
+        var req = URLRequest(
+            url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: profile == .media ? 30 : 180)
         req.httpMethod = "GET"
         req.setValue("Bearer \(target.token)", forHTTPHeaderField: "Authorization")
         req.setValue(acceptLanguageHeader, forHTTPHeaderField: "Accept-Language")
 
-        let session = PinnedSessionPool.session(fingerprint: target.fingerprint, profile: .transfer)
+        let session = PinnedSessionPool.session(fingerprint: target.fingerprint, profile: profile)
         let progressDelegate = onProgress.map {
             TransferProgressDelegate(fingerprint: target.fingerprint, onProgress: $0)
         }

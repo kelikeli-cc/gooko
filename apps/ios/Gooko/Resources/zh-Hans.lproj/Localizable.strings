@@ -229,6 +229,7 @@
 "chat.file.saveToFiles" = "存储到文件";
 "chat.file.copyPath" = "复制路径";
 "chat.file.keptCopyTitle" = "%@（当时保存的副本）";
+"chat.file.startTitle" = "%@（只显示开头 2 MB）";
 "chat.file.downloading" = "正在下载…";
 "chat.dir.empty" = "空目录";
 "chat.dir.truncated" = "仅显示前 500 项";
@@ -362,7 +363,6 @@
 
 /* Chat Media Viewer */
 "media.copyImage" = "复制图片";
-"media.shareImage" = "分享图片";
 "media.longImage" = "长图";
 "media.saveToPhotos" = "存储到照片";
 "media.savedToPhotos" = "已存储到照片";

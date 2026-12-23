@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import https from "node:https";
 import type { FileObject } from "../../../src/protocol.ts";
-import { handleIpc, type IpcRegistrar, onIpc, sendIpcEvent, type Trusted } from "./ipc-main.ts";
+import { answerIpcEvent, handleIpc, type IpcRegistrar, onIpc, type Trusted } from "./ipc-main.ts";
 import { say, textLanguage } from "./main-text.ts";
 import { agentForFingerprint, attachPinCheck, type HttpTarget, unbracketHost } from "./pinned-https.ts";
 
@@ -32,16 +32,6 @@ interface UncheckedUpload {
   readonly purpose?: unknown;
   readonly bytes?: unknown;
   readonly filePath?: unknown;
-}
-
-/** The window that asked, as far as progress needs it. */
-interface ProgressTarget {
-  isDestroyed(): boolean;
-  send(channel: string, ...args: unknown[]): void;
-}
-
-function isProgressTarget(sender: object): sender is ProgressTarget {
-  return "isDestroyed" in sender && typeof sender.isDestroyed === "function" && "send" in sender && typeof sender.send === "function";
 }
 
 /** Uploads raw binary bytes (or a local file path) over pinned-TLS `POST /v1/files` with byte-level progress. */
@@ -208,9 +198,7 @@ export function registerFileIpc({ ipcMain, trusted, getTarget, onOnline }: FileI
         bytes: payload.bytes instanceof Uint8Array ? payload.bytes : undefined,
         filePath: typeof payload.filePath === "string" && payload.filePath ? payload.filePath : undefined,
         onProgress: (progress) => {
-          if (uploadKey && isProgressTarget(sender) && !sender.isDestroyed()) {
-            sendIpcEvent(sender, "gooko:uploadProgress", { uploadKey, progress });
-          }
+          if (uploadKey) answerIpcEvent(sender, "gooko:uploadProgress", { uploadKey, progress });
         },
       });
     },

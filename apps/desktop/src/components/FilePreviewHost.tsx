@@ -1,5 +1,5 @@
 // Draws the open files (files/previewStore.ts), once for the whole window.
-import { lazy, Suspense, useEffect, useMemo, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useSyncExternalStore } from "react";
 import type { GookoClient } from "../client.ts";
 import type { FileSource } from "../files/fileSource.ts";
 import { closeAllFiles, closeFile, type OpenFile, onOpenFiles, openFiles } from "../files/previewStore.ts";
@@ -32,7 +32,19 @@ function OpenFileView({ client, file: { key, source, view } }: { client: GookoCl
     case "video":
       return <VideoViewer client={client} source={source} onClose={close} />;
     case "image":
-      return <Picture client={client} source={source} blob={view.blob} onClose={close} />;
+      return (
+        <ImageLightbox
+          open
+          onOpenChange={(next) => {
+            if (!next) close();
+          }}
+          client={client}
+          url={view.image.src}
+          name={source.name}
+          hostPath={source.path}
+          meta={view.size ? formatBytes(view.size) : undefined}
+        />
+      );
     case "dialog":
       return (
         <Suspense fallback={null}>
@@ -40,22 +52,4 @@ function OpenFileView({ client, file: { key, source, view } }: { client: GookoCl
         </Suspense>
       );
   }
-}
-
-function Picture({ client, source, blob, onClose }: { client: GookoClient; source: FileSource; blob: Blob; onClose: () => void }) {
-  const url = useMemo(() => URL.createObjectURL(blob), [blob]);
-  useEffect(() => () => URL.revokeObjectURL(url), [url]);
-  return (
-    <ImageLightbox
-      open
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-      client={client}
-      url={url}
-      name={source.name}
-      hostPath={source.path}
-      meta={formatBytes(blob.size)}
-    />
-  );
 }

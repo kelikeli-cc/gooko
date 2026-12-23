@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, describe, test } from "node:test";
 import { FILE_APPS, fileAppBundleIds, listedFileApps } from "../apps/desktop/electron/file-apps.ts";
+import { createFileCopies } from "../apps/desktop/electron/file-copies.ts";
 import { type OsBridgeDeps, registerOsBridge } from "../apps/desktop/electron/os-bridge.ts";
 import { type FileMenuFacts, fileMenuRows } from "../apps/desktop/src/files/fileMenu.ts";
 
@@ -72,7 +73,9 @@ describe("Quick Look", () => {
   let local = true;
   const shown: string[][] = [];
   const handlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>();
-  const quickLook = (target: unknown) => handlers.get("gooko:quickLook")?.({}, target);
+  const quickLook = (target: unknown) => handlers.get("gooko:quickLook")?.({ sender: {} }, target);
+  const served: Record<string, string> = { "gooko-file://files/report": "%PDF", "gooko-file://files/app": "x", "gooko-file://files/empty": "" };
+  const elsewhere = (name: string, id: string) => ({ name, urls: [`gooko-file://files/${id}`], job: "1" });
 
   before(() => {
     root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "gooko-file-actions-")));
@@ -85,7 +88,10 @@ describe("Quick Look", () => {
     process.env.TMPDIR = path.join(root, "tmp");
     Object.defineProperty(process, "platform", { ...platform, value: "darwin" });
     const deps = {
-      ipcMain: { handle: (channel: string, handler: (event: unknown, ...args: unknown[]) => unknown) => void handlers.set(channel, handler) },
+      ipcMain: {
+        on: () => undefined,
+        handle: (channel: string, handler: (event: unknown, ...args: unknown[]) => unknown) => void handlers.set(channel, handler),
+      },
       shell: {},
       trusted: () => true,
       isLocalSession: () => local,
@@ -94,6 +100,15 @@ describe("Quick Look", () => {
       isLoopbackHost: () => false,
       thirdPartyNotices: () => undefined,
       getWindow: () => ({ previewFile: (file: string, name?: string) => void shown.push([file, name ?? ""]) }),
+      copies: createFileCopies({
+        fetchFile: async (request) => {
+          const body = served[request.url];
+          return new Response(body ?? "not found", { status: body === undefined ? 404 : 200, headers: { "content-length": String(body?.length ?? 0) } });
+        },
+        chooseTarget: async () => undefined,
+        markDownloaded: async () => undefined,
+        onDownloaded: () => undefined,
+      }),
     };
     registerOsBridge(deps as unknown as OsBridgeDeps);
   });
@@ -117,16 +132,16 @@ describe("Quick Look", () => {
     assert.equal(shown.length, 0);
   });
 
-  test("with the server elsewhere, its path names nothing here; the bytes are kept as a private copy", async () => {
+  test("with the server elsewhere, its path names nothing here; a private copy is kept", async () => {
     local = false;
     assert.equal(await quickLook({ path: path.join(root, "report.pdf") }), false);
-    assert.equal(await quickLook({ name: "../季度 报告.pdf", bytes: new TextEncoder().encode("%PDF") }), true);
+    assert.equal(await quickLook(elsewhere("../季度 报告.pdf", "report")), true);
     const [file = "", name] = shown.pop() ?? [];
     assert.equal(name, "季度 报告.pdf");
     assert.equal(path.dirname(file), path.join(root, "tmp", "gooko-preview"));
     assert.equal(fs.statSync(file).mode & 0o777, 0o600);
-    assert.equal(await quickLook({ name: "Installer.app", bytes: new Uint8Array([1]) }), false);
-    assert.equal(await quickLook({ name: "empty.pdf", bytes: new Uint8Array() }), false);
+    assert.equal(await quickLook(elsewhere("Installer.app", "app")), false);
+    assert.equal(await quickLook(elsewhere("empty.pdf", "empty")), false);
     assert.equal(shown.length, 0);
   });
 });

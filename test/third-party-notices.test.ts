@@ -152,7 +152,10 @@ describe("third-party notices: Settings opens the app's file", () => {
     const handlers = new Map<string, (event: unknown) => Promise<boolean>>();
     const opened: string[] = [];
     registerOsBridge({
-      ipcMain: { handle: (channel: string, listener: (event: unknown) => Promise<boolean>) => handlers.set(channel, listener) },
+      ipcMain: {
+        handle: (channel: string, listener: (event: unknown) => Promise<boolean>) => handlers.set(channel, listener),
+        on: () => {},
+      },
       shell: {
         openPath: async (path: string) => {
           opened.push(path);

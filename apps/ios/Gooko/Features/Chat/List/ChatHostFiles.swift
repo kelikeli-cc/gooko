@@ -143,10 +143,12 @@ final class HostFilePreviewController: QLPreviewController, QLPreviewControllerD
     private let item: HostFileItem
 
     init(file: URL, copy: Bool) {
+        let shown = Self.readable(file)
+        let name = file.lastPathComponent
         item = HostFileItem(
-            previewItemURL: Self.readable(file),
-            previewItemTitle: copy
-                ? L10n.t("chat.file.keptCopyTitle", file.lastPathComponent) : file.lastPathComponent)
+            previewItemURL: shown.url,
+            previewItemTitle: shown.isCut
+                ? L10n.t("chat.file.startTitle", name) : copy ? L10n.t("chat.file.keptCopyTitle", name) : name)
         super.init(nibName: nil, bundle: nil)
         dataSource = self
     }
@@ -154,21 +156,43 @@ final class HostFilePreviewController: QLPreviewController, QLPreviewControllerD
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Quick Look goes by the extension and does not know most code ones: `main.go` shows as an icon, and it takes
-    /// `main.ts` for a video stream. Such a file is shown through a link to it that ends in `.txt`.
-    nonisolated static func readable(_ file: URL) -> URL {
+    /// Quick Look lays a text file out whole before it shows any of it.
+    private nonisolated static let maxTextBytes = 2 * 1024 * 1024
+
+    /// What Quick Look is given for a file. It goes by the extension and does not know most code ones: `main.go` shows as
+    /// an icon, and it takes `main.ts` for a video stream. Such a file is shown through a link to it that ends in `.txt`,
+    /// and only the start of a large text (`isCut`), named so that sharing it from there does not pass for the whole.
+    nonisolated static func readable(_ file: URL) -> (url: URL, isCut: Bool) {
         guard let kind = FilePreviewRules.kind(forName: file.lastPathComponent),
-            ["text", "markdown", "table"].contains(kind),
-            UTType(filenameExtension: file.pathExtension)?.conforms(to: .text) != true
-        else { return file }
+            ["text", "markdown", "table"].contains(kind)
+        else { return (file, false) }
+        let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+        if size > maxTextBytes, let start = startOfText(file) { return (start, true) }
+        if UTType(filenameExtension: file.pathExtension)?.conforms(to: .text) == true { return (file, false) }
         let text = file.appendingPathExtension("txt")
         try? FileManager.default.removeItem(at: text)
         do {
             try FileManager.default.linkItem(at: file, to: text)
-            return text
+            return (text, false)
         } catch {
-            return file
+            return (file, false)
         }
+    }
+
+    /// The first lines of a text in a file of their own.
+    private nonisolated static func startOfText(_ file: URL) -> URL? {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? handle.close() }
+        guard var data = try? handle.read(upToCount: maxTextBytes) else { return nil }
+        // To the end of a line, or at least not through the middle of a character.
+        if let end = data.lastIndex(of: UInt8(ascii: "\n")) {
+            data = data.prefix(through: end)
+        } else if let end = data.lastIndex(where: { $0 < 0x80 }) {
+            data = data.prefix(through: end)
+        }
+        let start = file.deletingLastPathComponent()
+            .appendingPathComponent("\(file.deletingPathExtension().lastPathComponent)-start.txt")
+        return (try? data.write(to: start)).map { start }
     }
 
     func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
@@ -273,7 +297,7 @@ final class HostFileLoadingController: UIViewController {
         loadViewIfNeeded()
         bar.isHidden = true
         status.text = message
-        status.textColor = .systemRed
+        status.textColor = .label
         button.configuration?.title = L10n.t("common.close")
     }
 

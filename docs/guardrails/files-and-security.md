@@ -4,7 +4,7 @@
 
 Read this before changing `src/files/`, the desktop file proxy (`apps/desktop/electron/file-proxy.ts`,
 `apps/desktop/electron/pinned-https.ts`, `apps/desktop/electron/file-upload.ts`,
-`apps/desktop/electron/file-disk-cache.ts`), the OS bridge (`apps/desktop/electron/os-bridge.ts`,
+`apps/desktop/electron/file-disk-cache.ts`, `apps/desktop/electron/file-copies.ts`), the OS bridge (`apps/desktop/electron/os-bridge.ts`,
 `apps/desktop/electron/open-in-apps.ts`, `apps/desktop/electron/file-apps.ts`,
 `apps/desktop/electron/blocked-open-exts.json`, `apps/desktop/electron/safe-preview-exts.json`), how a kind of file is
 previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.swift`.
@@ -63,12 +63,20 @@ previewed (`src/shared/file-preview.json`) or `apps/ios/Gooko/Store/FileCache.sw
   same identifiers, under the same conditions, and launches nothing. `gooko:openMediaInApp` accepts
   only extensions in `apps/desktop/electron/safe-preview-exts.json` and writes the preview `0600`.
   `gooko:openFileInApp` ("Open with") and `gooko:quickLook` take a path only when the server is on this Mac, else the
-  file's bytes, kept as a `0600` copy. They skip the blocked extensions and the execute bit because nothing is run: the
+  file's `gooko-file://` addresses: `apps/desktop/electron/file-copies.ts` fetches a `0600` copy (I9). They skip the blocked extensions and the execute bit because nothing is run: the
   app comes from the table in `apps/desktop/electron/file-apps.ts` and must read that kind of file, so a script reaches
   an editor and never Terminal. Do not add a terminal or a script runner to that table. On iOS, `FileCache`
-  keeps `maxDiskBytes` 100 MiB on disk and 40 MiB in memory, and opens a file through a hard link at
+  keeps `maxDiskBytes` 100 MiB on disk (a file used in the last two hours stays: it may be open) and 40 MiB in memory, and opens a file through a hard link at
   `open/<id>/<sanitizedDisplayName>`. It decodes a tall picture by its width, never past 16,384 pixels long or 16
   million in all (`decodedLongSide`), and for a small box only its top square (`topOnly`).
+- **I9 A large file never goes through memory whole.** The main process streams a copy or a download to a `.part` file
+  and renames it when complete; the window passes addresses, never bytes. Copies stop at `MAX_COPIES_BYTES` 2 GiB, each
+  and in all, and are pruned after a day; a download goes where the save panel says and is marked with
+  `com.apple.quarantine`. iOS writes originals to disk and maps them. A picture over `maxImagePixels`
+  (`src/shared/file-preview.json`, four bytes a pixel once drawn) is not drawn whole: its thumbnail or a card stands
+  in, and the server never sends such an original as a thumbnail (`src/files/thumbs.ts`). Text is cut before it is laid
+  out: `MAX_TEXT_LINES` and `markdownStart` (`apps/desktop/src/files/fileSource.ts`), `isHighlightable` for colors, and
+  the first 2 MB on iOS.
 
 ## Before you change it
 

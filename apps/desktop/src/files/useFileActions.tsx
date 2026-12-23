@@ -1,5 +1,5 @@
 // The actions on a file and the menu that offers them (fileMenu.ts says which). On the server's own Mac an app gets the
-// file itself; with the server on another machine it gets a copy of the bytes, kept in a temporary folder.
+// file itself; with the server on another machine it gets a copy, kept in a temporary folder.
 import { useEffect } from "react";
 import type { MenuItem } from "@/components/ui/Menu";
 import { toast } from "@/components/ui/Toaster";
@@ -12,12 +12,11 @@ import safePreviewExts from "../../electron/safe-preview-exts.json";
 import type { GookoClient } from "../client.ts";
 import { type Translate, useT } from "../i18n.ts";
 import { type FileMenuRow, fileMenuRows } from "./fileMenu.ts";
-import { copyImageToClipboard, type FileSource, fileNameFor, kindOf, openSource, saveBlob, sourceUrls } from "./fileSource.ts";
+import { copyImageToClipboard, type FileSource, kindOf, sourceUrls } from "./fileSource.ts";
+import { transfer } from "./transfers.ts";
 
 const BLOCKED_OPEN_EXTS = new Set(blockedOpenExts);
 const SAFE_PREVIEW_EXTS = new Set(safePreviewExts);
-/** The largest copy the main process keeps for another app (electron/os-bridge.ts). */
-const MAX_COPY_BYTES = 200 * 1024 * 1024;
 
 /** As the lists spell it: `.pdf`. */
 const extOf = (name: string) => `.${extensionOf(name)}`;
@@ -29,37 +28,27 @@ function opensByDefault(source: FileSource, isLocal: boolean): boolean {
   return kind === "image" || kind === "video" || (isLocal && Boolean(source.path)) || SAFE_PREVIEW_EXTS.has(extOf(source.name));
 }
 
-/** Gives the file to the main process: by path, else as bytes; false when it took neither. */
+/** Gives the file to the main process: by path, else to copy from the server; false when it took neither. */
 async function handOver(client: GookoClient, source: FileSource, give: (target: FileTarget) => Promise<boolean>): Promise<boolean> {
   if (client.isLocal && source.path && (await give({ path: source.path }))) return true;
-  if ((source.size ?? 0) > MAX_COPY_BYTES) return false;
-  const { response, mediaType } = await openSource(source);
-  if (Number(response.headers.get("content-length")) > MAX_COPY_BYTES) {
-    void response.body?.cancel().catch(() => undefined);
-    return false;
-  }
-  return give({ name: fileNameFor(source.name, mediaType), bytes: new Uint8Array(await response.arrayBuffer()) });
+  // Stopping it was the person's choice: nothing failed.
+  return (await transfer(client, source, "media.fetching", give)) !== false;
 }
 
 export const quickLook = (client: GookoClient, source: FileSource) => handOver(client, source, (target) => client.files.quickLook(target));
 
 export async function openInDefaultApp(client: GookoClient, source: FileSource): Promise<boolean> {
   if (!opensByDefault(source, client.isLocal)) return false;
-  return handOver(client, source, (target) =>
-    "path" in target
-      ? client.openLocalPath(target.path)
-      : SAFE_PREVIEW_EXTS.has(extOf(target.name))
-        ? client.files.openCopy(target.name, target.bytes)
-        : Promise.resolve(false),
-  );
+  return handOver(client, source, (target) => ("path" in target ? client.openLocalPath(target.path) : client.files.openCopy(target)));
 }
 
-/** Saves the file to Downloads and returns the name it got. */
-async function downloadFile(source: FileSource): Promise<string> {
-  const { response, mediaType } = await openSource(source);
-  const name = fileNameFor(source.name, mediaType);
-  saveBlob(await response.blob(), name);
-  return name;
+/** Saves the file where the person says and returns the name it got; undefined when they changed their mind. */
+async function downloadFile(client: GookoClient, source: FileSource): Promise<string | undefined> {
+  const name = await transfer(client, source, "media.downloading", (target) => client.files.download(target)).catch((error: unknown) => {
+    // Electron puts the channel in front of the main process's own words.
+    throw new Error(String(error).replace(/^Error: (Error invoking remote method '[^']+': )?(Error: )?/, ""));
+  });
+  return name === "stopped" ? undefined : name;
 }
 
 // The apps this Mac has, asked once when the first file shows and again whenever a menu opens (the main process keeps
@@ -82,8 +71,10 @@ async function perform(action: FileAction, client: GookoClient, source: FileSour
       return openInDefaultApp(client, source);
     case "reveal":
       return source.path ? client.revealInFinder(source.path) : false;
-    case "download":
-      return t("media.fileDownloaded", { name: await downloadFile(source) });
+    case "download": {
+      const name = await downloadFile(client, source);
+      return name === undefined || t("media.fileDownloaded", { name });
+    }
     case "copyImage":
       await copyImageToClipboard(sourceUrls(source)[0] ?? "");
       return t("media.imageCopied");

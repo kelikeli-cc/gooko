@@ -146,7 +146,7 @@ const styles = stylex.create({
   error: {
     paddingBlock: 16,
     fontSize: 13,
-    color: colors.danger,
+    color: colors.ink,
   },
   empty: {
     paddingBlock: 24,

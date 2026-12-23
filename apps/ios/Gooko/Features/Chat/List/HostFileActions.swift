@@ -98,15 +98,20 @@ struct HostFileActions {
         case picture(UIImage)
     }
 
-    /// The file itself where every app can read it, so an animation still moves; other formats as a picture. Read away
-    /// from the main actor: it is the original, however large.
+    /// The pasteboard holds the file in memory, and so does the app it is pasted into.
+    private nonisolated static let maxCopiedBytes = 50 * 1024 * 1024
+    private nonisolated static let maxCopiedSide: CGFloat = 8192
+
+    /// The file itself where every app can read it, so an animation still moves; other formats and larger files as a
+    /// picture. Read away from the main actor.
     private nonisolated static func copied(_ url: URL) async -> Copied? {
         await Task.detached(priority: .userInitiated) { () -> Copied? in
-            guard let data = try? Data(contentsOf: url) else { return nil }
-            if let type = UTType(filenameExtension: url.pathExtension), [.png, .jpeg, .gif].contains(type) {
+            if let type = UTType(filenameExtension: url.pathExtension), [.png, .jpeg, .gif].contains(type),
+                let data = try? Data(contentsOf: url, options: .mappedIfSafe), data.count <= maxCopiedBytes
+            {
                 return .file(data, type: type.identifier)
             }
-            return UIImage(data: data).map { .picture($0) }
+            return FileCache.decode(at: url, maxPixelSize: maxCopiedSide, topOnly: false).map { .picture($0.image) }
         }.value
     }
 

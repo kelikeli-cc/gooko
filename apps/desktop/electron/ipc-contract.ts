@@ -43,8 +43,23 @@ export interface UploadBinaryPayload {
   readonly filePath?: string;
 }
 
-/** A file for Quick Look or an app: its path when the server is on this Mac, else its bytes, which are kept as a copy. */
-export type FileTarget = { readonly path: string } | { readonly name: string; readonly bytes: Uint8Array };
+/** A file the main process fetches itself: its `gooko-file://` addresses, best first. */
+export interface RemoteFileTarget {
+  readonly name: string;
+  readonly urls: readonly string[];
+  /** Names the transfer, for its progress and to stop it. */
+  readonly job: string;
+}
+
+/** A file for Quick Look or an app: its path when the server is on this Mac, else where to copy it from. */
+export type FileTarget = { readonly path: string } | RemoteFileTarget;
+
+/** How far a transfer is; `total` is unknown for a file of unknown size. */
+export interface FileProgress {
+  readonly job: string;
+  readonly received: number;
+  readonly total?: number;
+}
 
 export interface UploadProgress {
   readonly uploadKey: string;
@@ -100,7 +115,13 @@ export interface DesktopBridge {
   openFileInApp?(target: FileTarget, app: string): Promise<boolean>;
   /** Shows a file in macOS Quick Look; false where there is none, or for a kind it cannot draw. */
   quickLook?(target: FileTarget): Promise<boolean>;
-  openMediaInApp?(payload: { name: string; bytes: Uint8Array }): Promise<boolean>;
+  /** Opens a copy of the file in the default app; only formats that are safe to open (safe-preview-exts.json). */
+  openMediaInApp?(target: RemoteFileTarget): Promise<boolean>;
+  /** Asks where to save the file and saves it there; the name it got, or undefined when the person cancelled. */
+  downloadFile?(target: RemoteFileTarget): Promise<string | undefined>;
+  /** Stops a transfer (`RemoteFileTarget.job`); its call then answers as if refused. */
+  stopFileTransfer?(job: string): void;
+  onFileProgress?(listener: (progress: FileProgress) => void): () => void;
   /** Opens the packaged app's THIRD_PARTY_NOTICES.txt with the system; false when there is none (a development run). */
   openThirdPartyNotices?(): Promise<boolean>;
   readPairingClipboard?(): Promise<SafePairLink | undefined>;
@@ -176,6 +197,7 @@ export interface IpcInvokeMap {
   "gooko:openInApp": Asks<"openInApp">;
   "gooko:openInApps": Asks<"openInApps">;
   "gooko:openMediaInApp": Asks<"openMediaInApp">;
+  "gooko:downloadFile": Asks<"downloadFile">;
   "gooko:fileApps": Asks<"fileApps">;
   "gooko:openFileInApp": Asks<"openFileInApp">;
   "gooko:quickLook": Asks<"quickLook">;
@@ -204,6 +226,7 @@ export interface IpcInvokeMap {
 export interface IpcSendMap {
   "gooko:consumePairLink": Tells<"consumePairLink">;
   "gooko:online": Tells<"notifyOnline">;
+  "gooko:stopFileTransfer": Tells<"stopFileTransfer">;
   "gooko:comeForward": Tells<"comeForward">;
   "gooko:theme": Tells<"setTheme">;
   "gooko:language": Tells<"setLanguage">;
@@ -224,6 +247,7 @@ export interface IpcEventMap {
   "gooko:updateState": [state: DesktopUpdateState];
   "gooko:localInstallProgress": [step: LocalInstallStep];
   "gooko:uploadProgress": [payload: UploadProgress];
+  "gooko:fileProgress": [progress: FileProgress];
   "gooko:dismissMediaOverlay": [];
   "gooko:openSettings": [section: MenuSettingsSection];
 }

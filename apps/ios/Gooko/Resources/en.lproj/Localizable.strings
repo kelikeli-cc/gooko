@@ -229,6 +229,7 @@
 "chat.file.saveToFiles" = "Save to Files";
 "chat.file.copyPath" = "Copy path";
 "chat.file.keptCopyTitle" = "%@ (saved copy)";
+"chat.file.startTitle" = "%@ (first 2 MB)";
 "chat.file.downloading" = "Downloading…";
 "chat.dir.empty" = "Empty folder";
 "chat.dir.truncated" = "Showing first 500 items";
@@ -362,7 +363,6 @@
 
 /* Chat Media Viewer */
 "media.copyImage" = "Copy image";
-"media.shareImage" = "Share image";
 "media.longImage" = "Long image";
 "media.saveToPhotos" = "Save to Photos";
 "media.savedToPhotos" = "Saved to Photos";

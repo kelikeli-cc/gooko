@@ -11,6 +11,7 @@ enum FilePreviewRules {
         }
 
         var tallImage = TallImage(ratio: 2.5, box: 240)
+        var maxImagePixels: CGFloat = 120_000_000
         var extensions: [String: [String]] = [:]
         var names: [String: [String]] = [:]
         var icons: [String: String] = [:]
@@ -31,7 +32,9 @@ enum FilePreviewRules {
 
     /// The kind of a file by its name (`pdf`, `table`, `text`, …); nil for one the table does not know.
     static func kind(forName pathOrName: String) -> String? {
-        let name = (pathOrName.split(separator: "/").last ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+        let name = (pathOrName.split(separator: "/", omittingEmptySubsequences: false).last ?? "").trimmingCharacters(
+            in: .whitespaces
+        ).lowercased()
         if let kind = kindByName[name] { return kind }
         // A leading dot is a hidden file's (`.env`), not an extension's.
         guard let dot = name.lastIndex(of: "."), dot > name.startIndex else { return nil }
@@ -45,6 +48,11 @@ enum FilePreviewRules {
 
     /// The side of the square a tall picture is cut to in a conversation, in points.
     static var tallImageBox: CGFloat { table.tallImage.box }
+
+    /// Decoded whole it would take hundreds of megabytes (four bytes a pixel), more than a phone gives an app.
+    static func isOversized(_ size: CGSize) -> Bool {
+        size.width * size.height > table.maxImagePixels
+    }
 
     /// A long screenshot or poster, by its width over its height: shown cut to its top in a conversation, and by width
     /// with scrolling when opened.
