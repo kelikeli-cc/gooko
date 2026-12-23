@@ -12,6 +12,8 @@ export interface PlannedSessionWorktree {
   readonly base?: string;
   /** A branch of its own for this repository (default: the session's shared branch). */
   readonly branch?: string;
+  /** A finished session taken up again (src/sessions/revive.ts): `branch` is this worktree's own, to check out or to make. */
+  readonly revived?: "checkout" | "new";
 }
 
 /** A planned worktree's copy and setup work: what gets copied in and which script runs. */

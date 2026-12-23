@@ -494,6 +494,22 @@ export class Tasks {
     this.#changed();
   }
 
+  /** The finished task of a session, if that is where it stands. */
+  finishedOf(sessionId: string): TaskRow | undefined {
+    const task = this.#store.ofSession(sessionId) ?? this.#store.leftBy(sessionId);
+    return task?.doneAt ? task : undefined;
+  }
+
+  /** A session whose folder was put away is carried on: its task is open again, with it at work on it. */
+  revived(session: Parameters<Tasks["forSession"]>[0]): void {
+    const task = this.#store.ofSession(session.id) ?? this.#store.leftBy(session.id);
+    if (!task) return void this.forSession(session);
+    this.leftover.delete(session.id);
+    const open = { doneAt: null, doneBy: null, archivedAt: null, ...this.#cleared(task) };
+    this.#store.update(task.id, { sessionId: session.id, pastSessions: task.pastSessions.filter((id) => id !== session.id), ...open }, this.#now());
+    this.#changed();
+  }
+
   /** Renamed by its person where they see it (a session's header, a task's card): the task and its session keep one name. */
   renamedSession(sessionId: string, title: string): void {
     const task = this.#store.ofSession(sessionId);

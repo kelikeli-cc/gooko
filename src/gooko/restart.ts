@@ -22,6 +22,8 @@ export function settleAfterRestart(home: GookoHome, store: Store, activeAssistan
     if (row.status !== "preparing") continue;
     store.setStatus(row.id, "failed", pick(SETUP_CUT_OFF, personLanguage(home, store, row.userId)));
     cutOff.push(row);
+    // What was sent to it while its folder was being set up again reaches nobody by itself: shown as not sent.
+    for (const command of store.undeliveredCommands(row.id, new Set())) store.setCommandState(command.key, "interrupted");
   }
   for (const pending of store.listConversationsWithFirstMessage()) {
     const trimmed = pending.message.trim();

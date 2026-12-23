@@ -420,6 +420,7 @@ describe("HITL request_secret gate, stop_session, and run read-only routine insp
       const sendCalls: string[] = [];
       const peerCtx = {
         ...ctx,
+        tasks: { finishedOf: () => undefined },
         host: {
           ...ctx.host,
           isRunning: () => false,

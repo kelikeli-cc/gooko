@@ -39,6 +39,8 @@ export interface CommandInputMeta {
   readonly includeAssistantPrefix?: boolean;
   /** D16: if true, refuse cleanly at delivery time (`not_running`) unless the conversation is currently running a turn. */
   readonly onlyIfRunning?: boolean;
+  /** Refused rather than taking a finished session up again (nobody's person asked for that). */
+  readonly onlyIfOpen?: boolean;
 }
 
 export interface PreparedCommand {

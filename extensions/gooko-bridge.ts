@@ -359,7 +359,7 @@ const sessionTools = [
     name: "send_to_session",
     label: "Message session",
     description:
-      "Send a message to a session. Default: a new prompt (queued after its current run if it is busy). mode=steer: delivered into the run in progress.",
+      "Send a message to a session. Default: a new prompt (queued after its current run if it is busy). mode=steer: delivered into the run in progress. A finished one is carried on in the same conversation, its folder set up again if it was put away; only when your person asked for more of it.",
     parameters: Type.Object({
       session: Type.String({ description: "Session id from list_sessions or create_session" }),
       message: Type.String({ description: "Prompt or steering instruction for the session" }),

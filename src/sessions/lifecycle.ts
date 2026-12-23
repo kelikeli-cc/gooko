@@ -16,6 +16,7 @@ import { mainOf } from "../people.ts";
 import { branchExists } from "../projects/common.ts";
 import {
   allocateSessionWorktrees,
+  checkoutRepoWorktree,
   copyIgnoredFiles,
   createRepoWorktree,
   createWorktree,
@@ -38,6 +39,7 @@ import { personLanguage } from "../reply-language.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
 import { expandPath, loadSettings } from "../settings.ts";
 import type { ConversationRow, Store } from "../store.ts";
+import { withSessionFolders } from "./folders.ts";
 import { type PlannedSessionWorktree, plannedSteps, setupItems } from "./layout.ts";
 import type { SessionRunner } from "./runner.ts";
 import { safeRealPath } from "./workspace.ts";
@@ -81,6 +83,8 @@ export interface SessionLifecycleContext {
   readonly nextSetupAttemptId: () => number;
   readonly trackJob: (job: Promise<void>) => void;
   readonly trashLedger: () => string;
+  /** A finished session is being carried on: its task is open again. */
+  readonly revived: (row: ConversationRow) => void;
   readonly projectsChanged: () => void;
   readonly scheduleWarmRefill: (projectId: string) => void;
   readonly updatePrCache: (id: string, pr?: PrInfo) => void;
@@ -311,6 +315,8 @@ export async function runSessionSetup(
     const existing = ctx.store.conversation(id);
     const workspaces: SessionWorkspace[] = [...(existing?.workspaces ?? [])];
     const extraDirs = [...(existing?.extraDirs ?? [])];
+    // It works in a folder that is no worktree (the project's own): the ones it added are none of them its working folder.
+    const elsewhere = workspaces.some((w) => w.primary && !w.worktree);
     const created = (repo: string) => workspaces.find((w) => w.worktree && safeRealPath(w.repo) === safeRealPath(repo) && existsSync(w.path));
     const missing = plans.filter((plan) => !created(plan.repo));
     // Warm-claimed primary worktrees whose setup does not need to run again.
@@ -322,7 +328,8 @@ export async function runSessionSetup(
         root: project.worktrees,
         slug,
         branchPrefix: project.branchPrefix,
-        branchName: request.branch ?? firstPlan.branch,
+        // One taken up again has its branches already.
+        branchName: plans.some((plan) => plan.revived) ? undefined : (request.branch ?? firstPlan.branch),
         repos: plans.map((plan) => plan.repo),
         reuseDir: existing?.sessionDir ?? undefined,
         reuseBranch: existing?.branch ?? undefined,
@@ -334,9 +341,9 @@ export async function runSessionSetup(
       await Promise.all(
         pendingPlans.map(async ({ plan, index }) => {
           if (controller.signal.aborted || !isCurrent()) return;
-          const isFirst = index === 0;
+          const isFirst = index === 0 && !elsewhere;
           const folder = projectFolder(project, plan.repo);
-          const branch = plan.branch && !isFirst ? plan.branch : layout.branch;
+          const branch = plan.branch && (!isFirst || plan.revived) ? plan.branch : layout.branch;
           const target = { path: layout.paths[index]!, branch };
           const onStage = (stage: "fetch" | "worktree", detail?: string) => {
             const label = multi ? `${plan.name}: ${detail ?? ""}` : detail;
@@ -347,7 +354,10 @@ export async function runSessionSetup(
             }
           };
           let base: string | undefined;
-          if (plan.isPrimary) {
+          if (plan.revived === "checkout") {
+            await checkoutRepoWorktree({ repo: plan.repo, ...target, signal: controller.signal, onStage }, env);
+            base = plan.base ?? (plan.isPrimary ? project.base : undefined);
+          } else if (plan.isPrimary) {
             const made = await createWorktree(project, target, env, {
               baseOverride: plan.base,
               signal: controller.signal,
@@ -377,10 +387,13 @@ export async function runSessionSetup(
             ...(base ? { base } : {}),
             ...(isFirst ? { primary: true } : {}),
           };
+          // One that is gone from the disk (a session taken up again) gives its place to this one.
+          const before = workspaces.findIndex((w) => w.worktree && safeRealPath(w.repo) === safeRealPath(plan.repo));
+          const old = before >= 0 ? workspaces.splice(before, 1)[0]?.path : undefined;
           workspaces.push(ws);
           workspaces.sort((a, b) => (planOrder.get(safeRealPath(a.repo)) ?? 999) - (planOrder.get(safeRealPath(b.repo)) ?? 999));
           if (!isFirst) {
-            const at = extraDirs.findIndex((d) => safeRealPath(d) === safeRealPath(plan.repo));
+            const at = extraDirs.findIndex((d) => safeRealPath(d) === safeRealPath(plan.repo) || d === old);
             if (at >= 0) extraDirs[at] = target.path;
             else if (!extraDirs.includes(target.path)) extraDirs.push(target.path);
           }
@@ -591,9 +604,6 @@ export function sessionWorktreeList(row: ConversationRow, project?: Project): Se
   return [];
 }
 
-/** Serializes mid-session worktree additions per session so concurrent clicks cannot race on workspaces or leak worktrees. */
-const addingSessionWorktrees = new Map<string, Promise<unknown>>();
-
 export interface AddSessionWorktreeOptions {
   readonly repo: string;
   readonly base?: string;
@@ -618,14 +628,7 @@ const shellQuote = (arg: string) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${ar
 
 /** Lazily creates an isolated worktree for an additional Git source folder inside an already-running session. */
 export async function addSessionWorktree(ctx: SessionLifecycleContext, id: string, options: AddSessionWorktreeOptions): Promise<AddedSessionWorktree> {
-  const prev = addingSessionWorktrees.get(id) ?? Promise.resolve();
-  const job = prev.catch(() => undefined).then(() => addSessionWorktreeUnlocked(ctx, id, options));
-  const settled = job.catch(() => undefined);
-  addingSessionWorktrees.set(id, settled);
-  void settled.finally(() => {
-    if (addingSessionWorktrees.get(id) === settled) addingSessionWorktrees.delete(id);
-  });
-  return job;
+  return withSessionFolders(id, () => addSessionWorktreeUnlocked(ctx, id, options));
 }
 
 async function addSessionWorktreeUnlocked(ctx: SessionLifecycleContext, id: string, options: AddSessionWorktreeOptions): Promise<AddedSessionWorktree> {

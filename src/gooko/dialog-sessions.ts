@@ -7,10 +7,11 @@ import { toolEnv } from "../home.ts";
 import { MAX_BOT_ROUNDS } from "../projects/pr-watch.ts";
 import { gitFacts, loadProjects } from "../projects.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
-import { briefWithPersonWords, holdForOwner, holdStopForOwner, worktreeReply, yourPersonSaid } from "../sessions/news.ts";
+import { briefWithPersonWords, holdForOwner, holdStopForOwner, personSaidThisTurn, worktreeReply, yourPersonSaid } from "../sessions/news.ts";
 import { MAX_WAKES_PER_DAY, MIN_GAP_MS } from "../sessions/pr-follow.ts";
 import type { ConversationRow } from "../store.ts";
 import { taskCardForBrief } from "../tasks/dialog.ts";
+import { DONE_BY_SERVER } from "../tasks/state.ts";
 import { carriesOnInProject } from "../tasks/tasks.ts";
 import type { DialogTools, GookoDialogContext } from "./dialog.ts";
 import { clip, formatActorLabel, lastAssistantFromEntries, parseFolderWorktrees } from "./helpers.ts";
@@ -226,19 +227,33 @@ export async function handleSessionDialog(
         ...yourPersonSaid(ctx.store, row, found.id),
         git: primaryGit,
         ...(workspaceFacts ? { workspace_git: workspaceFacts } : {}),
-        ...(found.status === "archived" ? { archived: "Archived: its worktree is gone; what it said is still here." } : {}),
+        ...(found.status === "archived"
+          ? {
+              archived:
+                "Finished: its folder was put away; what it said is still here. When your person wants more of it, send_to_session carries it on with its folder set up again.",
+            }
+          : {}),
         last_reply: last ? clip(last.text, 3000) : undefined,
         last_error: last?.error,
-        // An archived one is asked nothing more (send_to_session refuses it).
+        // An archived one waits for no answer.
         ...(pendingQuestions.length > 0 && found.status !== "archived" ? { pending_questions: pendingQuestions } : {}),
         ...(pendingSecret ? { pending_secret: { name: pendingSecret.name, ...(pendingSecret.label ? { label: pendingSecret.label } : {}) } } : {}),
       };
     }
     case "send_to_session": {
-      const found = session();
+      const found = session("session", true);
       if (input.only_if_running === true && !ctx.host.isRunning(found.id)) {
         return { sent: false, reason: "not_running", note: "Session is not currently running a turn; nothing was sent." };
       }
+      const finished = ctx.tasks.finishedOf(found.id);
+      const asked = personSaidThisTurn(ctx.store, row.id) !== undefined;
+      // Finished is finished: it is taken up again on its person's word, not by an assistant that was woken or runs on a schedule.
+      if ((found.status === "archived" || (finished && finished.doneBy !== DONE_BY_SERVER)) && !asked)
+        return {
+          sent: false,
+          reason: "finished",
+          note: "This task is finished, and your person did not write to you this turn. Tell them what you found, or suggest_task it; carry it on once they ask for that.",
+        };
       const words = handedWords(0);
       const message = briefWithPersonWords(text("message")!, words.said);
       const ownerHeld = holdForOwner(ctx.store, (id) => ctx.host.isRunning(id), found.id, row.id);
@@ -275,9 +290,14 @@ export async function handleSessionDialog(
           sender,
           details: { kind: "peer", assistantId: sender.id, conversationId: sender.conversationId, name: sender.name },
           ...(onlyIfRunning ? { onlyIfRunning: true } : {}),
+          ...(asked ? {} : { onlyIfOpen: true }),
         },
       );
-      if (ack.t === "ack" && ack.status !== "failed") return { sent: true, disposition: ack.disposition ?? "queued" };
+      if (ack.t === "ack" && ack.status !== "failed") {
+        if (finished) ctx.tasks.revived(found);
+        const again = found.status === "archived" ? { note: "It was finished; its folder is being set up again and the message goes once that is ready." } : {};
+        return { sent: true, disposition: ack.disposition ?? "queued", ...again };
+      }
       undo();
       if (onlyIfRunning && ack.t === "ack" && ack.error === "not_running") {
         return { sent: false, reason: "not_running", note: "Session is not currently running a turn; nothing was sent." };
@@ -314,7 +334,7 @@ export async function handleSessionDialog(
     case "archive_session": {
       const { id } = session();
       const archived = await ctx.archive(id, { deleteBranch: input.delete_branch === true });
-      ctx.tasks.sessionGone(id);
+      if (ctx.store.conversation(id)?.status === "archived") ctx.tasks.sessionGone(id);
       return { result: archived.note };
     }
     default:

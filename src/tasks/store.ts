@@ -247,6 +247,14 @@ export class TaskStore {
     return row ? toRow(row) : undefined;
   }
 
+  /** The task a session worked on last, open or finished, that let go of it and has no other session now. */
+  leftBy(sessionId: string): TaskRow | undefined {
+    const rows = this.#db
+      .prepare("SELECT * FROM tasks WHERE session_id IS NULL AND owner = 'assistant' AND past_sessions LIKE ? ESCAPE '\\' ORDER BY updated_at DESC")
+      .all(`%"${sessionId.replace(/[\\%_]/g, "\\$&")}"%`) as Sql[];
+    return rows.map(toRow).find((task) => task.pastSessions.at(-1) === sessionId);
+  }
+
   /** The open task a session worked on before and no longer does (its `pastSessions` name it). */
   heldBefore(sessionId: string): TaskRow | undefined {
     const rows = this.#db

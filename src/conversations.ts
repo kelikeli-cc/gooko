@@ -186,6 +186,7 @@ export class ConversationHost {
   }
 
   listChanged(): void {
+    this.#turns.wake(); // a folder that was being set up may be there
     if (this.#listWatchers.size === 0) return;
     const list = this.list();
     for (const watcher of [...this.#listWatchers]) watcher(list);
@@ -534,11 +535,15 @@ export class ConversationHost {
     }
     if (this.#draining) return refuse(REFUSALS.restarting, { restarting: true });
     const row = this.#store.conversation(id);
-    if (!row || row.status === "archived") return refuse(REFUSALS.noConversation(id));
-    if (row.status === "preparing") return refuse(REFUSALS.preparing);
+    const writes = row?.kind === "session" && command.type !== "abort" && command.type !== "answer" && !meta?.onlyIfRunning && !meta?.onlyIfOpen;
+    if (!row || (row.status === "archived" && !(writes && this.#hooks.revive))) return refuse(REFUSALS.noConversation(id));
+    // A folder being set up again: what is sent waits for it (SessionTurns). A new session's first message goes first.
+    if (row.status === "preparing" && !(writes && !this.#store.hasFirstMessage(id))) return refuse(REFUSALS.preparing);
     if (row.status === "failed") return refuse(REFUSALS.setupFailed(row.error ?? ""));
     const runtime = this.#runtime(id);
-    if (runtime.retired) return refuse(REFUSALS.archiving);
+    const closing = writes && runtime.retired && row.status !== "archived" ? this.#hooks.closing?.(id) : undefined;
+    if (closing !== undefined) return closing.then(() => this.command(key, id, command, client, actor, answerWhenHeld, meta));
+    if (runtime.retired && row.status !== "archived") return refuse(REFUSALS.archiving);
     const blocked = this.#hooks.beforeCommand?.(id, command, actor);
     if (blocked) return refuse(blocked);
     // A tapped quick reply answers the turn it was offered under, not one that came after (plan D15).
@@ -565,6 +570,8 @@ export class ConversationHost {
         : resolvedFiles?.length
           ? { ...command, files: resolvedFiles }
           : command;
+    const gone = row.status === "archived" ? this.#hooks.revive?.(id) : undefined; // last: a message refused above takes nothing up
+    if (gone) return refuse(gone);
     // Recorded between the lookup above and here by a concurrent retry with the same key.
     if (!this.#store.recordCommand(key, id, stored, prepared?.recordMeta)) {
       if (command.type === "answer") this.#store.attention.releaseAnswerClaim(command.request, key, { silentChanged: true });
@@ -577,8 +584,7 @@ export class ConversationHost {
     if (command.type !== "abort" && command.type !== "answer" && fromPerson && prepared?.intent === "chat" && row.kind !== "run")
       this.#hooks.ownMessage?.(row, command.message);
     this.#inFlight.add(key);
-    // Stop does not wait behind a prompt hand-off (which can take minutes while Pi compacts first), and from this moment
-    // nothing queued before it is handed over.
+    // Stop does not wait behind a prompt hand-off (minutes, while Pi compacts); nothing queued before it is handed over.
     if (command.type === "abort") {
       runtime.stopEpoch += 1;
       runState.markActiveRunAborted(runtime.runs, actor);

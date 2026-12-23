@@ -607,12 +607,12 @@ export class Store {
   sessionPort(id: string, span: number, first = 42_000, blocks = 500): number | undefined {
     const row = this.#db.prepare("SELECT port, status FROM conversations WHERE id = ?").get(id) as { port: number | null; status: string } | undefined;
     if (!row) return undefined;
-    if (row.port) return row.port;
     const used = new Set(
       (this.#db.prepare("SELECT port FROM conversations WHERE port IS NOT NULL AND status != 'archived' AND id != ?").all(id) as { port: number }[]).map(
         (r) => r.port,
       ),
     );
+    if (row.port && !used.has(row.port)) return row.port; // else it was archived and taken up again, and another holds it now
     for (let i = 0; i < blocks; i += 1) {
       const port = first + i * span;
       if (used.has(port)) continue;

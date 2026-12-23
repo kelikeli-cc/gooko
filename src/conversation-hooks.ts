@@ -39,6 +39,10 @@ export interface HostHooks {
   launch?(row: ConversationRow): Promise<Launch>;
   /** Optional guard invoked before admitting a command; return an error string to reject it. */
   beforeCommand?(id: string, command: Command, actor: CommandActor): LocalText | undefined;
+  /** A finished session whose folder was put away is written in: it is set up again in the background, or why it cannot be. */
+  revive?(id: string): LocalText | undefined;
+  /** A session being put away: ends once it is marked archived, or is not going to be (what is sent meanwhile keeps its order). */
+  closing?(id: string): Promise<unknown> | undefined;
   /** A message the conversation's person typed themselves on one of their devices was admitted. */
   ownMessage?(row: ConversationRow, message: string): void;
   /** A request from the bridge extension (`gooko:<method>`); the answer goes back as JSON. */

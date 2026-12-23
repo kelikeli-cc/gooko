@@ -58,8 +58,9 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
     }
     case "archive_session": {
       const archived = await ctx.archive(need("conversation"), { deleteBranch: bool("deleteBranch"), language: client.language });
-      // Its task lets go of it at once (it is "to be resumed" from this answer on, not a moment later).
-      ctx.tasks.sessionGone(need("conversation"));
+      // Its task lets go of it at once (it is "to be resumed" from this answer on, not a moment later), unless it was
+      // written in again while its folder was being cleaned up.
+      if (ctx.store.conversation(need("conversation"))?.status === "archived") ctx.tasks.sessionGone(need("conversation"));
       return archived;
     }
     case "rename_session": {
