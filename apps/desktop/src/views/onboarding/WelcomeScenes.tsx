@@ -1,19 +1,21 @@
 // The right half of the welcome screen: what Gooko does, as three short scenes in turn. Each is one thing asked and the
-// work that comes of it, drawn as itself and not as the app's window: a folder sorted, a file fetched to a phone, two
-// documents written. What follows is timed to its cause: folders are counted as the step about them runs, a file comes over
-// once it is found. A picture, not controls: hidden from screen readers, and gone in a narrow window.
+// work that comes of it, drawn as itself and not as the app's window: two tasks at once, a document on the computer summed
+// up on the phone, and what runs by itself every morning. They need nothing set up but an account, and are told as one
+// story: what the first scene did is in the last one's list. What follows is timed to its cause: a card waits for a yes
+// once its last step is done, a file comes over once it is found. A picture, not controls: hidden from screen readers, and
+// gone in a narrow window.
 
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useEffect, useState } from "react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Spinner } from "@/components/ui/Spinner";
-import { IconArrowUp, IconCheckCircle2, IconFileText, IconFolder1 } from "@/icons/central";
+import { IconArrowUp, IconCheckCircle2, IconClock, IconFileText, IconFolder1 } from "@/icons/central";
 import { DEFAULT_GOOKO } from "../../components/GookoIdentity.tsx";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { Icon, type IconComponent } from "../../icon.tsx";
 import { sceneStyles as styles } from "./WelcomeScenes.styles.ts";
 
-const SCENES = [TidyScene, AwayScene, WritingScene];
+const SCENES = [TogetherScene, AwayScene, DailyScene];
 /** Time to watch one through and read it, then the fade before the next. */
 const SCENE_MS = 8_000;
 const FADE_MS = 240;
@@ -50,46 +52,53 @@ export function WelcomeScenes() {
   );
 }
 
-/** `at`: when its files are in it, as the step says so. With the duplicates they make the 128. */
-const FOLDERS: readonly { name: PlainMessageKey; count: number; at: number }[] = [
-  { name: "onboarding.preview.folderImages", count: 56, at: 2050 },
-  { name: "onboarding.preview.folderDocs", count: 41, at: 2210 },
-  { name: "onboarding.preview.folderInstallers", count: 17, at: 2340 },
-];
-
-function TidyScene() {
+function TogetherScene() {
   const t = useT();
   return (
     <>
-      <Ask at={150}>{t("onboarding.preview.ask")}</Ask>
-      <div {...stylex.props(styles.card, styles.arrive, styles.at(650))}>
-        <span {...stylex.props(styles.cardHead)}>
-          <Face size={22} />
-          {t("onboarding.preview.tidyTitle")}
-        </span>
-        <span {...stylex.props(styles.steps)}>
-          <Step doneAt={1700}>{t("onboarding.preview.step1")}</Step>
-          <Step at={1620} doneAt={2700}>
-            {t("onboarding.preview.step2")}
-          </Step>
-          <Step at={2620} doneAt={3500}>
-            {t("onboarding.preview.step3")}
-          </Step>
-        </span>
-        <span {...stylex.props(styles.folders)}>
-          {FOLDERS.map(({ name, count, at }) => (
-            <span key={name} {...stylex.props(styles.folder)}>
-              <Icon icon={IconFolder1} size={18} className={stylex.props(styles.quiet, styles.flush).className} />
-              <span {...stylex.props(styles.folderText)}>
-                <span {...stylex.props(styles.folderName)}>{t(name)}</span>
-                <span {...stylex.props(styles.count, styles.fadeIn, styles.at(at))}>{count}</span>
-              </span>
-            </span>
-          ))}
-        </span>
+      <Ask at={150}>{t("onboarding.preview.togetherAsk")}</Ask>
+      <div {...stylex.props(styles.pair, styles.arrive, styles.at(650))}>
+        <Task
+          title={t("onboarding.preview.loginTitle")}
+          steps={[
+            { key: "onboarding.preview.loginStep1", doneAt: 1500 },
+            { key: "onboarding.preview.loginStep2", doneAt: 2400 },
+            { key: "onboarding.preview.testStep", doneAt: 3000 },
+          ]}
+        />
+        <Task
+          title={t("onboarding.preview.darkTitle")}
+          steps={[
+            { key: "onboarding.preview.darkStep1", doneAt: 1950 },
+            { key: "onboarding.preview.darkStep2", doneAt: 2800 },
+            { key: "onboarding.preview.testStep", doneAt: 3500 },
+          ]}
+        />
       </div>
-      <Reply at={3800}>{t("onboarding.preview.reply")}</Reply>
+      <Reply at={3950}>{t("onboarding.preview.togetherReply")}</Reply>
     </>
+  );
+}
+
+/** One of the tasks: a step comes as the one before it ends, and after the last the card waits for the person. */
+function Task({ title, steps }: { title: string; steps: readonly { key: PlainMessageKey; doneAt: number }[] }) {
+  const t = useT();
+  const over = steps.at(-1)!.doneAt + 150;
+  return (
+    <span {...stylex.props(styles.task)}>
+      <span {...stylex.props(styles.taskBody)}>
+        <span {...stylex.props(styles.taskTitle)}>{title}</span>
+        {steps.map(({ key, doneAt }, i) => (
+          <Step key={key} at={i > 0 ? steps[i - 1]!.doneAt - 80 : undefined} doneAt={doneAt}>
+            {t(key)}
+          </Step>
+        ))}
+      </span>
+      <span {...stylex.props(styles.taskFoot)}>
+        <span {...stylex.props(styles.status, styles.busy, styles.at(over))}>{t("onboarding.preview.working")}</span>
+        <span {...stylex.props(styles.status, styles.waiting, styles.fadeIn, styles.at(over))}>{t("onboarding.preview.review")}</span>
+      </span>
+    </span>
   );
 }
 
@@ -131,10 +140,13 @@ function AwayScene() {
             {t("onboarding.preview.awayStep")}
           </Step>
           <span {...stylex.props(styles.attachment, styles.comeOver, styles.at(2480))}>
-            <Icon icon={IconFileText} size={16} className={stylex.props(styles.quiet).className} />
-            {t("onboarding.preview.awayFile")}
+            <span {...stylex.props(styles.attachmentName)}>
+              <Icon icon={IconFileText} size={16} className={stylex.props(styles.quiet).className} />
+              {t("onboarding.preview.awayFile")}
+            </span>
+            <Points of={["onboarding.preview.point1", "onboarding.preview.point2", "onboarding.preview.point3"]} at={2800} />
           </span>
-          <Reply at={3100}>{t("onboarding.preview.awayReply")}</Reply>
+          <Reply at={3600}>{t("onboarding.preview.awayReply")}</Reply>
           <span {...stylex.props(styles.phoneComposer)}>
             {t("composer.placeholder")}
             <span {...stylex.props(styles.phoneSend)}>
@@ -156,65 +168,43 @@ const FileRow = ({ icon, width }: { icon: IconComponent; width: number }) => (
   </span>
 );
 
-/** The lines of a page, in percent of its width (0 is a blank one). Each is written as the one before ends, a long one for longer. */
-const LINES = [46, 100, 92, 97, 64, 0, 38, 100, 88, 74].map((width, i, all) => {
-  const takes = (percent: number) => 70 + percent * 1.5;
-  return { width, at: all.slice(0, i).reduce((at, before) => at + takes(before), 1100), ms: takes(width) };
-});
-/** A row of the sheet comes at once, each a little sooner after the last. */
-const ROWS = [0, 340, 640, 900, 1130, 1340, 1530, 1700];
-
-function WritingScene() {
+function DailyScene() {
   const t = useT();
   return (
     <>
-      <Ask at={150}>{t("onboarding.preview.bothAsk")}</Ask>
-      <div {...stylex.props(styles.pair, styles.arrive, styles.at(650))}>
-        <Written name={t("onboarding.preview.bothFile1")} doneAt={2950}>
-          <span {...stylex.props(styles.page)}>
-            {LINES.map(({ width, at, ms }, i) => (
-              <span
-                key={at}
-                {...stylex.props(styles.line, i === 0 && styles.heading, styles.write, styles.at(at), styles.lasts(ms), styles.wide(`${width}%`))}
-              />
-            ))}
+      <Ask at={150}>{t("onboarding.preview.dailyAsk")}</Ask>
+      <div {...stylex.props(styles.card, styles.arrive, styles.at(650))}>
+        <span {...stylex.props(styles.cardHead)}>
+          <Face size={22} />
+          {t("onboarding.preview.dailyTitle")}
+          <span {...stylex.props(styles.when)}>
+            <Icon icon={IconClock} size={14} />
+            {t("onboarding.preview.dailyTime")}
           </span>
-        </Written>
-        <Written name={t("onboarding.preview.bothFile2")} doneAt={3350}>
-          <span {...stylex.props(styles.sheet)}>
-            {ROWS.map((at, row) =>
-              [0, 1, 2].map((column) => (
-                <span key={`${at}-${column}`} {...stylex.props(styles.cell, row === 0 && styles.cellHead, column === 2 && styles.cellLast)}>
-                  <span
-                    {...stylex.props(
-                      styles.line,
-                      row === 0 && styles.heading,
-                      styles.write,
-                      styles.at(1300 + at + column * 40),
-                      styles.wide(`${50 + (((row * 3 + column) * 37) % 45)}%`),
-                    )}
-                  />
-                </span>
-              )),
-            )}
-          </span>
-        </Written>
+        </span>
+        <span {...stylex.props(styles.steps)}>
+          <Step underFace doneAt={1800}>
+            {t("onboarding.preview.dailyStep")}
+          </Step>
+        </span>
+        <span {...stylex.props(styles.list, styles.fadeIn, styles.at(1950))}>
+          <Points of={["onboarding.preview.change1", "onboarding.preview.change2", "onboarding.preview.change3"]} at={2000} />
+        </span>
       </div>
-      <Reply at={3650}>{t("onboarding.preview.bothReply")}</Reply>
+      <Reply at={2900}>{t("onboarding.preview.dailyReply")}</Reply>
     </>
   );
 }
 
-function Written({ name, doneAt, children }: { name: string; doneAt: number; children: ReactNode }) {
-  return (
-    <span {...stylex.props(styles.document)}>
-      {children}
-      <span {...stylex.props(styles.documentFoot)}>
-        <span {...stylex.props(styles.documentName)}>{name}</span>
-        <Mark at={doneAt} />
-      </span>
+/** Three short lines, each a little sooner after the last. */
+function Points({ of, at }: { of: readonly [PlainMessageKey, PlainMessageKey, PlainMessageKey]; at: number }) {
+  const t = useT();
+  return of.map((key, i) => (
+    <span key={key} {...stylex.props(styles.point, styles.arrive, styles.at(at + [0, 180, 320][i]!))}>
+      <span {...stylex.props(styles.dot)} />
+      {t(key)}
     </span>
-  );
+  ));
 }
 
 const Face = ({ size }: { size: number }) => <Avatar name={DEFAULT_GOOKO.name} seed="gooko" shape="square" size={size} src={DEFAULT_GOOKO.src} />;
@@ -226,9 +216,9 @@ function Reply({ at, children }: { at: number; children: ReactNode }) {
 }
 
 /** With no `at` it is there with what holds it. */
-function Step({ at, doneAt, children }: { at?: number; doneAt: number; children: ReactNode }) {
+function Step({ at, doneAt, underFace, children }: { at?: number; doneAt: number; underFace?: boolean; children: ReactNode }) {
   return (
-    <span {...stylex.props(styles.step, at !== undefined && styles.arrive, at !== undefined && styles.at(at))}>
+    <span {...stylex.props(styles.step, underFace && styles.underFace, at !== undefined && styles.arrive, at !== undefined && styles.at(at))}>
       <Mark at={doneAt} />
       {children}
     </span>

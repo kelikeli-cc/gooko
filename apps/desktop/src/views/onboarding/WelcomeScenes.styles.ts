@@ -26,7 +26,6 @@ const pop = stylex.keyframes({
   from: { opacity: 0, transform: "scale(0.8)" },
   to: { opacity: 1, transform: "none" },
 });
-const write = stylex.keyframes({ from: { transform: "scaleX(0)" }, to: { transform: "none" } });
 
 // Everything is drawn as it ends up, and held back by its animation until its time: with reduced motion the scene is
 // simply finished.
@@ -65,7 +64,6 @@ export const sceneStyles = stylex.create({
   gone: { opacity: 0 },
 
   at: (ms: number) => ({ animationDelay: `${ms}ms` }),
-  lasts: (ms: number) => ({ animationDuration: `${ms}ms` }),
   wide: (width: string) => ({ width }),
   send: {
     transformOrigin: "100% 100%",
@@ -89,13 +87,6 @@ export const sceneStyles = stylex.create({
   fadeIn: {
     animationName: { default: appear, [REDUCED_MOTION]: "none" },
     animationDuration: motion.panel,
-    animationTimingFunction: layout.ease,
-    animationFillMode: "backwards",
-  },
-  write: {
-    transformOrigin: "0 50%",
-    animationName: { default: write, [REDUCED_MOTION]: "none" },
-    animationDuration: "360ms",
     animationTimingFunction: layout.ease,
     animationFillMode: "backwards",
   },
@@ -124,8 +115,9 @@ export const sceneStyles = stylex.create({
   },
   cardHead: { display: "flex", alignItems: "center", gap: 10, fontWeight: 500, color: colors.strong },
   // The marks stand under the middle of the face over them, the text under the title.
-  steps: { display: "flex", flexDirection: "column", gap: 8, paddingInlineStart: 3 },
-  step: { display: "flex", alignItems: "center", gap: 13 },
+  steps: { display: "flex", flexDirection: "column", gap: 8, marginInline: 3 },
+  step: { display: "flex", alignItems: "center", gap: 10 },
+  underFace: { gap: 13 },
   mark: { display: "grid", flexShrink: 0, placeItems: "center", width: 16, height: 16 },
   marked: { display: "grid", gridArea: "1 / 1", placeItems: "center" },
   busy: {
@@ -142,20 +134,18 @@ export const sceneStyles = stylex.create({
     animationTimingFunction: layout.ease,
     animationFillMode: "backwards",
   },
-  folders: { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 },
-  folder: { display: "flex", flexDirection: "column", gap: 10, padding: 12, borderRadius: radii.sm, backgroundColor: colors.chip },
   quiet: { flexShrink: 0, color: colors.muted },
-  // The glyph has room around it; its line stands over the first letter of the name.
-  flush: { marginInlineStart: -2 },
-  folderText: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 6 },
-  folderName: { minWidth: 0, fontSize: 12, lineHeight: "16px", color: colors.strong, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  count: { fontSize: 12, lineHeight: "16px", color: colors.muted, fontVariantNumeric: "tabular-nums" },
+  when: { display: "inline-flex", alignItems: "center", gap: 5, marginInlineStart: "auto", fontSize: 12, fontWeight: 400, color: colors.muted },
+  // Its text starts where the title and the step over it start.
+  list: { display: "flex", flexDirection: "column", gap: 8, paddingBlock: 12, paddingInline: 8, borderRadius: radii.sm, backgroundColor: colors.chip },
+  point: { display: "flex", alignItems: "center", gap: 10, color: colors.strong },
+  dot: { flexShrink: 0, width: 4, height: 4, marginInline: 5, borderRadius: "50%", backgroundColor: colors.hint },
 
   // The computer at home, and the phone in hand over it.
-  away: { position: "relative", height: 396 },
+  away: { position: "relative", height: 464 },
   desktop: {
     position: "absolute",
-    top: 28,
+    top: 56,
     insetInlineStart: 0,
     width: 300,
     height: 268,
@@ -187,7 +177,7 @@ export const sceneStyles = stylex.create({
     top: 0,
     insetInlineEnd: 0,
     width: 226,
-    height: 396,
+    height: 464,
     padding: 5,
     borderRadius: 22,
     backgroundColor: colors.card,
@@ -196,7 +186,7 @@ export const sceneStyles = stylex.create({
   phoneScreen: {
     display: "flex",
     flexDirection: "column",
-    gap: 14,
+    gap: 12,
     height: "100%",
     paddingBlock: 16,
     paddingInline: 14,
@@ -228,54 +218,32 @@ export const sceneStyles = stylex.create({
     color: colors.hint,
   },
   phoneSend: { display: "grid", placeItems: "center", width: 24, height: 24, borderRadius: "50%", backgroundColor: colors.button, color: colors.onButton },
-  attachment: { display: "flex", alignItems: "center", gap: 10, padding: 12, borderRadius: radii.md, backgroundColor: colors.chip, color: colors.strong },
+  attachment: { display: "flex", flexDirection: "column", gap: 6, padding: 12, borderRadius: radii.md, backgroundColor: colors.chip },
+  attachmentName: { display: "flex", alignItems: "center", gap: 8, paddingBottom: 2, fontWeight: 500, color: colors.strong },
+  line: { display: "block", flexShrink: 0, height: 5, borderRadius: radii.pill, backgroundColor: colors.chipHover },
 
-  // Two documents being written side by side.
+  // Two tasks side by side.
   pair: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 14 },
-  document: {
+  task: {
     display: "flex",
     flexDirection: "column",
     minWidth: 0,
     borderRadius: radii.lg,
     backgroundColor: colors.card,
     boxShadow: shadows.modal,
-    overflow: "hidden",
   },
-  documentFoot: {
-    display: "flex",
+  taskBody: { display: "flex", flexDirection: "column", gap: 10, paddingTop: 14, paddingBottom: 16, paddingInline: 14 },
+  taskTitle: { paddingBottom: 2, fontWeight: 500, color: colors.strong },
+  taskFoot: {
+    display: "grid",
     alignItems: "center",
-    gap: 8,
-    height: 46,
+    height: 40,
     paddingInline: 14,
     borderTopWidth: "0.5px",
     borderTopStyle: "solid",
     borderTopColor: colors.line,
+    fontSize: 12,
   },
-  documentName: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: 12.5,
-    fontWeight: 500,
-    color: colors.strong,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  page: { display: "flex", flexDirection: "column", gap: 9, height: 184, paddingBlock: 20, paddingInline: 18 },
-  sheet: { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gridAutoRows: "23px", height: 184, overflow: "hidden" },
-  cell: {
-    display: "flex",
-    alignItems: "center",
-    paddingInline: 10,
-    borderInlineEndWidth: "0.5px",
-    borderInlineEndStyle: "solid",
-    borderInlineEndColor: colors.line,
-    borderBottomWidth: "0.5px",
-    borderBottomStyle: "solid",
-    borderBottomColor: colors.line,
-  },
-  cellLast: { borderInlineEndWidth: 0 },
-  cellHead: { backgroundColor: colors.chip },
-  line: { display: "block", flexShrink: 0, height: 5, borderRadius: radii.pill, backgroundColor: colors.chipHover },
-  heading: { backgroundColor: colors.hint },
+  status: { gridArea: "1 / 1" },
+  waiting: { fontWeight: 500, color: colors.strong },
 });

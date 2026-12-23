@@ -24,7 +24,8 @@ First-run setup is the one screen in two halves: on the left one thing to do at 
 buttons and the main action first; on the right a picture, on
 `colors.stage` with `colors.stageWash`, the only tinted ground in the app, standing in the window as the app's own panel
 does. On the welcome screen it is what Gooko does, three scenes in turn
-(`apps/desktop/src/views/onboarding/WelcomeScenes.tsx`): an ask, the work, one line back. Its icons are the app's own, in
+(`apps/desktop/src/views/onboarding/WelcomeScenes.tsx`): an ask, the work, one line back. They are about
+building a product, in words that need no code, and show only what works with nothing set up but an account. Its icons are the app's own, in
 `colors.muted`: a colored one takes the eye from what the scene says. What follows is timed to its cause (a file comes
 over once it is found), and under reduced motion the first scene stays, finished. During setup it is the app's window
 filling in (`WorkspacePreview.tsx`), a close look that runs off the right and the bottom with all it says kept inside.
