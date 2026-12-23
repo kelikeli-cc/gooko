@@ -1,5 +1,5 @@
 // The first-run page, shared by Onboarding, FirstRunSetup, and SetupGate's brief post-pairing handoff. On the left one
-// thing to do at a time on the panel color, with where setup is at the top and the language at the foot; on the right
+// thing to do at a time on the panel color, with where setup is at the top and the language in the window's corner; on the right
 // a picture of Gooko's window filling in (WorkspacePreview), which a narrow window leaves out.
 
 import * as stylex from "@stylexjs/stylex";
@@ -52,9 +52,7 @@ export function OnboardingShell({ children, preview, stage, shotId, mark, onBack
           )}
         </div>
         <div {...stylex.props(shellStyles.foot)}>
-          <div {...stylex.props(shellStyles.measure)}>
-            <LanguageSelect size="sm" xstyle={shellStyles.langSelect} />
-          </div>
+          <LanguageSelect size="sm" xstyle={shellStyles.langSelect} />
         </div>
       </div>
       <div {...stylex.props(shellStyles.aside)}>

@@ -29,7 +29,7 @@
   "pair.localUnauthorized": "Local auto-pairing was rejected. Try again.",
   "pair.disconnectFirst": "Disconnect in Settings → Host & devices → Advanced before pairing with a new host",
   "onboarding.title": "Welcome to Gooko",
-  "onboarding.tagline": "A personal assistant on your own computer. Just ask, and it gets to work.",
+  "onboarding.tagline": "Lives on your computer. Just ask.",
   "onboarding.localTitle": "Use on this computer",
   "onboarding.localChecking": "Checking…",
   "onboarding.localRunningDesc": "Background service is ready",

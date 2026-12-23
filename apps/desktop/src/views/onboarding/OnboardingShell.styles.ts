@@ -35,7 +35,7 @@ export const shellStyles = stylex.create({
     padding: 10,
     WebkitAppRegion: "drag",
   },
-  // Everything on the left half keeps to one measure, so the bars, the text and the language share their edges.
+  // Everything on the left half keeps to one measure, so the bars and the text share their edges.
   measure: { display: "flex", width: "100%", maxWidth: 420, marginInline: "auto" },
   toEnd: { justifyContent: "flex-end" },
   // As tall as Sidebar.styles.ts `head`, so its content sits level with the window's own buttons.
@@ -48,19 +48,18 @@ export const shellStyles = stylex.create({
     paddingInline: 40,
     WebkitAppRegion: "drag",
   },
+  // The window's own corner, under its buttons, not the text's measure: the language belongs to the app, not to the step.
   foot: {
     display: "flex",
     flexShrink: 0,
     paddingTop: 8,
-    paddingBottom: 18,
-    paddingInline: 40,
+    paddingBottom: 12,
+    paddingInline: 12,
     WebkitAppRegion: "drag",
   },
   // Quiet: it is there for who needs it, not one of the page's choices.
   langSelect: {
     width: "auto",
-    // Its globe starts where the text does.
-    marginInlineStart: -8,
     backgroundColor: { default: "transparent", ":hover": colors.hover },
     boxShadow: { default: "none", ":focus-visible": shadows.fieldFocus },
     color: colors.muted,

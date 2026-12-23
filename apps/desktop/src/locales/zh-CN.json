@@ -29,7 +29,7 @@
   "pair.localUnauthorized": "本机自动配对被拒绝，请重试",
   "pair.disconnectFirst": "先在「设置 → 主机与设备 → 高级设置」断开当前连接，再配对新主机",
   "onboarding.title": "欢迎使用 Gooko",
-  "onboarding.tagline": "住在你电脑里的私人助手，说一声，它就去做",
+  "onboarding.tagline": "住在你电脑里，说一声就去办",
   "onboarding.localTitle": "在这台电脑上使用",
   "onboarding.localChecking": "检测中…",
   "onboarding.localRunningDesc": "后台服务已就绪",
