@@ -7,9 +7,10 @@ import { isAbsolute, join } from "node:path";
 import { writeFileAtomic } from "./atomic-write.ts";
 import { clientError } from "./client-errors.ts";
 import type { GookoHome } from "./home.ts";
-import { collectHostLanAddresses, isLoopbackBind, isMeshVpnAddress, normalizeServerUrl } from "./pairing.ts";
+import { collectHostLanAddresses, isLoopbackBind, isMeshVpnAddress } from "./pairing.ts";
 import { personDir } from "./people.ts";
 import type { AutomationControlSettings, KeepAwakeMode, McpRoleScope, PersonPushSettings, QuietHoursSettings } from "./protocol.ts";
+import { normalizeServerUrl } from "./shared/pairing-text.ts";
 import { supportedThinkingLevels, THINKING_LEVELS } from "./shared/thinking.ts";
 import { wallClockMinutes } from "./time-zone.ts";
 

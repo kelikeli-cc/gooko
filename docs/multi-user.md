@@ -100,7 +100,7 @@ view on the usage page).
 
 | # | Decision |
 |---|---|
-| D1 | Sign-in is by **invitation pairing**: in "Members" the owner adds a person and makes a one-time link that expires after 10 minutes; a device paired with it belongs to that person. A member can also pair new devices of their own |
+| D1 | Sign-in is by **invitation pairing**: in "Members" the owner adds a person and makes a one-time code (8 digits, a QR code or a link) that expires after 10 minutes; a device paired with it belongs to that person. A member can also pair new devices of their own |
 | D2 | The owner cannot see a member's content; the management screen shows only members, device counts, status and usage |
 | D4 | A project belongs to the person who made it and is not shared; two people can each make a project on the same repository |
 | D5 | Model sign-ins are shared; usage is counted per person; each person has a browser; the computer is taken in turn |
@@ -112,7 +112,7 @@ view on the usage page).
 
 ### 4.1 People and devices
 
-`src/accounts.ts` (people, devices, pairing codes; only hashes are stored), `src/members.ts` (the owner's members page:
+`src/accounts.ts` (people, devices, pairing codes; only hashes are stored, except of the 8 digits, which are kept until used, replaced or out of date), `src/members.ts` (the owner's members page:
 invite, rename, disable, enable). Disabling a person disconnects their devices, stops their running turns and takes no
 new work or routines; enabling them again makes their devices work again. CLI: `pair [--user <id>]`, `members`,
 `devices`, `revoke <id>`.

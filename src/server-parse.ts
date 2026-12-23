@@ -149,6 +149,12 @@ export function parseMessage(data: unknown): ClientMessage | undefined {
     }
     case "pair":
       return isString(value.code, 32) && isString(value.name, 200) ? { t: "pair", code: value.code, name: value.name } : undefined;
+    case "pair_code":
+      return isString(value.slot, 1) && isString(value.sid, 64) && isString(value.share, 64)
+        ? { t: "pair_code", slot: value.slot, sid: value.sid, share: value.share }
+        : undefined;
+    case "pair_proof":
+      return isString(value.proof, 128) && isString(value.name, 200) ? { t: "pair_proof", proof: value.proof, name: value.name } : undefined;
     case "pair_local":
       return isString(value.secret, 200) && isString(value.name, 200) ? { t: "pair_local", secret: value.secret, name: value.name } : undefined;
     case "subscribe": {

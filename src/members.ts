@@ -1,6 +1,7 @@
 // The owner's `members` request: the people on this server, inviting one with a pairing link of their own, renaming,
 // disabling and enabling (docs/multi-user.md §4.1). Only the owner may call it; nobody can read a member's content here.
 import { clientError } from "./client-errors.ts";
+import { buildPairingLink } from "./pairing.ts";
 import type { OnlineDeviceInfo, UserRole } from "./protocol.ts";
 import type { Store } from "./store.ts";
 
@@ -18,12 +19,20 @@ export interface MemberInfo {
 export interface PairingInvite {
   readonly link: string;
   readonly code: string;
+  /** 8 digits to type instead of the link (src/pairing-code.ts). */
+  readonly shortCode: string;
   readonly urls: readonly string[];
   readonly fingerprint: string;
   readonly expiresAt: number;
 }
 
-export const INVITE_TTL_MS = 10 * 60_000;
+const INVITE_TTL_MS = 10 * 60_000;
+
+/** A one-time pairing for a device of `userId`, at the server of `urls`. */
+export function createInvite(store: Store, userId: string, urls: readonly string[], fingerprint: string): PairingInvite {
+  const { code, shortCode } = store.accounts.createInvite(userId, INVITE_TTL_MS);
+  return { link: buildPairingLink({ v: 1, urls, fp: fingerprint, code }), code, shortCode, urls, fingerprint, expiresAt: Date.now() + INVITE_TTL_MS };
+}
 
 export function listMembers(store: Store): MemberInfo[] {
   const devices = store.listDevices().filter((d) => !d.revokedAt);

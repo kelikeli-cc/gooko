@@ -54,7 +54,16 @@ public enum TransportError: LocalizedError, Sendable, Equatable {
         case .fingerprintMismatch: L10n.t("error.transport.fingerprintMismatch")
         case .handshakeTimeout(let url): L10n.t("error.transport.handshakeTimeout", url)
         case .closedBeforeOpen(let url, let reason): L10n.t("error.transport.closedBeforeOpen", url, reason)
-        case .pairingFailed(let reason): L10n.t("error.transport.pairingFailed", reason)
+        case .pairingFailed(let reason):
+            // The server's reasons (src/server-pairing.ts), each with what to do.
+            switch reason {
+            case "unknown": L10n.t("error.pairing.unknown")
+            case "used": L10n.t("error.pairing.used")
+            case "expired": L10n.t("error.pairing.expired")
+            case "locked": L10n.t("error.pairing.locked")
+            case "rate_limited": L10n.t("error.pairing.rateLimited")
+            default: L10n.t("error.transport.pairingFailed", reason)
+            }
         case .requestFailed(let reason): reason
         case .requestTimeout(let method): L10n.t("error.transport.requestTimeout", method)
         case .revoked: L10n.t("error.transport.revoked")
@@ -69,25 +78,48 @@ public enum TransportError: LocalizedError, Sendable, Equatable {
 /// Using a fresh ephemeral `URLSession` per dial prevents TLS 1.3 session ticket resumption
 /// from bypassing `didReceive challenge:` while still cleanly releasing delegates via `finishTasksAndInvalidate()`.
 public final class PinnedTLSDelegate: NSObject, URLSessionDelegate, URLSessionWebSocketDelegate, Sendable {
-    public let expectedFingerprint: String
+    public enum Expectation: Sendable {
+        case pinned(String)
+        /// Any certificate opens, and `presentedFingerprint` says which: only for pairing with a short code, whose
+        /// exchange then proves it.
+        case learn
+
+        /// Whether a connection may show this certificate. A dial can open a second connection (a redirect, a retry):
+        /// learning, only the first certificate counts, or the exchange could prove another than the socket's.
+        func takes(_ presented: String, first: String?) -> Bool {
+            switch self {
+            case .pinned(let fingerprint):
+                TLSFingerprint.constantTimeEquals(presented, TLSFingerprint.normalized(fingerprint))
+            case .learn: first == nil || first == presented
+            }
+        }
+    }
+
+    private let expected: Expectation
 
     private struct DialState {
         var openContinuation: CheckedContinuation<Void, Error>?
         var earlyResult: Result<Void, Error>?
-        var pinVerified = false
+        /// Set once a certificate was taken.
+        var presented: String?
         var mismatchedPresented: String??
         var observedCloseCode: Int = 0
     }
 
     private let state = Mutex(DialState())
 
-    public init(expectedFingerprint: String) {
-        self.expectedFingerprint = TLSFingerprint.normalized(expectedFingerprint)
+    public init(_ expected: Expectation) {
+        self.expected = expected
         super.init()
     }
 
     public var observedCloseCode: Int {
         state.withLock { $0.observedCloseCode }
+    }
+
+    /// The certificate the connection was opened with.
+    public var presentedFingerprint: String? {
+        state.withLock { $0.presented }
     }
 
     /// Registers the handshake waiter safely even if cancellation or completion already occurred.
@@ -148,14 +180,29 @@ public final class PinnedTLSDelegate: NSObject, URLSessionDelegate, URLSessionWe
 
         let der = SecCertificateCopyData(leaf) as Data
         let presented = TLSFingerprint.sha256ColonHex(for: der)
-        if TLSFingerprint.constantTimeEquals(presented, expectedFingerprint) {
-            state.withLock { $0.pinVerified = true }
+        let taken = state.withLock { s in
+            guard expected.takes(presented, first: s.presented) else { return false }
+            s.presented = presented
+            return true
+        }
+        if taken {
             // Pinning replaces CA/hostname verification: the TLS handshake proves key possession.
             completionHandler(.useCredential, URLCredential(trust: trust))
         } else {
             state.withLock { $0.mismatchedPresented = .some(presented) }
             completionHandler(.cancelAuthenticationChallenge, nil)
         }
+    }
+
+    /// The server redirects nowhere, and what was checked is this address's certificate.
+    public func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
     }
 
     public func urlSession(
@@ -165,7 +212,7 @@ public final class PinnedTLSDelegate: NSObject, URLSessionDelegate, URLSessionWe
     ) {
         let url = webSocketTask.originalRequest?.url?.absoluteString ?? "unknown"
         let (cont, verified): (CheckedContinuation<Void, Error>?, Bool) = state.withLock { s in
-            let v = s.pinVerified
+            let v = s.presented != nil
             if s.earlyResult == nil {
                 s.earlyResult =
                     v

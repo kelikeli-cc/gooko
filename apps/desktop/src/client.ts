@@ -2,6 +2,7 @@
 // `seq` or a new `epoch` asks for a fresh snapshot. The connection itself (TLS pinning, device token, reconnects) is
 // in Electron's main process; the renderer talks to it through window.gooko (electron/preload.ts).
 
+import type { FoundServer } from "../../../src/pairing-beacon.ts";
 import type {
   AssistantInfo,
   BackgroundJobInfo,
@@ -20,8 +21,6 @@ import type {
   ProjectInfo,
   QueuedMessage,
   RequestMethod,
-  SearchConversationHit,
-  SearchMessageHit,
   SearchResponse,
   SecretScope,
   SecretsSnapshot,
@@ -37,6 +36,7 @@ import { NO_LIMITS } from "./attachments.ts";
 import type { Bridge } from "./clientBridge.ts";
 import { EarlierPages } from "./clientEarlier.ts";
 import { reduceClientLiveEvent } from "./clientLive.ts";
+import { offlineSearch } from "./clientOfflineSearch.ts";
 import type {
   CommandResult,
   ConnectionInfo,
@@ -44,6 +44,7 @@ import type {
   ConversationView,
   LocalInstallStep,
   LocalServerStatus,
+  PairByCode,
   SafePairLink,
   SearchRequestParams,
   UnpairResult,
@@ -259,11 +260,15 @@ export class GookoClient {
     this.#emit();
   }
 
-  async pair(link: string): Promise<void> {
+  async pair(target: string | PairByCode): Promise<void> {
     if (!this.#bridge) throw new Error("not running in the Gooko desktop app");
-    await this.#bridge.pair(link);
+    await this.#bridge.pair(target);
     this.pendingPairLink = undefined;
     this.#emit();
+  }
+
+  async findServers(): Promise<readonly FoundServer[]> {
+    return (await this.#bridge?.findServers?.()) ?? [];
   }
 
   async localStatus(): Promise<LocalServerStatus | undefined> {
@@ -619,57 +624,7 @@ export class GookoClient {
           limit: params.limit,
         })
       : undefined;
-    const convById = new Map(this.conversations.map((c) => [c.id, c]));
-    const terms = params.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const wantConversations = params.scope !== "conversation" && (!params.kinds || params.kinds.includes("conversation"));
-    const conversations: SearchConversationHit[] =
-      wantConversations && terms.length > 0
-        ? this.conversations
-            .filter((c) => {
-              const hay = `${c.title} ${c.branch ?? ""} ${c.project ?? ""} ${c.preview ?? ""}`.toLowerCase();
-              return terms.every((term) => hay.includes(term));
-            })
-            .sort((a, b) => b.updatedAt - a.updatedAt)
-            .slice(0, 10)
-            .map((c) => ({
-              id: c.id,
-              kind: c.kind === "assistant" ? "assistant" : c.kind === "session" ? "session" : "main",
-              title: c.title || c.id,
-              ...(c.project ? { project: c.project } : {}),
-              ...(c.branch ? { branch: c.branch } : {}),
-              archived: Boolean(c.doneAt),
-              updatedAt: c.updatedAt,
-              ...(c.preview ? { preview: c.preview } : {}),
-              ...(c.pr ? { pr: c.pr } : {}),
-            }))
-        : [];
-    const messages: SearchMessageHit[] = wantMessages
-      ? (local?.messages ?? []).map((m) => {
-          const conv = convById.get(m.conversationId);
-          return {
-            conversationId: m.conversationId,
-            conversationTitle: conv?.title || m.conversationId,
-            conversationKind: conv?.kind === "assistant" ? "assistant" : conv?.kind === "session" ? "session" : "main",
-            ...(conv?.project ? { project: conv.project } : {}),
-            archived: Boolean(conv?.doneAt),
-            seq: m.seq,
-            entryId: m.entryId,
-            role: m.role,
-            timestampMs: m.timestampMs,
-            snippet: m.snippet,
-            highlights: m.highlights,
-          };
-        })
-      : [];
-    return {
-      query: params.query.trim(),
-      tookMs: local?.tookMs ?? 0,
-      conversations,
-      entities: [],
-      messages,
-      ...(local?.totalMessages !== undefined ? { totalMessages: local.totalMessages } : {}),
-      offline: true,
-    };
+    return offlineSearch(params, this.conversations, local);
   }
 
   async loadHistoryAround(id: string, seq: number, before = 35, after = 35): Promise<HistoryAroundResponse | undefined> {

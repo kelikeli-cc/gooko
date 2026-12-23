@@ -47,7 +47,7 @@ These shape the code; change them only on purpose.
 | 4 | Full access by default | Conversations run with the same rights as Pi in a terminal: no sandbox, no command gate, no approvals. The base prompt asks the agent to check with the owner before force pushes, deleting remote branches, merging PRs, commenting on other people's PRs or changing Gooko's own configuration. See `SECURITY.md` |
 | 5 | Repository content is loaded as text, never as code | A session loads the repository's `AGENTS.md`/`CLAUDE.md`, skills and prompt templates; it refuses `.pi/extensions`, `.pi/settings.json`, `.pi/mcp.json` and `.pi/SYSTEM.md` (`src/project.ts`) |
 | 6 | Every client call needs a device token, loopback included; the server listens on loopback until the owner lets other devices in | Without a sandbox an agent can reach local ports; a host whose owner only uses it from that Mac is not on the network at all. Pairing another device turns `listenOnNetwork` on, an install from before the setting kept every interface, `GOOKO_BIND` overrides it, and a change moves the listener without dropping connections (`src/settings.ts`, `src/server-listen.ts`) |
-| 7 | Self-signed TLS with a pinned fingerprint | Clients reach the host by LAN address, `.local` name or a private-network address; they pin the certificate's SHA-256 from the pairing link instead of checking host names (`src/tls.ts`, `src/pairing.ts`) |
+| 7 | Self-signed TLS with a pinned fingerprint | Clients reach the host by LAN address, `.local` name or a private-network address; they pin the certificate's SHA-256, from the pairing link or as proven by the exchange over a short pairing code, instead of checking host names (`src/tls.ts`, `src/pairing.ts`, `src/pairing-code.ts`) |
 | 8 | Several people can share one host | Product-level privacy, not OS isolation: see `docs/multi-user.md` |
 | 9 | A project has memory; a session does not | A session ends with its task, so what it learned that the repository cannot hold (pitfalls of this host, how outside services behave, why something was decided) belongs to its project: `~/.gooko/projects/<id>/memory/notes.md` (`src/projects/notes.ts`), its person's, never in the repository. Notes are appended via `note_project` and read as files on demand, not placed in the system prompt, so they rank with repository text (decision 5); see `docs/memory.md`. A session an assistant opens for work that is not code (no project) is given that assistant's memory index to read and changes none of it: what is worth keeping goes back in its reply, for the assistant to note |
 | 10 | A task is a session, one row of `conversations` (`src/tasks/store.ts`) | Two things with two states each (a task open or done, its session live or archived) only asked people which one to look for. Opening a task opens its conversation, always; finishing one deletes nothing said in it, and writing in it takes it up again, its folder and branch made anew when they were cleaned up a day after (`src/sessions/revive.ts`). `list` (whose list it is on) is apart from `owner_conversation` (whom its next result goes to), which a message from another assistant changes. Work nobody started is no task: it is a suggestion, or something its person asked to have noted (`task_suggestions.asked`) |
@@ -183,8 +183,9 @@ of asking a model.
 - Commands are serialized per conversation and carry an idempotency key; a command counts as sent only once the
   server has stored it. Stop (`abort`), steer, and structured card answers (`answer`, carrying `request` id and answers
   formatted server-side) are distinct commands.
-- Pairing: a short-lived one-time code plus the certificate fingerprint in a pairing link or QR code; devices can be
-  revoked, which disconnects them at once.
+- Pairing: a short-lived one-time code plus the certificate fingerprint in a pairing link or QR code, or 8 digits to
+  type, which prove the certificate through a password-authenticated key exchange (`src/pairing-code.ts`,
+  `src/cpace.ts`; tries are counted in `src/accounts.ts`). Devices can be revoked, which disconnects them at once.
 
 ## Projects, sessions and worktrees
 

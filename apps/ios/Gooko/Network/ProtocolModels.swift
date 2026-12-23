@@ -441,6 +441,9 @@ public enum ClientMessage: Sendable, Encodable {
         token: String, platform: DevicePlatform = .ios, subscribe: HelloSubscribe? = nil, state: String? = nil,
         conversationId: String? = nil)
     case pair(code: String, name: String)
+    /// Pairing with a short code (`PairingCodeExchange`): the start, and the proof after the server's own.
+    case pairCode(slot: String, sid: String, share: String)
+    case pairProof(proof: String, name: String)
     case subscribe(conversation: String, since: SubscribeSince? = nil)
     case unsubscribe(conversation: String)
     case history(conversation: String, beforeSeq: Int, limit: Int? = nil)
@@ -449,7 +452,7 @@ public enum ClientMessage: Sendable, Encodable {
 
     private enum CodingKeys: String, CodingKey {
         case t, token, platform, subscribe, state, conversationId, code, name, conversation, since, beforeSeq, limit,
-            key, command, method, params, language, timeZone
+            key, command, method, params, language, timeZone, slot, sid, share, proof
         case protocolVersion = "protocol"
     }
 
@@ -471,6 +474,15 @@ public enum ClientMessage: Sendable, Encodable {
         case .pair(let code, let name):
             try c.encode("pair", forKey: .t)
             try c.encode(code, forKey: .code)
+            try c.encode(name, forKey: .name)
+        case .pairCode(let slot, let sid, let share):
+            try c.encode("pair_code", forKey: .t)
+            try c.encode(slot, forKey: .slot)
+            try c.encode(sid, forKey: .sid)
+            try c.encode(share, forKey: .share)
+        case .pairProof(let proof, let name):
+            try c.encode("pair_proof", forKey: .t)
+            try c.encode(proof, forKey: .proof)
             try c.encode(name, forKey: .name)
         case .subscribe(let conversation, let since):
             try c.encode("subscribe", forKey: .t)
@@ -582,91 +594,6 @@ public struct SnapshotPayload: Codable, Sendable, Equatable {
     }
 }
 
-// MARK: - Search & Anchor History Models (Aligned with src/protocol.ts)
-
-public struct SearchIndexingProgress: Codable, Sendable, Equatable {
-    public let done: Int
-    public let total: Int
-}
-
-public struct SearchConversationHit: Codable, Sendable, Equatable, Identifiable {
-    public let id: String
-    public let kind: String
-    public let title: String
-    public let project: String?
-    public let branch: String?
-    public let archived: Bool
-    public let updatedAt: Double
-    public let preview: String?
-    public let pr: ConversationPrSummary?
-}
-
-public struct SearchEntityHit: Codable, Sendable, Equatable, Identifiable {
-    public var id: String { "\(kind):\(key):\(conversationId):\(seq)" }
-    public let kind: String
-    public let key: String
-    public let title: String
-    public let subtitle: String?
-    public let url: String?
-    public let iconKind: String?
-    public let conversationId: String
-    public let conversationTitle: String
-    public let conversationKind: String
-    public let project: String?
-    public let archived: Bool
-    public let seq: Int
-    public let entryId: String
-    public let timestampMs: Double
-    public let count: Int
-    public let prTone: PrTone?
-    public let prNumber: Int?
-}
-
-public struct SearchMessageHit: Codable, Sendable, Equatable, Identifiable {
-    public var id: String { "\(conversationId):\(seq)" }
-    public let conversationId: String
-    public let conversationTitle: String
-    public let conversationKind: String
-    public let project: String?
-    public let archived: Bool
-    public let seq: Int
-    public let entryId: String
-    public let role: String
-    public let timestampMs: Double
-    public let snippet: String
-    public let highlights: [[Int]]
-}
-
-public struct SearchResponse: Codable, Sendable, Equatable {
-    public let query: String
-    public let tookMs: Double
-    public let indexing: SearchIndexingProgress?
-    public let conversations: [SearchConversationHit]
-    public let entities: [SearchEntityHit]
-    public let messages: [SearchMessageHit]
-    public let totalMessages: Int?
-
-    public static let empty = SearchResponse(
-        query: "",
-        tookMs: 0,
-        indexing: nil,
-        conversations: [],
-        entities: [],
-        messages: [],
-        totalMessages: nil
-    )
-}
-
-public struct HistoryAroundResponse: Codable, Sendable, Equatable {
-    public let conversation: String
-    public let epoch: Int
-    public let entries: [ProjectedEntry]
-    public let total: Int
-    public let hasOlder: Bool
-    public let hasNewer: Bool
-    public let info: ConversationInfo?
-}
-
 public enum ServerMessage: Sendable, Equatable, Decodable {
     case welcome(WelcomePayload)
     case presence(onlineDevices: [OnlineDeviceInfo])
@@ -681,6 +608,7 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
     case error(message: String)
     case paired(deviceId: String, token: String)
     case pairFailed(reason: String)
+    case pairShare(share: String, proof: String)
     case snapshot(SnapshotPayload)
     case entry(conversation: String, epoch: Int, seq: Int, entry: ProjectedEntry)
     case entryUpdated(conversation: String, epoch: Int, seq: Int, mediaRev: Int, entry: ProjectedEntry)
@@ -694,7 +622,7 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
     private enum CodingKeys: String, CodingKey {
         case t, onlineDevices, conversations, projects, assistants, tasks, suggestions, key, result, error, message
         case deviceId, token, reason, conversation, epoch, seq, mediaRev, entry, event, state, entries, status, dropped,
-            taskCounts, badge
+            taskCounts, badge, share, proof
     }
 
     public init(from decoder: Decoder) throws {
@@ -738,6 +666,11 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
             )
         case "pair_failed":
             self = .pairFailed(reason: try c.decode(String.self, forKey: .reason))
+        case "pair_share":
+            self = .pairShare(
+                share: try c.decode(String.self, forKey: .share),
+                proof: try c.decode(String.self, forKey: .proof)
+            )
         case "snapshot":
             self = .snapshot(try SnapshotPayload(from: decoder))
         case "entry":

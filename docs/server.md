@@ -29,8 +29,11 @@ Then sign in to a model provider, here or later in the app, and pair a device:
 
 ```bash
 gooko-server auth login anthropic   # --api-key for a key
-gooko-server pair                   # a link for the desktop app (Connect to another computer) or the iPhone
+gooko-server pair                   # 8 digits and an address to type in the desktop app or on the iPhone
 ```
+
+In the desktop app that is **Connect to another computer**. The code works once, within 10 minutes, and five wrong tries
+end it. The command also prints a pairing link, which does the same without typing.
 
 ## Who can reach it
 
@@ -38,7 +41,7 @@ A new server listens on its own machine alone (`127.0.0.1:4801`). It never opens
 machine may be on the public internet:
 
 - **With a mesh VPN** (an address in `100.64.0.0/10`, as Tailscale gives out), `gooko-server pair` opens that address
-  and puts it in the link. Nothing else to do.
+  and shows it with the code. Nothing else to do.
 - **On a private network**, choose the address first: `gooko-server listen 192.168.1.20`, then `gooko-server pair`.
 - **Through an SSH tunnel**, the server stays closed. On your Mac `ssh -N -L 14801:127.0.0.1:4801 <server>`, and on the
   server `gooko-server pair --url wss://127.0.0.1:14801`.

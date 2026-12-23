@@ -98,7 +98,9 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
 - **I15 `detectService` checks the pid.** Children inherit `XPC_SERVICE_NAME`, so the label counts only when
   `launchctl print` reports `process.pid` or `process.ppid` (`src/update/control.ts`).
 - **I16 Pin before use.** `openPinned` terminates the socket on `upgrade` when the leaf fingerprint differs and never
-  resolves an unverified socket. A pairing link is at most 8192 characters and its addresses are `wss://` without
+  resolves an unverified socket. One exception, `pairWithCode` (`apps/desktop/electron/transport.ts`; on iOS
+  `GookoConnection.pair(digits:at:deviceName:)`): it takes the certificate shown, sends only the start of the exchange over
+  it, and pins it and names the device only after the server's proof (`src/pairing-code.ts`). A pairing link is at most 8192 characters and its addresses are `wss://` without
   user info. Addresses the host announces in `welcome` are saved with the pairing (`pairing.bin`), at most
   `MAX_CANDIDATE_URLS` (16); each is still opened through `openPinned`.
 - **I17 The error log holds no content.** `desktop.log` (`apps/desktop/electron/error-log.ts`; `~/Library/Logs/Gooko` on
@@ -138,7 +140,7 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
 ## Tests
 
 - `pnpm verify`: `test/electron-runtime.test.ts`, `test/desktop-app-menu.test.ts`, `test/desktop-updater.test.ts`,
-  `test/desktop-public-release.test.ts`, `test/desktop-server-install.test.ts`, `test/pairing.test.ts`,
+  `test/desktop-public-release.test.ts`, `test/desktop-server-install.test.ts`, `test/pairing.test.ts`, `test/pairing-code.test.ts`,
   `test/launcher.test.ts`, `test/lock.test.ts`, `test/update-app-source.test.ts`,
   `test/update-engine.test.ts`, `test/update-service.test.ts`, `test/update-system.test.ts`.
 - `pnpm test:macos`: the launchd, lock and updater suites on a Mac, including the delta update under real

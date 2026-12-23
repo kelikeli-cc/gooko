@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type * as Electron from "electron";
 import type { BrowserWindow } from "electron";
+import { findServers } from "../../../src/pairing-beacon.ts";
 import type {
   AssistantInfo,
   ClientSelfInfo,
@@ -447,6 +448,21 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     const url = event.senderFrame?.url ?? "";
     return win !== null && event.sender === win.webContents && event.senderFrame === event.sender.mainFrame && isOwnPage(url);
   }
+  /** One pairing at a time: kept once `redeem` has it, and connected with. */
+  async function pairThrough(event: IpcSenderEvent, redeem: () => Promise<Pairing>): Promise<{ deviceId: string }> {
+    if (!trusted(event)) throw new Error("untrusted sender");
+    if (pairingBusy || unpairing) throw new Error("pairing in progress");
+    pairingBusy = true;
+    try {
+      const pairing = await redeem();
+      await pairingStore.save(pairing);
+      pendingPairLink = undefined;
+      connect(pairing);
+      return { deviceId: pairing.deviceId };
+    } finally {
+      pairingBusy = false;
+    }
+  }
   const TRAFFIC_LIGHT_POS = { x: 18, y: 25 };
   const mediaOverlay = createMediaOverlayController({
     ipcMain,
@@ -479,40 +495,17 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
         pairLink: pendingPairLink,
       };
     },
-    "gooko:pair": async (event, link) => {
-      if (!trusted(event)) throw new Error("untrusted sender");
-      if (pairingBusy || unpairing) throw new Error("pairing in progress");
-      pairingBusy = true;
-      try {
-        const pairing = await pair(String(link), localDeviceName());
-        await pairingStore.save(pairing);
-        pendingPairLink = undefined;
-        connect(pairing);
-        return { deviceId: pairing.deviceId };
-      } finally {
-        pairingBusy = false;
-      }
-    },
+    "gooko:pair": (event, target) => pairThrough(event, () => pair(target, localDeviceName())),
   });
   const serverInstallChannels = registerServerInstallIpc({ ipcMain, app, trusted, inspectLocal, getWindow: () => win });
   const setupChannels = registerSetupIpc({ ipcMain, trusted, session, isLocalSession: place.isHere, chooseFolder: () => pickFolder(dialog, win) });
   const onLocalConnect = handleIpc(ipcMain, {
-    "gooko:localConnect": async (event) => {
-      if (!trusted(event)) throw new Error("untrusted sender");
-      if (pairingBusy || unpairing) throw new Error("pairing in progress");
-      pairingBusy = true;
-      try {
+    "gooko:localConnect": (event) =>
+      pairThrough(event, async () => {
         const cred = readLocalCredential();
         if (!cred) throw new Error("local_unavailable");
-        const pairing = await pairLocal(cred.port, cred.fp, cred.secret, localDeviceName());
-        await pairingStore.save(pairing);
-        pendingPairLink = undefined;
-        connect(pairing);
-        return { deviceId: pairing.deviceId };
-      } finally {
-        pairingBusy = false;
-      }
-    },
+        return pairLocal(cred.port, cred.fp, cred.secret, localDeviceName());
+      }),
     "gooko:unpair": async (event) => {
       if (!trusted(event)) throw new Error("untrusted sender");
       if (unpairing || pairingBusy) throw new Error("already unpairing");
@@ -539,6 +532,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
         unpairing = false;
       }
     },
+    "gooko:findServers": (event) => (trusted(event) ? findServers() : Promise.resolve([])),
     "gooko:readPairingClipboard": async (event) => {
       if (!trusted(event)) return undefined;
       return parseSafePairingLink(await clipboard.readText());

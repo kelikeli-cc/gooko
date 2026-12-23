@@ -204,6 +204,15 @@ public final class AppState {
     }
 
     public func pair(with link: SafePairingLink) async {
+        await pair { try await self.connection.pair(link: link, deviceName: $0) }
+    }
+
+    /// Pairs with the 8 digits a computer shows, at its address.
+    public func pair(digits: String, at url: String) async {
+        await pair { try await self.connection.pair(digits: digits, at: url, deviceName: $0) }
+    }
+
+    private func pair(_ redeem: @escaping @MainActor (_ deviceName: String) async throws -> StoredPairing) async {
         guard !isPairing else { return }
         pairingGeneration &+= 1
         let gen = pairingGeneration
@@ -220,7 +229,7 @@ public final class AppState {
             }
             do {
                 let stored = try await PairingPermissionRetry.run {
-                    try await self.connection.pair(link: link, deviceName: deviceName)
+                    try await redeem(deviceName)
                 }
                 try Task.checkCancellation()
                 guard self.pairingGeneration == gen else { return }

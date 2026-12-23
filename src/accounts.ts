@@ -2,7 +2,7 @@
 // starts, and members the owner invites with a pairing link bound to them. Everyone has a random id; the owner is a
 // role. A device token belongs to one person; disabling a person drops all their devices.
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { clientError } from "./client-errors.ts";
 
@@ -33,6 +33,12 @@ export interface DeviceRow {
 export type PairingResult = { ok: true; device: DeviceRow; token: string } | { ok: false; reason: "unknown" | "expired" | "used" };
 /** Pairing codes: 8 characters without look-alikes (0/O, 1/I/L). */
 const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+/**
+ * Short codes: 8 digits to type instead of the link. The first says which open code is meant (its slot, no secret);
+ * the 7 after it are the secret, and nobody gets more than SHORT_CODE_TRIES guesses at them, from however many addresses.
+ */
+const SLOTS = "0123456789";
+const SHORT_CODE_TRIES = 5;
 const hash = (secret: string) => createHash("sha256").update(secret).digest("hex");
 
 type UserSql = { id: string; name: string; role: Role; status: UserStatus; created_at: number };
@@ -94,6 +100,12 @@ export function initAccounts(db: DatabaseSync): void {
       user_id TEXT NOT NULL,
       expires_at INTEGER NOT NULL,
       used_at INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS short_codes (
+      slot TEXT PRIMARY KEY,
+      digits TEXT NOT NULL,
+      code_hash TEXT NOT NULL,
+      tries INTEGER NOT NULL DEFAULT 0
     );
   `);
   if (!db.prepare("SELECT 1 FROM users WHERE role = 'owner'").get()) {
@@ -177,12 +189,74 @@ export class Accounts {
     return code;
   }
 
+  /** An invite for `userId`: a pairing code (for the link) and a short code to type instead. Using either ends both. */
+  createInvite(userId: string, ttlMs: number): { code: string; shortCode: string } {
+    this.#db.exec("BEGIN");
+    try {
+      const code = this.createPairingCode(userId, ttlMs);
+      const shortCode = this.#createShortCode(userId, hash(code));
+      this.#db.exec("COMMIT");
+      return { code, shortCode };
+    } catch (error) {
+      this.#db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  /**
+   * A person has one short code at a time. Kept in the clear, as the exchange needs it (src/cpace.ts), until it is
+   * used, replaced or out of date: a hash of 8 digits would hide nothing.
+   */
+  #createShortCode(userId: string, codeHash: string): string {
+    this.#db
+      .prepare(`DELETE FROM short_codes WHERE code_hash NOT IN (SELECT code_hash FROM pairing_codes WHERE used_at IS NULL AND expires_at > ? AND user_id <> ?)`)
+      .run(Date.now(), userId);
+    const taken = new Set((this.#db.prepare("SELECT slot FROM short_codes").all() as { slot: string }[]).map((row) => row.slot));
+    const free = [...SLOTS].filter((slot) => !taken.has(slot));
+    const slot = free[randomInt(free.length || 1)];
+    if (slot === undefined) throw clientError("Too many people are pairing right now. Try again in a few minutes.", "同时配对的人太多，过几分钟再试");
+    const digits = `${slot}${String(randomInt(10 ** 7)).padStart(7, "0")}`;
+    this.#db.prepare("INSERT INTO short_codes (slot, digits, code_hash) VALUES (?, ?, ?)").run(slot, digits, codeHash);
+    return digits;
+  }
+
+  /** Counts one try at the short code of a slot and hands out what the exchange needs, while there are tries left. */
+  tryShortCode(slot: string): { ok: true; digits: string; codeHash: string } | { ok: false; reason: "unknown" | "locked" } {
+    const row = this.#db
+      .prepare(
+        `SELECT s.digits, s.code_hash, s.tries FROM short_codes s JOIN pairing_codes p ON p.code_hash = s.code_hash
+          WHERE s.slot = ? AND p.used_at IS NULL AND p.expires_at > ?`,
+      )
+      .get(slot, Date.now()) as { digits: string; code_hash: string; tries: number } | undefined;
+    if (!row) return { ok: false, reason: "unknown" };
+    if (row.tries >= SHORT_CODE_TRIES) return { ok: false, reason: "locked" };
+    this.#db.prepare("UPDATE short_codes SET tries = tries + 1 WHERE slot = ?").run(slot);
+    return { ok: true, digits: row.digits, codeHash: row.code_hash };
+  }
+
+  /** Whether some short code can still be used. */
+  shortCodesOpen(): boolean {
+    return Boolean(
+      this.#db
+        .prepare(
+          `SELECT 1 FROM short_codes s JOIN pairing_codes p ON p.code_hash = s.code_hash
+            WHERE p.used_at IS NULL AND p.expires_at > ? AND s.tries < ? LIMIT 1`,
+        )
+        .get(Date.now(), SHORT_CODE_TRIES),
+    );
+  }
+
   /** Redeems a pairing code for a new device token of the code's person (returned once; only its hash is kept). */
   redeemPairingCode(attempted: string, deviceName: string): PairingResult {
+    return this.redeemCodeHash(hash(attempted.trim().toUpperCase()), deviceName);
+  }
+
+  /** The same for the code a finished short code exchange stood for (`tryShortCode`). */
+  redeemCodeHash(codeHash: string, deviceName: string): PairingResult {
     const now = Date.now();
-    const row = this.#db
-      .prepare("SELECT code_hash, expires_at, used_at, user_id FROM pairing_codes WHERE code_hash = ?")
-      .get(hash(attempted.trim().toUpperCase())) as { code_hash: string; expires_at: number; used_at: number | null; user_id: string } | undefined;
+    const row = this.#db.prepare("SELECT code_hash, expires_at, used_at, user_id FROM pairing_codes WHERE code_hash = ?").get(codeHash) as
+      | { code_hash: string; expires_at: number; used_at: number | null; user_id: string }
+      | undefined;
     if (!row) return { ok: false, reason: "unknown" };
     if (row.used_at) return { ok: false, reason: "used" };
     if (row.expires_at <= now) return { ok: false, reason: "expired" };
@@ -191,6 +265,7 @@ export class Accounts {
     this.#db.exec("BEGIN");
     try {
       this.#db.prepare("UPDATE pairing_codes SET used_at = ? WHERE code_hash = ?").run(now, row.code_hash);
+      this.#db.prepare("DELETE FROM short_codes WHERE code_hash = ?").run(row.code_hash);
       const paired = this.#insertDevice(deviceName, user.id, now);
       if (user.status === "invited") this.#db.prepare("UPDATE users SET status = 'active' WHERE id = ?").run(user.id);
       this.#db.exec("COMMIT");

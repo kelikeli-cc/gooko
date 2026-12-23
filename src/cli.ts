@@ -1,6 +1,7 @@
 // `node src/cli.ts pair | members | devices | revoke <id> | doctor | update` — people, devices, health and self-update on
 // the server machine; `gooko-server …` in the standalone package (scripts/gooko-server.sh).
-//   pair     prints a pairing link (addresses, certificate fingerprint, one-time code valid 10 minutes); `--user <id>` for a member.
+//   pair     prints a short code and the address to type with it, and a pairing link to use instead (either works once,
+//            within 10 minutes, and ends both); `--user <id>` for a member.
 //            A server that only this machine reaches by the settings is let onto the network where it may open by itself
 //            (`networkOpening`, src/settings.ts; the running server notices within a few seconds); one kept there by
 //            GOOKO_BIND is reported instead. `--url wss://…` makes a link for that address alone and opens nothing
@@ -18,12 +19,14 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { filesCommand } from "./files/cli.ts";
 import { envFileValue, gookoHome, prepareHome } from "./home.ts";
+import { createInvite } from "./members.ts";
 import { authCommand } from "./model-auth/cli.ts";
-import { buildPairingLink, isLoopbackBind, normalizeServerUrl, pairingUrls } from "./pairing.ts";
+import { isLoopbackBind, pairingUrls } from "./pairing.ts";
 import { pushCommand } from "./push/cli.ts";
 import { cliCommand } from "./release.ts";
 import { loadSettings, NETWORK_BIND, openForPairing, pinListenOnNetwork } from "./settings.ts";
 import { doctorCommand } from "./setup/cli.ts";
+import { normalizeServerUrl, shortAddress, spacedCode } from "./shared/pairing-text.ts";
 import { listenCommand, serviceCommand, waysIn } from "./standalone/cli.ts";
 import { Store } from "./store.ts";
 import { ensureTlsIdentity } from "./tls.ts";
@@ -83,10 +86,12 @@ if (command === "update") {
   } else {
     const tls = ensureTlsIdentity(join(home.root, "server", "tls"));
     // `pair --user <id>`: a link for a member's device (`members` lists the ids).
-    const code = store.createPairingCode(values.user ?? store.accounts.owner().id);
-    const payload = { v: 1 as const, urls, fp: tls.fingerprint, code };
-    console.log(buildPairingLink(payload));
-    console.error(`\ncode ${code} (10 minutes, once)\naddresses ${payload.urls.join(" ")}\ncertificate ${tls.fingerprint}`);
+    const { shortCode, link } = createInvite(store, values.user ?? store.accounts.owner().id, urls, tls.fingerprint);
+    console.error(
+      `code ${spacedCode(shortCode)}\naddress ${urls.map(shortAddress).join("  or  ")}\n\nEnter both in Gooko on the other device, or use this link there:\n`,
+    );
+    console.log(link);
+    console.error(`\nEither works once, within 10 minutes. Certificate ${tls.fingerprint}`);
     if (listen?.turnedOn)
       console.error(
         `\nThe server listened on this computer only; it now listens on ${listen.address === NETWORK_BIND ? "the network" : listen.address} too (settings.json listenOnNetwork), within a few seconds if it is running.`,

@@ -84,6 +84,12 @@ export interface SafePairLink {
   readonly fp: string;
 }
 
+/** A short code (src/pairing-code.ts) and the `wss://` address of the server it was read off. */
+export interface PairByCode {
+  readonly digits: string;
+  readonly url: string;
+}
+
 export interface UnpairResult {
   readonly revokedOnServer: boolean;
   readonly deviceId?: string;

@@ -16,8 +16,8 @@ import { renewOtherGookos } from "./gooko/dialog-access.ts";
 import { gookoIdentityRequest } from "./gooko/identity.ts";
 import type { Gooko } from "./gooko.ts";
 import { hostDisplayName } from "./hostname.ts";
-import { handleMembers, INVITE_TTL_MS, type PairingInvite } from "./members.ts";
-import { buildPairingLink, checkLocalPair, isLocalConnection, isLoopbackBind, pairingUrls, reachableLanAddresses } from "./pairing.ts";
+import { handleMembers } from "./members.ts";
+import { isLocalConnection, isLoopbackBind, pairingUrls, reachableLanAddresses } from "./pairing.ts";
 import { mainOf } from "./people.ts";
 import type {
   ClientContext,
@@ -39,6 +39,7 @@ import { applyClientStateParams, resolveInitialPresence, snapshotPresenceForUser
 import { noteClientLanguage } from "./reply-language.ts";
 import { type AppBadges, appBadges } from "./server-badges.ts";
 import { type Listeners, startListeners } from "./server-listen.ts";
+import { pairingDesk } from "./server-pairing.ts";
 import { isString, parseFileInputs, parseMessage } from "./server-parse.ts";
 import { type ListenAddress, onlyOnItsMachine } from "./settings.ts";
 import { parseQuote } from "./shared/message-quote.ts";
@@ -113,9 +114,6 @@ export interface RunningServer {
 const REVOCATION_POLL_MS = 15_000;
 /** Every connection is pinged this often; one that missed the last pong is dropped (a half-open socket after sleep). */
 const HEARTBEAT_MS = 25_000;
-/** Pairing attempts per remote address per window, whatever the codes. */
-const PAIR_ATTEMPTS = 10;
-const PAIR_WINDOW_MS = 10 * 60_000;
 /** A client this far behind is dropped; it reconnects and takes a fresh snapshot. */
 const MAX_BUFFERED_BYTES = 32 * 2 ** 20;
 
@@ -170,7 +168,15 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
   let listeners: Listeners | undefined;
   /** The address listened on now (src/server-listen.ts). */
   const listeningAddress = () => listeners?.address() ?? options.bind;
-  const pairAttempts = new Map<string, { count: number; since: number }>();
+  const currentLocalSecret = () => (typeof options.localSecret === "function" ? options.localSecret() : options.localSecret);
+  const desk = pairingDesk({
+    store: options.store,
+    port: options.port,
+    fingerprint: options.tls.fingerprint,
+    listeningAddress,
+    publicUrls: () => options.publicUrls?.() ?? [],
+    localSecret: currentLocalSecret,
+  });
 
   /** Sends each socket the message built for its person (docs/multi-user.md §4.3: lists never cross people). */
   const broadcastPerUser = (build: (userId: string) => ServerMessage) => {
@@ -351,13 +357,6 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
       "现在只有运行 Gooko 的电脑能连接。请让管理员允许其他设备连接（「设置 → 电脑与设备」）。",
     );
   };
-  /** A one-time pairing link for a device of `userId` (the owner's own, or an invited member's): the addresses listened on. */
-  const pairingInvite = (userId: string): PairingInvite => {
-    const code = options.store.createPairingCode(userId, INVITE_TTL_MS);
-    const urls = pairingUrls(options.port, options.publicUrls?.() ?? [], process.env, undefined, undefined, listeningAddress());
-    const link = buildPairingLink({ v: 1, urls, fp: options.tls.fingerprint, code });
-    return { link, code, urls, fingerprint: options.tls.fingerprint, expiresAt: Date.now() + INVITE_TTL_MS };
-  };
   /** Drops every live socket of a person who was just disabled. */
   const disconnectUser = (userId: string) => {
     for (const [socket, ctx] of [...live.entries()]) if (ctx.userId === userId) socket.close(4403, "disabled");
@@ -415,22 +414,6 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     }
   }, REVOCATION_POLL_MS);
 
-  const allowPairing = (address: string) => {
-    const now = Date.now();
-    if (pairAttempts.size > 128) {
-      for (const [key, item] of pairAttempts) {
-        if (now - item.since > PAIR_WINDOW_MS) pairAttempts.delete(key);
-      }
-    }
-    const entry = pairAttempts.get(address);
-    if (!entry || now - entry.since > PAIR_WINDOW_MS) {
-      pairAttempts.set(address, { count: 1, since: now });
-      return true;
-    }
-    entry.count += 1;
-    return entry.count <= PAIR_ATTEMPTS;
-  };
-
   // Native binary HTTPS routes (`/v1/files`, `/v1/files/:id`, `/v1/conversations/:id/files`, `/v1/fs`) plus loopback `/local/update`.
   const onRequest = (request: IncomingMessage, response: ServerResponse) =>
     handleFilesHttpRequest(
@@ -442,7 +425,6 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
   wss.on("connection", (socket: WebSocket, request) => {
     const address = request.socket.remoteAddress ?? "unknown";
     const forwarded = Boolean(request.headers["x-forwarded-for"] || request.headers.forwarded);
-    const currentLocalSecret = () => (typeof options.localSecret === "function" ? options.localSecret() : options.localSecret);
     let clientCtx: MutableClientContext | undefined;
     const subscriptions = new Map<string, () => void>();
     // An app below MIN_CLIENT_PROTOCOL cannot read what a conversation sends now, and nothing translates it (an older
@@ -460,6 +442,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
       if (opts?.compress === false) socket.send(JSON.stringify(message), { compress: false });
       else socket.send(JSON.stringify(message));
     };
+    const pairing = desk.peer({ address, forwarded, send, close: (code, reason) => socket.close(code, reason) });
     const frozenContext = (): ClientContext | undefined => (clientCtx ? { ...clientCtx } : undefined);
     // A client that neither pairs nor authenticates quickly is dropped.
     const authTimer = setTimeout(() => !clientCtx && socket.close(4408, "auth timeout"), 10_000);
@@ -469,32 +452,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
 
     const handle = async (message: ClientMessage) => {
       if (!clientCtx) {
-        if (message.t === "pair") {
-          if (!allowPairing(address)) {
-            send({ t: "pair_failed", reason: "rate_limited" });
-            return socket.close(4429, "too many pairing attempts");
-          }
-          const result = options.store.redeemPairingCode(message.code, message.name);
-          if (!result.ok) {
-            send({ t: "pair_failed", reason: result.reason });
-            return socket.close(4401, "pairing failed");
-          }
-          return send({ t: "paired", deviceId: result.device.id, token: result.token });
-        }
-        if (message.t === "pair_local") {
-          // Only a wrong secret counts as an attempt: the right one is no guess, and someone going back and forth in setup
-          // pairs this computer again each time.
-          if (forwarded || !checkLocalPair(address, message.secret, currentLocalSecret())) {
-            if (!allowPairing(address)) {
-              send({ t: "pair_failed", reason: "rate_limited" });
-              return socket.close(4429, "too many pairing attempts");
-            }
-            send({ t: "pair_failed", reason: "unauthorized" });
-            return socket.close(4401, "local pairing refused");
-          }
-          const { device, token } = options.store.registerDevice(message.name);
-          return send({ t: "paired", deviceId: device.id, token });
-        }
+        if (pairing(message)) return;
         const device = message.t === "hello" ? options.store.deviceByToken(message.token) : undefined;
         const user = device && options.store.accounts.user(device.userId);
         if (!device || !user) return socket.close(4401, "unauthorized");
@@ -630,7 +588,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
               },
               create_pairing: async () => {
                 await readyForPairing(client.role);
-                return pairingInvite(client.userId);
+                return desk.invite(client.userId);
               },
               // Without a home this server keeps no identity of its own: the request goes on to `options.gooko`.
               gooko_identity: homeRoot
@@ -646,7 +604,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
                 : undefined,
               members: async () => {
                 if (client.role === "owner" && (params.op === "create" || params.op === "invite")) await readyForPairing(client.role);
-                return handleMembers(options.store, client.role, params, pairingInvite, disconnectUser);
+                return handleMembers(options.store, client.role, params, desk.invite, disconnectUser);
               },
               save_draft: () => {
                 const { conversation: conv, text, updatedAt: rawTs } = params;
@@ -739,6 +697,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
   });
 
   const teardown = () => {
+    desk.close();
     offDraftCleared();
     cleanupHubs();
     clearInterval(revocations);

@@ -193,20 +193,24 @@ stays in Settings → General.
 
 - **Desktop app on the host**: `pnpm desktop:dev` (or a packaged build, `pnpm desktop:package`), then choose
   **Get started**.
-- **Other devices**: print a pairing link on the host and open it on the other device, or scan its QR code from the
-  desktop app (Settings → Computer & devices → Pair new device):
+- **Other devices**: type the 8-digit pairing code the host shows, or scan its QR code with the phone. The desktop app
+  shows both (Settings → Computer & devices → Pair new device); in a terminal on the host:
 
   ```bash
   node src/cli.ts pair
   ```
 
+  A Mac on the same network is found by itself while its code can be used; for any other host, type the address shown
+  with the code too. A code works once, within 10 minutes. The command also prints a pairing link, which does the same
+  without typing.
+
   A new install listens on the host alone (`127.0.0.1`), so nothing else on the network can reach it until you want
-  another device to. Making a pairing link for another device (either way above, or inviting a member) turns on the
+  another device to. Making a pairing code for another device (either way above, or inviting a member) turns on the
   host setting `listenOnNetwork` (`~/.gooko/settings.json`), and the server then listens on every interface, at once
   and without dropping the apps already connected. The host's own app ("Get started") does not turn it on. Turn it
   off again in Settings → Computer & devices (Allow other devices to connect) to keep the server to the host; devices paired before can't connect while it
   is off. An install from before this setting keeps listening on every interface. `GOOKO_BIND` in `gooko.env`
-  overrides the setting; when it keeps the server on `127.0.0.1`, a pairing link is refused with that reason unless a
+  overrides the setting; when it keeps the server on `127.0.0.1`, a pairing code is refused with that reason unless a
   remote access URL (below) leads to the host.
 
   Devices outside your LAN need a private network to the host. A mesh VPN address in `100.64.0.0/10` (the range most

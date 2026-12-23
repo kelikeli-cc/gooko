@@ -79,10 +79,11 @@
 "devices.lastSeen" = "上次在线：%@";
 "devices.neverSeen" = "还没连接过";
 "devices.pairNew" = "配对新设备";
-"devices.pairHint" = "用你另一台设备上的 Gooko 扫码";
+"devices.pairHint" = "在新设备上打开 Gooko，输入配对码或扫码";
 "devices.qrA11y" = "配对二维码";
 "devices.pairExpiresIn" = "%@ 后过期";
 "devices.pairExpired" = "配对码已过期";
+"devices.pairAddress" = "地址：%@";
 "devices.securityCode" = "安全校验码 %@";
 "devices.pairRefresh" = "重新生成";
 "devices.pairFailed" = "电脑没有返回配对码";
@@ -123,14 +124,19 @@
 "push.footerAlways" = "端到端加密，立即推到手机";
 
 /* Pairing */
-"pairing.subtitle" = "扫描电脑上 Gooko 的配对码";
+"pairing.subtitle" = "扫描电脑上 Gooko 的二维码，或输入配对码";
 "pairing.scanQR" = "扫码配对";
-"pairing.useLink" = "使用配对链接";
+"pairing.useCode" = "输入配对码";
+"pairing.code" = "配对码";
+"pairing.codeFooter" = "在电脑上打开「设置 → 电脑与设备 → 配对新设备」查看";
+"pairing.address" = "电脑地址";
+"pairing.addressFooter" = "显示在配对码下方";
+"pairing.addressFound" = "已在附近找到「%@」";
+"pairing.addressPick" = "附近有几台电脑在等待配对，选一台";
+"pairing.badAddress" = "这不是一个地址，地址类似 192.168.1.20";
+"pairing.pasteLink" = "粘贴配对链接";
 "pairing.stoppedReconnect" = "已停止自动重连，重新扫码配对即可";
-"pairing.clipboardEmpty" = "剪贴板为空，请先复制配对链接";
-"pairing.parseAndConnect" = "连接";
-"pairing.pasteAndConnect" = "粘贴并连接";
-"pairing.linkSheetTitle" = "配对链接";
+"pairing.clipboardEmpty" = "剪贴板里没有配对链接";
 "pairing.hostName" = "名称";
 "pairing.confirmHostTitle" = "确认电脑";
 "pairing.fingerprintFooter" = "请确认与电脑上显示的校验码一致";
@@ -139,7 +145,7 @@
 "pairing.confirmConnect" = "连接";
 "pairing.qr.hint" = "对准配对二维码";
 "pairing.qr.unavailableTitle" = "无法使用摄像头";
-"pairing.qr.unavailableDesc" = "请改用配对链接连接";
+"pairing.qr.unavailableDesc" = "请改用配对码连接";
 "pairing.qr.title" = "扫码配对";
 "pairing.qr.torchOnA11y" = "打开手电筒";
 "pairing.qr.torchOffA11y" = "关闭手电筒";
@@ -152,6 +158,11 @@
 "error.pairing.missingFingerprint" = "配对链接缺少安全校验码";
 "error.pairing.missingCode" = "配对链接缺少配对码";
 "error.pairing.noValidUrls" = "配对链接缺少可用的 wss:// 地址";
+"error.pairing.unknown" = "配对码不对，检查后再试，或重新生成一个";
+"error.pairing.used" = "这个配对码已经用过了，重新生成一个";
+"error.pairing.expired" = "配对码过期了（10 分钟内有效），重新生成一个";
+"error.pairing.locked" = "这个配对码试错太多次，重新生成一个";
+"error.pairing.rateLimited" = "试得太频繁，10 分钟后再试";
 "error.transport.invalidUrl" = "连接地址格式有误：%@";
 "error.transport.fingerprintMismatch" = "安全校验码不一致，请重新扫码配对";
 "error.transport.handshakeTimeout" = "连接超时（%@）";
