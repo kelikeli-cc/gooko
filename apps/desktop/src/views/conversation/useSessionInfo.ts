@@ -25,7 +25,8 @@ export function useSessionInfo(
   setup: ConversationInfo["setup"] | undefined,
   infoRunning: boolean | undefined,
   workspace?: string,
-  factsKey?: string,
+  prKey?: string,
+  finishKey?: string,
 ): UseSessionInfoResult {
   const query = useQuery({
     queryKey: ["session-info", id, workspace ?? ""],
@@ -59,9 +60,10 @@ export function useSessionInfo(
     void loadSessionInfo(false);
   }, [loadSessionInfo]);
 
-  // Asked again when setup changes, a run finishes (true -> false) or what the server works the next step out from does
-  // (`factsKey`); a new target asks by itself.
-  const prevRef = useRef<{ target?: string; setup?: ConversationInfo["setup"]; running?: boolean; factsKey?: string }>({});
+  // Asked again when setup changes, a run finishes (true -> false) or what the server works the next step out from does:
+  // its pull request, or whether its task is finished (not while it runs: no step shows then, and its end asks). A new
+  // target asks by itself.
+  const prevRef = useRef<{ target?: string; setup?: ConversationInfo["setup"]; running?: boolean; prKey?: string; finishKey?: string }>({});
   useEffect(() => {
     // Not a session (yet): its first facts are a start, which Query asks for by itself.
     if (!session) {
@@ -69,11 +71,11 @@ export function useSessionInfo(
       return;
     }
     const prev = prevRef.current;
-    prevRef.current = { target, setup, running: infoRunning, factsKey };
+    prevRef.current = { target, setup, running: infoRunning, prKey, finishKey };
     if (prev.target !== target) return;
-    const factsChanged = prev.factsKey !== factsKey;
+    const factsChanged = prev.prKey !== prKey || (!infoRunning && prev.finishKey !== finishKey);
     if (prev.setup !== setup || (prev.running === true && !infoRunning) || factsChanged) void loadSessionInfo(factsChanged && prev.setup === setup);
-  }, [session, target, setup, infoRunning, factsKey, loadSessionInfo]);
+  }, [session, target, setup, infoRunning, prKey, finishKey, loadSessionInfo]);
 
   // The window coming back (git or GitHub changed outside): Query's own focus refetch follows visibility only.
   useEffect(() => {

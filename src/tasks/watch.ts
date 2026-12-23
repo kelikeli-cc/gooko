@@ -291,6 +291,11 @@ export class TaskWatch {
     return blockedIn(this.tasks.list(userId));
   }
 
+  /** The same as of the last look, without looking again: when it moves, the look that saw it tells `watch`'s listeners. */
+  blockedSeen(userId: string): number {
+    return this.#blocked.get(userId) ?? 0;
+  }
+
   /** An assistant was deleted: its tasks and what waited on its list go to their person's Gooko. */
   assistantGone(userId: string, list: string): void {
     this.tasks.moveList(userId, list, mainOf(userId));

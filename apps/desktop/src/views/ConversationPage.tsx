@@ -229,7 +229,7 @@ export function ConversationPage({
     const task = client.tasks.find((item) => item.id === id);
     return task?.reason === "ready" ? `ready:${task.line ?? ""}` : task?.reason === "done" ? "done" : "";
   });
-  const factsKey = `${infoPr ? `${infoPr.number}:${infoPr.tone}:${infoPr.draft ? "draft" : ""}` : ""}|${finishKey}`;
+  const prKey = infoPr ? `${infoPr.number}:${infoPr.tone}:${infoPr.draft ? "draft" : ""}` : "";
   const { sessionInfo, sessionRefreshTick, sessionLoading, sessionFailed, loadSessionInfo, refreshSession } = useSessionInfo(
     client,
     id,
@@ -237,7 +237,8 @@ export function ConversationPage({
     effectiveInfo?.setup,
     effectiveInfo?.running,
     selectedWorkspace,
-    factsKey,
+    prKey,
+    finishKey,
   );
 
   // Switch details to a floating drawer when page-body is too narrow for a comfortable side-by-side split.

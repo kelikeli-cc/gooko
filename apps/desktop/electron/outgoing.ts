@@ -1,5 +1,5 @@
 // What the window sends to the server (`gooko:send`), and the books the main process keeps on it as it passes: which
-// conversations are open (for presence, the Dock badge and resubscribing), which history page and draft save are awaited.
+// conversations are open (for presence and resubscribing), which history page and draft save are awaited.
 import type { ClientMessage } from "../../../src/protocol.ts";
 import type { InitialSubscribeTracker } from "./history-mirror.ts";
 import type { IpcInvokeHandlers, Trusted } from "./ipc-main.ts";
@@ -33,7 +33,7 @@ export function createOutgoingHandler(deps: OutgoingDeps): IpcInvokeHandlers["go
       params?: { conversation?: unknown } | null;
     };
     const conv = typeof message.conversation === "string" ? message.conversation : undefined;
-    // Loaded ahead of opening (client.ts `prefetch`): not open, for the Dock badge and reconnect; let go at its snapshot.
+    // Loaded ahead of opening (client.ts `prefetch`): not open, for presence and reconnect; let go at its snapshot.
     if (message.t === "subscribe" && message.prefetch === true)
       return Boolean(deps.getConnection()?.send({ ...message, prefetch: undefined } as ClientMessage));
     if (message.t === "subscribe" && conv) {

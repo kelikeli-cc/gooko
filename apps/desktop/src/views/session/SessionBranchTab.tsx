@@ -2,6 +2,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { memo, useLayoutEffect, useRef, useState } from "react";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/Card";
 import { IconButton } from "@/components/ui/IconButton";
@@ -24,10 +25,10 @@ import {
 } from "@/icons/central";
 import { rowHoverMarker } from "@/theme/markers.stylex";
 import { sharedStyles } from "@/theme/shared.styles";
-import type { PrTone } from "../../../../../src/protocol.ts";
 import { type ConversationInfo, type GookoClient, useClient } from "../../client.ts";
 import { CopyButton } from "../../components/CopyButton.tsx";
-import { prStateKey, shortHome } from "../../format.ts";
+import { PrMark } from "../../components/PrMark.tsx";
+import { PR_BADGE_TONE, prStateKey, shortHome } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import type { ModelChoices } from "../../models.ts";
@@ -35,17 +36,8 @@ import { CommitTrail } from "./CommitTrail.tsx";
 import { sessionStyles } from "./session.styles.ts";
 import { buildSshCommand, type SessionInfoData } from "./sessionInfo.ts";
 import { showsPorts } from "./sessionPorts.ts";
-import { runStep, STEP_LABEL } from "./sessionSteps.ts";
+import { runStep, STEP_LABEL, stepsLeft } from "./sessionSteps.ts";
 import { TerminalLog } from "./TerminalLog.tsx";
-
-const PR_TONE_STYLE = {
-  open: sessionStyles.toneSuccess,
-  draft: undefined,
-  closed: undefined,
-  merged: sessionStyles.tonePurple,
-  failed: sessionStyles.toneDanger,
-  pending: sessionStyles.toneWarning,
-} satisfies Record<PrTone, unknown>;
 
 export interface SessionBranchTabProps {
   client: GookoClient;
@@ -173,7 +165,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
         pr.mergeable === "CONFLICTING" ||
         (pr.commentCount ?? 0) > 0),
   );
-  const steps = (data?.steps ?? []).filter((step) => !(step.kind === "finish" && info.doneAt));
+  const steps = stepsLeft(data, Boolean(info.doneAt));
   const openPr = steps.find((step) => step.kind === "open_pr");
   const does = { onSendPrompt, onOpenMerge, onDone };
 
@@ -184,9 +176,8 @@ export const SessionBranchTab = memo(function SessionBranchTab({
   const aheadCount = git?.ahead ?? 0;
   const behindCount = git?.behind ?? 0;
 
-  const prToneStyle = pr?.tone && PR_TONE_STYLE[pr.tone];
   // Its checks say so themselves, a line below.
-  const prState = pr?.tone && pr.tone !== "failed" && pr.tone !== "pending" ? t(prStateKey(pr.tone)) : undefined;
+  const prState = pr?.tone && pr.tone !== "failed" && pr.tone !== "pending" ? pr.tone : undefined;
   const checksToneStyle = pr?.checks
     ? pr.checks.failed > 0
       ? sessionStyles.toneDanger
@@ -203,15 +194,11 @@ export const SessionBranchTab = memo(function SessionBranchTab({
             <Card xstyle={[sessionStyles.branchCard, sessionStyles.prCard]}>
               <div {...stylex.props(sessionStyles.prCardMeta)}>
                 <span {...stylex.props(sessionStyles.prCardId)} data-tone={pr.tone}>
-                  <Icon icon={IconPullRequest} size={13} className={stylex.props(sessionStyles.prCardIcon, prToneStyle).className} />
-                  <span {...stylex.props(sharedStyles.mono)}>#{pr.number}</span>
+                  {pr.tone ? <PrMark number={pr.number} tone={pr.tone} size="md" /> : <span {...stylex.props(sharedStyles.mono)}>#{pr.number}</span>}
                   {prState && (
-                    <>
-                      <span {...stylex.props(sessionStyles.prCardSep)} aria-hidden="true">
-                        ·
-                      </span>
-                      <span {...stylex.props(sessionStyles.prCardState, prToneStyle)}>{prState}</span>
-                    </>
+                    <Badge size="sm" tone={PR_BADGE_TONE[prState]}>
+                      {t(prStateKey(prState))}
+                    </Badge>
                   )}
                 </span>
                 <Tooltip content="GitHub" side="top">

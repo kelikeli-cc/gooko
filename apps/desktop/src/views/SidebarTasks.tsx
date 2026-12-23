@@ -186,7 +186,8 @@ export function SidebarTasks({
     const session = sessionOf.get(task.id);
     const current = isCurrent(task);
     const says = rowLine(task);
-    const pr = !session || session.setup === "preparing" || session.setup === "failed" || !session.pr || session.pr.tone !== "failed" ? undefined : session.pr;
+    const settled = session?.setup !== "preparing" && session?.setup !== "failed";
+    const pr = settled && session?.pr?.tone === "failed" ? session.pr : undefined;
     const hasDraft = !current && draftStore.hasDraft(task.id);
     const menuOpen = openMenu === task.id;
     const tipText = task.title.length > 22 ? (says ? `${task.title} · ${says}` : task.title) : says;
@@ -196,7 +197,7 @@ export function SidebarTasks({
       <span {...stylex.props(styles.navMeta, styles.sessionMeta, styles.navDraftMeta, menuOpen && styles.sessionMetaHidden)}>{t("nav.draft")}</span>
     ) : pr ? (
       <span {...stylex.props(styles.navMeta, styles.sessionMeta, menuOpen && styles.sessionMetaHidden)} title={`PR #${pr.number} · ${t(prStateKey(pr.tone))}`}>
-        <PrMark number={pr.number} tone={pr.tone} quiet iconOnly />
+        <PrMark number={pr.number} tone={pr.tone} iconOnly />
       </span>
     ) : null;
 

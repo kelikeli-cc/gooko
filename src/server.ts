@@ -188,7 +188,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     gooko &&
     appBadges({
       live,
-      count: (userId, onScreen) => gooko.push.badgeOf(userId, onScreen),
+      count: (userId, onScreen) => gooko.push.badgeOf(userId, onScreen, gooko.tasks.blockedSeen(userId)),
       send: (socket, badge) => writable(socket) && socket.send(JSON.stringify({ t: "badge", badge } satisfies ServerMessage)),
     });
   const offHubList = options.host.watchList((conversations) => {

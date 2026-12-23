@@ -6,7 +6,6 @@ export type SessionDetailsTab = "changes" | "branch";
 
 export interface SessionInfoData {
   cwd: string;
-  primaryCwd?: string;
   branch?: string | null;
   base?: string;
   worktree: boolean;

@@ -869,7 +869,7 @@ export interface TaskInfo {
   /** What its row says under the title. */
   readonly row: TaskRowText;
   /**
-   * The one line its row shows for its reason: the question, what went wrong, the to-do, the result. `woke`: the note
+   * What was said for its reason, which `row` words: the question, what went wrong, the to-do, the result. `woke`: the note
    * it was set aside with. `parked`: the to-do it was set aside with, if any (the note itself is `parkNote`). `idle`: who
    * or what the work waits on, if it was said.
    */

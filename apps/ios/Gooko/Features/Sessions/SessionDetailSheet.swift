@@ -147,6 +147,11 @@ public struct SessionDetailSheet: View {
         gookoSectionHeader(title)
     }
 
+    /// Merging is offered as the server has it among the steps: not for a draft, nor with a conflict.
+    private var canMerge: Bool {
+        info?["steps"]?.arrayValue?.contains { $0["kind"]?.stringValue == "merge" } ?? false
+    }
+
     private func infoRow<Value: View>(_ label: String, @ViewBuilder value: () -> Value) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(label)
@@ -256,40 +261,42 @@ public struct SessionDetailSheet: View {
                     }
                     .disabled(actionBusy || prFollowBusy)
 
-                    HStack(spacing: 12) {
-                        Button {
-                            pendingMergeMethod = "squash"
-                        } label: {
-                            HStack(spacing: 7) {
-                                Image(systemName: "arrow.triangle.merge")
-                                    .font(GookoFont.secondaryMedium)
-                                Text(L10n.t("session.detail.squashMerge"))
-                                    .font(GookoFont.body)
+                    if canMerge {
+                        HStack(spacing: 12) {
+                            Button {
+                                pendingMergeMethod = "squash"
+                            } label: {
+                                HStack(spacing: 7) {
+                                    Image(systemName: "arrow.triangle.merge")
+                                        .font(GookoFont.secondaryMedium)
+                                    Text(L10n.t("session.detail.squashMerge"))
+                                        .font(GookoFont.body)
+                                }
                             }
-                        }
-                        // Two controls in one list row: each takes only its own taps.
-                        .buttonStyle(.borderless)
-                        .disabled(actionBusy)
+                            // Two controls in one list row: each takes only its own taps.
+                            .buttonStyle(.borderless)
+                            .disabled(actionBusy)
 
-                        Spacer()
+                            Spacer()
 
-                        Menu {
-                            ForEach(["squash", "merge", "rebase"], id: \.self) { method in
-                                Button(Self.mergeMethodLabel(method)) { pendingMergeMethod = method }
+                            Menu {
+                                ForEach(["squash", "merge", "rebase"], id: \.self) { method in
+                                    Button(Self.mergeMethodLabel(method)) { pendingMergeMethod = method }
+                                }
+                            } label: {
+                                Text(L10n.t("session.detail.otherMethods"))
+                                    .font(GookoFont.metaMedium)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 11)
+                                    .frame(minHeight: GookoButton.pillMinHeight)
+                                    .background(Color(.tertiarySystemFill), in: Capsule())
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
-                        } label: {
-                            Text(L10n.t("session.detail.otherMethods"))
-                                .font(GookoFont.metaMedium)
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 11)
-                                .frame(minHeight: GookoButton.pillMinHeight)
-                                .background(Color(.tertiarySystemFill), in: Capsule())
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
+                            .buttonStyle(.borderless)
+                            .padding(.vertical, -7)
+                            .disabled(actionBusy)
                         }
-                        .buttonStyle(.borderless)
-                        .padding(.vertical, -7)
-                        .disabled(actionBusy)
                     }
                 }
             } header: {

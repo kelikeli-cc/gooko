@@ -34,7 +34,7 @@ import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import type { SettingsSection } from "../Sidebar.tsx";
 import { buildSshCommand, type SessionDetailsTab, type SessionInfoData } from "../session/sessionInfo.ts";
-import { runStep, STEP_LABEL } from "../session/sessionSteps.ts";
+import { runStep, STEP_LABEL, stepsLeft } from "../session/sessionSteps.ts";
 import { shellStyles } from "../shell.styles.ts";
 import { useTaskListName, useTaskText } from "../tasks/taskText.ts";
 import { HeaderJobsPill } from "./HeaderJobsPill.tsx";
@@ -342,9 +342,9 @@ export const ConversationHeader = memo(function ConversationHeader({
     return () => ro.disconnect();
   }, [pageTitleText, collapsed, finished]);
 
-  // Nothing while it runs: what comes next is known once it stops. `finish` goes as soon as the task is finished.
+  // Nothing while it runs: what comes next is known once it stops.
   const ready = session && info?.setup === "ready" && !running && !sessionInfoStale;
-  const next = ready ? sessionInfo?.steps?.find((step) => step.kind === sessionInfo.next && !(step.kind === "finish" && finished)) : undefined;
+  const next = ready ? stepsLeft(sessionInfo, finished).find((step) => step.kind === sessionInfo?.next) : undefined;
 
   const [jobsOpenState, setJobsOpenState] = useState<{ readonly id?: string; readonly open: boolean }>({ open: false });
   const jobsOpen = jobsOpenState.id === info?.id && jobsOpenState.open;

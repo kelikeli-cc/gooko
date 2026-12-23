@@ -74,7 +74,7 @@ public struct TaskInfo: Codable, Sendable, Equatable, Identifiable {
     public var word: TaskWord? = nil
     /// What its row says under its title. None from a server from before protocol 17.
     public var row: TaskRowText? = nil
-    /// The one line its row shows for its reason: the question, what went wrong, the to-do, the result.
+    /// What was said for its reason, which `row` words: the question, what went wrong, the to-do, the result.
     public var line: String? = nil
     /// `running`: `running`, `queued`, `preparing`, `jobs` or `handing_back`. `idle`: `checks` while its pull request's
     /// checks run.
@@ -209,13 +209,11 @@ public enum TaskInbox {
         case running, parked, done
     }
 
-    /// What "For you" holds.
-    public static let waitingZones: [TaskAttention] = [.blocked, .yours, .news]
     /// How many suggestions show before a row offers the rest.
     public static let suggestionsShown = 3
 
     public static func waiting(_ tasks: [TaskInfo]) -> [TaskInfo] {
-        tasks.filter { waitingZones.contains($0.attention) }
+        tasks.filter { [.blocked, .yours, .news].contains($0.attention) }
     }
 
     public static func on(_ shelf: Shelf, _ tasks: [TaskInfo]) -> [TaskInfo] {

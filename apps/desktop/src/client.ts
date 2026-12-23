@@ -181,11 +181,7 @@ export class GookoClient {
         if (!this.#liveFields.has("conversations")) this.conversations = conversationsFromOlderServer(state.conversations);
         if (!this.#liveFields.has("projects")) this.projects = state.projects ?? [];
         if (!this.#liveFields.has("assistants")) this.assistants = state.assistants ?? [];
-        if (!this.#liveFields.has("tasks")) {
-          this.tasks = tasksFromOlderServer(state.tasks ?? []);
-          this.suggestions = state.suggestions ?? [];
-          this.taskCounts = state.taskCounts ?? taskCountsOf(this.tasks);
-        }
+        if (!this.#liveFields.has("tasks")) this.#setTasks({ ...state, tasks: tasksFromOlderServer(state.tasks ?? []) });
         if (!this.#liveFields.has("host")) this.hostInfo = state.host;
         if (!this.#liveFields.has("self")) this.selfInfo = state.self;
         if (!this.#liveFields.has("onlineDevices")) this.onlineDevices = state.onlineDevices ?? [];
@@ -400,7 +396,7 @@ export class GookoClient {
     if (this.status === "connected") this.#sendSubscribe(id, false, prefetch);
   }
 
-  /** `prefetch`: the app shell forwards it without counting the conversation as open (Dock badge, reconnect). */
+  /** `prefetch`: the app shell forwards it without counting the conversation as open (presence, reconnect). */
   #sendSubscribe(id: string, forceFull = false, prefetch = false): void {
     this.#awaitingSnapshot.add(id);
     let since: { seq: number; entryId: string; mediaRev?: number } | undefined;
@@ -742,6 +738,12 @@ export class GookoClient {
   }
 
   /** One that is open and leaves the list (its folder was put away, its assistant removed) keeps saying what it was. */
+  #setTasks(board: { readonly tasks?: readonly TaskInfo[]; readonly suggestions?: readonly SuggestionInfo[]; readonly taskCounts?: TaskCounts }): void {
+    this.tasks = board.tasks ?? [];
+    this.suggestions = board.suggestions ?? [];
+    this.taskCounts = board.taskCounts ?? taskCountsOf(this.tasks);
+  }
+
   #setConversations(next: readonly ConversationInfo[]): void {
     const listed = new Set(next.map((c) => c.id));
     for (const was of this.conversations) {
@@ -821,9 +823,7 @@ export class GookoClient {
       this.conversations = [];
       this.projects = [];
       this.assistants = [];
-      this.tasks = [];
-      this.suggestions = [];
-      this.taskCounts = taskCountsOf([]);
+      this.#setTasks({});
       this.connection = undefined;
       this.hostInfo = undefined;
       this.selfInfo = undefined;
@@ -889,9 +889,7 @@ export class GookoClient {
         this.#setConversations(message.conversations);
         this.projects = message.projects;
         this.assistants = message.assistants ?? [];
-        this.tasks = message.tasks ?? [];
-        this.suggestions = message.suggestions ?? [];
-        this.taskCounts = message.taskCounts ?? taskCountsOf(this.tasks);
+        this.#setTasks(message);
         this.hostInfo = message.host;
         this.selfInfo = message.self;
         this.onlineDevices = message.onlineDevices ?? [];
@@ -934,11 +932,7 @@ export class GookoClient {
         this.#liveFields.add(message.t);
         if (message.t === "projects") this.projects = message.projects;
         else if (message.t === "assistants") this.assistants = message.assistants;
-        else {
-          this.tasks = message.tasks;
-          this.suggestions = message.suggestions ?? [];
-          this.taskCounts = message.taskCounts ?? taskCountsOf(this.tasks);
-        }
+        else this.#setTasks(message);
         this.#emit();
         return;
       case "response": {

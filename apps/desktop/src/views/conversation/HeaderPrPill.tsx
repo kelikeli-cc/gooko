@@ -159,7 +159,7 @@ export function HeaderPrPill({
   branch,
   base,
 }: {
-  pr: Pick<ConversationPrSummary, "number" | "url" | "state" | "draft">;
+  pr: Pick<ConversationPrSummary, "number" | "url">;
   livePr?: PrInfo;
   tone: PrTone;
   branch?: string;
