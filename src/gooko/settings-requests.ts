@@ -3,7 +3,7 @@
 
 import { join } from "node:path";
 import { saveUserContext } from "../assistant.ts";
-import { clientError } from "../client-errors.ts";
+import { type ClientLanguage, clientError } from "../client-errors.ts";
 import { proxyFor, withoutPassword } from "../home.ts";
 import { handleModelAuthRequest } from "../model-auth/requests.ts";
 import { mainOf } from "../people.ts";
@@ -115,10 +115,7 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: Read
   // A member picks from the owner's list.
   for (const m of owner ? [] : chosen)
     if (!offeredModel(loadSettings(ctx.home), m)) throw clientError(`This model is not in the list: ${m}`, `这个模型不在可选列表里：${m}`);
-  if (chosen.length) {
-    const known = (await ctx.host.availableModels()) as { provider: string; id: string }[];
-    for (const m of chosen) if (!known.some((k) => `${k.provider}/${k.id}` === m)) throw clientError(`Model not found: ${m}`, `找不到这个模型：${m}`);
-  }
+  if (chosen.length) await knownModels(ctx, chosen);
   const models = strings("models");
   if (models) {
     const bad = models.filter((m) => !/^[^/\s]+\/\S+$/.test(m));
@@ -272,6 +269,14 @@ async function followDefaults(ctx: DefaultsContext, changes: readonly (readonly 
   }
 }
 
+const setupState = (ctx: GookoRequestContext, language?: ClientLanguage) =>
+  setupStatus({ home: ctx.home, store: ctx.store, providers: () => ctx.modelAuth.providers(), firstModel: (l) => ctx.firstModel.view(l), language });
+
+async function knownModels(ctx: Pick<GookoRequestContext, "host">, models: readonly string[]): Promise<void> {
+  const known = (await ctx.host.availableModels()) as { provider: string; id: string }[];
+  for (const m of models) if (!known.some((k) => `${k.provider}/${k.id}` === m)) throw clientError(`Model not found: ${m}`, `找不到这个模型：${m}`);
+}
+
 const onboardingDeps = (ctx: GookoRequestContext) => ({ home: ctx.home, store: ctx.store, taskCount: (userId: string) => ctx.tasks.list(userId).length });
 
 /** Settings, the first-run checks, model sign-ins, and the managed browser and computer control. */
@@ -297,19 +302,25 @@ export async function handleSettingsRequest(ctx: GookoRequestContext, method: Me
     case "model_auth":
       return handleModelAuthRequest(ctx, params, client);
     case "setup_status":
-      return setupStatus({ home: ctx.home, store: ctx.store, providers: () => ctx.modelAuth.providers(), language: client.language });
+      return setupState(ctx, client.language);
     case "setup_skip":
       skipStep(ctx.store, need("step"), params.skip !== false);
-      // Left for later with an account already there: the server sees to the model from here.
+      // Left for later with an account already there: nobody is asked which model any more.
       if (params.step === "model" && params.skip !== false) ctx.modelsReady();
-      return setupStatus({ home: ctx.home, store: ctx.store, providers: () => ctx.modelAuth.providers(), language: client.language });
+      return setupState(ctx, client.language);
+    case "setup_model": {
+      const model = str("model");
+      if (model) await knownModels(ctx, [model]);
+      ctx.firstModel.choose(model);
+      return setupState(ctx, client.language);
+    }
     case "onboarding_status":
       return readOnboarding(onboardingDeps(ctx), client.userId);
     case "dismiss_onboarding":
       return dismissOnboarding(onboardingDeps(ctx), client.userId);
     case "setup_doctor": {
       // The server's own view (its PATH, its environment); `export`: the diagnostics file's text too.
-      const status = await setupStatus({ home: ctx.home, store: ctx.store, providers: () => ctx.modelAuth.providers() });
+      const status = await setupState(ctx);
       const live = { running: true, detail: `pid ${process.pid}`, release: runningRelease().id };
       const tools = await optionalTools();
       const checks = doctorChecks({ home: ctx.home, status, live, language: client.language, tools });

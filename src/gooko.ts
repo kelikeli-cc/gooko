@@ -266,6 +266,7 @@ export class Gooko {
       store,
       host,
       providers: () => this.#modelAuth.manager.providers(),
+      modelsFetched: () => this.#modelAuth.manager.modelsFetched(),
       assistants: () => this.assistants(),
       stopped: () => this.#stopController.signal.aborted || this.#draining,
     });
@@ -633,6 +634,7 @@ export class Gooko {
         mcp: this.#mcp,
         modelAuth: this.#modelAuth.manager,
         modelsReady: () => this.#firstModel.changed(),
+        firstModel: this.#firstModel,
         browser: this.#browsers.for(client.userId),
         keepAwake: this.#keepAwake,
         secrets: this.#secrets.for(client.userId),
@@ -843,7 +845,9 @@ export class Gooko {
     this.#draining = on;
     this.#scheduler.paused = on;
     this.#upkeep.setHold(on);
-    if (!on) this.#pump.pokeAllPending();
+    if (on) return;
+    this.#pump.pokeAllPending();
+    if (this.#autoGreet) this.#firstModel.changed(); // a sign-in made meanwhile
   }
 
   /** Setups, first messages and routine runs in progress. */

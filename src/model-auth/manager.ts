@@ -176,6 +176,7 @@ export class ModelAuthManager {
     child.on("close", (code) => {
       clearTimeout(login.timer);
       login.refreshing = false;
+      this.#wake(login);
       if (!terminal(login.state))
         this.#fail(
           login,
@@ -223,6 +224,14 @@ export class ModelAuthManager {
       });
     }
     return this.#view(login, language);
+  }
+
+  /** Resolves once the models of an account just signed in to are fetched, or could not be. */
+  async modelsFetched(): Promise<void> {
+    for (let login = this.#login; login?.refreshing; login = this.#login) {
+      const { waiters } = login;
+      await new Promise<void>((resolve) => waiters.push(resolve));
+    }
   }
 
   async logout(provider: string): Promise<void> {

@@ -1,0 +1,49 @@
+// Where first-run setup's model step is, read from the server's status: the server picks a model and tests it
+// (src/gooko/first-model.ts), so nothing of it is kept here. Framework-free so `node --test` reads it directly.
+
+import type { ModelTest } from "../../../../../src/model-auth/types.ts";
+import type { SetupStatus, SetupStep } from "../../../../../src/setup/types.ts";
+
+/** Visual steps in the setup stepper: server `model` and `test` collapse into one `model` step. */
+export type VisibleSetupStep = "git" | "network" | "model";
+
+const VISIBLE_STEP_ORDER: readonly VisibleSetupStep[] = ["git", "network", "model"];
+
+/** Maps a server setup step into the visual stepper step (`test` folds into `model`). */
+export function toVisibleStep(step: SetupStep): VisibleSetupStep {
+  return step === "test" ? "model" : step;
+}
+
+/** Deduplicated visual steps in canonical order for the named stepper. */
+export function visibleSetupSteps(steps: readonly SetupStep[]): VisibleSetupStep[] {
+  const present = new Set(steps.map(toVisibleStep));
+  return VISIBLE_STEP_ORDER.filter((s) => present.has(s));
+}
+
+export interface ModelStage {
+  readonly at: "signIn" | "choosing" | "testing" | "ready";
+  /** The model it is about, `provider/id`; none while the server is still picking, or when the person has to. */
+  readonly model?: string;
+  /** Why the person is asked: the test failed (`kind`), or no list of models came (`list`). */
+  readonly failed?: { readonly kind: NonNullable<ModelTest["kind"]> | "list"; readonly error?: string };
+}
+
+export function modelStage({
+  models,
+  lastTest,
+  firstModel,
+  answeredBefore,
+}: Pick<SetupStatus, "models" | "lastTest" | "firstModel" | "answeredBefore">): ModelStage {
+  if (firstModel?.state === "trying") return { at: "testing", ...(firstModel.model ? { model: firstModel.model } : {}) };
+  if (answeredBefore) return { at: "ready", model: models.main };
+  if (models.providers.length === 0 && !models.unknown) return { at: "signIn" };
+  if (firstModel?.state === "failed") return { at: "choosing", failed: { kind: "list", error: firstModel.error } };
+  if (!models.mainReachable && !models.unknown) return { at: "choosing" };
+  const tested = lastTest?.model === models.main ? lastTest : undefined;
+  if (tested?.ok) return { at: "ready", model: models.main };
+  return {
+    at: "choosing",
+    model: models.main,
+    ...(tested ? { failed: { kind: tested.kind ?? "other", ...(tested.error ? { error: tested.error } : {}) } } : {}),
+  };
+}

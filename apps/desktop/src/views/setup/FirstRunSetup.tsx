@@ -1,10 +1,11 @@
 // First-run setup for the owner of a new install: the steps the server says are still due (src/setup/status.ts),
 // one at a time, then the main conversation. Leaving halfway resumes where it stopped; an install that already works
-// shows none. Server `model` and `test` fold into one inline Model & Verify step: select the default model before
-// testing, lock it once connected, and enter the workspace when the owner clicks Open Gooko.
+// shows none. Server `model` and `test` fold into one step: sign in, and the server picks a model and tests it; a person
+// is asked only when that did not work or the provider's models are not known.
 
 import * as stylex from "@stylexjs/stylex";
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
@@ -12,8 +13,8 @@ import { Select } from "@/components/ui/Select";
 import { Spinner } from "@/components/ui/Spinner";
 import { toast } from "@/components/ui/Toaster";
 import { IconExclamationTriangle } from "@/icons/central";
-import type { ModelTest } from "../../../../../src/model-auth/types.ts";
 import type { NetworkReason, SetupStatus, SetupStep } from "../../../../../src/setup/types.ts";
+import { recommendedModel } from "../../../../../src/shared/recommended-model.ts";
 import { type GookoClient, useClient } from "../../client.ts";
 import { DEFAULT_GOOKO, gookoIdentityOf } from "../../components/GookoIdentity.tsx";
 import { ProviderMark, providerLabel } from "../../components/ProviderMark.tsx";
@@ -25,29 +26,13 @@ import { GookoFace } from "../onboarding/GookoFace.tsx";
 import { OnboardingHead, OnboardingShell } from "../onboarding/OnboardingShell.tsx";
 import { accountName } from "../settings/loginFlow.ts";
 import { ModelSignIns } from "../settings/ModelSignIns.tsx";
+import { settingsKeys } from "../settings/queries.ts";
 import { setupStyles as local } from "./FirstRunSetup.styles.ts";
-import {
-  hasAnySignIn,
-  initialModelVerifyState,
-  modelRefOf,
-  type PickerModelChoice,
-  reduceModelVerify,
-  sameSignIns,
-  signInsMoved,
-  toVisibleStep,
-  type VisibleSetupStep,
-  visibleSetupSteps,
-} from "./modelVerifyState.ts";
+import { type ModelStage, modelStage, toVisibleStep, type VisibleSetupStep, visibleSetupSteps } from "./modelStage.ts";
 import { NetworkStep } from "./NetworkStep.tsx";
 import { type PickedSignIn, SignInChoices, type SignInHead, SignInPane } from "./SignInChoices.tsx";
 import { STEP_TITLES } from "./setupSteps.ts";
 
-/** Signing in and testing happen inside the model step without a new status, so the step tells the page where it is. */
-interface ModelStage {
-  readonly at: "signIn" | "choosing" | "testing" | "ready";
-  /** The provider of the model being tested or in use, by name. */
-  readonly provider?: string;
-}
 const MODEL_HEADS: Record<Exclude<ModelStage["at"], "ready">, { title: PlainMessageKey; subtitle: PlainMessageKey }> = {
   signIn: { title: "setup.modelTitle", subtitle: "setup.modelDesc" },
   choosing: { title: "setup.modelChooseTitle", subtitle: "setup.modelChooseHint" },
@@ -67,6 +52,20 @@ const NETWORK_WHY_REMOTE = {
   none: "setup.networkDescRemote",
 } as const satisfies Record<Exclude<NetworkReason, "env"> | "none", ParamMessageKey>;
 
+const FAILED: Record<NonNullable<ModelStage["failed"]>["kind"], PlainMessageKey> = {
+  list: "setup.modelsLoadFailed",
+  auth: "setup.testAuth",
+  network: "setup.testNetwork",
+  other: "setup.testOther",
+};
+
+interface Model {
+  readonly provider: string;
+  readonly id: string;
+  readonly name?: string;
+}
+const refOf = (m: Model) => `${m.provider}/${m.id}`;
+
 /** A provider's error is often its JSON body: its `message` is the part worth reading. */
 const providerMessage = (error: string) => /"message"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(error)?.[1] ?? error;
 
@@ -77,8 +76,8 @@ interface Props {
   status: SetupStatus;
   steps: readonly SetupStep[];
   onStatus: (next: SetupStatus) => void;
-  /** Sign-ins or the default model changed within the model step, which goes on by itself. */
-  onModels: (next: SetupStatus["models"]) => void;
+  /** How the model step is getting on: it stays the step shown until it is left. */
+  onModel: (next: SetupStatus) => void;
   connected: boolean;
   /** Leaves setup for now (it comes back at the next start while steps are due). */
   onLater: () => void;
@@ -91,7 +90,7 @@ interface Props {
   still: boolean;
 }
 
-export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onModels, connected, onLater, onLeave, leaving, still }: Props) {
+export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onModel, connected, onLater, onLeave, leaving, still }: Props) {
   const t = useT();
   // A failed connectivity test can send the owner back to configure an HTTP proxy.
   const [back, setBack] = useState<SetupStep | undefined>();
@@ -115,7 +114,6 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onMod
     return next;
   }, [client, onStatus]);
 
-  const [modelStage, setModelStage] = useState<ModelStage>();
   /** The account being signed in to, and what its screen says; Back returns to the list. */
   const [picked, setPicked] = useState<PickedSignIn>();
   const [signInHead, setSignInHead] = useState<SignInHead>();
@@ -123,7 +121,8 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onMod
     setPicked(next);
     setSignInHead(undefined);
   }, []);
-  const stage: ModelStage = modelStage ?? { at: step === "test" ? "choosing" : "signIn" };
+  const stage = modelStage(status);
+  const stageProvider = stage.model?.split("/")[0];
   const gooko = gookoIdentityOf(useClient(client, () => client.conversations.find((c) => c.kind === "main")));
   const { isLocal, host } = useHostPlace(client);
   const remote = !isLocal;
@@ -160,7 +159,9 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onMod
         remote,
         host: "done",
         account: visibleStep !== "model" ? "pending" : ready ? "done" : stage.at === "testing" || signingIn ? "busy" : "pending",
-        provider: signingIn ? accountName(picked.provider, picked.method) : stage.provider,
+        provider: signingIn
+          ? accountName(picked.provider, picked.method)
+          : stageProvider && accountName({ id: stageProvider, name: providerLabel(stageProvider) }, "oauth"),
         ready,
         gooko,
       }}
@@ -180,24 +181,30 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onMod
               <OnboardingHead title={t("setup.readyTitle", { name: gooko.name })} />
             ) : (
               <OnboardingHead
-                title={signingIn ? (signInHead?.title ?? "") : t(MODEL_HEADS[stage.at].title)}
+                title={signingIn ? (signInHead?.title ?? "") : t(stage.failed ? "setup.modelFailedTitle" : MODEL_HEADS[stage.at].title)}
                 subtitle={
-                  signingIn ? signInHead?.intro : remote && stage.at === "signIn" ? t("setup.modelDescRemote", { host }) : t(MODEL_HEADS[stage.at].subtitle)
+                  signingIn
+                    ? signInHead?.intro
+                    : remote && stage.at === "signIn"
+                      ? t("setup.modelDescRemote", { host })
+                      : stage.failed
+                        ? undefined
+                        : t(MODEL_HEADS[stage.at].subtitle)
                 }
               />
             )}
-            <ModelVerifyStep
+            <ModelStep
               client={client}
               status={status}
+              stage={stage}
               picked={picked}
               onPick={pick}
               onSignInHead={setSignInHead}
               onStatus={onStatus}
-              onModels={onModels}
+              onModel={onModel}
               onDone={refresh}
               onBack={setBack}
               onLater={onLater}
-              onStage={setModelStage}
             />
           </>
         )}
@@ -277,228 +284,146 @@ function GitStep({ client, onStatus }: { client: GookoClient; onStatus: (next: S
   );
 }
 
-function ModelVerifyStep({
+const POLL_MS = 1000;
+/** Longer than the server gives a test (90 s). */
+const OLD_TEST_MS = 100_000;
+
+function ModelStep({
   client,
   status,
+  stage,
   picked,
   onPick,
   onSignInHead,
   onStatus,
-  onModels,
+  onModel,
   onDone,
   onBack,
   onLater,
-  onStage,
 }: {
   client: GookoClient;
   status: SetupStatus;
+  stage: ModelStage;
   picked: PickedSignIn | undefined;
   onPick: (next: PickedSignIn | undefined) => void;
   onSignInHead: (head: SignInHead) => void;
   onStatus: (next: SetupStatus) => void;
-  onModels: (next: SetupStatus["models"]) => void;
+  onModel: (next: SetupStatus) => void;
   onDone: () => Promise<SetupStatus>;
   onBack: (step: SetupStep) => void;
   onLater: () => void;
-  onStage: (stage: ModelStage) => void;
 }) {
   const t = useT();
-  const [state, dispatch] = useReducer(reduceModelVerify, status.models, initialModelVerifyState);
-  const stateRef = useRef(state);
-  stateRef.current = state;
-  const at: ModelStage["at"] =
-    state.phase === "unsigned" ? "signIn" : state.phase === "verified" ? "ready" : state.phase === "testing" ? "testing" : "choosing";
-  const usedProvider = (state.verifiedModel ?? state.model).split("/")[0];
-  useEffect(
-    () => onStage({ at, provider: usedProvider ? accountName({ id: usedProvider, name: providerLabel(usedProvider) }, "oauth") : undefined }),
-    [onStage, at, usedProvider],
-  );
+  const queryClient = useQueryClient();
   // Sign-ins are managed in Settings; here they are for who used the wrong account.
   const [showSignIns, setShowSignIns] = useState(false);
-  const [models, setModels] = useState<PickerModelChoice[]>([]);
-  const [listLoading, setListLoading] = useState(false);
-  const [skipping, setSkipping] = useState(false);
-  const [finishing, setFinishing] = useState(false);
-  const [actionError, setActionError] = useState("");
-  const [authTick, setAuthTick] = useState(0);
-  const latestModelsMeta = useRef(status.models);
-  // The last model saved as the global default on the host; updated only when the user runs a test for a different model.
-  const savedModelRef = useRef(status.models.main);
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  // Only the newest list and the newest test count: a sign-in change or a second try makes an earlier answer stale.
-  const listSeq = useRef(0);
-  const testSeq = useRef(0);
-  const refreshModels = useCallback(
-    (meta: SetupStatus["models"]) => {
-      const seq = ++listSeq.current;
-      setListLoading(true);
-      void client
-        .request<{ models: PickerModelChoice[] }>("list_models", { all: true })
-        .then(
-          (answer) => {
-            if (!mountedRef.current || seq !== listSeq.current) return;
-            setModels(answer.models);
-            dispatch({ type: "models_loaded", models: answer.models, main: meta.main, mainReachable: meta.mainReachable });
-          },
-          (reason) => {
-            if (!mountedRef.current || seq !== listSeq.current) return;
-            dispatch({ type: "models_load_failed", error: errorText(reason) });
-          },
-        )
-        .finally(() => {
-          if (mountedRef.current && seq === listSeq.current) setListLoading(false);
-        });
-    },
-    [client],
-  );
-
-  const takeSignIns = useCallback(
-    (next: SetupStatus["models"]) => {
-      // A test still on its way was for the sign-ins as they were.
-      testSeq.current += 1;
-      latestModelsMeta.current = next;
-      savedModelRef.current = next.main;
-      const hasSignIn = hasAnySignIn(next);
-      dispatch({ type: "auth_changed", signedIn: hasSignIn, main: next.main, mainReachable: next.mainReachable });
-      setModels([]);
-      if (hasSignIn) setAuthTick((n) => n + 1);
-      onPick(undefined);
-    },
-    [onPick],
-  );
-  // Asked again after the connection was lost: a sign-in may have gone through, or away, meanwhile.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: when a new status comes, not when the phase moves
-  useEffect(() => {
-    if (status.models !== latestModelsMeta.current && signInsMoved(state, latestModelsMeta.current.providers, status.models)) takeSignIns(status.models);
-  }, [status.models, takeSignIns]);
+  const [models, setModels] = useState<readonly Model[]>();
+  const [chosen, setChosen] = useState<string>();
+  const [busy, setBusy] = useState<"skip" | "try" | "finish">();
+  const [error, setError] = useState("");
 
   const handleAuthChanged = useCallback(() => {
-    setActionError("");
-    void client.request<SetupStatus>("setup_status").then(
-      (next) => {
-        if (!mountedRef.current) return;
-        if (!sameSignIns(stateRef.current, latestModelsMeta.current.providers, next.models.providers)) takeSignIns(next.models);
-        onModels(next.models);
-      },
-      (reason) => {
-        if (!mountedRef.current) return;
-        toast.error(errorText(reason));
-        onPick(undefined);
-      },
+    setError("");
+    setChosen(undefined);
+    void queryClient.invalidateQueries({ queryKey: settingsKeys.modelAuth });
+    void client
+      .request<SetupStatus>("setup_status")
+      .then(onModel, (reason) => toast.error(errorText(reason)))
+      .finally(() => onPick(undefined));
+  }, [client, onModel, onPick, queryClient]);
+
+  // The server is at it: asked how far it is. A lost connection is asked again.
+  const testing = stage.at === "testing";
+  useEffect(() => {
+    if (!testing) return;
+    let live = true;
+    let inFlight = false;
+    const timer = setInterval(() => {
+      if (inFlight) return;
+      inFlight = true;
+      void client
+        .request<SetupStatus>("setup_status")
+        .then(
+          (next) => live && onModel(next),
+          () => undefined,
+        )
+        .finally(() => {
+          inFlight = false;
+        });
+    }, POLL_MS);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [client, onModel, testing]);
+
+  // Their names, and what there is to choose from; again for other accounts and after each try.
+  const accounts = status.models.providers.join();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `accounts` asks again
+  useEffect(() => {
+    if (stage.at === "signIn") return;
+    let live = true;
+    void client.request<{ models: Model[] }>("list_models", { all: true }).then(
+      (answer) => live && setModels(answer.models),
+      () => live && setModels([]),
     );
-  }, [client, onPick, onModels, takeSignIns]);
+    return () => {
+      live = false;
+    };
+  }, [client, accounts, stage.at]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `authTick` re-fetches models after each sign-in change
-  useEffect(() => {
-    if (state.phase === "unsigned" || state.phase === "verified") return;
-    refreshModels(latestModelsMeta.current);
-  }, [state.phase === "unsigned", authTick, refreshModels]);
-
-  const runTest = useCallback(
-    async (ref: string) => {
-      const seq = ++testSeq.current;
-      const current = () => mountedRef.current && seq === testSeq.current;
-      setActionError("");
-      dispatch({ type: "test_started", model: ref });
-      try {
-        if (ref !== savedModelRef.current) {
-          await client.request("save_settings", { model: ref, assistantModel: ref, mainModel: "" });
-          savedModelRef.current = ref;
-          // Back from the network page, the step starts over from the model picked here.
-          latestModelsMeta.current = { ...latestModelsMeta.current, main: ref, mainReachable: true };
-          onModels(latestModelsMeta.current);
-        }
-        // The worker may take 30 s to start and 45 s to answer.
-        const tested = await client.request<ModelTest>("model_auth", { action: "test", model: ref }, undefined, 100_000);
-        if (!current()) return;
-        if (tested.ok) {
-          dispatch({ type: "test_succeeded", model: ref, result: tested });
-        } else {
-          dispatch({ type: "test_failed", result: tested, error: "" });
-        }
-      } catch (reason) {
-        if (!current()) return;
-        dispatch({ type: "test_failed", error: errorText(reason) });
-      }
-    },
-    [client, onModels],
-  );
-
-  // Here the owner chooses and tests; the server, which does it for an install that left this for later, keeps out.
-  useEffect(() => {
-    void client.request("setup_skip", { step: "model", skip: false }).catch(() => undefined);
-  }, [client]);
-
-  // Auto-test once only when the already-configured default model is reachable.
-  const autoRanRef = useRef(false);
-  useEffect(() => {
-    if (autoRanRef.current || state.phase !== "pick_model" || !state.autoTestPending || !state.model) return;
-    autoRanRef.current = true;
-    void runTest(state.model);
-  }, [runTest, state.autoTestPending, state.model, state.phase]);
-
-  const skip = async () => {
-    setSkipping(true);
-    setActionError("");
+  const act = async (what: "skip" | "try" | "finish", run: () => Promise<unknown>) => {
+    setBusy(what);
+    setError("");
     try {
+      await run();
+    } catch (reason) {
+      setError(errorText(reason));
+    } finally {
+      setBusy(undefined);
+    }
+  };
+  const skip = () =>
+    act("skip", async () => {
       const next = await client.request<SetupStatus>("setup_skip", { step: "model" });
       onStatus(next);
       // Signed in after all, there is still a model to test: later means that too.
       if (next.steps.length > 0) onLater();
-    } catch (reason) {
-      if (mountedRef.current) setActionError(errorText(reason));
-    } finally {
-      if (mountedRef.current) setSkipping(false);
-    }
-  };
-  const finish = async () => {
-    setFinishing(true);
-    setActionError("");
-    try {
-      await onDone();
-    } catch (reason) {
-      if (mountedRef.current) setActionError(errorText(reason));
-    } finally {
-      if (mountedRef.current) setFinishing(false);
-    }
+    });
+
+  const tryModel = async () => {
+    if (status.firstModel) return onModel(await client.request<SetupStatus>("setup_model", model ? { model } : {}));
+    // A server from before `setup_model` leaves the saving and the testing to the app.
+    if (model && model !== status.models.main) await client.request("save_settings", { model, assistantModel: model, mainModel: "" });
+    await client.request("model_auth", { action: "test", ...(model ? { model } : {}) }, undefined, OLD_TEST_MS);
+    onModel(await client.request<SetupStatus>("setup_status"));
   };
 
-  const options = models.map((m) => ({ value: modelRefOf(m), label: m.name ?? m.id, description: m.provider }));
-  const activeRef = state.verifiedModel ?? state.model;
-  const activeChoice = models.find((m) => modelRefOf(m) === activeRef);
-  const activeLabel = activeChoice?.name ?? activeChoice?.id ?? (activeRef ? activeRef.split("/").slice(1).join("/") || activeRef : "");
-  const activeProvider = activeChoice?.provider ?? (activeRef ? activeRef.split("/")[0] : "");
-  const isTesting = state.phase === "testing";
-  const isFailed = state.phase === "failed";
-  const isVerified = state.phase === "verified";
-  // The model list never came: trying again asks for it, not for a test of nothing.
-  const listFailed = isFailed && !state.result && models.length === 0;
+  const refs = new Set(models?.map(refOf));
+  const suggested = models && recommendedModel(models);
+  const model = [chosen, stage.model].find((ref) => ref && refs.has(ref)) ?? (suggested && refOf(suggested)) ?? "";
+  const shown = stage.model && (models?.find((m) => refOf(m) === stage.model)?.name ?? stage.model.split("/").slice(1).join("/"));
+  const provider = stage.model?.split("/")[0] ?? status.models.providers[0];
+  const failed = stage.failed ?? (models?.length === 0 ? { kind: "list" as const, error: undefined } : undefined);
 
   return (
     <div {...stylex.props(styles.pane)}>
-      {state.phase === "unsigned" &&
+      {stage.at === "signIn" &&
         (picked ? (
           <SignInPane client={client} picked={picked} onHead={onSignInHead} onSignedIn={handleAuthChanged} />
         ) : (
-          <SignInChoices client={client} onPick={onPick} onChanged={handleAuthChanged} onLater={() => void skip()} leaving={skipping} />
+          <SignInChoices client={client} onPick={onPick} onChanged={handleAuthChanged} onLater={() => void skip()} leaving={busy === "skip"} />
         ))}
-      {state.phase !== "unsigned" && !isVerified && !isTesting && (
+      {stage.at === "choosing" && (
         <>
           <Select
             size="lg"
             aria-label={t("setup.modelDefault")}
-            value={state.model || null}
-            placeholder={listLoading ? t("chat.loading") : t("picker.choose")}
-            options={options}
-            onChange={(value) => dispatch({ type: "select_model", model: value })}
-            disabled={listLoading}
+            value={model || null}
+            placeholder={models ? t("picker.choose") : t("chat.loading")}
+            options={(models ?? []).map((m) => ({ value: refOf(m), label: m.name ?? m.id, description: m.provider }))}
+            onChange={setChosen}
+            disabled={!models?.length}
           />
           {showSignIns ? (
             <ModelSignIns client={client} onChanged={handleAuthChanged} embedded />
@@ -510,70 +435,57 @@ function ModelVerifyStep({
         </>
       )}
 
-      {(isVerified || isTesting) && (
+      {(testing || stage.at === "ready") && provider && (
         <div {...stylex.props(local.verifiedRow)} role="status">
           <span {...stylex.props(local.verifiedLogo)} aria-hidden="true">
-            <ProviderMark provider={activeProvider} size={18} />
+            <ProviderMark provider={provider} size={18} />
           </span>
           <span {...stylex.props(local.verifiedText)}>
-            <span {...stylex.props(local.verifiedModel)}>{activeLabel}</span>
-            {activeProvider && <span {...stylex.props(local.verifiedProvider)}>{providerLabel(activeProvider)}</span>}
+            {shown && <span {...stylex.props(local.verifiedModel)}>{shown}</span>}
+            <span {...stylex.props(shown ? local.verifiedProvider : local.verifiedModel)}>{providerLabel(provider)}</span>
           </span>
-          {isVerified ? <StatusText tone="ok">{t("setup.modelVerifyOk")}</StatusText> : <Spinner size={14} />}
+          {testing ? <Spinner size={14} /> : <StatusText tone="ok">{t("setup.modelVerifyOk")}</StatusText>}
         </div>
       )}
 
-      {isFailed && (
+      {stage.at === "choosing" && failed && (
         <div {...stylex.props(styles.alert)} role="alert">
           <Icon icon={IconExclamationTriangle} size={15} className={stylex.props(styles.alertIcon).className} />
           <span {...stylex.props(local.alertBody)}>
-            {listFailed
-              ? t("setup.modelsLoadFailed")
-              : !state.result
-                ? t("setup.testCouldNotRun")
-                : state.result.kind === "auth"
-                  ? t("setup.testAuth")
-                  : state.result.kind === "network"
-                    ? t("setup.testNetwork")
-                    : t("setup.testOther")}
-            {(state.result?.error || state.error) && <small {...stylex.props(local.detail)}>{providerMessage(state.result?.error || state.error)}</small>}
+            {t(FAILED[failed.kind])}
+            {failed.error && <small {...stylex.props(local.detail)}>{providerMessage(failed.error)}</small>}
           </span>
         </div>
       )}
 
-      {actionError && (
+      {error && (
         <div {...stylex.props(styles.alert)} role="alert">
           <Icon icon={IconExclamationTriangle} size={15} className={stylex.props(styles.alertIcon).className} />
-          <span>{actionError}</span>
+          <span>{error}</span>
         </div>
       )}
 
-      {!isTesting && state.phase !== "unsigned" && (
+      {stage.at === "ready" && (
         <div {...stylex.props(styles.actions)}>
-          {isVerified ? (
-            <Button autoFocus xstyle={styles.cta} loading={finishing} onClick={() => void finish()}>
-              {t("setup.start")}
+          <Button autoFocus xstyle={styles.cta} loading={busy === "finish"} onClick={() => void act("finish", onDone)}>
+            {t("setup.start")}
+          </Button>
+        </div>
+      )}
+      {stage.at === "choosing" && (
+        <div {...stylex.props(styles.actions)}>
+          <Button xstyle={styles.cta} loading={busy === "try"} disabled={!models} onClick={() => void act("try", tryModel)}>
+            {failed ? t("setup.testRetry") : t("setup.continue")}
+          </Button>
+          {failed?.kind === "network" && (
+            <Button variant="secondary" xstyle={styles.cta} onClick={() => onBack("network")}>
+              {t("setup.testCheckNetwork")}
             </Button>
-          ) : (
-            <>
-              <Button
-                xstyle={styles.cta}
-                loading={listFailed && listLoading}
-                disabled={(!state.model && !listFailed) || listLoading}
-                onClick={() => (listFailed ? setAuthTick((n) => n + 1) : void runTest(state.model))}
-              >
-                {isFailed ? t("setup.testRetry") : t("setup.continue")}
-              </Button>
-              {isFailed && state.result?.kind === "network" && (
-                <Button variant="secondary" xstyle={styles.cta} onClick={() => onBack("network")}>
-                  {t("setup.testCheckNetwork")}
-                </Button>
-              )}
-              <Button variant="ghost" xstyle={[styles.cta, styles.leave]} onClick={onLater}>
-                {t("setup.later")}
-              </Button>
-            </>
           )}
+          {/* Nobody to ask then: the server picks for a provider it does not know, too. */}
+          <Button variant="ghost" xstyle={[styles.cta, styles.leave]} loading={busy === "skip"} onClick={() => void skip()}>
+            {t("setup.later")}
+          </Button>
         </div>
       )}
     </div>
