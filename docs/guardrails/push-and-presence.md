@@ -83,8 +83,8 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
   nothing and takes nothing off the phone.
 - **I13 The person's own time zone.** Quiet hours and the day that counts judged emergencies follow the IANA zone the
   person's devices report in `hello`, kept in the store (`src/time-zone.ts`); without one, the host's.
-- **I14 One number on the app icon.** `PushService.badgeOf` counts it (chats with something unread, and what `taskCounts`
-  says waits on the person) for the pushes and for the connected apps alike; `src/server-badges.ts` tells those in
+- **I14 One number on the app icon.** `PushService.badgeOf` counts it (chats with something unread, and tasks stopped
+  on the person) for the pushes and for the connected apps alike; `src/server-badges.ts` tells those in
   `welcome` and with `badge`, less the conversation a device has on screen. An app shows the last number it was told and
   never counts itself.
 

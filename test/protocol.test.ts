@@ -207,7 +207,7 @@ test("an app below the protocol window is welcomed and answered, but sent no con
     watchProjects: none,
     watchAssistants: none,
     hostActivity: { agentAlone: none },
-    push: { hostPushInfo: none, clientPushStatus: none, onPresenceChanged: none, cleanupUser: none, sweepOrphans: none },
+    push: { badgeOf: () => 0, hostPushInfo: none, clientPushStatus: none, onPresenceChanged: none, cleanupUser: none, sweepOrphans: none },
     reads: { presenceChanged: none },
   };
   const server = await startServer({ host, store, tls, port, bind: "127.0.0.1", gooko: gooko as never });
