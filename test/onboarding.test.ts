@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { guideSteps } from "../apps/desktop/src/views/setup/guideSteps.ts";
+import { guideSteps, isProtectedFolder } from "../apps/desktop/src/views/setup/guideSteps.ts";
 import { saveUserContext } from "../src/assistant.ts";
 import { mainOf } from "../src/people.ts";
 import { removeProjectConfig, saveProject } from "../src/projects/config.ts";
@@ -109,4 +109,15 @@ test("the sidebar guide: the owner's model step follows setup, and what this win
     live.map((s) => s.done),
     [false, true, true],
   );
+});
+
+test("macOS protected folder detection handles both /Users paths and tilde paths", () => {
+  assert.equal(isProtectedFolder("/Users/alice/Desktop"), true);
+  assert.equal(isProtectedFolder("/Users/alice/Documents/my-app"), true);
+  assert.equal(isProtectedFolder("/Users/alice/Downloads/repo"), true);
+  assert.equal(isProtectedFolder("~/Desktop/app"), true);
+  assert.equal(isProtectedFolder("~/Documents"), true);
+  assert.equal(isProtectedFolder("~/Downloads/archive"), true);
+  assert.equal(isProtectedFolder("/Users/alice/Code/my-app"), false);
+  assert.equal(isProtectedFolder("~/Code/my-app"), false);
 });

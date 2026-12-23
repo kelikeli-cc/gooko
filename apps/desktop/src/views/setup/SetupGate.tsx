@@ -2,17 +2,33 @@
 // per connection; a working install answers with none and the workspace stays. Git is installed on the host only.
 
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
+import { toast } from "@/components/ui/Toaster";
 import type { SetupStatus } from "../../../../../src/setup/types.ts";
 import { type GookoClient, useClient } from "../../client.ts";
 import { resetModels } from "../../models.ts";
+import { OnboardingShell } from "../onboarding/OnboardingShell.tsx";
 import { onReopenSetup } from "./setupSteps.ts";
+
+const FIRST_CHECK_WAIT_MS = 4000;
 
 const FirstRunSetup = lazy(() => import("./FirstRunSetup.tsx").then((m) => ({ default: m.FirstRunSetup })));
 
-export function SetupGate({ client, connected, children }: { client: GookoClient; connected: boolean; children: ReactNode }) {
+export function SetupGate({
+  client,
+  connected,
+  waitForFirstCheck = false,
+  children,
+}: {
+  client: GookoClient;
+  connected: boolean;
+  /** True right after pairing in this window: wait briefly for `setup_status` instead of flashing the workspace first. */
+  waitForFirstCheck?: boolean;
+  children: ReactNode;
+}) {
   const owner = useClient(client, () => client.selfInfo?.user?.role === "owner");
   const isLocal = useClient(client, () => client.isLocal);
   const [status, setStatus] = useState<SetupStatus | undefined>();
+  const [checked, setChecked] = useState(false);
   const [later, setLater] = useState(false);
   // Settings' checklist asks for setup again.
   const [asked, setAsked] = useState(0);
@@ -25,14 +41,21 @@ export function SetupGate({ client, connected, children }: { client: GookoClient
     [],
   );
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `asked` asks again
   useEffect(() => {
     if (!connected || !owner) return;
     let current = true;
     void client.request<SetupStatus>("setup_status").then(
-      (next) => current && setStatus(next),
-      // No answer (the connection dropped): asked again on the next connect.
-      () => undefined,
+      (next) => {
+        if (!current) return;
+        setStatus(next);
+        setChecked(true);
+      },
+      // No answer (the connection dropped): stop holding the gate and surface the error when explicitly reopened.
+      (reason) => {
+        if (!current) return;
+        setChecked(true);
+        if (asked > 0) toast.error(reason instanceof Error ? reason.message : String(reason));
+      },
     );
     return () => {
       current = false;
@@ -49,10 +72,20 @@ export function SetupGate({ client, connected, children }: { client: GookoClient
     setLater(true);
   }, []);
 
+  // Held only briefly: a host that doesn't answer shows the workspace and its connection state, not an empty page.
+  useEffect(() => {
+    if (!waitForFirstCheck || checked) return;
+    const timer = setTimeout(() => setChecked(true), FIRST_CHECK_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [waitForFirstCheck, checked]);
+
+  if (waitForFirstCheck && !later && !checked && (!connected || owner)) {
+    return <OnboardingShell />;
+  }
   const steps = (status?.steps ?? []).filter((step) => step !== "git" || isLocal);
   if (!owner || later || !status || steps.length === 0) return children;
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<OnboardingShell />}>
       <FirstRunSetup client={client} status={status} steps={steps} onStatus={onStatus} onLater={onLater} />
     </Suspense>
   );

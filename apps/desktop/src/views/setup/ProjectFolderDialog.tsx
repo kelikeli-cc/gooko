@@ -1,4 +1,4 @@
-// Picks one folder on the host for Gooko to set up as a project (StarterCards): the host's code folders first (`browse`,
+// Picks one folder on the host for Gooko to set up as a project (GettingStartedCard): the host's code folders first (`browse`,
 // newest Git repositories), Finder when the server is on this Mac, or a typed path. Gooko looks at the folder and saves
 // the project itself (skills/project-setup), so this only chooses.
 
@@ -18,15 +18,13 @@ import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { shortHome } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
+import { isProtectedFolder } from "./guideSteps.ts";
 
 interface HostFolder {
   readonly path: string;
   readonly name: string;
   readonly git: boolean;
 }
-
-/** Folders macOS asks about before an app may read them (Files and Folders in Privacy & Security). */
-const isProtectedFolder = (path: string) => /^\/Users\/[^/]+\/(Desktop|Documents|Downloads)(\/|$)/.test(path);
 
 const styles = stylex.create({
   list: { overflowX: "hidden", overflowY: "hidden", padding: 0 },
@@ -77,7 +75,6 @@ export function ProjectFolderDialog({ client, onClose, onChoose }: { client: Goo
       open
       onOpenChange={(open) => !open && onClose()}
       title={t("starter.project.pickTitle")}
-      description={t("starter.project.desc", { name })}
       size="md"
       closeButton
       closeLabel={t("common.close")}

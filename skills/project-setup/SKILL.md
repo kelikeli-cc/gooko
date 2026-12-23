@@ -95,5 +95,17 @@ project tools do not set it):
    `prepare.log` in the session's details; fix and repeat until setup passes with no manual step.
 3. Tell your person what you set up, what you could not verify, and anything left for them (secrets, logins).
 
+## 10. A first project: end with a first task
+
+When it is your person's first project (they had none before, or say so), this setup is their first look at what you
+can do in their code. End with something they can start, not only a report:
+
+1. A few lines: what the project is, what you set up, and anything left for them. Skip what they need not know.
+2. Then one `ask_user` card with two or three first tasks drawn from what you read: a failing or missing test, a
+   TODO or FIXME, an open issue (`gh issue list --limit 5` when `gh` works), a README step that no longer runs. Each
+   one a session can finish in one sitting, its `description` saying what would change; "Not now" last.
+3. On a task, start it with `create_session` in this project. That session is the check of step 9.2: do not start
+   another one first. On "Not now", run the check of 9.2 as usual.
+
 Before changing a script that `sharedWith` lists, ask your person: the change applies to every folder and project using
 that file.

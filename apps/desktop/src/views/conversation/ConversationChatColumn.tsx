@@ -5,7 +5,7 @@ import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, type RefObject, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/Toaster";
 import { sharedStyles } from "@/theme/shared.styles";
-import type { AnswerItem, ProjectedEntry } from "../../../../../src/protocol.ts";
+import type { AnswerItem } from "../../../../../src/protocol.ts";
 import { isLongTermId } from "../../../../../src/shared/conversation-ids.ts";
 import {
   type AvatarSpec,
@@ -33,8 +33,6 @@ import { Conversation, type ConversationHandle } from "../Conversation.tsx";
 import { McpSignInDock } from "../mcp/McpSignInDock.tsx";
 import { RoutineSecretWarning } from "../routines/RoutineSecretWarning.tsx";
 import type { SettingsSection } from "../Sidebar.tsx";
-import { StarterCards } from "../setup/StarterCards.tsx";
-import { useOnboarding } from "../setup/useOnboarding.ts";
 import { conversationStyles } from "./conversation.styles.ts";
 import { QueueDock } from "./QueueDock.tsx";
 import { SecretRequestCard } from "./SecretRequestCard.tsx";
@@ -46,8 +44,6 @@ const EMPTY_QUEUE: readonly QueuedMessage[] = [];
 const EMPTY_HANDOFF: readonly HandoffMessage[] = [];
 const NO_IDS: ReadonlySet<string> = new Set();
 const NO_SIGN_INS: readonly McpSignInNotice[] = [];
-/** The person's own message (not another assistant's, not an answer to a card). */
-const ownMessage = (entry: ProjectedEntry) => entry.kind === "user" && !entry.peer && !entry.answers;
 
 /** A message the host holds, as the queue shows one (it is not in the agent's queue yet: nothing to edit). */
 const waitingItem = (item: HandoffMessage): QueuedMessage => ({
@@ -595,35 +591,19 @@ export function ConversationChatColumn({
 
   const drop = useFileDrop(canAttach, (files) => composerRef.current?.addFiles(files));
 
-  // A person's main conversation before they first write in it: ways to start (shown only to someone the server gives a guide).
   // Memoized as a whole: the composer is memo'd and this column renders on every streamed token.
-  const isMain = info?.kind === "main";
-  const wrote = useMemo(() => isMain && view.entries.some(ownMessage), [isMain, view.entries]);
-  const onboarding = useOnboarding(client);
-  const starters =
-    isMain &&
-    Boolean(onboarding?.eligible && !onboarding.wrote) &&
-    hasModels &&
-    !isArchived &&
-    !running &&
-    outgoing.length === 0 &&
-    followUps.length === 0 &&
-    !wrote;
-  const onStarterPrompt = useCallback((text: string) => void send(text, "prompt"), [send]);
-  const onStarterPrefill = useCallback((text: string) => composerRef.current?.insertPrefix(text), []);
   const composerAbove = useMemo(
     () =>
       // Nothing at all: no shelf behind the composer.
-      hasModels && !starters ? (
+      hasModels ? (
         queueShelf
       ) : (
         <>
-          {!hasModels && <NoModelNotice client={client} onOpenModels={handleOpenModels} resumeSetup />}
-          {starters && <StarterCards client={client} onPrompt={onStarterPrompt} onPrefill={onStarterPrefill} />}
+          <NoModelNotice client={client} onOpenModels={handleOpenModels} resumeSetup />
           {queueShelf}
         </>
       ),
-    [hasModels, client, handleOpenModels, starters, onStarterPrompt, onStarterPrefill, queueShelf],
+    [hasModels, client, handleOpenModels, queueShelf],
   );
 
   const isSetupStage = (info?.setup === "preparing" || info?.setup === "failed") && view.entries.length === 0;

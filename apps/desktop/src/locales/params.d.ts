@@ -3,12 +3,15 @@ export interface MessageParams {
   "onboarding.localWaitingMountShort": { readonly mount: string | number };
   "onboarding.localWaitingMount": { readonly mount: string | number };
   "setup.checklistSkipped": { readonly step: string | number };
-  "starter.project.desc": { readonly name: string | number };
   "starter.project.prompt": { readonly path: string | number };
   "starter.project.folderPermHint": { readonly name: string | number };
-  "starter.task.desc": { readonly name: string | number };
   "guide.progress": { readonly done: string | number; readonly total: string | number };
   "guide.step.profile": { readonly name: string | number };
+  "guide.why.model": { readonly name: string | number };
+  "guide.why.profile": { readonly name: string | number };
+  "guide.why.project": { readonly name: string | number };
+  "guide.why.task": { readonly name: string | number };
+  "onboarding.remoteStep1": { readonly path: string | number };
   "onboarding.remoteCliHint": { readonly command: string | number };
   "nav.projectMenu": { readonly project: string | number };
   "chat.processTools": { readonly count: number };

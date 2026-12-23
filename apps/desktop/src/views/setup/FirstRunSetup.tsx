@@ -4,10 +4,8 @@
 // testing, lock it once connected, and enter the workspace when the owner clicks Open Gooko.
 
 import * as stylex from "@stylexjs/stylex";
-import { noop } from "@tanstack/react-query";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
-import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Tick } from "@/components/ui/floating";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -15,20 +13,21 @@ import { Select } from "@/components/ui/Select";
 import { Spinner } from "@/components/ui/Spinner";
 import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
-import { IconExclamationTriangle } from "@/icons/central";
+import { toast } from "@/components/ui/Toaster";
+import { IconCodeBrackets, IconExclamationTriangle, IconGlobe2, IconSparkle } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
-import { colors, layout, motion, radii } from "@/theme/tokens.stylex";
 import type { ModelTest } from "../../../../../src/model-auth/types.ts";
 import type { NetworkReason, SetupStatus, SetupStep } from "../../../../../src/setup/types.ts";
-import gookoAvatarUrl from "../../assets/gooko-avatar.svg";
 import type { GookoClient } from "../../client.ts";
-import { LanguageSelect } from "../../components/LanguageSelect.tsx";
+import { ProviderMark, providerLabel } from "../../components/ProviderMark.tsx";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { styles } from "../Onboarding.styles.ts";
+import { OnboardingHead, OnboardingMark, OnboardingShell } from "../onboarding/OnboardingShell.tsx";
 import { ModelSignIns } from "../settings/ModelSignIns.tsx";
 import { proxyCheckText } from "../settings/proxyCheckText.ts";
 import type { ProxyCheckResult } from "../settings/types.ts";
+import { setupStyles as local } from "./FirstRunSetup.styles.ts";
 import {
   hasAnySignIn,
   initialModelVerifyState,
@@ -41,152 +40,20 @@ import {
 } from "./modelVerifyState.ts";
 import { STEP_TITLES } from "./setupSteps.ts";
 
-const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
-
-const slideForward = stylex.keyframes({
-  from: { opacity: 0, transform: "translateX(10px)" },
-  to: { opacity: 1, transform: "translateX(0)" },
-});
-
-const slideBack = stylex.keyframes({
-  from: { opacity: 0, transform: "translateX(-10px)" },
-  to: { opacity: 1, transform: "translateX(0)" },
-});
-
-const local = stylex.create({
-  wide: { maxWidth: 560 },
-  note: { margin: 0, fontSize: 12, color: colors.muted, lineHeight: 1.45 },
-  results: { display: "flex", flexDirection: "column", gap: 2, fontSize: 12 },
-  // Named stepper: ordered list of due steps with self-drawing checkmarks and scaleX hairline connectors.
-  stepper: {
-    display: "flex",
-    alignItems: "center",
-    gap: 8,
-    margin: 0,
-    padding: 0,
-    listStyleType: "none",
-  },
-  stepItem: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 6,
-    minWidth: 0,
-    flexShrink: 0,
-  },
-  stepCircle: {
-    display: "grid",
-    placeItems: "center",
-    width: 18,
-    height: 18,
-    flexShrink: 0,
-    borderRadius: "50%",
-    borderWidth: "1px",
-    borderStyle: "solid",
-    borderColor: colors.lineStrong,
-    color: colors.muted,
-    fontSize: 11.5,
-    fontWeight: 550,
-    fontVariantNumeric: "tabular-nums",
-    transitionProperty: "background-color, border-color, color",
-    transitionDuration: motion.base,
-    transitionTimingFunction: layout.ease,
-  },
-  stepCircleCurrent: {
-    borderColor: colors.strong,
-    color: colors.strong,
-  },
-  stepCircleDone: {
-    borderColor: colors.button,
-    backgroundColor: colors.button,
-    color: colors.onButton,
-  },
-  stepLabel: {
-    fontSize: 12,
-    color: colors.muted,
-    whiteSpace: "nowrap",
-    transitionProperty: "color",
-    transitionDuration: motion.base,
-    transitionTimingFunction: layout.ease,
-  },
-  stepLabelCurrent: {
-    color: colors.strong,
-    fontWeight: 550,
-  },
-  stepItemGrow: { flexGrow: 1, flexShrink: 1 },
-  connector: {
-    position: "relative",
-    flex: 1,
-    height: 2,
-    minWidth: 12,
-    borderRadius: 2,
-    backgroundColor: colors.line,
-    overflow: "hidden",
-  },
-  connectorFill: {
-    position: "absolute",
-    inset: 0,
-    borderRadius: 2,
-    backgroundColor: colors.ink,
-    transformOrigin: "left center",
-    transform: "scaleX(0)",
-    transitionProperty: "transform",
-    transitionDuration: motion.panel,
-    transitionTimingFunction: layout.ease,
-  },
-  connectorFillDone: {
-    transform: "scaleX(1)",
-  },
-  paneForward: {
-    animationName: { default: slideForward, [REDUCED_MOTION]: "none" },
-    animationDuration: motion.base,
-    animationTimingFunction: layout.ease,
-    animationFillMode: "both",
-  },
-  paneBack: {
-    animationName: { default: slideBack, [REDUCED_MOTION]: "none" },
-    animationDuration: motion.base,
-    animationTimingFunction: layout.ease,
-    animationFillMode: "both",
-  },
-  alertBody: { display: "flex", flexDirection: "column", gap: 4, minWidth: 0 },
-  detail: { fontSize: 11.5, opacity: 0.85, overflowWrap: "anywhere" },
-  verifyPanel: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 8,
-    padding: 12,
-    borderRadius: radii.md,
-    backgroundColor: colors.tray,
-    borderWidth: "0.5px",
-    borderStyle: "solid",
-    borderColor: colors.line,
-  },
-  verifyHead: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  verifyLabel: {
-    fontSize: 12,
-    fontWeight: 550,
-    color: colors.strong,
-  },
-  verifiedModel: {
-    fontSize: 13,
-    fontWeight: 550,
-    color: colors.strong,
-  },
-  verifiedProvider: {
-    fontSize: 12,
-    color: colors.muted,
-  },
-});
+const STEP_ICONS = { git: IconCodeBrackets, network: IconGlobe2, model: IconSparkle } as const;
 
 const VISIBLE_STEP_LABELS: Record<VisibleSetupStep, PlainMessageKey> = {
   git: "setup.step.git",
   network: "setup.step.network",
   model: "setup.step.model",
+};
+
+/** Signing in and testing happen inside the model step without a new status, so the step tells the title where it is. */
+type ModelStage = "signIn" | "choosing" | "ready";
+const MODEL_TITLES: Record<ModelStage, PlainMessageKey> = {
+  signIn: "setup.modelTitle",
+  choosing: "setup.modelChooseTitle",
+  ready: "setup.modelReadyTitle",
 };
 
 /** Why the network step is shown, in place of its general description. */
@@ -218,13 +85,14 @@ export function FirstRunSetup({ client, status, steps, onStatus, onLater }: Prop
   const visibleStep = toVisibleStep(step);
   // Counted among the visible steps due when setup opened (collapsing server `model` + `test` into one `Model` step).
   const [shown] = useState<readonly VisibleSetupStep[]>(() => visibleSetupSteps(steps));
-  const lastStepIndexRef = useRef(Math.max(0, shown.indexOf(visibleStep)));
+  const prevStepRef = useRef<VisibleSetupStep>(visibleStep);
+  const prevIndex = shown.indexOf(prevStepRef.current);
   const currentIndex = shown.indexOf(visibleStep);
-  const goingBack = currentIndex >= 0 && currentIndex < lastStepIndexRef.current;
-  const hasChangedStep = currentIndex !== lastStepIndexRef.current;
+  const hasChangedStep = prevStepRef.current !== visibleStep;
+  const goingBack = back === "network" || (currentIndex >= 0 && prevIndex >= 0 && currentIndex < prevIndex);
   useEffect(() => {
-    if (currentIndex >= 0) lastStepIndexRef.current = currentIndex;
-  }, [currentIndex]);
+    prevStepRef.current = visibleStep;
+  }, [visibleStep]);
 
   const refresh = useCallback(async () => {
     const next = await client.request<SetupStatus>("setup_status");
@@ -233,69 +101,73 @@ export function FirstRunSetup({ client, status, steps, onStatus, onLater }: Prop
     return next;
   }, [client, onStatus]);
 
-  // Signing in happens inside the step without a new status, so the step tells the title when it moves on to choosing.
-  const [modelSignedIn, setModelSignedIn] = useState<boolean>();
-  const choosing = visibleStep === "model" && (modelSignedIn ?? step === "test");
-  const titleKey: PlainMessageKey = choosing ? "setup.modelChooseTitle" : STEP_TITLES[step];
+  const [modelStage, setModelStage] = useState<ModelStage>();
+  const stage = modelStage ?? (step === "test" ? "choosing" : "signIn");
+  const titleKey: PlainMessageKey = visibleStep === "model" ? MODEL_TITLES[stage] : STEP_TITLES[step];
+
+  const stepper = (
+    <ol {...stylex.props(local.stepper)}>
+      {shown.map((s, i) => {
+        const done = i < currentIndex;
+        const current = i === currentIndex;
+        return (
+          <li key={s} aria-current={current ? "step" : undefined} {...stylex.props(local.stepItem)}>
+            <span {...stylex.props(local.stepCircle, current && local.stepCircleCurrent, done && local.stepCircleDone)} aria-hidden="true">
+              {done ? <Tick /> : i + 1}
+            </span>
+            <span {...stylex.props(local.stepLabel, current && local.stepLabelCurrent)}>{t(VISIBLE_STEP_LABELS[s])}</span>
+            {i < shown.length - 1 && (
+              <span {...stylex.props(local.connector)} aria-hidden="true">
+                <span {...stylex.props(local.connectorFill, done && local.connectorFillDone)} />
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
 
   return (
-    <div {...stylex.props(styles.page)}>
-      <div {...stylex.props(styles.langCorner)}>
-        <LanguageSelect size="sm" xstyle={styles.langSelect} />
-      </div>
-      <div {...stylex.props(styles.card, visibleStep === "model" && local.wide)}>
-        <div {...stylex.props(styles.head)}>
-          <Avatar name="Gooko" seed="gooko" shape="square" size={40} src={gookoAvatarUrl} aria-hidden="true" />
-          <div {...stylex.props(styles.titleGroup)}>
-            <h1 {...stylex.props(styles.title)}>{t(titleKey)}</h1>
-          </div>
-        </div>
-        {shown.length > 1 && currentIndex >= 0 && (
-          <ol {...stylex.props(local.stepper)}>
-            {shown.map((s, i) => {
-              const done = i < currentIndex;
-              const current = i === currentIndex;
-              return (
-                <li key={s} aria-current={current ? "step" : undefined} {...stylex.props(local.stepItem, i < shown.length - 1 && local.stepItemGrow)}>
-                  <span {...stylex.props(local.stepCircle, current && local.stepCircleCurrent, done && local.stepCircleDone)} aria-hidden="true">
-                    {done ? <Tick /> : i + 1}
-                  </span>
-                  <span {...stylex.props(local.stepLabel, current && local.stepLabelCurrent)}>{t(VISIBLE_STEP_LABELS[s])}</span>
-                  {i < shown.length - 1 && (
-                    <span {...stylex.props(local.connector)} aria-hidden="true">
-                      <span {...stylex.props(local.connectorFill, done && local.connectorFillDone)} />
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
+    <OnboardingShell
+      // Provider lists need the room; the verified model is one row and keeps the narrow column.
+      wide={visibleStep === "model" && stage !== "ready"}
+      onBack={back === "network" ? () => setBack(undefined) : undefined}
+      // The steps sit at the foot of the page: where you are, out of the way of what you do.
+      footer={shown.length > 1 && currentIndex >= 0 ? stepper : undefined}
+    >
+      <OnboardingHead icon={<OnboardingMark icon={STEP_ICONS[visibleStep]} />} title={t(titleKey)} />
+      <div key={visibleStep} {...stylex.props(hasChangedStep && (goingBack ? local.paneBack : local.paneForward))}>
+        {visibleStep === "git" && <GitStep client={client} status={status} onStatus={onStatus} />}
+        {visibleStep === "network" && (
+          <NetworkStep
+            client={client}
+            status={status}
+            reason={status.network.reason ?? (back === "network" ? "test" : undefined)}
+            onDone={refresh}
+            onBack={back === "network" ? () => setBack(undefined) : undefined}
+          />
         )}
-        <div key={visibleStep} {...stylex.props(hasChangedStep && (goingBack ? local.paneBack : local.paneForward))}>
-          {visibleStep === "git" && <GitStep client={client} status={status} onStatus={onStatus} />}
-          {visibleStep === "network" && (
-            <NetworkStep client={client} status={status} reason={status.network.reason ?? (back === "network" ? "test" : undefined)} onDone={refresh} />
-          )}
-          {visibleStep === "model" && (
-            <ModelVerifyStep
-              client={client}
-              status={status}
-              onStatus={onStatus}
-              onDone={refresh}
-              onBack={setBack}
-              onLater={onLater}
-              onSignedIn={setModelSignedIn}
-            />
-          )}
-        </div>
+        {visibleStep === "model" && (
+          <ModelVerifyStep client={client} status={status} onStatus={onStatus} onDone={refresh} onBack={setBack} onLater={onLater} onStage={setModelStage} />
+        )}
       </div>
-    </div>
+    </OnboardingShell>
   );
 }
 
 function GitStep({ client, onStatus }: { client: GookoClient; status: SetupStatus; onStatus: (next: SetupStatus) => void }) {
   const t = useT();
   const [waiting, setWaiting] = useState(false);
+  const [skipping, setSkipping] = useState(false);
+  const [error, setError] = useState("");
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   useEffect(() => {
     if (!waiting) return;
     // The system's installer runs on its own; the step passes once git answers.
@@ -307,7 +179,19 @@ function GitStep({ client, onStatus }: { client: GookoClient; status: SetupStatu
     }, 5000);
     return () => clearInterval(timer);
   }, [client, onStatus, waiting]);
-  const skip = async () => onStatus(await client.request<SetupStatus>("setup_skip", { step: "git" }));
+
+  const skip = async () => {
+    setSkipping(true);
+    setError("");
+    try {
+      onStatus(await client.request<SetupStatus>("setup_skip", { step: "git" }));
+    } catch (reason) {
+      if (mountedRef.current) setError(errorText(reason));
+    } finally {
+      if (mountedRef.current) setSkipping(false);
+    }
+  };
+
   return (
     <div {...stylex.props(styles.pane)}>
       <p {...stylex.props(styles.desc)}>{t("setup.gitDesc")}</p>
@@ -317,12 +201,20 @@ function GitStep({ client, onStatus }: { client: GookoClient; status: SetupStatu
           {t("setup.gitWaiting")}
         </div>
       )}
+      {error && (
+        <div {...stylex.props(styles.alert)} role="alert">
+          <Icon icon={IconExclamationTriangle} size={15} className={stylex.props(styles.alertIcon).className} />
+          <span>{error}</span>
+        </div>
+      )}
       <div {...stylex.props(styles.actions)}>
-        <Button variant="secondary" onClick={() => void skip()}>
+        <Button variant="secondary" loading={skipping} onClick={() => void skip()}>
           {t("setup.skip")}
         </Button>
         <Button
+          disabled={skipping}
           onClick={() => {
+            setError("");
             void client.installCommandLineTools();
             setWaiting(true);
           }}
@@ -339,13 +231,16 @@ function NetworkStep({
   status,
   reason,
   onDone,
+  onBack,
 }: {
   client: GookoClient;
   status: SetupStatus;
   reason: NetworkReason | undefined;
   onDone: () => Promise<unknown>;
+  onBack?: () => void;
 }) {
   const t = useT();
+  const envLocked = status.network.source === "env";
   const [mode, setMode] = useState<"direct" | "proxy">(status.network.proxy ? "proxy" : "direct");
   const [proxy, setProxy] = useState(status.network.proxy ?? "");
   const [detected, setDetected] = useState(false);
@@ -354,48 +249,73 @@ function NetworkStep({
   const [busy, setBusy] = useState<"check" | "save" | null>(null);
   const [results, setResults] = useState<ProxyCheckResult[] | null>(null);
   const [error, setError] = useState("");
+  const userTouchedRef = useRef(false);
+  const mountedRef = useRef(true);
   useEffect(() => {
-    // This Mac's own proxy (only when the app runs on the host it sets up).
-    if (!client.isLocal) return;
-    void client.systemProxy().then((found) => {
-      if (!found) return;
-      setProxy((current) => current || found);
-      setMode("proxy");
-      setDetected(true);
-    });
-  }, [client]);
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    // This Mac's own proxy (only when the app runs on the host it sets up, and no proxy is configured yet).
+    if (!client.isLocal || status.network.proxy || envLocked) return;
+    let active = true;
+    void client
+      .systemProxy()
+      .then((found) => {
+        if (!active || !found || userTouchedRef.current) return;
+        setProxy((current) => current || found);
+        setMode("proxy");
+        setDetected(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [client, status.network.proxy, envLocked]);
+
   const value = mode === "proxy" ? proxy.trim() : "";
   const scope = everything ? "all" : "conversations";
   const check = async () => {
     setBusy("check");
     setError("");
     try {
-      setResults((await client.request<{ results: ProxyCheckResult[] }>("check_proxy", { httpProxy: value, httpProxyScope: scope })).results);
-    } catch (reason) {
-      setError(errorText(reason));
+      const answer = await client.request<{ results: ProxyCheckResult[] }>("check_proxy", { httpProxy: value, httpProxyScope: scope });
+      if (mountedRef.current) setResults(answer.results);
+    } catch (err) {
+      if (mountedRef.current) setError(errorText(err));
     } finally {
-      setBusy(null);
+      if (mountedRef.current) setBusy(null);
     }
   };
   const save = async () => {
     setBusy("save");
     setError("");
     try {
-      await client.request("save_settings", { httpProxy: value, ...(value ? { httpProxyScope: scope } : {}) });
-      await onDone();
-    } catch (reason) {
-      setError(errorText(reason));
-      setBusy(null);
+      if (!envLocked) {
+        await client.request("save_settings", { httpProxy: value, ...(value ? { httpProxyScope: scope } : {}) });
+      }
+      if (onBack) onBack();
+      else await onDone();
+    } catch (err) {
+      if (mountedRef.current) setError(errorText(err));
+    } finally {
+      if (mountedRef.current) setBusy(null);
     }
   };
+
   return (
     <div {...stylex.props(styles.pane)}>
       <p {...stylex.props(styles.desc)}>{t(reason ? NETWORK_REASONS[reason] : "setup.networkDesc")}</p>
       <SegmentedControl
         aria-label={t("setup.networkTitle")}
         fullWidth
+        disabled={envLocked}
         value={mode}
         onChange={(next) => {
+          userTouchedRef.current = true;
           setMode(next);
           setResults(null);
           setError("");
@@ -408,26 +328,30 @@ function NetworkStep({
       {mode === "proxy" && (
         <TextField
           aria-label={t("settings.httpProxy")}
-          placeholder={t("settings.httpProxyPlaceholder")}
+          placeholder={t("setup.networkProxyPlaceholder")}
           value={proxy}
+          disabled={envLocked}
           inputXstyle={sharedStyles.mono}
           spellCheck={false}
-          autoFocus={!detected}
+          autoFocus={!detected && !envLocked}
           onChange={(e) => {
+            userTouchedRef.current = true;
             setProxy(e.target.value);
             setResults(null);
             setError("");
           }}
         />
       )}
-      {mode === "proxy" && detected && <p {...stylex.props(local.note)}>{t("setup.networkDetected")}</p>}
+      {mode === "proxy" && detected && !envLocked && <p {...stylex.props(local.note)}>{t("setup.networkDetected")}</p>}
       {mode === "proxy" && (
         <Switch
           size="sm"
           label={t("settings.httpProxyAll")}
           description={t("settings.httpProxyAllHint")}
           checked={everything}
+          disabled={envLocked}
           onCheckedChange={(next) => {
+            userTouchedRef.current = true;
             setEverything(next);
             setResults(null);
           }}
@@ -450,7 +374,7 @@ function NetworkStep({
         <Button variant="secondary" loading={busy === "check"} disabled={busy === "save" || (mode === "proxy" && !value)} onClick={() => void check()}>
           {t("settings.httpProxyCheck")}
         </Button>
-        <Button loading={busy === "save"} disabled={busy === "check" || (mode === "proxy" && !value)} onClick={() => void save()}>
+        <Button loading={busy === "save"} disabled={busy === "check" || (!envLocked && mode === "proxy" && !value)} onClick={() => void save()}>
           {t("setup.continue")}
         </Button>
       </div>
@@ -465,7 +389,7 @@ function ModelVerifyStep({
   onDone,
   onBack,
   onLater,
-  onSignedIn,
+  onStage,
 }: {
   client: GookoClient;
   status: SetupStatus;
@@ -473,14 +397,17 @@ function ModelVerifyStep({
   onDone: () => Promise<SetupStatus>;
   onBack: (step: SetupStep) => void;
   onLater: () => void;
-  onSignedIn: (signedIn: boolean) => void;
+  onStage: (stage: ModelStage) => void;
 }) {
   const t = useT();
   const [state, dispatch] = useReducer(reduceModelVerify, status.models, initialModelVerifyState);
-  const signedIn = state.phase !== "unsigned";
-  useEffect(() => onSignedIn(signedIn), [onSignedIn, signedIn]);
+  const stage: ModelStage = state.phase === "unsigned" ? "signIn" : state.phase === "verified" ? "ready" : "choosing";
+  useEffect(() => onStage(stage), [onStage, stage]);
   const [models, setModels] = useState<PickerModelChoice[]>([]);
+  const [listLoading, setListLoading] = useState(false);
+  const [skipping, setSkipping] = useState(false);
   const [finishing, setFinishing] = useState(false);
+  const [actionError, setActionError] = useState("");
   const [authTick, setAuthTick] = useState(0);
   const latestModelsMeta = useRef(status.models);
   // The last model saved as the global default on the host; updated only when the user runs a test for a different model.
@@ -499,33 +426,45 @@ function ModelVerifyStep({
   const refreshModels = useCallback(
     (meta: SetupStatus["models"]) => {
       const seq = ++listSeq.current;
-      void client.request<{ models: PickerModelChoice[] }>("list_models", { all: true }).then(
-        (answer) => {
-          if (!mountedRef.current || seq !== listSeq.current) return;
-          setModels(answer.models);
-          dispatch({ type: "models_loaded", models: answer.models, main: meta.main, mainReachable: meta.mainReachable });
-        },
-        (reason) => {
-          if (!mountedRef.current || seq !== listSeq.current) return;
-          dispatch({ type: "models_load_failed", error: errorText(reason) });
-        },
-      );
+      setListLoading(true);
+      void client
+        .request<{ models: PickerModelChoice[] }>("list_models", { all: true })
+        .then(
+          (answer) => {
+            if (!mountedRef.current || seq !== listSeq.current) return;
+            setModels(answer.models);
+            dispatch({ type: "models_loaded", models: answer.models, main: meta.main, mainReachable: meta.mainReachable });
+          },
+          (reason) => {
+            if (!mountedRef.current || seq !== listSeq.current) return;
+            dispatch({ type: "models_load_failed", error: errorText(reason) });
+          },
+        )
+        .finally(() => {
+          if (mountedRef.current && seq === listSeq.current) setListLoading(false);
+        });
     },
     [client],
   );
 
   const handleAuthChanged = useCallback(() => {
-    void client.request<SetupStatus>("setup_status").then((next) => {
-      if (!mountedRef.current) return;
-      // A test still on its way was for the sign-ins as they were.
-      testSeq.current += 1;
-      latestModelsMeta.current = next.models;
-      savedModelRef.current = next.models.main;
-      const signedIn = hasAnySignIn(next.models);
-      dispatch({ type: "auth_changed", signedIn, main: next.models.main, mainReachable: next.models.mainReachable });
-      if (signedIn) setAuthTick((n) => n + 1);
-      else setModels([]);
-    }, noop);
+    setActionError("");
+    void client.request<SetupStatus>("setup_status").then(
+      (next) => {
+        if (!mountedRef.current) return;
+        // A test still on its way was for the sign-ins as they were.
+        testSeq.current += 1;
+        latestModelsMeta.current = next.models;
+        savedModelRef.current = next.models.main;
+        const hasSignIn = hasAnySignIn(next.models);
+        dispatch({ type: "auth_changed", signedIn: hasSignIn, main: next.models.main, mainReachable: next.models.mainReachable });
+        setModels([]);
+        if (hasSignIn) setAuthTick((n) => n + 1);
+      },
+      (reason) => {
+        if (mountedRef.current) toast.error(errorText(reason));
+      },
+    );
   }, [client]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `authTick` re-fetches models after each sign-in change
@@ -538,6 +477,7 @@ function ModelVerifyStep({
     async (ref: string) => {
       const seq = ++testSeq.current;
       const current = () => mountedRef.current && seq === testSeq.current;
+      setActionError("");
       dispatch({ type: "test_started", model: ref });
       try {
         if (ref !== savedModelRef.current) {
@@ -568,20 +508,34 @@ function ModelVerifyStep({
     void runTest(state.model);
   }, [runTest, state.autoTestPending, state.model, state.phase]);
 
-  const skip = async () => onStatus(await client.request<SetupStatus>("setup_skip", { step: "model" }));
+  const skip = async () => {
+    setSkipping(true);
+    setActionError("");
+    try {
+      onStatus(await client.request<SetupStatus>("setup_skip", { step: "model" }));
+    } catch (reason) {
+      if (mountedRef.current) setActionError(errorText(reason));
+    } finally {
+      if (mountedRef.current) setSkipping(false);
+    }
+  };
   const finish = async () => {
     setFinishing(true);
+    setActionError("");
     try {
       await onDone();
+    } catch (reason) {
+      if (mountedRef.current) setActionError(errorText(reason));
     } finally {
       if (mountedRef.current) setFinishing(false);
     }
   };
 
   const options = models.map((m) => ({ value: modelRefOf(m), label: m.name ?? m.id, description: m.provider }));
-  const verifiedChoice = models.find((m) => modelRefOf(m) === state.verifiedModel);
-  const verifiedLabel = verifiedChoice?.name ?? verifiedChoice?.id ?? state.verifiedModel ?? "";
-  const verifiedProvider = verifiedChoice?.provider ?? state.verifiedModel?.split("/")[0] ?? "";
+  const activeRef = state.verifiedModel ?? state.model;
+  const activeChoice = models.find((m) => modelRefOf(m) === activeRef);
+  const activeLabel = activeChoice?.name ?? activeChoice?.id ?? (activeRef ? activeRef.split("/").slice(1).join("/") || activeRef : "");
+  const activeProvider = activeChoice?.provider ?? (activeRef ? activeRef.split("/")[0] : "");
   const isTesting = state.phase === "testing";
   const isFailed = state.phase === "failed";
   const isVerified = state.phase === "verified";
@@ -590,7 +544,7 @@ function ModelVerifyStep({
 
   return (
     <div {...stylex.props(styles.pane)}>
-      {!isVerified && <p {...stylex.props(styles.desc)}>{t("setup.modelDesc")}</p>}
+      {state.phase === "unsigned" && <p {...stylex.props(styles.desc)}>{t("setup.modelDesc")}</p>}
       {!isVerified && <ModelSignIns client={client} onChanged={handleAuthChanged} embedded />}
 
       {state.phase !== "unsigned" && !isVerified && (
@@ -601,10 +555,10 @@ function ModelVerifyStep({
           <Select
             aria-label={t("setup.modelDefault")}
             value={state.model || null}
-            placeholder={t("picker.choose")}
+            placeholder={listLoading ? t("chat.loading") : t("picker.choose")}
             options={options}
             onChange={(value) => dispatch({ type: "select_model", model: value })}
-            disabled={isTesting}
+            disabled={isTesting || listLoading}
           />
           <p {...stylex.props(local.note)}>{t("setup.modelDefaultHint")}</p>
         </div>
@@ -612,11 +566,16 @@ function ModelVerifyStep({
 
       {isVerified && (
         <div {...stylex.props(local.verifyPanel)} role="status">
-          <div {...stylex.props(local.verifyHead)}>
+          <div {...stylex.props(local.verifiedRow)}>
+            <span {...stylex.props(local.verifiedLogo)} aria-hidden="true">
+              <ProviderMark provider={activeProvider} size={16} />
+            </span>
+            <span {...stylex.props(local.verifiedText)}>
+              <span {...stylex.props(local.verifiedModel)}>{activeLabel}</span>
+              {activeProvider && <span {...stylex.props(local.verifiedProvider)}>{providerLabel(activeProvider)}</span>}
+            </span>
             <StatusText tone="ok">{t("setup.modelVerifyOk")}</StatusText>
-            {verifiedProvider && <span {...stylex.props(local.verifiedProvider)}>{verifiedProvider}</span>}
           </div>
-          <span {...stylex.props(local.verifiedModel)}>{verifiedLabel}</span>
           <p {...stylex.props(local.note)}>{t("setup.modelDefaultHint")}</p>
         </div>
       )}
@@ -625,26 +584,32 @@ function ModelVerifyStep({
         <div {...stylex.props(styles.alert)} role="alert">
           <Icon icon={IconExclamationTriangle} size={15} className={stylex.props(styles.alertIcon).className} />
           <span {...stylex.props(local.alertBody)}>
-            {!state.result
-              ? t("setup.testCouldNotRun")
-              : state.result.kind === "auth"
-                ? t("setup.testAuth")
-                : state.result.kind === "network"
-                  ? t("setup.testNetwork")
-                  : t("setup.testOther")}
+            {listFailed
+              ? t("setup.modelsLoadFailed")
+              : !state.result
+                ? t("setup.testCouldNotRun")
+                : state.result.kind === "auth"
+                  ? t("setup.testAuth")
+                  : state.result.kind === "network"
+                    ? t("setup.testNetwork")
+                    : t("setup.testOther")}
             {(state.result?.error || state.error) && <small {...stylex.props(local.detail)}>{providerMessage(state.result?.error || state.error)}</small>}
           </span>
         </div>
       )}
 
+      {actionError && (
+        <div {...stylex.props(styles.alert)} role="alert">
+          <Icon icon={IconExclamationTriangle} size={15} className={stylex.props(styles.alertIcon).className} />
+          <span>{actionError}</span>
+        </div>
+      )}
+
       <div {...stylex.props(styles.actions)}>
         {state.phase === "unsigned" && (
-          <>
-            <Button variant="secondary" onClick={() => void skip()}>
-              {t("setup.skip")}
-            </Button>
-            <Button disabled>{t("setup.continue")}</Button>
-          </>
+          <Button variant="secondary" loading={skipping} onClick={() => void skip()}>
+            {t("setup.skip")}
+          </Button>
         )}
         {state.phase !== "unsigned" && !isVerified && (
           <>
@@ -659,8 +624,8 @@ function ModelVerifyStep({
               </Button>
             )}
             <Button
-              loading={isTesting}
-              disabled={!state.model && !listFailed}
+              loading={isTesting || (listFailed && listLoading)}
+              disabled={(!state.model && !listFailed) || listLoading}
               onClick={() => (listFailed ? setAuthTick((n) => n + 1) : void runTest(state.model))}
             >
               {isTesting ? t("setup.modelVerifyChecking") : isFailed ? t("setup.testRetry") : t("setup.modelVerifyAction")}

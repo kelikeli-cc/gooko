@@ -6,6 +6,7 @@ import * as stylex from "@stylexjs/stylex";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
+import { Spinner } from "@/components/ui/Spinner";
 import { TextField } from "@/components/ui/TextField";
 import { IconCheckCircle2, IconChevronRightMedium, IconSquareArrowTopRight } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
@@ -264,8 +265,8 @@ export function ModelLoginDialog({
       <Button variant="ghost" xstyle={styles.back} onClick={back}>
         {t("common.back")}
       </Button>
-      {failedLogin && login && (
-        <Button variant="primary" onClick={() => void start(provider, method ?? login.method)}>
+      {((failedLogin && login) || (!login && Boolean(error))) && (
+        <Button variant="primary" loading={busy} onClick={() => void start(provider, method ?? login?.method ?? (provider.oauth ? "oauth" : "api_key"))}>
           {t("modelAuth.retry")}
         </Button>
       )}
@@ -313,7 +314,16 @@ export function ModelLoginDialog({
         />
       );
     }
-    if (!login) return <p {...stylex.props(styles.text, Boolean(error) && settingsStyles.errorText)}>{error || t("modelAuth.connecting")}</p>;
+    if (!login) {
+      return error ? (
+        <p {...stylex.props(styles.text, settingsStyles.errorText)}>{error}</p>
+      ) : (
+        <p {...stylex.props(styles.text, styles.connectingRow)}>
+          <Spinner size={14} />
+          <span>{t("modelAuth.connecting")}</span>
+        </p>
+      );
+    }
     if (login.state === "done") {
       return (
         <div {...stylex.props(styles.column)}>
@@ -321,7 +331,12 @@ export function ModelLoginDialog({
             <Icon icon={IconCheckCircle2} size={18} />
             <span>{t("modelAuth.signedInTo", { name: provider.name })}</span>
           </div>
-          {login.refreshing && <small {...stylex.props(settingsStyles.labelDesc)}>{t("modelAuth.fetchingModels")}</small>}
+          {login.refreshing && (
+            <small {...stylex.props(settingsStyles.labelDesc, styles.connectingRow)}>
+              <Spinner size={12} />
+              <span>{t("modelAuth.fetchingModels")}</span>
+            </small>
+          )}
           {login.warning && <small {...stylex.props(settingsStyles.labelDesc)}>{t("modelAuth.refreshFailed", { reason: login.warning })}</small>}
         </div>
       );
@@ -394,7 +409,10 @@ export function ModelLoginDialog({
               inputXstyle={sharedStyles.mono}
               value={answer}
               placeholder={prompt.placeholder}
-              onChange={(e) => setAnswer(e.target.value)}
+              onChange={(e) => {
+                setAnswer(e.target.value);
+                if (error) setError("");
+              }}
               error={error || undefined}
               hint={
                 keyPage ? (
@@ -414,7 +432,12 @@ export function ModelLoginDialog({
             />
           </form>
         )}
-        {!prompt && !login.authUrl && !login.deviceCode && <p {...stylex.props(styles.text)}>{t("modelAuth.connecting")}</p>}
+        {!prompt && !login.authUrl && !login.deviceCode && (
+          <p {...stylex.props(styles.text, styles.connectingRow)}>
+            <Spinner size={14} />
+            <span>{t("modelAuth.connecting")}</span>
+          </p>
+        )}
         {login.messages.length > 0 && <small {...stylex.props(settingsStyles.labelDesc)}>{login.messages.at(-1)}</small>}
         {error && !answering && <small {...stylex.props(settingsStyles.labelDesc, settingsStyles.errorText)}>{error}</small>}
       </div>
@@ -495,6 +518,11 @@ const styles = stylex.create({
     fontSize: 13,
     lineHeight: "20px",
     color: colors.text,
+  },
+  connectingRow: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 8,
   },
   link: {
     color: colors.text,

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { AlertDialog } from "@/components/ui/Dialog";
 import { IconButton } from "@/components/ui/IconButton";
 import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/Menu";
+import { Spinner } from "@/components/ui/Spinner";
 import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -96,35 +97,42 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
         : t("modelAuth.piLinkOff");
 
   const addBtn = list ? (
-    <Button size="sm" variant={signedIn.length ? "secondary" : "primary"} icon={<Icon icon={IconPlusLarge} size={14} />} onClick={() => setDialog({})}>
+    <Button
+      size="sm"
+      variant={signedIn.length ? "secondary" : "primary"}
+      icon={<Icon icon={IconPlusLarge} size={14} />}
+      disabled={action.isPending}
+      onClick={() => setDialog({})}
+    >
       {t("modelAuth.add")}
     </Button>
   ) : undefined;
-
-  const piLinkCard = list && link?.available && (
-    <section {...stylex.props(settingsStyles.card)}>
-      <div {...stylex.props(settingsStyles.row)}>
-        <span {...stylex.props(settingsStyles.label)}>
-          <b {...stylex.props(settingsStyles.labelTitle)}>{t("modelAuth.piLink")}</b>
-          <small {...stylex.props(settingsStyles.labelDesc, link.dangling && settingsStyles.errorText)}>{linkDesc}</small>
-        </span>
-        <span {...stylex.props(settingsStyles.control)}>
-          <Switch
-            aria-label={t("modelAuth.piLink")}
-            checked={link.linked}
-            disabled={busy === "pi"}
-            onCheckedChange={() => void act("pi", { action: link.linked ? "unlink_pi" : "link_pi" })}
-          />
-        </span>
-      </div>
-    </section>
-  );
 
   // In first-run setup with no providers signed in yet, promote Pi sign-in linking ahead of the empty list. Decided once
   // the list is known: turning the link on signs in, and the card stays where it was clicked.
   const promoteDecided = useRef<boolean | undefined>(undefined);
   if (promoteDecided.current === undefined && list) promoteDecided.current = embedded && signedIn.length === 0 && Boolean(link?.available);
   const promotePi = promoteDecided.current ?? false;
+
+  const piLinkCard = list && link?.available && (
+    <section {...stylex.props(settingsStyles.card, embedded && promotePi && settingsStyles.cardFlushTop)}>
+      <div {...stylex.props(settingsStyles.row, embedded && embeddedStyles.row)}>
+        <span {...stylex.props(settingsStyles.label)}>
+          <b {...stylex.props(settingsStyles.labelTitle)}>{t("modelAuth.piLink")}</b>
+          <small {...stylex.props(settingsStyles.labelDesc, link.dangling && settingsStyles.errorText)}>{linkDesc}</small>
+        </span>
+        <span {...stylex.props(settingsStyles.control)}>
+          {busy === "pi" && <Spinner size={12} />}
+          <Switch
+            aria-label={t("modelAuth.piLink")}
+            checked={link.linked}
+            disabled={action.isPending}
+            onCheckedChange={() => void act("pi", { action: link.linked ? "unlink_pi" : "link_pi" })}
+          />
+        </span>
+      </div>
+    </section>
+  );
 
   return (
     <>
@@ -138,10 +146,10 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
       )}
       {promotePi && piLinkCard}
       {error && !list ? (
-        <section {...stylex.props(settingsStyles.card)}>
-          <div {...stylex.props(settingsStyles.row)}>
+        <section {...stylex.props(settingsStyles.card, embedded && !promotePi && settingsStyles.cardFlushTop)}>
+          <div {...stylex.props(settingsStyles.row, embedded && embeddedStyles.row)}>
             <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>{t("settings.loadFailed")}</b>
+              <b {...stylex.props(settingsStyles.labelTitle)}>{t(embedded ? "modelAuth.loadFailed" : "settings.loadFailed")}</b>
               <small {...stylex.props(settingsStyles.labelDesc, settingsStyles.errorText)}>{error}</small>
             </span>
             <Button size="sm" variant="secondary" onClick={() => void load()}>
@@ -152,9 +160,9 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
       ) : !list ? (
         <CardSkeleton rows={1} variant="list" label={t("chat.loading")} />
       ) : (
-        <section {...stylex.props(settingsStyles.card)} aria-label={t("modelAuth.section")}>
+        <section {...stylex.props(settingsStyles.card, embedded && !promotePi && settingsStyles.cardFlushTop)} aria-label={t("modelAuth.section")}>
           {signedIn.length === 0 && (
-            <div {...stylex.props(settingsStyles.row)}>
+            <div {...stylex.props(settingsStyles.row, embedded && embeddedStyles.row)}>
               <span {...stylex.props(settingsStyles.label)}>
                 <b {...stylex.props(settingsStyles.labelTitle)}>{t("modelAuth.none")}</b>
                 <small {...stylex.props(settingsStyles.labelDesc)}>{t("modelAuth.noneHint")}</small>
@@ -163,7 +171,7 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
             </div>
           )}
           {signedIn.map((p, i) => (
-            <div key={p.id} {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider)}>
+            <div key={p.id} {...stylex.props(settingsStyles.row, embedded && embeddedStyles.row, i > 0 && settingsStyles.rowDivider)}>
               <span {...stylex.props(settingsStyles.rowMain)}>
                 <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
                   <ProviderMark provider={p.id} {...stylex.props(settingsStyles.logoSvg)} />
@@ -175,7 +183,7 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
               </span>
               <span {...stylex.props(settingsStyles.control, settingsStyles.controlWrap)}>
                 {broken(p) && (p.oauth || p.apiKey) && (
-                  <Button size="sm" variant="secondary" onClick={() => setDialog({ provider: p })}>
+                  <Button size="sm" variant="secondary" disabled={action.isPending} onClick={() => setDialog({ provider: p })}>
                     {t("modelAuth.again")}
                   </Button>
                 )}
@@ -183,7 +191,7 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
                   <DropdownMenu
                     aria-label={t("session.more")}
                     align="end"
-                    disabled={busy === p.id}
+                    disabled={action.isPending}
                     items={menu(p)}
                     trigger={({ triggerProps }) => (
                       <Tooltip content={t("session.more")} side="bottom">
@@ -195,14 +203,7 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
               </span>
             </div>
           ))}
-          {embedded && signedIn.length > 0 && (
-            <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-              <span {...stylex.props(settingsStyles.label)}>
-                <small {...stylex.props(settingsStyles.labelDesc)}>{t("modelAuth.sectionHintSolo")}</small>
-              </span>
-              <span {...stylex.props(settingsStyles.control)}>{addBtn}</span>
-            </div>
-          )}
+          {embedded && signedIn.length > 0 && <div {...stylex.props(embeddedStyles.footerRow, settingsStyles.rowDivider)}>{addBtn}</div>}
         </section>
       )}
       {!promotePi && piLinkCard}
@@ -242,3 +243,19 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
     </>
   );
 }
+
+const embeddedStyles = stylex.create({
+  row: {
+    gap: 12,
+    minHeight: 54,
+    paddingBlock: 10,
+    paddingInline: 14,
+  },
+  footerRow: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    paddingBlock: 10,
+    paddingInline: 14,
+  },
+});

@@ -107,8 +107,10 @@ export function App() {
       client.setDraftHandlers(undefined, undefined);
     };
   }, []);
+  const [justPaired, setJustPaired] = useState(false);
   useEffect(() => {
     if (unpaired) {
+      setJustPaired(true);
       resetModels();
       clearLostSends();
       clearExpandStore();
@@ -128,7 +130,7 @@ export function App() {
         ) : (
           <>
             <ClientActiveReporter client={client} connected={status === "connected"} />
-            <SetupGate client={client} connected={status === "connected"}>
+            <SetupGate client={client} connected={status === "connected"} waitForFirstCheck={justPaired}>
               <Workspace status={status} pendingPairLink={pendingPairLink} />
             </SetupGate>
           </>

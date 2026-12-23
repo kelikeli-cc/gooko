@@ -9,4 +9,3 @@ export const sessionRowMarker = stylex.defineMarker();
 export const searchHoverMarker = stylex.defineMarker();
 export const projectsSectionMarker = stylex.defineMarker();
 export const turnHeadMarker = stylex.defineMarker();
-export const choiceHoverMarker = stylex.defineMarker();

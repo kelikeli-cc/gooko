@@ -25,7 +25,7 @@ if [ -n "${GOOKO_PAIR_SSH:-}" ]; then
   PAIR_DIR="${GOOKO_PAIR_DIR:?set GOOKO_PAIR_DIR to the Gooko checkout on $GOOKO_PAIR_SSH}"
   LINK=$(ssh "$GOOKO_PAIR_SSH" "zsh -lc 'cd \"$PAIR_DIR\" && mise exec -- node src/cli.ts pair 2>/dev/null'")
   run "(() => { document.querySelectorAll('[data-shot=\"ob-choice\"]')[1]?.click(); return 'ok'; })()" 0.5
-  run "(() => { const t = document.querySelector('[data-shot=\"ob-card\"] textarea'); const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; set.call(t, '$LINK'); t.dispatchEvent(new Event('input', { bubbles: true })); setTimeout(() => document.querySelector('[data-shot=\"ob-actions\"] button:last-child').click(), 100); return 'ok'; })()" 5
+  run "(() => { const t = document.querySelector('[data-shot=\"ob-card\"] input, [data-shot=\"ob-card\"] textarea'); const proto = t instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; const set = Object.getOwnPropertyDescriptor(proto, 'value').set; set.call(t, '$LINK'); t.dispatchEvent(new Event('input', { bubbles: true })); setTimeout(() => document.querySelector('[data-shot=\"ob-actions\"] button:last-child').click(), 100); return 'ok'; })()" 5
 fi
 
 for theme in light dark; do

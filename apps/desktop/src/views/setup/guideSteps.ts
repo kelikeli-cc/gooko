@@ -19,6 +19,9 @@ export interface GuideFacts {
   readonly hasTask: boolean;
 }
 
+/** Folders macOS asks about before an app may read them (Files and Folders in Privacy & Security). */
+export const isProtectedFolder = (path: string) => /^(?:\/Users\/[^/]+|~)\/(Desktop|Documents|Downloads)(\/|$)/.test(path);
+
 /** Signed in and tested: no model step due and none skipped. */
 export const modelReady = (setup: Pick<SetupStatus, "steps" | "skipped">) =>
   !setup.steps.some((s) => s === "model" || s === "test") && !setup.skipped.includes("model");
