@@ -6,8 +6,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { StatusText } from "@/components/StatusText";
-import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { Spinner } from "@/components/ui/Spinner";
@@ -16,13 +14,12 @@ import { IconExclamationTriangle } from "@/icons/central";
 import type { NetworkReason, SetupStatus, SetupStep } from "../../../../../src/setup/types.ts";
 import { recommendedModel } from "../../../../../src/shared/recommended-model.ts";
 import { type GookoClient, useClient } from "../../client.ts";
-import { DEFAULT_GOOKO, gookoIdentityOf } from "../../components/GookoIdentity.tsx";
+import { gookoIdentityOf } from "../../components/GookoIdentity.tsx";
 import { ProviderMark, providerLabel } from "../../components/ProviderMark.tsx";
 import { useHostPlace } from "../../hostPlace.ts";
 import { type ParamMessageKey, type PlainMessageKey, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { styles } from "../Onboarding.styles.ts";
-import { GookoFace } from "../onboarding/GookoFace.tsx";
 import { OnboardingHead, OnboardingShell } from "../onboarding/OnboardingShell.tsx";
 import { accountName } from "../settings/loginFlow.ts";
 import { ModelSignIns } from "../settings/ModelSignIns.tsx";
@@ -33,7 +30,7 @@ import { NetworkStep } from "./NetworkStep.tsx";
 import { type PickedSignIn, SignInChoices, type SignInHead, SignInPane } from "./SignInChoices.tsx";
 import { STEP_TITLES } from "./setupSteps.ts";
 
-const MODEL_HEADS: Record<Exclude<ModelStage["at"], "ready">, { title: PlainMessageKey; subtitle: PlainMessageKey }> = {
+const MODEL_HEADS: Record<ModelStage["at"], { title: PlainMessageKey; subtitle: PlainMessageKey }> = {
   signIn: { title: "setup.modelTitle", subtitle: "setup.modelDesc" },
   choosing: { title: "setup.modelChooseTitle", subtitle: "setup.modelChooseHint" },
   testing: { title: "setup.modelTestingTitle", subtitle: "setup.modelTestingHint" },
@@ -121,7 +118,8 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onMod
     setPicked(next);
     setSignInHead(undefined);
   }, []);
-  const stage = modelStage(status);
+  // None: a model answers already, and this is about git.
+  const stage = modelStage(status) ?? { at: "signIn" };
   const stageProvider = stage.model?.split("/")[0];
   const gooko = gookoIdentityOf(useClient(client, () => client.conversations.find((c) => c.kind === "main")));
   const { isLocal, host } = useHostPlace(client);
@@ -129,7 +127,6 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onMod
   const networkReason = status.network.reason ?? (back === "network" ? "test" : undefined);
   const why = networkReason ?? "none";
   const networkWhy = remote && why !== "env" ? t(NETWORK_WHY_REMOTE[why], { host }) : t(NETWORK_WHY[why]);
-  const ready = visibleStep === "model" && stage.at === "ready";
   const signingIn = visibleStep === "model" && stage.at === "signIn" && picked !== undefined;
   const of = hostStep || shown.includes("git") ? 3 : 2;
   const goBack =
@@ -147,22 +144,14 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onMod
       backDisabled={leaving}
       still={still}
       offline={!connected}
-      mark={
-        !ready ? undefined : gooko.src === DEFAULT_GOOKO.src ? (
-          <GookoFace hop />
-        ) : (
-          <Avatar name={gooko.name} seed="gooko" shape="square" size={56} src={gooko.src} aria-hidden="true" />
-        )
-      }
-      stage={{ at: visibleStep === "git" ? 1 : ready ? of : of - 1, of }}
+      stage={{ at: visibleStep === "git" ? 1 : of - 1, of }}
       preview={{
         remote,
         host: "done",
-        account: visibleStep !== "model" ? "pending" : ready ? "done" : stage.at === "testing" || signingIn ? "busy" : "pending",
+        account: visibleStep === "model" && (stage.at === "testing" || signingIn) ? "busy" : "pending",
         provider: signingIn
           ? accountName(picked.provider, picked.method)
           : stageProvider && accountName({ id: stageProvider, name: providerLabel(stageProvider) }, "oauth"),
-        ready,
         gooko,
       }}
     >
@@ -176,23 +165,18 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onMod
         {visibleStep === "network" && <NetworkStep client={client} status={status} why={networkWhy} onDone={refresh} />}
         {visibleStep === "model" && (
           <>
-            {stage.at === "ready" ? (
-              // The last screen is the assistant's: what was set up is a line under it.
-              <OnboardingHead title={t("setup.readyTitle", { name: gooko.name })} />
-            ) : (
-              <OnboardingHead
-                title={signingIn ? (signInHead?.title ?? "") : t(stage.failed ? "setup.modelFailedTitle" : MODEL_HEADS[stage.at].title)}
-                subtitle={
-                  signingIn
-                    ? signInHead?.intro
-                    : remote && stage.at === "signIn"
-                      ? t("setup.modelDescRemote", { host })
-                      : stage.failed
-                        ? undefined
-                        : t(MODEL_HEADS[stage.at].subtitle)
-                }
-              />
-            )}
+            <OnboardingHead
+              title={signingIn ? (signInHead?.title ?? "") : t(stage.failed ? "setup.modelFailedTitle" : MODEL_HEADS[stage.at].title)}
+              subtitle={
+                signingIn
+                  ? signInHead?.intro
+                  : remote && stage.at === "signIn"
+                    ? t("setup.modelDescRemote", { host })
+                    : stage.failed
+                      ? undefined
+                      : t(MODEL_HEADS[stage.at].subtitle)
+              }
+            />
             <ModelStep
               client={client}
               status={status}
@@ -202,7 +186,6 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onMod
               onSignInHead={setSignInHead}
               onStatus={onStatus}
               onModel={onModel}
-              onDone={refresh}
               onBack={setBack}
               onLater={onLater}
             />
@@ -297,7 +280,6 @@ function ModelStep({
   onSignInHead,
   onStatus,
   onModel,
-  onDone,
   onBack,
   onLater,
 }: {
@@ -309,7 +291,6 @@ function ModelStep({
   onSignInHead: (head: SignInHead) => void;
   onStatus: (next: SetupStatus) => void;
   onModel: (next: SetupStatus) => void;
-  onDone: () => Promise<SetupStatus>;
   onBack: (step: SetupStep) => void;
   onLater: () => void;
 }) {
@@ -319,7 +300,7 @@ function ModelStep({
   const [showSignIns, setShowSignIns] = useState(false);
   const [models, setModels] = useState<readonly Model[]>();
   const [chosen, setChosen] = useState<string>();
-  const [busy, setBusy] = useState<"skip" | "try" | "finish">();
+  const [busy, setBusy] = useState<"skip" | "try">();
   const [error, setError] = useState("");
 
   const handleAuthChanged = useCallback(() => {
@@ -372,7 +353,7 @@ function ModelStep({
     };
   }, [client, accounts, stage.at]);
 
-  const act = async (what: "skip" | "try" | "finish", run: () => Promise<unknown>) => {
+  const act = async (what: "skip" | "try", run: () => Promise<unknown>) => {
     setBusy(what);
     setError("");
     try {
@@ -435,7 +416,7 @@ function ModelStep({
         </>
       )}
 
-      {(testing || stage.at === "ready") && provider && (
+      {testing && provider && (
         <div {...stylex.props(local.verifiedRow)} role="status">
           <span {...stylex.props(local.verifiedLogo)} aria-hidden="true">
             <ProviderMark provider={provider} size={18} />
@@ -444,7 +425,7 @@ function ModelStep({
             {shown && <span {...stylex.props(local.verifiedModel)}>{shown}</span>}
             <span {...stylex.props(shown ? local.verifiedProvider : local.verifiedModel)}>{providerLabel(provider)}</span>
           </span>
-          {testing ? <Spinner size={14} /> : <StatusText tone="ok">{t("setup.modelVerifyOk")}</StatusText>}
+          <Spinner size={14} />
         </div>
       )}
 
@@ -465,13 +446,6 @@ function ModelStep({
         </div>
       )}
 
-      {stage.at === "ready" && (
-        <div {...stylex.props(styles.actions)}>
-          <Button autoFocus xstyle={styles.cta} loading={busy === "finish"} onClick={() => void act("finish", onDone)}>
-            {t("setup.start")}
-          </Button>
-        </div>
-      )}
       {stage.at === "choosing" && (
         <div {...stylex.props(styles.actions)}>
           <Button xstyle={styles.cta} loading={busy === "try"} disabled={!models} onClick={() => void act("try", tryModel)}>

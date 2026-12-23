@@ -2,6 +2,7 @@
 export interface MessageParams {
   "onboarding.localWaitingMountShort": { readonly mount: string | number };
   "onboarding.localWaitingMount": { readonly mount: string | number };
+  "setup.connected": { readonly name: string | number };
   "setup.checklistSkipped": { readonly step: string | number };
   "starter.project.prompt": { readonly path: string | number };
   "starter.project.folderPermHint": { readonly name: string | number };
@@ -349,11 +350,9 @@ export interface MessageParams {
   "tasks.park.until": { readonly when: string | number };
   "mcp.importSecrets": { readonly keys: string | number };
   "mcp.valueFromSecret": { readonly name: string | number };
-  "setup.readyTitle": { readonly name: string | number };
   "onboarding.progress": { readonly step: string | number; readonly total: string | number };
   "onboarding.preview.accountBusy": { readonly name: string | number };
   "onboarding.preview.accountDone": { readonly name: string | number };
-  "onboarding.preview.hello": { readonly name: string | number };
   "onboarding.remoteHow2": { readonly path: string | number };
   "modelAuth.titleKey": { readonly name: string | number };
   "automation.setup.driverRemote": { readonly host: string | number };

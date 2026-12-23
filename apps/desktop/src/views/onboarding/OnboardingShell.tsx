@@ -22,7 +22,7 @@ export interface OnboardingShellProps {
   stage?: SetupStage;
   /** Preserves `data-shot="ob-card"` on the column for `scripts/ui-shots.sh`. */
   shotId?: string;
-  /** Gooko's face over the title, on the first and last screens. */
+  /** Gooko's face over the title, on the welcome screen. */
   mark?: ReactNode;
   /** Shows Back over the title. */
   onBack?: () => void;

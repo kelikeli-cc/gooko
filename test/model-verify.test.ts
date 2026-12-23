@@ -17,7 +17,7 @@ test("visibleSetupSteps collapses server model + test into one Model stepper ite
   assert.equal(toVisibleStep("network"), "network");
 });
 
-test("the model step shows what the server says: signing in, its test, why it asks, and that a model answers", () => {
+test("the model step shows what the server says: signing in, its test, why it asks, and nothing once a model answers", () => {
   const main = "openai/gpt-6.2-sol";
   const at = (over: Partial<Parameters<typeof modelStage>[0]> & { providers?: string[]; unknown?: boolean; mainReachable?: boolean } = {}) => {
     const { providers = ["openai"], unknown, mainReachable = true, ...rest } = over;
@@ -26,7 +26,7 @@ test("the model step shows what the server says: signing in, its test, why it as
   const failure = { at: 1, model: main, ok: false } as const;
   assert.deepEqual(at({ providers: [], mainReachable: false }), { at: "signIn" });
   // The list of accounts could not be read: no reason to ask for one that may be there.
-  assert.equal(at({ providers: [], mainReachable: false, unknown: true }).at, "choosing");
+  assert.equal(at({ providers: [], mainReachable: false, unknown: true })?.at, "choosing");
   // While the server is at it, an earlier failure is not shown.
   assert.deepEqual(at({ firstModel: { state: "trying" }, lastTest: failure }), { at: "testing" });
   assert.deepEqual(at({ firstModel: { state: "trying", model: main } }), { at: "testing", model: main });
@@ -39,9 +39,9 @@ test("the model step shows what the server says: signing in, its test, why it as
   assert.deepEqual(at({ lastTest: { ...failure, model: "openai/other" } }), { at: "choosing", model: main });
   assert.deepEqual(at({ mainReachable: false }), { at: "choosing" });
   assert.deepEqual(at({ firstModel: { state: "failed", error: "no model" } }), { at: "choosing", failed: { kind: "list", error: "no model" } });
-  assert.deepEqual(at({ lastTest: { at: 1, model: main, ok: true } }), { at: "ready", model: main });
+  assert.deepEqual(at({ lastTest: { at: 1, model: main, ok: true } }), undefined);
   // Signed out of it since: the test that passed is over.
-  assert.equal(at({ providers: [], mainReachable: false, lastTest: { at: 1, model: main, ok: true } }).at, "signIn");
+  assert.equal(at({ providers: [], mainReachable: false, lastTest: { at: 1, model: main, ok: true } })?.at, "signIn");
 });
 
 test("findNewlyPairedDeviceId ignores reconnecting known devices and member invites", () => {

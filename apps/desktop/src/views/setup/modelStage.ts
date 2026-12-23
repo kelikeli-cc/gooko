@@ -21,26 +21,27 @@ export function visibleSetupSteps(steps: readonly SetupStep[]): VisibleSetupStep
 }
 
 export interface ModelStage {
-  readonly at: "signIn" | "choosing" | "testing" | "ready";
+  readonly at: "signIn" | "choosing" | "testing";
   /** The model it is about, `provider/id`; none while the server is still picking, or when the person has to. */
   readonly model?: string;
   /** Why the person is asked: the test failed (`kind`), or no list of models came (`list`). */
   readonly failed?: { readonly kind: NonNullable<ModelTest["kind"]> | "list"; readonly error?: string };
 }
 
+/** Nothing once a model answers: setup is over then. */
 export function modelStage({
   models,
   lastTest,
   firstModel,
   answeredBefore,
-}: Pick<SetupStatus, "models" | "lastTest" | "firstModel" | "answeredBefore">): ModelStage {
+}: Pick<SetupStatus, "models" | "lastTest" | "firstModel" | "answeredBefore">): ModelStage | undefined {
   if (firstModel?.state === "trying") return { at: "testing", ...(firstModel.model ? { model: firstModel.model } : {}) };
-  if (answeredBefore) return { at: "ready", model: models.main };
+  if (answeredBefore) return undefined;
   if (models.providers.length === 0 && !models.unknown) return { at: "signIn" };
   if (firstModel?.state === "failed") return { at: "choosing", failed: { kind: "list", error: firstModel.error } };
   if (!models.mainReachable && !models.unknown) return { at: "choosing" };
   const tested = lastTest?.model === models.main ? lastTest : undefined;
-  if (tested?.ok) return { at: "ready", model: models.main };
+  if (tested?.ok) return undefined;
   return {
     at: "choosing",
     model: models.main,
