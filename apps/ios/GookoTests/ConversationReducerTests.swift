@@ -40,6 +40,33 @@ struct ConversationReducerTests {
         #expect(vm.displayItems.count == 2)
     }
 
+    @Test("An open conversation that leaves the list keeps its name: a finished task to write in, an assistant to read")
+    @MainActor
+    func leavingTheList() async {
+        func conv(_ id: String, _ kind: String) -> ConversationInfo {
+            ConversationInfo(
+                id: id, kind: kind, title: id, cwd: "/tmp", project: nil, branch: nil, origin: "gooko", setup: "ready",
+                setupStage: nil, error: nil, running: true, createdAt: 0, extraDirs: [], workspaces: nil, model: nil,
+                unread: false, unsentMessage: nil, updatedAt: 0, preview: nil, lastClientDeviceId: nil, pr: nil)
+        }
+        let app = AppState(historyCache: HistoryCacheStore(databaseURL: nil))
+        await app.handleTransportEvent(
+            .message(.conversations([conv("s-1", "session"), conv("pip", "assistant"), conv("s-2", "session")])))
+        app.subscribe(conversation: "s-1")
+        app.subscribe(conversation: "pip")
+        await app.handleTransportEvent(.message(.conversations([])))
+        let task = app.viewModel(for: "s-1").info
+        #expect(task?.title == "s-1")
+        #expect(task?.running == false)
+        #expect(task?.isReadOnly == false)
+        #expect(app.viewModel(for: "pip").info?.isReadOnly == true)
+        // Not open: nothing to keep.
+        #expect(app.viewModel(for: "s-2").info == nil)
+        // Renamed while it is not in the list: no snapshot comes for it.
+        app.renamed(conversation: "s-1", to: "Fix the export")
+        #expect(app.viewModel(for: "s-1").info?.title == "Fix the export")
+    }
+
     @Test("Unpairing this device does not show the server's \"revoked\" close as an error")
     @MainActor
     func ownRevokeIsNotAnError() async {

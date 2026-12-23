@@ -36,8 +36,8 @@ public final class ConversationViewModel {
     public private(set) var latestSeq: Int?
     /// True while viewing a historical anchor window (`history_around`) that does not reach the latest live tail.
     public private(set) var anchorHasNewer = false
-    /// Metadata returned by `history_around` when viewing an archived session read-only.
-    public private(set) var archivedInfo: ConversationInfo?
+    /// What it is, while the list does not have it (`SnapshotPayload.info`, or as it was when it left the list).
+    public private(set) var info: ConversationInfo?
 
     /// Incremented ONLY on newly appended entries or streaming growth (never on `prependHistory`),
     /// so `ChatView` can auto-scroll smoothly without jumping when loading older messages.
@@ -98,6 +98,7 @@ public final class ConversationViewModel {
     }
 
     public func applySnapshot(_ payload: SnapshotPayload) {
+        setInfo(payload.info)
         mutationGeneration &+= 1
         snapshotGeneration &+= 1
         pendingDraftFlush?.cancel()
@@ -131,6 +132,7 @@ public final class ConversationViewModel {
     /// Applies a server snapshot off `@MainActor` (or incrementally when `payload.delta == true`) so chat opens and
     /// reconnects never block 120 Hz NavigationStack transitions. Returns `false` if a delta `baseSeq` mismatches local tail.
     public func applySnapshotOffMain(_ payload: SnapshotPayload) async -> Bool {
+        setInfo(payload.info)
         if anchorHasNewer {
             applySnapshot(payload)
             return true
@@ -239,7 +241,7 @@ public final class ConversationViewModel {
     /// Monotonic counter bumped on anchor enter/exit so off-main anchor parsing is never aborted by live snapshots.
     @ObservationIgnored private var anchorGeneration: UInt64 = 0
 
-    /// Loads an anchor window returned by `history_around` (for deep search jump or read-only archived session viewing).
+    /// Loads an anchor window returned by `history_around` (for a jump from search).
     public func applyAnchorWindow(_ payload: HistoryAroundResponse) {
         anchorGeneration &+= 1
         mutationGeneration &+= 1
@@ -250,16 +252,12 @@ public final class ConversationViewModel {
         pendingDraftClearTask = nil
         isFromCache = false
         anchorHasNewer = payload.hasNewer
-        let isArchivedAnchor = payload.archived == true || payload.info?.setup == "archived"
-        if isArchivedAnchor, let info = payload.info { archivedInfo = info }
-        let anchorDraft: LiveDraft =
-            isArchivedAnchor ? .empty : (payload.hasNewer ? rawState.draft.withoutRun : rawState.draft)
+        if let info = payload.info { setInfo(info) }
+        let anchorDraft: LiveDraft = payload.hasNewer ? rawState.draft.withoutRun : rawState.draft
         rawState = ConversationViewState(
             loaded: true, epoch: payload.epoch, entries: payload.entries, total: payload.total,
-            state: isArchivedAnchor ? .idle : rawState.state, draft: anchorDraft,
-            interrupted: isArchivedAnchor ? [] : rawState.interrupted, loadingHistory: false)
-        if isArchivedAnchor { clearLiveDockForArchived() }
-        if (payload.hasNewer || isArchivedAnchor) && !draftSegments.isEmpty { draftSegments = [] }
+            state: rawState.state, draft: anchorDraft, interrupted: rawState.interrupted, loadingHistory: false)
+        if payload.hasNewer && !draftSegments.isEmpty { draftSegments = [] }
         rebuildAllDisplayItems()
         snapshotTick &+= 1
     }
@@ -289,14 +287,11 @@ public final class ConversationViewModel {
         pendingDraftClearTask = nil
         isFromCache = false
         anchorHasNewer = payload.hasNewer
-        let isArchivedAnchor = payload.archived == true || payload.info?.setup == "archived"
-        if isArchivedAnchor, let info = payload.info { archivedInfo = info }
-        let anchorDraft: LiveDraft =
-            isArchivedAnchor ? .empty : (payload.hasNewer ? rawState.draft.withoutRun : rawState.draft)
+        if let info = payload.info { setInfo(info) }
+        let anchorDraft: LiveDraft = payload.hasNewer ? rawState.draft.withoutRun : rawState.draft
         rawState = ConversationViewState(
             loaded: true, epoch: payload.epoch, entries: payload.entries, total: payload.total,
-            state: isArchivedAnchor ? .idle : rawState.state, draft: anchorDraft,
-            interrupted: isArchivedAnchor ? [] : rawState.interrupted, loadingHistory: false)
+            state: rawState.state, draft: anchorDraft, interrupted: rawState.interrupted, loadingHistory: false)
         toolResults = parsed.toolResults
         displayItems = parsed.items
         loaded = true
@@ -305,11 +300,15 @@ public final class ConversationViewModel {
         earliestSeq = payload.entries.first?.seq
         latestSeq = payload.entries.last?.seq
         loadingHistory = false
-        if isArchivedAnchor { clearLiveDockForArchived() }
-        if (payload.hasNewer || isArchivedAnchor) && !draftSegments.isEmpty { draftSegments = [] }
+        if payload.hasNewer && !draftSegments.isEmpty { draftSegments = [] }
         rebuildTrailingAssistantIndex()
         applyDock(rawState.draft.dock)
         snapshotTick &+= 1
+    }
+
+    /// Said by a snapshot, or as it was when it left the list while open.
+    func setInfo(_ next: ConversationInfo?) {
+        if info != next { info = next }
     }
 
     public func markLoadedEmpty() {
@@ -724,19 +723,6 @@ public final class ConversationViewModel {
         pendingSecretRequest = dock?.pendingSecretRequest
         routineSecretNotices = dock?.routineSecretNotices ?? []
         mcpSignInNotices = dock?.mcpSignInNotices ?? []
-    }
-
-    private func clearLiveDockForArchived() {
-        state = .idle
-        interrupted = []
-        queuedMessages = []
-        setHandoff([])
-        pendingNotes = []
-        dockNext = nil
-        pendingSecretRequest = nil
-        routineSecretNotices = []
-        mcpSignInNotices = []
-        pendingDecisions = nil
     }
 
     /// Rebuilds the trailing assistant index so subsequent incremental `applyEntry` calls stay O(1).

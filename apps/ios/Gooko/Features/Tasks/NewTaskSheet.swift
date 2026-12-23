@@ -15,8 +15,8 @@ struct NewTaskSeed: Identifiable, Equatable {
 struct NewTaskSheet: View {
     @Bindable var appState: AppState
     let seed: NewTaskSeed
-    /// Work started in a project: its session and the project, to go to.
-    let onStarted: (_ session: String, _ project: String) -> Void
+    /// Started: its conversation, and the project it is in, to go to.
+    let onStarted: (_ conversation: String, _ project: String?) -> Void
     @Environment(\.dismiss) private var dismiss
 
     @State private var text: String
@@ -28,7 +28,7 @@ struct NewTaskSheet: View {
 
     init(
         appState: AppState, seed: NewTaskSeed = NewTaskSeed(),
-        onStarted: @escaping (_ session: String, _ project: String) -> Void
+        onStarted: @escaping (_ conversation: String, _ project: String?) -> Void
     ) {
         self.appState = appState
         self.seed = seed
@@ -213,34 +213,24 @@ struct NewTaskSheet: View {
         errorText = nil
         defer { busy = false }
         do {
+            var params: [String: JSONValue] = ["message": .string(typed)]
+            if let follower { params["list"] = .string(follower) }
             if let project {
-                var params: [String: JSONValue] = ["project": .string(project.id), "message": .string(typed)]
-                if let follower { params["list"] = .string(follower) }
+                params["project"] = .string(project.id)
                 if project.hasGit { params["worktree"] = .bool(worktree) }
-                let answer = try await appState.request(method: "create_session", params: params, timeout: .seconds(45))
-                guard let id = answer?["conversation"]?.stringValue, !id.isEmpty else {
-                    errorText = L10n.t("error.newTaskNoId")
-                    return
-                }
-                finished()
-                onStarted(id, project.id)
+            }
+            let answer = try await appState.request(method: "create_session", params: params, timeout: .seconds(45))
+            guard let id = answer?["conversation"]?.stringValue, !id.isEmpty else {
+                errorText = L10n.t("error.newTaskNoId")
                 return
             }
-            let (title, summary) = TaskText.titleAndSummary(typed)
-            var params: [String: JSONValue] = ["title": .string(title), "owner": .string("assistant")]
-            if let summary { params["summary"] = .string(summary) }
-            if let follower { params["list"] = .string(follower) }
-            _ = try await appState.request(method: "task_save", params: params, timeout: .seconds(45))
-            finished()
+            if seed.text == nil {
+                appState.draftStore.clear(for: ComposerDraftStore.newSessionMessageKey)
+            }
+            dismiss()
+            onStarted(id, project?.id)
         } catch {
             errorText = error.localizedDescription
         }
-    }
-
-    private func finished() {
-        if seed.text == nil {
-            appState.draftStore.clear(for: ComposerDraftStore.newSessionMessageKey)
-        }
-        dismiss()
     }
 }

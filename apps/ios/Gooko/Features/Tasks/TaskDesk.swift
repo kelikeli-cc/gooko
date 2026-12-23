@@ -1,57 +1,60 @@
 import SwiftUI
 
-/// What a list of tasks does with one, wherever the list is (the "For you" tab, a project's page, search): the
-/// requests, and what they need to ask or say on the way. Finishing a task deletes nothing and asks nothing;
-/// clearing its session away is a separate act.
+/// What a person does with a task, wherever it shows (the "For you" tab, a project's page, its conversation's details):
+/// the requests, and what they need to ask or say on the way. Finishing a task deletes nothing and asks nothing: its
+/// conversation stays, and saying something in it opens the task again.
 @MainActor
 @Observable
 final class TaskDesk {
-    var detail: TaskInfo?
-    var toRemove: TaskInfo?
     /// A task to set aside: the sheet that asks until when.
     var toPark: TaskInfo?
-    /// A finished task's session to archive now (its archive sheet, as from the session itself).
-    var toClean: ConversationInfo?
-    /// The task to finish once its card has gone (what finishing says is shown from the list under it).
-    var afterCard: TaskInfo?
+    /// The alert that asks for a new name is up, for `naming`.
+    var renaming = false
+    var naming = Naming(id: "", title: "")
     var errorText: String?
+
+    struct Naming: Equatable {
+        let id: String
+        var title: String
+    }
+
+    func askName(_ id: String, now title: String) {
+        naming = Naming(id: id, title: title)
+        renaming = true
+    }
 
     /// Requests under way, by what they ask: a second tap while one is out does nothing.
     @ObservationIgnored private var inFlight: Set<String> = []
 
-    /// The list itself comes back from the server (`tasks`); only a refusal, or what was kept, is said here.
-    func request(_ appState: AppState, _ method: String, _ params: [String: JSONValue]) {
+    /// The list itself comes back from the server (`tasks`); only a refusal is said here. `then`: with the answer.
+    func request(
+        _ appState: AppState, _ method: String, _ params: [String: JSONValue], then: ((JSONValue?) -> Void)? = nil
+    ) {
         var what = method
-        if case .string(let id)? = params["id"] { what += ":" + id }
+        if case .string(let id)? = params["id"] ?? params["conversation"] { what += ":" + id }
         guard inFlight.insert(what).inserted else { return }
         Task {
             defer { inFlight.remove(what) }
             do {
-                // Removing a task archives its session, which can run its project's script and ask GitHub about it.
-                let answer = try await appState.request(method: method, params: params, timeout: .seconds(150))
-                if let note = answer?["note"]?.stringValue, !note.isEmpty { appState.board.keptNote = note }
+                then?(try await appState.request(method: method, params: params, timeout: .seconds(45)))
             } catch {
                 errorText = error.localizedDescription
             }
         }
     }
 
-    func act(_ appState: AppState, _ method: String, _ task: TaskInfo, _ extra: [String: JSONValue] = [:]) {
-        request(appState, method, extra.merging(["id": .string(task.id)]) { _, id in id })
+    func act(_ appState: AppState, _ method: String, _ id: String, _ extra: [String: JSONValue] = [:]) {
+        request(appState, method, extra.merging(["id": .string(id)]) { _, id in id })
     }
 
-    /// A session in the middle of a turn or of its setup is stopped by the person first: said, rather than sent and
-    /// refused.
-    private func blocked(_ appState: AppState, _ task: TaskInfo) -> Bool {
-        let session = task.sessionId.flatMap { id in appState.conversations.first { $0.id == id } }
-        guard session?.isBusy == true else { return false }
-        errorText = L10n.t("tasks.stopFirst")
-        return true
-    }
-
-    /// Done: off the open list. Its session stays as it is; saying something in it opens the task again.
-    func done(_ appState: AppState, _ task: TaskInfo) {
-        if !blocked(appState, task) { act(appState, "task_done", task) }
+    /// Done: off the open list. In the middle of a turn or of its setup it is stopped by the person first: said, rather
+    /// than sent and refused.
+    func done(_ appState: AppState, _ id: String) {
+        guard appState.conversations.first(where: { $0.id == id })?.isBusy != true else {
+            errorText = L10n.t("tasks.stopFirst")
+            return
+        }
+        act(appState, "task_done", id)
     }
 
     /// Set aside until `until` (none: no time), with the person's one line on why.
@@ -60,26 +63,36 @@ final class TaskDesk {
         if let until { extra["until"] = .number(TaskParkTimes.millis(until)) }
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty { extra["note"] = .string(trimmed) }
-        act(appState, "task_park", task, extra)
+        act(appState, "task_park", task.id, extra)
     }
 
-    /// Off the list, its session with it: asked first.
-    func remove(_ appState: AppState, _ task: TaskInfo) {
-        if !blocked(appState, task) { toRemove = task }
+    func rename(_ appState: AppState) {
+        let naming = naming
+        let title = naming.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return }
+        request(appState, "rename_session", ["conversation": .string(naming.id), "title": .string(title)]) { _ in
+            appState.renamed(conversation: naming.id, to: title)
+        }
+    }
+
+    /// Starts what waits to be started: on to the conversation it became.
+    func start(_ appState: AppState, _ suggestion: SuggestionInfo, onOpen: @escaping (HomeRoute) -> Void) {
+        request(appState, "suggestion_accept", ["id": .string(suggestion.id)]) { answer in
+            if let id = answer?["conversation"]?.stringValue { onOpen(.conversation(id, title: suggestion.title)) }
+        }
     }
 }
 
 extension View {
-    /// The alerts, the confirmations and the sheets a list of tasks needs; put once on the screen that shows the list.
-    func taskDesk(_ desk: TaskDesk, appState: AppState, listName: @escaping (String) -> String) -> some View {
-        modifier(TaskDeskModifier(desk: desk, appState: appState, listName: listName))
+    /// The alerts and the sheets a task needs; put once on the screen that shows it.
+    func taskDesk(_ desk: TaskDesk, appState: AppState) -> some View {
+        modifier(TaskDeskModifier(desk: desk, appState: appState))
     }
 }
 
 private struct TaskDeskModifier: ViewModifier {
     @Bindable var desk: TaskDesk
     let appState: AppState
-    let listName: (String) -> String
 
     func body(content: Content) -> some View {
         content
@@ -91,63 +104,37 @@ private struct TaskDeskModifier: ViewModifier {
             } message: {
                 Text(desk.errorText ?? "")
             }
-            // Off the list is not undone from here, and its session goes with it: asked first.
-            .confirmationDialog(
-                L10n.t("tasks.removeConfirm"),
-                isPresented: Binding(get: { desk.toRemove != nil }, set: { if !$0 { desk.toRemove = nil } }),
-                titleVisibility: .visible,
-                presenting: desk.toRemove
-            ) { task in
-                Button(L10n.t("tasks.remove"), role: .destructive) { desk.act(appState, "task_archive", task) }
+            .alert(L10n.t("tasks.renameTitle"), isPresented: $desk.renaming) {
+                TextField(L10n.t("tasks.renameTitle"), text: $desk.naming.title)
                 Button(L10n.t("common.cancel"), role: .cancel) {}
-            } message: { task in
-                Text(task.sessionId == nil ? task.title : L10n.t("tasks.removeWithSession", task.title))
+                Button(L10n.t("common.save")) { desk.rename(appState) }
             }
             .sheet(item: $desk.toPark) { task in
                 TaskParkSheet(task: task) { until, note in desk.park(appState, task, until: until, note: note) }
             }
-            .sheet(item: $desk.toClean) { session in
-                SessionDetailSheet(appState: appState, conversation: session) { desk.toClean = nil }
-            }
-            .sheet(
-                item: $desk.detail,
-                onDismiss: {
-                    // After the card has gone: what finishing says is shown from the list under it.
-                    if let task = desk.afterCard {
-                        desk.afterCard = nil
-                        desk.done(appState, task)
-                    }
-                }
-            ) { task in
-                TaskDetailSheet(appState: appState, opened: task, listName: listName) { desk.afterCard = $0 }
-            }
     }
 }
 
-/// The rows of some tasks, inside a `Section`: each opens its session (its card when nobody is on it), is finished by a
-/// swipe right and set aside by a swipe left, and has the rest in its menu.
+/// The rows of some tasks, inside a `Section`: each opens its conversation, is finished by a swipe right and set aside by
+/// a swipe left, and has the rest in its menu.
 struct TaskRows: View {
     let tasks: [TaskInfo]
     let appState: AppState
     let desk: TaskDesk
-    let listName: (String) -> String
     /// What a row says about where it is filed (a project, an assistant), if anything.
     var filed: (TaskInfo) -> String? = { _ in nil }
     var marked = true
-    let onOpenConversation: (String) -> Void
+    let onOpen: (HomeRoute) -> Void
 
     var body: some View {
         let isConnected = appState.connectionStatus == .connected
-        let sessions = Set(appState.conversations.filter { $0.kind == "session" && $0.setup != "archived" }.map(\.id))
         ForEach(tasks) { task in
-            // A session that is gone (archived on another device a moment ago) cannot be opened: its card then.
-            let session = task.sessionId.flatMap { sessions.contains($0) ? $0 : nil }
             Button {
-                if let session { onOpenConversation(session) } else { desk.detail = task }
+                onOpen(.conversation(task.id, title: task.title))
             } label: {
                 TaskRow(
-                    task: task, line: TaskText.line(task, listName: listName(task.list)), who: filed(task),
-                    marked: marked)
+                    task: task, line: TaskText.line(task, listName: appState.taskListName(task.list)),
+                    who: filed(task), marked: marked)
             }
             .buttonStyle(.pressable)
             // Where it stands is said: a mark is only drawn.
@@ -155,119 +142,65 @@ struct TaskRows: View {
             .gookoListRow(leading: TaskRow.leadingInset, separatorFrom: marked ? TaskRow.textLeadingOffset : 0)
             // Right: done (finishing deletes nothing, so a swipe all the way is enough), or back from done.
             .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                if isConnected {
-                    Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        if task.isDone {
-                            desk.act(appState, "task_reopen", task)
-                        } else {
-                            desk.done(appState, task)
-                        }
-                    } label: {
-                        task.isDone
-                            ? Label(TaskText.reopenWord(task), systemImage: "arrow.uturn.backward")
-                            : Label(L10n.t("tasks.markDone"), systemImage: "checkmark")
-                    }
-                    .tint(task.isDone ? .gray : .green)
-                }
+                if isConnected { finishButton(task, felt: true).tint(task.isDone ? .gray : .green) }
             }
-            // Left: later (until a time), or, when it is set aside already, now. Not on what is stopped on the person:
-            // the server refuses to set that aside (it would come straight back).
+            // Left: later (until a time), or, when it is set aside already, now.
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                if isConnected && !task.isDone {
-                    if task.attention == .parked {
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            desk.act(appState, "task_unpark", task)
-                        } label: {
-                            Label(L10n.t("tasks.unpark"), systemImage: "eye")
-                        }
-                        .tint(.blue)
-                    } else if task.attention != .blocked {
-                        Button {
-                            desk.toPark = task
-                        } label: {
-                            Label(L10n.t("tasks.park"), systemImage: "clock")
-                        }
-                        .tint(.orange)
+                if isConnected { parkButton(task, felt: true).tint(task.attention == .parked ? .blue : .orange) }
+            }
+            .contextMenu {
+                if isConnected {
+                    finishButton(task)
+                    parkButton(task)
+                    Button {
+                        desk.askName(task.id, now: task.title)
+                    } label: {
+                        Label(L10n.t("tasks.rename"), systemImage: "pencil")
                     }
                 }
             }
-            .contextMenu { menu(for: task, session: session, isConnected: isConnected) }
         }
     }
 
-    @ViewBuilder
-    private func menu(for task: TaskInfo, session: String?, isConnected: Bool) -> some View {
-        if let session {
-            Button {
-                onOpenConversation(session)
-            } label: {
-                Label(L10n.t("tasks.openSession"), systemImage: "bubble.left.and.bubble.right")
-            }
-        }
+    /// `felt`: a swipe answers with a tap of its own.
+    private func finishButton(_ task: TaskInfo, felt: Bool = false) -> some View {
         Button {
-            desk.detail = task
+            if felt { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+            if task.isDone { desk.act(appState, "task_reopen", task.id) } else { desk.done(appState, task.id) }
         } label: {
-            Label(L10n.t("tasks.details"), systemImage: "info.circle")
+            task.isDone
+                ? Label(L10n.t("tasks.reopen"), systemImage: "arrow.uturn.backward")
+                : Label(L10n.t("tasks.markDone"), systemImage: "checkmark")
         }
-        if isConnected {
-            if task.isDone {
-                Button {
-                    desk.act(appState, "task_reopen", task)
-                } label: {
-                    Label(TaskText.reopenWord(task), systemImage: "arrow.uturn.backward")
-                }
-                // Its session is still there (finishing keeps it): put away now rather than when the server would.
-                if let session, let conversation = appState.conversations.first(where: { $0.id == session }) {
-                    Button {
-                        desk.toClean = conversation
-                    } label: {
-                        Label(L10n.t("tasks.cleanSession"), systemImage: "archivebox")
-                    }
-                }
-            } else {
-                Button {
-                    desk.done(appState, task)
-                } label: {
-                    Label(L10n.t("tasks.markDone"), systemImage: "checkmark")
-                }
-                if task.attention == .parked {
-                    Button {
-                        desk.act(appState, "task_unpark", task)
-                    } label: {
-                        Label(L10n.t("tasks.unpark"), systemImage: "eye")
-                    }
-                } else if task.attention != .blocked {
-                    Button {
-                        desk.toPark = task
-                    } label: {
-                        Label(L10n.t("tasks.park"), systemImage: "clock")
-                    }
-                }
-            }
-            Button(role: .destructive) {
-                desk.remove(appState, task)
+    }
+
+    /// Not on what is done, nor on what is stopped on the person: the server refuses to set that aside (it would come
+    /// straight back).
+    @ViewBuilder
+    private func parkButton(_ task: TaskInfo, felt: Bool = false) -> some View {
+        if task.attention == .parked {
+            Button {
+                if felt { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+                desk.act(appState, "task_unpark", task.id)
             } label: {
-                Label(L10n.t("tasks.remove"), systemImage: "minus.circle")
+                Label(L10n.t("tasks.unpark"), systemImage: "eye")
+            }
+        } else if !task.isDone && task.attention != .blocked {
+            Button {
+                desk.toPark = task
+            } label: {
+                Label(L10n.t("tasks.park"), systemImage: "clock")
             }
         }
     }
 }
 
 extension AppState {
-    /// Archives a session from its own sheet (or "Clean up session" on a finished task): a task it was on lets go of
-    /// it. What stayed on disk, or a script that failed, is said on home once the sheet has gone. Archiving can run the
-    /// project's script and ask GitHub about the branch, so it gets the time the desktop gives it.
-    func archive(session: String, deleteBranch: Bool) async throws {
-        let answer = try await request(
-            method: "archive_session", params: ["conversation": .string(session), "deleteBranch": .bool(deleteBranch)],
-            timeout: .seconds(150))
-        if answer?["kept"]?.boolValue == true || answer?["scriptFailed"]?.boolValue == true,
-            let note = answer?["note"]?.stringValue, !note.isEmpty
-        {
-            board.keptNote = note
-        }
+    /// A conversation that is not in the list has its name from the snapshot, which does not come again for a new one.
+    func renamed(conversation id: String, to title: String) {
+        guard let vm = viewModels[id], var info = vm.info else { return }
+        info.title = title
+        vm.setInfo(info)
     }
 
     /// The person's own Gooko: the list a task is on unless an assistant's.

@@ -1,12 +1,11 @@
 import SwiftUI
 
-/// Mobile-first Session overview: calm workspace metadata, what it changed, compact PR summary card,
-/// 1-tap PR merge confirmation, and safe archive confirmation.
+/// A task's details, from its conversation: calm workspace metadata, what it changed, compact PR summary card, 1-tap PR
+/// merge confirmation, renaming and finishing.
 public struct SessionDetailSheet: View {
     let appState: AppState
     let conversation: ConversationInfo
     let onSendPrompt: ((String) -> Void)?
-    let onArchived: () -> Void
     @Environment(\.dismiss) private var dismiss
 
     @State private var info: JSONValue?
@@ -20,20 +19,15 @@ public struct SessionDetailSheet: View {
     @State private var prFollowBusy = false
 
     @State private var pendingMergeMethod: String?
-    @State private var showArchiveSheet = false
-    @State private var archivePreview: JSONValue?
-    @State private var archivePreviewFailed = false
-    @State private var deleteLocalBranch = false
+    @State private var desk = TaskDesk()
     @State private var successHapticTick = 0
 
     public init(
-        appState: AppState, conversation: ConversationInfo, onSendPrompt: ((String) -> Void)? = nil,
-        onArchived: @escaping () -> Void
+        appState: AppState, conversation: ConversationInfo, onSendPrompt: ((String) -> Void)? = nil
     ) {
         self.appState = appState
         self.conversation = conversation
         self.onSendPrompt = onSendPrompt
-        self.onArchived = onArchived
     }
 
     public var body: some View {
@@ -68,18 +62,23 @@ public struct SessionDetailSheet: View {
                 }
 
                 Section {
-                    // A task this session is on lets go of it; finishing the task is its own act, on the task.
-                    Button(L10n.t("session.detail.archiveButton"), role: .destructive) {
-                        Task { await prepareArchive() }
+                    Button(L10n.t("tasks.rename")) { desk.askName(conversation.id, now: conversation.title) }
+                        .font(GookoFont.body)
+                    if conversation.doneAt == nil {
+                        Button(L10n.t("tasks.markDone")) { desk.done(appState, conversation.id) }
+                            .font(GookoFont.body)
+                            .disabled(actionBusy || conversation.isBusy)
+                    } else {
+                        Button(L10n.t("tasks.reopen")) { desk.act(appState, "task_reopen", conversation.id) }
+                            .font(GookoFont.body)
                     }
-                    .font(GookoFont.body)
-                    .disabled(actionBusy || conversation.isBusy)
                 } footer: {
                     if conversation.isBusy {
                         Text(L10n.t("tasks.stopFirst"))
                             .font(GookoFont.meta)
                     }
                 }
+                .disabled(appState.connectionStatus != .connected)
             }
             .listStyle(.insetGrouped)
             .animation(.easeOut(duration: 0.18), value: loadingInfo)
@@ -87,7 +86,7 @@ public struct SessionDetailSheet: View {
             .refreshable {
                 await loadOverview()
             }
-            .navigationTitle(L10n.t(openTask == nil ? "session.detail.title" : "tasks.cardTitle"))
+            .navigationTitle(L10n.t("session.detail.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -117,9 +116,7 @@ public struct SessionDetailSheet: View {
                 }
                 Button(L10n.t("common.cancel"), role: .cancel) { pendingMergeMethod = nil }
             }
-            .sheet(isPresented: $showArchiveSheet) {
-                archiveSheet
-            }
+            .taskDesk(desk, appState: appState)
             .sensoryFeedback(.success, trigger: successHapticTick)
         }
     }
@@ -128,29 +125,16 @@ public struct SessionDetailSheet: View {
 
     @ViewBuilder
     private var nextActionSection: some View {
-        if let action = SessionNextAction.resolve(conversation: conversation, info: info) {
+        if let onSendPrompt, let action = SessionNextAction.resolve(conversation: conversation, info: info) {
             Section {
-                switch action {
-                case .archiveMerged:
-                    Button {
-                        Task { await prepareArchive() }
-                    } label: {
-                        Label(L10n.t("session.next.archiveMerged"), systemImage: "archivebox")
-                            .font(GookoFont.bodyMedium)
-                    }
-                    .disabled(actionBusy)
-                case .sendPrompt(let title, let symbol, let prompt):
-                    if let onSendPrompt {
-                        Button {
-                            dismiss()
-                            onSendPrompt(prompt)
-                        } label: {
-                            Label(title, systemImage: symbol)
-                                .font(GookoFont.bodyMedium)
-                        }
-                        .disabled(actionBusy)
-                    }
+                Button {
+                    dismiss()
+                    onSendPrompt(action.prompt)
+                } label: {
+                    Label(action.title, systemImage: action.symbol)
+                        .font(GookoFont.bodyMedium)
                 }
+                .disabled(actionBusy)
             } header: {
                 sectionHeader(L10n.t("session.next.header"))
             }
@@ -176,7 +160,8 @@ public struct SessionDetailSheet: View {
         let branch = info?["branch"]?.stringValue ?? conversation.branch
         let base = info?["base"]?.stringValue
         let setupErr = info?["error"]?.stringValue ?? conversation.error
-        let showSetup = conversation.setup != "ready"
+        // Put away: only its folder, which comes back when it is written in.
+        let showSetup = conversation.setup != "ready" && conversation.setup != "archived"
 
         if branch != nil || base != nil || showSetup || !changes.isEmpty || (loadingInfo && info == nil) {
             Section {
@@ -431,20 +416,6 @@ public struct SessionDetailSheet: View {
         }
     }
 
-    private var archiveSheet: some View {
-        SessionArchiveSheet(
-            archivePreview: archivePreview,
-            previewFailed: archivePreviewFailed,
-            deleteLocalBranch: $deleteLocalBranch,
-            localizedPRState: { localizedPRState($0, draft: false) },
-            onCancel: { showArchiveSheet = false },
-            onConfirm: {
-                showArchiveSheet = false
-                Task { await executeArchive() }
-            }
-        )
-    }
-
     // MARK: - Requests
 
     private func loadOverview() async {
@@ -555,51 +526,6 @@ public struct SessionDetailSheet: View {
         }
     }
 
-    /// The task this session works on, while it is not finished.
-    private var openTask: TaskInfo? {
-        appState.tasks.first { $0.sessionId == conversation.id && !$0.isDone }
-    }
-
-    private func prepareArchive() async {
-        guard !conversation.isBusy else { return }
-        actionBusy = true
-        errorMessage = nil
-        archivePreview = nil
-        archivePreviewFailed = false
-        defer { actionBusy = false }
-        do {
-            archivePreview = try await appState.request(
-                method: "session_archive_preview",
-                params: ["conversation": .string(conversation.id)],
-                timeout: .seconds(25)
-            )
-            // The branch of a merged pull request goes with it unless unticked, as on the desktop.
-            deleteLocalBranch =
-                archivePreview?["prState"]?.stringValue == "MERGED"
-                && archivePreview?["canDeleteBranch"]?.boolValue == true
-        } catch {
-            // Still present the sheet so the person can archive even if the preview fails.
-            archivePreviewFailed = true
-            deleteLocalBranch = false
-        }
-        showArchiveSheet = true
-    }
-
-    private func executeArchive() async {
-        actionBusy = true
-        errorMessage = nil
-        defer { actionBusy = false }
-        do {
-            try await appState.archive(session: conversation.id, deleteBranch: deleteLocalBranch)
-            appState.draftStore.clear(for: conversation.id, syncCloud: false)
-            successHapticTick += 1
-            dismiss()
-            onArchived()
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
     // MARK: - Formatting
 
     private func localizedSetupStatus(_ raw: String) -> String {
@@ -607,7 +533,6 @@ public struct SessionDetailSheet: View {
         case "ready": L10n.t("session.setup.ready")
         case "preparing": L10n.t("session.setup.preparing")
         case "failed": L10n.t("session.setup.failed")
-        case "archived": L10n.t("session.setup.archived")
         default: raw
         }
     }

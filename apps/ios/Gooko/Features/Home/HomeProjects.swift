@@ -12,8 +12,8 @@ struct HomeProjectItem: Identifiable, Equatable {
     let tasks: [TaskInfo]
     /// Set aside, collected at the end of its page.
     let parked: [TaskInfo]
-    /// Its tasks' sessions that have something unread.
-    let unreadSessionIds: [String]
+    /// Its tasks that have something unread.
+    let unreadTaskIds: [String]
 
     var count: Int { tasks.count + parked.count }
     /// The task that most needs the person, if any is not set aside.
@@ -35,7 +35,7 @@ struct HomeProjectItem: Identifiable, Equatable {
                 id: id, title: title, isProject: isProject,
                 tasks: TaskMap.ordered(mine),
                 parked: mine.filter { $0.attention == .parked }.sorted(by: TaskInbox.before),
-                unreadSessionIds: mine.compactMap { task in task.sessionId.flatMap { unread.contains($0) ? $0 : nil } })
+                unreadTaskIds: mine.map(\.id).filter { unread.contains($0) })
         }
         let items = projects.map { item(id: $0.id, title: $0.title, isProject: true) }
             .sorted { lhs, rhs in

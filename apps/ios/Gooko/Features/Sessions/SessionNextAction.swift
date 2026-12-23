@@ -1,9 +1,11 @@
 import Foundation
 
-/// Contextual next step for a ready, idle session (mirrors Desktop `ConversationHeader.tsx` & `sessionPrompts.ts`).
-enum SessionNextAction: Equatable {
-    case archiveMerged
-    case sendPrompt(title: String, symbol: String, prompt: String)
+/// What to ask next in a ready, idle task (the same steps as the desktop's `ConversationHeader.tsx`), sent as the
+/// person's own message. Nothing for a merged pull request: finishing the task is always there, below.
+struct SessionNextAction: Equatable {
+    let title: String
+    let symbol: String
+    let prompt: String
 
     static func resolve(conversation: ConversationInfo, info: JSONValue?) -> SessionNextAction? {
         guard conversation.kind == "session",
@@ -15,28 +17,25 @@ enum SessionNextAction: Equatable {
 
         if let pr = git["pr"], let number = pr["number"]?.intValue {
             let state = pr["state"]?.stringValue?.uppercased() ?? ""
-            if state == "MERGED" {
-                return .archiveMerged
-            }
             if state == "OPEN" {
                 let url = pr["url"]?.stringValue ?? conversation.pr?.url ?? ""
                 if pr["mergeable"]?.stringValue?.uppercased() == "CONFLICTING" {
                     let base = info["base"]?.stringValue ?? pr["baseRef"]?.stringValue ?? "main"
-                    return .sendPrompt(
+                    return SessionNextAction(
                         title: L10n.t("session.next.resolveConflicts"),
                         symbol: "arrow.triangle.branch",
                         prompt: buildResolveConflictsPrompt(number: number, url: url, base: base, info: info)
                     )
                 }
                 if (pr["checks"]?["failed"]?.intValue ?? 0) > 0 {
-                    return .sendPrompt(
+                    return SessionNextAction(
                         title: L10n.t("session.next.fixCi"),
                         symbol: "wrench.and.screwdriver",
                         prompt: buildFixCiPrompt(number: number, url: url, pr: pr, info: info)
                     )
                 }
                 if pr["reviewDecision"]?.stringValue?.uppercased() == "CHANGES_REQUESTED" {
-                    return .sendPrompt(
+                    return SessionNextAction(
                         title: L10n.t("session.next.addressReviews"),
                         symbol: "text.bubble",
                         prompt: buildReviewFeedbackPrompt(number: number, url: url, info: info)
@@ -50,7 +49,7 @@ enum SessionNextAction: Equatable {
         let dirty = git["dirty"]?.intValue ?? 0
         let ahead = git["ahead"]?.intValue ?? 0
         if isWorktree && (dirty > 0 || ahead > 0) {
-            return .sendPrompt(
+            return SessionNextAction(
                 title: L10n.t("session.next.commitAndPr"),
                 symbol: "arrow.up.circle",
                 prompt: buildPrPrompt(info: info)

@@ -21,8 +21,6 @@
 "common.later" = "稍后";
 "common.dismiss" = "知道了";
 "common.failed" = "失败";
-"common.archive" = "归档";
-"common.archived" = "已归档";
 "common.offline" = "离线";
 "common.search" = "搜索";
 "common.all" = "全部";
@@ -243,11 +241,10 @@
 
 /* Session Detail & PR */
 "session.pr.accessibility" = "PR %@，%@";
-"session.detail.title" = "会话详情";
+"session.detail.title" = "任务详情";
 "session.detail.retrySetup" = "重试初始化";
 "session.detail.skipSetup" = "跳过初始化脚本";
 "session.detail.setupFailedHeader" = "初始化失败";
-"session.detail.archiveButton" = "归档会话…";
 "session.detail.mergeConfirmTitle" = "合并 PR？";
 "session.detail.mergeDeleteBranch" = "%@，然后删除远程分支";
 "session.detail.mergeKeepBranch" = "%@，保留远程分支";
@@ -261,23 +258,13 @@
 "session.detail.workspaceHeader" = "工作区";
 "session.detail.viewOnGitHub" = "在 GitHub 查看 PR";
 "session.detail.autoFollowUp" = "跟进此 PR";
-"session.detail.autoFollowUpDesc" = "检查失败、有评审意见或冲突时唤醒此会话";
+"session.detail.autoFollowUpDesc" = "检查失败、有评审意见或冲突时，自动继续处理";
 "session.detail.squashMerge" = "压缩并合并 PR";
 "session.detail.otherMethods" = "其他方式";
-"session.detail.archiveDirtyFiles" = "未提交改动";
-"session.detail.archiveRunningProcs" = "运行中进程";
-"session.detail.archivePrState" = "PR 状态";
-"session.detail.archiveDirtyWarning" = "有未提交改动，worktree 将保留";
-"session.detail.deleteLocalBranch" = "同时删除本地分支";
-"session.detail.archiveCheckHeader" = "归档检查";
-"session.detail.archiveTitle" = "归档会话";
-"session.detail.archiveConfirm" = "归档会话";
 "session.setup.ready" = "已就绪";
 "session.setup.preparing" = "初始化中…";
 "session.setup.failed" = "初始化失败";
-"session.setup.archived" = "已归档";
 "session.next.header" = "下一步";
-"session.next.archiveMerged" = "归档已合并会话";
 "session.next.resolveConflicts" = "解决合并冲突";
 "session.next.fixCi" = "修复失败的 CI";
 "session.next.addressReviews" = "处理审查意见";
@@ -304,10 +291,8 @@
 "chat.decisionPending" = "待确认问题";
 "chat.decisionCount" = "%lld 项待回复";
 "chat.decisionTapReply" = "轻点回复";
-"chat.archivedReadOnly" = "已归档（只读）";
 "chat.backWithUnread" = "返回，另有 %lld 个未读对话";
 "chat.searchInChatA11y" = "在对话中搜索";
-"chat.sessionDetailA11y" = "会话详情";
 "chat.switcher.a11yHint" = "切换到其他助手、待处理或新建任务";
 "chat.switcher.to" = "切换到 %@";
 "chat.switcher.draft" = "草稿";
@@ -515,7 +500,7 @@
 "serverUpdate.notStarted" = "更新没有开始：%@";
 
 /* Secrets */
-"secrets.scope.session" = "本次会话";
+"secrets.scope.session" = "本次对话";
 "secrets.scope.hour" = "1 小时";
 "secrets.scope.permanent" = "长期保存";
 "secrets.title" = "密钥";
@@ -552,7 +537,7 @@
 "secrets.inject.updateTitle" = "更新密钥值";
 "secrets.inject.addTitle" = "添加密钥";
 "secrets.inject.authorized" = "已授权";
-"secrets.inject.authorizeSession" = "授权本会话";
+"secrets.inject.authorizeSession" = "授权本次对话";
 "secrets.inject.savedSection" = "已保存的密钥";
 "secrets.inject.namePlaceholder" = "名称，如 API_KEY";
 "secrets.inject.valuePlaceholder" = "密钥值";
@@ -781,12 +766,7 @@
 "tasks.markDone" = "标为完成";
 "tasks.reopen" = "重新打开";
 "tasks.remove" = "移除";
-"tasks.details" = "详情";
-"tasks.resources" = "资料";
 "tasks.section.suggestions" = "建议";
-"tasks.suggestion.title" = "建议";
-"tasks.suggestion.add" = "加为任务";
-"tasks.suggestion.start" = "现在开始";
 "tasks.suggestion.dismiss" = "忽略";
 "tasks.suggestion.irrelevant" = "不相关";
 "tasks.suggestion.handled" = "已处理";
@@ -794,16 +774,11 @@
 "tasks.suggestion.noticed" = "情况";
 "tasks.suggestion.plan" = "计划";
 "tasks.suggestion.source" = "来源";
-"tasks.cardTitle" = "任务";
 "tasks.goneAssistant" = "已移除的助手";
-"tasks.openSession" = "打开对话";
-"tasks.removeConfirm" = "把这个任务从列表移除？";
 "tasks.requestFailed" = "没能完成";
 "tool.live.task" = "正在更新任务…";
 "home.inbox" = "待处理";
 "home.section.projects" = "项目";
-"tasks.sessionKept" = "有内容保留";
-"tasks.removeWithSession" = "%@\n它的对话会一并归档，之后不会恢复";
 "tasks.inboxEmpty" = "都处理完了";
 "tasks.inboxEmptyHint" = "暂无需要你处理的事项";
 "tasks.doneEmpty" = "还没有已完成的任务";
@@ -816,9 +791,6 @@
 "tasks.followedBy" = "由 %@ 跟进";
 "home.noProject" = "无项目";
 "tab.home" = "首页";
-"tasks.titleLabel" = "标题";
-"tasks.summaryPlaceholder" = "补充说明";
-"tasks.saveFromMessage" = "记为任务";
 "home.moreAssistants.one" = "还有 %lld 位助手";
 "home.moreAssistants.other" = "还有 %lld 位助手";
 "tasks.reason.question" = "等你回答";
@@ -828,13 +800,10 @@
 "tasks.reason.readyLine" = "可完成：%@";
 "tasks.reason.woke" = "到时间了";
 "tasks.reason.wokeLine" = "到时间了：%@";
-"tasks.reason.due" = "到期了";
 "tasks.reason.reply" = "有新回复";
 "tasks.reason.running" = "进行中";
 "tasks.reason.parked" = "稍后";
 "tasks.reason.idle" = "空闲";
-"tasks.reason.noSession" = "还没开始";
-"tasks.reason.mine" = "我的任务";
 "tasks.reason.done" = "已完成";
 "tasks.section.other" = "其他任务";
 "tasks.shelf.running" = "进行中";
@@ -848,9 +817,6 @@
 "tasks.parkedDays.one" = "放了 %lld 天";
 "tasks.parkedDays.other" = "放了 %lld 天";
 "tasks.parkedUntil" = "%@ 提醒";
-"tasks.autoDone" = "已自动完成";
-"tasks.restore" = "恢复";
-"tasks.cleanSession" = "清理会话…";
 "tasks.park" = "稍后…";
 "tasks.unpark" = "现在看";
 "tasks.parkTitle" = "什么时候再看";
@@ -863,7 +829,6 @@
 "tasks.park.noTime" = "不定时间";
 "home.project.parked.one" = "稍后 %lld";
 "home.project.parked.other" = "稍后 %lld";
-"session.detail.archiveCheckFailed" = "没能检查工作区状态";
 "jobs.title" = "后台命令";
 "jobs.running.one" = "%lld 个后台命令";
 "jobs.running.other" = "%lld 个后台命令";
@@ -907,3 +872,14 @@
 "routines.today" = "今天";
 "routines.tomorrow" = "明天";
 "routines.yesterday" = "昨天";
+"chat.removedAssistant" = "这个助手已移除，对话只能查看";
+"tasks.rename" = "重命名";
+"tasks.renameTitle" = "重命名任务";
+"tasks.prMerged" = "PR #%@ 已合并";
+"tasks.section.asked" = "待开始";
+"tasks.done.today" = "今天";
+"tasks.done.yesterday" = "昨天";
+"tasks.done.week" = "最近 7 天";
+"tasks.done.month" = "最近 30 天";
+"tasks.done.earlier" = "更早";
+"tasks.done.failed" = "加载失败";

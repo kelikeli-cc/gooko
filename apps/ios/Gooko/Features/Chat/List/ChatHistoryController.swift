@@ -1158,7 +1158,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
                                 title: L10n.t("chat.selectText"), image: UIImage(systemName: "selection.pin.in.out")
                             ) { _ in self?.onSelectText(region.text) },
                             UIAction(
-                                title: L10n.t("tasks.saveFromMessage"), image: UIImage(systemName: "checkmark.circle")
+                                title: L10n.t("tasks.new"), image: UIImage(systemName: "square.and.pencil")
                             ) { _ in self?.onSaveAsTask(region.text) },
                         ]))
             }
@@ -1176,7 +1176,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
                                 title: L10n.t("chat.selectText"), image: UIImage(systemName: "selection.pin.in.out")
                             ) { _ in self?.onSelectText(text) },
                             UIAction(
-                                title: L10n.t("tasks.saveFromMessage"), image: UIImage(systemName: "checkmark.circle")
+                                title: L10n.t("tasks.new"), image: UIImage(systemName: "square.and.pencil")
                             ) { _ in self?.onSaveAsTask(text) },
                             UIAction(title: L10n.t("common.share"), image: UIImage(systemName: "square.and.arrow.up")) {
                                 _ in self?.shareItem(text)

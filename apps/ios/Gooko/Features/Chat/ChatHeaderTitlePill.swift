@@ -1,13 +1,12 @@
 import SwiftUI
 
-/// The chat's title in the bar: avatar, title, and a single crisp subtitle (archived, PR number, or branch).
-/// Tapping opens Session details for active sessions so the top-right toolbar stays uncluttered.
+/// The chat's title in the bar: avatar, title, and a single crisp subtitle (done, PR number, or branch).
+/// Tapping opens a task's details so the top-right toolbar stays uncluttered.
 struct ChatHeaderTitlePill: View {
     let info: ConversationInfo?
     let assistant: AssistantInfo?
-    let archivedTitle: String?
-    let isArchived: Bool
-    var isTask: Bool = false
+    /// What it is called until its own title is known.
+    let title: String?
     var onTap: (() -> Void)? = nil
     /// The label of the title menu (`ChatSwitcherMenu`): a down chevron, and pressable glass.
     var isMenu = false
@@ -20,8 +19,9 @@ struct ChatHeaderTitlePill: View {
         let spec = isMain ? info?.avatar : assistant?.avatar
         let hasAvatar = isMain || (info?.kind == "assistant" && AvatarFace.of(spec, isMain: false) != .initials)
         let branch = info?.branch.flatMap { $0.isEmpty ? nil : $0 }
-        let pr = isArchived ? nil : info?.pr
-        let hasSubtitle = isArchived || pr != nil || branch != nil
+        let isDone = info?.doneAt != nil
+        let pr = info?.pr
+        let hasSubtitle = isDone || pr != nil || branch != nil
 
         let pill = HStack(spacing: 8) {
             if hasAvatar {
@@ -33,7 +33,7 @@ struct ChatHeaderTitlePill: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
-                    Text(info?.title ?? archivedTitle ?? L10n.t("chat.fallbackTitle"))
+                    Text(info?.title ?? title ?? L10n.t("chat.fallbackTitle"))
                         .font(hasSubtitle ? GookoFont.secondarySemibold : GookoFont.bodySemibold)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
@@ -53,8 +53,8 @@ struct ChatHeaderTitlePill: View {
                             .foregroundStyle(.tertiary)
                     }
                 }
-                if isArchived {
-                    Text(L10n.t("common.archived"))
+                if isDone {
+                    Text(L10n.t("tasks.reason.done"))
                         .font(GookoFont.badgeMedium)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -83,7 +83,7 @@ struct ChatHeaderTitlePill: View {
                 pill
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(isTask ? L10n.t("tasks.cardTitle") : L10n.t("chat.sessionDetailA11y"))
+            .accessibilityLabel(L10n.t("session.detail.title"))
         } else {
             pill
         }

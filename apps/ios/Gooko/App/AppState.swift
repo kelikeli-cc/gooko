@@ -413,7 +413,7 @@ public final class AppState {
                     $0.id,
                     (
                         title: $0.title.isEmpty ? $0.id : $0.title, kind: $0.kind, project: $0.project,
-                        archived: $0.setup == "archived"
+                        archived: $0.doneAt != nil
                     )
                 )
             }
@@ -438,7 +438,7 @@ public final class AppState {
                         title: conv.title.isEmpty ? conv.id : conv.title,
                         project: conv.project,
                         branch: conv.branch,
-                        archived: conv.setup == "archived",
+                        archived: conv.doneAt != nil,
                         updatedAt: conv.updatedAt,
                         preview: conv.preview,
                         pr: conv.pr
@@ -472,7 +472,7 @@ public final class AppState {
         )
     }
 
-    /// Loads an anchor window centered on `seq` (`0` = latest tail, e.g. for opening archived sessions read-only).
+    /// Loads an anchor window centered on `seq` (`0` = latest tail).
     @discardableResult
     public func loadHistoryAround(
         conversation id: String,
@@ -500,18 +500,7 @@ public final class AppState {
         return decoded
     }
 
-    /// Fallback when opening an archived conversation offline: hydrate from SQLite cache or mark loaded so the skeleton clears.
-    public func hydrateArchivedFromCache(conversation id: String) async {
-        let vm = viewModel(for: id)
-        guard !vm.loaded else { return }
-        if let slice = await historyCache.loadLatest(conversation: id, limit: 160) {
-            await vm.applyCachedSnapshot(slice)
-        } else {
-            vm.markLoadedEmpty()
-        }
-    }
-
-    /// Exits anchor-window viewing and re-subscribes to restore the live conversation tail (or reloads latest tail for archived sessions).
+    /// Exits anchor-window viewing and re-subscribes to restore the live conversation tail.
     public func exitAnchorMode(conversation id: String) {
         let vm = viewModel(for: id)
         guard vm.anchorHasNewer else { return }
@@ -658,7 +647,7 @@ public final class AppState {
                 for (key, pending) in pendingCommands where pending.held { resendHeld(key, after: .zero) }
             }
             self.connectionStatus = status
-            // What waits for a snapshot moves on with it; an archived one read without following can be asked for now.
+            // What waits for a snapshot moves on with it.
             if status == .connected { earlierHistory.advanceAll() }
             if status != .connected {
                 self.rttMs = nil
@@ -692,7 +681,7 @@ public final class AppState {
     private func handleServerMessage(_ message: ServerMessage) async {
         switch message {
         case .welcome(let payload):
-            conversations = applyingPendingMarkRead(payload.conversations)
+            setConversations(payload.conversations)
             projects = payload.projects
             assistants = payload.assistants ?? []
             board.set(payload.tasks ?? [], payload.suggestions ?? [], cache: taskCacheURL)
@@ -736,7 +725,7 @@ public final class AppState {
                 conversation: conversation, text: text, updatedAt: updatedAt, files: files)
 
         case .conversations(let list):
-            conversations = applyingPendingMarkRead(list)
+            setConversations(list)
             scheduleHomeCacheSave()
             syncPushBadgeCount()
 

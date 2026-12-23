@@ -5,7 +5,7 @@ import SwiftUI
 struct ProjectSessionsView: View {
     @Bindable var appState: AppState
     let projectId: String
-    let onOpenConversation: (String) -> Void
+    let onOpen: (HomeRoute) -> Void
 
     @Environment(\.openNewTask) private var openNewTask
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -21,15 +21,15 @@ struct ProjectSessionsView: View {
                 conversations: appState.conversations, noProjectTitle: title
             ).first { $0.id == projectId }
             ?? HomeProjectItem(
-                id: projectId, title: title, isProject: project != nil, tasks: [], parked: [], unreadSessionIds: [])
+                id: projectId, title: title, isProject: project != nil, tasks: [], parked: [], unreadTaskIds: [])
         let isConnected = appState.connectionStatus == .connected
 
         List {
             if !item.tasks.isEmpty {
                 Section {
                     TaskRows(
-                        tasks: item.tasks, appState: appState, desk: desk, listName: appState.taskListName,
-                        filed: filed, onOpenConversation: onOpenConversation)
+                        tasks: item.tasks, appState: appState, desk: desk, filed: filed,
+                        onOpen: onOpen)
                 }
                 .listSectionSeparator(.hidden)
             }
@@ -59,8 +59,8 @@ struct ProjectSessionsView: View {
                     .gookoListRow(leading: TaskRow.leadingInset + TaskRow.textLeadingOffset)
                     if showParked {
                         TaskRows(
-                            tasks: item.parked, appState: appState, desk: desk, listName: appState.taskListName,
-                            filed: filed, onOpenConversation: onOpenConversation)
+                            tasks: item.parked, appState: appState, desk: desk, filed: filed,
+                            onOpen: onOpen)
                     }
                 }
                 .listSectionSeparator(.hidden)
@@ -96,10 +96,10 @@ struct ProjectSessionsView: View {
         .toolbarTitleDisplayMode(.inlineLarge)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if !item.unreadSessionIds.isEmpty {
+                if !item.unreadTaskIds.isEmpty {
                     Button {
                         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        appState.markAllRead(conversations: item.unreadSessionIds)
+                        appState.markAllRead(conversations: item.unreadTaskIds)
                     } label: {
                         Image(systemName: "text.badge.checkmark")
                     }
@@ -114,7 +114,7 @@ struct ProjectSessionsView: View {
                 .accessibilityLabel(L10n.t("tasks.new"))
             }
         }
-        .taskDesk(desk, appState: appState, listName: appState.taskListName)
+        .taskDesk(desk, appState: appState)
     }
 
     /// In "No project", which assistant a task waits with when it is not the person's Gooko; a project page needs none.

@@ -5,7 +5,8 @@ enum HomeRoute: Hashable {
     case project(String)
     /// What is running, set aside or done ("For you").
     case tasks(TaskInbox.Shelf)
-    case conversation(String, jumpSeq: Int? = nil, archived: Bool = false, archivedTitle: String? = nil)
+    /// `title`: what it is called, for one that is not in the list (a task finished a while ago) until it has loaded.
+    case conversation(String, jumpSeq: Int? = nil, title: String? = nil)
 }
 
 /// Home, the first tab: the assistants, then every project, the most recently active first (and "No project" last) — the
@@ -189,7 +190,7 @@ struct HomeShellView: View {
                 .navigationLinkIndicatorVisibility(.hidden)
                 .gookoListRow(separatorFrom: ConversationRow.separatorInset)
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                    let unread = item.unreadSessionIds
+                    let unread = item.unreadTaskIds
                     if !unread.isEmpty && isConnected {
                         Button {
                             UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -356,10 +357,16 @@ struct ConversationRow: View {
 
                 previewView
 
-                if (projectBadgeTitle?.isEmpty == false) || conversation.pr != nil {
+                if (projectBadgeTitle?.isEmpty == false) || conversation.pr != nil || conversation.doneAt != nil {
                     HStack(spacing: 8) {
                         if let projectBadgeTitle, !projectBadgeTitle.isEmpty {
                             Text(projectBadgeTitle)
+                                .font(GookoFont.metaMedium)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        if conversation.doneAt != nil {
+                            Text(L10n.t("tasks.reason.done"))
                                 .font(GookoFont.metaMedium)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)

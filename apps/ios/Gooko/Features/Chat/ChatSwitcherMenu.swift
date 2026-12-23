@@ -1,14 +1,15 @@
 import SwiftUI
 
-/// The chat's title in the bar: for an assistant's chat in a stack, the title menu (`ChatSwitcherMenu`); for an active
-/// session, a pill that opens its details; else the pill alone.
+/// The chat's title in the bar: for an assistant's chat in a stack, the title menu (`ChatSwitcherMenu`); for a
+/// task, a pill that opens its details; else the pill alone.
 struct ChatTitleItem: View {
     @Bindable var appState: AppState
     let conversationId: String
     let info: ConversationInfo?
     let assistant: AssistantInfo?
-    let archivedTitle: String?
-    let isArchived: Bool
+    /// What it is called until its own title is known.
+    let title: String?
+    let isReadOnly: Bool
     /// The assistant with a button of its own beside this title (`ChatSwitchButton`), if any.
     let other: ConversationInfo?
     let onSearch: () -> Void
@@ -21,7 +22,7 @@ struct ChatTitleItem: View {
 
     var body: some View {
         let isAssistantChat = info?.kind == "main" || info?.kind == "assistant"
-        if isAssistantChat && !isArchived, let switchConversation {
+        if isAssistantChat && !isReadOnly, let switchConversation {
             let assistants = appState.conversations.homeAssistants
             // The one with a button shows its own news there.
             let hasNews = assistants.contains { $0.unread && $0.id != conversationId && $0.id != other?.id }
@@ -46,9 +47,7 @@ struct ChatTitleItem: View {
                 )
             } label: {
                 ChatHeaderTitlePill(
-                    info: info, assistant: assistant, archivedTitle: archivedTitle, isArchived: isArchived,
-                    isMenu: true,
-                    hasNews: hasNews
+                    info: info, assistant: assistant, title: title, isMenu: true, hasNews: hasNews
                 )
             }
             .buttonStyle(.plain)
@@ -56,13 +55,11 @@ struct ChatTitleItem: View {
             .accessibilityValue(hasNews ? L10n.t("home.unreadA11y") : "")
             .accessibilityHint(L10n.t("chat.switcher.a11yHint"))
         } else {
-            let canOpenDetail = info?.kind == "session" && !isArchived
+            let canOpenDetail = info?.kind == "session"
             ChatHeaderTitlePill(
                 info: info,
                 assistant: assistant,
-                archivedTitle: archivedTitle,
-                isArchived: isArchived,
-                isTask: appState.tasks.contains { $0.sessionId == conversationId && !$0.isDone },
+                title: title,
                 onTap: canOpenDetail
                     ? {
                         onLeave()

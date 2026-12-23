@@ -8,8 +8,8 @@ public struct ChatView: View {
     @Environment(\.scenePhase) private var scenePhase
     let conversationId: String
     let initialJumpSeq: Int?
-    let isArchivedRoute: Bool
-    let archivedTitle: String?
+    /// What it is called until its own title is known (`HomeRoute.conversation`).
+    let title: String?
 
     @State private var draftText = ""
     @State var attachNotice: String?
@@ -65,14 +65,12 @@ public struct ChatView: View {
         appState: AppState,
         conversationId: String,
         initialJumpSeq: Int? = nil,
-        isArchived: Bool = false,
-        archivedTitle: String? = nil
+        title: String? = nil
     ) {
         self.appState = appState
         self.conversationId = conversationId
         self.initialJumpSeq = initialJumpSeq
-        self.isArchivedRoute = isArchived
-        self.archivedTitle = archivedTitle
+        self.title = title
         _draftText = State(initialValue: appState.draftStore.text(for: conversationId))
         _stagedAttachments = State(initialValue: appState.draftStore.attachments(for: conversationId))
     }
@@ -82,12 +80,10 @@ public struct ChatView: View {
     }
 
     private var conversationInfo: ConversationInfo? {
-        appState.conversations.first(where: { $0.id == conversationId }) ?? viewModel.archivedInfo
+        appState.conversations.first(where: { $0.id == conversationId }) ?? viewModel.info
     }
 
-    private var isArchived: Bool {
-        isArchivedRoute || conversationInfo?.setup == "archived"
-    }
+    private var isReadOnly: Bool { conversationInfo?.isReadOnly == true }
 
     private var assistantInfo: AssistantInfo? {
         appState.assistants.first(where: { $0.conversationId == conversationId })
@@ -101,7 +97,7 @@ public struct ChatView: View {
 
     /// The card to show: once its turn has ended, or now when the running turn waits on it (`inTurn`).
     private var activePendingDecisions: PendingDecisionBatch? {
-        guard !isArchived,
+        guard !isReadOnly,
             conversationInfo?.setup != "preparing",
             conversationInfo?.setup != "failed",
             let batch = viewModel.pendingDecisions,
@@ -122,7 +118,7 @@ public struct ChatView: View {
 
     /// An assistant's chat: the one before it, on a button in the bar.
     private var otherAssistant: ConversationInfo? {
-        guard switchConversation != nil, !isArchived, ["main", "assistant"].contains(conversationInfo?.kind) else {
+        guard switchConversation != nil, !isReadOnly, ["main", "assistant"].contains(conversationInfo?.kind) else {
             return nil
         }
         return RecentAssistants.other(
@@ -133,7 +129,7 @@ public struct ChatView: View {
     /// On the back button. Not the assistants when the bar has their dots, nor finished tasks, which Home says nothing of.
     private var otherUnreadCount: Int {
         let shown =
-            appState.tasks.filter(\.isDone).compactMap(\.sessionId)
+            appState.tasks.filter(\.isDone).map(\.id)
             + (otherAssistant == nil ? [] : appState.conversations.homeAssistants.map(\.id))
         return appState.conversations.count {
             $0.unread && $0.id != conversationId && $0.setup != "archived" && !shown.contains($0.id)
@@ -393,7 +389,7 @@ public struct ChatView: View {
                 VStack(spacing: 6) {
                     ChatJobsPill(
                         appState: appState, conversationId: conversationId,
-                        running: isArchived ? 0 : conversationInfo?.runningJobs ?? 0, isTyping: isInputFocused)
+                        running: isReadOnly ? 0 : conversationInfo?.runningJobs ?? 0, isTyping: isInputFocused)
                     if !viewModel.interrupted.isEmpty {
                         interruptedBanner
                             .padding(.horizontal, 16)
@@ -402,7 +398,7 @@ public struct ChatView: View {
                         sendErrorRow(sendError)
                             .padding(.horizontal, 16)
                     }
-                    if !isArchived,
+                    if !isReadOnly,
                         !viewModel.queuedMessages.isEmpty || viewModel.handoff.contains(where: { $0.mode != "prompt" })
                     {
                         ChatQueueDockView(
@@ -489,20 +485,20 @@ public struct ChatView: View {
                         .padding(.horizontal, 16)
                     }
 
-                    if !isArchived {
+                    if !isReadOnly {
                         ChatDockNotices(appState: appState, conversationId: conversationId, viewModel: viewModel)
                     }
 
-                    if !isArchived, let secretRequest = viewModel.pendingSecretRequest {
+                    if !isReadOnly, let secretRequest = viewModel.pendingSecretRequest {
                         ChatSecretRequestCard(appState: appState, request: secretRequest)
                             .id(secretRequest.id)
                     }
 
-                    if isArchived {
+                    if isReadOnly {
                         HStack(spacing: 6) {
-                            Image(systemName: "archivebox")
+                            Image(systemName: "eye")
                                 .font(GookoFont.meta)
-                            Text(L10n.t("chat.archivedReadOnly"))
+                            Text(L10n.t("chat.removedAssistant"))
                                 .font(GookoFont.meta)
                         }
                         .foregroundStyle(.secondary)
@@ -593,8 +589,8 @@ public struct ChatView: View {
                         conversationId: conversationId,
                         info: conversationInfo,
                         assistant: assistantInfo,
-                        archivedTitle: archivedTitle,
-                        isArchived: isArchived,
+                        title: title,
+                        isReadOnly: isReadOnly,
                         other: otherAssistant,
                         onSearch: toggleInChatSearch,
                         onLeave: { isInputFocused = false },
@@ -623,8 +619,7 @@ public struct ChatView: View {
                         conversation: info,
                         onSendPrompt: { prompt in
                             Task { await sendQuickPrompt(prompt) }
-                        },
-                        onArchived: { dismiss() }
+                        }
                     )
                 }
             }
@@ -654,20 +649,7 @@ public struct ChatView: View {
                     showDecisionSheet = true
                 }
             }
-            .task(id: "\(conversationId)|\(isArchived)") {
-                if isArchived {
-                    appState.pushManager.clearDeliveredNotifications(for: conversationId)
-                    let loaded = await appState.loadHistoryAround(
-                        conversation: conversationId, seq: initialJumpSeq ?? 0, before: 50, after: 50)
-                    if loaded == nil {
-                        // Offline fallback for archived sessions: hydrate from local cache or clear infinite skeleton.
-                        await appState.hydrateArchivedFromCache(conversation: conversationId)
-                    }
-                    if let seq = initialJumpSeq {
-                        await jumpToSeq(seq)
-                    }
-                    return
-                }
+            .task(id: conversationId) {
                 if let seq = initialJumpSeq {
                     appState.subscribe(conversation: conversationId)
                     await jumpToSeq(seq)
@@ -694,7 +676,7 @@ public struct ChatView: View {
                 id:
                     "\(conversationId)|\(appState.connectionStatus == .connected)|\(conversationInfo?.unread == true)|\(scenePhase == .active)"
             ) {
-                guard scenePhase == .active, !isArchived, appState.connectionStatus == .connected,
+                guard scenePhase == .active, !isReadOnly, appState.connectionStatus == .connected,
                     conversationInfo?.unread == true
                 else { return }
                 appState.markRead(conversation: conversationId)

@@ -7,8 +7,7 @@ extension View {
         conversation: ConversationInfo,
         assistantAvatar: AvatarSpec? = nil,
         appState: AppState,
-        onOpen: (() -> Void)? = nil,
-        onArchive: (() -> Void)? = nil
+        onOpen: (() -> Void)? = nil
     ) -> some View {
         let bubbleTone = ChatBubbleTone.resolve(
             conversationId: conversation.id, kind: conversation.kind, avatar: assistantAvatar)
@@ -34,13 +33,6 @@ extension View {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 } label: {
                     Label(L10n.t("home.copyTitle"), systemImage: "doc.on.doc")
-                }
-            }
-            if let onArchive {
-                Button(role: .destructive) {
-                    onArchive()
-                } label: {
-                    Label(L10n.t("common.archive"), systemImage: "archivebox")
                 }
             }
         } preview: {
