@@ -2,22 +2,14 @@
 // health without auto-restarting, and always confirm addresses & fingerprint before redeeming a remote pairing link.
 
 import * as stylex from "@stylexjs/stylex";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { CodeBlock } from "@/components/ui/CodeBlock";
 import { Spinner } from "@/components/ui/Spinner";
 import { TextField } from "@/components/ui/TextField";
-import {
-  IconArrowRotateClockwise,
-  IconArrowsRepeat,
-  IconChainLink1,
-  IconChevronRightMedium,
-  IconExclamationTriangle,
-  IconShield,
-  IconStorage,
-} from "@/icons/central";
+import { IconArrowRotateClockwise, IconChainLink1, IconChevronRightMedium, IconExclamationTriangle, IconStorage } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import type { ConnectionStatus, GookoClient, LocalInstallStep, LocalServerStatus, SafePairLink } from "../client.ts";
 import { type PlainMessageKey, useT } from "../i18n.ts";
@@ -242,19 +234,14 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
   ];
   const [cliBefore, cliAfter] = t("onboarding.remoteCliHint", { command: "\u0000" }).split("\u0000");
 
-  // Said once, before the server is installed: the install button is the consent, so what it means sits over it.
-  const accessFact = (
-    <Fact icon={IconShield} title={t("onboarding.localAccessTitle")}>
+  // Said before the server is installed: the install button is the consent. One line, or nobody reads it.
+  const accessNote = (
+    <>
       {t("onboarding.localAccessNote")}{" "}
-      <a href={SECURITY_URL} target="_blank" rel="noopener noreferrer" {...stylex.props(styles.factLink)}>
+      <a href={SECURITY_URL} target="_blank" rel="noopener noreferrer" {...stylex.props(styles.noteLink)}>
         {t("onboarding.localAccessLink")}
       </a>
-    </Fact>
-  );
-  const dataFact = (
-    <Fact icon={IconStorage} title={t("onboarding.localDataTitle")}>
-      {t("onboarding.localDataNote")}
-    </Fact>
+    </>
   );
 
   return (
@@ -269,10 +256,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
       {step === "choose" ? (
         <OnboardingHead title={t("onboarding.title")} tagline={t("onboarding.tagline")} />
       ) : step === "local" ? (
-        <OnboardingHead
-          title={t("onboarding.localStepTitle")}
-          subtitle={local?.canInstall && !local.launchdInstalled ? t("onboarding.localStepHint") : undefined}
-        />
+        <OnboardingHead title={t("onboarding.localStepTitle")} subtitle={local && !local.running && !local.launchdInstalled ? accessNote : undefined} />
       ) : (
         <OnboardingHead
           title={t(parsedLink ? "onboarding.confirmTitle" : "onboarding.remoteTitle")}
@@ -431,27 +415,18 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
             </div>
           ) : local?.canInstall ? (
             <div {...stylex.props(styles.statusPanel)}>
-              <ul {...stylex.props(styles.facts)}>
-                <Fact icon={IconArrowsRepeat} title={t("onboarding.localInstallAppTitle")}>
-                  {t("onboarding.localInstallAppHint")}
-                </Fact>
-                {accessFact}
-                {dataFact}
-              </ul>
               <div data-shot="ob-actions" {...stylex.props(styles.actions)}>
                 <Button xstyle={styles.cta} loading={localBusy} onClick={() => void installLocal()}>
                   {installStep ? t(`onboarding.localStep.${installStep}`) : t("onboarding.localInstall")}
                 </Button>
               </div>
+              {/* When macOS shows its notice, not before; the page stays where it is. */}
+              <div {...stylex.props(shellStyles.hang)}>{installStep && <p {...stylex.props(styles.installNote)}>{t("onboarding.localInstallNote")}</p>}</div>
             </div>
           ) : (
             <div {...stylex.props(styles.statusPanel)}>
               <p {...stylex.props(styles.desc)}>{t("onboarding.localInstallHint")}</p>
               <CodeBlock code={INSTALL_CMD} language="bash" />
-              <ul {...stylex.props(styles.facts)}>
-                {accessFact}
-                {dataFact}
-              </ul>
               <div data-shot="ob-actions" {...stylex.props(styles.actions)}>
                 <Button
                   variant="secondary"
@@ -627,16 +602,3 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
 }
 
 /** One thing installing means, in a word and a sentence. */
-function Fact({ icon, title, children }: { icon: Parameters<typeof Icon>[0]["icon"]; title: string; children: ReactNode }) {
-  return (
-    <li {...stylex.props(styles.fact)}>
-      <span {...stylex.props(styles.factIcon)} aria-hidden="true">
-        <Icon icon={icon} size={16} />
-      </span>
-      <span {...stylex.props(styles.factText)}>
-        <span {...stylex.props(styles.factTitle)}>{title}</span>
-        <span {...stylex.props(styles.factNote)}>{children}</span>
-      </span>
-    </li>
-  );
-}

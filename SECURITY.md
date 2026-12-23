@@ -12,6 +12,8 @@ Gooko runs AI agents on your Mac with **full access**, the same as running Pi or
 - **Repositories are read as text.** A session loads a repository's `AGENTS.md`, skills and prompt templates, but never
   its Pi extensions, settings, MCP configuration or system prompt. A repository can still ask the agent to do things
   in plain words: treat repositories you do not trust as you would in a terminal.
+- **Conversations, memory and sign-ins are kept on that Mac.** What a request needs (your message, the files and command
+  output the agent reads for it) is sent to the model provider you chose.
 - **Computer and browser control** are on for your own conversation and coding sessions by default, but do nothing
   until you grant macOS the permissions they need (Accessibility, Screen Recording). Turn them off or narrow them in
   Settings → Browser & computer use.

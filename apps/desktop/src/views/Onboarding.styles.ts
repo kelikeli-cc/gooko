@@ -13,6 +13,8 @@ const paneBack = stylex.keyframes({
   to: { opacity: 1, transform: "translateX(0)" },
 });
 
+const noteIn = stylex.keyframes({ from: { opacity: 0 } });
+
 export const styles = stylex.create({
   alert: {
     display: "flex",
@@ -111,25 +113,25 @@ export const styles = stylex.create({
     textWrap: "pretty",
   },
   // What installing means: a word in ink and a sentence each, so it can be read at a glance or in full.
-  facts: { display: "flex", flexDirection: "column", gap: 16, margin: 0, padding: 0, listStyleType: "none" },
-  fact: { display: "flex", alignItems: "flex-start", gap: 14 },
-  factIcon: {
-    display: "grid",
-    flexShrink: 0,
-    placeItems: "center",
-    width: 32,
-    height: 32,
-    borderRadius: radii.sm,
-    backgroundColor: colors.tray,
-    color: colors.ink,
-  },
-  factText: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0 },
-  factTitle: { fontSize: 13, lineHeight: "20px", fontWeight: 500, color: colors.strong },
-  factNote: { fontSize: 13, lineHeight: "20px", color: colors.muted, textWrap: "pretty" },
-  factLink: {
-    color: colors.link,
+  // Quiet beside the button: the line is read first.
+  noteLink: {
+    color: { default: "inherit", ":hover": colors.ink },
     whiteSpace: "nowrap",
-    textDecorationLine: { default: "none", ":hover": "underline" },
+    textDecorationLine: "underline",
+    textDecorationColor: colors.hint,
+    textUnderlineOffset: 3,
+  },
+  // Under its button, closer than the panel's own gap.
+  installNote: {
+    margin: 0,
+    marginTop: -12,
+    fontSize: 12,
+    lineHeight: "18px",
+    color: colors.muted,
+    textWrap: "balance",
+    animationName: { default: noteIn, [REDUCED_MOTION]: "none" },
+    animationDuration: motion.panel,
+    animationTimingFunction: layout.ease,
   },
   mountNote: {
     display: "flex",
