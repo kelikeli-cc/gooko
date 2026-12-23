@@ -4,6 +4,7 @@
 import { Popover } from "@base-ui/react/popover";
 import * as stylex from "@stylexjs/stylex";
 import { memo, useCallback, useEffect, useState } from "react";
+import { Dot } from "@/components/ui/Dot";
 import { away, floatingStyles } from "@/components/ui/floating";
 import { sx } from "@/components/ui/sx";
 import { toast } from "@/components/ui/Toaster";
@@ -63,29 +64,11 @@ const styles = stylex.create({
     color: colors.ink,
   },
   liveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: "50%",
     backgroundColor: colors.ink,
-    flexShrink: 0,
     animationName: { default: dotPulse, [REDUCED_MOTION]: "none" },
     animationDuration: "1.6s",
     animationTimingFunction: "ease-in-out",
     animationIterationCount: "infinite",
-  },
-  idleDot: {
-    width: 6,
-    height: 6,
-    borderRadius: "50%",
-    backgroundColor: colors.muted,
-    flexShrink: 0,
-  },
-  pendingDot: {
-    width: 6,
-    height: 6,
-    borderRadius: "50%",
-    backgroundColor: colors.warn,
-    flexShrink: 0,
   },
   popup: {
     width: 348,
@@ -130,20 +113,6 @@ const styles = stylex.create({
     gap: 6,
     minWidth: 0,
   },
-  dotOk: {
-    width: 6,
-    height: 6,
-    borderRadius: "50%",
-    backgroundColor: colors.muted,
-    flexShrink: 0,
-  },
-  dotDanger: {
-    width: 6,
-    height: 6,
-    borderRadius: "50%",
-    backgroundColor: colors.danger,
-    flexShrink: 0,
-  },
   desc: {
     flexGrow: 1,
     minWidth: 0,
@@ -160,8 +129,8 @@ const styles = stylex.create({
     color: colors.muted,
     fontVariantNumeric: "tabular-nums",
   },
-  metaDanger: {
-    color: colors.danger,
+  metaFailed: {
+    color: colors.ink,
   },
   stopBtn: {
     flexShrink: 0,
@@ -173,17 +142,17 @@ const styles = stylex.create({
     borderStyle: "solid",
     borderColor: {
       default: colors.line,
-      ":hover": colors.danger,
+      ":hover": colors.lineStrong,
       ":disabled": colors.line,
     },
     backgroundColor: {
       default: colors.panel,
-      ":hover": colors.dangerSoft,
+      ":hover": colors.hover,
       ":disabled": colors.panel,
     },
     color: {
       default: colors.text,
-      ":hover": colors.danger,
+      ":hover": colors.ink,
       ":disabled": colors.muted,
     },
     opacity: {
@@ -263,14 +232,11 @@ function JobCard({ job, now, stopping, onStop }: { job: BackgroundJobInfo; now: 
   return (
     <div {...stylex.props(styles.item)}>
       <div {...stylex.props(styles.itemTop)}>
-        <span
-          {...stylex.props(running ? styles.liveDot : failed ? styles.dotDanger : job.pendingDelivery ? styles.pendingDot : styles.dotOk)}
-          aria-hidden="true"
-        />
+        <Dot tone="idle" xstyle={running && styles.liveDot} />
         <span {...stylex.props(styles.desc)} title={job.description}>
           {job.description}
         </span>
-        <span {...stylex.props(styles.meta, failed && styles.metaDanger)}>{statusLabel}</span>
+        <span {...stylex.props(styles.meta, failed && styles.metaFailed)}>{statusLabel}</span>
         {running && (
           <button type="button" {...stylex.props(styles.stopBtn)} disabled={stopping} onClick={() => onStop(job.id)}>
             {t("composer.stop")}
@@ -380,7 +346,7 @@ export const HeaderJobsPill = memo(function HeaderJobsPill({
     <Popover.Root open={open} onOpenChange={handleOpenChange}>
       <Tooltip content={t("chat.fromJobs")} side="bottom" disabled={open}>
         <Popover.Trigger className={(s) => sx(styles.pill, s.open && styles.pillOpen)}>
-          <span {...stylex.props(count > 0 ? styles.liveDot : pendingCount > 0 ? styles.pendingDot : styles.idleDot)} aria-hidden="true" />
+          <Dot tone="idle" xstyle={count > 0 && styles.liveDot} />
           <span>{pillLabel}</span>
         </Popover.Trigger>
       </Tooltip>

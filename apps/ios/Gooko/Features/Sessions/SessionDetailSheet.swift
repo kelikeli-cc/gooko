@@ -57,7 +57,7 @@ public struct SessionDetailSheet: View {
                     Section {
                         Text(errorMessage)
                             .font(GookoFont.meta)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.primary)
                     }
                 }
 
@@ -199,13 +199,13 @@ public struct SessionDetailSheet: View {
                     infoRow(L10n.t("session.detail.env")) {
                         Text(localizedSetupStatus(conversation.setup))
                             .font(GookoFont.secondary)
-                            .foregroundStyle(conversation.setup == "failed" ? .red : .secondary)
+                            .foregroundStyle(conversation.setup == "failed" ? AlertTone.waiting.ink : .secondary)
                     }
                 }
                 if let setupErr, !setupErr.isEmpty {
                     Text(setupErr)
                         .font(GookoFont.meta)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.primary)
                 }
                 changesRows
             } header: {
@@ -365,21 +365,21 @@ public struct SessionDetailSheet: View {
                             Image(systemName: "checkmark.circle.fill")
                             Text(String(passed))
                         }
-                        .foregroundStyle(.green)
+                        .foregroundStyle(Color(uiColor: Palette.ok))
                     }
                     if failed > 0 {
                         HStack(spacing: 3) {
                             Image(systemName: "xmark.circle.fill")
                             Text(String(failed))
                         }
-                        .foregroundStyle(.red)
+                        .foregroundStyle(AlertTone.waiting.ink)
                     }
                     if pending > 0 {
                         HStack(spacing: 3) {
                             Image(systemName: "clock.fill")
                             Text(String(pending))
                         }
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -557,8 +557,8 @@ public struct SessionDetailSheet: View {
 
     private func mergeableColor(_ raw: String) -> Color {
         switch raw.uppercased() {
-        case "MERGEABLE": .green
-        case "CONFLICTING": .red
+        case "MERGEABLE": Color(uiColor: Palette.ok)
+        case "CONFLICTING": AlertTone.waiting.ink
         default: .secondary
         }
     }

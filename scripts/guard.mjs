@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { COLOR_FILES, colorProblems } from "./colors.mjs";
 import { findPrivateWord, privateWords } from "./private-words.mjs";
 
 const { values: cli } = parseArgs({
@@ -164,6 +165,11 @@ if (touchesAny((p) => p === "src/protocol.ts" || p === "apps/ios/Gooko/App/AppId
   if (iosProtocolVersion !== protocolVersion) {
     fail(`protocol: apps/ios/Gooko/App/AppIdentity.swift says ${iosProtocolVersion ?? "nothing"}, src/protocol.ts PROTOCOL_VERSION is ${protocolVersion}`);
   }
+}
+
+// The colors the two apps share are one definition, and readable.
+if (touchesAny((p) => COLOR_FILES.includes(p) || p === "scripts/colors.mjs")) {
+  for (const problem of colorProblems()) fail(`colors: ${problem}`);
 }
 
 // File-size ratchet: keep business modules <= 800 lines (single-read agent context window) while locking existing

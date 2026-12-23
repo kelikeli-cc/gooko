@@ -144,11 +144,11 @@ struct TaskRows: View {
             .gookoListRow(leading: TaskRow.leadingInset, separatorFrom: marked ? TaskRow.textLeadingOffset : 0)
             // Right: done (finishing deletes nothing, so a swipe all the way is enough), or back from done.
             .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                if isConnected { finishButton(task, felt: true).tint(task.isDone ? .gray : .green) }
+                if isConnected { finishButton(task, felt: true).tint(.gray) }
             }
             // Left: later (until a time), or, when it is set aside already, now.
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                if isConnected { parkButton(task, felt: true).tint(task.attention == .parked ? .blue : .orange) }
+                if isConnected { parkButton(task, felt: true).tint(.gray) }
             }
             .contextMenu {
                 if isConnected {

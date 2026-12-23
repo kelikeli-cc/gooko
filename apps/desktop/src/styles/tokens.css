@@ -32,13 +32,17 @@
   --link-hover: light-dark(#1d4ed8, #79c0ff);
   --danger: light-dark(#c4320a, #ff8a6b);
   --danger-soft: light-dark(rgba(240, 68, 56, 0.08), rgba(255, 110, 80, 0.12));
-  /* Dark enough to read as text on white (4.5:1); the soft tints keep the brighter hue. */
-  --warn: light-dark(#9a6700, #e6b04a);
+  /* Dark enough to read as text on every ground, that of an iOS list included (4.5:1); the soft tints keep the brighter hue. */
+  --warn: light-dark(#946300, #e6b04a);
   --warn-soft: light-dark(rgba(201, 138, 18, 0.12), rgba(230, 176, 74, 0.12));
   --ok: light-dark(#1a7f37, #4cc785);
   --ok-soft: light-dark(rgba(26, 143, 76, 0.12), rgba(76, 199, 133, 0.16));
   --merged: light-dark(#7c3aed, #a78bfa);
   --merged-soft: rgba(139, 92, 246, 0.14);
+  /* The dots that say something is new or waits on the person (components/ui/Dot.tsx): brighter than the
+     colors of text, as nothing is read in them, and at least 3:1 on the page. */
+  --dot-new: light-dark(#2563eb, #58a6ff);
+  --dot-wait: light-dark(#cf7105, #f0a93b);
   --button: light-dark(rgba(0, 0, 0, 0.88), #f4f4f5);
   --on-button: light-dark(#fcfcfc, #111113);
   --focus: light-dark(rgba(24, 24, 27, 0.48), rgba(244, 244, 245, 0.55));
@@ -104,8 +108,8 @@
   --thumb-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 0.5px var(--line);
   --field-focus: 0 0 0 1px color-mix(in srgb, var(--ink) 32%, transparent), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
   --check-edge: light-dark(color-mix(in srgb, var(--ink) 22%, transparent), color-mix(in srgb, var(--ink) 26%, transparent));
-  --field-invalid: 0 0 0 1px color-mix(in srgb, var(--danger) 55%, transparent), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  --field-invalid-focus: 0 0 0 1px color-mix(in srgb, var(--danger) 80%, transparent), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --field-invalid: 0 0 0 1px color-mix(in srgb, var(--warn) 55%, transparent), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --field-invalid-focus: 0 0 0 1px color-mix(in srgb, var(--warn) 80%, transparent), 0 1px 2px 0 rgba(0, 0, 0, 0.05);
   /* A shortcut chip takes its tint from the text around it (currentColor resolves where the variable is used). */
   --kbd-fill: light-dark(color-mix(in srgb, currentColor 7%, transparent), color-mix(in srgb, currentColor 10%, transparent));
   --kbd-edge: light-dark(color-mix(in srgb, currentColor 6%, transparent), color-mix(in srgb, currentColor 8%, transparent));
@@ -120,8 +124,8 @@
   --control-shadow-hover: 0 0 0 0.5px var(--line-strong), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
   --thumb-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 0.5px var(--line-strong);
   --field-focus: 0 0 0 1px color-mix(in srgb, var(--ink) 36%, transparent), 0 1px 2px 0 rgba(0, 0, 0, 0.24);
-  --field-invalid: 0 0 0 1px color-mix(in srgb, var(--danger) 50%, transparent), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
-  --field-invalid-focus: 0 0 0 1px color-mix(in srgb, var(--danger) 75%, transparent), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+  --field-invalid: 0 0 0 1px color-mix(in srgb, var(--warn) 50%, transparent), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+  --field-invalid-focus: 0 0 0 1px color-mix(in srgb, var(--warn) 75%, transparent), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
 }
 
 /* Not interface tokens: the colors of the brand and file-type marks beside links (components/LinkBrandIcon.tsx),

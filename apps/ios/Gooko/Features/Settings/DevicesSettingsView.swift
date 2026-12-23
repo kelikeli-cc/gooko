@@ -41,7 +41,7 @@ struct DevicesSettingsView: View {
         List {
             if let errorText {
                 Section {
-                    Text(errorText).font(GookoFont.meta).foregroundStyle(.red)
+                    Text(errorText).font(GookoFont.meta).foregroundStyle(.primary)
                 }
             }
             Section {
@@ -133,7 +133,7 @@ struct DevicesSettingsView: View {
                 }
                 HStack(spacing: 5) {
                     if device.online {
-                        Circle().fill(.green).frame(width: 6, height: 6).accessibilityHidden(true)
+                        Circle().fill(Color(uiColor: Palette.ok)).frame(width: 6, height: 6).accessibilityHidden(true)
                     }
                     Text(status(device))
                 }
@@ -246,7 +246,7 @@ private struct PairNewDeviceSheet: View {
                     }
                     .frame(width: 232, height: 232)
                     if let errorText {
-                        Text(errorText).font(GookoFont.meta).foregroundStyle(.red).multilineTextAlignment(.center)
+                        Text(errorText).font(GookoFont.meta).foregroundStyle(.primary).multilineTextAlignment(.center)
                     } else if link != nil {
                         VStack(spacing: 4) {
                             Text(
@@ -255,7 +255,7 @@ private struct PairNewDeviceSheet: View {
                                     : L10n.t("devices.pairExpiresIn", Self.countdown(remaining))
                             )
                             .font(GookoFont.metaDigits)
-                            .foregroundStyle(expired ? .red : .secondary)
+                            .foregroundStyle(expired ? AlertTone.waiting.ink : .secondary)
                             Text(L10n.t("devices.securityCode", TLSFingerprint.shortDisplay(fingerprint)))
                                 .font(GookoFont.metaDigits)
                                 .foregroundStyle(.secondary)
@@ -286,7 +286,7 @@ private struct PairNewDeviceSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.t("common.done")) { dismiss() }
+                    ConfirmButton(title: L10n.t("common.done")) { dismiss() }
                 }
             }
         }

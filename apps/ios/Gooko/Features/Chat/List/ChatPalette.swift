@@ -161,7 +161,7 @@ struct ChatPalette: @unchecked Sendable, Equatable {
             secondaryLabel: c(.secondaryLabel),
             tertiaryLabel: c(.tertiaryLabel),
             userBubbleText: c(Self.userBubbleTextColor),
-            link: c(.link),
+            link: c(Palette.link),
             pillFill: c(Self.inlineCodeFill),
             pillStroke: c(Self.inlineCodeStroke),
             quoteBar: c(UIColor.separator.fading(0.8)),

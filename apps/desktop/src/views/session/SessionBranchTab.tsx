@@ -180,9 +180,9 @@ export const SessionBranchTab = memo(function SessionBranchTab({
   const prState = pr?.tone && pr.tone !== "failed" && pr.tone !== "pending" ? pr.tone : undefined;
   const checksToneStyle = pr?.checks
     ? pr.checks.failed > 0
-      ? sessionStyles.toneDanger
+      ? sessionStyles.toneWarning
       : pr.checks.pending > 0
-        ? sessionStyles.toneWarning
+        ? undefined
         : sessionStyles.toneSuccess
     : undefined;
 
@@ -219,7 +219,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
                       <button
                         type="button"
                         {...stylex.props(sessionStyles.prSignal, sessionStyles.prSignalBtn, checksToneStyle)}
-                        data-tone={pr.checks.failed > 0 ? "danger" : pr.checks.pending > 0 ? "warning" : "success"}
+                        data-tone={pr.checks.failed > 0 ? "warning" : pr.checks.pending > 0 ? "neutral" : "success"}
                         onClick={() => setChecksOpen((v) => !v)}
                         aria-expanded={checksOpen}
                       >
@@ -253,7 +253,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
                       </span>
                     )}
                     {pr.mergeable === "CONFLICTING" && (
-                      <span {...stylex.props(sessionStyles.prSignal, sessionStyles.toneDanger)} data-tone="danger">
+                      <span {...stylex.props(sessionStyles.prSignal, sessionStyles.toneWarning)} data-tone="warning">
                         {t("session.mergeConflict")}
                       </span>
                     )}
@@ -272,8 +272,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
                               stylex.props(
                                 sessionStyles.prChecksIcon,
                                 chk.status === "pass" && sessionStyles.toneSuccess,
-                                chk.status === "fail" && sessionStyles.toneDanger,
-                                chk.status === "pending" && sessionStyles.toneWarning,
+                                chk.status === "fail" && sessionStyles.toneWarning,
                               ).className
                             }
                           />

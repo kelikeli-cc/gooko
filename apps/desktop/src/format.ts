@@ -34,6 +34,10 @@ const CONNECTION_STATUS_KEY: Partial<Record<ConnectionStatus, PlainMessageKey>> 
   "no-bridge": "status.noBridge",
 };
 
+/** Red once the server no longer accepts this device (only pairing again helps); quiet while it reconnects by itself. */
+export const connectionTone = (status: ConnectionStatus): "danger" | "neutral" =>
+  status === "revoked" || status === "unauthorized" || status === "fingerprint" ? "danger" : "neutral";
+
 export const connectionStatusKey = (status: ConnectionStatus): PlainMessageKey => CONNECTION_STATUS_KEY[status] ?? "status.connecting";
 
 const PR_STATE_KEY: Record<PrTone, PlainMessageKey> = {
@@ -51,8 +55,8 @@ export const PR_BADGE_TONE = {
   draft: "neutral",
   closed: "neutral",
   merged: "purple",
-  failed: "danger",
-  pending: "warning",
+  failed: "warning",
+  pending: "neutral",
 } as const satisfies Record<PrTone, string>;
 
 /** The status a PR's color stands for, in words (for screen readers and hover titles). */

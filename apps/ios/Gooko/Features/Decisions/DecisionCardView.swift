@@ -174,7 +174,7 @@ public struct DecisionSheetView: View {
                     if let failure = updateError ?? submitError.map({ L10n.t("decision.submitFailed", $0) }) {
                         Text(failure)
                             .font(GookoFont.meta)
-                            .foregroundStyle(Color(uiColor: .systemRed))
+                            .foregroundStyle(.primary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     HStack(spacing: 10) {
@@ -280,7 +280,6 @@ public struct DecisionSheetView: View {
     @ViewBuilder
     private func approvalControls(for question: AskQuestion) -> some View {
         let choice = approvals[question.id]
-        let danger = Color(uiColor: .systemRed)
         HStack(spacing: 10) {
             Button {
                 skipped.remove(question.id)
@@ -315,16 +314,16 @@ public struct DecisionSheetView: View {
             } label: {
                 Label(L10n.t("decision.decline"), systemImage: choice == false ? "xmark.circle.fill" : "xmark.circle")
                     .font(GookoFont.secondaryMedium)
-                    .foregroundStyle(danger)
+                    .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity)
                     .frame(minHeight: 44)
                     .background(
-                        choice == false ? danger.opacity(0.12) : Color(.secondarySystemBackground),
+                        choice == false ? Color(.tertiarySystemFill) : Color(.secondarySystemBackground),
                         in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                     )
                     .overlay(
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .strokeBorder(choice == false ? danger.opacity(0.5) : .clear, lineWidth: 1.5)
+                            .strokeBorder(choice == false ? Color.primary.opacity(0.45) : .clear, lineWidth: 1.5)
                     )
             }
             .buttonStyle(.pressable)

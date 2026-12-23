@@ -893,7 +893,7 @@ enum ChatRowLayoutEngine {
             if isLeaked {
                 turnEndLine(
                     L10n.t(isLatest ? "chat.row.leakedToolCallResume" : "chat.row.leakedToolCall"),
-                    dotColor: .systemOrange)
+                    dotColor: Palette.dotWait)
             } else if case .error(let errorKind, let message, let raw) = stop {
                 y += 8
                 let plain = ModelErrorText.describe(kind: errorKind, message: message)
@@ -914,7 +914,7 @@ enum ChatRowLayoutEngine {
                 let rowHeight = max(buttonHeight, text.size.height)
                 nodes.append(
                     .fill(
-                        CGRect(x: contentLeft, y: y + (rowHeight - 7) / 2, width: 7, height: 7), color: .systemOrange,
+                        CGRect(x: contentLeft, y: y + (rowHeight - 7) / 2, width: 7, height: 7), color: Palette.dotWait,
                         radius: 3.5))
                 let textFrame = CGRect(
                     x: contentLeft + 15, y: y + (rowHeight - text.size.height) / 2, width: text.size.width,
@@ -953,7 +953,7 @@ enum ChatRowLayoutEngine {
                     y += rawLayout.size.height + 2
                 }
             } else if let endMessage = stopLabels.endLine {
-                turnEndLine(endMessage, dotColor: .systemOrange)
+                turnEndLine(endMessage, dotColor: Palette.dotWait)
             }
             return stop != nil || isCut
         }
@@ -986,7 +986,7 @@ enum ChatRowLayoutEngine {
 
         /// What the owner has to do next, under the latest turn (matching Desktop `TurnEndLine`).
         mutating func ownerTodo(_ todo: String) {
-            turnEndLine(L10n.t("chat.row.needsYou", todo), dotColor: .systemOrange)
+            turnEndLine(L10n.t("chat.row.needsYou", todo), dotColor: Palette.dotWait)
         }
 
         func appendMarkdownBlocks(

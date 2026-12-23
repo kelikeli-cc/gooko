@@ -117,7 +117,7 @@ export function ExtensionErrorNotice({
   const hasDetails = Boolean(source || body.trim());
   return (
     <EntryBoundary fallback={fallback} gap={gap}>
-      <NotesLine label={label} dot="danger" itemId={id} highlighted={highlighted}>
+      <NotesLine label={label} dot="wait" itemId={id} highlighted={highlighted}>
         {hasDetails ? (
           <div {...stylex.props(extStyles.detail)}>
             {source && <div {...stylex.props(extStyles.source)}>{source}</div>}

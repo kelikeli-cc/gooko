@@ -8,7 +8,7 @@ import { formatMessage } from "../apps/desktop/src/i18nFormat.ts";
 import en from "../apps/desktop/src/locales/en.json" with { type: "json" };
 import zhCN from "../apps/desktop/src/locales/zh-CN.json" with { type: "json" };
 import { isReadOnly } from "../apps/desktop/src/views/conversation/readOnly.ts";
-import { folderMark, markOf, NO_PROJECT_FOLDER, tasksByProject } from "../apps/desktop/src/views/tasks/sidebarTasks.ts";
+import { folderMark, markOf, NO_PROJECT_FOLDER, sessionMark, tasksByProject } from "../apps/desktop/src/views/tasks/sidebarTasks.ts";
 import { linkLabel } from "../apps/desktop/src/views/tasks/taskGroups.ts";
 import {
   canPark,
@@ -130,11 +130,14 @@ test("the sidebar is a map: every project, an empty one too, then the tasks in n
     tasksByProject([task("quiet", { id: "filed", project: "app" })], ["app"]).map((folder) => folder.id),
     ["app"],
   );
-  // The marks: one red dot for all that waits on the person, small dot, spinner, none; a folded folder's is its first row's.
+  // The marks: one for all that waits on the person, a failed task included; new reply, spinner, none. A folded
+  // folder's is its first row's.
   assert.deepEqual(
-    (["blocked", "yours", "running", "news", "quiet", "parked", "done"] as const).map((attention) => markOf({ attention })),
+    (["blocked", "yours", "running", "news", "quiet", "parked", "done"] as const).map((attention) => markOf(task(attention))),
     ["waiting", "waiting", "running", "news", "none", "none", "done"],
   );
+  assert.equal(markOf(task("blocked", { reason: "failed" })), "waiting");
+  assert.equal(folderMark(tasks.filter((x) => x.project === "site")), "waiting");
   assert.equal(folderMark(tasks.filter((x) => x.project === "app")), "waiting");
   assert.equal(folderMark(sent(task("running"), task("news"))), "news");
   assert.equal(folderMark(sent(task("quiet"), task("running"))), "running");
@@ -275,4 +278,14 @@ test("a finished task can be written in; a routine's run and a removed assistant
   assert.equal(isReadOnly("run-r1", undefined), true);
   assert.equal(isReadOnly("a1", { kind: "assistant", setup: "archived" }), true);
   assert.equal(isReadOnly("a1", { kind: "assistant", setup: "ready" }), false);
+});
+
+test("search marks a session as the sidebar marks its task, even while its turn runs on", () => {
+  assert.equal(sessionMark({ running: true, unread: true, setup: "ready" }, task("blocked")), "waiting");
+  assert.equal(sessionMark({ running: false, unread: true, setup: "ready" }, task("blocked", { reason: "failed" })), "waiting");
+  assert.equal(sessionMark({ running: true, unread: true, setup: "ready" }, task("running")), "running");
+  assert.equal(sessionMark({ running: false, unread: true, setup: "ready" }, task("news")), "news");
+  // What only the session knows.
+  assert.equal(sessionMark({ running: false, unread: false, setup: "failed" }, undefined), "waiting");
+  assert.equal(sessionMark({ running: false, unread: true, setup: "ready", unsentMessage: "hi" }, undefined), "waiting");
 });

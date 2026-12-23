@@ -133,7 +133,7 @@ struct NewTaskSheet: View {
                     if let errorText {
                         Label(errorText, systemImage: "exclamationmark.circle")
                             .font(GookoFont.meta)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.primary)
                             .padding(.horizontal, 20)
                     }
                 }

@@ -61,13 +61,13 @@ private struct ChatJobsSheet: View {
                 if let errorMessage = stopError ?? errorMessage {
                     Text(errorMessage)
                         .font(GookoFont.meta)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.primary)
                 }
                 ForEach(jobs ?? []) { job in
                     NavigationLink(value: job.id) { ChatJobRow(job: job) }
                         .swipeActions(edge: .trailing) {
                             if job.isRunning {
-                                Button(L10n.t("jobs.stop"), role: .destructive) { stop(job.id) }
+                                Button(L10n.t("jobs.stop")) { stop(job.id) }.tint(.gray)
                             }
                         }
                 }
@@ -85,7 +85,7 @@ private struct ChatJobsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.t("common.done")) { dismiss() }
+                    ConfirmButton(title: L10n.t("common.done")) { dismiss() }
                 }
             }
             .navigationDestination(for: String.self) { id in
@@ -150,7 +150,7 @@ private struct ChatJobStatus: View {
         TimelineView(.periodic(from: .now, by: job.isRunning ? 1 : 3600)) { context in
             Text(job.status(now: context.date))
                 .font(GookoFont.metaDigits)
-                .foregroundStyle(job.failed ? .red : .secondary)
+                .foregroundStyle(job.failed ? .primary : .secondary)
         }
     }
 }
@@ -209,11 +209,11 @@ private struct ChatJobDetail: View {
             }
             if job.isRunning {
                 Section {
-                    Button(L10n.t("jobs.stop"), role: .destructive, action: onStop)
+                    Button(L10n.t("jobs.stop"), action: onStop)
                         .font(GookoFont.body)
                         .disabled(stopping)
                 } footer: {
-                    if let errorMessage { Text(errorMessage).font(GookoFont.meta).foregroundStyle(.red) }
+                    if let errorMessage { Text(errorMessage).font(GookoFont.meta).foregroundStyle(.primary) }
                 }
             }
         }

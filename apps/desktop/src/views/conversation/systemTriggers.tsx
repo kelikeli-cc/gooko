@@ -91,7 +91,7 @@ export const StandaloneTriggerLine = memo(function StandaloneTriggerLine({
   const t = useT();
   const opens = Boolean(trigger.body) || jobsOf(details).length > 0;
   return (
-    <NotesLine label={triggerWords([trigger.line], t)} dot={anyFailed([trigger.line]) ? "quiet" : undefined} itemId={itemId} highlighted={highlighted}>
+    <NotesLine label={triggerWords([trigger.line], t)} dot={anyFailed([trigger.line]) ? "idle" : undefined} itemId={itemId} highlighted={highlighted}>
       {opens ? <TriggerDetailContent body={trigger.body} details={details} client={client} /> : null}
     </NotesLine>
   );

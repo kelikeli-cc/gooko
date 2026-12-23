@@ -57,7 +57,7 @@ struct NotificationSettingsView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(errorText)
                             .font(GookoFont.meta)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.primary)
                         Button(L10n.t("common.retry")) { Task { await reload() } }
                             .font(GookoFont.metaMedium)
                     }
@@ -112,7 +112,7 @@ struct NotificationSettingsView: View {
             case .sent:
                 Image(systemName: "checkmark")
                     .font(GookoFont.metaSemibold)
-                    .foregroundStyle(.green)
+                    .foregroundStyle(.primary)
             }
         }
         .disabled(testPushState == .sending || !canSendTestPush)
@@ -133,9 +133,7 @@ struct NotificationSettingsView: View {
                     HStack {
                         SettingsRowLabel(
                             title: L10n.t("push.allowButton"),
-                            systemImage: "bell.badge",
-                            iconTint: .accentColor,
-                            textTint: .accentColor
+                            systemImage: "bell.badge"
                         )
                         Spacer(minLength: 8)
                         if requestingPermission {
@@ -154,9 +152,7 @@ struct NotificationSettingsView: View {
                     HStack {
                         SettingsRowLabel(
                             title: L10n.t("push.openSystemSettings"),
-                            systemImage: "gear",
-                            iconTint: .accentColor,
-                            textTint: .accentColor
+                            systemImage: "gear"
                         )
                         Spacer(minLength: 8)
                         Image(systemName: "arrow.up.forward")
@@ -228,7 +224,7 @@ struct NotificationSettingsView: View {
             if let pushError = pm.lastError {
                 Text(pushError)
                     .font(GookoFont.meta)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.primary)
             } else if pm.isEntitled && pm.hostSupportsDirectForThisApp && pm.isAuthorized && pushSettingsLoaded
                 && pushEnabled
             {

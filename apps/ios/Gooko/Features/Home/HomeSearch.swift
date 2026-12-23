@@ -66,7 +66,7 @@ struct HomeSearchFilterBar: View {
                 } else if isOffline {
                     Text(L10n.t("common.offline"))
                         .font(GookoFont.badgeMedium)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.secondary)
                 }
                 Menu {
                     Picker(L10n.t("common.type"), selection: $scope) {
@@ -200,7 +200,8 @@ struct HomeSearchResults: View {
                 ConversationRow(
                     conversation: live,
                     projectBadgeTitle: project == nil ? projectTitle(live.project) : nil,
-                    draftPreview: appState.draftStore.draftPreview(for: live.id)
+                    draftPreview: appState.draftStore.draftPreview(for: live.id),
+                    task: appState.tasks.first { $0.id == live.id }
                 )
             } else if let hit {
                 SearchConversationHitRow(hit: hit, projectTitle: projectTitle(hit.project))
@@ -474,7 +475,7 @@ struct SearchMessageHitRow: View {
                 let upper = AttributedString.Index(stringRange.upperBound, within: attr)
             else { continue }
             attr[lower..<upper].font = GookoFont.secondarySemibold
-            attr[lower..<upper].backgroundColor = Color.accentColor.opacity(0.18)
+            attr[lower..<upper].backgroundColor = Color.primary.opacity(0.12)
         }
         return attr
     }

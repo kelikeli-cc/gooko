@@ -31,6 +31,7 @@
     "i18n:missing": "node scripts/i18n.mjs missing",
     "i18n:merge": "node scripts/i18n.mjs merge",
     "i18n:sort": "node scripts/i18n.mjs sort",
+    "colors:gen": "node scripts/colors.mjs gen",
     "i18n:gen": "node scripts/i18n.mjs gen",
     "prompt:audit": "node scripts/prompt-audit.mjs",
     "usage:report": "node scripts/usage-report.mjs",

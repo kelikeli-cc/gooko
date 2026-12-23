@@ -79,7 +79,7 @@ const markStyles = stylex.create({
   pending: { color: colors.muted },
   running: { color: colors.text },
   done: { color: colors.ok },
-  failed: { color: colors.danger },
+  failed: { color: colors.warn },
   skipped: { color: colors.muted },
 });
 

@@ -20,8 +20,7 @@ const styles = stylex.create({
   },
   open: { color: colors.ok },
   merged: { color: colors.merged },
-  failed: { color: colors.danger },
-  pending: { color: colors.warn },
+  failed: { color: colors.warn },
   closed: { textDecoration: "line-through" },
   sm: { fontSize: 11.5 },
   md: { fontSize: 12 },
@@ -47,7 +46,6 @@ export function PrMark({
         tone === "open" && styles.open,
         tone === "merged" && styles.merged,
         tone === "failed" && styles.failed,
-        tone === "pending" && styles.pending,
       )}
       data-tone={tone}
     >

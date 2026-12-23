@@ -99,8 +99,8 @@ export const styles = stylex.create({
     color: colors.muted,
     fontVariantNumeric: "tabular-nums",
   },
-  inboxCountDanger: {
-    color: colors.danger,
+  inboxCountWaiting: {
+    color: colors.warn,
     fontWeight: 500,
   },
   back: {
@@ -320,12 +320,12 @@ export const styles = stylex.create({
     transitionDuration: motion.fast,
   },
   navDraftTag: {
-    color: colors.warn,
+    color: colors.ink,
     fontWeight: 500,
     marginRight: 4,
   },
   navDraftMeta: {
-    color: colors.warn,
+    color: colors.ink,
     fontWeight: 500,
   },
   // Restored familiar 32px-avatar assistant row with title, relative timestamp, and 1-line preview.
@@ -407,7 +407,8 @@ export const styles = stylex.create({
       ":hover": "transparent",
     },
   },
-  sessionTitleUnread: {
+  // A row with a dot: what is new, waits on the person or went wrong.
+  sessionTitleMarked: {
     color: colors.strong,
     fontWeight: 500,
   },

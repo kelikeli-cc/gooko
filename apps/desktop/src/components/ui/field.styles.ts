@@ -1,5 +1,5 @@
 // Shared look of text fields, text areas, selects and number inputs (docs/design-system.md §8): 28 · 32 · 36 high,
-// a hairline shadow at rest, a firmer one on hover, a 1px ring when focused, a red one when invalid.
+// a hairline shadow at rest, a firmer one on hover, a 1px ring when focused, an amber one when invalid.
 import * as stylex from "@stylexjs/stylex";
 import { colors, layout, shadows, typography } from "@/theme/tokens.stylex";
 
@@ -76,7 +76,7 @@ export const fieldStyles = stylex.create({
     animationDuration: "260ms",
     animationTimingFunction: layout.ease,
   },
-  messageError: { color: colors.danger },
+  messageError: { color: colors.ink },
   count: {
     flex: "none",
     marginLeft: "auto",
@@ -86,7 +86,7 @@ export const fieldStyles = stylex.create({
     color: colors.muted,
   },
   countFull: { color: colors.ink },
-  countOver: { color: colors.danger },
+  countOver: { color: colors.warn },
   // A small button inside the field (clear, show the password, copy).
   action: {
     position: "relative",

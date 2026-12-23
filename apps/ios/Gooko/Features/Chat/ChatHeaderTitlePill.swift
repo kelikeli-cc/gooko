@@ -38,9 +38,7 @@ struct ChatHeaderTitlePill: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     if hasNews {
-                        Circle().fill(.blue)
-                            .frame(width: 6, height: 6)
-                            .accessibilityHidden(true)
+                        AlertDot(tone: .new)
                     }
                     if isMenu {
                         Image(systemName: "chevron.down")

@@ -204,7 +204,7 @@ export function PairDeviceDialog({
           )}
 
           <div {...stylex.props(styles.status)}>
-            <StatusText tone={expired ? "danger" : remaining < 90_000 ? "warn" : "muted"}>
+            <StatusText tone={remaining < 90_000 ? "warn" : "muted"}>
               {expired ? t("devices.pairExpired") : t("devices.pairExpiresIn", { time: formatCountdown(remaining) })}
             </StatusText>
             <span {...stylex.props(styles.fingerprint)} title={offer.fingerprint}>

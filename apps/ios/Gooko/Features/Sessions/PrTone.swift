@@ -16,11 +16,10 @@ extension PrTone {
 
     var color: Color {
         switch self {
-        case .open: .green
-        case .draft, .closed: .secondary
-        case .merged: .purple
-        case .failed: .red
-        case .pending: .orange
+        case .open: Color(uiColor: Palette.ok)
+        case .draft, .closed, .pending: .secondary
+        case .merged: Color(uiColor: Palette.merged)
+        case .failed: AlertTone.waiting.ink
         }
     }
 }
@@ -48,7 +47,7 @@ struct PrStatusTag: View {
 
     var body: some View {
         let tone = pr.tone ?? .open
-        let ink: Color = tone == .failed ? .red : .secondary
+        let ink: Color = tone == .failed ? tone.color : .secondary
         HStack(spacing: 5) {
             Circle()
                 .fill(tone.color)
