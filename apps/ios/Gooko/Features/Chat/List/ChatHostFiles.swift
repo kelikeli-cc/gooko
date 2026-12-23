@@ -205,8 +205,9 @@ final class HostFilePreviewController: QLPreviewController, QLPreviewControllerD
         // To the end of a line, or at least not through the middle of a character.
         if let end = data.lastIndex(of: UInt8(ascii: "\n")) {
             data = data.prefix(through: end)
-        } else if let end = data.lastIndex(where: { $0 < 0x80 }) {
-            data = data.prefix(through: end)
+        } else if let last = data.lastIndex(where: { $0 & 0xC0 != 0x80 }) {
+            // Where the last character starts; the rest of it may have been cut off.
+            data = data.prefix(upTo: last)
         }
         let start = file.deletingLastPathComponent()
             .appendingPathComponent("\(file.deletingPathExtension().lastPathComponent)-start.txt")
