@@ -389,24 +389,29 @@ export async function borrowPi<T>(r: Runtime, ask: () => Promise<T>, recycle: (i
  * Marked to relaunch while busy (`recycle`) and now between turns: work queued meanwhile (a wake, routine results) kept
  * it from closing at the end of the run, and goes to a new child rather than this one.
  */
-export const isOutdated = (r: Runtime): boolean => Boolean(r.process === "ready" && r.pi?.running && r.stale && !hasActiveRun(r.runs));
+export const isOutdated = (r: Runtime): boolean => Boolean(r.process === "ready" && r.pi?.running && r.stale && !r.retired && !hasActiveRun(r.runs));
 
 /** Stops an outdated child once it has answered what it is being asked; false when it turns out to be in a run. */
 export async function stopOutdated(r: Runtime): Promise<boolean> {
-  while (r.borrowed.size > 0) await Promise.allSettled(r.borrowed);
-  const { pi } = r;
-  if (!pi || !isOutdated(r)) return true;
-  // Pi's own state has the last word: a run it has begun shows here only from agent_start.
-  const state = await borrowPi(
-    r,
-    () => pi.getState(),
-    async () => undefined,
-  );
-  if (r.pi !== pi || !isOutdated(r)) return true;
-  if (state.isStreaming || state.isCompacting) return false;
-  clearTimeout(r.idleTimer);
-  await closeRuntimePi(r, pi);
-  return true;
+  while (true) {
+    while (r.borrowed.size > 0) await Promise.allSettled(r.borrowed);
+    const { pi } = r;
+    if (!pi || !isOutdated(r)) return true;
+    // Pi's own state has the last word: a run it has begun shows here only from agent_start.
+    const state = await borrowPi(
+      r,
+      () => pi.getState(),
+      async () => undefined,
+    ).catch((error) => {
+      if (pi.running) throw error;
+    });
+    if (!state || r.pi !== pi || !isOutdated(r)) return true;
+    if (state.isStreaming || state.isCompacting) return false;
+    if (r.borrowed.size > 0) continue; // asked something else meanwhile
+    clearTimeout(r.idleTimer);
+    await closeRuntimePi(r, pi);
+    return true;
+  }
 }
 
 /** Stops `pi` after a final projection sync; a start of the same conversation waits for this. */
