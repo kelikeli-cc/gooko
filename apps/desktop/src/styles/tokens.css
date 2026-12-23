@@ -76,7 +76,6 @@
   /* Level 1 (menus, popovers, toasts) and level 2 (dialogs): docs/design-system.md §2. */
   --pop-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 4px 16px -4px rgba(0, 0, 0, 0.1);
   --modal-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 12px 32px -8px rgba(0, 0, 0, 0.16);
-  --search-hover-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.08);
   --head-height: 48px;
   --gap: 8px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -117,7 +116,6 @@
   --card-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1);
   --pop-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 8px 24px -6px rgba(0, 0, 0, 0.4);
   --modal-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 16px 40px -10px rgba(0, 0, 0, 0.48);
-  --search-hover-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 1px 3px rgba(0, 0, 0, 0.5);
   --control-shadow: 0 0 0 0.5px var(--line), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
   --control-shadow-hover: 0 0 0 0.5px var(--line-strong), 0 1px 2px 0 rgba(0, 0, 0, 0.4);
   --thumb-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 0 0.5px var(--line-strong);

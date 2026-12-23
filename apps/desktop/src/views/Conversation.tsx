@@ -202,7 +202,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const stoppedInfo = useMemo(() => (stopNote && stopNote.kind !== "error" ? { kind: stopNote.kind, latest: isLatest } : undefined), [stopNote, isLatest]);
   useRevealSteps(revealSeq, entries, filteredSegments, folded.folded, setOpen);
   const showLiveLoader = streaming && segments.length === 0;
-  // The turn waits on the card it asked after writing something: no steps head it, so a line of its own says so (R7).
+  // The turn waits on the card it asked after writing something: no steps head it, so a line of its own says so.
   const waitingAfterText = streaming && Boolean(pendingAskCallId) && filteredSegments.at(-1)?.kind === "text";
   // Once the user answers via the structured card and that message was absorbed into this turn,
   // render the merged inline decision receipt inside this turn instead of a separate user bubble + standalone asked pill.

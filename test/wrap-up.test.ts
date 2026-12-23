@@ -184,7 +184,7 @@ describe("Dock.next", () => {
     assert.equal(dockNextOf(rows(user, assistant([said(), call({ todo: "看看" })]), result())), undefined);
   });
 
-  it("stays past a compaction, a notice or a setting change after the reply (R4), not past a new message or trigger", () => {
+  it("stays past a compaction, a notice or a setting change after the reply, not past a new message or trigger", () => {
     const base = [assistant(OFFER), result()];
     const followedBy = (...more: unknown[]) => dockNextOf(rows(...base, ...more))?.callId;
     assert.equal(followedBy({ type: "compaction", summary: "s" }), "w1");

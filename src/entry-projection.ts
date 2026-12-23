@@ -1,5 +1,5 @@
 // Single-pass server projection from stored Pi `EntryRow`s into protocol v12 `ProjectedEntry` union items.
-// Raw Pi JSONL stays untouched in SQLite (D10); user text comes from `commands.command` (when command-linked),
+// Raw Pi JSONL stays untouched in SQLite; user text comes from `commands.command` (when command-linked),
 // files come from `file_refs JOIN files`, and assistant Markdown targets are rewritten via `mdast-util-from-markdown`.
 
 import { fitToolArgs } from "./conversation-fit.ts";

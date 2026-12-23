@@ -147,8 +147,6 @@ export async function handleGookoRequest(
 async function handleCoreRequest(ctx: GookoRequestContext, method: MethodsIn<"core">, { params, client }: RequestCall): Promise<unknown> {
   const { str, bool, need } = makeParamHelpers(params);
   switch (method) {
-    case "list_assistants":
-      return { assistants: ctx.assistants() };
     case "save_assistant": {
       const assistant = await ctx.saveAssistant({
         id: str("id") || undefined,

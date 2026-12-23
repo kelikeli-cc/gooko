@@ -83,7 +83,6 @@ export const shadows = stylex.defineConsts({
   card: "var(--card-shadow)",
   composer: "var(--composer-shadow)",
   pop: "var(--pop-shadow)",
-  searchHover: "var(--search-hover-shadow)",
   /** Level 2: dialogs (docs/design-system.md §2). */
   modal: "var(--modal-shadow)",
   /** A secondary button or a field at rest, and hovered. */
@@ -120,8 +119,6 @@ export const overlay = stylex.defineConsts({
   /** Behind a video while it loads. */
   stage: "#000000",
   /** A pill on the dark bubble. */
-  chip: "rgba(255, 255, 255, 0.14)",
-  chipHover: "rgba(255, 255, 255, 0.22)",
 });
 
 /** Fixed light/dark miniature-window colors for the appearance theme cards (same palette as tokens.css). */

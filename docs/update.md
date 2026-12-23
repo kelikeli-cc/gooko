@@ -165,7 +165,7 @@ with `--ref <the commit the owner was shown>`.
   delivered with the owner's next message; the server looks for unreported runs at start and when a run ends
   without a restart. The Settings row shows the same outcome.
 
-The iOS app has no row or card yet; it shows the tool call as a step.
+The iOS app asks with a card of its own (`apps/ios/Gooko/App/AppState+Dock.swift`) and has no row in Settings.
 
 ## While the server is held and restarts
 

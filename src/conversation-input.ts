@@ -37,7 +37,7 @@ export interface CommandInputMeta {
   readonly sender?: QueuedSender;
   /** True when Pi should receive `[From assistant X]\n` before the peer prompt body. */
   readonly includeAssistantPrefix?: boolean;
-  /** D16: if true, refuse cleanly at delivery time (`not_running`) unless the conversation is currently running a turn. */
+  /** If true, refuse cleanly at delivery time (`not_running`) unless the conversation is currently running a turn. */
   readonly onlyIfRunning?: boolean;
   /** Refused rather than taking up again what its person finished, also when that is while it waits (they did not ask for it). */
   readonly onlyIfOpen?: boolean;

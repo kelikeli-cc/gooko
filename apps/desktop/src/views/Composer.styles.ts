@@ -181,18 +181,6 @@ export const composerStyles = stylex.create({
     paddingBlock: 6,
     paddingInline: 6,
   },
-  left: {
-    display: "flex",
-    alignItems: "center",
-    gap: 4,
-    minWidth: 0,
-  },
-  right: {
-    display: "flex",
-    alignItems: "center",
-    gap: 4,
-    minWidth: 0,
-  },
   note: {
     paddingTop: 8,
     paddingRight: 14,
@@ -200,74 +188,6 @@ export const composerStyles = stylex.create({
     paddingLeft: 14,
     fontSize: 12,
     color: colors.muted,
-  },
-  chip: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 6,
-    minWidth: 0,
-    maxWidth: 300,
-    height: 26,
-    paddingTop: 0,
-    paddingRight: 8,
-    paddingBottom: 0,
-    paddingLeft: 7,
-    borderWidth: 0,
-    borderRadius: radii.sm,
-    backgroundColor: {
-      default: "transparent",
-      ":hover": colors.hover,
-    },
-    fontSize: 12,
-    color: {
-      default: colors.muted,
-      ":hover": colors.ink,
-    },
-    whiteSpace: "nowrap",
-    transitionProperty: "background-color, color",
-    transitionDuration: "120ms",
-    transitionTimingFunction: "ease",
-  },
-  chipActive: {
-    backgroundColor: {
-      default: colors.select,
-      ":hover": colors.hover,
-    },
-    color: {
-      default: colors.strong,
-      ":hover": colors.ink,
-    },
-  },
-  chipExpanded: {
-    backgroundColor: colors.hover,
-    color: colors.ink,
-  },
-  chipLabel: {
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-  },
-  chipSvg: {
-    flexShrink: 0,
-  },
-  chipIcon: {
-    paddingRight: 7,
-    paddingLeft: 7,
-  },
-  chipCaret: {
-    flexShrink: 0,
-    opacity: 0.6,
-    marginLeft: -2,
-  },
-  menuSearch: {
-    width: "100%",
-    paddingTop: 2,
-    paddingRight: 2,
-    paddingBottom: 6,
-    paddingLeft: 2,
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: colors.line,
-    marginBottom: 4,
   },
   files: {
     display: "flex",

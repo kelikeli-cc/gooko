@@ -268,7 +268,7 @@ test("pending ask_user survives system wakes and unheld peer messages, but clear
     assert.deepEqual(attn.questionSummaries("c1"), ["检查范围：检查范围怎么补？"]);
   }
 
-  // Unheld peer message cannot supersede the question (Invariant #4).
+  // Unheld peer message cannot supersede the question.
   applyInputToAttention(attn, { conversationId: "c1", commandKey: "k-peer-unheld", origin: "assistant:peer-1", intent: "peer" });
   assert.equal(attn.openItems("c1")[0]?.id, "tc-src-1");
   assert.deepEqual(attn.questionSummaries("c1"), ["检查范围：检查范围怎么补？"]);

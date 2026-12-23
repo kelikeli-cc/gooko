@@ -155,5 +155,5 @@ Live operational state (such as running background commands) belongs in a transi
 settled, not in chat messages.
 
 **Adding a new event type:** register every new `customType` in `CUSTOM_MESSAGE_POLICIES` and every new
-`{ kind: "system", id }` sender in `SYSTEM_SENDER_POLICIES` inside `src/shared/timeline-events.ts` (`scripts/guard.mjs`
+input intent in `INTENT_POLICIES` inside `src/shared/timeline-events.ts` (`scripts/guard.mjs`
 fails `pnpm check` if an unregistered one is emitted). System events can never use right-aligned user bubbles.

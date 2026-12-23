@@ -245,21 +245,6 @@ struct MessageParserTests {
         #expect(longBody == long)
     }
 
-    @Test("Extracts host paths from Markdown image URLs and ignores remote HTTP URLs")
-    func extractsHostPathsFromMarkdownImageURLs() throws {
-        let abs = try #require(URL(string: "/Users/test/.gooko/sessions/main/evidence/desktop-full-2.png"))
-        #expect(MarkdownImagePath.hostPath(from: abs) == "/Users/test/.gooko/sessions/main/evidence/desktop-full-2.png")
-
-        let tilde = try #require(URL(string: "~/.gooko/uploads/main/a%20b.png"))
-        #expect(MarkdownImagePath.hostPath(from: tilde) == "~/.gooko/uploads/main/a b.png")
-
-        let fileURL = try #require(URL(string: "file:///Users/test/.gooko/uploads/shot.png"))
-        #expect(MarkdownImagePath.hostPath(from: fileURL) == "/Users/test/.gooko/uploads/shot.png")
-
-        let https = try #require(URL(string: "https://example.com/a.png"))
-        #expect(MarkdownImagePath.hostPath(from: https) == nil)
-    }
-
     @Test("Extracts tool-result images and deduplicates files already embedded in Markdown")
     func extractsAndDeduplicatesToolImages() {
         let idA = String(repeating: "a", count: 64)

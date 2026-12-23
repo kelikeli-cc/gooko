@@ -228,7 +228,7 @@ export class Gooko {
     );
     cleanFilesTmpDir(home);
     this.#secrets = options.secrets ?? new SecretVaults(home, store);
-    // D7: retire pre-restart `update` cards before clients connect or timers arm (callbacks wire after boot init).
+    // Retire pre-restart `update` cards before clients connect or timers arm (callbacks wire after boot init).
     store.attention.retireUpdatesOnBoot();
     this.#wakeGate = new WakeGate({
       isArchived: (id) => !store.conversation(id) || store.conversation(id)?.status === "archived" || store.tasks.finishedByPerson(id),
@@ -280,7 +280,7 @@ export class Gooko {
       noteTo: (id, subject, text) => this.#noteTo(id, subject, text, false),
       sweepPushOrphans: () => this.push.sweepOrphans(),
     });
-    // Ordered conversation retirement cleanup shared by session archival and assistant deletion (plan §7).
+    // Ordered conversation retirement cleanup shared by session archival and assistant deletion.
     this.#teardown
       .addSync("leases", (id) => this.#leases.releaseAll(id))
       .addSync("computer", (id) => this.#computer.releaseConversation(id))
@@ -1097,7 +1097,7 @@ export class Gooko {
     }
     if (row.kind !== "session") return;
     if (!continuing) {
-      // The to-do line it ended on is its task's mark from now on (D29), before anything reads the task below.
+      // The to-do line it ended on is its task's mark from now on, before anything reads the task below.
       this.tasks.turnEnded(row.id, run.actors.some((actor) => actor.kind === "owner") ? "session_person" : "session", run.fromSeq);
       this.#pump.poke(row.id);
       this.#prFollow.settled(row.id);

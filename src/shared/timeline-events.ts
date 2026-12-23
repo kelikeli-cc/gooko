@@ -1,6 +1,6 @@
 // Canonical placement policy for every non-human timeline entry in Gooko:
 // - `CUSTOM_MESSAGE_POLICIES`: every Pi `custom_message` (`customType`)
-// - `INTENT_POLICIES`: every `InputIntent` recorded on `commands` / `entries` (P2)
+// - `INTENT_POLICIES`: every `InputIntent` recorded on `commands` / `entries`
 //
 // `scripts/guard.mjs` checks that every `customType` and `intent` emitted in `src/` or `extensions/` is
 // registered here. System events are NEVER right-aligned user bubbles: they either stay hidden, fold into the turn's
@@ -236,14 +236,4 @@ export function isVisibleNotesRest(entry: TimelineEntryLike, longTerm: boolean):
 export function visiblePendingNotes(notes: readonly PendingNoteSummary[], longTerm: boolean): readonly PendingNoteSummary[] {
   if (!longTerm) return notes;
   return notes.filter((note) => note.routine !== undefined);
-}
-
-/** Converts a peer `EntryFrom` into the `QueuedSender` shape expected by avatar/eyebrow components. */
-export function peerSenderFromEntry(from: EntryFrom | undefined): QueuedSender | undefined {
-  if (from?.intent !== "peer") return undefined;
-  const conversationId = from.conversationId ?? (from.origin.startsWith("assistant:") ? from.origin.slice("assistant:".length) : "");
-  const id = from.id ?? conversationId;
-  const name = from.name ?? id;
-  if (!id || !name) return undefined;
-  return { kind: "assistant", id, conversationId, name };
 }

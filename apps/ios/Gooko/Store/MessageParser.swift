@@ -27,24 +27,6 @@ public struct AssistantToolImage: Sendable, Equatable, Identifiable {
     }
 }
 
-public enum MarkdownImagePath {
-    /// Extracts a host filesystem path from a Markdown image URL, or returns `nil` for remote HTTP(S) URLs.
-    public static func hostPath(from url: URL) -> String? {
-        if url.isFileURL {
-            return url.path
-        }
-        guard url.scheme == nil else {
-            return nil
-        }
-        let raw = url.absoluteString.removingPercentEncoding ?? url.absoluteString
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.hasPrefix("/") || trimmed.hasPrefix("~/") {
-            return trimmed
-        }
-        return nil
-    }
-}
-
 public enum ProcessStep: Sendable, Equatable, Identifiable {
     case thinking(id: String, text: String)
     case narration(id: String, text: String)
@@ -207,22 +189,8 @@ public struct ToolResultSummary: Sendable, Equatable {
     }
 }
 
-/// Pure Swift 6 display-item builder consuming server-projected protocol v12 `ProjectedEntry` values.
+/// Pure Swift 6 display-item builder consuming server-projected `ProjectedEntry` values.
 public enum MessageParser {
-    private static let isoFractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
-    private static let isoPlain = Date.ISO8601FormatStyle(includingFractionalSeconds: false)
-
-    public static func parseTimestampMs(_ raw: String?) -> Double? {
-        guard let raw, !raw.isEmpty else { return nil }
-        if let date = try? isoFractional.parse(raw) {
-            return date.timeIntervalSince1970 * 1000
-        }
-        if let date = try? isoPlain.parse(raw) {
-            return date.timeIntervalSince1970 * 1000
-        }
-        return nil
-    }
-
     private static func formatClock(fromMs ms: Double?) -> String? {
         guard let ms else { return nil }
         let date = Date(timeIntervalSince1970: ms / 1000)

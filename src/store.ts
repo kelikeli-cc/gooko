@@ -537,15 +537,6 @@ export class Store {
     return Boolean(this.#db.prepare(sql).get(ownerConversation, excludeId ?? "", ...(among ?? [])));
   }
 
-  /** Active follow-up sessions owned by `ownerConversation` (excluding archived/runs). */
-  activeFollowUpSessions(ownerConversation: string, excludeId?: string): ConversationRow[] {
-    return asRows<ConversationSql>(
-      this.#stmt(
-        `${CONVERSATION_SELECT} WHERE kind = 'session' AND status != 'archived' AND follow_up = 1 AND owner_conversation = ? AND id != ? ORDER BY created_at`,
-      ).all(ownerConversation, excludeId ?? ""),
-    ).map(toConversation);
-  }
-
   /** The first prompt was handed to Pi (or replaced by something the owner sent). */
   clearFirstMessage(id: string): boolean {
     const cleared =
@@ -625,26 +616,6 @@ export class Store {
 
   setExtraDirs(id: string, extraDirs: readonly string[]): void {
     this.#db.prepare("UPDATE conversations SET extra_dirs = ? WHERE id = ?").run(extraDirs.length ? JSON.stringify(extraDirs) : null, id);
-  }
-
-  /** The text of the newest user or assistant message among the last few entries (for a one-line preview). */
-  lastMessageText(conversationId: string): { role: string; text: string } | undefined {
-    const rows = this.#db
-      .prepare(
-        `SELECT e.entry, cmd.command AS cmd_json
-         FROM entries e
-         LEFT JOIN commands cmd ON cmd.key = e.command_key
-         WHERE e.conversation_id = ?
-         ORDER BY e.seq DESC
-         LIMIT 12`,
-      )
-      .all(conversationId) as { entry: string; cmd_json: string | null }[];
-    for (const row of rows) {
-      const cmdMessage = row.cmd_json ? extractCommandUserPayload(row.cmd_json).message : undefined;
-      const parsed = extractPreview(JSON.parse(row.entry), cmdMessage);
-      if (parsed) return parsed;
-    }
-    return undefined;
   }
 
   /** Re-indexes `file_refs` entities in SearchIndex for an entry after async/sync file scanning finishes. */
@@ -1010,10 +981,6 @@ export class Store {
     this.#search.startBackfill(signal);
   }
 
-  backfillSearchSync(): number {
-    return this.#search.backfillAllSync();
-  }
-
   entryCount(conversationId: string): number {
     return (this.#stmt("SELECT COUNT(*) AS n FROM entries WHERE conversation_id = ?").get(conversationId) as { n: number }).n;
   }
@@ -1152,10 +1119,6 @@ export class Store {
   disableTaskSchedules(taskId: string, now = Date.now()): number {
     const sql = "UPDATE schedules SET enabled = 0, next_run_at = NULL, updated_at = ? WHERE task_id = ? AND enabled = 1";
     return Number(this.#db.prepare(sql).run(now, taskId).changes);
-  }
-
-  setScheduleOwner(id: string, userId: string): void {
-    this.#db.prepare("UPDATE schedules SET user_id = ? WHERE id = ?").run(userId, id);
   }
 
   /** The person a routine belongs to; undefined when there is no such routine. */

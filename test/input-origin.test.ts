@@ -19,7 +19,7 @@ import { formatCommandKeyMarker } from "../src/gooko/input-format.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import type { AnswerItem, InputDetails, ServerMessage } from "../src/protocol.ts";
 import { parseMessage } from "../src/server-parse.ts";
-import { isTriggerIntent, peerSenderFromEntry } from "../src/shared/timeline-events.ts";
+import { isTriggerIntent } from "../src/shared/timeline-events.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
 
 const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-pi.mjs", import.meta.url));
@@ -102,7 +102,6 @@ test("projection strips legacy pre-v8 tags without mutating stored JSON and degr
   const user5 = bySeq(5);
   assert.equal(user5.kind, "user");
   assert.equal(user5.text, "已回复你的问题：\n- **Plan**: Ship it");
-  assert.equal(peerSenderFromEntry({ origin: "assistant:assistant_pip", intent: "peer", name: "Pip" })?.name, "Pip");
 
   // The stored entry still holds what the model read, prefix included.
   const rawStored = (checkDb.prepare("SELECT entry FROM entries WHERE conversation_id = ? AND seq = 2").get(TEST_MAIN) as { entry: string }).entry;

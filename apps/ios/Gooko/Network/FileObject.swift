@@ -52,10 +52,6 @@ public struct FileObject: Codable, Sendable, Equatable, Hashable, Identifiable {
         guard let width, let height, width > 0, height > 0 else { return nil }
         return CGFloat(width) / CGFloat(height)
     }
-
-    public var inputSpec: FileInputSpec {
-        FileInputSpec(id: id, name: name)
-    }
 }
 
 /// Client-to-server file reference sent on `command`, `save_draft`, `update_queue`, and `create_session`.
@@ -78,8 +74,6 @@ public struct ToolFileItem: Codable, Sendable, Equatable, Hashable {
         self.file = file
         self.source = source
     }
-
-    public var isInline: Bool { source == "inline" }
 }
 
 /// Parsed `gooko://` resource URI (`files`, `fs`, `pending`, or trapped `unknown`).

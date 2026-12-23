@@ -186,7 +186,7 @@ public enum Command: Sendable, Equatable, Encodable {
     }
 }
 
-// MARK: - Unified Attention & Dock State (P3, aligned with src/protocol.ts)
+// MARK: - Unified Attention & Dock State (aligned with src/protocol.ts)
 
 public struct PendingUpdateCard: Codable, Sendable, Equatable {
     public let request: String

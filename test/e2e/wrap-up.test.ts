@@ -1,7 +1,7 @@
 // Real Pi E2E for the line under a turn's last reply: a reply
 // written before `wrap_up` ends the turn there; a call made alone comes before the closing message. Either way the turn
 // shows no step for it, keeps its to-do on the reply and offers its quick replies in the dock
-// (broadcast when the turn ends, R3); a tap answers it once, however many devices tap.
+// (broadcast when the turn ends); a tap answers it once, however many devices tap.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Dock, ProjectedEntry } from "../../src/protocol.ts";

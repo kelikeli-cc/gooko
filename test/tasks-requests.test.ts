@@ -199,7 +199,7 @@ test("a task as the apps get it: what its card shows, nothing that is not set", 
   now += 2;
   const woke = taskInfoOf(tasks.get(made.id)!);
   assert.deepEqual([woke.attention, woke.reason, woke.line, woke.parkedAt, woke.parkNote], ["yours", "woke", "看一眼", undefined, undefined]);
-  // Finished by the server (P2): said, so it can be undone in one step.
+  // Finished by the server: said, so it can be undone in one step.
   const auto = taskInfoOf(tasks.close(made.id, DONE_BY_SERVER));
   assert.deepEqual([auto.attention, auto.auto], ["done", true]);
   assert.equal(taskInfoOf(tasks.reopen(made.id)).auto, undefined);

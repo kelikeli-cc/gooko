@@ -639,45 +639,12 @@ export class FilesStore {
     upsertFile(this.db, input);
   }
 
-  getFile(id: string): StoredFileRecord | undefined {
-    return getStoredFile(this.db, id);
-  }
-
   insertRef(input: InsertFileRefInput): boolean {
     return insertFileRef(this.db, input);
   }
 
   replaceAvatarRef(conversationId: string, fileId: string | undefined, now = Date.now()): void {
     replaceAvatarRef(this.db, conversationId, fileId, now);
-  }
-
-  syncDraftRefs(conversationId: string, files: readonly { readonly id: string; readonly name: string; readonly mediaType: string }[], now = Date.now()): void {
-    syncDraftFileRefs(this.db, conversationId, files, now);
-  }
-
-  setCommandRefs(
-    conversationId: string,
-    commandKey: string,
-    files: readonly { readonly id: string; readonly name: string; readonly mediaType: string }[],
-    now = Date.now(),
-  ): void {
-    setCommandFileRefs(this.db, conversationId, commandKey, files, now);
-  }
-
-  deleteCommandRefs(conversationId: string, commandKey: string): void {
-    deleteCommandFileRefs(this.db, conversationId, commandKey);
-  }
-
-  bindCommandRefsToEntry(conversationId: string, commandKey: string, entryId: string, now = Date.now()): void {
-    bindCommandFileRefsToEntry(this.db, conversationId, commandKey, entryId, now);
-  }
-
-  setFirstAttachmentRefs(
-    conversationId: string,
-    files: readonly { readonly id: string; readonly name: string; readonly mediaType: string }[],
-    now = Date.now(),
-  ): void {
-    setFirstAttachmentFileRefs(this.db, conversationId, files, now);
   }
 
   deleteTemporaryConversationRefs(conversationId: string): void {
@@ -700,16 +667,8 @@ export class FilesStore {
     return queryEntryFileRefs(this.db, conversationId, entryIds);
   }
 
-  conversationFiles(conversationId: string, options?: { readonly role?: FileRole; readonly limit?: number; readonly cursor?: string }): ConversationFilesPage {
-    return queryConversationFiles(this.db, conversationId, options);
-  }
-
   scanStates(conversationId: string, entryIds: readonly string[]): Map<string, FileScanState> {
     return queryFileScanStates(this.db, conversationId, entryIds);
-  }
-
-  pendingEntries(conversationId: string, maxAttempts = 5, maxAgeMs = 7 * 86_400_000, now = Date.now()) {
-    return queryPendingFileEntries(this.db, conversationId, maxAttempts, maxAgeMs, now);
   }
 
   writeScan(
@@ -726,9 +685,5 @@ export class FilesStore {
 
   mediaRev(conversationId: string): number {
     return getConversationMediaRev(this.db, conversationId);
-  }
-
-  bumpMediaRev(conversationId: string): number {
-    return bumpConversationMediaRev(this.db, conversationId);
   }
 }
