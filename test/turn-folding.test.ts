@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   attachThoughtsToNarration,
-  computeTurnDurationMs,
   foldThoughts,
   foldTurnSegments,
   formatSeconds,
@@ -72,21 +71,12 @@ describe("Codex-style turn folding and duration helpers", () => {
     assert.equal(res.finalText?.text, "Real answer");
   });
 
-  it("computes and formats turn duration cleanly across Chinese and English", () => {
-    const t0 = Date.parse("2026-11-27T10:00:00Z");
-    const t1 = Date.parse("2026-11-27T10:00:25Z");
-    const t2 = Date.parse("2026-11-27T10:05:48Z");
-    const ms = computeTurnDurationMs({ triggerTimestamp: t0, entryTimestamps: [t1, t2], toolResultTimestamps: [] });
-    assert.equal(ms, 348_000);
-    assert.equal(formatTurnDuration(ms!, "zh-CN"), "5分钟48秒");
-    assert.equal(formatTurnDuration(ms!, "en"), "5m 48s");
+  it("words a turn's duration cleanly across Chinese and English", () => {
+    assert.equal(formatTurnDuration(348_000, "zh-CN"), "5分钟48秒");
+    assert.equal(formatTurnDuration(348_000, "en"), "5m 48s");
     // Any other language in its own words (Intl.DurationFormat), not English's.
-    assert.equal(formatTurnDuration(ms!, "ja"), "5m48s");
+    assert.equal(formatTurnDuration(348_000, "ja"), "5m48s");
 
-    // Ignores stale trigger timestamps older than 15 minutes before the first assistant entry.
-    const staleTrigger = Date.parse("2026-11-27T09:00:00Z");
-    const ms2 = computeTurnDurationMs({ triggerTimestamp: staleTrigger, entryTimestamps: [t1, t2], toolResultTimestamps: [] });
-    assert.equal(ms2, 323_000);
     assert.equal(formatTurnDuration(42_000, "zh-CN"), "42秒");
     assert.equal(formatTurnDuration(42_000, "en"), "42s");
     assert.equal(formatTurnDuration(3_720_000, "zh-CN"), "1小时2分钟");

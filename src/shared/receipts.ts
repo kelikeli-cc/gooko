@@ -1,6 +1,7 @@
 // What a maintenance tool call changed (the profile, a memory file, a project, an action, a skill, a scheduled task),
 // read once from the call's whole arguments and its result. The server hangs it on the call's result
-// (`tool_result.receipt`); a client joins the receipts of one turn (`mergeReceipts`) and words them.
+// (`tool_result.receipt`), joined with what the same turn changed of the same thing before (`joinReceipts`); a client
+// words the last one of each thing.
 
 import { safeSlice } from "./message-format.ts";
 
@@ -226,23 +227,20 @@ function mergePreview(prev: ReceiptPreview | undefined, next: ReceiptPreview | u
 }
 
 /**
- * The receipts of one turn, in the order of their calls, as shown: calls that changed the same thing (`key`) are one
- * receipt, at the place of the first. Its detail is the last one given; two edits show their changes together (eight
- * at most), and a later whole write, or an edit after a write, replaces the preview.
+ * What two calls of one turn that changed the same thing (`key`) come to: the last detail given; two edits show their
+ * changes together (eight at most), and a later whole write, or an edit after a write, replaces the preview.
  */
-export function mergeReceipts(receipts: readonly ToolReceipt[]): ToolReceipt[] {
-  const out: ToolReceipt[] = [];
-  const indexByKey = new Map<string, number>();
-  for (const receipt of receipts) {
-    const at = indexByKey.get(receipt.key);
-    if (at === undefined) {
-      indexByKey.set(receipt.key, out.length);
-      out.push(receipt);
-      continue;
-    }
-    const first = out[at]!;
-    const preview = mergePreview(first.preview, receipt.preview);
-    out[at] = { ...first, ...(receipt.detail ? { detail: receipt.detail } : {}), ...(preview ? { preview } : {}) };
-  }
-  return out;
+export function joinReceipts(prev: ToolReceipt | undefined, next: ToolReceipt): ToolReceipt {
+  if (!prev) return next;
+  const preview = mergePreview(prev.preview, next.preview);
+  return { ...prev, ...(next.detail ? { detail: next.detail } : {}), ...(preview ? { preview } : {}) };
+}
+
+/**
+ * The receipts a turn shows, of its results' in order: one for each thing changed, at the place of its first call. The
+ * last one given stands for them all: the server joined those before it (`joinReceipts`).
+ */
+export function latestReceipts(receipts: readonly ToolReceipt[]): ToolReceipt[] {
+  // A key set again keeps its place in a Map.
+  return [...new Map(receipts.map((receipt) => [receipt.key, receipt])).values()];
 }

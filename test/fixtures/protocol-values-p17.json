@@ -1,0 +1,18 @@
+{
+  "ProjectedEntry.kind": ["assistant", "compaction", "hidden", "notice", "tool_result", "trigger", "user"],
+  "AssistantPart.type": ["text", "thinking", "tool_call"],
+  "DraftPart.type": ["text", "thinking", "tool_call"],
+  "EntryStop.kind": ["aborted", "error", "length"],
+  "ModelErrorKind": ["auth", "context_length", "network", "overloaded", "quota", "rate_limit", "rejected", "server", "timeout"],
+  "InputDetails.kind": ["answer", "handover", "job", "peer", "pr_follow", "secret_resume"],
+  "ProjectedNotice.kind": ["dream", "extension_error", "notes", "routine_result"],
+  "AttentionKind": ["question", "secret", "update"],
+  "DockNotice.kind": ["mcp_signin", "routine_secret"],
+  "PendingDecisionQuestion.kind": ["approval", "decision"],
+  "SecretScope": ["hour", "permanent", "session"],
+  "DevicePlatform": ["android", "ios", "linux", "macos", "unknown", "web", "windows"],
+  "ConversationInfo.kind": ["assistant", "main", "run", "session"],
+  "AvatarShape.kind": ["circle", "ellipse", "path"],
+  "AvatarSpec.kind": ["art", "image", "monogram", "preset"],
+  "ReceiptKind": ["action", "action-delete", "memory", "profile", "project", "schedule", "schedule-delete", "skill", "skill-delete"]
+}

@@ -180,6 +180,7 @@ function tooLargeFallback(entry: ProjectedEntry): ProjectedEntry {
         kind: "assistant",
         parts: [{ type: "text", text: placeholder }],
         ...(entry.todo ? { todo: entry.todo } : {}),
+        ...(entry.turnMs !== undefined ? { turnMs: entry.turnMs } : {}),
         ...(entry.stop ? { stop: entry.stop } : {}),
         ...(entry.expectingTools ? { expectingTools: true } : {}),
         tooLarge: true,
@@ -195,6 +196,7 @@ function tooLargeFallback(entry: ProjectedEntry): ProjectedEntry {
         isError: entry.isError,
         ...(entry.aborted ? { aborted: true } : {}),
         ...(entry.durationMs !== undefined ? { durationMs: entry.durationMs } : {}),
+        ...(entry.turnMs !== undefined ? { turnMs: entry.turnMs } : {}),
         ...(entry.receipt ? { receipt: entry.receipt } : {}),
         output: placeholder,
         ...(entry.files ? { files: entry.files.map((item) => ({ ...item, file: slimFileObject(item.file) })) } : {}),
@@ -211,6 +213,7 @@ function tooLargeFallback(entry: ProjectedEntry): ProjectedEntry {
         isError: entry.isError,
         ...(entry.aborted ? { aborted: true } : {}),
         ...(entry.durationMs !== undefined ? { durationMs: entry.durationMs } : {}),
+        ...(entry.turnMs !== undefined ? { turnMs: entry.turnMs } : {}),
         output: placeholder,
         tooLarge: true,
       };

@@ -237,6 +237,7 @@ const mediaEntry = {
   embeddedFileIds: ["a".repeat(64)],
   todo: "Verify screenshot",
   thinkingMs: 1800,
+  turnMs: 5000,
   stop: { kind: "error", errorKind: "rate_limit", message: "Rate limited", raw: "429 Too Many Requests" },
   expectingTools: true,
 } satisfies ProjectedEntry;
@@ -285,6 +286,7 @@ const receiptEntries = receiptCalls.map(
       toolName,
       isError: false,
       durationMs: 20,
+      turnMs: 30_000 + at,
       receipt: receiptOf(toolName, args, { text: output })!,
       output,
     }) satisfies ProjectedEntry,
@@ -294,7 +296,7 @@ const leakedStopAssistant = {
   id: "e2b",
   kind: "assistant",
   parts: [{ type: "text", text: "partial" }],
-  stop: { kind: "aborted", leakedToolCall: "ask_user" },
+  stop: { kind: "aborted", leakedToolCall: "ask_user", brokenOff: ["call-1"] },
   tooLarge: true,
 } satisfies ProjectedEntry;
 const toolResultEntry = {

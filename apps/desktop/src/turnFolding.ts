@@ -1,4 +1,4 @@
-// Pure Codex-style turn-folding and elapsed-duration helpers for finished multi-round assistant turns.
+// Pure Codex-style turn-folding and the words of a duration, for finished multi-round assistant turns.
 // Kept DOM- and React-free so Node unit tests can exercise every folding and timing edge case directly.
 import type { EntryStop } from "../../../src/protocol.ts";
 
@@ -74,44 +74,6 @@ export function flattenFoldedTimeline<TStep, TFiles>(
     else out.push({ kind: "narration", key: item.key, text: item.text, files: item.files });
   }
   return out;
-}
-
-const MAX_PRECEDING_TRIGGER_GAP_MS = 15 * 60 * 1000;
-const MAX_TURN_DURATION_MS = 24 * 60 * 60 * 1000;
-
-/**
- * Computes elapsed turn duration in milliseconds from stored entry and tool-result timestamps.
- * Uses the immediately preceding trigger (user message or background notice) as start when it is
- * within 15 minutes of the first assistant entry so initial thinking latency is included.
- */
-export function computeTurnDurationMs(params: {
-  readonly entryTimestamps: readonly number[];
-  readonly toolResultTimestamps: readonly number[];
-  readonly triggerTimestamp?: number;
-  /** Time the turn waited on its person (`ask_user` cards answered in it): not the turn's own. */
-  readonly waitedMs?: number;
-}): number | undefined {
-  const validEntries = params.entryTimestamps.filter((ts) => Number.isFinite(ts) && ts > 0);
-  const validResults = params.toolResultTimestamps.filter((ts) => Number.isFinite(ts) && ts > 0);
-  if (validEntries.length === 0 && validResults.length === 0) return undefined;
-
-  const firstAssistantTs = validEntries.length > 0 ? Math.min(...validEntries) : Math.min(...validResults);
-  const lastTs = Math.max(...validEntries, ...validResults);
-
-  let startTs = firstAssistantTs;
-  if (
-    typeof params.triggerTimestamp === "number" &&
-    Number.isFinite(params.triggerTimestamp) &&
-    params.triggerTimestamp > 0 &&
-    params.triggerTimestamp <= firstAssistantTs &&
-    firstAssistantTs - params.triggerTimestamp <= MAX_PRECEDING_TRIGGER_GAP_MS
-  ) {
-    startTs = params.triggerTimestamp;
-  }
-
-  const diff = lastTs - startTs - (params.waitedMs ?? 0);
-  if (!Number.isFinite(diff) || diff < 1000 || diff >= MAX_TURN_DURATION_MS) return undefined;
-  return diff;
 }
 
 // `Intl.DurationFormat` is in Chromium since 129 and Node since 23; TypeScript's es2024 lib does not declare it yet.

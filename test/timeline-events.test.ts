@@ -261,7 +261,6 @@ describe("linkSystemTriggers", () => {
     assert.equal(linked.absorbedTriggerIds.has("t1"), true);
     assert.equal(linked.absorbedTriggerToTurnId.get("t1"), "a2");
     assert.equal(linked.triggersByTurnId.get("a2")?.length, 1);
-    assert.equal(linked.triggerTimestampByTurnId.get("a2"), Date.parse("2026-12-12T10:00:00.000Z"));
   });
 
   it("folds trailing triggers into an active standalone live turn, else leaves them standalone", () => {

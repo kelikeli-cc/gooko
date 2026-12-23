@@ -21,7 +21,7 @@ import {
   startingRunOf,
 } from "./conversation-runs.ts";
 import { DOCK_NEXT_REACH, dockNextOf } from "./dock-next.ts";
-import { fitProjectedAround } from "./entry-projection.ts";
+import { fitProjectedAround } from "./entry-projection-fit.ts";
 import { externalizeEntryImages } from "./files/ingest.ts";
 import type { GookoHome } from "./home.ts";
 import type { CommandBody, PiProcess } from "./pi/rpc.ts";

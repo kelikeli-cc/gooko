@@ -152,12 +152,14 @@ of asking a model.
   what it acted on and what it risks, worked out from the whole arguments by `src/shared/tool-step.ts`),
   and what an entry takes from the entries before it: how long a tool call and a message's thinking
   took (`src/shared/step-time.ts`), what a maintenance call changed for good (`src/shared/receipts.ts`, protocol `v13`)
-  and what an `ask_user` card got while its turn waited (`tool_result.answers`, with `AttentionItem.inTurn`, protocol
+  what an `ask_user` card got while its turn waited (`tool_result.answers`, with `AttentionItem.inTurn`, protocol
   `v14`)
-  (`src/entry-projection.ts`, `src/entry-projection-fit.ts`). Clients render projected fields without parsing raw Pi JSONL, body comments, or
+  and what its turn has come to at it: how long it has taken (`turnMs`), its receipts joined and the calls a stop broke
+  off (`EntryStop.brokenOff`; `src/shared/turn-tally.ts`, protocol `v17`), which the apps read off the turn's last entry
+  (`src/entry-projection.ts`, `src/entry-projection-batch.ts`, `src/entry-projection-fit.ts`). Clients render projected fields without parsing raw Pi JSONL, body comments, or
   regex-matching provider/system text, and idle reclaim or compaction never changes visible history.
 - Client history caches (Desktop and iOS SQLite, schema `v5`) key cache invalidation on `historyGeneration` plus
-  protocol version (`/p13`) and skip persisting frames when connected to a server on a different protocol version.
+  protocol version (`/p<version>`) and skip persisting frames when connected to a server on a different protocol version.
 - The apps and the server are updated separately and nothing translates between two versions. While one side is
   behind, each app says which to update. An app from `MIN_CLIENT_PROTOCOL` on is sent conversations as they are: the
   server keeps what it sends additive for the apps of that window, checked against each version's frozen samples and

@@ -7,7 +7,7 @@ import { NotesBackgroundSource } from "../src/background/notes-source.ts";
 import { BackgroundPump, createHostBackgroundPump } from "../src/background/pump.ts";
 import type { BackgroundClaim, BackgroundSource } from "../src/background/source.ts";
 import { ConversationHost } from "../src/conversations.ts";
-import { projectEntries } from "../src/entry-projection.ts";
+import { projectEntries } from "../src/entry-projection-batch.ts";
 import { WakeGate } from "../src/gooko/wake-gate.ts";
 import { Jobs } from "../src/jobs/jobs.ts";
 import { PrFollower } from "../src/sessions/pr-follow.ts";
