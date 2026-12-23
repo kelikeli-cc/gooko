@@ -24,7 +24,11 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
   `SMAppService` agent: `SMAppService` wants the plist signed inside the app bundle, so the server would run from
   `/Applications/Gooko.app`, and could neither update apart from the app nor outlive its deletion.
 - **Update lock**: `~/.gooko/server/update/update.lock`, a kernel lock. Node opens it with `O_EXLOCK | O_NONBLOCK`
-  (`src/lock.ts`, `apps/desktop/electron/server-install.ts`); shell uses `/usr/bin/lockf` (`scripts/launchd.sh`).
+  (`src/lock.ts`, `apps/desktop/electron/server-install.ts`); shell uses `/usr/bin/lockf` (`scripts/launchd.sh`). On
+  Linux `src/lock.ts` has util-linux's `flock` lock an open file: the lock is the process's, and no child inherits it.
+- **The standalone server**: the package in `~/.gooko/server/release` on a Linux machine, under a systemd user unit
+  (`src/standalone/systemd.ts`). Its unit's `KillMode=process` and `GOOKO_SERVICE_RESTART=signal` are what its self-update
+  relies on: with another kill mode the restart would end the updater.
 - **Pinned transport**: `apps/desktop/electron/transport.ts` races candidate addresses
   (`HAPPY_EYEBALLS_STAGGER_MS = 400`), checks the leaf certificate's SHA-256 on `upgrade`, caps a frame at 16 MiB
   (`maxPayload`) and drops a socket silent for `QUIET_TIMEOUT_MS = 40_000`.

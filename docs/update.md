@@ -1,12 +1,14 @@
 # Self-update
 
-Gooko updates its own install. One engine (`src/update/engine.ts`) does it for both ways of installing the server,
+Gooko updates its own install. One engine (`src/update/engine.ts`) does it for every way of installing the server,
 each with its own release source:
 
 - **From a checkout** (`scripts/launchd.sh`): the git checkout the server runs from moves to a newer commit
   (`src/update/git-source.ts`). Most of this page.
 - **By the app** (Install and start in the desktop app): the copy of the server in `~/.gooko/server/Gooko Server.app`
   is replaced by the one inside a newer Gooko.app (`src/update/app-source.ts`, see [The app's copy](#the-apps-copy)).
+- **On its own** ([server.md](server.md)): the package in `~/.gooko/server/release` is replaced by a release's
+  (`src/update/standalone-source.ts`, see [The standalone server](#the-standalone-server)).
 
 Started on the host with
 
@@ -68,6 +70,24 @@ on any device starts the same. The updater always runs from the newer app's copy
 | `switch` | Two renames: the running copy becomes `Gooko Server.app.previous`, the new one takes its place. The LaunchAgent's paths do not change |
 | `rollback` | The reverse; `previous` stays after a successful update until the next one |
 
+## The standalone server
+
+`gooko-server update` and Settings → Updates & about → Server update (whichever device) move a server installed on its
+own to the latest release, `--ref v1.2.3` to that one, never to an older one. Every release has `server.json` beside its
+packages (`scripts/server-feed.mjs`, `docs/releases/README.md`): the version and build, and for each platform the
+package's address, size and SHA-256.
+
+| Step | What happens |
+|---|---|
+| `verify` | The package is downloaded with `curl`, over https only and through the proxy Gooko uses for its own requests, and must have the size and SHA-256 the feed names. The feed's own https connection is what vouches for it: the packages carry no signature |
+| `copy` | Unpacked to `release.next` beside the running copy |
+| `smoke`, `switch`, `rollback` | As for the app's copy (`src/update/copies.ts` is both): `release.previous` stays until the next update |
+
+The restart is SIGTERM: systemd starts what is installed by then (`GOOKO_SERVICE_RESTART=signal`, in the unit
+`src/standalone/systemd.ts` writes). `KillMode=process` keeps the updater, and a conversation's background commands,
+alive over it. `gooko-server service install`, which the installer runs, holds the same lock and refuses an older
+package.
+
 ## What a run does
 
 | Step | What happens | If it fails |
@@ -116,7 +136,8 @@ One run at a time (the lock), but a newer one does not queue behind an older one
 - **Control endpoint**: `POST /local/update` on the server's TLS port, loopback only, authenticated with the 0600
   local credential (`server/local.json`). Operations: `status` (pid, commit, what is in flight), `hold`, `release`.
   A held server whose updater died (the update lock is free) releases itself.
-- **Lock**: `server/update/update.lock`, a kernel lock like the server's. A second update waits for it, or asks the
+- **Lock**: `server/update/update.lock`, a kernel lock like the server's (`src/lock.ts`: `O_EXLOCK` on a Mac, util-linux's
+  `flock` on Linux). A second update waits for it, or asks the
   holder to give way (above).
 - **Report**: `server/update/runs/<id>.json` (steps with timings and errors, from → to, requester, pid), saved after
   every step; command output in `server/update/logs/<id>.log`. A report still `running` whose updater is gone (the

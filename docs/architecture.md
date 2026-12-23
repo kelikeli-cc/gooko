@@ -3,7 +3,8 @@
 Gooko is an agent workstation that runs on one always-on Mac (the **host**) and is used from a desktop app and an iOS
 app. It is built on [Pi](https://github.com/earendil-works/pi): every conversation is a Pi child process, and Gooko adds
 what a long-lived, multi-device assistant needs around it. This document is the overview; the topic docs it links to
-describe each part as built.
+describe each part as built. The server also runs on a Linux machine of its own, without the app
+([server.md](server.md)); what this page says of the host Mac holds there unless that page says otherwise.
 
 ## Pieces
 
