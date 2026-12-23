@@ -107,7 +107,7 @@ export function inspectRunSteps(
   const steps = extractRunSteps(rawArgs);
   const topPid = typeof rawArgs.pid === "number" ? rawArgs.pid : undefined;
   if (topPid !== undefined && deps.foreignPids.has(topPid)) {
-    return { ok: false, code: "FOREIGN_WINDOW", error: "That window belongs to someone else using this Mac. Leave it alone." };
+    return { ok: false, code: "FOREIGN_WINDOW", error: "That window belongs to someone else using this computer. Leave it alone." };
   }
 
   let hasMutating = false;
@@ -132,7 +132,7 @@ export function inspectRunSteps(
       }
     }
     if (typeof step.args.pid === "number" && deps.foreignPids.has(step.args.pid)) {
-      return { ok: false, code: "FOREIGN_WINDOW", error: "That window belongs to someone else using this Mac. Leave it alone." };
+      return { ok: false, code: "FOREIGN_WINDOW", error: "That window belongs to someone else using this computer. Leave it alone." };
     }
     if (deps.mutatingTools.has(step.tool)) {
       hasMutating = true;
@@ -228,8 +228,8 @@ export function inspectRunScript(
         ok: false,
         code: "FOREIGN_WINDOW",
         error: foreignPid
-          ? "That window belongs to someone else using this Mac. Leave it alone."
-          : "Someone else's browser is running on this Mac and a script cannot tell theirs from yours: leave Chrome, Edge and Brave out of scripts. Web pages go through the browser tool (browser_call).",
+          ? "That window belongs to someone else using this computer. Leave it alone."
+          : "Someone else's browser is running on this computer and a script cannot tell theirs from yours: leave Chrome, Edge and Brave out of scripts. Web pages go through the browser tool (browser_call).",
       };
     }
   }

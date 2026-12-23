@@ -80,4 +80,4 @@ export function currentRelease(dir = INSTALL_DIR): Release {
 }
 
 /** How a person runs Gooko's command line here: the package's own command, or the checkout's script. */
-export const cliCommand = (dir = INSTALL_DIR): string => (readReleaseFile(dir)?.kind === "standalone" ? "gooko-server" : "node src/cli.ts");
+export const cliCommand = (): string => (readReleaseFile(INSTALL_DIR)?.kind === "standalone" ? "gooko-server" : "node src/cli.ts");

@@ -57,7 +57,7 @@ reverse proxy in front of it must pass TLS through, not end it.
 
 ```bash
 gooko-server doctor                 # what is healthy and what is not, each with what to do
-gooko-server service status         # also: restart, logs [<lines>] [-f]
+gooko-server service status         # also: restart [--no-block], logs [<lines>] [-f]
 gooko-server update                 # to the newest release, when no conversation is running
 gooko-server devices                # and: revoke <id>
 ```

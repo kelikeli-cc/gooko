@@ -30,9 +30,8 @@ Run Gooko on a Mac and a user account whose contents you are willing to let an a
   a pairing to get in. Settings → Computer & devices → Allow other devices to connect turns it off again. An install from before this setting keeps
   listening on every interface until you turn it off. `GOOKO_BIND` in `~/.gooko/server/gooko.env` overrides the
   setting (`127.0.0.1` keeps it to the host whatever you pair); to choose the port, `GOOKO_PORT`.
-- A server on a Linux machine of its own may be on the public internet, so it never listens on every interface by itself.
-  Pairing a device opens its mesh VPN address if it has one (`100.64.0.0/10`, as Tailscale's), and otherwise nothing: you
-  choose an address on the machine (`gooko-server listen`) or go through an SSH tunnel.
+- A server on a Linux machine of its own never listens on every interface by itself, since the machine may be on the
+  public internet: [docs/server.md](docs/server.md#who-can-reach-it) says how devices reach it.
 - The connection is TLS with a self-signed certificate. A client learns the certificate's SHA-256 fingerprint from the
   pairing link (or QR code) and accepts only that certificate. Treat a pairing link like a password: anyone who has an
   unused one can pair a device.

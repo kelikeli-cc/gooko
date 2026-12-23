@@ -201,12 +201,12 @@ function dirBytes(dir) {
   return total;
 }
 
-function bundleNode(repoRoot, resources, target) {
+function bundleNode(repoRoot, resources) {
   const node = realpathSync(process.env.GOOKO_NODE_BINARY || process.execPath);
   const engines = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")).engines?.node;
   const version = execFileSync(node, ["--version"], { encoding: "utf8" }).trim();
   if (!meetsEngines(version, engines)) throw new Error(`${node} is Node ${version}; the server needs ${engines}`);
-  if (binaryKind(node) !== NATIVE[target]) throw new Error(`${node} is not a ${target} binary`);
+  if (binaryKind(node) !== NATIVE[HOST_TARGET]) throw new Error(`${node} is not a ${HOST_TARGET} binary`);
   systemLinkedOnly(node);
   const license = join(dirname(dirname(node)), "LICENSE");
   if (!existsSync(license)) throw new Error(`Node's LICENSE is not beside ${node} (expected ${license}); use an official Node build`);
@@ -326,7 +326,7 @@ function pruneRedundantServerPackages(modules) {
 }
 
 /** The production dependencies as real files, laid out the way Node resolves them. */
-function bundleDependencies(repoRoot, server, target) {
+function bundleDependencies(repoRoot, server) {
   const deploy = join(tmpdir(), `gooko-server-deploy-${process.pid}`);
   rmSync(deploy, { recursive: true, force: true });
   try {
@@ -366,7 +366,7 @@ function bundleDependencies(repoRoot, server, target) {
       continue;
     }
     // Native files of other systems: they would only be dead weight, and the notary refuses code it cannot sign.
-    if (kind !== "other" && kind !== NATIVE[target]) {
+    if (kind !== "other" && kind !== NATIVE[HOST_TARGET]) {
       removed += statSync(path).size;
       rmSync(path);
     }
@@ -380,10 +380,10 @@ function download(url, file) {
   execFileSync("curl", ["-fsSL", "--retry", "3", ...(proxy ? ["--proxy", proxy] : []), "-o", file, url], { stdio: "inherit" });
 }
 
-function bundleTools(cacheDir, resources, target) {
+function bundleTools(cacheDir, resources) {
   mkdirSync(cacheDir, { recursive: true });
   for (const tool of TOOLS) {
-    const build = tool.builds[target];
+    const build = tool.builds[HOST_TARGET];
     const archive = join(cacheDir, build.file);
     const sha = () => createHash("sha256").update(readFileSync(archive)).digest("hex");
     if (!existsSync(archive) || sha() !== build.sha256) download(`${tool.download}${build.file}`, archive);
@@ -393,7 +393,7 @@ function bundleTools(cacheDir, resources, target) {
     mkdirSync(unpacked);
     execFileSync("tar", ["xzf", archive, "-C", unpacked, "--strip-components", "1"]);
     const binary = join(unpacked, tool.name);
-    if (binaryKind(binary) !== NATIVE[target]) throw new Error(`${binary} is not a ${target} binary`);
+    if (binaryKind(binary) !== NATIVE[HOST_TARGET]) throw new Error(`${binary} is not a ${HOST_TARGET} binary`);
     systemLinkedOnly(binary);
     cpSync(binary, join(resources, "bin", tool.name));
     chmodSync(join(resources, "bin", tool.name), 0o755);
@@ -415,9 +415,8 @@ const gitHead = (repoRoot) => {
  * Fills `resources` and returns the native files in it (the app signs them before the helper itself). `release` goes
  * into release.json: the app's version and build, or a package's with its `kind`.
  */
-export async function bundleServer({ repoRoot, resources, release, cacheDir, target = HOST_TARGET }) {
-  if (!NATIVE[target]) throw new Error(`no server bundle for ${target}`);
-  if (target !== HOST_TARGET) throw new Error(`the ${target} server is built on ${target}, not on ${HOST_TARGET}`);
+export async function bundleServer({ repoRoot, resources, release, cacheDir }) {
+  if (!NATIVE[HOST_TARGET]) throw new Error(`no server bundle for ${HOST_TARGET}`);
   const server = join(resources, "server");
   for (const dir of ["server", "bin", "licenses"]) rmSync(join(resources, dir), { recursive: true, force: true });
   rmSync(join(resources, "node"), { force: true });
@@ -428,9 +427,9 @@ export async function bundleServer({ repoRoot, resources, release, cacheDir, tar
   for (const part of SERVER_PARTS) cpSync(join(repoRoot, part), join(server, part), { recursive: true });
   const commit = gitHead(repoRoot);
   writeFileSync(join(server, "release.json"), `${JSON.stringify({ ...release, ...(commit ? { commit } : {}) }, null, 2)}\n`);
-  const removed = bundleDependencies(repoRoot, server, target);
-  const nodeVersion = bundleNode(repoRoot, resources, target);
-  bundleTools(cacheDir, resources, target);
+  const removed = bundleDependencies(repoRoot, server);
+  const nodeVersion = bundleNode(repoRoot, resources);
+  bundleTools(cacheDir, resources);
 
   // It starts: Pi loads and its command line answers, run by the bundled Node from the bundled tree,
   // model-auth + extensions resolve `@earendil-works/pi-coding-agent` cleanly via `dist/bundle/index.js`, the
@@ -465,10 +464,10 @@ export async function bundleServer({ repoRoot, resources, release, cacheDir, tar
     rmSync(smokePiDir, { recursive: true, force: true });
   }
 
-  const native = [...walk(resources)].filter(({ entry, path }) => entry.isFile() && binaryKind(path) === NATIVE[target]).map(({ path }) => path);
+  const native = [...walk(resources)].filter(({ entry, path }) => entry.isFile() && binaryKind(path) === NATIVE[HOST_TARGET]).map(({ path }) => path);
   const size = Number(execFileSync("du", ["-sk", resources], { encoding: "utf8" }).split("\t")[0]) * 1024;
   console.log(
-    `server bundled for ${target}: Node ${nodeVersion}, Pi ${pi}, ${(size / 2 ** 20).toFixed(0)} MB (${(removed / 2 ** 20).toFixed(0)} MB of maps, types and other systems' files left out); ${native.length} native files: ${native.map((file) => relative(resources, file)).join(", ")}`,
+    `server bundled for ${HOST_TARGET}: Node ${nodeVersion}, Pi ${pi}, ${(size / 2 ** 20).toFixed(0)} MB (${(removed / 2 ** 20).toFixed(0)} MB of maps, types and other systems' files left out); ${native.length} native files: ${native.map((file) => relative(resources, file)).join(", ")}`,
   );
   return native;
 }

@@ -71,7 +71,7 @@ export interface UpdateServiceOptions {
   readonly home: GookoHome;
   readonly paths: UpdatePaths;
   readonly release: Release;
-  /** Unified SQLite-backed attention store for pending `request_update` cards (P3, D2/D7). */
+  /** Unified SQLite-backed attention store for pending `request_update` cards. */
   readonly attention?: AttentionStore;
   /** Leaves a note for the conversation that asked. */
   readonly note: (conversation: string, subject: string, text: string) => void;
@@ -102,6 +102,8 @@ export function outcomeNotice(report: UpdateReport): string {
   return `Gooko server ${describeReport(report)}`.trim();
 }
 
+const targetZh = (target: string) => (target === "the release" ? "最新发布的版本" : "应用内置的服务版本");
+
 function localizeUpdateReason(reason: string, language?: ClientLanguage): string {
   if (language !== "zh-CN") return reason;
   if (reason === "the server does not run under a service manager, so nothing would start it again") {
@@ -114,14 +116,15 @@ function localizeUpdateReason(reason: string, language?: ClientLanguage): string
   if (dirty) return `当前代码目录有未提交的本地修改（${dirty[1]}）`;
   const upstream = /^branch (.+) tracks no remote branch/.exec(reason);
   if (upstream) return `分支 ${upstream[1]} 尚未关联远程分支`;
-  const older = /^the app's server \((.+)\) is older than the running one \((.+)\)$/.exec(reason);
-  if (older) return `应用内置的服务版本（${older[1]}）比当前运行版本（${older[2]}）更旧`;
-  const incomparable = /^the app's server \((.+)\) cannot be compared with the running one \((.+)\)$/.exec(reason);
-  if (incomparable) return `无法比较应用内置的服务版本（${incomparable[1]}）和当前运行版本（${incomparable[2]}）`;
+  // The target is the app's server or the newest release (src/update/copies.ts).
+  const older = /^(the app's server|the release) \((.+)\) is older than the running one \((.+)\)$/.exec(reason);
+  if (older) return `${targetZh(older[1]!)}（${older[2]}）比当前运行版本（${older[3]}）更旧`;
+  const incomparable = /^(the app's server|the release) \((.+)\) cannot be compared with the running one \((.+)\)$/.exec(reason);
+  if (incomparable) return `无法比较${targetZh(incomparable[1]!)}（${incomparable[2]}）和当前运行版本（${incomparable[3]}）`;
   const moved = /^the app now carries (.+), not (.+); check for updates again$/.exec(reason);
   if (moved) return `应用内置版本已变为 ${moved[1]}（而非 ${moved[2]}），请重新检查更新`;
-  const oldRelease = /^the release \((.+)\) is older than the running one \((.+)\)$/.exec(reason);
-  if (oldRelease) return `最新发布的版本（${oldRelease[1]}）比当前运行版本（${oldRelease[2]}）更旧`;
+  const download = /^couldn't download (\S+): (.+)$/s.exec(reason);
+  if (download) return `无法下载 ${download[1]}：${download[2]}`;
   const newerFeed = /^the newest release is now (.+), not (.+); check for updates again$/.exec(reason);
   if (newerFeed) return `最新版本已变为 ${newerFeed[1]}（而非 ${newerFeed[2]}），请重新检查更新`;
   const noPackage = /^release (.+) has no package for (.+)$/.exec(reason);
@@ -227,9 +230,9 @@ export function createUpdateService(options: UpdateServiceOptions): UpdateServic
     }
   };
 
+  const undelivered = () => listReports(paths).filter((report) => !report.noticed && report.status !== "running" && report.status !== "up_to_date");
   const deliverNotices = () => {
-    for (const report of listReports(paths)) {
-      if (report.noticed || report.status === "running" || report.status === "up_to_date") continue;
+    for (const report of undelivered()) {
       if (report.requester.kind === "agent" && report.requester.conversation) {
         options.note(report.requester.conversation, "Gooko update", outcomeNotice(report));
       }
@@ -238,7 +241,8 @@ export function createUpdateService(options: UpdateServiceOptions): UpdateServic
   };
   // A run that ends without a restart (failed before the switch) has no next start to report it.
   const watch = setInterval(() => {
-    if (!updateRunning(paths)) deliverNotices();
+    // The lock last: asking for it runs a command on Linux, and there is almost never anything to tell.
+    if (undelivered().length > 0 && !updateRunning(paths)) deliverNotices();
   }, options.watchMs ?? 5000);
   watch.unref();
 

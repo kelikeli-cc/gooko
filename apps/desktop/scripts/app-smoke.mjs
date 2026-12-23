@@ -4,13 +4,12 @@
 // release. Then checks Pi's command line and search tools from the bundle, and that the app carries the licenses of
 // what it ships. CI runs it after packaging.
 //   node scripts/app-smoke.mjs [out/Gooko-darwin-arm64/Gooko.app]
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { liveStatus } from "../../../src/update/system.ts";
+import { bootServer } from "./boot-server.mjs";
 import { NOTICES_FILE } from "./third-party-notices.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -20,7 +19,6 @@ const launcher = join(helper, "Contents", "MacOS", "gooko-server");
 const server = join(helper, "Contents", "Resources", "server");
 const node = join(helper, "Contents", "Resources", "node");
 const bin = join(helper, "Contents", "Resources", "bin");
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 const release = JSON.parse(readFileSync(join(server, "release.json"), "utf8"));
 const expected = `${release.version}+${release.build}`;
@@ -61,61 +59,31 @@ if (plistValue(join(helper, "Contents", "Info.plist"), "NSAppleEventsUsageDescri
   throw new Error("the helper's Info.plist has no NSAppleEventsUsageDescription");
 }
 
-const port = await new Promise((done, fail) => {
-  const probe = createServer();
-  probe.once("error", fail);
-  probe.listen(0, "127.0.0.1", () => {
-    const { port } = probe.address();
-    probe.close(() => done(port));
-  });
-});
 const home = mkdtempSync(join(tmpdir(), "gooko-app-smoke-"));
-writeFileSync(join(home, "gooko.env"), "");
-const env = {
-  HOME: process.env.HOME,
-  PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`,
-  GOOKO_HOME: home,
-  GOOKO_PORT: String(port),
-  GOOKO_BIND: "127.0.0.1",
-  GOOKO_SMOKE: "1",
-  // Pi's own folder for the command line run below: not the one in this Mac's home.
-  PI_CODING_AGENT_DIR: join(home, "pi"),
-};
-const child = spawn(launcher, [server, join(home, "gooko.env"), node, "src/main.ts"], { cwd: home, env, stdio: ["ignore", "pipe", "pipe"] });
-let output = "";
-const collect = (chunk) => {
-  output = `${output}${chunk}`.slice(-8000);
-};
-child.stdout.on("data", collect);
-child.stderr.on("data", collect);
-let exitCode;
-const exited = new Promise((done) =>
-  child.once("exit", (code) => {
-    exitCode = code;
-    done(code);
-  }),
-);
-
 try {
-  const deadline = Date.now() + 90_000;
-  for (;;) {
-    if (exitCode !== undefined) throw new Error(`the server exited (${exitCode}) before it was ready:\n${output}`);
-    const status = await liveStatus(join(home, "server")).catch(() => undefined);
-    if (status) {
-      if (status.release !== expected) throw new Error(`the server reports ${status.release ?? status.commit}, expected ${expected}`);
-      break;
-    }
-    if (Date.now() > deadline) throw new Error(`the server was not ready in 90 s:\n${output}`);
-    await sleep(250);
-  }
-  const run = (file, args) => execFileSync(file, args, { env, encoding: "utf8", timeout: 30_000 }).trim();
-  const pi = JSON.parse(readFileSync(join(server, "node_modules", "@earendil-works", "pi-coding-agent", "package.json"), "utf8"));
-  const piVersion = run(node, [join(server, "node_modules", "@earendil-works", "pi-coding-agent", pi.bin.pi), "--version"]);
-  console.log(`ready as ${expected}; Pi ${piVersion}; ${run(join(bin, "rg"), ["--version"]).split("\n")[0]}; ${run(join(bin, "fd"), ["--version"])}`);
+  writeFileSync(join(home, "gooko.env"), "");
+  await bootServer(
+    {
+      command: launcher,
+      args: [server, join(home, "gooko.env"), node, "src/main.ts"],
+      cwd: home,
+      env: {
+        HOME: process.env.HOME,
+        PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`,
+        GOOKO_BIND: "127.0.0.1",
+        // Pi's own folder for the command line run below: not the one in this Mac's home.
+        PI_CODING_AGENT_DIR: join(home, "pi"),
+      },
+      home,
+      release: expected,
+    },
+    (env) => {
+      const run = (file, args) => execFileSync(file, args, { env, encoding: "utf8", timeout: 30_000 }).trim();
+      const pi = JSON.parse(readFileSync(join(server, "node_modules", "@earendil-works", "pi-coding-agent", "package.json"), "utf8"));
+      const piVersion = run(node, [join(server, "node_modules", "@earendil-works", "pi-coding-agent", pi.bin.pi), "--version"]);
+      console.log(`ready as ${expected}; Pi ${piVersion}; ${run(join(bin, "rg"), ["--version"]).split("\n")[0]}; ${run(join(bin, "fd"), ["--version"])}`);
+    },
+  );
 } finally {
-  if (exitCode === undefined) {
-    child.kill("SIGTERM");
-    await Promise.race([exited, sleep(20_000).then(() => child.kill("SIGKILL"))]);
-  }
   rmSync(home, { recursive: true, force: true });
 }

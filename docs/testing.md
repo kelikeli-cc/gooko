@@ -39,6 +39,7 @@ The spikes run real Pi children against Gooko's own Pi login; **never run them i
 | `remote` (`spikes/remote.ts`, run on another Mac with `GOOKO_SPIKE_SSH` and `GOOKO_SPIKE_EXTRA_URL`) | Pairing over pinned TLS, every address of the host, rate limit, revocation | **the live server**: pairs a "remote spike" device and revokes it; leaves its address rate-limited for 10 minutes |
 | `host` (`spikes/host.ts`) | Idle reclaim, process cap, running-session cap, never two children per conversation | temp store; `~/.gooko/sessions/p1-*` |
 | `gooko` (`spikes/gooko.ts`) | Main conversation and sessions: worktree + setup, wake-up, notes, memory, archive safety, trash ledger, projects | temp Gooko home in `$TMPDIR` |
+| `memory` (`spikes/memory.ts`) | A long-term conversation keeps what it learned through compaction: memory notes, `recall_history` | temp Gooko home in `$TMPDIR` |
 | `mcp` (`spikes/mcp-live.ts`) | MCP changes reach a running conversation | temp Gooko home in `$TMPDIR`, removed unless `--keep` |
 | `devices` (`spikes/devices.ts`) | A session drives a page with agent-browser and the iOS simulator with agent-device and saves evidence | temp home; boots and shuts down "Gooko iPhone" |
 | `cua-policy` (`spikes/cua-policy.ts`) | Gooko's cua-driver policy on the installed driver (no model) | throwaway daemon on its own socket in `$TMPDIR` |

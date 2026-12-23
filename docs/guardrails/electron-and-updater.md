@@ -6,8 +6,8 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
 `main-runtime.ts`, `preload.ts`, `ipc-contract.ts`, `ipc-main.ts`, `desktop-policy.ts`, `server-install.ts`,
 `updater.ts`, `updater-stage.ts`, `delta-update.ts`, `transport.ts`, `local.ts` and `identity.json` there), its build
 (`apps/desktop/scripts/build-electron.mjs`, `apps/desktop/scripts/package.mjs`), the server's self-update
-(`src/update/`, `src/lock.ts`) or `scripts/launchd.sh`. How updates work is in
-`docs/update.md`; this page lists what must not break.
+(`src/update/`, `src/lock.ts`), `scripts/launchd.sh` or the standalone server's service (`src/standalone/`,
+`scripts/gooko-server.sh`). How updates work is in `docs/update.md`; this page lists what must not break.
 
 ## Vocabulary
 

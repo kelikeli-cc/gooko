@@ -18,7 +18,7 @@ const {
   serverFeed,
   serverPackageName,
 }: {
-  serverFeed(options: { dir: string; version: string; build: number; commit: string; asset(name: string): string }): { feed: Feed; publish: string[] };
+  serverFeed(options: { dir: string; version: string; build: number; asset(name: string): string }): { feed: Feed; publish: string[] };
   serverPackageName(platform: string): string;
 } = await import(new URL("../scripts/server-feed.mjs", import.meta.url).href);
 
@@ -42,7 +42,7 @@ function setup(name: string, platform = "linux-x64") {
     execFileSync("tar", ["-C", join(root, "build"), "-czf", archive, "gooko-server"]);
     writeFileSync(`${archive}.sha256`, `${createHash("sha256").update(readFileSync(archive)).digest("hex")}  ${basename(archive)}\n`);
   }
-  const release = () => serverFeed({ dir: published, version: "0.4.0", build: 301, commit: "c".repeat(40), asset: (file) => `${RELEASES}/${file}` });
+  const release = () => serverFeed({ dir: published, version: "0.4.0", build: 301, asset: (file) => `${RELEASES}/${file}` });
   const { feed } = release();
   const installed = join(root, "release");
   serverCopy(installed, 300);

@@ -4,10 +4,10 @@
 // renames (the running copy becomes `Gooko Server.app.previous`), and the way back is the reverse. The updater runs
 // from the newer app's copy, never from the one it replaces. A run that stopped after its switch leaves the target in
 // place while the old copy still runs: the next run boot-tests that copy and restarts onto it, nothing to move.
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { sideBySide } from "./copies.ts";
-import type { ReleaseSource, UpdatePlan } from "./types.ts";
+import type { ReleaseSource } from "./types.ts";
 
 type Run = (command: string, args: readonly string[], options?: { timeoutMs?: number }) => Promise<string>;
 
@@ -41,8 +41,7 @@ const appOf = (helper: string) => (/\.app\/Contents\/Helpers\/[^/]+\.app\/?$/.te
 
 export function appSource(parts: AppSourceParts): ReleaseSource {
   const { installed, run } = parts;
-  const copies = sideBySide({ installed, target: "the app's server", serverDir });
-  const { next } = copies;
+  const copies = sideBySide({ installed, target: "the app's server", serverDir, nodeOf });
 
   /** Same signer as the running copy (an ad-hoc build has none to compare: then only that it is intact). */
   const verify = async () => {
@@ -63,26 +62,17 @@ export function appSource(parts: AppSourceParts): ReleaseSource {
       if (options.ref && options.ref !== to.id) return { ok: false, reason: `the app now carries ${to.id}, not ${options.ref}; check for updates again` };
       return copies.plan(to, running, appOf(parts.from));
     },
-    prepare: (plan: UpdatePlan) =>
-      plan.installed === plan.to
-        ? [{ name: "smoke", run: async () => void (await parts.smoke(nodeOf(installed), serverDir(installed), plan.to)) }]
-        : [
-            { name: "verify", run: verify },
-            {
-              name: "copy",
-              run: () =>
-                copies.orDrop(async () => {
-                  rmSync(next, { recursive: true, force: true });
-                  await run("/usr/bin/ditto", [parts.from, next], { timeoutMs: 10 * 60_000 });
-                  // Copied out of a downloaded app: the quarantine flag would stop launchd from running it.
-                  await run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", next]).catch(() => undefined);
-                  await run("codesign", ["--verify", "--deep", "--strict", next]);
-                  if (copies.releaseOf(next)?.id !== plan.to) throw new Error(`the copy at ${next} is not ${plan.to}`);
-                  return next;
-                }),
-            },
-            { name: "smoke", run: () => copies.orDrop(async () => void (await parts.smoke(nodeOf(next), serverDir(next), plan.to))) },
-          ],
+    prepare: (plan) =>
+      copies.prepare(plan, {
+        verify,
+        async fill(next) {
+          await run("/usr/bin/ditto", [parts.from, next], { timeoutMs: 10 * 60_000 });
+          // Copied out of a downloaded app: the quarantine flag would stop launchd from running it.
+          await run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", next]).catch(() => undefined);
+          await run("codesign", ["--verify", "--deep", "--strict", next]);
+        },
+        smoke: parts.smoke,
+      }),
     // The copy stays for the switch; the next run's copy step replaces a leftover.
     discard: async () => undefined,
     unchanged: copies.unchanged,

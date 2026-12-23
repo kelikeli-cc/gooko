@@ -5,7 +5,7 @@
 import { existsSync, renameSync, rmSync } from "node:fs";
 import { appReleaseId, type ReleaseFile, readReleaseFile } from "../release.ts";
 import { compareReleases, type Release } from "../shared/version.ts";
-import type { PlanResult, UpdatePlan } from "./types.ts";
+import type { PlanResult, PrepareStep, UpdatePlan } from "./types.ts";
 
 export interface CopyLayout {
   /** The copy the service runs. */
@@ -14,6 +14,18 @@ export interface CopyLayout {
   readonly target: string;
   /** The server's tree in a copy, with its release.json. */
   serverDir(copy: string): string;
+  /** The Node a copy brings, which runs it. */
+  nodeOf(copy: string): string;
+}
+
+/** Where a copy of the target comes from. */
+export interface Candidate {
+  /** Checks it before anything is copied; what it found goes in the report. */
+  verify(plan: UpdatePlan): Promise<string>;
+  /** Puts it at `next`, where nothing is. */
+  fill(next: string): Promise<void>;
+  /** Boots a copy against a copy of the state and waits until it reports ready as `release`. */
+  smoke(node: string, serverDir: string, release: string): Promise<void>;
 }
 
 export type CopyRelease = ReleaseFile & { readonly id: string };
@@ -24,14 +36,15 @@ export interface Copies {
   releaseOf(copy: string): CopyRelease | undefined;
   /** The plan to `to`, never an older release than the one that runs (`compareReleases`: the version, then the build). */
   plan(to: CopyRelease, running: string | undefined, source: string): PlanResult;
-  /** Does `work` on the next copy, which is not kept when it fails (the same release is not tried again by itself). */
-  orDrop<T>(work: () => Promise<T>): Promise<T>;
+  prepare(plan: UpdatePlan, candidate: Candidate): PrepareStep[];
+  /** Makes the next copy the one in place, and what was there (if anything) the previous one. */
+  swapIn(): void;
   unchanged(plan: UpdatePlan): Promise<void>;
   switchTo(plan: UpdatePlan): Promise<void>;
   switchBack(plan: UpdatePlan): Promise<void>;
 }
 
-export function sideBySide({ installed, target, serverDir }: CopyLayout): Copies {
+export function sideBySide({ installed, target, serverDir, nodeOf }: CopyLayout): Copies {
   const next = `${installed}.next`;
   const previous = `${installed}.previous`;
   const releaseOf = (copy: string): CopyRelease | undefined => {
@@ -43,6 +56,25 @@ export function sideBySide({ installed, target, serverDir }: CopyLayout): Copies
     const order = compareReleases(to, current);
     if (order === undefined) return { ok: false, reason: `${target} (${to.id}) cannot be compared with the running one (${running})` };
     return order < 0 ? { ok: false, reason: `${target} (${to.id}) is older than the running one (${running})` } : undefined;
+  };
+  /** Does `work` on the next copy, which is not kept when it fails (the same release is not tried again by itself). */
+  const orDrop = async <T>(work: () => Promise<T>): Promise<T> => {
+    try {
+      return await work();
+    } catch (error) {
+      rmSync(next, { recursive: true, force: true });
+      throw error;
+    }
+  };
+  const swapIn = () => {
+    rmSync(previous, { recursive: true, force: true });
+    if (existsSync(installed)) renameSync(installed, previous);
+    try {
+      renameSync(next, installed);
+    } catch (error) {
+      if (existsSync(previous)) renameSync(previous, installed);
+      throw error;
+    }
   };
 
   return {
@@ -73,14 +105,25 @@ export function sideBySide({ installed, target, serverDir }: CopyLayout): Copies
       if (refused) return refused;
       return { ok: true, plan: { from: from.id, to: compareReleases(to, from) === 0 ? from.id : to.id, source, commits: [] } };
     },
-    async orDrop(work) {
-      try {
-        return await work();
-      } catch (error) {
-        rmSync(next, { recursive: true, force: true });
-        throw error;
-      }
+    prepare(plan, { verify, fill, smoke }) {
+      const boot = async (copy: string) => void (await smoke(nodeOf(copy), serverDir(copy), plan.to));
+      if (plan.installed === plan.to) return [{ name: "smoke", run: () => boot(installed) }];
+      return [
+        { name: "verify", run: () => verify(plan) },
+        {
+          name: "copy",
+          run: () =>
+            orDrop(async () => {
+              rmSync(next, { recursive: true, force: true });
+              await fill(next);
+              if (releaseOf(next)?.id !== plan.to) throw new Error(`the copy at ${next} is not ${plan.to}`);
+              return next;
+            }),
+        },
+        { name: "smoke", run: () => orDrop(() => boot(next)) },
+      ];
     },
+    swapIn,
     async unchanged(plan) {
       const now = releaseOf(installed)?.id;
       if (now !== (plan.installed ?? plan.from)) throw new Error(`the running copy changed during the update (now ${now ?? "missing"})`);
@@ -95,15 +138,7 @@ export function sideBySide({ installed, target, serverDir }: CopyLayout): Copies
       if (prepared !== plan.to) throw new Error(`the prepared copy ${next} is ${prepared ? `now ${prepared}` : "gone"}`);
     },
     async switchTo(plan) {
-      if (plan.installed === plan.to) return;
-      rmSync(previous, { recursive: true, force: true });
-      renameSync(installed, previous);
-      try {
-        renameSync(next, installed);
-      } catch (error) {
-        renameSync(previous, installed);
-        throw error;
-      }
+      if (plan.installed !== plan.to) swapIn();
     },
     async switchBack(plan) {
       // switchTo failed before or while it moved the running copy, and put it back.

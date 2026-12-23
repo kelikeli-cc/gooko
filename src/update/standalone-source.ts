@@ -1,14 +1,14 @@
 // Releases for the server's own package (scripts/server-package.mjs, docs/server.md): the target is what a feed names,
-// `server.json` beside the packages of a GitHub release: its version, build and commit, and for each platform the
+// `server.json` beside the packages of a GitHub release: its version and build, and for each platform the
 // package's address, size and SHA-256. The latest release's by default, or that of a tag given with --ref. The package
 // is downloaded, checked against the feed and unpacked beside the running copy; from there it moves like the app's
 // (src/update/copies.ts). Trust is the HTTPS connection to the feed: the checksum ties the package to it.
-import { createHash } from "node:crypto";
-import { createReadStream, mkdirSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { appReleaseId } from "../release.ts";
+import { fileSha256 } from "../sha256.ts";
 import { parseVersion } from "../shared/version.ts";
-import { type CopyRelease, sideBySide } from "./copies.ts";
+import { type Copies, type CopyRelease, sideBySide } from "./copies.ts";
 import type { ReleaseSource, UpdatePlan } from "./types.ts";
 
 type Run = (command: string, args: readonly string[], options?: { timeoutMs?: number }) => Promise<string>;
@@ -27,7 +27,6 @@ export interface PackageFile {
 export interface ServerFeed {
   readonly version: string;
   readonly build: number;
-  readonly commit?: string;
   /** By platform, as Node names it: `linux-x64`, `linux-arm64`. */
   readonly files: Readonly<Record<string, PackageFile>>;
 }
@@ -48,7 +47,7 @@ export function parseServerFeed(text: string): ServerFeed {
       throw new Error(`the release feed's package for ${platform} has no usable address, size and SHA-256`);
     files[platform] = { url: file.url, size: file.size, sha256: file.sha256 };
   }
-  return { version: raw.version, build: raw.build as number, ...(typeof raw.commit === "string" ? { commit: raw.commit } : {}), files };
+  return { version: raw.version, build: raw.build as number, files };
 }
 
 export interface StandaloneSourceParts {
@@ -63,23 +62,20 @@ export interface StandaloneSourceParts {
   smoke(node: string, serverDir: string, release: string): Promise<void>;
 }
 
-const serverDir = (copy: string) => join(copy, "server");
-const nodeOf = (copy: string) => join(copy, "node");
-
-async function sha256(file: string): Promise<string> {
-  const hash = createHash("sha256");
-  for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
-  return hash.digest("hex");
-}
+/** The installed package at `installed` and the ones beside it. */
+export const packageCopies = (installed: string): Copies =>
+  sideBySide({ installed, target: "the release", serverDir: (copy) => join(copy, "server"), nodeOf: (copy) => join(copy, "node") });
 
 export function standaloneSource(parts: StandaloneSourceParts): ReleaseSource {
-  const { installed, run, platform } = parts;
-  const copies = sideBySide({ installed, target: "the release", serverDir });
-  const { next } = copies;
-  const archive = `${next}.tar.gz`;
-  /** curl, for its proxy support: `run` gives it the server's (src/home.ts `toolEnv`). HTTPS only, redirects included. */
+  const { run, platform } = parts;
+  const copies = packageCopies(parts.installed);
+  const archive = `${copies.next}.tar.gz`;
+  /**
+   * curl, for its proxy support: `run` gives it the server's (src/home.ts `toolEnv`), and `-q` keeps a ~/.curlrc from
+   * naming another. HTTPS only, redirects included.
+   */
   const curl = async (url: string, args: readonly string[], timeoutMs: number) => {
-    const all = ["--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--connect-timeout", "20", ...args, "--", url];
+    const all = ["-q", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--connect-timeout", "20", ...args, "--", url];
     try {
       return await run("curl", all, { timeoutMs });
     } catch (error) {
@@ -95,10 +91,10 @@ export function standaloneSource(parts: StandaloneSourceParts): ReleaseSource {
     if (planned?.id !== plan.to) throw new Error(`no package of ${plan.to} was planned`);
     const { url, size, sha256: expected } = planned.file;
     rmSync(archive, { force: true });
-    await curl(url, ["--max-filesize", String(size), "--output", archive], 30 * 60_000);
+    await curl(url, ["--speed-limit", "1024", "--speed-time", "60", "--max-filesize", String(size), "--output", archive], 30 * 60_000);
     const got = statSync(archive).size;
     if (got !== size) throw new Error(`the package is ${got} bytes, the feed says ${size}`);
-    const sum = await sha256(archive);
+    const sum = await fileSha256(archive);
     if (sum !== expected) throw new Error(`the package's SHA-256 is ${sum}, the feed says ${expected}`);
     return "matches the feed's SHA-256";
   };
@@ -118,23 +114,14 @@ export function standaloneSource(parts: StandaloneSourceParts): ReleaseSource {
       return copies.plan(to, running, `v${feed.version}`);
     },
     prepare: (plan) =>
-      plan.installed === plan.to
-        ? [{ name: "smoke", run: async () => void (await parts.smoke(nodeOf(installed), serverDir(installed), plan.to)) }]
-        : [
-            { name: "verify", run: () => verify(plan) },
-            {
-              name: "copy",
-              run: () =>
-                copies.orDrop(async () => {
-                  rmSync(next, { recursive: true, force: true });
-                  mkdirSync(next, { mode: 0o755 });
-                  await run("tar", ["-xzf", archive, "-C", next, "--strip-components=1", "--no-same-owner"], { timeoutMs: 10 * 60_000 });
-                  if (copies.releaseOf(next)?.id !== plan.to) throw new Error(`the copy at ${next} is not ${plan.to}`);
-                  return next;
-                }),
-            },
-            { name: "smoke", run: () => copies.orDrop(async () => void (await parts.smoke(nodeOf(next), serverDir(next), plan.to))) },
-          ],
+      copies.prepare(plan, {
+        verify,
+        async fill(next) {
+          mkdirSync(next, { mode: 0o755 });
+          await run("tar", ["-xzf", archive, "-C", next, "--strip-components=1", "--no-same-owner"], { timeoutMs: 10 * 60_000 });
+        },
+        smoke: parts.smoke,
+      }),
     // The unpacked copy stays for the switch; the next run's copy step replaces a leftover.
     discard: async () => rmSync(archive, { force: true }),
     unchanged: copies.unchanged,

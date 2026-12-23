@@ -42,8 +42,6 @@ function signLock(fd: number): void {
   writeSync(fd, String(process.pid), 0);
 }
 
-let held: number | undefined;
-
 /** Takes the lock or throws naming the process that holds it. Held until this process exits. */
 export function acquireLock(path: string): void {
   const fd = openLocked(path);
@@ -55,13 +53,6 @@ export function acquireLock(path: string): void {
     throw new Error(`Another Gooko server is running${holder ? ` (pid ${holder})` : ""}; lock ${path}`);
   }
   signLock(fd);
-  held = fd;
-}
-
-/** For tests: give the lock up. */
-export function releaseLock(): void {
-  if (held !== undefined) closeSync(held);
-  held = undefined;
 }
 
 /**

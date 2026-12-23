@@ -43,6 +43,11 @@ if (opensStore) {
 }
 const store = opensStore ? new Store(join(home.root, "server", "app.sqlite")) : undefined;
 const port = Number(process.env.GOOKO_PORT ?? 4801);
+/** The service takes GOOKO_BIND from server/gooko.env, which a terminal does not load. */
+const serviceEnv = (): NodeJS.ProcessEnv => {
+  const bind = envFileValue(join(home.root, "server", "gooko.env"), "GOOKO_BIND");
+  return process.env.GOOKO_BIND === undefined && bind !== undefined ? { ...process.env, GOOKO_BIND: bind } : process.env;
+};
 
 if (command === "update") {
   process.exitCode = await updateCommand(home, rest);
@@ -55,19 +60,18 @@ if (command === "update") {
 } else if (command === "service") {
   process.exitCode = await serviceCommand(home, rest);
 } else if (command === "listen") {
-  process.exitCode = listenCommand(home, rest);
+  process.exitCode = listenCommand(home, rest, serviceEnv());
 } else if (!store) {
   usage();
   process.exitCode = 1;
 } else if (command === "pair") {
   const { values } = parseArgs({ args: rest, options: { user: { type: "string" }, url: { type: "string" } } });
-  // The service takes GOOKO_BIND from server/gooko.env, which a terminal does not load.
-  const bindFromFile = envFileValue(join(home.root, "server", "gooko.env"), "GOOKO_BIND");
-  const env = process.env.GOOKO_BIND === undefined && bindFromFile !== undefined ? { ...process.env, GOOKO_BIND: bindFromFile } : process.env;
-  // One address given for this link is how that device gets here (a tunnel): the server stays where it listens.
+  const env = serviceEnv();
+  // One address given for this link is how that device gets here (a tunnel): the server stays where it listens, also
+  // when the address is mistyped.
   const given = values.url === undefined ? undefined : normalizeServerUrl(values.url);
-  const listen = given ? undefined : openForPairing(home, env);
-  const urls = given ? [given] : pairingUrls(port, loadSettings(home, env).publicUrls, env, undefined, undefined, listen?.address);
+  const listen = values.url === undefined ? openForPairing(home, env) : undefined;
+  const urls = given ? [given] : listen ? pairingUrls(port, loadSettings(home, env).publicUrls, env, undefined, undefined, listen.address) : [];
   if (values.url !== undefined && !given) {
     console.error(`--url takes an address like wss://host.example.com:4801, not ${values.url}`);
     process.exitCode = 1;

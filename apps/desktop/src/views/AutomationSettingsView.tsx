@@ -19,7 +19,7 @@ import { useHostPlace } from "../hostPlace.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { ControlSetupCard } from "./settings/ControlSetupCard.tsx";
-import { controlSteps } from "./settings/controlSetup.ts";
+import { controlSteps, driverElsewhere } from "./settings/controlSetup.ts";
 import { automationQuery, errorText, useAutomationAction, useQueryErrorNotice } from "./settings/queries.ts";
 import { SettingsFold } from "./settings/SettingsFold.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
@@ -125,16 +125,15 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const computer = status?.computer;
   const cuaPermsReady = Boolean(computer?.installed && computer.accessibility === true && computer.screenRecording === true);
   const steps = status ? controlSteps(status) : [];
-  // Not usable yet: the owner has the steps above, anyone else is told whose they are. Only a Mac has steps: elsewhere
-  // the driver is installed on the machine itself.
-  const noDriver = status !== undefined && status.host.platform !== "darwin" && !status.computer.installed;
-  const pending = noDriver
-    ? t("automation.setup.driverElsewhere", { host: hostName })
-    : steps.length === 0
-      ? undefined
-      : owner
-        ? t("automation.setup.afterSetup")
-        : t("automation.setup.ownerSetsUp");
+  // Not usable yet: the owner has the steps above, anyone else is told whose they are.
+  const pending =
+    status && driverElsewhere(status)
+      ? t("automation.setup.driverElsewhere", { host: hostName })
+      : steps.length === 0
+        ? undefined
+        : owner
+          ? t("automation.setup.afterSetup")
+          : t("automation.setup.ownerSetsUp");
 
   const openLoginBtn = browser && (
     <Button

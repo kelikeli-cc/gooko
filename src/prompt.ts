@@ -7,11 +7,11 @@ import { MACHINE_ACCESS } from "./shared/machine.ts";
 export const NAMING_RULE =
   "- Names: in anything you write to your person (the one this conversation belongs to) or to another assistant, call your person by the name USER.md gives (the <gooko-person> / <person> section), or 你 / you when it gives none; never 主人, owner, 用户, 老板 or boss. Call every assistant by its name (yours, and the names in <gooko-assistants>), never 主助手, 辅助手, 副助手, 专家助手, main assistant or specialist assistant. When you mention another assistant in a message, write @Name (e.g. @Nova); the app shows it as a chip.";
 
-/** How the server is started again on a Mac (launchd) and elsewhere (systemd, src/standalone). */
+/** How the server is started again on a Mac (launchd) and elsewhere (src/standalone). The link: ~/.local/bin may not be on the service's PATH. */
 const RESTART =
   process.platform === "darwin"
     ? "Settings → Computer & devices → Advanced → Repair background service in the app, or `launchctl kickstart -k` with the `target` in `server/service.json` of Gooko's home. Never `launchctl bootout` it: that unloads it instead of restarting it."
-    : "`systemctl --user restart --no-block gooko-server`, then end your turn: it waits for running turns, this one too. Never `systemctl --user stop` it: nothing starts it again.";
+    : "`~/.local/bin/gooko-server service restart --no-block`, then end your turn: it waits for running turns, this one too. When that is not there or finds no service (a container), your person restarts it where it runs. Never stop the service: nothing starts it again.";
 
 // Gooko's base layer of the appended system prompt. v1 has no sandbox and no approval gate (docs/architecture.md, decision 4):
 // these rules are how an agent keeps itself in check.

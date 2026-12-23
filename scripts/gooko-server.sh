@@ -3,16 +3,8 @@
 # top; docs/server.md). `run` is the server itself, in the foreground: what the systemd service starts, and what a
 # container or another supervisor runs. Everything else is src/cli.ts.
 set -eu
-self="$0"
 # ~/.local/bin/gooko-server is a link to it.
-while [ -h "$self" ]; do
-  target="$(readlink "$self")"
-  case "$target" in
-    /*) self="$target" ;;
-    *) self="$(dirname "$self")/$target" ;;
-  esac
-done
-root="$(cd "$(dirname "$self")" && pwd -P)"
+root="$(dirname "$(readlink -f "$0")")"
 # The same settings for the server and for a command about it: its port, its proxy, where it listens.
 env_file="${GOOKO_HOME:-$HOME/.gooko}/server/gooko.env"
 if [ -f "$env_file" ]; then

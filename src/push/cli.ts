@@ -60,7 +60,7 @@ export async function pushCommand(home: GookoHome, store: Store, args: readonly 
       try {
         acquireLock(join(home.root, "server", "server.lock"));
       } catch (error) {
-        console.error(`push: ${errMsg(error)}; stop the server first or configure APNs via save_push_config`);
+        console.error(`push: ${errMsg(error)}; stop the server first`);
         return 1;
       }
       try {
