@@ -15,6 +15,7 @@ import type { RecordKind } from "../../../../../src/protocol.ts";
 import type { GookoClient } from "../../client.ts";
 import { modalIsOpen } from "../../components/focusTrap.ts";
 import { ImageLightbox, type LightboxImage } from "../../components/LazyImageLightbox.tsx";
+import { showFile } from "../../files/previewStore.ts";
 import { fileResolver } from "../../files/resolver.ts";
 import { formatBytes } from "../../format.ts";
 import { useT } from "../../i18n.ts";
@@ -22,7 +23,7 @@ import { Icon } from "../../icon.tsx";
 import { isPrimaryModifier } from "../../keys.ts";
 import { fullDate, monthName } from "../../time.ts";
 import { searchTerms, useSearchHighlights } from "../conversation/useSearchHighlights.ts";
-import { FileRow, LinkRow, MediaCell, MessageRow } from "./HistoryRows.tsx";
+import { FileRow, LinkRow, MediaCell, MessageRow, sourceOf } from "./HistoryRows.tsx";
 import { historyStyles as styles } from "./history.styles.ts";
 import { byMonth, dayOf, daySpan, EMPTY_SEARCH, type HistorySearch, isNarrowed } from "./historySearch.ts";
 import { type RecordOf, useConversationRecords } from "./useConversationRecords.ts";
@@ -252,7 +253,7 @@ export function ConversationHistory({
               record.kind === "message" ? (
                 <MessageRow key={record.seq} record={record} assistantName={assistantName} active={index === active} index={index} onPick={pick} />
               ) : record.kind === "file" ? (
-                <FileRow key={record.file.id} record={record} onGoTo={onGoTo} />
+                <FileRow key={record.file.id} client={client} record={record} onGoTo={onGoTo} />
               ) : record.kind === "link" ? (
                 <LinkRow key={record.url} record={record} onGoTo={onGoTo} />
               ) : null,
@@ -294,7 +295,10 @@ function MediaGrid({ client, records, onGoTo }: { client: GookoClient; records: 
       }),
     [records],
   );
-  const show = useCallback((record: RecordOf<"media">) => setOpen(record.file.id), []);
+  const show = useCallback(({ file }: RecordOf<"media">) => {
+    if (file.mediaType.startsWith("video/")) showFile(sourceOf(file), { as: "video" });
+    else setOpen(file.id);
+  }, []);
   return (
     <div ref={grid}>
       {months.map((group) => (
