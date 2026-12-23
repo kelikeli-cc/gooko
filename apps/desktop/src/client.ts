@@ -44,6 +44,7 @@ import type {
   UnpairResult,
 } from "./clientTypes.ts";
 import { type Attempt, whileRestarting } from "./commandRetry.ts";
+import { fileBridge } from "./files/fileBridge.ts";
 import { uploadFileViaBridge } from "./files/resolver.ts";
 import { applyEntryUpdateToView, mergeSnapshotEntries } from "./historyMerge.ts";
 import { language, t } from "./i18n.ts";
@@ -72,6 +73,8 @@ const EMPTY: ConversationView = {
 const MAX_CACHED_VIEWS = 15;
 export class GookoClient {
   readonly #bridge?: Bridge;
+  /** What this Mac can do with a file: Quick Look, and other apps. */
+  readonly files = fileBridge(window.gooko);
   #listeners = new Set<Listener>();
   #viewListeners = new Map<string, Set<Listener>>();
   #dirtyViews = new Set<string>();
@@ -322,10 +325,6 @@ export class GookoClient {
   /** The apps of the "Open in" menu this Mac has; the main process asks Launch Services at most every 30 s. */
   async openInApps(): Promise<OpenInAppInfo[]> {
     return (await this.#bridge?.openInApps?.()) ?? [];
-  }
-
-  async openMediaInApp(name: string, data: string | Uint8Array): Promise<boolean> {
-    return (await this.#bridge?.openMediaInApp?.(typeof data === "string" ? { name, dataBase64: data } : { name, bytes: data })) ?? false;
   }
 
   /** Uploads a File over pinned-TLS binary HTTPS (`POST /v1/files`). */

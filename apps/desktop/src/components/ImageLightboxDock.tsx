@@ -1,11 +1,12 @@
-// Bottom dock for ImageLightbox: optional gallery thumbnail filmstrip and action toolbar; the image's right-click menu.
+// Bottom dock for ImageLightbox: optional gallery thumbnail filmstrip and action toolbar.
 import * as stylex from "@stylexjs/stylex";
-import type { ReactElement, RefObject } from "react";
-import { ContextMenu } from "@/components/ui/Menu";
+import type { RefObject } from "react";
 import { Tooltip } from "@/components/ui/Tooltip";
 import {
   IconArrowDownWall,
   IconCheckmark1,
+  IconChevronLeftMedium,
+  IconChevronRightMedium,
   IconFolderOpen,
   IconMinusMedium,
   IconPlusMedium,
@@ -27,9 +28,8 @@ export interface ImageLightboxDockProps {
   readonly scale: number;
   readonly zoomText: string;
   readonly mask: string;
-  readonly busy: "copy" | "open" | null;
-  readonly isLocal: boolean;
-  readonly hostPath?: string;
+  readonly copying: boolean;
+  readonly canReveal: boolean;
   readonly stripRef: RefObject<HTMLDivElement | null>;
   readonly activeThumbRef: RefObject<HTMLButtonElement | null>;
   readonly onMaskChange: (mask: string) => void;
@@ -56,9 +56,8 @@ export function ImageLightboxDock({
   scale,
   zoomText,
   mask,
-  busy,
-  isLocal,
-  hostPath,
+  copying,
+  canReveal,
   stripRef,
   activeThumbRef,
   onMaskChange,
@@ -137,7 +136,7 @@ export function ImageLightboxDock({
         <span {...stylex.props(styles.sep)} aria-hidden="true" />
 
         <Tooltip content={t("media.copyImage")} shortcut="⌘C" side="top">
-          <button type="button" {...stylex.props(styles.btn)} disabled={busy !== null} onClick={onCopy} aria-label={t("media.copyImage")}>
+          <button type="button" {...stylex.props(styles.btn)} disabled={copying} onClick={onCopy} aria-label={t("media.copyImage")}>
             <Icon icon={copied ? IconCheckmark1 : IconSquareBehindSquare1} size={15} />
           </button>
         </Tooltip>
@@ -146,7 +145,7 @@ export function ImageLightboxDock({
             <Icon icon={IconArrowDownWall} size={15} />
           </button>
         </Tooltip>
-        {isLocal && hostPath && (
+        {canReveal && (
           <Tooltip content={t("media.revealInFinder")} side="top">
             <button type="button" {...stylex.props(styles.btn)} onClick={onRevealInFinder} aria-label={t("media.revealInFinder")}>
               <Icon icon={IconFolderOpen} size={15} />
@@ -154,7 +153,7 @@ export function ImageLightboxDock({
           </Tooltip>
         )}
         <Tooltip content={t("media.openInApp")} side="top">
-          <button type="button" {...stylex.props(styles.btn)} disabled={busy !== null} onClick={onOpenInApp} aria-label={t("media.openInApp")}>
+          <button type="button" {...stylex.props(styles.btn)} onClick={onOpenInApp} aria-label={t("media.openInApp")}>
             <Icon icon={IconSquareArrowTopRight} size={15} />
           </button>
         </Tooltip>
@@ -163,12 +162,21 @@ export function ImageLightboxDock({
   );
 }
 
-/** The right-click menu on the open image: the toolbar's copy */
-export function ImageCopyMenu({ caption, onCopy, children }: { caption: string; onCopy: () => void; children: ReactElement }) {
+/** The arrows at the window's sides. */
+export function ImageLightboxNav({ canPrev, canNext, onStep }: { canPrev: boolean; canNext: boolean; onStep: (delta: -1 | 1) => void }) {
   const t = useT();
   return (
-    <ContextMenu aria-label={caption} items={[{ label: t("media.copyImage"), icon: IconSquareBehindSquare1, shortcut: "⌘C", onSelect: onCopy }]}>
-      {children}
-    </ContextMenu>
+    <>
+      <Tooltip content={t("media.prevImage")} shortcut="←" side="right" disabled={!canPrev}>
+        <button type="button" {...stylex.props(styles.navBtn, styles.navPrev)} disabled={!canPrev} aria-label={t("media.prevImage")} onClick={() => onStep(-1)}>
+          <Icon icon={IconChevronLeftMedium} size={18} />
+        </button>
+      </Tooltip>
+      <Tooltip content={t("media.nextImage")} shortcut="→" side="left" disabled={!canNext}>
+        <button type="button" {...stylex.props(styles.navBtn, styles.navNext)} disabled={!canNext} aria-label={t("media.nextImage")} onClick={() => onStep(1)}>
+          <Icon icon={IconChevronRightMedium} size={18} />
+        </button>
+      </Tooltip>
+    </>
   );
 }

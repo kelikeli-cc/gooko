@@ -93,44 +93,56 @@ export const INSTALLED_APPS_SCRIPT = `function run(argv) {
 }`;
 
 /** The arguments of `/usr/bin/osascript` that run `INSTALLED_APPS_SCRIPT` for the apps that are looked up. */
-export function installedAppsArgs(): string[] {
-  return ["-l", "JavaScript", "-e", INSTALLED_APPS_SCRIPT, ...OPEN_IN_APPS.filter((app) => !app.system).map((app) => app.bundleId)];
+export function installedAppsArgs(bundleIds = OPEN_IN_APPS.filter((app) => !app.system).map((app) => app.bundleId)): string[] {
+  return ["-l", "JavaScript", "-e", INSTALLED_APPS_SCRIPT, ...bundleIds];
+}
+
+/** The bundle identifiers the script printed, one per line; none when it could not run. */
+export function printedBundleIds(printed: string | undefined): Set<string> {
+  return new Set((printed ?? "").split("\n").map((line) => line.trim()));
 }
 
 /** The table's apps to list, in its order, given what the script printed; `undefined` when it could not run. */
 export function listedOpenInApps(printed: string | undefined): OpenInAppInfo[] {
-  const found = new Set((printed ?? "").split("\n").map((line) => line.trim()));
+  const found = printedBundleIds(printed);
   return OPEN_IN_APPS.filter((app) => app.system || found.has(app.bundleId)).map(({ key, name, kind }) => ({ key, name, kind }));
 }
 
 /** How long an answer is kept: an app installed while Gooko runs shows up within this. */
 export const INSTALLED_APPS_TTL_MS = 30_000;
 
-/**
- * Remembers the last answer for `ttlMs` and runs one lookup at a time. `run` resolves with what the script printed,
- * or `undefined` when it failed; then only the system apps are listed.
- */
-export function createOpenInAppsLookup({
-  run,
-  now = Date.now,
-  ttlMs = INSTALLED_APPS_TTL_MS,
-}: {
+interface LookupDeps {
+  /** Resolves with what the script printed, or `undefined` when it failed. */
   run: (args: string[]) => Promise<string | undefined>;
   now?: () => number;
   ttlMs?: number;
-}): () => Promise<OpenInAppInfo[]> {
-  let kept: { at: number; apps: OpenInAppInfo[] } | undefined;
-  let pending: Promise<OpenInAppInfo[]> | undefined;
+}
+
+/** Remembers the last answer for `ttlMs` and runs one lookup at a time. */
+export function createInstalledAppsLookup<T>({
+  run,
+  now = Date.now,
+  ttlMs = INSTALLED_APPS_TTL_MS,
+  args,
+  list,
+}: LookupDeps & { args: () => string[]; list: (printed: string | undefined) => T[] }): () => Promise<T[]> {
+  let kept: { at: number; apps: T[] } | undefined;
+  let pending: Promise<T[]> | undefined;
   return () => {
     if (kept && now() - kept.at < ttlMs) return Promise.resolve(kept.apps);
-    pending ??= run(installedAppsArgs())
+    pending ??= run(args())
       .catch(() => undefined)
       .then((printed) => {
-        const apps = listedOpenInApps(printed);
+        const apps = list(printed);
         kept = { at: now(), apps };
         pending = undefined;
         return apps;
       });
     return pending;
   };
+}
+
+/** The apps of the "Open in" menu; a failed lookup lists the system apps only. */
+export function createOpenInAppsLookup(deps: LookupDeps): () => Promise<OpenInAppInfo[]> {
+  return createInstalledAppsLookup({ ...deps, args: () => installedAppsArgs(), list: listedOpenInApps });
 }

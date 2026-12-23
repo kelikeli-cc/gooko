@@ -184,6 +184,8 @@ export interface MessageParams {
   "composer.fileTooLarge": { readonly max: string | number; readonly name: string | number };
   "media.zoom": { readonly name: string | number };
   "media.showMoreImages": { readonly count: number };
+  "media.previewCut": { readonly size: string | number };
+  "media.tableCut": { readonly count: string | number };
   "media.fileDownloaded": { readonly name: string | number };
   "media.playVideoNamed": { readonly name: string | number };
   "media.dirItemCount": { readonly count: number };

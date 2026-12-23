@@ -1,5 +1,8 @@
 {
-  "tallImage": { "ratio": 2.5, "box": 240 },
+  "tallImage": {
+    "ratio": 2.5,
+    "box": 240
+  },
   "extensions": {
     "image": ["png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "avif", "bmp"],
     "svg": ["svg"],
@@ -89,7 +92,25 @@
     "sheet": ["xlsx", "xls", "xlsm", "xlsb", "numbers", "ods"],
     "slides": ["pptx", "ppt", "key", "odp"],
     "design": ["psd", "ai", "eps", "sketch", "tif", "tiff", "icns", "usdz"],
-    "archive": ["zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar"]
+    "archive": ["zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar", "dmg", "pkg"]
   },
-  "textNames": ["dockerfile", "makefile", "license", "notice", "readme", "gemfile", "rakefile", "procfile", "justfile"]
+  "names": {
+    "text": ["dockerfile", "makefile", "gnumakefile", "rakefile", "gemfile", "podfile", "fastfile", "procfile", "brewfile", "justfile"]
+  },
+  "icons": {
+    "image": "image",
+    "svg": "image",
+    "design": "image",
+    "video": "video",
+    "audio": "audio",
+    "markdown": "code",
+    "text": "code",
+    "web": "code",
+    "table": "spreadsheet",
+    "sheet": "spreadsheet",
+    "pdf": "pdf",
+    "document": "document",
+    "slides": "slides",
+    "archive": "archive"
+  }
 }

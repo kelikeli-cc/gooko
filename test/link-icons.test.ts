@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import PREVIEW from "../src/shared/file-preview.json" with { type: "json" };
 import RULES from "../src/shared/link-icons.json" with { type: "json" };
 import { asLinkIconKind, resolveFileIconKind, resolveLinkIconKind } from "../src/shared/link-icons.ts";
 
@@ -92,8 +93,8 @@ it("reads the shared table as the iOS app does", () => {
 });
 
 it("every mark the table names is one the apps know", () => {
-  const { sites, files, fileNames } = RULES;
-  const named = [...sites.map((site) => site.icon), ...Object.keys(files), ...Object.keys(fileNames)];
+  const { sites, downloads } = RULES;
+  const named = [...sites.map((site) => site.icon), ...downloads, ...Object.values(PREVIEW.icons)];
   assert.deepEqual(
     named.filter((kind) => !asLinkIconKind(kind)),
     [],

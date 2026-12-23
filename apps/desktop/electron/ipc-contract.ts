@@ -30,6 +30,7 @@ import type {
   UnpairResult,
 } from "../src/clientTypes.ts";
 import type { SystemClock } from "../src/systemClock.ts";
+import type { FileAppInfo } from "./file-apps.ts";
 import type { OpenInAppInfo, OpenInAppKey } from "./open-in-apps.ts";
 
 export interface UploadBinaryPayload {
@@ -41,6 +42,9 @@ export interface UploadBinaryPayload {
   readonly bytes?: Uint8Array;
   readonly filePath?: string;
 }
+
+/** A file for Quick Look or an app: its path when the server is on this Mac, else its bytes, which are kept as a copy. */
+export type FileTarget = { readonly path: string } | { readonly name: string; readonly bytes: Uint8Array };
 
 export interface UploadProgress {
   readonly uploadKey: string;
@@ -90,7 +94,13 @@ export interface DesktopBridge {
   openInApp?(path: string, app: OpenInAppKey): Promise<boolean>;
   /** The apps of the "Open in" menu this Mac has, in menu order; none when the server is on another machine. */
   openInApps?(): Promise<OpenInAppInfo[]>;
-  openMediaInApp?(payload: { name: string; dataBase64?: string; bytes?: Uint8Array }): Promise<boolean>;
+  /** The apps this Mac has that open files, in menu order, with the kinds each opens. */
+  fileApps?(): Promise<FileAppInfo[]>;
+  /** Opens a file with one of `fileApps`; false when the app does not open that kind or could not be started. */
+  openFileInApp?(target: FileTarget, app: string): Promise<boolean>;
+  /** Shows a file in macOS Quick Look; false where there is none, or for a kind it cannot draw. */
+  quickLook?(target: FileTarget): Promise<boolean>;
+  openMediaInApp?(payload: { name: string; bytes: Uint8Array }): Promise<boolean>;
   /** Opens the packaged app's THIRD_PARTY_NOTICES.txt with the system; false when there is none (a development run). */
   openThirdPartyNotices?(): Promise<boolean>;
   readPairingClipboard?(): Promise<SafePairLink | undefined>;
@@ -166,6 +176,9 @@ export interface IpcInvokeMap {
   "gooko:openInApp": Asks<"openInApp">;
   "gooko:openInApps": Asks<"openInApps">;
   "gooko:openMediaInApp": Asks<"openMediaInApp">;
+  "gooko:fileApps": Asks<"fileApps">;
+  "gooko:openFileInApp": Asks<"openFileInApp">;
+  "gooko:quickLook": Asks<"quickLook">;
   "gooko:openThirdPartyNotices": Asks<"openThirdPartyNotices">;
   "gooko:readPairingClipboard": Asks<"readPairingClipboard">;
   "gooko:send": Asks<"send">;

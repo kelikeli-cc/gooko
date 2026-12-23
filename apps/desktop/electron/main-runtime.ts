@@ -585,6 +585,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     getHostInfo: () => hostInfo,
     isLoopbackHost,
     thirdPartyNotices: () => (app.isPackaged ? path.join(process.resourcesPath, "THIRD_PARTY_NOTICES.txt") : undefined),
+    getWindow: () => win ?? undefined,
   });
   const { net: updateNet, takeHostProxy } = createUpdateNet({ app, session });
   const updater = createDesktopUpdater({

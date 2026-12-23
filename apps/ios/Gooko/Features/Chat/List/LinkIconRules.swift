@@ -16,7 +16,6 @@ enum LinkIconRules {
             var download: Bool?
         }
 
-        var files: [String: [String]] = [:]
         var downloads: [String] = []
         var nameParams: [String] = []
         var sites: [Site] = []
@@ -31,15 +30,6 @@ enum LinkIconRules {
             return Table()
         }
         return table
-    }()
-
-    /// The extensions of the documents a link may lead to, each with its mark.
-    private static let documentIcons: [String: ChatLinkIcon] = {
-        var icons: [String: ChatLinkIcon] = [:]
-        for kind in table.downloads {
-            for ext in table.files[kind] ?? [] { icons[ext] = ChatLinkIcon(rawValue: kind) }
-        }
-        return icons
     }()
 
     static func icon(for url: URL) -> ChatLinkIcon? {
@@ -71,17 +61,9 @@ enum LinkIconRules {
     private static func documentIcon(_ parts: URLComponents) -> ChatLinkIcon? {
         let named = table.nameParams.map { param in parts.queryItems?.first { $0.name == param }?.value }
         for name in [parts.percentEncodedPath] + named.compactMap({ $0 }) {
-            if let ext = fileExtension(name), let icon = documentIcons[ext] { return icon }
+            let icon = FilePreviewRules.icon(forName: String(name.prefix { $0 != "?" && $0 != "#" }))
+            if let icon, table.downloads.contains(icon.rawValue) { return icon }
         }
         return nil
-    }
-
-    private static func fileExtension(_ pathOrName: String) -> String? {
-        let path = pathOrName.prefix { $0 != "?" && $0 != "#" }
-        let last = path.split(separator: "/", omittingEmptySubsequences: false).last ?? ""
-        let name = last.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        // A leading dot is a hidden file's, not an extension's.
-        guard let dot = name.lastIndex(of: "."), dot != name.startIndex else { return nil }
-        return String(name[name.index(after: dot)...])
     }
 }

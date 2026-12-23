@@ -7,7 +7,10 @@ export type FilePreviewKind = keyof typeof RULES.extensions | "unknown";
 const KIND_BY_EXT = new Map<string, FilePreviewKind>(
   Object.entries(RULES.extensions).flatMap(([kind, exts]) => exts.map((ext) => [ext, kind as FilePreviewKind] as const)),
 );
-const TEXT_NAMES = new Set(RULES.textNames);
+const KIND_BY_NAME = new Map<string, FilePreviewKind>(
+  Object.entries(RULES.names).flatMap(([kind, names]) => names.map((name) => [name, kind as FilePreviewKind] as const)),
+);
+const ICONS: Readonly<Record<string, string | undefined>> = RULES.icons;
 const TEXT_MEDIA_TYPES = new Set(["application/json", "application/xml", "application/yaml", "application/toml", "application/sql"]);
 
 /** The side of the square a tall picture is cut to in a conversation, in points. */
@@ -31,10 +34,14 @@ function kindOfMediaType(mediaType: string | undefined): FilePreviewKind {
 }
 
 /** The extension names the kind (a `.ts` is code, whatever its bytes look like); without a known one, the media type does. */
-export function filePreviewKind(name: string, mediaType?: string): FilePreviewKind {
-  const base = name.split("/").pop()?.toLowerCase() ?? "";
-  const dot = base.lastIndexOf(".");
-  const byExt = dot >= 0 ? KIND_BY_EXT.get(base.slice(dot + 1)) : undefined;
-  if (byExt) return byExt;
-  return TEXT_NAMES.has(base) ? "text" : kindOfMediaType(mediaType);
+export function filePreviewKind(pathOrName: string, mediaType?: string): FilePreviewKind {
+  const name = pathOrName.split("/").pop()?.trim().toLowerCase() ?? "";
+  const dot = name.lastIndexOf(".");
+  // A leading dot is a hidden file's (`.env`), not an extension's.
+  return KIND_BY_NAME.get(name) ?? (dot > 0 ? KIND_BY_EXT.get(name.slice(dot + 1)) : undefined) ?? kindOfMediaType(mediaType);
+}
+
+/** The mark of a kind of file (src/shared/link-icons.ts names them); undefined for an unknown one. */
+export function filePreviewIcon(kind: FilePreviewKind): string | undefined {
+  return ICONS[kind];
 }
