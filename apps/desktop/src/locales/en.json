@@ -60,6 +60,7 @@
   "setup.modelTitle": "Connect an AI account",
   "setup.modelChooseTitle": "Choose a model",
   "setup.modelDesc": "Sign in with a plan you already have. Your sign-in stays on this computer.",
+  "setup.modelFailedTitle": "Couldn’t reach the model",
   "setup.modelDefault": "Default model",
   "setup.modelVerifyOk": "Connected",
   "setup.testTitle": "Send a test message",

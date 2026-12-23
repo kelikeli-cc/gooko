@@ -181,9 +181,15 @@ export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onMod
               <OnboardingHead title={t("setup.readyTitle", { name: gooko.name })} />
             ) : (
               <OnboardingHead
-                title={signingIn ? (signInHead?.title ?? "") : t(MODEL_HEADS[stage.at].title)}
+                title={signingIn ? (signInHead?.title ?? "") : t(stage.failed ? "setup.modelFailedTitle" : MODEL_HEADS[stage.at].title)}
                 subtitle={
-                  signingIn ? signInHead?.intro : remote && stage.at === "signIn" ? t("setup.modelDescRemote", { host }) : t(MODEL_HEADS[stage.at].subtitle)
+                  signingIn
+                    ? signInHead?.intro
+                    : remote && stage.at === "signIn"
+                      ? t("setup.modelDescRemote", { host })
+                      : stage.failed
+                        ? undefined
+                        : t(MODEL_HEADS[stage.at].subtitle)
                 }
               />
             )}

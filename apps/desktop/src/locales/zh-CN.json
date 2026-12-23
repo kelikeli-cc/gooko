@@ -60,6 +60,7 @@
   "setup.modelTitle": "连接 AI 账号",
   "setup.modelChooseTitle": "选一个模型",
   "setup.modelDesc": "用已有的订阅登录就行，登录信息只存在这台电脑上",
+  "setup.modelFailedTitle": "没能连上模型",
   "setup.modelDefault": "默认模型",
   "setup.modelVerifyOk": "已连通",
   "setup.testTitle": "发一条测试消息",
