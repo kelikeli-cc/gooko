@@ -29,10 +29,11 @@ const ROLES = ["main", "session", "run"] as const;
 
 export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const t = useT();
+  const owner = useClient(client, () => client.selfInfo?.user.role !== "member");
   const statusQuery = useQuery({
     ...automationQuery(client),
     // Something is still to be set up on the host: seen as soon as it is done, without a refresh.
-    refetchInterval: (query) => (query.state.data && controlSteps(query.state.data).length > 0 ? 3_000 : false),
+    refetchInterval: (query) => (owner && query.state.data && controlSteps(query.state.data).length > 0 ? 3_000 : false),
   });
   const status = statusQuery.data;
   const loading = statusQuery.isPending && statusQuery.isFetching;
@@ -49,7 +50,6 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const serverHost = useClient(client, () => client.serverHost);
   const hostInfo = useClient(client, () => client.hostInfo);
   // The switches are the shared setup: the owner's to change, everyone's to see. A person's own browser is theirs.
-  const owner = useClient(client, () => client.selfInfo?.user.role !== "member");
   const hasOthers = useHasOtherPeople(client);
 
   // A failed load says so in the app's error banner (the page keeps the last status it had).
@@ -123,7 +123,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const cuaPermsReady = Boolean(computer?.installed && computer.accessibility === true && computer.screenRecording === true);
   const steps = status ? controlSteps(status) : [];
   // Not usable yet: the owner has the steps above, anyone else is told whose they are.
-  const pending = owner ? t("automation.setup.afterSetup") : t("automation.setup.ownerSetsUp");
+  const pending = steps.length === 0 ? undefined : owner ? t("automation.setup.afterSetup") : t("automation.setup.ownerSetsUp");
 
   const openLoginBtn = browser && (
     <Button
@@ -208,7 +208,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                         )}
                       </b>
                       <small {...stylex.props(settingsStyles.labelDesc)}>
-                        {!browser.available && browser.settings.enabled ? pending : t("automation.browserToggleHint")}
+                        {(!browser.available && browser.settings.enabled && pending) || t("automation.browserToggleHint")}
                       </small>
                     </span>
                   </span>
@@ -294,8 +294,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
                     !computer.error &&
                     computer.healthHints &&
                     computer.healthHints.length > 0 &&
-                    computer.healthOverall !== "ok" &&
-                    cuaPermsReady && (
+                    computer.healthOverall !== "ok" && (
                       <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
                         <span {...stylex.props(settingsStyles.label)}>
                           <small {...stylex.props(settingsStyles.labelDesc)}>{computer.healthHints.join("; ")}</small>

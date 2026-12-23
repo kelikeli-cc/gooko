@@ -271,19 +271,27 @@ export async function driverPermissions(bin: string): Promise<{ accessibility: b
 
 /**
  * Keeps the daemon Gooko's (`ensureCuaDaemon`) for a driver there at start and for one installed while Gooko runs, whose
- * daemon would otherwise run without the policy until the next start. Once per driver, before Gooko connects to it.
+ * daemon would otherwise run without the policy until the next start. Once per driver, before Gooko connects to it; one
+ * that failed is tried again, not at every call.
  */
 export class CuaDaemonKeeper {
   readonly #ensure: (bin: string) => Promise<string>;
   readonly #done = new Map<string, Promise<void>>();
+  readonly #retryMs: number;
 
-  constructor(ensure: (bin: string) => Promise<string>) {
+  constructor(ensure: (bin: string) => Promise<string>, retryMs = 60_000) {
     this.#ensure = ensure;
+    this.#retryMs = retryMs;
   }
 
   /** Whether this driver's daemon was looked after. */
   has(bin: string): boolean {
     return this.#done.has(bin);
+  }
+
+  /** The driver is gone: one installed again there is another one. */
+  forget(): void {
+    this.#done.clear();
   }
 
   ready(bin: string): Promise<void> {
@@ -293,6 +301,7 @@ export class CuaDaemonKeeper {
         .catch((error: unknown) => `failed: ${error instanceof Error ? error.message : String(error)}`)
         .then((outcome) => {
           if (outcome !== "ok") console.error(`${new Date().toISOString()} cua-driver daemon: ${outcome}`);
+          if (!/^(ok$|restarted|skipped)/.test(outcome)) setTimeout(() => this.#done.delete(bin), this.#retryMs).unref();
         });
       this.#done.set(bin, done);
     }

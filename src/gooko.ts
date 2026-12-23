@@ -887,7 +887,8 @@ export class Gooko {
   async #automationStatus(userId: string): Promise<AutomationStatusResponse> {
     const settings = loadSettings(this.#home);
     this.#keepAwake.setMode(settings.keepAwake);
-    const [browser, computer] = await Promise.all([this.#browsers.for(userId).status(), this.#computer.status({ connect: settings.computerControl.enabled })]);
+    // The computer first: it looks for the driver anew, the browser takes what was found.
+    const [computer, browser] = await Promise.all([this.#computer.status({ connect: settings.computerControl.enabled }), this.#browsers.for(userId).status()]);
     return {
       host: {
         name: hostDisplayName(),

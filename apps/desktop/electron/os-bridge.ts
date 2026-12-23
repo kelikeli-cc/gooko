@@ -48,6 +48,8 @@ function isInsideGookoFilesCas(candidatePath: string): boolean {
 export function computerControlScript(): string {
   const said = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
   return `#!/bin/bash
+rm -f -- "$0"
+rmdir -- "$(dirname -- "$0")" 2>/dev/null
 clear
 printf '%s\\n\\n' ${said(say("installingCuaDriver"))}
 if ${CUA_DRIVER_INSTALL}; then
@@ -150,7 +152,10 @@ export function registerOsBridge({
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gooko-install-"));
         const file = path.join(dir, "CuaDriver.command");
         fs.writeFileSync(file, computerControlScript(), { mode: 0o700 });
-        return (await shell.openPath(file)) === "";
+        // Terminal by name: a .command file may belong to an editor, which would open it and say it went well.
+        return await new Promise<boolean>((resolve) => {
+          execFile("/usr/bin/open", ["-b", "com.apple.Terminal", file], { timeout: 10_000 }, (err) => resolve(!err));
+        });
       } catch {
         return false;
       }
