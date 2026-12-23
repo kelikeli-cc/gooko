@@ -93,12 +93,17 @@ function downloadKind(url: URL): LinkIconKind | undefined {
   return undefined;
 }
 
+/** Whether `host` is `domain` or a subdomain of it. */
+export function matchesDomain(host: string, domain: string): boolean {
+  return host === domain || host.endsWith(`.${domain}`);
+}
+
 function fits(rule: (typeof SITES)[number], host: string, path: string): boolean {
   const { hosts, domains, labels, pathStarts, pathContains, pathRe } = rule;
   const hostFits =
     !(hosts || domains || labels) ||
     hosts?.includes(host) ||
-    domains?.some((domain) => host === domain || host.endsWith(`.${domain}`)) ||
+    domains?.some((domain) => matchesDomain(host, domain)) ||
     labels?.some((label) => `.${host}`.includes(`.${label}.`));
   const pathFits =
     !(pathStarts || pathContains || pathRe) ||
@@ -112,9 +117,8 @@ function fits(rule: (typeof SITES)[number], host: string, path: string): boolean
 export function resolveLinkIconKind(href: string | undefined): LinkIconKind | undefined {
   const url = href ? URL.parse(href) : null;
   if (!url || (url.protocol !== "http:" && url.protocol !== "https:")) return undefined;
-  const host = url.hostname.toLowerCase();
   const path = url.pathname.toLowerCase();
-  const rule = SITES.find((candidate) => fits(candidate, host, path));
+  const rule = SITES.find((candidate) => fits(candidate, url.hostname, path));
   if (!rule) return downloadKind(url);
   return (rule.download ? downloadKind(url) : undefined) ?? rule.icon;
 }

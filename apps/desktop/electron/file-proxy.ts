@@ -5,6 +5,7 @@ import fs from "node:fs";
 import type { IncomingHttpHeaders } from "node:http";
 import { Readable } from "node:stream";
 import type { Protocol } from "electron";
+import { FILE_ID_RE } from "../../../src/shared/gooko-uri.ts";
 import type { CachedEntry, FileDiskCache } from "./file-disk-cache.ts";
 import { type HttpTarget, openPinnedHttps } from "./pinned-https.ts";
 
@@ -17,7 +18,6 @@ export type ByteRange = { readonly unsatisfiable: true } | { readonly start: num
 const errorField = (error: unknown, field: "code" | "status" | "message"): unknown =>
   error !== null && typeof error === "object" && field in error ? (error as Record<string, unknown>)[field] : undefined;
 
-const FILE_ID_RE = /^[0-9a-f]{64}$/;
 const CONV_FILES_RE = /^\/([^/?#]+)\/files$/;
 const MAX_CACHEABLE_FILE_BYTES = 10 * 1024 * 1024;
 const SVG_SANDBOX_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox";

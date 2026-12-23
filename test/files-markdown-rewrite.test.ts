@@ -60,7 +60,7 @@ test("rewriteMarkdownTargets preserves line ranges, handles parens/spaces/defs/H
   ].join("\n");
 
   const res = rewriteMarkdownTargets(md, (hit) => {
-    if (hit.isGookoScheme) return { kind: "drop" };
+    if (hit.gookoUri) return { kind: "drop" };
     if (hit.target.includes("shot (1).png") || hit.target.includes("shot(1).png")) return { kind: "file", file: fileA };
     if (hit.target.includes("report.ts")) return { kind: "file", file: fileB };
     if (hit.target.includes("my (dir)")) return { kind: "dir", realPath: "/Users/me/my (dir)!'*" };
@@ -129,7 +129,7 @@ test("adversarial gooko:// bypasses, blockquote HTML offset drift, and complex C
   ].join("\n");
 
   const res = rewriteMarkdownTargets(md, (hit) => {
-    if (hit.isGookoScheme) return { kind: "drop" };
+    if (hit.gookoUri) return { kind: "drop" };
     if (hit.target.includes("shot")) return { kind: "file", file: fileA };
     if (hit.target.includes("report.ts")) return { kind: "file", file: fileB };
     return undefined;

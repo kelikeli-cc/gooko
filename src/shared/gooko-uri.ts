@@ -8,8 +8,10 @@ import { fenceReader } from "./markdown-fences.ts";
 /** A kept file's id: the SHA-256 of its bytes. */
 export const FILE_ID_RE = /^[0-9a-f]{64}$/;
 const LINE_FRAGMENT_RE = /^#L?(\d+)(?:-L?(\d+))?$/i;
-const FILE_URI_GLOBAL_RE = /gooko:\/\/files\/([0-9a-f]{64})(#L?\d+(?:-L?\d+)?)?/gi;
-const FS_URI_GLOBAL_RE = /gooko:\/\/fs\/?\?([^\s)>\]"']+)/gi;
+/** A `gooko://files` or `gooko://fs` link inside a text, as a pattern to build on (case-insensitive). */
+export const GOOKO_URI_PATTERN = String.raw`gooko://(?:files/[0-9a-f]{64}(?:#L?\d+(?:-L?\d+)?)?|fs/?\?[^\s)>\]"']+)`;
+// A code span (group 1: its backticks) or a link. The span comes first, so a link inside one is not read as a link.
+const CODE_SPAN_OR_URI_RE = new RegExp(`(?<!\`)(\`+)(?!\`).*?(?<!\`)\\1(?!\`)|${GOOKO_URI_PATTERN}`, "gi");
 
 interface LineFragment {
   /** The fragment as written, `#` included. */
@@ -22,7 +24,7 @@ export type ParsedGookoUri =
   | ({ readonly kind: "file"; readonly id: string } & LineFragment)
   | ({ readonly kind: "fs"; readonly path: string; readonly fsKind?: "file" | "dir" } & LineFragment)
   | { readonly kind: "pending"; readonly targetKind: "img" | "link"; readonly name: string }
-  | { readonly kind: "unknown"; readonly raw: string };
+  | { readonly kind: "unknown" };
 
 function parseLineFragment(hash: string): LineFragment {
   const match = LINE_FRAGMENT_RE.exec(hash);
@@ -43,80 +45,50 @@ function parseLineFragment(hash: string): LineFragment {
 export function parseGookoUri(raw: string): ParsedGookoUri | undefined {
   const trimmed = raw.trim();
   if (!/^gooko:/i.test(trimmed)) return undefined;
-  const unknown = { kind: "unknown", raw: trimmed } as const;
+  const unknown = { kind: "unknown" } as const;
   const url = URL.parse(trimmed);
-  switch (url?.hostname.toLowerCase()) {
+  if (!url) return unknown;
+  switch (url.hostname.toLowerCase()) {
     case "files": {
-      const id = url!.pathname.replace(/^\/+/, "").toLowerCase();
-      return FILE_ID_RE.test(id) ? { kind: "file", id, ...parseLineFragment(url!.hash) } : unknown;
+      const id = url.pathname.replace(/^\/+/, "").toLowerCase();
+      return FILE_ID_RE.test(id) ? { kind: "file", id, ...parseLineFragment(url.hash) } : unknown;
     }
     case "fs": {
-      const path = url!.searchParams.get("path");
-      const kind = url!.searchParams.get("kind");
+      const path = url.searchParams.get("path");
+      const kind = url.searchParams.get("kind");
       if (!path) return unknown;
-      return { kind: "fs", path, ...(kind === "dir" || kind === "file" ? { fsKind: kind } : {}), ...parseLineFragment(url!.hash) };
+      return { kind: "fs", path, ...(kind === "dir" || kind === "file" ? { fsKind: kind } : {}), ...parseLineFragment(url.hash) };
     }
     case "pending":
       return {
         kind: "pending",
-        targetKind: url!.searchParams.get("kind") === "img" ? "img" : "link",
-        name: url!.searchParams.get("name") ?? "",
+        targetKind: url.searchParams.get("kind") === "img" ? "img" : "link",
+        name: url.searchParams.get("name") ?? "",
       };
     default:
       return unknown;
   }
 }
 
-/** Inside a Markdown `](...)` destination, a path with spaces or parentheses goes in `<...>` so the link stays one. */
-function asTarget(target: string, source: string, offset: number): string {
-  return source.slice(0, offset).endsWith("](") && /[\s()]/.test(target) ? `<${target}>` : target;
-}
-
-type FileNames = Readonly<Record<string, FileObject>>;
-
-function humanizeSegment(segment: string, files: FileNames | undefined): string {
-  return segment
-    .replace(FILE_URI_GLOBAL_RE, (full, id: string, fragment: string | undefined, offset: number, source: string) => {
-      const file = files?.[id.toLowerCase()];
-      return file ? asTarget(`${file.sourcePath || file.name}${fragment ?? ""}`, source, offset) : full;
-    })
-    .replace(FS_URI_GLOBAL_RE, (full, queryAndHash: string, offset: number, source: string) => {
-      const [query = "", ...hash] = queryAndHash.split("#");
-      const path = new URLSearchParams(query).get("path");
-      return path ? asTarget([path, ...hash].join("#"), source, offset) : full;
-    });
-}
-
-function humanizeOutsideCodeSpans(line: string, files: FileNames | undefined): string {
-  if (!/gooko:\/\//i.test(line)) return line;
-  let out = "";
-  let i = 0;
-  let plainStart = 0;
-  while (i < line.length) {
-    if (line[i] !== "`") {
-      i += 1;
-      continue;
-    }
-    let ticks = 1;
-    while (line[i + ticks] === "`") ticks += 1;
-    const close = line.indexOf("`".repeat(ticks), i + ticks);
-    if (close < 0) {
-      i += ticks;
-      continue;
-    }
-    out += humanizeSegment(line.slice(plainStart, i), files) + line.slice(i, close + ticks);
-    i = close + ticks;
-    plainStart = i;
-  }
-  return out + humanizeSegment(line.slice(plainStart), files);
+function humanizeLine(line: string, files: Readonly<Record<string, FileObject>> | undefined): string {
+  return line.replace(CODE_SPAN_OR_URI_RE, (whole, ticks: string | undefined, offset: number) => {
+    if (ticks) return whole;
+    const uri = parseGookoUri(whole);
+    const file = uri?.kind === "file" ? files?.[uri.id] : undefined;
+    const named = uri?.kind === "fs" ? uri.path : file?.sourcePath || file?.name;
+    if (!named) return whole;
+    const target = `${named}${/#.*/.exec(whole)?.[0] ?? ""}`;
+    // In a Markdown `](...)` destination, a path with spaces or parentheses goes in `<...>` so the link stays one.
+    return line.startsWith("](", offset - 2) && /[\s()]/.test(target) ? `<${target}>` : target;
+  });
 }
 
 /** Markdown with its `gooko://` links as readable paths and names, for the clipboard. Code stays as written. */
-export function humanizeGookoUris(markdown: string, files?: FileNames): string {
+export function humanizeGookoUris(markdown: string, files?: Readonly<Record<string, FileObject>>): string {
   if (!/gooko:\/\//i.test(markdown)) return markdown;
   const inFence = fenceReader();
   return markdown
     .split("\n")
-    .map((line) => (inFence(line) ? line : humanizeOutsideCodeSpans(line, files)))
+    .map((line) => (inFence(line) ? line : humanizeLine(line, files)))
     .join("\n");
 }

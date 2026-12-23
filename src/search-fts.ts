@@ -1,5 +1,6 @@
 // FTS5 helpers and schema setup for conversation-scoped message search (`conv_key`) and structured entity FTS indexing/querying.
 import type { DatabaseSync } from "node:sqlite";
+import type { LinkIconKind } from "./shared/link-icons.ts";
 
 /** Collision-free single-token FTS5 conversation key (pure ASCII hex, never split by unicode61). */
 export function convKeyOf(conversationId: string): string {
@@ -151,7 +152,7 @@ export const NON_TICKET_PREFIXES = new Set([
   "D",
 ]);
 
-export const ICON_KIND_ALIASES: Readonly<Record<string, readonly string[]>> = {
+export const ICON_KIND_ALIASES: Readonly<Partial<Record<LinkIconKind, readonly string[]>>> = {
   feishu: ["飞书", "feishu", "lark"],
   bilibili: ["b站", "哔哩哔哩", "bilibili"],
   github: ["github", "pr", "issue"],

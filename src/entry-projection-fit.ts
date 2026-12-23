@@ -2,6 +2,7 @@
 // URIs, strips optional file metadata (`sourcePath`/`frames`) before fallback, and preserves entry identity.
 import { fitToolArgs } from "./conversation-fit.ts";
 import type { FileObject, InputDetails, ProjectedEntry } from "./protocol.ts";
+import { GOOKO_URI_PATTERN } from "./shared/gooko-uri.ts";
 import { safeSlice } from "./shared/message-format.ts";
 
 /** Max bytes for one projected entry before truncation; page stays under `PAGE_BYTES`. */
@@ -10,7 +11,7 @@ const STRING_CHARS = 32 * 1024;
 const PAGE_BYTES = 4 * 2 ** 20;
 
 const utf8Bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
-const GOOKO_URI_RE = /gooko:\/\/(?:files\/[0-9a-f]{64}(?:#L?\d+(?:-L?\d+)?)?|fs\?[^\s)"'>]+)/gi;
+const GOOKO_URI_RE = new RegExp(GOOKO_URI_PATTERN, "gi");
 
 /** Truncates `text` to at most `maxChars` without splitting UTF-16 surrogates or a `gooko://files/<id>` / `gooko://fs?...` URI. */
 export function cutUriSafe(text: string, maxChars: number): { readonly text: string; readonly cut: boolean } {

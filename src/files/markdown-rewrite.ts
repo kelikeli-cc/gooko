@@ -1,6 +1,7 @@
 // AST-based Markdown target extraction and rewriting built on `mdast-util-from-markdown` (same CommonMark/micromark
 // parser as Desktop's Streamdown). Preserves code blocks, inline code, tables, blockquotes, and `#L10-L20` fragments.
 import { fromMarkdown } from "mdast-util-from-markdown";
+import { type ParsedGookoUri, parseGookoUri } from "../shared/gooko-uri.ts";
 import { isLocalTarget, unwrapTarget } from "../shared/local-target.ts";
 import { FILE_ID_RE, type FileObject } from "./types.ts";
 
@@ -13,8 +14,8 @@ export interface MarkdownTargetHit {
   readonly start: number;
   /** Byte/char end offset (exclusive) of the replaceable destination span in the source string. */
   readonly end: number;
-  /** True when the model itself wrote a `gooko:` URI (after entity/escape decoding). */
-  readonly isGookoScheme: boolean;
+  /** The link read, when the model itself wrote a `gooko:` URI (after entity/escape decoding). */
+  readonly gookoUri?: ParsedGookoUri | undefined;
   /** Syntactic form of the hit, so rewriters emit valid syntax for autolinks and HTML attributes. */
   readonly syntax: "markdown" | "autolink" | "html";
 }
@@ -229,11 +230,12 @@ function findDefinitionDestinationSpan(source: string, nodeStart: number, nodeEn
   return j > destStart ? { start: destStart, end: j } : undefined;
 }
 
-function isRewritableTarget(raw: string): { readonly ok: boolean; readonly isGookoScheme: boolean } {
-  const cleaned = unwrapTarget(raw);
-  if (!cleaned) return { ok: false, isGookoScheme: false };
-  if (/^gooko:/i.test(cleaned)) return { ok: true, isGookoScheme: true };
-  return { ok: isLocalTarget(cleaned), isGookoScheme: false };
+/** A target the server may rewrite: a path on the host, or a `gooko:` link the model wrote. Undefined for any other. */
+function rewritable(raw: string): Pick<MarkdownTargetHit, "target" | "gookoUri"> | undefined {
+  const target = unwrapTarget(raw);
+  if (!target) return undefined;
+  const gookoUri = parseGookoUri(target);
+  return gookoUri || isLocalTarget(target) ? { target, gookoUri } : undefined;
 }
 
 /** Quote-aware HTML tag & attribute scanner directly on `source[start..end]` so blockquote prefixes never drift offsets. */
@@ -298,14 +300,13 @@ function scanHtmlSliceTargets(source: string, sliceStart: number, sliceEnd: numb
       if (attrName !== wantAttr || valEnd <= valStart) continue;
       const rawVal = source.slice(valStart, valEnd);
       const decodedVal = decodeHtmlEntities(rawVal).trim();
-      const check = isRewritableTarget(decodedVal);
-      if (!check.ok) continue;
+      const found = rewritable(decodedVal);
+      if (!found) continue;
       hits.push({
-        target: unwrapTarget(decodedVal),
+        ...found,
         role: tag === "img" ? "markdown_media" : "markdown_file",
         start: valStart,
         end: valEnd,
-        isGookoScheme: check.isGookoScheme,
         syntax: "html",
       });
     }
@@ -338,14 +339,13 @@ export function extractMarkdownTargets(markdown: string): MarkdownTargetHit[] {
       // CommonMark autolink `<scheme:...>` starts with `<` and ends with `>`
       if (node.type === "link" && markdown[start] === "<" && markdown[end - 1] === ">") {
         const semanticTarget = typeof node.url === "string" ? node.url : markdown.slice(start + 1, end - 1);
-        const check = isRewritableTarget(semanticTarget);
-        if (check.ok) {
+        const found = rewritable(semanticTarget);
+        if (found) {
           hits.push({
-            target: unwrapTarget(semanticTarget),
+            ...found,
             role: "markdown_file",
             start,
             end,
-            isGookoScheme: check.isGookoScheme,
             syntax: "autolink",
           });
         }
@@ -355,14 +355,13 @@ export function extractMarkdownTargets(markdown: string): MarkdownTargetHit[] {
           const rawSlice = markdown.slice(span.start, span.end);
           // Use mdast's decoded `node.url` so entity/escape obfuscations (`gooko&#58;//...`, `\(`) are always caught.
           const semanticTarget = typeof node.url === "string" ? node.url : unwrapTarget(rawSlice);
-          const check = isRewritableTarget(semanticTarget);
-          if (check.ok) {
+          const found = rewritable(semanticTarget);
+          if (found) {
             hits.push({
-              target: unwrapTarget(semanticTarget),
+              ...found,
               role: node.type === "image" ? "markdown_media" : "markdown_file",
               start: span.start,
               end: span.end,
-              isGookoScheme: check.isGookoScheme,
               syntax: "markdown",
             });
           }
@@ -373,15 +372,14 @@ export function extractMarkdownTargets(markdown: string): MarkdownTargetHit[] {
       if (span) {
         const rawSlice = markdown.slice(span.start, span.end);
         const semanticTarget = typeof node.url === "string" ? node.url : unwrapTarget(rawSlice);
-        const check = isRewritableTarget(semanticTarget);
-        if (check.ok) {
+        const found = rewritable(semanticTarget);
+        if (found) {
           const isImg = typeof node.identifier === "string" && imageRefIds.has(node.identifier.toLowerCase());
           hits.push({
-            target: unwrapTarget(semanticTarget),
+            ...found,
             role: isImg ? "markdown_media" : "markdown_file",
             start: span.start,
             end: span.end,
-            isGookoScheme: check.isGookoScheme,
             syntax: "markdown",
           });
         }
