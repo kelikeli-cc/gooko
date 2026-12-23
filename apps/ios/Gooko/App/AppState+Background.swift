@@ -151,6 +151,7 @@ extension AppState {
 
     /// Re-parses loaded conversation timelines after an in-app language switch so tool steps and notices update immediately.
     public func reloadForLanguageChange() {
+        NotificationReply.offer()
         for vm in viewModels.values {
             vm.reloadForLanguageChange()
         }

@@ -91,16 +91,8 @@ public final class GookoAppDelegate: NSObject, UIApplicationDelegate, UNUserNoti
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        NotificationReply.offer()
         return true
-    }
-
-    public func application(
-        _ application: UIApplication, configurationForConnecting session: UISceneSession,
-        options: UIScene.ConnectionOptions
-    ) -> UISceneConfiguration {
-        let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
-        configuration.delegateClass = GookoSceneDelegate.self
-        return configuration
     }
 
     public func application(
@@ -203,12 +195,16 @@ public final class GookoAppDelegate: NSObject, UIApplicationDelegate, UNUserNoti
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
-        let conversationId = PushBridge.resolveConversationId(from: response.notification.request.content.userInfo)
-        if let conversationId {
+        let action = response.actionIdentifier
+        let written = (response as? UNTextInputNotificationResponse)?.userText
+        let userInfo = response.notification.request.content.userInfo
+        guard let conversationId = PushBridge.resolveConversationId(from: userInfo) else { return }
+        if action == UNNotificationDefaultActionIdentifier {
             await MainActor.run {
                 PushBridge.shared.didTapNotification(conversationId: conversationId)
             }
+        } else if action == NotificationCategory.reply, let written {
+            await NotificationReply.deliver(written, to: conversationId)
         }
     }
 }

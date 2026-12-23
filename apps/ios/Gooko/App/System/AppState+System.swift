@@ -1,7 +1,7 @@
 import UIKit
 
-/// What the system shows of the person's assistants while the app is not on screen (the share sheet, the icon's menu,
-/// Shortcuts), and what comes back from there.
+/// What the system shows of the person's assistants while the app is not on screen (the share sheet, Shortcuts, a
+/// notification's picture), and what comes back from there.
 extension AppState {
     /// Every assistant, the ones last talked with first.
     var assistantsByUse: [ConversationInfo] {
@@ -20,7 +20,6 @@ extension AppState {
         do { try shared.save() } catch { return }
         Set((before?.assistants ?? []).map(\.id)).subtracting(shared.assistants.map(\.id))
             .forEach(AssistantDonation.forget)
-        UIApplication.shared.shortcutItems = QuickActions.items(for: shared.assistants)
         GookoShortcuts.updateAppShortcutParameters()
     }
 
@@ -31,7 +30,6 @@ extension AppState {
         SharedAssistants.clear()
         ShareInbox.shared.clear()
         AssistantDonation.forgetAll()
-        UIApplication.shared.shortcutItems = []
     }
 
     /// The share sheet suggests the assistants written to.

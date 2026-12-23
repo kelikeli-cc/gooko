@@ -107,6 +107,10 @@
 
 /* Push notifications */
 "push.fallback.body" = "New message";
+"push.reply" = "Reply";
+"push.replyPlaceholder" = "Message";
+"push.replyNotSent" = "Couldn’t send your reply";
+"push.replyNotSentHint" = "Open Gooko to look it over and send it from the input box";
 "push.enable" = "Push notifications";
 "push.alwaysPushToPhone" = "Also push while on desktop";
 "push.sessionAskUser" = "Task alerts";

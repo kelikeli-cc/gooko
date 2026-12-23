@@ -46,7 +46,7 @@ builds, which expire after 7 days.
 | --- | --- |
 | Share sheet | `GookoShareExtension`: every assistant, and the ones written to in the sheet's first row (`AssistantDonation`) |
 | Handoff | The conversation on screen, to and from the desktop app (`HandoffActivity`) |
-| Icon's menu | New task, and the three assistants last talked with (`QuickActions`) |
+| Notifications | The assistant's picture (`NotificationService`), and a reply field that sends without opening the app (`NotificationReply`) |
 | Siri, Spotlight, Shortcuts, Action button | Open an assistant, start a task, add text and files to an assistant's input box (`GookoShortcuts`) |
 
 - What is shared goes in the assistant's input box and is never sent by itself. It waits in the App Group's
@@ -54,6 +54,9 @@ builds, which expire after 7 days.
 - The system gets an assistant's name and picture and a conversation's id. Never a title of a task, a message or a
   draft: these places show on the lock screen and in Spotlight. Unpairing takes everything back
   (`AppState.withdrawAssistants`).
+- Replying from a notification needs the phone unlocked. What does not get through in 20 seconds goes in the chat's
+  input box, and a notification says so.
+- The picture needs the Communication Notifications capability on the app's id. Automatic signing adds it.
 - Apple gives a share extension no promised way to open its app. When opening does not work, the sheet says the content
   is in the input box.
 - Handoff needs both apps signed by the same team, and both devices on one Apple Account with Handoff, Bluetooth and

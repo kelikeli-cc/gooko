@@ -81,6 +81,9 @@ targets:
     sources:
       - path: GookoNotificationService
       - path: GookoPushShared
+      # The assistants' names and pictures, as the app last published them.
+      - path: GookoShareShared/SharedAssistants.swift
+      - path: GookoShareShared/AssistantDonation.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(GOOKO_BUNDLE_ID).notification-service
