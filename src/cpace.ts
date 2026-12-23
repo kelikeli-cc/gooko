@@ -4,7 +4,7 @@
 // X25519, SHA-512 and HMAC are OpenSSL's; only the map to the curve and the framing are written here, and the draft's
 // test vectors hold them (test/cpace.test.ts). One departure: the draft (section 10.10) wants the map in constant time,
 // and BigInt is not. The difference is microseconds, under the noise of one machine and more so of a network, and a code
-// gives at most five samples of it, each with another random value. iOS has the same in apps/ios/Gooko/Network/CPace.swift.
+// gives at most five samples of it. iOS has the same in apps/ios/Gooko/Network/CPace.swift.
 import { createHash, createHmac, createPrivateKey, createPublicKey, diffieHellman, randomBytes, timingSafeEqual } from "node:crypto";
 
 export type CPaceRole = "initiator" | "responder";
