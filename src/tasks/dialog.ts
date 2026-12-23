@@ -5,7 +5,7 @@
 import { clientError } from "../client-errors.ts";
 import { isMainId } from "../shared/conversation-ids.ts";
 import type { ConversationRow } from "../store.ts";
-import { setAside } from "./requests.ts";
+import { checkSetAside } from "./requests.ts";
 import { type SourceInput, sourceOf } from "./source-key.ts";
 import { DONE_BY_SERVER } from "./state.ts";
 import type { TaskResource } from "./store.ts";
@@ -242,11 +242,17 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
       );
     return until;
   };
-  /** The fields of a call written on a task, and the task set aside when its person asked for that. */
+  /**
+   * The fields of a call written on a task, and the task set aside when its person asked for that: then `waiting_on` is
+   * why it is set aside, and a to-do on the task stays and comes back with it. A refused call changes nothing.
+   */
   const write = (task: TaskView, fields: TaskFieldsInput, by?: "session" | "session_person"): TaskView => {
     const until = laterUntil();
-    const written = tasks.update(task.id, fields, by);
-    return until === undefined ? written : setAside(tasks, written, until, fields.waitingOn ?? undefined);
+    if (until === undefined) return tasks.update(task.id, fields, by);
+    checkSetAside(task, until);
+    const { waitingOn, ...rest } = fields;
+    tasks.update(task.id, waitingOn === null ? fields : rest, by);
+    return tasks.park(task.id, until, waitingOn ?? undefined);
   };
 
   switch (method) {

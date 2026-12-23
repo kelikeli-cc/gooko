@@ -120,6 +120,6 @@ export function attentionOf(task: TaskMarks, facts: SessionFacts, now: number): 
   if (task.wokeAt || parkDue(task, now)) return { attention: "yours", reason: "woke", ...withLine(task.parkNote) };
   if (facts.phase === "running") return { attention: "running", reason: "running", activity: facts.activity ?? "running" };
   if (facts.handingBack) return { attention: "running", reason: "running", activity: "handing_back" };
-  if (facts.unread) return { attention: "news", reason: "reply" };
+  if (facts.unread) return { attention: "news", reason: "reply", ...withLine(task.waitingOn) };
   return { attention: "quiet", reason: "idle", ...withLine(task.waitingOn), ...(facts.checksPending ? { activity: "checks" as const } : {}) };
 }

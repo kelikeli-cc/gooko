@@ -158,8 +158,9 @@ export class Tasks {
       const needsText = input.needsText ? clip(input.needsText, NOTE_MAX) : null;
       return { ...MARKS_OFF, ...PARK_OFF, markedBy: by, needsKind: input.needsKind, needsText };
     }
-    // Its own earlier to-do is out of date: what it waits on is what stands now. A park of its person's is theirs.
-    if (input.waitingOn) return { ...MARKS_OFF, markedBy: by, waitingOn: clip(input.waitingOn, NOTE_MAX) };
+    // Its own earlier to-do is out of date: what it waits on is what stands now. A park of its person's is
+    // theirs; one whose time came is answered by this.
+    if (input.waitingOn) return { ...MARKS_OFF, ...(task.parkedAt ? {} : PARK_OFF), markedBy: by, waitingOn: clip(input.waitingOn, NOTE_MAX) };
     // Nothing new said: only what was explicitly taken off, and who wrote it once nothing is left.
     const off = {
       ...(input.proposedDone === false ? { proposedDone: false, doneNote: null } : {}),
@@ -204,13 +205,15 @@ export class Tasks {
    * The pull request of the task's session is merged (and no other of it is open): the work is finished, and so is the
    * task, for its person, unless it is stopped on them or its session is doing something. Once for a pull request: when
    * its person takes it back or asks for more, the same merge does not finish it again. Nor does one that came while they
-   * had it set aside (they said when they look at it), or while a follow-up looks after it (`followedUp`): what that
-   * finds still has to reach them.
+   * had it set aside (they said when they look at it), or while a follow-up looks after it (`followedUp`) or just
+   * wrote what it found: that still has to reach them.
    */
   prMerged(id: string, pr: number, note = `PR #${pr} merged`, followedUp = false): TaskView | undefined {
     const task = this.#store.get(id);
     if (!task || task.doneAt || task.autoDonePr === pr) return undefined;
-    if (task.parkedAt || task.wokeAt || followedUp) return void this.#store.update(id, { autoDonePr: pr }, task.updatedAt);
+    // The server's other to-do, a week without news (`stillWaiting`), keeps what it waits on: the merge answers that one.
+    const found = task.needsKind === "review" && task.markedBy === "server" && !task.waitingOn;
+    if (task.parkedAt || task.wokeAt || followedUp || found) return void this.#store.update(id, { autoDonePr: pr }, task.updatedAt);
     if (task.needsKind === "input" || this.#facts(id).phase !== "idle") return undefined;
     const said = task.proposedDone && task.doneNote;
     this.#store.update(id, { ...MARKS_OFF, doneNote: said || note, autoDonePr: pr, markedBy: "server" }, this.#now());
@@ -225,7 +228,7 @@ export class Tasks {
     const task = this.#store.get(id);
     if (!task || task.doneAt || !task.waitingOn) return;
     this.#changed();
-    this.#store.update(id, this.#marks(task, { needsKind: "review", needsText: text }, "server"), this.#now());
+    this.#store.update(id, { ...this.#marks(task, { needsKind: "review", needsText: text }, "server"), waitingOn: task.waitingOn }, this.#now());
   }
 
   /**

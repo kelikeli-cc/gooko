@@ -329,6 +329,14 @@ test("a merged pull request finishes a task, unless it is stopped on its person 
   assert.equal(tasks.prMerged("s1", 32, undefined, true), undefined);
   tasks.update(task.id, { needsKind: "review", needsText: "新版发出来了" });
   assert.deepEqual([tasks.prMerged("s1", 32), place(tasks.get(task.id))], [undefined, "yours:todo"]);
+  // The follow-up ended before the merge was seen: its finding stays all the same.
+  tasks.followUpCame(task.id, "已合并，可以发公告了");
+  assert.deepEqual([tasks.prMerged("s1", 33), tasks.get(task.id)?.status.line], [undefined, "已合并，可以发公告了"]);
+  // A week without news on a review that never came: the merge answers that.
+  tasks.update(task.id, { waitingOn: "等评审" });
+  tasks.stillWaiting(task.id, "一周没有动静：等评审");
+  assert.equal(place(tasks.get(task.id)), "yours:todo");
+  assert.equal(place(tasks.prMerged("s1", 34)), "done:done");
   assert.equal(tasks.prMerged("s-unknown", 1), undefined);
 });
 
@@ -458,7 +466,7 @@ test("a result on its way keeps a stopped task running, its pull request's check
 });
 
 test("a park ends: its person takes it back, writes in its session, or its time comes; one more reply does not end it", () => {
-  const { tasks, create, phase, tick, at } = setup();
+  const { tasks, store, create, phase, tick, at } = setup();
   phase.set("s1", { phase: "idle" });
   const made = create({ list: "main_u1", title: "看方案", id: "s1" });
   tasks.turnEnded("s1", "看看方案");
@@ -491,6 +499,10 @@ test("a park ends: its person takes it back, writes in its session, or its time 
   // A turn its assistant starts there is not its person acting on it.
   tasks.turnStarted("s1");
   assert.deepEqual([place(tasks.get(made.id)), tasks.get(made.id)?.status.line], ["yours:woke", "等财务确认金额"]);
+  // Told that it still waits, their assistant says so: that answers it.
+  const back = tasks.get(made.id)!;
+  assert.equal(place(tasks.update(made.id, { waitingOn: "还在等财务" })), "quiet:idle");
+  store.tasks.update(made.id, { waitingOn: null, markedBy: null, wokeAt: back.wokeAt, parkNote: back.parkNote });
   tasks.personWrote(made.id);
   assert.deepEqual([place(tasks.get(made.id)), tasks.get(made.id)?.wokeAt], ["quiet:idle", null]);
   // ... or with a to-do on it: the to-do comes back, as it was.

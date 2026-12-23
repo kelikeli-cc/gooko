@@ -354,11 +354,12 @@ export class TaskWatch {
       // writing in it takes it up again. One that waits on someone is asked about instead.
       for (const { task, does } of weekOldTasks(this.#store, this.tasks, userId, prOf, now)) {
         if (does === "finish") this.tasks.close(task.id, DONE_BY_SERVER);
-        else
-          this.tasks.stillWaiting(
-            task.id,
-            say(clientUiLanguage(this.#store, userId), `A week without news: ${task.waitingOn}`, `一周没有动静：${task.waitingOn}`),
-          );
+        else {
+          const ask = say(clientUiLanguage(this.#store, userId), `A week without news: ${task.waitingOn}`, `一周没有动静：${task.waitingOn}`);
+          this.tasks.stillWaiting(task.id, ask);
+          // What its session last reported to its assistant was told a week ago; this is new.
+          this.#reported.delete(task.id);
+        }
       }
       const woke = this.#settleParks(userId);
       const seen = this.tasks.changes(userId);

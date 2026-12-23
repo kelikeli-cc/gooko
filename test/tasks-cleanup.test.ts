@@ -39,6 +39,9 @@ test("a week without news: a quiet or ready task is finished, one that waits on 
   const waits = open(status("quiet", "idle"), { waitingOn: "等 Dana" });
   assert.equal(weekOld(waits, still, NOW), "ask");
   assert.equal(weekOld(waits, { ...still, prOpen: true }, NOW), "ask");
+  // Its last reply was never opened in the session (its person read it in their assistant's words): asked all the same.
+  assert.equal(weekOld(open(status("news", "reply"), { waitingOn: "等 Dana" }), still, NOW), "ask");
+  assert.equal(weekOld(open(status("news", "reply")), still, NOW), undefined);
   // Something moved within the week: the task, or its session.
   assert.equal(weekOld(open(status("quiet", "idle"), { updatedAt: NOW - 6 * DAY }), still, NOW), undefined);
   assert.equal(weekOld(open(status("quiet", "idle")), { prOpen: false, lastActivity: NOW - DAY }, NOW), undefined);
@@ -49,7 +52,6 @@ test("a week without news: a quiet or ready task is finished, one that waits on 
   assert.equal(weekOld(open(status("done", "done"), { doneAt: NOW - 9 * DAY }), still, NOW), undefined);
   // Never what needs its person or could still move: an unread reply, parked, a to-do, a park whose time came, stopped on them, running.
   for (const [attention, reason] of [
-    ["news", "reply"],
     ["parked", "parked"],
     ["yours", "todo"],
     ["yours", "woke"],
@@ -154,8 +156,16 @@ test("the watch finishes a week-old quiet or ready task by itself, says nothing,
 
 test("a week after its last word, a task that waits on someone comes back to its person once, unless a follow-up looks after it", () => {
   const { store, watch, tasks, sent, session, untouched } = setup("cleanup-waits");
+  // One reported to its assistant when it stopped: that was a week ago, and does not keep the question quiet.
+  session("s-waits", 8 * DAY, { followUp: true });
+  watch.listChanged([{ id: "s-waits", kind: "session", running: true }]);
+  store.addNote(TEST_MAIN, "session finished", "s-waits", "action");
+  watch.listChanged([{ id: "s-waits", kind: "session", running: false }]);
+  store.markNotesDelivered(store.claimNotes(TEST_MAIN).map((note) => note.id));
+  session("s-watched", 8 * DAY);
+  watch.sync();
   for (const id of ["s-waits", "s-watched"]) {
-    tasks.update(session(id, 8 * DAY), { waitingOn: "等 Dana 核实数字" }, "session");
+    tasks.update(id, { waitingOn: "等 Dana 核实数字" }, "session");
     untouched(id, 8 * DAY);
   }
   const followUp = validateScheduleInput({
@@ -171,13 +181,13 @@ test("a week after its last word, a task that waits on someone comes back to its
   watch.sync();
   watch.sync();
   const asked = tasks.get("s-waits")!;
-  assert.deepEqual([asked.status.attention, asked.status.line, asked.waitingOn], ["yours", "A week without news: 等 Dana 核实数字", null]);
+  assert.deepEqual([asked.status.attention, asked.status.line, sent.length], ["yours", "A week without news: 等 Dana 核实数字", 1]);
   assert.equal(tasks.get("s-watched")?.status.attention, "quiet");
   // Looked after no more: it is asked about too.
   store.disableTaskSchedules("s-watched");
   watch.sync();
   assert.equal(tasks.get("s-watched")?.status.attention, "yours");
-  assert.equal(sent.length, 1);
+  assert.equal(sent.length, 2);
   watch.stop();
   store.close();
 });

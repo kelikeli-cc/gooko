@@ -94,8 +94,8 @@ export function useTaskActions(client: GookoClient) {
         return true;
       },
       reopen: ({ id }: { readonly id: string }) => ask("task_reopen", { id }),
-      /** Set aside until a time, or with none until the person looks again; `note` says why. */
-      park: async ({ id }: { readonly id: string }, until?: number, note?: string) => {
+      /** Set aside until a time; `note` says why. */
+      park: async ({ id }: { readonly id: string }, until: number, note?: string) => {
         if (!(await ask("task_park", { id, until, ...(note ? { note } : {}) }))) return false;
         toast(t("tasks.parkedToast"), { action: { label: t("queue.undo"), onClick: () => void ask("task_unpark", { id }) } });
         return true;

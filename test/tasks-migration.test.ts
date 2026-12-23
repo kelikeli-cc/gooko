@@ -156,6 +156,8 @@ test("only what its person set aside stays set aside, and always until a time (s
   parked("waits", { parked_by: "session" });
   parked("dated", { parked_by: "assistant", park_until: 9000 });
   parked("done", { parked_by: "assistant", done_at: 4000 });
+  old.session("merged");
+  old.task("task_merged", { session_id: "merged", proposed_done: 1, marked_by: "server", auto_done_pr: 12 });
   const store = old.open();
   const of = (id: string) => {
     const { parkedAt, parkUntil, parkNote, waitingOn } = store.tasks.get(id)!;
@@ -166,6 +168,7 @@ test("only what its person set aside stays set aside, and always until a time (s
   assert.deepEqual(of("waits"), [null, null, null, "等 Dana"]);
   assert.deepEqual(of("dated"), [2000, 9000, "等 Dana", null]);
   assert.deepEqual(of("done"), [null, null, null, null]);
+  assert.equal(store.tasks.get("merged")?.autoDonePr, null, "made ready by a merge: finished at the next look, not in a week");
   store.close();
 });
 

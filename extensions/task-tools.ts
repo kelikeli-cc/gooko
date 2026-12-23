@@ -73,7 +73,7 @@ const marksFor = (session: boolean) => ({
   later_until: Type.Optional(
     Type.String({
       description:
-        'Your person asks to leave this task until a time ("next Monday"): it goes off their list and comes back then, or sooner when it needs them. ISO-8601 with the offset, 09:00 for a day alone. Only on their word, in a turn their message started; with waiting_on, that line is kept as the reason',
+        'Your person asks to leave this task until a time ("next Monday"): it goes off their list and comes back then, or sooner when it needs them. ISO-8601 with the offset, 09:00 for a day alone. Only on their word, in a turn their message started; with waiting_on, that line is why; a to-do on the task comes back with it',
     }),
   ),
   ready_to_close: Type.Optional(

@@ -11,7 +11,7 @@ import type { ServerMessage, SuggestionInfo, TaskInfo } from "../protocol.ts";
 import type { MethodsIn } from "../shared/methods.ts";
 import { DONE_BY_SERVER } from "./state.ts";
 import type { DismissReason, SuggestionRow } from "./suggestions.ts";
-import { PARK_DEFAULT_MS, type TaskFieldsInput, type Tasks, type TaskView } from "./tasks.ts";
+import { PARK_DEFAULT_MS, type TaskFieldsInput, type TaskView } from "./tasks.ts";
 
 /** A task as the apps get it. */
 export function taskInfoOf(task: TaskView): TaskInfo {
@@ -122,15 +122,14 @@ export function takenFrom(s: SuggestionRow): TaskFieldsInput {
   };
 }
 
-/** Sets a task aside for its person, on their word: from an app, or told to an assistant (src/tasks/dialog.ts). */
-export function setAside(tasks: Tasks, task: TaskView, until = Date.now() + PARK_DEFAULT_MS, note?: string): TaskView {
+/** Refuses to set a task aside where that makes no sense: from an app, or told to an assistant (src/tasks/dialog.ts). */
+export function checkSetAside(task: TaskView, until: number): void {
   if (task.doneAt) throw clientError("This task is done. Reopen it first.", "这个任务已完成，请先重新打开");
   // Something needs them on it now (a question, a failure): setting it aside would not hide that, it would only
   // end at once.
   if (task.status.attention === "blocked")
     throw clientError("This task needs you now. Answer it or deal with what went wrong first.", "这个任务卡住了，请先回答或处理出错");
   if (!Number.isFinite(until) || until <= Date.now()) throw clientError("Choose a time that is still to come", "请选择一个还没到的时间");
-  return tasks.park(task.id, until, note);
 }
 
 export async function handleTaskRequest(ctx: GookoRequestContext, method: MethodsIn<"tasks">, { params, client }: RequestCall): Promise<unknown> {
@@ -183,7 +182,9 @@ export async function handleTaskRequest(ctx: GookoRequestContext, method: Method
     }
     case "task_park": {
       const task = own(need("id"));
-      return { task: taskInfoOf(setAside(tasks, task, typed("until", "number") as number | undefined, str("note"))) };
+      const until = (typed("until", "number") as number | undefined) ?? Date.now() + PARK_DEFAULT_MS;
+      checkSetAside(task, until);
+      return { task: taskInfoOf(tasks.park(task.id, until, str("note"))) };
     }
     case "task_unpark":
       return { task: taskInfoOf(tasks.unpark(own(need("id")).id)) };

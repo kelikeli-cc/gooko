@@ -331,7 +331,12 @@ test("the task tools: lists, marks, and closing only on the person's word", asyn
   assert.equal(tasks.get(quote)?.status.attention, "quiet");
   add(biscuit.id, person("询价先放着，下周一再说"));
   await assert.rejects(() => call(biscuit, "update_task", { ...later, later_until: "next week" }), /later_until is a time/);
+  // A refused call changes nothing; one that goes through keeps the to-do, to come back with it.
+  tasks.update(quote, { needsKind: "review", needsText: "看看报价" });
+  await assert.rejects(() => call(biscuit, "update_task", { ...later, title: "改名", later_until: "2020-01-05T09:00:00Z" }), zhError(/还没到的时间/));
+  assert.deepEqual([tasks.get(quote)?.status.line, tasks.get(quote)?.title === "改名"], ["看看报价", false]);
   const aside = await call<Said>(biscuit, "update_task", later);
+  assert.deepEqual([tasks.get(quote)?.needsText, tasks.get(quote)?.waitingOn], ["看看报价", null]);
   assert.deepEqual(
     [aside.task.attention, aside.task.park_note, aside.task.park_until, aside.note],
     ["parked", "等 Dana 的报价", "2099-01-05T01:00:00.000Z", undefined],

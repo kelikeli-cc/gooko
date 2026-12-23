@@ -37,9 +37,10 @@ export const lastMoved = (task: Pick<TaskRow, "updatedAt">, session: AutoDoneSes
 
 /**
  * What the server does with an open task nothing moved on for a week: `finish` it, or `ask` its person about the one
- * whose work waits on someone. Only one standing at quiet or ready to finish (never one with a reply nobody read, set
- * aside, with a to-do, back from a park, stopped on its person, or running), and none a follow-up still looks after. One
- * with a pull request open is not finished.
+ * whose work waits on someone. Only one standing at quiet or ready to finish (never one set aside, with a to-do, back
+ * from a park, stopped on its person, or running), and none a follow-up still looks after. One with a reply nobody read
+ * is not finished, but asked about all the same: its person may have read the result in their assistant's words. One with
+ * a pull request open is not finished.
  */
 export function weekOld(
   task: Pick<TaskRow, "doneAt" | "updatedAt" | "waitingOn"> & { readonly status: Pick<TaskStatus, "attention" | "reason"> },
@@ -48,6 +49,7 @@ export function weekOld(
 ): "finish" | "ask" | undefined {
   if (task.doneAt || session.followedUp || now - lastMoved(task, session) < WEEK_OLD_MS) return undefined;
   const { attention, reason } = task.status;
+  if (attention === "news") return task.waitingOn ? "ask" : undefined;
   if (attention !== "quiet" && !(attention === "yours" && reason === "ready")) return undefined;
   if (task.waitingOn) return "ask";
   return session.prOpen ? undefined : "finish";
