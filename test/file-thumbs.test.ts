@@ -47,3 +47,21 @@ test("a tall picture's narrow thumbnail from an earlier version is made again, o
   await resolveThumbOrOriginalAsync(home, blob.id, "image/png", undefined, resize);
   assert.deepEqual(asked, [7200]);
 });
+
+test("a picture too large to draw is never served as its own thumbnail", async () => {
+  const home = { root: scratch("thumbs-") };
+  const failing = async () => {
+    throw new Error("no sips here");
+  };
+  const ask = (id: string, resize: typeof failing | ((from: string, to: string) => Promise<void>)) =>
+    resolveThumbOrOriginalAsync(home, id, "image/png", undefined, resize);
+  const large = writeBlobBufferSync(home, png(20_000, 20_000, 200_000));
+  assert.equal(await ask(large.id, failing), undefined, "a client would need 1.6 GB for it");
+  const shrunk = await ask(large.id, async (_from, to) => writeFileSync(to, png(960, 960)));
+  assert.equal(shrunk?.isThumb, true, "one bad try is not kept");
+  // Few bytes can still be many pixels: a blank picture packs to almost nothing.
+  const blank = writeBlobBufferSync(home, png(20_000, 20_000, 80));
+  assert.equal(await ask(blank.id, failing), undefined);
+  const photo = writeBlobBufferSync(home, png(4000, 3000, 200_000));
+  assert.equal((await ask(photo.id, failing))?.isThumb, false, "an ordinary picture is sent whole");
+});

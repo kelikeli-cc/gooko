@@ -7,7 +7,7 @@ import { ContextMenu } from "@/components/ui/Menu";
 import { IconImages } from "@/icons/central";
 import { radii } from "@/theme/tokens.stylex";
 import type { FileObject } from "../../../../src/protocol.ts";
-import { isTallImage, TALL_IMAGE_BOX } from "../../../../src/shared/file-preview.ts";
+import { isOversizedImage, isTallImage, TALL_IMAGE_BOX } from "../../../../src/shared/file-preview.ts";
 import { type GookoClient, useClient } from "../client.ts";
 import type { FileSource } from "../files/fileSource.ts";
 import { fileResolver, isSvgMime } from "../files/resolver.ts";
@@ -152,6 +152,7 @@ export const ChatImage = memo(function ChatImage({
   const isSvg = Boolean(resolved && (isSvgMime(resolved.mimeType) || /\.svg$/i.test(resolved.name) || (fsPath ? /\.svg$/i.test(fsPath) : false)));
   const metaParts = [dims ? `${dims.w} × ${dims.h}` : undefined, resolved?.size ? formatBytes(resolved.size) : undefined].filter(Boolean);
   const metaText = metaParts.length ? metaParts.join(" · ") : undefined;
+  const oversized = isOversizedImage(dims?.w, dims?.h);
 
   useEffect(() => {
     if (!gallery || !resolved || error || onOpen || isSvg) return;
@@ -165,11 +166,12 @@ export const ChatImage = memo(function ChatImage({
         ...(alt ? { alt } : {}),
         ...(metaText ? { meta: metaText } : {}),
         ...(resolved.hostPath ? { hostPath: resolved.hostPath } : {}),
+        ...(oversized ? { oversized } : {}),
       },
       instanceId,
     );
     return () => gallery.unregister(galleryId, instanceId);
-  }, [gallery, galleryId, instanceId, resolved, error, alt, metaText, onOpen, isSvg]);
+  }, [gallery, galleryId, instanceId, resolved, error, alt, metaText, oversized, onOpen, isSvg]);
 
   const openIt = () => {
     if (onOpen) onOpen();
@@ -257,11 +259,13 @@ export const ChatImage = memo(function ChatImage({
             onLoad={(e) => {
               if (knownDims || resolved.fullUrl) return;
               const img = e.currentTarget;
+              // A live file has no thumbnail: past this size it is named, not drawn.
+              if (isOversizedImage(img.naturalWidth, img.naturalHeight)) return setErrorState({ url: resolvedUrl, message: t("media.imageTooLarge") });
               if (img.naturalWidth && img.naturalHeight && (loadedDims?.w !== img.naturalWidth || loadedDims?.h !== img.naturalHeight)) {
                 setLoadedDimsState({ url: resolvedUrl, w: img.naturalWidth, h: img.naturalHeight });
               }
             }}
-            onError={() => setErrorState({ url: resolvedUrl, message: t("media.unavailable") })}
+            onError={() => setErrorState({ url: resolvedUrl, message: t(oversized ? "media.imageTooLarge" : "media.unavailable") })}
           />
           {isTall && !onOpen && (
             <span {...stylex.props(mediaStyles.cornerLabel)} aria-hidden="true">
@@ -283,6 +287,7 @@ export const ChatImage = memo(function ChatImage({
           alt={alt}
           hostPath={resolved.hostPath}
           meta={metaText}
+          oversized={oversized}
           origin={() => btnRef.current}
         />
       )}

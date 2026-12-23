@@ -10,12 +10,20 @@ export interface PreviewedFile {
   /** The text stops after this many bytes; the file goes on. */
   readonly cutAt?: number;
   readonly size?: number;
+  /** A picture of more pixels than the window can hold: its card says so. */
+  readonly tooLarge?: boolean;
   /** The file itself is gone: this is the copy kept with the message, and its source has no path. */
   readonly copy?: boolean;
 }
 
 export type FileView =
-  { readonly as: "dir" | "video" } | { readonly as: "image"; readonly blob: Blob } | { readonly as: "dialog"; readonly file: PreviewedFile };
+  | { readonly as: "dir" | "video" }
+  | {
+      readonly as: "image" /** Kept while it is open: the viewer draws this one, not loading it again. */;
+      readonly image: HTMLImageElement;
+      readonly size?: number;
+    }
+  | { readonly as: "dialog"; readonly file: PreviewedFile };
 
 export interface OpenFile {
   readonly key: number;

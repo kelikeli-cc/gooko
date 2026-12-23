@@ -14,7 +14,9 @@ struct ChatGalleryItem: Sendable {
 /// - Horizontal paging across all images in the conversation with a 20 pt inter-page gutter and `i / N` glass pill
 /// - Hero zoom transition out of the tapped thumbnail and dynamically back into whichever image is active on dismiss
 /// - Guaranteed `.lightContent` status bar over the dark backdrop (never black-on-black)
-/// - Single tap to toggle chrome + status bar, per-page double tap & 5x pinch zoom, interactive vertical drag to dismiss
+/// - A tap goes one step back: out of a zoom, else out of the viewer; also a vertical drag or pinching the picture small
+/// - Per-page double tap & 5x pinch zoom, with the buttons out of the way while zoomed in
+/// - What can be done with the picture in one menu, the one its file has everywhere
 /// - Seamless background upgrade to 2560 px HD and neighbor preloading
 /// - A tall picture opens as wide as the page, at its top, and scrolls (`ImageViewerLayout`)
 @MainActor
@@ -37,11 +39,10 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     private let topBar = UIView()
     private let closeButton = UIButton(type: .system)
     private let counterPill = UIButton(type: .system)
-    private let copyButton = UIButton(type: .system)
-    private let shareButton = UIButton(type: .system)
+    private let moreButton = UIButton(type: .system)
 
     private lazy var dismissPan = UIPanGestureRecognizer(target: self, action: #selector(handleDismissPan(_:)))
-    private var copyResetTask: Task<Void, Never>?
+    private var doneResetTask: Task<Void, Never>?
     private var prefetchTasks: [Int: Task<Void, Never>] = [:]
     /// Whole pictures, of the current page and the ones beside it.
     private var loadedImages: [Int: UIImage] = [:]
@@ -54,7 +55,10 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     private var isRelayouting = false
     private var hasAnimatedIn = false
     private var isDismissing = false
+    /// While zoomed in, the picture has the screen to itself.
     private var chromeHidden = false
+    /// When the pages last moved under a finger or by their own momentum.
+    private var lastPagedAt: CFTimeInterval = 0
     private var darkStatusBar = true
     private var dragStartFrame: CGRect = .zero
 
@@ -164,8 +168,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         topBar.frame = CGRect(x: 0, y: safeTop + 6, width: view.bounds.width, height: 44)
         let btnSize: CGFloat = 42
         closeButton.frame = CGRect(x: 16, y: 1, width: btnSize, height: btnSize)
-        shareButton.frame = CGRect(x: view.bounds.width - 16 - btnSize, y: 1, width: btnSize, height: btnSize)
-        copyButton.frame = CGRect(x: shareButton.frame.minX - 10 - btnSize, y: 1, width: btnSize, height: btnSize)
+        moreButton.frame = CGRect(x: view.bounds.width - 16 - btnSize, y: 1, width: btnSize, height: btnSize)
         layoutCounterPill()
 
         if view.bounds.size != lastLaidOutSize, view.bounds.width > 0, view.bounds.height > 0 {
@@ -193,8 +196,8 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        copyResetTask?.cancel()
-        copyResetTask = nil
+        doneResetTask?.cancel()
+        doneResetTask = nil
         for task in prefetchTasks.values { task.cancel() }
         prefetchTasks.removeAll()
         appState.fileCache.clearPinned()
@@ -211,13 +214,10 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         topBar.alpha = 0
         view.addSubview(topBar)
 
-        configureCircleGlassButton(
-            closeButton, symbol: "xmark", accessibility: L10n.t("common.close"), action: #selector(closeTapped))
-        configureCircleGlassButton(
-            copyButton, symbol: "doc.on.doc", accessibility: L10n.t("media.copyImage"), action: #selector(copyTapped))
-        configureCircleGlassButton(
-            shareButton, symbol: "square.and.arrow.up", accessibility: L10n.t("media.shareImage"),
-            action: #selector(shareTapped))
+        configureCircleGlassButton(closeButton, symbol: "xmark", accessibility: L10n.t("common.close"))
+        closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
+        configureCircleGlassButton(moreButton, symbol: "ellipsis", accessibility: L10n.t("common.more"))
+        moreButton.showsMenuAsPrimaryAction = true
 
         var pillConfig = UIButton.Configuration.glass()
         pillConfig.baseForegroundColor = .white
@@ -228,21 +228,22 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         counterPill.alpha = 0
         counterPill.isHidden = items.count <= 1
 
-        [closeButton, copyButton, shareButton].forEach(topBar.addSubview)
+        [closeButton, moreButton].forEach(topBar.addSubview)
         view.addSubview(counterPill)
     }
 
-    private func configureCircleGlassButton(_ button: UIButton, symbol: String, accessibility: String, action: Selector)
-    {
+    private static func buttonSymbol(_ name: String) -> UIImage? {
+        UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
+    }
+
+    private func configureCircleGlassButton(_ button: UIButton, symbol: String, accessibility: String) {
         var config = UIButton.Configuration.glass()
-        config.image = UIImage(
-            systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
+        config.image = Self.buttonSymbol(symbol)
         config.baseForegroundColor = .white
         config.cornerStyle = .capsule
         config.contentInsets = .zero
         button.configuration = config
         button.accessibilityLabel = accessibility
-        button.addTarget(self, action: action, for: .touchUpInside)
     }
 
     private func layoutCounterPill() {
@@ -260,9 +261,9 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     }
 
     private func updateCounterAndActions() {
-        let hasFile = currentImage != nil && currentFile != nil
-        copyButton.isHidden = !hasFile
-        shareButton.isHidden = !hasFile
+        let file = currentImage == nil ? nil : currentFile
+        moreButton.isHidden = file == nil
+        moreButton.menu = file.map { actions.menu(for: $0) }
 
         if items.count > 1 {
             counterPill.isHidden = false
@@ -454,8 +455,11 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
             initialImage: whole ?? preview(at: index),
             isWhole: whole != nil,
             horizontalInset: Self.pageGap / 2,
-            onSingleTap: { [weak self] in self?.toggleChrome() },
-            onPinchDismiss: { [weak self] in self?.dismissAnimated() },
+            pagerIsStill: { [weak self] in
+                self.map { CACurrentMediaTime() - $0.lastPagedAt > 0.15 } ?? false
+            },
+            onClose: { [weak self] in self?.dismissAnimated() },
+            onZoomedChange: { [weak self] zoomed in self?.setChromeHidden(zoomed) },
             onImageReady: { [weak self] image in
                 guard let self else { return }
                 if abs(index - self.currentIndex) <= 1 {
@@ -471,6 +475,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard !isRelayouting, scrollView === pagerView, pageStride > 0, !items.isEmpty else { return }
+        lastPagedAt = CACurrentMediaTime()
         let page = max(0, min(items.count - 1, Int(round(scrollView.contentOffset.x / pageStride))))
         guard page != currentIndex else { return }
         let previousIndex = currentIndex
@@ -479,8 +484,8 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         {
             prevCell.resetZoom()
         }
-        copyResetTask?.cancel()
-        updateCopyButtonIcon(copied: false)
+        doneResetTask?.cancel()
+        setMoreButtonIcon(done: false)
         updateCounterAndActions()
         evictDistantLoadedImages(keepingAround: page)
         prefetchNeighbors(around: page)
@@ -531,9 +536,9 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
 
     // MARK: - Gestures & Actions
 
-    private func toggleChrome() {
-        guard !isDismissing else { return }
-        chromeHidden.toggle()
+    private func setChromeHidden(_ hidden: Bool) {
+        guard !isDismissing, hidden != chromeHidden else { return }
+        chromeHidden = hidden
         UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseInOut, .allowUserInteraction]) {
             let alpha: CGFloat = self.chromeHidden ? 0 : 1
             self.topBar.alpha = alpha
@@ -637,42 +642,37 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         dismissAnimated()
     }
 
-    /// The picture's file, which copying and sharing act on, not the picture as it was decoded for this screen; nil for
+    override func accessibilityPerformEscape() -> Bool {
+        dismissAnimated()
+        return true
+    }
+
+    /// The picture's file, which the menu acts on, not the picture as it was decoded for this screen; nil for
     /// one the host does not have yet.
     private var currentFile: HostFile? { currentItem.flatMap { HostFile(image: $0.source) } }
 
     private var actions: HostFileActions {
         HostFileActions(
             appState: appState, presenter: { [weak self] in self?.presentedViewController ?? self },
-            done: { [weak self] _ in self?.showCopied() })
+            done: { [weak self] message in self?.showDone(message) })
     }
 
-    @objc private func copyTapped() {
-        if let currentFile { actions.copyImage(currentFile) }
-    }
-
-    private func showCopied() {
+    private func showDone(_ message: String) {
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        updateCopyButtonIcon(copied: true)
-        copyResetTask?.cancel()
-        copyResetTask = Task { [weak self] in
+        UIAccessibility.post(notification: .announcement, argument: message)
+        setMoreButtonIcon(done: true)
+        doneResetTask?.cancel()
+        doneResetTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled else { return }
-            self?.updateCopyButtonIcon(copied: false)
+            self?.setMoreButtonIcon(done: false)
         }
     }
 
-    private func updateCopyButtonIcon(copied: Bool) {
-        guard var config = copyButton.configuration else { return }
-        config.image = UIImage(
-            systemName: copied ? "checkmark" : "doc.on.doc",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
-        )
-        copyButton.configuration = config
-    }
-
-    @objc private func shareTapped() {
-        if let currentFile { actions.share(currentFile) }
+    private func setMoreButtonIcon(done: Bool) {
+        guard var config = moreButton.configuration else { return }
+        config.image = Self.buttonSymbol(done ? "checkmark" : "ellipsis")
+        moreButton.configuration = config
     }
 }
 

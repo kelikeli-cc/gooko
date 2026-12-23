@@ -70,7 +70,7 @@ final class HostDirListController: UITableViewController {
             return
         }
         if let errorMessage {
-            tableView.backgroundView = centeredMessage(errorMessage, color: .systemRed, retry: true)
+            tableView.backgroundView = centeredMessage(errorMessage, color: .label, retry: true)
             return
         }
         if listing?.entries.isEmpty == true {

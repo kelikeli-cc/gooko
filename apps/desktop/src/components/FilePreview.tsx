@@ -11,7 +11,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { IconArrowDownWall, IconChevronDownMedium } from "@/icons/central";
 import type { GookoClient } from "../client.ts";
 import { delimiterOf, parseDelimited } from "../files/delimited.ts";
-import { extensionLabel, type FileSource, sourceUrls } from "../files/fileSource.ts";
+import { extensionLabel, type FileSource, firstLines, MAX_TEXT_LINES, markdownStart, sourceUrls } from "../files/fileSource.ts";
 import type { PreviewedFile } from "../files/previewStore.ts";
 import { useFileActions } from "../files/useFileActions.tsx";
 import { formatBytes } from "../format.ts";
@@ -43,24 +43,26 @@ export function FilePreview({ client, source, file, onClose }: { client: GookoCl
     .flatMap((item): MenuItem[] => item.items?.map((app, i) => ({ ...app, divider: i === 0 })) ?? [item]);
 
   let body: ReactNode;
+  let cutNote = file.cutAt === undefined ? undefined : t("media.previewCut", { size: formatBytes(file.cutAt) });
   if (text !== undefined && drawn && !asSource) {
-    body =
-      kind === "svg" ? (
-        <SvgPicture text={text} name={source.name} />
-      ) : kind === "table" ? (
-        <TablePreview text={text} name={source.name} />
-      ) : (
-        <Markdown client={client}>{text}</Markdown>
-      );
+    if (kind === "svg") body = <SvgPicture text={text} name={source.name} />;
+    else if (kind === "table") body = <TablePreview text={text} name={source.name} />;
+    else {
+      const start = markdownStart(text);
+      if (start.cut) cutNote = t("media.markdownCut");
+      body = <Markdown client={client}>{start.text}</Markdown>;
+    }
   } else if (text !== undefined) {
-    body = <CodeBlock code={text} filename={source.name} language={extensionLabel(source.name)?.toLowerCase()} showLineNumbers />;
+    const start = firstLines(text, MAX_TEXT_LINES);
+    if (start.cut) cutNote = t("media.linesCut", { count: MAX_TEXT_LINES });
+    body = <CodeBlock code={start.text} filename={source.name} language={extensionLabel(source.name)?.toLowerCase()} showLineNumbers />;
   } else if (kind === "audio") {
     body = <AudioPreview source={source} />;
   } else {
     body = (
       <div {...stylex.props(styles.card)}>
         <FileMark name={source.name} size={56} />
-        <span {...stylex.props(styles.cardText)}>{t("media.noPreview")}</span>
+        <span {...stylex.props(styles.cardText)}>{t(file.tooLarge ? "media.imageTooLarge" : "media.noPreview")}</span>
       </div>
     );
   }
@@ -119,7 +121,7 @@ export function FilePreview({ client, source, file, onClose }: { client: GookoCl
           />
         )}
         {body}
-        {file.cutAt !== undefined && <p {...stylex.props(styles.note)}>{t("media.previewCut", { size: formatBytes(file.cutAt) })}</p>}
+        {cutNote && <p {...stylex.props(styles.note)}>{cutNote}</p>}
       </div>
     </Dialog>,
     document.body,

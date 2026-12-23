@@ -14,14 +14,14 @@ import { IconCalendar1, IconCrossMedium, IconMagnifyingGlass } from "@/icons/cen
 import type { RecordKind } from "../../../../../src/protocol.ts";
 import type { GookoClient } from "../../client.ts";
 import { modalIsOpen } from "../../components/focusTrap.ts";
-import { ImageLightbox, type LightboxImage } from "../../components/LazyImageLightbox.tsx";
+import { ImageLightbox } from "../../components/LazyImageLightbox.tsx";
 import { showFile } from "../../files/previewStore.ts";
 import { fileResolver, isVideoMime } from "../../files/resolver.ts";
-import { formatBytes } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { isPrimaryModifier } from "../../keys.ts";
 import { fullDate, monthName } from "../../time.ts";
+import { galleryEntry } from "../conversation/galleryCatalog.ts";
 import { searchTerms, useSearchHighlights } from "../conversation/useSearchHighlights.ts";
 import { FileRow, LinkRow, MediaCell, MessageRow, sourceOf } from "./HistoryRows.tsx";
 import { historyStyles as styles } from "./history.styles.ts";
@@ -295,19 +295,10 @@ const MediaGrid = memo(function MediaGrid({
   const grid = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<string>();
   const months = useMemo(() => byMonth(records), [records]);
-  const pictures = useMemo(
-    () =>
-      records.flatMap(({ file }): LightboxImage[] => {
-        const url = fileResolver.fileUrl(file.id);
-        if (!url || isVideoMime(file.mediaType)) return [];
-        const meta = [file.width && file.height ? `${file.width} × ${file.height}` : undefined, formatBytes(file.size)].filter(Boolean).join(" · ");
-        return [{ id: file.id, url, thumbUrl: fileResolver.thumbUrl(file.id), name: file.name, meta, hostPath: file.sourcePath }];
-      }),
-    [records],
-  );
+  const pictures = useMemo(() => records.flatMap(({ file }) => galleryEntry(file, (id, opts) => fileResolver.fileUrl(id, opts)) ?? []), [records]);
   const show = useCallback(({ file }: RecordOf<"media">) => {
     if (isVideoMime(file.mediaType)) showFile(sourceOf(file), { as: "video" });
-    else setOpen(file.id);
+    else setOpen(`file:${file.id}`);
   }, []);
   return (
     <div ref={grid}>

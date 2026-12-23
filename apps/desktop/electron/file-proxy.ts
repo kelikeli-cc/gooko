@@ -215,14 +215,24 @@ async function streamPassthrough(target: HttpTarget, request: Request, reqPath: 
   return new Response(toWebBody(response), { status: response.statusCode || 200, headers: resHeaders });
 }
 
+/** Answers one `gooko-file://` request, with its body still to come. */
+export type FileFetch = (request: Request) => Promise<Response>;
+
+/** Registers the Electron `gooko-file://` custom scheme. */
+export function registerFileProtocol(protocol: Pick<Protocol, "handle">, fetchFile: FileFetch): void {
+  protocol.handle("gooko-file", fetchFile);
+}
+
 /**
- * Registers the Electron `gooko-file://` custom scheme with fixed hostnames:
+ * What answers `gooko-file://`, for the window (`registerFileProtocol`) and for copies on this Mac (file-copies.ts), with
+ * fixed hostnames:
  * - `gooko-file://files/<id>[?variant=thumb&disposition=inline|attachment]` -> `/v1/files/<id>` (200 MiB LRU cache)
  * - `gooko-file://fs/?path=<enc>[&kind=file|dir]` -> `/v1/fs` (uncached live host file/directory)
  * - `gooko-file://conversations/<convId>/files[?...]` -> `/v1/conversations/<convId>/files`
  */
-export function registerFileProtocol(protocol: Pick<Protocol, "handle">, getTarget: () => HttpTarget | undefined, cache: FileDiskCache): void {
-  protocol.handle("gooko-file", async (request) => {
+export function createFileFetch(getTarget: () => HttpTarget | undefined, getCache: () => FileDiskCache): FileFetch {
+  return async (request) => {
+    const cache = getCache();
     let url: URL;
     try {
       url = new URL(request.url);
@@ -428,5 +438,5 @@ export function registerFileProtocol(protocol: Pick<Protocol, "handle">, getTarg
     }
 
     return new Response("not found", { status: 404, headers: CORS_HEADERS });
-  });
+  };
 }

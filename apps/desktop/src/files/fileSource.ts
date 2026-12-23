@@ -1,13 +1,7 @@
 // One file the window can show or act on, wherever it was met (a link, an attachment, a picture, a folder's row), and
 // how its bytes are fetched.
-import {
-  baseMediaType,
-  extensionForMediaType,
-  extensionOf,
-  type FilePreviewKind,
-  filePreviewKind,
-  kindOfMediaType,
-} from "../../../../src/shared/file-preview.ts";
+import { baseMediaType, extensionOf, type FilePreviewKind, filePreviewKind, isOversizedImage } from "../../../../src/shared/file-preview.ts";
+import { t } from "../i18n.ts";
 import { fileResolver } from "./resolver.ts";
 
 export interface FileSource {
@@ -26,16 +20,6 @@ export const kindOf = (source: FileSource): FilePreviewKind => filePreviewKind(s
 
 /** `PDF`, `XLSX`: the extension as a label; undefined for a name without one. */
 export const extensionLabel = (name: string): string | undefined => extensionOf(name).toUpperCase() || undefined;
-
-/** The kinds a caption can stand for. A name like `LICENSE` or `app.vsix` is a file's own, whatever its bytes look like. */
-const CAPTIONED: ReadonlySet<FilePreviewKind> = new Set(["image", "svg", "video", "audio", "pdf", "document", "sheet", "slides"]);
-
-/** The name to save a file under, or give to an app: one that is only a caption gets its type's extension. */
-export function fileNameFor(name: string, mediaType: string | undefined): string {
-  if (filePreviewKind(name) !== "unknown" || !CAPTIONED.has(kindOfMediaType(mediaType))) return name;
-  const ext = extensionForMediaType(mediaType);
-  return ext ? `${name}.${ext}` : name;
-}
 
 /** The addresses to try for a file, best first. */
 export function sourceUrls(source: FileSource): string[] {
@@ -56,6 +40,8 @@ export async function fileErrorMessage(res: Response): Promise<string> {
 
 export interface OpenedFile {
   readonly response: Response;
+  /** The address that answered. */
+  readonly url: string;
   readonly mediaType: string;
   /** The file at `path` is gone or could not be reached: these are the bytes kept with the message. */
   readonly copy: boolean;
@@ -70,7 +56,7 @@ export async function openSource(source: FileSource): Promise<OpenedFile> {
       const response = await fetch(url);
       if (response.ok) {
         const mediaType = baseMediaType(response.headers.get("content-type") ?? source.mediaType) || "application/octet-stream";
-        return { response, mediaType, copy: i > 0 && Boolean(source.path) && !source.url };
+        return { response, url, mediaType, copy: i > 0 && Boolean(source.path) && !source.url };
       }
       reason = await fileErrorMessage(response);
     } catch (err) {
@@ -118,6 +104,46 @@ export function decodeText(bytes: Uint8Array): string | undefined {
   return new TextDecoder().decode(bytes);
 }
 
+/** The most of a text that is drawn at once: a log of a few hundred thousand short lines would freeze the window. */
+export const MAX_TEXT_LINES = 10_000;
+/** Markdown is parsed and laid out whole, which takes far longer than plain lines. */
+const MAX_MARKDOWN_CHARS = 100_000;
+
+export function firstLines(text: string, count: number): { readonly text: string; readonly cut: boolean } {
+  let at = -1;
+  for (let line = 0; line < count; line += 1) {
+    at = text.indexOf("\n", at + 1);
+    if (at < 0) return { text, cut: false };
+  }
+  return at + 1 < text.length ? { text: text.slice(0, at), cut: true } : { text, cut: false };
+}
+
+/** The start of a long Markdown file, up to the end of a paragraph where there is one. */
+export function markdownStart(text: string): { readonly text: string; readonly cut: boolean } {
+  if (text.length <= MAX_MARKDOWN_CHARS) return { text, cut: false };
+  const end = text.lastIndexOf("\n\n", MAX_MARKDOWN_CHARS);
+  return { text: text.slice(0, end > MAX_MARKDOWN_CHARS / 2 ? end : MAX_MARKDOWN_CHARS), cut: true };
+}
+
+/**
+ * Loads a picture until its size is known, which is before it is drawn; undefined when it cannot be. `readable` when its
+ * pixels are to be read back.
+ */
+export async function measureImage(url: string, { readable = false } = {}): Promise<HTMLImageElement | undefined> {
+  const image = new Image();
+  if (readable) image.crossOrigin = "anonymous";
+  const failed = new Promise<"failed">((resolve) => {
+    image.onerror = () => resolve("failed");
+  });
+  image.src = url;
+  while (!image.naturalWidth) {
+    // The size comes with the first bytes; no event says so.
+    const state = await Promise.race([failed, new Promise((resolve) => setTimeout(resolve, 20))]);
+    if (state === "failed" || (image.complete && !image.naturalWidth)) return undefined;
+  }
+  return image;
+}
+
 /** Hands bytes to the browser's download; its address lives on for a while, for one that asks where to save. */
 export function saveBlob(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
@@ -132,13 +158,13 @@ export function saveBlob(blob: Blob, name: string): void {
 
 /** Converts an image URL to PNG Blob via canvas and writes it to the system clipboard. */
 export async function copyImageToClipboard(url: string): Promise<void> {
-  const img = new Image();
-  img.crossOrigin = "anonymous";
-  await new Promise<void>((resolve, reject) => {
-    img.onload = () => resolve();
-    img.onerror = () => reject(new Error("failed to decode image"));
-    img.src = url;
-  });
+  const img = await measureImage(url, { readable: true });
+  if (img && isOversizedImage(img.naturalWidth, img.naturalHeight)) {
+    img.src = "";
+    throw new Error(t("media.imageTooLarge"));
+  }
+  await img?.decode();
+  if (!img) throw new Error("failed to decode image");
   const canvas = document.createElement("canvas");
   canvas.width = img.naturalWidth || 1;
   canvas.height = img.naturalHeight || 1;

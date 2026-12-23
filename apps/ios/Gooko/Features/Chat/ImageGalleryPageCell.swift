@@ -2,7 +2,7 @@ import UIKit
 
 /// One zoomable, lazily HD-upgraded page inside `ChatImageViewerController`'s horizontal pager.
 @MainActor
-final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate {
+final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     static let reuseId = "ImageGalleryPageCell"
 
     private let zoomScrollView = UIScrollView()
@@ -14,10 +14,15 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate {
     private var source: ChatImageSource?
     private var horizontalInset: CGFloat = 10
     private var loadTask: Task<Void, Never>?
-    private var onSingleTap: (() -> Void)?
-    private var onPinchDismiss: (() -> Void)?
+    private var onClose: (() -> Void)?
+    private var onZoomedChange: ((Bool) -> Void)?
+    /// Whether the pager beside this page is at rest, asked when a finger lands.
+    private var pagerIsStill: () -> Bool = { true }
     private var onImageReady: ((UIImage) -> Void)?
     private var pinchDismissArmed = false
+    private var isZoomed = false
+    /// When the picture last moved under a finger or by its own momentum.
+    private var lastMovedAt: CFTimeInterval = 0
 
     private(set) var currentImage: UIImage?
 
@@ -59,6 +64,7 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate {
 
         let singleTap = UITapGestureRecognizer(target: self, action: #selector(handleSingleTap))
         singleTap.require(toFail: doubleTap)
+        singleTap.delegate = self
         zoomScrollView.addGestureRecognizer(singleTap)
 
         spinner.color = .white
@@ -112,16 +118,19 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate {
         initialImage: UIImage?,
         isWhole: Bool,
         horizontalInset: CGFloat,
-        onSingleTap: @escaping () -> Void,
-        onPinchDismiss: @escaping () -> Void,
+        pagerIsStill: @escaping () -> Bool,
+        onClose: @escaping () -> Void,
+        onZoomedChange: @escaping (Bool) -> Void,
         onImageReady: @escaping (UIImage) -> Void
     ) {
         loadTask?.cancel()
         self.appState = appState
         self.source = source
         self.horizontalInset = horizontalInset
-        self.onSingleTap = onSingleTap
-        self.onPinchDismiss = onPinchDismiss
+        self.pagerIsStill = pagerIsStill
+        self.onClose = onClose
+        self.onZoomedChange = onZoomedChange
+        self.isZoomed = false
         self.onImageReady = onImageReady
         self.pinchDismissArmed = false
         self.isTall = source.isTall || (isWhole && initialImage.map(Self.isTall) == true)
@@ -286,25 +295,44 @@ final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate {
         imageView
     }
 
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        if scrollView.isTracking || scrollView.isDecelerating { lastMovedAt = CACurrentMediaTime() }
+    }
+
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
+        lastMovedAt = CACurrentMediaTime()
         centerImage()
+        if isZoomed == isAtMinimumZoom {
+            isZoomed.toggle()
+            onZoomedChange?(isZoomed)
+        }
         if scrollView.isZooming, scrollView.zoomScale < 0.78 { pinchDismissArmed = true }
     }
 
     func scrollViewDidEndZooming(_: UIScrollView, with _: UIView?, atScale scale: CGFloat) {
         let shouldDismiss = pinchDismissArmed && scale <= 1.01
         pinchDismissArmed = false
-        if shouldDismiss { onPinchDismiss?() }
+        if shouldDismiss { onClose?() }
     }
 
+    /// A finger that lands on a moving picture stops it, and closes nothing.
+    func gestureRecognizer(_: UIGestureRecognizer, shouldReceive _: UITouch) -> Bool {
+        CACurrentMediaTime() - lastMovedAt > 0.15 && pagerIsStill()
+    }
+
+    /// One step back: out of a zoom, then out of the viewer.
     @objc private func handleSingleTap() {
-        onSingleTap?()
+        if isAtMinimumZoom { onClose?() } else { zoomOut() }
+    }
+
+    private func zoomOut() {
+        zoomScrollView.setZoomScale(zoomScrollView.minimumZoomScale, animated: true)
     }
 
     @objc private func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
         isAtOpening = false
         if !isAtMinimumZoom {
-            zoomScrollView.setZoomScale(zoomScrollView.minimumZoomScale, animated: true)
+            zoomOut()
         } else {
             let point = gesture.location(in: imageView)
             let targetScale: CGFloat = 2.5

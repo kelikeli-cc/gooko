@@ -1,18 +1,17 @@
 // Bottom dock for ImageLightbox: optional gallery thumbnail filmstrip and action toolbar.
 import * as stylex from "@stylexjs/stylex";
 import type { RefObject } from "react";
+import { DropdownMenu } from "@/components/ui/Menu";
 import { Tooltip } from "@/components/ui/Tooltip";
 import {
   IconArrowDownWall,
   IconCheckmark1,
   IconChevronLeftMedium,
   IconChevronRightMedium,
-  IconFolderOpen,
-  IconMinusMedium,
-  IconPlusMedium,
-  IconSquareArrowTopRight,
+  IconDotGrid1x3Horizontal,
   IconSquareBehindSquare1,
 } from "@/icons/central";
+import type { FileMenuItem } from "../files/useFileActions.tsx";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { lightboxStyles as styles } from "./ImageLightbox.styles.ts";
@@ -29,22 +28,18 @@ export interface ImageLightboxDockProps {
   readonly zoomText: string;
   readonly mask: string;
   readonly copying: boolean;
-  readonly canReveal: boolean;
+  /** What else can be done with the picture; copying and downloading have buttons of their own. */
+  readonly menuItems: () => FileMenuItem[];
   readonly stripRef: RefObject<HTMLDivElement | null>;
   readonly activeThumbRef: RefObject<HTMLButtonElement | null>;
   readonly onMaskChange: (mask: string) => void;
   readonly onSelectIndex: (index: number) => void;
-  readonly onZoomOut: () => void;
-  readonly onZoomIn: () => void;
-  readonly canZoomOut: boolean;
-  readonly canZoomIn: boolean;
   readonly onToggleActual: () => void;
   /** The image was just copied from the dock's button. */
   readonly copied: boolean;
   readonly onCopy: () => void;
   readonly onDownload: () => void;
-  readonly onRevealInFinder: () => void;
-  readonly onOpenInApp: () => void;
+  readonly onMenuOpenChange: (open: boolean) => void;
 }
 
 export function ImageLightboxDock({
@@ -57,23 +52,19 @@ export function ImageLightboxDock({
   zoomText,
   mask,
   copying,
-  canReveal,
+  menuItems,
   stripRef,
   activeThumbRef,
   onMaskChange,
   onSelectIndex,
-  onZoomOut,
-  onZoomIn,
-  canZoomOut,
-  canZoomIn,
   onToggleActual,
   copied,
   onCopy,
   onDownload,
-  onRevealInFinder,
-  onOpenInApp,
+  onMenuOpenChange,
 }: ImageLightboxDockProps) {
   const t = useT();
+  const more = menuItems().filter((item) => item.kind !== "copyImage" && item.kind !== "download");
   return (
     <div {...stylex.props(styles.dock)}>
       {hasGallery && (
@@ -117,19 +108,9 @@ export function ImageLightboxDock({
       )}
 
       <div {...stylex.props(styles.bar)} role="toolbar" aria-label={caption}>
-        <Tooltip content={t("media.zoomOut")} shortcut="-" side="top" disabled={!canZoomOut}>
-          <button type="button" {...stylex.props(styles.btn)} disabled={!canZoomOut} onClick={onZoomOut} aria-label={t("media.zoomOut")}>
-            <Icon icon={IconMinusMedium} size={14} />
-          </button>
-        </Tooltip>
         <Tooltip content={scale === 1 ? t("media.actualSize") : t("media.fitWindow")} shortcut={scale === 1 ? "1" : "0"} side="top">
           <button type="button" {...stylex.props(styles.pct)} onClick={onToggleActual} aria-label={scale === 1 ? t("media.actualSize") : t("media.fitWindow")}>
             {zoomText}
-          </button>
-        </Tooltip>
-        <Tooltip content={t("media.zoomIn")} shortcut="+" side="top" disabled={!canZoomIn}>
-          <button type="button" {...stylex.props(styles.btn)} disabled={!canZoomIn} onClick={onZoomIn} aria-label={t("media.zoomIn")}>
-            <Icon icon={IconPlusMedium} size={14} />
           </button>
         </Tooltip>
 
@@ -145,18 +126,20 @@ export function ImageLightboxDock({
             <Icon icon={IconArrowDownWall} size={15} />
           </button>
         </Tooltip>
-        {canReveal && (
-          <Tooltip content={t("media.revealInFinder")} side="top">
-            <button type="button" {...stylex.props(styles.btn)} onClick={onRevealInFinder} aria-label={t("media.revealInFinder")}>
-              <Icon icon={IconFolderOpen} size={15} />
-            </button>
-          </Tooltip>
+        {more.length > 0 && (
+          <DropdownMenu
+            align="end"
+            side="top"
+            aria-label={t("session.more")}
+            items={more}
+            onOpenChange={onMenuOpenChange}
+            trigger={({ triggerProps }) => (
+              <button {...triggerProps} type="button" {...stylex.props(styles.btn)} title={t("session.more")} aria-label={t("session.more")}>
+                <Icon icon={IconDotGrid1x3Horizontal} size={15} />
+              </button>
+            )}
+          />
         )}
-        <Tooltip content={t("media.openInApp")} side="top">
-          <button type="button" {...stylex.props(styles.btn)} onClick={onOpenInApp} aria-label={t("media.openInApp")}>
-            <Icon icon={IconSquareArrowTopRight} size={15} />
-          </button>
-        </Tooltip>
       </div>
     </div>
   );

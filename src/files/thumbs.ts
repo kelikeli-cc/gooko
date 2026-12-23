@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { stat as statAsync } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { GookoHome } from "../home.ts";
-import { isTallImage } from "../shared/file-preview.ts";
+import { isOversizedImage, isTallImage } from "../shared/file-preview.ts";
 import { makeTmpFilePath, readHeadFromPathAsync, storedBlobPath, storedThumbInfo, thumbPath } from "./blobs.ts";
 import { withSipsSlot } from "./semaphore.ts";
 import { FILE_ID_RE, imageSize, pngHasAlpha } from "./types.ts";
@@ -68,7 +68,8 @@ function sipsResize(from: string, to: string, format: "jpeg" | "png", maxDim: nu
 
 /**
  * Returns a cached thumbnail (or video poster) for `id`, generating one on demand for large raster images.
- * Small images (< 120 KiB), normal GIFs (<= 10 MiB), SVGs, and unshrinkable images cleanly fall back to the original blob.
+ * Small images (< 120 KiB), normal GIFs (<= 10 MiB), SVGs, and unshrinkable images cleanly fall back to the original
+ * blob, except one too large to draw (`isOversizedImage`): that has no thumbnail, and the client names it instead.
  */
 export async function resolveThumbOrOriginalAsync(
   home: Pick<GookoHome, "root">,
@@ -81,7 +82,8 @@ export async function resolveThumbOrOriginalAsync(
   if (!FILE_ID_RE.test(id)) return undefined;
   const blob = storedBlobPath(home, id);
   const raster = mediaType.startsWith("image/") && mediaType !== "image/svg+xml";
-  const maxDim = blob && raster ? thumbMaxDim(knownSize ?? (await readImageSize(blob))) : THUMB_MAX_DIM;
+  const size = blob && raster ? (knownSize ?? (await readImageSize(blob))) : undefined;
+  const maxDim = thumbMaxDim(size);
   const cached = storedThumbInfo(home, id);
   if (cached && !(blob && (await isStaleTallThumb(cached.file, maxDim)))) return { ...cached, isThumb: true };
 
@@ -90,9 +92,8 @@ export async function resolveThumbOrOriginalAsync(
     // Video posters are generated at video ingest; if unavailable, there is no image thumbnail.
     return undefined;
   }
-  if (!raster) {
-    return { file: blob, mimeType: mediaType, isThumb: false };
-  }
+  const original = isOversizedImage(size?.width, size?.height) ? undefined : { file: blob, mimeType: mediaType, isThumb: false };
+  if (!raster) return original;
 
   let origSize: number;
   try {
@@ -100,15 +101,15 @@ export async function resolveThumbOrOriginalAsync(
   } catch {
     return undefined;
   }
-  if (mediaType === "image/gif" && origSize <= GIF_ANIMATED_LIMIT_BYTES) {
-    return { file: blob, mimeType: mediaType, isThumb: false };
+  if (mediaType === "image/gif" && origSize <= GIF_ANIMATED_LIMIT_BYTES && original) {
+    return original;
   }
-  if (origSize < THUMB_MIN_BYTES) {
-    return { file: blob, mimeType: mediaType, isThumb: false };
+  if (origSize < THUMB_MIN_BYTES && original) {
+    return original;
   }
 
   const key = `${home.root}:${id}`;
-  if (unshrinkableThumbs.has(key)) return { file: blob, mimeType: mediaType, isThumb: false };
+  if (unshrinkableThumbs.has(key)) return original;
 
   const preserveAlpha = mediaType === "image/png" && pngHasAlpha(blob);
   const format: "jpeg" | "png" = preserveAlpha ? "png" : "jpeg";
@@ -142,5 +143,5 @@ export async function resolveThumbOrOriginalAsync(
     thumbJobs.set(key, pending);
   }
   const generated = await pending;
-  return generated ? { ...generated, isThumb: true } : { file: blob, mimeType: mediaType, isThumb: false };
+  return generated ? { ...generated, isThumb: true } : original;
 }

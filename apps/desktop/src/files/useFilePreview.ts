@@ -3,10 +3,10 @@
 // a web page in the browser. A file is read only when something here shows it, and only as far as it is shown.
 import { useState } from "react";
 import { toast } from "@/components/ui/Toaster";
-import { type FilePreviewKind, filePreviewKind } from "../../../../src/shared/file-preview.ts";
+import { type FilePreviewKind, filePreviewKind, isOversizedImage } from "../../../../src/shared/file-preview.ts";
 import type { GookoClient } from "../client.ts";
 import { useT } from "../i18n.ts";
-import { decodeText, type FileSource, kindOf, openSource, readStart } from "./fileSource.ts";
+import { decodeText, type FileSource, kindOf, measureImage, openSource, readStart } from "./fileSource.ts";
 import { type PreviewedFile, showFile } from "./previewStore.ts";
 import { openInDefaultApp, quickLook } from "./useFileActions.tsx";
 
@@ -22,26 +22,34 @@ export function useFilePreview(client: GookoClient, source: FileSource, isDir = 
 
   /** Reads the file and shows it here; a type nothing here draws gets the card that says so. */
   const show = async () => {
-    const { response, mediaType, copy } = await openSource(source);
+    const { response, url, mediaType, copy } = await openSource(source);
     if (copy) toast.info(t("media.fileKeptCopy"));
     // A kept copy has no live file to open or reveal.
     const shown = copy ? { ...source, path: undefined } : source;
     const length = Number(response.headers.get("content-length")) || undefined;
     const kind = filePreviewKind(source.name, mediaType);
+    let tooLarge = false;
     if (kind === "image" && DRAWN_IMAGES.has(mediaType)) {
-      return showFile(shown, { as: "image", blob: await response.blob() });
+      void response.body?.cancel().catch(() => undefined);
+      const image = await measureImage(url);
+      tooLarge = Boolean(image && isOversizedImage(image.naturalWidth, image.naturalHeight));
+      if (image && !tooLarge) return showFile({ ...shown, url }, { as: "image", image, size: length });
+      if (image) image.src = "";
     }
     if (TEXTUAL.has(kind)) {
       const { bytes, cut } = await readStart(response, MAX_TEXT_BYTES);
       const text = decodeText(bytes);
       if (text !== undefined) {
         // An SVG that stops halfway draws nothing: it shows as text.
-        const file: PreviewedFile = { kind: cut && kind === "svg" ? "text" : kind, text, copy, size: length ?? bytes.length };
+        const file: PreviewedFile = { kind: cut && kind === "svg" ? "text" : kind, text, copy, size: length ?? (cut ? undefined : bytes.length) };
         return showFile(shown, { as: "dialog", file: cut ? { ...file, cutAt: MAX_TEXT_BYTES } : file });
       }
     } else void response.body?.cancel().catch(() => undefined);
     if (kind === "image" && (await quickLook(client, source))) return;
-    showFile(shown, kind === "video" ? { as: "video" } : { as: "dialog", file: { kind: kind === "audio" ? "audio" : "unknown", copy, size: length } });
+    showFile(
+      shown,
+      kind === "video" ? { as: "video" } : { as: "dialog", file: { kind: kind === "audio" ? "audio" : "unknown", copy, size: length, tooLarge } },
+    );
   };
 
   const openAsKind = async () => {

@@ -4,6 +4,7 @@ import ImageIO
 import OSLog
 import Synchronization
 import UIKit
+import UniformTypeIdentifiers
 
 public struct PreparedPhotoUpload: Sendable {
     public let data: Data
@@ -384,7 +385,9 @@ public actor FileCache {
             let onDisk = await Task.detached(
                 priority: .utility,
                 operation: {
-                    guard let data = try? Data(contentsOf: fileURL), !data.isEmpty else { return nil as Data? }
+                    guard let data = try? Data(contentsOf: fileURL, options: .mappedIfSafe), !data.isEmpty else {
+                        return nil as Data?
+                    }
                     try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: fileURL.path)
                     return data
                 }
@@ -427,7 +430,9 @@ public actor FileCache {
                     inFlightRaw[key] = current
                 } else {
                     Task {
-                        if let fileURL, let cached = try? Data(contentsOf: fileURL), !cached.isEmpty {
+                        if let fileURL, let cached = try? Data(contentsOf: fileURL, options: .mappedIfSafe),
+                            !cached.isEmpty
+                        {
                             continuation.resume(returning: cached)
                         } else {
                             continuation.resume(throwing: CancellationError())
@@ -522,16 +527,25 @@ public actor FileCache {
 
     nonisolated static func decode(at url: URL, maxPixelSize: CGFloat, topOnly: Bool) -> DecodedImage? {
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, options) else { return nil }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, options), !isTooLarge(source) else { return nil }
         return decode(source, maxPixelSize: maxPixelSize, topOnly: topOnly)
             ?? UIImage(contentsOfFile: url.path).map { DecodedImage(image: $0, fullSize: $0.size) }
     }
 
     nonisolated static func decode(from data: Data, maxPixelSize: CGFloat, topOnly: Bool) -> DecodedImage? {
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
-        return CGImageSourceCreateWithData(data as CFData, options)
-            .flatMap { decode($0, maxPixelSize: maxPixelSize, topOnly: topOnly) }
+        let source = CGImageSourceCreateWithData(data as CFData, options)
+        if let source, isTooLarge(source) { return nil }
+        return source.flatMap { decode($0, maxPixelSize: maxPixelSize, topOnly: topOnly) }
             ?? UIImage(data: data).map { DecodedImage(image: $0, fullSize: $0.size) }
+    }
+
+    /// Whether making even a small picture of this one takes more memory than the app may have. A JPEG or HEIC is read at
+    /// a smaller size or in tiles, however large; the other formats are decoded whole first.
+    private nonisolated static func isTooLarge(_ source: CGImageSource) -> Bool {
+        let type = (CGImageSourceGetType(source) as String?).flatMap { UTType($0) }
+        if type == .jpeg || type == .heic { return false }
+        return uprightSize(of: source).map(FilePreviewRules.isOversized) ?? false
     }
 
     private nonisolated static func decode(
@@ -596,7 +610,13 @@ public actor FileCache {
         return thumbsDirectory.appendingPathComponent(name)
     }
 
-    private nonisolated static func pruneDiskIfNeeded(thumbs: URL, blobs: URL, open: URL) {
+    /// What was written or used this recently may be on screen or on its way to another app: a file larger than the whole
+    /// limit is kept that long too. Longer than it takes for a use to be noted (`existingBlobURL`).
+    private static let inUseSeconds: TimeInterval = 2 * 3600
+
+    nonisolated static func pruneDiskIfNeeded(
+        thumbs: URL, blobs: URL, open: URL, maxDiskBytes: Int = FileCache.maxDiskBytes
+    ) {
         let fm = FileManager.default
         let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
         var entries: [(url: URL, companion: URL?, size: Int, date: Date)] = []
@@ -636,7 +656,8 @@ public actor FileCache {
             }
         }
         guard totalBytes > maxDiskBytes else { return }
-        for entry in entries.sorted(by: { $0.date < $1.date }) {
+        let inUse = Date().addingTimeInterval(-inUseSeconds)
+        for entry in entries.sorted(by: { $0.date < $1.date }) where entry.date < inUse {
             try? fm.removeItem(at: entry.url)
             if let companion = entry.companion {
                 try? fm.removeItem(at: companion)

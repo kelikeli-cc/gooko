@@ -20,6 +20,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowUp } from "@/icons/central";
+import { isOversizedImage } from "../../../../src/shared/file-preview.ts";
 import type { FileObject, GookoClient, QueuedMessage } from "../client.ts";
 import { modalIsOpen } from "../components/focusTrap.ts";
 import { ImageLightbox, type LightboxImage } from "../components/LazyImageLightbox.tsx";
@@ -613,6 +614,7 @@ export const Composer = memo(function Composer({
           name: it.name,
           alt: it.name,
           hostPath: it.uploaded?.sourcePath,
+          oversized: isOversizedImage(it.uploaded?.width, it.uploaded?.height),
         },
       ];
     });

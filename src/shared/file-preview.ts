@@ -21,6 +21,11 @@ export function isTallImage(width: number, height: number): boolean {
   return width > 0 && height / width > RULES.tallImage.ratio;
 }
 
+/** Drawn whole it would take hundreds of megabytes (four bytes a pixel): its thumbnail is shown instead, or a card. */
+export function isOversizedImage(width: number | null | undefined, height: number | null | undefined): boolean {
+  return (width ?? 0) * (height ?? 0) > RULES.maxImagePixels;
+}
+
 /** A media type without its parameters: `text/plain` of `Text/Plain; charset=utf-8`. */
 export function baseMediaType(mediaType: string | undefined): string {
   return mediaType?.split(";")[0]?.trim().toLowerCase() ?? "";
@@ -52,6 +57,16 @@ export function filePreviewKind(pathOrName: string, mediaType?: string): FilePre
     .trim()
     .toLowerCase();
   return KIND_BY_NAME.get(name) ?? KIND_BY_EXT.get(extensionOf(name)) ?? kindOfMediaType(mediaType);
+}
+
+/** The kinds a caption can stand for. A name like `LICENSE` or `app.vsix` is a file's own, whatever its bytes look like. */
+const CAPTIONED: ReadonlySet<FilePreviewKind> = new Set(["image", "svg", "video", "audio", "pdf", "document", "sheet", "slides"]);
+
+/** The name to save a file under, or give to an app: one that is only a caption gets its type's extension. */
+export function fileNameFor(name: string, mediaType: string | undefined): string {
+  if (filePreviewKind(name) !== "unknown" || !CAPTIONED.has(kindOfMediaType(mediaType))) return name;
+  const ext = extensionForMediaType(mediaType);
+  return ext ? `${name}.${ext}` : name;
 }
 
 /** The mark of a kind of file (src/shared/link-icons.ts names them); undefined for an unknown one. */

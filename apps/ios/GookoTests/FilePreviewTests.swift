@@ -143,10 +143,63 @@ struct FilePreviewTests {
         for (name, shown) in [("main.ts", "main.ts.txt"), ("main.go", "main.go.txt"), ("report.pdf", "report.pdf")] {
             let file = folder.appendingPathComponent(name)
             try Data("content".utf8).write(to: file)
-            let url = HostFilePreviewController.readable(file)
+            let (url, isCut) = HostFilePreviewController.readable(file)
+            #expect(!isCut)
             #expect(url.lastPathComponent == shown)
             #expect(try Data(contentsOf: url) == Data("content".utf8))
         }
+    }
+
+    @Test("Quick Look gets only the first lines of a large log: laying out all of it would hang the app")
+    func largeTextInQuickLook() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let line = "第一行 first line\n"
+        for (name, end) in [("server.log", "\n"), ("one-line.txt", "行")] {
+            let file = folder.appendingPathComponent(name)
+            let text = String(repeating: end == "\n" ? line : "行", count: 1_000_000)
+            try Data(text.utf8).write(to: file)
+            let (url, isCut) = HostFilePreviewController.readable(file)
+            #expect(isCut && url != file)
+            let shown = try Data(contentsOf: url)
+            #expect(shown.count <= 2 * 1024 * 1024)
+            #expect(try #require(String(data: shown, encoding: .utf8)).hasSuffix(end))
+        }
+    }
+
+    @Test("A picture too large to hold in memory is not decoded: iOS would end the app")
+    func oversizedPicture() throws {
+        // The header alone says 20,000 by 20,000: an ordinary picture with its size written over.
+        var data = try Self.picture(8, 8)
+        #expect(FileCache.decode(from: data, maxPixelSize: 640, topOnly: true) != nil)
+        for at in [16, 20] { data.replaceSubrange(at..<at + 4, with: [0, 0, 0x4E, 0x20]) }
+        let sum = data[12..<29].reduce(UInt32.max) { sum, byte in
+            (0..<8).reduce(sum ^ UInt32(byte)) { value, _ in value & 1 == 1 ? (value >> 1) ^ 0xEDB8_8320 : value >> 1 }
+        }
+        withUnsafeBytes(of: (~sum).bigEndian) { data.replaceSubrange(29..<33, with: $0) }
+        #expect(FileCache.decode(from: data, maxPixelSize: 640, topOnly: true) == nil)
+        #expect(FilePreviewRules.isOversized(CGSize(width: 20_000, height: 20_000)))
+        #expect(!FilePreviewRules.isOversized(CGSize(width: 8064, height: 6048)))
+    }
+
+    @Test("Making room on disk spares the file just opened, though it is larger than the whole limit")
+    func pruneSparesOpenFile() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let (thumbs, blobs, open) = (
+            root.appendingPathComponent("thumbs"), root.appendingPathComponent("blobs"),
+            root.appendingPathComponent("open")
+        )
+        for folder in [thumbs, blobs, open] { try fm.createDirectory(at: folder, withIntermediateDirectories: true) }
+        let old = blobs.appendingPathComponent("old")
+        let opened = blobs.appendingPathComponent("opened")
+        for file in [old, opened] { try Data(count: 4096).write(to: file) }
+        try fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -86_400)], ofItemAtPath: old.path)
+        FileCache.pruneDiskIfNeeded(thumbs: thumbs, blobs: blobs, open: open, maxDiskBytes: 1024)
+        #expect(!fm.fileExists(atPath: old.path))
+        #expect(fm.fileExists(atPath: opened.path))
     }
 
     @Test("A picture named by its caption leaves the app with an extension; a named file keeps its own")

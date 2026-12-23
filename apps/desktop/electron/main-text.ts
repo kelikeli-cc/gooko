@@ -45,6 +45,8 @@ const TEXT = {
   },
   checkTimeout: { en: "Checking for updates timed out", "zh-CN": "检查更新超时" },
   feedUnreachable: { en: "Couldn’t reach the update feed. Check the network and try again.", "zh-CN": "无法连接更新源，请检查网络后重试" },
+  diskFull: { en: "Not enough space on this disk", "zh-CN": "磁盘空间不足" },
+  transferCut: { en: "The transfer was interrupted. Try again.", "zh-CN": "传输中断，请重试" },
   noFolders: { en: "Folders can’t be uploaded", "zh-CN": "不支持直接上传文件夹" },
   rendererCrashedMessage: { en: "The window keeps crashing", "zh-CN": "窗口反复崩溃" },
   rendererCrashedReload: { en: "Reload", "zh-CN": "重新加载" },
