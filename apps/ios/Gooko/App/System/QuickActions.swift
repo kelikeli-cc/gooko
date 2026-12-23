@@ -1,6 +1,7 @@
 import UIKit
 
 /// The menu a long press on the app's icon opens: a new task, then the assistants last talked with.
+@MainActor
 enum QuickActions {
     /// The system shows four.
     static let maxAssistants = 3

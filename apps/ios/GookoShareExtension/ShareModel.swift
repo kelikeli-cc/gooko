@@ -23,12 +23,12 @@ final class ShareModel {
     @ObservationIgnored private var parcel: ShareInbox.Parcel?
     @ObservationIgnored private var delivery: Task<Void, Never>?
     private let inbox: ShareInbox
-    private let openGooko: (String) async -> Bool
-    private let finish: () -> Void
+    private let openGooko: @MainActor (String) async -> Bool
+    private let finish: @MainActor () -> Void
 
     init(
-        assistants: [SharedAssistant], inbox: ShareInbox = .shared, openGooko: @escaping (String) async -> Bool,
-        finish: @escaping () -> Void
+        assistants: [SharedAssistant], inbox: ShareInbox = .shared, openGooko: @escaping @MainActor (String) async -> Bool,
+        finish: @escaping @MainActor () -> Void
     ) {
         self.assistants = assistants
         self.inbox = inbox

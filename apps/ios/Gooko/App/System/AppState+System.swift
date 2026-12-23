@@ -19,7 +19,7 @@ extension AppState {
         let key = PublishedAssistants(language: language, faces: faces)
         guard key != publishedAssistants else { return }
         let gone = Set((SharedAssistants.load()?.assistants ?? []).map(\.id)).subtracting(shown.map(\.id))
-        let shared = SharedAssistants(language: language, assistants: shown.map(sharedAssistant))
+        let shared = SharedAssistants(language: language, assistants: shown.map { sharedAssistant($0) })
         do { try shared.save() } catch { return }
         publishedAssistants = key
         gone.forEach(AssistantDonation.forget)

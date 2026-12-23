@@ -15,7 +15,7 @@ final class HandoffActivity {
     func show(_ conversationId: String?) {
         guard Self.conversationId(in: current) != conversationId else { return }
         current?.invalidate()
-        current = conversationId.map(Self.activity)
+        current = conversationId.map { Self.activity(for: $0) }
         current?.becomeCurrent()
     }
 

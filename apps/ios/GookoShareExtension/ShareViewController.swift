@@ -50,7 +50,7 @@ final class ShareViewController: UIViewController {
         url.scheme = "gooko"
         url.host = "conversation"
         url.path = "/\(conversationId)"
-        guard let scene = view.window?.windowScene, let url = url.url else { return false }
-        return await scene.open(url, options: nil)
+        guard let scene = view.window?.windowScene, let link = url.url else { return false }
+        return await scene.open(link, options: nil)
     }
 }

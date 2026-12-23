@@ -20,7 +20,7 @@ struct SystemEntryTests {
     @Test func eachItemOfTheIconsMenuLeadsWhereItSays() {
         let items = QuickActions.items(for: ["a", "b", "c", "d"].map(assistant))
         #expect(
-            items.map(QuickActions.route) == [
+            items.map { QuickActions.route(for: $0) } == [
                 .newTask, .conversation("a"), .conversation("b"), .conversation("c"),
             ])
         #expect(items.dropFirst().map(\.localizedTitle) == ["A", "B", "C"])
