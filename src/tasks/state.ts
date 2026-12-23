@@ -73,9 +73,10 @@ export interface TaskMarks {
   readonly needsText?: string | null;
   readonly proposedDone?: boolean;
   readonly doneNote?: string | null;
+  readonly waitingOn?: string | null;
   /** Set aside since (none: not set aside), */
   readonly parkedAt?: number | null;
-  /** until (none: no time set), */
+  /** until, */
   readonly parkUntil?: number | null;
   /** with this one line. */
   readonly parkNote?: string | null;
@@ -93,12 +94,10 @@ export interface TaskStatus {
 }
 
 /** Set aside and still so at `now`: a park whose time came no longer holds, whether or not that was written down yet. */
-export const parkHolds = (task: Pick<TaskMarks, "parkedAt" | "parkUntil">, now: number): boolean =>
-  Boolean(task.parkedAt) && !(task.parkUntil != null && task.parkUntil <= now);
+export const parkHolds = (task: Pick<TaskMarks, "parkedAt" | "parkUntil">, now: number): boolean => Boolean(task.parkedAt) && (task.parkUntil ?? 0) > now;
 
 /** Set aside until a time that came (src/tasks/watch.ts ends it, and tells its person, once its session is not running). */
-export const parkDue = (task: Pick<TaskMarks, "parkedAt" | "parkUntil">, now: number): boolean =>
-  Boolean(task.parkedAt) && task.parkUntil != null && task.parkUntil <= now;
+export const parkDue = (task: Pick<TaskMarks, "parkedAt" | "parkUntil">, now: number): boolean => Boolean(task.parkedAt) && !parkHolds(task, now);
 
 const withLine = (line: string | null | undefined) => (line ? { line } : {});
 
@@ -121,6 +120,6 @@ export function attentionOf(task: TaskMarks, facts: SessionFacts, now: number): 
   if (task.wokeAt || parkDue(task, now)) return { attention: "yours", reason: "woke", ...withLine(task.parkNote) };
   if (facts.phase === "running") return { attention: "running", reason: "running", activity: facts.activity ?? "running" };
   if (facts.handingBack) return { attention: "running", reason: "running", activity: "handing_back" };
-  if (facts.unread) return { attention: "news", reason: "reply" };
-  return { attention: "quiet", reason: "idle", ...(facts.checksPending ? { activity: "checks" as const } : {}) };
+  if (facts.unread) return { attention: "news", reason: "reply", ...withLine(task.waitingOn) };
+  return { attention: "quiet", reason: "idle", ...withLine(task.waitingOn), ...(facts.checksPending ? { activity: "checks" as const } : {}) };
 }

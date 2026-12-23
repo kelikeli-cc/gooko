@@ -20,7 +20,7 @@ import { sessionBusy } from "./taskFinish.ts";
 export interface TaskMenuHandlers {
   isLocal: boolean;
   onDone: (task: TaskInfo) => void;
-  onPark: (task: TaskInfo, until?: number, note?: string) => void;
+  onPark: (task: TaskInfo, until: number, note?: string) => void;
   onUnpark: (task: TaskInfo) => void;
   onRename: (id: string, title: string) => void;
   onStop: (id: string) => void;

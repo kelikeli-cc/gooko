@@ -53,7 +53,7 @@ export function TaskRow({
   doneDisabled?: boolean;
   doneTooltip?: string;
   /** "Later", where it is offered (`canPark`). */
-  onPark?: (until: number | undefined, note: string | undefined) => void;
+  onPark?: (until: number, note: string | undefined) => void;
   /** Set aside: "Look now" takes the place of "Later". */
   onUnpark?: () => void;
   /** Done: opened again. */

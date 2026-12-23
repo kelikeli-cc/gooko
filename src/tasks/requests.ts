@@ -11,7 +11,7 @@ import type { ServerMessage, SuggestionInfo, TaskInfo } from "../protocol.ts";
 import type { MethodsIn } from "../shared/methods.ts";
 import { DONE_BY_SERVER } from "./state.ts";
 import type { DismissReason, SuggestionRow } from "./suggestions.ts";
-import type { TaskFieldsInput, TaskView } from "./tasks.ts";
+import { PARK_DEFAULT_MS, type TaskFieldsInput, type TaskView } from "./tasks.ts";
 
 /** A task as the apps get it. */
 export function taskInfoOf(task: TaskView): TaskInfo {
@@ -28,9 +28,8 @@ export function taskInfoOf(task: TaskView): TaskInfo {
     ...(status.activity ? { activity: status.activity } : {}),
     ...(task.projectId ? { project: task.projectId } : {}),
     // Its park as it stands: set aside now (one whose time came is no longer parked, whether or not that was written yet).
-    ...(status.attention === "parked" && task.parkedBy && task.parkedAt
+    ...(status.attention === "parked" && task.parkedAt
       ? {
-          parkedBy: task.parkedBy,
           parkedAt: task.parkedAt,
           ...(task.parkUntil ? { parkUntil: task.parkUntil } : {}),
           ...(task.parkNote ? { parkNote: task.parkNote } : {}),
@@ -123,6 +122,16 @@ export function takenFrom(s: SuggestionRow): TaskFieldsInput {
   };
 }
 
+/** Refuses to set a task aside where that makes no sense: from an app, or told to an assistant (src/tasks/dialog.ts). */
+export function checkSetAside(task: TaskView, until: number): void {
+  if (task.doneAt) throw clientError("This task is done. Reopen it first.", "这个任务已完成，请先重新打开");
+  // Something needs them on it now (a question, a failure): setting it aside would not hide that, it would only
+  // end at once.
+  if (task.status.attention === "blocked")
+    throw clientError("This task needs you now. Answer it or deal with what went wrong first.", "这个任务卡住了，请先回答或处理出错");
+  if (!Number.isFinite(until) || until <= Date.now()) throw clientError("Choose a time that is still to come", "请选择一个还没到的时间");
+}
+
 export async function handleTaskRequest(ctx: GookoRequestContext, method: MethodsIn<"tasks">, { params, client }: RequestCall): Promise<unknown> {
   const { typed, str, need } = makeParamHelpers(params);
   const { tasks } = ctx;
@@ -173,15 +182,9 @@ export async function handleTaskRequest(ctx: GookoRequestContext, method: Method
     }
     case "task_park": {
       const task = own(need("id"));
-      if (task.doneAt) throw clientError("This task is done. Reopen it first.", "这个任务已完成，请先重新打开");
-      // Something needs them on it now (a question, a failure): setting it aside would not hide that, it would only
-      // end at once.
-      if (task.status.attention === "blocked")
-        throw clientError("This task needs you now. Answer it or deal with what went wrong first.", "这个任务卡住了，请先回答或处理出错");
-      const until = typed("until", "number") as number | undefined;
-      if (until !== undefined && (!Number.isFinite(until) || until <= 0)) throw new Error("until must be a time, in milliseconds since 1970");
-      const note = str("note");
-      return { task: taskInfoOf(tasks.park(task.id, until, note)) };
+      const until = (typed("until", "number") as number | undefined) ?? Date.now() + PARK_DEFAULT_MS;
+      checkSetAside(task, until);
+      return { task: taskInfoOf(tasks.park(task.id, until, str("note"))) };
     }
     case "task_unpark":
       return { task: taskInfoOf(tasks.unpark(own(need("id")).id)) };

@@ -813,9 +813,6 @@
 "tasks.moreSuggestions.other" = "还有 %lld 条建议";
 "tasks.parkedEmpty" = "没有稍后再看的任务";
 "tasks.runningEmpty" = "没有进行中的任务";
-"tasks.parkedToday" = "今天放的";
-"tasks.parkedDays.one" = "放了 %lld 天";
-"tasks.parkedDays.other" = "放了 %lld 天";
 "tasks.parkedUntil" = "%@ 提醒";
 "tasks.park" = "稍后…";
 "tasks.unpark" = "现在看";
@@ -826,7 +823,6 @@
 "tasks.park.nextMonday" = "下周一";
 "tasks.park.pick" = "选择时间…";
 "tasks.park.confirm" = "选这个时间";
-"tasks.park.noTime" = "不定时间";
 "home.project.parked.one" = "稍后 %lld";
 "home.project.parked.other" = "稍后 %lld";
 "jobs.title" = "后台命令";

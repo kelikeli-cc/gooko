@@ -64,15 +64,11 @@ enum TaskText {
         return L10n.t("tasks.prMerged", String(match.1))
     }
 
-    /// A set-aside task's line: the note (or the to-do it was set aside with), how long ago, until when.
+    /// A set-aside task's line: the note (or the to-do it was set aside with), and until when.
     static func parked(_ task: TaskInfo, now: Date = Date()) -> String {
         let note: String? = [task.parkNote, task.line].compactMap { $0 }.first { !$0.isEmpty }
-        let since: String? = task.parkedAt.map { at -> String in
-            let days = max(0, Int((now.timeIntervalSince1970 * 1000 - at) / 86_400_000))
-            return days == 0 ? L10n.t("tasks.parkedToday") : L10n.plural("tasks.parkedDays", count: days)
-        }
         let until: String? = task.parkUntil.map { L10n.t("tasks.parkedUntil", time($0, now: now)) }
-        return [note, since, until].compactMap { $0 }.joined(separator: " · ")
+        return [note, until].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// A moment (ms) as a row says it: the time alone today, else the day and the time.

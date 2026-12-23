@@ -186,13 +186,11 @@ test("a task as the apps get it: what its card shows, nothing that is not set", 
     createdAt: tasks.get(made.id)!.createdAt,
     updatedAt: now,
   });
-  const since = now;
-  tasks.update(made.id, { waitingOn: "Dana: the numbers", resources: [{ kind: "file", name: "report.md" }] });
-  now += 3 * 86_400_000;
+  tasks.update(made.id, { waitingOn: "Waiting for Dana's numbers", resources: [{ kind: "file", name: "report.md" }] });
   const waiting = taskInfoOf(tasks.get(made.id)!);
   assert.deepEqual(
-    [waiting.attention, waiting.reason, waiting.parkedBy, waiting.parkedAt, waiting.parkUntil, waiting.parkNote, waiting.resources],
-    ["parked", "parked", "assistant", since, undefined, "Dana: the numbers", [{ kind: "file", name: "report.md" }]],
+    [waiting.attention, waiting.reason, waiting.line, waiting.parkedAt, waiting.resources],
+    ["quiet", "idle", "Waiting for Dana's numbers", undefined, [{ kind: "file", name: "report.md" }]],
   );
   // Its time come and gone: no longer set aside, so no park on the wire; the note is the row's line.
   tasks.park(made.id, now + 1, "看一眼");
@@ -462,20 +460,20 @@ test("an assistant that is deleted leaves its tasks and its waiting suggestions 
   watch.stop();
 });
 
-test("a person sets a task aside, with a time or none and a line on why, and takes it back", async () => {
+test("a person sets a task aside, until a time and with a line on why, and takes it back", async () => {
   const { tasks, request, make } = setup("task-requests-park");
   const { id } = make({ needsKind: "review", needsText: "看看方案" });
   const until = Date.now() + 86_400_000;
   const parked = await request("task_park", { id, until, note: "  等财务  " });
   assert.deepEqual(
-    [parked.attention, parked.reason, parked.parkedBy, parked.parkUntil, parked.parkNote, typeof parked.parkedAt],
-    ["parked", "parked", "person", until, "等财务", "number"],
+    [parked.attention, parked.reason, parked.parkUntil, parked.parkNote, typeof parked.parkedAt],
+    ["parked", "parked", until, "等财务", "number"],
   );
-  // No time: set aside until they take it back or something needs them.
+  // An app that gives no time (up to 0.3.5): a week.
   const open = await request("task_park", { id });
-  assert.deepEqual([open.attention, open.parkUntil, open.parkNote], ["parked", undefined, undefined]);
+  assert.deepEqual([open.attention, Math.round((open.parkUntil! - Date.now()) / 86_400_000), open.parkNote], ["parked", 7, undefined]);
   await assert.rejects(request("task_park", { id, until: "tomorrow" }), /until must be a number/);
-  await assert.rejects(request("task_park", { id, until: -5 }), /until must be a time/);
+  await assert.rejects(request("task_park", { id, until: -5 }), zhError(/^请选择一个还没到的时间$/));
   // 「现在看」: back where it stands without the park.
   const back = await request("task_unpark", { id });
   assert.deepEqual([back.attention, back.reason, back.parkedAt], ["yours", "todo", undefined]);
@@ -497,7 +495,7 @@ test("their person writing in a finished task opens it again, and in one set asi
   watch.tasks.close(id, "person");
   watch.personWrote(store.conversation(id)!, "接着查一下");
   assert.equal(watch.tasks.get(id)?.doneAt, null);
-  watch.tasks.park(id);
+  watch.tasks.park(id, Date.now() + 60_000);
   watch.personWrote(store.conversation(id)!, "现在看");
   assert.equal(watch.tasks.get(id)?.parkedAt, null);
   watch.stop();

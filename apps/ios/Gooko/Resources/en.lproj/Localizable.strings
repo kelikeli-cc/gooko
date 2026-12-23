@@ -813,9 +813,6 @@
 "tasks.moreSuggestions.other" = "%lld more suggestions";
 "tasks.parkedEmpty" = "Nothing set aside";
 "tasks.runningEmpty" = "Nothing running";
-"tasks.parkedToday" = "Set aside today";
-"tasks.parkedDays.one" = "Set aside %lld day";
-"tasks.parkedDays.other" = "Set aside %lld days";
 "tasks.parkedUntil" = "Until %@";
 "tasks.park" = "Later";
 "tasks.unpark" = "Look now";
@@ -826,7 +823,6 @@
 "tasks.park.nextMonday" = "Next Monday";
 "tasks.park.pick" = "Pick a time…";
 "tasks.park.confirm" = "Set aside until then";
-"tasks.park.noTime" = "No time, just set it aside";
 "home.project.parked.one" = "%lld set aside";
 "home.project.parked.other" = "%lld set aside";
 "jobs.title" = "Background commands";
