@@ -83,13 +83,13 @@ function sha256FileSync(filePath: string): string {
 }
 
 /** Hashes a file a block at a time; an abort stops it between blocks. */
-async function sha256File(filePath: string, signal?: AbortSignal): Promise<string> {
+async function sha256File(filePath: string, signal: AbortSignal): Promise<string> {
   const hash = createHash("sha256");
   const file = await fs.promises.open(filePath, "r");
   const buf = Buffer.allocUnsafe(256 * 1024);
   try {
     for (;;) {
-      signal?.throwIfAborted();
+      signal.throwIfAborted();
       const { bytesRead } = await file.read(buf, 0, buf.length, null);
       if (bytesRead <= 0) break;
       hash.update(buf.subarray(0, bytesRead));
