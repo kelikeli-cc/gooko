@@ -13,6 +13,10 @@ and is not in git. Reviewing a change: `REVIEW.md`.
 - A bug fix comes with a test or a Tear replay token that fails without the fix.
 - Never delete a test, weaken its assertions or add `skip`/`only` to get green (`scripts/guard-tests.mjs`). A test that
   is wrong is changed in a commit saying why (`Test-Change-Approved: <reason>`).
+- A new test names the failure it catches: something that would go wrong for a person or a caller. The suite only
+  grows, so do not add one that reads source text, that pins wording nothing parses (a prompt sentence, a label, a
+  default), or that holds again at another level what a test already holds.
+- Test files and titles say what they test, never a plan's numbering (`-p5`, `P0-1`, `D16`): the plan is gone later.
 
 ## Guardrails
 
@@ -22,7 +26,7 @@ Before changing one of these, read its page in `docs/guardrails/`: the invariant
 | --- | --- |
 | `src/protocol.ts`, `src/entry-projection.ts`, a client's history cache or merge | `docs/guardrails/protocol-and-projection.md` |
 | `src/files/`, the desktop file proxy or OS bridge, the iOS file cache | `docs/guardrails/files-and-security.md` |
-| `src/conversation-runs.ts`, `src/attention/`, `src/background/`, `src/gooko/wake-gate.ts` | `docs/guardrails/runs-and-attention.md` |
+| `src/conversation-runs.ts`, `src/attention/`, `src/background/`, `src/jobs/`, `src/gooko/wake-gate.ts` | `docs/guardrails/runs-and-attention.md` |
 | `src/push/`, desktop presence, the iOS notification service extension | `docs/guardrails/push-and-presence.md` |
 | `apps/desktop/src/views/Conversation.tsx`, the iOS chat list | `docs/guardrails/scroll-and-chat-list.md` |
 | `apps/desktop/electron/`, `src/update/`, `scripts/launchd.sh` | `docs/guardrails/electron-and-updater.md` |

@@ -15,11 +15,11 @@ import { runningRelease } from "../release.ts";
 import { saveReplyLanguage } from "../reply-language.ts";
 import {
   assistantDefaults,
+  HOST_SWITCHES,
+  hostSwitchPatch,
   listenAddress,
   loadPersonSettings,
   loadSettings,
-  MEMORY_SWITCHES,
-  memorySwitchPatch,
   normalizeClockHHMM,
   offeredModel,
   PERSONAL_MODEL_KEYS,
@@ -69,6 +69,7 @@ export function settingsSnapshot(home: GookoRequestContext["home"], store: Store
     routinesPaused: own.routinesPaused,
     quietHours: own.quietHours,
     aiTimeSensitive: own.aiTimeSensitive,
+    autoFollowPrs: own.autoFollowPrs,
     // The language they named for replies; absent: the one they write in.
     ...(own.replyLanguage ? { replyLanguage: own.replyLanguage } : {}),
     push: own.push,
@@ -156,15 +157,16 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: Read
     }
     patch.listenOnNetwork = listenOnNetwork;
   }
-  // The memory switches, `{ enabled }` each: the owner's, as each one's model and thinking (left as they are here).
-  for (const key of MEMORY_SWITCHES) {
+  // The memory switches and the settle check, `{ enabled }` each: the owner's, as each one's model and thinking (left as
+  // they are here).
+  for (const key of HOST_SWITCHES) {
     const raw = typed(key, "object") as Record<string, unknown> | undefined;
     if (raw === undefined) continue;
     if (!owner) throw clientError("Only the admin can change this setting", "只有管理员可以修改这项设置");
     if (typeof raw.enabled !== "boolean" || Object.keys(raw).some((k) => k !== "enabled")) {
       throw clientError(`${key} takes only { enabled: true or false }`, `${key} 只能设置 { enabled: true 或 false }`);
     }
-    patch[key] = memorySwitchPatch(ctx.home, key, raw.enabled);
+    patch[key] = hostSwitchPatch(ctx.home, key, raw.enabled);
   }
   // The language this person's conversations answer in; "" or null: the one they write in again.
   if (params.replyLanguage === null) saveReplyLanguage(ctx.home, client.userId, "");
@@ -189,6 +191,8 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: Read
   }
   const aiTimeSensitive = typed("aiTimeSensitive", "boolean") as boolean | undefined;
   if (aiTimeSensitive !== undefined) savePersonSettings(ctx.home, client.userId, { aiTimeSensitive });
+  const autoFollowPrs = typed("autoFollowPrs", "boolean") as boolean | undefined;
+  if (autoFollowPrs !== undefined) savePersonSettings(ctx.home, client.userId, { autoFollowPrs });
   const pushRaw = typed("push", "object") as { enabled?: unknown; alwaysPushToPhone?: unknown; sessionAskUser?: unknown } | undefined;
   if (pushRaw !== undefined) {
     const curPush = loadPersonSettings(ctx.home, client.userId).push;

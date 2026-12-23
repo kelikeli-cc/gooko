@@ -24,7 +24,7 @@ struct SuggestionsSection: View {
                     SuggestionRow(suggestion: suggestion, who: who(suggestion))
                 }
                 .buttonStyle(.pressable)
-                .gookoListRow(leading: TaskRow.leadingInset, separatorFrom: TaskRow.textLeadingOffset)
+                .gookoListRow()
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                     if isConnected {
                         Button {
@@ -68,7 +68,7 @@ struct SuggestionsSection: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.pressable)
-                .gookoListRow(leading: TaskRow.leadingInset + TaskRow.textLeadingOffset)
+                .gookoListRow()
             }
         } header: {
             gookoListHeader(L10n.t("tasks.section.suggestions"))
@@ -90,44 +90,28 @@ enum SuggestionText {
     }
 }
 
-/// A suggestion in the list: a dashed ring (not a task yet), its title, why and what was noticed, whose list.
+/// A suggestion in the list, set like a task's row: its title, then whose list it would go on and why now (failing that,
+/// what was seen). The whole of it is in its card.
 struct SuggestionRow: View {
     let suggestion: SuggestionInfo
     var who: String?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        // One line: why now, or failing that what was seen. The whole of both is in its card.
-        let second = [suggestion.why, suggestion.noticed].compactMap { $0 }.first { !$0.isEmpty } ?? ""
-        HStack(alignment: .top, spacing: TaskRow.markGap) {
-            // Centered on the title's first line at every text size.
-            ZStack {
-                Text(" ").font(GookoFont.bodySemibold).hidden()
-                Circle()
-                    .strokeBorder(Color(uiColor: .secondaryLabel), style: StrokeStyle(lineWidth: 1.5, dash: [2, 2]))
-                    .frame(width: 7, height: 7)
-                    .accessibilityHidden(true)
+        let why = [suggestion.why, suggestion.noticed].compactMap { $0 }.first { !$0.isEmpty }
+        let second = [who, why].compactMap { $0 }.joined(separator: " · ")
+        VStack(alignment: .leading, spacing: 3) {
+            Text(suggestion.title)
+                .font(GookoFont.bodyMedium)
+                .foregroundStyle(.primary)
+            if !second.isEmpty {
+                Text(second)
+                    .font(GookoFont.secondary)
+                    .foregroundStyle(.secondary)
             }
-            .frame(width: TaskRow.markSlotWidth)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(suggestion.title)
-                    .font(GookoFont.bodySemibold)
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-                if !second.isEmpty {
-                    Text(second)
-                        .font(GookoFont.secondary)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-                if let who {
-                    Text(who)
-                        .font(GookoFont.meta)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-            Spacer(minLength: 0)
         }
+        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
 }

@@ -49,7 +49,6 @@ public struct TaskInfo: Codable, Sendable, Equatable, Identifiable {
     /// `running`: `running`, `queued`, `preparing`, `jobs`, `checks` or `handing_back`.
     public var activity: String? = nil
     public var sessionId: String? = nil
-    public var parentId: String? = nil
     /// The project it belongs to; none for work that is not in a project.
     public var project: String? = nil
     /// `parked`: who set it aside (`person`, `assistant` or `session`), when (ms), until when (ms; none: no time set),
@@ -58,9 +57,6 @@ public struct TaskInfo: Codable, Sendable, Equatable, Identifiable {
     public var parkedAt: Double? = nil
     public var parkUntil: Double? = nil
     public var parkNote: String? = nil
-    /// YYYY-MM-DD.
-    public var dueOn: String? = nil
-    public let priority: String
     public var resources: [Resource]? = nil
     public var doneAt: Double? = nil
     public var doneNote: String? = nil
@@ -161,36 +157,32 @@ extension AppState {
     public var suggestions: [SuggestionInfo] { board.suggestions }
 }
 
-/// One section of the "For you" list: its tasks, in order.
-public struct TaskZoneGroup: Identifiable, Equatable, Sendable {
-    public let attention: TaskAttention
-    public let tasks: [TaskInfo]
-    public var id: TaskAttention { attention }
-}
-
 /// The list (the "For you" tab, the desktop's page): what needs the person
 /// now, what is set aside, what is done. Where each task goes is the server's `attention`; only the order is here.
 public enum TaskInbox {
-    /// The tab's three filters.
-    public enum Filter: String, CaseIterable, Identifiable, Sendable {
-        case waiting, parked, done
-        public var id: String { rawValue }
+    /// What needs nothing from the person, a page each behind "For you".
+    public enum Shelf: String, CaseIterable, Sendable {
+        case running, parked, done
     }
 
-    /// The sections of "For you", top to bottom.
+    /// What "For you" holds, most pressing first.
     public static let waitingZones: [TaskAttention] = [.blocked, .yours, .news]
     /// How many suggestions show before a row offers the rest.
     public static let suggestionsShown = 3
 
-    /// "For you": the sections that have tasks, in order.
-    public static func waiting(_ tasks: [TaskInfo]) -> [TaskZoneGroup] {
-        waitingZones.compactMap { zone in
-            let inZone = tasks.filter { $0.attention == zone }.sorted(by: before)
-            return inZone.isEmpty ? nil : TaskZoneGroup(attention: zone, tasks: inZone)
+    public static func waiting(_ tasks: [TaskInfo]) -> [TaskInfo] {
+        waitingZones.flatMap { zone in tasks.filter { $0.attention == zone }.sorted(by: before) }
+    }
+
+    public static func on(_ shelf: Shelf, _ tasks: [TaskInfo]) -> [TaskInfo] {
+        switch shelf {
+        case .running: running(tasks)
+        case .parked: parked(tasks)
+        case .done: done(tasks)
         }
     }
 
-    /// The tasks at work right now (one row at the top of "For you", opened on a tap).
+    /// The tasks at work right now.
     public static func running(_ tasks: [TaskInfo]) -> [TaskInfo] {
         tasks.filter { $0.attention == .running }.sorted(by: before)
     }
@@ -224,10 +216,8 @@ public enum TaskInbox {
         return unreadChats + badgeCount(tasks)
     }
 
-    /// Inside one place: high priority first, then what moved last (it is what the person last heard about).
+    /// Inside one place: what moved last first (it is what the person last heard about).
     public static func before(_ a: TaskInfo, _ b: TaskInfo) -> Bool {
-        let (highA, highB) = (a.priority == "high", b.priority == "high")
-        if highA != highB { return highA }
         if a.updatedAt != b.updatedAt { return a.updatedAt > b.updatedAt }
         return a.id < b.id
     }
@@ -288,33 +278,5 @@ public enum TaskDate {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = timeZone
         return cal
-    }
-
-    public static func isoDay(_ date: Date, timeZone: TimeZone = .current) -> String {
-        let comps = gregorianCalendar(timeZone: timeZone).dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", comps.year ?? 0, comps.month ?? 0, comps.day ?? 0)
-    }
-
-    public static func parseDay(_ raw: String, timeZone: TimeZone = .current) -> Date? {
-        let parts = raw.split(separator: "-").compactMap { Int($0) }
-        guard parts.count == 3, (1...12).contains(parts[1]), (1...31).contains(parts[2]) else { return nil }
-        let cal = gregorianCalendar(timeZone: timeZone)
-        guard let date = cal.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else {
-            return nil
-        }
-        // Reject overflow dates like 2026-02-31 by round-tripping.
-        return isoDay(date, timeZone: timeZone) == raw ? date : nil
-    }
-
-    public static func offsetDay(_ days: Int, from now: Date = Date(), timeZone: TimeZone = .current) -> String {
-        let cal = gregorianCalendar(timeZone: timeZone)
-        return isoDay(cal.date(byAdding: .day, value: days, to: now) ?? now, timeZone: timeZone)
-    }
-
-    public static func nextMonday(from now: Date = Date(), timeZone: TimeZone = .current) -> String {
-        let cal = gregorianCalendar(timeZone: timeZone)
-        let weekday = cal.component(.weekday, from: now)
-        let delta = (9 - weekday) % 7
-        return offsetDay(delta == 0 ? 7 : delta, from: now, timeZone: timeZone)
     }
 }

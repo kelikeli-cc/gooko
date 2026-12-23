@@ -3,7 +3,7 @@
 ## Scope
 
 Read this before changing `src/conversation-runs.ts`, `src/conversation-runtime.ts`, `src/conversation-queue.ts`,
-`src/conversations.ts`, anything in `src/attention/` or `src/background/`, `src/gooko/wake-gate.ts`, or the start, hold
+`src/conversations.ts`, anything in `src/attention/`, `src/background/` or `src/jobs/`, `extensions/bash-to-background.ts`, `src/gooko/wake-gate.ts`, or the start, hold
 and teardown code in `src/gooko.ts`.
 
 ## Vocabulary
@@ -67,6 +67,25 @@ and teardown code in `src/gooko.ts`.
   that card is the call's result: the `answer` command is claimed, committed and recorded `sent` with disposition
   `handled` on the current run, with no input for Pi, all in one synchronous stretch after `recordCommand`. Nothing
   waits across a restart or a Pi exit: the card stays open, parked.
+- **I12 A command handed over has one teller.** A `bash` command that runs for a minute becomes a job of the same
+  process (`Jobs.adopt`, asked by `extensions/bash-to-background.ts`). Until `adopt` returns a job the call tells its
+  end; from then on only the job does, also when the command ended or was stopped while it was being handed over (Stop
+  then goes through `stop_job`, which tells nothing). The command runs from its start under the job's wrapper with its
+  output in the job's log, so nothing about the process changes when it is handed over.
+- **I13 Delegated work that waits for a command is not done.** A delegated turn that ends well while a job of its
+  conversation is sure to wake it (`Jobs.awaited`: running with `on_complete`, or ended untold) keeps `followUp`, so the
+  turn that job starts reports the result; until then its owner gets an `info` note and its batch waits. A job that ends
+  without such a turn while the conversation is idle (the person stops it in the app) must report and release
+  `followUp` itself (`stopJobFor` in `src/gooko/settled.ts`).
+- **I14 A command's end is told once, in the turn if one runs.** While a turn runs, `jobs_ended` (asked at the end of
+  every tool call, `extensions/job-tools.ts`) claims what ended for that call (`claimedCall`); it counts as told only
+  once a reply that neither failed nor was stopped is stored after that call's result (`replyStored`). Stored alone is
+  not read: `wrap_up` ends the turn with its result, and Stop stores the results it cut off. A result no reply followed
+  gives it back (`releaseCalls`, on `settled`, `exit` and `retired`), but not on the `settled` of an older turn while a newer one runs. What no tool result
+  carried is the pump's, as before.
+- **I15 A wait holds nothing back.** `job_status` with `wait_seconds` ends when a command ends, a message waits in Pi's
+  queue, the turn is over, its limit is up (`MAX_WAIT_SECONDS`) or Gooko holds new work (`Jobs.waitOver`: an update must
+  not wait for it). It lives in memory only.
 
 ## Before you change it
 
@@ -89,14 +108,19 @@ and teardown code in `src/gooko.ts`.
 - **A prompt arriving while a background run fails.** When `send_message` fails and the background run is cancelled,
   `cancelOrClaimBackgroundRun` must hand the run to a waiting `inFlightPrompt` (its kind becomes `prompt`) instead of
   dropping it.
+- **Pi queues a `/` prompt expanded.** A skill command or prompt template is queued as Pi's expansion (the whole
+  SKILL.md, its host path included), not as sent. `reconcileQueueWithPi` takes that string as the in-flight message's
+  only when it is the one new string in that queue since the send (`inFlightSentAgainst`), and `settleQueuedInFlight`
+  gives it up if a second one came before Pi answered. The item keeps the person's text; cancelling matches the stored
+  command on `sentMessage` (`cancelTextOf`).
 - **`onUnblocked` firing too early.** Code that resolves a secret and then queues a resume command passes
   `deferUnblocked: true` and calls `notifyUnblockedIfClear` after the command is queued (`src/vault/requests.ts`).
 
 ## Tests
 
-- `pnpm verify`: `test/attention-p3.test.ts`, `test/background-pump-p4.test.ts`, `test/conversation-runs-p5.test.ts`,
-  `test/conversation-handoff.test.ts`, `test/queue.test.ts`, `test/wakeup.test.ts`, `test/pbt-wake-gate.test.ts`
+- `pnpm verify`: `test/attention.test.ts`, `test/background-pump.test.ts`, `test/bash-to-background.test.ts`, `test/conversation-runs.test.ts`,
+  `test/conversation-handoff.test.ts`, `test/jobs.test.ts`, `test/job-tools.test.ts`, `test/queue.test.ts`, `test/wakeup.test.ts`, `test/pbt-wake-gate.test.ts`
 - `pnpm test:tear`: `test/models/attention.tear.ts`, `test/models/wake-gate.tear.ts`,
   `test/models/background-pump.tear.ts`, `test/models/conversation-runs.tear.ts`,
   `test/models/message-queue.tear.ts`
-- `pnpm test:e2e`: `test/e2e/queue.test.ts`
+- `pnpm test:e2e`: `test/e2e/queue.test.ts`, `test/e2e/jobs.test.ts`

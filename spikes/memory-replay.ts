@@ -98,6 +98,12 @@ const fakeStore = {
     const seen = visible().filter((r) => r.seq < beforeSeq);
     return seen.slice(-limit);
   },
+  entriesAfter(_id: string, afterSeq: number, limit = 50) {
+    return visible()
+      .filter((r) => r.seq > afterSeq)
+      .slice(0, limit);
+  },
+  commandMetaBatch: () => new Map(),
   conversation(id: string) {
     return titles.has(id) ? { id, title: titles.get(id) } : undefined;
   },
@@ -179,7 +185,14 @@ let captures = 0;
 let notesAdded = 0;
 async function runCapture() {
   const transcript = capture.extractCaptureTranscript(fakeStore, meta.conversationId, watermark);
-  if (transcript.personCount === 0 || transcript.messages.length === 0) return;
+  if (transcript.personCount === 0 || transcript.messages.length === 0) {
+    // As the server does: a stretch with nothing of the person's is passed over, to what follows it.
+    if (transcript.more) {
+      watermark = transcript.maxSeq;
+      await runCapture();
+    }
+    return;
+  }
   lastCapture = now;
   const today = day(now);
   const rendered = capture.formatCaptureTranscript(transcript.messages, conv.title, { personName });
@@ -192,11 +205,14 @@ async function runCapture() {
     log(`${stamp(now)} capture failed: ${result.error}`);
     return;
   }
-  const parsed = capture.parseCaptureOutput(result.text, today, new Set(transcript.messages.map((m) => m.seq)));
+  const parsed = capture.parseCaptureOutput(result.text, today, capture.shownSeqs(transcript.messages, rendered));
   const added = parsed.rejectedSecret ? 0 : notesLib.saveRemembered(replayHome, parsed.lines, today);
   notesAdded += added;
-  watermark = transcript.maxSeq;
+  const next = capture.captureWatermark(transcript, rendered);
+  watermark = next.seq;
   log(`${stamp(now)} capture ${transcript.messages.length} messages → ${added} notes${added ? `\n    ${parsed.lines.join("\n    ")}` : ""}`);
+  // The server queues the rest of the stretch at once (CaptureRunner); here it is read right away.
+  if (next.more) await runCapture();
 }
 
 // The tidy-up: a pass in a copy, checked like the server checks it, then applied.

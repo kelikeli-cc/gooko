@@ -694,7 +694,7 @@ export function projectEntry(row: EntryRow, ctx: ProjectEntryContext): Projected
     const nestedCalls = extractNestedCalls(callId, message);
     const files = extractToolFiles(texts, ctx.fileRefs);
     const durationMs = toolDurationMs(row.toolDurationMs, ctx.call?.at, timestamp);
-    const receipt = ctx.receipts && ctx.call ? receiptOf(ctx.call.name, ctx.call.args, { isError, text: output }) : undefined;
+    const receipt = ctx.receipts && ctx.call ? receiptOf(ctx.call.name, ctx.call.args, { isError, text: texts[0] ?? "" }) : undefined;
     const answers = (toolName ?? ctx.call?.name) === "ask_user" ? inTurnAnswers(message.details) : undefined;
     return {
       ...base,

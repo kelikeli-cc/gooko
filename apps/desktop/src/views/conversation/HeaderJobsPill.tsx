@@ -8,13 +8,11 @@ import { away, floatingStyles } from "@/components/ui/floating";
 import { sx } from "@/components/ui/sx";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
-import { IconCheckmark1, IconSquareBehindSquare1 } from "@/icons/central";
 import { colors, radii, typography } from "@/theme/tokens.stylex";
 import type { BackgroundJobInfo } from "../../../../../src/protocol.ts";
 import type { GookoClient } from "../../client.ts";
+import { CopyButton } from "../../components/CopyButton.tsx";
 import { language, useT } from "../../i18n.ts";
-import { Icon } from "../../icon.tsx";
 import { formatSeconds, formatTurnDuration } from "../../turnFolding.ts";
 
 const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
@@ -239,26 +237,6 @@ const styles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
-  copyBtn: {
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    width: 20,
-    height: 20,
-    flexShrink: 0,
-    borderWidth: 0,
-    borderRadius: radii.xs,
-    backgroundColor: {
-      default: "transparent",
-      ":hover": colors.hover,
-    },
-    color: {
-      default: colors.muted,
-      ":hover": colors.ink,
-    },
-    transitionProperty: "background-color, color",
-    transitionDuration: "120ms",
-  },
   empty: {
     fontSize: 12,
     color: colors.muted,
@@ -268,7 +246,6 @@ const styles = stylex.create({
 
 function JobCard({ job, now, stopping, onStop }: { job: BackgroundJobInfo; now: number; stopping: boolean; onStop: (jobId: string) => void }) {
   const t = useT();
-  const pathCopy = useCopyFeedback();
   const running = job.state === "running";
   const failed = !running && (job.state !== "exited" || (job.exitCode ?? 0) !== 0);
   const elapsedMs = Math.max(0, (job.endedAt ?? now) - job.startedAt);
@@ -308,9 +285,7 @@ function JobCard({ job, now, stopping, onStop }: { job: BackgroundJobInfo; now: 
         <span {...stylex.props(styles.logPath)} title={job.logPath}>
           {job.logPath}
         </span>
-        <button type="button" {...stylex.props(styles.copyBtn)} aria-label={t("chat.copyLogPath")} onClick={() => void pathCopy.copy(job.logPath)}>
-          <Icon icon={pathCopy.copied ? IconCheckmark1 : IconSquareBehindSquare1} size={11} />
-        </button>
+        <CopyButton value={job.logPath} label={t("chat.copyLogPath")} />
       </div>
     </div>
   );

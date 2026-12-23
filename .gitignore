@@ -20,3 +20,5 @@ apps/ios/Local.xcconfig
 .tear-failures/
 .stryker-tmp/
 reports/
+# The behaviour benchmark's results (pnpm eval): never committed.
+evals/results/

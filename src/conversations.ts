@@ -43,6 +43,7 @@ import { fitProjectedEntry, fitProjectedPage, projectEntries } from "./entry-pro
 import { loadPiImagesForFiles } from "./files/ingest.ts";
 import { FileProjectionScanner } from "./files/projection.ts";
 import { conversationSessionDir, type GookoHome, piEnv, userEnv } from "./home.ts";
+import { jobsDir } from "./jobs/jobs.ts";
 import { LiveDeltaCoalescer } from "./live-coalesce.ts";
 import { mainOf, personHome } from "./people.ts";
 import { type CommandBody, type PiEvent, PiProcess } from "./pi/rpc.ts";
@@ -445,6 +446,7 @@ export class ConversationHost {
             mutation: resolvedMutation,
             personOnly: true,
             recover: this.#recover(id),
+            piQueue: () => runtime.piQueue,
           };
           const res = await executeQueueMutation({ ...input, stopped: () => runtime.stopEpoch !== epoch });
           if (runtime.stopEpoch === epoch) {
@@ -828,17 +830,13 @@ export class ConversationHost {
         const images = loadPiImagesForFiles(this.#home, prepared!.files ?? []);
         const tracked = runtime.handoff.item(key) ?? Handoff.track(key, command, prepared!, actor.kind === "owner" && !actor.continuation && Boolean(client));
         const sentDuringRunId = promptRunId ? undefined : runState.activeRunOf(runtime.runs)?.id;
-        runtime.inFlightPrompt = tracked;
-        runtime.inFlightPromptRunId = promptRunId;
-        runtime.inFlightPromptSentDuringRunId = sentDuringRunId;
+        const sentAgainst = rt.sendInFlight(runtime, tracked, promptRunId, sentDuringRunId);
         try {
           const body = { type: "prompt", message: tracked.rawMessage, ...(images.length > 0 ? { images } : {}), streamingBehavior } as const;
           disposition = await pi.prompt(body, () => runtime.stopEpoch === deliveredStopEpoch, this.#options.compactionWaitMs);
         } finally {
           promptRunId = promptRunId ?? runtime.inFlightPromptRunId;
-          runtime.inFlightPrompt = undefined;
-          runtime.inFlightPromptRunId = undefined;
-          runtime.inFlightPromptSentDuringRunId = undefined;
+          rt.clearInFlight(runtime);
         }
         if (disposition === "started") {
           rt.resolveStartedPromptRun(runtime, this.#store, id, key, promptRunId, () => this.#hooks.runningChanged?.(id));
@@ -876,10 +874,7 @@ export class ConversationHost {
           if (prepared!.origin === "owner" && prepared!.intent === "chat" && !prepared!.rawMessage.includes("<!--gooko:cmd")) {
             runtime.queuedUnmarkedOwnerChats += 1;
           }
-          if (!runtime.queuedItems.some((item) => item.id === tracked.id)) {
-            runtime.queuedItems = [...runtime.queuedItems, tracked];
-            this.broadcastDock(id);
-          }
+          if (rt.settleQueuedPrompt(runtime, tracked, sentAgainst)) this.broadcastDock(id);
         }
       }
       this.#store.setCommandState(key, "sent", undefined, disposition);
@@ -1092,6 +1087,8 @@ export class ConversationHost {
         ...piEnv(personHome(this.#home, row.userId)),
         GOOKO_CONVERSATION: id,
         GOOKO_KIND: row.kind,
+        // Where its bash tool runs commands so that one can go on in the background; a run has no later turn to hear of it.
+        ...(row.kind === "run" ? {} : { GOOKO_JOBS_DIR: jobsDir(this.#home, row.userId, id) }),
         ...this.#options.env,
       },
       ...(this.#options.prepare ? { prepare: this.#options.prepare } : {}),
@@ -1333,6 +1330,7 @@ export class ConversationHost {
         this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
       });
     }
+    if (event.type === "queue_update") runtime.piQueue = { steering: [...event.steering], followUp: [...event.followUp] };
     if (event.type === "queue_update" && !runtime.mutatingQueue) {
       rt.adoptQueueUpdate(runtime, this.#store, event.steering, event.followUp, this.#recover(id), () => this.#hooks.runningChanged?.(id));
       this.broadcastDock(id);

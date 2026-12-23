@@ -32,17 +32,28 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
    words, IDF and BM25; below that, nothing comes. At most 4 passages, at most 600 characters each and 2,400 in all,
    at most 2 per file, are attached to that turn as a hidden trailing message (`gooko-memory-recall`; the system
    prompt is not changed, which protects the cache). The same passage comes at most once per compaction cycle (the
-   record resets after a compaction). `memoryRecall.enabled: false` in settings turns it off (on by default; the owner's switch in Settings →
+   record resets after a compaction). The record is kept on the session itself, so it outlives the Pi process: each
+   recall message carries the keys of its passages (`details.keys`, not sent to the model), and when Pi starts on a
+   session (a conversation resumed after its idle process was stopped, a reload) or moves to another branch of it,
+   the record is read back from the recall messages after the branch's last compaction (`recalledKeysOf`; recall
+   messages from before 2026-12-21 carry no keys and do not count). `memoryRecall.enabled: false` in settings turns it off (on by default; the owner's switch in Settings →
    General → Memory).
 2. **What to remember is captured once the conversation is quiet** (`src/memory/capture.ts`). After the person has
    sent a new message, once the conversation has been idle for 3 minutes, or once 10 new messages from the person
    have piled up and it is between turns, a tool-less background run starts (by default with the assistant's own
-   model, `low` thinking, a 3-minute timeout). It reads the recent conversation since the last capture mark
-   (`capture:seq:<id>`; at most 40 messages, about 16,000 characters; only the person's messages, other assistants'
-   messages and the assistant's final replies) and pulls out corrections, preferences, decisions and dated plans
-   (anything about the person needs the person's own words behind it). It appends them to
-   `memory/conversation-notes.md` as `- YYYY-MM-DD … [#seq]` in a commit of their own (at most 6 lines, at most 300
-   characters each; a capture with anything shaped like a secret is dropped whole).
+   model, `low` thinking, a 3-minute timeout). It reads the conversation since the last capture mark
+   (`capture:seq:<id>`), oldest first: at most 40 messages, about 16,000 characters, each message cut at 2,000; only
+   the person's messages, other assistants' messages and the assistant's final replies. It pulls out corrections,
+   preferences, decisions and dated plans (anything about the person needs the person's own words behind it). It
+   appends them to `memory/conversation-notes.md` as `- YYYY-MM-DD … [#seq]` in a commit of their own (at most 6
+   lines, at most 300 characters each; a capture with anything shaped like a secret is dropped whole).
+   - **Nothing unread is skipped**: the mark moves to the last message the model was shown, not to the newest
+     message stored. When more is left (a stretch longer than the budget: ten questions each answered at length), the
+     conversation is captured again right after, from where the last run stopped; the 10-minute spacing below does not
+     hold that run back, a busy conversation still does. A stretch with no message of the person's in it is passed
+     over without a run. What is cut off a single message past its first 2,000 characters is not read again: an
+     accepted limit. Until 2026-12-21 the capture kept the newest 16,000 characters and moved its mark past all of it,
+     so the oldest of a long stretch were never read.
    - **Sources**: each line of the conversation given to the model carries its message number
      (`[2026-12-14 #8638] …`), and each note ends with the numbers it rests on, such as `[#8638]` or
      `[#8638, #8646]` (square brackets, because `(#123)` is how PRs and issues are written and would be misread).
@@ -93,13 +104,28 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
    language (the one `src/reply-language.ts` gives; headings stay as they are): an English summary is the largest
    piece of context before the first reply after a compaction and would pull later replies into English. The code
    takes the `## To remember` at the end of the summary out and, once the compaction is done, appends it by date to
-   `memory/conversation-notes.md` (deduplicated); the stored summary does not keep it. The request goes through Pi's
+   `memory/conversation-notes.md` (deduplicated); the stored summary does not keep it. Those lines are checked as the
+   capture's are, in `saveRemembered`, which every writer of the notes file goes through: a line without a date at its
+   start is no note (so `- (none)`, `- 暂无` or `- N/A` in any wording is nothing), a line shaped like a secret is
+   dropped, a long one is clipped to 300 characters, and at most 20 are filed from one compaction; how many were
+   dropped is logged (`gooko:memory-notes …`), never their text. A note the model wrapped onto a second line is joined
+   back into one. In the request, a long tool result is cut to its start and its end (`extensions/result-ends.ts`, as
+   the settle check does): Pi's own serializer keeps only its first 2,000 characters, and the id a call returned, an
+   error or a command's last lines are at its end. Text inside the request's wrappers (`<conversation>`,
+   `<current-turn>`, `<previous-checkpoint>`) that would close one is broken (`<\/conversation>`), so a message or a
+   tool result cannot end the conversation early and pass as instructions. The request goes through Pi's
    model runtime (`ctx.modelRegistry`), with the same sign-in, address and proxy as the conversation itself. A
    failed request is retried once. When the model still gives no valid summary, this one compaction falls back to
    Pi's own summary (the conversation gets a `gooko:summary-fallback`): it is in Pi's format, not necessarily in the
    person's language, and has no `## To remember`, so what this stretch should remember rests on background capture
    (layer 2); the next compaction turns it into the format above. How often it fell back: the "summaries of Pi's own"
-   column of `scripts/usage-report.mjs` (compactions from before this change count there too).
+   column of `scripts/usage-report.mjs` (compactions from before this change count there too). The requests of a
+   checkpoint that is not kept (it fell back, or the person pressed Stop while it was written) are still paid for:
+   they are recorded as usage of kind `checkpoint-unused` (note `fallback` or `stopped`), counted in Settings → Usage
+   and listed by `scripts/usage-report.mjs`; a kept one carries its usage on the compaction itself. A run the person
+   stopped (`agent_settled` with `aborted`) starts no compaction after it, in a long-term conversation or a coding
+   session: they are about to say what next, and would wait behind an uncached summary. The next run or the idle
+   tidy compacts.
 
    The approach follows OpenClaw (the budget is stated in the request, a summary more than half over is rewritten, and
    the oldest Done lines go first when it does not fit) and Hermes (a summary of at most 10,000 tokens). Before release
@@ -109,7 +135,9 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
    unresolved items pile up, the longer the summary: when summaries grow, look there first.
 5. **The original words can be found again**: an assistant has `recall_history` (search the original text in this
    conversation or in all of its person's conversations) and `read_history` (read around a position). It can search
-   only its own person's conversations. The last line of the summary points to these two tools.
+   only its own person's conversations. The last line of the summary points to these two tools. A coding
+   session has neither: its first turn after a compaction carries a hidden line that names Pi's session file, which
+   bash can search (`extensions/history-hint.ts`).
 6. **Notes get tidied** (`src/memory/dream.ts`): the notes in `conversation-notes.md` are filed into topic files in
    `memory/` from time to time; see below.
 

@@ -3,7 +3,6 @@
 
 import * as stylex from "@stylexjs/stylex";
 import {
-  Fragment,
   memo,
   type MouseEvent as ReactMouseEvent,
   type RefObject,
@@ -72,7 +71,6 @@ import { type Rhythm, rhythmChain, runCardReplies } from "./conversation/rhythm.
 import { getRememberedScrollPosition, RememberScrollPosition, ROW_ID_ATTR, restoreViewportAnchor, rowSelector } from "./conversation/scrollMemory.ts";
 import { type SendingMessage, sendingEntry } from "./conversation/sendingEcho.ts";
 import { StandaloneTriggerLine } from "./conversation/systemTriggers.tsx";
-import { ToolImageStrip } from "./conversation/ToolImageStrip.tsx";
 import { linkSystemTriggers, type TriggerTimelineItem } from "./conversation/triggerLinking.ts";
 import { createTurnStabilizerCache, pruneTurnStabilizerCache, rememberedTurnIds, rememberTurnIds, stabilizeTurnSlice } from "./conversation/turnMemo.ts";
 import { MessageTimestamp, UserItem } from "./conversation/UserItem.tsx";
@@ -250,7 +248,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const turnTimestamp = !streaming ? base.entryTimestamps[base.entryTimestamps.length - 1] : undefined;
   const hasVisibleSegments = folded.folded
     ? foldedSteps.length > 0 || Boolean(folded.finalText)
-    : filteredSegments.some((seg) => seg.kind === "text" || seg.steps.length > 0 || (seg.images && seg.images.length > 0));
+    : filteredSegments.some((seg) => seg.kind === "text" || seg.steps.length > 0);
   if (
     !hasVisibleSegments &&
     !showLiveLoader &&
@@ -302,25 +300,19 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
           if (seg.kind === "process") {
             const isActiveTail = streaming && i === filteredSegments.length - 1;
             return (
-              <Fragment key={seg.key}>
-                {seg.steps.length > 0 && (
-                  <TurnProcess
-                    steps={seg.steps}
-                    active={isActiveTail}
-                    autoOpen={isActiveTail}
-                    startedAt={isActiveTail && liveStartedAt !== undefined ? liveStartedAt + base.waitedMs : undefined}
-                    activeLabel={isActiveTail && pendingAskCallId ? t("chat.waitingForAnswer") : undefined}
-                    scopeKey={itemId}
-                    segmentKey={seg.key}
-                    manualOpen={readOpen(seg.key)}
-                    onManualOpenChange={handleTurnProcessToggle}
-                    client={client}
-                  />
-                )}
-                {seg.images && seg.images.length > 0 && (
-                  <ToolImageStrip images={seg.images} client={client} stateKey={itemId ? `strip:${itemId}:${seg.key}` : undefined} />
-                )}
-              </Fragment>
+              <TurnProcess
+                key={seg.key}
+                steps={seg.steps}
+                active={isActiveTail}
+                autoOpen={isActiveTail}
+                startedAt={isActiveTail && liveStartedAt !== undefined ? liveStartedAt + base.waitedMs : undefined}
+                activeLabel={isActiveTail && pendingAskCallId ? t("chat.waitingForAnswer") : undefined}
+                scopeKey={itemId}
+                segmentKey={seg.key}
+                manualOpen={readOpen(seg.key)}
+                onManualOpenChange={handleTurnProcessToggle}
+                client={client}
+              />
             );
           }
           return (

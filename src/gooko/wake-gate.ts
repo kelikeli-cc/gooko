@@ -27,6 +27,11 @@ export class WakeGate {
     this.#busyRetryMs = Math.max(50, deps.busyRetryMs ?? 500);
   }
 
+  /** Whether a turn runs, whatever else holds a wake off. */
+  running(conversationId: string): boolean {
+    return this.#deps.isRunning(conversationId);
+  }
+
   /**
    * Five-question readiness check in canonical order (plan §8):
    * 1. archived -> stop

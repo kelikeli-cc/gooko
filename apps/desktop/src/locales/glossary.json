@@ -596,7 +596,7 @@
           "等你"
         ]
       },
-      "note": "The list of tasks that need the person now (sidebar row, iPhone tab, filter). A container name; the personal wording stays in a row's reason (轮到你, 等你回答)."
+      "note": "The list of tasks that need the person now (sidebar row, iPhone tab, filter). A container name; the personal wording stays in its section and a row's reason (等你, 等你回答)."
     },
     "set aside": {
       "pos": "verb",
@@ -610,15 +610,16 @@
       },
       "note": "Later, and the filter of tasks sent there: one word for the button and the place, whether the person chose it or an assistant waits on someone. Its time reads 「{when} 提醒」."
     },
-    "stuck on you": {
+    "waiting on you": {
       "pos": "adjective",
-      "zh-CN": "卡住了",
+      "zh-CN": "等你",
       "avoid": {
         "zh-CN": [
-          "卡在你这"
+          "卡在你这",
+          "轮到你"
         ]
       },
-      "note": "Section of tasks that cannot go on without the person (a question, a failure)."
+      "note": "Section of tasks that wait on the person, whether stopped on them (a question, a failure) or left to them (a to-do): one thing to them. A row's own reason says which (等你回答, 等你处理)."
     }
   },
   "notes": {
@@ -667,12 +668,10 @@
     "common.breadcrumb": "Accessibility aria-label for a breadcrumb trail",
     "routines.freqWatch": "Schedule kind option (1 word): a follow-up that keeps checking until it has news",
     "routines.watchUntil": "Date field label: the last day a follow-up keeps checking",
-    "tasks.takeBack": "Menu item: the person takes a task back from the assistant to do themselves",
     "tasks.suggestion.later": "Reason for dismissing a suggestion: not now, it may be suggested again in a few days",
     "tasks.suggestion.start": "Button: add the suggestion as a task and have the assistant start on it in a session right away",
     "tasks.suggestion.noticed": "Small heading in a suggestion's card: what the assistant saw that led to the suggestion",
     "nav.inbox": "Pinned sidebar entry for the person's list of tasks that wait on them now (stuck on you, your turn, new replies); the counts beside it are the stuck ones (red) and the rest (grey)",
-    "tasks.noteAction": "Button in New task: only note the task as the person's own to-do; nothing starts (the other button starts it now)",
     "tasks.park.action": "Button on a task: set it aside until a time picked next, or with no time; it comes back by itself (Chinese: 稍后)",
     "tasks.tab.parked": "Filter on the For you page: tasks set aside with “Later” or by an assistant waiting on someone (Chinese: 稍后, the same word as the button that sends a task there)",
     "tasks.unpark": "Button on a task set aside: end the setting aside now and put it back where it stands",

@@ -1,5 +1,5 @@
 // The sidebar is a map: every project holds its open tasks, each in
-// its place by zone (stuck on you, your turn, new reply, running, quiet); only its mark changes with where it stands.
+// its place by zone (waits on you, new reply, running, quiet); only its mark changes with where it stands.
 // What is set aside is collected in one folded row at the end of its folder; what is done is a page away.
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, useRef, useState } from "react";
@@ -43,10 +43,11 @@ import { useTaskListName, useTaskText } from "./tasks/taskText.ts";
 /** Tasks a project folder shows before "N more". */
 const TASKS_SHOWN = 5;
 
-/** Keeps "N more" and "Set aside" expansions across Settings round-trips. */
+/** Keeps "N more", "Set aside" and empty projects' expansions across Settings round-trips. */
 const unfolded = {
   showAllIn: [] as readonly string[],
   parkedIn: [] as readonly string[],
+  emptyIn: [] as readonly string[],
 };
 
 export interface SidebarTasksProps {
@@ -88,6 +89,8 @@ export function SidebarTasks({
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [showAllIn, setShowAllState] = useState<readonly string[]>(unfolded.showAllIn);
   const [parkedIn, setParkedState] = useState<readonly string[]>(unfolded.parkedIn);
+  // Projects without tasks start folded, so they are kept the other way round from `folded`.
+  const [emptyIn, setEmptyState] = useState<readonly string[]>(unfolded.emptyIn);
 
   const setShowAllIn = (next: (prev: readonly string[]) => readonly string[]) =>
     setShowAllState((prev) => {
@@ -98,6 +101,12 @@ export function SidebarTasks({
     setParkedState((prev) => {
       unfolded.parkedIn = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
       return unfolded.parkedIn;
+    });
+
+  const toggleEmpty = (id: string) =>
+    setEmptyState((prev) => {
+      unfolded.emptyIn = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      return unfolded.emptyIn;
     });
 
   const finish = menu.onDone;
@@ -261,7 +270,7 @@ export function SidebarTasks({
   const folder = (id: string, title: string, rows: readonly TaskInfo[], parked: readonly TaskInfo[], project: ProjectInfo | undefined) => {
     const count = rows.length + parked.length;
     const has = count > 0;
-    const open = has && !folded.includes(id);
+    const open = has ? !folded.includes(id) : emptyIn.includes(id);
     const menuOpen = openMenu === id;
     const mark = open ? "none" : folderMark(rows);
     const holdsCurrent = !open && [...rows, ...parked].some(isCurrent);
@@ -289,10 +298,10 @@ export function SidebarTasks({
           <button
             type="button"
             data-tree-item=""
-            data-tree-group={has ? id : undefined}
+            data-tree-group={id}
             {...stylex.props(styles.folderToggle)}
-            aria-expanded={has ? open : undefined}
-            onClick={() => (has ? onFold(id) : project && onNewTask(project.id))}
+            aria-expanded={open}
+            onClick={() => (has ? onFold(id) : toggleEmpty(id))}
           >
             <span {...stylex.props(styles.folderLead)} aria-hidden="true">
               <Icon icon={open ? IconFolderOpen : IconFolder1} size={16} className={stylex.props(styles.folderIcon).className} />
@@ -327,41 +336,40 @@ export function SidebarTasks({
             </span>
           )}
         </div>
-        {has && (
-          <div {...stylex.props(styles.folderFold, open && styles.folderFoldOpen)} inert={!open || undefined} aria-hidden={!open || undefined}>
-            <div {...stylex.props(styles.folderFoldInner)}>
-              <div {...stylex.props(styles.folderSessions)}>
-                {shown.map((task) => taskRow(task, id, open))}
-                {rows.length > TASKS_SHOWN + 1 && (
-                  <button
-                    type="button"
-                    data-tree-item={open ? "" : undefined}
-                    data-tree-parent={open ? id : undefined}
-                    {...stylex.props(styles.moreRow)}
-                    onClick={() => setShowAllIn((prev) => (all ? prev.filter((x) => x !== id) : [...prev, id]))}
-                  >
-                    {all ? t("nav.showLess") : t("nav.showMoreCount", { count: rows.length - shown.length })}
-                  </button>
-                )}
-                {parked.length > 0 && (
-                  <button
-                    type="button"
-                    data-tree-item={open ? "" : undefined}
-                    data-tree-parent={open ? id : undefined}
-                    data-tree-group={parkedId}
-                    aria-expanded={parkedOpen}
-                    {...stylex.props(styles.moreRow, local.parkedRow)}
-                    onClick={() => toggleParked(id)}
-                  >
-                    <span {...stylex.props(local.parkedLabel)}>{t("nav.parked", { count: parked.length })}</span>
-                    <Icon icon={parkedOpen ? IconChevronDownMedium : IconChevronRightMedium} size={11} className={stylex.props(local.chevron).className} />
-                  </button>
-                )}
-                {parkedShown.map((task) => taskRow(task, parkedId, open))}
-              </div>
+        <div {...stylex.props(styles.folderFold, open && styles.folderFoldOpen)} inert={!open || undefined} aria-hidden={!open || undefined}>
+          <div {...stylex.props(styles.folderFoldInner)}>
+            <div {...stylex.props(styles.folderSessions)}>
+              {!has && <div {...stylex.props(local.emptyRow)}>{t("nav.empty")}</div>}
+              {shown.map((task) => taskRow(task, id, open))}
+              {rows.length > TASKS_SHOWN + 1 && (
+                <button
+                  type="button"
+                  data-tree-item={open ? "" : undefined}
+                  data-tree-parent={open ? id : undefined}
+                  {...stylex.props(styles.moreRow)}
+                  onClick={() => setShowAllIn((prev) => (all ? prev.filter((x) => x !== id) : [...prev, id]))}
+                >
+                  {all ? t("nav.showLess") : t("nav.showMoreCount", { count: rows.length - shown.length })}
+                </button>
+              )}
+              {parked.length > 0 && (
+                <button
+                  type="button"
+                  data-tree-item={open ? "" : undefined}
+                  data-tree-parent={open ? id : undefined}
+                  data-tree-group={parkedId}
+                  aria-expanded={parkedOpen}
+                  {...stylex.props(styles.moreRow, local.parkedRow)}
+                  onClick={() => toggleParked(id)}
+                >
+                  <span {...stylex.props(local.parkedLabel)}>{t("nav.parked", { count: parked.length })}</span>
+                  <Icon icon={parkedOpen ? IconChevronDownMedium : IconChevronRightMedium} size={11} className={stylex.props(local.chevron).className} />
+                </button>
+              )}
+              {parkedShown.map((task) => taskRow(task, parkedId, open))}
             </div>
           </div>
-        )}
+        </div>
       </section>
     );
   };
@@ -445,6 +453,8 @@ const local = stylex.create({
   parkedRow: { gap: 4 },
   parkedLabel: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   chevron: { flexShrink: 0, color: colors.hint },
+  // An open project without tasks: a word, not a row to press, in line with the task titles.
+  emptyRow: { display: "flex", alignItems: "center", height: 26, paddingLeft: 32, fontSize: 12, color: colors.muted },
   doneRow: { marginTop: 6, color: colors.muted },
   addFirst: { color: colors.muted },
 });

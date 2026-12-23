@@ -10,6 +10,8 @@ import {
   parseQueueMutation,
   type QueuePiLike,
   reconcileQueueWithPi,
+  settleQueuedInFlight,
+  toPublicQueue,
 } from "../src/conversation-queue.ts";
 import { writeBlobBufferSync } from "../src/files/blobs.ts";
 import { formatFilesForPiPrompt } from "../src/files/user-entry.ts";
@@ -547,6 +549,199 @@ describe("conversation-queue", () => {
       });
       assert.equal(piCalls, 0);
       assert.equal(deleted.alreadySent, true);
+      store.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+// Pi queues a prompt that starts with `/` (a skill command, a prompt template) in its expanded form. The string it
+// queued is the person's message only when it is the one new string in that queue since the message was sent.
+describe("a prompt Pi expands while queued", () => {
+  const SKILL = "/skill:foo do X";
+  const EXPANDED =
+    '<skill name="foo" location="/Users/me/repo/.agents/skills/foo/SKILL.md">\nReferences are relative to /Users/me/repo.\n\nBody\n</skill>\n\ndo X';
+  const older = () =>
+    buildTrackedQueuedItem({ id: "q-old", commandKey: "k-old", mode: "follow_up", rawMessage: "older", originalMessage: "older", fromPerson: true });
+  const skill = (mode: "steer" | "follow_up" = "follow_up") =>
+    buildTrackedQueuedItem({ id: "q-skill", commandKey: "k-skill", mode, rawMessage: SKILL, originalMessage: SKILL, fromPerson: true });
+
+  it("adopts the one string Pi took while the message was on its way, keeping the person's text", () => {
+    const items = reconcileQueueWithPi([older()], [], ["older", EXPANDED], skill(), undefined, ["older"]);
+    assert.deepEqual(
+      items.map((i) => [i.id, i.commandKey, i.text, i.rawMessage, i.sentMessage]),
+      [
+        ["q-old", "k-old", "older", "older", undefined],
+        ["q-skill", "k-skill", SKILL, EXPANDED, SKILL],
+      ],
+    );
+    assert.ok(!JSON.stringify(toPublicQueue(items)).includes("<skill"), "the dock shows Pi's expansion");
+    // Once adopted it is matched by Pi's string, on the next update and when Pi delivers it.
+    assert.deepEqual(
+      reconcileQueueWithPi(items, [], ["older", EXPANDED]).map((i) => i.id),
+      ["q-old", "q-skill"],
+    );
+    assert.deepEqual(
+      reconcileQueueWithPi(items, [], ["older"]).map((i) => i.id),
+      ["q-old"],
+    );
+    // A steer is looked for in Pi's steering queue.
+    const steered = reconcileQueueWithPi([], [EXPANDED], [], skill("steer"), undefined, []);
+    assert.deepEqual(
+      steered.map((i) => [i.id, i.mode, i.text]),
+      [["q-skill", "steer", SKILL]],
+    );
+  });
+
+  it("does not adopt a real stranger", () => {
+    const fresh = (items: readonly { commandKey: string }[]) => items.map((i) => i.commandKey);
+    // A message that Pi does not expand is matched by its text only: an unknown string is another channel's.
+    const plain = buildTrackedQueuedItem({ id: "q-plain", commandKey: "k-plain", mode: "follow_up", rawMessage: "hello", originalMessage: "hello" });
+    assert.deepEqual(fresh(reconcileQueueWithPi([], [], ["from an extension"], plain, undefined, [])), [""]);
+    // Two new strings since the send (another channel queued too): which one is ours is not known, so neither is taken.
+    assert.deepEqual(fresh(reconcileQueueWithPi([], [], ["from an extension", EXPANDED], skill(), undefined, [])), ["", ""]);
+    assert.deepEqual(fresh(reconcileQueueWithPi([], [], [EXPANDED, "from an extension"], skill(), undefined, [])), ["", ""]);
+    // A stranger that was there before the send keeps its id and is not taken for ours.
+    const before = reconcileQueueWithPi([], [], ["from an extension"]);
+    const after = reconcileQueueWithPi(before, [], ["from an extension"], skill(), undefined, ["from an extension"]);
+    assert.deepEqual(
+      after.map((i) => [i.id, i.commandKey]),
+      [[before[0]!.id, ""]],
+    );
+    // A new string in the other queue is not ours (a follow-up is never in Pi's steering queue).
+    assert.deepEqual(fresh(reconcileQueueWithPi([], ["from an extension"], [], skill(), undefined, [])), [""]);
+    // Without the queue it was sent against (Stop's clear_queue, a restart) nothing is adopted.
+    assert.deepEqual(fresh(reconcileQueueWithPi([], [], [EXPANDED], skill())), [""]);
+  });
+
+  it("settles the message when Pi answers: kept, added, or given up when another channel queued in the meantime", () => {
+    const mine = skill();
+    // Adopted, and Pi took exactly one string since the send: it stays.
+    const adopted = reconcileQueueWithPi([older()], [], ["older", EXPANDED], mine, undefined, ["older"]);
+    assert.deepEqual(
+      settleQueuedInFlight(adopted, mine, ["older"]).map((i) => [i.id, i.text]),
+      [
+        ["q-old", "older"],
+        ["q-skill", SKILL],
+      ],
+    );
+    // Not adopted: a message Pi keeps as sent is added at the end, as before; one Pi may have expanded is not, or it
+    // would show twice (Pi's queue holds it, as a string not known to be ours).
+    const plain = buildTrackedQueuedItem({ id: "q-plain", commandKey: "k-plain", mode: "follow_up", rawMessage: "hello", originalMessage: "hello" });
+    const unseen = reconcileQueueWithPi([older()], [], ["older"]);
+    assert.deepEqual(
+      settleQueuedInFlight(unseen, plain, ["older"]).map((i) => i.id),
+      ["q-old", "q-plain"],
+    );
+    const twoNew = reconcileQueueWithPi([older()], [], ["older", "from an extension", EXPANDED], mine, undefined, ["older"]);
+    assert.deepEqual(
+      settleQueuedInFlight(twoNew, mine, ["older"]).map((i) => i.commandKey),
+      ["k-old", "", ""],
+    );
+    // Adopted on the first update, but a second new string came before Pi's answer: the adopted one may be the other
+    // channel's, so it goes back to being a stranger.
+    const raced = reconcileQueueWithPi(adopted, [], ["older", EXPANDED, "from an extension"]);
+    const settled = settleQueuedInFlight(raced, mine, ["older"]);
+    assert.deepEqual(
+      settled.map((i) => [i.commandKey, i.rawMessage]),
+      [
+        ["k-old", "older"],
+        ["", EXPANDED],
+        ["", "from an extension"],
+      ],
+    );
+    assert.equal(new Set(settled.map((i) => i.id)).size, 3);
+  });
+
+  it("cancels an adopted message by the text it was stored with, and adopts a slash command an edit re-sends", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "gooko-queue-expand-"));
+    try {
+      const home = gookoHome({ GOOKO_HOME: dir });
+      prepareHome(home);
+      const store = testStore(join(dir, "gooko.db"));
+      store.upsertConversation({ userId: TEST_USER, ownerConversation: TEST_MAIN, id: "main", kind: "main", cwd: dir, title: "Gooko" });
+      for (const [key, message] of [
+        ["k-old", "older"],
+        ["k-skill", SKILL],
+      ] as const) {
+        store.recordCommand(key, "main", { type: "follow_up", message });
+        store.setCommandState(key, "sent", undefined, "queued");
+      }
+      // A Pi that expands what starts with `/skill:`, and the queue its latest `queue_update` showed.
+      let followUp: string[] = [];
+      const seen = { steering: [] as string[], followUp: [] as string[] };
+      const prompted: string[] = [];
+      const pi: QueuePiLike = {
+        running: true,
+        async call<T>(cmd: CommandBody): Promise<T> {
+          if (cmd.type === "clear_queue") {
+            const out = { steering: [], followUp };
+            followUp = [];
+            seen.followUp = [];
+            return out as T;
+          }
+          if (cmd.type === "prompt") {
+            prompted.push(cmd.message);
+            followUp.push(cmd.message.startsWith("/skill:foo ") ? `<skill name="foo">Body</skill>\n\n${cmd.message.slice(11)}` : cmd.message);
+            seen.followUp = [...followUp];
+          }
+          return { disposition: "queued" } as T;
+        },
+      };
+      followUp = ["older", EXPANDED];
+      const items = reconcileQueueWithPi([older()], [], followUp, skill(), undefined, ["older"]);
+
+      // Editing the older item re-sends the adopted one as Pi holds it, which Pi keeps as it is.
+      const edited = await executeQueueMutation({
+        home,
+        store,
+        pi,
+        conversationId: "main",
+        trackedItems: items,
+        mutation: { action: "edit", itemId: "q-old", text: "older, edited" },
+        piQueue: () => seen,
+      });
+      assert.deepEqual(prompted, ["older, edited", EXPANDED]);
+      assert.deepEqual(
+        edited.queuedItems.map((i) => [i.id, i.text]),
+        [
+          ["q-old", "older, edited"],
+          ["q-skill", SKILL],
+        ],
+      );
+
+      // Editing it into another skill command: Pi expands what is re-sent, and that is the item's string now.
+      prompted.length = 0;
+      const reworded = await executeQueueMutation({
+        home,
+        store,
+        pi,
+        conversationId: "main",
+        trackedItems: edited.queuedItems,
+        mutation: { action: "edit", itemId: "q-skill", text: "/skill:foo do Y" },
+        piQueue: () => seen,
+      });
+      assert.deepEqual(prompted, ["older, edited", "/skill:foo do Y"]);
+      const again = reworded.queuedItems[1]!;
+      assert.deepEqual([again.id, again.text, again.rawMessage, again.sentMessage], ["q-skill", "/skill:foo do Y", followUp[1], "/skill:foo do Y"]);
+      assert.deepEqual(
+        reconcileQueueWithPi(reworded.queuedItems, [], followUp).map((i) => i.id),
+        ["q-old", "q-skill"],
+      );
+
+      // Deleting it cancels its command, which holds the person's text, not Pi's expansion.
+      await executeQueueMutation({
+        home,
+        store,
+        pi,
+        conversationId: "main",
+        trackedItems: reworded.queuedItems,
+        mutation: { action: "delete", itemId: "q-skill" },
+        piQueue: () => seen,
+      });
+      assert.equal(store.commandState("k-skill")?.state, "cancelled");
+      assert.equal(store.commandState("k-old")?.state, "sent");
       store.close();
     } finally {
       rmSync(dir, { recursive: true, force: true });

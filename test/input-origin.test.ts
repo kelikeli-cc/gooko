@@ -1,6 +1,6 @@
-// P2 end-to-end tests: structured origin/intent/details persistence, non-mutating legacy tag stripping (D10),
-// degraded projection without details (D21), `answer` command wire parsing and round-trip, zero-marker owner chat (D9),
-// SQLite-backed queue recovery, and `ack.disposition` (D16).
+// End-to-end tests of where an input came from: structured origin/intent/details persistence, non-mutating legacy tag stripping,
+// degraded projection without details, `answer` command wire parsing and round-trip, zero-marker owner chat,
+// SQLite-backed queue recovery, and `ack.disposition`.
 
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
@@ -32,8 +32,8 @@ async function until(check: () => boolean, what: string, ms = 6000): Promise<voi
   }
 }
 
-test("projection strips legacy pre-v8 tags without mutating stored JSON (D10) and degrades cleanly without details (D21)", (t) => {
-  const root = scratch("p2-legacy-projection");
+test("projection strips legacy pre-v8 tags without mutating stored JSON and degrades cleanly without details", (t) => {
+  const root = scratch("origin-legacy-projection");
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const path = join(root, "app.sqlite");
   const home = testHome(root);
@@ -71,8 +71,8 @@ test("projection strips legacy pre-v8 tags without mutating stored JSON (D10) an
 
   const rows = store.entries(TEST_MAIN);
 
-  // Rows without a command: the sender comes from `origin` and `intent`, the stored entry JSON is not changed (D10),
-  // and a row without details still projects (D21).
+  // Rows without a command: the sender comes from `origin` and `intent`, the stored entry JSON is not changed,
+  // and a row without details still projects.
   const projected = projectEntries(home, store, TEST_MAIN, rows);
   const bySeq = (seq: number) => projected.find((e) => e.seq === seq)!;
   const user1 = bySeq(1);
@@ -104,7 +104,7 @@ test("projection strips legacy pre-v8 tags without mutating stored JSON (D10) an
   assert.equal(user5.text, "已回复你的问题：\n- **Plan**: Ship it");
   assert.equal(peerSenderFromEntry({ origin: "assistant:assistant_pip", intent: "peer", name: "Pip" })?.name, "Pip");
 
-  // The stored entry still holds what the model read, prefix included (D10).
+  // The stored entry still holds what the model read, prefix included.
   const rawStored = (checkDb.prepare("SELECT entry FROM entries WHERE conversation_id = ? AND seq = 2").get(TEST_MAIN) as { entry: string }).entry;
   assert.ok(rawStored.includes("[From assistant Pip]"));
 });
@@ -185,7 +185,7 @@ test("parseMessage validates structured `answer` commands and rejects malformed 
 });
 
 test("ConversationHost round-trips zero-marker owner chat, structured `answer`, `job`, `peer`, `ack.disposition`, and SQLite queue recovery", async (t) => {
-  const dir = scratch("p2-host-roundtrip");
+  const dir = scratch("origin-host-roundtrip");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const home = gookoHome({ GOOKO_HOME: dir });
   prepareHome(home);
@@ -211,7 +211,7 @@ test("ConversationHost round-trips zero-marker owner chat, structured `answer`, 
     assert.ok(chatEntryRow);
     assert.equal(chatEntryRow.origin, "owner");
     assert.equal(chatEntryRow.intent, "chat");
-    assert.equal(JSON.stringify(chatEntryRow.entry).includes("<!--gooko:"), false, "D9: owner chat carries zero markers");
+    assert.equal(JSON.stringify(chatEntryRow.entry).includes("<!--gooko:"), false, "owner chat carries zero markers");
     const chatProjected = projectEntries(home, store, "c1", [chatEntryRow])[0]!;
     assert.equal(chatProjected.kind, "user");
     assert.equal(chatProjected.peer, undefined);
@@ -267,7 +267,7 @@ test("ConversationHost round-trips zero-marker owner chat, structured `answer`, 
     const ansRow = store.entries("c1").find((e) => e.commandKey === "k-ans")!;
     assert.equal(ansRow.origin, "owner");
     assert.equal(ansRow.intent, "answer");
-    assert.ok(JSON.stringify(ansRow.entry).includes("<!--gooko:cmd k-ans-->"), "D10: raw SQLite entry keeps command key marker");
+    assert.ok(JSON.stringify(ansRow.entry).includes("<!--gooko:cmd k-ans-->"), "raw SQLite entry keeps command key marker");
 
     const ansProjected = projectEntries(home, store, "c1", [ansRow])[0]!;
     assert.equal(ansProjected.kind, "user");
@@ -353,8 +353,8 @@ test("ConversationHost round-trips zero-marker owner chat, structured `answer`, 
   }
 });
 
-test("P2 security & edge-case regressions: no key spoofing, literal plain-chat preserved, invalid keys rejected, queued answer immutable, ProjectedEntry.from.intent honored", (t) => {
-  const root = scratch("p2-regressions");
+test("input origin regressions: no key spoofing, literal plain-chat preserved, invalid keys rejected, queued answer immutable, ProjectedEntry.from.intent honored", (t) => {
+  const root = scratch("origin-regressions");
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const home = testHome(root);
   const store = testStore(join(root, "app.sqlite"));

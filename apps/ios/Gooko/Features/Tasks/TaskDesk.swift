@@ -133,6 +133,7 @@ struct TaskRows: View {
     let listName: (String) -> String
     /// What a row says about where it is filed (a project, an assistant), if anything.
     var filed: (TaskInfo) -> String? = { _ in nil }
+    var marked = true
     let onOpenConversation: (String) -> Void
 
     var body: some View {
@@ -144,12 +145,14 @@ struct TaskRows: View {
             Button {
                 if let session { onOpenConversation(session) } else { desk.detail = task }
             } label: {
-                TaskRow(task: task, line: TaskText.line(task, listName: listName(task.list)), who: filed(task))
+                TaskRow(
+                    task: task, line: TaskText.line(task, listName: listName(task.list)), who: filed(task),
+                    marked: marked)
             }
             .buttonStyle(.pressable)
-            // Where it stands is said whatever the heading above it says (a project's page has none).
+            // Where it stands is said: a mark is only drawn.
             .accessibilityValue(TaskText.word(task.reason))
-            .gookoListRow(leading: TaskRow.leadingInset, separatorFrom: TaskRow.textLeadingOffset)
+            .gookoListRow(leading: TaskRow.leadingInset, separatorFrom: marked ? TaskRow.textLeadingOffset : 0)
             // Right: done (finishing deletes nothing, so a swipe all the way is enough), or back from done.
             .swipeActions(edge: .leading, allowsFullSwipe: true) {
                 if isConnected {
@@ -242,20 +245,6 @@ struct TaskRows: View {
                         Label(L10n.t("tasks.park"), systemImage: "clock")
                     }
                 }
-                if task.owner == "person" {
-                    Button {
-                        desk.act(appState, "task_hand", task, ["to": .string("assistant")])
-                    } label: {
-                        // On a list whose assistant is gone it goes to their Gooko (the server moves it).
-                        Label(L10n.t("tasks.handTo", handName(task)), systemImage: "arrowshape.turn.up.right")
-                    }
-                } else {
-                    Button {
-                        desk.act(appState, "task_hand", task, ["to": .string("person")])
-                    } label: {
-                        Label(L10n.t("tasks.takeBack"), systemImage: "person")
-                    }
-                }
             }
             Button(role: .destructive) {
                 desk.remove(appState, task)
@@ -263,13 +252,6 @@ struct TaskRows: View {
                 Label(L10n.t("tasks.remove"), systemImage: "minus.circle")
             }
         }
-    }
-
-    /// Who a task of the person's own would be handed to: the assistant whose list it is on, their Gooko when that one is gone.
-    private func handName(_ task: TaskInfo) -> String {
-        let homeId = appState.homeConversationId
-        let live = task.list == homeId || appState.assistants.contains { $0.conversationId == task.list }
-        return live ? listName(task.list) : homeId.map(listName) ?? "Gooko"
     }
 }
 

@@ -2,8 +2,8 @@
 // `ModelRuntime`, in a child process the server starts (src/model-auth/manager.ts). Its environment holds Gooko's Pi
 // directory (`PI_CODING_AGENT_DIR`) and the proxy with `NODE_USE_ENV_PROXY=1`, so the provider requests go through it
 // without the server's own traffic doing so. One JSON object per line on stdout; a login reads answers on stdin.
-import { createInterface } from "node:readline";
 import { CredentialSynchronizationError, getAgentDir, ModelRuntime, SettingsManager } from "@earendil-works/pi-coding-agent";
+import { jsonLines } from "../jsonl.ts";
 import type { WorkerInput, WorkerOutput, WorkerProvider } from "./types.ts";
 
 type Interaction = Parameters<ModelRuntime["login"]>[2];
@@ -43,8 +43,7 @@ async function login(runtime: ModelRuntime, providerId: string, type: "oauth" | 
   const controller = new AbortController();
   const waiting = new Map<number, { resolve: (value: string) => void; reject: (error: Error) => void }>();
   let next = 0;
-  const lines = createInterface({ input: process.stdin });
-  lines.on("line", (line) => {
+  const read = jsonLines((line) => {
     let input: WorkerInput;
     try {
       input = JSON.parse(line) as WorkerInput;
@@ -58,7 +57,8 @@ async function login(runtime: ModelRuntime, providerId: string, type: "oauth" | 
     }
   });
   // The server went away: nobody can answer any more.
-  lines.on("close", () => controller.abort(new Error("Login cancelled")));
+  const gone = () => controller.abort(new Error("Login cancelled"));
+  process.stdin.on("data", read).once("end", gone);
   controller.signal.addEventListener("abort", () => {
     for (const pending of waiting.values()) pending.reject(new Error("Login cancelled"));
     waiting.clear();
@@ -93,7 +93,8 @@ async function login(runtime: ModelRuntime, providerId: string, type: "oauth" | 
     // Saved, and only Pi's own bookkeeping after it failed (or a cancel landed just then): the login counts.
     if (!(error instanceof CredentialSynchronizationError)) throw error;
   } finally {
-    lines.close();
+    // Done reading: stdin no longer keeps the process alive.
+    process.stdin.off("data", read).off("end", gone).pause();
   }
   send({ t: "stored" });
   // Dynamic catalogs stay empty until the first signed-in refresh; a failure here leaves the login in place.

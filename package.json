@@ -1,6 +1,6 @@
 {
   "name": "gooko",
-  "version": "0.3.1",
+  "version": "0.3.5",
   "private": true,
   "description": "A private agent workstation for your Mac, built on Pi: a long-lived assistant with memory, coding sessions and routines on a Mac you keep on.",
   "license": "Apache-2.0",
@@ -59,11 +59,12 @@
     "spike:update": "node spikes/update.ts",
     "spike:memory": "node spikes/memory.ts",
     "spike:mcp": "node spikes/mcp-live.ts",
-    "spike:cua-policy": "node spikes/cua-policy.ts"
+    "spike:cua-policy": "node spikes/cua-policy.ts",
+    "eval": "node evals/cli.ts"
   },
   "dependencies": {
-    "@earendil-works/pi-coding-agent": "1.10.0",
-    "@earendil-works/pi-mcp": "1.10.0",
+    "@earendil-works/pi-coding-agent": "1.11.0",
+    "@earendil-works/pi-mcp": "1.11.0",
     "croner": "11.1.0",
     "mdast-util-from-markdown": "2.1.0",
     "smol-toml": "1.9.1",

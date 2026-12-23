@@ -74,7 +74,8 @@ export const BRIDGE_METHODS = {
   // by itself after a PR is opened, to know whether to ask them.
   follow_pr: { for: SESSION, area: "core", parentOnly: true },
   unfollow_pr: { for: SESSION, area: "core", parentOnly: true },
-  pr_follow_state: { for: SESSION, area: "core", tool: false },
+  // Whether to check a run before it settles, and on which model (extensions/settle-check.ts): asked at each settle.
+  settle_check: { for: SESSION, area: "core", tool: false },
 
   // Tasks: an assistant's list, and a session's own task.
   list_tasks: { for: [...ASSISTANTS, ...RUN], area: "tasks", readOnly: true },
@@ -107,7 +108,10 @@ export const BRIDGE_METHODS = {
   start_job: { for: INTERACTIVE, area: "jobs", parentOnly: true },
   job_status: { for: INTERACTIVE, area: "jobs", parentOnly: true },
   stop_job: { for: INTERACTIVE, area: "jobs", parentOnly: true },
+  job_wait: { for: INTERACTIVE, area: "jobs", tool: false },
+  jobs_ended: { for: INTERACTIVE, area: "jobs", tool: false },
   job_log_read: { for: INTERACTIVE, area: "jobs", tool: false },
+  adopt_job: { for: INTERACTIVE, area: "jobs", tool: false },
 
   // Secrets: a routine uses what its person gave it and cannot ask for more.
   list_available_secrets: { for: WORKING, area: "secrets", parentOnly: true },

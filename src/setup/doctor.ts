@@ -521,6 +521,7 @@ const SHARED_SETTINGS = [
   "memoryDream",
   "memoryRecall",
   "memoryCapture",
+  "settleCheck",
 ] as const;
 
 /** The last part of the log, without reading a log nothing rotates into memory. */

@@ -91,7 +91,7 @@ export interface TaskStatus {
   readonly reason: TaskReason;
   /** The one line its row shows for its reason: the question, what went wrong, the to-do, the result, the park's note. */
   readonly line?: string;
-  /** `running`: what keeps it busy. */
+  /** `running`: what keeps it busy. `idle`: `checks` while its pull request's checks run. */
   readonly activity?: "running" | "queued" | "preparing" | "jobs" | "checks" | "handing_back";
 }
 
@@ -111,7 +111,8 @@ const withLine = (line: string | null | undefined) => (line ? { line } : {});
 /**
  * Where a task stands at `now`: the first row that holds. done; blocked (a question waits on its person, or it
  * failed); parked; yours (a to-do, ready to finish, a park whose time came, the person's own task that is due); running
- * (including its pull request's checks and a result on its way to the assistant); news (a reply nobody read); quiet.
+ * (including a result on its way to the assistant); news (a reply nobody read); quiet. Its pull request's checks are
+ * GitHub at work, not the assistant: they keep nothing running and hide no reply, a quiet task only says it waits.
  * A person's own task never looks at a session: it is parked, due or theirs (`mine`).
  */
 export function attentionOf(task: TaskMarks, facts: SessionFacts, now: number): TaskStatus {
@@ -130,8 +131,10 @@ export function attentionOf(task: TaskMarks, facts: SessionFacts, now: number): 
   if (task.wokeAt || parkDue(task, now)) return { attention: "yours", reason: "woke", ...withLine(task.parkNote) };
   if (!assistant) return task.dueOn && task.dueOn <= localDay(now) ? { attention: "yours", reason: "due" } : { attention: "quiet", reason: "mine" };
   if (facts.phase === "running") return { attention: "running", reason: "running", activity: facts.activity ?? "running" };
-  if (facts.checksPending) return { attention: "running", reason: "running", activity: "checks" };
   if (facts.handingBack) return { attention: "running", reason: "running", activity: "handing_back" };
-  if (facts.phase === "idle") return facts.unread ? { attention: "news", reason: "reply" } : { attention: "quiet", reason: "idle" };
+  if (facts.phase === "idle") {
+    if (facts.unread) return { attention: "news", reason: "reply" };
+    return { attention: "quiet", reason: "idle", ...(facts.checksPending ? { activity: "checks" as const } : {}) };
+  }
   return { attention: "quiet", reason: "no_session" };
 }

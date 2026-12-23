@@ -1,11 +1,11 @@
-// Comprehensive unit & integration tests for P3:
-// - SQLite schema v9 `attention` persistence & restart semantics (D7)
-// - Design §3 input-vs-attention matrix & Invariant #4 (peer hold)
-// - Two-phase `answer` claim across devices & recovery on failure/Stop (Invariant #9)
-// - Stop D6 (cancels question/update, preserves secret)
-// - Pure `computeConversationStatus` (D17) + change-detecting tracker
+// What waits on a person (src/attention/): the store, answering across devices, and the conversation status it makes:
+// - SQLite schema v9 `attention` persistence & restart semantics
+// - What each kind of input does to an open card, and the hold on other assistants' messages
+// - Two-phase `answer` claim across devices & recovery on failure/Stop
+// - Stop (cancels question/update, preserves secret)
+// - Pure `computeConversationStatus` + change-detecting tracker
 // - Unified `gooko_dock` single-event broadcast & visibility while running
-// - Extension tool `terminate: true` gating (D4) for `ask_user`, `request_update`, `request_secret`
+// - Extension tool `terminate: true` gating for `ask_user`, `request_update`, `request_secret`
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
@@ -29,14 +29,14 @@ import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts
 const FAKE_PI = join(import.meta.dirname, "fixtures/fake-pi.mjs");
 
 const SAMPLE_QUESTION_PAYLOAD = {
-  callId: "ask-p3-1",
+  callId: "ask-1",
   questions: [
     {
-      id: "ask-p3-1:0",
-      callId: "ask-p3-1",
+      id: "ask-1:0",
+      callId: "ask-1",
       index: 0,
       header: "Release",
-      question: "Ship P3 now?",
+      question: "Ship it now?",
       kind: "decision" as const,
       multiSelect: false,
       options: [
@@ -48,7 +48,7 @@ const SAMPLE_QUESTION_PAYLOAD = {
 };
 
 const SAMPLE_UPDATE_PAYLOAD = {
-  request: "upd-p3-1",
+  request: "upd-1",
   from: "a".repeat(40),
   to: "b".repeat(40),
   source: "origin/main",
@@ -57,7 +57,7 @@ const SAMPLE_UPDATE_PAYLOAD = {
 };
 
 const SAMPLE_SECRET_PAYLOAD = {
-  id: "sec-p3-1",
+  id: "sec-1",
   conversationId: TEST_MAIN,
   name: "DEPLOY_TOKEN",
   label: "Deploy Token",
@@ -66,16 +66,16 @@ const SAMPLE_SECRET_PAYLOAD = {
   createdAt: 1000,
 };
 
-test("SQLite attention table persists question and secret across restart while retiring update on boot (D7)", () => {
-  const root = scratch("p3-sqlite-restart");
+test("SQLite attention table persists question and secret across restart while retiring update on boot", () => {
+  const root = scratch("attention-sqlite-restart");
   const dbPath = join(root, "app.sqlite");
   try {
     const store1 = testStore(dbPath);
     store1.upsertConversation({ id: TEST_MAIN, kind: "main", cwd: root, title: "Gooko", userId: TEST_USER, ownerConversation: TEST_MAIN });
-    store1.attention.open({ id: "ask-p3-1", conversationId: TEST_MAIN, kind: "question", payload: SAMPLE_QUESTION_PAYLOAD });
-    store1.attention.open({ id: "sec-p3-1", conversationId: TEST_MAIN, kind: "secret", payload: SAMPLE_SECRET_PAYLOAD });
-    store1.attention.open({ id: "upd-p3-2", conversationId: "other", kind: "update", payload: { ...SAMPLE_UPDATE_PAYLOAD, request: "upd-p3-2" } });
-    // Opening an update in TEST_MAIN supersedes ask-p3-1 (D5: question and update share one slot), so reopen question in s-2.
+    store1.attention.open({ id: "ask-1", conversationId: TEST_MAIN, kind: "question", payload: SAMPLE_QUESTION_PAYLOAD });
+    store1.attention.open({ id: "sec-1", conversationId: TEST_MAIN, kind: "secret", payload: SAMPLE_SECRET_PAYLOAD });
+    store1.attention.open({ id: "upd-2", conversationId: "other", kind: "update", payload: { ...SAMPLE_UPDATE_PAYLOAD, request: "upd-2" } });
+    // Opening an update in TEST_MAIN supersedes ask-1 (question and update share one slot), so reopen question in s-2.
     store1.upsertConversation({ id: "s-2", kind: "session", cwd: root, title: "S2", userId: TEST_USER, ownerConversation: TEST_MAIN });
     store1.attention.open({ id: "upd-s2", conversationId: "s-2", kind: "update", payload: { ...SAMPLE_UPDATE_PAYLOAD, request: "upd-s2" } });
     store1.close();
@@ -83,14 +83,14 @@ test("SQLite attention table persists question and secret across restart while r
     // Reopen fresh Store on the same SQLite file (simulates server restart).
     const store2 = new Store(dbPath);
     const retired = store2.attention.retireUpdatesOnBoot();
-    assert.deepEqual(retired.map((r) => r.id).sort(), ["upd-p3-2", "upd-s2"]);
+    assert.deepEqual(retired.map((r) => r.id).sort(), ["upd-2", "upd-s2"]);
     assert.equal(store2.attention.get("upd-s2")?.resolution, "retired");
     assert.equal(store2.attention.get("upd-s2")?.resolvedBy, "restart");
 
     // Question and secret survived restart intact.
     assert.deepEqual(
       store2.attention.openRows(TEST_MAIN).map((r) => r.id),
-      ["ask-p3-1", "sec-p3-1"],
+      ["ask-1", "sec-1"],
     );
     assert.equal(store2.attention.hasOpen("s-2"), false);
     store2.close();
@@ -99,7 +99,7 @@ test("SQLite attention table persists question and secret across restart while r
   }
 });
 
-test("Design §3 input-vs-attention matrix enforces owner, peer-hold (Invariant #4), secret isolation, and idempotent resolution", () => {
+test("input to a conversation with open cards: the owner's resolves them, other assistants' is held, secrets stay apart, and resolving twice changes nothing", () => {
   const changes: string[] = [];
   const unblocked: string[] = [];
   const attn = new AttentionStore(new MemoryAttentionBackend(), { scheduleTimer: false });
@@ -126,7 +126,7 @@ test("Design §3 input-vs-attention matrix enforces owner, peer-hold (Invariant 
 
   const hold = attn.checkPeerHold("c1", "peer-a", false);
   assert.equal(hold?.sent, false);
-  assert.deepEqual(hold?.pending_questions, ["Release：Ship P3 now?"]);
+  assert.deepEqual(hold?.pending_questions, ["Release：Ship it now?"]);
   assert.deepEqual(hold?.pending_secret, { name: "DEPLOY_TOKEN", label: "Deploy Token" });
   // Second check from same peer goes through.
   assert.equal(attn.checkPeerHold("c1", "peer-a", false), undefined);
@@ -165,8 +165,8 @@ test("Design §3 input-vs-attention matrix enforces owner, peer-hold (Invariant 
   assert.deepEqual(unblocked, ["c1"]);
 });
 
-test("Two-phase answer claim blocks second device, recovers on failure, and commits cleanly on Pi accept (Invariant #9)", async () => {
-  const root = scratch("p3-host-claim-stop");
+test("Two-phase answer claim blocks second device, recovers on failure, and commits cleanly on Pi accept", async () => {
+  const root = scratch("attention-host-claim-stop");
   const home = testHome(root);
   const store = testStore(join(root, "app.sqlite"));
   store.upsertConversation({ id: "c1", kind: "session", cwd: root, title: "Test", userId: TEST_USER, ownerConversation: TEST_MAIN });
@@ -227,7 +227,7 @@ test("Two-phase answer claim blocks second device, recovers on failure, and comm
     assert.equal(okAck.status, "accepted");
     assert.equal(store.attention.get("ask-host-1")?.resolution, "answered");
 
-    // Wait for fake-pi turn to settle, then verify Stop D6: cancels question/update, preserves secret!
+    // Wait for fake-pi turn to settle, then verify Stop: it cancels question/update, preserves secret!
     for (let i = 0; i < 60 && host.isRunning("c1"); i += 1) await new Promise((r) => setTimeout(r, 25));
     store.attention.open({ id: "ask-stop", conversationId: "c1", kind: "question", payload: { ...SAMPLE_QUESTION_PAYLOAD, callId: "ask-stop" } });
     store.attention.open({ id: "sec-stop", conversationId: "c1", kind: "secret", payload: { ...SAMPLE_SECRET_PAYLOAD, id: "sec-stop", conversationId: "c1" } });
@@ -237,7 +237,7 @@ test("Two-phase answer claim blocks second device, recovers on failure, and comm
     assert.equal(stopAck.status, "accepted");
     assert.equal(store.attention.get("ask-stop")?.resolution, "cancelled");
     assert.equal(store.attention.get("ask-stop")?.resolvedBy, "stop");
-    assert.equal(store.attention.get("sec-stop")?.resolvedAt, null, "D6: Stop must leave open secret untouched");
+    assert.equal(store.attention.get("sec-stop")?.resolvedAt, null, "Stop must leave open secret untouched");
     assert.deepEqual(
       docks.at(-1)?.attention.map((i) => i.id),
       ["sec-stop"],
@@ -250,7 +250,7 @@ test("Two-phase answer claim blocks second device, recovers on failure, and comm
   }
 });
 
-test("Pure computeConversationStatus (D17) and ConversationStatusTracker emit only on real transitions", () => {
+test("computeConversationStatus and ConversationStatusTracker emit only on real transitions", () => {
   assert.deepEqual(computeConversationStatus({ running: false, openAttention: [] }), { phase: "idle" });
   assert.deepEqual(computeConversationStatus({ running: true, openAttention: ["question", "secret"] }), { phase: "running" });
   assert.deepEqual(computeConversationStatus({ running: false, openAttention: ["secret", "question"] }), {
@@ -270,7 +270,7 @@ test("Pure computeConversationStatus (D17) and ConversationStatusTracker emit on
   assert.deepEqual(emitted, ["idle", "waiting:question", "waiting:question,secret", "running"]);
 });
 
-test("D4: ask_user, request_update, and request_secret return terminate: true ONLY when writing an attention card", async () => {
+test("ask_user, request_update, and request_secret return terminate: true ONLY when writing an attention card", async () => {
   const tools = new Map<string, ToolDefinition>();
   const fakeApi = {
     registerTool: (def: ToolDefinition) => tools.set(def.name, def),
@@ -348,7 +348,7 @@ test("D4: ask_user, request_update, and request_secret return terminate: true ON
   const awaiting = (await secTool.execute("s-2", { name: "API_TOKEN" } as never, undefined, undefined, makeCtx())) as { terminate?: boolean };
   assert.equal(awaiting.terminate, true);
 
-  // Regression (P0-2): when onDialog catches an exception and returns `{ error }` without `ok: false`,
+  // Regression: when onDialog catches an exception and returns `{ error }` without `ok: false`,
   // `ask_user` must NOT return `ok: true` or `terminate: true`.
   dialogReply = { error: "ask_user failed on host" };
   const errAsk = (await askTool.execute("c-err", { questions: [{ question: "Proceed?", kind: "approval" }] } as never, undefined, undefined, makeCtx())) as {
@@ -359,8 +359,8 @@ test("D4: ask_user, request_update, and request_secret return terminate: true ON
   assert.equal(JSON.parse(errAsk.content[0]!.text).ok, false);
 });
 
-test("P3 regression (P0-1): Gooko boots cleanly when SQLite has pre-expired secret attention rows", async () => {
-  const dir = scratch("gooko-p3-boot-expired");
+test("Gooko boots cleanly when SQLite has pre-expired secret attention rows", async () => {
+  const dir = scratch("attention-boot-expired");
   try {
     const home = testHome(dir);
     const store = testStore(join(dir, "app.sqlite"));
@@ -397,11 +397,11 @@ test("P3 regression (P0-1): Gooko boots cleanly when SQLite has pre-expired secr
   }
 });
 
-test("P3 regression (P0-3): plain owner chat & crash-recovery entry sync never supersede newer question cards", () => {
+test("plain owner chat & crash-recovery entry sync never supersede newer question cards", () => {
   let now = 2_000;
   const store = new AttentionStore(new MemoryAttentionBackend(), { now: () => now, scheduleTimer: false });
-  const conv = "s-p0-3";
-  // 1) Plain owner `chat` (no commandKey per D9) that already `started` (consumeQueuedUnmarkedOwnerChat returns false):
+  const conv = "s-chat";
+  // 1) Plain owner `chat` (no commandKey) that already `started` (consumeQueuedUnmarkedOwnerChat returns false):
   now = 2_100;
   store.open({ id: "ask-fresh", conversationId: conv, kind: "question", payload: { ...SAMPLE_QUESTION_PAYLOAD, callId: "ask-fresh" } });
   applyPersistedEntriesToAttention(
@@ -456,7 +456,7 @@ test("P3 regression (P0-3): plain owner chat & crash-recovery entry sync never s
   assert.equal(queuedCount, 0);
 });
 
-test("P3 regression (P0-4, P1-1, P1-7): orphaned claim cleanup, zero-side-effect expiry reads, running peer hold, and update claim guard", async () => {
+test("orphaned claim cleanup, zero-side-effect expiry reads, running peer hold, and update claim guard", async () => {
   let now = 10_000;
   let changed = 0;
   let resolvedCount = 0;
@@ -470,7 +470,7 @@ test("P3 regression (P0-4, P1-1, P1-7): orphaned claim cleanup, zero-side-effect
     },
   });
 
-  // Orphaned claim cleanup (P0-4): claim released when key is neither inFlight nor queuedKeys.
+  // Orphaned claim cleanup: claim released when key is neither inFlight nor queuedKeys.
   attention.open({ id: "q-orphan", conversationId: "c1", kind: "question", payload: SAMPLE_QUESTION_PAYLOAD });
   assert.equal(attention.claimForAnswer("c1", "q-orphan", "k-popped").ok, true);
   assert.equal(attention.claimedBy("q-orphan"), "k-popped");
@@ -478,12 +478,12 @@ test("P3 regression (P0-4, P1-1, P1-7): orphaned claim cleanup, zero-side-effect
   assert.equal(attention.releaseAnswerClaimsForConversation("c1", new Set(["k-other"])), 1);
   assert.equal(attention.claimedBy("q-orphan"), undefined);
 
-  // Running peer hold (P1-7): checkPeerHold holds peers on open question even when running=true.
+  // Running peer hold: checkPeerHold holds peers on open question even when running=true.
   const hold = attention.checkPeerHold("c1", "asst-peer", true);
   assert.ok(hold && hold.sent === false);
   assert.equal(hold.pending_questions?.length, 1);
 
-  // Zero-side-effect expiry reads (P1-7): after TTL passes, reads ignore expired items without mutating/firing callbacks.
+  // Zero-side-effect expiry reads: after TTL passes, reads ignore expired items without mutating/firing callbacks.
   attention.open({
     id: "sec-ttl",
     conversationId: "c2",
@@ -499,8 +499,8 @@ test("P3 regression (P0-4, P1-1, P1-7): orphaned claim cleanup, zero-side-effect
   assert.equal(changed, changedBefore, "read paths must not fire onChanged");
   assert.equal(resolvedCount, resolvedBefore, "read paths must not mutate/resolve rows");
 
-  // UpdateService claim guard & launch-failure preservation (P1-1 / P2-4).
-  const dir = scratch("gooko-p3-update-guard");
+  // UpdateService claim guard & launch-failure preservation.
+  const dir = scratch("attention-update-guard");
   try {
     let shouldFailLaunch = true;
     const home = testHome(dir);

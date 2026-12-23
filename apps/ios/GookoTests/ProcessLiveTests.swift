@@ -212,28 +212,27 @@ struct ProcessLiveTests {
         #expect(collapsed.height == idle.height)
     }
 
-    @Test("The status line's slot is there for a live, open block whether or not it has words")
-    func statusSlotOnlyNeedsLiveAndOpen() {
-        #expect(ProcessLive.hasStatusSlot(live: true, open: true))
-        #expect(!ProcessLive.hasStatusSlot(live: true, open: false))
-        #expect(!ProcessLive.hasStatusSlot(live: false, open: true))
+    @Test("The status line's slot is there from a live, open block's first thought on, and not without one")
+    func statusSlotFromFirstThought() {
         let long = "**Plan the run**\n" + String(repeating: "Start with the build and then compare. ", count: 5)
         let thought = ProcessStep.thinking(id: "th", text: long)
-        // Same rows, with and without words under them: a tool running, then finished, with a thought or without.
-        let said = layout([thought, tool("a", words: "运行 a.sh")])
-        let between = layout([thought, tool("a", words: "运行 a.sh", running: false)])
+        let run = tool("a", words: "运行 a.sh")
+        let ran = tool("a", words: "运行 a.sh", running: false)
+        #expect(ProcessLive.hasStatusSlot(live: true, open: true, steps: [ran, thought, run]))
+        #expect(!ProcessLive.hasStatusSlot(live: true, open: false, steps: [thought]))
+        #expect(!ProcessLive.hasStatusSlot(live: false, open: true, steps: [thought]))
+        #expect(!ProcessLive.hasStatusSlot(live: true, open: true, steps: [run]))
+        #expect(ProcessLive.hasStatusSlot(live: true, open: true, steps: [run], lead: "Plan the run"))
+        let slot = ChatRowLayoutEngine.Builder.stepRowHeight(for: palette)
+        // The same rows while the tool runs and once it ended: the words stay, and so does the height.
+        let said = layout([thought, run])
+        let between = layout([thought, ran])
         #expect(texts(said).contains("Plan the run") && texts(between).contains("Plan the run"))
         #expect(said.height == between.height)
-        let silent = layout([tool("a", words: "运行 a.sh")])
-        let silentDone = layout([tool("a", words: "运行 a.sh", running: false)])
-        #expect(silent.height == silentDone.height)
-        // Narration last: no words, the slot stays. Ended, the slot goes with the turn.
-        let narrated = layout(
-            [tool("a", words: "运行 a.sh", running: false), .narration(id: "n", text: "查完了")], expanded: ["proc:p"])
-        let ended = layout(
-            [tool("a", words: "运行 a.sh", running: false), .narration(id: "n", text: "查完了")], streaming: false,
-            expanded: ["proc:p"])
-        #expect(narrated.height - ended.height == ChatRowLayoutEngine.Builder.stepRowHeight(for: palette))
+        // No thought led to these: no empty line under them.
+        let silent = layout([run])
+        #expect(silent.height == layout([ran]).height)
+        #expect(said.height - silent.height == slot)
     }
 
     @Test("A running tool in the draft keeps the thought its turn's stored part ends on")

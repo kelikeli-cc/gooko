@@ -11,6 +11,9 @@ export const MAX_WAIT_MS = 20 * 60_000;
 /** Rounds that hold only bots' review threads, per PR: past this, bots' threads stay for the owner. */
 export const MAX_BOT_ROUNDS = 2;
 const MAX_SEEN = 2000;
+/** An open PR nothing moved on for this many working days is looked at once more (`stalledFeedback`). */
+const STALL_WORKDAYS = 2;
+const DAY_MS = 86_400_000;
 
 /** A project's rules for following its PRs (project.json `prFollow`). */
 export interface PrFollowRules {
@@ -18,6 +21,8 @@ export interface PrFollowRules {
   readonly ignoredChecks: readonly string[];
   /** Added to every wake-up message: how this team wants feedback handled. */
   readonly instructions?: string;
+  /** Whether this project's PRs are followed without asking; unset: as its person set for all projects. */
+  readonly auto?: boolean;
 }
 
 /** What was already handed over (or there before following started), so nothing is handled twice. */
@@ -49,6 +54,8 @@ export interface PrFeedback {
   readonly reviews: readonly (PrNote & { readonly state: string })[];
   readonly failing: readonly PrCheckRun[];
   readonly conflict: boolean;
+  /** Nothing moved on the PR for STALL_WORKDAYS: this is what stands in its way, handed over before or not. */
+  readonly stalled?: boolean;
   /** Keys to remember once this is handed over. */
   readonly keys: readonly string[];
 }
@@ -91,6 +98,7 @@ export function checksVerdict(pr: PrSnapshot): "pass" | "fail" | "pending" | und
   return checks.some((check) => RUNNING.has(check.result)) ? "pending" : "pass";
 }
 
+const stallKey = (head: string) => `s${head}`;
 const failureKey = (head: string, check: PrCheckRun) => `f${head}:${check.name}@${check.at}`;
 
 /** Every key the PR holds now: what is already there when following starts is not news. */
@@ -114,7 +122,7 @@ export function rememberKeys(seen: PrSeen, keys: readonly string[]): PrSeen {
 /** Forgets keys the PR no longer shows (older than its lists, an old head's failures), so the list never pushes out live ones. */
 export function pruneSeen(seen: PrSeen, pr: PrSnapshot): PrSeen {
   const present = new Set(currentKeys(pr, { ignoredChecks: [] }));
-  const ids = seen.ids.filter((key) => present.has(key));
+  const ids = seen.ids.filter((key) => present.has(key) || key === stallKey(pr.head));
   return ids.length === seen.ids.length ? seen : { ...seen, ids };
 }
 
@@ -162,6 +170,32 @@ export function assessPr(pr: PrSnapshot, seen: PrSeen, now: number, rules: PrFol
   return ready ? { feedback: { threads, comments, reviews, failing, conflict, keys }, waiting: false } : { waiting: true };
 }
 
+/** Whether two working days (24 hours each, outside Saturday and Sunday where the server runs) went by since `from`. */
+function stalledSince(from: number, now: number): boolean {
+  const spent = now - from;
+  // Two weekend days at most fall into any four.
+  if (spent >= (STALL_WORKDAYS + 2) * DAY_MS) return true;
+  let hours = 0;
+  for (let at = from; at + 3_600_000 <= now; at += 3_600_000) if (new Date(at).getDay() % 6 !== 0) hours += 1;
+  return hours >= STALL_WORKDAYS * 24;
+}
+
+/**
+ * An open PR nothing moved on for two working days (no push, no word from anyone): what still stands in its way and
+ * the session could settle, also what it was handed before. Once per head. Undefined when nothing does: it waits for
+ * a review or a merge, which are other people's.
+ */
+export function stalledFeedback(pr: PrSnapshot, seen: PrSeen, now: number, rules: PrFollowRules): PrFeedback | undefined {
+  if (pr.state !== "OPEN" || seen.ids.includes(stallKey(pr.head))) return undefined;
+  const words = [...pr.comments, ...pr.reviews, ...pr.threads.flatMap((thread) => thread.comments)].map((note) => note.at);
+  if (!stalledSince(Math.max(pr.createdAt, seen.headAt ?? now, ...words), now)) return undefined;
+  // It waited long enough already: a check that never reports does not hold it back.
+  const { feedback } = assessPr(pr, { ...seen, ids: [], waitingSince: 0 }, now, rules);
+  if (!feedback || !(feedback.threads.length || feedback.failing.length || feedback.conflict)) return undefined;
+  // People's comments and reviews stay out: they were handed over, and whether they were answered cannot be told here.
+  return { ...feedback, comments: [], reviews: [], stalled: true, keys: [...feedback.keys, stallKey(pr.head)] };
+}
+
 /** Only bots' review threads: worth at most MAX_BOT_ROUNDS wake-ups per PR. */
 export const botsOnly = (feedback: PrFeedback) =>
   feedback.threads.length > 0 &&
@@ -183,6 +217,10 @@ export function describeFeedback(pr: PrSnapshot, feedback: PrFeedback, folder?: 
   // Only the repository's people and bots are quoted: a reply to an outsider does not carry the outsider's words in.
   const quotable = (note: PrNote) => (note.bot || TRUSTED.has(note.association)) && !isAutomated(note.body);
   const parts = [`PR #${pr.number}${folder ? ` (folder ${folder})` : ""} ${pr.url} — head ${pr.head.slice(0, 10)}`];
+  if (feedback.stalled)
+    parts.push(
+      `- Nothing moved on it for ${STALL_WORKDAYS} working days. What still stands in its way is below; you may have seen it before. Settle what you can now, and say who or what the rest waits for.`,
+    );
   for (const check of feedback.failing) parts.push(`- Failing check: ${check.name} (${check.result}) ${check.url}`);
   if (feedback.conflict) parts.push("- Merge conflicts with the base branch.");
   for (const review of feedback.reviews) parts.push(`- Review by ${review.author} (${review.state}): ${quote(review.body) || "(no text)"}`);

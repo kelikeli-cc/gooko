@@ -3,6 +3,7 @@ import type { ConversationHost } from "../conversations.ts";
 import { lastAssistantFromEntries } from "../gooko/helpers.ts";
 import type { GookoHome } from "../home.ts";
 import { say } from "../local-text.ts";
+import { isExpiredSignIn } from "../model-auth/expired.ts";
 import type { ClientPresenceState } from "../protocol.ts";
 import { clientUiLanguage } from "../reply-language.ts";
 import { stripGookoComments } from "../shared/gooko-comments.ts";
@@ -193,7 +194,11 @@ export function notifyPushForSettled(options: {
         ? say(lang, "Waiting for your update confirmation", "等待你确认服务端更新")
         : say(lang, "Waiting for your decision", "等待你的确认");
     // A turn that ended in an error left no words: say so, instead of leaving the person to find it stopped.
-    const failedText = last?.error ? say(lang, "The reply did not finish", "这次回复没有完成") : "";
+    const failedText = isExpiredSignIn(last?.error)
+      ? say(lang, "The reply did not finish: the model sign-in has expired", "这次回复没有完成：模型登录已过期")
+      : last?.error
+        ? say(lang, "The reply did not finish", "这次回复没有完成")
+        : "";
     const body = hasAsk && !textBody ? cleanBody(questions[0]) || waitText : textBody || failedText;
     if (!body) return;
     const event = pushEvent(sources, row.userId, row.id, { body, kind: hasAsk ? "ask_user" : "reply", subject, covers, turn: { actors, marked } });

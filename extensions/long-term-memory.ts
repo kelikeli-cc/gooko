@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { defineTool, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { localDate, saveRemembered } from "../src/shared/memory-notes.ts";
-import { longTermSummary, SUMMARY_SYSTEM_PROMPT, takeRemembered } from "./long-term-summary.ts";
+import { longTermSummary, REMEMBER_MAX_LINES, SUMMARY_SYSTEM_PROMPT, takeRemembered } from "./long-term-summary.ts";
 
 /**
  * When a long-term conversation is compacted, by its model's context window (Claude and Gemini hold a million tokens,
@@ -24,7 +24,7 @@ export function thresholds(contextWindow: number): { compactAt: number; flushAt:
   return { compactAt, flushAt: Math.round(compactAt * 0.9), tidyMin };
 }
 
-/** The `## To remember` lines of a summary (without "(none)"), from every such section of it. */
+/** The `## To remember` notes of a summary (the dated lines), from every such section of it. */
 export function rememberedLines(summary: string): string[] {
   return takeRemembered(summary).lines;
 }
@@ -49,7 +49,9 @@ function addUsage<T>(a: T, b: T): T {
  */
 export function compactAfterRuns(pi: ExtensionAPI): void {
   let compacting = false;
-  pi.on("agent_settled", (_event, ctx) => {
+  pi.on("agent_settled", (event, ctx) => {
+    // Stopped by its person, who is about to say what next: not kept waiting behind a summary. The next run compacts.
+    if (event.aborted) return;
     const usage = ctx.getContextUsage();
     if (compacting || ctx.mode !== "rpc" || typeof usage?.tokens !== "number" || usage.tokens < thresholds(usage.contextWindow).compactAt) return;
     compacting = true;
@@ -65,12 +67,40 @@ export function compactAfterRuns(pi: ExtensionAPI): void {
   });
 }
 
+/** The hidden message a turn's automatic recall attaches; its `details.keys` are the passages it carried. */
+export const RECALL_MESSAGE = "gooko-memory-recall";
+
+/**
+ * The passages already recalled in this compaction cycle, from the session itself: the keys of the recall messages on
+ * the current branch after its last compaction. The record has to outlive the process: a conversation's Pi is stopped
+ * when idle and resumed on the same session, with the earlier recall messages still in its context. A recall message
+ * written before keys were stored on it has none and is not counted.
+ */
+export function recalledKeysOf(branch: readonly { type: string; customType?: unknown; details?: unknown }[]): Set<string> {
+  const keys = new Set<string>();
+  for (const entry of branch) {
+    if (entry.type === "compaction") keys.clear();
+    if (entry.type !== "custom_message" || entry.customType !== RECALL_MESSAGE) continue;
+    const stored = (entry.details as { keys?: unknown } | undefined)?.keys;
+    if (!Array.isArray(stored)) continue;
+    for (const key of stored) if (typeof key === "string") keys.add(key);
+  }
+  return keys;
+}
+
 type Host = <T>(ctx: ExtensionContext, method: string, payload: unknown) => Promise<T | undefined>;
 type Json = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
 
 export function setupLongTermMemory(pi: ExtensionAPI, host: Host, json: Json): void {
   let compacting: Promise<void> | undefined;
-  const recalledKeys = new Set<string>();
+  // What this compaction cycle has recalled. Rebuilt from the session whenever Pi starts on one (a resumed child, a
+  // reload, a switch or a fork) or moves to another branch of it, so a passage still in the context is not sent again.
+  let recalledKeys = new Set<string>();
+  const rebuildRecalled = (_event: unknown, ctx: ExtensionContext) => {
+    recalledKeys = recalledKeysOf(ctx.sessionManager.getBranch());
+  };
+  pi.on("session_start", rebuildRecalled);
+  pi.on("session_tree", rebuildRecalled);
   const runCompact = (ctx: ExtensionContext): Promise<void> => {
     if (compacting) return compacting;
     const job = new Promise<void>((resolve, reject) => {
@@ -120,10 +150,18 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: Host, json: Json): v
       if (reply.stopReason !== "stop") throw new Error(reply.errorMessage || `the summary request ended with ${reply.stopReason}`);
       return reply.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n");
     };
+    // The spend of requests whose checkpoint is not kept (no compaction entry carries it), counted with the
+    // conversation's own (Settings → Usage, scripts/usage-report.mjs).
+    const countUnused = (why: string) => {
+      if (usage) pi.appendUsage({ kind: "checkpoint-unused", provider: model.provider, model: model.id, usage, note: why });
+    };
     try {
       const language = (await host<{ replyLanguage?: string }>(ctx, "client_context", {}).catch(() => undefined))?.replyLanguage;
       const result = await longTermSummary(event.preparation, { today: localDate(), language, focus: event.customInstructions }, ask);
-      if (event.signal.aborted) return { cancel: true };
+      if (event.signal.aborted) {
+        countUnused("stopped");
+        return { cancel: true };
+      }
       return {
         compaction: {
           summary: result.summary,
@@ -135,7 +173,11 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: Host, json: Json): v
         },
       };
     } catch (error) {
-      if (event.signal.aborted) return { cancel: true };
+      if (event.signal.aborted) {
+        countUnused("stopped");
+        return { cancel: true };
+      }
+      countUnused("fallback");
       // Pi's own summary this once, rather than no compaction: in its format and with nothing for memory/. The next
       // one of ours takes it as its previous checkpoint.
       ctx.ui.notify(`gooko:summary-fallback ${error instanceof Error ? error.message : String(error)}`, "warning");
@@ -143,7 +185,9 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: Host, json: Json): v
     }
   });
 
-  pi.on("agent_settled", (_event, ctx) => {
+  pi.on("agent_settled", (event, ctx) => {
+    // Stopped by its person to redirect it: the next run or the idle tidy compacts, not this pause.
+    if (event.aborted) return;
     const usage = ctx.getContextUsage();
     if (ctx.mode === "rpc" && typeof usage?.tokens === "number" && usage.tokens >= thresholds(usage.contextWindow).compactAt) {
       void runCompact(ctx).catch(() => undefined);
@@ -169,7 +213,12 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: Host, json: Json): v
     recalledKeys.clear();
     const kept = (event.compactionEntry.details as { remember?: unknown } | undefined)?.remember;
     const lines = Array.isArray(kept) ? kept.filter((line): line is string => typeof line === "string") : rememberedLines(event.compactionEntry.summary ?? "");
-    if (lines.length) saveRemembered(ctx.cwd, lines);
+    if (lines.length === 0) return;
+    // Checked as the capture's are (saveRemembered: no secret, the shape and length of a note), and as many as asked for.
+    const log = (line: string) => ctx.ui.notify(`gooko:${line}`, "warning");
+    if (lines.length > REMEMBER_MAX_LINES)
+      log(`memory-notes dropped ${lines.length - REMEMBER_MAX_LINES} line(s) past the ${REMEMBER_MAX_LINES} a compaction files`);
+    saveRemembered(ctx.cwd, lines.slice(0, REMEMBER_MAX_LINES), localDate(), log);
   });
 
   // Per-turn automatic recall from this conversation's own memory/ (user turns only; hidden tail message keeps prompt cache intact).
@@ -180,12 +229,15 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: Host, json: Json): v
       exclude: [...recalledKeys],
     }).catch(() => undefined);
     if (!reply?.text) return undefined;
-    for (const key of reply.keys ?? []) recalledKeys.add(key);
+    const keys = (reply.keys ?? []).filter((key) => typeof key === "string");
+    for (const key of keys) recalledKeys.add(key);
     return {
       message: {
-        customType: "gooko-memory-recall",
+        customType: RECALL_MESSAGE,
         content: reply.text,
         display: false,
+        // Not sent to the model: what a restarted process reads back (recalledKeysOf).
+        details: { keys },
       },
     };
   });

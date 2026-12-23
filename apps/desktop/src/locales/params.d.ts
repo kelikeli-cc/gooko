@@ -338,9 +338,6 @@ export interface MessageParams {
   "chat.step.running.suggestTask": { readonly target: string | number };
   "chat.step.done.suggestTask": { readonly target: string | number };
   "tasks.state.handingBack": { readonly name: string | number };
-  "tasks.due": { readonly date: string | number };
-  "tasks.overdue": { readonly date: string | number };
-  "tasks.handTo": { readonly name: string | number };
   "tasks.menu": { readonly title: string | number };
   "nav.showMoreCount": { readonly count: string | number };
   "nav.rowMenu": { readonly name: string | number };

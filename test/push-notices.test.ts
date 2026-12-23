@@ -54,7 +54,7 @@ const mac = (state: "focused" | "present" | "away", conversationId: string | nul
   canNotify: true,
 });
 
-test("a push that meets the phone in backoff reaches it once the backoff is over, unless it was read meanwhile (F3)", async () => {
+test("a push that meets the phone in backoff reaches it once the backoff is over, unless it was read meanwhile", async () => {
   const s = setup();
   try {
     s.store.setUnread(TEST_MAIN, true);
@@ -201,7 +201,7 @@ test("a phone that has the latest revision is not held nor waited for again, nor
   }
 });
 
-test("a card held for a desktop, in a conversation no turn's end has flagged unread, reaches the phone once the desktop is left, and goes once seen (F8)", async () => {
+test("a card held for a desktop, in a conversation no turn's end has flagged unread, reaches the phone once the desktop is left, and goes once seen", async () => {
   const s = setup();
   try {
     // An in-turn card: its turn is still running, so the conversation is not flagged unread.

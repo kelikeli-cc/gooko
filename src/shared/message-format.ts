@@ -26,20 +26,18 @@ export interface ToolResultLikeEntry {
   };
 }
 
-/** Flattens a toolResult entry's text content blocks into a single string. */
-export function extractToolResultText(entry: ToolResultLikeEntry): string {
-  const content = entry.message?.content;
+/** A tool's own output: its first text block. What ended in the background may follow it (extensions/job-tools.ts). */
+function ownText(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
-  return content
-    .map((b) => (b && typeof b === "object" && (b as { type?: unknown }).type === "text" ? String((b as { text?: unknown }).text ?? "") : ""))
-    .join("\n");
+  const block = content.find((b) => b && typeof b === "object" && (b as { type?: unknown }).type === "text") as { text?: unknown } | undefined;
+  return String(block?.text ?? "");
 }
 
 /** Returns true when a toolResult entry failed (`isError === true` or JSON body with `ok: false`). */
 export function isFailedToolResultEntry(entry: ToolResultLikeEntry): boolean {
   if (entry.message?.isError === true) return true;
-  const text = extractToolResultText(entry);
+  const text = ownText(entry.message?.content);
   if (!text.trim().startsWith("{")) return false;
   try {
     return (JSON.parse(text) as { ok?: unknown }).ok === false;

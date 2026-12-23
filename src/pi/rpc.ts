@@ -3,7 +3,6 @@
 // channel Gooko's bridge extension talks over (docs/pi-reuse.md).
 import { type ChildProcess, spawn } from "node:child_process";
 import { dirname, join } from "node:path";
-import { StringDecoder } from "node:string_decoder";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import type {
@@ -14,6 +13,7 @@ import type {
   RpcResponse,
   RpcSessionState,
 } from "@earendil-works/pi-coding-agent";
+import { jsonLines } from "../jsonl.ts";
 
 /** Pi's RPC entry (`pi --mode rpc`) of the version this repository pins. */
 export const PI_RPC_ENTRY = fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent/rpc-entry"));
@@ -56,9 +56,6 @@ const DIALOGS = new Set(["select", "confirm", "input", "editor"]);
 export class PiProcess {
   readonly #options: PiProcessOptions;
   #child: ChildProcess | undefined;
-  #buffer = "";
-  // A multi-byte character (Chinese text) can be split across pipe chunks: decode as a stream, never per chunk.
-  readonly #decoder = new StringDecoder("utf8");
   #nextId = 0;
   #stderr = "";
   #exit: Error | undefined;
@@ -104,7 +101,11 @@ export class PiProcess {
     child.stderr!.on("data", (chunk: Buffer) => {
       this.#stderr = (this.#stderr + chunk.toString()).slice(-64_000);
     });
-    child.stdout!.on("data", (chunk: Buffer) => this.#read(chunk));
+    // Strict JSONL: lines end at LF only (src/jsonl.ts says why not readline).
+    child.stdout!.on(
+      "data",
+      jsonLines((line) => this.#handle(line)),
+    );
     child.once("exit", (code, signal) => this.#fail(new Error(`Pi exited (code ${code}, signal ${signal}). ${this.#stderr.slice(-2000)}`)));
     child.once("error", (error) => this.#fail(error));
     child.stdin!.on("error", (error) => this.#fail(error));
@@ -206,19 +207,6 @@ export class PiProcess {
     });
   }
 
-  /**
-   * Waits for a running turn to settle (up to `timeoutMs`), then stops. Closing stdin alone is not enough: Pi treats
-   * EOF as "dispose", which aborts the active run.
-   */
-  async drain(timeoutMs = 120_000): Promise<void> {
-    if (!this.running) return;
-    const state = await this.getState().catch(() => undefined);
-    if (state?.isStreaming || state?.isCompacting || (state?.pendingMessageCount ?? 0) > 0) {
-      await this.settled(timeoutMs).catch(() => undefined);
-    }
-    await this.stop();
-  }
-
   /** Closes stdin (Pi disposes the runtime, aborting active work), then SIGKILL to the whole process group. */
   async stop(graceMs = 5_000): Promise<void> {
     const child = this.#child;
@@ -249,22 +237,6 @@ export class PiProcess {
     } catch {
       // already gone
     }
-  }
-
-  #read(chunk: Buffer): void {
-    // Strict JSONL: split on LF only (not readline, which also splits on U+2028/U+2029 inside JSON strings).
-    const startSearch = this.#buffer.length;
-    this.#buffer += this.#decoder.write(chunk);
-    let newline = this.#buffer.indexOf("\n", startSearch);
-    if (newline === -1) return;
-    let offset = 0;
-    while (newline !== -1) {
-      const line = this.#buffer.slice(offset, newline).replace(/\r$/, "");
-      offset = newline + 1;
-      if (line) this.#handle(line);
-      newline = this.#buffer.indexOf("\n", offset);
-    }
-    this.#buffer = this.#buffer.slice(offset);
   }
 
   #handle(line: string): void {

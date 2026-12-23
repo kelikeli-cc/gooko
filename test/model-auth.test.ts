@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { linkSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { linkSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { ConversationHost } from "../src/conversations.ts";
+import { jsonLines } from "../src/jsonl.ts";
 import { failingSignIns, ModelAuthLive } from "../src/model-auth/live.ts";
 import { ModelAuthManager } from "../src/model-auth/manager.ts";
 import { hostPiAuth, linkPiAuth, piLinkState, repairPiLink, unlinkPiAuth } from "../src/model-auth/pi-link.ts";
@@ -43,6 +44,33 @@ test("an API key login asks for the key, stores it in Gooko's Pi directory and c
   assert.deepEqual(changes, ["deepseek", "deepseek"]);
   assert.equal(readAuth(home.piDir).deepseek, undefined);
   await assert.rejects(auth.logout("../x"), zhError(/没有这个模型服务商/));
+});
+
+test("an answer holding U+2028 reaches the sign-in whole, and a line of the worker's comes back whole", async () => {
+  // readline ends a line at U+2028 too, which JSON.stringify leaves raw: the key arrived as two lines that do not parse.
+  const home = testHome(scratch("model-auth-u2028"));
+  const auth = new ModelAuthManager(home, () => undefined);
+  const started = await auth.start("deepseek", "api_key");
+  const key = "sk-test\u2028key\u2029end";
+  const done = await auth.answer(started.loginId, started.prompt!.id, key);
+  assert.equal(done.state, "done");
+  assert.equal(readAuth(home.piDir).deepseek?.key, key);
+  await until(() => !auth.status(started.loginId).refreshing, "the model list fetch");
+
+  const lines: string[] = [];
+  const read = jsonLines((line) => lines.push(line));
+  const record = Buffer.from(`${JSON.stringify({ t: "prompt", text: "粘贴\u2028地址" })}\r\n\n${JSON.stringify({ t: "done" })}\n`);
+  // Cut inside a Chinese character and inside the U+2028.
+  for (const cut of [
+    [0, 23],
+    [23, 30],
+    [30, record.length],
+  ])
+    read(record.subarray(cut[0], cut[1]));
+  assert.deepEqual(
+    lines.map((line) => JSON.parse(line)),
+    [{ t: "prompt", text: "粘贴\u2028地址" }, { t: "done" }],
+  );
 });
 
 test("what is listed as signed in is what a conversation's Pi would see: not the server's own environment", async () => {
@@ -136,8 +164,9 @@ test("a subscription login that fails two checks in a row leaves one note in the
   // Expired, and its refresh cannot reach the provider (the test home's proxy is a closed port).
   writeFileSync(authFile(home.piDir), JSON.stringify({ anthropic: { type: "oauth", access: "a", refresh: "r", expires: 1 } }));
   const notes: { conversation: string; text: string }[] = [];
-  const host = { forgetModels: () => undefined, list: () => [], recycle: async () => true } as unknown as ConversationHost;
-  const live = new ModelAuthLive(home, store, host, (conversation, _subject, text) => notes.push({ conversation, text }));
+  const host = { forgetModels: () => undefined, list: () => [], recycle: async () => true, listChanged: () => undefined } as unknown as ConversationHost;
+  const push = { notify: async () => 0 };
+  const live = new ModelAuthLive({ home, store, host, push }, (conversation, _subject, text) => notes.push({ conversation, text }));
   await live.check();
   assert.equal(notes.length, 0, "one failed check (a Mac just awake, offline) is not reported");
   await live.check();
@@ -154,5 +183,46 @@ test("a subscription login that fails two checks in a row leaves one note in the
   assert.deepEqual(failingSignIns(home), ["anthropic"]);
   await live.manager.logout("anthropic");
   assert.deepEqual(failingSignIns(home), []);
+  live.stop();
+});
+
+test("a reply refused for an expired login is told once at once, and holds that provider until the sign-ins change", async () => {
+  const home = testHome(scratch("model-auth-expired"));
+  const store = testStore(join(home.root, "app.sqlite"));
+  mkdirSync(join(home.root, "server"), { recursive: true });
+  mkdirSync(home.piDir, { recursive: true });
+  const signIns = authFile(home.piDir);
+  writeFileSync(signIns, JSON.stringify({ anthropic: { type: "oauth", access: "a", refresh: "r", expires: 1 } }));
+  const began = Date.now();
+  utimesSync(signIns, new Date(began - 60_000), new Date(began - 60_000));
+  const notes: string[] = [];
+  const pushes: string[] = [];
+  const host = { forgetModels: () => undefined, list: () => [], recycle: async () => true, listChanged: () => undefined } as unknown as ConversationHost;
+  const row = { id: TEST_MAIN, kind: "main" as const };
+  const push = { notify: async (event: { body: string }) => pushes.push(event.body) };
+  const live = new ModelAuthLive({ home, store, host, push }, (_conversation, _subject, text) => notes.push(text));
+  const reply = (detail: string, timestamp = began) => ({
+    type: "message",
+    message: { role: "assistant", stopReason: "error", provider: "anthropic", timestamp, errorMessage: `OAuth refresh failed for anthropic: ${detail}` },
+  });
+  const expired = 'HTTP request failed. status=400; body={"error": "invalid_grant", "error_description": "Refresh token expired"}';
+
+  live.stored(row, [reply("fetch failed: connect ECONNREFUSED 192.168.1.2:7890")]);
+  assert.equal(live.holds("anthropic/claude"), false, "offline is not expired");
+
+  live.stored(row, [reply(expired)]);
+  live.stored(row, [reply(expired)]);
+  await until(() => notes.length > 0, "the note");
+  assert.equal(notes.length, 1);
+  assert.deepEqual(pushes, notes);
+  assert.deepEqual(failingSignIns(home), ["anthropic"]);
+  assert.equal(live.holds("anthropic/claude"), true);
+  assert.equal(live.holds("openai/gpt"), false);
+
+  // Signed in from a terminal: the server only sees the file change. A late failure of the old login changes nothing.
+  utimesSync(signIns, new Date(began + 1_000), new Date(began + 1_000));
+  assert.equal(live.holds("anthropic/claude"), false);
+  live.stored(row, [reply(expired)]);
+  assert.equal(live.holds("anthropic/claude"), false);
   live.stop();
 });

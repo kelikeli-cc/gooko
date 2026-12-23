@@ -1,0 +1,5 @@
+{
+  "name": "settle-check",
+  "description": "The baseline with the settle check answered as on: the one difference from baseline.json.",
+  "host": { "settle_check": { "enabled": true } }
+}

@@ -8,18 +8,12 @@
 // end goes out redacted but for its last part, which may hold the start of a secret that the next chunk completes.
 // With a secret of several lines, nothing goes out by lines: only all but that last part, so a secret is always
 // redacted whole.
-import { redactSecrets } from "../vault/exec.ts";
+import { redactSecrets, secretNeedles } from "../vault/exec.ts";
 
 const names = (process.env.GOOKO_JOB_SECRETS ?? "").split(",").filter(Boolean);
 const secrets = names.flatMap((name) => (process.env[name] ? [{ name, value: process.env[name]! }] : []));
-/** As long as the longest form of a secret redactSecrets looks for (raw, URL-encoded, Base64, JSON-escaped). */
-const KEEP = Math.max(
-  64,
-  ...secrets.map((s) => {
-    const v = s.value.trim();
-    return Math.max(v.length, encodeURIComponent(v).length, Buffer.from(v).toString("base64").length, JSON.stringify(v).length);
-  }),
-);
+/** As long as the longest form of a secret redactSecrets looks for (hex is twice the secret, URL encoding up to 9 times). */
+const KEEP = Math.max(64, ...secrets.flatMap((s) => secretNeedles(s.value).map((needle) => needle.length)));
 const MULTILINE = secrets.some((s) => /[\r\n]/.test(s.value.trim()));
 const FLUSH_AT = (MULTILINE ? 4 * 1024 : 64 * 1024) + KEEP;
 

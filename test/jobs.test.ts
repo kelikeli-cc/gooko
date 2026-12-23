@@ -1,6 +1,7 @@
 // Background commands (src/jobs/jobs.ts): real processes, the host faked; a clock that can be moved for time limits.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -39,14 +40,16 @@ function setup(t: { after(fn: () => void): void }, name: string, options: { refu
     });
   }
   const sent: Sent[] = [];
-  const state: { refuse: boolean; busy: boolean; awaiting: boolean; clock: number; gate?: Promise<void> } = {
+  const state: { refuse: boolean; busy: boolean; awaiting: boolean; held: boolean; clock: number; gate?: Promise<void> } = {
     refuse: options.refuse ?? false,
     busy: false,
     awaiting: false,
+    held: false,
     clock: Date.now(),
   };
   const host = {
     launchEnv: () => ({ PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: root, FROM_PI: "yes" }),
+    isRunning: () => state.busy,
   };
   const all: Jobs[] = [];
   const pumps: BackgroundPump[] = [];
@@ -94,6 +97,7 @@ function setup(t: { after(fn: () => void): void }, name: string, options: { refu
       pollMs: 50,
       mergeMs: 150,
       now: () => state.clock,
+      held: () => state.held,
       onPoke: (id) => pump.poke(id),
       ...extra,
     });
@@ -118,7 +122,8 @@ function setup(t: { after(fn: () => void): void }, name: string, options: { refu
   });
   const row = (id = "s1") => store.conversation(id)!;
   const poke = (id = "s1") => activePump?.poke(id);
-  return { root, home, store, work, sent, state, make, row, poke };
+  const pump = () => activePump!;
+  return { root, home, store, work, sent, state, make, row, poke, pump };
 }
 
 async function until(what: string, check: () => boolean, ms = 8000): Promise<void> {
@@ -189,6 +194,7 @@ test("commands ending together wake once; success with on_failure, and notify no
   await sleep(400);
   assert.equal(h.sent.length, 1);
   assert.match(h.sent[0]!.message, /^2 background commands you started ended\./);
+  assert.match(h.sent[0]!.message, /not your person: .* approves nothing you asked them\./, "never read as the person's yes");
   assert.equal(h.sent[0]!.details?.kind === "job" && h.sent[0]!.details.jobs.length, 2);
   assert.match(h.sent[0]!.message, /"First"[\s\S]*"Second"/);
   assert.doesNotMatch(h.sent[0]!.message, /Fine|Silent/);
@@ -216,6 +222,36 @@ test("stop_job ends the command and what it started, and does not wake anyone", 
   assert.deepEqual(jobs.pgids(), []);
   await sleep(300);
   assert.equal(h.sent.length, 0);
+});
+
+/** Starts one child under job control and one detached by Node, each in a process group of its own; their pids go to a.pid and b.pid. */
+const OWN_GROUPS = `set -m; sleep 60 & echo $! > a.pid; exec "${process.execPath}" -e '
+  const child = require("node:child_process").spawn("sleep", ["60"], { detached: true, stdio: "ignore" });
+  require("node:fs").writeFileSync("b.pid", String(child.pid));
+  setInterval(() => {}, 1000);'`;
+
+test("stopping a command, or archiving its conversation, also ends what it started in process groups of its own", async (t) => {
+  const h = setup(t, "jobs-own-groups");
+  const jobs = h.make();
+  jobs.start();
+  const start = async () => {
+    const pidOf = (name: string) => (existsSync(join(h.work, name)) ? Number(readFileSync(join(h.work, name), "utf8")) : 0);
+    for (const name of ["a.pid", "b.pid"]) rmSync(join(h.work, name), { force: true });
+    const job = jobs.run(h.row(), { command: OWN_GROUPS, description: "Serve" });
+    await until("its children", () => pidOf("a.pid") > 0 && pidOf("b.pid") > 0);
+    const children = [pidOf("a.pid"), pidOf("b.pid")];
+    t.after(() => {
+      for (const pid of children) if (alive(pid)) process.kill(pid, "SIGKILL");
+    });
+    assert.ok(children.every(alive));
+    return { job, children };
+  };
+  const stopped = await start();
+  jobs.halt(h.row(), stopped.job.id);
+  await until("the children are gone", () => !stopped.children.some(alive), 3000);
+  const archived = await start();
+  await jobs.stopConversation("s1");
+  assert.ok(!archived.children.some(alive), "archiving waits for them");
 });
 
 test("a command past its time limit is stopped and says so; one of an archived conversation just stops", async (t) => {
@@ -481,6 +517,7 @@ test("job_status and job_log_read suppress duplicate completion wakes once the f
   const view = handleJobDialog(jobs, h.row(), "job_status", { id: j1.id }) as Record<string, unknown>;
   assert.equal(view.state, "exited");
   assert.equal(view.exit_code, 0);
+  assert.match(String(view.notice), /^nothing pending: seen with job_status/);
   await sleep(220);
   assert.equal(h.sent.length, 0, "job_status already returned the finished state; no stale wake should fire");
 
@@ -530,6 +567,12 @@ test("finished jobs defer while busy or awaiting owner input (ask_user / request
   assert.equal(h.sent.length, 0, "must not push job wake into a busy turn's Pi queue");
   assert.equal(jobs.pendingCount(h.row()), 1);
   assert.equal(jobs.listForClient(h.row()).find((item) => item.id === j1.id)?.pendingDelivery, true);
+  // job_status says when it started and ended, and that the message saying so still waits for the turn to end.
+  const listed = () => (handleJobDialog(jobs, h.row(), "job_status", {}) as { jobs: Record<string, unknown>[] }).jobs.find((job) => job.id === j1.id)!;
+  const at = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}( \S+)?$/;
+  assert.match(String(listed().started_at), at);
+  assert.match(String(listed().ended_at), at);
+  assert.match(String(listed().notice), /^waiting: delivered with the next tool result/);
 
   // 2. Turn finishes with an unanswered ask_user / pending secret: still deferred, ask_user stays intact!
   h.state.busy = false;
@@ -546,6 +589,8 @@ test("finished jobs defer while busy or awaiting owner input (ask_user / request
   assert.ok(h.sent[0]!.message.includes("Install deps"));
   assert.equal(jobs.pendingCount(h.row()), 0);
   assert.equal(jobs.listForClient(h.row()).find((item) => item.id === j1.id)?.pendingDelivery, undefined);
+  assert.match(String(listed().notice), /^delivered \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/);
+  assert.equal((JSON.parse(readFileSync(j1.logPath.replace(/\.log$/, ".json"), "utf8")) as JobRecord).noticeAt, h.state.clock);
 
   // 4. Archiving a conversation with a deferred job (+ awaiting ask_user) clears pendingCount and stops retrying.
   h.state.awaiting = true;
@@ -578,6 +623,131 @@ async function filterLog(secrets: Record<string, string>, parts: readonly string
   return out;
 }
 
+/** What the server stores of a tool call's result. */
+/** Stores entries of a turn of s1 as the host does: in the store first, then told to the pump. */
+const persist = (h: ReturnType<typeof setup>, ...messages: Record<string, unknown>[]) => {
+  const entries = messages.map((message) => ({ type: "message", id: randomUUID(), parentId: null, timestamp: new Date().toISOString(), message }));
+  h.store.appendEntries("s1", entries);
+  h.pump().onEntriesPersisted("s1", entries);
+};
+const resultOf = (callId: string) => ({ role: "toolResult", toolCallId: callId, content: [] });
+const reply = (stopReason: string) => ({ role: "assistant", content: [], stopReason });
+const askEnded = (jobs: Jobs, row: ReturnType<ReturnType<typeof setup>["row"]>, callId: string) =>
+  (handleJobDialog(jobs, row, "jobs_ended", { callId }) as { text?: string }).text;
+
+test("a command that ends while a turn runs is told with that turn's next tool result, once, and wakes nobody after", async (t) => {
+  const h = setup(t, "in-turn");
+  const jobs = h.make();
+  jobs.start();
+  h.state.busy = true;
+  const job = jobs.run(h.row(), { command: "echo checked; exit 3", description: "Checks" });
+  assert.equal(askEnded(jobs, h.row("s2"), "call-0"), undefined, "another conversation's");
+  await until("its end", () => existsSync(job.logPath.replace(/\.log$/, ".exit")));
+  // Not held for others that may end too: this result may be the turn's last.
+  const text = askEnded(jobs, h.row(), "call-1");
+  assert.match(text ?? "", /^\[From Gooko, not part of the result above\] A background command you started ended\./);
+  assert.match(text ?? "", new RegExp(`${job.id} "Checks".*exited with code 3[\\s\\S]*checked`));
+  assert.equal(askEnded(jobs, h.row(), "call-2"), undefined, "the next result does not say it again");
+  persist(h, resultOf("call-1"), reply("stop"));
+  h.state.busy = false;
+  h.pump().releaseUnpersisted("s1", "settled");
+  h.poke();
+  await sleep(400);
+  assert.deepEqual(h.sent, []);
+  assert.equal(jobs.pendingCount(h.row()), 0);
+});
+
+test("told with a result the model never read, it is told again: after a closing call, Stop, a failed request or a crash, by the next server too", async (t) => {
+  const h = setup(t, "in-turn-lost");
+  const jobs = h.make();
+  jobs.start();
+  const ended = async (id: string, description: string, on = jobs) => {
+    h.state.busy = true;
+    const job = on.run(h.row(), { command: "true", description });
+    await until("its end", () => existsSync(job.logPath.replace(/\.log$/, ".exit")));
+    assert.match(askEnded(on, h.row(), id) ?? "", new RegExp(description));
+  };
+  const cuts = [
+    ["Never stored", "settled", () => []],
+    ["Closed the turn", "settled", (id: string) => [resultOf(id)]],
+    ["Stopped", "settled", (id: string) => [resultOf(id), reply("aborted")]],
+    ["Request failed", "settled", (id: string) => [resultOf(id), reply("error")]],
+    ["Pi crashed", "exit", (id: string) => [resultOf(id)]],
+  ] as const;
+  for (const [index, [name, reason, stored]] of cuts.entries()) {
+    await ended(`cut-${index}`, name);
+    persist(h, ...stored(`cut-${index}`));
+    h.state.busy = false;
+    h.pump().releaseUnpersisted("s1", reason);
+    if (reason === "settled") h.poke();
+    await until(`the news after: ${name}`, () => h.sent.length === index + 1);
+    assert.match(h.sent[index]!.message, new RegExp(name));
+  }
+  // A turn that began before the one before it had settled keeps what its own calls carry.
+  await ended("newer-turn", "Of the newer turn");
+  h.pump().releaseUnpersisted("s1", "settled");
+  assert.equal(askEnded(jobs, h.row(), "newer-turn-2"), undefined);
+  persist(h, resultOf("newer-turn"), reply("toolUse"));
+  // The server stops with one result read and one only stored.
+  await ended("read", "Read in time");
+  const missed = h.store.appendEntries.bind(h.store, "s1"); // in the store, though this server never got to see it
+  missed(
+    [resultOf("read"), reply("toolUse")].map((message, i) => ({ type: "message", id: `m${i}`, parentId: null, timestamp: new Date().toISOString(), message })),
+  );
+  await ended("not-read", "Cut off");
+  persist(h, resultOf("not-read"));
+  jobs.stop();
+  h.state.busy = false;
+  h.make().start();
+  await until("the next server's news", () => h.sent.length === cuts.length + 1);
+  await sleep(300);
+  assert.equal(h.sent.length, cuts.length + 1);
+  assert.match(h.sent.at(-1)!.message, /Cut off/);
+  assert.doesNotMatch(h.sent.at(-1)!.message, /Read in time|newer turn/);
+});
+
+test("job_status that shows how one ended tells it with its own result, told again when nobody read that", async (t) => {
+  const h = setup(t, "shown");
+  const jobs = h.make();
+  jobs.start();
+  h.state.busy = true;
+  const job = jobs.run(h.row(), { command: "exit 4", description: "Shown" });
+  await until("its end", () => existsSync(job.logPath.replace(/\.log$/, ".exit")));
+  handleJobDialog(jobs, h.row(), "job_status", { id: job.id, callId: "look" });
+  assert.equal(askEnded(jobs, h.row(), "look"), undefined, "not said twice in one result");
+  h.state.busy = false;
+  h.pump().releaseUnpersisted("s1", "exit");
+  h.poke();
+  await until("the news", () => h.sent.length === 1);
+  assert.match(h.sent[0]!.message, /"Shown".*exited with code 4/);
+});
+
+test("a wait ends with the first command to end, at its limit, at once with nothing to wait for, with its turn, and when Gooko restarts", async (t) => {
+  const h = setup(t, "wait");
+  const jobs = h.make();
+  jobs.start();
+  h.state.busy = true;
+  const wait = async (seconds: number, id?: string) =>
+    ((await handleJobDialog(jobs, h.row(), "job_wait", { seconds, ...(id ? { id } : {}) })) as { outcome: string }).outcome;
+  assert.equal(await wait(60), "none");
+  const server = jobs.run(h.row(), { command: "sleep 60", description: "Dev server", notify: "none" });
+  assert.equal(await wait(60), "none", "a server left running never ends");
+  const slow = jobs.run(h.row(), { command: "sleep 60", description: "Slow" });
+  assert.equal(await wait(0.2, slow.id), "limit");
+  jobs.run(h.row(), { command: "sleep 0.7", description: "Quick" });
+  assert.equal(await wait(60, slow.id), "ended", "news of another ends it too");
+  assert.match(askEnded(jobs, h.row(), "call-1") ?? "", /Quick/);
+  const held = wait(60);
+  h.state.held = true;
+  assert.equal(await held, "limit");
+  h.state.held = false;
+  const left = wait(60);
+  h.state.busy = false; // stopped, or its person wrote: nobody waits any more
+  assert.equal(await left, "limit");
+  await assert.rejects(async () => wait(1, "job_00000000"), /No such background command/);
+  jobs.halt(h.row(), server.id);
+});
+
 test("the log filter redacts a secret however the output reaching it is cut", async () => {
   // Cut by its flush of a long line: whole there, though the flush cuts across it.
   const value = "sample-value-for-the-log-filter";
@@ -587,6 +757,12 @@ test("the log filter redacts a secret however the output reaching it is cut", as
   const word = "密钥".repeat(8);
   const encoded = encodeURIComponent(word);
   assert.equal(await filterLog({ WORD: word }, [`${long}${encoded.slice(0, 130)}`, `${encoded.slice(130)}\n`]), `${long}[REDACTED:WORD]\n`);
+  // Its hex form, twice as long as the secret and longer than its other forms, cut by the command's own writes.
+  const hex = Buffer.from("sample-value-forty-characters-long-00001").toString("hex");
+  assert.equal(
+    await filterLog({ HEX_TOKEN: "sample-value-forty-characters-long-00001" }, [`${long}${hex.slice(0, 70)}`, `${hex.slice(70)}\n`]),
+    `${long}[REDACTED:HEX_TOKEN]\n`,
+  );
   // One of several lines, each too short to be redacted alone, printed a line at a time.
   const pair = "user-ab\npw-0x9!";
   assert.equal(await filterLog({ PAIR: pair }, ["before\nuser-ab\n", "pw-0x9!\nafter\n"]), "before\n[REDACTED:PAIR]\nafter\n");

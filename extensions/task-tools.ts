@@ -8,7 +8,7 @@ type HostCall = <T>(ctx: ExtensionContext, method: string, payload: unknown) => 
 type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
 
 const STATES =
-  "`attention` and `reason` are worked out by the server and cannot be set; the first that holds wins. blocked: question (a question waits on your person), failed (its last turn or its setup failed). parked: set aside, by your person (later) or by an assistant or a session (`waiting_on`); `parked_by`, `parked_days`, `park_note` and `park_until` say more. yours: todo (something for them to look at or do; a session's to-do line becomes one when its turn ends), ready (finished, for them to mark done), woke (their park's time came), due (their own task, due today or earlier). running (`activity` says what keeps it busy). news: reply (a reply they have not read). quiet: idle, no_session (nobody is on it), mine (their own, not due). done. `marked_by` says who wrote a set-aside, ready or needs-you mark: an assistant, the task's session (your person talks to a session directly too; it says when their own message started that turn, and the session's digest shows what they said), or the server (a merged pull request).";
+  "`attention` and `reason` are worked out by the server and cannot be set; the first that holds wins. blocked: question (a question waits on your person), failed (its last turn or its setup failed). parked: set aside, by your person (later) or by an assistant or a session (`waiting_on`); `parked_by`, `parked_days`, `park_note` and `park_until` say more. yours: todo (something for them to look at or do; a session's `wrap_up` todo becomes one when its turn ends), ready (finished, for them to mark done), woke (their park's time came). Both blocked and yours are shown to them as waiting on them. running (`activity` says what keeps it busy). news: reply (a reply they have not read). quiet: idle (`activity` checks: its pull request's checks still run), no_session (nobody is on it). done (`done_by` server: finished by itself, its pull request merged or nothing moving on it for a week). `marked_by` says who wrote a set-aside, ready or needs-you mark: an assistant, the task's session (your person talks to a session directly too; it says when their own message started that turn, and the session's digest shows what they said), or the server (a merged pull request).";
 
 const resources = Type.Optional(
   Type.Array(
@@ -48,16 +48,21 @@ const suggestionFields = {
       description: "When its source last changed, ISO-8601, as the app says. A suggestion that went unanswered comes back only when this is newer",
     }),
   ),
-  priority: Type.Optional(Type.Union([Type.Literal("high"), Type.Literal("medium"), Type.Literal("low")])),
+  list: Type.Optional(
+    Type.String({
+      description:
+        "Gooko and its routines only: the assistant whose area this work is in (its id or name, see <gooko-assistants>). It goes on that assistant's list, and that assistant's session does it when your person starts it. Leave out for your own",
+    }),
+  ),
 };
 
 /**
- * The marks that say why work stopped. A session says "theirs to look at" with its to-do line; a task with no session has
- * `needs_you`. The line means it is their turn now, so a session that waits or is stuck leaves it out (D29).
+ * The marks that say why work stopped. A session says "theirs to look at" with `wrap_up`'s todo; a task with no session
+ * has `needs_you`. The todo means it is their turn now, so a session that waits or is stuck leaves it out (D29).
  */
 const notTheirTurn = (session: boolean) =>
   session
-    ? ". Your to-do line says it is your person's turn now and would replace this mark: leave it out, unless there is something they can do right now"
+    ? ". A `wrap_up` todo says it is your person's turn now and would replace this mark: leave it out, unless there is something they can do right now"
     : "";
 const marksFor = (session: boolean) => ({
   waiting_on: Type.Optional(
@@ -72,7 +77,7 @@ const marksFor = (session: boolean) => ({
   ),
   ready_to_close: Type.Optional(
     Type.Boolean({
-      description: `true: the work is finished and nothing is left for anyone; your person closes the task themselves. Not for something they still have to send, merge or do by hand: that is theirs to look at (${session ? "end your reply with your to-do line" : "a session ends its reply with its to-do line; a task with no session takes needs_you review"}). false takes the mark off`,
+      description: `true: the work is finished and nothing is left for anyone; your person closes the task themselves. Not for something they still have to send, merge or do by hand: that is theirs to look at (${session ? "give it as `wrap_up`'s todo" : "a session gives it as `wrap_up`'s todo; a task with no session takes needs_you review"}). false takes the mark off`,
     }),
   ),
   done_note: Type.Optional(Type.String({ description: "With ready_to_close: what came out, one or two sentences that read without the conversation" })),
@@ -115,24 +120,20 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
       name: "save_task",
       label: "Save task",
       description:
-        "Add a task to your list, or change one (`id`). A session you open with create_session gets its task by itself, so this is for work with no session: something you did here and want on record, something that waits, something your person keeps as their own (`whose: person`, which you then leave alone). Do not call save_task and then run multi-step testing, browser investigations, or coding inline in this assistant chat—call create_session instead (it creates the task for you). Adding one that is already there adds nothing and returns it with `existing: true`. The marks below say why the work stopped; writing one takes off the ones it contradicts, and the next turn of the task's session clears them all. A task your person set aside stays so until they take it back or something needs them.",
+        "Add a task to your list, or change one (`id`). A session you open with create_session gets its task by itself, so this is for work with no session: something you did here and want on record, or something that waits. Do not call save_task and then run multi-step testing, browser investigations, or coding inline in this assistant chat—call create_session instead (it creates the task for you). Adding one that is already there adds nothing and returns it with `existing: true`. The marks below say why the work stopped; writing one takes off the ones it contradicts, and the next turn of the task's session clears them all. A task your person set aside stays so until they take it back or something needs them.",
       parameters: Type.Object({
         id: Type.Optional(Type.String({ description: "The task to change; leave out to add one" })),
         title: Type.Optional(Type.String({ description: "One line, at most 140 characters (required for a new task)" })),
         summary: Type.Optional(Type.String({ description: "One or two sentences on where it stands, for someone who opens it fresh" })),
-        whose: Type.Optional(Type.Union([Type.Literal("assistant"), Type.Literal("person")], { description: "Whose it is to do (default: yours)" })),
-        parent: Type.Optional(Type.String({ description: "The id of the open task this one is part of. `none` clears it" })),
         needs_you: Type.Optional(
           Type.Union([Type.Literal("input"), Type.Literal("review"), Type.Literal("none")], {
             description:
-              "It waits on your person: for an answer (input), or to look at or do something (review). A session says this itself (ask_user, or its to-do line, which shows here as review), so set it on a task with no session. `none` takes it off, as when they already did what a to-do line asked",
+              "It waits on your person: for an answer (input), or to look at or do something (review). A session says this itself (ask_user, or `wrap_up`'s todo, which shows here as review), so set it on a task with no session. `none` takes it off, as when they already did what a todo asked",
           }),
         ),
         needs_text: Type.Optional(Type.String({ description: "With needs_you: the question, or what is ready and what to do with it" })),
         ...marksFor(false),
         source: sourceParam,
-        due_on: Type.Optional(Type.String({ description: "YYYY-MM-DD, only when your person or the source gave a date. `none` clears it" })),
-        priority: Type.Optional(Type.Union([Type.Literal("high"), Type.Literal("medium"), Type.Literal("low")])),
         list: Type.Optional(Type.String({ description: "Gooko only: move it to this assistant's list (its id or name, `main` for Gooko's own)" })),
       }),
       async execute(_id, params, _signal, _onUpdate, ctx) {
@@ -168,7 +169,7 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
       name: "update_task",
       label: "Update task",
       description:
-        "Keep this session's task true where the server cannot see it. Whether you are running, stopped on a question (ask_user) or on your to-do line, or failed, it sees by itself; say here that the work waits on someone else or is stuck (waiting_on), or is finished, and which pages it rests on. A new turn clears these marks, so say again where things stand before you stop. Refused when this session has no task.",
+        "Keep this session's task true where the server cannot see it. Whether you are running, stopped on a question (ask_user) or on a `wrap_up` todo, or failed, it sees by itself; say here that the work waits on someone else or is stuck (waiting_on), or is finished, and which pages it rests on. A new turn clears these marks, so say again where things stand before you stop. Refused when this session has no task.",
       parameters: Type.Object({
         summary: Type.Optional(Type.String({ description: "One or two sentences on where the work stands, for someone who opens the task fresh" })),
         ...marksFor(true),

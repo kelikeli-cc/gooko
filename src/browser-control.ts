@@ -144,6 +144,9 @@ class BindError extends ClientError {
   }
 }
 
+/** A running browser that lists no window at all. */
+class WindowlessError extends Error {}
+
 /**
  * The browser's windows from `list_windows({ pid })`, likeliest real browser window first.
  * macOS Chrome often reports hidden/untitled layer-0 helper windows before its real browser window.
@@ -619,7 +622,7 @@ export class BrowserController {
    * A browser that just started shows its window a moment later, and the driver may not correlate it with a page yet:
    * list and bind again with a short backoff, up to BIND_WAIT_MS, before giving up with the driver's last word.
    */
-  async #waitForWindow(pid: number, evidenceDir: string): Promise<Bound> {
+  async #waitForWindow(pid: number, evidenceDir: string, running = false): Promise<Bound> {
     const started = Date.now();
     const limit = this.#options.bindWaitMs ?? BIND_WAIT_MS;
     let last = "no window yet";
@@ -628,6 +631,9 @@ export class BrowserController {
       try {
         const bound = await this.#refreshWindow(pid, evidenceDir);
         if (bound) return bound;
+        // A browser that was running and lists no window, not even a minimized one, had its last window closed: Chrome
+        // on macOS keeps running without one, and none comes back by itself.
+        if (running) throw new WindowlessError();
         last = "no window yet";
       } catch (error) {
         if (!(error instanceof BindError) || !NOT_READY_CODES.has(error.code ?? "")) throw error;
@@ -651,9 +657,11 @@ export class BrowserController {
     const old = tabId ? this.#tabRefs.get(tabId) : undefined;
     let fresh: Bound;
     try {
-      fresh = await this.#waitForWindow(bound.pid, evidenceDir);
+      fresh = await this.#waitForWindow(bound.pid, evidenceDir, true);
     } catch (error) {
-      if (alive(bound.pid) && !(error instanceof BindError && NOT_OURS_CODES.has(error.code ?? ""))) throw error;
+      // Gone, not this session's, or without a window: started again (a browser left on the profile is closed first).
+      const restart = !alive(bound.pid) || error instanceof WindowlessError || (error instanceof BindError && NOT_OURS_CODES.has(error.code ?? ""));
+      if (!restart) throw error;
       return await this.#ensure(evidenceDir, call, true);
     }
     if (tabId && old) {

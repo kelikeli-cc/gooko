@@ -2,22 +2,20 @@
 // Kept DOM- and React-free so Node unit tests can exercise every folding and timing edge case directly.
 import type { EntryStop } from "../../../src/protocol.ts";
 
-export type RawTurnSegment<TStep, TImage, TFiles> =
-  | { readonly kind: "process"; readonly key: string; readonly steps: readonly TStep[]; readonly images?: readonly TImage[] }
+export type RawTurnSegment<TStep, TFiles> =
+  | { readonly kind: "process"; readonly key: string; readonly steps: readonly TStep[] }
   | { readonly kind: "text"; readonly key: string; readonly text: string; readonly files?: TFiles };
 
-export type FoldedStep<TStep, TImage, TFiles> =
-  | { readonly kind: "step"; readonly step: TStep }
-  | { readonly kind: "narration"; readonly key: string; readonly text: string; readonly files?: TFiles }
-  | { readonly kind: "images"; readonly key: string; readonly images: readonly TImage[] };
+export type FoldedStep<TStep, TFiles> =
+  { readonly kind: "step"; readonly step: TStep } | { readonly kind: "narration"; readonly key: string; readonly text: string; readonly files?: TFiles };
 
-export interface FoldedTurnView<TStep, TImage, TFiles> {
+export interface FoldedTurnView<TStep, TFiles> {
   /** True when the turn was collapsed into a single summary process bar + optional final text answer. */
   readonly folded: boolean;
   /** Unified chronological timeline shown inside the single collapsed TurnProcess bar when `folded` is true. */
-  readonly processTimeline: readonly FoldedStep<TStep, TImage, TFiles>[];
+  readonly processTimeline: readonly FoldedStep<TStep, TFiles>[];
   /** Concluding final text segment (when the turn ended with an assistant answer) or all live segments when unfolded. */
-  readonly finalText?: Extract<RawTurnSegment<TStep, TImage, TFiles>, { kind: "text" }>;
+  readonly finalText?: Extract<RawTurnSegment<TStep, TFiles>, { kind: "text" }>;
 }
 
 /**
@@ -28,10 +26,7 @@ export interface FoldedTurnView<TStep, TImage, TFiles> {
  *
  * Live streaming turns are never folded so the user can follow progress in real time.
  */
-export function foldTurnSegments<TStep, TImage, TFiles>(
-  segments: readonly RawTurnSegment<TStep, TImage, TFiles>[],
-  streaming: boolean,
-): FoldedTurnView<TStep, TImage, TFiles> {
+export function foldTurnSegments<TStep, TFiles>(segments: readonly RawTurnSegment<TStep, TFiles>[], streaming: boolean): FoldedTurnView<TStep, TFiles> {
   if (streaming || segments.length === 0) {
     return { folded: false, processTimeline: [] };
   }
@@ -50,14 +45,11 @@ export function foldTurnSegments<TStep, TImage, TFiles>(
   const hasFinalText = last.kind === "text";
   const preFinal = hasFinalText ? normalized.slice(0, -1) : normalized;
 
-  const timeline: FoldedStep<TStep, TImage, TFiles>[] = [];
+  const timeline: FoldedStep<TStep, TFiles>[] = [];
   for (const seg of preFinal) {
     if (seg.kind === "process") {
       for (const step of seg.steps) {
         timeline.push({ kind: "step", step });
-      }
-      if (seg.images && seg.images.length > 0) {
-        timeline.push({ kind: "images", key: `${seg.key}-imgs`, images: seg.images });
       }
     } else if (seg.text.trim()) {
       timeline.push({ kind: "narration", key: seg.key, text: seg.text, files: seg.files });
@@ -72,15 +64,14 @@ export function foldTurnSegments<TStep, TImage, TFiles>(
 }
 
 /** Converts a folded turn's timeline into flat `ProcessStep` entries for `<TurnProcess>`. */
-export function flattenFoldedTimeline<TStep, TImage, TFiles>(
-  folded: FoldedTurnView<TStep, TImage, TFiles>,
-): (TStep | { kind: "narration"; key: string; text: string; files?: TFiles } | { kind: "images"; key: string; images: readonly TImage[] })[] {
+export function flattenFoldedTimeline<TStep, TFiles>(
+  folded: FoldedTurnView<TStep, TFiles>,
+): (TStep | { kind: "narration"; key: string; text: string; files?: TFiles })[] {
   if (!folded.folded) return [];
-  const out: (TStep | { kind: "narration"; key: string; text: string; files?: TFiles } | { kind: "images"; key: string; images: readonly TImage[] })[] = [];
+  const out: (TStep | { kind: "narration"; key: string; text: string; files?: TFiles })[] = [];
   for (const item of folded.processTimeline) {
     if (item.kind === "step") out.push(item.step);
-    else if (item.kind === "narration") out.push({ kind: "narration", key: item.key, text: item.text, files: item.files });
-    else if (item.kind === "images" && item.images.length > 0) out.push({ kind: "images", key: item.key, images: item.images });
+    else out.push({ kind: "narration", key: item.key, text: item.text, files: item.files });
   }
   return out;
 }

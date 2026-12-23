@@ -1,0 +1,1 @@
+`getSetting` reads like it might fetch something over the network. Rename it to `readSetting` everywhere — it's defined in `src/config.js` and the server and the CLI use it. No need to keep the old name around.

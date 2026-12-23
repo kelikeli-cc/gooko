@@ -18,19 +18,21 @@ import {
 } from "./client-context.ts";
 import { registerDescribedBash } from "./described-bash.ts";
 import { confineToCwd } from "./dream-guard.ts";
-import { createJobTools } from "./job-tools.ts";
+import { hintAtHistory } from "./history-hint.ts";
+import { createJobTools, tellEndedJobs } from "./job-tools.ts";
 import { stopLeakedToolCalls } from "./leaked-tool-call.ts";
 import { compactAfterRuns, setupLongTermMemory, thresholds } from "./long-term-memory.ts";
 import { registerMcpLoadout } from "./mcp-loadout.ts";
 import { createMcpTools } from "./mcp-tools.ts";
 import { type HandedNotes, idleNotesMessage, readNotesOnOwnerTurns } from "./notes-delivery.ts";
 import { createPersonTools } from "./person-tools.ts";
-import { askToFollowAfterOpening, createPrFollowTools } from "./pr-follow-tools.ts";
+import { createPrFollowTools } from "./pr-follow-tools.ts";
 import { registerPreamble } from "./preamble.ts";
 import { createNoteProjectTool } from "./project-notes.ts";
 import { createRoutineTools, TIME_SENSITIVE_RULE } from "./routine-tools.ts";
 import { createSecretTools } from "./secret-tools.ts";
 import { applyWorkspaceContext, setupSessionWorkspaces, type WorkspaceContextReply } from "./session-workspaces.ts";
+import { settleCheck } from "./settle-check.ts";
 import { refreshSkills, skillsOff } from "./skill-precedence.ts";
 import { setupSubagent } from "./subagent/index.ts";
 import { createTaskTools } from "./task-tools.ts";
@@ -720,20 +722,15 @@ function runConversation(pi: ExtensionAPI) {
 
 export default function gookoBridge(pi: ExtensionAPI) {
   // Propagate bridge tool failures (`{ ok: false }` / `{ error }`) as Pi toolResult `isError: true` while preserving images and details.
-  // Also mark finished background-job logs as observed when read to EOF so stale completion wakes do not fire later.
-  const JOB_LOG_RE = /(?:^|\/)jobs\/[^/]+\/job_[0-9a-f]+\.log$/;
-  pi.on("tool_result", (event, ctx) => {
-    if (!event.isError && event.toolName === "read" && process.env.GOOKO_KIND !== "run" && process.env.GOOKO_DREAM !== "1") {
-      const inp = event.input as { path?: unknown; limit?: unknown } | undefined;
-      const truncated = (event.details as { truncation?: { truncated?: boolean } } | undefined)?.truncation?.truncated === true;
-      if (typeof inp?.path === "string" && inp.limit === undefined && !truncated && JOB_LOG_RE.test(inp.path.trim())) {
-        void host(ctx, "job_log_read", { path: inp.path.trim(), readAt: Date.now() }).catch(() => undefined);
-      }
-    }
+  pi.on("tool_result", (event) => {
     if (!event.isError && isFailedBridgeDetails(event.details)) return { isError: true };
     return undefined;
   });
-  registerDescribedBash(pi);
+  // Only where the server gave a folder for it: a run and a dream have no later turn that could hear of the end.
+  const jobsDir = process.env.GOOKO_DREAM === "1" ? undefined : process.env.GOOKO_JOBS_DIR;
+  const foregroundMs = Number(process.env.GOOKO_BASH_FOREGROUND_MS) || undefined;
+  if (jobsDir) tellEndedJobs(pi, host);
+  registerDescribedBash(pi, jobsDir ? { dir: jobsDir, host, ...(foregroundMs ? { foregroundMs, steeredMs: Math.min(foregroundMs, 5000) } : {}) } : undefined);
   stopLeakedToolCalls(pi);
   registerMcpLoadout(pi);
   if (process.env.GOOKO_DREAM === "1") confineToCwd(pi);
@@ -751,9 +748,7 @@ export default function gookoBridge(pi: ExtensionAPI) {
   if (process.env.GOOKO_KIND === "session") {
     setupSessionWorkspaces(pi, host, json);
     for (const tool of taskTools.session) pi.registerTool(tool);
-    // Following its PR: only when its person says so, asked once right after the PR is opened.
-    for (const tool of createPrFollowTools(host, json)) pi.registerTool(tool);
-    askToFollowAfterOpening(pi, host);
+    for (const tool of createPrFollowTools(host, json, process.env.GOOKO_PR_FOLLOW === "auto")) pi.registerTool(tool);
     // A project note added while it runs (dialog-projects.ts) waits for the person's next message.
     readNotesOnOwnerTurns(pi, host);
   }
@@ -790,7 +785,12 @@ export default function gookoBridge(pi: ExtensionAPI) {
   else if (process.env.GOOKO_KIND === "assistant") setupAssistantConversation(pi, { isMain: false });
   if (process.env.GOOKO_KIND === "main" || process.env.GOOKO_KIND === "assistant") setupLongTermMemory(pi, host, json);
   else if (process.env.GOOKO_KIND === "run") runConversation(pi);
-  else if (process.env.GOOKO_KIND === "session") compactAfterRuns(pi);
+  else if (process.env.GOOKO_KIND === "session") {
+    compactAfterRuns(pi);
+    hintAtHistory(pi);
+    // A second read of a run that changed something, before it settles (off unless the owner turned it on).
+    settleCheck(pi, host);
+  }
 
   let lastClientSig: string | undefined;
   // Re-inject client context after compaction since compaction drops older hidden custom messages.

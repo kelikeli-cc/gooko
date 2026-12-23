@@ -3,8 +3,7 @@
 // ("已处理 5 分 48 秒 >"), expanding cleanly into a chronological timeline on click.
 
 import * as stylex from "@stylexjs/stylex";
-import { createContext, memo, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { mediaStyles } from "@/components/media.styles";
+import { createContext, Fragment, memo, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { IconChevronRightMedium } from "@/icons/central";
 import { turnHeadMarker } from "@/theme/markers.stylex";
 import type { RunningToolActivity } from "../../../../src/shared/tool-step.ts";
@@ -18,7 +17,7 @@ import type { ProcessStep } from "../turnAssembly.ts";
 import { attachThoughtsToNarration, foldThoughts, formatTurnDuration, previewText, thoughtLine } from "../turnFolding.ts";
 import { usePersistedOpen } from "../views/conversation/expandState.tsx";
 import { formatTriggerHeadline, formatTriggersHeadline, TriggerDetailContent } from "../views/conversation/systemTriggers.tsx";
-import { ChatImage } from "./ChatImage.tsx";
+import { ToolImageStrip } from "../views/conversation/ToolImageStrip.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import { Markdown } from "./Markdown.tsx";
 import { labelText, listedTarget, type StepNames, stepText } from "./stepWords.ts";
@@ -123,7 +122,10 @@ export const TurnProcess = memo(function TurnProcess({
   const capped = open;
   const runs = useMemo(() => {
     const folded = attachThoughtsToNarration(foldThoughts(steps)) as ProcessStep[];
-    const shown = visibleSteps(folded, (step) => step.kind === "tool" && step.status === "success" && !step.thought && step.label.minor === true);
+    const shown = visibleSteps(
+      folded,
+      (step) => step.kind === "tool" && step.status === "success" && !step.thought && !step.images && step.label.minor === true,
+    );
     return groupStepRuns(shown, (step) => (step.kind === "tool" && step.status === "success" ? step.label.group : undefined));
   }, [steps]);
   const windowRef = useRef<HTMLDivElement>(null);
@@ -233,8 +235,8 @@ export const TurnProcess = memo(function TurnProcess({
     label = `${triggerPrefix} · ${label}`;
   }
 
-  // The pictures the tools made stay with the work, folded: the head says they are there.
-  const imageCount = steps.reduce((n, s) => n + (s.kind === "images" ? s.images.length : 0), 0);
+  // The pictures the tools made are under their rows, live and settled alike: folded, the head says they are there.
+  const imageCount = toolSteps.reduce((n, s) => n + (s.images?.length ?? 0), 0);
   if (imageCount > 0 && !active) label = `${label} · ${t("chat.processImages", { count: imageCount })}`;
   // A turn that did not finish says so after its head; the latest one says it in the line under it instead.
   if (stopped && !stopped.latest && !active) {
@@ -276,9 +278,9 @@ export const TurnProcess = memo(function TurnProcess({
             >
               {runs.map((run, index) => {
                 const step = run.items[0]!;
-                if (run.items.length > 1) return <MergedRow key={step.key} steps={run.items as readonly ToolStep[]} scopeKey={scopeKey} />;
                 if (step.kind === "trigger") {
-                  if (!hasOtherSteps && triggerSteps.length === 1) {
+                  // Its detail stands open only in a settled turn: live, it would fold to a row as soon as a step follows.
+                  if (!active && !hasOtherSteps && triggerSteps.length === 1) {
                     return <TriggerDetailContent key={step.key} trigger={step.trigger} client={client} />;
                   }
                   return <TriggerRow key={step.key} step={step} client={client} scopeKey={scopeKey} />;
@@ -290,23 +292,26 @@ export const TurnProcess = memo(function TurnProcess({
                   return <ThoughtRow key={step.key} stepKey={step.key} scopeKey={scopeKey} text={step.text.trim()} />;
                 }
                 if (step.kind === "narration") return <NarrationStep key={step.key} step={step} client={client} scopeKey={scopeKey} />;
-                if (step.kind === "images") {
-                  if (!client || step.images.length === 0) return null;
-                  return (
-                    <div key={step.key} {...stylex.props(mediaStyles.imgStrip, styles.images)}>
-                      {step.images.map((img) => (
-                        <ChatImage key={img.key} client={client} fileId={img.file.id} file={img.file} alt={img.file.name} compact />
-                      ))}
-                    </div>
-                  );
-                }
-                return <ToolRow key={step.key} step={step} scopeKey={scopeKey} now={step.status === "running" ? now : undefined} />;
+                const tools = run.items as readonly ToolStep[];
+                const images = tools.flatMap((tool) => tool.images ?? []);
+                return (
+                  <Fragment key={step.key}>
+                    {tools.length > 1 ? (
+                      <MergedRow steps={tools} scopeKey={scopeKey} />
+                    ) : (
+                      <ToolRow step={step} scopeKey={scopeKey} now={step.status === "running" ? now : undefined} />
+                    )}
+                    {client && images.length > 0 && (
+                      <ToolImageStrip images={images} client={client} stateKey={scopedPersistKey(scopeKey, "images", step.key)} xstyle={styles.images} />
+                    )}
+                  </Fragment>
+                );
               })}
             </div>
           )}
         </div>
       </div>
-      {statusSlot(active, open) && <div {...stylex.props(styles.status)}>{status}</div>}
+      {statusSlot(active, open, steps) && <div {...stylex.props(styles.status)}>{status}</div>}
     </div>
   );
 });

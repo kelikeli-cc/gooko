@@ -6,7 +6,8 @@ import { clientError } from "../client-errors.ts";
 import { isMainId } from "../shared/conversation-ids.ts";
 import type { ConversationRow } from "../store.ts";
 import { type SourceInput, sourceOf } from "./source-key.ts";
-import type { TaskPriority, TaskResource } from "./store.ts";
+import { DONE_BY_SERVER } from "./state.ts";
+import type { TaskResource } from "./store.ts";
 import type { SuggestionRow, Suggestions } from "./suggestions.ts";
 import { carriesOnInProject, type TaskFieldsInput, type Tasks, type TaskView } from "./tasks.ts";
 
@@ -55,15 +56,17 @@ export function taskForModel(task: TaskView, listName?: string, now = Date.now()
         }
       : {}),
     ...(listName ? { list: listName } : {}),
-    whose: task.owner,
     ...(task.projectId ? { project: task.projectId } : {}),
     ...(task.sessionId ? { session: task.sessionId } : {}),
-    ...(task.parentId ? { parent: task.parentId } : {}),
     ...(task.markedBy && !task.doneAt ? { marked_by: MARKED_BY[task.markedBy] } : {}),
-    ...(task.dueOn ? { due_on: task.dueOn } : {}),
-    ...(task.priority !== "medium" ? { priority: task.priority } : {}),
     ...(task.resources.length ? { resources: task.resources } : {}),
-    ...(task.doneAt ? { done_at: new Date(task.doneAt).toISOString(), ...(task.doneNote ? { done_note: task.doneNote } : {}) } : {}),
+    ...(task.doneAt
+      ? {
+          done_at: new Date(task.doneAt).toISOString(),
+          ...(task.doneNote ? { done_note: task.doneNote } : {}),
+          ...(task.doneBy === DONE_BY_SERVER ? { done_by: "server" } : {}),
+        }
+      : {}),
   };
 }
 
@@ -91,10 +94,11 @@ export function taskCardForBrief(task: TaskView): string {
 }
 
 /** A waiting suggestion as the one that may take it back reads it. */
-export function suggestionForModel(suggestion: SuggestionRow, now: number, routineId?: string): Record<string, unknown> {
+export function suggestionForModel(suggestion: SuggestionRow, now: number, routineId?: string, listName?: string): Record<string, unknown> {
   return {
     id: suggestion.id,
     title: suggestion.title,
+    ...(listName ? { list: listName } : {}),
     ...(suggestion.why ? { why: suggestion.why } : {}),
     ...(suggestion.noticed ? { noticed: suggestion.noticed } : {}),
     ...(suggestion.sourceLink ? { source: suggestion.sourceLink } : suggestion.sourceKey ? { source: suggestion.sourceKey } : {}),
@@ -125,29 +129,34 @@ function sourceInput(raw: unknown): SourceInput | string | undefined {
 
 /**
  * Hangs out the suggestion a tool call describes (`suggest_task`, or `notify_owner` with one), on the caller's list: a
- * routine's goes on the list of the conversation it runs for. The answer says what became of it, in the caller's words.
+ * routine's goes on the list of the conversation it runs for. A person's Gooko and its routines may name the assistant
+ * whose work it is (`list`), so the session that starts on it is that assistant's. The answer says what became of it, in
+ * the caller's words.
  */
 export function hangSuggestion(
   suggestions: Suggestions,
   row: ConversationRow,
   routineId: string | undefined,
   input: Record<string, unknown>,
+  listOf: (assistant: string) => string,
 ): Record<string, unknown> {
   const text = (key: string) => (typeof input[key] === "string" && (input[key] as string).trim() ? (input[key] as string).trim() : undefined);
   const title = text("title");
   if (!title) throw new Error("title is required");
-  const priority = text("priority");
-  if (priority && !["high", "medium", "low"].includes(priority)) throw new Error("priority is high, medium or low");
   const source = sourceOf(sourceInput(input.source));
   const sourceUpdatedAt = timeOf(input.source_updated_at);
+  const mine = row.kind === "run" ? row.ownerConversation : row.id;
+  const named = text("list");
+  const list = named ? listOf(named) : mine;
+  if (list !== mine && !isMainId(mine)) throw clientError("Only Gooko suggests work for another assistant’s list", "只有 Gooko 能把建议放到别的助手的列表");
   const outcome = suggestions.suggest({
     userId: row.userId,
-    list: row.kind === "run" ? row.ownerConversation : row.id,
+    list,
+    ...(list !== mine ? { movesFrom: mine } : {}),
     title,
     ...(text("why") ? { why: text("why")! } : {}),
     ...(text("noticed") ? { noticed: text("noticed")! } : {}),
     ...(text("plan") ? { plan: text("plan")! } : {}),
-    ...(priority ? { priority: priority as TaskPriority } : {}),
     sourceKind: row.kind === "run" ? "routine" : "conversation",
     ...(source.key ? { sourceKey: source.key } : {}),
     ...(source.app ? { sourceApp: source.app } : {}),
@@ -193,7 +202,7 @@ function field(input: Record<string, unknown>, key: string): string | null | und
 /** A link longer than this is not kept (a card shows it, an app opens it). */
 const LINK_MAX = 2000;
 
-/** A date as a tool or an app gives it, YYYY-MM-DD: one that exists. */
+/** A date as an app gives it, YYYY-MM-DD: one that exists. */
 export const realDay = (text: string): boolean => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
   const at = new Date(`${text}T00:00:00Z`);
@@ -220,10 +229,6 @@ function resourcesOf(raw: unknown): TaskResource[] | undefined {
 function fieldsOf(input: Record<string, unknown>): TaskFieldsInput {
   const needs = field(input, "needs_you");
   if (needs !== undefined && needs !== null && needs !== "input" && needs !== "review") throw new Error("needs_you is input, review or none");
-  const priority = field(input, "priority");
-  if (priority != null && !["high", "medium", "low"].includes(priority)) throw new Error("priority is high, medium or low");
-  const due = field(input, "due_on");
-  if (due != null && !realDay(due)) throw new Error("due_on is a date, YYYY-MM-DD");
   const resources = resourcesOf(input.resources);
   const waitingOn = field(input, "waiting_on");
   const until = input.until === undefined ? undefined : timeOf(input.until);
@@ -241,8 +246,6 @@ function fieldsOf(input: Record<string, unknown>): TaskFieldsInput {
     ...(needs !== undefined ? { needsKind: needs as "input" | "review" | null, ...(needsText !== undefined ? { needsText } : {}) } : {}),
     ...(typeof input.ready_to_close === "boolean" ? { proposedDone: input.ready_to_close, ...(doneNote !== undefined ? { doneNote } : {}) } : {}),
     ...(resources ? { resources } : {}),
-    ...(due !== undefined ? { dueOn: due } : {}),
-    ...(priority != null ? { priority: priority as TaskPriority } : {}),
   };
 }
 
@@ -275,11 +278,13 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
       const waiting = input.suggestions === true ? ctx.suggestions.waiting(row.userId, everything ? {} : { list }) : undefined;
       return {
         tasks: found.map((task) => taskForModel(task, everything ? ctx.listName(task.list) : undefined)),
-        ...(waiting ? { suggestions: waiting.map((s) => suggestionForModel(s, Date.now(), ctx.routineOf(row))) } : {}),
+        ...(waiting
+          ? { suggestions: waiting.map((s) => suggestionForModel(s, Date.now(), ctx.routineOf(row), everything ? ctx.listName(s.list) : undefined)) }
+          : {}),
       };
     }
     case "suggest_task":
-      return hangSuggestion(ctx.suggestions, row, ctx.routineOf(row), input);
+      return hangSuggestion(ctx.suggestions, row, ctx.routineOf(row), input, (assistant) => ctx.listOf(row, assistant));
     case "dismiss_suggestion": {
       const suggestion = ctx.suggestions.get(text("id") ?? "");
       const mine = row.kind === "run" ? row.ownerConversation : row.id;
@@ -292,30 +297,14 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
     case "save_task": {
       const id = text("id");
       const fields = fieldsOf(input);
-      const owner = text("whose");
-      if (owner !== undefined && owner !== "assistant" && owner !== "person") throw new Error("whose is assistant or person");
       const moveTo = text("list");
       const list = moveTo ? ctx.listOf(row, moveTo) : undefined;
       if (list && list !== row.id && !isMainId(row.id))
         throw clientError("Only Gooko moves a task to another assistant’s list", "只有 Gooko 能把任务移到别的助手的列表");
-      const parent = field(input, "parent");
-      if (parent) {
-        const above = own(parent);
-        // An open task on the same list, and not one that is (through its own parents) part of this one.
-        const loops = (from: TaskView | undefined, hops = 0): boolean =>
-          Boolean(from && id && hops < 20 && (from.id === id || loops(from.parentId ? tasks.get(from.parentId) : undefined, hops + 1)));
-        if (parent === id || above.archivedAt || above.doneAt || above.list !== (list ?? (id ? own(id).list : row.id)) || loops(above))
-          throw clientError("A task’s parent is another open task on the same list", "父任务必须是同一个列表上另一个未完成的任务");
-      }
       const hint = (task: TaskView) => (fields.waitingOn && task.parkedAt ? { note: WATCH_HINT } : {});
       if (id) {
         reachable(id);
-        const task = tasks.update(id, {
-          ...fields,
-          ...(owner ? { owner: owner as "assistant" | "person" } : {}),
-          ...(list ? { list } : {}),
-          ...(parent !== undefined ? { parentId: parent } : {}),
-        });
+        const task = tasks.update(id, { ...fields, ...(list ? { list } : {}) });
         return { task: taskForModel(task), ...hint(task) };
       }
       if (!fields.title) throw new Error("title is required for a new task");
@@ -329,16 +318,13 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
           task: taskForModel(existing),
           note: "This task is already on the list (nothing was added). Update it by its id if something changed.",
         };
-      const { title: _title, summary: _summary, resources: _resources, dueOn: _due, priority: _priority, ...marks } = fields;
+      const { title: _title, summary: _summary, resources: _resources, ...marks } = fields;
       const task = tasks.create({
         userId: row.userId,
         list: target,
         title: fields.title,
         ...(fields.summary ? { summary: fields.summary } : {}),
-        owner: owner === "person" ? "person" : "assistant",
-        ...(parent ? { parentId: parent } : {}),
-        ...(fields.dueOn ? { dueOn: fields.dueOn } : {}),
-        ...(fields.priority ? { priority: fields.priority } : {}),
+        owner: "assistant",
         sourceKind: "conversation",
         ...(source.key ? { sourceKey: source.key } : {}),
         ...(source.link ? { sourceLink: source.link } : {}),
@@ -370,7 +356,7 @@ export function handleTaskDialog(ctx: TaskDialogContext, row: ConversationRow, m
       if (!task) throw clientError("This session has no task", "这个会话没有任务");
       const fields = fieldsOf(input);
       // A session keeps its own task's standing; whose it is, where it is filed and what it is called stay its assistant's.
-      const { title: _title, dueOn: _due, priority: _priority, needsKind: _needs, needsText: _needsText, ...allowed } = fields;
+      const { title: _title, needsKind: _needs, needsText: _needsText, ...allowed } = fields;
       const updated = tasks.update(task.id, allowed, ctx.personStartedTurn(row.id) ? "session_person" : "session");
       return { task: taskForModel(updated), ...(allowed.waitingOn && updated.parkedAt ? { note: SESSION_WATCH_HINT } : {}) };
     }

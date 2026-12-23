@@ -15,6 +15,7 @@
       "!apps/desktop/src/assets/providers",
       "!apps/desktop/src/locales/*.json",
       "!docs",
+      "!evals/probes",
       "!**/*.md",
       "!**/*.yaml",
       "!**/*.yml"

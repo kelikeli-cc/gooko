@@ -1,7 +1,8 @@
 // Background memory capture after quiet conversation stretches (docs/memory.md):
 // After the person sends new messages, once the conversation has been quiet for 3 minutes (or after 10 new person
-// messages between turns), a tool-less headless Pi run reads the recent transcript since `capture:seq:<id>`, with what
-// memory/ already says about the things it touches, extracts durable corrections, preferences, decisions, dated plans
+// messages between turns), a tool-less headless Pi run reads the transcript since `capture:seq:<id>`, oldest first
+// (what does not fit is read by another run right after, and the watermark never passes a message the model was not
+// shown), with what memory/ already says about the things it touches, extracts durable corrections, preferences, decisions, dated plans
 // and changes to what memory holds, each ending with the `[#seq]` of the messages it rests on, appends them to
 // `memory/conversation-notes.md`, and commits only that file. Runs silently; failures leave the watermark unchanged and
 // post a note after 3 in a row.
@@ -17,7 +18,7 @@ import { readIdentity } from "../gooko/identity.ts";
 import type { GookoHome } from "../home.ts";
 import { replyLanguageOf } from "../reply-language.ts";
 import { loadSettings } from "../settings.ts";
-import { formatSourceMark, localDate, MEMORY_WORTH, NOTES_FILE, SECRET_LIKE, saveRemembered, splitSourceMark } from "../shared/memory-notes.ts";
+import { localDate, looksSecret, MEMORY_WORTH, NOTE_MAX_CHARS, NOTES_FILE, noteLine, saveRemembered } from "../shared/memory-notes.ts";
 import { safeSlice } from "../shared/message-format.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { pendingNotes } from "./dream.ts";
@@ -35,7 +36,7 @@ export const CAPTURE_MAX_MESSAGES = 40;
 export const CAPTURE_MAX_CHARS = 16_000;
 const MAX_SINGLE_MESSAGE_CHARS = 2_000;
 export const CAPTURE_MAX_LINES = 6;
-export const CAPTURE_MAX_LINE_CHARS = 300;
+export const CAPTURE_MAX_LINE_CHARS = NOTE_MAX_CHARS;
 /** What a capture run is shown of memory/ that the stretch touches. */
 export const CAPTURE_RELATED_CHARS = 4_000;
 const RELATED_PASSAGE_CHARS = 600;
@@ -53,7 +54,10 @@ export interface CaptureDialogueItem {
 export interface CaptureTranscript {
   readonly messages: readonly CaptureDialogueItem[];
   readonly personCount: number;
+  /** The newest entry read: every entry up to it was looked at. */
   readonly maxSeq: number;
+  /** Whether entries after `maxSeq` were left for the next capture (`maxMessages`, or the scan's bound). */
+  readonly more: boolean;
 }
 
 interface EntryLike {
@@ -104,12 +108,13 @@ export function countPersonMessagesSince(store: Store, conversationId: string, a
 }
 
 /**
- * Extracts up to the most recent `maxMessages` dialogue turns strictly after `afterSeq` (and `afterMs` when set),
- * oldest first: person messages (cleaned), peer assistant messages (tagged with sender), and final assistant replies
- * only (excluding intermediate tool calls and tool results).
+ * Extracts the first `maxMessages` dialogue turns strictly after `afterSeq` (and `afterMs` when set), oldest first:
+ * person messages (cleaned), peer assistant messages (tagged with sender), and final assistant replies only (excluding
+ * intermediate tool calls and tool results). Oldest first, so that what does not fit is what the next capture reads:
+ * `maxSeq` is the newest entry read (everything up to it was looked at), and `more` says entries are left after it.
  */
 export function extractCaptureTranscript(
-  store: Store,
+  store: Pick<Store, "entriesAfter" | "latestUserMessages" | "commandMetaBatch" | "conversation">,
   conversationId: string,
   afterSeq: number,
   options: { readonly maxMessages?: number; readonly afterMs?: number } = {},
@@ -117,33 +122,33 @@ export function extractCaptureTranscript(
   const maxMessages = options.maxMessages ?? CAPTURE_MAX_MESSAGES;
   const afterMs = options.afterMs ?? 0;
   const collected: CaptureDialogueItem[] = [];
+  let cursor = afterSeq;
+  if (afterMs > 0) {
+    // No watermark yet: start at the first person message of the lookback, not at the start of the conversation.
+    const first = store.latestUserMessages(conversationId, MAX_SCAN_ENTRIES, afterSeq, afterMs)[0];
+    if (!first) return { messages: [], personCount: 0, maxSeq: afterSeq, more: false };
+    cursor = Math.max(cursor, first.seq - 1);
+  }
   let maxSeq = afterSeq;
-  let beforeSeq = Number.MAX_SAFE_INTEGER;
   let scanned = 0;
+  let more = false;
 
-  while (collected.length < maxMessages && scanned < MAX_SCAN_ENTRIES) {
-    const batch = store.entries(conversationId, 200, beforeSeq);
+  scan: while (scanned < MAX_SCAN_ENTRIES) {
+    const batch = store.entriesAfter(conversationId, cursor, 200);
     if (batch.length === 0) break;
-    scanned += batch.length;
     const cmdMeta = store.commandMetaBatch(batch.map((r) => r.commandKey ?? ""));
-    const newestInBatch = batch[batch.length - 1]!.seq;
-    if (newestInBatch > maxSeq) maxSeq = newestInBatch;
-
-    let hitWatermark = false;
-    for (let i = batch.length - 1; i >= 0; i -= 1) {
-      const row = batch[i]!;
-      if (row.seq <= afterSeq) {
-        hitWatermark = true;
-        break;
+    for (const row of batch) {
+      if (collected.length >= maxMessages || scanned >= MAX_SCAN_ENTRIES) {
+        more = true;
+        break scan;
       }
+      scanned += 1;
+      cursor = row.seq;
+      maxSeq = row.seq;
       const entry = row.entry as EntryLike;
       if (afterMs > 0) {
         const ts = entry.timestamp ? Date.parse(entry.timestamp) : Number.NaN;
-        if (Number.isNaN(ts)) continue;
-        if (ts <= afterMs) {
-          hitWatermark = true;
-          break;
-        }
+        if (Number.isNaN(ts) || ts <= afterMs) continue;
       }
       if (entry.type !== "message" || !entry.message) continue;
       const msg = entry.message;
@@ -169,18 +174,19 @@ export function extractCaptureTranscript(
         if (!text) continue;
         collected.push({ seq: row.seq, role: "assistant", date, text });
       }
-      if (collected.length >= maxMessages) break;
     }
-    if (hitWatermark || batch.length < 200) break;
-    beforeSeq = batch[0]!.seq;
+    if (batch.length < 200) break;
   }
 
-  collected.reverse();
   const personCount = collected.filter((m) => m.role === "person").length;
-  return { messages: collected, personCount, maxSeq };
+  return { messages: collected, personCount, maxSeq, more };
 }
 
-/** Renders `messages` into a bounded transcript keeping the newest turns within `maxChars`. */
+/**
+ * Renders `messages` into a bounded transcript: the oldest turns that fit in `maxChars` (the newer ones are left for
+ * the next capture, `captureWatermark`). A message longer than 2,000 characters is clipped to its start, and the
+ * capture does not come back for the rest: an accepted limit.
+ */
 export function formatCaptureTranscript(
   messages: readonly CaptureDialogueItem[],
   actor: string,
@@ -188,31 +194,41 @@ export function formatCaptureTranscript(
 ): string {
   const maxChars = options.maxChars ?? CAPTURE_MAX_CHARS;
   const personLabel = options.personName?.trim() || "Person";
-  const lines = messages.map((item) => {
+  const kept: string[] = [];
+  let used = 0;
+  for (const item of messages) {
     const prefix = `[${item.date ? `${item.date} ` : ""}#${item.seq}] `;
     const speaker = item.role === "person" ? personLabel : item.role === "peer" ? `${item.senderName ?? "Assistant"} (another assistant)` : actor;
     const body = item.text.length > MAX_SINGLE_MESSAGE_CHARS ? `${safeSlice(item.text, 0, MAX_SINGLE_MESSAGE_CHARS - 1).trimEnd()}…` : item.text;
-    return `${prefix}${speaker}: ${body}`;
-  });
-  const kept: string[] = [];
-  let used = 0;
-  for (let i = lines.length - 1; i >= 0; i -= 1) {
-    const line = lines[i]!;
+    const line = `${prefix}${speaker}: ${body}`;
     const added = kept.length > 0 ? line.length + 1 : line.length;
     if (used + added > maxChars) {
+      // One line is always shown, so that a capture moves on.
       if (kept.length === 0) kept.push(safeSlice(line, 0, maxChars));
       break;
     }
     kept.push(line);
     used += added;
   }
-  kept.reverse();
   return kept.join("\n");
 }
 
-/** The seqs of the messages a rendered transcript still shows (the oldest are dropped past its budget). */
+/** The seqs of the messages a rendered transcript shows (the newest are left out past its budget). */
 export function shownSeqs(messages: readonly CaptureDialogueItem[], rendered: string): Set<number> {
   return new Set(messages.filter((m) => rendered.includes(`#${m.seq}] `)).map((m) => m.seq));
+}
+
+/**
+ * Where the next capture starts after this one, and whether it has more to read now: past the last message the model
+ * was shown, or, when it was shown all of them, past every entry read; never past a message it did not see.
+ */
+export function captureWatermark(transcript: CaptureTranscript, rendered: string): { readonly seq: number; readonly more: boolean } {
+  const shown = shownSeqs(transcript.messages, rendered);
+  const unshown = transcript.messages.find((m) => !shown.has(m.seq));
+  if (!unshown) return { seq: transcript.maxSeq, more: transcript.more };
+  const last = transcript.messages.filter((m) => shown.has(m.seq)).at(-1);
+  // Nothing shown at all (a budget too small for one line's start): no progress to come back for.
+  return last ? { seq: last.seq, more: true } : { seq: unshown.seq - 1, more: false };
 }
 
 /** System prompt for a background capture run (reuses `MEMORY_WORTH` without duplicating criteria). */
@@ -297,44 +313,23 @@ export function captureMessage(transcript: string, existingNotes: readonly strin
   ].join("\n\n");
 }
 
-function isValidCalendarDate(date: string): boolean {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  if (!m) return false;
-  const year = Number(m[1]);
-  const month = Number(m[2]);
-  const day = Number(m[3]);
-  const parsed = new Date(Date.UTC(year, month - 1, day));
-  return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day;
-}
-
 /**
  * Parses and validates the capture model's output:
- * - Any match against `SECRET_LIKE` discards the entire response (`rejectedSecret: true`).
- * - Accepts only `- YYYY-MM-DD …` lines with valid dates `<= today` (`- (none)` produces `[]`).
- * - Deduplicates, clips lines to 300 chars (keeping the source mark), and keeps at most 6 lines.
- * - With `sources` (the transcript's seqs), keeps only the source marks that point into it.
+ * - Anything shaped like a secret discards the entire response (`rejectedSecret: true`).
+ * - Accepts only lines in the shape of a note (`noteLine`: `- YYYY-MM-DD …`, a valid date `<= today`, clipped to 300
+ *   chars keeping the source mark); `- (none)` produces `[]`.
+ * - With `sources` (the seqs the model was shown), keeps only the source marks that point into them.
+ * - Deduplicates and keeps at most 6 lines.
  */
 export function parseCaptureOutput(raw: string, today: string, sources?: ReadonlySet<number>): { readonly lines: string[]; readonly rejectedSecret: boolean } {
-  if (SECRET_LIKE.some((pattern) => pattern.test(raw))) {
+  if (looksSecret(raw)) {
     return { lines: [], rejectedSecret: true };
   }
   const seen = new Set<string>();
   const lines: string[] = [];
   for (const rawLine of raw.split("\n")) {
-    const trimmed = rawLine.trim();
-    if (!trimmed || /^-\s*\(?none\)?\.?$/i.test(trimmed)) continue;
-    const match = /^-\s+(\d{4}-\d{2}-\d{2})\s+(.+)$/.exec(trimmed);
-    if (!match) continue;
-    const date = match[1]!;
-    if (!isValidCalendarDate(date) || date > today) continue;
-    const marked = splitSourceMark(match[2]!.replace(/\s+/g, " ").trim());
-    const body = marked.text;
-    if (body.length < 2) continue;
-    const mark = formatSourceMark(sources ? marked.seqs.filter((seq) => sources.has(seq)) : marked.seqs);
-    const full = `- ${date} ${body}`;
-    const room = CAPTURE_MAX_LINE_CHARS - mark.length;
-    const bounded = `${full.length > room ? `${safeSlice(full, 0, room - 1).trimEnd()}…` : full}${mark}`;
-    if (seen.has(bounded)) continue;
+    const bounded = noteLine(rawLine, today, sources);
+    if (!bounded || seen.has(bounded)) continue;
     seen.add(bounded);
     lines.push(bounded);
     if (lines.length >= CAPTURE_MAX_LINES) break;
@@ -448,13 +443,14 @@ export class CaptureRunner {
     if (this.#due(row, now, false)) this.#enqueue(id, now);
   }
 
-  #due(row: ConversationRow, now: number, checkActivityAge: boolean): boolean {
+  /** Whether a capture of `row` should run now; `backlog`: the rest of a stretch one just read, not held by the cooldown. */
+  #due(row: ConversationRow, now: number, checkActivityAge: boolean, backlog = false): boolean {
     const { store, host, home } = this.#deps;
     if ((row.kind !== "main" && row.kind !== "assistant") || row.status === "archived") return false;
     if (!loadSettings(home).memoryCapture.enabled || store.accounts.user(row.userId)?.status !== "active") return false;
     if (host.isBusy(row.id)) return false;
     const lastAt = Number(store.kvGet(`capture:at:${row.id}`)) || 0;
-    if (lastAt && now - lastAt < this.#cooldownMs()) return false;
+    if (!backlog && lastAt && now - lastAt < this.#cooldownMs()) return false;
     const { afterSeq, afterMs } = this.#cursor(row.id, now);
     const personCount = countPersonMessagesSince(store, row.id, afterSeq, this.#batchMessages(), afterMs);
     if (personCount === 0) return false;
@@ -487,8 +483,13 @@ export class CaptureRunner {
     return [...this.#queued].map((id) => `memory capture of ${id}`);
   }
 
-  whenIdle(): Promise<void> {
-    return this.#chain;
+  /** Resolves once no capture is queued, the ones a capture queued behind itself included. */
+  async whenIdle(): Promise<void> {
+    let chain: Promise<void>;
+    do {
+      chain = this.#chain;
+      await chain;
+    } while (chain !== this.#chain);
   }
 
   async stop(timeoutMs = 10_000): Promise<void> {
@@ -509,27 +510,37 @@ export class CaptureRunner {
     this.#timers.delete(id);
   }
 
-  #enqueue(id: string, at: number): void {
+  #enqueue(id: string, at: number, backlog = false): void {
     this.#clearTimer(id);
     this.#queued.add(id);
+    let more = false;
     this.#chain = this.#chain
-      .then(() => {
-        if (!this.#stopped && !this.#held) return this.#capture(id, Math.max(at, this.#now()));
+      .then(async () => {
+        if (!this.#stopped && !this.#held) more = await this.#capture(id, Math.max(at, this.#now()), backlog);
       })
       .catch((error) => console.error(`memory capture of ${id} failed:`, error))
       .finally(() => {
         this.#queued.delete(id);
+        // What the model could not be shown this time is read next, at once: the same quiet stretch, so the cooldown
+        // does not hold it (it still waits while the conversation is busy).
+        if (more && !this.#stopped && !this.#held) this.#enqueue(id, this.#now(), true);
       });
   }
 
-  async #capture(id: string, now: number): Promise<void> {
+  /** One capture; true when it read only part of what is new and the rest is to be captured next. */
+  async #capture(id: string, now: number, backlog = false): Promise<boolean> {
     const { store, home } = this.#deps;
     const row = store.conversation(id);
-    if (!row || !this.#due(row, now, false)) return;
+    if (!row || !this.#due(row, now, false, backlog)) return false;
 
     const { afterSeq, afterMs } = this.#cursor(id, now);
     const transcript = extractCaptureTranscript(store, id, afterSeq, { afterMs });
-    if (transcript.personCount === 0 || transcript.messages.length === 0) return;
+    if (transcript.personCount === 0 || transcript.messages.length === 0) {
+      // A stretch with nothing of the person's in it is not worth a run: past it, to what follows.
+      if (!transcript.more) return false;
+      store.kvSet(`capture:seq:${id}`, String(transcript.maxSeq));
+      return true;
+    }
 
     store.kvSet(`capture:at:${id}`, String(now));
     const runId = `run-capture-${randomBytes(4).toString("hex")}`;
@@ -538,9 +549,15 @@ export class CaptureRunner {
     const today = localDate(new Date(now));
     const language = replyLanguageOf(home, store, row.userId);
     const rendered = formatCaptureTranscript(transcript.messages, actor, { personName });
+    const shown = shownSeqs(transcript.messages, rendered);
+    const watermark = captureWatermark(transcript, rendered);
     const existingNotes = pendingNotes(row.cwd).all;
     const index = memoryIndex(row.cwd);
-    const related = relatedMemoryFor(store.memory, { conversationId: id, home: row.cwd }, transcript.messages);
+    const related = relatedMemoryFor(
+      store.memory,
+      { conversationId: id, home: row.cwd },
+      transcript.messages.filter((m) => shown.has(m.seq)),
+    );
 
     try {
       const job: CaptureJob = {
@@ -552,13 +569,13 @@ export class CaptureRunner {
       const outcome = await (this.#deps.runModel ?? ((j: CaptureJob) => this.#runPi(j)))(job);
       if (!outcome.ok) throw new Error(outcome.error ?? "capture run did not finish");
 
-      const parsed = parseCaptureOutput(outcome.reply ?? "", today, shownSeqs(transcript.messages, rendered));
+      const parsed = parseCaptureOutput(outcome.reply ?? "", today, shown);
       if (parsed.rejectedSecret) {
         console.warn(`capture ${id} discarded: output looked like a secret`);
       } else if (parsed.lines.length > 0) {
         await this.#whenQuiet(id);
         const current = store.conversation(id);
-        if (!current || current.status === "archived" || current.cwd !== row.cwd) return;
+        if (!current || current.status === "archived" || current.cwd !== row.cwd) return false;
         const added = saveRemembered(row.cwd, parsed.lines, today);
         if (added > 0) {
           await commitHomePaths(row.cwd, [NOTES_REL], `capture: ${added} notes`);
@@ -568,8 +585,9 @@ export class CaptureRunner {
         console.log(`capture ${id} 0 line(s)`);
       }
 
-      store.kvSet(`capture:seq:${id}`, String(transcript.maxSeq));
+      store.kvSet(`capture:seq:${id}`, String(watermark.seq));
       store.kvSet(`capture:failures:${id}`, "0");
+      return watermark.more;
     } catch (error) {
       const failures = (Number(store.kvGet(`capture:failures:${id}`)) || 0) + 1;
       store.kvSet(`capture:failures:${id}`, String(failures));
@@ -577,6 +595,7 @@ export class CaptureRunner {
         const reason = clip(errorText(error, "en"), 300);
         this.#deps.noteTo(id, `[Memory capture] Failed ${failures} times in a row; the last time: ${reason}.`);
       }
+      return false;
     }
   }
 

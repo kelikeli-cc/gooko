@@ -127,20 +127,23 @@ describe("the status line under the process timeline", () => {
 });
 
 describe("the status line's slot", () => {
+  const thought = { kind: "thinking" as const, text: "**Plan the run**" };
+
   it("is there for a live turn with its timeline open, and only then", () => {
-    assert.equal(statusSlot(true, true), true);
-    assert.equal(statusSlot(true, false), false);
-    assert.equal(statusSlot(false, true), false);
-    assert.equal(statusSlot(false, false), false);
+    assert.equal(statusSlot(true, true, [thought]), true);
+    assert.equal(statusSlot(true, false, [thought]), false);
+    assert.equal(statusSlot(false, true, [thought]), false);
   });
 
-  it("does not depend on whether the line has words", () => {
-    const cases = [[], [{ kind: "narration" as const }], [tool({ tail: "line 3" })], [{ kind: "thinking" as const, text: "**Plan the run**" }, tool()]];
-    assert.deepEqual(
-      cases.map((steps) => processStatus(steps, true, T0 + 3000) !== undefined),
-      [false, false, false, true],
-    );
-    // The slot takes no steps: the same answer for all of them.
-    assert.equal(statusSlot.length, 2);
+  it("leaves no empty line under tools that no thought led to", () => {
+    assert.equal(statusSlot(true, true, [tool({ status: "success" }), tool({ tail: "line 3" })]), false);
+    assert.equal(statusSlot(true, true, []), false);
+  });
+
+  it("stays from the first thought on, whatever comes after it, so the conversation does not move back", () => {
+    const steps = [tool({ status: "success" }), thought, tool(), tool({ status: "success" }), { kind: "narration" as const }];
+    const slots = steps.map((_, index) => statusSlot(true, true, steps.slice(0, index + 1)));
+    assert.deepEqual(slots, [false, true, true, true, true]);
+    assert.equal(statusSlot(true, true, [{ ...tool(), thought }]), true);
   });
 });

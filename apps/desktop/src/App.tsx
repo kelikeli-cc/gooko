@@ -583,7 +583,6 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
         onTaskPark={finish.park}
         onTaskUnpark={finish.unpark}
         onTaskRemove={finish.remove}
-        onTaskHand={finish.hand}
         onNewTask={onNewTask}
         onPage={setPage}
         onBackFromSettings={backFromSettings}

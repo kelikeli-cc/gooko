@@ -1,5 +1,5 @@
 // The "For you" page is a list: across projects, what waits on the
-// person now (stuck on you, your turn, new replies) under one line of what runs, then suggestions; what is set aside;
+// person now (waiting on you, new replies) under one line of what runs, then suggestions; what is set aside;
 // what is done. Every task is also in the sidebar, by project, which is where all of them are.
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -15,9 +15,7 @@ import {
   IconChevronRightMedium,
   IconEyeOpen,
   IconPencil,
-  IconRobot2,
   IconTrashCan,
-  IconUser,
 } from "@/icons/central";
 import { colors, motion, radii } from "@/theme/tokens.stylex";
 import type { SuggestionInfo, TaskInfo } from "../../../../../src/protocol.ts";
@@ -46,10 +44,7 @@ import {
 } from "./taskList.ts";
 import { useSuggestionActions, useTaskActions, useTaskListName, useTaskText } from "./taskText.ts";
 
-const ZONE_HEADING = { blocked: "tasks.section.blocked", yours: "tasks.section.yours", news: "tasks.section.news" } as const satisfies Record<
-  WaitingZone,
-  string
->;
+const ZONE_HEADING = { waiting: "tasks.section.waiting", news: "tasks.section.news" } as const satisfies Record<WaitingZone, string>;
 
 export function TasksPage({
   client,
@@ -156,10 +151,6 @@ export function TasksPage({
         : []),
       ...(session ? [{ label: t("tasks.openSession"), onSelect: () => onOpenConversation(session.id) }] : []),
       { label: t("tasks.details"), icon: IconPencil, onSelect: () => onOpenTask(task.id) },
-      ...(!isDone && task.owner === "person"
-        ? [{ label: t("tasks.handTo", { name: listName(task.list) }), icon: IconRobot2, onSelect: () => void actions.hand(task, "assistant") }]
-        : []),
-      ...(!isDone && task.owner === "assistant" ? [{ label: t("tasks.takeBack"), icon: IconUser, onSelect: () => void actions.hand(task, "person") }] : []),
       ...(isDone && session
         ? [{ label: t("tasks.cleanUp"), icon: IconArchive, divider: true, disabled: sessionBusy(session), onSelect: () => onCleanUp(session.id) }]
         : []),

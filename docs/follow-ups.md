@@ -37,18 +37,32 @@ A follow-up waits on something that has not happened yet: a reply, a review, a r
 
 Separate from routines: a coding session can have Gooko follow its open pull request (`src/sessions/pr-follow.ts`, a
 `BackgroundSource`). A follow-up acts on GitHub in the person's name (it pushes, answers and resolves threads), so it is
-opt-in, per pull request, and never starts on its own: saying yes to one PR does not follow another opened later in
-another of the session's worktrees.
+opt-in: per pull request (saying yes to one PR does not follow another opened later in another of the session's
+worktrees), or for every PR, which the person chooses once.
 
 - **Turning it on**: the person flips **Follow this PR** in the session's details (`session_pr_follow`), or tells the
-  agent, which calls `follow_pr`. Right after the agent opens a PR with `gh pr create`, the command's result tells it
-  (unless the session follows that PR already) to end that turn by asking, with `wrap_up` quick replies such as "Follow this
-  PR" / "Not now" in the person's language; on yes it calls `follow_pr`. It asks once per PR, not after later pushes.
+  agent, which calls `follow_pr`. When the agent has opened a PR, the tool's description has it end that turn by asking,
+  with `wrap_up` quick replies such as "Follow this PR" / "Not now" in the person's language; on yes it calls
+  `follow_pr`. It asks once per PR, not after later pushes. Gooko does not watch the agent's commands for a PR: one the
+  agent forgot to ask about is not followed until the person says so.
   `follow_pr` looks the PR up at once: without an open PR nothing is turned on and the agent says so. The PRs chosen
   are kept by address (`approved`): `follow_pr` adds the PR it names (the agent passes the address `gh pr create`
   printed; without one, the session's open PRs), the switch the PR shown beside it (a client that does not say: the
   session's own PR). Turned on before a PR was opened, the open PRs the next look finds are the ones chosen. Switched
   off beside one of several PRs followed, only that one stops; a PR followed again starts from a first look.
+- **Every PR, without asking**: a switch in Settings → Projects (each person's own, `autoFollowPrs`, off by default), and
+  in a project's settings "Default / On / Off" (`prFollow.auto` in `project.json`, which wins). Then, after each turn,
+  Gooko looks for open PRs on the session's branches and takes them up by itself (`#takeUp`), and one its badge shows as
+  open is taken up when the badge is read: so also the PRs open when it was switched on, and a draft once it is ready
+  for review. Never one another account opened (a colleague's branch checked out to review), nor one the person stopped
+  following (`declined`: by the switch or `unfollow_pr`) until they turn it on again; `unfollow_pr` without an address
+  is a no to all of the session's (`declinedAll`), as the PR may have been opened a moment ago. What is on a PR a day old at most
+  is news, as reviews may have come while the turn that opened it ran. The agent is told not to ask
+  (`GOOKO_PR_FOLLOW=auto`, read when its process starts).
+- **A PR that stalls**: a followed one nothing moved on for two working days (no push, no word) is handed over once more
+  for that head, if something the session could settle stands in its way: a failing check, a conflict, an open review
+  thread (`stalledFeedback`). One that only waits for a review or a merge wakes nobody; the morning brief says whom or
+  what it waits for, and does so for the person's open PRs that no session follows too.
 - **What it watches**: from the moment it is turned on (what is on the PR already is not news), a failing check, a
   merge conflict, reviews and comments of the repository's people, and review threads. A round is handed over when the
   head's checks finished and nobody wrote for 5 minutes, at the latest 20 minutes after its first item
@@ -58,10 +72,16 @@ another of the session's worktrees.
 - **Cost**: only followed sessions are looked at: every 3 minutes, and a followed session without a known open PR is
   asked for one every 15 minutes and after each of its turns. A session nobody chose to follow is never looked for a PR,
   but a PR its badge shows as open is still read every 15 minutes at most (one batched query, `refreshBadges`), so a
-  merge on GitHub still shows and still makes its task ready to close; nothing is done about that PR.
+  merge on GitHub still shows and still finishes its task; nothing is done about that PR.
+- **After the merge** (`src/tasks/tasks.ts` `prMerged`, `src/tasks/cleanup.ts`): once the session's PR is merged and no
+  other it follows is open, its task is finished by the server, without a notification. One whose session left a to-do
+  is ready to close first and finished a day later: the line is most often the ask to merge, but may name what comes
+  after it. Another turn in the session opens the task again. The session is archived a day after its last word and its
+  task's end, never while a PR of it is open, followed or not (`hasOpenPr` asks GitHub for its other worktrees).
 - **When it ends**: `unfollow_pr` (named, that PR alone), the switch, or the PR found merged or closed with no other
   followed PR open or still to be looked at (one chosen a moment ago).
-  A round not yet sent is dropped then.
+  A round not yet sent is dropped then. A chosen PR that none of the session's folders is on any more is read by its
+  address, so its end is seen too.
 - **State**: `pr-follow:<session>` in the kv table, with `on: true` or `on: false` written out. A state from before
   following was opt-in (no `on`) is upgraded once at start: followed if it had looked at a PR and was not switched off,
   otherwise not. A followed state from before PRs were chosen one by one (no `approved`) follows the PRs it had looked at.
@@ -83,6 +103,8 @@ Each person can pause all of their own scheduled tasks (the switch in Settings �
 `routinesPaused` in their personal settings). While paused, a repeating task lets its times pass and does not catch up
 with a burst after resuming; one-off tasks and follow-ups stay pending and run after resuming; running a task by hand
 is not affected. An assistant is told about the pause by `list_schedules` and when it saves a task.
+A task whose model's login has expired stays due instead, and runs once after the owner signs in again
+(`src/model-auth/live.ts`).
 
 ## Built-in routines
 
@@ -96,7 +118,8 @@ and turned on in Settings → Schedules (`BUILTIN_SCHEDULES`, `src/routines/buil
 
 Both only read: integrations, `gh` and the task list. They send no messages, post no comments and change nothing; a
 step they could take becomes a suggestion (`suggest_task`), not part of a notification. They see only the apps that
-are already connected.
+are already connected. Work in another assistant's area goes on that assistant's list (`list`), so starting it opens a
+session of that assistant; only Gooko and its routines may name another.
 
 The daytime check keeps no record of what it has said. The server allows one suggestion per source and refuses, with
 the reason, a suggestion for a source that is already a task, for one the person dismissed (for a quiet period), and

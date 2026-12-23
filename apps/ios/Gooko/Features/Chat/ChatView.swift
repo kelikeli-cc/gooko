@@ -59,6 +59,7 @@ public struct ChatView: View {
 
     @State private var isInputFocused = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.switchConversation) private var switchConversation
 
     public init(
         appState: AppState,
@@ -119,9 +120,23 @@ public struct ChatView: View {
             trailing: 0)
     }
 
+    /// An assistant's chat: the one before it, on a button in the bar.
+    private var otherAssistant: ConversationInfo? {
+        guard switchConversation != nil, !isArchived, ["main", "assistant"].contains(conversationInfo?.kind) else {
+            return nil
+        }
+        return RecentAssistants.other(
+            than: conversationId, recent: appState.recentAssistantIds, assistants: appState.conversations.homeAssistants
+        )
+    }
+
+    /// On the back button. Not the assistants when the bar has their dots, nor finished tasks, which Home says nothing of.
     private var otherUnreadCount: Int {
-        appState.conversations.reduce(0) { count, conv in
-            (conv.id != conversationId && conv.setup != "archived" && conv.unread) ? count + 1 : count
+        let shown =
+            appState.tasks.filter(\.isDone).compactMap(\.sessionId)
+            + (otherAssistant == nil ? [] : appState.conversations.homeAssistants.map(\.id))
+        return appState.conversations.count {
+            $0.unread && $0.id != conversationId && $0.setup != "archived" && !shown.contains($0.id)
         }
     }
 
@@ -376,6 +391,9 @@ public struct ChatView: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 6) {
+                    ChatJobsPill(
+                        appState: appState, conversationId: conversationId,
+                        running: isArchived ? 0 : conversationInfo?.runningJobs ?? 0, isTyping: isInputFocused)
                     if !viewModel.interrupted.isEmpty {
                         interruptedBanner
                             .padding(.horizontal, 16)
@@ -566,22 +584,7 @@ public struct ChatView: View {
             .toolbar {
                 if otherUnreadCount > 0 {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button {
-                            dismiss()
-                        } label: {
-                            HStack(spacing: 5) {
-                                Image(systemName: "chevron.left")
-                                    .font(GookoFont.bodySemibold)
-                                Text(otherUnreadCount > 99 ? "99+" : "\(otherUnreadCount)")
-                                    .font(GookoFont.badgeSemibold)
-                                    .monospacedDigit()
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, otherUnreadCount > 9 ? 5.5 : 0)
-                                    .frame(minWidth: 20, minHeight: 20)
-                                    .background(Color.blue, in: Capsule())
-                            }
-                        }
-                        .accessibilityLabel(L10n.t("chat.backWithUnread", otherUnreadCount))
+                        ChatBackButton(unread: otherUnreadCount) { dismiss() }
                     }
                 }
                 ToolbarItem(placement: .principal) {
@@ -592,31 +595,25 @@ public struct ChatView: View {
                         assistant: assistantInfo,
                         archivedTitle: archivedTitle,
                         isArchived: isArchived,
+                        other: otherAssistant,
+                        onSearch: toggleInChatSearch,
                         onLeave: { isInputFocused = false },
                         onOpenDetail: { showSessionDetail = true }
                     )
                 }
                 .sharedBackgroundVisibility(.hidden)
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        isInputFocused = false
-                        showInChatSearch.toggle()
-                        if showInChatSearch {
-                            isSearchFieldFocused = true
-                        } else {
-                            inChatJumpTask?.cancel()
-                            inChatJumpTask = nil
-                            isSearchFieldFocused = false
-                            inChatQuery = ""
-                            inChatMatches = []
-                            inChatTotalMatches = 0
-                            inChatMatchIndex = 0
-                            inChatSearching = false
-                        }
-                    } label: {
-                        Image(systemName: "magnifyingglass")
+                if let otherAssistant {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        ChatSwitchButton(
+                            other: otherAssistant,
+                            spec: appState.assistants.first { $0.conversationId == otherAssistant.id }?.avatar)
                     }
-                    .accessibilityLabel(L10n.t("chat.searchInChatA11y"))
+                    .sharedBackgroundVisibility(.hidden)
+                } else {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button(action: toggleInChatSearch) { Image(systemName: "magnifyingglass") }
+                            .accessibilityLabel(L10n.t("chat.searchInChatA11y"))
+                    }
                 }
             }
             .sheet(isPresented: $showSessionDetail) {
@@ -777,18 +774,22 @@ public struct ChatView: View {
             matchIndex: inChatMatchIndex,
             onStepOlder: { stepInChatMatch(delta: 1) },
             onStepNewer: { stepInChatMatch(delta: -1) },
-            onClose: {
-                inChatJumpTask?.cancel()
-                inChatJumpTask = nil
-                showInChatSearch = false
-                inChatQuery = ""
-                inChatMatches = []
-                inChatTotalMatches = 0
-                inChatMatchIndex = 0
-                inChatSearching = false
-                isSearchFieldFocused = false
-            }
+            onClose: toggleInChatSearch
         )
+    }
+
+    private func toggleInChatSearch() {
+        isInputFocused = false
+        showInChatSearch.toggle()
+        isSearchFieldFocused = showInChatSearch
+        guard !showInChatSearch else { return }
+        inChatJumpTask?.cancel()
+        inChatJumpTask = nil
+        inChatQuery = ""
+        inChatMatches = []
+        inChatTotalMatches = 0
+        inChatMatchIndex = 0
+        inChatSearching = false
     }
 
     private func stepInChatMatch(delta: Int) {

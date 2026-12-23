@@ -3,14 +3,12 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { memo } from "react";
-import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
-import { IconCheckmark1, IconSquareBehindSquare1 } from "@/icons/central";
 import { colors, radii, typography } from "@/theme/tokens.stylex";
 import type { ParsedJobOutcome, ParsedSystemTrigger } from "../../../../../src/shared/timeline-events.ts";
 import type { GookoClient } from "../../client.ts";
+import { CopyButton } from "../../components/CopyButton.tsx";
 import { Markdown } from "../../components/Markdown.tsx";
 import { useT } from "../../i18n.ts";
-import { Icon } from "../../icon.tsx";
 import { NotesLine } from "./NotesLine.tsx";
 
 type T = ReturnType<typeof useT>;
@@ -78,7 +76,6 @@ export function formatTriggersHeadline(triggers: readonly ParsedSystemTrigger[],
 
 function JobOutcomeBlock({ job }: { job: ParsedJobOutcome }) {
   const t = useT();
-  const pathCopy = useCopyFeedback();
   const statusText = job.exitCode !== undefined ? t("chat.jobExitCode", { code: job.exitCode }) : job.failed ? t("chat.step.failed") : t("chat.resultDone");
   const meta = [statusText, job.duration].filter(Boolean).join(" · ");
 
@@ -95,9 +92,7 @@ function JobOutcomeBlock({ job }: { job: ParsedJobOutcome }) {
           <span {...stylex.props(styles.pathText)} title={job.logPath}>
             {job.logPath}
           </span>
-          <button type="button" {...stylex.props(styles.copyBtn)} aria-label={t("chat.copyLogPath")} onClick={() => void pathCopy.copy(job.logPath!)}>
-            <Icon icon={pathCopy.copied ? IconCheckmark1 : IconSquareBehindSquare1} size={11} />
-          </button>
+          <CopyButton value={job.logPath} label={t("chat.copyLogPath")} />
         </div>
       )}
       {job.tail && (
@@ -257,25 +252,5 @@ const styles = stylex.create({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-  },
-  copyBtn: {
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    width: 20,
-    height: 20,
-    flexShrink: 0,
-    borderWidth: 0,
-    borderRadius: radii.xs,
-    backgroundColor: {
-      default: "transparent",
-      ":hover": colors.hover,
-    },
-    color: {
-      default: colors.muted,
-      ":hover": colors.ink,
-    },
-    transitionProperty: "background-color, color",
-    transitionDuration: "120ms",
   },
 });

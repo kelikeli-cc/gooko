@@ -48,7 +48,7 @@ enum TaskText {
         case .ready:
             return said.map { L10n.t("tasks.reason.readyLine", $0) } ?? word(.ready)
         case .due:
-            return due(task, now: now)?.text ?? word(.due)
+            return word(.due)
         case .running:
             // At work on its own: what it says it is doing; anything else (queued, checks, handing back) is said.
             guard task.activity == nil || task.activity == "running" else { return activity(task, listName: listName) }
@@ -98,31 +98,12 @@ enum TaskText {
         L10n.t(task.auto == true ? "tasks.restore" : "tasks.reopen")
     }
 
-    /// The heading of a section of "For you".
-    static func zoneTitle(_ attention: TaskAttention) -> String {
-        switch attention {
-        case .blocked: L10n.t("tasks.section.blocked")
-        case .yours: L10n.t("tasks.section.yours")
-        case .news: L10n.t("tasks.section.news")
-        default: ""
+    static func shelfTitle(_ shelf: TaskInbox.Shelf) -> String {
+        switch shelf {
+        case .running: L10n.t("tasks.shelf.running")
+        case .parked: L10n.t("tasks.shelf.parked")
+        case .done: L10n.t("tasks.shelf.done")
         }
-    }
-
-    /// The day a `YYYY-MM-DD` names, where the person is. Read by hand: this runs for every row drawn.
-    static func day(_ dueOn: String) -> Date? {
-        TaskDate.parseDay(dueOn)
-    }
-
-    /// Its date against today; nothing once it is done. `late`: the day has passed. `short`: the day alone (a row).
-    static func due(_ task: TaskInfo, short: Bool = false, now: Date = Date()) -> (text: String, late: Bool)? {
-        guard let dueOn = task.dueOn, !task.isDone, let day = day(dueOn) else { return nil }
-        let cal = TaskDate.gregorianCalendar()
-        let today = cal.startOfDay(for: now)
-        let isToday = cal.isDate(day, inSameDayAs: today)
-        let date = day.formatted(.dateTime.month(.abbreviated).day().locale(L10n.currentLocale))
-        if short { return (isToday ? L10n.t("tasks.today") : date, day < today && !isToday) }
-        if isToday { return (L10n.t("tasks.dueToday"), false) }
-        return day < today ? (L10n.t("tasks.overdue", date), true) : (L10n.t("tasks.due", date), false)
     }
 
     /// A link as a card shows it: what it points at, not its whole address (apps/desktop/src/views/tasks/taskGroups.ts).
@@ -162,120 +143,80 @@ enum TaskText {
     }
 }
 
-/// The list (the desktop's "For you" page): what needs the person now, in
-/// three places (stopped on them, their turn, new replies) under one row of what is running, then the suggestions; what
-/// is set aside; what is done. A swipe right finishes a task, a swipe left sets it aside until a time.
+/// "For you": what waits on the person, most pressing first, then the suggestions. The rest needs nothing from them: a
+/// row each at the end leads to what is running, set aside and done (`TaskShelfView`). Nothing here has a mark, as all
+/// of it asks for them; the line under a title says why, in red when the task has stopped on them.
 struct TasksView: View {
     @Bindable var appState: AppState
     let onOpenConversation: (String) -> Void
 
-    @State private var filter: TaskInbox.Filter = .waiting
     @State private var desk = TaskDesk()
     @State private var suggestionDetail: SuggestionInfo?
-    @State private var showRunning = false
     @State private var showAllSuggestions = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let homeId = appState.homeConversationId
-        let projectTitle = Dictionary(
-            appState.projects.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
         let tasks = appState.tasks
         let waiting = TaskInbox.waiting(tasks)
-        let running = TaskInbox.running(tasks)
-        let parked = TaskInbox.parked(tasks)
-        let done = TaskInbox.done(tasks)
         let suggested = appState.suggestions
         let shownSuggestions = showAllSuggestions ? suggested : Array(suggested.prefix(TaskInbox.suggestionsShown))
-        let isConnected = appState.connectionStatus == .connected
-        let waitingCount = waiting.reduce(0) { $0 + $1.tasks.count }
-
-        // Where a row is filed: its project, else the assistant whose list it is on (unless the person's Gooko).
-        let filed: (TaskInfo) -> String? = { task in
-            task.project.flatMap { projectTitle[$0] }
-                ?? (task.list != homeId ? appState.taskListName(task.list) : nil)
-        }
-        let who: (String) -> String? = { list in list != homeId ? appState.taskListName(list) : nil }
+        let shelves = TaskInbox.Shelf.allCases.map { ($0, TaskInbox.on($0, tasks).count) }.filter { $0.1 > 0 }
 
         List {
-            Section {
-                Picker(L10n.t("tasks.title"), selection: $filter) {
-                    Text(Self.filterLabel(L10n.t("tasks.filter.waiting"), count: waitingCount))
-                        .tag(TaskInbox.Filter.waiting)
-                    Text(Self.filterLabel(L10n.t("tasks.filter.parked"), count: parked.count))
-                        .tag(TaskInbox.Filter.parked)
-                    Text(L10n.t("tasks.filter.done")).tag(TaskInbox.Filter.done)
+            if !waiting.isEmpty {
+                Section {
+                    TaskRows(
+                        tasks: waiting, appState: appState, desk: desk, listName: appState.taskListName,
+                        filed: appState.filedUnder, marked: false, onOpenConversation: onOpenConversation)
                 }
-                .pickerStyle(.segmented)
-                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 0, trailing: 16))
+                .listSectionSeparator(.hidden)
+            } else if suggested.isEmpty {
+                // A row, not over the list: what is running or set aside is still there to go to.
+                ContentUnavailableView {
+                    Label(L10n.t("tasks.inboxEmpty"), systemImage: "checkmark.circle")
+                } description: {
+                    Text(L10n.t("tasks.inboxEmptyHint"))
+                }
                 .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
             }
-            .listSectionSeparator(.hidden)
-            // The filters sit over what they pick, not a section apart from it.
-            .listSectionSpacing(6)
-
-            switch filter {
-            case .waiting:
-                if !running.isEmpty {
-                    runningSection(running, filed: filed)
+            if !suggested.isEmpty {
+                SuggestionsSection(
+                    suggestions: shownSuggestions,
+                    hidden: suggested.count - shownSuggestions.count,
+                    who: { $0.list != appState.homeConversationId ? appState.taskListName($0.list) : nil },
+                    isConnected: appState.connectionStatus == .connected,
+                    onOpen: { suggestionDetail = $0 },
+                    onShowAll: { showAllSuggestions = true },
+                    answer: { method, params in desk.request(appState, method, params) }
+                )
+            }
+            if !shelves.isEmpty {
+                Section {
+                    ForEach(shelves, id: \.0) { shelf, count in
+                        NavigationLink(value: HomeRoute.tasks(shelf)) {
+                            HStack(spacing: 8) {
+                                Text(TaskText.shelfTitle(shelf)).font(GookoFont.body)
+                                Spacer(minLength: 4)
+                                // How many were ever done says nothing.
+                                if shelf != .done {
+                                    Text(verbatim: "\(count)")
+                                        .font(GookoFont.secondary)
+                                        .monospacedDigit()
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .gookoListRow()
+                    }
+                } header: {
+                    gookoListHeader(L10n.t("tasks.section.other"))
                 }
-                // Headings only tell places apart: with one place, there is none.
-                ForEach(waiting) { group in
-                    taskSection(
-                        waiting.count > 1 ? TaskText.zoneTitle(group.attention) : nil, tasks: group.tasks,
-                        filed: filed)
-                }
-                if !suggested.isEmpty {
-                    SuggestionsSection(
-                        suggestions: shownSuggestions,
-                        hidden: suggested.count - shownSuggestions.count,
-                        who: { who($0.list) },
-                        isConnected: isConnected,
-                        onOpen: { suggestionDetail = $0 },
-                        onShowAll: { showAllSuggestions = true },
-                        answer: { method, params in desk.request(appState, method, params) }
-                    )
-                }
-            case .parked:
-                if !parked.isEmpty {
-                    taskSection(nil, tasks: parked, filed: filed)
-                }
-            case .done:
-                if !done.isEmpty {
-                    taskSection(nil, tasks: done, filed: filed)
-                }
+                .listSectionSeparator(.hidden)
             }
         }
         .listStyle(.plain)
         .listSectionSpacing(.compact)
-        .overlay {
-            switch filter {
-            case .waiting:
-                // Not over the row of what is running: that row is on the list, so it is not empty.
-                if waiting.isEmpty && suggested.isEmpty && running.isEmpty {
-                    ContentUnavailableView {
-                        Label(L10n.t("tasks.inboxEmpty"), systemImage: "checkmark.circle")
-                    } description: {
-                        Text(L10n.t("tasks.inboxEmptyHint"))
-                    }
-                }
-            case .parked:
-                if parked.isEmpty {
-                    ContentUnavailableView {
-                        Label(L10n.t("tasks.parkedEmpty"), systemImage: "moon.zzz")
-                    }
-                }
-            case .done:
-                if done.isEmpty {
-                    ContentUnavailableView {
-                        Label(L10n.t("tasks.doneEmpty"), systemImage: "checkmark.circle")
-                    }
-                }
-            }
-        }
         .refreshable { await appState.refresh() }
-        .navigationTitle(L10n.t("tasks.title"))
+        .navigationTitle(L10n.t("home.inbox"))
         .toolbarTitleDisplayMode(.inlineLarge)
         .taskDesk(desk, appState: appState, listName: appState.taskListName)
         .sheet(item: $suggestionDetail) { suggestion in
@@ -283,98 +224,61 @@ struct TasksView: View {
                 appState: appState, opened: suggestion, listName: appState.taskListName, onStarted: onOpenConversation)
         }
     }
+}
 
-    /// A filter's name with how many it holds, when it holds any.
-    private static func filterLabel(_ name: String, count: Int) -> String {
-        count > 0 ? "\(name) \(count)" : name
-    }
+/// What is running, set aside or done, a page each behind "For you".
+struct TaskShelfView: View {
+    @Bindable var appState: AppState
+    let shelf: TaskInbox.Shelf
+    let onOpenConversation: (String) -> Void
+    @State private var desk = TaskDesk()
 
-    @ViewBuilder
-    private func taskSection(
-        _ title: String?,
-        tasks: [TaskInfo],
-        filed: @escaping (TaskInfo) -> String?
-    ) -> some View {
-        if let title {
-            Section {
-                TaskRows(
-                    tasks: tasks, appState: appState, desk: desk, listName: appState.taskListName, filed: filed,
-                    onOpenConversation: onOpenConversation)
-            } header: {
-                gookoListHeader(title)
-            }
-            .listSectionSeparator(.hidden)
-        } else {
-            Section {
-                TaskRows(
-                    tasks: tasks, appState: appState, desk: desk, listName: appState.taskListName, filed: filed,
-                    onOpenConversation: onOpenConversation)
-            }
+    var body: some View {
+        let tasks = TaskInbox.on(shelf, appState.tasks)
+        List {
+            TaskRows(
+                tasks: tasks, appState: appState, desk: desk, listName: appState.taskListName,
+                filed: appState.filedUnder, marked: false, onOpenConversation: onOpenConversation
+            )
             .listSectionSeparator(.hidden)
         }
-    }
-
-    /// What is running, as one row ("2 running" and their names) that opens to their rows: it needs nothing from the
-    /// person, so it takes no more room than that until asked.
-    private func runningSection(_ running: [TaskInfo], filed: @escaping (TaskInfo) -> String?) -> some View {
-        Section {
-            Button {
-                if reduceMotion {
-                    showRunning.toggle()
-                } else {
-                    withAnimation(.snappy(duration: 0.22)) { showRunning.toggle() }
+        .listStyle(.plain)
+        .overlay {
+            if tasks.isEmpty {
+                switch shelf {
+                case .running:
+                    ContentUnavailableView(L10n.t("tasks.runningEmpty"), systemImage: "checkmark.circle")
+                case .parked: ContentUnavailableView(L10n.t("tasks.parkedEmpty"), systemImage: "moon.zzz")
+                case .done: ContentUnavailableView(L10n.t("tasks.doneEmpty"), systemImage: "checkmark.circle")
                 }
-            } label: {
-                HStack(alignment: .center, spacing: TaskRow.markGap) {
-                    QuietActivityDot(size: 5)
-                        .accessibilityHidden(true)
-                        .frame(width: TaskRow.markSlotWidth)
-                    Text(L10n.plural("tasks.runningCount", count: running.count))
-                        .font(GookoFont.bodyMedium)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .layoutPriority(1)
-                    if !showRunning {
-                        Text(running.map(\.title).joined(separator: " · "))
-                            .font(GookoFont.secondary)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 4)
-                    Image(systemName: showRunning ? "chevron.down" : "chevron.right")
-                        .font(GookoFont.badgeSemibold)
-                        .foregroundStyle(Color(uiColor: .tertiaryLabel))
-                        .accessibilityHidden(true)
-                }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.pressable)
-            .gookoListRow(leading: TaskRow.leadingInset, separatorFrom: TaskRow.textLeadingOffset)
-            if showRunning {
-                TaskRows(
-                    tasks: running, appState: appState, desk: desk, listName: appState.taskListName, filed: filed,
-                    onOpenConversation: onOpenConversation)
             }
         }
-        .listSectionSeparator(.hidden)
+        .refreshable { await appState.refresh() }
+        .navigationTitle(TaskText.shelfTitle(shelf))
+        .toolbarTitleDisplayMode(.inline)
+        .taskDesk(desk, appState: appState, listName: appState.taskListName)
     }
 }
 
-/// A task's mark, the same on the list and on the map: a red dot for what has stopped on the person, a ring for their
-/// turn, a small blue dot for a reply they have not read, a breathing dot for work under way, nothing for the rest.
+extension AppState {
+    /// Where a row on "For you" is filed: its project, else the assistant whose list it is on (unless the person's Gooko).
+    func filedUnder(_ task: TaskInfo) -> String? {
+        projects.first { $0.id == task.project }?.title
+            ?? (task.list != homeConversationId ? taskListName(task.list) : nil)
+    }
+}
+
+/// A task's mark on a project's page and in search: a red dot for what waits on the person (stopped on them or their
+/// turn: one thing to them), a small blue dot for a reply they have not read, a breathing dot for work under way,
+/// nothing for the rest.
 struct TaskMark: View {
     let attention: TaskAttention
 
     var body: some View {
         switch attention {
-        case .blocked:
+        case .blocked, .yours:
             Circle().fill(.red)
                 .frame(width: 7, height: 7)
-                .accessibilityHidden(true)
-        case .yours:
-            Circle().strokeBorder(Color(uiColor: .label), lineWidth: 1.5)
-                .frame(width: 8, height: 8)
                 .accessibilityHidden(true)
         case .news:
             Circle().fill(.blue)
@@ -393,7 +297,7 @@ struct TaskMark: View {
     }
 }
 
-/// A task in the list: strictly 2-line rhythm aligned to the unified 16pt/36pt Home rail.
+/// A task in a list, two lines: its title and time, then where it is filed and what there is to say of it.
 struct TaskRow: View {
     /// Unified leading rail: 16pt outer inset + 12pt mark slot + 8pt gap = 36pt text rail (flush with project names).
     nonisolated static let leadingInset: CGFloat = 16
@@ -402,86 +306,41 @@ struct TaskRow: View {
     nonisolated static let textLeadingOffset: CGFloat = markSlotWidth + markGap
 
     let task: TaskInfo
-    /// Concise single-line subtitle under the title.
     var line = ""
-    /// Optional project or assistant name, placed at the trailing edge of line 2 when scopes vary.
+    /// Its project or assistant, where the list has several.
     var who: String?
+    /// Whether it has its mark (`TaskMark`). Without one, words in the second line say that it has stopped on the person.
+    var marked = true
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let second = line
-        let due = TaskText.due(task, short: true)
-        let timeText = task.updatedAt > 0 ? ConversationRow.compactRelativeTime(fromMillis: task.updatedAt) : nil
+        let large = dynamicTypeSize.isAccessibilitySize
+        let second = secondLine
         HStack(alignment: .top, spacing: Self.markGap) {
-            // Centered on the title's single line at every Dynamic Type size.
-            ZStack {
-                Text(" ").font(GookoFont.bodyMedium).hidden()
-                TaskMark(attention: task.attention)
+            if marked {
+                // Centered on the title's single line at every Dynamic Type size.
+                ZStack {
+                    Text(" ").font(GookoFont.bodyMedium).hidden()
+                    TaskMark(attention: task.attention)
+                }
+                .frame(width: Self.markSlotWidth)
             }
-            .frame(width: Self.markSlotWidth)
-
             VStack(alignment: .leading, spacing: 3) {
-                if dynamicTypeSize.isAccessibilitySize {
-                    Text(task.title)
-                        .font(task.isDone ? GookoFont.body : GookoFont.bodyMedium)
-                        .foregroundStyle(task.isDone ? .secondary : .primary)
-                        .lineLimit(2)
-                    if due != nil || timeText != nil {
-                        trailingMeta(due: due, timeText: timeText)
-                    }
+                if large {
+                    title.lineLimit(2)
+                    time
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(task.title)
-                            .font(task.isDone ? GookoFont.body : GookoFont.bodyMedium)
-                            .foregroundStyle(task.isDone ? .secondary : .primary)
-                            .lineLimit(1)
-                            .layoutPriority(1)
+                        title.lineLimit(1).layoutPriority(1)
                         Spacer(minLength: 4)
-                        if due != nil || timeText != nil {
-                            trailingMeta(due: due, timeText: timeText)
-                        }
+                        time
                     }
                 }
-
-                if !second.isEmpty || who != nil {
-                    if dynamicTypeSize.isAccessibilitySize {
-                        VStack(alignment: .leading, spacing: 2) {
-                            if !second.isEmpty {
-                                Text(second)
-                                    .font(GookoFont.secondary)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(2)
-                            }
-                            if let who {
-                                Text(who)
-                                    .font(GookoFont.meta)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                        }
-                    } else {
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            if !second.isEmpty {
-                                Text(second)
-                                    .font(GookoFont.secondary)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                    .layoutPriority(1)
-                                if who != nil { Spacer(minLength: 4) }
-                            }
-                            if let who {
-                                // A short name: it keeps its own width (up to the cap) before the line beside it does.
-                                CappedWidth(max: 110) {
-                                    Text(who)
-                                        .font(GookoFont.meta)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                        .truncationMode(.tail)
-                                }
-                                .layoutPriority(2)
-                            }
-                        }
-                    }
+                if !second.characters.isEmpty {
+                    Text(second)
+                        .font(GookoFont.secondary)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(large ? 2 : 1)
                 }
             }
             // Fills the row itself: a trailing spacer would add the stack's 8pt gap on the right edge.
@@ -490,37 +349,33 @@ struct TaskRow: View {
         .contentShape(Rectangle())
     }
 
+    private var title: some View {
+        Text(task.title)
+            .font(task.isDone ? GookoFont.body : GookoFont.bodyMedium)
+            .foregroundStyle(task.isDone ? .secondary : .primary)
+    }
+
+    /// When it last changed.
     @ViewBuilder
-    private func trailingMeta(due: (text: String, late: Bool)?, timeText: String?) -> some View {
-        HStack(spacing: 6) {
-            if let due {
-                Text(due.text)
-                    .font(GookoFont.metaDigits)
-                    .foregroundStyle(due.late ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-            } else if let timeText {
-                Text(timeText)
-                    .font(GookoFont.metaDigits)
-                    .foregroundStyle(.secondary)
-            }
+    private var time: some View {
+        if task.updatedAt > 0 {
+            Text(ConversationRow.compactRelativeTime(fromMillis: task.updatedAt))
+                .font(GookoFont.metaDigits)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
-        .lineLimit(1)
-        .fixedSize(horizontal: true, vertical: false)
-    }
-}
-
-/// Its content at its own width, never wider than `max`: unlike `.frame(maxWidth:)`, it does not grow to the cap
-/// when offered more, so a short name beside a long line takes only what it needs.
-struct CappedWidth: Layout {
-    let max: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard let subview = subviews.first else { return .zero }
-        let width = Swift.min(proposal.width ?? max, max)
-        return subview.sizeThatFits(ProposedViewSize(width: width, height: proposal.height))
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(
-            at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+    private var secondLine: AttributedString {
+        var parts = [who, line].compactMap { $0 }.filter { !$0.isEmpty }.map { AttributedString($0) }
+        if !marked, task.attention == .blocked {
+            let word = TaskText.word(task.reason)
+            if line == word { parts.removeLast() }
+            var stopped = AttributedString(word)
+            stopped.foregroundColor = .red
+            parts.insert(stopped, at: who?.isEmpty == false ? 1 : 0)
+        }
+        return parts.dropFirst().reduce(parts.first ?? AttributedString()) { $0 + AttributedString(" · ") + $1 }
     }
 }

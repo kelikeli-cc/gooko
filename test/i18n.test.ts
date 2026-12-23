@@ -58,9 +58,9 @@ test("i18n:check holds the iOS copy rules the iOS tests hold: no middle dot, a s
 });
 
 test("formatMessage selects *One keys for singular counts and keeps base keys for 0 or plural", () => {
-  assert.equal(formatMessage(en, en, "chat.processTools", { count: 1 }), "1 tool");
-  assert.equal(formatMessage(en, en, "chat.processTools", { count: 0 }), "0 tools");
-  assert.equal(formatMessage(en, en, "chat.processTools", { count: 3 }), "3 tools");
+  assert.equal(formatMessage(en, en, "chat.processTools", { count: 1 }), "Used 1 tool");
+  assert.equal(formatMessage(en, en, "chat.processTools", { count: 0 }), "Used 0 tools");
+  assert.equal(formatMessage(en, en, "chat.processTools", { count: 3 }), "Used 3 tools");
   assert.equal(formatMessage(en, en, "chat.step.calls", { count: 1 }), "Called 1 tool");
   assert.equal(formatMessage(en, en, "chat.step.calls", { count: 2 }), "Called 2 tools");
   assert.equal(formatMessage(en, en, "members.meta", { count: 1, seen: "5m ago" }), "1 device, last active 5m ago");

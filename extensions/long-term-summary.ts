@@ -4,7 +4,8 @@
 // within a budget: what is open stays, what is finished ages out (the messages stay findable with recall_history), and
 // the `## To remember` lines go to memory/ instead of staying in it.
 import { convertToLlm, serializeConversation } from "@earendil-works/pi-coding-agent";
-import { MEMORY_WORTH } from "../src/shared/memory-notes.ts";
+import { MEMORY_WORTH, NOTE_MAX_CHARS } from "../src/shared/memory-notes.ts";
+import { withResultEnds } from "./result-ends.ts";
 
 type Messages = Parameters<typeof convertToLlm>[0];
 
@@ -58,22 +59,30 @@ export function withoutFileLists(summary: string): string {
   return summary.replace(/\n*<(read-files|modified-files)>[\s\S]*?<\/\1>/g, "").trimEnd();
 }
 
+/** The most notes one compaction files in memory/ (`## To remember`); the capture files at most 6 a stretch. */
+export const REMEMBER_MAX_LINES = 20;
+
 const REMEMBER_HEADING = /^#{2,3}\s+To remember\s*:?\s*$/i;
-/** "(none)", also as a model writes it in the person's language. */
-const NOTHING = /^-\s*[（(]?\s*(none|nothing|无|無|なし|없음)\s*[)）]?\s*[.。]?$/i;
+/** A note starts with the date it was said; "- (none)", "- 暂无" or "- N/A" has none, in whatever language. */
+const DATED = /^-\s+\d{4}-\d{2}-\d{2}\s/;
 const SECTION_END = /^(#{1,6}\s|---+\s*$|<(read-files|modified-files)>)/;
 
 /**
- * The lines under every `## To remember` of a summary (without "(none)"), and the summary without those sections. A
- * summary of Pi's own has two when the cut fell inside a turn: one for the history, one for the turn.
+ * The notes under every `## To remember` of a summary, and the summary without those sections. A note is a `- ` line
+ * starting with a date (memory/ checks the rest of its shape, `saveRemembered`), with the lines a model wrapped it onto
+ * joined to it; anything else there ("(none)" in any language, a remark) is no note. A summary of Pi's own has two such
+ * sections when the cut fell inside a turn: one for the history, one for the turn.
  */
 export function takeRemembered(summary: string): { readonly rest: string; readonly lines: string[] } {
   const rest: string[] = [];
   const lines: string[] = [];
   let inside = false;
+  // The note the next line may continue: none after a blank line or a line that is not a note.
+  let open = false;
   for (const line of summary.split("\n")) {
     if (REMEMBER_HEADING.test(line)) {
       inside = true;
+      open = false;
       continue;
     }
     if (inside && SECTION_END.test(line)) inside = false;
@@ -82,7 +91,14 @@ export function takeRemembered(summary: string): { readonly rest: string; readon
       continue;
     }
     const item = line.trim();
-    if (item.startsWith("- ") && !NOTHING.test(item)) lines.push(item);
+    if (DATED.test(item)) {
+      lines.push(item);
+      open = true;
+    } else if (open && item && (!item.startsWith("- ") || /^\s/.test(line))) {
+      lines[lines.length - 1] += ` ${item}`;
+    } else {
+      open = false;
+    }
   }
   return {
     rest: rest
@@ -99,7 +115,16 @@ function previousCheckpoint(previous: string | undefined): string {
   return takeRemembered(withoutFileLists(previous)).rest.replace(RECALL_LINE, "").trim();
 }
 
-const serialize = (messages: Messages) => (messages.length ? serializeConversation(convertToLlm(messages)) : "");
+/** The messages as the model reads them, a long tool result cut to its start and its end (an id, an error, a command's last lines are at the end). */
+const serialize = (messages: Messages) => (messages.length ? serializeConversation(convertToLlm(withResultEnds(messages))) : "");
+
+/** The tags the request wraps text in; one written inside the text would end its wrapper early. */
+const WRAPPERS = /<\/(\s*)(conversation|current-turn|previous-checkpoint|checkpoint)(\s*)>/gi;
+
+/** `text` between `<tag>` and `</tag>`, a closing wrapper tag inside it broken (`<\/conversation>`) so it closes nothing. */
+function wrap(tag: string, text: string): string {
+  return `<${tag}>\n${text.replace(WRAPPERS, "<\\/$1$2$3>")}\n</${tag}>`;
+}
 
 /** The request that writes a checkpoint, or updates the one before it. */
 export function summaryRequest(input: SummaryInput, options: SummaryOptions): string {
@@ -109,9 +134,9 @@ export function summaryRequest(input: SummaryInput, options: SummaryOptions): st
   const previous = previousCheckpoint(input.previousSummary);
   const focus = options.focus?.replace(/\s+/g, " ").trim().slice(0, 800);
   return [
-    conversation ? `<conversation>\n${conversation}\n</conversation>` : undefined,
-    turn ? `<current-turn>\n${turn}\n</current-turn>` : undefined,
-    previous ? `<previous-checkpoint>\n${previous}\n</previous-checkpoint>` : undefined,
+    conversation ? wrap("conversation", conversation) : undefined,
+    turn ? wrap("current-turn", turn) : undefined,
+    previous ? wrap("previous-checkpoint", previous) : undefined,
     `Today is ${options.today}. Above is the part of a long-term assistant's conversation with their person that is leaving the assistant's context${previous ? ", and the checkpoint that stood for everything before it" : ""}. Write the checkpoint that takes their place. The conversation never ends, so the checkpoint is how things stand now, not a record of what happened: every message stays stored word for word and the assistant can search them.`,
     "Use exactly these headings, in this order, and write `(none)` under one with nothing to record:",
     [
@@ -122,7 +147,7 @@ export function summaryRequest(input: SummaryInput, options: SummaryOptions): st
       turn
         ? "## Current turn\nThe messages kept after this checkpoint continue the turn in <current-turn>: what was asked in it, and what has been done and found in it so far."
         : undefined,
-      `## To remember\nOne line per durable fact worth keeping for months (a preference, decision, fact about someone, recurring arrangement), each starting with \`- \` and the date it was said (YYYY-MM-DD, from the messages or today; never guess a different date); write \`- (none)\` when there is none. ${MEMORY_WORTH} Also skip finished one-off tasks, temporary paths, and small talk. List only what the new messages say, nothing from the previous checkpoint or from \`[Gooko memory]\` messages: those are already in memory/. This section is filed in memory/ and taken out of the checkpoint, so what must stay in view also goes under Standing.`,
+      `## To remember\nOne line per durable fact worth keeping for months (a preference, decision, fact about someone, recurring arrangement), each starting with \`- \` and the date it was said (YYYY-MM-DD, from the messages or today; never guess a different date), at most ${REMEMBER_MAX_LINES} lines of at most ${NOTE_MAX_CHARS} characters; write \`- (none)\` when there is none. ${MEMORY_WORTH} Also skip finished one-off tasks, temporary paths, and small talk. List only what the new messages say, nothing from the previous checkpoint or from \`[Gooko memory]\` messages: those are already in memory/. This section is filed in memory/ and taken out of the checkpoint, so what must stay in view also goes under Standing.`,
     ]
       .filter(Boolean)
       .join("\n\n"),
@@ -149,7 +174,7 @@ export function summaryRequest(input: SummaryInput, options: SummaryOptions): st
 /** The request that brings a checkpoint far over the budget back inside it. */
 export function shortenRequest(checkpoint: string): string {
   return [
-    `<checkpoint>\n${checkpoint}\n</checkpoint>`,
+    wrap("checkpoint", checkpoint),
     `The checkpoint above is about ${summarySize(checkpoint).toLocaleString("en-US")} characters and has to fit in ${BUDGET_WORDS}. Write it again, shorter, under the same headings in the same order and language. Keep every line of Open and of Current turn, with its exact names, dates, links, IDs and paths. Drop the oldest lines of Recent first, then shorten Reference, then join the lines of Standing that say the same. Add nothing. Output only the checkpoint.`,
   ].join("\n\n");
 }

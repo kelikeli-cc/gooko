@@ -3,7 +3,8 @@
 // how large the context is when a request is sent, the requests that wrote a large context to the prompt cache again
 // and why, compactions and the size of their summaries, tool calls, side-channel usage (cache warming, compaction,
 // custom usage entries), an estimate of what fills the context, and what became of the suggestions hung out for the
-// person (how many they took, and whether the suggestion area earns its place).
+// person (how many they took, and whether the suggestion area earns its place), which tools fail and how often, and
+// how each model's replies ended (a normal stop, tool use, the output limit, an error, stopped).
 // Read-only: it opens the database read-only and takes counts and sizes, never the text of a message or a summary.
 //
 // Usage:
@@ -68,6 +69,13 @@ const rows = db
        CASE WHEN role = 'assistant' THEN json_extract(entry, '$.message.usage.cacheWrite') END AS cacheWrite,
        CASE WHEN role = 'toolResult' THEN json_extract(entry, '$.message.toolName') END AS tool,
        CASE WHEN role = 'toolResult' THEN entry LIKE '%"type":"image"%' END AS image,
+       -- Failed as the conversation shows it (isFailedToolResultEntry): flagged by Pi, or a Gooko tool's {"ok": false}.
+       -- Only the yes or no leaves the query, never the text.
+       CASE WHEN role = 'toolResult' THEN json_extract(entry, '$.message.isError') = 1 OR EXISTS (
+         SELECT 1 FROM json_each(entry, '$.message.content') p WHERE json_extract(p.value, '$.type') = 'text'
+           AND CASE WHEN json_valid(json_extract(p.value, '$.text')) THEN json_type(json_extract(p.value, '$.text'), '$.ok') END = 'false'
+       ) END AS failed,
+       CASE WHEN role = 'assistant' THEN json_extract(entry, '$.message.stopReason') END AS stopReason,
        CASE WHEN role = 'toolResult' AND json_extract(entry, '$.message.toolName') = 'subagent' THEN json_extract(entry, '$.message.details.model') END AS subModel,
        CASE WHEN role = 'toolResult' AND json_extract(entry, '$.message.toolName') = 'subagent' THEN json_extract(entry, '$.message.details.turns') END AS subTurns,
        CASE WHEN role = 'toolResult' AND json_extract(entry, '$.message.toolName') = 'subagent' THEN json_extract(entry, '$.message.usage.input') END AS subInput,
@@ -164,6 +172,7 @@ const statsOf = (kind) => {
       summaries: [], // [when, characters]
       piSummaries: 0,
       toolCalls: new Map(),
+      toolResults: new Map(), // tool -> { calls, failed }
       imageResults: 0,
       imageReadTokens: [],
       added: new Map(),
@@ -179,6 +188,14 @@ const subagentOf = (model) => {
   const key = model || "?";
   if (!subagents.has(key)) subagents.set(key, { runs: 0, turns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 });
   return subagents.get(key);
+};
+
+/** How the assistant messages of each model ended (Pi's stopReason), whatever the kind of conversation. */
+const endings = new Map();
+const recordEnding = (row) => {
+  const model = row.model ?? "?";
+  if (!endings.has(model)) endings.set(model, new Map());
+  bump(endings.get(model), typeof row.stopReason === "string" && row.stopReason ? row.stopReason : "(none)");
 };
 
 /** Non-message usage (cache warming, compaction, branch summaries, custom appendUsage) tracked by conversation kind + source. */
@@ -250,6 +267,10 @@ for (const row of rows) {
   }
   if (row.role === "toolResult") {
     gap.tools.add(toolLabel(row.tool));
+    const result = s.toolResults.get(toolLabel(row.tool)) ?? { calls: 0, failed: 0 };
+    result.calls += 1;
+    if (row.failed) result.failed += 1;
+    s.toolResults.set(toolLabel(row.tool), result);
     if (row.image) {
       gap.image = true;
       s.imageResults += 1;
@@ -271,6 +292,8 @@ for (const row of rows) {
     continue;
   }
   for (const name of JSON.parse(row.calls ?? "[]")) bump(s.toolCalls, toolLabel(name));
+  // Before the check below: a request that failed or was stopped often has no usage counted.
+  recordEnding(row);
   const input = row.input ?? 0;
   const output = row.output ?? 0;
   const cacheRead = row.cacheRead ?? 0;
@@ -384,6 +407,28 @@ const median = (numbers) => {
   return sorted[Math.floor(sorted.length / 2)];
 };
 const sortedEntries = (map, by = (value) => value) => [...map.entries()].sort((a, b) => by(b[1]) - by(a[1]));
+/**
+ * The tools that fail most first: by the number of failures, then the rate. A tool called once that failed once comes
+ * after one that failed forty times in a thousand calls, with its count beside its rate.
+ */
+const failingTools = (results) =>
+  [...results.entries()]
+    .map(([tool, { calls, failed }]) => ({ tool, calls, failed, failedRate: calls ? failed / calls : 0 }))
+    .sort((a, b) => b.failed - a.failed || b.failedRate - a.failedRate || b.calls - a.calls || a.tool.localeCompare(b.tool));
+const ENDINGS = ["stop", "toolUse", "length", "error", "aborted"];
+const endingsReport = () =>
+  Object.fromEntries(
+    [...endings.entries()]
+      .map(([model, counts]) => {
+        const messages = [...counts.values()].reduce((sum, n) => sum + n, 0);
+        const ended = Object.fromEntries([
+          ...ENDINGS.map((reason) => [reason, counts.get(reason) ?? 0]),
+          ...[...counts.entries()].filter(([reason]) => !ENDINGS.includes(reason)).sort((a, b) => b[1] - a[1]),
+        ]);
+        return [model, { messages, ended, errorRate: messages ? ended.error / messages : 0, abortedRate: messages ? ended.aborted / messages : 0 }];
+      })
+      .sort((a, b) => b[1].messages - a[1].messages || a[0].localeCompare(b[0])),
+  );
 
 const report = {
   database: dbPath,
@@ -412,6 +457,7 @@ const report = {
             summaryChars: summarySizes(s.summaries),
             summariesOfPi: s.piSummaries,
             toolCalls: Object.fromEntries(sortedEntries(s.toolCalls)),
+            toolResults: failingTools(s.toolResults),
             toolResultsWithImage: s.imageResults,
             imageRead: { samples: s.imageReadTokens.length, medianTokens: median(s.imageReadTokens) },
             context: sortedEntries(s.carried).map(([source, carried]) => ({
@@ -425,6 +471,7 @@ const report = {
       }),
   ),
   thinking,
+  replyEndings: endingsReport(),
   subagents: Object.fromEntries(sortedEntries(subagents, (entry) => entry.runs)),
   otherUsage: [...otherUsage.values()].sort(
     (a, b) => b.cost - a.cost || b.tokens - a.tokens || a.kind.localeCompare(b.kind) || a.source.localeCompare(b.source),
@@ -531,6 +578,36 @@ for (const [kind, k] of kinds) {
   const calls = Object.entries(k.toolCalls);
   console.log(`  ${kind}: ${calls.length ? calls.map(([name, n]) => `${name} ${n}`).join(", ") : "(none)"}`);
 }
+console.log("\n== Tool results that failed (flagged as an error, or a Gooko tool's ok: false; most failures first) ==");
+const failing = kinds.flatMap(([kind, k]) => k.toolResults.filter((line) => line.failed > 0).map((line) => ({ kind, ...line })));
+if (failing.length === 0) console.log("  (none)");
+else
+  table(
+    ["kind", "tool", "results", "failed", "rate"],
+    failing.map((line) => [line.kind, line.tool, line.calls, line.failed, percent(line.failed, line.calls)]),
+  );
+for (const [kind, k] of kinds) {
+  const clean = k.toolResults.filter((line) => line.failed === 0);
+  if (clean.length) console.log(`  ${kind}, never failed: ${clean.map((line) => `${line.tool} ${line.calls}`).join(", ")}`);
+}
+console.log("\n== How replies ended, by model (assistant messages) ==");
+const endingRows = Object.entries(report.replyEndings);
+if (endingRows.length === 0) console.log("  (none)");
+else
+  table(
+    ["model", "messages", "stop", "tool use", "length limit", "error", "aborted", "other", "error rate", "aborted rate"],
+    endingRows.map(([model, e]) => [
+      model,
+      e.messages,
+      ...ENDINGS.map((reason) => e.ended[reason]),
+      Object.entries(e.ended)
+        .filter(([reason]) => !ENDINGS.includes(reason))
+        .map(([reason, n]) => `${reason} ${n}`)
+        .join(", ") || "-",
+      percent(e.ended.error, e.messages),
+      percent(e.ended.aborted, e.messages),
+    ]),
+  );
 const subRows = Object.entries(report.subagents);
 if (subRows.length > 0) {
   console.log("\n== Subagents (by model) ==");

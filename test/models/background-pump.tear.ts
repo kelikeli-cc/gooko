@@ -1,4 +1,4 @@
-// Tear model E (P4): Unified BackgroundPump + WakeGate + AttentionStore + per-person session slot cap.
+// Tear model E: Unified BackgroundPump + WakeGate + AttentionStore + per-person session slot cap.
 // Exercises real production `BackgroundPump`, `WakeGate`, and `AttentionStore` with two-phase async `/gooko-wake` RPCs,
 // real scheduled retry timers (ZERO artificial polling), partial multi-message persistence, and per-step Invariant #11!
 //
@@ -32,6 +32,8 @@ interface BgItem {
   delivered: boolean;
   voided: boolean;
   deliveryCount: number;
+  /** The tool call whose result carries it (a `job` that ended while a turn ran). */
+  call?: string;
 }
 
 interface PendingWakeRpc {
@@ -48,17 +50,24 @@ interface ConvRuntime {
   pendingWakeRpc?: PendingWakeRpc;
   pendingPiSend: WakeClaimMessage[];
   persistedEntryIds: Set<string>;
+  /** Results of the running turn that carry ended jobs and are not stored yet. */
+  unstoredCalls: string[];
+  storedCalls: Set<string>;
+  /** Stored ones a reply of the model followed. */
+  readCalls: Set<string>;
 }
 
 class InMemoryBgSource implements BackgroundSource {
   readonly intent: BackgroundIntent;
   readonly #items: BgItem[];
   readonly #isArchived: (id: string) => boolean;
+  readonly #read: (item: BgItem) => boolean;
 
-  constructor(intent: BackgroundIntent, items: BgItem[], isArchived: (id: string) => boolean) {
+  constructor(intent: BackgroundIntent, items: BgItem[], isArchived: (id: string) => boolean, read: (item: BgItem) => boolean = () => false) {
     this.intent = intent;
     this.#items = items;
     this.#isArchived = isArchived;
+    this.#read = read;
   }
 
   #pending(conversationId: string): BgItem[] {
@@ -73,7 +82,10 @@ class InMemoryBgSource implements BackgroundSource {
   claim(conversationId: string): BackgroundClaim | undefined {
     const ready = this.#pending(conversationId);
     if (ready.length === 0) return undefined;
-    for (const it of ready) it.claimed = true;
+    for (const it of ready) {
+      it.claimed = true;
+      it.call = undefined;
+    }
     return {
       intent: this.intent,
       customType: this.intent === "notes_wake" ? "gooko-notes" : this.intent === "job" ? "gooko-job" : "gooko-pr-follow",
@@ -81,6 +93,29 @@ class InMemoryBgSource implements BackgroundSource {
       display: true,
       ids: ready.map((r) => r.id),
     };
+  }
+
+  claimForCall(conversationId: string, callId: string): boolean {
+    const ready = this.#pending(conversationId);
+    for (const it of ready) {
+      it.claimed = true;
+      it.call = callId;
+    }
+    return ready.length > 0;
+  }
+
+  replyStored(conversationId: string): void {
+    const carried = this.#items.filter((it) => it.conv === conversationId && it.intent === this.intent && !it.delivered && this.#read(it));
+    this.delivered(
+      conversationId,
+      carried.map((it) => it.id),
+    );
+  }
+
+  releaseCalls(conversationId: string): number {
+    const lost = this.#items.filter((it) => it.conv === conversationId && it.intent === this.intent && it.claimed && it.call !== undefined);
+    for (const it of lost) it.claimed = false;
+    return lost.length;
   }
 
   delivered(conversationId: string, ids: readonly string[]): void {
@@ -121,6 +156,9 @@ export type Act =
   | { op: "owner_start_turn"; conv: ConvId }
   | { op: "finish_wake_rpc"; conv: ConvId; outcome: "ok" | "false" | "reject" }
   | { op: "pi_deliver_or_start"; conv: ConvId; failSendMessage: boolean; persistBeforeSettle: boolean; persistPrefix?: boolean }
+  | { op: "tool_result"; conv: ConvId }
+  | { op: "store_results"; conv: ConvId }
+  | { op: "store_reply"; conv: ConvId; cutOff: boolean }
   | { op: "fire_timer"; conv: ConvId }
   | { op: "agent_settled"; conv: ConvId }
   | { op: "pi_exit"; conv: ConvId }
@@ -180,6 +218,9 @@ class BackgroundPumpModelApp {
         compacting: false,
         pendingPiSend: [],
         persistedEntryIds: new Set(),
+        unstoredCalls: [],
+        storedCalls: new Set(),
+        readCalls: new Set(),
       });
     }
     this.#mountServer();
@@ -272,8 +313,14 @@ class BackgroundPumpModelApp {
     const isArchived = (id: string) => this.runtimes.get(id as ConvId)?.archived ?? true;
     this.pump
       .register(new InMemoryBgSource("notes_wake", this.items, isArchived))
-      .register(new InMemoryBgSource("job", this.items, isArchived))
+      .register(this.#jobs(isArchived))
       .register(new InMemoryBgSource("pr_follow", this.items, isArchived));
+  }
+
+  jobs!: InMemoryBgSource;
+  #jobs(isArchived: (id: string) => boolean): InMemoryBgSource {
+    this.jobs = new InMemoryBgSource("job", this.items, isArchived, (it) => it.call !== undefined && this.runtimes.get(it.conv)!.readCalls.has(it.call));
+    return this.jobs;
   }
 
   #checkPerStepInvariants(): void {
@@ -401,6 +448,31 @@ class BackgroundPumpModelApp {
         break;
       }
 
+      case "tool_result": {
+        const rt = this.runtimes.get(act.conv)!;
+        if (!rt.streaming || rt.archived) return;
+        const call = `call-${++this.seq}`;
+        if (this.jobs.claimForCall(act.conv, call)) rt.unstoredCalls.push(call);
+        break;
+      }
+
+      case "store_results": {
+        const rt = this.runtimes.get(act.conv)!;
+        for (const call of rt.unstoredCalls.splice(0)) {
+          rt.storedCalls.add(call);
+          this.pump.onEntriesPersisted(act.conv, [{ type: "message", message: { role: "toolResult", toolCallId: call } }]);
+        }
+        break;
+      }
+
+      case "store_reply": {
+        const rt = this.runtimes.get(act.conv)!;
+        if (!rt.streaming || rt.unstoredCalls.length > 0) return; // entries are stored in order
+        if (!act.cutOff) for (const call of rt.storedCalls) rt.readCalls.add(call);
+        this.pump.onEntriesPersisted(act.conv, [{ type: "message", message: { role: "assistant", stopReason: act.cutOff ? "aborted" : "stop" } }]);
+        break;
+      }
+
       case "fire_timer": {
         if (!this.scheduledTimers.delete(act.conv)) return;
         this.pump.poke(act.conv);
@@ -411,6 +483,7 @@ class BackgroundPumpModelApp {
         const rt = this.runtimes.get(act.conv)!;
         if (!rt.streaming) return;
         rt.streaming = false;
+        rt.unstoredCalls = []; // a stopped turn can leave results that are never stored, or stored and never read
         this.pump.releaseUnpersisted(act.conv, "settled");
         if (SESSIONS.includes(act.conv as (typeof SESSIONS)[number])) this.pump.slotFreed(USER_ID);
         this.pump.poke(act.conv);
@@ -422,16 +495,19 @@ class BackgroundPumpModelApp {
         if (!rt.streaming && !rt.startingRun && rt.pendingPiSend.length === 0 && !rt.pendingWakeRpc) return;
         const rpc = rt.pendingWakeRpc;
         rt.pendingWakeRpc = undefined;
+        const ranTurn = rt.streaming;
         rt.streaming = false;
         rt.startingRun = false;
         rt.bgStarting = false;
         rt.pendingPiSend = [];
+        rt.unstoredCalls = [];
         this.pump.releaseUnpersisted(act.conv, "exit");
         if (rpc) {
           rpc.resolve(false);
           await flushMicrotasks();
         }
         if (SESSIONS.includes(act.conv as (typeof SESSIONS)[number])) this.pump.slotFreed(USER_ID);
+        if (ranTurn) this.pump.poke(act.conv); // a turn cut off settles too (`onExit` in src/conversations.ts)
         break;
       }
 
@@ -454,6 +530,7 @@ class BackgroundPumpModelApp {
         rt.bgStarting = false;
         rt.compacting = false;
         rt.pendingPiSend = [];
+        rt.unstoredCalls = [];
         this.attention.resolveConversation(act.conv, "retired", "retire");
         this.pump.cancel(act.conv);
         if (rpc) {
@@ -479,9 +556,10 @@ class BackgroundPumpModelApp {
           rt.bgStarting = false;
           rt.compacting = false;
           rt.pendingPiSend = [];
+          rt.unstoredCalls = [];
           for (const item of this.items) {
             if (item.conv !== conv || !item.claimed) continue;
-            if (rt.persistedEntryIds.has(item.id)) {
+            if (rt.persistedEntryIds.has(item.id) || (item.call !== undefined && rt.readCalls.has(item.call))) {
               item.claimed = false;
               if (!item.delivered) {
                 item.delivered = true;
@@ -572,7 +650,7 @@ const bgHost = host<BackgroundPumpModelApp, Act, void, Snap>({
 
 export default test<Act, RefState, { bg: typeof bgHost }>({
   id: "background-pump",
-  description: "P4 BackgroundPump unified delivery, async wake races, session slot cap, 4 release events, and real timer liveness",
+  description: "BackgroundPump delivery, async wake races, session slot cap, 4 release events, and real timer liveness",
   maxSteps: 35,
   bug: BUG,
   hosts: { bg: bgHost },
@@ -609,6 +687,10 @@ export default test<Act, RefState, { bg: typeof bgHost }>({
       out.push(choice<Act>({ op: "open_attention", conv }, 2));
       out.push(choice<Act>({ op: "resolve_attention", conv }, 3));
       out.push(choice<Act>({ op: "owner_start_turn", conv }, 2));
+      out.push(choice<Act>({ op: "tool_result", conv }, 4));
+      out.push(choice<Act>({ op: "store_results", conv }, 3));
+      out.push(choice<Act>({ op: "store_reply", conv, cutOff: false }, 3));
+      out.push(choice<Act>({ op: "store_reply", conv, cutOff: true }, 1));
       out.push(choice<Act>({ op: "agent_settled", conv }, 4));
       out.push(choice<Act>({ op: "pi_exit", conv }, 2));
       out.push(choice<Act>({ op: "toggle_compacting", conv }, 1));

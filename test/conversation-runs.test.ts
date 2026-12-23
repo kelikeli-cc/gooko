@@ -1,11 +1,11 @@
-// Unit & integration tests for P5 two-axis ProcessPhase + Run[] lifecycle, commands.run_id actor derivation,
-// overlapping Run N settling / Run N+1 starting+streaming isolation (Invariant #6), no idle flash (Invariant #7),
-// all `starting` exit paths (Invariant #11), updateQueue run_id rebinding, #start early-throw recovery, and D16 `only_if_running`.
+// Unit & integration tests for the two-axis ProcessPhase + Run[] lifecycle, commands.run_id actor derivation,
+// overlapping Run N settling / Run N+1 starting+streaming isolation, no idle flash,
+// all `starting` exit paths, updateQueue run_id rebinding, #start early-throw recovery, and `only_if_running`.
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { saveAssistant } from "../src/assistant.ts";
+import { commitsSettled, saveAssistant } from "../src/assistant.ts";
 import { ConversationStatusTracker } from "../src/attention/status.ts";
 import {
   activeRunOf,
@@ -44,7 +44,7 @@ async function waitFor(pred: () => boolean, timeoutMs = 2000): Promise<void> {
   assert.equal(pred(), true, "timed out waiting for condition");
 }
 
-function writeScriptedP5Pi(scriptPath: string, sessionFile: string): void {
+function writeScriptedPi(scriptPath: string, sessionFile: string): void {
   writeFileSync(
     scriptPath,
     [
@@ -220,9 +220,9 @@ function writeScriptedP5Pi(scriptPath: string, sessionFile: string): void {
   );
 }
 
-describe("P5 Run state machine, commands.run_id actors, ConversationHost overlap & only_if_running", () => {
+describe("Run state machine, commands.run_id actors, ConversationHost overlap & only_if_running", () => {
   it("derives settlement actors and decisionAnswerContinuation purely from commands.run_id (excluding cancelled/failed/interrupted)", () => {
-    const dir = scratch("p5-run-actors");
+    const dir = scratch("runs-run-actors");
     const store = testStore(join(dir, "app.sqlite"));
     try {
       store.upsertConversation({
@@ -319,13 +319,13 @@ describe("P5 Run state machine, commands.run_id actors, ConversationHost overlap
   });
 
   it("isolates true Run 1 settling / Run 2 streaming overlap, avoids same-chunk handoff leak, handles bgStarting claim, Stop during starting, and #start recovery", async () => {
-    const dir = scratch("p5-host-overlap");
+    const dir = scratch("runs-host-overlap");
     const home = testHome(dir);
     const store = testStore(join(dir, "app.sqlite"));
-    const scriptPath = join(dir, "p5-pi.mjs");
+    const scriptPath = join(dir, "fake-pi.mjs");
     const sessionFile = join(dir, "session.jsonl");
     writeFileSync(sessionFile, "");
-    writeScriptedP5Pi(scriptPath, sessionFile);
+    writeScriptedPi(scriptPath, sessionFile);
 
     let failLaunchOnce = true;
     const settledRuns: Array<{ actors: string[]; aborted: boolean }> = [];
@@ -351,35 +351,35 @@ describe("P5 Run state machine, commands.run_id actors, ConversationHost overlap
       store.upsertConversation({
         userId: TEST_USER,
         ownerConversation: TEST_MAIN,
-        id: "s-p5",
+        id: "s-runs",
         kind: "session",
         cwd: dir,
-        title: "P5 Session",
+        title: "Session",
         status: "ready",
       });
-      store.setSessionFile("s-p5", sessionFile);
+      store.setSessionFile("s-runs", sessionFile);
 
       // 0. Early #start throw before PiProcess spawn MUST NOT leak `process: "starting"` (`isBusy` returns to false).
-      const earlyFail = await host.command("k-early-fail", "s-p5", { type: "prompt", message: "first" }, undefined, { kind: "owner" });
+      const earlyFail = await host.command("k-early-fail", "s-runs", { type: "prompt", message: "first" }, undefined, { kind: "owner" });
       assert.equal(earlyFail.t, "ack");
       assert.equal(earlyFail.status, "failed");
-      assert.equal(host.isBusy("s-p5"), false, "early #start failure must reset ProcessPhase to none");
+      assert.equal(host.isBusy("s-runs"), false, "early #start failure must reset ProcessPhase to none");
 
-      // 1. Prompt refused by Pi -> starting run exits cleanly and clears run_id (Invariant #11).
-      const refused = await host.command("k-refuse", "s-p5", { type: "prompt", message: "REFUSE_ME" }, undefined, { kind: "owner" });
+      // 1. Prompt refused by Pi -> starting run exits cleanly and clears run_id.
+      const refused = await host.command("k-refuse", "s-runs", { type: "prompt", message: "REFUSE_ME" }, undefined, { kind: "owner" });
       assert.equal(refused.t, "ack");
       assert.equal(refused.status, "failed");
-      assert.equal(host.isRunning("s-p5"), false);
-      assert.equal(host.isBusy("s-p5"), false);
+      assert.equal(host.isRunning("s-runs"), false);
+      assert.equal(host.isBusy("s-runs"), false);
       assert.equal(store.commandMetaBatch(["k-refuse"]).get("k-refuse")?.runId, null);
 
       // 2. Direct same-chunk response(started) + agent_settled -> exits starting AND does NOT leak handoff (`isBusy === false`)!
-      const direct = await host.command("k-direct", "s-p5", { type: "prompt", message: "DIRECT_SETTLE" }, undefined, { kind: "owner" });
+      const direct = await host.command("k-direct", "s-runs", { type: "prompt", message: "DIRECT_SETTLE" }, undefined, { kind: "owner" });
       assert.equal(direct.t, "ack");
       assert.equal(direct.status, "accepted");
-      await waitFor(() => settledRuns.length >= 1 && !host.isBusy("s-p5"));
-      assert.equal(host.isRunning("s-p5"), false);
-      assert.equal(host.isBusy("s-p5"), false, "same-chunk response(started)+agent_settled must not leak handoff");
+      await waitFor(() => settledRuns.length >= 1 && !host.isBusy("s-runs"));
+      assert.equal(host.isRunning("s-runs"), false);
+      assert.equal(host.isBusy("s-runs"), false, "same-chunk response(started)+agent_settled must not leak handoff");
       assert.deepEqual(settledRuns[0]?.actors, ["owner"]);
 
       // 3. TRUE overlap: Run 1 enters `settling` (held at `get_entries`), Run 2 starts & streams `text_delta`,
@@ -388,7 +388,7 @@ describe("P5 Run state machine, commands.run_id actors, ConversationHost overlap
       //    and `runningTransitions` stays true once Run 2 begins!
       const r1Ack = await host.command(
         "k-run1",
-        "s-p5",
+        "s-runs",
         { type: "prompt", message: "OVERLAP_RUN1" },
         undefined,
         { kind: "assistant", conversationId: TEST_MAIN },
@@ -398,17 +398,17 @@ describe("P5 Run state machine, commands.run_id actors, ConversationHost overlap
       assert.equal(r1Ack.t, "ack");
       assert.equal(r1Ack.status, "accepted");
       // Wait until Run 1 has left `streaming` (`isRunning` false) while STILL `settling` (`isBusy` true, `settledRuns.length === 1`).
-      await waitFor(() => !host.isRunning("s-p5") && host.isBusy("s-p5"));
+      await waitFor(() => !host.isRunning("s-runs") && host.isBusy("s-runs"));
       assert.equal(settledRuns.length, 1, "Run 1 must still be in settling (held at get_entries)");
 
       runningTransitions.length = 0;
-      const r2Ack = await host.command("k-run2", "s-p5", { type: "prompt", message: "OVERLAP_RUN2" }, undefined, { kind: "owner" });
+      const r2Ack = await host.command("k-run2", "s-runs", { type: "prompt", message: "OVERLAP_RUN2" }, undefined, { kind: "owner" });
       assert.equal(r2Ack.t, "ack");
       assert.equal(r2Ack.status, "accepted");
       // Wait for Run 1's held sync to finish WHILE Run 2 is still actively streaming!
       await waitFor(() => settledRuns.length >= 2);
-      assert.equal(host.isRunning("s-p5"), true, "Run 2 must still be streaming when Run 1 finishes settling");
-      const midSnap = host.snapshot("s-p5");
+      assert.equal(host.isRunning("s-runs"), true, "Run 2 must still be streaming when Run 1 finishes settling");
+      const midSnap = host.snapshot("s-runs");
       assert.equal(midSnap.t, "snapshot");
       assert.ok(
         midSnap.draft.parts.some((b) => b.type === "text" && b.text.includes("Run 2 live draft")),
@@ -419,17 +419,17 @@ describe("P5 Run state machine, commands.run_id actors, ConversationHost overlap
         true,
         `Run 2 must never flash idle during Run 1 settle: ${JSON.stringify(runningTransitions)}`,
       );
-      await waitFor(() => settledRuns.length >= 3 && !host.isBusy("s-p5"));
+      await waitFor(() => settledRuns.length >= 3 && !host.isBusy("s-runs"));
       assert.deepEqual(settledRuns[1]?.actors, [`assistant:${TEST_MAIN}`]);
       assert.deepEqual(settledRuns[2]?.actors, ["owner"]);
-      assert.equal(host.lastTurnActor("s-p5")?.kind, "owner");
+      assert.equal(host.lastTurnActor("s-runs")?.kind, "owner");
 
       // 4. Concurrent user prompt during `bgStarting` + `send_message_error` -> prompt claims the run without dropping `isRunning`!
-      const bgId = host.beginBackgroundRun("s-p5");
+      const bgId = host.beginBackgroundRun("s-runs");
       assert.ok(bgId);
-      assert.equal(host.isRunning("s-p5"), true);
+      assert.equal(host.isRunning("s-runs"), true);
       runningTransitions.length = 0;
-      const claimAck = await host.command("k-claim-bg", "s-p5", { type: "prompt", message: "SLOW_CLAIM_BG" }, undefined, { kind: "owner" });
+      const claimAck = await host.command("k-claim-bg", "s-runs", { type: "prompt", message: "SLOW_CLAIM_BG" }, undefined, { kind: "owner" });
       assert.equal(claimAck.t, "ack");
       assert.equal(claimAck.status, "accepted");
       assert.equal(
@@ -437,23 +437,23 @@ describe("P5 Run state machine, commands.run_id actors, ConversationHost overlap
         true,
         "send_message_error during in-flight prompt must promote bg run instead of flashing idle",
       );
-      await waitFor(() => settledRuns.length >= 4 && !host.isBusy("s-p5"));
+      await waitFor(() => settledRuns.length >= 4 && !host.isBusy("s-runs"));
       assert.deepEqual(settledRuns[3]?.actors, ["owner"]);
 
       // 5. Stop during `starting` (before prompt response arrives) -> exits `starting` cleanly!
-      const holdPromise = host.command("k-hold-abort", "s-p5", { type: "prompt", message: "HOLD_UNTIL_ABORT" }, undefined, { kind: "owner" });
-      await waitFor(() => host.isRunning("s-p5"));
-      const abortAck = await host.command("k-abort-starting", "s-p5", { type: "abort" }, undefined, { kind: "owner" });
+      const holdPromise = host.command("k-hold-abort", "s-runs", { type: "prompt", message: "HOLD_UNTIL_ABORT" }, undefined, { kind: "owner" });
+      await waitFor(() => host.isRunning("s-runs"));
+      const abortAck = await host.command("k-abort-starting", "s-runs", { type: "abort" }, undefined, { kind: "owner" });
       assert.equal(abortAck.t, "ack");
       assert.equal(abortAck.status, "accepted");
       const holdRes = await holdPromise;
       assert.equal(holdRes.t, "ack");
       assert.equal(holdRes.status, "failed");
-      await waitFor(() => !host.isRunning("s-p5") && !host.isBusy("s-p5"));
+      await waitFor(() => !host.isRunning("s-runs") && !host.isBusy("s-runs"));
 
       // 6. ProcessPhase compacting -> ready cycle does not stick busy.
-      assert.equal(await host.internal("s-p5", "/compact-cycle"), true);
-      await waitFor(() => !host.isBusy("s-p5"));
+      assert.equal(await host.internal("s-runs", "/compact-cycle"), true);
+      await waitFor(() => !host.isBusy("s-runs"));
     } finally {
       await host.drainAll();
       store.close();
@@ -462,13 +462,13 @@ describe("P5 Run state machine, commands.run_id actors, ConversationHost overlap
   });
 
   it("tracks isOwnerDriving accurately and rebinds commands.run_id across updateQueue delete & mid-mutation start", async () => {
-    const dir = scratch("p5-owner-and-queue");
+    const dir = scratch("runs-owner-and-queue");
     const home = testHome(dir);
     const store = testStore(join(dir, "app.sqlite"));
-    const scriptPath = join(dir, "p5-pi.mjs");
+    const scriptPath = join(dir, "fake-pi.mjs");
     const sessionFile = join(dir, "session.jsonl");
     writeFileSync(sessionFile, "");
-    writeScriptedP5Pi(scriptPath, sessionFile);
+    writeScriptedPi(scriptPath, sessionFile);
 
     const settledRuns: Array<{ actors: string[]; continuation: boolean }> = [];
     const host = new ConversationHost(home, store, {
@@ -581,14 +581,14 @@ describe("P5 Run state machine, commands.run_id actors, ConversationHost overlap
     }
   });
 
-  it("supports D16 optional only_if_running on send_to_session and send_to_assistant (including dispatch-time TOCTOU)", async () => {
-    const dir = scratch("p5-only-if-running");
+  it("supports optional only_if_running on send_to_session and send_to_assistant (including dispatch-time TOCTOU)", async () => {
+    const dir = scratch("runs-only-if-running");
     const home = testHome(dir);
     const store = testStore(join(dir, "app.sqlite"));
-    const scriptPath = join(dir, "p5-pi.mjs");
+    const scriptPath = join(dir, "fake-pi.mjs");
     const sessionFile = join(dir, "session.jsonl");
     writeFileSync(sessionFile, "");
-    writeScriptedP5Pi(scriptPath, sessionFile);
+    writeScriptedPi(scriptPath, sessionFile);
     const realHost = new ConversationHost(home, store, {
       model: "t/m",
       prepare: async (_argv, env) => ({ argv: [process.execPath, scriptPath], env }),
@@ -713,6 +713,8 @@ describe("P5 Run state machine, commands.run_id actors, ConversationHost overlap
       assert.equal(store.conversation("s-target")?.followUp, false);
     } finally {
       await realHost.drainAll();
+      // Saving an assistant commits its home in the background: git still writing there would fail the removal.
+      await commitsSettled();
       store.close();
       rmSync(dir, { recursive: true, force: true });
     }
@@ -734,13 +736,13 @@ describe("P5 Run state machine, commands.run_id actors, ConversationHost overlap
     assert.equal(tracker.recompute("c", { running: true, runStartedAt: 5_000, openAttention: [] }).changed, true);
 
     // Host: the list says when the run opened while Pi has stored nothing of it yet (the apps count from it).
-    const dir = scratch("p5-run-started-at");
+    const dir = scratch("runs-run-started-at");
     const home = testHome(dir);
     const store = testStore(join(dir, "app.sqlite"));
-    const scriptPath = join(dir, "p5-pi.mjs");
+    const scriptPath = join(dir, "fake-pi.mjs");
     const sessionFile = join(dir, "session.jsonl");
     writeFileSync(sessionFile, "");
-    writeScriptedP5Pi(scriptPath, sessionFile);
+    writeScriptedPi(scriptPath, sessionFile);
     const host = new ConversationHost(home, store, {
       model: "t/m",
       prepare: async (_argv, env) => ({ argv: [process.execPath, scriptPath], env }),
@@ -771,7 +773,7 @@ describe("P5 Run state machine, commands.run_id actors, ConversationHost overlap
       await waitFor(() => !host.isRunning("s-at"));
       assert.equal(info()?.runStartedAt, undefined);
 
-      // A message sent during a run whose Pi answer comes after that run settled: Run N+1 opens at once (Invariant #7),
+      // A message sent during a run whose Pi answer comes after that run settled: Run N+1 opens at once,
       // and the apps hear its time then, not once Run N's sync is through or at Run N+1's agent_start a second later.
       await host.command("k-at-n", "s-at", { type: "prompt", message: "HOLD_STREAMING" }, undefined, { kind: "owner" });
       await waitFor(() => host.isRunning("s-at"));

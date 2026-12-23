@@ -212,6 +212,7 @@ export function NewTaskBranchControls({
         onSelect: () => onChange({ ...options, skipSetup: !options.skipSetup }),
       });
     }
+    if (options.worktree) items.push({ label: t("new.configureBranches"), divider: true, onSelect: () => setConfigureOpen(true) });
     return items;
   }, [gitFolders, options, onChange, hasSetupScript, t]);
 
@@ -280,7 +281,7 @@ export function NewTaskBranchControls({
             <Tooltip content={warmChip ? `${branchChipLabel} · ${t("new.warmReadyShort")}` : branchChipLabel}>
               <button
                 type="button"
-                {...stylex.props(newTaskPillStyles.pill, options.worktree && newTaskPillStyles.pillActive, open && newTaskPillStyles.pillOpen)}
+                {...stylex.props(newTaskPillStyles.pill, newTaskPillStyles.pillActive, open && newTaskPillStyles.pillOpen)}
                 {...triggerProps}
               >
                 <Icon icon={IconBranch} size={13} className={stylex.props(newTaskPillStyles.pillIcon).className} />
@@ -298,37 +299,25 @@ export function NewTaskBranchControls({
         />
       )}
       {project.hasGit && isMultiGit && (
-        <>
-          <DropdownMenu
-            aria-label={t("new.worktree")}
-            items={multiModeItems}
-            width={280}
-            trigger={({ open, triggerProps }) => (
-              <button
-                type="button"
-                {...stylex.props(newTaskPillStyles.pill, options.worktree && newTaskPillStyles.pillActive, open && newTaskPillStyles.pillOpen)}
-                {...triggerProps}
-              >
-                <Icon icon={options.worktree ? IconBranch : IconImac} size={13} className={stylex.props(newTaskPillStyles.pillIcon).className} />
-                <span {...stylex.props(newTaskPillStyles.pillLabel)}>
-                  {options.worktree
-                    ? activeWorktreeCount > 1
-                      ? t("new.worktreeSummary", { count: activeWorktreeCount })
-                      : t("new.modeWorktreePlain")
-                    : t("new.modeLocalPlain")}
-                </span>
-                {options.worktree && options.skipSetup && <span {...stylex.props(styles.pillTag)}>{t("new.skipSetupShort")}</span>}
-                <Icon icon={IconChevronDownMedium} size={11} className={stylex.props(newTaskPillStyles.pillCaret).className} />
-              </button>
-            )}
-          />
-          {options.worktree && (
-            <button type="button" {...stylex.props(newTaskPillStyles.pill)} onClick={() => setConfigureOpen(true)}>
-              <Icon icon={IconBranch} size={13} className={stylex.props(newTaskPillStyles.pillIcon).className} />
-              <span {...stylex.props(newTaskPillStyles.pillLabel)}>{t("new.configureBranches")}</span>
+        <DropdownMenu
+          aria-label={t("new.worktree")}
+          items={multiModeItems}
+          width={280}
+          trigger={({ open, triggerProps }) => (
+            <button type="button" {...stylex.props(newTaskPillStyles.pill, newTaskPillStyles.pillActive, open && newTaskPillStyles.pillOpen)} {...triggerProps}>
+              <Icon icon={options.worktree ? IconBranch : IconImac} size={13} className={stylex.props(newTaskPillStyles.pillIcon).className} />
+              <span {...stylex.props(newTaskPillStyles.pillLabel)}>
+                {options.worktree
+                  ? activeWorktreeCount > 1
+                    ? t("new.worktreeSummary", { count: activeWorktreeCount })
+                    : t("new.modeWorktreePlain")
+                  : t("new.modeLocalPlain")}
+              </span>
+              {options.worktree && options.skipSetup && <span {...stylex.props(styles.pillTag)}>{t("new.skipSetupShort")}</span>}
+              <Icon icon={IconChevronDownMedium} size={11} className={stylex.props(newTaskPillStyles.pillCaret).className} />
             </button>
           )}
-        </>
+        />
       )}
       {otherProjects.length > 0 && (
         <DropdownMenu
@@ -343,7 +332,7 @@ export function NewTaskBranchControls({
                 type="button"
                 {...stylex.props(
                   newTaskPillStyles.pill,
-                  options.extraDirs.length === 0 && newTaskPillStyles.pillGhost,
+                  newTaskPillStyles.pillWhole,
                   options.extraDirs.length === 0 && newTaskPillStyles.pillIconOnly,
                   options.extraDirs.length > 0 && newTaskPillStyles.pillActive,
                   open && newTaskPillStyles.pillOpen,

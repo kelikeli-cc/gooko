@@ -115,7 +115,9 @@ of asking a model.
   or maintaining separate retry loops. When a conversation is idle, has no open attention, and (for sessions) has a
   free turn slot (`src/gooko/wake-gate.ts`), `/gooko-wake` atomically acquires the slot and pulls/coalesces ready
   sources into one custom-message turn; unpersisted claims release on `send_message` error, settle, process exit, or
-  boot reconciliation.
+  boot reconciliation. A background command that ends while a turn runs does not wait for that: the turn's next tool
+  result carries it (`tellEndedJobs`, `extensions/job-tools.ts`), and a turn with nothing left to do can wait for one
+  with `job_status` (`wait_seconds`, `src/jobs/wait.ts`).
 - **Waking assistants**: a session an assistant started and asked to report back writes an action note when it stops
   (work handed out in one turn waits for the rest of that turn's, at most 10 minutes), and so does a session reply that
   names it with @; `BackgroundPump` wakes the assistant when ready. Notes that do not wake (a session failed to start,
@@ -124,6 +126,15 @@ of asking a model.
   say (`src/sessions/result-cards.ts`). Notes are brought up to date when claimed: one the person overtook by talking
   to the session directly wakes nobody, and `send_to_session` holds a message once to show what the person said there
   (`src/sessions/news.ts`; `docs/follow-ups.md` for follow-ups and the built-in daily routines).
+- **Settle check** (opt-in, the owner's `settleCheck` setting, Settings → Projects): before a session's run that
+  changed something (an `edit`, `write`, `bash` or similar call) settles with a closing reply, one model request
+  without tools reads the person's request and the run (`extensions/settle-check.ts`) and looks only for a claim of
+  completion the run does not back: part of a named set done, a stub in place of the real thing, no check run after the
+  last change or a failed one, a finish condition not reached. On a concern it adds a hidden `gooko-settle-check`
+  message and the run goes on once (Pi's `agent_before_settle`); at most once a run, never on a run that was stopped,
+  failed or ended on a tool that waits for the person. It fails open: a timeout, an error or an answer it cannot read
+  settles the run as before. The bridge asks the server (`settle_check`) at each settle, so the switch reaches running
+  sessions; the request's cost is a `usage` entry of kind `settle-check`.
 - **Teardown**: archiving a session and deleting an assistant invoke the same ordered subsystem cleanup list
   (`src/gooko/teardown.ts`).
 
@@ -176,7 +187,9 @@ their base branch, worktree switch, files to copy, setup and archive scripts; sc
 `GOOKO_*` variables naming its folders; each person's Gooko and assistants get a block too, so a preview they start
 never sits in a session's block. A session idle for six hours loses the background processes it left behind: its
 own, and listeners on its block that no other conversation started (`src/reaper.ts`); background commands it started
-with `start_job` (`src/jobs/jobs.ts`) keep running until they end, time out or the session is archived. Archiving runs each worktree's
+with `start_job` (`src/jobs/jobs.ts`), and `bash` commands that ran for a minute and became one of those
+(`extensions/bash-to-background.ts`: the same process, at most 10 of both kinds at once in a conversation), keep running until
+they end, time out or the session is archived. Archiving runs each worktree's
 archive script, checks for leftover processes and removes a worktree only when it has nothing uncommitted. See `src/projects.ts` and `src/sessions/layout.ts`.
 
 ## Routines

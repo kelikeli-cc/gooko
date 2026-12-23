@@ -45,6 +45,10 @@ export interface BackgroundSource {
   delivered(conversationId: string, ids: readonly string[]): void;
   /** Returns claimed-but-unpersisted items back to pending (never called on a fixed timer). */
   release(conversationId: string, ids: readonly string[]): void;
+  /** A reply of the model was stored: items that went with a tool result before it (claimed for its call) are delivered. */
+  replyStored?(conversationId: string): void;
+  /** Returns items claimed for tool calls whose result no reply followed back to pending; how many. */
+  releaseCalls?(conversationId: string): number;
   /** Conversations that currently hold pending (ready or throttled) items (used at boot and on slot release). */
   pendingConversations?(): readonly string[];
 }

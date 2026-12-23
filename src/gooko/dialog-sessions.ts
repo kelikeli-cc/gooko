@@ -1,6 +1,5 @@
 // Session-domain bridge dialog handlers (`create_session`, `list_sessions`, `session_digest`, `send_to_session`,
-// `stop_session`, `archive_session`, `add_own_worktree`, and a session following its own PR: `follow_pr`, `unfollow_pr`,
-// `pr_follow_state`).
+// `stop_session`, `archive_session`, `add_own_worktree`, and a session following its own PR: `follow_pr`, `unfollow_pr`).
 import { randomBytes } from "node:crypto";
 import { assertOwnExtraDirs } from "../access.ts";
 import { clientError } from "../client-errors.ts";
@@ -23,7 +22,6 @@ const SESSION_METHODS = new Set([
   "add_own_worktree",
   "follow_pr",
   "unfollow_pr",
-  "pr_follow_state",
   "create_session",
   "list_sessions",
   "session_digest",
@@ -47,8 +45,6 @@ async function handlePrFollowDialog(ctx: GookoDialogContext, row: ConversationRo
   if (!follower) throw new Error("PR follow-up is not available on this server");
   /** The PR named: one of the session's several; without it, the session's. */
   const pr = typeof input.pr === "string" && input.pr.trim() ? input.pr.trim() : undefined;
-  // About one PR (the one just opened): another of the session's PRs being followed does not answer for it.
-  if (method === "pr_follow_state") return { on: follower.follows(row.id, pr) };
   if (method === "unfollow_pr") {
     if (input.pr !== undefined && !pr)
       return { following: follower.enabled(row.id), note: "No PR address given: nothing changed. Leave pr out to stop following every PR of this session." };
@@ -64,7 +60,9 @@ async function handlePrFollowDialog(ctx: GookoDialogContext, row: ConversationRo
       return { following: true, note: `${pr} was not being followed. The session's other followed PRs stay followed.` };
     return {
       following: false,
-      note: was ? "Stopped following this session's PR: Gooko no longer wakes it for PR feedback." : "This session's PR was not being followed.",
+      note: was
+        ? "Stopped following this session's PR: Gooko no longer wakes it for PR feedback."
+        : "This session's PR was not being followed, and Gooko will not start following it by itself.",
     };
   }
   const result = await follower.follow(row.id, pr);
@@ -99,7 +97,7 @@ export async function handleSessionDialog(
     return found;
   };
 
-  if (method === "follow_pr" || method === "unfollow_pr" || method === "pr_follow_state") return await handlePrFollowDialog(ctx, row, method, input);
+  if (method === "follow_pr" || method === "unfollow_pr") return await handlePrFollowDialog(ctx, row, method, input);
   switch (method) {
     case "add_own_worktree": {
       const repo = typeof input.repo === "string" ? input.repo.trim() : "";

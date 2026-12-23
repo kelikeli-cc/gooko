@@ -73,7 +73,8 @@ export const CHECKS = [
   },
   {
     id: "e2e",
-    paths: [...STATEFUL, ...PROMPT, "test/e2e/", "test/fixtures/mock-anthropic.ts", "test/fixtures/lab-mcp.mjs"],
+    // evals/: the behaviour benchmark's runner, whose live path test/e2e/evals-session.test.ts runs on the scripted model.
+    paths: [...STATEFUL, ...PROMPT, "test/e2e/", "test/fixtures/mock-anthropic.ts", "test/fixtures/lab-mcp.mjs", "evals/"],
     command: () => ["pnpm test:e2e"],
   },
   { id: "tear", paths: [...STATEFUL, "test/models/"], command: () => ["pnpm test:tear"], needs: "bun" },

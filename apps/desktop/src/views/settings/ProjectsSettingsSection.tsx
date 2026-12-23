@@ -15,9 +15,11 @@ import { shortHome } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import type { SettingsSection } from "../Sidebar.tsx";
+import { AutoFollowPrsSection } from "./AutoFollowPrsSection.tsx";
 import { SettingsFold } from "./SettingsFold.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { CardSkeleton } from "./SettingsSkeletons.tsx";
+import { SettleCheckSection } from "./SettleCheckSection.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 import type { SettingsSnapshot } from "./types.ts";
 import type { SettingsSnapshotController } from "./useSettingsSnapshot.ts";
@@ -216,6 +218,9 @@ export function ProjectsSettingsSection({ client, projects, controller, loadErro
           ))}
         </section>
       )}
+
+      <AutoFollowPrsSection controller={controller} />
+      <SettleCheckSection client={client} controller={controller} />
 
       {/* A failed load shows with its retry, not inside the closed fold. */}
       {!loading && !settings && loadError}

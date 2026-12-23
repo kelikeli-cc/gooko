@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { gen, property } from "@anomaly/tear/pbt";
 import { propTest } from "@anomaly/tear/pbt/node";
 import type { TaskAttention, TaskReason } from "../src/protocol.ts";
-import { attentionOf, localDay, type SessionFacts, type SessionPhase, sessionFacts, type TaskMarks } from "../src/tasks/state.ts";
+import { attentionOf, DONE_BY_SERVER, localDay, type SessionFacts, type SessionPhase, sessionFacts, type TaskMarks } from "../src/tasks/state.ts";
 import { TaskStore } from "../src/tasks/store.ts";
 import { DONE_VISIBLE_MS, Tasks } from "../src/tasks/tasks.ts";
 
@@ -67,7 +67,7 @@ function expectedPlace(task: TaskMarks, facts: SessionFacts, now: number): [Task
   if (assistant && task.proposedDone) return ["yours", "ready"];
   if (task.wokeAt || (task.parkedAt && timeCame)) return ["yours", "woke"];
   if (!assistant) return task.dueOn && task.dueOn <= localDay(now) ? ["yours", "due"] : ["quiet", "mine"];
-  if (facts.phase === "running" || facts.checksPending || facts.handingBack) return ["running", "running"];
+  if (facts.phase === "running" || facts.handingBack) return ["running", "running"];
   if (facts.phase === "idle") return facts.unread ? ["news", "reply"] : ["quiet", "idle"];
   return ["quiet", "no_session"];
 }
@@ -162,12 +162,13 @@ test("the order, row by row: what each place says on its row", () => {
   });
   assert.deepEqual(at({ owner: "person", dueOn: TODAY }), { attention: "yours", reason: "due" });
   assert.deepEqual(at({ owner: "person", dueOn: YESTERDAY }), { attention: "yours", reason: "due" });
-  // running: its session, its pull request's checks, a result on its way to the assistant; before a new reply.
+  // running: its session, a result on its way to the assistant; before a new reply.
   assert.deepEqual(at(mine, factsOf("running", { activity: "queued" })), { attention: "running", reason: "running", activity: "queued" });
-  assert.deepEqual(at(mine, { phase: "idle", unread: true, checksPending: true }), { attention: "running", reason: "running", activity: "checks" });
   assert.deepEqual(at(mine, { phase: "idle", handingBack: true }), { attention: "running", reason: "running", activity: "handing_back" });
-  // news, then quiet.
+  // news, then quiet; its pull request's checks hide no reply and are only said.
   assert.deepEqual(at(mine, { phase: "idle", unread: true }), { attention: "news", reason: "reply" });
+  assert.deepEqual(at(mine, { phase: "idle", unread: true, checksPending: true }), { attention: "news", reason: "reply" });
+  assert.deepEqual(at(mine, { phase: "idle", checksPending: true }), { attention: "quiet", reason: "idle", activity: "checks" });
   assert.deepEqual(at(mine), { attention: "quiet", reason: "idle" });
   assert.deepEqual(at(mine, { phase: "none" }), { attention: "quiet", reason: "no_session" });
   assert.deepEqual(at({ owner: "person", dueOn: TOMORROW }), { attention: "quiet", reason: "mine" });
@@ -205,8 +206,8 @@ propTest(
       const status = attentionOf(task, facts, NOW);
       assert.ok(REASONS[status.attention].includes(status.reason), JSON.stringify(status));
       assert.deepEqual([status.attention, status.reason], expectedPlace(task, facts, NOW));
-      // Only what is running says what keeps it busy; nothing done or parked shows the session's line.
-      assert.equal(status.activity !== undefined, status.attention === "running");
+      // Only what is running says what keeps it busy, and what is idle that checks run; nothing done or parked shows the session's line.
+      assert.equal(status.activity !== undefined, status.attention === "running" || (status.reason === "idle" && facts.checksPending === true));
       if (status.attention === "parked") assert.ok(!status.line || status.line === task.needsText);
     },
   ),
@@ -270,7 +271,7 @@ test("the marks of a stop are cleared by the next turn and take each other off; 
   assert.throws(() => tasks.update("task_nope", { title: "x" }), /no such task/);
 });
 
-test("the to-do line a turn ends on is the task's mark, and whatever is written after it replaces it (D29)", () => {
+test("the to-do line a turn ends on is the task's mark, and whatever is written after it replaces it", () => {
   const { tasks, phase } = setup();
   phase.set("s1", { phase: "idle", unread: true });
   const made = tasks.create({ userId: "u1", list: "main_u1", title: "改按钮", sessionId: "s1" });
@@ -317,7 +318,7 @@ test("the to-do line a turn ends on is the task's mark, and whatever is written 
   assert.equal(tasks.get(made.id)?.needsKind, null);
 });
 
-test("a merged pull request makes a task ready to close only when nothing says otherwise", () => {
+test("a merged pull request finishes a task, or makes it ready to close, only when nothing says otherwise", () => {
   const { tasks, phase } = setup();
   const task = tasks.create({ userId: "u1", list: "main_u1", title: "修登录", sessionId: "s1" });
   phase.set("s1", { phase: "running", activity: "running" });
@@ -335,7 +336,7 @@ test("a merged pull request makes a task ready to close only when nothing says o
   tasks.unpark(task.id);
   tasks.update(task.id, { needsKind: "review", needsText: "看下发布说明" });
   assert.equal(tasks.prMerged("s1", 12), undefined, "its assistant gave its person something to look at");
-  // Stopped on its session's to-do line, most often the very ask to merge: the merge settles it.
+  // Stopped on its session's to-do line, most often the very ask to merge: ready, not finished, as it may name more.
   tasks.turnEnded("s1", "合并 PR");
   const merged = tasks.prMerged("s1", 12);
   assert.deepEqual([place(merged), merged?.status.line, merged?.markedBy], ["yours:ready", "PR #12 merged", "server"]);
@@ -348,7 +349,16 @@ test("a merged pull request makes a task ready to close only when nothing says o
   assert.equal(place(tasks.get(task.id)), "running:running");
   phase.set("s1", { phase: "idle" });
   assert.equal(tasks.prMerged("s1", 12), undefined);
-  assert.equal(tasks.prMerged("s1", 13)?.status.line, "PR #13 merged");
+  // No to-do left: finished, by the server.
+  const finished = tasks.prMerged("s1", 13);
+  assert.deepEqual([place(finished), finished?.status.line, finished?.doneBy], ["done:done", "PR #13 merged", DONE_BY_SERVER]);
+  // More work in it (its assistant sent some) opens it again, and the same merge does not finish it twice.
+  tasks.turnStarted("s1");
+  assert.deepEqual([place(tasks.get(task.id)), tasks.prMerged("s1", 13)], ["quiet:idle", undefined]);
+  // Marked ready before the merge, by its assistant: finished by it, keeping the line it was given.
+  tasks.update(task.id, { proposedDone: true, doneNote: "登录修好了" });
+  const ready = tasks.prMerged("s1", 14);
+  assert.deepEqual([place(ready), ready?.status.line], ["done:done", "登录修好了"]);
   assert.equal(tasks.prMerged("s-unknown", 1), undefined);
 });
 
@@ -465,7 +475,7 @@ test("what changed since last looked at: the first look only takes stock; what t
   assert.deepEqual(tasks.owners(), ["u1"]);
 });
 
-test("its pull request's checks and a result on its way keep a stopped task running; a question or a to-do still comes first", () => {
+test("a result on its way keeps a stopped task running, its pull request's checks do not; a question or a to-do still comes first", () => {
   const review = attentionOf(
     { owner: "assistant", needsKind: "review", needsText: "Merge PR" },
     sessionFacts({ exists: true, running: false, unread: true, checksPending: true, handingBack: true }),
@@ -488,7 +498,7 @@ test("its pull request's checks and a result on its way keep a stopped task runn
   assert.deepEqual(ready, { attention: "yours", reason: "ready", line: "PR merged" });
 
   const checks = attentionOf({ owner: "assistant" }, sessionFacts({ exists: true, running: false, unread: true, checksPending: true }), NOW);
-  assert.deepEqual(checks, { attention: "running", reason: "running", activity: "checks" });
+  assert.deepEqual(checks, { attention: "news", reason: "reply" });
 });
 
 test("a park ends: its person takes it back, writes in its session, or its time comes; one more reply does not end it", () => {

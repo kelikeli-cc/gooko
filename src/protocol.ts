@@ -752,9 +752,13 @@ export interface ProjectDetail {
     readonly start: ProjectScriptDetail;
   };
   readonly notes?: ProjectNotesInfo;
+  /** Whether its pull requests are followed without asking; absent: as `inherited` says. */
+  readonly autoFollowPrs?: boolean;
   readonly inherited: {
     readonly branchPrefix: string;
     readonly worktreeRoot: string;
+    /** Absent: a server from before, which cannot save it either. */
+    readonly autoFollowPrs?: boolean;
   };
 }
 
@@ -805,7 +809,10 @@ export interface TaskInfo {
    * it was set aside with. `parked`: the to-do it was set aside with, if any (the note itself is `parkNote`).
    */
   readonly line?: string;
-  /** `running`: what keeps it busy (`checks`: its pull request's checks; `handing_back`: its result is on its way to the assistant). */
+  /**
+   * `running`: what keeps it busy (`handing_back`: its result is on its way to the assistant). `idle`: `checks` while its
+   * pull request's checks run (a server from before that sent it as `running`).
+   */
   readonly activity?: "running" | "queued" | "preparing" | "jobs" | "checks" | "handing_back";
   /** The session at work on it (opens as its conversation). */
   readonly sessionId?: string;

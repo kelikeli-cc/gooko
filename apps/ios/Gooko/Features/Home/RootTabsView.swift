@@ -17,12 +17,14 @@ enum AppTab: String, Hashable {
 
 struct RootTabsView: View {
     @Bindable var appState: AppState
-    /// Not restored across launches: a cold launch always opens Home, on the person's Gooko.
+    /// Not restored across launches: a cold launch always opens Home, on the assistant last talked with.
     @State private var tab: AppTab = .home
     @State private var homePath: [HomeRoute]
-    /// Nothing opened, switched or sent to the background since launch. A launch that found no Gooko yet (first pairing,
-    /// a purged cache) opens it once the list arrives; a notification tapped at launch replaces what is on screen in
-    /// place.
+    /// What the launch opened by itself.
+    @State private var launchPath: [HomeRoute]
+    /// Nothing opened, switched or sent to the background since launch. A launch that found no assistant yet (first
+    /// pairing, a purged cache) opens one once the list arrives; a notification tapped at launch replaces what is on
+    /// screen in place.
     @State private var untouchedSinceLaunch = true
     @Environment(\.scenePhase) private var scenePhase
     @State private var inboxPath: [HomeRoute] = []
@@ -32,10 +34,11 @@ struct RootTabsView: View {
 
     init(appState: AppState) {
         self.appState = appState
-        // `bootstrap()` has restored the cached list before this view exists, so the first frame is already Gooko.
+        // `bootstrap()` has restored the cached list before this view exists, so the first frame is already the chat.
         let launch = HomeRoute.launch(
-            mainId: appState.homeConversationId, pendingDeepLink: appState.pendingDeepLinkConversationId)
+            assistantId: appState.launchConversationId, pendingDeepLink: appState.pendingDeepLinkConversationId)
         _homePath = State(initialValue: launch)
+        _launchPath = State(initialValue: launch)
     }
 
     var body: some View {
@@ -78,17 +81,20 @@ struct RootTabsView: View {
             }
             tab = target
         }
-        .onChange(of: appState.homeConversationId) { _, mainId in
-            guard untouchedSinceLaunch, let mainId, tab == .home, homePath.isEmpty, !showSettings, newTaskSeed == nil,
-                appState.pendingDeepLinkConversationId == nil
+        .onChange(of: appState.launchConversationId) { _, id in
+            // Also in place of what the launch opened, when that assistant turns out to be gone.
+            guard untouchedSinceLaunch, let id, tab == .home, homePath.isEmpty || homePath == launchPath,
+                !showSettings, newTaskSeed == nil, appState.pendingDeepLinkConversationId == nil,
+                !launchPath.contains(where: { route in
+                    appState.conversations.homeAssistants.contains { route == .conversation($0.id) }
+                })
             else { return }
-            withTransaction(\.disablesAnimations, true) { homePath = [.conversation(mainId)] }
+            launchPath = [.conversation(id)]
+            withTransaction(\.disablesAnimations, true) { homePath = launchPath }
         }
-        // Anything the person opens first wins over the launch's Gooko.
+        // Anything the person opens first wins over the launch's chat.
         .onChange(of: homePath) { _, path in
-            if path != HomeRoute.launch(mainId: appState.homeConversationId, pendingDeepLink: nil) {
-                untouchedSinceLaunch = false
-            }
+            if path != launchPath { untouchedSinceLaunch = false }
         }
         .onChange(of: tab) { untouchedSinceLaunch = false }
         .onChange(of: showSettings) { _, shown in if shown { untouchedSinceLaunch = false } }
@@ -144,7 +150,7 @@ struct RootTabsView: View {
         tab = .home
         let path = HomeRoute.home(
             for: id, project: project, isSession: isSession, projects: appState.projects.map(\.id))
-        // A notification tapped at launch replaces the launch's Gooko (or empty Home) in place rather than sliding
+        // A notification tapped at launch replaces the launch's chat (or empty Home) in place rather than sliding
         // over it; any later one slides in as usual.
         if inPlace {
             withTransaction(\.disablesAnimations, true) { homePath = path }
@@ -165,6 +171,8 @@ struct HomeDestination: View {
         case .project(let projectId):
             ProjectSessionsView(
                 appState: appState, projectId: projectId, onOpenConversation: { path.append(.conversation($0)) })
+        case .tasks(let shelf):
+            TaskShelfView(appState: appState, shelf: shelf, onOpenConversation: { path.append(.conversation($0)) })
         case .conversation(let conversationId, let jumpSeq, let archived, let archivedTitle):
             ChatView(
                 appState: appState,
@@ -178,6 +186,8 @@ struct HomeDestination: View {
                     appState.switchFadeConversationId = nil
                 }
             )
+            // Inside the id: a switch is a new chat coming on screen.
+            .onAppear { appState.noteOpened(conversationId) }
             // Below the fade: a switch swaps the route at the same depth, and the fade starts over with the new one.
             .id("\(conversationId)-\(jumpSeq ?? 0)")
             .environment(\.switchConversation) { target in

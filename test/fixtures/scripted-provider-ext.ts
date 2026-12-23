@@ -216,6 +216,18 @@ function makeMessage(
   };
 }
 
+/**
+ * A session's settle check (extensions/settle-check.ts) asks without tools, with the person's request in its message:
+ * `[SETTLE:ok|concern|blocker]` there scripts its verdict. A session's own requests always declare tools (in their
+ * system messages' `toolsAdded`, as Pi hands a provider its transcript).
+ */
+function settleVerdict(prompt: string, messages: readonly { role?: string; toolsAdded?: readonly unknown[] }[] | undefined): string | undefined {
+  if ((messages ?? []).some((m) => m.role === "system" && (m.toolsAdded?.length ?? 0) > 0)) return undefined;
+  const verdict = /\[SETTLE:(ok|concern|blocker)\]/.exec(prompt)?.[1];
+  if (!verdict) return undefined;
+  return verdict === "ok" ? "VERDICT: ok" : `VERDICT: ${verdict}\n- The reply says done, but no test ran after the last write.`;
+}
+
 function scriptedReplyFor(prompt: string): { readonly chunks: readonly string[]; readonly delayMs: number } {
   if (/\[HOLD_STREAM\]/i.test(prompt)) {
     return {
@@ -254,7 +266,7 @@ export default function scriptedProviderExtension(pi: ExtensionAPI): void {
     ],
     streamSimple: ((
       model: { api: string; provider: string; id: string },
-      context: { messages?: readonly { role?: string; content?: unknown }[] },
+      context: { messages?: readonly { role?: string; content?: unknown; toolsAdded?: readonly unknown[] }[] },
       options?: { signal?: AbortSignal },
     ) => {
       const stream = new ScriptedEventStream();
@@ -264,6 +276,16 @@ export default function scriptedProviderExtension(pi: ExtensionAPI): void {
       void (async () => {
         const initial = makeMessage(model, [], "stop", startedAt);
         stream.push({ type: "start", partial: initial });
+
+        const verdict = settleVerdict(prompt, context.messages);
+        if (verdict) {
+          const message = makeMessage(model, [{ type: "text", text: verdict }], "stop", startedAt);
+          stream.push({ type: "text_start", contentIndex: 0, partial: makeMessage(model, [{ type: "text", text: "" }], "stop", startedAt) });
+          stream.push({ type: "text_end", contentIndex: 0, content: verdict, partial: message });
+          stream.push({ type: "done", reason: "stop", message });
+          stream.end();
+          return;
+        }
 
         // Scripted tool calls run real tools once; after their results the reply says `tool-done`, or quotes them back
         // (`seen: …`) for a prompt that scripted a subagent's task.

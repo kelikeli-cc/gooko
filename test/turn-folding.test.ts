@@ -20,20 +20,20 @@ import { ownerTodo, stripOwnerTodo } from "../src/shared/owner-todo.ts";
 
 describe("Codex-style turn folding and duration helpers", () => {
   it("never folds while streaming or when a turn has no process steps", () => {
-    const segs: RawTurnSegment<string, string, undefined>[] = [
+    const segs: RawTurnSegment<string, undefined>[] = [
       { kind: "process", key: "p0", steps: ["t1"] },
       { kind: "text", key: "x0", text: "checking..." },
       { kind: "process", key: "p1", steps: ["t2"] },
     ];
     assert.equal(foldTurnSegments(segs, true).folded, false);
 
-    const pureText: RawTurnSegment<string, string, undefined>[] = [{ kind: "text", key: "x0", text: "Hello!" }];
+    const pureText: RawTurnSegment<string, undefined>[] = [{ kind: "text", key: "x0", text: "Hello!" }];
     assert.equal(foldTurnSegments(pureText, false).folded, false);
   });
 
-  it("folds multi-round narration, tools, and intermediate images into one timeline above the final answer", () => {
-    const segs: RawTurnSegment<string, string, undefined>[] = [
-      { kind: "process", key: "p0", steps: ["th0", "tool0"], images: ["img-a"] },
+  it("folds multi-round narration and tools into one timeline above the final answer", () => {
+    const segs: RawTurnSegment<string, undefined>[] = [
+      { kind: "process", key: "p0", steps: ["th0", "tool0"] },
       { kind: "text", key: "x0", text: "Now updating the PR description:" },
       { kind: "process", key: "p1", steps: ["tool1"] },
       { kind: "text", key: "x1", text: "All checks pass and the PR is ready." },
@@ -44,41 +44,25 @@ describe("Codex-style turn folding and duration helpers", () => {
     assert.deepEqual(res.processTimeline, [
       { kind: "step", step: "th0" },
       { kind: "step", step: "tool0" },
-      { kind: "images", key: "p0-imgs", images: ["img-a"] },
       { kind: "narration", key: "x0", text: "Now updating the PR description:", files: undefined },
       { kind: "step", step: "tool1" },
     ]);
   });
 
-  it("keeps a single round's tool images in the timeline, not beneath the answer that may show them itself", () => {
-    const segs: RawTurnSegment<string, string, undefined>[] = [
-      { kind: "process", key: "p0", steps: ["th0", "tool0"], images: ["shot-1", "shot-2"] },
-      { kind: "text", key: "x0", text: "Verified on simulator." },
-    ];
-    const res = foldTurnSegments(segs, false);
-    assert.equal(res.folded, true);
-    assert.equal(res.finalText?.text, "Verified on simulator.");
-    assert.deepEqual(res.processTimeline, [
-      { kind: "step", step: "th0" },
-      { kind: "step", step: "tool0" },
-      { kind: "images", key: "p0-imgs", images: ["shot-1", "shot-2"] },
-    ]);
-  });
-
   it("folds aborted multi-round turns that end on a process segment cleanly without trailing prose", () => {
-    const segs: RawTurnSegment<string, string, undefined>[] = [
+    const segs: RawTurnSegment<string, undefined>[] = [
       { kind: "process", key: "p0", steps: ["tool0"] },
       { kind: "text", key: "x0", text: "Waiting for CI..." },
-      { kind: "process", key: "p1", steps: ["tool1-fail"], images: ["shot-1", "shot-2"] },
+      { kind: "process", key: "p1", steps: ["tool1-fail"] },
     ];
     const res = foldTurnSegments(segs, false);
     assert.equal(res.folded, true);
     assert.equal(res.finalText, undefined);
-    assert.equal(res.processTimeline.length, 4);
+    assert.equal(res.processTimeline.length, 3);
   });
 
   it("ignores trailing whitespace-only text segments when determining finalText", () => {
-    const segs: RawTurnSegment<string, string, undefined>[] = [
+    const segs: RawTurnSegment<string, undefined>[] = [
       { kind: "process", key: "p0", steps: ["tool0"] },
       { kind: "text", key: "x0", text: "Real answer" },
       { kind: "text", key: "x1", text: "   \n  " },

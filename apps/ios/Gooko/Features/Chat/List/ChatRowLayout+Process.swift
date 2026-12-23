@@ -259,9 +259,11 @@ extension ChatRowLayoutEngine.Builder {
             nodes.append(contentsOf: stepNodes)
             y = cy
         }
-        // Under the steps, outside their rule: what the turn is thinking or working on. The slot stays one line tall
-        // while live and open so the list never shifts as words appear and clear.
-        guard ProcessLive.hasStatusSlot(live: autoOpen && streaming, open: open) else { return }
+        // Under the steps, outside their rule: what the turn is thinking or working on. From the first
+        // thought on the slot stays one line tall, so the list never shifts as words appear and clear.
+        guard ProcessLive.hasStatusSlot(live: autoOpen && streaming, open: open, steps: steps, lead: lead) else {
+            return
+        }
         let slotH = stepRowHeight
         if let line = ProcessLive.statusLine(
             live: streaming, steps: steps, shownThoughts: shownThoughts, indicator: indicator, lead: lead)

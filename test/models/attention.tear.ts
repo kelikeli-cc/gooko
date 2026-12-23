@@ -1,4 +1,4 @@
-// Tear model E: AttentionStore + input-vs-attention rules + two-phase answer claims + restart & expiry (P3).
+// Tear model E: AttentionStore + input-vs-attention rules + two-phase answer claims + restart & expiry.
 // Zero node:sqlite imports (runs on MemoryAttentionBackend under Tear/Bun, identical logic to SQLite).
 //
 // Plan §验证 Invariants verified across arbitrary interleavings of tool opens, owner/peer/background inputs,
@@ -378,7 +378,7 @@ const attentionHost = host<AttentionModelApp, Act, void, Snap>({
 
 export default test<Act, { step: number }, { att: typeof attentionHost }>({
   id: "attention",
-  description: "P3 AttentionStore invariants (#1-#4, #9): single resolve, restart, peer hold, failed input, and status purity",
+  description: "AttentionStore invariants: single resolve, restart, peer hold, failed input, and status purity",
   maxSteps: 30,
   bug: BUG,
   hosts: { att: attentionHost },

@@ -11,7 +11,7 @@
 
 import type { TaskAttention, TaskReason } from "../protocol.ts";
 import type { SessionFacts, TaskStatus } from "./state.ts";
-import { attentionOf, parkDue } from "./state.ts";
+import { attentionOf, DONE_BY_SERVER, parkDue } from "./state.ts";
 import type { NewTask, TaskOwner, TaskPatch, TaskPriority, TaskResource, TaskRow, TaskStore } from "./store.ts";
 
 /** Finished tasks stay on a list this long (the apps show them as recently done; an assistant reads them to not start one again). */
@@ -259,9 +259,13 @@ export class Tasks {
     return { needsKind: null, needsText: null, proposedDone: false, doneNote: null, markedBy: null, ...park };
   }
 
-  /** A new turn of the task's session began: what the last stop concluded no longer stands. */
+  /**
+   * A new turn of the task's session began: what the last stop concluded no longer stands. That goes for a task the
+   * server finished by itself too: work that goes on (its assistant sent more) is not finished.
+   */
   turnStarted(sessionId: string): void {
     const task = this.#store.ofSession(sessionId);
+    if (task?.doneAt && task.doneBy === DONE_BY_SERVER) this.reopen(task.id, false);
     if (!task || task.doneAt) return;
     // Its person's park is not the last stop's conclusion: it stays while the session goes on in the background.
     const theirs = task.parkedAt && task.parkedBy !== "person";
@@ -285,20 +289,30 @@ export class Tasks {
   }
 
   /**
-   * The pull request of the task's session is merged: ready to close, unless something says otherwise (it is set aside,
-   * its assistant asked its person for something, or its session is doing something). Once
-   * for a pull request: when its person then asks for more, the same merge does not make it ready again.
+   * The pull request of the task's session is merged (and no other of it is open): finished, for its person, unless
+   * something says otherwise (it is set aside, its assistant asked its person for something, or its session is doing
+   * something). One whose session left its person a to-do is ready to close first, and finished a day later (autoDone):
+   * the line is most often the ask to merge, but may name what comes after it. One already marked ready by its assistant or its session is finished, with
+   * the line they gave it. Once for a pull request: when its person takes it back or asks for more, the same merge does
+   * not settle it again.
    */
   prMerged(sessionId: string, pr: number, note = `PR #${pr} merged`): TaskView | undefined {
     const task = this.#store.ofSession(sessionId);
-    if (!task || task.doneAt || task.owner !== "assistant" || task.proposedDone || task.autoDonePr === pr) return undefined;
+    if (!task || task.doneAt || task.owner !== "assistant" || task.autoDonePr === pr) return undefined;
+    const marked = task.proposedDone && task.markedBy !== "server";
+    if (task.proposedDone && !marked) return undefined;
     // Set aside: it waits on someone, or its person said later. Once that ends, the merge is seen again.
     if (task.parkedAt) return undefined;
     // Stopped with nothing open, or on its session's to-do line (most often the very ask to merge it).
     const sessionTodo = task.needsKind === "review" && (task.markedBy === "session" || task.markedBy === "session_person");
     if (task.needsKind && !sessionTodo) return undefined;
     if (this.#facts(sessionId).phase !== "idle") return undefined;
-    return this.view(this.#store.update(task.id, { ...this.#cleared(), proposedDone: true, doneNote: note, autoDonePr: pr, markedBy: "server" }, this.#now())!);
+    const ready = this.#store.update(
+      task.id,
+      { ...this.#cleared(), proposedDone: true, doneNote: (marked && task.doneNote) || note, autoDonePr: pr, markedBy: "server" },
+      this.#now(),
+    )!;
+    return sessionTodo ? this.view(ready) : this.close(task.id, DONE_BY_SERVER);
   }
 
   /**

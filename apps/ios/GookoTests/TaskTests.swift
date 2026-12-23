@@ -7,13 +7,13 @@ import Testing
 struct TaskTests {
     private func task(
         _ id: String, _ attention: TaskAttention, _ reason: TaskReason? = nil, list: String = "main_u1",
-        activity: String? = nil, priority: String = "medium", dueOn: String? = nil, updatedAt: Double = 0,
+        activity: String? = nil, updatedAt: Double = 0,
         doneAt: Double? = nil, project: String? = nil, sessionId: String? = nil, line: String? = nil
     ) -> TaskInfo {
         TaskInfo(
             id: id, userId: "u1", list: list, title: id, owner: reason == .mine ? "person" : "assistant",
             attention: attention, reason: reason ?? Self.reason(of: attention), line: line, activity: activity,
-            sessionId: sessionId, project: project, dueOn: dueOn, priority: priority, doneAt: doneAt, createdAt: 0,
+            sessionId: sessionId, project: project, doneAt: doneAt, createdAt: 0,
             updatedAt: updatedAt)
     }
 
@@ -40,32 +40,27 @@ struct TaskTests {
             unread: unread, unsentMessage: nil, updatedAt: updatedAt, preview: nil, lastClientDeviceId: nil, pr: nil)
     }
 
-    @Test("For you lists three places in order, stopped on the person first; a place with nothing is not there")
+    @Test("For you lists what waits on the person: stopped on them, then their turn, then news; the rest is not in it")
     func sections() {
         let tasks = TaskAttention.allCases.map { task($0.rawValue, $0) }
-        let groups = TaskInbox.waiting(tasks)
-        #expect(groups.map(\.attention) == [.blocked, .yours, .news])
-        #expect(groups.map { $0.tasks.map(\.id) } == [["blocked"], ["yours"], ["news"]])
-        #expect(TaskInbox.waiting([task("a", .news)]).map(\.attention) == [.news])
+        #expect(TaskInbox.waiting(tasks).map(\.id) == ["blocked", "yours", "news"])
         #expect(TaskInbox.waiting([task("r", .running), task("p", .parked), task("d", .done)]).isEmpty)
         #expect(TaskInbox.waiting([]).isEmpty)
     }
 
-    @Test("Inside a place: high priority first, then what moved last; done ones by when they were finished")
+    @Test("Inside a place: what moved last first; done ones by when they were finished")
     func order() {
         let yours = [
             task("old", .yours, updatedAt: 1),
-            task("urgent", .yours, priority: "high", updatedAt: 0),
             task("fresh", .yours, updatedAt: 5),
-            task("low", .yours, priority: "low", updatedAt: 9),
+            task("latest", .yours, updatedAt: 9),
         ]
-        // Low priority is not pushed down: only high is lifted.
-        #expect(TaskInbox.waiting(yours).first?.tasks.map(\.id) == ["urgent", "low", "fresh", "old"])
-        // Same time, same priority: by id, so the order never flickers.
+        #expect(TaskInbox.waiting(yours).map(\.id) == ["latest", "fresh", "old"])
+        // Same time: by id, so the order never flickers.
         #expect(TaskInbox.parked([task("b", .parked), task("a", .parked)]).map(\.id) == ["a", "b"])
 
         let done = [
-            task("old", .done, priority: "high", updatedAt: 99, doneAt: 10),
+            task("old", .done, updatedAt: 99, doneAt: 10),
             task("fresh", .done, doneAt: 20),
             task("undated", .done, updatedAt: 15),
         ]
@@ -83,8 +78,7 @@ struct TaskTests {
             task("mine", .quiet, .mine),
             task("done", .done, project: "app", sessionId: "s-done"),
         ]
-        #expect(TaskInbox.waiting(tasks).map(\.attention) == [.blocked])
-        #expect(TaskInbox.waiting(tasks).first?.tasks.map(\.id) == ["ask", "err"])
+        #expect(TaskInbox.waiting(tasks).map(\.id) == ["ask", "err"])
         #expect(TaskInbox.running(tasks).map(\.id) == ["checks", "run"])
         #expect(TaskInbox.parked(tasks).map(\.id) == ["held"])
         #expect(TaskInbox.done(tasks).map(\.id) == ["done"])
@@ -124,7 +118,8 @@ struct TaskTests {
         #expect(items[0].tasks.map(\.id) == ["ask", "news", "run"])
         #expect(items[0].parked.map(\.id) == ["later"])
         #expect(items[0].lead?.id == "ask")
-        #expect(items[0].updatedAt == 9)
+        // Not the 9 of the one set aside, which would put another task's time beside the title and move the project up.
+        #expect(items[0].updatedAt == 5)
         #expect(items[0].unreadSessionIds == ["s-ask", "s-news"])
         #expect(items[1].count == 0 && items[2].count == 0 && items[3].count == 0)
         // A finished task's session is not the map's: nothing unread is counted for it.
@@ -140,8 +135,8 @@ struct TaskTests {
         let resting = HomeProjectItem.build(
             projects: projects, tasks: [task("p", .parked, updatedAt: 3, project: "docs")], conversations: [],
             noProjectTitle: "No project")
-        #expect(resting.map(\.id) == ["docs", "app", "blog", "web"])
-        #expect(resting[0].lead == nil && resting[0].count == 1)
+        #expect(resting.map(\.id) == ["app", "blog", "docs", "web"])
+        #expect(resting[2].lead == nil && resting[2].count == 1)
 
         #expect(
             HomeRoute.home(for: "s-run", project: "app", isSession: true, projects: ["app"]) == [
@@ -164,7 +159,7 @@ struct TaskTests {
             task("n", .news, updatedAt: 8),
             task("r", .running, updatedAt: 1),
             task("y", .yours, updatedAt: 3),
-            task("y2", .yours, priority: "high", updatedAt: 0),
+            task("y2", .yours, updatedAt: 4),
             task("b", .blocked, updatedAt: 2),
             task("p", .parked, updatedAt: 10),
             task("d", .done, updatedAt: 11),
@@ -286,7 +281,11 @@ struct TaskTests {
         #expect(TaskInbox.badgeCount(tasks.filter { $0.attention != .blocked }) == 0)
         #expect(TaskInbox.badgeCount([]) == 0)
         // For you holds the rest that needs the person: their turn and news, every reason of them.
-        #expect(TaskInbox.waiting(tasks).map { $0.tasks.count } == [2, 4, 1])
+        #expect(
+            TaskAttention.allCases.map { zone in TaskInbox.waiting(tasks).count { $0.attention == zone } }.filter {
+                $0 > 0
+            }
+                == [2, 4, 1])
     }
 
     @Test("The app icon's badge: unread Gooko and assistants, plus tasks stopped on the person; never sessions")
@@ -338,7 +337,6 @@ struct TaskTests {
         #expect(full.parkNote == "Dana: the numbers in section 3")
         #expect(full.auto == true)
         #expect(full.sessionId == "s-1")
-        #expect(full.dueOn == "2026-12-24")
         #expect(full.resources?.map(\.name) == ["#12 Report generator", "report.md"])
         #expect(full.resources?.first?.link != nil)
         let minimal = try #require(tasks.last)
@@ -408,8 +406,6 @@ struct TaskTests {
             #expect(line(.woke, .yours) == "Time’s up")
             #expect(line(.ready, .yours) { $0.line = "PR #12 merged" } == "Can be finished: PR #12 merged")
             #expect(line(.ready, .yours) == "Can be finished")
-            // Due: its date against today.
-            #expect(line(.due, .yours) { $0.dueOn = TaskDate.isoDay(Date()) } == "Due today")
             // Running: what it says it is doing, or what keeps it busy.
             #expect(line(.running, .running) { $0.summary = "Half way" } == "Half way")
             #expect(line(.running, .running) { $0.activity = "checks" } == "Waiting for checks")
@@ -424,9 +420,6 @@ struct TaskTests {
             // Done: by hand, its note; on its own, that it was.
             #expect(line(.done, .done) { $0.doneNote = "PR #12 merged" } == "PR #12 merged")
             #expect(line(.done, .done) { $0.auto = true } == "Finished automatically")
-            // A heading for each section of For you.
-            #expect(
-                TaskInbox.waitingZones.map { TaskText.zoneTitle($0) } == ["Stuck on you", "Your turn", "New replies"])
             // Back from done: restored when it finished on its own, reopened otherwise.
             var auto = task("a", .done)
             auto.auto = true
@@ -470,7 +463,7 @@ struct TaskTests {
         #expect(TaskText.webLink(nil) == nil)
     }
 
-    @Test("A set-aside row: the note, how long ago, until when; and a date against today")
+    @Test("A set-aside row: the note, how long ago, until when")
     func words() {
         let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 15))!
         let nowMs = now.timeIntervalSince1970 * 1000
@@ -490,37 +483,6 @@ struct TaskTests {
             #expect(TaskText.parked(fresh, now: now) == "Look at the draft · Set aside today")
             #expect(TaskText.parked(task("bare", .parked), now: now) == "")
         }
-
-        #expect(TaskText.due(task("a", .yours, .due, dueOn: "2026-12-12"), now: now)?.late == true)
-        #expect(TaskText.due(task("b", .yours, .due, dueOn: "2026-12-13"), now: now)?.late == false)
-        #expect(TaskText.due(task("c", .quiet, .mine, dueOn: "2026-12-14"), now: now)?.late == false)
-        #expect(TaskText.due(task("d", .quiet, .mine), now: now) == nil)
-        // Done: its date no longer says anything.
-        #expect(TaskText.due(task("e", .done, dueOn: "2026-12-01"), now: now) == nil)
-        // A row shows the day alone, red once it has passed; a day that does not exist is no date.
-        #expect(TaskText.due(task("a", .yours, .due, dueOn: "2026-12-12"), short: true, now: now)?.late == true)
-        #expect(TaskText.due(task("b", .yours, .due, dueOn: "2026-12-13"), short: true, now: now)?.late == false)
-        #expect(
-            TaskText.due(task("b", .yours, .due, dueOn: "2026-12-13"), short: true, now: now)?.text
-                != TaskText.due(task("b", .yours, .due, dueOn: "2026-12-13"), now: now)?.text)
-        #expect(TaskText.due(task("x", .quiet, .mine, dueOn: "soon"), now: now) == nil)
-    }
-
-    @Test("Gregorian TaskDate helpers format, validate, and advance to next Monday consistently")
-    func taskDateHelpers() throws {
-        let utc = TimeZone(secondsFromGMT: 0)!
-        let mon = try #require(TaskDate.parseDay("2026-12-14", timeZone: utc))
-        #expect(TaskDate.isoDay(mon, timeZone: utc) == "2026-12-14")
-        #expect(TaskDate.offsetDay(0, from: mon, timeZone: utc) == "2026-12-14")
-        #expect(TaskDate.offsetDay(1, from: mon, timeZone: utc) == "2026-12-15")
-        // Monday advances a full week to next Monday.
-        #expect(TaskDate.nextMonday(from: mon, timeZone: utc) == "2026-12-21")
-        // Sunday advances by 1 day to Monday.
-        let sun = try #require(TaskDate.parseDay("2026-12-13", timeZone: utc))
-        #expect(TaskDate.nextMonday(from: sun, timeZone: utc) == "2026-12-14")
-        // Rejects invalid / overflow dates.
-        #expect(TaskDate.parseDay("2026-02-31", timeZone: utc) == nil)
-        #expect(TaskDate.parseDay("not-a-date", timeZone: utc) == nil)
     }
 
     @Test("ConversationInfo.isBusy reflects running and preparing states")

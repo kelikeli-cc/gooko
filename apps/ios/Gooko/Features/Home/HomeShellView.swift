@@ -3,6 +3,8 @@ import SwiftUI
 enum HomeRoute: Hashable {
     /// A project's page (Home's second level), or `TaskMap.noProjectId` for what is in none.
     case project(String)
+    /// What is running, set aside or done ("For you").
+    case tasks(TaskInbox.Shelf)
     case conversation(String, jumpSeq: Int? = nil, archived: Bool = false, archivedTitle: String? = nil)
 }
 
@@ -23,7 +25,6 @@ struct HomeShellView: View {
             projects: appState.projects.map { ($0.id, $0.title) }, tasks: appState.tasks,
             conversations: appState.conversations, noProjectTitle: L10n.t("home.noProject"))
         let isConnected = appState.connectionStatus == .connected
-        let hasUnread = appState.conversations.contains { $0.setup != "archived" && $0.unread }
 
         NavigationStack(path: $path) {
             List {
@@ -107,20 +108,7 @@ struct HomeShellView: View {
                         .accessibilityHint(L10n.t("home.reconnectHint"))
                     }
                 }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    if hasUnread {
-                        Button {
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            let ids = appState.conversations
-                                .filter { $0.setup != "archived" && $0.unread }
-                                .map(\.id)
-                            appState.markAllRead(conversations: ids)
-                        } label: {
-                            Image(systemName: "text.badge.checkmark")
-                        }
-                        .disabled(!isConnected)
-                        .accessibilityLabel(L10n.t("home.markAllRead"))
-                    }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button(action: onOpenSettings) {
                         Image(systemName: "gearshape")
                     }
@@ -440,18 +428,7 @@ struct ConversationRow: View {
     }
 
     private var assistantAvatarView: some View {
-        let isMain = conversation.kind == "main"
-        return AvatarPicture(spec: isMain ? conversation.avatar : assistantAvatar, isMain: isMain) {
-            Text(Self.monogram(for: conversation.title))
-                .font(GookoFont.bodySemibold)
-                .foregroundStyle(.primary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(uiColor: ChatPalette.assistantBubbleFill))
-        }
-        .clipShape(Circle())
-        .overlay {
-            Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
-        }
+        AssistantAvatar(conversation: conversation, spec: assistantAvatar)
     }
 
     /// Quiet top-right metadata for assistant rows: activity pulse or unread dot + relative timestamp.
@@ -486,12 +463,6 @@ struct ConversationRow: View {
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
         }
-    }
-
-    private static func monogram(for title: String) -> String {
-        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return "A" }
-        return String(trimmed.prefix(1)).uppercased()
     }
 
     static func plainPreview(_ raw: String) -> String {

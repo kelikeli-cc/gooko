@@ -57,6 +57,7 @@ export interface GookoRequestContext {
   readonly host: ConversationHost;
   readonly runner: SessionRunner;
   readonly background: Jobs;
+  readonly stopJob: (row: ConversationRow, jobId: string) => void;
   readonly scheduler: RoutineScheduler;
   readonly mcpLogin: McpLoginManager;
   readonly mcp: McpLive;
@@ -281,7 +282,7 @@ async function handleCoreRequest(ctx: GookoRequestContext, method: MethodsIn<"co
       const jobId = need("jobId");
       const row = ctx.store.conversation(conversation);
       if (!row) throw clientError(`Conversation not found: ${conversation}`, `找不到这个对话：${conversation}`);
-      ctx.background.halt(row, jobId);
+      ctx.stopJob(row, jobId);
       return { ok: true, jobs: ctx.background.listForClient(row) };
     }
     default:

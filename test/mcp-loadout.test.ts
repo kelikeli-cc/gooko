@@ -19,8 +19,11 @@ function fakePi(active: string[], exposure: Record<string, string>) {
       active.splice(0, active.length, ...names);
     },
   };
+  /** Runs the handlers for `name`; what the last one returned. */
   const emit = (name: string, event: unknown, ctx?: unknown) => {
-    for (const handler of handlers.get(name) ?? []) handler(event, ctx);
+    let result: unknown;
+    for (const handler of handlers.get(name) ?? []) result = handler(event, ctx);
+    return result;
   };
   return { pi: pi as unknown as ExtensionAPI, emit, active };
 }
@@ -40,6 +43,47 @@ test("tool_search loads at most a few tools, also when no limit is given", () =>
   const other = { limit: 60 };
   emit("tool_call", { toolName: "mcp__acme__search", input: other });
   assert.equal(other.limit, 60);
+});
+
+test("a search cut down to the cap says so in its result, when the cap is what stopped it", () => {
+  const { pi, emit } = fakePi([], {});
+  registerMcpLoadout(pi);
+  const search = (toolCallId: string, limit: number | undefined, loaded: number) => {
+    emit("tool_call", { toolName: "tool_search", toolCallId, input: limit === undefined ? { query: "jira" } : { query: "jira", limit } });
+    const names = Array.from({ length: loaded }, (_, i) => `mcp__acme__tool_${i}`);
+    const text = `Loaded ${loaded} tools. They are available from your next call:\n${names.map((name) => `- ${name}: does a thing`).join("\n")}`;
+    const result = emit("tool_result", {
+      toolName: "tool_search",
+      toolCallId,
+      input: {},
+      content: [{ type: "text", text }],
+      details: { loaded: names },
+      isError: false,
+    }) as { content?: { text: string }[] } | undefined;
+    return result?.content?.[0]?.text.split("\n")[0];
+  };
+  assert.equal(
+    search("c1", undefined, TOOL_SEARCH_MAX),
+    `Loaded ${TOOL_SEARCH_MAX} tools (at most ${TOOL_SEARCH_MAX} a search here: search again for others). They are available from your next call:`,
+  );
+  assert.match(search("c2", 20, TOOL_SEARCH_MAX) ?? "", /at most/);
+  // Fewer found than the cap, or a limit the cap did not touch: the result is Pi's own.
+  assert.equal(search("c3", undefined, 2), undefined);
+  assert.equal(search("c4", TOOL_SEARCH_MAX, TOOL_SEARCH_MAX), undefined);
+});
+
+test("a tool a search loaded just before a compaction is kept, though not called yet", () => {
+  const loaded = { type: "message", message: { role: "toolResult", toolName: "tool_search", content: [], details: { loaded: ["mcp__acme__create_issue"] } } };
+  const entries = [call("mcp__acme__old"), compaction, call("tool_search"), loaded, compaction];
+  assert.deepEqual([...toolsCalledSinceCompaction(entries)].sort(), ["mcp__acme__create_issue", "tool_search"]);
+  const exposure = new Map([
+    ["mcp__acme__create_issue", "deferred"],
+    ["mcp__acme__old", "deferred"],
+  ]);
+  assert.deepEqual(keptAfterCompaction(["read", "mcp__acme__create_issue", "mcp__acme__old"], exposure, toolsCalledSinceCompaction(entries)), [
+    "read",
+    "mcp__acme__create_issue",
+  ]);
 });
 
 test("the first turn after a compaction drops the loaded MCP tools not called since the compaction before", () => {

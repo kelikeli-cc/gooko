@@ -43,11 +43,13 @@ struct MentionNavigationTests {
 
 @Suite("Launch and switching")
 struct LaunchNavigationTests {
-    @Test("A cold launch opens Gooko over Home, unless a notification or link is opening another, or there is no Gooko")
+    @Test(
+        "A cold launch opens an assistant over Home, unless a notification or link is opening another, or there is none"
+    )
     func launch() {
-        #expect(HomeRoute.launch(mainId: "main", pendingDeepLink: nil) == [.conversation("main")])
-        #expect(HomeRoute.launch(mainId: "main", pendingDeepLink: "s1").isEmpty)
-        #expect(HomeRoute.launch(mainId: nil, pendingDeepLink: nil).isEmpty)
+        #expect(HomeRoute.launch(assistantId: "main", pendingDeepLink: nil) == [.conversation("main")])
+        #expect(HomeRoute.launch(assistantId: "main", pendingDeepLink: "s1").isEmpty)
+        #expect(HomeRoute.launch(assistantId: nil, pendingDeepLink: nil).isEmpty)
     }
 
     @Test("The title menu swaps the conversation on top, so Back still leads where it did and the stack never grows")
@@ -95,6 +97,33 @@ struct ChatSwitcherTests {
             conv("biscuit", kind: "assistant", updatedAt: 7),
         ]
         #expect(list.homeAssistants.map(\.id) == ["main", "biscuit", "pip"])
+    }
+
+    @Test(
+        "The app opens on the assistant last talked with; the one before it is the other in its bar, whoever has news")
+    func recentAssistants() {
+        let assistants = [
+            conv("main", kind: "main"), conv("pip", kind: "assistant", updatedAt: 9, unread: true),
+            conv("biscuit", kind: "assistant", updatedAt: 1),
+        ]
+        func other(_ current: String, _ recent: [String]) -> String? {
+            RecentAssistants.other(than: current, recent: recent, assistants: assistants)?.id
+        }
+        var recent: [String] = []
+        // Nothing opened yet: Gooko; beside it the first of the rest.
+        #expect(RecentAssistants.launch(recent: recent, assistants: assistants) == "main")
+        #expect(other("main", recent) == "pip")
+        for id in ["main", "biscuit"] { recent = RecentAssistants.opening(id, recent) }
+        #expect(RecentAssistants.launch(recent: recent, assistants: assistants) == "biscuit")
+        #expect(other("biscuit", recent) == "main")
+        // Back and forth between two; the same before the switch has been noted and after.
+        #expect(other("main", recent) == "biscuit")
+        recent = RecentAssistants.opening("main", recent)
+        #expect(recent == ["main", "biscuit"] && other("main", recent) == "biscuit")
+        // One that is gone is passed over, and alone there is no other.
+        #expect(RecentAssistants.launch(recent: ["gone", "pip"], assistants: assistants) == "pip")
+        #expect(other("main", ["main", "gone"]) == "pip")
+        #expect(RecentAssistants.other(than: "main", recent: recent, assistants: [assistants[0]]) == nil)
     }
 
     @Test("One word per assistant: working beats unread beats a draft, and nothing when quiet")
