@@ -67,7 +67,6 @@
   "setup.testAuth": "Sign-in expired or lacks access. Sign in again.",
   "setup.testNetwork": "Can’t reach the model provider. Check your network or proxy.",
   "setup.testOther": "The model didn’t reply as expected",
-  "setup.testCouldNotRun": "Couldn’t run the test",
   "setup.testCheckNetwork": "Check network",
   "setup.checklistTitle": "Setup isn’t finished",
   "setup.checklistSkipped": "{step} (skipped)",

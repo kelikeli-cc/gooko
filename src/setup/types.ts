@@ -8,6 +8,14 @@ export type SetupStep = "git" | "network" | "model" | "test";
 /** What makes first-run setup ask about a proxy; without one of these a new install connects directly. */
 export type NetworkReason = "env" | "system" | "test";
 
+/** How far the server is with finding a new install a model that answers (src/gooko/first-model.ts). */
+export type FirstModelView =
+  | { readonly state: "idle" }
+  /** Picking one, then testing `model`. */
+  | { readonly state: "trying"; readonly model?: string }
+  /** It did not get as far as a test, whose own result is `lastTest`. */
+  | { readonly state: "failed"; readonly error: string };
+
 export interface SetupStatus {
   readonly server: {
     /** The release id: a commit (checkout) or version+build (the app's copy). */
@@ -45,6 +53,8 @@ export interface SetupStatus {
     readonly mainReachable: boolean;
   };
   readonly lastTest?: ModelTest;
+  /** Left out by `doctor`, which runs apart from the server. */
+  readonly firstModel?: FirstModelView;
   /** A model has answered on this install before (any conversation used tokens). */
   readonly answeredBefore: boolean;
   /** The owner's USER.md is empty: Gooko gets to know them in the first conversation. */

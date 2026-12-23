@@ -1,8 +1,9 @@
-// A new install whose owner left first-run setup without signing in and did it later, in Settings: nobody picks or tests
-// a model there, so the default could stay one no sign-in reaches, and the greeting would wait for good. The server then
-// does what setup would have: a default the sign-in reaches, one test, and the greeting. While setup itself is open the
-// owner chooses there, and an install that ever answered is left alone.
+// The model a new install starts with. Once an account is signed in the server finds one that answers: a default the
+// sign-in reaches, one test, and then the greeting. It alone does this, whether first-run setup is open, was left for
+// later or lost its connection: setup shows how far it is (`setup_status`) and says what the person chose
+// (`setup_model`). An install that ever answered is left alone.
 
+import { type ClientLanguage, clientError, errorText } from "../client-errors.ts";
 import type { ConversationHost } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import { readModelTest, testModel } from "../model-auth/test.ts";
@@ -11,7 +12,8 @@ import type { AssistantInfo } from "../protocol.ts";
 import { greetingLanguage } from "../reply-language.ts";
 import { settingsFor } from "../settings.ts";
 import { skippedSteps } from "../setup/status.ts";
-import { recommendedModel } from "../shared/recommended-model.ts";
+import type { FirstModelView } from "../setup/types.ts";
+import { everydayModel, recommendedModel } from "../shared/recommended-model.ts";
 import type { Store } from "../store.ts";
 import { Greeter } from "./greeter.ts";
 import { saveDefaultModel } from "./settings-requests.ts";
@@ -21,6 +23,8 @@ export interface FirstModelOptions {
   readonly store: Store;
   /** Providers with a sign-in. */
   readonly signedIn: () => Promise<readonly string[]>;
+  /** Resolves once a sign-in just made has its provider's models. */
+  readonly modelsFetched: () => Promise<void>;
   readonly available: () => Promise<unknown[]>;
   /** Makes it the default for tasks and assistants. */
   readonly use: (model: string) => Promise<void>;
@@ -35,6 +39,12 @@ export class FirstModel {
   #running = false;
   /** Something changed while it ran: it looks once more. */
   #again = false;
+  /** What the person asked for: this model, or the same once more. */
+  #asked: { readonly model?: string | undefined } | undefined;
+  #trying: { readonly model?: string } | undefined;
+  #error: unknown;
+  /** Known whether there is anything to do: until then nothing can be said of it. */
+  #looked: Promise<void> = Promise.resolve();
 
   constructor(options: FirstModelOptions) {
     this.#o = options;
@@ -47,51 +57,87 @@ export class FirstModel {
     if (!this.#running) void this.#run();
   }
 
+  /** The person's choice in setup, or (without one) to try again. */
+  choose(model?: string): void {
+    this.#asked = { model };
+    this.changed();
+  }
+
+  async view(language?: ClientLanguage): Promise<FirstModelView> {
+    await this.#looked;
+    if (this.#trying) return { state: "trying", ...this.#trying };
+    return this.#error === undefined ? { state: "idle" } : { state: "failed", error: errorText(this.#error, language) };
+  }
+
   #due(): boolean {
-    return !this.#o.stopped() && !this.#o.store.answeredBefore() && skippedSteps(this.#o.store).includes("model");
+    return !this.#o.stopped() && !this.#o.store.answeredBefore();
   }
 
   async #run(): Promise<void> {
     this.#running = true;
     while (this.#again) {
       this.#again = false;
+      this.#error = undefined;
+      const { promise, resolve } = Promise.withResolvers<void>();
+      this.#looked = promise;
       try {
-        if (this.#due()) await this.#settle();
+        if (this.#due()) await this.#settle(resolve);
       } catch (error) {
+        this.#error = error;
+        if (!this.#again) this.#asked = undefined;
         console.error("first model:", error instanceof Error ? error.message : error);
       }
+      resolve();
     }
+    this.#trying = undefined;
     this.#running = false;
   }
 
-  async #settle(): Promise<void> {
-    const { home, store, signedIn, available, use, poke, test = testModel } = this.#o;
-    const providers = new Set(await signedIn());
-    if (providers.size === 0) return;
+  /** No account, or a choice only the person can make. */
+  #nothing(): void {
+    this.#asked = undefined;
+    this.#trying = undefined;
+  }
+
+  async #settle(looked: () => void): Promise<void> {
+    const { home, store, signedIn, modelsFetched, available, use, poke, test = testModel } = this.#o;
     const chosen = () => {
       const { mainModel, assistantModel, model } = settingsFor(home, store.accounts.owner().id);
       return [mainModel ?? assistantModel ?? model, assistantModel ?? model, model];
     };
-    const reached = (m: string) => providers.has(m.split("/")[0] ?? "");
-    const before = chosen();
-    let model = before[0]!;
-    if (!reached(model)) {
-      // One the owner already has for something else comes before a recommendation.
-      let next = before.find(reached);
-      if (!next) {
-        const pick = recommendedModel(((await available()) as { provider: string; id: string }[]).filter((m) => providers.has(m.provider)));
-        if (!pick) throw new Error(`no model of ${[...providers].join(", ")} is listed`);
-        next = `${pick.provider}/${pick.id}`;
-      }
-      // Chosen or signed in meanwhile: that is what counts, and it is looked at next.
-      if (this.#again || !this.#due() || chosen().join() !== before.join()) return;
-      model = next;
-      await use(model);
-      if (this.#again) return;
-    }
+    const reaches = (providers: readonly string[]) => (model: string) => providers.includes(model.split("/")[0] ?? "");
+    const asked = this.#asked;
+    let providers = await signedIn();
+    if (providers.length === 0) return this.#nothing();
     const last = readModelTest(home);
-    if (last?.ok && last.model === model) return poke();
-    if (!this.#due()) return;
+    if (!asked && last?.ok && last.model === chosen()[0] && reaches(providers)(last.model)) return poke();
+    this.#trying = asked?.model ? { model: asked.model } : {};
+    looked();
+
+    await modelsFetched();
+    // All that changed until here is in what is read from here on.
+    this.#again = false;
+    providers = await signedIn();
+    if (providers.length === 0) return this.#nothing();
+    const before = chosen();
+    const reached = reaches(providers);
+    let model = asked?.model ?? before.find(reached);
+    if (!model) {
+      const offered = ((await available()) as { provider: string; id: string }[]).filter((m) => providers.includes(m.provider));
+      if (offered.length === 0) throw clientError(`${providers.join(", ")} lists no model`, `${providers.join("、")} 没有返回可用的模型`);
+      // Of a provider not known here the person picks, unless setup was left and there is nobody to ask.
+      const everyday = providers.map((id) => everydayModel(offered.filter((m) => m.provider === id))).find(Boolean);
+      const pick = everyday ?? (skippedSteps(store).includes("model") ? recommendedModel(offered) : undefined);
+      if (!pick) return this.#nothing();
+      model = `${pick.provider}/${pick.id}`;
+    }
+    // Chosen or signed in meanwhile: that is what counts, and it is looked at next.
+    if (chosen().join() !== before.join()) this.#asked = undefined;
+    if (this.#again || !this.#due() || chosen().join() !== before.join()) return;
+    if (this.#asked === asked) this.#asked = undefined;
+    this.#trying = { model };
+    if (model !== before[0]) await use(model);
+    if (this.#again || !this.#due()) return;
     if ((await test(home, model)).ok) poke();
   }
 }
@@ -102,6 +148,7 @@ export function createGreeting({
   store,
   host,
   providers,
+  modelsFetched,
   assistants,
   stopped,
 }: {
@@ -109,6 +156,7 @@ export function createGreeting({
   readonly store: Store;
   readonly host: ConversationHost;
   readonly providers: () => Promise<readonly WorkerProvider[]>;
+  readonly modelsFetched: () => Promise<void>;
   readonly assistants: () => AssistantInfo[];
   readonly stopped: () => boolean;
 }): { greeter: Greeter; firstModel: FirstModel } {
@@ -129,6 +177,7 @@ export function createGreeting({
     home,
     store,
     signedIn,
+    modelsFetched,
     available: () => host.availableModels(),
     use: (model) => saveDefaultModel({ home, store, host, assistants }, model),
     poke: () => greeter.poke(),

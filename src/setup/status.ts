@@ -17,7 +17,7 @@ import { currentRelease } from "../release.ts";
 import { settingsFor } from "../settings.ts";
 import type { Store } from "../store.ts";
 import { proxyHint } from "./proxy-hint.ts";
-import type { NetworkReason, SetupStatus, SetupStep } from "./types.ts";
+import type { FirstModelView, NetworkReason, SetupStatus, SetupStep } from "./types.ts";
 
 const SKIPPED_KEY = "setup.skipped";
 const SKIPPABLE = new Set<SetupStep>(["git", "model"]);
@@ -57,11 +57,14 @@ export interface SetupStatusInput {
   readonly store: Store;
   /** The model sign-in worker's provider list (src/model-auth/manager.ts `providers`). */
   readonly providers: () => Promise<readonly WorkerProvider[]>;
+  readonly firstModel?: (language?: ClientLanguage) => Promise<FirstModelView>;
   readonly language?: ClientLanguage | undefined;
 }
 
-export async function setupStatus({ home, store, providers, language }: SetupStatusInput): Promise<SetupStatus> {
+export async function setupStatus({ home, store, providers, firstModel, language }: SetupStatusInput): Promise<SetupStatus> {
   const release = currentRelease();
+  // Before what it changes is read: a test it has just ended is then in `lastTest`.
+  const first = await firstModel?.(language);
   const owner = store.accounts.owner();
   const settings = settingsFor(home, owner.id);
   // Unknown (the worker failed) is not "none": a working install must not be sent to sign in because of it.
@@ -108,6 +111,7 @@ export async function setupStatus({ home, store, providers, language }: SetupSta
       mainReachable: configured.includes(mainProvider),
     },
     ...(lastTest ? { lastTest: localizeModelTest(lastTest, language) } : {}),
+    ...(first ? { firstModel: first } : {}),
     answeredBefore,
     profileEmpty: !readUserContext(home, owner.id).trim(),
     projects: loadProjects(home).length,

@@ -67,7 +67,6 @@
   "setup.testAuth": "登录失效或没有权限，需要重新登录",
   "setup.testNetwork": "连不上模型服务商，检查一下网络或代理",
   "setup.testOther": "模型没有正常回复",
-  "setup.testCouldNotRun": "没能发出测试消息",
   "setup.testCheckNetwork": "检查网络",
   "setup.checklistTitle": "首次设置还没完成",
   "setup.checklistSkipped": "{step}（已跳过）",

@@ -102,13 +102,13 @@ export function SetupGate({
     },
     [queryClient],
   );
-  // Signed in or out, or another model chosen, within the model step: the step goes on by itself, so only what it starts from is kept.
-  const onModels = useCallback(
-    (models: SetupStatus["models"]) => {
-      resetModels();
-      setStatus((prev) => prev && { ...prev, models });
-      void queryClient.invalidateQueries({ queryKey: settingsKeys.setup });
-      void queryClient.invalidateQueries({ queryKey: settingsKeys.modelAuth });
+  // Only what says how the model step is getting on: a test that failed on the network makes that step due, and its own
+  // page says so first.
+  const onModel = useCallback(
+    (next: SetupStatus) => {
+      const { models, lastTest, firstModel, answeredBefore } = next;
+      setStatus((prev) => prev && { ...prev, models, lastTest, firstModel, answeredBefore });
+      queryClient.setQueryData(settingsKeys.setup, next);
     },
     [queryClient],
   );
@@ -130,7 +130,7 @@ export function SetupGate({
     }
   }, [client]);
   const leaveForLater = useCallback(() => {
-    // Until it is opened again, the server looks after the first model.
+    // Nobody is here to ask: where only the person could pick the model, the server does.
     void client.request("setup_skip", { step: "model" }).catch(() => undefined);
     onLater();
   }, [client, onLater]);
@@ -191,7 +191,7 @@ export function SetupGate({
       steps={steps}
       hostStep={hostStep}
       onStatus={onStatus}
-      onModels={onModels}
+      onModel={onModel}
       connected={connected}
       onLater={onLater}
       still={slow}

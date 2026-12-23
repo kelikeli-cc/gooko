@@ -6,27 +6,8 @@ import { loginIntro, loginStep, mayBeBlank, ownWay } from "../apps/desktop/src/v
 import type { ModelLoginView, ModelProvider } from "../apps/desktop/src/views/settings/modelAuthTypes.ts";
 import { findNewlyPairedDeviceId } from "../apps/desktop/src/views/settings/pairDeviceDiff.ts";
 import { featuredSignIns } from "../apps/desktop/src/views/setup/featuredSignIns.ts";
-import {
-  hasAnySignIn,
-  initialModelVerifyState,
-  type PickerModelChoice,
-  reduceModelVerify,
-  sameSignIns,
-  signInsMoved,
-  toVisibleStep,
-  visibleSetupSteps,
-} from "../apps/desktop/src/views/setup/modelVerifyState.ts";
-import type { ModelTest } from "../src/model-auth/types.ts";
-import { recommendedModel } from "../src/shared/recommended-model.ts";
-
-const MODELS: readonly PickerModelChoice[] = [
-  { provider: "openai", id: "gpt-5", name: "GPT-5" },
-  { provider: "anthropic", id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6" },
-];
-
-const OK_TEST: ModelTest = { ok: true, model: "anthropic/claude-sonnet-4-6", at: 1 };
-const NET_FAIL: ModelTest = { ok: false, model: "openai/gpt-5", at: 2, kind: "network", error: "ECONNREFUSED" };
-const AUTH_FAIL: ModelTest = { ok: false, model: "openai/gpt-5", at: 3, kind: "auth", error: "401 Unauthorized" };
+import { modelStage, toVisibleStep, visibleSetupSteps } from "../apps/desktop/src/views/setup/modelStage.ts";
+import { everydayModel, recommendedModel } from "../src/shared/recommended-model.ts";
 
 test("visibleSetupSteps collapses server model + test into one Model stepper item in canonical order", () => {
   assert.deepEqual(visibleSetupSteps(["git", "network", "model", "test"]), ["git", "network", "model"]);
@@ -36,105 +17,31 @@ test("visibleSetupSteps collapses server model + test into one Model stepper ite
   assert.equal(toVisibleStep("network"), "network");
 });
 
-test("initialModelVerifyState handles unsigned, reachable default, and env-key non-default installs", () => {
-  const unsigned = initialModelVerifyState({ providers: [], main: "anthropic/claude-sonnet-4-6", mainReachable: false });
-  assert.equal(unsigned.phase, "unsigned");
-  assert.equal(unsigned.autoTestPending, false);
-  assert.equal(hasAnySignIn({ providers: [], unknown: true }), true);
-
-  const reachable = initialModelVerifyState({ providers: ["anthropic"], main: "anthropic/claude-sonnet-4-6", mainReachable: true });
-  assert.equal(reachable.phase, "pick_model");
-  assert.equal(reachable.model, "anthropic/claude-sonnet-4-6");
-  assert.equal(reachable.autoTestPending, true);
-
-  // Env-var API key for OpenAI when default model is Anthropic: never auto-tests an arbitrary models[0].
-  const envOnly = initialModelVerifyState({ providers: ["openai"], main: "anthropic/claude-sonnet-4-6", mainReachable: false });
-  assert.equal(envOnly.phase, "pick_model");
-  assert.equal(envOnly.model, "");
-  assert.equal(envOnly.autoTestPending, false);
-});
-
-test("signing in with non-default provider pre-fills picker without auto-testing and locks once verified", () => {
-  let state = initialModelVerifyState({ providers: [], main: "anthropic/claude-sonnet-4-6", mainReachable: false });
-  state = reduceModelVerify(state, {
-    type: "auth_changed",
-    signedIn: true,
-    main: "anthropic/claude-sonnet-4-6",
-    mainReachable: false,
+test("the model step shows what the server says: signing in, its test, why it asks, and that a model answers", () => {
+  const main = "openai/gpt-6.2-sol";
+  const at = (over: Partial<Parameters<typeof modelStage>[0]> & { providers?: string[]; unknown?: boolean; mainReachable?: boolean } = {}) => {
+    const { providers = ["openai"], unknown, mainReachable = true, ...rest } = over;
+    return modelStage({ models: { providers, failing: [], main, mainReachable, ...(unknown ? { unknown } : {}) }, answeredBefore: false, ...rest });
+  };
+  const failure = { at: 1, model: main, ok: false } as const;
+  assert.deepEqual(at({ providers: [], mainReachable: false }), { at: "signIn" });
+  // The list of accounts could not be read: no reason to ask for one that may be there.
+  assert.equal(at({ providers: [], mainReachable: false, unknown: true }).at, "choosing");
+  // While the server is at it, an earlier failure is not shown.
+  assert.deepEqual(at({ firstModel: { state: "trying" }, lastTest: failure }), { at: "testing" });
+  assert.deepEqual(at({ firstModel: { state: "trying", model: main } }), { at: "testing", model: main });
+  assert.deepEqual(at({ lastTest: { ...failure, kind: "network", error: "ETIMEDOUT" } }), {
+    at: "choosing",
+    model: main,
+    failed: { kind: "network", error: "ETIMEDOUT" },
   });
-  assert.equal(state.phase, "pick_model");
-  assert.equal(state.autoTestPending, false);
-
-  state = reduceModelVerify(state, {
-    type: "models_loaded",
-    models: MODELS,
-    main: "anthropic/claude-sonnet-4-6",
-    mainReachable: false,
-  });
-  assert.equal(state.model, "openai/gpt-5");
-  assert.equal(state.autoTestPending, false);
-
-  state = reduceModelVerify(state, { type: "select_model", model: "anthropic/claude-sonnet-4-6" });
-  state = reduceModelVerify(state, { type: "test_started", model: "anthropic/claude-sonnet-4-6" });
-  assert.equal(state.phase, "testing");
-
-  state = reduceModelVerify(state, { type: "test_succeeded", model: "anthropic/claude-sonnet-4-6", result: OK_TEST });
-  assert.equal(state.phase, "verified");
-  assert.equal(state.verifiedModel, "anthropic/claude-sonnet-4-6");
-
-  // Once verified, model selection and auth events cannot corrupt the locked verified state.
-  const afterSelect = reduceModelVerify(state, { type: "select_model", model: "openai/gpt-5" });
-  assert.equal(afterSelect.verifiedModel, "anthropic/claude-sonnet-4-6");
-  assert.equal(afterSelect.phase, "verified");
-  const afterSignOut = reduceModelVerify(state, {
-    type: "auth_changed",
-    signedIn: false,
-    main: "anthropic/claude-sonnet-4-6",
-    mainReachable: false,
-  });
-  assert.equal(afterSignOut.phase, "verified");
-});
-
-test("signing out before verification returns to unsigned, and test/load errors recover cleanly", () => {
-  let state = initialModelVerifyState({ providers: ["openai"], main: "anthropic/claude-sonnet-4-6", mainReachable: false });
-  state = reduceModelVerify(state, { type: "models_load_failed", error: "worker down" });
-  assert.equal(state.phase, "failed");
-  assert.equal(state.error, "worker down");
-
-  state = reduceModelVerify(state, {
-    type: "auth_changed",
-    signedIn: false,
-    main: "anthropic/claude-sonnet-4-6",
-    mainReachable: false,
-  });
-  assert.equal(state.phase, "unsigned");
-  assert.equal(state.error, "");
-
-  // Sign back in, fail with network, then auth, then re-auth clears error.
-  state = reduceModelVerify(state, {
-    type: "auth_changed",
-    signedIn: true,
-    main: "openai/gpt-5",
-    mainReachable: true,
-  });
-  assert.equal(state.autoTestPending, true);
-  state = reduceModelVerify(state, { type: "test_started", model: "openai/gpt-5" });
-  state = reduceModelVerify(state, { type: "test_failed", result: NET_FAIL, error: "" });
-  assert.equal(state.phase, "failed");
-  assert.equal(state.result?.kind, "network");
-
-  state = reduceModelVerify(state, { type: "test_started", model: "openai/gpt-5" });
-  state = reduceModelVerify(state, { type: "test_failed", result: AUTH_FAIL, error: "" });
-  assert.equal(state.result?.kind, "auth");
-
-  state = reduceModelVerify(state, {
-    type: "auth_changed",
-    signedIn: true,
-    main: "openai/gpt-5",
-    mainReachable: true,
-  });
-  assert.equal(state.phase, "pick_model");
-  assert.equal(state.error, "");
+  // Another model's failure says nothing of this one; one no account reaches is not suggested.
+  assert.deepEqual(at({ lastTest: { ...failure, model: "openai/other" } }), { at: "choosing", model: main });
+  assert.deepEqual(at({ mainReachable: false }), { at: "choosing" });
+  assert.deepEqual(at({ firstModel: { state: "failed", error: "no model" } }), { at: "choosing", failed: { kind: "list", error: "no model" } });
+  assert.deepEqual(at({ lastTest: { at: 1, model: main, ok: true } }), { at: "ready", model: main });
+  // Signed out of it since: the test that passed is over.
+  assert.equal(at({ providers: [], mainReachable: false, lastTest: { at: 1, model: main, ok: true } }).at, "signIn");
 });
 
 test("findNewlyPairedDeviceId ignores reconnecting known devices and member invites", () => {
@@ -144,69 +51,16 @@ test("findNewlyPairedDeviceId ignores reconnecting known devices and member invi
   assert.equal(findNewlyPairedDeviceId(undefined, [{ deviceId: "d3" }], false), undefined);
 });
 
-test("a sign-in change during a test, or a model list landing or failing then, never decides the test; a failed list recovers", () => {
-  const testing = reduceModelVerify(initialModelVerifyState({ providers: ["anthropic"], main: "anthropic/claude-sonnet-4-6", mainReachable: true }), {
-    type: "test_started",
-    model: "anthropic/claude-sonnet-4-6",
-  });
-  assert.equal(testing.phase, "testing");
-  // The list failing or landing meanwhile leaves the test to decide.
-  assert.deepEqual(reduceModelVerify(testing, { type: "models_load_failed", error: "boom" }), testing);
-  assert.deepEqual(reduceModelVerify(testing, { type: "models_loaded", models: MODELS, main: "openai/gpt-5", mainReachable: true }), testing);
-  // Sign-ins changed: back to picking (the step drops the old answer).
-  const changed = reduceModelVerify(testing, { type: "auth_changed", signedIn: true, main: "anthropic/claude-sonnet-4-6", mainReachable: true });
-  assert.equal(changed.phase, "pick_model");
-  assert.equal(changed.model, "anthropic/claude-sonnet-4-6");
-
-  // The list failed with nothing picked; on a retry it lands and the step is back to picking.
-  const unreachable = initialModelVerifyState({ providers: ["openai"], main: "anthropic/claude-sonnet-4-6", mainReachable: false });
-  const failed = reduceModelVerify(unreachable, { type: "models_load_failed", error: "boom" });
-  assert.equal(failed.phase, "failed");
-  const back = reduceModelVerify(failed, { type: "models_loaded", models: MODELS, main: "anthropic/claude-sonnet-4-6", mainReachable: false });
-  assert.equal(back.phase, "pick_model");
-  assert.equal(back.error, "");
-  assert.equal(back.model, "openai/gpt-5");
-});
-
-test("a status asked for again after a lost connection moves the step on only when the sign-ins really changed", () => {
-  const unsigned = initialModelVerifyState({ providers: [], main: "", mainReachable: false });
-  assert.equal(signInsMoved(unsigned, [], { providers: ["anthropic"] }), true);
-  assert.equal(signInsMoved(unsigned, [], { providers: [] }), false);
-  // The worker could not read the list: no reason to leave the sign-in page.
-  assert.equal(signInsMoved(unsigned, [], { providers: [], unknown: true }), false);
-
-  const picking = initialModelVerifyState({ providers: ["openai"], main: "anthropic/claude-sonnet-4-6", mainReachable: false });
-  assert.equal(signInsMoved(picking, ["openai"], { providers: ["openai"] }), false);
-  // Another device signed out of one and in to the other: the models to pick from are not these any more.
-  assert.equal(signInsMoved(picking, ["openai"], { providers: ["anthropic"] }), true);
-  assert.equal(signInsMoved(picking, ["openai"], { providers: [] }), true);
-  assert.equal(signInsMoved({ phase: "verified" }, ["openai"], { providers: [] }), false);
-});
-
-test("a sign-in reported twice does not stop the test the first report started", () => {
-  const picking = initialModelVerifyState({ providers: ["anthropic"], main: "anthropic/claude-sonnet-4-6", mainReachable: true });
-  const testing = reduceModelVerify(picking, { type: "test_started", model: "anthropic/claude-sonnet-4-6" });
-  assert.equal(sameSignIns(testing, ["anthropic"], ["anthropic"]), true);
-  assert.equal(sameSignIns(testing, ["anthropic"], ["anthropic", "openai"]), false);
-  // Signed in to the same provider again after a refused test: that is a change.
-  assert.equal(sameSignIns({ phase: "failed" }, ["anthropic"], ["anthropic"]), false);
-});
-
-test("a signed-in provider without a single model says so and can be asked again, instead of a button that never works", () => {
-  const picking = initialModelVerifyState({ providers: ["openai"], main: "anthropic/claude-sonnet-4-6", mainReachable: false });
-  const empty = reduceModelVerify(picking, { type: "models_loaded", models: [], main: "anthropic/claude-sonnet-4-6", mainReachable: false });
-  assert.equal(empty.phase, "failed");
-  assert.equal(empty.result, undefined);
-  const again = reduceModelVerify(empty, { type: "models_loaded", models: MODELS, main: "anthropic/claude-sonnet-4-6", mainReachable: false });
-  assert.equal(again.phase, "pick_model");
-  assert.equal(again.model, "openai/gpt-5");
-});
-
 test("the model filled in after a sign-in is the provider's newest everyday one, not the first of an alphabetical list", () => {
   const of = (provider: string, ...ids: string[]) => ids.map((id) => ({ provider, id }));
   assert.equal(recommendedModel(of("openai", "gpt-4.1", "gpt-5.6-luna", "gpt-6-sol", "gpt-6.2-sol", "gpt-6.10-sol", "gpt-6.3-astra"))?.id, "gpt-6.10-sol");
   // A dated snapshot is not a newer version.
   assert.equal(recommendedModel(of("anthropic", "claude-haiku-5-5", "claude-sonnet-4-5-20250929", "claude-sonnet-5-5"))?.id, "claude-sonnet-5-5");
+  assert.equal(
+    recommendedModel(of("google", "deep-research-max-preview", "gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-4-neon"))?.id,
+    "gemini-3.8-flash",
+  );
+  assert.equal(everydayModel(of("groq", "llama", "qwen")), undefined);
   // A provider with none of those lines keeps its first model; no models, nothing to fill in.
   assert.equal(recommendedModel(of("groq", "llama", "qwen"))?.id, "llama");
   assert.equal(recommendedModel([]), undefined);

@@ -47,6 +47,7 @@ import { handleTaskRequest } from "../tasks/requests.ts";
 import type { Tasks } from "../tasks/tasks.ts";
 import { handleSecretRequest } from "../vault/requests.ts";
 import type { SecretVault } from "../vault/secrets.ts";
+import type { FirstModel } from "./first-model.ts";
 import { type CreateSession, makeParamHelpers, unknownRequest } from "./helpers.ts";
 import { handleSettingsRequest } from "./settings-requests.ts";
 import { handleSkillRequest } from "./skill-requests.ts";
@@ -64,6 +65,7 @@ export interface GookoRequestContext {
   readonly modelAuth: ModelAuthManager;
   /** Default models changed or a connectivity test passed: conversations waiting for a model may now greet. */
   readonly modelsReady: () => void;
+  readonly firstModel: Pick<FirstModel, "choose" | "view">;
   readonly browser: BrowserController;
   readonly keepAwake: KeepAwakeController;
   readonly secrets: SecretVault;
