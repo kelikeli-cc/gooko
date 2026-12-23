@@ -24,7 +24,8 @@ const PLURAL_PARAMS = new Set(["count", "hours", "minutes", "total"]);
 const paramsDtsPath = join(localesDir, "params.d.ts");
 
 const STRAIGHT_APOSTROPHE = /[A-Za-z]'[A-Za-z]|s'(?:\s|$|[.,!?;:])/;
-const BANNED_ZH = /(巡检|结案|待跟进线索|基线分支|证书指纹|吊销|回收站|人设|首屏|登录态|准备脚本)/;
+const BANNED_ZH = /(主机|巡检|结案|待跟进线索|基线分支|证书指纹|吊销|回收站|人设|首屏|登录态|准备脚本)/;
+const THIS_COMPUTER = /\bthis (?:computer|mac)\b|这台电脑|这台 Mac|本机/i;
 const BANNED_EN = /\b(?:seamlessly|effortlessly|leverage|empower|in one click)\b/i;
 
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
@@ -679,6 +680,20 @@ function check() {
   }
   for (const key of Object.keys(glossary.notes)) {
     if (!(key in en)) errors.push(`glossary.json: note for unknown key "${key}"`);
+  }
+  // "This computer" is the one in front of the person, never Gooko's from another one (docs/i18n.md): copy naming it has
+  // a `…Remote` wording beside it for there, or is registered as true wherever it shows.
+  const zh = readJson(localePath("zh-CN"));
+  const namesThis = (key) => THIS_COMPUTER.test(en[key]) || THIS_COMPUTER.test(zh[key] ?? "");
+  const registered = new Set(glossary.thisComputer);
+  for (const key of Object.keys(en).filter(namesThis)) {
+    if (!registered.has(key) && !(`${key}Remote` in en))
+      errors.push(
+        `en.json: ${key} says "this computer" without a ${key}Remote for the app on another one; add it, or list the key under thisComputer in glossary.json if it always means the computer in hand`,
+      );
+  }
+  for (const key of registered) {
+    if (!(key in en) || !namesThis(key) || `${key}Remote` in en) errors.push(`glossary.json: thisComputer lists "${key}", which needs no entry`);
   }
   const registry = readFileSync(join(desktopSrc, "i18n.ts"), "utf8");
   for (const lang of languages()) {
