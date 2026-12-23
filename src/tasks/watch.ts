@@ -254,7 +254,8 @@ export class TaskWatch {
         if (open) return later();
         await this.#archive?.(sessionId, deleteBranch ? { deleteBranch: true } : undefined);
         this.#puttingAway.delete(sessionId);
-        this.tasks.sessionGone(sessionId);
+        // Unless it was written in again while it was put away.
+        if (this.#store.conversation(sessionId)?.status === "archived") this.tasks.sessionGone(sessionId);
       })
       // Said once and left for a while (the look every hour tries again): until then its task still names it.
       .catch((error) => {

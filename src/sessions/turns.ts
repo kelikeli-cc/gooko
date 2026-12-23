@@ -3,17 +3,20 @@
 // host says when a session may have stopped counting (`wake`); a timer guards against a path that forgets to.
 
 import type { LocalText } from "../client-errors.ts";
+import { REFUSALS } from "../command-refusals.ts";
 import { hasActiveRun } from "../conversation-runs.ts";
 import type { Runtime } from "../conversation-runtime.ts";
 import type { ConversationRow } from "../store.ts";
 
+type Lookup = (id: string) => Pick<ConversationRow, "kind" | "userId" | "status" | "error"> | undefined;
+
 export class SessionTurns {
   readonly #limit: number;
   readonly #runtimes: ReadonlyMap<string, Runtime>;
-  readonly #conversation: (id: string) => Pick<ConversationRow, "kind" | "userId"> | undefined;
-  readonly #queue: { readonly userId: string; wake: () => void }[] = [];
+  readonly #conversation: Lookup;
+  readonly #queue: { readonly id: string; readonly userId: string; wake: () => void }[] = [];
 
-  constructor(limit: number, runtimes: ReadonlyMap<string, Runtime>, conversation: (id: string) => Pick<ConversationRow, "kind" | "userId"> | undefined) {
+  constructor(limit: number, runtimes: ReadonlyMap<string, Runtime>, conversation: Lookup) {
     this.#limit = limit;
     this.#runtimes = runtimes;
     this.#conversation = conversation;
@@ -30,24 +33,32 @@ export class SessionTurns {
     return count;
   }
 
+  /** The person's message whose turn it is: the oldest, but for the ones whose session's folder is still being set up. */
+  #next(userId: string) {
+    return this.#queue.find((one) => one.userId === userId && this.#conversation(one.id)?.status !== "preparing");
+  }
+
   /** Whether a session of `userId` (`id`) could start a run now without waiting. */
   free(id: string, userId: string): boolean {
-    return !this.#queue.some((one) => one.userId === userId) && this.#running(id, userId) < this.#limit;
+    return !this.#next(userId) && this.#running(id, userId) < this.#limit;
   }
 
   /**
-   * Waits until one more of this person's sessions may run, then holds the slot (`slotHeld`, until the host lets go).
+   * Waits until its folder is there (a finished session taken up again, src/sessions/revive.ts) and one more of this
+   * person's sessions may run, then holds the slot (`slotHeld`, until the host lets go).
    * Meanwhile what is sent to it is answered at once and shown waiting (`awaitingSlot`). `gaveUp` says why it stops
-   * waiting (Stop, archiving, a restart, the person disabled), which is returned instead.
+   * waiting (Stop, archiving, a restart, the person disabled), which is returned instead, as is a folder that failed.
    */
   async take(runtime: Runtime, userId: string, gaveUp: () => LocalText | undefined): Promise<LocalText | undefined> {
-    const waiter = { userId, wake: () => {} };
+    const waiter = { id: runtime.id, userId, wake: () => {} };
     this.#queue.push(waiter);
     try {
       for (;;) {
         const why = gaveUp();
         if (why) return why;
-        if (this.#queue.find((one) => one.userId === userId) === waiter && this.#running(runtime.id, userId) < this.#limit) break;
+        const session = this.#conversation(runtime.id);
+        if (session?.status === "failed") return REFUSALS.setupFailed(session.error ?? "");
+        if (this.#next(userId) === waiter && this.#running(runtime.id, userId) < this.#limit) break;
         if (!runtime.awaitingSlot) {
           runtime.awaitingSlot = true;
           runtime.handoff.holdAll();

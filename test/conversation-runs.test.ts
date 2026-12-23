@@ -641,6 +641,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
           },
         },
         assistants: () => [scout],
+        tasks: { finishedOf: () => undefined },
       } as unknown as GookoDialogContext;
 
       // 1. Idle target + only_if_running=true -> returns not_running, sends nothing, leaves followUp untouched!
@@ -700,6 +701,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
           command: (...args: Parameters<ConversationHost["command"]>) => realHost.command(...args),
         },
         assistants: () => [scout],
+        tasks: { finishedOf: () => undefined },
       } as unknown as GookoDialogContext;
       const toctouRes = (await handleGookoDialog(toctouCtx, mainRow, "send_to_session", {
         session: "s-target",

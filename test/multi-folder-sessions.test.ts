@@ -8,54 +8,14 @@ import { writeBlobBufferSync } from "../src/files/blobs.ts";
 import { formatFilesForPiPrompt } from "../src/files/user-entry.ts";
 import { handleGookoDialog } from "../src/gooko/dialog.ts";
 import { Gooko } from "../src/gooko.ts";
-import { getProjectDetail, loadProjects, PrepareQueue, saveProject, sessionEnv } from "../src/projects.ts";
+import { getProjectDetail, loadProjects, saveProject, sessionEnv } from "../src/projects.ts";
 import type { Command, FileObject } from "../src/protocol.ts";
 import { scratchDir } from "../src/scratch.ts";
 import { archiveSession, previewArchiveSession } from "../src/sessions/archive.ts";
 import { addSessionWorktree, buildSetupProgress, handleSetupAction, runSessionSetup, type SessionLifecycleContext } from "../src/sessions/lifecycle.ts";
 import { workspaceContext } from "../src/sessions/workspace-context.ts";
-import type { Store } from "../src/store.ts";
 import { git, repoWithUpstream, scratch, TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
-
-function fakeSessionCtx(home: ReturnType<typeof testHome>, store: Store): SessionLifecycleContext {
-  const host = {
-    listChanged: () => undefined,
-    retire: async () => true,
-    recycle: async () => true,
-    pgid: () => undefined,
-    lastClient: () => undefined,
-    isRunning: () => false,
-    command: async () => ({ t: "ack", key: "", status: "accepted" }),
-  } as unknown as ConversationHost;
-  return {
-    home,
-    store,
-    host,
-    prepare: new PrepareQueue(),
-    runner: {
-      isRunning: () => false,
-      pgid: () => undefined,
-      stop: async () => ({ configured: false, status: "idle", lines: [] }),
-      forget: () => undefined,
-    } as unknown as SessionLifecycleContext["runner"],
-    leases: { releaseAll: () => undefined } as unknown as SessionLifecycleContext["leases"],
-    computer: { releaseConversation: () => undefined } as unknown as SessionLifecycleContext["computer"],
-    setupTrackers: new Map(),
-    prCache: new Map(),
-    syncingSessions: new Set(),
-    archivingSessions: new Set(),
-    stopSignal: new AbortController().signal,
-    isDraining: () => false,
-    nextSetupAttemptId: () => 1,
-    trackJob: () => undefined,
-    trashLedger: () => join(home.root, "server", "trash.json"),
-    projectsChanged: () => undefined,
-    scheduleWarmRefill: () => undefined,
-    updatePrCache: () => undefined,
-    wakeOwnerIfUnblocked: () => undefined,
-    noteTo: () => undefined,
-  };
-}
+import { fakeSessionCtx } from "./session-ctx.ts";
 
 test("a failed first send publishes attachments, including after restart", { timeout: 5000 }, async (t) => {
   const root = scratch("first-send");

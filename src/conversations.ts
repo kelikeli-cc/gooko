@@ -186,6 +186,7 @@ export class ConversationHost {
   }
 
   listChanged(): void {
+    this.#turns.wake(); // a folder that was being set up may be there
     if (this.#listWatchers.size === 0) return;
     const list = this.list();
     for (const watcher of [...this.#listWatchers]) watcher(list);
@@ -534,12 +535,16 @@ export class ConversationHost {
     }
     if (this.#draining) return refuse(REFUSALS.restarting, { restarting: true });
     const row = this.#store.conversation(id);
-    if (!row || row.status === "archived") return refuse(REFUSALS.noConversation(id));
-    if (row.status === "preparing") return refuse(REFUSALS.preparing);
+    const writes = this.#hooks.revive && row?.kind === "session" && command.type !== "abort" && command.type !== "answer" && !meta?.onlyIfRunning;
+    if (!row || (row.status === "archived" && !writes)) return refuse(REFUSALS.noConversation(id));
+    // A folder being set up again: what is sent waits for it (SessionTurns). A new session's first message goes first.
+    if (row.status === "preparing" && !(writes && !this.#store.hasFirstMessage(id))) return refuse(REFUSALS.preparing);
     if (row.status === "failed") return refuse(REFUSALS.setupFailed(row.error ?? ""));
     const runtime = this.#runtime(id);
-    if (runtime.retired) return refuse(REFUSALS.archiving);
-    const blocked = this.#hooks.beforeCommand?.(id, command, actor);
+    const puttingAway = writes && runtime.retired && row.status !== "archived" ? this.#hooks.foldersBusy?.(id) : undefined;
+    if (puttingAway !== undefined) return puttingAway.then(() => this.command(key, id, command, client, actor, answerWhenHeld, meta));
+    if (runtime.retired && row.status !== "archived") return refuse(REFUSALS.archiving);
+    const blocked = this.#hooks.beforeCommand?.(id, command, actor) ?? (row.status === "archived" ? this.#hooks.revive?.(id) : undefined);
     if (blocked) return refuse(blocked);
     // A tapped quick reply answers the turn it was offered under, not one that came after (plan D15).
     if (command.type === "prompt" && command.next && this.#buildDock(id).next?.callId !== command.next) return refuse(REFUSALS.nextGone);

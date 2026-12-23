@@ -1188,3 +1188,42 @@ test("finishing deletes nothing: the person writing in the session again opens t
   watch.stop();
   store.close();
 });
+
+test("finished work is taken up again on its person's word, not by an assistant that was woken", async () => {
+  const { store, host, tasks, session, add, call, main } = setup("task-finished-again");
+  const handed: string[] = [];
+  Object.assign(host, {
+    command: async (key: string, id: string) => {
+      handed.push(id);
+      return { t: "ack", key, status: "accepted" };
+    },
+  });
+  const send = (id: string) => call<{ sent: boolean; reason?: string }>(main, "send_to_session", { session: id, message: "one more thing" });
+  const finish = (by: string, archived = false) => {
+    const id = session(TEST_MAIN);
+    const task = tasks.create({ userId: TEST_USER, list: TEST_MAIN, title: id, sessionId: id });
+    tasks.close(task.id, by);
+    if (archived) {
+      store.archiveConversation(id);
+      tasks.sessionGone(id);
+    }
+    return { id, task: () => tasks.get(task.id)! };
+  };
+  const byPerson = finish("person");
+  const byServer = finish("auto");
+  const putAway = finish("auto", true);
+
+  // Woken by a note: what its person finished, or what was put away, stays finished.
+  add(TEST_MAIN, person("hello"), said("hi"));
+  for (const one of [byPerson, putAway]) assert.deepEqual([(await send(one.id)).reason, one.task().doneAt === null], ["finished", false]);
+  // What the server finished by itself while its session is there still goes on.
+  assert.equal((await send(byServer.id)).sent, true);
+  assert.deepEqual(handed, [byServer.id]);
+
+  // Asked by its person, this turn.
+  add(TEST_MAIN, person("more on both of those"));
+  for (const one of [byPerson, putAway]) {
+    assert.equal((await send(one.id)).sent, true);
+    assert.deepEqual([one.task().doneAt, one.task().sessionId, one.task().pastSessions], [null, one.id, []]);
+  }
+});

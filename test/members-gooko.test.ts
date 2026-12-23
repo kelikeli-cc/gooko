@@ -162,7 +162,7 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
     },
     mcp: {} as never,
     jobs: {} as never,
-    tasks: {} as never,
+    tasks: { finishedOf: () => undefined } as never,
   };
   const hers = store.conversation(mainOf(bob.id))!;
   const sessions = (await handleGookoDialog(ctx, hers, "list_sessions", {})) as { sessions: { id: string }[] };
@@ -203,7 +203,7 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
     pending_questions?: string[];
   };
   assert.equal(old.id, "s-bob-old");
-  assert.match(old.archived ?? "", /^Archived/);
+  assert.match(old.archived ?? "", /folder was put away/);
   assert.equal(old.git, undefined);
   assert.equal(old.pending_questions, undefined);
   await assert.rejects(handleGookoDialog(ctx, hers, "send_to_session", { session: "s-bob-old", message: "hi" }), zhError(/没有这个会话/));

@@ -120,12 +120,12 @@ import {
   addSessionWorktree,
   buildSetupProgress,
   deliverFirstMessage,
-  handleSetupAction,
   runSessionSetup,
   type SessionLifecycleContext,
   type SetupTracker,
 } from "./sessions/lifecycle.ts";
 import { PrFollower, refreshPrBadge } from "./sessions/pr-follow.ts";
+import { sessionFolderHooks, setupAction } from "./sessions/revive.ts";
 import { SessionRunner } from "./sessions/runner.ts";
 import { WarmPool } from "./sessions/warm-pool.ts";
 import { assistantDefaults, loadPersonSettings, loadSettings, pinFolderDefaults, settingsFor, THINKING_LEVELS } from "./settings.ts";
@@ -398,6 +398,7 @@ export class Gooko {
     }
     host.setHooks({
       launch: (row) => this.#launch(row),
+      ...sessionFolderHooks(() => this.#sessionCtx()),
       beforeCommand: (id, cmd, actor) => {
         if (cmd.type !== "abort" && this.#syncingSessions.has(id))
           return { en: "Syncing with the base branch. Send it in a moment.", zh: "正在同步基础分支，请稍后再发送" };
@@ -610,6 +611,7 @@ export class Gooko {
       nextSetupAttemptId: () => ++this.#setupAttemptSeq,
       trackJob: (job) => this.#trackJob(job),
       trashLedger: () => this.#trashLedger(),
+      revived: (row) => this.tasks.tasks.revived(row),
       projectsChanged: () => this.#projectsChanged(),
       scheduleWarmRefill: (projectId) => this.#warm.fill(projectId),
       updatePrCache: (id, pr) => this.#updatePrCache(id, pr),
@@ -658,7 +660,7 @@ export class Gooko {
         prSummary: (id) => this.#prCache.get(id),
         prFollow: this.#prFollow,
         buildSetupProgress: (row, project, log) => buildSetupProgress(this.#setupTrackers, row, project, log),
-        handleSetupAction: (id, action) => handleSetupAction(this.#sessionCtx(), id, action),
+        handleSetupAction: (id, action) => setupAction(this.#sessionCtx(), id, action),
         settingsSnapshot: (userId) => settingsSnapshot(this.#home, this.#store, userId, { devices: this.#devicesSnapshot(), push: this.push }),
         automationStatus: () => this.#automationStatus(client.userId),
         disconnectDevice: (deviceId) => this.#disconnectDevice(deviceId),
@@ -785,8 +787,7 @@ export class Gooko {
   }
 
   /**
-   * Hides a session and stops its process. Its worktree is removed only when it has no uncommitted changes.
-   * Returns what happened; `kept` when a worktree this session made stays on disk (and why, in `note`).
+   * Puts a session away and stops its process; a worktree with uncommitted changes stays (`kept`, and why in `note`).
    */
   async archive(
     id: string,

@@ -404,6 +404,26 @@ export async function createRepoWorktree(opts: CreateRepoWorktreeOptions, env: N
   });
 }
 
+/** Checks out a branch the repository already has into a worktree of its own at `path` (never deletes the branch). */
+export async function checkoutRepoWorktree(opts: Omit<CreateRepoWorktreeOptions, "base">, env: NodeJS.ProcessEnv): Promise<void> {
+  return serializeRepoWorktree(opts.repo, async () => {
+    if (opts.signal?.aborted) throw clientError("Setup cancelled", "已取消初始化");
+    const branch = validateGitRef(opts.branch, "branch");
+    if (existsSync(opts.path)) throw clientError(`Folder already exists: ${opts.path}`, `目录已存在：${opts.path}`);
+    mkdirSync(dirname(opts.path), { recursive: true });
+    opts.onStage?.("worktree", branch);
+    // A worktree of it whose folder is gone would still count as having it checked out.
+    await run("git", ["-C", opts.repo, "worktree", "prune"], { timeout: 30_000, env }).catch(() => undefined);
+    try {
+      await run("git", ["-C", opts.repo, "worktree", "add", "--quiet", "--", opts.path, branch], { timeout: 300_000, env, signal: opts.signal });
+    } catch (error) {
+      await rm(opts.path, { recursive: true, force: true }).catch(() => undefined);
+      await run("git", ["-C", opts.repo, "worktree", "prune"], { timeout: 30_000, env }).catch(() => undefined);
+      throw error;
+    }
+  });
+}
+
 /** Creates the project's primary worktree at `target` from its freshly fetched base (or claims a pre-warmed one). */
 export async function createWorktree(
   project: Project,
