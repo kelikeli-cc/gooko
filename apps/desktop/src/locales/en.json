@@ -380,7 +380,7 @@
   "chat.memoryOrganized": "Earlier conversation organized",
   "chat.organizeMemoryFailed": "Failed to organize conversation memory: {error}",
   "chat.empty": "No messages yet",
-  "chat.connectFirst": "One step left before you can talk to {name}",
+  "chat.connectFirst": "One step left to talk to {name}",
   "chat.renderFailed": "Couldn’t display this message",
   "chat.jumpBottom": "Jump to bottom",
   "chat.newMessages": "New messages",

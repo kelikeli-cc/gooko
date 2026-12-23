@@ -19,8 +19,8 @@ export class ClientError extends Error {
 export const clientError = (en: string, zh: string): ClientError => new ClientError(en, zh);
 
 const NO_SIGN_IN: LocalText = {
-  en: "No account can use this model yet. Connect one on the computer in Settings → Models & providers, or choose another model.",
-  zh: "还没有账号能用这个模型。在电脑上打开「设置 → 模型与服务商」连接账号，或换一个模型。",
+  en: "No account is connected for this model. Connect one on the computer in Settings → Models & providers, or switch models.",
+  zh: "当前模型还没连接账号。在电脑的「设置 → 模型与服务商」里连接，或换个模型",
 };
 
 /** The text of an error for a client in `language`. */
