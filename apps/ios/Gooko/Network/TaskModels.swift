@@ -12,8 +12,7 @@ public enum TaskAttention: String, Codable, Sendable, CaseIterable {
     }
 }
 
-/// Why a task is where it is, and what its row says (src/protocol.ts `TaskReason`). A value from a newer server reads
-/// as `idle` (its row then says what the server's line says, if anything).
+/// Why a task is where it is (src/protocol.ts `TaskReason`). A value from a newer server reads as `idle`.
 public enum TaskReason: String, Codable, Sendable, CaseIterable {
     case question, failed, todo, ready, woke, reply, running, parked, idle, done
 
@@ -23,8 +22,38 @@ public enum TaskReason: String, Codable, Sendable, CaseIterable {
     }
 }
 
+/// The few words for where a task stands, as a key to put into words (src/protocol.ts `TaskWord`): its reason, or what it
+/// is busy with or waits for. One from a newer server is `unknown`, and says nothing.
+public enum TaskWord: String, Codable, Sendable, CaseIterable {
+    case question, failed, todo, ready, woke, reply, running, parked, idle, done
+    case queued, preparing, jobs, checks
+    case handingBack = "handing_back"
+    case unknown
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = TaskWord(rawValue: raw) ?? .unknown
+    }
+}
+
+/// What a task's row says under its title, for the app to put together (src/protocol.ts `TaskRowText`): `word: line`, or
+/// the one there is, then until when (ms).
+public struct TaskRowText: Codable, Sendable, Equatable {
+    public var word: TaskWord? = nil
+    public var line: String? = nil
+    public var until: Double? = nil
+}
+
+/// The numbers beside "For you" (src/protocol.ts `TaskCounts`): what waits on the person, and the replies they have not
+/// read.
+public struct TaskCounts: Codable, Sendable, Equatable {
+    public var waiting = 0
+    public var news = 0
+}
+
 /// A task as the server sends it (src/protocol.ts `TaskInfo`): a piece of work and its conversation, which are one.
-/// `attention` and `reason` are worked out by the server and never set here.
+/// Where it stands and what its row says (`attention`, `reason`, `word`, `row`) are worked out by the server and never
+/// set here.
 public struct TaskInfo: Codable, Sendable, Equatable, Identifiable {
     public struct Resource: Codable, Sendable, Equatable, Hashable {
         public let kind: String
@@ -41,6 +70,10 @@ public struct TaskInfo: Codable, Sendable, Equatable, Identifiable {
     public var summary: String? = nil
     public var attention: TaskAttention
     public var reason: TaskReason
+    /// Where it stands, in a few words. None from a server from before protocol 17.
+    public var word: TaskWord? = nil
+    /// What its row says under its title. None from a server from before protocol 17.
+    public var row: TaskRowText? = nil
     /// The one line its row shows for its reason: the question, what went wrong, the to-do, the result.
     public var line: String? = nil
     /// `running`: `running`, `queued`, `preparing`, `jobs` or `handing_back`. `idle`: `checks` while its pull request's
@@ -91,6 +124,8 @@ public struct SuggestionInfo: Codable, Sendable, Equatable, Identifiable {
 public final class TaskBoard {
     public private(set) var tasks: [TaskInfo] = []
     public private(set) var suggestions: [SuggestionInfo] = []
+    /// The numbers beside "For you", as the server counts them.
+    public private(set) var counts = TaskCounts()
     /// Whether the lists are what a host said (now, or kept from last time): until then "no tasks" would be a guess.
     public private(set) var known = false
     /// The name a person last gave a task here.
@@ -108,15 +143,19 @@ public final class TaskBoard {
     private struct Cache: Codable {
         let tasks: [TaskInfo]
         let suggestions: [SuggestionInfo]
+        let counts: TaskCounts?
     }
 
     /// What the server sent. Kept in `cache` too, so that home has its tasks at the next launch before the host answers.
-    public func set(_ tasks: [TaskInfo], _ suggestions: [SuggestionInfo], cache: URL? = nil) {
+    public func set(
+        _ tasks: [TaskInfo], _ suggestions: [SuggestionInfo], counts: TaskCounts? = nil, cache: URL? = nil
+    ) {
         self.tasks = tasks
         self.suggestions = suggestions
+        self.counts = counts ?? TaskCounts()
         known = true
         guard let cache else { return }
-        let kept = Cache(tasks: tasks, suggestions: suggestions)
+        let kept = Cache(tasks: tasks, suggestions: suggestions, counts: counts)
         write(cache) {
             guard let data = try? JSONEncoder().encode(kept) else { return }
             try? data.write(to: cache, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
@@ -130,6 +169,7 @@ public final class TaskBoard {
         else { return }
         tasks = kept.tasks
         suggestions = kept.suggestions
+        counts = kept.counts ?? TaskCounts()
         known = true
     }
 
@@ -140,6 +180,7 @@ public final class TaskBoard {
     public func clear(_ cache: URL?) {
         tasks = []
         suggestions = []
+        counts = TaskCounts()
         known = false
         if let cache { write(cache) { try? FileManager.default.removeItem(at: cache) } }
     }
@@ -160,20 +201,21 @@ extension AppState {
 }
 
 /// The list (the "For you" tab, the desktop's page): what needs the person
-/// now, what is set aside, what is done. Where each task goes is the server's `attention`; only the order is here.
+/// now, what is set aside, what is done. The tasks come in the order they are listed (src/shared/task-view.ts), and where
+/// each goes is their `attention`: a list here is a filter, never a sort.
 public enum TaskInbox {
     /// What needs nothing from the person, a page each behind "For you".
     public enum Shelf: String, CaseIterable, Sendable {
         case running, parked, done
     }
 
-    /// What "For you" holds, most pressing first.
+    /// What "For you" holds.
     public static let waitingZones: [TaskAttention] = [.blocked, .yours, .news]
     /// How many suggestions show before a row offers the rest.
     public static let suggestionsShown = 3
 
     public static func waiting(_ tasks: [TaskInfo]) -> [TaskInfo] {
-        waitingZones.flatMap { zone in tasks.filter { $0.attention == zone }.sorted(by: before) }
+        tasks.filter { waitingZones.contains($0.attention) }
     }
 
     public static func on(_ shelf: Shelf, _ tasks: [TaskInfo]) -> [TaskInfo] {
@@ -186,42 +228,15 @@ public enum TaskInbox {
 
     /// The tasks at work right now.
     public static func running(_ tasks: [TaskInfo]) -> [TaskInfo] {
-        tasks.filter { $0.attention == .running }.sorted(by: before)
+        tasks.filter { $0.attention == .running }
     }
 
     public static func parked(_ tasks: [TaskInfo]) -> [TaskInfo] {
-        tasks.filter { $0.attention == .parked }.sorted(by: before)
+        tasks.filter { $0.attention == .parked }
     }
 
-    /// Done, the most recently finished first.
     public static func done(_ tasks: [TaskInfo]) -> [TaskInfo] {
-        tasks.filter(\.isDone).sorted { a, b in
-            let (doneA, doneB) = (a.doneAt ?? a.updatedAt, b.doneAt ?? b.updatedAt)
-            return doneA != doneB ? doneA > doneB : a.id < b.id
-        }
-    }
-
-    /// What the tab's red badge counts: only what has stopped on the person (a question, an error). Something that is
-    /// their turn can wait for them to come by; a red badge for it would always be on.
-    public static func badgeCount(_ tasks: [TaskInfo]) -> Int {
-        tasks.count { $0.attention == .blocked }
-    }
-
-    /// What the app icon's badge counts (the same number the host puts in its pushes and the desktop on its Dock): the
-    /// person's Gooko and assistants with something unread, plus the tasks stopped on them. A session's news is its
-    /// task's, so an unread session does not count by itself.
-    public static func iconBadgeCount(conversations: [ConversationInfo], tasks: [TaskInfo]) -> Int {
-        let unreadChats = conversations.count { conversation in
-            (conversation.kind == "main" || conversation.kind == "assistant") && conversation.unread
-                && conversation.setup != "archived"
-        }
-        return unreadChats + badgeCount(tasks)
-    }
-
-    /// Inside one place: what moved last first (it is what the person last heard about).
-    public static func before(_ a: TaskInfo, _ b: TaskInfo) -> Bool {
-        if a.updatedAt != b.updatedAt { return a.updatedAt > b.updatedAt }
-        return a.id < b.id
+        tasks.filter(\.isDone)
     }
 }
 
@@ -231,13 +246,10 @@ public enum TaskMap {
     /// The page of tasks in no project (or in one that is gone); not a project id (those are directory names).
     public static let noProjectId = ":none"
 
-    /// The order of a project's tasks, and which one a project row speaks for: what has stopped on the person, their
-    /// turn, news, work under way, the rest. Set aside ones are collected at the end; done ones are not on the map.
-    public static let zoneOrder: [TaskAttention] = [.blocked, .yours, .news, .running, .quiet]
-
-    /// A project's open tasks that are not set aside, in the map's order.
-    public static func ordered(_ tasks: [TaskInfo]) -> [TaskInfo] {
-        zoneOrder.flatMap { zone in tasks.filter { $0.attention == zone }.sorted(by: TaskInbox.before) }
+    /// A project's open tasks that are not set aside, in the server's order: the first is the one its row speaks for. Set
+    /// aside ones are collected at the end; done ones are not on the map.
+    public static func open(_ tasks: [TaskInfo]) -> [TaskInfo] {
+        tasks.filter { $0.attention != .parked && !$0.isDone }
     }
 }
 
@@ -311,11 +323,13 @@ public enum TaskDone {
     }
 
     /// The pages asked for so far, put right by the live list (which has the last days', and what was opened again
-    /// since). `week` and `month` are the last 7 and 30 days, today among them.
+    /// since). Both come the most recently finished first, and the live ones are the latest. `week` and `month` are the
+    /// last 7 and 30 days, today among them.
     public static func groups(pages: [TaskInfo], live: [TaskInfo], now: Date = Date(), timeZone: TimeZone = .current)
         -> [Group]
     {
-        let all = Dictionary((pages + live).map { ($0.id, $0) }, uniquingKeysWith: { _, newer in newer })
+        let known = Set(live.map(\.id))
+        let all = TaskInbox.done(live) + pages.filter { !known.contains($0.id) }
         let cal = TaskDate.gregorianCalendar(timeZone: timeZone)
         let today = cal.startOfDay(for: now)
         func from(_ daysAgo: Int) -> Double {
@@ -324,7 +338,7 @@ public enum TaskDone {
         let starts: [(Span, Double)] = [
             (.today, from(0)), (.yesterday, from(1)), (.week, from(6)), (.month, from(29)),
         ]
-        let bySpan = Dictionary(grouping: TaskInbox.done(Array(all.values))) { task in
+        let bySpan = Dictionary(grouping: all) { task in
             starts.first { (task.doneAt ?? task.updatedAt) >= $0.1 }?.0 ?? .earlier
         }
         return Span.allCases.compactMap { span in bySpan[span].map { Group(span: span, tasks: $0) } }

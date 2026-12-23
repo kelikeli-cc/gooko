@@ -42,8 +42,8 @@ struct RootTabsView: View {
     }
 
     var body: some View {
-        // The list's badge is red, so it counts only what has stopped on the person (`TaskInbox.badgeCount`).
-        let blocking = TaskInbox.badgeCount(appState.tasks)
+        // The red number: what the server says waits on the person.
+        let waiting = appState.board.counts.waiting
 
         TabView(selection: $tab) {
             Tab(L10n.t("tab.home"), systemImage: "house", value: AppTab.home) {
@@ -62,7 +62,7 @@ struct RootTabsView: View {
                         }
                 }
             }
-            .badge(blocking)
+            .badge(waiting)
             Tab(value: AppTab.search, role: .search) {
                 SearchTabView(appState: appState, path: $searchPath)
             }

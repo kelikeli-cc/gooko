@@ -550,39 +550,34 @@ struct ProcessLiveTests {
         }
     }
 
-    @Test("SessionNextAction mirrors Desktop contextual next steps for ready idle sessions")
-    func sessionNextActionParity() throws {
+    @Test("The next step is the one the server puts forward, sent in its words; the app's own controls are not offered")
+    func sessionNextAction() throws {
         let conv = ConversationInfo(
             id: "s1", kind: "session", title: "Fix CI", cwd: "/tmp/wt", project: "p1", branch: "feat/x",
             origin: "owner", setup: "ready", setupStage: nil, error: nil, running: false, createdAt: 0,
             extraDirs: [], workspaces: nil, model: nil, unread: false, unsentMessage: nil, updatedAt: 0,
             preview: nil, lastClientDeviceId: nil, pr: nil
         )
-        let dirtyInfo: JSONValue = .object([
-            "worktree": .bool(true), "base": .string("main"), "git": .object(["dirty": .number(2)]),
+        func step(_ kind: String, _ prompt: String? = nil) -> JSONValue {
+            .object(prompt.map { ["kind": .string(kind), "prompt": .string($0)] } ?? ["kind": .string(kind)])
+        }
+        let steps = JSONValue.array([
+            step("resolve_conflicts", "Resolve them."), step("fix_ci", "Fix it."), step("merge"),
+            step("later_step", "Do it."),
         ])
+        func resolve(_ next: String?) -> SessionNextAction? {
+            SessionNextAction.resolve(
+                conversation: conv,
+                info: .object(next.map { ["steps": steps, "next": .string($0)] } ?? ["steps": steps]))
+        }
         L10n.withLanguage(.en) {
-            let open = SessionNextAction.resolve(conversation: conv, info: dirtyInfo)
-            #expect(open?.title == "Commit & open PR")
-            #expect(open?.prompt.contains("pull request") == true)
-            let mergedInfo: JSONValue = .object([
-                "git": .object(["pr": .object(["number": .number(9), "state": .string("MERGED")])])
-            ])
-            #expect(SessionNextAction.resolve(conversation: conv, info: mergedInfo) == nil)
-            let failedCiInfo: JSONValue = .object([
-                "git": .object([
-                    "pr": .object([
-                        "number": .number(9), "state": .string("OPEN"), "url": .string("https://github.com/a/b/pull/9"),
-                        "checks": .object([
-                            "failed": .number(1),
-                            "items": .array([.object(["name": .string("ci"), "status": .string("fail")])]),
-                        ]),
-                    ])
-                ])
-            ])
-            let fix = SessionNextAction.resolve(conversation: conv, info: failedCiInfo)
-            #expect(fix?.title == "Fix CI")
-            #expect(fix?.prompt.contains("PR #9") == true)
+            // Not the first of them, unless the server says so.
+            #expect(resolve("fix_ci")?.title == "Fix CI")
+            #expect(resolve("fix_ci")?.prompt == "Fix it.")
+            #expect(resolve(nil) == nil)
+            // Merging has its own buttons; a step from a newer server has no name here.
+            #expect(resolve("merge") == nil)
+            #expect(resolve("later_step") == nil)
         }
     }
 

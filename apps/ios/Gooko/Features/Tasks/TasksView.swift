@@ -1,12 +1,16 @@
 import SwiftUI
 
-/// The words of a task, the same as the desktop's (apps/desktop/src/views/tasks/taskText.ts): what its row says for
-/// the reason the server gave. The one place a reason becomes text.
+/// The words of a task. The server decides what its row says (`TaskInfo.row`, `TaskInfo.word`: src/shared/task-view.ts);
+/// this puts its keys into words and the line together, the one place that does.
 enum TaskText {
-    /// A few words for every reason: what a screen reader says of a row, and what a row says when it has no line of its
-    /// own.
-    static func word(_ reason: TaskReason) -> String {
-        switch reason {
+    /// Where a task stands, in a few words: what a screen reader says of its row. `listName`: the assistant whose list it
+    /// is on (a result handed back goes to it).
+    static func word(_ task: TaskInfo, listName: String) -> String {
+        word(task.word ?? TaskWord(rawValue: task.reason.rawValue) ?? .unknown, listName: listName)
+    }
+
+    static func word(_ word: TaskWord, listName: String) -> String {
+        switch word {
         case .question: L10n.t("tasks.reason.question")
         case .failed: L10n.t("tasks.reason.failed")
         case .todo: L10n.t("tasks.reason.todo")
@@ -17,58 +21,23 @@ enum TaskText {
         case .parked: L10n.t("tasks.reason.parked")
         case .idle: L10n.t("tasks.reason.idle")
         case .done: L10n.t("tasks.reason.done")
+        case .queued: L10n.t("tasks.state.queued")
+        case .preparing: L10n.t("tasks.state.preparing")
+        case .jobs: L10n.t("tasks.state.jobs")
+        case .checks: L10n.t("tasks.state.checks")
+        case .handingBack: L10n.t("tasks.state.handingBack", listName)
+        case .unknown: ""
         }
     }
 
-    /// What keeps a running task busy, or what an idle one waits for (`checks`). `listName`: the assistant its result goes back to.
-    static func activity(_ task: TaskInfo, listName: String) -> String {
-        switch task.activity {
-        case "queued": L10n.t("tasks.state.queued")
-        case "preparing": L10n.t("tasks.state.preparing")
-        case "jobs": L10n.t("tasks.state.jobs")
-        case "checks": L10n.t("tasks.state.checks")
-        case "handing_back": L10n.t("tasks.state.handingBack", listName)
-        default: L10n.t("tasks.reason.running")
-        }
-    }
-
-    /// The line under a task's title, for its reason: the question, what went wrong, the to-do, the reply, why it was
-    /// set aside. `listName`: the assistant whose list it is on.
+    /// The line under a task's title: its word, its line or both, then until when it is set aside.
     static func line(_ task: TaskInfo, listName: String, now: Date = Date()) -> String {
-        let said: String? = task.line?.isEmpty == false ? task.line : nil
-        let about: String? = task.summary?.isEmpty == false ? task.summary : nil
-        switch task.reason {
-        case .question, .failed, .todo, .reply:
-            return said ?? word(task.reason)
-        case .woke:
-            return said.map { L10n.t("tasks.reason.wokeLine", serverWords($0)) } ?? word(.woke)
-        case .ready:
-            return said.map { L10n.t("tasks.reason.readyLine", serverWords($0)) } ?? word(.ready)
-        case .running:
-            // At work on its own: what it says it is doing; anything else (queued, checks, handing back) is said.
-            guard task.activity == nil || task.activity == "running" else { return activity(task, listName: listName) }
-            return said ?? about ?? word(.running)
-        case .parked:
-            return parked(task, now: now)
-        case .idle:
-            return task.activity == nil ? said ?? about ?? "" : activity(task, listName: listName)
-        case .done:
-            return task.doneNote.map(serverWords) ?? about ?? ""
-        }
-    }
-
-    /// The one line the server writes itself, without knowing the language it is read in (`prMerged` in
-    /// src/tasks/tasks.ts).
-    static func serverWords(_ line: String) -> String {
-        guard let match = line.wholeMatch(of: /PR #(\d+) merged/) else { return line }
-        return L10n.t("tasks.prMerged", String(match.1))
-    }
-
-    /// A set-aside task's line: the note (or the to-do it was set aside with), and until when.
-    static func parked(_ task: TaskInfo, now: Date = Date()) -> String {
-        let note: String? = [task.parkNote, task.line].compactMap { $0 }.first { !$0.isEmpty }
-        let until: String? = task.parkUntil.map { L10n.t("tasks.parkedUntil", time($0, now: now)) }
-        return [note, until].compactMap { $0 }.joined(separator: " · ")
+        guard let row = task.row else { return task.line ?? "" }
+        let word = row.word.map { self.word($0, listName: listName) } ?? ""
+        let line = row.line ?? ""
+        let says = word.isEmpty || line.isEmpty ? word + line : L10n.t("tasks.reason.withLine", word, line)
+        let until = row.until.map { L10n.t("tasks.parkedUntil", time($0, now: now)) } ?? ""
+        return [says, until].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// A moment (ms) as a row says it: the time alone today, else the day and the time.
@@ -472,7 +441,7 @@ struct TaskRow: View {
     private var secondLine: AttributedString {
         var parts = [who, line].compactMap { $0 }.filter { !$0.isEmpty }.map { AttributedString($0) }
         if !marked, task.attention == .blocked {
-            let word = TaskText.word(task.reason)
+            let word = TaskText.word(task, listName: "")
             if line == word { parts.removeLast() }
             var stopped = AttributedString(word)
             stopped.foregroundColor = .red

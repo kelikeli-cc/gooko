@@ -269,7 +269,6 @@
 "session.next.fixCi" = "修复失败的 CI";
 "session.next.addressReviews" = "处理审查意见";
 "session.next.commitAndPr" = "提交并创建 PR";
-"pr.state.open" = "进行中";
 "pr.state.openBadge" = "进行中";
 "pr.state.draft" = "草稿";
 "pr.state.closed" = "已关闭";
@@ -797,14 +796,13 @@
 "tasks.reason.failed" = "出错了";
 "tasks.reason.todo" = "等你处理";
 "tasks.reason.ready" = "可完成";
-"tasks.reason.readyLine" = "可完成：%@";
 "tasks.reason.woke" = "到时间了";
-"tasks.reason.wokeLine" = "到时间了：%@";
 "tasks.reason.reply" = "有新回复";
 "tasks.reason.running" = "进行中";
 "tasks.reason.parked" = "稍后";
 "tasks.reason.idle" = "空闲";
 "tasks.reason.done" = "已完成";
+"tasks.reason.withLine" = "%1$@：%2$@";
 "tasks.section.other" = "其他任务";
 "tasks.shelf.running" = "进行中";
 "tasks.shelf.parked" = "稍后";
@@ -871,7 +869,6 @@
 "chat.removedAssistant" = "这个助手已移除，对话只能查看";
 "tasks.rename" = "重命名";
 "tasks.renameTitle" = "重命名任务";
-"tasks.prMerged" = "PR #%@ 已合并";
 "tasks.section.asked" = "待开始";
 "tasks.done.today" = "今天";
 "tasks.done.yesterday" = "昨天";

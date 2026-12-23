@@ -1,24 +1,7 @@
 import SwiftUI
 
-/// One color rule for a PR wherever it shows (list, header). Mirrors `prTone` in the desktop app's format.ts.
-enum PrTone: Equatable {
-    case open, draft, closed, merged, failed, pending
-
-    init(_ pr: ConversationPrSummary) {
-        switch pr.state.uppercased() {
-        case "MERGED": self = .merged
-        case "CLOSED": self = .closed
-        default:
-            if pr.checks == "fail" {
-                self = .failed
-            } else if pr.checks == "pending" {
-                self = .pending
-            } else {
-                self = pr.draft ? .draft : .open
-            }
-        }
-    }
-
+/// The color and the word of each state a pull request shows.
+extension PrTone {
     /// The status the color stands for, for VoiceOver.
     var label: String {
         switch self {
@@ -48,7 +31,7 @@ struct PrNumberLabel: View {
     var font: Font = GookoFont.badgeDigits.weight(.medium)
 
     var body: some View {
-        let tone = PrTone(pr)
+        let tone = pr.tone ?? .open
         Text("#\(String(pr.number))")
             .font(font)
             .strikethrough(tone == .closed)
@@ -64,7 +47,7 @@ struct PrStatusTag: View {
     let pr: ConversationPrSummary
 
     var body: some View {
-        let tone = PrTone(pr)
+        let tone = pr.tone ?? .open
         let ink: Color = tone == .failed ? .red : .secondary
         HStack(spacing: 5) {
             Circle()

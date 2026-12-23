@@ -1,14 +1,14 @@
 import SwiftUI
 
 /// A project as Home lists it (the first of two levels, the map): its open
-/// tasks in the map's order (`TaskMap`), those set aside apart. Every project, the most recently active first (as the
+/// tasks in the server's order (`TaskMap`), those set aside apart. Every project, the most recently active first (as the
 /// assistants above); empty ones after them by name; what is in none comes last, as "No project".
 struct HomeProjectItem: Identifiable, Equatable {
     let id: String
     let title: String
     /// False for "No project".
     let isProject: Bool
-    /// Open tasks not set aside, in the map's order: the first is the one its row speaks for.
+    /// Open tasks not set aside, in the server's order: the first is the one its row speaks for.
     let tasks: [TaskInfo]
     /// Set aside, collected at the end of its page.
     let parked: [TaskInfo]
@@ -33,8 +33,8 @@ struct HomeProjectItem: Identifiable, Equatable {
             let mine = open.filter { routeId(project: $0.project, projects: known) == id }
             return HomeProjectItem(
                 id: id, title: title, isProject: isProject,
-                tasks: TaskMap.ordered(mine),
-                parked: mine.filter { $0.attention == .parked }.sorted(by: TaskInbox.before),
+                tasks: TaskMap.open(mine),
+                parked: TaskInbox.parked(mine),
                 unreadTaskIds: mine.map(\.id).filter { unread.contains($0) })
         }
         let items = projects.map { item(id: $0.id, title: $0.title, isProject: true) }
@@ -57,6 +57,8 @@ struct HomeProjectItem: Identifiable, Equatable {
 /// that most needs the person: its mark, its time and its title.
 struct HomeProjectRow: View {
     let item: HomeProjectItem
+    /// The assistant whose list the task it speaks for is on.
+    let listName: String
 
     var body: some View {
         HStack(alignment: .top, spacing: ConversationRow.avatarGap) {
@@ -88,7 +90,7 @@ struct HomeProjectRow: View {
         }
         .contentShape(Rectangle())
         // The mark is drawn only: where the task it speaks for stands is said.
-        .accessibilityValue(item.lead.map { TaskText.word($0.reason) } ?? "")
+        .accessibilityValue(item.lead.map { TaskText.word($0, listName: listName) } ?? "")
     }
 
     /// The task that most needs the person (the list is in that order); with all of it set aside, how many are.

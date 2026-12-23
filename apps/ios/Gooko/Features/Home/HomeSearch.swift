@@ -367,10 +367,10 @@ struct SearchEntityHitRow: View {
                         .font(GookoFont.secondaryMedium)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    if let state = entity.prState {
-                        Text(state)
+                    if let tone = entity.prTone {
+                        Text(tone.label)
                             .font(GookoFont.badgeSemibold)
-                            .foregroundStyle(state == "MERGED" ? .purple : state == "OPEN" ? .green : .secondary)
+                            .foregroundStyle(tone.color)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1.5)
                             .background(Color(.tertiarySystemFill), in: Capsule())

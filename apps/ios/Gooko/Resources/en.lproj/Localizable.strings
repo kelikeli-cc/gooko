@@ -269,7 +269,6 @@
 "session.next.fixCi" = "Fix CI";
 "session.next.addressReviews" = "Address reviews";
 "session.next.commitAndPr" = "Commit & open PR";
-"pr.state.open" = "Open";
 "pr.state.openBadge" = "Open";
 "pr.state.draft" = "Draft";
 "pr.state.closed" = "Closed";
@@ -797,14 +796,13 @@
 "tasks.reason.failed" = "Error";
 "tasks.reason.todo" = "Waiting on you";
 "tasks.reason.ready" = "Can be finished";
-"tasks.reason.readyLine" = "Can be finished: %@";
 "tasks.reason.woke" = "Time’s up";
-"tasks.reason.wokeLine" = "Time’s up: %@";
 "tasks.reason.reply" = "New reply";
 "tasks.reason.running" = "Working";
 "tasks.reason.parked" = "Set aside";
 "tasks.reason.idle" = "Idle";
 "tasks.reason.done" = "Done";
+"tasks.reason.withLine" = "%1$@: %2$@";
 "tasks.section.other" = "Other tasks";
 "tasks.shelf.running" = "Running";
 "tasks.shelf.parked" = "Set aside";
@@ -871,7 +869,6 @@
 "chat.removedAssistant" = "This assistant was removed. Its chat is read-only.";
 "tasks.rename" = "Rename";
 "tasks.renameTitle" = "Rename task";
-"tasks.prMerged" = "PR #%@ merged";
 "tasks.section.asked" = "To start";
 "tasks.done.today" = "Today";
 "tasks.done.yesterday" = "Yesterday";

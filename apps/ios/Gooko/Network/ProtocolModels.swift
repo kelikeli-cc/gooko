@@ -151,6 +151,19 @@ public struct ConversationPrSummary: Codable, Sendable, Equatable {
     public let state: String
     public let draft: Bool
     public let checks: String?
+    /// The one state it shows, worked out by the server (src/shared/pr-tone.ts).
+    public var tone: PrTone? = nil
+}
+
+/// What a pull request shows (src/protocol.ts `PrTone`): one color and one word wherever it does. One from a newer server
+/// reads as `open`.
+public enum PrTone: String, Codable, Sendable, CaseIterable {
+    case open, draft, closed, merged, failed, pending
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = PrTone(rawValue: raw) ?? .open
+    }
 }
 
 public struct SessionWorkspace: Codable, Sendable, Equatable, Identifiable {
@@ -490,13 +503,17 @@ public struct WelcomePayload: Codable, Sendable, Equatable {
     public let assistants: [AssistantInfo]?
     public var tasks: [TaskInfo]? = nil
     public var suggestions: [SuggestionInfo]? = nil
+    public var taskCounts: TaskCounts? = nil
+    /// What the app icon counts.
+    public var badge: Int? = nil
     public let drafts: [String: DraftRecord]?
     public let host: HostInfo?
     public let selfInfo: ClientSelfInfo?
     public let onlineDevices: [OnlineDeviceInfo]?
 
     private enum CodingKeys: String, CodingKey {
-        case conversations, projects, assistants, tasks, suggestions, drafts, host, onlineDevices
+        case conversations, projects, assistants, tasks, suggestions, taskCounts, badge, drafts, host,
+            onlineDevices
         case selfInfo = "self"
     }
 }
@@ -582,7 +599,7 @@ public struct SearchEntityHit: Codable, Sendable, Equatable, Identifiable {
     public let entryId: String
     public let timestampMs: Double
     public let count: Int
-    public let prState: String?
+    public let prTone: PrTone?
     public let prNumber: Int?
 }
 
@@ -638,7 +655,9 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
     case conversations([ConversationInfo])
     case projects([ProjectInfo])
     case assistants([AssistantInfo])
-    case tasks([TaskInfo], suggestions: [SuggestionInfo] = [])
+    case tasks([TaskInfo], suggestions: [SuggestionInfo] = [], counts: TaskCounts? = nil)
+    /// What the app icon counts on this device, whenever it changes.
+    case badge(Int)
     case response(key: String, result: JSONValue?, error: String?)
     case error(message: String)
     case paired(deviceId: String, token: String)
@@ -656,7 +675,7 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
     private enum CodingKeys: String, CodingKey {
         case t, onlineDevices, conversations, projects, assistants, tasks, suggestions, key, result, error, message
         case deviceId, token, reason, conversation, epoch, seq, mediaRev, entry, event, state, entries, status, text,
-            updatedAt, files, dropped
+            updatedAt, files, dropped, taskCounts, badge
     }
 
     public init(from decoder: Decoder) throws {
@@ -683,7 +702,10 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
         case "tasks":
             self = .tasks(
                 try c.decode([TaskInfo].self, forKey: .tasks),
-                suggestions: try c.decodeIfPresent([SuggestionInfo].self, forKey: .suggestions) ?? [])
+                suggestions: try c.decodeIfPresent([SuggestionInfo].self, forKey: .suggestions) ?? [],
+                counts: try c.decodeIfPresent(TaskCounts.self, forKey: .taskCounts))
+        case "badge":
+            self = .badge(try c.decode(Int.self, forKey: .badge))
         case "response":
             self = .response(
                 key: try c.decode(String.self, forKey: .key),

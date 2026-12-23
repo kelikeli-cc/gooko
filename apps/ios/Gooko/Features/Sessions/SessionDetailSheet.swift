@@ -330,7 +330,7 @@ public struct SessionDetailSheet: View {
     @ViewBuilder
     private func prMetadataStrip(_ pr: JSONValue) -> some View {
         let stateRaw = pr["state"]?.stringValue
-        let draft = pr["draft"]?.boolValue == true
+        let tone = pr["tone"]?.stringValue.flatMap(PrTone.init) ?? .open
         let mergeable = pr["mergeable"]?.stringValue
         let checks = pr["checks"]
         let passed = checks?["passed"]?.intValue ?? 0
@@ -340,9 +340,9 @@ public struct SessionDetailSheet: View {
         HStack(spacing: 10) {
             HStack(spacing: 5) {
                 Circle()
-                    .fill(prStateColor(stateRaw, draft: draft))
+                    .fill(tone.color)
                     .frame(width: 7, height: 7)
-                Text(localizedPRState(stateRaw, draft: draft))
+                Text(tone.label)
                     .foregroundStyle(.secondary)
             }
 
@@ -536,26 +536,6 @@ public struct SessionDetailSheet: View {
         case "preparing": L10n.t("session.setup.preparing")
         case "failed": L10n.t("session.setup.failed")
         default: raw
-        }
-    }
-
-    private func localizedPRState(_ raw: String?, draft: Bool) -> String {
-        if draft { return L10n.t("pr.state.draft") }
-        switch raw?.uppercased() {
-        case "OPEN": return L10n.t("pr.state.open")
-        case "MERGED": return L10n.t("pr.state.merged")
-        case "CLOSED": return L10n.t("pr.state.closed")
-        default: return raw ?? "-"
-        }
-    }
-
-    private func prStateColor(_ raw: String?, draft: Bool) -> Color {
-        if draft { return .secondary }
-        switch raw?.uppercased() {
-        case "OPEN": return .green
-        case "MERGED": return .purple
-        case "CLOSED": return .secondary
-        default: return .secondary
         }
     }
 
