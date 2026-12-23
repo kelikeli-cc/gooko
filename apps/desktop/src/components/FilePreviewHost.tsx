@@ -1,7 +1,6 @@
 // Draws the open files (files/previewStore.ts), once for the whole window.
 import { lazy, Suspense, useEffect, useSyncExternalStore } from "react";
 import type { GookoClient } from "../client.ts";
-import type { FileSource } from "../files/fileSource.ts";
 import { closeAllFiles, closeFile, type OpenFile, onOpenFiles, openFiles } from "../files/previewStore.ts";
 import { formatBytes } from "../format.ts";
 import { ChatFileChip } from "./ChatFileChip.tsx";
