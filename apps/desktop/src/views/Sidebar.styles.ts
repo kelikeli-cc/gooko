@@ -506,6 +506,13 @@ export const styles = stylex.create({
     },
     outlineOffset: -2,
   },
+  folderLead: {
+    flexShrink: 0,
+    width: 16,
+    height: 16,
+    display: "grid",
+    placeItems: "center",
+  },
   // Closed or open folder, the same for every project: whether it has tasks shows in the count, not the row.
   folderIcon: {
     color: {
