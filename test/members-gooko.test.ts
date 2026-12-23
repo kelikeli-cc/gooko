@@ -206,7 +206,9 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
   assert.match(old.archived ?? "", /folder was put away/);
   assert.equal(old.git, undefined);
   assert.equal(old.pending_questions, undefined);
-  await assert.rejects(handleGookoDialog(ctx, hers, "send_to_session", { session: "s-bob-old", message: "hi" }), zhError(/没有这个会话/));
+  const refused = (await handleGookoDialog(ctx, hers, "send_to_session", { session: "s-bob-old", message: "hi" })) as { sent: boolean; reason?: string };
+  assert.deepEqual([refused.sent, refused.reason], [false, "finished"]);
+  await assert.rejects(handleGookoDialog(ctx, hers, "send_to_session", { session: "s-owner", message: "hi" }), zhError(/没有这个会话/));
   // Not by its id and not by its name: another person's assistant is not there for her.
   await assert.rejects(handleGookoDialog(ctx, hers, "send_to_assistant", { assistant: biscuit.id, message: "hi" }), zhError(/没有这个助手/));
   await assert.rejects(handleGookoDialog(ctx, hers, "send_to_assistant", { assistant: "Biscuit", message: "hi" }), zhError(/没有这个助手/));
