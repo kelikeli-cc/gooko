@@ -438,14 +438,15 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
   const projectNotesLine = projectNotesHint(ctx.home, project, row.userId);
   // How the session reaches the assistant that opened it on a turn the person started (src/sessions/news.ts).
   const opener = row.origin === "gooko" ? resolveAssistantSender(ctx.home, ctx.store, row.ownerConversation).name : undefined;
-  // Work that is not code, handed out by an assistant: no project, the
-  // assistant's memory to read, and a result that stands by itself on the task's card.
-  const taskSession = !project && row.origin === "gooko";
+  // Work that is not code, handed out by an assistant or opened by the person: no project, the memory of the
+  // assistant whose task it is to read, and a result that stands by itself.
+  const taskSession = !project;
+  const keeper = opener ?? resolveAssistantSender(ctx.home, ctx.store, row.ownerConversation).name;
   const ownerSlug = assistantSlugFromId(row.ownerConversation);
   const ownerHome = ownerSlug ? assistantDir(ctx.home, row.userId, ownerSlug) : gookoDir;
   const brief = [
     taskSession
-      ? `You are running inside Gooko as a task session: ${opener ?? "an assistant"} handed you one piece of work to do away from its conversation.`
+      ? `You are running inside Gooko as a task session: ${opener ? `${opener} handed you one piece of work to do away from its conversation` : "your person opened it for one piece of work"}.`
       : "You are running inside Gooko as a coding session.",
     where,
     extraWorktreeNote,
@@ -474,7 +475,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
       BASE_RULES,
       ownerPromptBlock(ctx.home, row.userId),
       taskSession
-        ? `<gooko-memory>\nFiles in ${opener ?? "the assistant"}'s memory/ at ${join(ownerHome, "memory")} (title — path), for you to read: open the ones relevant to the task. They are not yours to change; what is worth keeping from this work goes in your final reply, for ${opener ?? "the assistant"} to note.\n${memoryIndex(ownerHome)}\n</gooko-memory>`
+        ? `<gooko-memory>\nFiles in ${keeper}'s memory/ at ${join(ownerHome, "memory")} (title — path), for you to read: open the ones relevant to the task. They are not yours to change; what is worth keeping from this work goes in your final reply, for ${keeper} to note.\n${memoryIndex(ownerHome)}\n</gooko-memory>`
         : undefined,
       project?.instructions,
       resources.appendSystemPrompt,

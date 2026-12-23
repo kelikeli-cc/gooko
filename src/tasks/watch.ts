@@ -20,7 +20,8 @@ import { DONE_BY_SERVER, parkDue, type SessionFacts, sessionFacts } from "./stat
 import type { SuggestionRow } from "./suggestions.ts";
 import { Tasks, type TaskTransition, type TaskView } from "./tasks.ts";
 
-type Host = Pick<ConversationHost, "conversationInfo" | "isRunning" | "watchList"> & Partial<Pick<ConversationHost, "isSettling" | "askWaiting">>;
+type Host = Pick<ConversationHost, "conversationInfo" | "isRunning" | "watchList"> &
+  Partial<Pick<ConversationHost, "isSettling" | "askWaiting" | "listChanged">>;
 
 /** Whether a session's result is on its way to the assistant that opened it: a note of it waits there, not handed over yet. */
 const reportsBack = (store: Store, owner: string, sessionId: string) => store.pendingNoteSubjects(owner, { actionOnly: true }).includes(sessionId);
@@ -175,7 +176,9 @@ export class TaskWatch {
       ended: (id) => {
         store.disableTaskSchedules(id);
         this.stopWork?.(id);
+        host.listChanged?.();
       },
+      reopened: () => host.listChanged?.(),
     });
     badge?.countBlockedTasks((userId) => this.blockedCount(userId));
     host.watchList((conversations) => this.listChanged(conversations));

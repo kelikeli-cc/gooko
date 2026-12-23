@@ -533,9 +533,9 @@ test("a session for work that is not code: the assistant's memory to read, a res
   );
   assert.doesNotMatch(task.appendSystemPrompt, /device-testing|coding session/);
   assert.equal(task.env?.GOOKO_TASK_SESSION, "1");
-  assert.match(PREAMBLES.task ?? "", /handed you a piece of work/);
+  assert.match(PREAMBLES.task ?? "", /handed a piece of work/);
 
-  // A session their person opened themselves, with no project: a scratch session as before, no assistant's memory.
+  // One their person opened themselves, with no project: the same, but nobody to report to.
   store.upsertConversation({
     id: "own-scratch",
     kind: "session",
@@ -546,9 +546,10 @@ test("a session for work that is not code: the assistant's memory to read, a res
     ownerConversation: TEST_MAIN,
   });
   const own = await buildLaunch(ctx, store.conversation("own-scratch")!);
-  assert.match(own.appendSystemPrompt, /^You are running inside Gooko as a coding session\./);
-  assert.doesNotMatch(own.appendSystemPrompt, /gooko-memory/);
-  assert.equal(own.env?.GOOKO_TASK_SESSION, undefined);
+  assert.match(own.appendSystemPrompt, /^You are running inside Gooko as a task session: your person opened it/);
+  assert.match(own.appendSystemPrompt, /<gooko-memory>\nFiles in Gooko's memory\//);
+  assert.doesNotMatch(own.appendSystemPrompt, /opened this session/);
+  assert.equal(own.env?.GOOKO_TASK_SESSION, "1");
   // Told to commit what it finished only on a branch of its own: elsewhere a commit could take in the person's changes.
   assert.doesNotMatch(own.appendSystemPrompt, /commit it on/);
   store.upsertConversation({

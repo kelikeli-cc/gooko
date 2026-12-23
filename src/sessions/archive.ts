@@ -16,14 +16,13 @@ import {
   mergedPrCoversBranch,
   moveToTrash,
   processesIn,
-  processesInMany,
   projectFolder,
   runArchiveScript,
   sweepTrash,
   TRASH_DAYS,
   toolPath,
 } from "../projects.ts";
-import type { SessionArchivePreview, SessionArchiveWorktreePreview, SessionWorkspace } from "../protocol.ts";
+import type { SessionWorkspace } from "../protocol.ts";
 import { reapConversationOrphans } from "../reaper.ts";
 import { personLanguage } from "../reply-language.ts";
 import { removeScratch } from "../scratch.ts";
@@ -306,100 +305,5 @@ async function archiveSessionUnlocked(
     note,
     kept: anyKept,
     ...(scriptFailed ? { scriptFailed: true } : {}),
-  };
-}
-
-export async function previewArchiveSession(ctx: SessionLifecycleContext, id: string, language?: ClientLanguage): Promise<SessionArchivePreview> {
-  const row = ctx.store.conversation(id);
-  if (row?.kind !== "session" || row.status === "archived") throw clientError(`Session not found: ${id}`, `找不到这个会话：${id}`);
-  const project = row.project ? loadProjects(ctx.home).find((p) => p.id === row.project) : undefined;
-  const runnerRunning = ctx.runner.isRunning(id);
-  const candidates = sessionWorktreeList(row, project);
-  // Ones archiving stops anyway: not left behind.
-  const managedPgids = [ctx.runner.pgid(id), ctx.host.pgid(id), ...(ctx.jobs?.pgids(id) ?? [])].filter((n): n is number => typeof n === "number");
-
-  const existing = candidates.filter((ws) => Boolean(ws.branch && ws.path && existsSync(ws.path)));
-  const env = { ...process.env, ...toolEnv(ctx.home) };
-  // Run ONE `lsof` pass across all worktrees and inspect every worktree in parallel instead of serial waves.
-  const [pidsByDir, perWs] = await Promise.all([
-    existing.length > 0
-      ? processesInMany(
-          existing.map((ws) => ws.path),
-          managedPgids,
-        )
-          .then((map) => ({ ok: true as const, map }))
-          .catch(() => ({ ok: false as const, map: new Map<string, number[]>() }))
-      : Promise.resolve({ ok: true as const, map: new Map<string, number[]>() }),
-    Promise.all(
-      existing.map(async (ws) => {
-        const wt = await inspectWorktree(ws.repo, ws.path, ws.branch!);
-        if (!wt.owned) return undefined;
-        const [dirtyRes, pr] = await Promise.all([
-          changedFiles(ws.path).then(
-            (n) => ({ ok: true as const, value: n }),
-            () => ({ ok: false as const, value: 0 }),
-          ),
-          fetchPrInfo(ws.path, ws.branch!, ws.base, env).catch(() => undefined),
-        ]);
-        return { ws, wt, dirtyRes, pr };
-      }),
-    ),
-  ]);
-  const inspected: SessionArchiveWorktreePreview[] = [];
-  for (const item of perWs) {
-    if (!item) continue;
-    const { ws, wt, dirtyRes, pr } = item;
-    if (pr && ws.primary) ctx.updatePrCache(id, pr);
-    const usedBy = findDirUser(ctx.home, ctx.store, ws.path, id, language);
-    const prState = pr?.state ?? (ws.primary ? ctx.prCache.get(id)?.state : undefined);
-    const checksClean = dirtyRes.ok && pidsByDir.ok;
-    const externalProcs = (pidsByDir.map.get(ws.path) ?? []).length;
-    inspected.push({
-      name: ws.name,
-      repo: ws.repo,
-      path: ws.path,
-      branch: ws.branch!,
-      dirty: dirtyRes.value,
-      locked: wt.locked,
-      runningProcesses: externalProcs,
-      ...(usedBy ? { usedBy } : {}),
-      ...(prState ? { prState } : {}),
-      clean: checksClean && dirtyRes.value === 0 && !wt.locked && !usedBy && externalProcs === 0,
-    });
-  }
-
-  if (inspected.length === 0) {
-    return {
-      dirty: 0,
-      runningProcesses: 0,
-      ...(runnerRunning ? { runnerRunning: true } : {}),
-      locked: false,
-      worktree: false,
-      worktreeCount: 0,
-      branch: row.branch ?? undefined,
-      prState: ctx.prCache.get(id)?.state,
-      canDeleteBranch: false,
-    };
-  }
-
-  const primary = inspected[0]!;
-  return {
-    dirty: inspected.reduce((sum, item) => sum + item.dirty, 0),
-    runningProcesses: inspected.reduce((sum, item) => sum + item.runningProcesses, 0),
-    ...(runnerRunning ? { runnerRunning: true } : {}),
-    usedBy: inspected.find((item) => item.usedBy)?.usedBy,
-    locked: inspected.some((item) => item.locked),
-    worktree: true,
-    worktreeCount: inspected.length,
-    worktrees: inspected,
-    branch:
-      inspected.length === 1
-        ? primary.branch
-        : inspected
-            .map((i) => i.branch)
-            .filter(Boolean)
-            .join(", "),
-    prState: primary.prState,
-    canDeleteBranch: inspected.every((item) => item.clean),
   };
 }

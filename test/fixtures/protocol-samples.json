@@ -1199,6 +1199,42 @@
     }
   },
   {
+    "name": "snapshot, a finished task whose folder was put away",
+    "message": {
+      "t": "snapshot",
+      "conversation": "s-old",
+      "epoch": 0,
+      "seq": 0,
+      "entries": [],
+      "total": 0,
+      "state": {
+        "running": false,
+        "streaming": false
+      },
+      "draft": {
+        "parts": []
+      },
+      "info": {
+        "id": "s-old",
+        "kind": "session",
+        "title": "Fix the export",
+        "cwd": "/Users/me/gooko/worktrees/s-old",
+        "project": "app",
+        "branch": "task/fix-export",
+        "origin": "owner",
+        "setup": "archived",
+        "doneAt": 1765000000000,
+        "running": false,
+        "createdAt": 1764000000000,
+        "extraDirs": [],
+        "unread": false,
+        "updatedAt": 1765000000000,
+        "userId": "u1"
+      },
+      "interrupted": []
+    }
+  },
+  {
     "name": "snapshot, idle with update decision",
     "message": {
       "t": "snapshot",

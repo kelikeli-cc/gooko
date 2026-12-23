@@ -47,8 +47,6 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
       });
       return { conversation };
     }
-    case "archive_session":
-      return await ctx.archive(need("conversation"), { deleteBranch: bool("deleteBranch"), language: client.language });
     case "rename_session": {
       // A session's name is its own to change; Gooko's and an assistant's follow their names.
       const row = ctx.store.conversation(need("conversation"));
@@ -208,10 +206,6 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
       });
       if (!selectedWs || selectedWs.primary || selectedWs.path === row.cwd) ctx.updatePrCache(id, result.pr);
       return result;
-    }
-    case "session_archive_preview": {
-      const id = need("conversation");
-      return await ctx.archivePreview(id, client.language);
     }
     default:
       return unknownRequest(method);

@@ -153,7 +153,6 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
       throw new Error("unused");
     },
     sessionList: () => [{ id: "s-owner" }, { id: "s-bob" }],
-    archive: async () => ({ note: "ok", kept: false }),
     cancelWarmRefill: async () => undefined,
     projectsChanged: () => undefined,
     scheduleWarmRefill: () => undefined,

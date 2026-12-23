@@ -112,7 +112,7 @@ import {
 import { RoutineScheduler, type ScheduleInput } from "./routines/scheduler.ts";
 import { routineSecretNotices } from "./routines/secrets.ts";
 import { keepScratchPruned } from "./scratch.ts";
-import { archiveSession, previewArchiveSession } from "./sessions/archive.ts";
+import { archiveSession } from "./sessions/archive.ts";
 import { DelegationBatches } from "./sessions/delegation-batches.ts";
 import { planSessionWorktrees } from "./sessions/layout.ts";
 import {
@@ -646,9 +646,8 @@ export class Gooko {
         isDraining: () => this.#draining,
         isStopping: () => this.#stopController.signal.aborted,
         assistants: () => this.assistants(),
-        ...{ createSession: this.createSession.bind(this), addSessionWorktree: this.addSessionWorktree.bind(this), archive: this.archive.bind(this) },
+        ...{ createSession: this.createSession.bind(this), addSessionWorktree: this.addSessionWorktree.bind(this) },
         revive: sessionFolderHooks(() => this.#sessionCtx()).revive,
-        archivePreview: (id, language) => previewArchiveSession(this.#sessionCtx(), id, language),
         saveAssistant: (input) => this.#saveAssistant(input),
         deleteAssistant: (userId, id) => this.#deleteAssistant(userId, id),
         saveSchedule: (input) => this.#saveSchedule(input),

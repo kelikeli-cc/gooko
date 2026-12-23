@@ -645,7 +645,8 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
                 if (params.fileIds !== undefined && !fileIds) throw new Error("fileIds are invalid");
                 const convId = conv.trim();
                 const nowTs = Date.now();
-                if (options.store.conversation(convId)?.status === "archived") return { applied: false, text: "", updatedAt: nowTs };
+                const draftOf = options.store.conversation(convId);
+                if (draftOf?.status === "archived" && draftOf.kind !== "session") return { applied: false, text: "", updatedAt: nowTs };
                 const updatedAt = typeof rawTs === "number" && Number.isFinite(rawTs) && rawTs > 0 ? Math.min(Math.round(rawTs), nowTs + 60_000) : nowTs;
                 const userId = client.userId;
                 const resolveFiles = fileIds !== undefined ? () => options.store.files.resolveOwned(userId, fileIds) : undefined;

@@ -11,7 +11,7 @@ import { Gooko } from "../src/gooko.ts";
 import { getProjectDetail, loadProjects, saveProject, sessionEnv } from "../src/projects.ts";
 import type { Command, FileObject } from "../src/protocol.ts";
 import { scratchDir } from "../src/scratch.ts";
-import { archiveSession, previewArchiveSession } from "../src/sessions/archive.ts";
+import { archiveSession } from "../src/sessions/archive.ts";
 import { addSessionWorktree, buildSetupProgress, handleSetupAction, runSessionSetup, type SessionLifecycleContext } from "../src/sessions/lifecycle.ts";
 import { workspaceContext } from "../src/sessions/workspace-context.ts";
 import { git, repoWithUpstream, scratch, TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
@@ -232,14 +232,6 @@ test("multi-folder sessions: worktrees side by side on one branch, per-folder se
   await assert.rejects(addSessionWorktree(ctx, "sess-1", { repo: repoC }), zhError(/已经有独立 worktree/));
   await assert.rejects(addSessionWorktree(ctx, "sess-1", { repo: added.workspace.path }), zhError(/已经有独立 worktree/));
 
-  // Dirty only repoC's worktree -> preview reports 1 dirty file across 3 worktrees.
-  writeFileSync(join(added.workspace.path, "dirty.txt"), "uncommitted");
-  const dirtyPreview = await previewArchiveSession(ctx, "sess-1");
-  assert.equal(dirtyPreview.worktreeCount, 3);
-  assert.equal(dirtyPreview.dirty, 1);
-  assert.equal(dirtyPreview.canDeleteBranch, false);
-  rmSync(join(added.workspace.path, "dirty.txt"));
-
   // A commit made after the PR was (by the cache) merged: deleting branches must not lose it.
   git(join(sessionDir, "repo"), "commit", "-q", "--allow-empty", "-m", "after merge");
   ctx.prCache.set("sess-1", { number: 1, url: "https://github.com/o/r/pull/1", state: "MERGED", draft: false });
@@ -363,7 +355,6 @@ test("long-term assistant dialog tools can browse, create, update, and remove mu
       throw new Error("unused");
     },
     sessionList: () => [],
-    archive: async () => ({ note: "ok", kept: false }),
     cancelWarmRefill: async () => undefined,
     projectsChanged: () => undefined,
     scheduleWarmRefill: () => undefined,

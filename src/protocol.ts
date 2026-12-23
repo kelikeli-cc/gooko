@@ -372,33 +372,6 @@ export interface SessionFolderWorktreeInput {
   readonly branch?: string;
 }
 
-export interface SessionArchiveWorktreePreview {
-  readonly name: string;
-  readonly repo: string;
-  readonly path: string;
-  readonly branch?: string;
-  readonly dirty: number;
-  readonly locked: boolean;
-  readonly runningProcesses: number;
-  readonly usedBy?: string;
-  readonly prState?: string;
-  readonly clean: boolean;
-}
-
-export interface SessionArchivePreview {
-  readonly dirty: number;
-  readonly runningProcesses: number;
-  readonly runnerRunning?: boolean;
-  readonly usedBy?: string;
-  readonly locked: boolean;
-  readonly worktree: boolean;
-  readonly worktreeCount?: number;
-  readonly worktrees?: readonly SessionArchiveWorktreePreview[];
-  readonly branch?: string;
-  readonly prState?: string;
-  readonly canDeleteBranch: boolean;
-}
-
 export interface ConversationInfo {
   readonly id: string;
   readonly kind: "main" | "assistant" | "session" | "run";
@@ -409,7 +382,10 @@ export interface ConversationInfo {
   /** Who opened it: the owner, or Gooko. */
   readonly origin: "owner" | "gooko";
   /** Session setup: worktree and dependencies being prepared, ready, or failed. */
+  /** `archived`: not among `conversations` (a finished task whose folder was put away, a run that ended). */
   readonly setup: "preparing" | "ready" | "failed" | "archived";
+  /** A session is a task: when it was finished. */
+  readonly doneAt?: number;
   readonly setupStage?: SetupStepId;
   readonly error?: string;
   /** Running a turn now. */
@@ -1619,6 +1595,8 @@ export type ServerMessage =
       readonly total: number;
       readonly state: ConversationState;
       readonly draft: LiveDraft;
+      /** What it is, for one that is not among `conversations`: a finished task whose folder was put away, a routine's run. */
+      readonly info?: ConversationInfo;
       /** Accepted messages Pi never received (not resent), until dismissed. */
       readonly interrupted: readonly string[];
       /** When true, `entries` contains only entries strictly after `baseSeq` (client appends to its local tail). */

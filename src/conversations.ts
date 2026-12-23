@@ -204,11 +204,11 @@ export class ConversationHost {
   async setModel(id: string, model: string, thinking?: string): Promise<void> {
     if (this.#draining) throw refusalError(REFUSALS.restarting);
     const row = this.#store.conversation(id);
-    if (!row || row.status === "archived") throw refusalError(REFUSALS.noConversation(id));
+    if (!row || (row.status === "archived" && row.kind !== "session")) throw refusalError(REFUSALS.noConversation(id));
     const [provider, ...rest] = model.split("/");
     if (!provider || rest.length === 0) throw clientError(`Model must be in provider/id format: ${model}`, `模型格式应为「服务商/模型名」：${model}`);
     const runtime = this.#runtime(id);
-    if (runtime.retired) throw refusalError(REFUSALS.archiving);
+    if (runtime.retired && row.status !== "archived") throw refusalError(REFUSALS.archiving);
     runtime.pending += 1;
     // In the conversation's queue, after a start in progress: never skipped, never between a prompt and its hand-off.
     const job = runtime.dispatch
@@ -401,8 +401,8 @@ export class ConversationHost {
     this.#liveCoalescer.flush(id);
     const runtime = this.#runtime(id);
     const draft = composeLiveDraft(runtime.draft, this.#buildDock(id));
-    const interrupted = fitInterrupted(this.#store.interruptedMessages(id));
-    return rt.buildSnapshotMessage(id, runtime, this.#store, this.#state(runtime), draft, interrupted, (rows) => this.#project(id, rows), since);
+    const say: rt.SnapshotWords = { entries: (rows) => this.#project(id, rows), info: (row) => this.#toConversationInfo(row) };
+    return rt.buildSnapshotMessage(id, runtime, this.#store, this.#state(runtime), draft, fitInterrupted(this.#store.interruptedMessages(id)), say, since);
   }
 
   dismissInterrupted(id: string): void {

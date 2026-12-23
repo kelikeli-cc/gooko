@@ -77,6 +77,8 @@ export interface TasksDeps {
   readonly changed?: () => void;
   /** A task was finished: what goes on for it (its commands, its follow-ups, its pull requests) stops. */
   readonly ended?: (id: string) => void;
+  /** A finished task was opened again. */
+  readonly reopened?: () => void;
 }
 
 /** A park off: nobody set it aside, and nothing came back from one. */
@@ -90,6 +92,7 @@ export class Tasks {
   readonly #now: () => number;
   readonly #changed: () => void;
   readonly #ended: (id: string) => void;
+  readonly #reopened: () => void;
   /** Each person's tasks as last looked at (`changes`): id to what a card shows. */
   readonly #seen = new Map<string, Map<string, { place: TaskPlace; shown: string }>>();
   /** What a task's assistant or session set it aside with when its session's turn began, to keep counting the days when the same is written again. */
@@ -105,6 +108,7 @@ export class Tasks {
     this.#now = deps.now ?? Date.now;
     this.#changed = deps.changed ?? (() => undefined);
     this.#ended = deps.ended ?? (() => undefined);
+    this.#reopened = deps.reopened ?? (() => undefined);
   }
 
   view(row: TaskRow): TaskView {
@@ -277,7 +281,9 @@ export class Tasks {
     this.#need(id);
     if (byPerson) this.#movedByPerson.add(id);
     this.#changed();
-    return this.view(this.#store.update(id, { doneAt: null, doneBy: null, ...this.#cleared() }, this.#now())!);
+    const open = this.#store.update(id, { doneAt: null, doneBy: null, ...this.#cleared() }, this.#now())!;
+    this.#reopened();
+    return this.view(open);
   }
 
   /**

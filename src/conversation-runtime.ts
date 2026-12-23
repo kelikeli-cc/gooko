@@ -229,6 +229,7 @@ export function buildConversationInfo(
     origin: row.origin,
     setup: row.status,
     error: row.error ?? undefined,
+    ...(row.doneAt ? { doneAt: row.doneAt } : {}),
     running: active !== undefined,
     ...(active ? { runStartedAt: active.startedAt } : {}),
     createdAt: row.createdAt,
@@ -252,6 +253,12 @@ export function resolveQueueMutationFiles(store: Store, conversationId: string, 
   return { action: "edit", itemId: mutation.itemId, text: mutation.text, files: store.files.resolveOwned(conv.userId, mutation.fileIds) };
 }
 
+/** How a snapshot's parts are said to the apps. */
+export interface SnapshotWords {
+  readonly entries: (rows: readonly EntryRow[]) => ProjectedEntry[];
+  readonly info: (row: ConversationRow) => ConversationInfo;
+}
+
 export function buildSnapshotMessage(
   id: string,
   runtime: Runtime,
@@ -259,23 +266,26 @@ export function buildSnapshotMessage(
   state: ConversationState,
   draft: LiveDraft,
   interrupted: readonly string[],
-  project: (rows: readonly EntryRow[]) => ProjectedEntry[],
+  say: SnapshotWords,
   since?: { readonly seq: number; readonly entryId: string; readonly mediaRev?: number },
 ): ServerMessage {
   const total = store.entryCount(id);
   const initialMediaRev = store.files.mediaRev(id);
-  const base = { t: "snapshot" as const, conversation: id, epoch: runtime.epoch, seq: runtime.seq, total, state, draft, interrupted };
+  const row = store.conversation(id);
+  const listed = !row || (row.kind !== "run" && row.status !== "archived");
+  const info = listed ? {} : { info: say.info(row) };
+  const base = { t: "snapshot" as const, conversation: id, epoch: runtime.epoch, seq: runtime.seq, total, state, draft, interrupted, ...info };
   const mediaRevMatches = (since?.mediaRev ?? 0) === initialMediaRev;
   if (since && mediaRevMatches && Number.isSafeInteger(since.seq) && since.seq > 0 && since.entryId && store.entryIdAt(id, since.seq) === since.entryId) {
     const newer = store.entriesAfter(id, since.seq, 51);
     if (newer.length <= 50) {
-      const entries = newer.length === 0 ? [] : project(newer);
+      const entries = newer.length === 0 ? [] : say.entries(newer);
       if (entries.length === newer.length) {
         return { ...base, mediaRev: store.files.mediaRev(id), delta: true, baseSeq: since.seq, entries };
       }
     }
   }
-  const entries = project(alignedEntries(store, id, 50));
+  const entries = say.entries(alignedEntries(store, id, 50));
   return { ...base, mediaRev: store.files.mediaRev(id), entries };
 }
 
