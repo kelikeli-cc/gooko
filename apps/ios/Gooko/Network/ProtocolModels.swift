@@ -276,6 +276,19 @@ public struct HostInfo: Codable, Sendable, Equatable {
     public var push: HostPushInfo? = nil
     /// The server's PROTOCOL_VERSION (src/protocol.ts), compared with `AppIdentity.protocolVersion`.
     public var `protocol`: Int? = nil
+    /// What the server takes as attachments (nil: a server from before the field). Read it through
+    /// `AppState.uploadLimits`.
+    public var uploads: UploadLimits? = nil
+}
+
+/// The size of one attachment and how many go with a message, as the server says (`src/protocol.ts`). The app has no
+/// numbers of its own.
+public struct UploadLimits: Codable, Sendable, Equatable {
+    public let maxFileBytes: Int
+    public let maxFiles: Int
+
+    /// Before the server has said (or an older one, which never does), nothing is refused here: the server refuses.
+    static let unlimited = UploadLimits(maxFileBytes: .max, maxFiles: .max)
 }
 
 public struct OnlineDeviceInfo: Codable, Sendable, Equatable, Identifiable {

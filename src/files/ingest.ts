@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { basename, extname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { promisify } from "node:util";
-import { clientError } from "../client-errors.ts";
+import { ClientError, clientError } from "../client-errors.ts";
 import type { GookoHome } from "../home.ts";
 import {
   blobPath,
@@ -29,8 +29,9 @@ import {
   isHeicBytes,
   MAX_AVATAR_SOURCE_BYTES,
   MAX_INLINE_PI_IMAGE_BYTES,
+  MAX_KEPT_FILE_BYTES,
+  MAX_KEPT_VIDEO_BYTES,
   MAX_UPLOAD_BYTES,
-  MAX_VIDEO_BYTES,
   PI_IMAGE_MIMES,
   resolveDisplayMediaType,
   safeFileName,
@@ -88,6 +89,14 @@ function readHeadSync(filePath: string, maxBytes = 65_536): Buffer | undefined {
   }
 }
 
+/** An upload over what its kind may weigh: answered with 413. */
+export class FileTooLargeError extends ClientError {
+  constructor(limit: number) {
+    const mb = Math.round(limit / (1024 * 1024));
+    super(`Files cannot be larger than ${mb} MB`, `文件不能超过 ${mb} MB`);
+  }
+}
+
 export interface IngestUploadOptions {
   readonly tmpPath: string;
   readonly conversationId: string;
@@ -111,10 +120,9 @@ export async function ingestUploadedTempFile(home: Pick<GookoHome, "root">, db: 
     const st = statSync(workingPath);
     if (!st.isFile() || st.size === 0) throw clientError("File is empty", "文件内容为空");
     const head = await readHeadFromPathAsync(workingPath, 65_536);
-    const sniffedInitial = sniffMimeFromBytes(head);
 
     if (purpose === "avatar") {
-      if (st.size > MAX_AVATAR_SOURCE_BYTES) throw clientError("The image is empty or larger than 30 MB", "图片为空或超过 30 MB");
+      if (st.size > MAX_AVATAR_SOURCE_BYTES) throw new FileTooLargeError(MAX_AVATAR_SOURCE_BYTES);
       // Strictly require magic-byte proof of raster image or HEIC (never trust filename extension alone).
       if (!sniffRasterImageMime(head) && !isHeicBytes(head)) {
         throw clientError("Choose a PNG, JPEG, HEIC or WebP picture", "请选 PNG、JPEG、HEIC 或 WebP 图片");
@@ -169,15 +177,9 @@ export async function ingestUploadedTempFile(home: Pick<GookoHome, "root">, db: 
       }
     }
 
-    // Only grant the 200 MB video size budget when magic bytes actually confirm a video container.
-    const isSniffedVideo = Boolean(sniffedInitial?.startsWith("video/"));
-    const limit = isSniffedVideo ? MAX_VIDEO_BYTES : MAX_UPLOAD_BYTES;
-    const blob = await commitTempFileToBlobAsync(home, workingPath, limit);
+    const blob = await commitTempFileToBlobAsync(home, workingPath, MAX_UPLOAD_BYTES);
     workingPath = "";
-    if (!blob) {
-      const mb = Math.round(limit / (1024 * 1024));
-      throw clientError(`Files cannot be larger than ${mb} MB`, `文件不能超过 ${mb} MB`);
-    }
+    if (!blob) throw new FileTooLargeError(MAX_UPLOAD_BYTES);
 
     const sniffed = heicFailed ? null : (sniffMimeFromBytes(blob.head) ?? null);
     const mediaType = heicFailed ? "application/octet-stream" : resolveDisplayMediaType(sniffed, displayName);
@@ -387,7 +389,7 @@ export function archiveHostFileSync(
     if (st.size > maxInlineBytes) return { bytes: 0, deferred: true };
   }
 
-  const limit = isVideo ? MAX_VIDEO_BYTES : MAX_UPLOAD_BYTES;
+  const limit = isVideo ? MAX_KEPT_VIDEO_BYTES : MAX_KEPT_FILE_BYTES;
   if (st.size > limit) return { bytes: 0, rejected: true };
   const blob = ingestLocalFileToBlobSync(home, real, limit);
   if (!blob) return { bytes: 0 };
@@ -463,7 +465,7 @@ export async function archiveHostFileAsync(
   }
 
   const isVideo = Boolean(preSniffed?.startsWith("video/"));
-  const limit = isVideo ? MAX_VIDEO_BYTES : MAX_UPLOAD_BYTES;
+  const limit = isVideo ? MAX_KEPT_VIDEO_BYTES : MAX_KEPT_FILE_BYTES;
   const blob = await ingestLocalFileToBlobAsync(home, real, limit);
   if (!blob) return { bytes: 0 };
 

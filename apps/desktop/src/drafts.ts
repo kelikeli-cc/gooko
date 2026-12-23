@@ -24,6 +24,8 @@ export interface DraftAttachment {
   readonly status: "uploading" | "ready" | "error";
   readonly uploaded?: FileObject;
   readonly error?: string;
+  /** Stops its upload, for one taken out meanwhile; does nothing once it is up. */
+  readonly cancel?: () => void;
 }
 
 interface StoredTextDraft {
@@ -93,6 +95,12 @@ function revokeBlobUrl(url?: string): void {
       // Ignore already-revoked or non-browser environments.
     }
   }
+}
+
+/** An attachment leaves the composer: its picture is let go of, and an upload still going stops. */
+export function release(item: DraftAttachment): void {
+  item.cancel?.();
+  revokeBlobUrl(item.previewUrl);
 }
 
 export interface DraftStore {
@@ -331,9 +339,9 @@ export function createDraftStore(
     return next;
   }
 
-  function revokeList(list: readonly DraftAttachment[] | undefined): void {
+  function releaseList(list: readonly DraftAttachment[] | undefined): void {
     if (!list) return;
-    for (const item of list) revokeBlobUrl(item.previewUrl);
+    for (const item of list) release(item);
   }
 
   /** After the composer's attachments changed: when the ones on the host are not what the draft has, the draft takes
@@ -381,7 +389,7 @@ export function createDraftStore(
         if (textMap.get(key) !== entry || attachmentMap.get(key) !== items) return;
         textMap.delete(key);
         attachmentMap.delete(key);
-        revokeList(items);
+        releaseList(items);
         emitRemote(key, "");
         emit();
       };
@@ -449,7 +457,7 @@ export function createDraftStore(
       if (!changed) return;
       attachmentMap.set(key, next);
       syncRefs(key);
-      emit();
+      emit(key);
     },
 
     removeAttachment(key: string, id: string): void {
@@ -458,7 +466,7 @@ export function createDraftStore(
       if (!prev) return;
       const target = prev.find((it) => it.id === id);
       if (!target) return;
-      revokeBlobUrl(target.previewUrl);
+      release(target);
       const next = prev.filter((it) => it.id !== id);
       if (next.length === 0) attachmentMap.delete(key);
       else attachmentMap.set(key, next);
@@ -523,7 +531,7 @@ export function createDraftStore(
       }
       const hadAtts = attachmentMap.get(key);
       if (hadAtts) {
-        revokeList(hadAtts);
+        releaseList(hadAtts);
         attachmentMap.delete(key);
       }
       if (hadContent || hadAtts) emit();
@@ -534,7 +542,7 @@ export function createDraftStore(
       for (const timer of cloudTimers.values()) clearTimeout(timer);
       cloudTimers.clear();
       textMap.clear();
-      for (const list of attachmentMap.values()) revokeList(list);
+      for (const list of attachmentMap.values()) releaseList(list);
       attachmentMap.clear();
       dirty = true;
       flush();

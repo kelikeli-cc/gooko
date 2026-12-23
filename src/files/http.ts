@@ -17,7 +17,7 @@ import { checkLocalPair } from "../pairing.ts";
 import type { Store } from "../store.ts";
 import { makeTmpFilePath, storedBlobPath } from "./blobs.ts";
 import { parseByteRange } from "./http-range.ts";
-import { ingestUploadedTempFile } from "./ingest.ts";
+import { FileTooLargeError, ingestUploadedTempFile } from "./ingest.ts";
 import { queryConversationFiles, queryOwnedFileMeta, queryUserStagedStats } from "./store.ts";
 import { allowedFsRoots, resolveAllowedFsPath } from "./target.ts";
 import { resolveThumbOrOriginalAsync } from "./thumbs.ts";
@@ -26,18 +26,18 @@ import {
   type FileRole,
   fileMimeForPath,
   MAX_AVATAR_SOURCE_BYTES,
+  MAX_MESSAGE_FILES,
   MAX_UPLOAD_BYTES,
-  MAX_VIDEO_BYTES,
   resolveDisplayMediaType,
   resolveDisposition,
   safeFileName,
   sniffMimeFromBytes,
-  videoMimeForPath,
 } from "./types.ts";
 
 const MAX_CONCURRENT_HTTP_UPLOADS = 64;
 const MAX_CONCURRENT_UPLOADS_PER_USER = 16;
-const MAX_USER_STAGED_BYTES = 1024 * 1024 * 1024; // 1 GiB pending staged quota per user
+/** Uploaded and not sent yet, per person: as much as the largest message holds. */
+const MAX_USER_STAGED_BYTES = MAX_MESSAGE_FILES * MAX_UPLOAD_BYTES;
 const MAX_USER_STAGED_REFS = 5_000;
 const UPLOAD_IDLE_TIMEOUT_MS = 60_000;
 const MAX_DIR_ENTRIES = 500;
@@ -205,13 +205,8 @@ async function handleFileUpload(deps: FilesHttpDeps, home: GookoHome, principal:
     }
   }
   const cleanName = safeFileName(decodedName);
-  const rawContentType = typeof request.headers["content-type"] === "string" ? request.headers["content-type"].split(";")[0]!.trim().toLowerCase() : "";
-  const limit =
-    purpose === "avatar" ? MAX_AVATAR_SOURCE_BYTES : videoMimeForPath(cleanName) || rawContentType.startsWith("video/") ? MAX_VIDEO_BYTES : MAX_UPLOAD_BYTES;
-  const tooLarge = () => {
-    const mb = Math.round(limit / (1024 * 1024));
-    return say(`Files cannot be larger than ${mb} MB`, `文件不能超过 ${mb} MB`);
-  };
+  const limit = purpose === "avatar" ? MAX_AVATAR_SOURCE_BYTES : MAX_UPLOAD_BYTES;
+  const tooLarge = () => errorText(new FileTooLargeError(limit), say.language);
   const declaredLen = Number(request.headers["content-length"]);
   if (Number.isFinite(declaredLen) && declaredLen > limit) {
     sendJson(response, 413, { error: tooLarge() }, true);
@@ -352,8 +347,7 @@ async function handleFileUpload(deps: FilesHttpDeps, home: GookoHome, principal:
   } catch (error) {
     if (writer && tmpPath) unlinkAfterClose(writer, tmpPath);
     else if (tmpPath) rmSync(tmpPath, { force: true });
-    const isTooLarge = error instanceof ClientError && /cannot be larger than|larger than 30 MB/i.test(error.message);
-    const status = isTooLarge ? 413 : error instanceof ClientError ? 400 : 500;
+    const status = error instanceof FileTooLargeError ? 413 : error instanceof ClientError ? 400 : 500;
     sendJson(response, status, { error: error instanceof Error ? errorText(error, say.language) : say("The upload failed", "上传失败") }, true);
   } finally {
     activeHttpUploads = Math.max(0, activeHttpUploads - 1);

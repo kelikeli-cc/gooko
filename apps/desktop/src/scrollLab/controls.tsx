@@ -47,7 +47,7 @@ export const controlScenarios = ({ root, sleep, truthy, atMost }: Lab): Record<s
     const menu = (open: boolean) => (
       <div data-chat-column="">
         {open && <div data-menu="">menu</div>}
-        <Composer running models={{ models: [] }} onSend={async () => true} onStop={onStop} />
+        <Composer draftKey="lab-esc" running models={{ models: [] }} onSend={async () => true} onStop={onStop} />
       </div>
     );
     flushSync(() => root.render(menu(false)));

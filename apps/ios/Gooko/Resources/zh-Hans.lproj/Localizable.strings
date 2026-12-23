@@ -179,7 +179,6 @@
 "error.file.empty" = "空文件无法上传";
 "error.video.unreadable" = "无法读取这段视频";
 "error.photo.unreadable" = "无法读取这张照片";
-"error.video.tooLarge" = "视频超过 200 MB 上限";
 "error.unexpectedReply" = "收到意外的服务端响应";
 "error.newTaskNoId" = "未能启动任务";
 "error.abortFailed" = "停止失败：%@";

@@ -17,6 +17,15 @@ export interface FileUploadBridge {
     readonly filePath?: string;
   }): Promise<FileObject>;
   onUploadProgress?(listener: (payload: { readonly uploadKey: string; readonly progress: number }) => void): () => void;
+  cancelUpload?(uploadKey: string): void;
+}
+
+export interface UploadOptions {
+  readonly purpose?: "attachment" | "avatar";
+  /** 0..1 */
+  readonly onProgress?: (progress: number) => void;
+  /** Stops the upload; what was sent of it is dropped by the server. */
+  readonly signal?: AbortSignal;
 }
 
 export interface FileTransport {
@@ -82,12 +91,7 @@ export const fileResolver = new FileResolver();
 export { isRenderableInlineImageMime, isSvgMime, isVideoMime } from "../../../../src/shared/media-type.ts";
 
 /** Uploads a File over Electron's pinned-TLS binary HTTPS (`POST /v1/files`). */
-export async function uploadFileViaBridge(
-  bridge: FileUploadBridge | undefined,
-  conversation: string,
-  file: File,
-  opts?: { readonly purpose?: "attachment" | "avatar"; readonly onProgress?: (progress: number) => void },
-): Promise<FileObject> {
+export async function uploadFileViaBridge(bridge: FileUploadBridge | undefined, conversation: string, file: File, opts?: UploadOptions): Promise<FileObject> {
   if (!bridge?.uploadBinary) {
     throw new Error(t("error.notConnected"));
   }
@@ -102,9 +106,12 @@ export async function uploadFileViaBridge(
         if (evt.uploadKey === uploadKey) opts.onProgress?.(evt.progress);
       })
     : undefined;
+  const cancel = () => bridge.cancelUpload?.(uploadKey);
+  opts?.signal?.addEventListener("abort", cancel, { once: true });
   try {
     const filePath = bridge.getPathForFile?.(file);
     const bytes = filePath ? undefined : new Uint8Array(await file.arrayBuffer());
+    opts?.signal?.throwIfAborted();
     const uploaded = await bridge.uploadBinary({
       uploadKey,
       conversation,
@@ -116,6 +123,7 @@ export async function uploadFileViaBridge(
     opts?.onProgress?.(1);
     return uploaded;
   } finally {
+    opts?.signal?.removeEventListener("abort", cancel);
     off?.();
   }
 }

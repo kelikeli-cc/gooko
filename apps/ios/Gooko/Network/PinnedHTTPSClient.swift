@@ -66,6 +66,8 @@ private final class TransferProgressDelegate: NSObject, URLSessionTaskDelegate, 
 {
     private let pinDelegate: PinnedTLSDelegate
     private let onProgress: (@Sendable (Double) -> Void)?
+    /// Touched only on the session's delegate queue, which is serial.
+    private var reportedPercent = -1
 
     init(fingerprint: String, onProgress: (@Sendable (Double) -> Void)? = nil) {
         self.pinDelegate = PinnedTLSDelegate(expectedFingerprint: fingerprint)
@@ -91,7 +93,7 @@ private final class TransferProgressDelegate: NSObject, URLSessionTaskDelegate, 
     ) {
         guard totalBytesExpectedToSend > 0 else { return }
         let ratio = min(0.95, max(0, Double(totalBytesSent) / Double(totalBytesExpectedToSend)))
-        onProgress?(ratio)
+        report(ratio)
     }
 
     func urlSession(
@@ -103,6 +105,14 @@ private final class TransferProgressDelegate: NSObject, URLSessionTaskDelegate, 
     ) {
         guard totalBytesExpectedToWrite > 0 else { return }
         let ratio = min(0.99, max(0, Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)))
+        report(ratio)
+    }
+
+    /// A large file is thousands of chunks: whoever listens hears of whole percents.
+    private func report(_ ratio: Double) {
+        let percent = Int(ratio * 100)
+        guard percent != reportedPercent else { return }
+        reportedPercent = percent
         onProgress?(ratio)
     }
 

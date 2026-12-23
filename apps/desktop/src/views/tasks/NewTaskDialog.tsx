@@ -2,6 +2,7 @@
 // dirs), and under it the attachments and the model beside the one button that starts it. Who follows it up is not asked: the assistant whose conversation it came from, else the person's Gooko.
 import * as stylex from "@stylexjs/stylex";
 import { type ClipboardEvent, type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AttachmentChip } from "@/components/AttachmentChip";
 import { ModelPicker } from "@/components/ModelPicker";
 import { mediaStyles } from "@/components/media.styles";
 import { NoModelNotice, noModelAvailable } from "@/components/NoModelNotice";
@@ -9,16 +10,17 @@ import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Kbd } from "@/components/ui/Kbd";
 import { DropdownMenu, type DropdownMenuItem, onMenuSearchKeyDown } from "@/components/ui/Menu";
-import { Spinner } from "@/components/ui/Spinner";
 import { TextField } from "@/components/ui/TextField";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconArrowUpWall, IconChevronDownMedium, IconCrossMedium, IconFolder1, IconHome, IconPaperclip1 } from "@/icons/central";
+import { IconArrowUpWall, IconChevronDownMedium, IconFolder1, IconHome, IconPaperclip1 } from "@/icons/central";
 import { colors, radii } from "@/theme/tokens.stylex";
+import { reportsProgress, sortIncoming } from "../../attachments.ts";
 import { type FileObject, type GookoClient, useClient } from "../../client.ts";
 import { shortHome } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { clampThinking, type ModelChoices, toLevel, toPicker } from "../../models.ts";
+import { useRefusedFiles } from "../useRefusedFiles.ts";
 import { buildCreateSessionWorktreeParams, initialRunOptions, NewTaskBranchControls, type ProjectRunOptions } from "./NewTaskBranchControls.tsx";
 import { newTaskPillStyles } from "./newTaskPill.styles.ts";
 import { useTaskListName } from "./taskText.ts";
@@ -34,8 +36,9 @@ export interface NewTaskSeed {
 
 interface PendingUpload {
   readonly id: string;
-  readonly name: string;
+  readonly file: File;
   readonly ref?: FileObject;
+  readonly progress?: number;
   readonly error?: string;
 }
 
@@ -75,6 +78,8 @@ export function NewTaskDialog({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
   const attempt = useRef<{ key: string; payload: string } | undefined>(undefined);
+  /** Uploads under way: one taken out, or the dialog closed, stops them. */
+  const underWay = useRef(new Map<string, AbortController>());
 
   const [text, setText] = useState("");
   const [lead, setLead] = useState(homeId);
@@ -84,6 +89,7 @@ export function NewTaskDialog({
   const [model, setModel] = useState<string | undefined>();
   const [thinking, setThinking] = useState<string | undefined>();
   const [uploads, setUploads] = useState<PendingUpload[]>([]);
+  const { refused, refuse, dismiss: dismissRefused, clear: clearRefused } = useRefusedFiles();
   const [dragDepth, setDragDepth] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -108,10 +114,19 @@ export function NewTaskDialog({
     setModel(undefined);
     setThinking(undefined);
     setUploads([]);
+    clearRefused();
     setDragDepth(0);
     attempt.current = undefined;
     setLead(seededLead);
   }, [isOpen, opened]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const going = underWay.current;
+    return () => {
+      for (const stop of going.values()) stop.abort();
+    };
+  }, [isOpen]);
 
   const follower = lists.includes(lead) ? lead : homeId;
   const uploading = uploads.some((u) => !u.ref && !u.error);
@@ -125,23 +140,38 @@ export function NewTaskDialog({
     [projects],
   );
 
+  const upload = ({ id, file }: PendingUpload) => {
+    const patch = (change: Partial<PendingUpload>) => setUploads((prev) => prev.map((item) => (item.id === id ? { ...item, ...change } : item)));
+    const stop = new AbortController();
+    underWay.current.set(id, stop);
+    patch({ error: undefined, progress: undefined });
+    void client
+      .uploadFile(homeId, file, { onProgress: reportsProgress(file.size, (progress) => patch({ progress })), signal: stop.signal })
+      .then((ref) => patch({ ref }))
+      .catch((reason: unknown) => patch({ error: reason instanceof Error ? reason.message : String(reason) }))
+      .finally(() => underWay.current.delete(id));
+  };
+
+  const retryFile = (item: PendingUpload) => {
+    setError("");
+    upload(item);
+  };
+
+  const removeFile = (id: string) => {
+    underWay.current.get(id)?.abort();
+    setUploads((prev) => prev.filter((item) => item.id !== id));
+    setError("");
+  };
+
   const addFiles = (files: FileList | readonly File[]) => {
     if (!homeId) return;
-    const incoming = Array.from(files);
-    if (!incoming.length) return;
-    for (const file of incoming) {
-      const id = crypto.randomUUID();
-      setUploads((prev) => [...prev, { id, name: file.name }]);
-      void client
-        .uploadFile(homeId, file)
-        .then((ref) => {
-          setUploads((prev) => prev.map((item) => (item.id === id ? { ...item, ref } : item)));
-        })
-        .catch((reason: unknown) => {
-          const message = reason instanceof Error ? reason.message : String(reason);
-          setUploads((prev) => prev.map((item) => (item.id === id ? { ...item, error: message } : item)));
-        });
-    }
+    const limits = client.uploadLimits;
+    const { take, tooLarge, tooMany } = sortIncoming(Array.from(files), uploads.length, limits);
+    setError(tooMany ? t("composer.tooManyFiles", { max: limits.maxFiles }) : "");
+    refuse(tooLarge, limits);
+    const taken = take.map((file) => ({ id: crypto.randomUUID(), file }));
+    setUploads((prev) => [...prev, ...taken]);
+    for (const item of taken) upload(item);
   };
 
   const sortedProjects = useMemo(() => {
@@ -203,6 +233,8 @@ export function NewTaskDialog({
     const typed = text.trim();
     if (!typed || !homeId || busyRef.current) return;
     if (uploading || modelBlocked) return;
+    // As in the composer: a file that did not go up is sent again or taken out, not left behind unsaid.
+    if (uploads.some((u) => u.error)) return void setError(t("composer.uploadIncomplete"));
     busyRef.current = true;
     setBusy(true);
     setError("");
@@ -271,7 +303,7 @@ export function NewTaskDialog({
       width={560}
       closeButton
       closeLabel={t("common.close")}
-      closeOnBackdrop={!text.trim() && uploads.length === 0 && !busy}
+      closeOnBackdrop={!text.trim() && uploads.length + refused.length === 0 && !busy}
       error={error}
       footer={
         <>
@@ -358,21 +390,32 @@ export function NewTaskDialog({
           {...stylex.props(styles.composer)}
         />
 
-        {uploads.length > 0 && (
+        {uploads.length + refused.length > 0 && (
           <div {...stylex.props(styles.uploads)}>
             {uploads.map((item) => (
-              <span key={item.id} {...stylex.props(styles.uploadChip, Boolean(item.error) && styles.uploadChipError)} title={item.error ?? item.name}>
-                {!item.ref && !item.error && <Spinner size={11} />}
-                <span {...stylex.props(styles.uploadName)}>{item.name}</span>
-                <button
-                  type="button"
-                  aria-label={t("composer.removeAttachment", { name: item.name })}
-                  onClick={() => setUploads((prev) => prev.filter((u) => u.id !== item.id))}
-                  {...stylex.props(styles.uploadRemove)}
-                >
-                  <Icon icon={IconCrossMedium} size={11} />
-                </button>
-              </span>
+              <AttachmentChip
+                key={item.id}
+                name={item.file.name}
+                mediaType={item.file.type}
+                size={item.file.size}
+                status={item.error ? "error" : item.ref ? "ready" : "uploading"}
+                progress={item.progress}
+                error={item.error}
+                disabled={busy}
+                onRetry={() => retryFile(item)}
+                onRemove={() => removeFile(item.id)}
+              />
+            ))}
+            {refused.map((item) => (
+              <AttachmentChip
+                key={item.id}
+                name={item.name}
+                size={item.size}
+                status={item.status}
+                error={item.error}
+                disabled={busy}
+                onRemove={() => dismissRefused(item.id)}
+              />
             ))}
           </div>
         )}
@@ -459,38 +502,6 @@ const styles = stylex.create({
     display: "flex",
     flexWrap: "wrap",
     gap: 6,
-  },
-  uploadChip: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 5,
-    maxWidth: 220,
-    height: 24,
-    paddingInline: 8,
-    borderRadius: radii.sm,
-    backgroundColor: colors.chip,
-    color: colors.ink,
-    fontSize: 12,
-  },
-  uploadChipError: {
-    backgroundColor: colors.dangerSoft,
-    color: colors.danger,
-  },
-  uploadName: {
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  uploadRemove: {
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    width: 16,
-    height: 16,
-    padding: 0,
-    borderWidth: 0,
-    backgroundColor: "transparent",
-    color: { default: colors.muted, ":hover": colors.strong },
   },
   // What the task is set to, on one line: long names give way, nothing wraps.
   bar: {

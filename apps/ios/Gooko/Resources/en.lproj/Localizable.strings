@@ -179,7 +179,6 @@
 "error.file.empty" = "Empty files can’t be uploaded";
 "error.video.unreadable" = "Unable to read this video";
 "error.photo.unreadable" = "Unable to read this photo";
-"error.video.tooLarge" = "Video exceeds the 200 MB limit";
 "error.unexpectedReply" = "Unexpected server response";
 "error.newTaskNoId" = "Couldn’t start the task";
 "error.abortFailed" = "Stop failed: %@";

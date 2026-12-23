@@ -508,6 +508,7 @@ public struct ChatView: View {
                             text: $draftText,
                             stagedAttachments: $stagedAttachments,
                             isInputFocused: $isInputFocused,
+                            maxAttachments: appState.uploadLimits.maxFiles,
                             isRunning: isGenerating,
                             // Stop also ends a compaction and drops what waits. A long-term conversation's compaction (after its
                             // run) shows only while something waits on it, and so does Stop.
@@ -874,7 +875,7 @@ public struct ChatView: View {
             }
             let current = store.attachments(for: conversationId)
             let missing = readyItems.filter { item in !current.contains { $0.id == item.id } }
-            let room = ChatComposerBar.maxAttachments - current.count
+            let room = appState.uploadLimits.maxFiles - current.count
             if !missing.isEmpty, room > 0 {
                 store.setAttachments(Array(missing.prefix(room)) + current, for: conversationId)
             }

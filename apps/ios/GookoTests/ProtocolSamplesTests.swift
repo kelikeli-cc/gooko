@@ -102,6 +102,7 @@ struct ProtocolSamplesTests {
         #expect(payload.assistants?.map(\.name) == ["Alice", "Bob"])
         #expect(payload.assistants?.map(\.tint?.dark.bubble) == ["#1a3d26", nil])
         #expect(payload.host?.push?.modes == ["direct"])
+        #expect(payload.host?.uploads == UploadLimits(maxFileBytes: 524_288_000, maxFiles: 12))
         #expect(payload.selfInfo?.push?.status == "active")
         // Protocol 15: where a task stands is the server's, as it said it.
         #expect(payload.tasks?.map(\.attention) == [.parked, .quiet])

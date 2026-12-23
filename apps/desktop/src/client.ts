@@ -29,9 +29,12 @@ import type {
   SuggestionInfo,
   TaskCounts,
   TaskInfo,
+  UploadLimits,
 } from "../../../src/protocol.ts";
 import { runningParts } from "../../../src/shared/draft-parts.ts";
 import type { OpenInAppInfo, OpenInAppKey } from "../electron/open-in-apps.ts";
+import { NO_LIMITS } from "./attachments.ts";
+import type { Bridge } from "./clientBridge.ts";
 import { EarlierPages } from "./clientEarlier.ts";
 import { reduceClientLiveEvent } from "./clientLive.ts";
 import type {
@@ -47,15 +50,13 @@ import type {
 } from "./clientTypes.ts";
 import { type Attempt, whileRestarting } from "./commandRetry.ts";
 import { fileBridge } from "./files/fileBridge.ts";
-import { uploadFileViaBridge } from "./files/resolver.ts";
+import { type UploadOptions, uploadFileViaBridge } from "./files/resolver.ts";
 import { applyEntryUpdateToView, mergeSnapshotEntries } from "./historyMerge.ts";
 import { language, t } from "./i18n.ts";
 import { conversationsFromOlderServer, entriesFromOlderServer, fromOlderServer, taskBoardFromOlderServer } from "./olderServer.ts";
 
 export { useClient, useConversationView } from "./clientHooks.ts";
 export * from "./clientTypes.ts";
-
-import type { Bridge } from "./clientBridge.ts";
 
 type Listener = () => void;
 
@@ -209,6 +210,11 @@ export class GookoClient {
     return Boolean(this.#bridge?.hasFileProtocol?.());
   }
 
+  /** What the server takes as attachments. */
+  get uploadLimits(): UploadLimits {
+    return this.hostInfo?.uploads ?? NO_LIMITS;
+  }
+
   get serverHost(): string | undefined {
     const raw = this.connection?.activeUrl ?? this.connection?.urls[0];
     if (raw) {
@@ -332,8 +338,8 @@ export class GookoClient {
   }
 
   /** Uploads a File over pinned-TLS binary HTTPS (`POST /v1/files`). */
-  uploadFile(conversation: string, file: File, onProgress?: (progress: number) => void, purpose?: "attachment" | "avatar"): Promise<FileObject> {
-    return uploadFileViaBridge(this.#bridge, conversation, file, { purpose, onProgress });
+  uploadFile(conversation: string, file: File, options?: UploadOptions): Promise<FileObject> {
+    return uploadFileViaBridge(this.#bridge, conversation, file, options);
   }
 
   async readPairingClipboard(): Promise<SafePairLink | undefined> {

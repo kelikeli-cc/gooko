@@ -17,12 +17,14 @@ public struct StagedAttachment: Identifiable, Equatable, Sendable {
     public var uploadedFile: FileObject?
     public var uploadProgress: Double
     public var error: String?
-    /// In-memory payload kept only while an upload is in a failed state so tapping the red chip retries immediately.
+    /// What to send again, kept only while an upload is in a failed state so tapping the chip retries immediately: a
+    /// picture's bytes, or the temporary copy of any other file.
     public var retryData: Data?
+    public var retryFile: URL?
     public var retryMimeType: String?
 
     public var canRetry: Bool {
-        error != nil && retryData != nil && retryMimeType != nil
+        error != nil && (retryData != nil || retryFile != nil) && retryMimeType != nil
     }
 
     public static func == (lhs: StagedAttachment, rhs: StagedAttachment) -> Bool {

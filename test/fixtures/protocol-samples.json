@@ -309,6 +309,10 @@
         "push": {
           "modes": ["direct"],
           "directTopics": ["com.example.gooko"]
+        },
+        "uploads": {
+          "maxFileBytes": 524288000,
+          "maxFiles": 12
         }
       },
       "self": {
