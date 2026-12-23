@@ -300,7 +300,7 @@ describe("session workflow & git/PR helpers", () => {
     assert.equal(getProjectDetail(home, id).scripts.start.source, "file");
 
     const runner = new SessionRunner();
-    const started = runner.start("sess-run", project, repo, process.env);
+    const started = runner.start(home, "sess-run", project, repo, process.env);
     assert.equal(started.status, "running");
     await new Promise((r) => setTimeout(r, 200));
     const live = runner.status("sess-run", true);
@@ -344,7 +344,7 @@ describe("session workflow & git/PR helpers", () => {
     };
 
     try {
-      runner.start("sess-run", project, repo, process.env);
+      runner.start(home, "sess-run", project, repo, process.env);
       await waitFor(() => runner.status("sess-run", true).log.includes("http://localhost:41"));
       writeFileSync(join(repo, "stderr-ready"), "");
       await waitFor(() => runner.status("sess-run", true).log.includes("booting"));

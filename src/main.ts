@@ -11,7 +11,6 @@
 
 import { randomBytes } from "node:crypto";
 import { readFileSync, unwatchFile, watchFile } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { findCuaDriverBinary } from "./computer-control.ts";
 import { ConversationHost } from "./conversations.ts";
@@ -19,7 +18,7 @@ import { CuaDaemonKeeper, ensureCuaDaemon } from "./cua-daemon.ts";
 import { askDriverApp, CuaSetup, canAskDriverApp, installCuaDriver } from "./cua-setup.ts";
 import { ensurePersonGooko } from "./gooko/person.ts";
 import { Gooko } from "./gooko.ts";
-import { gookoHome, hostProxy, prepareHome, withoutPassword } from "./home.ts";
+import { gookoHome, hostProxy, isDefaultHome, prepareHome, withoutPassword } from "./home.ts";
 import { acquireLock } from "./lock.ts";
 import { loginShellPath } from "./login-path.ts";
 import { removeLocalCredential, writeLocalCredential } from "./pairing.ts";
@@ -64,7 +63,7 @@ const host = new ConversationHost(home, store, {
   maxRunningSessions,
 });
 // The live install only: a smoke test or a throwaway home (a spike) must not restart the Mac's driver, nor install one.
-const live = !smoke && process.platform === "darwin" && home.root === join(homedir(), ".gooko");
+const live = !smoke && process.platform === "darwin" && isDefaultHome(home);
 const cuaDaemon = live ? new CuaDaemonKeeper((bin) => ensureCuaDaemon(serverDir, bin)) : undefined;
 // The driver's own processes send its maker usage counts unless told not to.
 process.env.CUA_DRIVER_RS_TELEMETRY_ENABLED ??= "0";

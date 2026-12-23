@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import type { BackgroundClaim, BackgroundSource } from "../background/source.ts";
 import { clientError } from "../client-errors.ts";
 import type { ConversationHost } from "../conversations.ts";
-import type { GookoHome } from "../home.ts";
+import { conversationMark, type GookoHome } from "../home.ts";
 import { personDir } from "../people.ts";
 import type { BackgroundJobInfo } from "../protocol.ts";
 import { isConversationId } from "../shared/conversation-ids.ts";
@@ -203,7 +203,7 @@ export class Jobs implements BackgroundSource {
       const child = spawn("/bin/bash", argv, {
         cwd,
         // Its conversation's mark, whatever the environment had: archiving and the reaper find it by it.
-        env: { ...env, ...named, GOOKO_CONVERSATION: row.id, GOOKO_JOB_ID: id },
+        env: { ...env, ...named, ...conversationMark(this.#deps.home, row.id), GOOKO_JOB_ID: id },
         detached: true,
         stdio: ["ignore", out, out],
       });

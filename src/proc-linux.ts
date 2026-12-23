@@ -38,11 +38,13 @@ export function linuxProcesses(): ProcessEntry[] {
       const [, ppid, pgid] = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
       const environ = read("environ");
       const conversationId = envValue(environ, "GOOKO_CONVERSATION");
+      const instance = envValue(environ, "GOOKO_INSTANCE");
       out.push({
         pid,
         ppid: Number(ppid),
         pgid: Number(pgid),
         ...(conversationId ? { conversationId } : {}),
+        ...(instance ? { instance } : {}),
         command: read("cmdline").replaceAll("\0", " ").trim().slice(0, 160),
         isUpdater: envValue(environ, "GOOKO_UPDATE_DETACHED") === "1",
       });

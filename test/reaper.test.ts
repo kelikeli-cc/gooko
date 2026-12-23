@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { test } from "node:test";
+import { conversationMark, gookoHome, instanceId } from "../src/home.ts";
 import {
+  defaultReaperPorts,
   gookoActivePgids,
   IDLE_ORPHAN_TTL_MS,
   type ListeningSocket,
@@ -14,6 +16,11 @@ import {
   sweepOrphanedProcesses,
 } from "../src/reaper.ts";
 import type { ConversationRow } from "../src/store.ts";
+
+/** The installed Gooko, whose processes these are, and another one of the same account (a demo, a test run). */
+const HOME = gookoHome({});
+const OTHER = gookoHome({ GOOKO_HOME: "/Users/Shared/gooko-demo/en/gooko" });
+const instance = instanceId(HOME);
 
 function fakePorts(
   procs: ProcessEntry[],
@@ -47,7 +54,7 @@ function fakePorts(
 
 test("parsePsEnvOutput extracts GOOKO_CONVERSATION and updater markers", () => {
   const sample = [
-    "  3045     1  3045 node astro.mjs preview --port 42200 PATH=/usr/bin GOOKO_CONVERSATION=sess-a HOME=/Users/x",
+    "  3045     1  3045 node astro.mjs preview --port 42200 PATH=/usr/bin GOOKO_CONVERSATION=sess-a GOOKO_INSTANCE=0123abcd HOME=/Users/x",
     " 38127     1 38127 node src/cli.ts update GOOKO_UPDATE_DETACHED=1 GOOKO_CONVERSATION=main_u1",
     " 42295     1 42295 /Applications/AltServer.app/Contents/MacOS/AltServer PATH=/usr/bin",
     "     1     0     1 /sbin/launchd",
@@ -56,6 +63,7 @@ test("parsePsEnvOutput extracts GOOKO_CONVERSATION and updater markers", () => {
   assert.equal(parsed.length, 3);
   assert.equal(parsed[0]?.pid, 3045);
   assert.equal(parsed[0]?.conversationId, "sess-a");
+  assert.equal(parsed[0]?.instance, "0123abcd");
   assert.equal(parsed[0]?.isUpdater, false);
   assert.equal(parsed[1]?.pid, 38127);
   assert.equal(parsed[1]?.isUpdater, true);
@@ -73,11 +81,11 @@ test("parseLsofListening parses -Fpn output and deduplicates pid:port pairs", ()
 
 test("reapConversationOrphans matches env cookie and port block while protecting updaters and excluded pgids", async () => {
   const procs: ProcessEntry[] = [
-    { pid: 101, ppid: 1, pgid: 101, conversationId: "sess-1", command: "node astro.mjs preview", isUpdater: false },
+    { pid: 101, ppid: 1, pgid: 101, conversationId: "sess-1", instance, command: "node astro.mjs preview", isUpdater: false },
     { pid: 102, ppid: 1, pgid: 102, command: "node rspack serve (env stripped)", isUpdater: false },
-    { pid: 103, ppid: 1, pgid: 103, conversationId: "sess-1", command: "node src/cli.ts update", isUpdater: true },
-    { pid: 104, ppid: 1, pgid: 104, conversationId: "sess-1", command: "live pi child", isUpdater: false },
-    { pid: 105, ppid: 1, pgid: 105, conversationId: "sess-other", command: "other session server", isUpdater: false },
+    { pid: 103, ppid: 1, pgid: 103, conversationId: "sess-1", instance, command: "node src/cli.ts update", isUpdater: true },
+    { pid: 104, ppid: 1, pgid: 104, conversationId: "sess-1", instance, command: "live pi child", isUpdater: false },
+    { pid: 105, ppid: 1, pgid: 105, conversationId: "sess-other", instance, command: "other session server", isUpdater: false },
   ];
   const sockets: ListeningSocket[] = [
     { pid: 101, port: 42200 },
@@ -85,7 +93,7 @@ test("reapConversationOrphans matches env cookie and port block while protecting
     { pid: 105, port: 42210 },
   ];
   const { ports, signals } = fakePorts(procs, sockets);
-  const reaped = await reapConversationOrphans("sess-1", { port: 42200, excludePgids: [104], ports });
+  const reaped = await reapConversationOrphans(HOME, "sess-1", { port: 42200, excludePgids: [104], ports });
   assert.deepEqual(
     reaped.map((r) => r.pid).sort((a, b) => a - b),
     [101, 102],
@@ -99,12 +107,12 @@ test("reapConversationOrphans matches env cookie and port block while protecting
 test("sweepOrphanedProcesses reaps archived/unknown and >=6h idle sessions while sparing active, recent, and managed runners", async () => {
   const now = 1_000_000_000_000;
   const procs: ProcessEntry[] = [
-    { pid: 201, ppid: 1, pgid: 201, conversationId: "sess-archived", command: "node astro preview", isUpdater: false },
-    { pid: 202, ppid: 1, pgid: 202, conversationId: "sess-deleted", command: "node old server", isUpdater: false },
-    { pid: 203, ppid: 1, pgid: 203, conversationId: "sess-idle-old", command: "node astro preview", isUpdater: false },
-    { pid: 204, ppid: 1, pgid: 204, conversationId: "sess-recent", command: "node vite preview", isUpdater: false },
-    { pid: 205, ppid: 1, pgid: 205, conversationId: "sess-busy", command: "node rspack serve", isUpdater: false },
-    { pid: 206, ppid: 1, pgid: 206, conversationId: "sess-managed", command: "start.sh server", isUpdater: false },
+    { pid: 201, ppid: 1, pgid: 201, conversationId: "sess-archived", instance, command: "node astro preview", isUpdater: false },
+    { pid: 202, ppid: 1, pgid: 202, conversationId: "sess-deleted", instance, command: "node old server", isUpdater: false },
+    { pid: 203, ppid: 1, pgid: 203, conversationId: "sess-idle-old", instance, command: "node astro preview", isUpdater: false },
+    { pid: 204, ppid: 1, pgid: 204, conversationId: "sess-recent", instance, command: "node vite preview", isUpdater: false },
+    { pid: 205, ppid: 1, pgid: 205, conversationId: "sess-busy", instance, command: "node rspack serve", isUpdater: false },
+    { pid: 206, ppid: 1, pgid: 206, conversationId: "sess-managed", instance, command: "start.sh server", isUpdater: false },
     { pid: 207, ppid: 1, pgid: 207, command: "user manual dev server", isUpdater: false },
   ];
   const sockets: ListeningSocket[] = [
@@ -113,6 +121,7 @@ test("sweepOrphanedProcesses reaps archived/unknown and >=6h idle sessions while
   ];
   const { ports, signals } = fakePorts(procs, sockets);
   const result = await sweepOrphanedProcesses({
+    home: HOME,
     listConversations: () => [
       { id: "sess-archived", kind: "session", status: "archived", port: 42200, lastActivityAt: now - 10_000, createdAt: now - 10_000 },
       {
@@ -168,8 +177,8 @@ test("sweepOrphanedProcesses reaps archived/unknown and >=6h idle sessions while
 test("a listener on a session's port block started by another conversation is not reaped with that session", async () => {
   const now = 1_000_000_000_000;
   const procs: ProcessEntry[] = [
-    { pid: 401, ppid: 1, pgid: 401, conversationId: "sess-new", command: "python serve.py 42250", isUpdater: false },
-    { pid: 402, ppid: 1, pgid: 402, conversationId: "main_u2", command: "node astro preview", isUpdater: false },
+    { pid: 401, ppid: 1, pgid: 401, conversationId: "sess-new", instance, command: "python serve.py 42250", isUpdater: false },
+    { pid: 402, ppid: 1, pgid: 402, conversationId: "main_u2", instance, command: "node astro preview", isUpdater: false },
     { pid: 403, ppid: 1, pgid: 403, command: "node vite (env stripped)", isUpdater: false },
   ];
   const sockets: ListeningSocket[] = [
@@ -186,6 +195,7 @@ test("a listener on a session's port block started by another conversation is no
 
   const swept = fakePorts(procs, sockets);
   const result = await sweepOrphanedProcesses({
+    home: HOME,
     listConversations: () => conversations,
     isBusy: () => false,
     isManagedRunnerActive: () => false,
@@ -203,7 +213,7 @@ test("a listener on a session's port block started by another conversation is no
   );
 
   const archived = fakePorts(procs, sockets);
-  const reaped = await reapConversationOrphans("sess-old", { port: 42250, ports: archived.ports });
+  const reaped = await reapConversationOrphans(HOME, "sess-old", { port: 42250, ports: archived.ports });
   assert.deepEqual(
     reaped.map((r) => r.pid),
     [403],
@@ -212,7 +222,7 @@ test("a listener on a session's port block started by another conversation is no
 
 test("sweepOrphanedProcesses spares a child whose conversation started while the process list was being read", async () => {
   const now = 1_000_000_000_000;
-  const procs: ProcessEntry[] = [{ pid: 301, ppid: 1, pgid: 301, conversationId: "run-scout-1", command: "node pi --mode rpc", isUpdater: false }];
+  const procs: ProcessEntry[] = [{ pid: 301, ppid: 1, pgid: 301, conversationId: "run-scout-1", instance, command: "node pi --mode rpc", isUpdater: false }];
   const { ports, signals } = fakePorts(procs);
   const conversations: Pick<ConversationRow, "id" | "kind" | "status" | "port" | "lastActivityAt" | "createdAt">[] = [];
   const pgids: number[] = [];
@@ -227,6 +237,7 @@ test("sweepOrphanedProcesses spares a child whose conversation started while the
     },
   };
   const result = await sweepOrphanedProcesses({
+    home: HOME,
     listConversations: () => conversations,
     isBusy: () => false,
     isManagedRunnerActive: () => false,
@@ -240,11 +251,11 @@ test("sweepOrphanedProcesses spares a child whose conversation started while the
 
 test("an emulator a session booted carries its cookie and goes with the session; one the person started stays", async () => {
   const procs: ProcessEntry[] = [
-    { pid: 301, ppid: 1, pgid: 301, conversationId: "sess-1", command: "qemu-system-aarch64 -avd pixel_api35", isUpdater: false },
+    { pid: 301, ppid: 1, pgid: 301, conversationId: "sess-1", instance, command: "qemu-system-aarch64 -avd pixel_api35", isUpdater: false },
     { pid: 303, ppid: 1, pgid: 303, command: "qemu-system-aarch64 -avd manual_dev", isUpdater: false },
   ];
   const { ports, signals } = fakePorts(procs);
-  const reaped = await reapConversationOrphans("sess-1", { ports, graceMs: 0 });
+  const reaped = await reapConversationOrphans(HOME, "sess-1", { ports, graceMs: 0 });
   assert.deepEqual(
     reaped.map((p) => p.pid),
     [301],
@@ -260,13 +271,13 @@ test("reapConversationOrphans terminates a real detached child carrying GOOKO_CO
   const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
     detached: true,
     stdio: "ignore",
-    env: { ...process.env, GOOKO_CONVERSATION: tag },
+    env: { ...process.env, ...conversationMark(HOME, tag) },
   });
   assert.ok(child.pid);
   try {
     // Let the child initialize so ps sees its environment.
     await new Promise((r) => setTimeout(r, 150));
-    const reaped = await reapConversationOrphans(tag, { graceMs: 1_500 });
+    const reaped = await reapConversationOrphans(HOME, tag, { graceMs: 1_500 });
     assert.ok(reaped.some((r) => r.pid === child.pid));
     let stillAlive = true;
     try {
@@ -290,7 +301,10 @@ test("a dev server left on a session's port without its cookie is found by that 
   const ended = new Promise((resolve) => child.once("exit", resolve));
   try {
     const port = await new Promise<number>((resolve) => child.stdout.once("data", (chunk) => resolve(Number(String(chunk).trim()))));
-    const reaped = await reapConversationOrphans(`reaper-port-test-${process.pid}`, { port, graceMs: 1_500 });
+    // The ports beside this one may be another app's on the machine that runs the test: only the child is looked at.
+    const real = defaultReaperPorts();
+    const ports = { ...real, listListening: async () => (await real.listListening()).filter((s) => s.pid === child.pid) };
+    const reaped = await reapConversationOrphans(HOME, `reaper-port-test-${process.pid}`, { port, graceMs: 1_500, ports });
     assert.ok(reaped.some((r) => r.pid === child.pid && r.ports.includes(port)));
     await ended;
   } finally {
@@ -309,4 +323,65 @@ test("Gooko's own process groups are left alone: Pi children, start.sh runners a
     jobs: { pgids: () => [303, 304] },
   });
   assert.deepEqual(pgids.sort(), [101, 202, 303, 304]);
+});
+
+test("a second Gooko leaves the first one's processes alone, at its startup sweep and when it archives a conversation of the same name", async () => {
+  const first = { instance, isUpdater: false, ppid: 1 };
+  const procs: ProcessEntry[] = [
+    { ...first, pid: 501, pgid: 501, conversationId: "main_u1", command: "node pi --mode rpc" },
+    { ...first, pid: 502, pgid: 502, conversationId: "s1", command: "/bin/bash gooko-job" },
+    // Started by a Gooko from before the mark: nobody can say whose it is.
+    { pid: 503, ppid: 1, pgid: 503, conversationId: "main_u1", command: "node pi --mode rpc", isUpdater: false },
+    { pid: 504, ppid: 1, pgid: 504, conversationId: "s1", command: "node vite", isUpdater: false },
+    // A dev server that shows no environment, on a port both hand out.
+    { pid: 505, ppid: 1, pgid: 505, command: "python3 -m http.server", isUpdater: false },
+    { pid: 506, ppid: 1, pgid: 506, conversationId: "gone", instance: instanceId(OTHER), command: "node left-over", isUpdater: false },
+  ];
+  const sockets: ListeningSocket[] = [
+    { pid: 502, port: 42000 },
+    { pid: 504, port: 42001 },
+    { pid: 505, port: 42002 },
+  ];
+  const swept = fakePorts(procs, sockets);
+  await sweepOrphanedProcesses({
+    home: OTHER,
+    listConversations: () => [{ id: "s1", kind: "session", status: "ready", port: 42000, lastActivityAt: 0, createdAt: 0 }],
+    isBusy: () => false,
+    isManagedRunnerActive: () => false,
+    activePgids: () => [],
+    ports: swept.ports,
+  });
+  assert.deepEqual(
+    swept.signals.map((s) => s.pid),
+    [506],
+    "only what it started itself",
+  );
+
+  const archived = fakePorts(procs, sockets);
+  assert.deepEqual(await reapConversationOrphans(OTHER, "s1", { port: 42000, ports: archived.ports }), []);
+  assert.deepEqual(archived.signals, []);
+});
+
+test("a real command of another Gooko outlives the archiving of a conversation with the same id", async () => {
+  const id = `reaper-two-homes-${process.pid}`;
+  const child = spawn(process.execPath, ["-e", "console.log(1); setInterval(() => {}, 1000)"], {
+    detached: true,
+    stdio: ["ignore", "pipe", "ignore"],
+    env: { ...process.env, ...conversationMark(OTHER, id) },
+  });
+  const ended = new Promise((resolve) => child.once("exit", resolve));
+  try {
+    await new Promise((resolve) => child.stdout.once("data", resolve));
+    assert.deepEqual(await reapConversationOrphans(HOME, id, { graceMs: 1_500 }), []);
+    const reaped = await reapConversationOrphans(OTHER, id, { graceMs: 1_500 });
+    assert.deepEqual(
+      reaped.map((r) => r.pid),
+      [child.pid],
+    );
+    await ended;
+  } finally {
+    try {
+      process.kill(child.pid!, "SIGKILL");
+    } catch {}
+  }
 });

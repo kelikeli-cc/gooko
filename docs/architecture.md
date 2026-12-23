@@ -195,7 +195,9 @@ their base branch, worktree switch, files to copy, setup and archive scripts; sc
 `~/.gooko/projects/<id>/`, never from the repository. Each session gets its own block of ports and
 `GOOKO_*` variables naming its folders; each person's Gooko and assistants get a block too, so a preview they start
 never sits in a session's block. A session idle for six hours loses the background processes it left behind: its
-own, and listeners on its block that no other conversation started (`src/reaper.ts`); background commands it started
+own, and listeners on its block that no other conversation started (`src/reaper.ts`). Each process carries which Gooko
+started it, so a second one on the same computer (the demo, a test run) and the installed one leave each other's alone;
+only the one at `~/.gooko` goes by a port alone. Background commands it started
 with `start_job` (`src/jobs/jobs.ts`), and `bash` commands that ran for a minute and became one of those
 (`extensions/bash-to-background.ts`: the same process, at most 10 of both kinds at once in a conversation), keep running until
 they end, time out or the session is archived. Archiving runs each worktree's

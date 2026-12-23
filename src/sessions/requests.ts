@@ -181,7 +181,7 @@ export async function handleSessionRequest(ctx: GookoRequestContext, method: Met
         const env = { ...process.env, ...toolEnv(ctx.home), ...place, PATH: withAutomation(await toolPath(row.cwd)) };
         if (ctx.isDraining() || ctx.isStopping()) throw clientError("Gooko is restarting. Try again in a moment.", "Gooko 正在重启，请稍后再试");
         if (ctx.store.conversation(id)?.status !== "ready") throw clientError("The task’s working folder isn’t there any more", "任务的工作目录已清理");
-        return { runner: ctx.runner.start(id, project, row.cwd, env) };
+        return { runner: ctx.runner.start(ctx.home, id, project, row.cwd, env) };
       }
       throw clientError(`Invalid script action: ${action}`, `无效的脚本操作：${action}`);
     }
