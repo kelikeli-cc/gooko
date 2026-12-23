@@ -477,18 +477,8 @@ struct ConversationRow: View {
         MarkdownPlainText.strip(raw, maxChars: 4096)
     }
 
-    static func compactRelativeTime(fromMillis ms: Double, now: Date = Date()) -> String {
-        let date = Date(timeIntervalSince1970: ms / 1000)
-        let seconds = Int(now.timeIntervalSince(date))
-        if seconds < 60 { return L10n.t("home.time.justNow") }
-        let minutes = seconds / 60
-        if minutes < 60 { return L10n.plural("home.time.minutesAgo", count: minutes) }
-        let hours = minutes / 60
-        if hours < 24 { return L10n.plural("home.time.hoursAgo", count: hours) }
-        let days = hours / 24
-        if days == 1 { return L10n.t("home.time.yesterday") }
-        if days < 7 { return L10n.plural("home.time.daysAgo", count: days) }
-        return date.formatted(.dateTime.locale(L10n.currentLocale).month(.defaultDigits).day(.defaultDigits))
+    static func compactRelativeTime(fromMillis ms: Double) -> String {
+        RelativeTime(millis: ms).text
     }
 }
 

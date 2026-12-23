@@ -223,6 +223,12 @@
 "composer.tapToRetry" = "轻点重试";
 "home.time.daysAgo.one" = "%lld 天前";
 "home.time.daysAgo.other" = "%lld 天前";
+"home.time.minutesAgoA11y.one" = "%lld 分钟前";
+"home.time.minutesAgoA11y.other" = "%lld 分钟前";
+"home.time.hoursAgoA11y.one" = "%lld 小时前";
+"home.time.hoursAgoA11y.other" = "%lld 小时前";
+"home.time.daysAgoA11y.one" = "%lld 天前";
+"home.time.daysAgoA11y.other" = "%lld 天前";
 "search.indexing" = "正在建立索引 %lld/%lld…";
 "search.openInBrowser" = "在浏览器中打开";
 "search.copyLink" = "复制链接";

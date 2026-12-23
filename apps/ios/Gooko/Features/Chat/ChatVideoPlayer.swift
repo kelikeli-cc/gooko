@@ -157,9 +157,10 @@ private struct ChatVideoScreen: View {
             }
         }
         .onDisappear {
-            player?.pause()
+            guard let player else { return }
+            player.pause()
             // Off the main thread: it waits for the audio hardware.
-            Task.detached(priority: .utility) { Self.releaseAudio() }
+            Task.detached(priority: .userInitiated) { Self.releaseAudio() }
         }
     }
 }

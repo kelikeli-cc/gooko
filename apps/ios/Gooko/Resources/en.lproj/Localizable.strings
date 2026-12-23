@@ -223,6 +223,12 @@
 "composer.tapToRetry" = "Tap to retry";
 "home.time.daysAgo.one" = "%lldd";
 "home.time.daysAgo.other" = "%lldd";
+"home.time.minutesAgoA11y.one" = "%lld minute ago";
+"home.time.minutesAgoA11y.other" = "%lld minutes ago";
+"home.time.hoursAgoA11y.one" = "%lld hour ago";
+"home.time.hoursAgoA11y.other" = "%lld hours ago";
+"home.time.daysAgoA11y.one" = "%lld day ago";
+"home.time.daysAgoA11y.other" = "%lld days ago";
 "search.indexing" = "Indexing %lld/%lld…";
 "search.openInBrowser" = "Open in browser";
 "search.copyLink" = "Copy link";
