@@ -215,6 +215,7 @@ function tooLargeFallback(entry: ProjectedEntry): ProjectedEntry {
         kind: "user",
         text: placeholder,
         ...(entry.files ? { files: entry.files.map(slimFileObject) } : {}),
+        ...(entry.quote ? { quote: entry.quote } : {}),
         ...(entry.peer ? { peer: entry.peer } : {}),
         ...(entry.answers ? { answers: entry.answers } : {}),
       };

@@ -33,9 +33,12 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   compares `src/protocol.ts` with `apps/ios/Gooko/App/AppIdentity.swift`. A change to any wire field also updates
   `test/fixtures/protocol-samples.json`.
 - **I2 Marker boundary.** Plain-text owner `chat` carries no marker: `piMessage === rawMessage === command.message`.
-  Every input with files and every non-chat input carries exactly one `<!--gooko:cmd <key>-->`
-  (`src/conversation-input.ts`). When matching undelivered commands, `src/store-commands.ts` allows the text fallback
-  only for `!row.file_ids && (row.intent === null || row.intent === "chat")` with non-empty text.
+  Every input with files or a quote and every non-chat input carries exactly one `<!--gooko:cmd <key>-->`
+  (`src/conversation-input.ts`), and only those rows (`MARKED_COMMAND`) bind an entry to a command. When matching
+  undelivered commands, `src/store-commands.ts` allows the text fallback only for chat without files or a quote, with
+  non-empty text.
+- **I2b A quote is worded for the model once.** Clients send and read `MessageQuote` (`{ text, seq? }`) and never put
+  a quote into `message`. `src/shared/message-quote.ts` alone cuts it and turns it into what the model reads.
 - **I3 Budgets never split a URI.** `src/entry-projection-fit.ts` caps one entry at `ENTRY_BYTES` (512 KiB), one
   string at `STRING_CHARS` (32 * 1024 characters) and one page at `PAGE_BYTES` (4 MiB). Truncation goes through
   `cutUriSafe`, which never cuts inside `gooko://files/<64-hex>`, `gooko://fs?...` or a UTF-16 surrogate pair.

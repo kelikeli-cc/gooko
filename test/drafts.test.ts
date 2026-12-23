@@ -435,6 +435,16 @@ describe("Server Store cloud drafts", () => {
     assert.equal(Object.keys(store.listDrafts(now + 100)).length, 50);
   });
 
+  it("keeps what a draft replies to until it is saved without it", () => {
+    const now = 1_700_000_200_000;
+    const quote = { text: "It failed.", seq: 4 };
+    assert.deepEqual(store.setDraft("quoted", "", now, undefined, quote), { applied: true, text: "", updatedAt: now, quote });
+    assert.deepEqual(store.listDrafts(now).quoted, { text: "", updatedAt: now, quote });
+    assert.deepEqual(store.setDraft("quoted", "stale", now - 1).quote, quote);
+    store.setDraft("quoted", "", now + 1);
+    assert.equal(store.listDrafts(now + 1).quoted, undefined);
+  });
+
   it("keeps a draft's uploaded attachments with it, so it continues on another device whole", () => {
     const now = 1_700_000_100_000;
     const photo = { id: "a".repeat(64), name: "photo.png", mediaType: "image/png", size: 10, width: 10, height: 10 };

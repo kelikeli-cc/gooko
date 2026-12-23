@@ -30,6 +30,7 @@ export class Handoff {
       rawMessage: prepared.rawMessage,
       originalMessage: prepared.displayText,
       files: prepared.files,
+      quote: prepared.quote,
       sender: prepared.sender,
       origin: prepared.origin,
       intent: prepared.intent,
@@ -97,6 +98,7 @@ export class Handoff {
         // A cut can split a surrogate pair; a lone half is not valid JSON text for the apps.
         text: item.text.length > 8000 ? `${item.text.slice(0, 8000).replace(/[\uD800-\uDFFF]/gu, "")}…` : item.text,
         ...(item.files?.length ? { files: item.files } : {}),
+        ...(item.quote ? { quote: item.quote } : {}),
         ...(item.sender ? { sender: item.sender } : {}),
         ...(item.intent ? { intent: item.intent } : {}),
         ...(item.details ? { details: item.details } : {}),

@@ -88,6 +88,7 @@ export function queryCommandMetaBatch(db: DatabaseSync, keys: readonly string[])
         runId: r.run_id,
         disposition: r.disposition,
         ...(payload.message !== undefined ? { commandMessage: payload.message } : {}),
+        ...(payload.quote ? { quote: payload.quote } : {}),
       });
     }
   }
@@ -173,12 +174,18 @@ function fileNamesFallback(files: readonly FileObject[] | undefined, fileIdsJson
   }
 }
 
+/** Commands Pi was sent with their key marker (`prepareCommandInput`). In any other message the marker is the person's own text. */
+const MARKED_COMMAND = "((intent IS NOT NULL AND intent != 'chat') OR file_ids IS NOT NULL OR json_extract(command, '$.quote') IS NOT NULL)";
+
+/** The command an entry with its marker belongs to: one still going, not yet bound to another entry. */
+export const CLAIM_MARKED_COMMAND = `SELECT origin, intent, command, file_ids FROM commands WHERE key = ? AND conversation_id = ? AND ${MARKED_COMMAND} AND state NOT IN ('failed', 'cancelled', 'dismissed') AND NOT EXISTS (SELECT 1 FROM entries WHERE conversation_id = ? AND command_key = ?)`;
+
 /** Conversation-scoped clean message lookup for a command-keyed prompt (used by `autoRecall`). */
 export function queryConversationCommandMessage(db: DatabaseSync, conversationId: string, key: string): string | undefined {
   if (!key) return undefined;
-  const row = db
-    .prepare("SELECT command FROM commands WHERE key = ? AND conversation_id = ? AND ((intent IS NOT NULL AND intent != 'chat') OR file_ids IS NOT NULL)")
-    .get(key, conversationId) as { command: string } | undefined;
+  const row = db.prepare(`SELECT command FROM commands WHERE key = ? AND conversation_id = ? AND ${MARKED_COMMAND}`).get(key, conversationId) as
+    | { command: string }
+    | undefined;
   return row ? extractCommandUserPayload(row.command).message : undefined;
 }
 
@@ -227,7 +234,7 @@ export function queryUndeliveredCommands(db: DatabaseSync, conversationId: strin
   try {
     for (const row of rows) {
       if (row.state === "pending" && inFlight.has(row.key)) continue;
-      const command = JSON.parse(row.command) as { type: string; message?: string; language?: string; files?: FileObject[] };
+      const command = JSON.parse(row.command) as { type: string; message?: string; language?: string; files?: FileObject[]; quote?: unknown };
       const details = parseInputDetails(row.details);
       const rawMessage =
         command.type === "answer" && details?.kind === "answer"
@@ -240,8 +247,8 @@ export function queryUndeliveredCommands(db: DatabaseSync, conversationId: strin
         deleteCommandFileRefs(db, conversationId, row.key);
         continue;
       }
-      // Match by recorded command_key first (exact for all tagged & file-carrying commands); text fallback ONLY for plain unmarked chat.
-      const allowTextFallback = !row.file_ids && (row.intent === null || row.intent === "chat") && Boolean(trimmed);
+      // Match by recorded command_key first (exact for every marked command); text fallback ONLY for plain unmarked chat.
+      const allowTextFallback = !row.file_ids && !command.quote && (row.intent === null || row.intent === "chat") && Boolean(trimmed);
       const match =
         stored.find((entry) => !entry.used && entry.key === row.key) ??
         (allowTextFallback

@@ -278,7 +278,11 @@
               "mediaType": "text/plain",
               "size": 3
             }
-          ]
+          ],
+          "quote": {
+            "text": "All green\nShip it?",
+            "seq": 1
+          }
         }
       },
       "host": {
@@ -669,6 +673,10 @@
           "size": 3
         }
       ],
+      "quote": {
+        "text": "All green\nShip it?",
+        "seq": 1
+      },
       "sourceDeviceId": "dev-1"
     }
   },
@@ -699,7 +707,11 @@
           "id": "e1",
           "timestamp": 1765440000000,
           "kind": "user",
-          "text": "hi"
+          "text": "hi",
+          "quote": {
+            "text": "All green\nShip it?",
+            "seq": 1
+          }
         },
         {
           "seq": 3,
@@ -1091,6 +1103,10 @@
               "id": "q-ans",
               "mode": "follow_up",
               "text": "Replied: Scope (Ship now?): Ship",
+              "quote": {
+                "text": "All green\nShip it?",
+                "seq": 1
+              },
               "intent": "answer",
               "details": {
                 "kind": "answer",
@@ -1123,6 +1139,10 @@
               "mode": "prompt",
               "afterSeq": 8,
               "text": "From the task page: “Ship v10” is yours to do",
+              "quote": {
+                "text": "All green\nShip it?",
+                "seq": 1
+              },
               "sender": {
                 "kind": "system",
                 "id": "task-handover",
@@ -2230,7 +2250,11 @@
           "id": "e1",
           "timestamp": 1765440000000,
           "kind": "user",
-          "text": "hi"
+          "text": "hi",
+          "quote": {
+            "text": "All green\nShip it?",
+            "seq": 1
+          }
         }
       ]
     }

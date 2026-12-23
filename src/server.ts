@@ -27,6 +27,7 @@ import type {
   FileObject,
   HistoryAroundResponse,
   HostInfo,
+  MessageQuote,
   OnlineDeviceInfo,
   ServerMessage,
   SubscribeSpec,
@@ -39,6 +40,7 @@ import { noteClientLanguage } from "./reply-language.ts";
 import { type Listeners, startListeners } from "./server-listen.ts";
 import { isString, parseFileInputs, parseMessage } from "./server-parse.ts";
 import type { ListenAddress } from "./settings.ts";
+import { parseQuote } from "./shared/message-quote.ts";
 import type { MethodsIn, RequestMethod } from "./shared/methods.ts";
 import type { Store } from "./store.ts";
 import { suggestionInfoOf, taskInfoOf, tasksPayload } from "./tasks/requests.ts";
@@ -270,6 +272,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
     exclude?: WebSocket,
     sourceDeviceId?: string,
     files?: readonly FileObject[],
+    quote?: MessageQuote,
   ) => {
     const payload = JSON.stringify({
       t: "draft",
@@ -277,6 +280,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
       text,
       updatedAt,
       ...(files?.length ? { files } : {}),
+      ...(quote ? { quote } : {}),
       ...(sourceDeviceId ? { sourceDeviceId } : {}),
     } satisfies ServerMessage);
     const owner = options.store.conversation(conversation)?.userId;
@@ -643,6 +647,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
                 if (!isString(text, 64 * 1024)) throw new Error("text must be a string (<= 64 KB)");
                 const fileIds = parseFileInputs(params.fileIds);
                 if (params.fileIds !== undefined && !fileIds) throw new Error("fileIds are invalid");
+                const quote = parseQuote(params.quote);
                 const convId = conv.trim();
                 const nowTs = Date.now();
                 const draftOf = options.store.conversation(convId);
@@ -650,8 +655,8 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
                 const updatedAt = typeof rawTs === "number" && Number.isFinite(rawTs) && rawTs > 0 ? Math.min(Math.round(rawTs), nowTs + 60_000) : nowTs;
                 const userId = client.userId;
                 const resolveFiles = fileIds !== undefined ? () => options.store.files.resolveOwned(userId, fileIds) : undefined;
-                const saved = options.store.setDraft(convId, text, updatedAt, resolveFiles);
-                if (saved.applied) broadcastDraft(convId, saved.text, saved.updatedAt, socket, client.deviceId, saved.files);
+                const saved = options.store.setDraft(convId, text, updatedAt, resolveFiles, quote);
+                if (saved.applied) broadcastDraft(convId, saved.text, saved.updatedAt, socket, client.deviceId, saved.files, saved.quote);
                 return saved;
               },
             } satisfies Record<MethodsIn<"connection">, (() => unknown) | undefined>;

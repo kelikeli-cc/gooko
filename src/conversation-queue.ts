@@ -19,12 +19,14 @@ import type {
   InputDetails,
   InputIntent,
   InputOrigin,
+  MessageQuote,
   PendingNoteSummary,
   QueuedMessage,
   QueuedSender,
   QueueMode,
 } from "./protocol.ts";
 import { safeSlice } from "./shared/message-format.ts";
+import { quoteForModel } from "./shared/message-quote.ts";
 import { visiblePendingNotes } from "./shared/timeline-events.ts";
 
 export interface QueuePiLike {
@@ -53,6 +55,7 @@ export interface TrackedQueuedItem {
    */
   readonly sentMessage?: string;
   readonly files?: readonly FileObject[];
+  readonly quote?: MessageQuote;
   readonly sender?: QueuedSender;
   readonly origin?: InputOrigin;
   readonly intent?: InputIntent;
@@ -98,6 +101,7 @@ export function buildTrackedQueuedItem(input: {
   readonly rawMessage: string;
   readonly originalMessage: string;
   readonly files?: readonly FileObject[];
+  readonly quote?: MessageQuote;
   readonly sender?: QueuedSender;
   readonly origin?: InputOrigin;
   readonly intent?: InputIntent;
@@ -116,6 +120,7 @@ export function buildTrackedQueuedItem(input: {
     text: cleanText,
     rawMessage: input.rawMessage,
     ...(input.files?.length ? { files: [...input.files] } : {}),
+    ...(input.quote ? { quote: input.quote } : {}),
     ...(input.sender ? { sender: input.sender } : {}),
     ...(input.origin ? { origin: input.origin } : {}),
     ...(input.intent ? { intent: input.intent } : {}),
@@ -231,16 +236,18 @@ function serializeItemPrompt(
     readonly commandKey?: string;
     readonly text: string;
     readonly files?: readonly FileObject[];
+    readonly quote?: MessageQuote;
     readonly sender?: QueuedSender;
     readonly intent?: InputIntent;
     readonly hadAssistantPrefix?: boolean;
   },
 ): string {
   const isPlainOwnerChat = !item.sender && (!item.intent || item.intent === "chat");
-  if (isPlainOwnerChat && !item.files?.length) return item.text;
+  if (isPlainOwnerChat && !item.files?.length && !item.quote) return item.text;
   const body = item.intent === "peer" && item.sender ? formatPeerPromptBody(item.text, item.sender.name, item.hadAssistantPrefix) : item.text;
   const withPaths = item.files?.length && home && conversationId ? formatFilesForPiPrompt(home, conversationId, body, item.files) : body;
-  return item.commandKey ? formatCommandKeyMarker(item.commandKey, withPaths) : withPaths;
+  const whole = quoteForModel(item.quote, withPaths);
+  return item.commandKey ? formatCommandKeyMarker(item.commandKey, whole) : whole;
 }
 
 /** Applies a delete, in-place order-preserving edit, promote-to-steer, or clear-all mutation. */
@@ -302,6 +309,7 @@ export function applyQueueMutation(
         commandKey: target.commandKey,
         text: nextText,
         files: nextFiles.length > 0 ? nextFiles : undefined,
+        quote: target.quote,
         sender: target.sender,
         intent: target.intent,
         hadAssistantPrefix: target.hadAssistantPrefix,
@@ -328,6 +336,7 @@ export function toPublicQueue(items: readonly TrackedQueuedItem[]): QueuedMessag
     mode: item.mode,
     text: item.text.length > 8000 ? `${safeSlice(item.text, 0, 8000)}…` : item.text,
     ...(item.files?.length ? { files: item.files } : {}),
+    ...(item.quote ? { quote: item.quote } : {}),
     ...(item.sender ? { sender: item.sender } : {}),
     ...(item.intent ? { intent: item.intent } : {}),
     ...(item.details ? { details: item.details } : {}),
