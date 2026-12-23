@@ -25,13 +25,19 @@ export interface TurnTally {
   readonly waitedMs: number;
   /** What it changed for good so far, by `ToolReceipt.key`. */
   readonly receipts: ReadonlyMap<string, ToolReceipt>;
-  /** The calls of its last message that made any, in order; `card`: an `ask_user` shown as a card, not as a step. */
-  readonly calls: readonly { readonly callId: string; readonly card: boolean }[];
-  /** Those of them that failed, and whether they said anything. */
-  readonly failed: ReadonlyMap<string, boolean>;
+  /** The calls of its last message that made any, in order. */
+  readonly calls: readonly TalliedCall[];
 }
 
-export const NEW_TURN: TurnTally = { waitedMs: 0, receipts: new Map(), calls: [], failed: new Map() };
+interface TalliedCall {
+  readonly callId: string;
+  /** An `ask_user` shown as a card, not as a step. */
+  readonly card: boolean;
+  /** It failed, and said why or not. */
+  readonly failed?: "said" | "silent";
+}
+
+export const NEW_TURN: TurnTally = { waitedMs: 0, receipts: new Map(), calls: [] };
 
 const isTime = (at: number | undefined): at is number => at !== undefined && Number.isFinite(at) && at > 0;
 
@@ -57,13 +63,13 @@ function elapsedMs({ askedAt, firstAt, lastAt, waitedMs }: TurnTally): number | 
  * when the stop came), and one of that message's that failed without a word. An earlier step that failed and said why
  * did fail; a call without a result needs no telling.
  */
-function brokenOff({ calls, failed }: TurnTally): string[] {
-  const steps = calls.filter(({ callId, card }) => !card || failed.has(callId));
-  return steps.filter(({ callId }, index) => failed.get(callId) === false || (failed.has(callId) && index === steps.length - 1)).map(({ callId }) => callId);
+function brokenOff({ calls }: TurnTally): string[] {
+  const steps = calls.filter(({ card, failed }) => !card || failed);
+  return steps.filter(({ failed }, index) => failed === "silent" || (failed && index === steps.length - 1)).map(({ callId }) => callId);
 }
 
 /** One entry counted into its turn's tally, and the entry with what the turn has come to at it. */
-export function tallyEntry(tally: TurnTally, entry: ProjectedEntry): { readonly tally: TurnTally; readonly entry: ProjectedEntry } {
+function tallyEntry(tally: TurnTally, entry: ProjectedEntry): { readonly tally: TurnTally; readonly entry: ProjectedEntry } {
   switch (entry.kind) {
     case "hidden":
       return { tally, entry };
@@ -83,7 +89,7 @@ export function tallyEntry(tally: TurnTally, entry: ProjectedEntry): { readonly 
     }
     case "assistant": {
       const calls = entry.parts.flatMap((part) => (part.type === "tool_call" ? [{ callId: part.callId, card: Boolean(part.questions?.length) }] : []));
-      const next: TurnTally = { ...workedUntil(tally, entry.timestamp), ...(calls.length > 0 ? { calls, failed: new Map() } : {}) };
+      const next: TurnTally = { ...workedUntil(tally, entry.timestamp), ...(calls.length > 0 ? { calls } : {}) };
       const turnMs = elapsedMs(next);
       const broken = entry.stop?.kind === "aborted" ? brokenOff(next) : [];
       return {
@@ -106,7 +112,9 @@ export function tallyEntry(tally: TurnTally, entry: ProjectedEntry): { readonly 
           ...worked,
           ...(card && entry.answers?.length ? { waitedMs: tally.waitedMs + (entry.durationMs ?? 0) } : {}),
           ...(receipt ? { receipts: new Map([...tally.receipts, [receipt.key, receipt]]) } : {}),
-          ...(entry.isError ? { failed: new Map([...tally.failed, [entry.callId, Boolean(entry.output)]]) } : {}),
+          ...(entry.isError
+            ? { calls: tally.calls.map((call) => (call.callId === entry.callId ? { ...call, failed: entry.output ? "said" : "silent" } : call)) }
+            : {}),
         },
         entry: { ...entry, ...(receipt ? { receipt } : {}), ...(turnMs !== undefined ? { turnMs } : {}) },
       };

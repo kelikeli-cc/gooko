@@ -224,7 +224,6 @@ export function assembleTurnBase({ entries, results, runningTools, streaming, tr
   let todo: string | undefined;
 
   let last: ProjectedAssistantEntry | ProjectedToolResultEntry | undefined;
-  const brokenOff = new Set<string>();
   let repliedAt: number | undefined;
   // When the last stored step ended: a thought streaming now began then.
   let lastAt: number | undefined;
@@ -232,7 +231,6 @@ export function assembleTurnBase({ entries, results, runningTools, streaming, tr
   for (const entry of entries) {
     const storedAt = entry.timestamp;
     if (!last || entry.seq > last.seq) last = entry;
-    if (entry.stop?.kind === "aborted") for (const callId of entry.stop.brokenOff ?? []) brokenOff.add(callId);
     // The message's thinking time is its first thought's.
     let took = entry.thinkingMs;
     if (storedAt !== undefined && Number.isFinite(storedAt)) {
@@ -251,7 +249,7 @@ export function assembleTurnBase({ entries, results, runningTools, streaming, tr
       } else if (part.type === "tool_call") {
         callIds.add(part.callId);
         const result = results.get(part.callId);
-        if (result && (!last || result.seq > last.seq)) last = result;
+        if (result && result.seq > last.seq) last = result;
         if (result?.receipt) receipts.push(result.receipt);
         if (part.name === "ask_user" && part.questions?.length && !result?.isError) {
           askedBatches.push({ callId: part.callId, questions: [...part.questions] });
@@ -308,8 +306,10 @@ export function assembleTurnBase({ entries, results, runningTools, streaming, tr
   // What the stop or the cut-off broke off is not a failure of its own: the calls left without a result, and those the
   // server says so of (it knows which one the stop ended).
   if (stopNote?.kind === "aborted" || stopNote?.kind === "cut") {
+    const stop = entries.at(-1)?.stop;
+    const brokenOff = stop?.kind === "aborted" ? stop.brokenOff : undefined;
     for (const step of lastCalls)
-      if (step.kind === "tool" && step.status === "error" && (!results.has(step.id) || brokenOff.has(step.id))) step.interrupted = true;
+      if (step.kind === "tool" && step.status === "error" && (!results.has(step.id) || brokenOff?.includes(step.id))) step.interrupted = true;
   }
 
   return {

@@ -450,13 +450,7 @@ public final class ConversationViewModel {
             if nextDraft != draftSegments {
                 draftSegments = nextDraft
             }
-        case .compaction:
-            trailingAssistantEntries.removeAll(keepingCapacity: true)
-            trailingAssistantItemIndex = nil
-            if let item = MessageParser.buildSingleNonAssistantItem(from: entry) {
-                displayItems.append(item)
-            }
-        case .notice, .trigger, .user:
+        case .compaction, .notice, .trigger, .user:
             if let item = MessageParser.buildSingleNonAssistantItem(from: entry) {
                 trailingAssistantEntries.removeAll(keepingCapacity: true)
                 trailingAssistantItemIndex = nil

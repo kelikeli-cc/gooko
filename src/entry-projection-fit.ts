@@ -186,37 +186,26 @@ function tooLargeFallback(entry: ProjectedEntry): ProjectedEntry {
         tooLarge: true,
       };
     case "tool_result": {
+      const bare: ProjectedEntry = {
+        seq: entry.seq,
+        id: entry.id,
+        ...(entry.timestamp !== undefined ? { timestamp: entry.timestamp } : {}),
+        kind: "tool_result",
+        callId: entry.callId,
+        ...(entry.toolName ? { toolName: entry.toolName } : {}),
+        isError: entry.isError,
+        ...(entry.aborted ? { aborted: true } : {}),
+        ...(entry.durationMs !== undefined ? { durationMs: entry.durationMs } : {}),
+        ...(entry.turnMs !== undefined ? { turnMs: entry.turnMs } : {}),
+        output: placeholder,
+        tooLarge: true,
+      };
       const rich: ProjectedEntry = {
-        seq: entry.seq,
-        id: entry.id,
-        ...(entry.timestamp !== undefined ? { timestamp: entry.timestamp } : {}),
-        kind: "tool_result",
-        callId: entry.callId,
-        ...(entry.toolName ? { toolName: entry.toolName } : {}),
-        isError: entry.isError,
-        ...(entry.aborted ? { aborted: true } : {}),
-        ...(entry.durationMs !== undefined ? { durationMs: entry.durationMs } : {}),
-        ...(entry.turnMs !== undefined ? { turnMs: entry.turnMs } : {}),
+        ...bare,
         ...(entry.receipt ? { receipt: entry.receipt } : {}),
-        output: placeholder,
         ...(entry.files ? { files: entry.files.map((item) => ({ ...item, file: slimFileObject(item.file) })) } : {}),
-        tooLarge: true,
       };
-      if (utf8Bytes(rich) <= ENTRY_BYTES) return rich;
-      return {
-        seq: entry.seq,
-        id: entry.id,
-        ...(entry.timestamp !== undefined ? { timestamp: entry.timestamp } : {}),
-        kind: "tool_result",
-        callId: entry.callId,
-        ...(entry.toolName ? { toolName: entry.toolName } : {}),
-        isError: entry.isError,
-        ...(entry.aborted ? { aborted: true } : {}),
-        ...(entry.durationMs !== undefined ? { durationMs: entry.durationMs } : {}),
-        ...(entry.turnMs !== undefined ? { turnMs: entry.turnMs } : {}),
-        output: placeholder,
-        tooLarge: true,
-      };
+      return utf8Bytes(rich) <= ENTRY_BYTES ? rich : bare;
     }
     case "user": {
       const rich: ProjectedEntry = {
