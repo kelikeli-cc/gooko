@@ -30,6 +30,7 @@ import type {
   TaskInfo,
 } from "../../../src/protocol.ts";
 import { runningParts } from "../../../src/shared/draft-parts.ts";
+import { taskCountsOf } from "../../../src/shared/task-view.ts";
 import type { OpenInAppInfo, OpenInAppKey } from "../electron/open-in-apps.ts";
 import { EarlierPages } from "./clientEarlier.ts";
 import { reduceClientLiveEvent } from "./clientLive.ts";
@@ -70,8 +71,6 @@ const EMPTY: ConversationView = {
   loadingHistory: false,
 };
 
-const NO_COUNTS: TaskCounts = { waiting: 0, news: 0 };
-
 const MAX_CACHED_VIEWS = 15;
 export class GookoClient {
   readonly #bridge?: Bridge;
@@ -100,7 +99,7 @@ export class GookoClient {
   assistants: readonly AssistantInfo[] = [];
   tasks: readonly TaskInfo[] = [];
   suggestions: readonly SuggestionInfo[] = [];
-  taskCounts: TaskCounts = NO_COUNTS;
+  taskCounts: TaskCounts = taskCountsOf([]);
   connection?: ConnectionInfo;
   /** The server paired with is this computer's own: the main process says (`createServerPlace`), connected or not. */
   isLocal = false;
@@ -185,7 +184,7 @@ export class GookoClient {
         if (!this.#liveFields.has("tasks")) {
           this.tasks = tasksFromOlderServer(state.tasks ?? []);
           this.suggestions = state.suggestions ?? [];
-          this.taskCounts = state.taskCounts ?? NO_COUNTS;
+          this.taskCounts = state.taskCounts ?? taskCountsOf(this.tasks);
         }
         if (!this.#liveFields.has("host")) this.hostInfo = state.host;
         if (!this.#liveFields.has("self")) this.selfInfo = state.self;
@@ -824,7 +823,7 @@ export class GookoClient {
       this.assistants = [];
       this.tasks = [];
       this.suggestions = [];
-      this.taskCounts = NO_COUNTS;
+      this.taskCounts = taskCountsOf([]);
       this.connection = undefined;
       this.hostInfo = undefined;
       this.selfInfo = undefined;
@@ -892,7 +891,7 @@ export class GookoClient {
         this.assistants = message.assistants ?? [];
         this.tasks = message.tasks ?? [];
         this.suggestions = message.suggestions ?? [];
-        this.taskCounts = message.taskCounts ?? NO_COUNTS;
+        this.taskCounts = message.taskCounts ?? taskCountsOf(this.tasks);
         this.hostInfo = message.host;
         this.selfInfo = message.self;
         this.onlineDevices = message.onlineDevices ?? [];
@@ -938,7 +937,7 @@ export class GookoClient {
         else {
           this.tasks = message.tasks;
           this.suggestions = message.suggestions ?? [];
-          this.taskCounts = message.taskCounts ?? NO_COUNTS;
+          this.taskCounts = message.taskCounts ?? taskCountsOf(this.tasks);
         }
         this.#emit();
         return;

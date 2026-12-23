@@ -31,7 +31,7 @@ const kinds = (extra: Partial<StepFacts>) => {
 
 test("an open pull request: what holds it up first, then merging; comments alone are offered but do not go before merging", () => {
   assert.deepEqual(kinds({ pr: open() }), [["merge"], "merge"]);
-  assert.deepEqual(kinds({ pr: open({ commentCount: 2 }) }), [["address_reviews", "merge"], "merge"]);
+  assert.deepEqual(kinds({ pr: open({ commentCount: 2 }) }), [["merge", "address_reviews"], "merge"]);
   assert.deepEqual(kinds({ pr: open({ reviewDecision: "CHANGES_REQUESTED" }) }), [["address_reviews", "merge"], "address_reviews"]);
   assert.deepEqual(kinds({ pr: open({ checks: checks(1), reviewDecision: "CHANGES_REQUESTED" }) }), [["fix_ci", "address_reviews", "merge"], "fix_ci"]);
   // One with conflicts cannot be merged, nor is a draft.

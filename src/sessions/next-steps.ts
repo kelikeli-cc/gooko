@@ -30,13 +30,16 @@ export function nextSteps(facts: StepFacts, language: ClientLanguage | undefined
     if (pr.state !== "OPEN") return { steps: [] };
     const conflicting = pr.mergeable === "CONFLICTING";
     const changesRequested = pr.reviewDecision === "CHANGES_REQUESTED";
+    const reviews: SessionStep[] =
+      changesRequested || (pr.commentCount ?? 0) > 0 ? [{ kind: "address_reviews", prompt: reviewsPrompt(pr, facts, language) }] : [];
+    // Comments alone can be gone through, but they hold nothing up: merging goes before them, and they are not put forward.
     const steps: SessionStep[] = [
       ...(conflicting ? [{ kind: "resolve_conflicts" as const, prompt: conflictsPrompt(pr, facts, language) }] : []),
       ...((pr.checks?.failed ?? 0) > 0 ? [{ kind: "fix_ci" as const, prompt: fixCiPrompt(pr, facts, language) }] : []),
-      ...(changesRequested || (pr.commentCount ?? 0) > 0 ? [{ kind: "address_reviews" as const, prompt: reviewsPrompt(pr, facts, language) }] : []),
+      ...(changesRequested ? reviews : []),
       ...(!pr.draft && !conflicting ? [{ kind: "merge" as const }] : []),
+      ...(changesRequested ? [] : reviews),
     ];
-    // Comments alone can be gone through, but they hold nothing up: merging goes before them.
     const next = steps.find((step) => step.kind !== "address_reviews" || changesRequested)?.kind;
     return { steps, ...(next ? { next } : {}) };
   }

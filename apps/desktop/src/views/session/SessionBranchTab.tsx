@@ -185,6 +185,8 @@ export const SessionBranchTab = memo(function SessionBranchTab({
   const behindCount = git?.behind ?? 0;
 
   const prToneStyle = pr?.tone && PR_TONE_STYLE[pr.tone];
+  // Its checks say so themselves, a line below.
+  const prState = pr?.tone && pr.tone !== "failed" && pr.tone !== "pending" ? t(prStateKey(pr.tone)) : undefined;
   const checksToneStyle = pr?.checks
     ? pr.checks.failed > 0
       ? sessionStyles.toneDanger
@@ -203,10 +205,14 @@ export const SessionBranchTab = memo(function SessionBranchTab({
                 <span {...stylex.props(sessionStyles.prCardId)} data-tone={pr.tone}>
                   <Icon icon={IconPullRequest} size={13} className={stylex.props(sessionStyles.prCardIcon, prToneStyle).className} />
                   <span {...stylex.props(sharedStyles.mono)}>#{pr.number}</span>
-                  <span {...stylex.props(sessionStyles.prCardSep)} aria-hidden="true">
-                    ·
-                  </span>
-                  <span {...stylex.props(sessionStyles.prCardState, prToneStyle)}>{pr.tone && t(prStateKey(pr.tone))}</span>
+                  {prState && (
+                    <>
+                      <span {...stylex.props(sessionStyles.prCardSep)} aria-hidden="true">
+                        ·
+                      </span>
+                      <span {...stylex.props(sessionStyles.prCardState, prToneStyle)}>{prState}</span>
+                    </>
+                  )}
                 </span>
                 <Tooltip content="GitHub" side="top">
                   <a {...stylex.props(sessionStyles.prCardExt)} href={pr.url} target="_blank" rel="noreferrer" aria-label={`PR #${pr.number}`}>
