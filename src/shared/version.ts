@@ -13,15 +13,26 @@ export interface Release {
 }
 
 const NUMBER = "(0|[1-9]\\d{0,8})";
-const VERSION = new RegExp(`^${NUMBER}\\.${NUMBER}\\.${NUMBER}(?:-beta\\.${NUMBER})?$`);
+const VERSION = new RegExp(`^${NUMBER}\\.${NUMBER}\\.${NUMBER}(-beta\\.\\d+)?$`);
 
-/**
- * A version's numbers, compared left to right; undefined when it is not one. The last is a beta's own number, or
- * Infinity for a release: above every beta of it.
- */
+/** A version's numbers, compared left to right, the last 0 for a beta and 1 for a release; undefined when it is not one. */
 export function parseVersion(value: string): readonly number[] | undefined {
   const match = VERSION.exec(value);
-  return match ? [Number(match[1]), Number(match[2]), Number(match[3]), match[4] === undefined ? Number.POSITIVE_INFINITY : Number(match[4])] : undefined;
+  return match ? [Number(match[1]), Number(match[2]), Number(match[3]), match[4] ? 0 : 1] : undefined;
+}
+
+/** Whether `value` is a version a release may have: X.Y.Z, not one of the old betas. */
+export function isVersion(value: string): boolean {
+  return parseVersion(value)?.[3] === 1;
+}
+
+/** -1, 0 or 1 as version `a` is before, the same as or after `b`; undefined when either is not one. */
+export function compareVersions(a: string, b: string): number | undefined {
+  const x = parseVersion(a);
+  const y = parseVersion(b);
+  if (!x || !y) return undefined;
+  const differs = x.findIndex((part, i) => part !== y[i]);
+  return differs < 0 ? 0 : Math.sign(x[differs]! - y[differs]!);
 }
 
 const buildOf = (release: Release) => (Number.isInteger(release.build) ? release.build : 0);
@@ -31,11 +42,8 @@ const buildOf = (release: Release) => (Number.isInteger(release.build) ? release
  * either version is not one: no update is decided on a version nobody can read.
  */
 export function compareReleases(a: Release, b: Release): number | undefined {
-  const x = parseVersion(a.version);
-  const y = parseVersion(b.version);
-  if (!x || !y) return undefined;
-  const differs = x.findIndex((part, i) => part !== y[i]);
-  return differs < 0 ? Math.sign(buildOf(a) - buildOf(b)) : x[differs]! > y[differs]! ? 1 : -1;
+  const order = compareVersions(a.version, b.version);
+  return order === 0 ? Math.sign(buildOf(a) - buildOf(b)) : order;
 }
 
 /**

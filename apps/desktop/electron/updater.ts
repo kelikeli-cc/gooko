@@ -321,10 +321,9 @@ export function createDesktopUpdater(deps: DesktopUpdaterDeps) {
       // The host first: on the host Mac its answer says which proxy the feed's requests take. Without a host, the
       // system's.
       await deps.refreshProxy().catch(() => undefined);
-      const feed = await readPublicFeed();
+      const read = await readPublicFeed();
       lastCheckedAt = Date.now();
-      // A feed that could not be read is said; no feed set up is not.
-      if (!feed.ok && feed.error) throw new Error(say("feedUnreachable"));
+      if (!read) throw new Error(say("feedUnreachable"));
       phase = isNewerDesktopRelease(current, latestRelease) ? "available" : "idle";
       emit();
       return getState();
@@ -337,19 +336,19 @@ export function createDesktopUpdater(deps: DesktopUpdaterDeps) {
   };
 
   /**
-   * Reads the public feed into `latestRelease` (none published, or not a build for this Mac: undefined). `ok: false`
-   * without an error: no feed is set up.
+   * Reads the public feed into `latestRelease` (none published, or not a build for this Mac: undefined). False when
+   * it could not be read; no feed set up is no failure.
    */
-  const readPublicFeed = async (): Promise<{ ok: boolean; error?: unknown }> => {
-    if (!feedUrl) return { ok: false };
+  const readPublicFeed = async (): Promise<boolean> => {
+    if (!feedUrl) return true;
     const read = ++publicReads;
     try {
       const release = await fetchPublicRelease({ url: feedUrl, fetch: (url, init) => deps.net.fetch(url, init) });
       if (read === publicReads) latestRelease = fits(release);
-      return { ok: true };
+      return true;
     } catch (error) {
       console.warn("public release feed:", error instanceof Error ? error.message : error);
-      return { ok: false, error };
+      return false;
     }
   };
 
@@ -362,7 +361,7 @@ export function createDesktopUpdater(deps: DesktopUpdaterDeps) {
   const refreshPublic = async (): Promise<void> => {
     if (!settled()) return;
     await deps.refreshProxy().catch(() => undefined);
-    if (!settled() || !(await readPublicFeed()).ok || !settled()) return;
+    if (!settled() || !(await readPublicFeed()) || !settled()) return;
     lastCheckedAt = Date.now();
     if (phase !== "error") phase = isNewerDesktopRelease(current, latestRelease) ? "available" : "idle";
     emit();

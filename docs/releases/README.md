@@ -20,8 +20,7 @@ A desktop release is a pushed tag. GitHub Actions builds, signs, notarizes and p
 
 `scripts/desktop-release.mjs plan` stops the run when any of these fails:
 
-- The tag is `vX.Y.Z`, the version in `apps/desktop/package.json` at that commit. Every tag is a release: there are no
-  betas.
+- The tag is `vX.Y.Z`, the version in `apps/desktop/package.json` at that commit.
 - `docs/releases/<version>.md` exists and passes the notes checks.
 - The commit is on `main` or a `release/` branch, and CI passed. On a `release/` branch only, it brings no migration
   that main lacks or has otherwise (below). CI passed when:
@@ -131,9 +130,9 @@ The notes file may be missing in a rehearsal. It still needs the `release` envir
 
 ## Notes files
 
-One file per version, named for it (`0.2.0.md`): `## English` and then `## 简体中文`, nothing before
-them. The same Markdown goes to the release page on GitHub and to the desktop app, which shows it in Settings →
-Updates & about and its first line on the sidebar’s update card. Each language is a small subset of Markdown:
+One file per version, named for it (`0.2.0.md`): `## English` and then `## 简体中文`, nothing before them. The same
+Markdown goes to the release page on GitHub and to the desktop app, which shows it in Settings → Updates & about and
+its first line on the sidebar’s update card. Each language is a small subset of Markdown:
 
 - **Blocks:**
   - An optional paragraph to open (the update card’s line) or to close.

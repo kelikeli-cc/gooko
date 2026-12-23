@@ -8,12 +8,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isVersion, parseVersion } from "../src/shared/version.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ROOT_PKG = join(ROOT, "package.json");
 const DESKTOP_PKG = join(ROOT, "apps/desktop/package.json");
 const IOS_PROJECT = join(ROOT, "apps/ios/project.yml");
-const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/;
 
 function readVersions() {
   const rootPkg = JSON.parse(readFileSync(ROOT_PKG, "utf8"));
@@ -47,14 +47,13 @@ function updateIosProject(yml, marketingVersion, buildVersion) {
   writeFileSync(IOS_PROJECT, next, "utf8");
 }
 
-function nextSemver(current, target) {
-  const match = SEMVER_RE.exec(current);
-  if (!match) throw new Error(`current version "${current}" is not valid semver`);
-  const [, major, minor, patch] = match.map((v, i) => (i > 0 && i < 4 ? Number(v) : v));
+function nextVersionOf(current, target) {
+  if (!isVersion(current)) throw new Error(`current version "${current}" is not X.Y.Z`);
+  const [major, minor, patch] = parseVersion(current);
   if (target === "patch") return `${major}.${minor}.${patch + 1}`;
   if (target === "minor") return `${major}.${minor + 1}.0`;
   if (target === "major") return `${major + 1}.0.0`;
-  if (SEMVER_RE.test(target)) return target;
+  if (isVersion(target)) return target;
   throw new Error(`unsupported target "${target}". Use: build | patch | minor | major | X.Y.Z`);
 }
 
@@ -80,7 +79,7 @@ if (arg === "build") {
   process.exit(0);
 }
 
-const nextVersion = nextSemver(current.root, arg);
+const nextVersion = nextVersionOf(current.root, arg);
 updatePackageVersion(ROOT_PKG, nextVersion);
 updatePackageVersion(DESKTOP_PKG, nextVersion);
 updateIosProject(current.iosYml, nextVersion, nextBuild);

@@ -26,7 +26,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { isDeveloperIdSigned, isStapled, notarizeAndStapleApp, notarizeAndStapleDmg, resolveNotaryAuthArgs } from "../apps/desktop/scripts/codesign.mjs";
 import { desktopReleaseId } from "../apps/desktop/scripts/release-id.mjs";
-import { checkBuildAbove, checkRemoteTag, latestReleaseTitle, listReleases, makesLatest, releaseArgs, releaseTag } from "./desktop-release.mjs";
+import { checkBuildAbove, checkRemoteTag, latestReleaseTitle, listReleases, makesLatest, releaseArgs } from "./desktop-release.mjs";
 import { readNotesArg, releaseNotes, releaseNotesFile } from "./release-notes.mjs";
 
 const require = createRequire(import.meta.url);
@@ -118,25 +118,23 @@ function sha256File(filePath) {
 }
 
 function githubNotesMissing() {
-  if (!opts.dryRun) throw new Error(`--github: docs/releases/${tag.version}.md is missing: the release's notes`);
+  if (!opts.dryRun) throw new Error(`--github: docs/releases/${declared.version}.md is missing: the release's notes`);
   return releaseNotes(opts);
 }
 
 const opts = parseArgs(process.argv.slice(2));
-const tag = opts.tag ? releaseTag(opts.tag) : undefined;
-if (opts.tag && !tag) throw new Error(`--tag: ${opts.tag} is not a release tag (v1.2.3)`);
-if (opts.github && !tag) throw new Error("--github needs --tag: a public release is a pushed tag (docs/releases/README.md)");
-if (tag && tag.version !== readDesktopPkg().version) {
-  throw new Error(`--tag ${tag.tag} is not this build's version, ${readDesktopPkg().version}`);
-}
+const declared = readDesktopPkg();
+const githubTag = `v${declared.version}`;
+if (opts.github && !opts.tag) throw new Error("--github needs --tag: a public release is a pushed tag (docs/releases/README.md)");
+if (opts.tag && opts.tag !== githubTag) throw new Error(`--tag ${opts.tag} is not this build's version, ${githubTag}`);
 // A public release's notes are the ones kept in the repository.
-if (opts.github && (opts.notes !== null || opts.notesZh !== null)) throw new Error(`--github takes its notes from docs/releases/${tag.version}.md`);
-const notes = opts.github ? (releaseNotesFile(tag.version) ?? githubNotesMissing()) : releaseNotes(opts);
+if (opts.github && (opts.notes !== null || opts.notesZh !== null)) throw new Error(`--github takes its notes from docs/releases/${declared.version}.md`);
+const notes = opts.github ? (releaseNotesFile(declared.version) ?? githubNotesMissing()) : releaseNotes(opts);
 if (!opts.dryRun && !opts.github && !opts.installLocal && !opts.syncHost) {
   console.error("error: name where the build goes: --github, --install-local and/or --sync-host <ssh alias> (or use --dry-run).");
   process.exit(1);
 }
-const githubRepo = opts.github ? githubRepoOf(readDesktopPkg().feed) : "";
+const githubRepo = opts.github ? githubRepoOf(declared.feed) : "";
 // The release is its tag's commit, which is what is built, on GitHub already; checked before the long build.
 const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim();
 if (opts.github && !opts.dryRun) {
@@ -145,16 +143,16 @@ if (opts.github && !opts.dryRun) {
   }
   let tagged = "";
   try {
-    tagged = execFileSync("git", ["rev-parse", "--verify", "--quiet", `refs/tags/${tag.tag}^{commit}`], { cwd: ROOT, encoding: "utf8" }).trim();
+    tagged = execFileSync("git", ["rev-parse", "--verify", "--quiet", `refs/tags/${githubTag}^{commit}`], { cwd: ROOT, encoding: "utf8" }).trim();
   } catch {}
-  if (tagged !== head) throw new Error(`--github: ${tag.tag} is not the commit checked out (${head.slice(0, 9)})`);
-  checkRemoteTag(githubRepo, tag.tag, head);
+  if (tagged !== head) throw new Error(`--github: ${githubTag} is not the commit checked out (${head.slice(0, 9)})`);
+  checkRemoteTag(githubRepo, githubTag, head);
   if (!execFileSync("git", ["branch", "-r", "--contains", head], { cwd: ROOT, encoding: "utf8" }).trim()) {
     throw new Error(`--github: push ${head.slice(0, 9)} first: the release is tagged on that commit`);
   }
   const releases = listReleases(githubRepo);
-  if (releases.some((release) => release.tagName === tag.tag && !release.isDraft)) throw new Error(`--github: ${tag.tag} is published already`);
-  checkBuildAbove(readDesktopPkg().build, releases, tag.tag);
+  if (releases.some((release) => release.tagName === githubTag && !release.isDraft)) throw new Error(`--github: ${githubTag} is published already`);
+  checkBuildAbove(declared.build, releases, githubTag);
 }
 if (opts.github && opts.bump) {
   // A release's build is the release workflow's (GOOKO_BUILD, scripts/desktop-release.mjs).
@@ -163,7 +161,7 @@ if (opts.github && opts.bump) {
 if (opts.bump && opts.skipBuild) {
   throw new Error("--bump cannot be combined with --skip-build (built bundle would not match bumped build number)");
 }
-const { version, build } = opts.bump ? bumpDesktopBuild() : readDesktopPkg();
+const { version, build } = opts.bump ? bumpDesktopBuild() : declared;
 
 const run = promisify(execFile);
 const timed = async (label, work) => {
@@ -256,7 +254,6 @@ console.log(
 
 // The public release's manifest, with every file at its GitHub download address.
 const GITHUB_DIR = join(STAGE_DIR, "github");
-const githubTag = tag?.tag ?? "";
 if (opts.github) {
   const asset = (name) => `https://github.com/${githubRepo}/releases/download/${githubTag}/${name}`;
   const githubManifest = {

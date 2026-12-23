@@ -3,8 +3,7 @@
 // reads TAG (v0.2.0), RUN_NUMBER and REHEARSAL ("1": build it, publish nothing) from the environment, checks the
 // release can be made, and writes tag, version and build to $GITHUB_OUTPUT. Nothing is built.
 //
-// - The tag is v<version>, the version apps/desktop/package.json declares at that commit. There are no betas: every
-//   tag is a release.
+// - The tag is v<version>, the version apps/desktop/package.json declares at that commit.
 // - The build is BUILD_BASE + the workflow's run number: rising with every run, the same when a run is re-run. It must
 //   be above every release's build there is: Gooko 0.1.x compares builds alone when its app starts its server's update.
 // - The notes are docs/releases/<version>.md.
@@ -15,7 +14,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { compareReleases, parseVersion } from "../src/shared/version.ts";
+import { compareReleases, compareVersions, releaseOfTag } from "../src/shared/version.ts";
 import { ciPassed } from "./ci-passed.mjs";
 import { releaseNotesFile } from "./release-notes.mjs";
 import { ciJobsSince } from "./verify-changed.mjs";
@@ -24,12 +23,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Builds before the release workflow: v0.1.1 was 203, published from a Mac. */
 export const BUILD_BASE = 203;
-
-/** `{ tag, version }` for a release tag (`v1.2.3`); undefined for any other name. */
-export function releaseTag(tag) {
-  const match = /^v(\d+\.\d+\.\d+)$/.exec(tag);
-  return match && parseVersion(match[1]) ? { tag, version: match[1] } : undefined;
-}
 
 /** The build of the workflow's run `runNumber`. */
 export function releaseBuild(runNumber) {
@@ -61,7 +54,6 @@ export function checkBuildAbove(build, releases, tag) {
  * none.
  */
 export function makesLatest(release, latestTitle) {
-  if (!parseVersion(release.version)) throw new Error(`not a version: ${release.version}`);
   if (latestTitle === undefined) return true;
   const latest = titleRelease(latestTitle);
   const order = latest && compareReleases(release, latest);
@@ -147,22 +139,21 @@ export function plan(env, ports = {}) {
   const { git: gitRun = git, gh: ghRun = gh, notesFile = releaseNotesFile, ciJobs = ciJobsSince } = ports;
   const rehearsal = env.REHEARSAL === "1";
   const pkg = ports.pkg ?? JSON.parse(readFileSync(join(ROOT, "apps/desktop/package.json"), "utf8"));
-  const name = env.TAG?.trim() || (rehearsal ? `v${pkg.version}` : "");
-  const tag = releaseTag(name);
-  if (!tag) throw new Error(`${name || "(no tag)"} is not a release tag (v1.2.3)`);
-  if (tag.version !== pkg.version) {
-    throw new Error(`${tag.tag} is not ${pkg.version}, the version apps/desktop/package.json declares at this commit`);
+  const { version } = pkg;
+  const tag = `v${version}`;
+  if (!rehearsal && env.TAG !== tag) {
+    throw new Error(`${env.TAG || "(no tag)"} is not ${tag}, the version apps/desktop/package.json declares at this commit`);
   }
   const build = releaseBuild(env.RUN_NUMBER);
-  const notes = notesFile(tag.version);
-  if (!notes && !rehearsal) throw new Error(`docs/releases/${tag.version}.md is missing: the release's notes (docs/releases/README.md)`);
+  const notes = notesFile(version);
+  if (!notes && !rehearsal) throw new Error(`docs/releases/${version}.md is missing: the release's notes (docs/releases/README.md)`);
   const repo = env.GITHUB_REPOSITORY;
   if (!repo) throw new Error("GITHUB_REPOSITORY is not set");
   const releases = listReleases(repo, ghRun);
-  if (!rehearsal && releases.some((release) => release.tagName === tag.tag && !release.isDraft)) {
-    throw new Error(`${tag.tag} is published already: a new release is a new tag`);
+  if (!rehearsal && releases.some((release) => release.tagName === tag && !release.isDraft)) {
+    throw new Error(`${tag} is published already: a new release is a new tag`);
   }
-  checkBuildAbove(build, releases, tag.tag);
+  checkBuildAbove(build, releases, tag);
 
   const head = gitRun("rev-parse", "HEAD");
   if (!rehearsal) {
@@ -171,13 +162,13 @@ export function plan(env, ports = {}) {
     if (changed) throw new Error(`the checkout has changes, so the build would not be ${head.slice(0, 9)}:\n${changed}`);
     let tagged = "";
     try {
-      tagged = gitRun("rev-parse", "--verify", "--quiet", `refs/tags/${tag.tag}^{commit}`);
+      tagged = gitRun("rev-parse", "--verify", "--quiet", `refs/tags/${tag}^{commit}`);
     } catch {}
-    if (tagged !== head) throw new Error(`${tag.tag} is not the commit checked out`);
-    checkRemoteTag(repo, tag.tag, head, ghRun);
+    if (tagged !== head) throw new Error(`${tag} is not the commit checked out`);
+    checkRemoteTag(repo, tag, head, ghRun);
     const branches = gitRun("branch", "-r", "--format=%(refname:short)", "--contains", head).split("\n");
     if (!branches.some((branch) => branch === "origin/main" || branch.startsWith("origin/release/"))) {
-      throw new Error(`${tag.tag} (${head.slice(0, 9)}) is on neither main nor a release/ branch`);
+      throw new Error(`${tag} (${head.slice(0, 9)}) is on neither main nor a release/ branch`);
     }
     // A fix on a release/ branch brings no migration of its own: the next release from main would not have it, and a
     // database that ran it could not go there (docs/releases/README.md, "Fixes of a release").
@@ -187,9 +178,8 @@ export function plan(env, ports = {}) {
       const published = new Set(releases.filter((release) => !release.isDraft).map((release) => release.tagName));
       const base = gitRun("tag", "--merged", `${head}^`, "--list", "v[0-9]*")
         .split("\n")
-        .map((name) => releaseTag(name))
-        .filter((release) => release && published.has(release.tag))
-        .sort((a, b) => compareReleases({ version: b.version, build: 0 }, { version: a.version, build: 0 }) ?? 0)[0]?.tag;
+        .filter((name) => releaseOfTag(name) && published.has(name))
+        .sort((a, b) => compareVersions(releaseOfTag(b).version, releaseOfTag(a).version))[0];
       const own = hotfixMigrations(
         gitRun("ls-tree", head, "src/migrations/"),
         gitRun("ls-tree", "origin/main", "src/migrations/"),
@@ -197,15 +187,15 @@ export function plan(env, ports = {}) {
       );
       if (own.length) {
         throw new Error(
-          `${tag.tag} has migrations main lacks (${own.join(", ")}): a fix of a release changes no schema. Delete the tag (git push origin :refs/tags/${tag.tag}), or main's checks will hold it to them`,
+          `${tag} has migrations main lacks (${own.join(", ")}): a fix of a release changes no schema. Delete the tag (git push origin :refs/tags/${tag}), or main's checks will hold it to them`,
         );
       }
     }
     console.log(`CI passed: ${ciPassed({ repo, head, gitRun, ghRun, ciJobs })}`);
   }
 
-  const out = { tag: tag.tag, version: tag.version, build: String(build) };
-  console.log(`${rehearsal ? "Rehearsing" : "Releasing"} Gooko ${tag.version} (${build}) from ${head.slice(0, 9)}`);
+  const out = { tag, version, build: String(build) };
+  console.log(`${rehearsal ? "Rehearsing" : "Releasing"} Gooko ${version} (${build}) from ${head.slice(0, 9)}`);
   if (env.GITHUB_OUTPUT)
     appendFileSync(
       env.GITHUB_OUTPUT,

@@ -32,8 +32,6 @@ test("the skipped release is kept in window-state.json, and anything else there 
     saveWindowState(file, { theme: "dark", dismissedUpdate: "0.2.0-7" });
     assert.deepEqual(loadWindowState(file), { theme: "dark", dismissedUpdate: "0.2.0-7" });
     assert.deepEqual(parseWindowState({ dismissedUpdate: "1.0.0-beta.1-12" }), { dismissedUpdate: "1.0.0-beta.1-12" });
-    // A Mac that had chosen betas: its old choice is gone.
-    assert.deepEqual(parseWindowState({ updateChannel: "beta" }), {});
     for (const dismissedUpdate of [7, "", "0.2.0", "../x-1", "0.2.0-7\n", "a b-1"]) assert.deepEqual(parseWindowState({ dismissedUpdate }), {});
   } finally {
     rmSync(dir, { recursive: true, force: true });

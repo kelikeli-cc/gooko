@@ -33,7 +33,7 @@ latest GitHub release (`gookoReleaseFeed` in `apps/desktop/package.json`, or `GO
 environment), read by the app itself (`public-release.ts`) shortly after it starts, every six hours and when asked,
 whichever server it is connected to. Every file in it is an `https://` address. A pushed release tag publishes one
 (`docs/releases/README.md`): a draft release with its files, then its `latest.json`, then published. Every release goes
-to everyone: there are no betas and no channel to choose. Servers know nothing of desktop builds.
+to everyone. Servers know nothing of desktop builds.
 
 On the host Mac the app reads the public feed and downloads through the proxy Gooko is set to use for everything, if
 any (the server tells the app on its own Mac only, in its answer to `update_proxy`, and not one that needs a password
@@ -47,8 +47,9 @@ refuses; Settings → Computer & devices → Advanced → Repair background serv
 
 Releases are `version+build` (`release.json` beside the server's `package.json`, written when the app is packaged).
 Which is newer is `compareReleases` (`src/shared/version.ts`), as for the desktop app's own update: the version,
-then the build; a hotfix of the version before, built later, is older. The newer app on the Mac is the source: the desktop app records where it runs from
-(`~/.gooko/server/app.json`) and, after it updated itself, starts the server's update from its own copy
+then the build; a hotfix of the version before, built later, is older. The newer app on the Mac is the source: the
+desktop app records where it runs from (`~/.gooko/server/app.json`) and, after it updated itself, starts the server's
+update from its own copy
 (`update --app <…/Gooko.app/Contents/Helpers/Gooko Server.app> --by 03:00`). Settings → Updates & about → Server update
 on any device starts the same. The updater always runs from the newer app's copy, never from the one it replaces.
 

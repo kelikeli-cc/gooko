@@ -72,10 +72,8 @@ describe("desktop updater", () => {
     assert.equal(isNewerDesktopRelease(cur, { version: "0.1.0", build: 3, arch: "arm64", platform: "darwin" }), true);
     assert.equal(isNewerDesktopRelease(cur, { version: "0.1.1", build: 1, arch: "arm64", platform: "darwin" }), true);
     assert.equal(isNewerDesktopRelease(cur, { version: "0.1.0", build: 5, arch: "x64", platform: "darwin" }), false);
-    // A Mac still on one of the old betas gets its release, whatever the builds, and not a hotfix of the version before.
-    const beta = { version: "0.2.0-beta.1", build: 204, arch: "arm64", platform: "darwin" };
-    assert.equal(isNewerDesktopRelease(beta, { version: "0.2.0", build: 205, arch: "arm64", platform: "darwin" }), true);
-    assert.equal(isNewerDesktopRelease(beta, { version: "0.1.2", build: 208, arch: "arm64", platform: "darwin" }), false);
+    // A hotfix of the version before, built later.
+    assert.equal(isNewerDesktopRelease({ ...cur, version: "0.2.0", build: 204 }, { version: "0.1.2", build: 208, arch: "arm64", platform: "darwin" }), false);
 
     assert.equal(
       releaseAssetUrl("https://releases.example.com/Gooko-darwin-arm64.zip", "0.1.0-3"),

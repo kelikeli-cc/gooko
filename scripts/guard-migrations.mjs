@@ -13,7 +13,7 @@ import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { compareReleases } from "../src/shared/version.ts";
+import { compareVersions, releaseOfTag } from "../src/shared/version.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const MIGRATIONS_DIR = "src/migrations";
@@ -62,7 +62,7 @@ export function migrationViolations(head, tags) {
   // The newest release by version, not the one with the most migrations: a fix of an older line may carry one of
   // main's that the newest release has not (docs/releases/README.md), and the newest's databases are behind it.
   const releases = tags.filter((tag) => tag.older);
-  const later = (a, b) => (compareReleases({ version: tagVersion(a.tag), build: 0 }, { version: tagVersion(b.tag), build: 0 }) ?? 0) > 0;
+  const later = (a, b) => compareVersions(releaseOfTag(a.tag).version, releaseOfTag(b.tag).version) > 0;
   const newest = releases.reduce((best, tag) => (!best || later(tag, best) ? tag : best), undefined);
   if (newest && head.baseline > schemaOf(newest)) {
     out.push(
@@ -85,29 +85,20 @@ function treeAt(ref) {
   return { baseline: baselineOf(git("show", `${ref}:${STORE_MIGRATIONS}`)), files };
 }
 
-/** The version a release tag names: `v0.3.0`, and `v0.1.1-203` of the releases before the workflow. */
-export function tagVersion(tag) {
-  return /^v(\d+\.\d+\.\d+)-\d+$/.exec(tag)?.[1] ?? tag.slice(1);
-}
-
 /**
  * Whether a release's databases update to HEAD: its version is at most HEAD's, or it is a later fix of HEAD's line
  * (main still says 0.3.0 when 0.3.1 ships from release/0.3; whatever it releases next is newer than both).
  */
 export function updatesTo(tag, headVersion) {
-  const version = tagVersion(tag);
-  const line = (v) => /^(\d+\.\d+)\./.exec(v)?.[1];
-  if (line(version) !== undefined && line(version) === line(headVersion)) return true;
-  return (compareReleases({ version, build: 0 }, { version: headVersion, build: 0 }) ?? 1) <= 0;
+  const { version } = releaseOfTag(tag);
+  const line = (v) => v.split(".", 2).join(".");
+  return line(version) === line(headVersion) || compareVersions(version, headVersion) <= 0;
 }
-
-/** The release tags: v1.2.3, and the v<version>-<build> of the releases before the workflow. */
-const RELEASE_TAG = /^v\d+\.\d+\.\d+(?:-\d+)?$/;
 
 function main() {
   const names = git("tag", "--list", "v*")
     .split("\n")
-    .filter((name) => RELEASE_TAG.test(name));
+    .filter((name) => releaseOfTag(name));
   if (!names.length) {
     if (process.env.CI) throw new Error("no release tags here: CI checks out with its tags (fetch-depth: 0)");
     console.log("guard-migrations: no release tags here, nothing to compare");

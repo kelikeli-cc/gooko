@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { isVersion } from "../src/shared/version.ts";
 import { findPrivateWord, privateWords } from "./private-words.mjs";
 
 const { values: cli } = parseArgs({
@@ -220,16 +221,15 @@ for (const path of activeFiles) {
 
 // Monorepo version parity: Server, Desktop, and iOS MARKETING_VERSION must stay in lockstep; iOS build is positive int.
 if (touchesAny((p) => p === "package.json" || p === "apps/desktop/package.json" || p === "apps/ios/project.yml")) {
-  const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
   const rootVersion = JSON.parse(readFileSync("package.json", "utf8")).version;
   const desktopVersion = JSON.parse(readFileSync("apps/desktop/package.json", "utf8")).version;
   const iosProjectYml = readFileSync("apps/ios/project.yml", "utf8");
   const iosMarketingVersion = iosProjectYml.match(/^\s*MARKETING_VERSION:\s*"?([^"\n]+)"?\s*$/m)?.[1]?.trim();
   const iosBuildVersion = iosProjectYml.match(/^\s*CURRENT_PROJECT_VERSION:\s*"?([^"\n]+)"?\s*$/m)?.[1]?.trim();
-  if (!SEMVER_RE.test(rootVersion ?? "")) fail(`version: root package.json version "${rootVersion}" is not valid semver`);
+  if (!isVersion(rootVersion)) fail(`version: root package.json version "${rootVersion}" is not X.Y.Z`);
   if (rootVersion !== desktopVersion || rootVersion !== iosMarketingVersion) {
     fail(
-      `version: mismatch across server (${rootVersion}), desktop (${desktopVersion}), and iOS MARKETING_VERSION (${iosMarketingVersion}); run \`pnpm version:bump <semver>\` to align`,
+      `version: mismatch across server (${rootVersion}), desktop (${desktopVersion}), and iOS MARKETING_VERSION (${iosMarketingVersion}); run \`pnpm version:bump <X.Y.Z>\` to align`,
     );
   }
   if (!/^[1-9]\d*$/.test(iosBuildVersion ?? "")) {
