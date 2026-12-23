@@ -91,6 +91,7 @@ export function pairingDesk(options: {
         const tried = store.accounts.tryShortCode(first.slot);
         beacon.refresh();
         if (!tried.ok) return refuse(tried.reason);
+        if (tried.last) console.warn(`pairing: the last try of a short code went to ${address}; it takes no more after this one`);
         const started = pairAsServer(tried.digits, fingerprint, first);
         if (!started) return refuse("unknown");
         exchange = { codeHash: tried.codeHash, proves: started.proves };

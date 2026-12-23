@@ -41,7 +41,11 @@ Run Gooko on a Mac and a user account whose contents you are willing to let an a
   the client accepts a certificate only after the server proved the code. A code works once and for 10 minutes, and 5
   tries end it, from however many addresses; the most a stranger gets at a code is 5 guesses at 7 secret digits, 1 in
   2 million. Someone who can reach the server can use the tries up, so that you need a new code or the QR code; they get
-  nothing else.
+  nothing else. Someone who poses as the server gets one guess at the device each time a person types a code to them, 1
+  in 10 million; the apps never try again by themselves. Making a new code ends the one before it, link and QR code
+  included. The key exchange is our own code around the X25519 of OpenSSL and CryptoKit, checked against the draft's test
+  vectors; its map to the curve does not run in constant time, as the draft asks, which five tries over a network cannot
+  make use of.
 - While a pairing code can be used, a Mac that listens on every interface announces its name and address on the local
   network (Bonjour, `_gooko._tcp`), so that the other device finds it. It stops when the code is used or runs out. Nothing
   announced is trusted.

@@ -170,13 +170,17 @@ export class Accounts {
     // Back in: active once a device of theirs ever paired, otherwise still invited.
     const next = status === "disabled" ? "disabled" : this.#everPaired(id) ? "active" : "invited";
     this.#db.prepare("UPDATE users SET status = ? WHERE id = ?").run(next, id);
-    if (status === "disabled") this.#db.prepare("UPDATE pairing_codes SET used_at = ? WHERE user_id = ? AND used_at IS NULL").run(Date.now(), id);
+    if (status === "disabled") this.#endPairingCodes(id);
     this.#changed();
     return this.user(id);
   }
 
   #everPaired(userId: string): boolean {
     return Boolean(this.#db.prepare("SELECT 1 FROM devices WHERE user_id = ? LIMIT 1").get(userId));
+  }
+
+  #endPairingCodes(userId: string): void {
+    this.#db.prepare("UPDATE pairing_codes SET used_at = ? WHERE user_id = ? AND used_at IS NULL").run(Date.now(), userId);
   }
 
   /** A one-time pairing code for `userId`, valid for `ttlMs`. Only its hash is stored. */
@@ -189,10 +193,14 @@ export class Accounts {
     return code;
   }
 
-  /** An invite for `userId`: a pairing code (for the link) and a short code to type instead. Using either ends both. */
+  /**
+   * An invite for `userId`: a pairing code (for the link) and a short code to type instead. Using either ends both, and
+   * a new invite ends the one before it: whoever makes one again may have shown the last to the wrong person.
+   */
   createInvite(userId: string, ttlMs: number): { code: string; shortCode: string } {
     this.#db.exec("BEGIN");
     try {
+      this.#endPairingCodes(userId);
       const code = this.createPairingCode(userId, ttlMs);
       const shortCode = this.#createShortCode(userId, hash(code));
       this.#db.exec("COMMIT");
@@ -221,7 +229,7 @@ export class Accounts {
   }
 
   /** Counts one try at the short code of a slot and hands out what the exchange needs, while there are tries left. */
-  tryShortCode(slot: string): { ok: true; digits: string; codeHash: string } | { ok: false; reason: "unknown" | "locked" } {
+  tryShortCode(slot: string): { ok: true; digits: string; codeHash: string; last: boolean } | { ok: false; reason: "unknown" | "locked" } {
     const row = this.#db
       .prepare(
         `SELECT s.digits, s.code_hash, s.tries FROM short_codes s JOIN pairing_codes p ON p.code_hash = s.code_hash
@@ -231,7 +239,7 @@ export class Accounts {
     if (!row) return { ok: false, reason: "unknown" };
     if (row.tries >= SHORT_CODE_TRIES) return { ok: false, reason: "locked" };
     this.#db.prepare("UPDATE short_codes SET tries = tries + 1 WHERE slot = ?").run(slot);
-    return { ok: true, digits: row.digits, codeHash: row.code_hash };
+    return { ok: true, digits: row.digits, codeHash: row.code_hash, last: row.tries + 1 >= SHORT_CODE_TRIES };
   }
 
   /** Whether some short code can still be used. */
