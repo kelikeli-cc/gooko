@@ -88,6 +88,7 @@ export const floatingStyles = stylex.create({
   },
   trailing: { flex: "none", paddingInlineStart: 16, fontSize: 12, letterSpacing: "0.04em", color: colors.muted },
   mark: { display: "grid", flex: "none", placeItems: "center", width: 14, height: 14, color: colors.ink },
+  more: { display: "grid", flex: "none", placeItems: "center", width: 14, height: 14, color: colors.muted },
   title: {
     display: "block",
     flex: "none",
