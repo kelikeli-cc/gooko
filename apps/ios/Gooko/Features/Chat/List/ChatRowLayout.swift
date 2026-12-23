@@ -589,7 +589,7 @@ enum ChatRowLayoutEngine {
         case .trigger(let trigger):
             builder.quietLine(
                 key: "notice:\(row.id)", label: trigger.title, body: trigger.body, copyTitle: trigger.title,
-                dotColor: trigger.failed ? .systemRed : nil)
+                dotColor: trigger.failed ? .tertiaryLabel : nil)
         case .runResultCards(let cards, let rest, _):
             builder.runResultCards(rowId: row.id, cards: cards, rest: rest)
         case .compaction(let summary, _):

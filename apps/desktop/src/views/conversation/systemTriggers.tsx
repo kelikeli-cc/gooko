@@ -21,7 +21,7 @@ function JobOutcomeBlock({ job }: { job: JobOutcomeDetail }) {
   return (
     <div {...stylex.props(styles.jobBlock)}>
       <div {...stylex.props(styles.jobHead)}>
-        <span {...stylex.props(styles.jobDot, job.failed ? styles.jobDotFailed : styles.jobDotOk)} aria-hidden="true" />
+        {job.failed && <span {...stylex.props(styles.jobDot)} aria-hidden="true" />}
         <span {...stylex.props(styles.jobName)}>{job.description}</span>
         <span {...stylex.props(styles.jobMeta, job.failed && styles.jobMetaFailed)}>{meta}</span>
       </div>
@@ -91,7 +91,7 @@ export const StandaloneTriggerLine = memo(function StandaloneTriggerLine({
   const t = useT();
   const opens = Boolean(trigger.body) || jobsOf(details).length > 0;
   return (
-    <NotesLine label={triggerWords([trigger.line], t)} dot={anyFailed([trigger.line]) ? "danger" : undefined} itemId={itemId} highlighted={highlighted}>
+    <NotesLine label={triggerWords([trigger.line], t)} dot={anyFailed([trigger.line]) ? "quiet" : undefined} itemId={itemId} highlighted={highlighted}>
       {opens ? <TriggerDetailContent body={trigger.body} details={details} client={client} /> : null}
     </NotesLine>
   );
@@ -135,12 +135,7 @@ const styles = stylex.create({
     height: 6,
     borderRadius: "50%",
     flexShrink: 0,
-  },
-  jobDotOk: {
-    backgroundColor: colors.muted,
-  },
-  jobDotFailed: {
-    backgroundColor: colors.danger,
+    backgroundColor: colors.faint,
   },
   jobName: {
     flexGrow: 1,
@@ -158,7 +153,7 @@ const styles = stylex.create({
     fontVariantNumeric: "tabular-nums",
   },
   jobMetaFailed: {
-    color: colors.danger,
+    color: colors.ink,
   },
   sectionLabel: {
     fontSize: 11.5,
