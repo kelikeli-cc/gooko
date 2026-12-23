@@ -3,8 +3,8 @@
 // their devices, and stay ticked; closing it closes it everywhere. Settings' checklist still lists skipped setup steps.
 
 import * as stylex from "@stylexjs/stylex";
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { Tick } from "@/components/ui/floating";
 import { IconButton } from "@/components/ui/IconButton";
@@ -17,7 +17,7 @@ import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import type { Page } from "../../navigation.ts";
-import { setupQuery } from "../settings/queries.ts";
+import { settingsKeys, setupQuery } from "../settings/queries.ts";
 import { type GuideStepId, guideSteps, modelReady } from "./guideSteps.ts";
 import { ProjectFolderDialog } from "./ProjectFolderDialog.tsx";
 import { reopenSetup } from "./setupSteps.ts";
@@ -193,6 +193,14 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
   const hasTask = useClient(client, () => client.tasks.length > 0 || client.conversations.some((c) => c.kind === "session"));
   const mainId = useClient(client, () => client.conversations.find((c) => c.kind === "main")?.id);
   const { data: setup } = useQuery({ ...setupQuery(client), enabled: owner && Boolean(onboarding?.eligible && !onboarding.dismissed), retry: false });
+  // The first answer proves the model, wherever it was signed in to.
+  const answering = useClient(client, () => client.conversations.some((c) => c.running));
+  const queryClient = useQueryClient();
+  const proven = !setup || modelReady(setup);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: when a turn ends
+  useEffect(() => {
+    if (!answering && !proven) void queryClient.invalidateQueries({ queryKey: settingsKeys.setup });
+  }, [answering]);
   // Closed by default: the card shows the one step to do now; opening it lists every step and the optional ones.
   const [open, setOpen] = useState(() => localStorage.getItem(OPEN_KEY) === "1");
   const [pickingProject, setPickingProject] = useState(false);
@@ -204,7 +212,7 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
   // The step to do now reads stronger than the rest, so the list points somewhere.
   const nextId = steps.find((s) => !s.done)?.id;
   const stepLabel = (id: GuideStepId) => (id === "profile" ? t("guide.step.profile", { name }) : t(STEP_LABELS[id]));
-  const canAskAssistant = Boolean(mainId && (!owner || !setup || modelReady(setup)));
+  const canAskAssistant = Boolean(mainId && (!owner || proven));
   const toggle = () => {
     localStorage.setItem(OPEN_KEY, open ? "0" : "1");
     setOpen(!open);
@@ -215,6 +223,8 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
         void client
           .request("setup_skip", { step: "model", skip: false })
           .then(reopenSetup, (reason) => client.showError(reason instanceof Error ? reason.message : String(reason)));
+      // Signed in but never tested: setup goes on from there.
+      else if (setup?.steps.includes("test")) reopenSetup();
       else onPage({ kind: "settings", section: "models" });
     },
     profile: () => mainId && onPage({ kind: "conversation", id: mainId }),

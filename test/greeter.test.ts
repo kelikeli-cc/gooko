@@ -10,7 +10,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function fakes(model: string) {
   const sent: string[] = [];
-  const row = { id: "main_u1", kind: "main", status: "ready", model };
+  const row = { id: "main_u1", kind: "main", status: "ready", model, userId: "u1" };
   const store = { conversation: (id: string) => (id === row.id ? row : undefined), hasMessages: () => sent.length > 0 } as unknown as Store;
   const host = {
     isBusy: () => false,
@@ -101,14 +101,15 @@ test("a sign-in while the provider list is being read is not lost", async () => 
 test("on a new install a sign-in is not enough: the greeting waits for a passing connectivity test", async () => {
   const { row, store, host, sent } = fakes("local/m");
   let tested = "";
-  const greeter = new Greeter({ store, host, signedIn: async () => ["local"], proven: (model) => tested === model, stopped: () => false });
+  const language = () => "Simplified Chinese";
+  const greeter = new Greeter({ store, host, signedIn: async () => ["local"], proven: (model) => tested === model, stopped: () => false, language });
   greeter.schedule(row.id, 0);
   await wait(20);
   assert.deepEqual(sent, []);
   tested = "local/m";
   greeter.poke();
   await wait(850);
-  assert.deepEqual(sent, ["main_u1 /gooko-greet"]);
+  assert.deepEqual(sent, ["main_u1 /gooko-greet Simplified Chinese"]);
 });
 
 test("a failing provider list greets as before", async () => {

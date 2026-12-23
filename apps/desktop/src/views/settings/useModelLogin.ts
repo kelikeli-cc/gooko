@@ -51,24 +51,29 @@ export function useModelLogin(
   const loginRef = useRef<ModelLoginView | undefined>(undefined);
   loginRef.current = login;
   const closedRef = useRef(false);
-  /** The caller was told about this login's result (once, when its models are in or when left before). */
-  const toldRef = useRef(false);
-  const cancel = (view: ModelLoginView | undefined) => {
-    if (view && !loginEnded(view.state)) void client.request("model_auth", { action: "cancel", loginId: view.loginId }).catch(() => undefined);
-  };
+  /** Logins the caller was told are done: each once, when its models are in or when left before. */
+  const toldRef = useRef(new Set<string>());
   const signedInRef = useRef(onSignedIn);
   signedInRef.current = onSignedIn;
-  const tell = () => {
-    if (toldRef.current) return;
-    toldRef.current = true;
+  const tell = (loginId: string) => {
+    if (toldRef.current.has(loginId)) return;
+    toldRef.current.add(loginId);
     signedInRef.current();
+  };
+  const cancel = (view: ModelLoginView | undefined) => {
+    if (!view || loginEnded(view.state)) return;
+    void client
+      .request<ModelLoginView>("model_auth", { action: "cancel", loginId: view.loginId })
+      // Too late to stop it: the sign-in is saved, so the caller hears of it.
+      .then((ended) => ended.state === "done" && tell(ended.loginId))
+      .catch(() => undefined);
   };
   // The view goes (Back, close, another page): the login ends on the server too, and one already saved is told at once,
   // with the models there are.
   const leave = () => {
     closedRef.current = true;
     cancel(loginRef.current);
-    if (loginRef.current?.state === "done") tell();
+    if (loginRef.current?.state === "done") tell(loginRef.current.loginId);
   };
   // Set again on mount, as StrictMode runs the cleanup once in development.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on unmount only
@@ -89,7 +94,6 @@ export function useModelLogin(
     setBusy(true);
     setError("");
     setAnswer("");
-    toldRef.current = false;
     openedRef.current = undefined;
     try {
       const started = await client.request<ModelLoginView>("model_auth", { action: "start", provider: target.id, method: how });
@@ -154,7 +158,7 @@ export function useModelLogin(
   const settled = login?.state === "done" && !login.refreshing;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per finished login, with its models fetched
   useEffect(() => {
-    if (settled) tell();
+    if (settled) tell(login.loginId);
   }, [settled]);
 
   const submit = async (event?: FormEvent, value = answer) => {
@@ -169,7 +173,7 @@ export function useModelLogin(
       const next = await client.request<ModelLoginView>("model_auth", { action: "answer", loginId: login.loginId, promptId: prompt.id, value });
       if (closedRef.current || attempt !== startRef.current) {
         // Back came too late to stop it: the sign-in is saved, so the caller still hears of it.
-        if (next.state === "done") tell();
+        if (next.state === "done") tell(next.loginId);
         return;
       }
       setLogin(next);

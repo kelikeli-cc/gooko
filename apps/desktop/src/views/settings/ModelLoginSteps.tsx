@@ -13,7 +13,7 @@ import { colors, layout, motion, radii, shadows } from "@/theme/tokens.stylex";
 import { ProviderMark } from "../../components/ProviderMark.tsx";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
-import { accountName, type LoginStep, loginNotice } from "./loginFlow.ts";
+import { accountName, type LoginStep, loginIntro, loginNotice } from "./loginFlow.ts";
 import { doneOnHost, errorWords, noticeWords, questionWords, wayWords } from "./loginWords.ts";
 import { type ModelLoginFlow, openPage } from "./useModelLogin.ts";
 
@@ -46,6 +46,13 @@ const STATUS: Partial<Record<LoginStep, PlainMessageKey>> = {
   finishing: "modelAuth.finishing",
 };
 
+const INTROS: Record<NonNullable<ReturnType<typeof loginIntro>>, PlainMessageKey> = {
+  browser: "modelAuth.introBrowser",
+  address: "modelAuth.introAddress",
+  code: "modelAuth.introCode",
+  device: "modelAuth.introDevice",
+};
+
 /** The title and the sentence under it. */
 export function useLoginHead(flow: ModelLoginFlow): { title: string; intro?: string } {
   const t = useT();
@@ -54,18 +61,8 @@ export function useLoginHead(flow: ModelLoginFlow): { title: string; intro?: str
   const name = accountName(provider, method);
   if (method === "api_key")
     return { title: t("modelAuth.titleKey", { name }), intro: flow.onHost ? t("modelAuth.introKey") : t("modelAuth.introKeyRemote", { host: flow.host }) };
-  // From another computer the browser ends on an address only the host can open.
-  const browser: PlainMessageKey = flow.onHost ? "modelAuth.introBrowser" : step === "browser" ? "modelAuth.introAddress" : "modelAuth.introCode";
-  const intro: Partial<Record<LoginStep, PlainMessageKey>> = {
-    connecting: browser,
-    browser,
-    finishing: browser,
-    done: browser,
-    code: "modelAuth.introCode",
-    device: "modelAuth.introDevice",
-  };
-  const key = intro[step];
-  return { title: t("modelAuth.titleProvider", { name }), intro: key && t(key) };
+  const intro = step === "failed" || step === "choose" || step === "answer" ? undefined : loginIntro(flow.login, flow.onHost);
+  return { title: t("modelAuth.titleProvider", { name }), intro: intro && t(INTROS[intro]) };
 }
 
 /** `action`: the step's button (useLoginAction) where there is no footer for it; the way out then stays under it. */

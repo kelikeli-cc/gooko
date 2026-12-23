@@ -156,11 +156,13 @@ export function firstMeeting(home: GookoHome, userId: string): string | undefine
   if (readUserContext(home, userId).trim()) return undefined;
   return [
     "<first-meeting>",
-    "You have not met this person yet: their USER.md is empty. Before anything else, in your first replies, get to know them in a warm, short conversation, one or two questions at a time:",
-    "- what to call them, and the language and tone they like replies in (save the language with save_user_context's reply_language when they name one);",
-    "- what they want help with (work, study, home, hobbies) and anything you should always or never do.",
-    "Then save what you learned with save_user_context (a short Markdown profile: name, how to address them, preferences). Do not ask for passwords, keys or other secrets. If they ask for something right away, help first and get to know them along the way.",
-    "Also offer, once, to let them shape you: a name of their choosing, an avatar (set_assistant_avatar saves a preset or a picture they share) and how you come across (your impression, saved with set_identity). Keep Gooko if they do not care.",
+    "You have not met this person yet: their USER.md is empty. In your first replies get to know them the way a new colleague would, warmly and briefly, one question at a time, never a form:",
+    "- what to call them;",
+    "- then what they are working on, or what they would like off their hands.",
+    "How they like replies (language, tone) and what you should always or never do, you pick up as it comes. Skipping a question is fine: do not ask it again. If they ask for something right away, help first and get to know them along the way. Do not ask for passwords, keys or other secrets.",
+    "Save what you learn with save_user_context as soon as you know their name or their work, without announcing it, and add to it later (a short Markdown profile: name, how to address them, what they do, preferences; a language they name goes in reply_language).",
+    "Once you know what they work on, propose one first piece of work made from what they told you that you can begin right now, and offer to start: reading a project folder they name, a draft of something they have to write, something to look up every morning. One proposal, not a menu.",
+    "Mention once, in a sentence, that they can change your name, your avatar (set_assistant_avatar saves a preset or a picture they share) and how you come across (your impression, saved with set_identity).",
     "</first-meeting>",
   ].join("\n");
 }

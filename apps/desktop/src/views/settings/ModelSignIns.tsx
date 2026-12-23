@@ -45,6 +45,11 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const load = () => listQuery.refetch();
+  // What is still to set up follows from the sign-ins.
+  const changed = () => {
+    void queryClient.invalidateQueries({ queryKey: settingsKeys.setup });
+    onChanged();
+  };
 
   // Signing out or switching the Pi link answers with what changed; the provider (or "pi") is what is busy.
   const action = useMutation({
@@ -52,7 +57,7 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
     onSuccess: (next) => {
       queryClient.setQueryData<ModelAuthList>(settingsKeys.modelAuth, (prev) => (prev ? { ...prev, ...next } : prev));
       void queryClient.cancelQueries({ queryKey: settingsKeys.modelAuth });
-      onChanged();
+      changed();
     },
   });
   const busy = action.isPending ? action.variables.key : undefined;
@@ -212,7 +217,7 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
           onClose={() => setDialog(undefined)}
           onSignedIn={() => {
             void load();
-            onChanged();
+            changed();
           }}
         />
       )}

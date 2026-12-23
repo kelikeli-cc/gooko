@@ -105,8 +105,11 @@ const restoreOwn = (home: GookoHome): void => {
 export function piLinkState(home: GookoHome, userHome = homedir()): PiLinkState {
   const source = hostPiAuth(userHome);
   const linked = linkTarget(gookoAuth(home)) === source;
-  const exists = existsSync(source);
-  return { available: exists || linked, linked, dangling: linked && !exists };
+  const size = statSync(source, { throwIfNoEntry: false })?.size;
+  const exists = size !== undefined;
+  // Nobody signed in to that Pi (`{}`, with or without a line end): there is nothing to use.
+  const holds = exists && size > 3;
+  return { available: holds || linked, linked, dangling: linked && !exists };
 }
 
 /** Links Gooko's sign-ins to the host's Pi; Gooko's own file is kept aside, not deleted. */

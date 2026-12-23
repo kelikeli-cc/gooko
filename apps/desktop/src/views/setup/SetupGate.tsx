@@ -3,7 +3,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "@/components/ui/Toaster";
 import type { SetupStatus } from "../../../../../src/setup/types.ts";
 import { type GookoClient, useClient } from "../../client.ts";
@@ -12,7 +12,7 @@ import { useT } from "../../i18n.ts";
 import { resetModels } from "../../models.ts";
 import { styles as onboarding } from "../Onboarding.styles.ts";
 import { OnboardingHead, OnboardingShell } from "../onboarding/OnboardingShell.tsx";
-import { modelAuthQuery } from "../settings/queries.ts";
+import { modelAuthQuery, settingsKeys } from "../settings/queries.ts";
 import { setupStyles } from "./FirstRunSetup.styles.ts";
 import { useSetup } from "./loadSetup.ts";
 import { SignInFoot } from "./SignInFoot.tsx";
@@ -23,40 +23,55 @@ const FIRST_CHECK_WAIT_MS = 4000;
 /** A quick answer never shows the page that waits for it. */
 const SLOW_MS = 150;
 
+/** The computer paired with in this window, as the welcome screen knows it. */
+export interface PairedHost {
+  /** The way to it had a page of its own, which setup counts as its first step. */
+  readonly ownStep: boolean;
+  readonly remote: boolean;
+}
+
 export function SetupGate({
   client,
   connected,
   waitForFirstCheck = false,
-  hostStep = false,
+  host,
   children,
 }: {
   client: GookoClient;
   connected: boolean;
   /** True right after pairing in this window: wait briefly for `setup_status` instead of flashing the workspace first. */
   waitForFirstCheck?: boolean;
-  /** The computer was a step of its own just now, so the account is the second. */
-  hostStep?: boolean;
+  host?: PairedHost;
   children: ReactNode;
 }) {
   const t = useT();
-  const owner = useClient(client, () => client.selfInfo?.user?.role === "owner");
+  const hostStep = host?.ownStep ?? false;
+  // The role goes with the connection; setup keeps its place while that comes back.
+  const role = useClient(client, () => client.selfInfo?.user?.role);
+  const lastRole = useRef(role);
+  if (role) lastRole.current = role;
+  const owner = lastRole.current === "owner";
   const isLocal = useClient(client, () => client.isLocal);
-  // Not known for a moment after pairing: said only once it is.
   const { host: hostName } = useHostPlace(client);
-  const remote = useClient(client, () => Boolean(client.selfInfo ?? client.connection) && !client.isLocal);
+  // The connection doesn't say which computer it is until it is up; the pairing knew.
+  const remote = useClient(client, () => (client.selfInfo || client.connection || !host ? !client.isLocal : host.remote));
   const [status, setStatus] = useState<SetupStatus | undefined>();
   const [checked, setChecked] = useState(false);
   const [later, setLater] = useState(false);
   // Settings' checklist asks for setup again.
   const [asked, setAsked] = useState(0);
+  const reopened = useRef(0);
+  const connectedRef = useRef(connected);
+  connectedRef.current = connected;
   useEffect(
     () =>
       onReopenSetup(() => {
-        setLater(false);
-        setAsked((n) => n + 1);
+        if (connectedRef.current) setAsked((n) => n + 1);
+        else toast.error(t("status.offline"));
       }),
-    [],
+    [t],
   );
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     if (!connected || !owner) return;
@@ -64,26 +79,48 @@ export function SetupGate({
     void client.request<SetupStatus>("setup_status").then(
       (next) => {
         if (!current) return;
-        setStatus(next);
+        // Asked again after a lost connection: the page that says all is ready is still to be left by its button.
+        const again = reopened.current === asked;
+        setStatus((prev) => (again && prev?.steps.length && !next.steps.length && next.lastTest?.ok ? { ...next, steps: prev.steps } : next));
         setChecked(true);
+        // Opened again with what is true now, not with the steps it was left at.
+        if (reopened.current !== asked) setLater(false);
+        reopened.current = asked;
+        queryClient.setQueryData(settingsKeys.setup, next);
       },
       // No answer (the connection dropped): stop holding the gate and surface the error when explicitly reopened.
       (reason) => {
-        if (!current) return;
-        setChecked(true);
-        if (asked > 0) toast.error(reason instanceof Error ? reason.message : String(reason));
+        if (current) setChecked(true);
+        // Said now and over with: it must not open by itself once the connection is back.
+        if (reopened.current === asked) return;
+        reopened.current = asked;
+        toast.error(reason instanceof Error ? reason.message : String(reason));
       },
     );
     return () => {
       current = false;
     };
-  }, [client, connected, owner, asked]);
+  }, [client, connected, owner, asked, queryClient]);
 
   // A sign-in or a new default model: the workspace asks for the models again when it comes back.
-  const onStatus = useCallback((next: SetupStatus) => {
-    resetModels();
-    setStatus(next);
-  }, []);
+  const onStatus = useCallback(
+    (next: SetupStatus) => {
+      resetModels();
+      setStatus(next);
+      queryClient.setQueryData(settingsKeys.setup, next);
+    },
+    [queryClient],
+  );
+  // Signed in or out, or another model chosen, within the model step: the step goes on by itself, so only what it starts from is kept.
+  const onModels = useCallback(
+    (models: SetupStatus["models"]) => {
+      resetModels();
+      setStatus((prev) => prev && { ...prev, models });
+      void queryClient.invalidateQueries({ queryKey: settingsKeys.setup });
+      void queryClient.invalidateQueries({ queryKey: settingsKeys.modelAuth });
+    },
+    [queryClient],
+  );
   const onLater = useCallback(() => {
     resetModels();
     setLater(true);
@@ -91,16 +128,24 @@ export function SetupGate({
 
   // Back to the welcome screen, to choose again. Leaving this computer's own server costs nothing: "Get started" returns
   // to it. Another computer would want a new pairing link, so there it is left in Settings.
+  const [leaving, setLeaving] = useState(false);
   const leaveHost = useCallback(async () => {
+    setLeaving(true);
     try {
       await client.unpair();
     } catch (reason) {
       toast.error(reason instanceof Error ? reason.message : String(reason));
+      setLeaving(false);
     }
   }, [client]);
+  const leaveForLater = useCallback(() => {
+    // Until it is opened again, the server looks after the first model.
+    void client.request("setup_skip", { step: "model" }).catch(() => undefined);
+    onLater();
+  }, [client, onLater]);
+  const onLeave = asked > 0 ? leaveForLater : remote ? undefined : () => void leaveHost();
 
   // The first page's list is asked for along with the step, not after it.
-  const queryClient = useQueryClient();
   useEffect(() => {
     if (waitForFirstCheck && connected && owner) void queryClient.query(modelAuthQuery(client)).catch(() => undefined);
   }, [waitForFirstCheck, connected, owner, queryClient, client]);
@@ -128,7 +173,9 @@ export function SetupGate({
     <OnboardingShell
       stage={hostStep ? { at: 2, of: 3 } : { at: 1, of: 2 }}
       preview={{ remote, host: "done", account: "pending" }}
-      onBack={remote ? undefined : () => void leaveHost()}
+      onBack={onLeave}
+      backDisabled={leaving}
+      offline={status !== undefined && !connected}
     >
       {slow ? (
         <div {...stylex.props(setupStyles.step)}>
@@ -153,9 +200,12 @@ export function SetupGate({
       steps={steps}
       hostStep={hostStep}
       onStatus={onStatus}
+      onModels={onModels}
+      connected={connected}
       onLater={onLater}
       still={slow}
-      onLeave={asked > 0 ? onLater : isLocal ? leaveHost : undefined}
+      onLeave={onLeave}
+      leaving={leaving}
     />
   );
 }

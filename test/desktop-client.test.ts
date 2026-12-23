@@ -465,12 +465,18 @@ test("older history the host could not be sent, the connection going before its 
   stop();
 });
 
-test("the computer in hand stays the one in hand while its server is away, also when paired by a network address", async (ctx) => {
+test("whether the server is on this computer is remembered while the connection is down, and forgotten once unpaired", async (ctx) => {
   const { client, bridge } = await fakeClient(ctx, () => {});
   bridge.onStatus("connected");
-  bridge.onMessage({ t: "welcome", conversations: [], projects: [], self: { isLocal: true } } as unknown as ServerMessage);
+  bridge.onMessage({
+    t: "welcome",
+    conversations: [],
+    projects: [],
+    self: { deviceId: "d1", deviceName: "Mac", platform: "macos", isLocal: true, user: { id: "owner", name: "Alice", role: "owner" } },
+  } as ServerMessage);
   assert.equal(client.isLocal, true);
   bridge.onStatus("offline");
+  bridge.onStatus("connecting");
   assert.equal(client.isLocal, true);
   bridge.onStatus("unpaired");
   assert.equal(client.isLocal, false);

@@ -25,14 +25,12 @@ export function NetworkStep({
   status,
   why,
   onDone,
-  onBack,
 }: {
   client: GookoClient;
   status: SetupStatus;
   /** Why the step is here, under its title. */
   why: string;
   onDone: () => Promise<unknown>;
-  onBack?: () => void;
 }) {
   const t = useT();
   const envLocked = status.network.source === "env";
@@ -94,8 +92,7 @@ export function NetworkStep({
       if (!envLocked) {
         await client.request("save_settings", { httpProxy, ...(httpProxy ? { httpProxyScope: scope } : {}) });
       }
-      if (onBack) onBack();
-      else await onDone();
+      await onDone();
     } catch (err) {
       if (mountedRef.current) setError(errorText(err));
     } finally {

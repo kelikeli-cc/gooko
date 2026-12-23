@@ -20,6 +20,7 @@ import { GookoFace } from "./onboarding/GookoFace.tsx";
 import { shellStyles } from "./onboarding/OnboardingShell.styles.ts";
 import { OnboardingHead, OnboardingShell } from "./onboarding/OnboardingShell.tsx";
 import { loadSetup } from "./setup/loadSetup.ts";
+import type { PairedHost } from "./setup/SetupGate.tsx";
 
 type Step = "choose" | "local" | "remote";
 
@@ -36,11 +37,11 @@ interface Props {
   client: GookoClient;
   status: ConnectionStatus;
   pendingPairLink?: SafePairLink;
-  /** Said before connecting: whether the way here had a page of its own, which setup then counts as its first step. */
-  onHostStep: (seen: boolean) => void;
+  /** Said before connecting: which computer it is, before the connection can tell. */
+  onHost: (host: PairedHost) => void;
 }
 
-export function Onboarding({ client, status, pendingPairLink, onHostStep }: Props) {
+export function Onboarding({ client, status, pendingPairLink, onHost }: Props) {
   const t = useT();
   const [step, setStep] = useState<Step>(() => (pendingPairLink ? "remote" : "choose"));
   const [navDir, setNavDir] = useState<"forward" | "back" | null>(null);
@@ -128,7 +129,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
   const connectLocal = async () => {
     setLocalBusy(true);
     setLocalError("");
-    onHostStep(step !== "choose");
+    onHost({ ownStep: step !== "choose", remote: false });
     try {
       await client.localConnect();
     } catch (reason) {
@@ -144,7 +145,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
     setLocalBusy(true);
     setLocalError("");
     setInstallStep("copying");
-    onHostStep(true);
+    onHost({ ownStep: true, remote: false });
     try {
       await client.localInstall(setInstallStep);
       setInstallStep(undefined);
@@ -161,7 +162,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
   const submitRemote = async () => {
     if (!parsedLink) return;
     setRemoteBusy(true);
-    onHostStep(true);
+    onHost({ ownStep: true, remote: true });
     setRemoteError("");
     try {
       await client.pair(parsedLink.link);
@@ -187,6 +188,10 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
     if (fromExternal) {
       client.consumePairLink();
       setFromExternal(false);
+      // Turned down: the next way in starts from an empty field, not from this link again.
+      setLink("");
+      setRemoteError("");
+      setTried([]);
     }
     setLocalError("");
     setPasteEmpty(false);

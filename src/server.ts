@@ -584,7 +584,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
               t: "ack",
               key: message.key,
               status: "failed",
-              error: errorText(error, clientCtx.language),
+              error: errorText(error, clientCtx.language, clientCtx.role === "owner"),
             });
           }
         case "request":
@@ -687,7 +687,7 @@ export function startServer(options: ServerOptions): Promise<RunningServer> {
             // The address the server listens on now (the setting says what it is to be).
             return reply({ ...(result as Record<string, unknown>), listenAddress: listeningAddress() });
           } catch (error) {
-            return send({ t: "response", key: message.key, error: errorText(error, clientCtx.language) });
+            return send({ t: "response", key: message.key, error: errorText(error, clientCtx.language, clientCtx.role === "owner") });
           }
         default:
           return send({ t: "error", message: "unexpected message" });

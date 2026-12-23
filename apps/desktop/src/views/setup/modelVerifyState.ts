@@ -3,7 +3,7 @@
 
 import type { ModelTest } from "../../../../../src/model-auth/types.ts";
 import type { SetupStatus, SetupStep } from "../../../../../src/setup/types.ts";
-import { recommendedModel } from "./featuredSignIns.ts";
+import { recommendedModel } from "../../../../../src/shared/recommended-model.ts";
 
 /** Visual steps in the setup stepper: server `model` and `test` collapse into one `model` step. */
 export type VisibleSetupStep = "git" | "network" | "model";
@@ -57,6 +57,27 @@ export function hasAnySignIn(models: Pick<SetupStatus["models"], "providers" | "
   return models.unknown === true || models.providers.length > 0;
 }
 
+const sameProviders = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id) => b.includes(id));
+
+/** Whether a status asked for again says otherwise than the step knows. A list that could not be read says nothing. */
+export function signInsMoved(
+  state: Pick<ModelVerifyState, "phase">,
+  known: readonly string[],
+  next: Pick<SetupStatus["models"], "providers" | "unknown">,
+): boolean {
+  if (next.unknown || state.phase === "verified") return false;
+  if (state.phase === "unsigned") return next.providers.length > 0;
+  return next.providers.length === 0 || !sameProviders(known, next.providers);
+}
+
+/**
+ * Whether sign-ins read again change nothing for the step: a reconnect and the sign-in's own page can both report the
+ * same one, and the second must not stop the test the first started.
+ */
+export function sameSignIns(state: Pick<ModelVerifyState, "phase">, known: readonly string[], next: readonly string[]): boolean {
+  return (state.phase === "testing" || state.phase === "verified") && sameProviders(known, next);
+}
+
 export function initialModelVerifyState(models: Pick<SetupStatus["models"], "providers" | "unknown" | "main" | "mainReachable">): ModelVerifyState {
   if (!hasAnySignIn(models)) {
     return { phase: "unsigned", model: "", autoTestPending: false, error: "" };
@@ -108,6 +129,8 @@ export function reduceModelVerify(state: ModelVerifyState, event: ModelVerifyEve
       }
       // Pre-fill the picker in UI state only (never auto-saved or auto-tested).
       const first = recommendedModel(event.models);
+      // Nothing to pick (the provider's own list did not come): said so, with a way to ask again.
+      if (!first) return { ...base, phase: "failed", model: "", autoTestPending: false, result: undefined, error: "" };
       return { ...base, model: first ? modelRefOf(first) : "", autoTestPending: false };
     }
 
