@@ -8,7 +8,7 @@ import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { MemoryFlowStrip } from "./MemoryFlowStrip.tsx";
 import { SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { settingsStyles } from "./settings.styles.ts";
-import { type MemorySwitchKey, memorySwitchRows, serverSaves } from "./settingsRules.ts";
+import { type MemorySwitchKey, memorySwitchRows } from "./settingsRules.ts";
 import type { SettingsSnapshotController } from "./useSettingsSnapshot.ts";
 
 const TEXT: Record<MemorySwitchKey, { readonly title: PlainMessageKey; readonly hint: PlainMessageKey }> = {
@@ -31,8 +31,8 @@ export function MemorySettingsSection({ client, controller }: { client: GookoCli
     };
   }, []);
 
-  const rows = serverSaves(snapshot, "memory") ? memorySwitchRows(owner, snapshot?.settings) : [];
-  if (rows.length === 0) return null;
+  if (!snapshot) return null;
+  const rows = memorySwitchRows(owner, snapshot.settings);
 
   const save = async (key: MemorySwitchKey, enabled: boolean) => {
     setPicked((cur) => ({ ...cur, [key]: enabled }));
@@ -43,7 +43,7 @@ export function MemorySettingsSection({ client, controller }: { client: GookoCli
     }
   };
 
-  const effectiveStates = Object.fromEntries(rows.map((row) => [row.key, picked[row.key] ?? row.checked])) as Partial<Record<MemorySwitchKey, boolean>>;
+  const effectiveStates = Object.fromEntries(rows.map((row) => [row.key, picked[row.key] ?? row.checked])) as Record<MemorySwitchKey, boolean>;
 
   return (
     <>

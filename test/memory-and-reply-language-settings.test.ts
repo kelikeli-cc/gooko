@@ -88,8 +88,6 @@ test("the settings snapshot carries the memory switches for everyone, and each p
   await saveSettingsRequest(ctx, { replyLanguage: "Simplified Chinese" }, client(bob.id, "member"));
   assert.equal(settingsSnapshot(home, store, bob.id, { devices: [] }).replyLanguage, "Simplified Chinese");
   assert.equal("replyLanguage" in settingsSnapshot(home, store, TEST_USER, { devices: [] }), false);
-  // Said, so an app shows these controls to this server and not to one from before them.
-  assert.deepEqual(settingsSnapshot(home, store, TEST_USER, { devices: [] }).saves, ["memory", "replyLanguage"]);
 });
 
 test("a person saves only their own reply language; empty or null goes back to the one they write in", async () => {

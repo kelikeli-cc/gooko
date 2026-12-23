@@ -22,7 +22,7 @@ export function tintStyle(tint: AssistantTint, isDark: boolean) {
   return styles.tint(bubble, bubbleHover, isDark ? `color-mix(in oklab, ${send} 14%, transparent)` : "transparent", send, onSend);
 }
 
-/** `tint`: the assistant's from the server; without it (an older server, an assistant since deleted) one of its own. */
+/** `tint`: the assistant's from the server; without it (an assistant since deleted) one of its own. */
 export function chatColors(conversationId: string, tint: AssistantTint | undefined, isDark: boolean) {
   if (isMainId(conversationId)) return isDark ? darkBubbleMain : lightBubbleMain;
   const assistant = parseAssistantConversationId(conversationId);

@@ -180,7 +180,7 @@ interface ProjectedEntryBase {
 
 /**
  * One stored entry of a conversation projected for clients (protocol v12): strict discriminated union by `kind`.
- * Raw Pi JSONL stays untouched in SQLite (D10); hidden runtime plumbing emits a minimal `{ seq, id, kind: "hidden" }`
+ * Raw Pi JSONL stays untouched in SQLite; hidden runtime plumbing emits a minimal `{ seq, id, kind: "hidden" }`
  * placeholder so clients keep contiguous `seq` range algebra in their local history caches.
  */
 export type ProjectedEntry =
@@ -806,8 +806,7 @@ export interface ProjectDetail {
   readonly inherited: {
     readonly branchPrefix: string;
     readonly worktreeRoot: string;
-    /** Absent: a server from before, which cannot save it either. */
-    readonly autoFollowPrs?: boolean;
+    readonly autoFollowPrs: boolean;
   };
 }
 
@@ -1063,8 +1062,8 @@ export interface AutomationStatusResponse {
   readonly browser: {
     readonly settings: AutomationControlSettings;
     readonly available: boolean;
-    /** A browser cua-driver can use (Google Chrome, Microsoft Edge or Brave) is on the host; missing from a server that does not say. */
-    readonly chrome?: boolean;
+    /** A browser cua-driver can use (Google Chrome, Microsoft Edge or Brave) is on the host. */
+    readonly chrome: boolean;
     readonly running: boolean;
     readonly profileDir: string;
     readonly tabCount: number;
@@ -1102,10 +1101,8 @@ export interface McpOAuthConfig {
   readonly clientSecret?: string;
   readonly callbackPort?: number;
   readonly callbackUrl?: string;
-  readonly clientName?: string;
   readonly clientRegistration?: "auto" | "dcr" | "cimd";
   readonly scope?: string;
-  readonly authServerMetadataUrl?: string;
 }
 
 export interface McpServerConfig {
@@ -1462,7 +1459,7 @@ export interface QuestionAttentionPayload {
   readonly questions: readonly PendingDecisionQuestion[];
 }
 
-/** One unresolved owner-attention item in `Dock.attention` (persisted in SQLite `attention` table, P3). */
+/** One unresolved owner-attention item in `Dock.attention` (persisted in SQLite `attention` table). */
 export type AttentionItem =
   | {
       readonly id: string;
@@ -1493,12 +1490,12 @@ export type AttentionItem =
       readonly payload: PendingSecretRequest;
     };
 
-/** Non-blocking configuration notices docked above the composer (D8: never block turns or wake gates). */
+/** Non-blocking configuration notices docked above the composer (they never block turns or wake gates). */
 export type DockNotice =
   | { readonly kind: "routine_secret"; readonly routine: string; readonly name: string; readonly secrets: readonly string[] }
   | { readonly kind: "mcp_signin"; readonly server: string; readonly at: number; readonly resumes?: boolean };
 
-/** Unified composer dock state replaced atomically on `snapshot` and `gooko_dock` live events (P3, Design §6). */
+/** Unified composer dock state replaced atomically on `snapshot` and `gooko_dock` live events. */
 export interface Dock {
   readonly queue: readonly QueuedMessage[];
   readonly handoff: readonly HandoffMessage[];

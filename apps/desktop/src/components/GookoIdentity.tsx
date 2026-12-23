@@ -23,7 +23,7 @@ export const useGookoIdentity = () => useContext(GookoIdentityContext);
 /** A drawn avatar as an image URL the apps can show anywhere an image goes. */
 export const avatarUrl = (art: AvatarArt): string => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(avatarSvg(art))}`;
 
-/** By preset id. Looked up as any string: a server from before a preset was dropped may still send it. */
+/** By preset id. Looked up as any string: a server of another version may name one this app does not ship. */
 export const PRESET_AVATAR_URLS: Readonly<Record<string, string | undefined>> = { gooko: gookoAvatarUrl, starlight: starlightAvatarUrl };
 
 /**

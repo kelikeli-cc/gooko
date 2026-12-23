@@ -15,8 +15,6 @@ struct NotificationSettingsView: View {
     @State private var quietStart = "22:00"
     @State private var quietEnd = "09:00"
     @State private var aiTimeSensitive = true
-    /// An older server has no such setting: the section is left out.
-    @State private var aiTimeSensitiveSupported = false
     @State private var timeSensitiveSaveGeneration = 0
     @State private var pushSettingsLoaded = false
     @State private var pushEnabled = true
@@ -79,9 +77,7 @@ struct NotificationSettingsView: View {
             } else {
                 pushSection
                 quietHoursSection
-                if aiTimeSensitiveSupported {
-                    timeSensitiveSection
-                }
+                timeSensitiveSection
             }
         }
         .listStyle(.insetGrouped)
@@ -490,7 +486,6 @@ struct NotificationSettingsView: View {
                 if let value = settingsRes["aiTimeSensitive"]?.boolValue {
                     aiTimeSensitive = value
                 }
-                aiTimeSensitiveSupported = settingsRes["aiTimeSensitive"]?.boolValue != nil
                 if let push = settingsRes["push"] {
                     pushEnabled = push["enabled"]?.boolValue ?? pushEnabled
                     pushAlwaysToPhone = push["alwaysPushToPhone"]?.boolValue ?? pushAlwaysToPhone

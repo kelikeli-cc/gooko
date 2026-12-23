@@ -17,7 +17,6 @@ import {
   proxyScopeVisible,
   REPLY_LANGUAGES,
   replyLanguageChoices,
-  serverSaves,
   serverUpdateCardVisible,
   serverVersionHeadline,
   settleCheckRow,
@@ -92,9 +91,8 @@ test("host rows: the proxy's scope is the owner's, with a proxy", () => {
   assert.equal(proxyScopeVisible(false, "http://host.local:8080"), false);
 });
 
-test("allow other devices to connect: the owner's switch, fixed by GOOKO_BIND, absent on older servers", () => {
+test("allow other devices to connect: the owner's switch, fixed by GOOKO_BIND, absent until the settings are read", () => {
   assert.equal(listenOnNetworkRow(true, undefined), undefined);
-  assert.equal(listenOnNetworkRow(true, { settings: {} }), undefined);
   assert.deepEqual(listenOnNetworkRow(true, { settings: { listenOnNetwork: false }, listenOnNetworkSource: "settings" }), {
     checked: false,
     disabled: false,
@@ -170,7 +168,7 @@ test("a routine's daily notification limit: 1 to 20 is kept; empty or out of ran
   assert.equal(notifyLimitParam(2.5), 0);
 });
 
-test("memory switches: the ones the server reports, on unless off, the owner's to change", () => {
+test("memory switches: as the server has them, the owner's to change", () => {
   const settings = { memoryCapture: { enabled: true }, memoryRecall: { enabled: false }, memoryDream: { enabled: true } };
   assert.deepEqual(memorySwitchRows(true, settings), [
     { key: "memoryCapture", checked: true, disabled: false },
@@ -186,32 +184,13 @@ test("memory switches: the ones the server reports, on unless off, the owner's t
       [true, true],
     ],
   );
-  // A server from before the switches reports none: no section.
-  assert.deepEqual(memorySwitchRows(true, {}), []);
-  assert.deepEqual(memorySwitchRows(true, undefined), []);
-  assert.deepEqual(memorySwitchRows(true, { memoryDream: {} }), [{ key: "memoryDream", checked: true, disabled: false }]);
 });
 
-test("the settle check: shown only when the server reports it, off unless on, the owner's to change", () => {
+test("the settle check: as the server has it, the owner's to change", () => {
   assert.deepEqual(settleCheckRow(true, { settleCheck: { enabled: true } }), { checked: true, disabled: false });
   assert.deepEqual(settleCheckRow(true, { settleCheck: { enabled: false } }), { checked: false, disabled: false });
-  assert.deepEqual(settleCheckRow(true, { settleCheck: {} }), { checked: false, disabled: false });
   // A member sees it as it is, and cannot switch it.
   assert.deepEqual(settleCheckRow(false, { settleCheck: { enabled: true } }), { checked: true, disabled: true });
-  // A server from before it reports nothing: no row.
-  assert.equal(settleCheckRow(true, {}), undefined);
-  assert.equal(settleCheckRow(true, undefined), undefined);
-});
-
-test("memory switches and reply language show only for a server that saves them, not one that only reports them", () => {
-  // A server from before them: its snapshot has the memory switches (and no reply language), but it saves neither.
-  const older = { settings: { memoryCapture: { enabled: true }, memoryRecall: { enabled: true }, memoryDream: { enabled: true } } };
-  assert.equal(serverSaves(older, "memory"), false);
-  assert.equal(serverSaves(older, "replyLanguage"), false);
-  assert.equal(serverSaves(undefined, "memory"), false);
-  const current = { ...older, saves: ["memory", "replyLanguage"] };
-  assert.equal(serverSaves(current, "memory"), true);
-  assert.equal(serverSaves(current, "replyLanguage"), true);
 });
 
 test("reply language: automatic first, the list by its own names, the stored one kept when the list lacks it", () => {

@@ -80,53 +80,31 @@ export function phonePushVisible(snapshot: {
  */
 export function listenOnNetworkRow(
   owner: boolean,
-  snapshot: { readonly settings?: { readonly listenOnNetwork?: boolean }; readonly listenOnNetworkSource?: "env" | "settings" } | undefined,
+  snapshot: { readonly settings: { readonly listenOnNetwork: boolean }; readonly listenOnNetworkSource: "env" | "settings" } | undefined,
 ): { readonly checked: boolean; readonly disabled: boolean; readonly fromEnv: boolean } | undefined {
-  const value = snapshot?.settings?.listenOnNetwork;
-  if (value === undefined) return undefined;
-  const fromEnv = snapshot?.listenOnNetworkSource === "env";
-  return { checked: value, disabled: !owner || fromEnv, fromEnv };
+  if (!snapshot) return undefined;
+  const fromEnv = snapshot.listenOnNetworkSource === "env";
+  return { checked: snapshot.settings.listenOnNetwork, disabled: !owner || fromEnv, fromEnv };
 }
 
 /** The memory work the owner turns on and off, in the order Settings lists it (`settings.json`'s keys). */
 export const MEMORY_SWITCH_KEYS = ["memoryCapture", "memoryRecall", "memoryDream"] as const;
 export type MemorySwitchKey = (typeof MEMORY_SWITCH_KEYS)[number];
 
-/**
- * Whether the server saves this: one from before the memory switches and the reply language reports the switches but
- * ignores a change to either, so their controls are not shown for it.
- */
-export function serverSaves(
-  snapshot: { readonly settings?: unknown; readonly saves?: readonly string[] } | undefined,
-  what: "memory" | "replyLanguage",
-): boolean {
-  return snapshot?.saves?.includes(what) === true;
-}
-
-/**
- * The memory switches: the ones the server reports (an older one reports none), each on unless it says otherwise; the
- * owner's to change, everyone's to see.
- */
+/** The memory switches: the owner's to change, everyone's to see. */
 export function memorySwitchRows(
   owner: boolean,
-  settings: Partial<Record<MemorySwitchKey, { readonly enabled?: boolean }>> | undefined,
+  settings: Record<MemorySwitchKey, { readonly enabled: boolean }>,
 ): { readonly key: MemorySwitchKey; readonly checked: boolean; readonly disabled: boolean }[] {
-  return MEMORY_SWITCH_KEYS.flatMap((key) => {
-    const value = settings?.[key];
-    return value ? [{ key, checked: value.enabled !== false, disabled: !owner }] : [];
-  });
+  return MEMORY_SWITCH_KEYS.map((key) => ({ key, checked: settings[key].enabled, disabled: !owner }));
 }
 
-/**
- * The sessions' settle check (a second read of a task's run before it finishes): shown only when the server reports it
- * (one from before it reports nothing), off unless it says on; the owner's to change, everyone's to see.
- */
+/** The sessions' settle check (a second read of a task's run before it finishes): the owner's to change, everyone's to see. */
 export function settleCheckRow(
   owner: boolean,
-  settings: { readonly settleCheck?: { readonly enabled?: boolean } } | undefined,
-): { readonly checked: boolean; readonly disabled: boolean } | undefined {
-  const value = settings?.settleCheck;
-  return value ? { checked: value.enabled === true, disabled: !owner } : undefined;
+  settings: { readonly settleCheck: { readonly enabled: boolean } },
+): { readonly checked: boolean; readonly disabled: boolean } {
+  return { checked: settings.settleCheck.enabled, disabled: !owner };
 }
 
 /**

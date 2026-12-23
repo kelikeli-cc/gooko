@@ -116,27 +116,19 @@ async function fakeClient(
   return { client, bridge };
 }
 
-test("a conversation on a server one protocol family behind can still be read: its draft and its tool calls come without what this app expects", async (ctx) => {
-  const { assembleTurnBase, mergeTurnDraft, runningToolsOf } = await import("../apps/desktop/src/turnAssembly.ts");
+test("a wake-up from a server one protocol behind has its line, however it comes", async (ctx) => {
+  // As protocol 16 sent it: no `line`.
+  const woken = (seq: number) =>
+    ({ seq, id: `t${seq}`, kind: "trigger", intent: "job", name: "Background command", absorb: true, body: "It ended." }) as unknown as ProjectedEntry;
   const { client, bridge } = await fakeClient(ctx, (message, reply) => {
     if (message.t !== "request" || message.method !== "history_around") return;
     reply({
       t: "response",
       key: message.key,
-      result: { conversation: "s1", epoch: 1, total: 2, anchorSeq: 2, entries: [called(2, "c2")], hasOlder: false, hasNewer: false, archived: false },
+      result: { conversation: "s1", epoch: 1, total: 3, anchorSeq: 3, entries: [woken(3)], hasOlder: false, hasNewer: false, archived: false },
     });
   });
-  // As protocol 12 sent them: a tool call without its step, what streams as `blocks` and `tools`.
-  const called = (seq: number, callId: string) =>
-    ({
-      seq,
-      id: `e${seq}`,
-      kind: "assistant",
-      parts: [{ type: "tool_call", callId, name: "bash", args: { command: "pnpm test" } }],
-      expectingTools: true,
-    }) as unknown as ProjectedEntry;
-  const stepsOf = (entries: readonly ProjectedEntry[]) =>
-    entries.flatMap((entry) => (entry.kind === "assistant" ? entry.parts : [])).flatMap((part) => (part.type === "tool_call" ? [part.step] : []));
+  const labels = () => client.view("s1").entries.map((entry) => entry.kind === "trigger" && entry.line.label);
   bridge.onStatus("connected");
   const stop = client.subscribe("s1");
   bridge.onMessage({
@@ -144,42 +136,16 @@ test("a conversation on a server one protocol family behind can still be read: i
     conversation: "s1",
     epoch: 1,
     seq: 1,
-    entries: [called(1, "c1")],
+    entries: [woken(1)],
     total: 1,
-    state: { running: true, streaming: true },
-    draft: { blocks: [{ type: "text", text: "half an answer" }], tools: { c1: { name: "bash", args: { command: "pnpm test" }, startedAt: 1 } } },
+    state: { running: false, streaming: false },
+    draft: { parts: [] },
     interrupted: [],
-  } as unknown as ServerMessage);
-  assert.deepEqual(client.view("s1").draft, { parts: [] });
-  assert.deepEqual(stepsOf(client.view("s1").entries), [{ verb: "run", target: "pnpm test", activity: "test" }]);
-
-  // Each later way an entry or a running tool comes: an update, a page of history, a tool starting.
-  bridge.onMessage({ t: "entry", conversation: "s1", epoch: 1, seq: 2, entry: called(2, "c2") });
-  bridge.onMessage({
-    t: "live",
-    conversation: "s1",
-    epoch: 1,
-    seq: 3,
-    event: { type: "tool_execution_start", toolCallId: "c2", toolName: "bash", args: { command: "pnpm test" } },
-  } as unknown as ServerMessage);
-  const view = client.view("s1");
-  assert.equal(stepsOf(view.entries).length, 2);
-  assert.ok(stepsOf(view.entries).every((step) => step?.verb === "run"));
-  const running = view.draft.parts.find((part) => part.type === "tool_call");
-  assert.equal(running?.type === "tool_call" && running.step.verb, "run");
-
-  // The turn is put together from them as from any other: every tool row has its label.
-  const assistants = view.entries.filter((entry) => entry.kind === "assistant");
-  const base = assembleTurnBase({ entries: assistants, results: new Map(), runningTools: runningToolsOf(view.draft.parts), streaming: true });
-  const { segments } = mergeTurnDraft(base, { streaming: true, draftParts: view.draft.parts });
-  const rows = segments.flatMap((segment) => (segment.kind === "process" ? segment.steps : [])).filter((step) => step.kind === "tool");
-  assert.equal(rows.length, 2);
-  assert.ok(rows.every((row) => row.kind === "tool" && row.label.verb === "run"));
-
-  // An answer to a request carries entries too.
-  const around = await client.loadHistoryAround("s1", 2);
-  assert.equal(around?.entries.length, 1);
-  assert.deepEqual(stepsOf(client.view("s1").entries), [{ verb: "run", target: "pnpm test", activity: "test" }]);
+  });
+  bridge.onMessage({ t: "entry", conversation: "s1", epoch: 1, seq: 2, entry: woken(2) });
+  assert.deepEqual(labels(), ["job", "job"]);
+  await client.loadHistoryAround("s1", 3);
+  assert.deepEqual(labels(), ["job"]);
   stop();
 });
 

@@ -257,7 +257,6 @@ public struct AssistantInfo: Codable, Sendable, Equatable, Identifiable {
     public let description: String
     public let soul: String
     public let avatar: AvatarSpec?
-    /// Left out by an older server.
     public let tint: AssistantTint?
     public let model: String?
     public let thinking: String?

@@ -167,7 +167,7 @@ of asking a model.
   behind, each app says which to update. An app from `MIN_CLIENT_PROTOCOL` on is sent conversations as they are: the
   server keeps what it sends additive for the apps of that window, checked against each version's frozen samples and
   closed sets of values (`test/protocol-window.test.ts`). An app below it is sent no conversation (it could not read
-  it). The desktop app reads an older server's conversations with what is missing filled in
+  it). The desktop app fills in what a server of that window leaves out
   (`apps/desktop/src/olderServer.ts`).
 - Each projected entry is keyed by the Pi entry id (idempotent writes); streamed deltas go only to live clients; a
   stopped answer is stored as `aborted` with what was shown. What is streaming (`LiveDraft`, kept per run for

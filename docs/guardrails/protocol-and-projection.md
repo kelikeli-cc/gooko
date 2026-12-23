@@ -68,9 +68,10 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   `DevicePlatform`…) has no value they do not know. Each version is frozen as it ships
   (`test/fixtures/protocol-samples-p<N>.json` and `protocol-values-p<N>.json`); `test/protocol-window.test.ts` holds
   what the server sends to every version in the window, and the iOS tests decode their samples too. A change an older
-  app cannot read raises `MIN_CLIENT_PROTOCOL` with `PROTOCOL_VERSION`. The desktop app following an older server
-  fills in what it cannot draw without (`apps/desktop/src/olderServer.ts`: a draft without `parts`, a tool call
-  without its `step`, the order, words and counts of tasks, a pull request's `tone`) and translates nothing else; iOS decodes a missing `step` as an unlabeled one and drops a frame
+  app cannot read raises `MIN_CLIENT_PROTOCOL` with `PROTOCOL_VERSION`. The desktop app following a server
+  of the window fills in what it cannot draw without (`apps/desktop/src/olderServer.ts`: a wake-up without its `line`,
+  tasks without their `row`, a pull request without its `tone`) and translates nothing else, and nothing at all for a
+  server below the window; iOS decodes a missing `step` as an unlabeled one and drops a frame
   it cannot decode.
 - **I9 A string cut for the wire is still text.** Cut what goes to the apps with `safeSlice`
   (`src/shared/message-format.ts`) or `cutUriSafe`, never a plain `slice`: they keep UTF-16 pairs whole. JSON carries
@@ -107,7 +108,8 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
 - [ ] Raised `PROTOCOL_VERSION`? Raise `protocolVersion` in `apps/ios/Gooko/App/AppIdentity.swift` too, freeze the
       new version (`GOOKO_FREEZE_PROTOCOL=1 node --test test/protocol-window.test.ts`, again until a release has it),
       and decide `MIN_CLIENT_PROTOCOL`: kept, if every version in the window still reads what is sent (I8); raised
-      otherwise, removing the frozen files of the versions it leaves out.
+      otherwise, removing the frozen files of the versions it leaves out and what `apps/desktop/src/olderServer.ts`
+      fills in for them.
 - [ ] Added a value to a closed set (a `kind`, a `type`, an enum iOS decodes)? It is in `CLOSED_VALUES`
       (`test/protocol-window.ts`), and an app of the window that does not know it is reason to raise
       `MIN_CLIENT_PROTOCOL` (I8).

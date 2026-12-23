@@ -268,8 +268,6 @@ function GitStep({ client, onStatus }: { client: GookoClient; onStatus: (next: S
 }
 
 const POLL_MS = 1000;
-/** Longer than the server gives a test (90 s). */
-const OLD_TEST_MS = 100_000;
 
 function ModelStep({
   client,
@@ -372,13 +370,7 @@ function ModelStep({
       if (next.steps.length > 0) onLater();
     });
 
-  const tryModel = async () => {
-    if (status.firstModel) return onModel(await client.request<SetupStatus>("setup_model", model ? { model } : {}));
-    // A server from before `setup_model` leaves the saving and the testing to the app.
-    if (model && model !== status.models.main) await client.request("save_settings", { model, assistantModel: model, mainModel: "" });
-    await client.request("model_auth", { action: "test", ...(model ? { model } : {}) }, undefined, OLD_TEST_MS);
-    onModel(await client.request<SetupStatus>("setup_status"));
-  };
+  const tryModel = async () => onModel(await client.request<SetupStatus>("setup_model", model ? { model } : {}));
 
   const refs = new Set(models?.map(refOf));
   const suggested = models && recommendedModel(models);

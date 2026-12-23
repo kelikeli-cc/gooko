@@ -26,7 +26,7 @@ export function opensTurn(entry: { readonly kind: string; readonly answers?: unk
 /**
  * When a live turn began, as the apps count it: the run's opening (`ConversationInfo.runStartedAt`), or the stored
  * message that began the turn once it is there, whichever is later. Until that message is stored, the newest one that
- * is belongs to an earlier turn (hours ago, after a long pause). Without the run's time (a server from before it): no
+ * is belongs to an earlier turn (hours ago, after a long pause). Without the run's time (nothing runs): no
  * start, so no count rather than a wrong one. `entries` oldest first; iOS repeats this in `LiveTurnStart.swift`.
  */
 export function liveTurnStartedAt(
