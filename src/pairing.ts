@@ -150,8 +150,14 @@ export function collectLanUrls(
   bind = "0.0.0.0",
 ): string[] {
   const urls = new Set<string>(reachableLanAddresses(bind, interfaces).map((ip) => `wss://${ip}:${port}`));
-  if (isAnyBind(bind) && localHostName?.trim()) urls.add(`wss://${localHostName.trim().toLowerCase()}.local:${port}`);
+  const named = localNameUrl(port, bind, localHostName);
+  if (named) urls.add(named);
   return [...urls];
+}
+
+/** The server at the host's `.local` name; undefined without one, or while it does not listen on every interface. */
+export function localNameUrl(port: number, bind: string, localHostName: string | undefined = macLocalHostName()): string | undefined {
+  return isAnyBind(bind) && localHostName?.trim() ? `wss://${localHostName.trim().toLowerCase()}.local:${port}` : undefined;
 }
 
 /**

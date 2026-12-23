@@ -1,5 +1,6 @@
 // The contract between the window and the main process: every IPC channel with what it carries, and the bridge the
 // preload builds from them. Types only, and nothing of Electron's, so the renderer can import it too.
+import type { FoundServer } from "../../../src/pairing-beacon.ts";
 import type {
   AssistantInfo,
   ClientMessage,
@@ -26,6 +27,7 @@ import type {
   LocalCacheSearchResult,
   LocalInstallStep,
   LocalServerStatus,
+  PairByCode,
   SafePairLink,
   UnpairResult,
 } from "../src/clientTypes.ts";
@@ -70,7 +72,10 @@ export interface DesktopBridge {
       }
     | undefined
   >;
-  pair(link: string): Promise<{ deviceId: string }>;
+  /** Redeems a pairing link, or a short code at the server of an address. */
+  pair(target: string | PairByCode): Promise<{ deviceId: string }>;
+  /** The servers on this Mac's network a short code can be used at now. */
+  findServers?(): Promise<readonly FoundServer[]>;
   localStatus?(): Promise<LocalServerStatus | undefined>;
   localConnect?(): Promise<{ deviceId: string }>;
   localInstall?(): Promise<{ release: string }>;
@@ -151,6 +156,7 @@ type Tells<M extends keyof DesktopBridge> = NonNullable<DesktopBridge[M]> extend
 export interface IpcInvokeMap {
   "gooko:state": Asks<"state">;
   "gooko:pair": Asks<"pair">;
+  "gooko:findServers": Asks<"findServers">;
   "gooko:localStatus": Asks<"localStatus">;
   "gooko:localConnect": Asks<"localConnect">;
   "gooko:localInstall": Asks<"localInstall">;

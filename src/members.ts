@@ -18,6 +18,8 @@ export interface MemberInfo {
 export interface PairingInvite {
   readonly link: string;
   readonly code: string;
+  /** 8 digits to type instead of the link (src/pairing-code.ts). */
+  readonly shortCode: string;
   readonly urls: readonly string[];
   readonly fingerprint: string;
   readonly expiresAt: number;

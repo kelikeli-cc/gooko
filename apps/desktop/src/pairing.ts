@@ -80,6 +80,10 @@ export function pairingAttempts(reason: unknown): { url: string; why: PlainMessa
   });
 }
 
+/** Whether an address failed because nothing leads there from this network. */
+export const pathBlocked = (attempts: readonly { readonly why: PlainMessageKey }[]): boolean =>
+  attempts.some(({ why }) => why === "pair.tried.unreachable" || why === "pair.tried.timeout" || why === "pair.tried.notFound");
+
 /** Maps raw IPC/transport errors into localized user-facing pairing errors. */
 export function pairingErrorMessage(reason: unknown, t: (key: PlainMessageKey) => string, local = false): string {
   const unreachable = local ? "pair.localUnreachable" : "pair.unreachable";

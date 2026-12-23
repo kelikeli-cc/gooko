@@ -26,7 +26,8 @@ const bridge: Required<DesktopBridge> = {
   hasFileProtocol: () => true,
   /** { status, conversations, projects, connection, select, pairLink } now, for a window that opens after start. */
   state: () => ask("gooko:state"),
-  pair: (link) => ask("gooko:pair", link),
+  pair: (target) => ask("gooko:pair", target),
+  findServers: () => ask("gooko:findServers"),
   localStatus: () => ask("gooko:localStatus"),
   localConnect: () => ask("gooko:localConnect"),
   localInstall: () => ask("gooko:localInstall"),

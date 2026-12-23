@@ -5,7 +5,7 @@ import { devicesSnapshot, handleMembers } from "../src/members.ts";
 import { Store } from "../src/store.ts";
 import { scratch } from "./helpers.ts";
 
-const invite = (userId: string) => ({ link: `gooko://pair#${userId}`, code: "X", urls: [], fingerprint: "fp", expiresAt: 0 });
+const invite = (userId: string) => ({ link: `gooko://pair#${userId}`, code: "X", shortCode: "00000000", urls: [], fingerprint: "fp", expiresAt: 0 });
 
 test("a new server has one owner, with a random id like everyone", () => {
   const path = join(scratch("accounts-"), "app.sqlite");

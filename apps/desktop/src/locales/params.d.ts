@@ -348,6 +348,7 @@ export interface MessageParams {
   "onboarding.preview.accountBusy": { readonly name: string | number };
   "onboarding.preview.accountDone": { readonly name: string | number };
   "onboarding.remoteHow2": { readonly path: string | number };
+  "onboarding.addressFound": { readonly name: string | number };
   "modelAuth.titleKey": { readonly name: string | number };
   "automation.setup.driverRemote": { readonly host: string | number };
   "automation.setup.permissionsRemote": { readonly host: string | number };

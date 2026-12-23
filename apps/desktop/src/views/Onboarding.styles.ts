@@ -228,7 +228,7 @@ export const styles = stylex.create({
   cta: { height: 36, minWidth: 88, paddingInline: 16, borderRadius: radii.md, fontSize: 13 },
   // The way out of a step, not one of its answers.
   leave: { minWidth: 0, color: colors.muted },
-  // How to get the link, numbered, with a line from one step to the next.
+  // How to get the code, numbered, with a line from one step to the next.
   howTo: { display: "flex", flexDirection: "column", gap: 14, margin: 0, padding: 0, listStyleType: "none" },
   how: {
     position: "relative",
@@ -260,9 +260,6 @@ export const styles = stylex.create({
     fontVariantNumeric: "tabular-nums",
     color: colors.ink,
   },
-  linkRow: { display: "flex", alignItems: "flex-start", gap: 8 },
-  linkField: { flex: 1, minWidth: 0 },
-  linkPaste: { height: 36, paddingInline: 14, borderRadius: 8 },
   menuPath: {
     color: colors.ink,
   },

@@ -2,6 +2,7 @@
 // `seq` or a new `epoch` asks for a fresh snapshot. The connection itself (TLS pinning, device token, reconnects) is
 // in Electron's main process; the renderer talks to it through window.gooko (electron/preload.ts).
 
+import type { FoundServer } from "../../../src/pairing-beacon.ts";
 import type {
   AssistantInfo,
   BackgroundJobInfo,
@@ -39,6 +40,7 @@ import type {
   ConversationView,
   LocalInstallStep,
   LocalServerStatus,
+  PairByCode,
   SafePairLink,
   SearchRequestParams,
   UnpairResult,
@@ -246,11 +248,15 @@ export class GookoClient {
     this.#emit();
   }
 
-  async pair(link: string): Promise<void> {
+  async pair(target: string | PairByCode): Promise<void> {
     if (!this.#bridge) throw new Error("not running in the Gooko desktop app");
-    await this.#bridge.pair(link);
+    await this.#bridge.pair(target);
     this.pendingPairLink = undefined;
     this.#emit();
+  }
+
+  async findServers(): Promise<readonly FoundServer[]> {
+    return (await this.#bridge?.findServers?.()) ?? [];
   }
 
   async localStatus(): Promise<LocalServerStatus | undefined> {
