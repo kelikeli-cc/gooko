@@ -24,6 +24,9 @@ struct GookoApp: App {
                 AppAppearance.current.apply()
                 appState.bootstrap()
             }
+            .task(id: scenePhase) {
+                if scenePhase == .active { await MinuteClock.shared.run() }
+            }
             .onOpenURL { url in
                 appState.handleDeepLink(url)
             }

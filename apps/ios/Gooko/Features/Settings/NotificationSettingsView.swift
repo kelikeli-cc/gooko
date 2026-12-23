@@ -503,7 +503,7 @@ struct NotificationSettingsView: View {
                 }
             }
         } catch {
-            errorText = error.localizedDescription
+            if let text = error.textUnlessCancelled { errorText = text }
         }
     }
 }

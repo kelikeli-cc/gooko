@@ -50,6 +50,11 @@ private struct ChatVideoScreen: View {
         min(1, Double(abs(dragOffsetY)) / 240)
     }
 
+    /// Hands the sound back, so that music another app was playing goes on.
+    nonisolated private static func releaseAudio() {
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
     var body: some View {
         ZStack {
             Color.black.opacity(1 - dragFraction * 0.75).ignoresSafeArea()
@@ -151,7 +156,11 @@ private struct ChatVideoScreen: View {
                 failure = error.localizedDescription
             }
         }
-        .onDisappear { player?.pause() }
+        .onDisappear {
+            player?.pause()
+            // Off the main thread: it waits for the audio hardware.
+            Task.detached(priority: .utility) { Self.releaseAudio() }
+        }
     }
 }
 

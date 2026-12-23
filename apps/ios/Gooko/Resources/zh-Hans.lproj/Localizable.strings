@@ -141,6 +141,8 @@
 "pairing.qr.unavailableTitle" = "无法使用摄像头";
 "pairing.qr.unavailableDesc" = "请改用配对链接连接";
 "pairing.qr.title" = "扫码配对";
+"pairing.qr.torchOnA11y" = "打开手电筒";
+"pairing.qr.torchOffA11y" = "关闭手电筒";
 
 /* Pairing & Transport Errors */
 "error.pairing.tooLong" = "配对链接过长，重新生成二维码";

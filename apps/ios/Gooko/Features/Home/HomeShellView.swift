@@ -402,8 +402,9 @@ struct ConversationRow: View {
     @ViewBuilder
     private var previewView: some View {
         if let draftPreview, !draftPreview.isEmpty {
-            (Text(L10n.t("home.draftTag")).foregroundStyle(.orange)
-                + Text(draftPreview).foregroundStyle(.secondary))
+            let tag: Text = Text(L10n.t("home.draftTag")).foregroundStyle(.orange)
+            let draft: Text = Text(draftPreview).foregroundStyle(.secondary)
+            Text("\(tag)\(draft)")
                 .font(GookoFont.secondary)
                 .lineLimit(2, reservesSpace: isAssistant)
         } else if let previewText = displayPreview {
@@ -464,7 +465,7 @@ struct ConversationRow: View {
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
         } else {
-            Text(Self.compactRelativeTime(fromMillis: conversation.updatedAt))
+            RelativeTimeText(millis: conversation.updatedAt)
                 .font(GookoFont.metaDigits)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -476,9 +477,9 @@ struct ConversationRow: View {
         MarkdownPlainText.strip(raw, maxChars: 4096)
     }
 
-    static func compactRelativeTime(fromMillis ms: Double) -> String {
+    static func compactRelativeTime(fromMillis ms: Double, now: Date = Date()) -> String {
         let date = Date(timeIntervalSince1970: ms / 1000)
-        let seconds = Int(Date().timeIntervalSince(date))
+        let seconds = Int(now.timeIntervalSince(date))
         if seconds < 60 { return L10n.t("home.time.justNow") }
         let minutes = seconds / 60
         if minutes < 60 { return L10n.plural("home.time.minutesAgo", count: minutes) }

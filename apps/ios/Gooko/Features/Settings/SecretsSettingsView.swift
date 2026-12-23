@@ -264,7 +264,7 @@ public struct SecretsSettingsView: View {
         do {
             snapshot = try await appState.listSecrets()
         } catch {
-            errorMessage = error.localizedDescription
+            if let text = error.textUnlessCancelled { errorMessage = text }
         }
     }
 

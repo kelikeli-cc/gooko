@@ -458,7 +458,7 @@ public struct SessionDetailSheet: View {
             )
             prFollow = nil
         } catch {
-            errorMessage = error.localizedDescription
+            if let text = error.textUnlessCancelled { errorMessage = text }
         }
     }
 
@@ -477,7 +477,7 @@ public struct SessionDetailSheet: View {
                 params: ["conversation": .string(conversation.id), "scope": .string(scope.rawValue)],
                 timeout: .seconds(25))
         } catch {
-            if errorMessage == nil { errorMessage = error.localizedDescription }
+            if errorMessage == nil { errorMessage = error.textUnlessCancelled }
             return changes[scope]
         }
     }

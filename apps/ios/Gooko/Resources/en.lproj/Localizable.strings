@@ -141,6 +141,8 @@
 "pairing.qr.unavailableTitle" = "Camera unavailable";
 "pairing.qr.unavailableDesc" = "Use a pairing link instead";
 "pairing.qr.title" = "Scan QR code";
+"pairing.qr.torchOnA11y" = "Turn on flashlight";
+"pairing.qr.torchOffA11y" = "Turn off flashlight";
 
 /* Pairing & Transport Errors */
 "error.pairing.tooLong" = "Pairing link is too long. Generate a new QR code.";
