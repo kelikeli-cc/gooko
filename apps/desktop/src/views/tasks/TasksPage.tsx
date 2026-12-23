@@ -61,7 +61,6 @@ export function TasksPage({
   suggestions,
   assistants,
   homeId,
-  showDone,
   onOpenConversation,
   onRename,
 }: {
@@ -73,8 +72,6 @@ export function TasksPage({
   readonly assistants: readonly AssistantInfo[];
   /** The person's own Gooko: the list a task goes on unless an assistant is picked. */
   readonly homeId: string;
-  /** Came here for what is done: selects the Done filter. */
-  readonly showDone?: boolean;
   readonly onOpenConversation: (id: string, title?: string) => void;
   readonly onRename: (id: string, title: string) => void;
 }) {
@@ -84,17 +81,13 @@ export function TasksPage({
   const actions = useTaskActions(client);
   const suggestionActions = useSuggestionActions(client, onOpenConversation);
   const listRootRef = useRef<HTMLDivElement>(null);
-  const [filter, setFilter] = useState<TaskFilter>(showDone ? "done" : "waiting");
+  const [filter, setFilter] = useState<TaskFilter>("waiting");
   const [suggestionCard, setSuggestionCard] = useState<string>();
   const [runningOpen, setRunningOpen] = useState(false);
   const [allSuggestions, setAllSuggestions] = useState(false);
   // Someone new, with nothing yet: what will land here, rather than "all caught up".
   const onboarding = useOnboarding(client);
   const firstRun = tasks.length === 0 && Boolean(onboarding?.eligible && !onboarding.dismissed && !onboarding.done.task);
-
-  useEffect(() => {
-    if (showDone) setFilter("done");
-  }, [showDone]);
 
   const projects = client.projects;
   const projectTitle = useMemo(() => new Map(projects.map((p) => [p.id, p.title])), [projects]);

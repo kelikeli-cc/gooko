@@ -1666,7 +1666,6 @@
   "tasks.startAction": "开始",
   "tasks.followedBy": "由 {name} 跟进",
   "nav.parked": "稍后 {count}",
-  "nav.done": "已完成",
   "tasks.tab.waiting": "待处理",
   "tasks.tab.parked": "稍后",
   "tasks.section.waiting": "等你",

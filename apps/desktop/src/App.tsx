@@ -579,7 +579,6 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
                 onOpenSettings={onOpenSettings}
                 onEditAssistant={onOpenEditAssistant}
                 onSelectConversation={onOpenConversation}
-                onNewTask={openNewTask}
               />
             </Activity>
           )}
@@ -605,7 +604,6 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
                       suggestions={suggestions}
                       assistants={assistants}
                       homeId={homeId}
-                      showDone={page.done}
                       onOpenConversation={onOpenConversation}
                       onRename={onRename}
                     />

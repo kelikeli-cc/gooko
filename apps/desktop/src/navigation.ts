@@ -18,8 +18,8 @@ export type SettingsSection =
   | `project:${string}`;
 
 export type Page =
-  /** The task page: what waits on the person, and what waits to be started. `done` brings what was finished into view. */
-  | { kind: "tasks"; done?: boolean }
+  /** The task page: what waits on the person, and what waits to be started. */
+  | { kind: "tasks" }
   /** `title`: what to call it until the server said what it is (one that is not in the list of conversations). */
   | { kind: "conversation"; id: string; jumpSeq?: number; jumpNonce?: number; title?: string }
   | { kind: "settings"; section: SettingsSection };

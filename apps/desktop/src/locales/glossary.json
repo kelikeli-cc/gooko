@@ -666,7 +666,7 @@
     "tasks.tab.parked": "Filter on the For you page: tasks set aside with “Later” or by an assistant waiting on someone (Chinese: 稍后, the same word as the button that sends a task there)",
     "tasks.unpark": "Button on a task set aside: end the setting aside now and put it back where it stands",
     "tasks.section.asked": "Heading: things the person asked an assistant to note, not started yet (Chinese: 待开始)",
-    "tasks.saveFromMessage": "Menu item on a message: open the new task dialog with its text"
+    "tasks.saveFromMessage": "Menu item on selected text: open the new task dialog with its text"
   },
   "thisComputer": [
     "about.appUpdateHere",

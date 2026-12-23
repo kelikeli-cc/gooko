@@ -1,58 +1,35 @@
-// The copy and save-as-task buttons under a message: quiet until the message is hovered or focused, then a check for a
-// moment after copying (no toast; docs/design-system.md, feedback rules).
+// The copy button under a message: quiet until the message is hovered or focused, then a check for a moment after
+// copying (no toast; docs/design-system.md, feedback rules).
 
 import * as stylex from "@stylexjs/stylex";
-import { useContext } from "react";
 import { IconButton } from "@/components/ui/IconButton";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
-import { IconCheckCircle2, IconCheckmark2, IconSquareBehindSquare1 } from "@/icons/central";
+import { IconCheckmark2, IconSquareBehindSquare1 } from "@/icons/central";
 import { messageHoverMarker } from "@/theme/markers.stylex";
 import { colors, radii } from "@/theme/tokens.stylex";
 import { useT } from "../../i18n.ts";
-import { NewTaskActionContext } from "../tasks/newTaskContext.ts";
 
 export function MessageCopy({ text, rest = "dim" }: { text: string /** At rest: faint, or hidden until hovered. */; rest?: "dim" | "hidden" }) {
   const t = useT();
   const { copied, copy } = useCopyFeedback();
-  const saveAsTask = useContext(NewTaskActionContext);
   const label = copied ? t("tool.copied") : t("composer.copy");
   return (
-    <span {...stylex.props(styles.group)}>
-      <Tooltip content={label} side="bottom">
-        <IconButton
-          icon={copied ? IconCheckmark2 : IconSquareBehindSquare1}
-          label={label}
-          title=""
-          size="sm"
-          iconSize={14}
-          xstyle={[styles.button, rest === "hidden" && styles.hidden, copied && styles.copied]}
-          onClick={() => void copy(text)}
-        />
-      </Tooltip>
-      {saveAsTask && text.trim() && (
-        <Tooltip content={t("tasks.saveFromMessage")} side="bottom">
-          <IconButton
-            icon={IconCheckCircle2}
-            label={t("tasks.saveFromMessage")}
-            title=""
-            size="sm"
-            iconSize={14}
-            xstyle={[styles.button, rest === "hidden" && styles.hidden]}
-            onClick={() => saveAsTask(text)}
-          />
-        </Tooltip>
-      )}
-    </span>
+    <Tooltip content={label} side="bottom">
+      <IconButton
+        icon={copied ? IconCheckmark2 : IconSquareBehindSquare1}
+        label={label}
+        title=""
+        size="sm"
+        iconSize={14}
+        xstyle={[styles.button, rest === "hidden" && styles.hidden, copied && styles.copied]}
+        onClick={() => void copy(text)}
+      />
+    </Tooltip>
   );
 }
 
 const styles = stylex.create({
-  group: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 2,
-  },
   button: {
     flexShrink: 0,
     width: 22,

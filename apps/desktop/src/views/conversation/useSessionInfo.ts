@@ -1,6 +1,6 @@
 // A session's session_info, kept per session and workspace by TanStack Query (a session opened again shows its last
-// answer while it asks again), asked again when its setup or run settles, its PR or its task changes or the window comes back, and
-// every 1.2 s while its setup is preparing (not while the window is hidden).
+// answer while it asks again), asked again when its setup or run settles, its PR or its task changes or the window
+// comes back, and every 1.2 s while its setup is preparing (not while the window is hidden).
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ConversationInfo, GookoClient } from "../../client.ts";
@@ -59,7 +59,8 @@ export function useSessionInfo(
     void loadSessionInfo(false);
   }, [loadSessionInfo]);
 
-  // Asked again when setup changes, a run finishes (true -> false) or what the server words the next step by does (`factsKey`); a new target asks by itself.
+  // Asked again when setup changes, a run finishes (true -> false) or what the server works the next step out from does
+  // (`factsKey`); a new target asks by itself.
   const prevRef = useRef<{ target?: string; setup?: ConversationInfo["setup"]; running?: boolean; factsKey?: string }>({});
   useEffect(() => {
     // Not a session (yet): its first facts are a start, which Query asks for by itself.

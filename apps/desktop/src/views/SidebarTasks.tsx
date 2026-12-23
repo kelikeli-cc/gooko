@@ -1,6 +1,6 @@
 // The sidebar is a map: every project holds its open tasks, each in
 // its place by zone (waits on you, new reply, running, quiet); only its mark changes with where it stands.
-// What is set aside is collected in one folded row at the end of its folder; what is done is a page away.
+// What is set aside is collected in one folded row at the end of its folder; what is done is on the "For you" page.
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, useRef, useState } from "react";
 import { IconButton } from "@/components/ui/IconButton";
@@ -8,7 +8,6 @@ import { DropdownMenu, type MenuItem } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
 import {
-  IconCheckCircle2,
   IconCheckmark1,
   IconChevronDownMedium,
   IconChevronRightMedium,
@@ -128,7 +127,6 @@ export function SidebarTasks({
   );
 
   const selected = page.kind === "conversation" ? page.id : undefined;
-  const onDonePage = page.kind === "tasks" && Boolean(page.done);
   const sessionOf = new Map(conversations.filter((c) => c.kind === "session").map((c) => [c.id, c]));
   const projectById = new Map(projects.map((p) => [p.id, p]));
   const folders = tasksByProject(
@@ -398,19 +396,6 @@ export function SidebarTasks({
       ) : (
         <div {...stylex.props(styles.folderEmpty)}>{t("nav.empty")}</div>
       )}
-      <button
-        type="button"
-        data-tree-item=""
-        data-shot="nav-done"
-        {...stylex.props(styles.navItem, local.doneRow, onDonePage && styles.navItemCurrent)}
-        aria-current={onDonePage ? "page" : undefined}
-        onClick={() => onPage({ kind: "tasks", done: true })}
-      >
-        <span {...stylex.props(styles.folderLead)} aria-hidden="true">
-          <Icon icon={IconCheckCircle2} size={16} className={stylex.props(styles.folderIcon).className} />
-        </span>
-        <span {...stylex.props(styles.navTitle)}>{t("nav.done")}</span>
-      </button>
     </section>
   );
 }
@@ -452,6 +437,5 @@ const local = stylex.create({
   chevron: { flexShrink: 0, color: colors.hint },
   // An open project without tasks: a word, not a row to press, in line with the task titles.
   emptyRow: { display: "flex", alignItems: "center", height: 26, paddingLeft: 32, fontSize: 12, color: colors.muted },
-  doneRow: { marginTop: 6, color: colors.muted },
   addFirst: { color: colors.muted },
 });

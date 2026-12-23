@@ -273,7 +273,7 @@ export const Sidebar = memo(function Sidebar({
   );
 
   // "For you": what waits on the person in red, new replies in grey.
-  const onInbox = page.kind === "tasks" && !page.done;
+  const onInbox = page.kind === "tasks";
 
   const connTone: BadgeTone = status === "revoked" || status === "unauthorized" || status === "fingerprint" ? "danger" : "warning";
   const connectionLabel = t(connectionStatusKey(status));

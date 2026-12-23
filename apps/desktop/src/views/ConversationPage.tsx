@@ -36,8 +36,6 @@ import { isReadOnly } from "./conversation/readOnly.ts";
 import { useSessionInfo } from "./conversation/useSessionInfo.ts";
 import type { SettingsSection } from "./Sidebar.tsx";
 import type { SessionDetailsTab } from "./session/sessionInfo.ts";
-import type { NewTaskSeed } from "./tasks/NewTaskDialog.tsx";
-import { NewTaskActionContext } from "./tasks/newTaskContext.ts";
 import { useTaskActions } from "./tasks/taskText.ts";
 
 const SessionDetails = lazy(() => import("./SessionDetails.tsx").then((m) => ({ default: m.SessionDetails })));
@@ -72,7 +70,6 @@ export interface ConversationPageProps {
   onOpenSettings?: (section: SettingsSection) => void;
   onEditAssistant?: (id: string) => void;
   onSelectConversation?: (id: string) => void;
-  onNewTask?: (seed?: NewTaskSeed) => void;
 }
 
 export function ConversationPage({
@@ -91,7 +88,6 @@ export function ConversationPage({
   onOpenSettings,
   onEditAssistant,
   onSelectConversation,
-  onNewTask,
 }: ConversationPageProps) {
   const t = useT();
   const own = useGookoIdentity();
@@ -233,7 +229,7 @@ export function ConversationPage({
     const task = client.tasks.find((item) => item.id === id);
     return task?.reason === "ready" ? `ready:${task.line ?? ""}` : task?.reason === "done" ? "done" : "";
   });
-  const factsKey = `${infoPr ? `${infoPr.number}:${infoPr.tone}` : ""}|${finishKey}`;
+  const factsKey = `${infoPr ? `${infoPr.number}:${infoPr.tone}:${infoPr.draft ? "draft" : ""}` : ""}|${finishKey}`;
   const { sessionInfo, sessionRefreshTick, sessionLoading, sessionFailed, loadSessionInfo, refreshSession } = useSessionInfo(
     client,
     id,
@@ -321,40 +317,26 @@ export function ConversationPage({
     </Suspense>
   ) : undefined;
 
-  const saveAsTask = useMemo(
-    () =>
-      onNewTask
-        ? (text: string) =>
-            onNewTask({
-              text: text.trim(),
-              ...(effectiveInfo?.project ? { project: effectiveInfo.project } : {}),
-              ...(effectiveInfo?.kind === "assistant" ? { who: effectiveInfo.id } : {}),
-            })
-        : undefined,
-    [onNewTask, effectiveInfo?.project, effectiveInfo?.kind, effectiveInfo?.id],
-  );
   const chatColumn = (
-    <NewTaskActionContext value={saveAsTask}>
-      <StepNamesContext value={stepNames}>
-        <ConversationChatColumn
-          chatHandleRef={chatHandleRef}
-          client={client}
-          id={id}
-          info={effectiveInfo}
-          assistantTint={specialist?.tint}
-          readOnly={readOnly}
-          jumpSeq={activeJump?.seq}
-          jumpNonce={activeJump?.nonce}
-          searchBar={searchBar}
-          models={models}
-          setupProgress={sessionInfo?.setupProgress}
-          onRefreshSessionQuiet={refreshSessionQuiet}
-          onDone={finishTask}
-          onOpenSettings={onOpenSettings}
-          onSelectConversation={onSelectConversation}
-        />
-      </StepNamesContext>
-    </NewTaskActionContext>
+    <StepNamesContext value={stepNames}>
+      <ConversationChatColumn
+        chatHandleRef={chatHandleRef}
+        client={client}
+        id={id}
+        info={effectiveInfo}
+        assistantTint={specialist?.tint}
+        readOnly={readOnly}
+        jumpSeq={activeJump?.seq}
+        jumpNonce={activeJump?.nonce}
+        searchBar={searchBar}
+        models={models}
+        setupProgress={sessionInfo?.setupProgress}
+        onRefreshSessionQuiet={refreshSessionQuiet}
+        onDone={finishTask}
+        onOpenSettings={onOpenSettings}
+        onSelectConversation={onSelectConversation}
+      />
+    </StepNamesContext>
   );
 
   return (
