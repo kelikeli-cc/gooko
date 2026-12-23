@@ -22,7 +22,7 @@ import {
   rebuildEntityFts,
 } from "./search-fts.ts";
 import { stripGookoComments } from "./shared/gooko-comments.ts";
-import { asLinkIconKind, type LinkIconKind, matchesDomain, resolveFileIconKind, resolveLinkIconKind } from "./shared/link-icons.ts";
+import { matchesDomain, resolveFileIconKind, resolveLinkIconKind } from "./shared/link-icons.ts";
 import { withoutFencedBlocks } from "./shared/markdown-fences.ts";
 import { safeSlice } from "./shared/message-format.ts";
 
@@ -44,7 +44,7 @@ export interface ExtractedSearchEntity {
   readonly title: string;
   readonly subtitle: string;
   readonly url?: string;
-  readonly iconKind?: LinkIconKind;
+  readonly iconKind?: string;
   readonly meta?: { readonly prState?: string; readonly prNumber?: number; readonly mimeType?: string };
 }
 
@@ -78,7 +78,6 @@ const GITHUB_ISSUE_RE = /^\/([^/]+)\/([^/]+)\/issues\/(\d+)/i;
 const GITLAB_MR_RE = /^\/(.+?)\/-\/merge_requests\/(\d+)/i;
 const JIRA_BROWSE_RE = /\/browse\/([A-Z][A-Z0-9_]{1,11}-\d{1,6})/i;
 const LINEAR_ISSUE_RE = /\/issue\/([A-Z][A-Z0-9]{1,9}-\d{1,6})/i;
-
 function escapeLike(raw: string): string {
   return raw.replace(/[\\%_]/g, "\\$&");
 }
@@ -698,8 +697,7 @@ const DOC_KIND_WEIGHT: Record<SearchDocKind, number> = {
 
 /** The text an entity is searched in: `matchesAllTerms` over it decides a hit. */
 function entityHaystack(key: string, title: string, subtitle: string, url: string | null, iconKind: string | null): string {
-  const kind = asLinkIconKind(iconKind ?? undefined);
-  const aliasText = (kind && ICON_KIND_ALIASES[kind]?.join(" ")) ?? "";
+  const aliasText = iconKind ? (ICON_KIND_ALIASES[iconKind]?.join(" ") ?? "") : "";
   return `${key} ${title} ${subtitle} ${url ?? ""} ${aliasText}`.toLowerCase();
 }
 
