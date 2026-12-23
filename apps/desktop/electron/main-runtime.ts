@@ -44,7 +44,7 @@ import { createAppMenu } from "./menu.ts";
 import { createNotificationController } from "./notifications.ts";
 import { registerOsBridge } from "./os-bridge.ts";
 import { createOutgoingHandler } from "./outgoing.ts";
-import { createOwnPage, whenLoaded } from "./own-page.ts";
+import { confineFilePages, createOwnPage, whenLoaded } from "./own-page.ts";
 import { createPairingStore } from "./pairing-store.ts";
 import { createMainPresenceTracker, registerPresenceIpc } from "./presence.ts";
 import { registerRendererRecovery } from "./renderer-recovery.ts";
@@ -728,7 +728,10 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     pendingPairLink = pairingLinkFromArgv(process.argv.slice(1));
 
     app.whenReady().then(async () => {
-      if (protocol) registerFileProtocol(protocol, () => connection?.getHttpTarget(), getFileCache());
+      if (protocol) {
+        registerFileProtocol(protocol, () => connection?.getHttpTarget(), getFileCache());
+        confineFilePages(protocol, net, dirname);
+      }
       installPermissionPolicy(session.defaultSession, (contents, url) => Boolean(contents && contents === win?.webContents && isOwnPage(url)));
       windowState = loadWindowState(windowStateFile());
       if (windowState.theme) nativeTheme.themeSource = windowState.theme;

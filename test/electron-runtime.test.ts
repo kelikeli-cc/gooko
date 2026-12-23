@@ -24,7 +24,7 @@ const {
 } = require("../apps/desktop/electron/window-state.ts");
 const { createMessageBatcher } = require("../apps/desktop/electron/ipc-batch.ts");
 const { createMainRuntime } = require("../apps/desktop/electron/main-runtime.ts");
-const { createOwnPage } = require("../apps/desktop/electron/own-page.ts");
+const { confineFilePages, createOwnPage } = require("../apps/desktop/electron/own-page.ts");
 
 test("restoring the window after reconnect only resubscribes conversations on the current connection", () => {
   const sent: unknown[] = [];
@@ -529,5 +529,31 @@ test("createOwnPage ignores an empty GOOKO_DEV_URL and falls back to the built p
   } finally {
     if (prev === undefined) delete process.env.GOOKO_DEV_URL;
     else process.env.GOOKO_DEV_URL = prev;
+  }
+});
+
+test("the window reads file:// addresses only inside the built page's folder", async () => {
+  let handler: ((request: { url: string }) => Response | Promise<Response>) | undefined;
+  confineFilePages(
+    {
+      handle: (scheme: string, answer: typeof handler) => {
+        assert.equal(scheme, "file");
+        handler = answer;
+      },
+    },
+    { fetch: async () => new Response("read") },
+    "/Applications/My App/dist-electron",
+  );
+  const status = async (url: string) => (await handler!({ url })).status;
+  assert.equal(await status("file:///Applications/My%20App/dist/index.html"), 200);
+  assert.equal(await status("file:///Applications/My%20App/dist/assets/index.js"), 200);
+  for (const outside of [
+    "file:///Users/me/.ssh/id_ed25519",
+    "file:///Applications/My%20App/dist-electron/main.cjs",
+    "file:///Applications/My%20App/dist/%2e%2e/package.json",
+    "file:///Applications/My%20App/dist/..%2fpackage.json",
+    "file://host.local/Applications/My%20App/dist/index.html",
+  ]) {
+    assert.equal(await status(outside), 403, outside);
   }
 });

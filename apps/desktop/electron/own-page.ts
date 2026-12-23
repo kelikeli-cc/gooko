@@ -1,6 +1,7 @@
 // Which page is Gooko's own: the one the window loads, and the only one that may use the bridge or keep the window.
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import type { Net, Protocol } from "electron";
 
 /**
  * `dirname` is where the built main process sits (the page is one folder up, in dist/). The Vite dev server is honored
@@ -23,6 +24,24 @@ export function createOwnPage(app: { readonly isPackaged: boolean }, dirname: st
   }
 
   return { pageUrl, isOwnPage };
+}
+
+/**
+ * Lets the window read `file://` addresses only inside the built page's own folder. A `file://` page may otherwise
+ * fetch or show any file the person can read, so a script or picture address slipped into it would reach them all.
+ */
+export function confineFilePages(protocol: Pick<Protocol, "handle">, net: Pick<Net, "fetch">, dirname: string): void {
+  const root = path.join(dirname, "..", "dist") + path.sep;
+  protocol.handle("file", (request) => {
+    let file: string;
+    try {
+      file = fileURLToPath(request.url);
+    } catch {
+      return new Response(null, { status: 403 });
+    }
+    if (!file.startsWith(root)) return new Response(null, { status: 403 });
+    return net.fetch(request, { bypassCustomProtocolHandlers: true });
+  });
 }
 
 /** Runs `send` now, or once the window's page has loaded when it is still loading (a message sent before is lost). */

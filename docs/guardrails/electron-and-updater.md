@@ -47,6 +47,8 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
   stays on Gooko's page and `setWindowOpenHandler` denies every window.
   The page's Content-Security-Policy (`apps/desktop/index.html`) allows scripts of its own only, and no plugin, frame,
   `<base>` or native form submit: `base-uri` and `form-action` do not fall back to `default-src`.
+  `confineFilePages` (`apps/desktop/electron/own-page.ts`) answers every `file://` request of the window and refuses
+  what is outside `dist/`: without it a `file://` page can fetch any file the person can read.
   The application menu (`apps/desktop/electron/menu.ts`) is Gooko's own, never Electron's default: Reload, Force
   Reload and Toggle Developer Tools are in it only when `!app.isPackaged`, and those roles are the only way their
   shortcuts exist.

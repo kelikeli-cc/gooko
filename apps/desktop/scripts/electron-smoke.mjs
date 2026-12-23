@@ -63,6 +63,8 @@ async function evaluate(debuggerUrl, expression) {
 
 const PROBE = `(async () => {
   if (typeof window.gooko?.state !== "function") return "no bridge";
+  const outside = await fetch("../package.json").then((res) => res.ok, () => false);
+  if (outside) return "the page can read files outside dist/";
   const state = await window.gooko.state();
   return typeof state?.status === "string" ? "ok:" + state.status : "no state";
 })()`;
