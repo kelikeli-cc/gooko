@@ -5,12 +5,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parse as parseToml } from "smol-toml";
-import { ClientError, type ClientLanguage, clientError, pick } from "../client-errors.ts";
+import { type ClientLanguage, clientError, pick } from "../client-errors.ts";
 import type { Project } from "../projects.ts";
 import type { DiscoveredMcpServer, McpExposure, McpImportPreview, McpOAuthConfig, McpServerConfig } from "../protocol.ts";
-import { SECRET_LIKE } from "../shared/memory-notes.ts";
-import type { SecretVault } from "../vault/secrets.ts";
-import { endpoint, SENSITIVE_KEY, secretCommand } from "./agent.ts";
+import { endpoint } from "./agent.ts";
 import {
   listMcpServers,
   type McpPlace,
@@ -21,6 +19,7 @@ import {
   saveMcpServer,
   VALID_EXPOSURES,
 } from "./config.ts";
+import { credentialKeys, isCredential, type McpVault, sealCredentials, serverSummary } from "./credentials.ts";
 
 function slugServerName(raw: string, fallback = "mcp-server"): string {
   const cleaned = raw
@@ -167,48 +166,12 @@ export function parseMcpImport(rawText: string): SaveMcpInput[] {
   });
 }
 
-/** Where an import saves the credentials it finds: the importing person's vault. */
-export type ImportVault = Pick<SecretVault, "hasPermanent" | "savePermanent">;
-
-/** A value Pi reads itself when it connects (`!command`, or `${VAR}` behind at most an auth scheme): kept as it is. */
-const REFERENCE = /^(?:(?:Bearer|Basic|Token)\s+)?(?:\$\{[A-Za-z_][A-Za-z0-9_]*\})+$/i;
-const AUTH_SCHEME = /^(Bearer|Basic|Token)\s+(\S.*)$/i;
-const MASK = "…";
-
-/**
- * Whether an imported value is a credential, sealed in the person's vault and never written to `mcp.json`: every
- * header value and an OAuth client secret, and an env value whose name says it holds one (the rule an assistant's
- * save refuses plain text by, src/mcp/agent.ts) or that looks like a key (`SECRET_LIKE`). Empty values and references
- * Pi resolves itself are not.
- */
-function isCredential(field: "headers" | "env" | "oauth", key: string, value: string): boolean {
-  const text = value.trim();
-  if (!text || text.startsWith("!") || REFERENCE.test(text)) return false;
-  return field !== "env" || SENSITIVE_KEY.test(key) || SECRET_LIKE.some((pattern) => pattern.test(text));
-}
-
-const credentialKeys = (field: "headers" | "env", record: Readonly<Record<string, string>> | undefined) =>
-  Object.entries(record ?? {})
-    .filter(([key, value]) => isCredential(field, key, value))
-    .map(([key]) => key);
-
-/** Arguments as they may be shown: a value after a credential-named flag, or one that looks like a key, masked. */
-function maskedArgs(args: readonly string[]): string[] {
-  return args.map((arg, i) => {
-    const assigned = /^(-{0,2}[A-Za-z0-9_-]+)=(.+)$/.exec(arg);
-    if (assigned && SENSITIVE_KEY.test(assigned[1]!)) return `${assigned[1]}=${MASK}`;
-    const previous = args[i - 1];
-    if (previous?.startsWith("-") && !previous.includes("=") && !arg.startsWith("-") && SENSITIVE_KEY.test(previous)) return MASK;
-    return SECRET_LIKE.some((pattern) => pattern.test(arg)) ? MASK : arg;
-  });
-}
-
 /** What the app is shown of a server an import would add (src/protocol.ts McpImportPreview). */
 function previewOf(entry: SaveMcpInput): McpImportPreview {
   return {
     name: entry.name,
     transport: entry.transport,
-    summary: entry.transport === "http" ? (endpoint(entry.url) ?? "") : [entry.command ?? "", ...maskedArgs(entry.args ?? [])].join(" "),
+    summary: serverSummary(entry),
     envKeys: Object.keys(entry.env ?? {}),
     headerKeys: Object.keys(entry.headers ?? {}),
     secretKeys: [
@@ -219,60 +182,23 @@ function previewOf(entry: SaveMcpInput): McpImportPreview {
   };
 }
 
-/** Pasted JSON as the app previews it before the import. */
-export function previewMcpImport(text: string): McpImportPreview[] {
-  return parseMcpImport(text).map(previewOf);
-}
+const namesIn = (place: McpPlace) => new Set(listMcpServers(place, {}).map((s) => normalizeNameKey(s.name)));
 
-/**
- * The entry with each credential sealed in the person's vault under a name of its own (`MCP_<SERVER>_<KEY>`, a
- * number added when the name is taken: a saved secret is never overwritten) and replaced by the `secret-get`
- * reference the assistant's save writes too. An auth scheme stays out of the secret, as its prefix. Throws, having
- * written nothing to `mcp.json`, when the vault cannot take them.
- */
-function sealCredentials(entry: SaveMcpInput, userId: string, vault: ImportVault): SaveMcpInput {
-  const used = new Set<string>();
-  const seal = (key: string, value: string): string => {
-    const base = `MCP_${entry.name}_${key}`
-      .toUpperCase()
-      .replace(/[^A-Z0-9]+/g, "_")
-      .replace(/_+$/, "")
-      .slice(0, 60);
-    let name = base;
-    for (let n = 2; used.has(name) || vault.hasPermanent(name); n += 1) name = `${base}_${n}`;
-    used.add(name);
-    const scheme = AUTH_SCHEME.exec(value.trim());
-    vault.savePermanent({ name, value: scheme ? scheme[2]! : value, label: `MCP ${entry.name}: ${key}`.slice(0, 80) });
-    return secretCommand(userId, { secret: name, ...(scheme ? { prefix: `${scheme[1]} ` } : {}) });
-  };
-  const sealed = (field: "headers" | "env", record: Readonly<Record<string, string>> | undefined) =>
-    record && Object.fromEntries(Object.entries(record).map(([key, value]) => [key, isCredential(field, key, value) ? seal(key, value) : value]));
-  try {
-    const clientSecret = entry.oauth?.clientSecret;
-    return {
-      ...entry,
-      ...(entry.headers ? { headers: sealed("headers", entry.headers) } : {}),
-      ...(entry.env ? { env: sealed("env", entry.env) } : {}),
-      ...(entry.oauth && clientSecret && isCredential("oauth", "clientSecret", clientSecret)
-        ? { oauth: { ...entry.oauth, clientSecret: seal("clientSecret", clientSecret) } }
-        : {}),
-    };
-  } catch (error) {
-    const why = error instanceof ClientError ? error.text : { en: error instanceof Error ? error.message : String(error), zh: "" };
-    throw clientError(
-      `“${entry.name}” was not imported: its credentials could not be saved as secrets (${why.en})`,
-      `「${entry.name}」没有导入：它的凭据无法存为密钥（${why.zh || why.en}）`,
-    );
-  }
+/** Pasted JSON as the app previews it before the import into `place`. */
+export function previewMcpImport(text: string, place?: McpPlace): McpImportPreview[] {
+  const existing = place ? namesIn(place) : new Set<string>();
+  return parseMcpImport(text).map((entry) => ({ ...previewOf(entry), alreadyConfigured: existing.has(normalizeNameKey(entry.name)) }));
 }
 
 /** Saves imported servers into `place`, each credential sealed in `vault` first (exposure as given, else "codemode"). */
-function saveImported(place: McpPlace, entries: readonly SaveMcpInput[], userId: string, vault: ImportVault): McpServerConfig[] {
-  return entries.map((entry) => saveMcpServer(place, { ...sealCredentials(entry, userId, vault), exposure: entry.exposure ?? "codemode" }));
+function saveImported(place: McpPlace, entries: readonly SaveMcpInput[], userId: string, vault: McpVault): McpServerConfig[] {
+  return entries.map((entry) =>
+    saveMcpServer(place, { ...sealCredentials(entry, userId, vault, { importing: true }), exposure: entry.exposure ?? "codemode" }),
+  );
 }
 
 /** Imports pasted JSON (`parseMcpImport`) into `place`; credentials go to the person's vault. */
-export function importPastedMcpServers(place: McpPlace, text: string, userId: string, vault: ImportVault): McpServerConfig[] {
+export function importPastedMcpServers(place: McpPlace, text: string, userId: string, vault: McpVault): McpServerConfig[] {
   return saveImported(place, parseMcpImport(text), userId, vault);
 }
 
@@ -286,7 +212,7 @@ interface InternalCandidate {
  * owner's tokens: only for the owner, since every person's Gooko runs under that account (docs/multi-user.md).
  */
 function collectExternalCandidates(home: McpPlace, projects: readonly Project[], hostConfigs: boolean, language?: ClientLanguage): InternalCandidate[] {
-  const existingNames = new Set(listMcpServers(home, {}).map((s) => normalizeNameKey(s.name)));
+  const existingNames = namesIn(home);
   const h = homedir();
   const out: InternalCandidate[] = [];
   const candidate = (id: string, source: string, sourcePath: string, entry: SaveMcpInput): InternalCandidate => ({
@@ -397,7 +323,7 @@ export function importDiscoveredMcpServers(
   hostConfigs: boolean,
   ids: readonly string[],
   userId: string,
-  vault: ImportVault,
+  vault: McpVault,
 ): McpServerConfig[] {
   const candidates = new Map(collectExternalCandidates(home, projects, hostConfigs).map((c) => [c.meta.id, c]));
   const entries = ids.flatMap((id) => {

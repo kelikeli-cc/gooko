@@ -19,6 +19,7 @@ export type {
   McpImportPreview,
   McpOAuthConfig,
   McpProbeServer,
+  McpProblem,
   McpRoleScope,
   McpServerConfig,
   McpSignInNotice,

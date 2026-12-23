@@ -104,6 +104,20 @@ test("skills: shared ones everyone uses and only the owner changes; which are on
   assert.equal(list(client(TEST_USER, "owner")).find((s) => s.id === "shared:team-notes")?.enabled, true);
 });
 
+test("skills: a shared one renamed or deleted takes everyone's choice with it; a new one never replaces another", () => {
+  const { home, bob } = setup();
+  const owner = client(TEST_USER, "owner");
+  const save = (params: object) =>
+    handleSkillRequest(home, "save_skill", { scope: "shared", description: "d", body: "b", ...params }, owner, () => [TEST_USER, bob.id]);
+  save({ name: "team-notes" });
+  assert.throws(() => save({ name: "team-notes", body: "other" }), zhError(/这里已有名为「team-notes」的技能/));
+  handleSkillRequest(home, "toggle_skill", { id: "shared:team-notes", enabled: false }, client(bob.id, "member"));
+  save({ name: "handbook", previousId: "shared:team-notes" });
+  assert.deepEqual(loadPersonSettings(home, bob.id).disabledSkills, ["shared:handbook"]);
+  handleSkillRequest(home, "delete_skill", { id: "shared:handbook" }, owner, () => [TEST_USER, bob.id]);
+  assert.deepEqual(loadPersonSettings(home, bob.id).disabledSkills, []);
+});
+
 test("usage is counted per person", () => {
   const { store, bob } = setup();
   const use = (id: string, tokens: number) =>

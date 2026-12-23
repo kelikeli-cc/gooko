@@ -6,7 +6,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { ContextMenu } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconBubble3, IconGlobe, IconImages, IconPlay } from "@/icons/central";
+import { IconBubble3, IconGlobe2, IconImages, IconPlay } from "@/icons/central";
 import { rowHoverMarker } from "@/theme/markers.stylex";
 import type { FileObject } from "../../../../../src/protocol.ts";
 import { asLinkIconKind } from "../../../../../src/shared/link-icons.ts";
@@ -131,7 +131,7 @@ export const LinkRow = memo(function LinkRow({ record, onGoTo }: { record: Recor
     <div {...stylex.props(rowHoverMarker, styles.row)}>
       <a {...stylex.props(styles.main)} href={record.url} target="_blank" rel="noreferrer noopener" title={record.url}>
         <span {...stylex.props(styles.tile)} aria-hidden="true">
-          {kind ? <LinkBrandIcon kind={kind} className={stylex.props(styles.tileMark).className} /> : <Icon icon={IconGlobe} size={16} />}
+          {kind ? <LinkBrandIcon kind={kind} className={stylex.props(styles.tileMark).className} /> : <Icon icon={IconGlobe2} size={16} />}
         </span>
         <ItemLines title={record.title} detail={record.host} at={record.timestampMs} />
       </a>

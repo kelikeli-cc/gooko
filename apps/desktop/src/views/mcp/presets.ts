@@ -1,11 +1,5 @@
 // Shared MCP UI presets and helpers used by the MCP settings view and editor dialog.
-import type { McpExposure, McpRoleScope, McpServerConfig } from "../../client.ts";
-
-export interface KvRow {
-  id: number;
-  key: string;
-  value: string;
-}
+import type { McpExposure, McpProbeServer, McpRoleScope, McpServerConfig } from "../../client.ts";
 
 export type RemotePresetName = "atlassian" | "linear" | "notion" | "posthog" | "figma" | "sentry" | "github" | "context7";
 
@@ -39,8 +33,6 @@ export const REMOTE_PRESETS: readonly RemotePreset[] = [
 
 export const DEFAULT_SCOPES: McpRoleScope = { main: true, session: true, run: false };
 
-export const hasAuthHeader = (item: McpServerConfig) => Object.keys(item.headers ?? {}).some((k) => k.toLowerCase() === "authorization");
-
 /** Whether a server reaches the conversations it does by default (Gooko and sessions, not routines). */
 export const isDefaultScopes = (scopes: McpRoleScope): boolean =>
   scopes.main === DEFAULT_SCOPES.main && scopes.session === DEFAULT_SCOPES.session && scopes.run === DEFAULT_SCOPES.run;
@@ -49,17 +41,31 @@ export const isDefaultScopes = (scopes: McpRoleScope): boolean =>
 export const mcpAdvancedOpen = (exposure: McpExposure, scopes: McpRoleScope): boolean => exposure !== "codemode" || !isDefaultScopes(scopes);
 
 /**
- * The integrations list, as groups under headings: shared and personal apart when other people use the host and
- * something is shared; one group without a heading otherwise (alone, the difference means nothing).
+ * What a row says of its integration. One set up to sign in and never signed in needs it even when it connects: some
+ * servers list their tools without (src/mcp/agent.ts awaitsSignIn).
+ */
+export function mcpState(
+  server: Pick<McpServerConfig, "enabled" | "signIn">,
+  probe: Pick<McpProbeServer, "state"> | undefined,
+  probing = false,
+): "off" | "connecting" | "ready" | "sign-in" | "failed" {
+  if (!server.enabled) return "off";
+  if (server.signIn === "needed" || probe?.state === "needs-auth") return "sign-in";
+  if (!probe) return probing ? "connecting" : "ready";
+  return probe.state === "connected" ? "ready" : "failed";
+}
+
+/**
+ * The integrations list, as groups under headings: with other people on the host, the person's own and the shared ones
+ * apart; alone, one group without a heading (there the difference means nothing).
  */
 export function mcpGroups<T extends Pick<McpServerConfig, "layer">>(
   servers: readonly T[],
   hasOthers: boolean,
 ): { readonly key: "shared" | "personal" | "all"; readonly items: T[] }[] {
-  const shared = servers.filter((s) => s.layer === "shared");
-  if (!hasOthers || shared.length === 0) return servers.length > 0 ? [{ key: "all", items: [...servers] }] : [];
+  if (!hasOthers) return servers.length > 0 ? [{ key: "all", items: [...servers] }] : [];
   return [
-    { key: "shared" as const, items: shared },
     { key: "personal" as const, items: servers.filter((s) => s.layer !== "shared") },
+    { key: "shared" as const, items: servers.filter((s) => s.layer === "shared") },
   ].filter((g) => g.items.length > 0);
 }

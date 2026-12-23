@@ -179,9 +179,16 @@ export function agentMcpInput(params: AgentMcpParams, existing: RawMcpEntry | un
   };
 }
 
+/** Whether an `Authorization` header is set: Pi sends that one and signs in to nothing. */
+export const hasOwnAuthorization = (headers: Readonly<Record<string, unknown>> | undefined): boolean =>
+  Object.keys(headers ?? {}).some((name) => name.toLowerCase() === "authorization");
+
+/** A server Pi signs in to with OAuth when it asks for it (Pi's own rule: HTTP without an Authorization header). */
+export const signsIn = (server: Pick<McpServerConfig, "transport" | "headers">): boolean => server.transport === "http" && !hasOwnAuthorization(server.headers);
+
 /** A server that signs in with OAuth it was set up for (a client of its own) and has no sign-in yet. */
-export function awaitsSignIn(server: Pick<McpServerConfig, "enabled" | "transport" | "oauth" | "hasOAuthToken">): boolean {
-  return server.enabled && server.transport === "http" && Boolean(server.oauth) && !server.hasOAuthToken;
+export function awaitsSignIn(server: Pick<McpServerConfig, "enabled" | "transport" | "headers" | "oauth" | "hasOAuthToken">): boolean {
+  return server.enabled && signsIn(server) && Boolean(server.oauth) && !server.hasOAuthToken;
 }
 
 /** A URL as it may be shown: without its user or query, which may hold a credential. */
@@ -191,13 +198,9 @@ export const endpoint = (url: string | undefined) => {
   return `${u.origin}${u.pathname}${u.search ? "?…" : ""}`;
 };
 
-/**
- * A server Pi would sign in to with OAuth (Pi's own rule: HTTP without an Authorization header) that has no sign-in:
- * whether it needs one shows only when it is asked (`pi mcp list` reports `needs-auth`).
- */
+/** One that signs in (`signsIn`) and has not: whether it needs to shows only when it is asked (`pi mcp list` reports `needs-auth`). */
 export function maySignIn(server: Pick<McpServerConfig, "enabled" | "transport" | "headers" | "hasOAuthToken">): boolean {
-  const authorized = Object.keys(server.headers ?? {}).some((name) => name.toLowerCase() === "authorization");
-  return server.enabled && server.transport === "http" && !authorized && !server.hasOAuthToken;
+  return server.enabled && signsIn(server) && !server.hasOAuthToken;
 }
 
 /**

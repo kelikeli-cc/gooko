@@ -2,22 +2,22 @@
 // Discovery delegates to Pi's public loadSkillsFromDir so what Gooko shows matches what Pi loads.
 
 import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { loadSkillsFromDir } from "@earendil-works/pi-coding-agent";
 import { commitAssistantHome, commitSharedHome, MAX_SKILL_BYTES } from "./assistant.ts";
 import { writeFileAtomic } from "./atomic-write.ts";
 import { clientError } from "./client-errors.ts";
-import { frontmatterString, parseFrontmatter } from "./frontmatter.ts";
+import { frontmatterString, otherFrontmatter, parseFrontmatter, readableFrontmatter } from "./frontmatter.ts";
 import type { GookoHome } from "./home.ts";
 import { commitProjectsHome, type Project } from "./projects.ts";
 import type { SkillDetail, SkillInfo, SkillScope } from "./protocol.ts";
+import { loadPersonSettings, savePersonSettings } from "./settings.ts";
 import { builtinSkillDirs } from "./tools.ts";
 
 /** A new skill's name, as Pi's docs/skills.md states it (the Agent Skills rule): at most 64 lowercase letters, digits and
  * hyphens, with no leading, trailing or consecutive hyphens. */
 const VALID_SKILL_NAME = /^(?=.{1,64}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
-/** An existing skill's folder: Pi loads one whose name breaks the rule above (with a warning), so it can still be
- * opened, turned off, moved or deleted; this only keeps the name a single safe path segment. */
+/** The folder of a skill Pi does not load, as a single safe path segment. */
 const EXISTING_SKILL_NAME = /^[a-z0-9][a-z0-9-]*$/;
 const VALID_PROJECT_ID = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -55,9 +55,14 @@ export function parseSkillMarkdown(raw: string): { name?: string; description: s
   return { name, description, disableModelInvocation, body };
 }
 
-export function serializeSkillMarkdown(input: { name: string; description: string; body: string; disableModelInvocation?: boolean }): string {
+const FORM_KEYS = ["name", "description", "disable-model-invocation"];
+
+/** `before`: the file it replaces, whose other frontmatter (`license`, `metadata`…) is kept. */
+export function serializeSkillMarkdown(input: { name: string; description: string; body: string; disableModelInvocation?: boolean }, before?: string): string {
   const lines = [`name: ${input.name}`, `description: ${JSON.stringify(input.description)}`];
   if (input.disableModelInvocation) lines.push("disable-model-invocation: true");
+  const others = before === undefined ? "" : otherFrontmatter(before, FORM_KEYS);
+  if (others) lines.push(others);
   return `---\n${lines.join("\n")}\n---\n\n${input.body}\n`;
 }
 
@@ -86,6 +91,32 @@ function scopeRootDir(home: GookoHome, assistantDir: string, scope: Exclude<Skil
   return join(home.root, "projects", project, "skills");
 }
 
+const loadedSkills = (root: string) => (isDir(root) ? loadSkillsFromDir({ dir: root, source: "gooko" }).skills : []);
+
+/**
+ * The `SKILL.md` (or plain `.md`) of the skill of this name under `root`. Pi reads the name from the file, so a folder
+ * put there by hand may be called something else, or lie deeper; a file Pi does not load (`SkillInfo.problem`) goes by
+ * its folder.
+ */
+function skillFile(root: string, name: string, loaded = loadedSkills(root)): string | undefined {
+  const file = loaded.find((skill) => skill.name === name)?.filePath;
+  if (file) return file;
+  const unread = join(root, name, "SKILL.md");
+  return EXISTING_SKILL_NAME.test(name) && existsSync(unread) ? unread : undefined;
+}
+
+/** What goes when a skill is deleted or moved: its folder, or the file alone when it has none of its own. */
+const skillPath = (root: string, file: string) => (basename(file) === "SKILL.md" && dirname(file) !== root ? dirname(file) : file);
+
+/** Why Pi left this `SKILL.md` out. */
+function skillProblem(file: string): NonNullable<SkillInfo["problem"]> {
+  try {
+    return readableFrontmatter(readFileSync(file, "utf8")) ? "no-description" : "unreadable";
+  } catch {
+    return "unreadable";
+  }
+}
+
 function collectFromDir(
   dir: string,
   scope: SkillScope,
@@ -93,25 +124,33 @@ function collectFromDir(
   options: { project?: string; sourceLabel?: string; editable: boolean },
 ): SkillInfo[] {
   if (!isDir(dir)) return [];
-  const loaded = loadSkillsFromDir({ dir, source: scope }).skills;
-  const out: SkillInfo[] = [];
-  for (const skill of loaded) {
-    const id = makeSkillId(scope, skill.name, options.project);
-    const baseDir = skill.baseDir;
-    out.push({
-      id,
-      name: skill.name,
+  const { skills: loaded, diagnostics } = loadSkillsFromDir({ dir, source: scope });
+  const infoOf = (name: string, file: string, folder: string) => ({
+    id: makeSkillId(scope, name, options.project),
+    name,
+    scope,
+    ...(options.project ? { project: options.project } : {}),
+    ...(options.sourceLabel ? { sourceLabel: options.sourceLabel } : {}),
+    editable: options.editable,
+    hasScripts: isDir(join(folder, "scripts")),
+    hasReferences: isDir(join(folder, "references")) || isDir(join(folder, "assets")),
+    filePath: safeRealpath(file),
+  });
+  const out: SkillInfo[] = loaded.map((skill) => {
+    const info = infoOf(skill.name, skill.filePath, skill.baseDir);
+    return {
+      ...info,
       description: skill.description,
-      scope,
-      ...(options.project ? { project: options.project } : {}),
-      ...(options.sourceLabel ? { sourceLabel: options.sourceLabel } : {}),
-      enabled: !disabled.has(id),
-      editable: options.editable,
+      enabled: !disabled.has(info.id),
       disableModelInvocation: Boolean(skill.disableModelInvocation),
-      hasScripts: isDir(join(baseDir, "scripts")),
-      hasReferences: isDir(join(baseDir, "references")) || isDir(join(baseDir, "assets")),
-      filePath: safeRealpath(skill.filePath),
-    });
+    };
+  });
+  const read = new Set(loaded.map((skill) => skill.filePath));
+  // A SKILL.md Pi leaves out: listed with why, so it can be put right or deleted.
+  for (const path of new Set(diagnostics.flatMap((d) => (d.path && basename(d.path) === "SKILL.md" && !read.has(d.path) ? [d.path] : [])))) {
+    const name = basename(dirname(path));
+    if (!EXISTING_SKILL_NAME.test(name) || loaded.some((skill) => skill.name === name)) continue;
+    out.push({ ...infoOf(name, path, dirname(path)), description: "", enabled: false, disableModelInvocation: false, problem: skillProblem(path) });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -141,18 +180,17 @@ export function listSkills(
     ...builtinSkillDirs().flatMap(({ dir, label }) => collectFromDir(dir, "builtin", disabled, { sourceLabel: label, editable: false })),
   ];
 
-  // Annotate enabled skills sharing the same name within overlapping scopes (project skills only overlap with shared/builtin).
-  const globalWinners = new Map<string, string>();
-  const annotated = all.map((skill) => {
+  // Skills of one name where both apply: the person's own first, then the shared one, then the built-in one
+  // (extensions/skill-precedence.ts refreshSkills). A project's comes before them in its own project, and only there,
+  // so it neither is replaced nor marks another as replaced.
+  const winners = new Map<string, string>();
+  return all.map((skill) => {
     if (!skill.enabled || skill.scope === "project") return skill;
-    const winner = globalWinners.get(skill.name);
-    if (!winner) {
-      globalWinners.set(skill.name, skill.id);
-      return skill;
-    }
-    return { ...skill, shadowedBy: winner };
+    const winner = winners.get(skill.name);
+    if (winner) return { ...skill, shadowedBy: winner };
+    winners.set(skill.name, skill.id);
+    return skill;
   });
-  return annotated;
 }
 
 export function getSkill(
@@ -195,46 +233,44 @@ export function saveSkill(
   const body = input.body.replace(/\r\n/g, "\n").trim();
   if (!body) throw clientError("The skill body cannot be empty", "技能正文不能为空");
 
-  const markdown = serializeSkillMarkdown({
-    name,
-    description,
-    body,
-    disableModelInvocation: Boolean(input.disableModelInvocation),
-  });
-  if (Buffer.byteLength(markdown, "utf8") > MAX_SKILL_BYTES) {
-    throw clientError("The skill cannot be larger than 64 KB", "技能内容不能超过 64 KB");
-  }
-
   const root = scopeRootDir(home, assistantDir, input.scope, input.project);
   const skillDir = join(root, name);
   const file = join(skillDir, "SKILL.md");
   const nextId = makeSkillId(input.scope, name, input.project);
-  const existed = existsSync(file);
+  const existed = skillFile(root, name) !== undefined;
 
-  let prev: { scope: Exclude<SkillScope, "builtin">; project?: string; name: string; dir: string } | undefined;
-  if (input.previousId && input.previousId !== nextId) {
-    const parsedPrev = parseSkillId(input.previousId);
-    if (!parsedPrev) throw clientError(`Skill not found: ${input.previousId}`, `找不到这个技能：${input.previousId}`);
+  // The skill being edited: here under its old name, in another scope, or in a folder of another name.
+  const previousId = input.previousId ?? (existed ? nextId : undefined);
+  let prev: { scope: Exclude<SkillScope, "builtin">; project?: string; name: string; root: string; file: string } | undefined;
+  if (previousId) {
+    const parsedPrev = parseSkillId(previousId);
+    if (!parsedPrev) throw clientError(`Skill not found: ${previousId}`, `找不到这个技能：${previousId}`);
     if (parsedPrev.scope === "builtin") throw clientError("Built-in skills can’t be renamed or moved", "内置技能无法重命名或移动");
-    if (!EXISTING_SKILL_NAME.test(parsedPrev.name)) throw clientError(`Skill not found: ${input.previousId}`, `找不到这个技能：${input.previousId}`);
-    if (existed) throw clientError(`A skill named “${name}” already exists here`, `这里已有名为「${name}」的技能`);
     const prevRoot = scopeRootDir(home, assistantDir, parsedPrev.scope, parsedPrev.project);
-    prev = {
-      scope: parsedPrev.scope,
-      project: parsedPrev.project,
-      name: parsedPrev.name,
-      dir: join(prevRoot, parsedPrev.name),
-    };
+    const prevFile = skillFile(prevRoot, parsedPrev.name);
+    if (!prevFile && !EXISTING_SKILL_NAME.test(parsedPrev.name)) throw clientError(`Skill not found: ${previousId}`, `找不到这个技能：${previousId}`);
+    if (existed && previousId !== nextId) throw clientError(`A skill named “${name}” already exists here`, `这里已有名为「${name}」的技能`);
+    if (prevFile) prev = { scope: parsedPrev.scope, project: parsedPrev.project, name: parsedPrev.name, root: prevRoot, file: prevFile };
+  }
+
+  const markdown = serializeSkillMarkdown(
+    { name, description, body, disableModelInvocation: Boolean(input.disableModelInvocation) },
+    prev && readFileSync(prev.file, "utf8"),
+  );
+  if (Buffer.byteLength(markdown, "utf8") > MAX_SKILL_BYTES) {
+    throw clientError("The skill cannot be larger than 64 KB", "技能内容不能超过 64 KB");
   }
 
   let movedFromPrev = false;
-  if (prev && prev.dir !== skillDir && existsSync(join(prev.dir, "SKILL.md"))) {
-    mkdirSync(dirname(skillDir), { recursive: true });
+  if (prev && prev.file !== file) {
+    const from = skillPath(prev.root, prev.file);
+    const to = from === prev.file ? file : skillDir;
+    mkdirSync(dirname(to), { recursive: true });
     try {
-      renameSync(prev.dir, skillDir);
+      renameSync(from, to);
     } catch {
-      cpSync(prev.dir, skillDir, { recursive: true });
-      rmSync(prev.dir, { recursive: true, force: true });
+      cpSync(from, to, { recursive: true });
+      rmSync(from, { recursive: true, force: true });
     }
     movedFromPrev = true;
   }
@@ -253,11 +289,10 @@ export function deleteSkill(home: GookoHome, assistantDir: string, id: string): 
   const parsed = parseSkillId(id);
   if (!parsed) throw clientError(`Skill not found: ${id}`, `找不到这个技能：${id}`);
   if (parsed.scope === "builtin") throw clientError("Built-in skills can’t be deleted. Turn them off instead.", "内置技能无法删除，改为关闭即可");
-  if (!EXISTING_SKILL_NAME.test(parsed.name)) throw clientError(`Skill not found: ${id}`, `找不到这个技能：${id}`);
   const root = scopeRootDir(home, assistantDir, parsed.scope, parsed.project);
-  const skillDir = join(root, parsed.name);
-  if (!existsSync(join(skillDir, "SKILL.md"))) throw clientError(`Skill not found: ${id}`, `找不到这个技能：${id}`);
-  rmSync(skillDir, { recursive: true, force: true });
+  const file = skillFile(root, parsed.name);
+  if (!file) throw clientError(`Skill not found: ${id}`, `找不到这个技能：${id}`);
+  rmSync(skillPath(root, file), { recursive: true, force: true });
   commitScope(home, assistantDir, parsed.scope, `delete skill ${parsed.name}`, parsed.project);
 }
 
@@ -267,6 +302,7 @@ export function disabledSkillFilePaths(home: GookoHome, assistantDir: string, pr
   const projectIds = new Set(projects.map((p) => p.id));
   const out = new Set<string>();
   const builtinNames = new Set<string>();
+  const byRoot = new Map<string, ReturnType<typeof loadedSkills>>();
   for (const id of disabledSkills) {
     const parsed = parseSkillId(id);
     if (!parsed) continue;
@@ -274,14 +310,18 @@ export function disabledSkillFilePaths(home: GookoHome, assistantDir: string, pr
       builtinNames.add(parsed.name);
       continue;
     }
-    if (!EXISTING_SKILL_NAME.test(parsed.name)) continue;
-    let file: string | undefined;
-    if (parsed.scope === "assistant") file = join(assistantDir, "skills", parsed.name, "SKILL.md");
-    else if (parsed.scope === "shared") file = join(home.root, "shared", "skills", parsed.name, "SKILL.md");
-    else if (parsed.scope === "project" && parsed.project && projectIds.has(parsed.project)) {
-      file = join(home.root, "projects", parsed.project, "skills", parsed.name, "SKILL.md");
-    }
-    if (file && existsSync(file)) out.add(safeRealpath(file));
+    if (parsed.scope === "project" && !projectIds.has(parsed.project ?? "")) continue;
+    const root =
+      parsed.scope === "assistant"
+        ? join(assistantDir, "skills")
+        : parsed.scope === "shared"
+          ? join(home.root, "shared", "skills")
+          : join(home.root, "projects", parsed.project!, "skills");
+    // Asked every turn: each folder is read once, however many of its skills are off.
+    const loaded = byRoot.get(root) ?? loadedSkills(root);
+    byRoot.set(root, loaded);
+    const file = skillFile(root, parsed.name, loaded);
+    if (file) out.add(safeRealpath(file));
   }
   if (builtinNames.size > 0) {
     const empty = new Set<string>();
@@ -292,4 +332,17 @@ export function disabledSkillFilePaths(home: GookoHome, assistantDir: string, pr
     }
   }
   return [...out];
+}
+
+/**
+ * A skill was moved or renamed (`to`), or is gone: whoever had turned it off has the new one off, and nothing is left
+ * of the old. `userIds`: everyone who can have it (a shared skill: everyone on the host).
+ */
+export function carrySkillChoices(home: Pick<GookoHome, "root">, userIds: readonly string[], from: string, to?: string): void {
+  for (const userId of userIds) {
+    const { disabledSkills } = loadPersonSettings(home, userId);
+    if (!disabledSkills.includes(from)) continue;
+    const others = disabledSkills.filter((id) => id !== from);
+    savePersonSettings(home, userId, { disabledSkills: to ? [...new Set([...others, to])] : others });
+  }
 }

@@ -1,5 +1,5 @@
-// Settings -> Connections (MCP): the shared servers and the person's own (src/mcp/layers.ts) inside one unified grouped card with
-// monochrome metadata, abnormal/non-default badges only, expandable inline drawers (endpoint, scopes, tools), and OAuth.
+// Settings -> Integrations (MCP): the person's own servers and the shared ones (src/mcp/layers.ts), with the dialogs to
+// add, import, change, sign in to and delete one.
 
 import * as stylex from "@stylexjs/stylex";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -12,7 +12,7 @@ import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowDownWall, IconArrowRotateClockwise, IconMagnifyingGlass, IconPlugin1, IconPlusLarge } from "@/icons/central";
 import { type GookoClient, type McpExposure, type McpProbeServer, type McpRoleScope, type McpServerConfig, useClient } from "../client.ts";
-import { useT } from "../i18n.ts";
+import { type Translate, useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { McpDiscoverDialog } from "./mcp/McpDiscoverDialog.tsx";
 import { McpEditorDialog } from "./mcp/McpEditorDialog.tsx";
@@ -21,10 +21,17 @@ import { McpPresetGrid } from "./mcp/McpPresetGrid.tsx";
 import { McpServerCard } from "./mcp/McpServerCard.tsx";
 import { mcpStyles } from "./mcp/mcp.styles.ts";
 import { mcpGroups, type RemotePreset } from "./mcp/presets.ts";
+import { errorText } from "./settings/queries.ts";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
 import { CardSkeleton } from "./settings/SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings/settings.styles.ts";
 import { useHasOtherPeople } from "./settings/useHasOtherPeople.ts";
+
+/** What goes with an integration, and what stays (src/mcp/requests.ts delete_mcp). */
+function deleteText(t: Translate, server: McpServerConfig, hasOthers: boolean): string {
+  const body = t(server.layer === "shared" && hasOthers ? "mcp.deleteBodyShared" : server.replacesShared ? "mcp.deleteBodyReplaces" : "mcp.deleteBody");
+  return server.secretNames ? t("mcp.deleteBodySecrets", { body, names: server.secretNames.join(", ") }) : body;
+}
 
 export function McpSettingsView({ client }: { client: GookoClient }) {
   const t = useT();
@@ -33,6 +40,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
   const hasOthers = useHasOtherPeople(client);
   const [servers, setServers] = useState<McpServerConfig[]>();
   const [probes, setProbes] = useState<Record<string, McpProbeServer>>({});
+  const [probeErrors, setProbeErrors] = useState<readonly string[]>([]);
   const [probing, setProbing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -85,9 +93,10 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
         const map: Record<string, McpProbeServer> = {};
         for (const s of res.servers) map[s.name] = s;
         setProbes(map);
+        setProbeErrors(res.errors);
       } catch (reason) {
         if (mountedRef.current && seq === probeSeqRef.current && !silent) {
-          toast.error(reason instanceof Error ? reason.message : String(reason));
+          toast.error(errorText(reason));
         }
       } finally {
         if (mountedRef.current && seq === probeSeqRef.current) setProbing(false);
@@ -106,7 +115,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
         if (live && list.some((s) => s.enabled)) void runProbe(true);
       })
       .catch((reason) => {
-        if (live) setError(reason instanceof Error ? reason.message : String(reason));
+        if (live) setError(errorText(reason));
       })
       .finally(() => {
         if (live) setLoading(false);
@@ -142,7 +151,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
         } catch (reason) {
           if (!mountedRef.current) return;
           setServers((prev) => prev?.map((s) => (s.name === item.name ? { ...s, enabled: !nextEnabled } : s)));
-          toast.error(reason instanceof Error ? reason.message : String(reason));
+          toast.error(errorText(reason));
           await fetchServers().catch(() => undefined);
         }
       });
@@ -150,19 +159,16 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
     [client, enqueueServerOp, fetchServers, runProbe],
   );
 
-  const handleToggleScope = useCallback(
-    (item: McpServerConfig, key: keyof McpRoleScope) => {
+  const handleChangeScopes = useCallback(
+    (item: McpServerConfig, scopes: McpRoleScope) => {
+      // The chip moves at once; the refetch keeps the host's word, failure or not.
+      setServers((prev) => prev?.map((s) => (s.name === item.name ? { ...s, scopes } : s)));
       void enqueueServerOp(item.name, async () => {
-        const latest = serversRef.current?.find((s) => s.name === item.name) ?? item;
-        const scopes = { ...latest.scopes, [key]: !latest.scopes[key] };
-        // The chip moves at once; the refetch keeps the host's word, failure or not.
-        setServers((prev) => prev?.map((s) => (s.name === item.name ? { ...s, scopes } : s)));
         try {
           // Scopes are the person's own, whichever layer the server is in.
-          await client.request("save_mcp", { name: latest.name, layer: latest.layer, scopes, scopesOnly: true });
+          await client.request("save_mcp", { name: item.name, layer: item.layer, scopes, scopesOnly: true });
         } catch (reason) {
-          if (mountedRef.current) setServers((prev) => prev?.map((s) => (s.name === item.name ? { ...s, scopes: latest.scopes } : s)));
-          if (mountedRef.current) toast.error(reason instanceof Error ? reason.message : String(reason));
+          if (mountedRef.current) toast.error(errorText(reason));
         }
         if (mountedRef.current) await fetchServers().catch(() => undefined);
       });
@@ -181,7 +187,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
           await client.request("save_mcp", { ...latest, toolExposure: nextMap });
           if (mountedRef.current) await fetchServers();
         } catch (reason) {
-          if (mountedRef.current) toast.error(reason instanceof Error ? reason.message : String(reason));
+          if (mountedRef.current) toast.error(errorText(reason));
         }
       });
     },
@@ -198,7 +204,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
         setLoginSession({ server: serverName, ...res });
         if (res.authUrl) window.open(res.authUrl, "_blank", "noopener,noreferrer");
       } catch (reason) {
-        if (mountedRef.current) toast.error(reason instanceof Error ? reason.message : String(reason));
+        if (mountedRef.current) toast.error(errorText(reason));
       } finally {
         loginStartingRef.current = false;
       }
@@ -213,7 +219,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
         await fetchServers();
         void runProbe(true);
       } catch (reason) {
-        toast.error(reason instanceof Error ? reason.message : String(reason));
+        toast.error(errorText(reason));
       }
     },
     [client, fetchServers, runProbe],
@@ -229,19 +235,15 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
     await client.request("delete_mcp", { name: target.name, layer: target.layer });
     setDeleting(undefined);
     await fetchServers();
+    // The shared one it stood in for takes over.
+    if (target.replacesShared) void runProbe(true);
   };
 
   const filtered = useMemo(() => {
     if (!servers) return [];
     const q = query.trim().toLowerCase();
     if (!q) return servers;
-    return servers.filter(
-      (s) =>
-        s.name.toLowerCase().includes(q) ||
-        (s.description ?? "").toLowerCase().includes(q) ||
-        (s.url ?? "").toLowerCase().includes(q) ||
-        (s.command ?? "").toLowerCase().includes(q),
-    );
+    return servers.filter((s) => [s.name, s.description, s.summary ?? ""].some((text) => text.toLowerCase().includes(q)));
   }, [servers, query]);
 
   const hasServers = Boolean(servers && servers.length > 0);
@@ -250,6 +252,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
     <>
       <SettingsPageHeader
         title={t("mcp.title")}
+        description={t("mcp.sub")}
         action={
           hasServers ? (
             <>
@@ -289,6 +292,12 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
         </div>
       )}
 
+      {probeErrors.map((text) => (
+        <p key={text} role="status" {...stylex.props(settingsStyles.noteBox)}>
+          {text}
+        </p>
+      ))}
+
       {loading ? (
         <CardSkeleton rows={3} variant="list" label={t("chat.loading")} xstyle={mcpStyles.list} />
       ) : error && !servers ? (
@@ -323,15 +332,16 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
       ) : filtered.length === 0 ? (
         <EmptyState bare icon={IconPlugin1} title={t("mcp.noMatch", { query })} xstyle={settingsStyles.empty} />
       ) : (
-        mcpGroups(filtered, hasOthers).map((group) => (
+        mcpGroups(filtered, hasOthers).map((group, index) => (
           <section key={group.key} aria-label={group.key === "all" ? t("settings.mcp") : t(group.key === "shared" ? "mcp.layerShared" : "mcp.layerPersonal")}>
             {group.key !== "all" && (
               <SettingsSectionHeader
+                first={index === 0}
                 title={t(group.key === "shared" ? "mcp.layerShared" : "mcp.layerPersonal")}
-                description={group.key === "shared" ? t(owner ? "mcp.sharedSubOwner" : "mcp.sharedSub") : undefined}
+                description={t(group.key === "personal" ? "mcp.personalSub" : owner ? "mcp.sharedSubOwner" : "mcp.sharedSub")}
               />
             )}
-            <div {...stylex.props(settingsStyles.card, mcpStyles.list)}>
+            <div {...stylex.props(settingsStyles.card, group.key === "all" && mcpStyles.list)}>
               {group.items.map((item, index) => (
                 <McpServerCard
                   key={item.name}
@@ -343,7 +353,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
                   onEdit={handleEdit}
                   onDelete={handleDelete}
                   onToggleEnabled={handleToggleEnabled}
-                  onToggleScope={handleToggleScope}
+                  onChangeScopes={handleChangeScopes}
                   onUpdateToolExposure={handleUpdateToolExposure}
                   onStartLogin={handleStartLogin}
                   onLogout={handleLogout}
@@ -400,7 +410,7 @@ export function McpSettingsView({ client }: { client: GookoClient }) {
         open={Boolean(deleting)}
         onOpenChange={(open) => !open && setDeleting(undefined)}
         title={t("mcp.deleteTitle", { name: deleting?.name ?? "" })}
-        description={t("mcp.deleteBody")}
+        description={deleting && deleteText(t, deleting, hasOthers)}
         cancelLabel={t("common.cancel")}
         confirmLabel={t("mcp.delete")}
         danger

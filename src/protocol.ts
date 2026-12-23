@@ -1040,7 +1040,10 @@ export interface SkillInfo {
   readonly hasScripts: boolean;
   readonly hasReferences: boolean;
   readonly filePath: string;
+  /** Another skill of this name is used instead, by its id: where both apply, only one is listed to the model. */
   readonly shadowedBy?: string;
+  /** Why Pi does not load it (`enabled` is false then): its `SKILL.md` says no description, or its frontmatter cannot be read. */
+  readonly problem?: "no-description" | "unreadable";
 }
 
 export interface SkillDetail extends SkillInfo {
@@ -1125,6 +1128,15 @@ export interface McpOAuthConfig {
   readonly scope?: string;
 }
 
+/** What a client is given in place of a credential in an MCP server's settings; saved back, it means the stored one. */
+export const MCP_VALUE_KEPT = "••••••••";
+
+/**
+ * Whether a person signs in to a server: `none` (a local command, or it has an Authorization header of its own),
+ * `out` (not signed in; whether it asks for it shows when it is probed), `needed` (set up to sign in, and not done), `in`.
+ */
+export type McpSignIn = "none" | "out" | "needed" | "in";
+
 export interface McpServerConfig {
   readonly name: string;
   readonly transport: McpTransport;
@@ -1144,6 +1156,13 @@ export interface McpServerConfig {
   readonly hasOAuthToken?: boolean;
   /** Shared (the owner's to change, everyone's to use) or the person's own. */
   readonly layer?: "shared" | "personal";
+  /** One of the person's own that stands in for a shared server of the same name. */
+  readonly replacesShared?: true;
+  /** Where it points, as it may be shown: the URL without its query, or the command with credential-like arguments masked. */
+  readonly summary?: string;
+  readonly signIn?: McpSignIn;
+  /** The saved secrets it reads when it connects. */
+  readonly secretNames?: readonly string[];
 }
 
 export interface McpProbeTool {
@@ -1158,8 +1177,27 @@ export interface McpProbeServer {
   readonly enabled: boolean;
   readonly exposure: McpExposure;
   readonly transport?: string;
+  /** What went wrong, in the words of Pi or the server. */
   readonly error?: string;
+  /** The same as a kind a client has words for (`src/mcp/problems.ts`); missing for one it does not know. */
+  readonly problem?: McpProblem;
   readonly tools: readonly McpProbeTool[];
+}
+
+export interface McpProblem {
+  readonly kind:
+    | "command-missing"
+    | "stopped"
+    | "unreachable"
+    | "timeout"
+    | "key-refused"
+    | "wrong-address"
+    | "server-error"
+    | "secret-missing"
+    | "env-missing"
+    | "value-failed";
+  /** The command, the secret or the variable it is about. */
+  readonly name?: string;
 }
 
 /** A server an import would add, as the app previews it: no value that may hold a credential. */
@@ -1172,6 +1210,8 @@ export interface McpImportPreview {
   readonly headerKeys: readonly string[];
   /** The header and env names (and `clientSecret`) whose values the import saves as the person's secrets. */
   readonly secretKeys: readonly string[];
+  /** The layer it would go to has one of this name, which the import replaces. */
+  readonly alreadyConfigured?: boolean;
 }
 
 export interface DiscoveredMcpServer extends McpImportPreview {

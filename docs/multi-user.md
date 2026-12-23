@@ -169,14 +169,20 @@ with them (`followDefaults`).
   a shared server that needs OAuth is signed in to once per person; the scope (which conversations may use a server)
   is a personal setting. Scanning the configs of other tools in the host's account (Claude Code, Claude Desktop,
   Cursor, Codex) is only for the owner: those files hold the owner's tokens; a member scans only their projects'
-  `.mcp.json`. Tokens found on import go into the importing person's vault, and `mcp.json` holds only a `secret-get`
-  reference (`src/mcp/import.ts`); for an import to the shared layer, everyone's Pi reads from the owner's vault.
+  `.mcp.json`. Keys typed in the form or found on import go into the vault of the person who saves them, and
+  `mcp.json` holds only a `secret-get` reference (`src/mcp/credentials.ts`); a client is told that there is a key,
+  never the key. For a shared server, everyone's Pi reads from the owner's vault.
+  - Whether a shared server is on is each person's setting, on unless they turned it off; its file does not say.
+  - The owner can move a server between the two layers. A rename, another URL, a move away from shared or a delete
+    signs out the people it concerns, since Pi keeps a sign-in by name and URL (`src/mcp/requests.ts`); saved keys stay
+    in the vault, and the delete dialog names them.
 - **Skills in four layers:** shared (`shared/skills`, changed by the owner), built-in (the repository's `skills/` and
   those that come with agent-browser; read-only, never copied into a person's folder), personal
   (`users/<id>/gooko/skills`, usable in all of the person's conversations, sessions included) and project
   (`projects/<id>/skills`). Which skills are on is per person: every turn the bridge asks `context` for the skills this
   person turned off, and a conversation already running (of any kind) loses such a skill from its next turn
-  (`extensions/skill-precedence.ts`).
+  (`extensions/skill-precedence.ts`). Of skills with one name, the project's is used in its own project, then the
+  personal, the shared and the built-in one (a repository's own comes before them all); a `SKILL.md` Pi cannot load is listed with the reason (`SkillInfo.problem`, `src/skills.ts`).
 - **Secrets:** one vault per person (`src/vault/vaults.ts`, `src/vault/`). The install has one random 32-byte master
   key: on a Mac an item in the login Keychain (`gooko.vault` / `master-key-v1`; any other `GOOKO_HOME` has its own
   item `gooko.vault.<path hash>`, so tests and the updater's trial run never touch the real one). It can instead come

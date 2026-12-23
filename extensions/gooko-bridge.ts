@@ -674,8 +674,12 @@ interface TurnContext {
  * slow-changing sections (live session state is fetched on demand via list_sessions and delivered via [Gooko notes]).
  */
 function registerTurnContext(pi: ExtensionAPI) {
-  const own = process.env.GOOKO_ASSISTANT_SKILLS_DIR;
-  const shared = process.env.GOOKO_SHARED_SKILLS_DIR;
+  const skillDirs = {
+    project: process.env.GOOKO_PROJECT_SKILLS_DIR,
+    own: process.env.GOOKO_ASSISTANT_SKILLS_DIR,
+    shared: process.env.GOOKO_SHARED_SKILLS_DIR,
+    builtin: process.env.GOOKO_BUILTIN_SKILLS_DIR,
+  };
   // A turn whose context did not come back keeps the last list of skills turned off.
   let disabled = new Set<string>();
   pi.on("before_agent_start", async (event, ctx) => {
@@ -685,7 +689,7 @@ function registerTurnContext(pi: ExtensionAPI) {
     if (answered && Array.isArray(context?.disabledSkillPaths)) disabled = new Set(context.disabledSkillPaths);
     const options = event.systemPromptOptions;
     if (answered && context?.workspace) applyWorkspaceContext(options, context.workspace);
-    options.skills = refreshSkills(options.skills, { own, shared, cwd: ctx.cwd }, skillsOff(disabled));
+    options.skills = refreshSkills(options.skills, { ...skillDirs, cwd: ctx.cwd }, skillsOff(disabled));
     if (answered && context && typeof context.memory === "string" && typeof context.projects === "string") {
       const sections = options.sections;
       if (context.owner) sections["gooko-person"] = `About your person (USER.md, shared with their assistants and coding sessions):\n${context.owner}`;

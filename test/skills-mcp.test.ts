@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { commitsSettled, ensureAssistantHome } from "../src/assistant.ts";
 import type { GookoHome } from "../src/home.ts";
+import { secretCommand } from "../src/mcp/agent.ts";
 import {
   deleteMcpServer,
   ensureNoBrowserShimDir,
@@ -333,6 +334,40 @@ test("parseProbeMcpJson handles Pi 1.7.0 string[] tools and toolExposure overrid
   );
   assert.equal(parsed.servers.length, 1);
   assert.deepEqual(parsed.servers[0]!.tools, [{ name: "list_keys" }, { name: "delete_key", exposure: "hidden" }]);
+});
+
+test("a server that does not connect says why, for the errors Pi gives", () => {
+  const secret = `from shell command: ${secretCommand("u1", { secret: "MCP_DOCS_KEY", prefix: "Bearer " }).slice(1)}`;
+  const cases: readonly (readonly [string, string, string?])[] = [
+    ["spawn nope-mcp ENOENT", "command-missing", "nope-mcp"],
+    ["write EPIPE\nbad token", "stopped"],
+    ["fetch failed", "unreachable"],
+    ["MCP server requires authentication", "key-refused"],
+    ["MCP HTTP request failed with status 403: nope", "key-refused"],
+    ["MCP HTTP request failed with status 404: nope", "wrong-address"],
+    ["Unsupported MCP response content type: text/html", "wrong-address"],
+    ["MCP HTTP request failed with status 500: nope", "server-error"],
+    [`Failed to resolve MCP server "docs" header "Authorization" ${secret}`, "secret-missing", "MCP_DOCS_KEY"],
+    ['Failed to resolve MCP server "docs" header "Authorization" from environment variable: NOPE_VAR', "env-missing", "NOPE_VAR"],
+    ['Failed to resolve MCP server "docs" env "K" from shell command: exit 3', "value-failed", "K"],
+  ];
+  const probed = parseProbeMcpJson(JSON.stringify({ servers: cases.map(([error], i) => ({ name: `s${i}`, state: "failed", transport: "http", error })) }));
+  assert.deepEqual(
+    probed.servers.map((s) => [s.problem?.kind, s.problem?.name]),
+    cases.map(([, kind, name]) => [kind, name]),
+  );
+});
+
+test("a refused key of a server's own is a wrong key, never a sign-in to do", () => {
+  const listed = JSON.stringify({ servers: ["keyed", "open"].map((name) => ({ name, state: "needs-auth", transport: "http", error: "unauthorized" })) });
+  const { servers } = parseProbeMcpJson(listed, { keyed: { headers: { authorization: "!cmd" } }, open: {} });
+  assert.deepEqual(
+    servers.map((s) => [s.state, s.problem?.kind]),
+    [
+      ["failed", "key-refused"],
+      ["needs-auth", undefined],
+    ],
+  );
 });
 
 test("validateLoopbackRedirect accepts matching loopback callback and blocks non-loopback or mismatched targets", () => {

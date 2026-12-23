@@ -21,7 +21,7 @@ import { loadPersonSettings, loadSettings } from "../settings.ts";
 import { whereToSetUpCuaDriver } from "../shared/cua-driver.ts";
 import { THIS_MACHINE } from "../shared/machine.ts";
 import type { ConversationRow, Store } from "../store.ts";
-import { evidenceDir, sharedSkillArgs, withAutomation } from "../tools.ts";
+import { evidenceDir, GOOKO_SKILLS, projectSkillsDir, skillArgs, withAutomation } from "../tools.ts";
 import { otherGookos, otherPeople } from "./dialog-access.ts";
 import { ASSISTANT_DELEGATION_RULES, isAutomationAllowed, MAIN, readTrimmed } from "./helpers.ts";
 import { readIdentity, soulForPrompt } from "./identity.ts";
@@ -267,6 +267,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
   const skillEnv: Record<string, string> = {
     GOOKO_ASSISTANT_SKILLS_DIR: join(gookoDir, "skills"),
     GOOKO_SHARED_SKILLS_DIR: join(ctx.home.root, "shared", "skills"),
+    GOOKO_BUILTIN_SKILLS_DIR: GOOKO_SKILLS,
     GOOKO_SHARED_DATA_DIR: sharedData,
     GOOKO_BROWSER_ENABLED: browserEnabled ? "1" : "0",
     GOOKO_COMPUTER_ENABLED: computerEnabled ? "1" : "0",
@@ -279,7 +280,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
     const mcpArgs = mcpArgsFor(row.kind);
     const own = ownPorts(ctx, row.id);
     return {
-      args: ["--no-approve", "--skill", join(gookoDir, "skills"), ...sharedSkillArgs(ctx.home), ...mcpArgs],
+      args: ["--no-approve", ...skillArgs(ctx.home, gookoDir), ...mcpArgs],
       appendSystemPrompt: [
         `You are ${readIdentity(ctx.home, row.userId).name}, the long-term assistant of the person you talk to here in Gooko, in your main conversation. Your home directory is ${gookoDir} (your memory is in memory/ there).`,
         member || ownerMeets(ctx.store) ? firstMeeting(ctx.home, row.userId) : undefined,
@@ -311,7 +312,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
     const desc = cfg?.description ? ` Role: ${cfg.description}.` : "";
     const own = ownPorts(ctx, row.id);
     return {
-      args: ["--no-approve", "--skill", join(gookoDir, "skills"), ...sharedSkillArgs(ctx.home), ...mcpArgs],
+      args: ["--no-approve", ...skillArgs(ctx.home, gookoDir), ...mcpArgs],
       appendSystemPrompt: [
         `You are ${name}, one of the assistants inside Gooko.${desc} Your isolated home directory is ${row.cwd} (your private memory is in memory/ there).`,
         sharedDataHint,
@@ -374,7 +375,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
       .filter(Boolean)
       .join("\n");
     return {
-      args: [...(resources?.args ?? ["--no-approve"]), "--skill", join(gookoDir, "skills"), ...sharedSkillArgs(ctx.home, project?.id), ...mcpArgs],
+      args: [...(resources?.args ?? ["--no-approve"]), ...skillArgs(ctx.home, gookoDir, project?.id), ...mcpArgs],
       appendSystemPrompt: [
         runBrief,
         RUN_BASE_RULES,
@@ -391,6 +392,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
       env: {
         ...project?.env,
         ...skillEnv,
+        ...(project ? { GOOKO_PROJECT_SKILLS_DIR: projectSkillsDir(ctx.home, project.id) } : {}),
         PATH: withAutomation(await toolPath(row.cwd)),
         GOOKO_EVIDENCE_DIR: evidenceDir(ctx.home, row.id),
         ...(routineHome ? { GOOKO_ROUTINE_DIR: routineHome } : {}),
@@ -469,7 +471,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
     .join(" ");
   return {
     // The person's own skills reach their sessions too, besides the shared, built-in and project ones.
-    args: [...resources.args, "--skill", join(gookoDir, "skills"), ...sharedSkillArgs(ctx.home, project?.id), ...mcpArgs],
+    args: [...resources.args, ...skillArgs(ctx.home, gookoDir, project?.id), ...mcpArgs],
     appendSystemPrompt: [
       brief,
       BASE_RULES,
@@ -486,7 +488,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
       ...project?.env,
       ...skillEnv,
       ...place,
-      ...(project ? { GOOKO_PROJECT: project.id } : {}),
+      ...(project ? { GOOKO_PROJECT: project.id, GOOKO_PROJECT_SKILLS_DIR: projectSkillsDir(ctx.home, project.id) } : {}),
       ...(taskSession ? { GOOKO_TASK_SESSION: "1" } : {}),
       ...(autoFollows(ctx.home, row, project) ? { GOOKO_PR_FOLLOW: "auto" } : {}),
       PATH: withAutomation(await toolPath(row.cwd)),
