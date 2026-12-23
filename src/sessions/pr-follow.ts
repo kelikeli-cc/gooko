@@ -327,7 +327,7 @@ export class PrFollower implements BackgroundSource {
     }
   }
 
-  /** Event #4 (boot reconciliation): upgrades states from before opt-in, commits already-persisted claimed rounds and releases unpersisted ones. */
+  /** Boot reconciliation: upgrades states from before opt-in, commits already-persisted claimed rounds and releases unpersisted ones. */
   reconcileOnBoot(): void {
     const sessions = this.#deps.store.listActiveConversations().filter((row) => row.kind === "session");
     migrateLegacyStates(
@@ -360,7 +360,7 @@ export class PrFollower implements BackgroundSource {
     return Math.max(gapWait, ownerWait);
   }
 
-  /** `BackgroundSource.pending`: true when a ready PR round exists and all business throttles (D20) allow waking. */
+  /** `BackgroundSource.pending`: true when a ready PR round exists and all business throttles allow waking. */
   pending(conversationId: string): boolean {
     return this.#throttleDelayMs(conversationId, loadFollowState(this.#deps.store, conversationId)) === 0;
   }

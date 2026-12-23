@@ -19,7 +19,7 @@ import type { Store } from "./store.ts";
  * - `device`: the device named by `id` is the caller's.
  * - `project`: the project named by `id` is the caller's; without one, a new project of theirs.
  * - `self`: only the caller's own things; the handler reads and writes per person.
- * - `owner`: instance-wide settings and integrations, the owner's alone for now (members get their own in P3).
+ * - `owner`: instance-wide settings, setup, updates and members, the owner's alone.
  */
 export { METHOD_ACCESS };
 

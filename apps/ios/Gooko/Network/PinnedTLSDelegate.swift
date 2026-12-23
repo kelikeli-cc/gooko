@@ -90,10 +90,6 @@ public final class PinnedTLSDelegate: NSObject, URLSessionDelegate, URLSessionWe
         state.withLock { $0.observedCloseCode }
     }
 
-    public var isPinVerified: Bool {
-        state.withLock { $0.pinVerified }
-    }
-
     /// Registers the handshake waiter safely even if cancellation or completion already occurred.
     public func registerOpenWaiter(_ continuation: CheckedContinuation<Void, Error>) {
         let immediate: Result<Void, Error>? = state.withLock { s in

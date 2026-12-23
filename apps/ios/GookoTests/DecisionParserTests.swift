@@ -270,7 +270,7 @@ struct DecisionParserTests {
         #expect(store.pendingDecisions == nil)
     }
 
-    @Test("Builds structured AnsweredItem list and encodes Command.answer for server formatting (D11)")
+    @Test("Builds structured AnsweredItem list and encodes Command.answer for server formatting")
     func buildsStructuredAnswerCommand() throws {
         let q = AskQuestion(
             id: "c1:0",

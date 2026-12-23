@@ -144,12 +144,10 @@ export const settingsStyles = stylex.create({
     justifyContent: "flex-end",
     gap: 6,
   },
+  // Wide enough for "Automatic (the language you write in)".
   field: {
     flexShrink: 0,
     width: { default: 248, [MOBILE]: "100%" },
-  },
-  fieldSm: {
-    width: { default: 124, [MOBILE]: "100%" },
   },
   fieldGrow: {
     flex: 1,
@@ -162,15 +160,6 @@ export const settingsStyles = stylex.create({
   selectLang: {
     flexShrink: 0,
     width: { default: 172, [MOBILE]: "100%" },
-  },
-  // Wide enough for "Automatic (the language you write in)".
-  selectReplyLanguage: {
-    flexShrink: 0,
-    width: { default: 248, [MOBILE]: "100%" },
-  },
-  selectModel: {
-    flexShrink: 0,
-    width: { default: 248, [MOBILE]: "100%" },
   },
   // A model and its thinking level side by side, the level as a narrow select of its own.
   modelControls: {

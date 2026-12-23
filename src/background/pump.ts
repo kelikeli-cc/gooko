@@ -1,4 +1,4 @@
-// Single unified pump for all background delivery sources (`job`, `pr_follow`, `notes_wake`) — P4 (D12, Design §4 & §8).
+// Single unified pump for all background delivery sources (`job`, `pr_follow`, `notes_wake`).
 // Zero `node:sqlite` imports so both production and Tear models exercise the exact same pump logic.
 
 import { randomBytes } from "node:crypto";
@@ -30,10 +30,10 @@ export interface BackgroundPumpDeps {
   readonly isBusyForClaim: (conversationId: string) => boolean;
   /**
    * Synchronously marks `conversationId` as starting a background turn (and reserves a session concurrency slot with
-   * zero await gap between check and occupy — Invariant #10). Returns the `runId` (or `true`), or `false` if refused.
+   * zero await gap between check and occupy). Returns the `runId` (or `true`), or `false` if refused.
    */
   readonly beginBackgroundRun: (conversationId: string) => string | boolean;
-  /** Clears the `starting` state set by `beginBackgroundRun` when turn startup fails before `agent_start` (Invariant #11). */
+  /** Clears the `starting` state set by `beginBackgroundRun` when turn startup fails before `agent_start`. */
   readonly cancelBackgroundRunIfStarting: (conversationId: string) => void;
   /** Persists a `commands` row for a claimed background delivery (so entries inherit `origin`/`intent`/`details`/`run_id`). */
   readonly recordCommand: (commandKey: string, conversationId: string, claim: BackgroundClaim, runId?: string) => void;
@@ -129,7 +129,7 @@ export class BackgroundPump {
   }
 
   /**
-   * Synchronous claim handler invoked by `/gooko-wake` (`wake_claim` bridge dialog — Design §4 steps 3–4).
+   * Synchronous claim handler invoked by `/gooko-wake` (`wake_claim` bridge dialog).
    * Zero awaits between checking the 5-question gate (including slot), claiming all ready sources, recording commands,
    * and marking the conversation `starting` (occupying the session slot atomically).
    */
@@ -189,7 +189,7 @@ export class BackgroundPump {
   }
 
   /**
-   * Confirms background deliveries once their `custom_message` entries land in `entries` (Design §4 step 6).
+   * Confirms background deliveries once their `custom_message` entries land in `entries`.
    * Matches by `details.commandKey` (and falls back to `customType` + `details.deliveryIds` / `details.noteIds`).
    */
   onEntriesPersisted(conversationId: string, entries: readonly unknown[]): void {
@@ -239,7 +239,7 @@ export class BackgroundPump {
 
   /**
    * Releases claimed-but-unpersisted background items back to pending on one of the 4 explicit failure/boundary events
-   * (`send_message_error`, `settled`, `exit`, `wake_failed`/`retired`) — never on a fixed timeout (Design §4).
+   * (`send_message_error`, `settled`, `exit`, `wake_failed`/`retired`) — never on a fixed timeout.
    */
   releaseUnpersisted(conversationId: string, reason: BackgroundReleaseReason): number {
     const tracked = this.#inFlight.get(conversationId);
@@ -284,7 +284,7 @@ export class BackgroundPump {
     return this.#timers.has(conversationId);
   }
 
-  /** Teardown hook when a conversation is archived or deleted (Invariant #8). */
+  /** Teardown hook when a conversation is archived or deleted. */
   cancel(conversationId: string): void {
     this.#clearTimer(conversationId);
     this.#waking.delete(conversationId);

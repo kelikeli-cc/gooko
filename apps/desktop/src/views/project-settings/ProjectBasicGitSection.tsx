@@ -406,7 +406,7 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
                   </span>
                   {branchOptions.length > 0 ? (
                     <Select
-                      xstyle={settingsStyles.selectModel}
+                      xstyle={settingsStyles.field}
                       aria-label={t("project.base")}
                       value={detail.base ?? ""}
                       placeholder="upstream/main"
@@ -436,7 +436,7 @@ export function ProjectBasicGitSection({ client, detail, branches, patchProject,
                     <b {...stylex.props(settingsStyles.labelTitle)}>{t("project.autoFollowPrs")}</b>
                   </span>
                   <Select
-                    xstyle={settingsStyles.selectModel}
+                    xstyle={settingsStyles.field}
                     aria-label={t("project.autoFollowPrs")}
                     value={detail.autoFollowPrs === undefined ? "inherit" : detail.autoFollowPrs ? "on" : "off"}
                     options={[

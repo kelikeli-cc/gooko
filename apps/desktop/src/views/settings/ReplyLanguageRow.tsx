@@ -41,7 +41,7 @@ export function ReplyLanguageRow({ controller }: { controller: SettingsSnapshotC
           <small {...stylex.props(settingsStyles.labelDesc)}>{t("settings.replyLanguageHint")}</small>
         </span>
         <Select
-          xstyle={settingsStyles.selectReplyLanguage}
+          xstyle={settingsStyles.field}
           aria-label={t("settings.replyLanguage")}
           value={picked ?? value}
           disabled={picked !== undefined}

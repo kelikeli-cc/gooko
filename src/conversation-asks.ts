@@ -4,7 +4,7 @@
 // (`awaiting_owner_response`, the turn ends) and the card stays open for an answer that starts a new turn, as before.
 //
 // Only which call waits, and how to answer it, lives here, in memory: a restart leaves no call waiting, so every open
-// card is a parked one (D4). The card itself is the attention row; whatever resolves it (typing instead, Stop,
+// card is a parked one. The card itself is the attention row; whatever resolves it (typing instead, Stop,
 // archiving) lets the call go through `AttentionStore`'s resolved listener.
 
 import type { AttentionStore } from "./attention/store.ts";
@@ -16,20 +16,20 @@ import type { ConversationRow, Store } from "./store.ts";
 /** What an in-turn `ask_user` call gets back. */
 export type AskOutcome =
   | { readonly status: "answered"; readonly answers: readonly AnswerItem[]; readonly note?: string }
-  /** Its person wrote instead (D6): their message is what the model reads next. */
+  /** Its person wrote instead: their message is what the model reads next. */
   | { readonly status: "superseded" }
-  /** Parked (D2): the turn ends, the card stays open. */
+  /** Parked: the turn ends, the card stays open. */
   | { readonly status: "awaiting_owner_response" }
   /** Stopped, archived, or its Pi is gone: nobody reads the result. */
   | { readonly status: "cancelled" };
 
-/** The person writing (`chat`, `handover`): a card waiting in the turn gives way to it (D6). */
+/** The person writing (`chat`, `handover`): a card waiting in the turn gives way to it. */
 export const personWrites = (input: { readonly origin?: string; readonly intent?: string }): boolean =>
   input.origin === "owner" && (input.intent === "chat" || input.intent === "handover");
 
-/** Most prompt caches keep a few minutes: past that, going on in this turn costs what a new one does (D3). */
+/** Most prompt caches keep a few minutes: past that, going on in this turn costs what a new one does. */
 export const ASK_WAIT_MS = 5 * 60_000;
-/** Time for whoever is looking at the screen to answer before the card is pushed (D7). */
+/** Time for whoever is looking at the screen to answer before the card is pushed. */
 export const ASK_PUSH_GRACE_MS = 20_000;
 
 interface Waiting {
@@ -66,7 +66,7 @@ export class InTurnAsks {
     return this.#waits.get(conversationId)?.callId;
   }
 
-  /** Holds call `callId` (its card already open) until it is answered, written past, parked or stopped. One per conversation (D8). */
+  /** Holds call `callId` (its card already open) until it is answered, written past, parked or stopped. One per conversation. */
   wait(conversationId: string, callId: string): Promise<AskOutcome> {
     return new Promise<AskOutcome>((resolve) => {
       const timers = [
@@ -87,7 +87,7 @@ export class InTurnAsks {
   }
 
   /**
-   * Takes an `answer` command (claimed and recorded) for the call waiting in the turn (D5): the answer is that call's
+   * Takes an `answer` command (claimed and recorded) for the call waiting in the turn: the answer is that call's
    * result, not a message for Pi. The command stays in the record, bound to the run, so the turn counts its person in.
    */
   answerCommand(store: Store, runId: string | undefined, id: string, key: string, command: Extract<Command, { type: "answer" }>): ServerMessage {
@@ -100,7 +100,7 @@ export class InTurnAsks {
     return { t: "ack", key, status: "accepted" };
   }
 
-  /** Parks the waiting calls (one conversation's, or all): the server drains or holds (D3). */
+  /** Parks the waiting calls (one conversation's, or all): the server drains or holds. */
   park(conversationId?: string): void {
     for (const id of conversationId === undefined ? [...this.#waits.keys()] : [conversationId]) {
       this.#settle(id, { status: "awaiting_owner_response" });
@@ -135,7 +135,7 @@ export async function askUserDialog(
   if (!callId) throw new Error("callId is required");
   const questions = normalizeAskQuestions(callId, Array.isArray(input.questions) ? input.questions : []);
   if (!questions?.length) throw new Error("questions must be a non-empty array of valid ask_user questions");
-  // One card waits at a time (D8): a second would close the first, which its own turn still waits on.
+  // One card waits at a time: a second would close the first, which its own turn still waits on.
   if (ctx.host.askWaiting(row.id)) throw new Error("A card already waits for an answer in this turn: put every question in one ask_user call (up to 4).");
   ctx.store.attention.open({ id: callId, conversationId: row.id, kind: "question", payload: { callId, questions } });
   return { ok: true, id: callId, questionCount: questions.length, ...(await ctx.host.waitForAnswer(row.id, callId)) };

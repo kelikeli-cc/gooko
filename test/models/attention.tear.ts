@@ -1,7 +1,7 @@
 // Tear model E: AttentionStore + input-vs-attention rules + two-phase answer claims + restart & expiry.
 // Zero node:sqlite imports (runs on MemoryAttentionBackend under Tear/Bun, identical logic to SQLite).
 //
-// Plan §验证 Invariants verified across arbitrary interleavings of tool opens, owner/peer/background inputs,
+// Invariants verified across arbitrary interleavings of tool opens, owner/peer/background inputs,
 // two-device concurrent answers, handoff failures, Stop aborts, server restarts, and TTL expirations:
 // 1. While any open attention item exists, background sources (job, pr_follow, notes_wake) NEVER deliver to Pi.
 // 2. Every attention item resolves at most once, with an explicit resolution reason, and emits at most one dock event on resolution.
@@ -10,7 +10,7 @@
 //    or a `peer` message previously held in `held_for` can resolve a `question`.
 // 9. Any input NOT accepted by Pi (handoff failure, refusal, cancellation) NEVER resolves any attention item,
 //    and releases any `answer` claim so the card stays interactive.
-// In-turn cards (src/conversation-asks.ts, plan 2026-12-17-two-ways-to-ask P3): a call waits only on a card that is
+// In-turn cards (src/conversation-asks.ts): a call waits only on a card that is
 // open; an owner message entering the queue always lets the waiting call go (no deadlock behind it); a waiting call is
 // answered at most once; the conversation waits on its person, not works, while its run waits.
 
@@ -92,7 +92,7 @@ class AttentionModelApp {
 
   #mountStore(): void {
     this.store = new AttentionStore(this.backend, { now: () => this.nowMs, scheduleTimer: false });
-    // Nothing waits in a turn across a restart (D4): the waits live in memory.
+    // Nothing waits in a turn across a restart: the waits live in memory.
     this.asks = new InTurnAsks(this.store, { waitMs: 365 * 24 * 3600_000, changed: () => {} });
     this.store.setCallbacks({
       onChanged: () => {
@@ -165,7 +165,7 @@ class AttentionModelApp {
             intent: act.op === "owner_chat" ? "chat" : "handover",
           });
           if (resolved.length > 0 && this.dockEventsThisStep > 1) this.extraDockEventsOnResolve += 1;
-          // Entered the queue while a card waited in the turn (D6): the call must be let go, or the message waits on it.
+          // Entered the queue while a card waited in the turn: the call must be let go, or the message waits on it.
           if (this.asks.waiting(CONV)) this.inTurnViolation = `owner ${act.op} left ${this.asks.waiting(CONV)} waiting`;
         } else {
           // Not accepted by Pi: must NOT resolve anything (Invariant #9).
@@ -263,7 +263,7 @@ class AttentionModelApp {
         break;
       }
       case "stop_abort": {
-        // D6: Stop cancels open question & update, leaves secret untouched.
+        // Stop cancels open question & update, leaves secret untouched.
         const resolved = this.store.resolveConversation(CONV, "cancelled", "stop", (r) => r.kind === "question" || r.kind === "update");
         if (resolved.length > 0 && this.dockEventsThisStep !== 1) this.extraDockEventsOnResolve += 1;
         break;
@@ -275,7 +275,7 @@ class AttentionModelApp {
         break;
       }
       case "ask_in_turn": {
-        // One card waits at a time (D8): the dialog refuses a second.
+        // One card waits at a time: the dialog refuses a second.
         if (this.asks.waiting(CONV)) break;
         const id = this.#nextId("q");
         this.store.open({
@@ -311,7 +311,7 @@ class AttentionModelApp {
       }
       case "restart": {
         this.asks.drop(CONV); // the server going down takes its Pi children with it
-        // Invariant #3 (D7): before restart capture open question & secret IDs; after boot + retireUpdatesOnBoot,
+        // Invariant #3: before restart capture open question & secret IDs; after boot + retireUpdatesOnBoot,
         // question & secret sets must match identically and all update items must be retired, with zero stale claims.
         const beforeQ = this.store
           .openRows(CONV)

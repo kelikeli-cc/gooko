@@ -1,4 +1,4 @@
-// "Use this Mac's Pi sign-ins" (plan §6.1): Gooko's `auth.json` becomes a link to the host's own Pi sign-in file, so
+// "Use this Mac's Pi sign-ins": Gooko's `auth.json` becomes a link to the host's own Pi sign-in file, so
 // both share one set of tokens (a copy would refresh the other's rotating tokens invalid). Pi writes the file in place
 // under a lock on its real path, so the link survives. Only the owner turns it on; nothing else of `~/.pi` is read,
 // and this file is the only place that names it (scripts/guard.mjs).

@@ -65,7 +65,7 @@ test("real Pi E2E in-turn ask_user: writing instead lets the card go and the mes
     assert.equal((await host.command("q1", conv, { type: "prompt", message: ASK })).t, "ack");
     await pi.until(() => inTurnCard(pi) !== undefined, "the card to show while the turn runs");
     const card = inTurnCard(pi)!;
-    // The composer sends a follow-up while a turn runs: without D6 it would wait behind the card for good.
+    // The composer sends a follow-up while a turn runs: unless the card gives way it would wait behind the card for good.
     assert.equal((await host.command("w1", conv, { type: "follow_up", message: "use main instead" })).t, "ack");
     await pi.until(() => pi.live("agent_settled").length > 0 && talk(pi.shape()).length === 5, "the turn to end");
 

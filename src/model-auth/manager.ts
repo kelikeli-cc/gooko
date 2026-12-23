@@ -1,4 +1,4 @@
-// The owner's model sign-ins (plan §6.3): each runs Pi's login in a worker process (worker.ts) and the app answers its
+// The owner's model sign-ins: each runs Pi's login in a worker process (worker.ts) and the app answers its
 // questions by polling (`model_auth`): open a page, enter a device code, paste a key or the browser's final address.
 // A browser on another computer cannot reach the host's callback port; every browser login also asks for the pasted
 // address, so that is how a remote sign-in finishes. Keys reach the worker only, never a log or the database.

@@ -58,7 +58,7 @@ const suggestionFields = {
 
 /**
  * The marks that say why work stopped. A session says "theirs to look at" with `wrap_up`'s todo; its assistant has
- * `needs_you`. The todo means it is their turn now, so a session that waits or is stuck leaves it out (D29).
+ * `needs_you`. The todo means it is their turn now, so a session that waits or is stuck leaves it out.
  */
 const notTheirTurn = (session: boolean) =>
   session

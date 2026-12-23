@@ -284,7 +284,7 @@ test("pending ask_user survives system wakes and unheld peer messages, but clear
   assert.equal(attn.openItems("c1").length, 0);
   assert.deepEqual(attn.questionSummaries("c1"), []);
 
-  // A newer question supersedes the older one atomically (D5).
+  // A newer question supersedes the older one atomically.
   attn.open({ id: "tc-src-3", conversationId: "c1", kind: "question", payload: { callId: "tc-src-3", questions } });
   attn.open({ id: "tc-src-4", conversationId: "c1", kind: "question", payload: { callId: "tc-src-4", questions } });
   assert.deepEqual(

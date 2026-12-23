@@ -169,12 +169,6 @@ export const shellStyles = stylex.create({
     flexShrink: 0,
     WebkitAppRegion: "no-drag",
   },
-  pageBody: {
-    position: "relative",
-    flex: 1,
-    minHeight: 0,
-    display: "flex",
-  },
   pageCol: {
     flex: 1,
     minWidth: 0,

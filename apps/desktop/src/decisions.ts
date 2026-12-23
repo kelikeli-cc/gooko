@@ -99,7 +99,7 @@ export function describeDecisionAnswer(question: AskQuestion, answer: AskDecisio
   return parts.join(labels.join);
 }
 
-/** Builds structured `AnswerItem[]` for the wire `answer` command (the server formats model-facing text, D11). */
+/** Builds structured `AnswerItem[]` for the wire `answer` command (the server formats model-facing text). */
 export function buildAnswerItems(
   pairs: readonly { readonly question: AskQuestion; readonly answer: AskDecisionAnswer }[],
   labels: DecisionLabels,

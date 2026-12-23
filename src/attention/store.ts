@@ -1,4 +1,4 @@
-// Single authoritative store for all pending owner-attention items (`question`, `update`, `secret`) — P3 (D2–D7).
+// Single authoritative store for all pending owner-attention items (`question`, `update`, `secret`).
 // Zero `node:sqlite` imports so both production (`SqliteAttentionBackend`) and Tear models (`MemoryAttentionBackend`)
 // exercise the exact same implementation.
 
@@ -81,7 +81,7 @@ function clipSummary(text: string, max: number): string {
   return one.length <= max ? one : `${one.slice(0, max - 1)}…`;
 }
 
-/** Order: `question` / `update` first, then `secret` (oldest first within each group, plan §6). */
+/** Order: `question` / `update` first, then `secret` (oldest first within each group). */
 function sortOpenRows(rows: readonly AttentionRow[]): AttentionRow[] {
   const rank = (kind: AttentionKind) => (kind === "secret" ? 1 : 0);
   return [...rows].sort((a, b) => rank(a.kind) - rank(b.kind) || a.createdAt - b.createdAt);
@@ -93,7 +93,7 @@ export class AttentionStore {
   readonly #scheduleTimer: boolean;
   #callbacks: AttentionCallbacks = {};
   readonly #resolvedListeners = new Set<(row: AttentionRow, resolution: AttentionResolution) => void>();
-  /** In-memory answer occupancy (`attentionId -> commandKey`, plan §3 & §9). Cleared on commit, release, or restart. */
+  /** In-memory answer occupancy (`attentionId -> commandKey`). Cleared on commit, release, or restart. */
   readonly #claims = new Map<string, string>();
   #expiryTimer: NodeJS.Timeout | undefined;
   #disposed = false;
@@ -142,7 +142,7 @@ export class AttentionStore {
     this.#claims.clear();
   }
 
-  /** Opens a new attention item, superseding conflicting open items per D5 and emitting one change notification. */
+  /** Opens a new attention item, superseding conflicting open items and emitting one change notification. */
   open(input: OpenAttentionInput): AttentionRow {
     const now = this.#now();
     const superseded: AttentionRow[] = [];
@@ -297,7 +297,7 @@ export class AttentionStore {
   }
 
   /**
-   * THE single exit for resolving one attention item (D2).
+   * THE single exit for resolving one attention item.
    * Guaranteed idempotent: resolves at most once, emits at most one dock change and one unblock notification.
    */
   resolve(
@@ -329,7 +329,7 @@ export class AttentionStore {
   }
 
   /**
-   * Atomically resolves matching open items in one conversation (e.g. Stop D6, supersede, retire),
+   * Atomically resolves matching open items in one conversation (e.g. Stop, supersede, retire),
    * emitting at most ONE dock event per call even when multiple items resolve together.
    */
   resolveConversation(
@@ -364,7 +364,7 @@ export class AttentionStore {
     return resolved;
   }
 
-  /** D7: on boot, retire all open `update` cards (their commit target belonged to the pre-restart process). */
+  /** On boot, retire all open `update` cards (their commit target belonged to the pre-restart process). */
   retireUpdatesOnBoot(): AttentionRow[] {
     return this.#resolveAllOpenUpdates("retired", "restart");
   }
@@ -374,7 +374,7 @@ export class AttentionStore {
     return this.#resolveAllOpenUpdates("superseded", by);
   }
 
-  /** Two-phase `answer` claim (plan §3 & §9): occupies the open `question`/`update` while the command hands off to Pi. */
+  /** Two-phase `answer` claim: occupies the open `question`/`update` while the command hands off to Pi. */
   claimForAnswer(
     conversationId: string,
     requestId: string,
@@ -455,7 +455,7 @@ export class AttentionStore {
   }
 
   /**
-   * Peer message one-time hold (plan §3, replaces `holdForPendingInput` signature concatenation).
+   * Peer message one-time hold.
    * If `targetConversationId` has open attention items that have NOT yet been shown to `readerConversationId`,
    * records `readerConversationId` in `held_for` on every open item and returns the hold payload.
    * Sending again while the same open items already list `readerConversationId` returns `undefined` (allowed through).

@@ -4,26 +4,19 @@ import UIKit
 /// Sizes shared by the chat list's layout and cells (one place, so layout math and drawing agree).
 enum ChatMetrics {
     static let sideInset: CGFloat = 16
-    static let bodySize: CGFloat = 16
     static let headingLineSpacing: CGFloat = 3
     static let quoteIndent: CGFloat = 14
     static let listIndent: CGFloat = 20
     static let bubbleRadius: CGFloat = 20
     static let userLeadingInset: CGFloat = 56
-    static let assistantTrailingInset: CGFloat = 12
-    static let bubblePadding = UIEdgeInsets(top: 11, left: 15, bottom: 11, right: 15)
     static let userBubblePadding = UIEdgeInsets(top: 10, left: 15, bottom: 10, right: 15)
     static let collapsedUserLines = 10
     static let pillMaxCharacters = 32
 
     static let body = ChatTypography.default.body
-    static let bodySemibold = ChatTypography.default.bodySemibold
     static let mono = ChatTypography.default.mono
-    static let codeBlock = ChatTypography.default.codeBlock
     static let footnote = ChatTypography.default.footnote
     static let footnoteMedium = ChatTypography.default.footnoteMedium
-    static let caption = ChatTypography.default.caption
-    static let captionMono = ChatTypography.default.captionMono
 
     // Prose rhythm, scaled with the font so every Dynamic Type size keeps the same proportions. Lines sit about 1.5×
     // the type size apart (16 pt type, 24 pt lines): Latin reads well from 1.5×, Chinese wants a line gap of half to a
@@ -70,7 +63,6 @@ enum ChatMarkdown {
         var linkColor: CGColor
         var palette: ChatPalette
         var baseFont: UIFont = ChatMetrics.body
-        var tableScale: CGFloat = 1
         /// Assistants whose `@Name` shows as a chip.
         var mentions: [MentionTarget] = []
         /// Content-addressed files projected for this message, keyed by `file.id`.

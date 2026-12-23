@@ -38,16 +38,3 @@ public struct ClientPushStatus: Codable, Sendable, Equatable {
         self.lastError = lastError
     }
 }
-
-/// Per-person push preferences stored in `users/<id>/settings.json`.
-public struct PersonPushSettings: Codable, Sendable, Equatable {
-    public var enabled: Bool
-    public var alwaysPushToPhone: Bool
-    public var sessionAskUser: Bool
-
-    public init(enabled: Bool = true, alwaysPushToPhone: Bool = false, sessionAskUser: Bool = true) {
-        self.enabled = enabled
-        self.alwaysPushToPhone = alwaysPushToPhone
-        self.sessionAskUser = sessionAskUser
-    }
-}

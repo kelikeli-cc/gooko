@@ -1,5 +1,4 @@
 // Pure single-call normalizer for `ask_user` tool parameters (zero-Node, shared by server tool handler & Desktop hover preview).
-// Reverse-scanning transcripts for pending cards was deleted in P3: live pending items live in the `attention` SQLite table.
 import type { PendingDecisionFact, PendingDecisionOption, PendingDecisionQuestion } from "../protocol.ts";
 import { safeSlice } from "./message-format.ts";
 
