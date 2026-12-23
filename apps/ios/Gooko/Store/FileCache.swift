@@ -180,7 +180,7 @@ public actor FileCache {
     /// (falling back to copy across volumes) so QLPreviewController sees the original filename and UTI.
     public nonisolated func prepareQuickLookURL(blobURL: URL, id: String, displayName: String) throws -> URL {
         let fm = FileManager.default
-        let safeName = SafeFileName.of(displayName)
+        let safeName = Self.sanitizeDisplayName(displayName)
         let dir = openDirectory.appendingPathComponent(id, isDirectory: true)
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let target = dir.appendingPathComponent(safeName)
@@ -199,10 +199,14 @@ public actor FileCache {
     public nonisolated func liveOpenURL(for path: String, displayName: String) throws -> URL {
         let fm = FileManager.default
         let digest = SHA256.hash(data: Data(path.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
-        let safeName = SafeFileName.of(displayName)
+        let safeName = Self.sanitizeDisplayName(displayName)
         let dir = openDirectory.appendingPathComponent("live-\(digest)", isDirectory: true)
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent(safeName)
+    }
+
+    public nonisolated static func sanitizeDisplayName(_ raw: String) -> String {
+        SafeFileName.of(raw)
     }
 
     /// Loads an image by cache key (`file:<id>#thumb`, `file:<id>`, or `fs:<path>`), downsampled off-actor to `maxPixelSize`.

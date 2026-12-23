@@ -166,7 +166,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   let onlineDevices: readonly OnlineDeviceInfo[] = [];
   /** Safe metadata of the active pairing (never tokens or fingerprints). */
   let connectionInfo: ConnectionInfo | undefined;
-  /** A conversation asked for from outside the window (`openConversation`) before one existed; handed to the next window that asks. */
+  /** A conversation a notification asked to open before a window existed; handed to the next window that asks. */
   let pendingSelect: string | undefined;
   /** A `gooko://pair#...` link opened externally (including cold start); always confirmed in the UI before pairing. */
   let pendingPairLink: SafePairLink | undefined;
@@ -178,6 +178,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   let language = textLanguage();
   /** The conversation on screen: the last one subscribed (as presence reports it, presence.ts). */
   const viewing = () => [...subscribedConversations].at(-1);
+  const handoff = createHandoff({ app, paired: () => connection !== undefined, viewing, open: openConversation });
   const notifications = createNotificationController({
     app,
     Notification,
@@ -187,7 +188,6 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     viewing,
     onOpenConversation: openConversation,
   });
-  const handoff = createHandoff({ app, paired: () => connection !== undefined, viewing, open: openConversation });
   const syncDockBadge = () => notifications.syncDockBadge(conversations, taskBoard.tasks, subscribedConversations);
 
   function isLoopbackHost(host: string): boolean {
