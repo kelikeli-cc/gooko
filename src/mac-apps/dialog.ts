@@ -1,7 +1,8 @@
-// What an owner's conversation does with the Mac's Reminders and Calendar (`list_reminders` … `delete_calendar_event`).
+// What an owner's conversation does with the Mac's Reminders, Calendar and Shortcuts (`list_reminders` … `run_shortcut`).
 // Checked on every call: the switch and its scope (Settings), then what macOS allows. A deletion, and a change to an
 // event with other people in it (they get mail), is asked on a card first, worded from what is really there, never from
-// what the model says about it.
+// what the model says about it. So is running a shortcut, which may do anything (send a message, open a door) and says
+// nowhere what: until the owner answers that this one may always run.
 
 import { type Confirmation, confirmInTurn } from "../conversation-asks.ts";
 import type { ConversationHost } from "../conversations.ts";
@@ -12,11 +13,11 @@ import { type ClientLanguage, localizer } from "../local-text.ts";
 import type { MacAppId } from "../protocol.ts";
 import { clientUiLanguage } from "../reply-language.ts";
 import { DEFAULT_TIMEZONE } from "../routines/cron.ts";
-import { loadSettings } from "../settings.ts";
+import { loadSettings, saveSettings } from "../settings.ts";
 import { safeSlice } from "../shared/message-format.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { calendarDay, localIso, personTimeZone, wallClockTime } from "../time-zone.ts";
-import { MacAppRefused, type MacApps, type MacData, type MacEvent, type MacReminder, type MacWhen } from "./helper.ts";
+import { MacAppRefused, type MacApps, type MacData, type MacEvent, type MacReminder, type MacShortcut, type MacWhen, RUN_MS } from "./helper.ts";
 
 export interface MacAppsDialogContext {
   readonly home: GookoHome;
@@ -27,7 +28,7 @@ export interface MacAppsDialogContext {
 
 type Input = Readonly<Record<string, unknown>>;
 
-const APP_NAMES: Readonly<Record<MacAppId, string>> = { reminders: "Reminders", calendar: "Calendar" };
+const APP_NAMES: Readonly<Record<MacAppId, string>> = { reminders: "Reminders", calendar: "Calendar", shortcuts: "Shortcuts" };
 const APP_OF: Readonly<Record<string, MacAppId>> = {
   list_reminders: "reminders",
   save_reminder: "reminders",
@@ -35,6 +36,8 @@ const APP_OF: Readonly<Record<string, MacAppId>> = {
   list_calendar_events: "calendar",
   save_calendar_event: "calendar",
   delete_calendar_event: "calendar",
+  list_shortcuts: "shortcuts",
+  run_shortcut: "shortcuts",
 };
 const DAY_MS = 86_400_000;
 const PRIORITIES = { none: 0, high: 1, medium: 5, low: 9 } as const;
@@ -42,6 +45,9 @@ const REPEATS = ["none", "daily", "weekly", "monthly", "yearly"] as const;
 /** Of an event or reminder in a list (an invitation's notes run to pages); one item alone comes whole. */
 const LISTED_ATTENDEES = 5;
 const LISTED_NOTES = 200;
+/** Of what a shortcut gave back. */
+const MAX_RESULT = 20_000;
+const MAX_SHORTCUTS = 200;
 /** As many as a card can name. */
 const MAX_DELETED = 10;
 
@@ -133,6 +139,40 @@ export async function handleMacAppsDialog(ctx: MacAppsDialogContext, row: Conver
         await call("delete-event", { id, following });
         return { ok: true, done: true, deleted: event.title };
       }
+      case "list_shortcuts": {
+        const query = text("query")?.toLowerCase();
+        const trusted = trustedShortcuts(ctx);
+        const all = ((await call("list-shortcuts")).shortcuts ?? []).filter((shortcut) => !query || shortcut.name.toLowerCase().includes(query));
+        return {
+          ok: true,
+          shortcuts: all.slice(0, MAX_SHORTCUTS).map((shortcut) => ({
+            id: shortcut.id,
+            name: shortcut.name,
+            takes_input: shortcut.takesInput || undefined,
+            runs_without_asking: trusted.has(shortcut.id) || undefined,
+          })),
+          ...(all.length > MAX_SHORTCUTS ? { total: all.length, note: "Not all of them: give a query." } : {}),
+        };
+      }
+      case "run_shortcut": {
+        const shortcut = pickShortcut((await call("list-shortcuts")).shortcuts ?? [], text("name"), id);
+        const given = str("input") || undefined;
+        if (given && !shortcut.takesInput) throw new Error(`“${shortcut.name}” takes no input: run it without`);
+        if (!trustedShortcuts(ctx).has(shortcut.id)) {
+          if (row.kind === "run")
+            throw new Error(`Nobody is there to say yes to “${shortcut.name}” in a background run: only shortcuts your person chose to always allow run here.`);
+          const no = await confirm(words.runShortcut(shortcut, given, () => trustShortcut(ctx, shortcut)));
+          if (no) return { ...no, ok: false };
+        }
+        const { result, unreadable } = await call("run-shortcut", { id: shortcut.id, text: given }, RUN_MS);
+        return {
+          ok: true,
+          done: true,
+          ran: shortcut.name,
+          ...(result ? { result: cut(result, MAX_RESULT) } : {}),
+          ...(unreadable ? { note: "It gave back something that is not text (a picture or a document): you cannot read it." } : {}),
+        };
+      }
       default:
         throw new Error(`unknown method ${method}`);
     }
@@ -151,12 +191,35 @@ function assertAllowed(ctx: MacAppsDialogContext, row: ConversationRow, app: Mac
   if (unavailable) throw new Error(`${APP_NAMES[app]} needs a newer Gooko.app on the server's Mac: your person can update it there.`);
 }
 
+const trustedShortcuts = (ctx: MacAppsDialogContext): ReadonlySet<string> => new Set(loadSettings(ctx.home).trustedShortcuts.map((shortcut) => shortcut.id));
+
+function trustShortcut(ctx: MacAppsDialogContext, { id, name }: MacShortcut): void {
+  saveSettings(ctx.home, { trustedShortcuts: [...loadSettings(ctx.home).trustedShortcuts.filter((shortcut) => shortcut.id !== id), { id, name }] });
+}
+
+/** By name as the person says it; several may share one, then by id. */
+function pickShortcut(all: readonly MacShortcut[], name: string | undefined, id: string | undefined): MacShortcut {
+  if (!name) throw new Error("name is required");
+  const same = all.filter((shortcut) => shortcut.name.toLowerCase() === name.toLowerCase());
+  const found = id ? same.filter((shortcut) => shortcut.id === id) : same;
+  if (found.length === 1) return found[0]!;
+  if (found.length === 0) throw new Error(`no shortcut “${name}”${id ? ` with id ${id}` : ""}: look with list_shortcuts`);
+  throw new Error(`${found.length} shortcuts are named “${name}”: give the id too (${found.map((shortcut) => shortcut.id).join(", ")})`);
+}
+
+/** Where macOS keeps the switch, in Privacy & Security. */
+const PRIVACY_PAGE: Readonly<Record<MacAppId, string>> = {
+  reminders: "Reminders, turn on Gooko",
+  calendar: "Calendars, turn on Gooko with Full Access",
+  shortcuts: "Automation, turn on Shortcuts Events under Gooko",
+};
+
 function refusedByMac(app: MacAppId, access: string): string {
   const name = APP_NAMES[app];
   if (access === "restricted") return `macOS on ${hostDisplayName()} does not allow access to ${name} (a device profile or Screen Time restricts it).`;
   if (access === "undecided")
     return `macOS has not asked about ${name} yet: your person opens Gooko's Settings → Integrations and allows it there; the question appears on ${hostDisplayName()}'s screen.`;
-  return `macOS refuses Gooko access to ${name}. Your person can allow it on ${hostDisplayName()}: System Settings → Privacy & Security → ${app === "calendar" ? "Calendars" : name}, turn on Gooko${app === "calendar" ? " with Full Access" : ""}.`;
+  return `macOS refuses Gooko access to ${name}. Your person can allow it on ${hostDisplayName()}: System Settings → Privacy & Security → ${PRIVACY_PAGE[app]}.`;
 }
 
 // Dates: a day, a time on the person's own clock, or a moment with its offset.
@@ -344,6 +407,15 @@ function cardWords(language: ClientLanguage | undefined, zone: string) {
         context: prose([event.repeats && reach, event.attendees.length > 0 && told]),
         facts: eventFacts(event),
         ...buttons,
+      };
+    },
+    runShortcut(shortcut: MacShortcut, given: string | undefined, remember: () => void): Confirmation {
+      return {
+        question: say(`Run the shortcut ${quoted(shortcut.name)}?`, `运行快捷指令${quoted(shortcut.name)}？`),
+        facts: given ? [{ label: say("Input", "输入"), value: cut(given, 230) }] : [],
+        yes: say("Run", "运行"),
+        always: { label: say("Always run this one", "以后都直接运行"), remember },
+        no: say("Don’t run", "不运行"),
       };
     },
     changeEvent(event: MacEvent, change: EventChange): Confirmation {

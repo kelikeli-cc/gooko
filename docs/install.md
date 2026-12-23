@@ -35,7 +35,7 @@ are used when they are found on the server's `PATH`, which it takes from your lo
 | Pull request follow-up (GitHub only) | [GitHub CLI](https://cli.github.com) (`gh`), signed in |
 | Computer control | [cua-driver](https://github.com/trycua/cua) (Settings → Browser & computer use installs it), with Accessibility and Screen Recording allowed |
 | Browser control (a dedicated Chrome per person) | cua-driver and Google Chrome |
-| Reminders and Calendar (Settings → Integrations, off by default) | The server on a Mac, with access to them allowed when macOS asks |
+| Reminders, Calendar and Shortcuts (Settings → Integrations, off by default) | The server on a Mac, with access to them allowed when macOS asks |
 | Agents testing web pages and Electron apps | [agent-browser](https://github.com/vercel-labs/agent-browser) |
 | Agents testing on simulators and devices | [agent-device](https://github.com/callstack/agent-device); Xcode for iOS simulators, the Android SDK for Android |
 | Video in conversations (previews, frames for the model) | `ffmpeg` and `ffprobe` |

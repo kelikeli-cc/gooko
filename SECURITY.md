@@ -17,10 +17,12 @@ Gooko runs AI agents on your Mac, or the Linux server you install it on ([docs/s
 - **Computer and browser control** are on for your own conversation and coding sessions by default, but do nothing
   until you grant macOS the permissions they need (Accessibility, Screen Recording). Turn them off or narrow them in
   Settings → Browser & computer use.
-- **Reminders and Calendar** of the host Mac are off by default. The owner turns each on in Settings → Integrations, and
+- **Reminders, Calendar and Shortcuts** of the host Mac are off by default. The owner turns each on in Settings → Integrations, and
   macOS asks for its permission. While one is on, the server deletes an item, or changes an event with invitees, only
   after the owner says yes on a card; it cannot tell whether a list or calendar is shared, so a change to one shows to
-  the people it is shared with. Like the rest above, this is about Gooko's own tools: the agent also has a shell.
+  the people it is shared with. A shortcut may do anything the owner built it to do, and Gooko cannot see what, so each
+  run waits for a yes; one the owner lets always run then runs at once with whatever the agent gives it, also in
+  scheduled tasks allowed to use Shortcuts, until they take that back in Settings. Like the rest above, this is about Gooko's own tools: the agent also has a shell.
 
 Run Gooko on a Mac and a user account whose contents you are willing to let an agent act on.
 

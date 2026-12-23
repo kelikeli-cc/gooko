@@ -34,6 +34,7 @@ import type {
 import type { SystemClock } from "../src/systemClock.ts";
 import type { ErrorReport } from "./error-log.ts";
 import type { FileAppInfo } from "./file-apps.ts";
+import type { MacAppIcons } from "./mac-app-icons.ts";
 import type { OpenInAppInfo, OpenInAppKey } from "./open-in-apps.ts";
 
 export interface UploadBinaryPayload {
@@ -70,7 +71,7 @@ export interface UploadProgress {
 }
 
 /** The pages of Privacy & Security the app opens (os-bridge.ts). */
-export type SystemSettingsPane = "accessibility" | "screenRecording" | "reminders" | "calendar";
+export type SystemSettingsPane = "accessibility" | "screenRecording" | "reminders" | "calendar" | "shortcuts";
 
 /** What the preload gives the window as `window.gooko`: the renderer's whole view of the server connection and the Mac. */
 export interface DesktopBridge {
@@ -132,6 +133,8 @@ export interface DesktopBridge {
   /** Stops a transfer (`RemoteFileTarget.job`); its call then answers as if refused. */
   stopFileTransfer?(job: string): void;
   onFileProgress?(listener: (progress: FileProgress) => void): () => void;
+  /** The icons of Reminders, Calendar and Shortcuts as this Mac shows them; none off a Mac. */
+  macAppIcons?(): Promise<MacAppIcons>;
   /** Opens the packaged app's THIRD_PARTY_NOTICES.txt with the system; false when there is none (a development run). */
   openThirdPartyNotices?(): Promise<boolean>;
   readPairingClipboard?(): Promise<SafePairLink | undefined>;
@@ -210,6 +213,7 @@ export interface IpcInvokeMap {
   "gooko:pickDirectory": Asks<"pickDirectory">;
   "gooko:openInApp": Asks<"openInApp">;
   "gooko:openInApps": Asks<"openInApps">;
+  "gooko:macAppIcons": Asks<"macAppIcons">;
   "gooko:openMediaInApp": Asks<"openMediaInApp">;
   "gooko:downloadFile": Asks<"downloadFile">;
   "gooko:fileApps": Asks<"fileApps">;

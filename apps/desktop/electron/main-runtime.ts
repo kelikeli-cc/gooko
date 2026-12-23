@@ -43,6 +43,7 @@ import type { IpcEventMap } from "./ipc-contract.ts";
 import { handleIpc, type IpcSenderEvent, onIpc, requireEveryChannel, sendIpcEvent } from "./ipc-main.ts";
 import { createLinkPreviewFetcher } from "./link-preview.ts";
 import { createServerPlace, inspectLocal, localDeviceName, localSecretFor, readLocalCredential } from "./local.ts";
+import { macAppIcons } from "./mac-app-icons.ts";
 import { say, setTextLanguage, textLanguage } from "./main-text.ts";
 import { createMediaOverlayController } from "./media-overlay.ts";
 import { createAppMenu } from "./menu.ts";
@@ -587,6 +588,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     thirdPartyNotices: () => (app.isPackaged ? path.join(process.resourcesPath, "THIRD_PARTY_NOTICES.txt") : undefined),
     getWindow: () => win ?? undefined,
     copies: createDesktopFileCopies(app, dialog, () => win, fetchFile),
+    macAppIcons: () => macAppIcons(app),
   });
   const { net: updateNet, takeHostProxy } = createUpdateNet({ app, session });
   const updater = createDesktopUpdater({

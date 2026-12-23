@@ -63,8 +63,14 @@ if (plistValue(join(helper, "Contents", "Info.plist"), "NSAppleEventsUsageDescri
 for (const key of ["NSCalendarsFullAccessUsageDescription", "NSRemindersFullAccessUsageDescription"]) {
   if (plistValue(join(helper, "Contents", "Info.plist"), key) === "none") throw new Error(`the helper's Info.plist has no ${key}`);
 }
-const macApps = JSON.parse(execFileSync(join(helper, "Contents", "MacOS", "gooko-mac-apps"), ["access"], { input: "{}", encoding: "utf8", timeout: 30_000 }));
-if (typeof macApps.data?.access?.calendar !== "string") throw new Error(`gooko-mac-apps answered ${JSON.stringify(macApps)}`);
+const macApps = JSON.parse(
+  execFileSync(join(helper, "Contents", "MacOS", "gooko-mac-apps"), ["access"], {
+    input: JSON.stringify({ app: "calendar" }),
+    encoding: "utf8",
+    timeout: 30_000,
+  }),
+);
+if (typeof macApps.data?.access !== "string") throw new Error(`gooko-mac-apps answered ${JSON.stringify(macApps)}`);
 
 const home = mkdtempSync(join(tmpdir(), "gooko-app-smoke-"));
 try {

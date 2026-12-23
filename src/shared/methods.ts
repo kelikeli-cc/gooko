@@ -82,6 +82,7 @@ export const METHODS = {
   get_mac_apps: { area: "macApps", access: "owner" },
   save_mac_apps: { area: "macApps", access: "owner", mutating: true },
   grant_mac_app: { area: "macApps", access: "owner", mutating: true },
+  distrust_shortcut: { area: "macApps", access: "owner", mutating: true },
   check_proxy: { area: "settings", access: "owner" },
   model_auth: { area: "settings", access: "owner" },
   setup_status: { area: "settings", access: "owner" },

@@ -751,6 +751,10 @@
 "tool.verb.saveEvent.running" = "正在保存日程%@";
 "tool.verb.deleteEvent.done" = "请求删除日程";
 "tool.verb.deleteEvent.running" = "正在请求删除日程";
+"tool.verb.listShortcuts.done" = "查看快捷指令";
+"tool.verb.listShortcuts.running" = "正在查看快捷指令";
+"tool.verb.runShortcut.done" = "运行快捷指令%@";
+"tool.verb.runShortcut.running" = "正在运行快捷指令%@";
 "tool.verb.browser.done" = "操作浏览器：%@";
 "tool.verb.browser.running" = "正在操作浏览器：%@";
 "tool.verb.computer.done" = "操作电脑：%@";

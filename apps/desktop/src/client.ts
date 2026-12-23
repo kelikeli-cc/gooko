@@ -32,6 +32,7 @@ import type {
 } from "../../../src/protocol.ts";
 import { runningParts } from "../../../src/shared/draft-parts.ts";
 import type { SystemSettingsPane } from "../electron/ipc-contract.ts";
+import type { MacAppIcons } from "../electron/mac-app-icons.ts";
 import type { OpenInAppInfo, OpenInAppKey } from "../electron/open-in-apps.ts";
 import { NO_LIMITS } from "./attachments.ts";
 import type { Bridge } from "./clientBridge.ts";
@@ -341,6 +342,10 @@ export class GookoClient {
   /** The apps of the "Open in" menu this Mac has; the main process asks Launch Services at most every 30 s. */
   async openInApps(): Promise<OpenInAppInfo[]> {
     return (await this.#bridge?.openInApps?.()) ?? [];
+  }
+
+  async macAppIcons(): Promise<MacAppIcons> {
+    return (await this.#bridge?.macAppIcons?.()) ?? {};
   }
 
   /** Uploads a File over pinned-TLS binary HTTPS (`POST /v1/files`). */

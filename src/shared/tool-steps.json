@@ -64,6 +64,8 @@
   "list_calendar_events": { "verb": "listEvents" },
   "save_calendar_event": { "verb": "saveEvent", "forms": [{ "keys": ["title"], "as": "named" }] },
   "delete_calendar_event": { "verb": "deleteEvent" },
+  "list_shortcuts": { "verb": "listShortcuts" },
+  "run_shortcut": { "verb": "runShortcut", "forms": [{ "keys": ["name"], "as": "named" }] },
   "browser_call": { "verb": "browser", "forms": [{ "keys": ["name"], "as": "plain" }] },
   "computer_call": { "verb": "computer", "forms": [{ "keys": ["name"], "as": "plain" }] },
   "browser_list_tools": { "verb": "listActions", "minor": true },

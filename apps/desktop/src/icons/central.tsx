@@ -253,6 +253,18 @@ export const IconCalendar: IconComponent = (props) => (
   </Svg>
 );
 
+export const IconLayersTwo: IconComponent = (props) => (
+  <Svg {...props}>
+    <path
+      d="M12 3.75L20.25 8.75L12 13.75L3.75 8.75L12 3.75ZM3.75 14.75L12 19.75L20.25 14.75"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
 export const IconCheckCircle2: IconComponent = (props) => (
   <Svg {...props}>
     <circle cx="12" cy="12" r="9.25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />

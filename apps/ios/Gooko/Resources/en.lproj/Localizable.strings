@@ -751,6 +751,10 @@
 "tool.verb.saveEvent.running" = "Saving event %@";
 "tool.verb.deleteEvent.done" = "Ask to delete an event";
 "tool.verb.deleteEvent.running" = "Asking to delete an event";
+"tool.verb.listShortcuts.done" = "Check shortcuts";
+"tool.verb.listShortcuts.running" = "Checking shortcuts";
+"tool.verb.runShortcut.done" = "Run shortcut %@";
+"tool.verb.runShortcut.running" = "Running shortcut %@";
 "tool.verb.browser.done" = "Browser: %@";
 "tool.verb.browser.running" = "Browser: %@";
 "tool.verb.computer.done" = "Computer: %@";

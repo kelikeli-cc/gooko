@@ -148,11 +148,13 @@ export interface Confirmation {
   readonly facts?: readonly PendingDecisionFact[];
   readonly yes: string;
   readonly no: string;
+  /** A second yes, that also holds from now on: `remember` keeps it. */
+  readonly always?: { readonly label: string; readonly remember: () => void };
 }
 
 /**
  * Asks the person on a card, inside the call `callId`, whether to go ahead; undefined when they said yes, else what the
- * model is told. Only the exact `yes` with nothing added counts: more words, a skip, a message instead, Stop or no
+ * model is told. Only the exact `yes` (or `always`) with nothing added counts: more words, a skip, a message instead, Stop or no
  * answer in time all leave things as they are, and the card does not stay to be answered after its call is over.
  */
 export async function confirmInTurn(ctx: AskContext, row: ConversationRow, callId: string, ask: Confirmation): Promise<Record<string, unknown> | undefined> {
@@ -160,14 +162,20 @@ export async function confirmInTurn(ctx: AskContext, row: ConversationRow, callI
     throw new Error("This needs your person's yes, and nobody is there to give it in a background run: tell them what you would do instead.");
   if (!callId) throw new Error("callId is required");
   if (ctx.host.askWaiting(row.id)) throw new Error("A card already waits for your person's answer in this turn: call this again once it is answered.");
-  const { yes, no, ...card } = ask;
-  const questions = normalizeAskQuestions(callId, [{ ...card, options: [{ label: yes }, { label: no }] }]);
+  const { yes, no, always, ...card } = ask;
+  const questions = normalizeAskQuestions(callId, [{ ...card, options: [yes, always?.label, no].flatMap((label) => label ?? []).map((label) => ({ label })) }]);
   // It ends with its call, also when a restart takes the call away: answering it later would do nothing.
   const outcome = await askInTurn(ctx, row, callId, questions, Date.now() + ASK_WAIT_MS + ASK_PUSH_GRACE_MS);
   if (outcome.status !== "answered") ctx.store.attention.resolve(callId, "expired", "confirmation");
   if (outcome.status === "answered") {
     const [answer] = outcome.answers;
-    if (answer?.answer === yes && !answer.skipped && !outcome.note?.trim()) return undefined;
+    if (answer && !answer.skipped && !outcome.note?.trim()) {
+      if (answer.answer === yes) return undefined;
+      if (always && answer.answer === always.label) {
+        always.remember();
+        return undefined;
+      }
+    }
     return { ok: true, done: false, status: "declined", answer: answer?.answer, ...(outcome.note ? { note: outcome.note } : {}) };
   }
   if (outcome.status !== "awaiting_owner_response") return { ok: true, done: false, status: outcome.status };

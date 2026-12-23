@@ -12,6 +12,7 @@ import { createFileAppsLookup, fileAppBundleIds } from "./file-apps.ts";
 import type { FileCopies } from "./file-copies.ts";
 import type { FileProgress, SystemSettingsPane } from "./ipc-contract.ts";
 import { answerIpcEvent, handleIpc, type IpcRegistrar, type IpcSenderEvent, onIpc, type Trusted } from "./ipc-main.ts";
+import type { MacAppIcons } from "./mac-app-icons.ts";
 import { createOpenInAppsLookup, openInAppBundleId } from "./open-in-apps.ts";
 import safePreviewExts from "./safe-preview-exts.json" with { type: "json" };
 
@@ -20,6 +21,7 @@ const SYSTEM_SETTINGS_URLS: Readonly<Record<SystemSettingsPane, string>> = {
   screenRecording: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
   reminders: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders",
   calendar: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars",
+  shortcuts: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
 };
 
 const BLOCKED_OPEN_EXTS = new Set<string>(blockedOpenExts);
@@ -61,6 +63,7 @@ export interface OsBridgeDeps {
   /** The window Quick Look opens over. */
   getWindow: () => Pick<BrowserWindow, "previewFile"> | undefined;
   copies: FileCopies;
+  macAppIcons: () => Promise<MacAppIcons>;
 }
 
 /**
@@ -91,6 +94,7 @@ export function registerOsBridge({
   thirdPartyNotices,
   getWindow,
   copies,
+  macAppIcons,
 }: OsBridgeDeps) {
   const askLaunchServices = (args: string[]) =>
     new Promise<string | undefined>((resolve) => {
@@ -200,6 +204,9 @@ export function registerOsBridge({
       if (!trusted(event) || !isLocalSession() || process.platform !== "darwin") return [];
       return await installedOpenInApps();
     },
+
+    // This Mac's, also for a server on another one: the apps are the same.
+    "gooko:macAppIcons": async (event) => (trusted(event) && process.platform === "darwin" ? await macAppIcons() : {}),
 
     "gooko:revealInFinder": async (event, targetPath) => {
       if (!trusted(event) || !isLocalSession() || typeof targetPath !== "string") return false;

@@ -1065,7 +1065,7 @@ export interface AutomationControlSettings {
 }
 
 /** The apps of the server's Mac that conversations can use (src/mac-apps). */
-export type MacAppId = "reminders" | "calendar";
+export type MacAppId = "reminders" | "calendar" | "shortcuts";
 
 /** What macOS lets Gooko do with an app: `undecided` was never asked for, `restricted` is not the person's to give. */
 export type MacAppAccess = "granted" | "undecided" | "denied" | "restricted";
@@ -1084,6 +1084,14 @@ export interface MacAppsStatus {
   /** Why there are none: `mac`: the server does not run on one; `app`: its Gooko.app has no part that reads them. */
   readonly unavailable?: "mac" | "app";
   readonly apps: Readonly<Record<MacAppId, MacAppStatus>>;
+  /** The shortcuts that run without asking first. */
+  readonly trustedShortcuts: readonly TrustedShortcut[];
+}
+
+/** A shortcut its owner chose to always let run, as it was named then. */
+export interface TrustedShortcut {
+  readonly id: string;
+  readonly name: string;
 }
 
 export type KeepAwakeMode = "off" | "running" | "always";

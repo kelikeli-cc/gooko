@@ -47,6 +47,7 @@ public struct ToolStepLabel: Sendable, Equatable, Codable {
         case startJob, checkJobs, waitJobs, stopJob
         case checkProject, updateProject, saveProject, removeProject, browseFolder, saveAction, deleteAction
         case listReminders, saveReminder, deleteReminder, listEvents, saveEvent, deleteEvent
+        case listShortcuts, runShortcut
         case saveSkill, deleteSkill, updateUserContext, requestSecret, listSecrets, listMcp, saveMcp, removeMcp,
             browser, computer, listActions, requestUpdate, followPr, unfollowPr, mcp, tool
     }

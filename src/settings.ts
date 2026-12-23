@@ -9,7 +9,7 @@ import { clientError } from "./client-errors.ts";
 import type { GookoHome } from "./home.ts";
 import { collectHostLanAddresses, isLoopbackBind, isMeshVpnAddress } from "./pairing.ts";
 import { personDir } from "./people.ts";
-import type { AutomationControlSettings, KeepAwakeMode, MacAppId, McpRoleScope, PersonPushSettings, QuietHoursSettings } from "./protocol.ts";
+import type { AutomationControlSettings, KeepAwakeMode, MacAppId, McpRoleScope, PersonPushSettings, QuietHoursSettings, TrustedShortcut } from "./protocol.ts";
 import { normalizeServerUrl } from "./shared/pairing-text.ts";
 import { supportedThinkingLevels, THINKING_LEVELS } from "./shared/thinking.ts";
 import { wallClockMinutes } from "./time-zone.ts";
@@ -56,8 +56,10 @@ export interface Settings {
   readonly browserControl: AutomationControlSettings;
   /** Managed CuaDriver desktop control on the host Mac. */
   readonly computerControl: AutomationControlSettings;
-  /** Reminders and Calendar of the host Mac (src/mac-apps): off until the owner turns one on. */
+  /** Reminders, Calendar and Shortcuts of the host Mac (src/mac-apps): off until the owner turns one on. */
   readonly macApps: Readonly<Record<MacAppId, AutomationControlSettings>>;
+  /** The shortcuts the owner chose to always let run (src/mac-apps/dialog.ts asks about the others). */
+  readonly trustedShortcuts: readonly TrustedShortcut[];
   /** Host sleep prevention mode (macOS caffeinate -i -s): off, while runs are active, or always. */
   readonly keepAwake: KeepAwakeMode;
   /**
@@ -178,10 +180,17 @@ export function parseAutomationControl(raw: unknown, fallback: AutomationControl
   };
 }
 
-/** Both apps' switches as `raw` has them over `fallback`: the settings file, or a client's change of one. */
-export function parseMacApps(raw: unknown, fallback: Settings["macApps"] = { reminders: DEFAULT_MAC_APP, calendar: DEFAULT_MAC_APP }): Settings["macApps"] {
+/** The apps' switches as `raw` has them over `fallback`: the settings file, or a client's change of one. */
+export function parseMacApps(raw: unknown, fallback?: Settings["macApps"]): Settings["macApps"] {
   const value = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-  return { reminders: parseAutomationControl(value.reminders, fallback.reminders), calendar: parseAutomationControl(value.calendar, fallback.calendar) };
+  const app = (id: MacAppId) => parseAutomationControl(value[id], fallback?.[id] ?? DEFAULT_MAC_APP);
+  return { reminders: app("reminders"), calendar: app("calendar"), shortcuts: app("shortcuts") };
+}
+
+function parseTrustedShortcuts(raw: unknown): TrustedShortcut[] {
+  return (Array.isArray(raw) ? (raw as Partial<TrustedShortcut>[]) : []).flatMap((item) =>
+    typeof item?.id === "string" && typeof item.name === "string" ? [{ id: item.id, name: item.name }] : [],
+  );
 }
 
 function parseMcpScopes(raw: unknown): Record<string, McpRoleScope> {
@@ -262,6 +271,7 @@ export function loadSettings(home: Pick<GookoHome, "root">, env: NodeJS.ProcessE
     browserControl: parseAutomationControl(raw.browserControl),
     computerControl: parseAutomationControl(raw.computerControl),
     macApps: parseMacApps(raw.macApps),
+    trustedShortcuts: parseTrustedShortcuts(raw.trustedShortcuts),
     keepAwake: raw.keepAwake === "off" || raw.keepAwake === "running" || raw.keepAwake === "always" ? raw.keepAwake : "running",
     // Absent: a home that was never pinned (or an unreadable file). A new home has it written as false before anything
     // else (pinListenOnNetwork).

@@ -1,4 +1,4 @@
-// Settings → Integrations: Reminders and Calendar of the Mac Gooko runs on. Off until the owner turns one on, which has
+// Settings → Integrations: Reminders, Calendar and Shortcuts of the Mac Gooko runs on. Off until the owner turns one on, which has
 // macOS ask there; while macOS has not said yes, the row says what is missing and the page asks again by itself.
 
 import * as stylex from "@stylexjs/stylex";
@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
 import { Switch } from "@/components/ui/Switch";
 import { ToggleGroup } from "@/components/ui/ToggleGroup";
-import { IconCalendar, IconCheckCircle2, IconSquareArrowTopRight } from "@/icons/central";
+import { IconCalendar, IconCheckCircle2, IconCrossMedium, IconLayersTwo, IconSquareArrowTopRight } from "@/icons/central";
+import { colors } from "@/theme/tokens.stylex";
 import type { AutomationControlSettings, MacAppId, MacAppStatus, MacAppsStatus, McpRoleScope } from "../../../../../src/protocol.ts";
 import type { GookoClient } from "../../client.ts";
 import { friendlyDeviceName } from "../../deviceName.ts";
@@ -19,13 +20,18 @@ import { errorText, settingsKeys } from "./queries.ts";
 import { SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 
-const APPS: readonly MacAppId[] = ["reminders", "calendar"];
+const APPS: readonly MacAppId[] = ["reminders", "calendar", "shortcuts"];
 const ROLES = ["main", "session", "run"] as const;
-const ICONS = { reminders: IconCheckCircle2, calendar: IconCalendar } as const;
+/** Where this is not a Mac, or it gives no icon. */
+const ICONS = { reminders: IconCheckCircle2, calendar: IconCalendar, shortcuts: IconLayersTwo } as const;
 
 const styles = stylex.create({
   // Part of the app's own row: closer to it, and in line with its name.
   scopes: { minHeight: 0, paddingTop: 0, paddingLeft: 56 },
+  // An app's icon has its own shape and a margin around it: it reaches past the 28 px of a logo to look as large.
+  // The shadow is the edge of a white one on the white card.
+  appIcon: { display: "block", flexShrink: 0, width: 34, height: 34, margin: -3, filter: `drop-shadow(0 0 0.5px ${colors.lineStrong})` },
+  trusted: { display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 6 },
 });
 
 /** How soon to look again at an app macOS has not said yes to: at once while it asks, now and then once it was refused. */
@@ -35,13 +41,31 @@ const askAgainMs = ({ settings, access, asking }: MacAppStatus): number => {
   return access === "undecided" ? Number.POSITIVE_INFINITY : 10_000;
 };
 
-function AppRow({ icon, name, hint, divider, children }: { icon: IconComponent; name: string; hint: string; divider?: boolean; children?: ReactNode }) {
+function AppRow({
+  icon,
+  image,
+  name,
+  hint,
+  divider,
+  children,
+}: {
+  icon: IconComponent;
+  image?: string;
+  name: string;
+  hint: string;
+  divider?: boolean;
+  children?: ReactNode;
+}) {
   return (
     <div {...stylex.props(settingsStyles.row, divider && settingsStyles.rowDivider)}>
       <span {...stylex.props(settingsStyles.rowMain)}>
-        <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
-          <Icon icon={icon} size={15} />
-        </span>
+        {image ? (
+          <img {...stylex.props(styles.appIcon)} src={image} alt="" />
+        ) : (
+          <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
+            <Icon icon={icon} size={15} />
+          </span>
+        )}
         <span {...stylex.props(settingsStyles.label)}>
           <b {...stylex.props(settingsStyles.labelTitle)}>{name}</b>
           <small {...stylex.props(settingsStyles.labelDesc)} aria-live="polite">
@@ -67,8 +91,9 @@ export function MacAppsSection({ client }: { client: GookoClient }) {
       return Number.isFinite(soonest) && soonest;
     },
   });
+  const { data: icons } = useQuery({ queryKey: settingsKeys.macAppIcons, queryFn: () => client.macAppIcons(), staleTime: Number.POSITIVE_INFINITY });
   const change = useMutation({
-    mutationFn: ({ method, params }: { method: "save_mac_apps" | "grant_mac_app"; params: Record<string, unknown> }) =>
+    mutationFn: ({ method, params }: { method: "save_mac_apps" | "grant_mac_app" | "distrust_shortcut"; params: Record<string, unknown> }) =>
       client.request<MacAppsStatus>(method, params),
     onSuccess: async (next) => {
       await queryClient.cancelQueries({ queryKey: settingsKeys.macApps });
@@ -123,7 +148,7 @@ export function MacAppsSection({ client }: { client: GookoClient }) {
     if (access === "denied") {
       return isLocal
         ? { text: t("macApps.denied"), action: reach(t("macApps.openSettings"), () => client.openSystemSettings(id)) }
-        : { text: t("macApps.deniedRemote", { host, app: t(`macApps.${id}`) }), action: screenSharing };
+        : { text: t("macApps.deniedRemote", { host, app: t(id === "shortcuts" ? "macApps.automation" : `macApps.${id}`) }), action: screenSharing };
     }
     return { text: access === "restricted" ? t("macApps.restricted") : t("macApps.unknown") };
   };
@@ -139,7 +164,7 @@ export function MacAppsSection({ client }: { client: GookoClient }) {
           const gap = enabled ? missing(id, app) : undefined;
           return (
             <Fragment key={id}>
-              <AppRow icon={ICONS[id]} name={name} hint={gap?.text ?? t(`macApps.${id}Hint`)} divider={index > 0}>
+              <AppRow icon={ICONS[id]} image={icons?.[id]} name={name} hint={gap?.text ?? t(`macApps.${id}Hint`)} divider={index > 0}>
                 {gap?.action}
                 <Switch checked={enabled} disabled={change.isPending} onCheckedChange={(next) => save(id, { enabled: next })} aria-label={name} />
               </AppRow>
@@ -159,6 +184,27 @@ export function MacAppsSection({ client }: { client: GookoClient }) {
                         { value: "run", label: t("mcp.scopeRun") },
                       ]}
                     />
+                  </span>
+                </div>
+              )}
+              {id === "shortcuts" && enabled && !gap && status.trustedShortcuts.length > 0 && (
+                <div {...stylex.props(settingsStyles.row, styles.scopes)}>
+                  <span {...stylex.props(settingsStyles.labelDesc)}>{t("macApps.trusted")}</span>
+                  <span {...stylex.props(styles.trusted)}>
+                    {status.trustedShortcuts.map((shortcut) => (
+                      <Button
+                        key={shortcut.id}
+                        size="sm"
+                        variant="secondary"
+                        disabled={change.isPending}
+                        aria-label={t("macApps.distrust", { name: shortcut.name })}
+                        title={t("macApps.distrust", { name: shortcut.name })}
+                        iconRight={<Icon icon={IconCrossMedium} size={12} />}
+                        onClick={() => change.mutate({ method: "distrust_shortcut", params: { id: shortcut.id } })}
+                      >
+                        {shortcut.name}
+                      </Button>
+                    ))}
                   </span>
                 </div>
               )}
