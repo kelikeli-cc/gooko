@@ -9,6 +9,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { Switch } from "@/components/ui/Switch";
 import { ToggleGroup } from "@/components/ui/ToggleGroup";
 import { IconCalendar, IconCheckCircle2, IconCrossMedium, IconLayersTwo, IconSquareArrowTopRight } from "@/icons/central";
+import { colors } from "@/theme/tokens.stylex";
 import type { AutomationControlSettings, MacAppId, MacAppStatus, MacAppsStatus, McpRoleScope } from "../../../../../src/protocol.ts";
 import type { GookoClient } from "../../client.ts";
 import { friendlyDeviceName } from "../../deviceName.ts";
@@ -28,7 +29,8 @@ const styles = stylex.create({
   // Part of the app's own row: closer to it, and in line with its name.
   scopes: { minHeight: 0, paddingTop: 0, paddingLeft: 56 },
   // An app's icon has its own shape and a margin around it: it reaches past the 28 px of a logo to look as large.
-  appIcon: { display: "block", flexShrink: 0, width: 34, height: 34, margin: -3 },
+  // The shadow is the edge of a white one on the white card.
+  appIcon: { display: "block", flexShrink: 0, width: 34, height: 34, margin: -3, filter: `drop-shadow(0 0 0.5px ${colors.lineStrong})` },
   trusted: { display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 6 },
 });
 

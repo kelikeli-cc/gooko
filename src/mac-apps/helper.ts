@@ -20,7 +20,7 @@ export const MAC_APPS: readonly MacAppId[] = ["reminders", "calendar", "shortcut
 const CALL_MS = 30_000;
 /** macOS now and then never says whether an app may be used; the page asks again. */
 const ACCESS_MS = 10_000;
-/** Longer than the helper lets a shortcut take (`runSeconds`), which then says so itself. */
+/** Longer than shortcuts.applescript lets a shortcut take, which then says so itself. */
 export const RUN_MS = 300_000;
 /** The person may be away from the Mac when macOS asks. */
 const ASK_MS = 10 * 60_000;

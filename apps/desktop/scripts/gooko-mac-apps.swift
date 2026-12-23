@@ -453,31 +453,10 @@ func shortcutsAccess(asking: Bool) async throws -> String {
     }
 }
 
-/// Seconds a shortcut may take. The server waits a little longer (`RUN_MS` in src/mac-apps/helper.ts).
-let runSeconds = 290
-
-/// What a shortcut is named and given arrives as arguments of these handlers, never inside the script.
-let shortcutsScript = """
-    on listed()
-        tell application id "\(shortcutsRunner)"
-            return {id of every shortcut, name of every shortcut, accepts input of every shortcut}
-        end tell
-    end listed
-
-    on ran(given)
-        with timeout of \(runSeconds) seconds
-            tell application id "\(shortcutsRunner)"
-                if (count of given) is 1 then return run shortcut id (item 1 of given)
-                return run shortcut id (item 1 of given) with input (item 2 of given)
-            end tell
-        end timeout
-    end ran
-    """
-
 /// A four-letter code of Apple events, as a number.
 func code(_ letters: String) -> FourCharCode { letters.utf8.reduce(0) { $0 << 8 | FourCharCode($1) } }
 
-/// Calls a handler of `shortcutsScript`; AppleScript runs on the main thread only.
+/// Calls a handler of shortcuts.applescript, which the bundle has compiled; AppleScript runs on the main thread only.
 @MainActor
 func callScript(_ handler: String, _ arguments: [NSAppleEventDescriptor] = []) throws -> NSAppleEventDescriptor {
     let list = NSAppleEventDescriptor.list()
@@ -486,8 +465,10 @@ func callScript(_ handler: String, _ arguments: [NSAppleEventDescriptor] = []) t
         eventClass: code("ascr"), eventID: code("psbr"), targetDescriptor: nil, returnID: -1, transactionID: 0)
     event.setDescriptor(NSAppleEventDescriptor(string: handler), forKeyword: code("snam"))
     event.setDescriptor(list, forKeyword: code("----"))
-    guard let script = NSAppleScript(source: shortcutsScript) else {
-        throw Failure(code: "failed", message: "no script")
+    guard let file = Bundle.main.url(forResource: "Shortcuts", withExtension: "scpt"),
+        let script = NSAppleScript(contentsOf: file, error: nil)
+    else {
+        throw Failure(code: "failed", message: "Gooko Server.app has no Shortcuts.scpt")
     }
     var problem: NSDictionary?
     let result = script.executeAppleEvent(event, error: &problem)
@@ -497,7 +478,7 @@ func callScript(_ handler: String, _ arguments: [NSAppleEventDescriptor] = []) t
     case errAEEventNotPermitted: throw Failure(code: "not_allowed", message: "denied")
     case errAETimeout:
         throw Failure(
-            code: "timed_out", message: "it did not finish within \(runSeconds) seconds and may still be running")
+            code: "timed_out", message: "it did not finish in time and may still be running")
     case userCanceledErr: throw Failure(code: "cancelled", message: "it was cancelled on the Mac")
     default: throw Failure(code: "failed", message: message)
     }

@@ -32,11 +32,12 @@ const iconBundle = join(root, "build", "Gooko.icon");
 const iconOut = join(root, "out", ".icon");
 const launcherSrc = join(root, "scripts", "gooko-server-launcher.c");
 const macAppsSrc = join(root, "scripts", "gooko-mac-apps.swift");
+const shortcutsSrc = join(root, "scripts", "shortcuts.applescript");
 const entitlementsPath = join(root, "build", "entitlements.mac.plist");
 
 /**
- * Builds Gooko.app/Contents/Helpers/Gooko Server.app with a compiled Mach-O supervisor, the program that reads and
- * writes Reminders and Calendar for the server, and Gooko's icon.
+ * Builds Gooko.app/Contents/Helpers/Gooko Server.app with a compiled Mach-O supervisor, the program that reaches
+ * Reminders, Calendar and Shortcuts for the server, and Gooko's icon.
  */
 function buildEmbeddedServerHelper(appPath, icnsPath, assetsCarPath) {
   const helperApp = join(appPath, "Contents", "Helpers", "Gooko Server.app");
@@ -55,6 +56,7 @@ function buildEmbeddedServerHelper(appPath, icnsPath, assetsCarPath) {
   // Run by the server, so macOS takes the usage descriptions below and the launcher's entitlements for it.
   const swiftFlags = ["-O", "-warnings-as-errors", "-swift-version", "5", "-parse-as-library", "-target", `${arch}-apple-macos${MIN_MACOS}`];
   execFileSync("xcrun", ["swiftc", ...swiftFlags, "-o", join(helperMacOS, "gooko-mac-apps"), macAppsSrc], { stdio: "inherit" });
+  execFileSync("/usr/bin/osacompile", ["-o", join(helperRes, "Shortcuts.scpt"), shortcutsSrc], { stdio: "inherit" });
 
   if (icnsPath && existsSync(icnsPath)) cpSync(icnsPath, join(helperRes, "Gooko.icns"));
   if (assetsCarPath && existsSync(assetsCarPath)) cpSync(assetsCarPath, join(helperRes, "Assets.car"));
