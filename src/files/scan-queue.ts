@@ -5,7 +5,7 @@ import { mayReadPath } from "../access.ts";
 import type { GookoHome } from "../home.ts";
 import type { Store } from "../store.ts";
 import { archiveHostFileAsync, archiveHostFileSync } from "./ingest.ts";
-import { extractMarkdownTargets, parseGookoFsUri } from "./markdown-rewrite.ts";
+import { extractMarkdownTargets } from "./markdown-rewrite.ts";
 import { bumpConversationMediaRev, insertFileRef, queryEntryFileRefs, queryPendingFileEntries, writeFileScan } from "./store.ts";
 import { extractToolImagePaths, resolveTarget, type TargetContext, toolImageRoots } from "./target.ts";
 import { FILE_SCANNER_VERSION, type FileRefRow, type FileRole } from "./types.ts";
@@ -41,11 +41,10 @@ export function extractEntryFileTargets(entry: unknown): EntryFileTarget[] {
     for (const text of texts) {
       for (const hit of extractMarkdownTargets(text)) {
         let probeTarget = hit.target;
-        if (hit.isGookoScheme) {
+        if (hit.gookoUri) {
           // Model-written `gooko://fs?...` is untrusted: probe its path through standard resolveTarget + mayReadPath.
-          const fsUri = parseGookoFsUri(hit.target);
-          if (!fsUri) continue;
-          probeTarget = fsUri.path;
+          if (hit.gookoUri.kind !== "fs") continue;
+          probeTarget = hit.gookoUri.path;
         }
         const item: EntryFileTarget = { target: hit.target, role: hit.role, probeTarget };
         // Keep distinct roles separate so `![doc](/a.pdf)` never shadows `[doc](/a.pdf)`.

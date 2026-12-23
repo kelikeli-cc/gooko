@@ -5,7 +5,7 @@ import { mayReadPath } from "../access.ts";
 import type { GookoHome } from "../home.ts";
 import type { FileObject } from "../protocol.ts";
 import type { EntryRow, Store } from "../store.ts";
-import { parseGookoFileUri, parseGookoFsUri, type RewriteMarkdownResult, rewriteMarkdownTargets } from "./markdown-rewrite.ts";
+import { type RewriteMarkdownResult, rewriteMarkdownTargets } from "./markdown-rewrite.ts";
 import { entryScanScope, extractEntryFileTargets, FileScanQueue, scanEntryFilesSync } from "./scan-queue.ts";
 import { bumpConversationMediaRev, queryEntryFileRefs, queryFileScanStates, queryOwnedFileMeta, writeFileScan } from "./store.ts";
 import { resolveTarget } from "./target.ts";
@@ -154,11 +154,11 @@ export function rewriteAssistantMarkdown(
   };
 
   return rewriteMarkdownTargets(markdown, (hit) => {
-    if (hit.isGookoScheme) {
-      const fileUri = parseGookoFileUri(hit.target);
-      if (fileUri) {
+    if (hit.gookoUri) {
+      const uri = hit.gookoUri;
+      if (uri.kind === "file") {
         if (!reader) return { kind: "drop" };
-        const owned = queryOwnedFileMeta(db, reader.userId, fileUri.id);
+        const owned = queryOwnedFileMeta(db, reader.userId, uri.id);
         if (!owned) return { kind: "drop" };
         if (hit.role === "markdown_media" && !isMediaType(owned.mediaType)) return { kind: "drop" };
         const file: FileObject = {
@@ -170,24 +170,23 @@ export function rewriteAssistantMarkdown(
           ...(owned.file.durationMs ? { durationMs: owned.file.durationMs } : {}),
           ...(owned.file.frames?.length ? { frames: owned.file.frames } : {}),
         };
-        return { kind: "file", file, fragment: fileUri.fragment };
+        return { kind: "file", file, fragment: uri.fragment };
       }
 
-      const fsUri = parseGookoFsUri(hit.target);
-      if (fsUri) {
+      if (uri.kind === "fs") {
         // If already archived by scan, upgrade to immutable `gooko://files/<id>`.
         const ref = matchRef(hit.role, hit.target);
         if (ref?.role === "markdown_dir" && ref.sourcePath) {
           return hit.role === "markdown_file" ? { kind: "dir", realPath: ref.sourcePath } : { kind: "drop" };
         }
         const archivedFile = ref ? toFileObject(ref) : undefined;
-        if (archivedFile) return { kind: "file", file: archivedFile, fragment: fsUri.fragment };
+        if (archivedFile) return { kind: "file", file: archivedFile, fragment: uri.fragment };
         if (!reader) return { kind: "drop" };
-        const resolved = resolveTarget(fsUri.path, targetCtx, undefined, home);
+        const resolved = resolveTarget(uri.path, targetCtx, undefined, home);
         if (!resolved || !mayReadPath(reader.store, home.root, reader.userId, resolved.real)) return { kind: "drop" };
         if (resolved.kind === "dir") return hit.role === "markdown_file" ? { kind: "dir", realPath: resolved.real } : { kind: "drop" };
         if (hit.role === "markdown_media" && !isMediaType(fileMimeForPath(resolved.real))) return { kind: "drop" };
-        return { kind: "live", realPath: resolved.real, fragment: fsUri.fragment };
+        return { kind: "live", realPath: resolved.real, fragment: uri.fragment };
       }
 
       // Any other `gooko://` URI (e.g. `gooko://pair#...`) is neutralized.

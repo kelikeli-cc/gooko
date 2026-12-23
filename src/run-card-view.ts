@@ -1,8 +1,8 @@
 // How a run's card is shown, worked out once for every app from what the card carries: whether it stands open, and the
 // line a closed one says after its title.
 
-import { parseGookoFileUri, parseGookoFsUri } from "./files/markdown-rewrite.ts";
 import type { RunResultCard } from "./protocol.ts";
+import { parseGookoUri } from "./shared/gooko-uri.ts";
 import { isRenderableInlineImageMime, isVideoMime } from "./shared/media-type.ts";
 import { cut } from "./shared/message-format.ts";
 import { plainPreview } from "./shared/plain-preview.ts";
@@ -25,9 +25,9 @@ function isExpanded(card: RunResultCard): boolean {
 /** The reply on one line. A bare link to a file (`<gooko://…>`) reads as the file's name. */
 function previewOf(card: RunResultCard): string {
   const named = card.reply.replace(/<(gooko:\/\/[^>\s]+)>/gi, (_link, uri: string) => {
-    const file = parseGookoFileUri(uri);
-    if (file) return card.files?.[file.id]?.name ?? "";
-    return parseGookoFsUri(uri)?.path.split("/").findLast(Boolean) ?? "";
+    const target = parseGookoUri(uri);
+    if (target?.kind === "file") return card.files?.[target.id]?.name ?? "";
+    return target?.kind === "fs" ? (target.path.split("/").findLast(Boolean) ?? "") : "";
   });
   return cut(plainPreview(named), PREVIEW_CHARS);
 }

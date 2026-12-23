@@ -30,6 +30,9 @@ targets:
       - path: Gooko
         excludes:
           - "**/*.md"
+      # Which mark goes beside a link: the table the server and the desktop app read too (LinkIconRules.swift).
+      - path: ../../src/shared/link-icons.json
+        buildPhase: resources
       - path: GookoPushShared
     dependencies:
       - target: GookoNotificationService

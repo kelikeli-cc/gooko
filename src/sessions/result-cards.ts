@@ -3,7 +3,7 @@
 // It rides in the notes message's details, which the model never sees, so the assistant does not have to say it all again.
 
 import { cutUriSafe } from "../entry-projection-fit.ts";
-import { parseGookoFileUri, parseGookoFsUri, rewriteMarkdownTargets } from "../files/markdown-rewrite.ts";
+import { rewriteMarkdownTargets } from "../files/markdown-rewrite.ts";
 import { toFileObject } from "../files/types.ts";
 import { formatSettledOutcome, lastAssistantFromEntries } from "../gooko/helpers.ts";
 import { say } from "../local-text.ts";
@@ -103,10 +103,10 @@ export function runResultCard(store: Store, details: RunNoteDetails, at: number)
   const convUserId = store.conversation(details.conversationId)?.userId;
   const isMediaType = (mime: string) => mime.startsWith("image/") || mime.startsWith("video/");
   const rewritten = rewriteMarkdownTargets(rawReply, (hit) => {
-    if (hit.isGookoScheme) {
-      const fileUri = parseGookoFileUri(hit.target);
-      if (fileUri && convUserId) {
-        const owned = store.files.ownedMeta(convUserId, fileUri.id);
+    if (hit.gookoUri) {
+      const uri = hit.gookoUri;
+      if (uri.kind === "file" && convUserId) {
+        const owned = store.files.ownedMeta(convUserId, uri.id);
         if (!owned) return { kind: "drop" };
         if (hit.role === "markdown_media" && !isMediaType(owned.mediaType)) return { kind: "drop" };
         return {
@@ -120,13 +120,12 @@ export function runResultCard(store: Store, details: RunNoteDetails, at: number)
             ...(owned.file.durationMs ? { durationMs: owned.file.durationMs } : {}),
             ...(owned.file.frames?.length ? { frames: owned.file.frames } : {}),
           },
-          fragment: fileUri.fragment,
+          fragment: uri.fragment,
         };
       }
-      const fsUri = parseGookoFsUri(hit.target);
-      if (fsUri) {
+      if (uri.kind === "fs") {
         const f = replyByTarget.get(hit.target);
-        if (f && (hit.role !== "markdown_media" || isMediaType(f.mediaType))) return { kind: "file", file: f, fragment: fsUri.fragment };
+        if (f && (hit.role !== "markdown_media" || isMediaType(f.mediaType))) return { kind: "file", file: f, fragment: uri.fragment };
         const dir = replyDirByTarget.get(hit.target);
         if (dir && hit.role === "markdown_file") return { kind: "dir", realPath: dir };
       }

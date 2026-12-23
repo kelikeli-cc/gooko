@@ -1,0 +1,208 @@
+{
+  "files": {
+    "spreadsheet": ["xlsx", "xls", "xlsm", "xlsb", "csv", "tsv", "numbers", "ods"],
+    "pdf": ["pdf"],
+    "document": ["docx", "doc", "rtf", "pages", "odt"],
+    "slides": ["pptx", "ppt", "key", "odp"],
+    "archive": ["zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar", "dmg", "pkg"],
+    "image": ["png", "jpg", "jpeg", "webp", "gif", "svg", "heic", "avif", "bmp"],
+    "code": [
+      "ts",
+      "tsx",
+      "js",
+      "jsx",
+      "mjs",
+      "cjs",
+      "swift",
+      "py",
+      "rs",
+      "go",
+      "java",
+      "kt",
+      "rb",
+      "c",
+      "cc",
+      "cpp",
+      "h",
+      "hpp",
+      "cs",
+      "php",
+      "sh",
+      "zsh",
+      "bash",
+      "json",
+      "yaml",
+      "yml",
+      "toml",
+      "sql",
+      "css",
+      "scss",
+      "html",
+      "xml",
+      "md",
+      "mdx",
+      "txt",
+      "log"
+    ]
+  },
+  "fileNames": {
+    "code": ["dockerfile", "makefile", "gnumakefile", "rakefile", "gemfile", "podfile", "fastfile", "procfile", "brewfile", "justfile"]
+  },
+  "downloads": ["spreadsheet", "pdf", "document", "slides", "archive"],
+  "nameParams": ["filename", "file", "name", "download"],
+  "sites": [
+    {
+      "icon": "github",
+      "hosts": ["raw.githubusercontent.com"],
+      "download": true
+    },
+    {
+      "icon": "github",
+      "domains": ["github.com"],
+      "pathContains": ["/releases/download/"],
+      "download": true
+    },
+    {
+      "icon": "github",
+      "domains": ["github.com"]
+    },
+    {
+      "icon": "gitlab",
+      "labels": ["gitlab"]
+    },
+    {
+      "icon": "confluence",
+      "domains": ["atlassian.net"],
+      "pathStarts": ["/wiki", "/display/"]
+    },
+    {
+      "icon": "jira",
+      "domains": ["atlassian.net"]
+    },
+    {
+      "icon": "confluence",
+      "labels": ["confluence"]
+    },
+    {
+      "icon": "confluence",
+      "pathStarts": ["/wiki/spaces/"],
+      "pathContains": ["/pages/viewpage.action"]
+    },
+    {
+      "icon": "jira",
+      "labels": ["jira"]
+    },
+    {
+      "icon": "jira",
+      "pathMatches": "/browse/[a-z][a-z0-9_]+-[0-9]"
+    },
+    {
+      "icon": "spreadsheet",
+      "hosts": ["docs.google.com"],
+      "pathStarts": ["/spreadsheets"]
+    },
+    {
+      "icon": "slides",
+      "hosts": ["docs.google.com"],
+      "pathStarts": ["/presentation"]
+    },
+    {
+      "icon": "document",
+      "hosts": ["docs.google.com"],
+      "pathStarts": ["/document"]
+    },
+    {
+      "icon": "spreadsheet",
+      "hosts": ["sheets.google.com"]
+    },
+    {
+      "icon": "slides",
+      "hosts": ["slides.google.com"]
+    },
+    {
+      "icon": "googleDrive",
+      "hosts": ["docs.google.com", "drive.google.com"]
+    },
+    {
+      "icon": "gmail",
+      "hosts": ["mail.google.com"]
+    },
+    {
+      "icon": "spreadsheet",
+      "domains": ["feishu.cn", "larksuite.com", "larkoffice.com"],
+      "pathStarts": ["/sheets", "/base"]
+    },
+    {
+      "icon": "slides",
+      "domains": ["feishu.cn", "larksuite.com", "larkoffice.com"],
+      "pathStarts": ["/slides"]
+    },
+    {
+      "icon": "document",
+      "domains": ["feishu.cn", "larksuite.com", "larkoffice.com"],
+      "pathStarts": ["/docx", "/docs"]
+    },
+    {
+      "icon": "feishu",
+      "domains": ["feishu.cn", "larksuite.com", "larkoffice.com"]
+    },
+    {
+      "icon": "linear",
+      "domains": ["linear.app"]
+    },
+    {
+      "icon": "figma",
+      "domains": ["figma.com"]
+    },
+    {
+      "icon": "notion",
+      "domains": ["notion.so", "notion.site"]
+    },
+    {
+      "icon": "slack",
+      "domains": ["slack.com"]
+    },
+    {
+      "icon": "discord",
+      "domains": ["discord.com", "discord.gg"]
+    },
+    {
+      "icon": "youtube",
+      "domains": ["youtube.com"],
+      "hosts": ["youtu.be"]
+    },
+    {
+      "icon": "x",
+      "domains": ["x.com", "twitter.com"]
+    },
+    {
+      "icon": "dropbox",
+      "domains": ["dropbox.com"]
+    },
+    {
+      "icon": "airtable",
+      "domains": ["airtable.com"]
+    },
+    {
+      "icon": "trello",
+      "domains": ["trello.com"]
+    },
+    {
+      "icon": "stripe",
+      "domains": ["stripe.com"]
+    },
+    {
+      "icon": "supabase",
+      "domains": ["supabase.com"]
+    },
+    {
+      "icon": "vercel",
+      "domains": ["vercel.com", "vercel.app"]
+    },
+    {
+      "icon": "bilibili",
+      "domains": ["bilibili.com"],
+      "hosts": ["b23.tv"]
+    }
+  ]
+}

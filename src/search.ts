@@ -23,6 +23,7 @@ import {
   rebuildEntityFts,
 } from "./search-fts.ts";
 import { stripGookoComments } from "./shared/gooko-comments.ts";
+import { matchesDomain, resolveFileIconKind, resolveLinkIconKind } from "./shared/link-icons.ts";
 import { withoutFencedBlocks } from "./shared/markdown-fences.ts";
 import { safeSlice } from "./shared/message-format.ts";
 import { plainPreview } from "./shared/plain-preview.ts";
@@ -80,168 +81,12 @@ const GITHUB_ISSUE_RE = /^\/([^/]+)\/([^/]+)\/issues\/(\d+)/i;
 const GITLAB_MR_RE = /^\/(.+?)\/-\/merge_requests\/(\d+)/i;
 const JIRA_BROWSE_RE = /\/browse\/([A-Z][A-Z0-9_]{1,11}-\d{1,6})/i;
 const LINEAR_ISSUE_RE = /\/issue\/([A-Z][A-Z0-9]{1,9}-\d{1,6})/i;
-const KNOWN_EXTENSIONLESS_CODE = new Set([
-  "dockerfile",
-  "makefile",
-  "gnumakefile",
-  "rakefile",
-  "gemfile",
-  "podfile",
-  "fastfile",
-  "procfile",
-  "brewfile",
-  "justfile",
-  "cmakelists.txt",
-]);
-
 function escapeLike(raw: string): string {
   return raw.replace(/[\\%_]/g, "\\$&");
 }
 
 function escapeRegExp(raw: string): string {
   return raw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-const SPREADSHEET_EXTS = new Set(["xlsx", "xls", "xlsm", "xlsb", "csv", "tsv", "numbers", "ods"]);
-const PDF_EXTS = new Set(["pdf"]);
-const DOCUMENT_EXTS = new Set(["docx", "doc", "rtf", "pages", "odt"]);
-const SLIDES_EXTS = new Set(["pptx", "ppt", "key", "odp"]);
-const ARCHIVE_EXTS = new Set(["zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar", "dmg", "pkg"]);
-const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "webp", "gif", "svg", "heic", "avif", "bmp"]);
-const CODE_EXTS = new Set([
-  "ts",
-  "tsx",
-  "js",
-  "jsx",
-  "mjs",
-  "cjs",
-  "swift",
-  "py",
-  "rs",
-  "go",
-  "java",
-  "kt",
-  "rb",
-  "c",
-  "cc",
-  "cpp",
-  "h",
-  "hpp",
-  "cs",
-  "php",
-  "sh",
-  "zsh",
-  "bash",
-  "json",
-  "yaml",
-  "yml",
-  "toml",
-  "sql",
-  "css",
-  "scss",
-  "html",
-  "xml",
-  "md",
-  "mdx",
-  "txt",
-  "log",
-]);
-
-function extractExtension(value: string): string | undefined {
-  const clean = value.split(/[?#]/, 1)[0] ?? value;
-  const base = clean.split("/").pop()?.trim() ?? "";
-  if (!base || (base.startsWith(".") && !base.slice(1).includes("."))) return undefined;
-  const dot = base.lastIndexOf(".");
-  if (dot <= 0 || dot === base.length - 1) return undefined;
-  return base.slice(dot + 1).toLowerCase();
-}
-
-export function classifyFileIconKind(pathOrName: string): string | undefined {
-  const base = (pathOrName.split(/[?#]/, 1)[0] ?? pathOrName).split("/").pop()?.trim().toLowerCase() ?? "";
-  if (KNOWN_EXTENSIONLESS_CODE.has(base)) return "code";
-  const ext = extractExtension(pathOrName);
-  if (!ext) return undefined;
-  if (SPREADSHEET_EXTS.has(ext)) return "spreadsheet";
-  if (PDF_EXTS.has(ext)) return "pdf";
-  if (DOCUMENT_EXTS.has(ext)) return "document";
-  if (SLIDES_EXTS.has(ext)) return "slides";
-  if (ARCHIVE_EXTS.has(ext)) return "archive";
-  if (IMAGE_EXTS.has(ext)) return "image";
-  if (CODE_EXTS.has(ext)) return "code";
-  return undefined;
-}
-
-function matchesDomain(host: string, domain: string): boolean {
-  return host === domain || host.endsWith(`.${domain}`);
-}
-
-function classifyDownloadExtension(url: URL): string | undefined {
-  const candidates = [
-    url.pathname,
-    url.searchParams.get("filename"),
-    url.searchParams.get("file"),
-    url.searchParams.get("name"),
-    url.searchParams.get("download"),
-  ];
-  for (const candidate of candidates) {
-    if (!candidate) continue;
-    const ext = extractExtension(candidate);
-    if (!ext) continue;
-    if (SPREADSHEET_EXTS.has(ext)) return "spreadsheet";
-    if (PDF_EXTS.has(ext)) return "pdf";
-    if (DOCUMENT_EXTS.has(ext)) return "document";
-    if (SLIDES_EXTS.has(ext)) return "slides";
-    if (ARCHIVE_EXTS.has(ext)) return "archive";
-  }
-  return undefined;
-}
-
-/** Classifies an `http(s):` URL into the shared brand/document icon taxonomy (mirrors Desktop `linkIcons.ts` and iOS `ChatLinkIcons.swift`). */
-export function classifyUrlIconKind(url: URL): string | undefined {
-  const host = url.hostname.toLowerCase();
-  const path = url.pathname.toLowerCase();
-  if (host === "raw.githubusercontent.com") return classifyDownloadExtension(url) ?? "github";
-  if (matchesDomain(host, "github.com")) {
-    if (path.includes("/releases/download/")) return classifyDownloadExtension(url) ?? "github";
-    return "github";
-  }
-  if (matchesDomain(host, "gitlab.com") || host.startsWith("gitlab.") || host.includes(".gitlab.")) return "gitlab";
-  if (matchesDomain(host, "atlassian.net")) return path.startsWith("/wiki") || path.startsWith("/display/") ? "confluence" : "jira";
-  if (host.startsWith("confluence.") || host.includes(".confluence.") || path.startsWith("/wiki/spaces/") || path.includes("/pages/viewpage.action")) {
-    return "confluence";
-  }
-  if (host.startsWith("jira.") || host.includes(".jira.") || JIRA_BROWSE_RE.test(url.pathname)) return "jira";
-  if (host === "docs.google.com") {
-    if (path.startsWith("/spreadsheets")) return "spreadsheet";
-    if (path.startsWith("/presentation")) return "slides";
-    if (path.startsWith("/document")) return "document";
-    return "googleDrive";
-  }
-  if (host === "sheets.google.com") return "spreadsheet";
-  if (host === "slides.google.com") return "slides";
-  if (host === "drive.google.com") return "googleDrive";
-  if (host === "mail.google.com") return "gmail";
-  if (matchesDomain(host, "feishu.cn") || matchesDomain(host, "larksuite.com") || matchesDomain(host, "larkoffice.com")) {
-    if (path.startsWith("/sheets") || path.startsWith("/base")) return "spreadsheet";
-    if (path.startsWith("/slides")) return "slides";
-    if (path.startsWith("/docx") || path.startsWith("/docs")) return "document";
-    return "feishu";
-  }
-  if (matchesDomain(host, "linear.app")) return "linear";
-  if (matchesDomain(host, "figma.com")) return "figma";
-  if (matchesDomain(host, "notion.so") || matchesDomain(host, "notion.site")) return "notion";
-  if (matchesDomain(host, "slack.com")) return "slack";
-  if (matchesDomain(host, "discord.com") || matchesDomain(host, "discord.gg")) return "discord";
-  if (matchesDomain(host, "youtube.com") || host === "youtu.be") return "youtube";
-  if (matchesDomain(host, "x.com") || matchesDomain(host, "twitter.com")) return "x";
-  if (matchesDomain(host, "dropbox.com")) return "dropbox";
-  if (matchesDomain(host, "airtable.com")) return "airtable";
-  if (matchesDomain(host, "trello.com")) return "trello";
-  if (matchesDomain(host, "stripe.com")) return "stripe";
-  if (matchesDomain(host, "supabase.com")) return "supabase";
-  if (matchesDomain(host, "vercel.com") || matchesDomain(host, "vercel.app")) return "vercel";
-  if (matchesDomain(host, "bilibili.com") || host === "b23.tv") return "bilibili";
-  return classifyDownloadExtension(url);
 }
 
 /**
@@ -441,7 +286,7 @@ function extractUrlEntity(rawUrl: string, label?: string): ExtractedSearchEntity
   const host = parsed.hostname.toLowerCase();
   const displayHost = host.replace(/^www\./, "");
   const cleanLabel = label ? safeSlice(stripInlineMarkdown(label).replace(/\s+/g, " ").trim(), 0, 120) : "";
-  const iconKind = classifyUrlIconKind(parsed);
+  const iconKind = resolveLinkIconKind(cleaned);
 
   // GitHub Pull Request
   if (matchesDomain(host, "github.com")) {
@@ -510,7 +355,7 @@ function extractUrlEntity(rawUrl: string, label?: string): ExtractedSearchEntity
   }
 
   // Linear issue URL
-  if (matchesDomain(host, "linear.app")) {
+  if (iconKind === "linear") {
     const linear = LINEAR_ISSUE_RE.exec(parsed.pathname);
     if (linear) {
       const ticketKey = linear[1]!.toUpperCase();
@@ -614,7 +459,7 @@ function collectFileRefEntities(files: readonly SearchFileRefInput[] | undefined
     if (!name) continue;
     const key = file.sourcePath?.trim() || `file:${file.fileId}`;
     const subtitle = file.sourcePath?.trim() || name;
-    const iconKind = classifyFileIconKind(name);
+    const iconKind = resolveFileIconKind(name);
     out.set(`file:${key}`, {
       kind: "file",
       key,
@@ -731,7 +576,7 @@ export function extractSearchArtifacts(
           if (filePath && filePath.length <= 512 && !filePath.includes("\n") && !filePath.endsWith("/")) {
             const name = filePath.split("/").pop()?.trim() || "";
             if (name && name !== "." && name !== ".." && !entityMap.has(`file:${filePath}`)) {
-              const iconKind = classifyFileIconKind(name);
+              const iconKind = resolveFileIconKind(name);
               entityMap.set(`file:${filePath}`, {
                 kind: "file",
                 key: filePath,
