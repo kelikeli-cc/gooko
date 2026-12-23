@@ -5,7 +5,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { linkPreviewsOn } from "../apps/desktop/src/linkPreviews.ts";
-import { isDefaultScopes, mcpAdvancedOpen, mcpGroups } from "../apps/desktop/src/views/mcp/presets.ts";
+import { isDefaultScopes, mcpAdvancedOpen, mcpGroups, mcpState } from "../apps/desktop/src/views/mcp/presets.ts";
+import { kvRecordOf, kvRowsOf } from "../apps/desktop/src/views/mcp/values.ts";
 import { MAX_NOTIFY_LIMIT, notifyLimitParam } from "../apps/desktop/src/views/routines/notifyLimit.ts";
 import { providerOpen, toggledProvider } from "../apps/desktop/src/views/settings/modelGroups.ts";
 import {
@@ -24,6 +25,7 @@ import {
   sharedScopeOffered,
   splitChecks,
 } from "../apps/desktop/src/views/settings/settingsRules.ts";
+import { MCP_VALUE_KEPT } from "../src/protocol.ts";
 
 test("solo: an owner alone on the host has no one to share with; a member always does", () => {
   assert.equal(hasOtherPeople("owner", undefined), false);
@@ -144,13 +146,35 @@ test("integrations: Advanced opens only off the defaults; alone, one list with n
   );
   assert.deepEqual(
     mcpGroups(servers, true).map((g) => g.key),
-    ["shared", "personal"],
+    ["personal", "shared"],
   );
   assert.deepEqual(
     mcpGroups([{ layer: "personal" as const }], true).map((g) => g.key),
-    ["all"],
+    ["personal"],
   );
   assert.deepEqual(mcpGroups([], false), []);
+});
+
+test("an integration asks for a sign-in when it was never done, though it connects; one not reached yet has not failed", () => {
+  assert.equal(mcpState({ enabled: true, signIn: "needed" }, { state: "connected" }), "sign-in");
+  assert.equal(mcpState({ enabled: true, signIn: "in" }, { state: "needs-auth" }), "sign-in");
+  assert.equal(mcpState({ enabled: true, signIn: "out" }, { state: "connected" }), "ready");
+  assert.equal(mcpState({ enabled: true, signIn: "none" }, { state: "failed" }), "failed");
+  assert.equal(mcpState({ enabled: true, signIn: "out" }, undefined, true), "connecting");
+  assert.equal(mcpState({ enabled: false, signIn: "needed" }, { state: "failed" }), "off");
+});
+
+test("an integration's form: a saved value stays until another is typed, and is never the text of a field", () => {
+  const secret = `!"\${GOOKO_HOME:-$HOME/.gooko}/server/bin/secret-get" --user u1 --name MCP_DOCS_AUTHORIZATION`;
+  const rows = kvRowsOf({ Authorization: secret, "X-Key": MCP_VALUE_KEPT, "X-Region": "eu" });
+  assert.deepEqual(
+    rows.map((row) => row.value),
+    ["", "", "eu"],
+  );
+  assert.deepEqual(kvRecordOf(rows), { Authorization: secret, "X-Key": MCP_VALUE_KEPT, "X-Region": "eu" });
+  const replaced = rows.map((row) => (row.key === "X-Key" ? { ...row, replacing: true, value: "new" } : { ...row, replacing: true }));
+  assert.deepEqual(kvRecordOf(replaced), { Authorization: secret, "X-Key": "new", "X-Region": "eu" });
+  assert.equal(kvRecordOf([{ id: 1, key: "", value: "x" }]), undefined);
 });
 
 test("link previews are on unless turned off", () => {

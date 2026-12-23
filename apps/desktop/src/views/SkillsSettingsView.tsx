@@ -1,49 +1,40 @@
-// Settings -> Skills: a card grid and a SKILL.md drop importer, across assistant, shared, project and built-in
-// agentskills.io scopes.
+// Settings -> Skills: every skill the person can use, grouped by who it is for (their own, a project's, everyone's, or
+// Gooko's), with a dialog to add, change or delete one.
 
 import * as stylex from "@stylexjs/stylex";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { AlertDialog, Dialog } from "@/components/ui/Dialog";
+import { AlertDialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { Select } from "@/components/ui/Select";
-import { Switch } from "@/components/ui/Switch";
-import { TextArea } from "@/components/ui/TextArea";
 import { TextField } from "@/components/ui/TextField";
 import { toast } from "@/components/ui/Toaster";
-import { IconBook, IconCode, IconFolder1, IconGlobe, IconMagnifyingGlass, IconPlusLarge, IconSparkle, IconTrashCan } from "@/icons/central";
-import { sharedStyles } from "@/theme/shared.styles";
-import { colors } from "@/theme/tokens.stylex";
+import { IconBook, IconCode, IconGlobe, IconMagnifyingGlass, IconPlusLarge, IconSparkle } from "@/icons/central";
 import { type GookoClient, type ProjectInfo, type SkillDetail, type SkillInfo, type SkillScope, useClient } from "../client.ts";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
-import { shortHome } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { Icon, type IconComponent } from "../icon.tsx";
 import { SkillsSkeleton } from "./settings/PageSkeletons.tsx";
 import { errorText, settingsKeys } from "./settings/queries.ts";
-import { SettingsPageHeader } from "./settings/SettingsHeader.tsx";
-import { SkillFileDrop, SkillGrid, type SkillTag, SkillTile, type SkillTone } from "./settings/SkillGrid.tsx";
+import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
+import { type EditableScope, SkillEditorDialog } from "./settings/SkillEditorDialog.tsx";
+import { SkillGrid, type SkillTag, SkillTile } from "./settings/SkillGrid.tsx";
 import { settingsStyles } from "./settings/settings.styles.ts";
-import { sharedScopeOffered } from "./settings/settingsRules.ts";
 import { useHasOtherPeople } from "./settings/useHasOtherPeople.ts";
 
 type ScopeFilter = "all" | SkillScope;
-type EditableScope = Exclude<SkillScope, "builtin">;
 
-function skillVisual(scope: SkillScope): { icon: IconComponent; tone: SkillTone } {
-  switch (scope) {
-    case "assistant":
-      return { icon: IconSparkle, tone: "purple" };
-    case "shared":
-      return { icon: IconGlobe, tone: "blue" };
-    case "project":
-      return { icon: IconCode, tone: "green" };
-    case "builtin":
-      return { icon: IconBook, tone: "orange" };
-  }
-}
+/** The order the groups stand in; the filter follows it. */
+const SCOPES = ["assistant", "project", "shared", "builtin"] as const satisfies readonly SkillScope[];
+const SCOPE_ICON: Record<SkillScope, IconComponent> = { assistant: IconSparkle, project: IconCode, shared: IconGlobe, builtin: IconBook };
+const SCOPE_LABEL = {
+  assistant: "skills.scopeAssistant",
+  project: "skills.scopeProject",
+  shared: "skills.scopeShared",
+  builtin: "skills.scopeBuiltin",
+} as const;
+const DELETE_BODY = { assistant: "skills.deleteBodyAssistant", project: "skills.deleteBodyProject", shared: "skills.deleteBodyShared" } as const;
 
 export function SkillsSettingsView({ client, projects }: { client: GookoClient; projects: readonly ProjectInfo[] }) {
   const t = useT();
@@ -59,26 +50,12 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
   const [filter, setFilter] = useState<ScopeFilter>("all");
   const [query, setQuery] = useState("");
   const [freshName, setFreshName] = useState<string | null>(null);
-
-  // Create / Edit / View dialog
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [readOnly, setReadOnly] = useState(false);
-  const [editingItem, setEditingItem] = useState<SkillInfo | undefined>();
-  const [filePath, setFilePath] = useState("");
-  const [scope, setScope] = useState<EditableScope>("assistant");
+  const [editor, setEditor] = useState<{ readonly skill?: SkillDetail; readonly scope: EditableScope }>();
+  const [deleting, setDeleting] = useState<SkillInfo>();
   // Shared skills are everyone's to use and the owner's to change (docs/multi-user.md §0).
   const member = useClient(client, () => client.selfInfo?.user.role === "member");
   // Alone on the host, a skill for everyone is just one more of their own: "Shared" is offered only with others around.
   const hasOthers = useHasOtherPeople(client);
-  const [project, setProject] = useState("");
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [body, setBody] = useState("");
-  const [disableModelInvocation, setDisableModelInvocation] = useState(false);
-  const [formError, setFormError] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  const [deleting, setDeleting] = useState<SkillInfo | undefined>();
   const mountedRef = useRef(true);
   const inspectSeqRef = useRef(0);
 
@@ -112,67 +89,52 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
     return counts;
   }, [skills]);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return (skills ?? []).filter((s) => {
-      if (filter !== "all" && s.scope !== filter) return false;
-      if (!q) return true;
-      return s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q) || (s.sourceLabel ?? "").toLowerCase().includes(q);
-    });
-  }, [skills, filter, query]);
+  const search = query.trim().toLowerCase();
+  const groups = useMemo(() => {
+    const found = (skills ?? []).filter((s) => !search || [s.name, s.description, s.sourceLabel ?? ""].some((text) => text.toLowerCase().includes(search)));
+    return SCOPES.filter((scope) => filter === "all" || filter === scope)
+      .map((scope) => ({ scope, items: found.filter((s) => s.scope === scope) }))
+      .filter((group) => group.items.length > 0 || (group.scope === "assistant" && !search));
+  }, [skills, filter, search]);
 
-  const scopeLabel = useCallback(
-    (item: SkillInfo): string => {
-      switch (item.scope) {
-        case "assistant":
-          return t("skills.scopeAssistant");
-        case "shared":
-          return t("skills.scopeShared");
-        case "project":
-          return item.sourceLabel ?? item.project ?? t("skills.scopeProject");
-        case "builtin":
-          return item.sourceLabel ? `${t("skills.scopeBuiltin")} · ${item.sourceLabel}` : t("skills.scopeBuiltin");
-      }
-    },
-    [t],
-  );
+  const groupDescription = (scope: SkillScope, empty: boolean): string => {
+    switch (scope) {
+      case "assistant":
+        return empty ? t("skills.emptyHint", { name: own.name }) : t("skills.subAssistant");
+      case "project":
+        return t("skills.subProject");
+      case "shared":
+        return t(member ? "skills.subShared" : "skills.subSharedOwner");
+      case "builtin":
+        return t("skills.subBuiltin");
+    }
+  };
+
+  const tagsOf = (item: SkillInfo): SkillTag[] => {
+    const tags: SkillTag[] = [];
+    if (item.problem) tags.push({ label: t("skills.problem"), tone: "warning" });
+    if (item.scope === "project") tags.push({ label: item.sourceLabel ?? item.project ?? t("skills.scopeProject") });
+    if (item.disableModelInvocation) tags.push({ label: t("skills.manualOnly") });
+    if (item.hasScripts) tags.push({ label: t("skills.hasScripts") });
+    if (item.hasReferences) tags.push({ label: t("skills.hasReferences") });
+    const winner = item.shadowedBy && skills?.find((s) => s.id === item.shadowedBy);
+    if (winner) tags.push({ label: t("skills.shadowed"), title: t("skills.shadowedTip", { scope: t(SCOPE_LABEL[winner.scope]) }) });
+    return tags;
+  };
 
   const openCreate = () => {
     inspectSeqRef.current += 1;
-    setReadOnly(false);
-    setEditingItem(undefined);
-    setFilePath("");
-    setScope(filter === "shared" && !member && hasOthers ? "shared" : filter === "project" && projects.length > 0 ? "project" : "assistant");
-    setProject(projects[0]?.id ?? "");
-    setName("");
-    setDescription("");
-    setBody("");
-    setDisableModelInvocation(false);
-    setFormError("");
-    setDialogOpen(true);
+    setEditor({ scope: filter === "shared" && !member && hasOthers ? "shared" : filter === "project" && projects.length > 0 ? "project" : "assistant" });
   };
 
   const openInspect = async (item: SkillInfo) => {
     const seq = ++inspectSeqRef.current;
     try {
-      const res = await client.request<{ skill: SkillDetail }>("get_skill", { id: item.id });
+      const { skill } = await client.request<{ skill: SkillDetail }>("get_skill", { id: item.id });
       if (!mountedRef.current || seq !== inspectSeqRef.current) return;
-      const detail = res.skill;
-      setReadOnly(!detail.editable);
-      setEditingItem(item);
-      setFilePath(detail.filePath);
-      setScope(detail.scope === "builtin" ? "assistant" : detail.scope);
-      setProject(detail.project ?? projects[0]?.id ?? "");
-      setName(detail.name);
-      setDescription(detail.description);
-      setBody(detail.body);
-      setDisableModelInvocation(detail.disableModelInvocation);
-      setFormError("");
-      setDialogOpen(true);
+      setEditor({ skill, scope: skill.scope === "builtin" ? "assistant" : skill.scope });
     } catch (reason) {
-      if (mountedRef.current && seq === inspectSeqRef.current) {
-        toast.error(reason instanceof Error ? reason.message : String(reason));
-      }
+      if (mountedRef.current && seq === inspectSeqRef.current) toast.error(errorText(reason));
     }
   };
 
@@ -186,67 +148,26 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
       await client.request("toggle_skill", { id: item.id, enabled });
     } catch (reason) {
       setSkills((prev) => prev?.map((s) => (s.id === item.id ? { ...s, enabled: !enabled } : s)));
-      if (mountedRef.current) toast.error(reason instanceof Error ? reason.message : String(reason));
+      if (mountedRef.current) toast.error(errorText(reason));
     } finally {
       await fetchSkills().catch(() => undefined);
       togglingIdsRef.current.delete(item.id);
     }
   };
 
-  const saveForm = async () => {
-    if (saving || readOnly || !name.trim() || !description.trim() || !body.trim()) return;
-    setFormError("");
-    if (scope === "project" && !project) {
-      setFormError(t("skills.projectRequired"));
-      return;
-    }
-    setSaving(true);
-    try {
-      const savedName = name.trim();
-      await client.request("save_skill", {
-        scope,
-        ...(scope === "project" ? { project } : {}),
-        name: savedName,
-        description: description.trim(),
-        body,
-        disableModelInvocation,
-        ...(editingItem ? { previousId: editingItem.id } : {}),
-      });
-      if (!mountedRef.current) return;
-      await fetchSkills();
-      if (!mountedRef.current) return;
-      if (!editingItem) setFreshName(savedName);
-      setDialogOpen(false);
-    } catch (reason) {
-      if (mountedRef.current) setFormError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      if (mountedRef.current) setSaving(false);
-    }
-  };
-
   const confirmDelete = async () => {
     if (!deleting) return;
-    const target = deleting;
-    await client.request("delete_skill", { id: target.id });
+    await client.request("delete_skill", { id: deleting.id });
     setDeleting(undefined);
-    setDialogOpen(false);
+    setEditor(undefined);
     await fetchSkills();
   };
-
-  const projectOptions = useMemo(
-    () =>
-      projects.map((p) => ({
-        value: p.id,
-        label: p.title,
-        icon: <Icon icon={IconFolder1} size={14} />,
-      })),
-    [projects],
-  );
 
   return (
     <>
       <SettingsPageHeader
         title={t("skills.title")}
+        description={t("skills.sub")}
         action={
           skills && skills.length > 0 ? (
             <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={openCreate}>
@@ -266,10 +187,7 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
             onChange={setFilter}
             options={[
               { value: "all" as const, label: t("skills.filterAll"), count: scopeCounts.all },
-              { value: "assistant" as const, label: t("skills.scopeAssistant"), count: scopeCounts.assistant },
-              { value: "shared" as const, label: t("skills.scopeShared"), count: scopeCounts.shared },
-              { value: "project" as const, label: t("skills.scopeProject"), count: scopeCounts.project },
-              { value: "builtin" as const, label: t("skills.scopeBuiltin"), count: scopeCounts.builtin },
+              ...SCOPES.map((scope) => ({ value: scope, label: t(SCOPE_LABEL[scope]), count: scopeCounts[scope] })),
             ].filter((o) => o.value === "all" || o.value === filter || o.count > 0)}
           />
           <TextField
@@ -299,210 +217,69 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
             </Button>
           </div>
         </section>
-      ) : filtered.length === 0 ? (
-        query.trim() ? (
-          <EmptyState
-            bare
-            icon={IconBook}
-            title={t("skills.noMatch", { query: query.trim() })}
-            xstyle={settingsStyles.empty}
-            action={
-              <Button size="sm" variant="secondary" onClick={() => setQuery("")}>
-                {t("common.clear")}
-              </Button>
-            }
-          />
-        ) : (
-          <EmptyState
-            icon={IconBook}
-            title={t("skills.empty")}
-            text={t("skills.emptyHint", { name: own.name })}
-            xstyle={settingsStyles.empty}
-            action={
-              <Button size="sm" variant="secondary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={openCreate}>
-                {t("skills.add")}
-              </Button>
-            }
-          />
-        )
+      ) : groups.length === 0 ? (
+        <EmptyState
+          bare
+          icon={IconBook}
+          title={search ? t("skills.noMatch", { query: query.trim() }) : t("skills.empty")}
+          xstyle={settingsStyles.empty}
+          action={
+            <Button size="sm" variant="secondary" onClick={() => (search ? setQuery("") : setFilter("all"))}>
+              {search ? t("common.clear") : t("skills.showAll")}
+            </Button>
+          }
+        />
       ) : (
-        <SkillGrid label={t("skills.listSection")}>
-          {filtered.map((item) => {
-            const visual = skillVisual(item.scope);
-            const tags: SkillTag[] = [{ label: scopeLabel(item) }];
-            if (item.disableModelInvocation) tags.push({ label: t("skills.manualOnly") });
-            if (item.hasScripts) tags.push({ label: t("skills.hasScripts") });
-            if (item.hasReferences) tags.push({ label: t("skills.hasReferences") });
-            if (item.shadowedBy) tags.push({ label: t("skills.shadowed"), tone: "warning", title: t("skills.shadowedTip", { by: item.shadowedBy }) });
-            return (
-              <SkillTile
-                key={item.id}
-                name={item.name}
-                description={item.description}
-                icon={visual.icon}
-                tone={visual.tone}
-                tags={tags}
-                enabled={item.enabled}
-                fresh={freshName === item.name}
-                onOpen={() => void openInspect(item)}
-                onToggle={(on) => void toggleSkill(item, on)}
-              />
-            );
-          })}
-        </SkillGrid>
+        groups.map(({ scope, items }, index) => (
+          <section key={scope} aria-label={t(SCOPE_LABEL[scope])}>
+            <SettingsSectionHeader first={index === 0} title={t(SCOPE_LABEL[scope])} description={groupDescription(scope, items.length === 0)} />
+            {items.length > 0 && (
+              <SkillGrid label={t(SCOPE_LABEL[scope])}>
+                {items.map((item) => (
+                  <SkillTile
+                    key={item.id}
+                    name={item.name}
+                    description={
+                      item.problem ? t(item.problem === "unreadable" ? "skills.problemUnreadable" : "skills.problemNoDescription") : item.description
+                    }
+                    icon={SCOPE_ICON[scope]}
+                    tags={tagsOf(item)}
+                    enabled={item.problem ? undefined : item.enabled}
+                    fresh={freshName === item.name}
+                    onOpen={() => void openInspect(item)}
+                    onToggle={(on) => void toggleSkill(item, on)}
+                  />
+                ))}
+              </SkillGrid>
+            )}
+          </section>
+        ))
       )}
 
-      {dialogOpen && (
-        <Dialog
-          error={formError}
-          open
-          closeOnBackdrop={readOnly || !(name.trim() || description.trim() || body.trim())}
-          onOpenChange={(open) => !saving && setDialogOpen(open)}
-          title={readOnly ? t("skills.viewTitle", { name }) : editingItem ? t("skills.editTitle") : t("skills.addTitle")}
-          description={readOnly ? shortHome(filePath) : t("skills.dialogSub")}
-          size="lg"
-          closeLabel={t("common.close")}
-          footer={
-            readOnly ? (
-              <Button variant="secondary" onClick={() => setDialogOpen(false)}>
-                {t("common.close")}
-              </Button>
-            ) : (
-              <div {...stylex.props(styles.dialogFoot)}>
-                {editingItem?.editable && (
-                  <Button variant="destructive" disabled={saving} icon={<Icon icon={IconTrashCan} size={14} />} onClick={() => setDeleting(editingItem)}>
-                    {t("skills.delete")}
-                  </Button>
-                )}
-                <span {...stylex.props(styles.dialogFootRight)}>
-                  <Button variant="secondary" disabled={saving} onClick={() => setDialogOpen(false)}>
-                    {t("common.cancel")}
-                  </Button>
-                  <Button variant="primary" loading={saving} disabled={!name.trim() || !description.trim() || !body.trim()} onClick={() => void saveForm()}>
-                    {t("settings.save")}
-                  </Button>
-                </span>
-              </div>
-            )
-          }
-        >
-          <form
-            {...stylex.props(sharedStyles.form)}
-            onSubmit={(e) => e.preventDefault()}
-            onKeyDown={(e) => {
-              if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
-                e.preventDefault();
-                void saveForm();
-              }
-            }}
-          >
-            {!readOnly && !editingItem && (
-              <SkillFileDrop
-                title={t("skills.dropTitle")}
-                onFile={(parsed) => {
-                  if (parsed.name) setName(parsed.name);
-                  if (parsed.description) setDescription(parsed.description);
-                  if (parsed.body) setBody(parsed.body);
-                }}
-              />
-            )}
-
-            {!readOnly && (
-              <div {...stylex.props(styles.formRow)}>
-                <div {...stylex.props(styles.formField, styles.formFieldKind)}>
-                  <span {...stylex.props(styles.fieldLabel)}>{t("skills.scope")}</span>
-                  <SegmentedControl<EditableScope>
-                    variant="tray"
-                    size="md"
-                    fullWidth
-                    aria-label={t("skills.scope")}
-                    value={scope}
-                    onChange={setScope}
-                    options={[
-                      { value: "assistant" as const, label: t("skills.scopeAssistant") },
-                      { value: "shared" as const, label: t("skills.scopeShared"), disabled: member },
-                      { value: "project" as const, label: t("skills.scopeProject"), disabled: projects.length === 0 },
-                    ].filter((o) => o.value !== "shared" || sharedScopeOffered(hasOthers, scope))}
-                  />
-                </div>
-                {scope === "project" && (
-                  <div {...stylex.props(styles.formField, styles.formFieldGrow)}>
-                    <span {...stylex.props(styles.fieldLabel)}>{t("skills.project")}</span>
-                    <Select aria-label={t("skills.project")} value={project} options={projectOptions} onChange={setProject} />
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div {...stylex.props(styles.formField)}>
-              <label {...stylex.props(styles.fieldLabel)} htmlFor="sk-name">
-                {t("skills.name")}
-              </label>
-              <TextField
-                id="sk-name"
-                data-autofocus={!readOnly ? "" : undefined}
-                inputXstyle={sharedStyles.mono}
-                value={name}
-                disabled={readOnly}
-                spellCheck={false}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="weekly-release-check"
-              />
-              {!readOnly && <small {...stylex.props(styles.fieldHint)}>{t("skills.nameHint")}</small>}
-            </div>
-
-            <div {...stylex.props(styles.formField)}>
-              <label {...stylex.props(styles.fieldLabel)} htmlFor="sk-desc">
-                {t("skills.description")}
-              </label>
-              <TextField
-                id="sk-desc"
-                value={description}
-                disabled={readOnly}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder={t("skills.descriptionPlaceholder")}
-              />
-              {!readOnly && <small {...stylex.props(styles.fieldHint)}>{t("skills.descriptionHint")}</small>}
-            </div>
-
-            {!readOnly && (
-              <div {...stylex.props(settingsStyles.capToggleRow)}>
-                <Switch
-                  xstyle={settingsStyles.fullWidth}
-                  placement="end"
-                  label={t("skills.manualOnlyLabel")}
-                  description={t("skills.manualOnlyHint")}
-                  checked={disableModelInvocation}
-                  onCheckedChange={(next) => setDisableModelInvocation(next)}
-                />
-              </div>
-            )}
-
-            <div {...stylex.props(styles.formField)}>
-              <label {...stylex.props(styles.fieldLabel)} htmlFor="sk-body">
-                {t("skills.body")}
-              </label>
-              <TextArea
-                id="sk-body"
-                inputXstyle={sharedStyles.mono}
-                minRows={8}
-                maxRows={16}
-                value={body}
-                disabled={readOnly}
-                onChange={(e) => setBody(e.target.value)}
-                onSubmitShortcut={() => void saveForm()}
-                placeholder={t("skills.bodyPlaceholder")}
-              />
-            </div>
-          </form>
-        </Dialog>
+      {editor && (
+        <SkillEditorDialog
+          client={client}
+          projects={projects}
+          skill={editor.skill}
+          initialScope={editor.scope}
+          member={member}
+          hasOthers={hasOthers}
+          onClose={() => setEditor(undefined)}
+          onSaved={async (name) => {
+            await fetchSkills();
+            if (!mountedRef.current) return;
+            if (!editor.skill) setFreshName(name);
+            setEditor(undefined);
+          }}
+          onDelete={() => setDeleting(editor.skill)}
+        />
       )}
 
       <AlertDialog
         open={Boolean(deleting)}
         onOpenChange={(open) => !open && setDeleting(undefined)}
         title={t("skills.deleteTitle", { name: deleting?.name ?? "" })}
-        description={t("skills.deleteBody")}
+        description={deleting && deleting.scope !== "builtin" ? t(DELETE_BODY[deleting.scope]) : undefined}
         cancelLabel={t("common.cancel")}
         confirmLabel={t("skills.delete")}
         danger
@@ -511,50 +288,3 @@ export function SkillsSettingsView({ client, projects }: { client: GookoClient; 
     </>
   );
 }
-
-const styles = stylex.create({
-  dialogFoot: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    width: "100%",
-  },
-  dialogFootRight: {
-    display: "flex",
-    alignItems: "center",
-    gap: 8,
-    marginLeft: "auto",
-  },
-  formRow: {
-    display: "flex",
-    alignItems: "flex-start",
-    gap: 12,
-    flexWrap: "wrap",
-  },
-  formField: {
-    display: "flex",
-    flexDirection: "column",
-    gap: 5,
-    minWidth: 0,
-  },
-  formFieldKind: {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 300,
-  },
-  formFieldGrow: {
-    flex: 1,
-    minWidth: 200,
-  },
-  fieldLabel: {
-    fontSize: 12.5,
-    fontWeight: 500,
-    color: colors.strong,
-  },
-  fieldHint: {
-    fontSize: 12,
-    lineHeight: "17px",
-    color: colors.muted,
-  },
-});

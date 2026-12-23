@@ -270,7 +270,7 @@ export interface MessageParams {
   "skills.viewTitle": { readonly name: string | number };
   "skills.noMatch": { readonly query: string | number };
   "skills.emptyHint": { readonly name: string | number };
-  "skills.shadowedTip": { readonly by: string | number };
+  "skills.shadowedTip": { readonly scope: string | number };
   "skills.deleteTitle": { readonly name: string | number };
   "mcp.presetConnect": { readonly name: string | number };
   "mcp.discoverTitleRemote": { readonly host: string | number };
@@ -376,4 +376,10 @@ export interface MessageParams {
   "automation.setup.failedOtherRemote": { readonly host: string | number };
   "automation.setup.permissionsAskedRemote": { readonly host: string | number };
   "automation.setup.permissionsManualRemote": { readonly host: string | number };
+  "mcp.scopeOnly": { readonly scopes: string | number };
+  "mcp.problemCommandMissing": { readonly name: string | number };
+  "mcp.problemSecretMissing": { readonly name: string | number };
+  "mcp.problemEnvMissing": { readonly name: string | number };
+  "mcp.problemValueFailed": { readonly name: string | number };
+  "mcp.deleteBodySecrets": { readonly body: string | number; readonly names: string | number };
 }

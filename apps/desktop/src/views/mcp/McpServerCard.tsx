@@ -1,9 +1,9 @@
-// One MCP server row inside the unified MCP settings card: quiet 2-line resting state (abnormal/non-default badges only),
-// `···` overflow menu + Switch on the right, and a smooth expandable drawer for endpoint, role scopes, and per-tool exposure.
+// One integration in the settings list: two quiet lines, with a badge and a sentence only when it needs the person; the
+// menu and the switch on the right; and a drawer with where it points, what it reads, where it is allowed and its tools.
 
 import * as stylex from "@stylexjs/stylex";
 import { memo, useMemo, useState } from "react";
-import { Badge, type BadgeTone } from "@/components/ui/Badge";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/Menu";
@@ -11,18 +11,18 @@ import { ScrollArea } from "@/components/ui/ScrollArea";
 import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
 import { TextField } from "@/components/ui/TextField";
-import { ToggleGroup } from "@/components/ui/ToggleGroup";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowBoxLeft, IconChevronDownMedium, IconDotGrid1x3Horizontal, IconKey1, IconMagnifyingGlass, IconPencil, IconTrashCan } from "@/icons/central";
 import { rowHoverMarker } from "@/theme/markers.stylex";
 import { sharedStyles } from "@/theme/shared.styles";
 import { colors, layout, radii, typography } from "@/theme/tokens.stylex";
-import type { McpExposure, McpProbeServer, McpRoleScope, McpServerConfig } from "../../client.ts";
+import type { McpExposure, McpProbeServer, McpProblem, McpRoleScope, McpServerConfig } from "../../client.ts";
 import { CopyButton } from "../../components/CopyButton.tsx";
-import { useT } from "../../i18n.ts";
+import { type Translate, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { settingsStyles } from "../settings/settings.styles.ts";
-import { hasAuthHeader, isDefaultScopes } from "./presets.ts";
+import { McpScopeToggle } from "./McpScopeToggle.tsx";
+import { isDefaultScopes, mcpState } from "./presets.ts";
 
 export interface McpServerCardProps {
   item: McpServerConfig;
@@ -34,23 +34,39 @@ export interface McpServerCardProps {
   onEdit: (item: McpServerConfig) => void;
   onDelete: (item: McpServerConfig) => void;
   onToggleEnabled: (item: McpServerConfig, enabled: boolean) => void;
-  onToggleScope: (item: McpServerConfig, role: keyof McpRoleScope) => void;
+  onChangeScopes: (item: McpServerConfig, scopes: McpRoleScope) => void;
   onUpdateToolExposure: (item: McpServerConfig, toolName: string, value: string) => void;
   onStartLogin: (serverName: string) => void;
   onLogout: (serverName: string) => void;
 }
 
-function compactEndpoint(item: McpServerConfig): string {
-  if (item.transport === "http") {
-    try {
-      const u = new URL(item.url ?? "");
-      return u.host + (u.pathname !== "/" ? u.pathname : "");
-    } catch {
-      return item.url ?? "";
-    }
+/** What went wrong, for the person; an error there are no words for shows as it came. */
+function problemText(t: Translate, problem: McpProblem | undefined, error: string | undefined): string | undefined {
+  const name = problem?.name ?? "";
+  switch (problem?.kind) {
+    case "command-missing":
+      return t("mcp.problemCommandMissing", { name });
+    case "secret-missing":
+      return t("mcp.problemSecretMissing", { name });
+    case "env-missing":
+      return t("mcp.problemEnvMissing", { name });
+    case "value-failed":
+      return t("mcp.problemValueFailed", { name });
+    case "stopped":
+      return t("mcp.problemStopped");
+    case "unreachable":
+      return t("mcp.problemUnreachable");
+    case "timeout":
+      return t("mcp.problemTimeout");
+    case "key-refused":
+      return t("mcp.problemKeyRefused");
+    case "wrong-address":
+      return t("mcp.problemWrongAddress");
+    case "server-error":
+      return t("mcp.problemServerError");
+    default:
+      return error;
   }
-  const parts = [item.command, ...(item.args ?? [])].filter(Boolean);
-  return parts.join(" ");
 }
 
 export const McpServerCard = memo(function McpServerCard({
@@ -62,7 +78,7 @@ export const McpServerCard = memo(function McpServerCard({
   onEdit,
   onDelete,
   onToggleEnabled,
-  onToggleScope,
+  onChangeScopes,
   onUpdateToolExposure,
   onStartLogin,
   onLogout,
@@ -74,19 +90,9 @@ export const McpServerCard = memo(function McpServerCard({
   // A loading mode other than the default shows as a badge; which tools are offered shows in the tool count.
   const nonDefaultExp = item.exposure === "deferred" ? t("mcp.expDeferred") : item.exposure === "direct" ? t("mcp.expDirect") : undefined;
 
-  // Show status badge ONLY for actionable / abnormal states (healthy connected & disabled stay quiet).
-  const abnormalState = useMemo<{ label: string; tone: BadgeTone } | undefined>(() => {
-    // Set up with an OAuth client of its own and never signed in: some servers list their tools without a sign-in, so
-    // "connected" would read as signed in (src/mcp/agent.ts awaitsSignIn).
-    if (item.enabled && item.transport === "http" && item.oauth && !item.hasOAuthToken) return { label: t("mcp.stateNeedsAuth"), tone: "warning" };
-    if (!item.enabled || !probe || probe.state === "connected") return undefined;
-    if (probe.state === "needs-auth" || /auth|login|unauth/i.test(probe.state)) {
-      return { label: t("mcp.stateNeedsAuth"), tone: "warning" };
-    }
-    return { label: t("mcp.stateError"), tone: "danger" };
-  }, [item.enabled, item.transport, item.oauth, item.hasOAuthToken, probe, t]);
-
-  const fullEndpoint = `${item.transport === "http" ? "HTTP" : "stdio"} · ${item.transport === "http" ? (item.url ?? "") : [item.command, ...(item.args ?? [])].join(" ")}`;
+  const state = mcpState(item, probe, probing);
+  const summary = item.summary ?? "";
+  const problem = state === "failed" ? problemText(t, probe?.problem, probe?.error) : undefined;
 
   const hiddenToolCount = useMemo(() => {
     if (!probe) return 0;
@@ -125,21 +131,22 @@ export const McpServerCard = memo(function McpServerCard({
     if (main) labels.push(t("mcp.scopeMain"));
     if (session) labels.push(t("mcp.scopeSession"));
     if (run) labels.push(t("mcp.scopeRun"));
-    return labels.length > 0 ? labels.join(" / ") : t("mcp.scopeNone");
+    return labels.length > 0 ? t("mcp.scopeOnly", { scopes: labels.join(t("common.listJoin")) }) : t("mcp.scopeNone");
   }, [item.scopes, t]);
 
   // Every row the same: the description on its own line, the tool count in one column before the chevron.
   // One badge at most, for what needs the person; how it loads and where it is allowed are details.
-  const subtitle = [item.description?.trim() || compactEndpoint(item), nonDefaultExp, scopeSummary].filter(Boolean).join(" · ");
+  const subtitle = [item.description.trim() || summary, item.replacesShared && t("mcp.replacesShared"), nonDefaultExp, scopeSummary]
+    .filter(Boolean)
+    .join(" · ");
   const toolCount =
     item.enabled && probe?.state === "connected" && probe.tools.length > 0
       ? hiddenToolCount > 0
         ? t("mcp.toolsCountFiltered", { shown: probe.tools.length - hiddenToolCount, total: probe.tools.length })
         : t("mcp.expPartial", { count: probe.tools.length })
-      : undefined;
-
-  const showOAuth = item.transport === "http" && !hasAuthHeader(item);
-  const needsAuthBtn = item.enabled && showOAuth && abnormalState?.tone === "warning";
+      : state === "connecting"
+        ? t("status.connecting")
+        : undefined;
 
   const menuItems = useMemo<DropdownMenuItem[]>(() => {
     const list: DropdownMenuItem[] = readOnly
@@ -151,21 +158,19 @@ export const McpServerCard = memo(function McpServerCard({
             onSelect: () => onEdit(item),
           },
         ];
-    if (showOAuth) {
-      if (!item.hasOAuthToken || needsAuthBtn) {
-        list.push({
-          label: t("mcp.login"),
-          icon: <Icon icon={IconKey1} size={14} />,
-          onSelect: () => onStartLogin(item.name),
-        });
-      }
-      if (item.hasOAuthToken) {
-        list.push({
-          label: t("mcp.logout"),
-          icon: <Icon icon={IconArrowBoxLeft} size={14} />,
-          onSelect: () => onLogout(item.name),
-        });
-      }
+    if (item.enabled && (item.signIn === "out" || state === "sign-in")) {
+      list.push({
+        label: t("mcp.login"),
+        icon: <Icon icon={IconKey1} size={14} />,
+        onSelect: () => onStartLogin(item.name),
+      });
+    }
+    if (item.signIn === "in") {
+      list.push({
+        label: t("mcp.logout"),
+        icon: <Icon icon={IconArrowBoxLeft} size={14} />,
+        onSelect: () => onLogout(item.name),
+      });
     }
     if (!readOnly) {
       list.push({
@@ -177,7 +182,7 @@ export const McpServerCard = memo(function McpServerCard({
       });
     }
     return list;
-  }, [item, readOnly, showOAuth, needsAuthBtn, onEdit, onDelete, onStartLogin, onLogout, t]);
+  }, [item, readOnly, state, onEdit, onDelete, onStartLogin, onLogout, t]);
 
   return (
     <div {...stylex.props(divided && settingsStyles.rowDivider)} data-off={!item.enabled ? "" : undefined} data-open={expanded ? "" : undefined}>
@@ -186,16 +191,18 @@ export const McpServerCard = memo(function McpServerCard({
           <span {...stylex.props(settingsStyles.label, styles.rowLabel, !item.enabled && settingsStyles.labelOff)}>
             <b {...stylex.props(settingsStyles.labelTitle)}>
               <span {...stylex.props(sharedStyles.mono)}>{item.name}</span>
-              {abnormalState && <Badge tone={abnormalState.tone}>{abnormalState.label}</Badge>}
+              {state === "sign-in" && <Badge tone="warning">{t("mcp.stateNeedsAuth")}</Badge>}
+              {state === "failed" && <Badge tone="warning">{t("mcp.stateError")}</Badge>}
             </b>
             {subtitle && <small {...stylex.props(settingsStyles.labelDesc, styles.rowSub)}>{subtitle}</small>}
+            {problem && <small {...stylex.props(settingsStyles.labelDesc, styles.problem)}>{problem}</small>}
           </span>
           <span {...stylex.props(styles.rowMeta)}>{toolCount}</span>
           <Icon icon={IconChevronDownMedium} size={13} className={stylex.props(styles.rowChevron, expanded && styles.rowChevronOpen).className} />
         </button>
 
         <span {...stylex.props(settingsStyles.control)}>
-          {needsAuthBtn && (
+          {state === "sign-in" && (
             <Button size="sm" variant="secondary" icon={<Icon icon={IconKey1} size={13} />} onClick={() => onStartLogin(item.name)}>
               {t("mcp.login")}
             </Button>
@@ -216,44 +223,30 @@ export const McpServerCard = memo(function McpServerCard({
         </span>
       </div>
 
-      {item.enabled && probe?.error && probe.state !== "needs-auth" && <div {...stylex.props(styles.rowError, settingsStyles.errorText)}>{probe.error}</div>}
-
       <div {...stylex.props(styles.rowBody, expanded && styles.rowBodyOpen)} data-open={expanded ? "true" : "false"} inert={!expanded}>
         <div {...stylex.props(styles.rowClip)}>
           <div {...stylex.props(styles.rowDrawer)}>
             <div {...stylex.props(styles.drawerMeta)}>
-              <span {...stylex.props(sharedStyles.mono, styles.drawerEndpoint)} title={fullEndpoint}>
-                {fullEndpoint}
+              <span {...stylex.props(sharedStyles.mono, styles.drawerEndpoint)} title={summary}>
+                {item.transport === "http" ? "HTTP" : "stdio"} · {summary}
               </span>
-              <CopyButton value={item.transport === "http" ? (item.url ?? "") : [item.command, ...(item.args ?? [])].join(" ")} label={t("composer.copy")} />
+              <CopyButton value={summary} label={t("composer.copy")} />
             </div>
 
-            {/* Where it is allowed is an Advanced choice in the editor; here only when it differs from the default, or for
-                a shared server, whose card is the only place a member picks it. */}
-            {(readOnly || !isDefaultScopes(item.scopes)) && (
-              <div {...stylex.props(styles.drawerScopes)}>
-                <span {...stylex.props(styles.scopesLabel)}>{t("mcp.scopeLabel")}</span>
-                <ToggleGroup<keyof McpRoleScope>
-                  size="sm"
-                  aria-label={t("mcp.scopeLabel")}
-                  value={(["main", "session", "run"] as const).filter((role) => item.scopes[role])}
-                  onChange={(next) => {
-                    const set = new Set(next);
-                    for (const role of ["main", "session", "run"] as const) {
-                      if (set.has(role) !== item.scopes[role]) {
-                        onToggleScope(item, role);
-                        break;
-                      }
-                    }
-                  }}
-                  items={[
-                    { value: "main", label: t("mcp.scopeMain") },
-                    { value: "session", label: t("mcp.scopeSession") },
-                    { value: "run", label: t("mcp.scopeRun") },
-                  ]}
-                />
+            {/* The words of the server or of Pi, for whoever sets it up. */}
+            {probe?.problem && probe.error && <p {...stylex.props(sharedStyles.mono, styles.drawerError)}>{probe.error}</p>}
+
+            {item.secretNames && (
+              <div {...stylex.props(styles.drawerRow)}>
+                <span {...stylex.props(styles.drawerLabel)}>{t("mcp.secretNames")}</span>
+                <span {...stylex.props(sharedStyles.mono, styles.drawerValue)}>{item.secretNames.join(", ")}</span>
               </div>
             )}
+
+            <div {...stylex.props(styles.drawerRow)}>
+              <span {...stylex.props(styles.drawerLabel)}>{t("mcp.scopeLabel")}</span>
+              <McpScopeToggle scopes={item.scopes} onChange={(scopes) => onChangeScopes(item, scopes)} />
+            </div>
 
             {probe && probe.tools.length > 0 ? (
               <div {...stylex.props(styles.toolsWrap)}>
@@ -316,7 +309,7 @@ export const McpServerCard = memo(function McpServerCard({
                 )}
               </div>
             ) : item.enabled && !probe ? (
-              <div {...stylex.props(styles.drawerEmpty)}>{probing ? t("chat.loading") : t("mcp.toolsUnprobed")}</div>
+              <div {...stylex.props(styles.drawerEmpty)}>{t(state === "connecting" ? "status.connecting" : "mcp.toolsUnprobed")}</div>
             ) : null}
           </div>
         </div>
@@ -387,13 +380,9 @@ const styles = stylex.create({
     fontVariantNumeric: "tabular-nums",
     whiteSpace: "nowrap",
   },
-  rowError: {
-    paddingTop: 0,
-    paddingRight: 16,
-    paddingBottom: 10,
-    paddingLeft: 16,
-    fontSize: 12,
-    lineHeight: 1.5,
+  // Whole, however long: it is what the person has to read.
+  problem: {
+    color: colors.ink,
     overflowWrap: "anywhere",
   },
   rowBody: {
@@ -440,17 +429,29 @@ const styles = stylex.create({
     fontSize: 11.5,
     color: colors.muted,
   },
-  drawerScopes: {
+  drawerRow: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
     flexWrap: "wrap",
     gap: 8,
   },
-  scopesLabel: {
-    fontSize: 11.5,
+  drawerLabel: {
+    fontSize: 12,
     color: colors.muted,
-    marginRight: 2,
+  },
+  drawerValue: {
+    minWidth: 0,
+    fontSize: 11.5,
+    color: colors.ink,
+    overflowWrap: "anywhere",
+  },
+  drawerError: {
+    margin: 0,
+    fontSize: 11.5,
+    lineHeight: "17px",
+    color: colors.muted,
+    overflowWrap: "anywhere",
   },
   toolsWrap: {
     display: "flex",

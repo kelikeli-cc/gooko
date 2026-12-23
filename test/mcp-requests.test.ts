@@ -117,6 +117,14 @@ test("the owner turning a shared server off, then editing it, leaves it on for e
   assert.equal((await s.list(s.owner)).find((x) => x.name === "old")?.enabled, true);
 });
 
+test("an edit in the app keeps what its form has no field for", async () => {
+  const s = setup();
+  await s.owner("import_mcp", { text: JSON.stringify({ mcpServers: { slow: { url: "https://slow.example/mcp" } } }) });
+  await s.owner("save_mcp", { ...(await s.list(s.owner))[0]!, timeout: 90_000 });
+  await s.owner("save_mcp", { name: "slow", previousName: "slow", transport: "http", url: "https://slow.example/mcp", description: "Slow" });
+  assert.equal((await s.list(s.owner))[0]?.timeout, 90_000);
+});
+
 test("a deleted server takes its sign-ins and everyone's choices with it, except where a shared one takes over", async () => {
   const s = setup();
   const url = "https://wiki.example/mcp";

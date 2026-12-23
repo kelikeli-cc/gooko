@@ -16,7 +16,9 @@ import { sharedStyles } from "@/theme/shared.styles";
 import type { DiscoveredMcpServer, GookoClient, McpServerConfig } from "../../client.ts";
 import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
+import { errorText } from "../settings/queries.ts";
 import { settingsStyles } from "../settings/settings.styles.ts";
+import { type McpLayer, McpLayerField } from "./McpLayerField.tsx";
 import { mcpStyles } from "./mcp.styles.ts";
 
 export function McpDiscoverDialog({ client, onClose, onImported }: { client: GookoClient; onClose: () => void; onImported: (count: number) => void }) {
@@ -28,6 +30,7 @@ export function McpDiscoverDialog({ client, onClose, onImported }: { client: Goo
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState("");
+  const [layer, setLayer] = useState<McpLayer>("personal");
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -41,7 +44,7 @@ export function McpDiscoverDialog({ client, onClose, onImported }: { client: Goo
     let live = true;
     setDiscoverError("");
     void client
-      .request<{ candidates: DiscoveredMcpServer[] }>("discover_mcp")
+      .request<{ candidates: DiscoveredMcpServer[] }>("discover_mcp", { layer })
       .then((res) => {
         if (!live) return;
         setCandidates(res.candidates);
@@ -49,7 +52,7 @@ export function McpDiscoverDialog({ client, onClose, onImported }: { client: Goo
       })
       .catch((reason) => {
         if (!live) return;
-        const msg = reason instanceof Error ? reason.message : String(reason);
+        const msg = errorText(reason);
         setDiscoverError(msg);
       })
       .finally(() => {
@@ -58,17 +61,17 @@ export function McpDiscoverDialog({ client, onClose, onImported }: { client: Goo
     return () => {
       live = false;
     };
-  }, [client]);
+  }, [client, layer]);
 
   const importDiscovered = async () => {
     if (selectedIds.size === 0 || importing) return;
     setImporting(true);
     setImportError("");
     try {
-      const res = await client.request<{ imported: McpServerConfig[] }>("import_mcp", { ids: [...selectedIds] });
+      const res = await client.request<{ imported: McpServerConfig[] }>("import_mcp", { ids: [...selectedIds], layer });
       if (mountedRef.current) onImported(res.imported.length);
     } catch (reason) {
-      if (mountedRef.current) setImportError(reason instanceof Error ? reason.message : String(reason));
+      if (mountedRef.current) setImportError(errorText(reason));
     } finally {
       if (mountedRef.current) setImporting(false);
     }
@@ -105,48 +108,51 @@ export function McpDiscoverDialog({ client, onClose, onImported }: { client: Goo
       ) : candidates.length === 0 ? (
         <EmptyState bare icon={IconPlugin1} title={t("mcp.discoverEmpty")} text={t("mcp.discoverEmptyHint")} />
       ) : (
-        <ScrollArea maxHeight={280} fade>
-          <div {...stylex.props(mcpStyles.previewList)}>
-            {candidates.map((c) => {
-              const disabled = Boolean(c.unsupported);
-              const checked = selectedIds.has(c.id);
-              return (
-                <Checkbox
-                  key={c.id}
-                  variant="card"
-                  disabled={disabled}
-                  checked={checked}
-                  error={c.unsupported || undefined}
-                  label={
-                    <span {...stylex.props(styles.discoverHead)}>
-                      <span {...stylex.props(sharedStyles.mono)}>{c.name}</span>
-                      <StatusText dot={false}>
-                        {c.source} · {c.transport.toUpperCase()}
-                      </StatusText>
-                      {c.alreadyConfigured && <Badge tone="warning">{t("mcp.alreadyAdded")}</Badge>}
-                    </span>
-                  }
-                  description={
-                    <>
-                      <span {...stylex.props(sharedStyles.mono)}>{c.summary}</span>
-                      {c.secretKeys.length > 0 && (
-                        <small {...stylex.props(styles.secretKeys, mcpStyles.fieldHint)}>{t("mcp.importSecrets", { keys: c.secretKeys.join(", ") })}</small>
-                      )}
-                    </>
-                  }
-                  onCheckedChange={(on) => {
-                    setSelectedIds((prev) => {
-                      const next = new Set(prev);
-                      if (on) next.add(c.id);
-                      else next.delete(c.id);
-                      return next;
-                    });
-                  }}
-                />
-              );
-            })}
-          </div>
-        </ScrollArea>
+        <div {...stylex.props(sharedStyles.form)}>
+          <McpLayerField client={client} value={layer} onChange={setLayer} />
+          <ScrollArea maxHeight={280} fade>
+            <div {...stylex.props(mcpStyles.previewList)}>
+              {candidates.map((c) => {
+                const disabled = Boolean(c.unsupported);
+                const checked = selectedIds.has(c.id);
+                return (
+                  <Checkbox
+                    key={c.id}
+                    variant="card"
+                    disabled={disabled}
+                    checked={checked}
+                    error={c.unsupported || undefined}
+                    label={
+                      <span {...stylex.props(styles.discoverHead)}>
+                        <span {...stylex.props(sharedStyles.mono)}>{c.name}</span>
+                        <StatusText dot={false}>
+                          {c.source} · {c.transport.toUpperCase()}
+                        </StatusText>
+                        {c.alreadyConfigured && <Badge>{t("mcp.alreadyAdded")}</Badge>}
+                      </span>
+                    }
+                    description={
+                      <>
+                        <span {...stylex.props(sharedStyles.mono)}>{c.summary}</span>
+                        {c.secretKeys.length > 0 && (
+                          <small {...stylex.props(styles.secretKeys, mcpStyles.fieldHint)}>{t("mcp.importSecrets", { keys: c.secretKeys.join(", ") })}</small>
+                        )}
+                      </>
+                    }
+                    onCheckedChange={(on) => {
+                      setSelectedIds((prev) => {
+                        const next = new Set(prev);
+                        if (on) next.add(c.id);
+                        else next.delete(c.id);
+                        return next;
+                      });
+                    }}
+                  />
+                );
+              })}
+            </div>
+          </ScrollArea>
+        </div>
       )}
     </Dialog>
   );

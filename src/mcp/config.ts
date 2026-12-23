@@ -236,9 +236,8 @@ export function mcpFileWith(home: McpPlace, input: SaveMcpInput, before?: RawMcp
     if (input.cwd?.trim()) nextEntry.cwd = input.cwd.trim();
   }
 
-  if (typeof input.timeout === "number" && Number.isFinite(input.timeout) && input.timeout > 0) {
-    nextEntry.timeout = Math.round(input.timeout);
-  }
+  if (typeof input.timeout === "number" && Number.isFinite(input.timeout) && input.timeout > 0) nextEntry.timeout = Math.round(input.timeout);
+  else if (replaced?.timeout !== undefined) nextEntry.timeout = replaced.timeout;
   const toolExposure = sanitizeToolExposure(input.toolExposure);
   if (toolExposure) nextEntry.toolExposure = toolExposure;
 
