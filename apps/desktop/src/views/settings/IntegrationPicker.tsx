@@ -109,7 +109,7 @@ export function IntegrationPicker({
               <ProviderMark provider={item.id} size={16} />
             </span>
             <span {...stylex.props(styles.rowText)}>
-              <span {...stylex.props(styles.rowName, item.id === current?.id && styles.rowNameOn)}>{item.name}</span>
+              <span {...stylex.props(styles.rowName)}>{item.name}</span>
               <span {...stylex.props(styles.rowPlan)}>{item.plan}</span>
             </span>
             {item.id === current?.id && <Icon icon={IconChevronRightMedium} size={14} className={stylex.props(styles.rowPoint).className} />}
@@ -256,8 +256,7 @@ const styles = stylex.create({
   },
   rowOn: { backgroundColor: { default: colors.select, ":hover": colors.select } },
   rowText: { display: "grid", flex: 1, minWidth: 0 },
-  rowName: { overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", fontSize: 13, lineHeight: "18px", color: colors.ink },
-  rowNameOn: { fontWeight: 500, color: colors.strong },
+  rowName: { overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", fontSize: 13, lineHeight: "18px", fontWeight: 500, color: colors.strong },
   rowPoint: { flexShrink: 0, color: colors.muted },
   rowPlan: { overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", fontSize: 12, lineHeight: "18px", color: colors.muted },
   tile: {
