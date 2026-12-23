@@ -23,9 +23,9 @@ Other Macs connect to this host by pairing (see Connect the apps below). The app
 The app carries the server, its Node and Pi's search tools: conversations, memory, routines and the apps work with
 nothing else installed. Some features use tools of their own. First-run setup offers to install Git, and Settings →
 Updates & about → System status checks for Git and has a line for each tool in the table below but Xcode and the
-Android SDK (for `gh`, whether it is signed in); Settings → Browser & computer use shows how to install
-cua-driver. The other tools are used when they are found on the server's `PATH`, which it takes from your login shell
-when it starts: a tool installed later is found once the server restarts.
+Android SDK (for `gh`, whether it is signed in); Settings → Browser & computer use installs cua-driver. The other tools
+are used when they are found on the server's `PATH`, which it takes from your login shell when it starts
+(`src/login-path.ts`): a tool installed later is found once the server restarts.
 
 | Feature | Needs |
 |---|---|
