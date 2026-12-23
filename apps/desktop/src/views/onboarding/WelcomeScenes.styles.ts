@@ -151,12 +151,13 @@ export const sceneStyles = stylex.create({
     borderRadius: radii.sm,
     backgroundColor: colors.chip,
   },
-  point: { display: "flex", alignItems: "center", gap: 8, color: colors.strong },
+  point: { color: colors.text },
   problem: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, color: colors.strong },
   outcome: { display: "grid", flexShrink: 0, justifyItems: "end", fontSize: 12 },
 
   // The computer at home, and the phone in hand over it.
-  away: { position: "relative", display: "flex", justifyContent: "flex-end" },
+  // One size of text in both, a step under the scenes that are drawn at full size; weight and color tell its parts apart.
+  away: { position: "relative", display: "flex", justifyContent: "flex-end", fontSize: 12, lineHeight: "18px" },
   desktop: {
     position: "absolute",
     top: 52,
@@ -173,7 +174,6 @@ export const sceneStyles = stylex.create({
     gap: 12,
     height: 38,
     paddingInline: 22,
-    fontSize: 12,
     fontWeight: 500,
     color: colors.muted,
     backgroundColor: colors.chip,
@@ -183,7 +183,7 @@ export const sceneStyles = stylex.create({
   files: { display: "flex", flexDirection: "column", gap: 2, padding: 8 },
   fileRow: { position: "relative", display: "flex", alignItems: "center", gap: 10, height: 36, paddingInline: 10, color: colors.strong },
   fileArt: { position: "relative", display: "grid", flexShrink: 0, placeItems: "center", width: 20, color: colors.muted },
-  fileName: { position: "relative", fontSize: 12.5 },
+  fileName: { position: "relative" },
   found: { position: "absolute", inset: 0, borderRadius: radii.sm, backgroundColor: colors.select },
   // One edge, and the bar at the foot every phone has: enough to say what it is.
   phone: {
@@ -216,28 +216,29 @@ export const sceneStyles = stylex.create({
     alignItems: "center",
     gap: 4,
     paddingBottom: 6,
-    fontSize: 11.5,
-    lineHeight: "16px",
     fontWeight: 500,
     color: colors.strong,
   },
+  // Eleven characters to a line, so that the question breaks between words.
+  phoneAsk: { maxWidth: 160, paddingBlock: 8, paddingInline: 12 },
+  // What Gooko did follows the question at a distance, and what it found belongs to it.
+  phoneStep: { display: "flex", flexDirection: "column", gap: 8, marginTop: 4 },
   phoneComposer: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    marginTop: 12,
+    marginTop: 8,
     paddingBlock: 5,
     paddingInlineStart: 12,
     paddingInlineEnd: 5,
     borderRadius: radii.pill,
     boxShadow: shadows.control,
-    fontSize: 12,
     color: colors.hint,
   },
   phoneSend: { display: "grid", placeItems: "center", width: 24, height: 24, borderRadius: "50%", backgroundColor: colors.button, color: colors.onButton },
   // One edge for all it says, the one the composer's text has too. Lines of text bring room of their own above and below.
-  attachment: { display: "flex", flexDirection: "column", gap: 6, paddingBlock: 9, paddingInline: 12, borderRadius: radii.md, backgroundColor: colors.chip },
-  attachmentName: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontWeight: 500, color: colors.strong },
+  attachment: { display: "flex", flexDirection: "column", gap: 4, paddingBlock: 9, paddingInline: 12, borderRadius: radii.md, backgroundColor: colors.chip },
+  attachmentName: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, paddingBottom: 2, fontWeight: 500, color: colors.strong },
   line: { display: "block", flexShrink: 0, height: 5, borderRadius: radii.pill, backgroundColor: colors.chipHover },
 
   // Two tasks side by side.

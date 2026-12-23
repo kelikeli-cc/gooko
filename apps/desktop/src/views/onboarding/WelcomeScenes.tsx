@@ -10,6 +10,7 @@ import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Spinner } from "@/components/ui/Spinner";
+import type { XStyle } from "@/components/ui/sx";
 import { IconArrowUp, IconCheckCircle2, IconCircleX, IconClock, IconFileText, IconFolder1 } from "@/icons/central";
 import { DEFAULT_GOOKO } from "../../components/GookoIdentity.tsx";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
@@ -132,18 +133,22 @@ function AwayScene() {
           <Face size={28} />
           {DEFAULT_GOOKO.name}
         </span>
-        <Ask at={750}>{t("onboarding.preview.awayAsk")}</Ask>
-        <Step at={1300} doneAt={2300}>
-          {t("onboarding.preview.awayStep")}
-        </Step>
-        <span {...stylex.props(styles.attachment, styles.comeOver, styles.at(2480))}>
-          <span {...stylex.props(styles.attachmentName)}>
-            {t("onboarding.preview.awayFile")}
-            <span {...stylex.props(styles.mark, styles.quiet)}>
-              <Icon icon={IconFileText} size={15} />
+        <Ask at={750} xstyle={styles.phoneAsk}>
+          {t("onboarding.preview.awayAsk")}
+        </Ask>
+        <span {...stylex.props(styles.phoneStep)}>
+          <Step at={1300} doneAt={2300}>
+            {t("onboarding.preview.awayStep")}
+          </Step>
+          <span {...stylex.props(styles.attachment, styles.comeOver, styles.at(2480))}>
+            <span {...stylex.props(styles.attachmentName)}>
+              {t("onboarding.preview.awayFile")}
+              <span {...stylex.props(styles.mark, styles.quiet)}>
+                <Icon icon={IconFileText} size={15} />
+              </span>
             </span>
+            <Points of={["onboarding.preview.point1", "onboarding.preview.point2", "onboarding.preview.point3"]} />
           </span>
-          <Points of={["onboarding.preview.point1", "onboarding.preview.point2", "onboarding.preview.point3"]} />
         </span>
         <Reply at={3100}>{t("onboarding.preview.awayReply")}</Reply>
         <span {...stylex.props(styles.phoneComposer)}>
@@ -219,7 +224,9 @@ function Points({ of }: { of: readonly [PlainMessageKey, PlainMessageKey, PlainM
 
 const Face = ({ size }: { size: number }) => <Avatar name={DEFAULT_GOOKO.name} seed="gooko" shape="square" size={size} src={DEFAULT_GOOKO.src} />;
 
-const Ask = ({ at, children }: { at: number; children: ReactNode }) => <span {...stylex.props(styles.ask, styles.send, styles.at(at))}>{children}</span>;
+const Ask = ({ at, xstyle, children }: { at: number; xstyle?: XStyle; children: ReactNode }) => (
+  <span {...stylex.props(styles.ask, xstyle, styles.send, styles.at(at))}>{children}</span>
+);
 
 function Reply({ at, children }: { at: number; children: ReactNode }) {
   return <span {...stylex.props(styles.reply, styles.arrive, styles.at(at))}>{children}</span>;
