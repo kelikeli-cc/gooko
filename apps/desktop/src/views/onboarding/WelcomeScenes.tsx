@@ -96,7 +96,10 @@ function Task({ title, steps }: { title: string; steps: readonly { key: PlainMes
       </span>
       <span {...stylex.props(styles.taskFoot)}>
         <span {...stylex.props(styles.status, styles.busy, styles.at(over))}>{t("onboarding.preview.working")}</span>
-        <span {...stylex.props(styles.status, styles.waiting, styles.fadeIn, styles.at(over))}>{t("onboarding.preview.review")}</span>
+        <span {...stylex.props(styles.status, styles.waiting, styles.fadeIn, styles.at(over))}>
+          <span {...stylex.props(styles.statusDot)} />
+          {t("onboarding.preview.review")}
+        </span>
       </span>
     </span>
   );
@@ -130,28 +133,26 @@ function AwayScene() {
         </span>
       </div>
       <div {...stylex.props(styles.phone, styles.arrive, styles.at(80))}>
-        <span {...stylex.props(styles.phoneScreen)}>
-          <span {...stylex.props(styles.phoneHead)}>
-            <Face size={28} />
-            {DEFAULT_GOOKO.name}
+        <span {...stylex.props(styles.phoneHead)}>
+          <Face size={28} />
+          {DEFAULT_GOOKO.name}
+        </span>
+        <Ask at={750}>{t("onboarding.preview.awayAsk")}</Ask>
+        <Step at={1300} doneAt={2300}>
+          {t("onboarding.preview.awayStep")}
+        </Step>
+        <span {...stylex.props(styles.attachment, styles.comeOver, styles.at(2480))}>
+          <span {...stylex.props(styles.attachmentName)}>
+            <Icon icon={IconFileText} size={16} className={stylex.props(styles.quiet).className} />
+            {t("onboarding.preview.awayFile")}
           </span>
-          <Ask at={750}>{t("onboarding.preview.awayAsk")}</Ask>
-          <Step at={1300} doneAt={2300}>
-            {t("onboarding.preview.awayStep")}
-          </Step>
-          <span {...stylex.props(styles.attachment, styles.comeOver, styles.at(2480))}>
-            <span {...stylex.props(styles.attachmentName)}>
-              <Icon icon={IconFileText} size={16} className={stylex.props(styles.quiet).className} />
-              {t("onboarding.preview.awayFile")}
-            </span>
-            <Points of={["onboarding.preview.point1", "onboarding.preview.point2", "onboarding.preview.point3"]} at={2800} />
-          </span>
-          <Reply at={3600}>{t("onboarding.preview.awayReply")}</Reply>
-          <span {...stylex.props(styles.phoneComposer)}>
-            {t("composer.placeholder")}
-            <span {...stylex.props(styles.phoneSend)}>
-              <Icon icon={IconArrowUp} size={12} />
-            </span>
+          <Points of={["onboarding.preview.point1", "onboarding.preview.point2", "onboarding.preview.point3"]} at={2800} />
+        </span>
+        <Reply at={3600}>{t("onboarding.preview.awayReply")}</Reply>
+        <span {...stylex.props(styles.phoneComposer)}>
+          {t("composer.placeholder")}
+          <span {...stylex.props(styles.phoneSend)}>
+            <Icon icon={IconArrowUp} size={12} />
           </span>
         </span>
       </div>

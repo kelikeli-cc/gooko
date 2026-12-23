@@ -36,7 +36,7 @@ export const styles = stylex.create({
     flexDirection: "column",
     gap: 16,
   },
-  otherWay: { display: "flex", flexWrap: "wrap", columnGap: 6, margin: 0, fontSize: 13, lineHeight: "20px", color: colors.muted },
+  otherWay: { display: "flex", flexWrap: "wrap", columnGap: 4, margin: 0, fontSize: 13, lineHeight: "20px", color: colors.muted },
   otherWayLink: {
     // Easier to hit than the word is tall, without moving it.
     position: "relative",
