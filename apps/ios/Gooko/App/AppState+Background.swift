@@ -189,7 +189,8 @@ extension AppState {
             forceFull
             ? nil
             : piggybacked.flatMap { id in
-                (ConversationIds.isMain(id) || conversations.contains { $0.id == id }) ? id : nil
+                (ConversationIds.isMain(id) || conversations.contains { $0.id == id } || viewModels[id]?.info != nil)
+                    ? id : nil
             }
         for id in subscribed {
             cursors.removeValue(forKey: id)

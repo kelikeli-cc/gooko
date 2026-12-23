@@ -37,7 +37,7 @@ public struct TaskInfo: Codable, Sendable, Equatable, Identifiable {
     public let userId: String
     /// The conversation whose list it is on: the person's Gooko or one of their assistants.
     public let list: String
-    public let title: String
+    public var title: String
     public var summary: String? = nil
     public var attention: TaskAttention
     public var reason: TaskReason
@@ -95,6 +95,13 @@ public final class TaskBoard {
     public private(set) var suggestions: [SuggestionInfo] = []
     /// Whether the lists are what a host said (now, or kept from last time): until then "no tasks" would be a guess.
     public private(set) var known = false
+    /// The name a person last gave a task here.
+    public var lastRename: Rename?
+
+    public struct Rename: Equatable, Sendable {
+        public let id: String
+        public let title: String
+    }
 
     @ObservationIgnored private var io: Task<Void, Never>?
 
@@ -294,6 +301,15 @@ public enum TaskDone {
     struct Page: Decodable, Sendable {
         let tasks: [TaskInfo]
         let more: Bool
+    }
+
+    /// The pages asked for so far, with the first one asked for again. Those after it stay, so the person's place in the
+    /// list does; unless so much is new that they do not join it any more.
+    static func refreshed(_ pages: [TaskInfo], more: Bool, first: Page) -> (pages: [TaskInfo], more: Bool) {
+        guard first.more, let last = first.tasks.last,
+            let at = pages.firstIndex(where: { $0.id == last.id && $0.doneAt == last.doneAt })
+        else { return (first.tasks, first.more) }
+        return (first.tasks + pages[(at + 1)...], more)
     }
 
     /// The pages asked for so far, put right by the live list (which has the last days', and what was opened again

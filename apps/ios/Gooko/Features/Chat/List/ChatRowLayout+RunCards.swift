@@ -27,7 +27,7 @@ extension ChatRowLayoutEngine.Builder {
         let hasDetail = !trimmedReply.isEmpty
         let open = hasDetail && isOpen(key)
         let liveTitle = context.names.session[card.conversationId] ?? card.title
-        let isKnownConversation = !card.conversationId.isEmpty && context.names.session[card.conversationId] != nil
+        let opens = !card.conversationId.isEmpty
         let font = palette.typography.footnoteMedium
         let lineH = ceil(font.lineHeight)
         let height = max(24, lineH + 4)
@@ -125,7 +125,7 @@ extension ChatRowLayoutEngine.Builder {
                     L10n.t("chat.result.cut"), .captionSecondary))
             endY += cutH
         }
-        if isKnownConversation {
+        if opens {
             endY += 10
             let openTitle = L10n.t("chat.result.openSession")
             let openW = Self.measureWidth(openTitle, font: palette.typography.footnoteMedium)
@@ -161,13 +161,13 @@ extension ChatRowLayoutEngine.Builder {
         let bodyX = contentLeft + 14
         let bodyWidth = contentRight - bodyX
         let liveTitle = context.names.session[card.conversationId] ?? card.title
-        let isKnownConversation = !card.conversationId.isEmpty && context.names.session[card.conversationId] != nil
+        let opens = !card.conversationId.isEmpty
         let headH = max(22, ceil(palette.typography.footnoteMedium.lineHeight) + 4)
 
         // Lay out trailing time + state + optional open icon first so a long title truncates without hiding metadata.
         let timeStr = card.formattedClock
         let timeW = Self.measureWidth(timeStr, font: palette.typography.caption)
-        let arrowW: CGFloat = isKnownConversation ? 16 : 0
+        let arrowW: CGFloat = opens ? 16 : 0
         let stateWord = Self.stateLabel(card.state)
         let stateW = Self.measureWidth(stateWord, font: palette.typography.footnote)
         let metaReserve = stateW + 8 + timeW + arrowW + 8
@@ -177,7 +177,7 @@ extension ChatRowLayoutEngine.Builder {
         nodes.append(titleNode)
 
         var rx = contentRight
-        if isKnownConversation {
+        if opens {
             rx -= 12
             nodes.append(
                 .symbol(
@@ -195,7 +195,7 @@ extension ChatRowLayoutEngine.Builder {
         }
         nodes.append(labelNode(CGRect(x: rx, y: y, width: stateW, height: headH), stateWord, .footnoteSecondary))
 
-        if isKnownConversation {
+        if opens {
             // Strictly bounded to the header row so it never intercepts links on line 1 of `card.reply`.
             nodes.append(
                 .tap(

@@ -311,11 +311,6 @@ public final class ConversationViewModel {
         if info != next { info = next }
     }
 
-    public func markLoadedEmpty() {
-        loaded = true
-        rawState.loaded = true
-    }
-
     public func clearAnchorMode() {
         anchorGeneration &+= 1
         anchorHasNewer = false

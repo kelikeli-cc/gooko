@@ -255,6 +255,24 @@ struct TaskTests {
         #expect(!FileManager.default.fileExists(atPath: cache.path))
     }
 
+    @Test("Done asked for again keeps the pages after the first, unless they do not join it any more")
+    func donePages() {
+        func at(_ time: Double) -> TaskInfo { task("t\(Int(time))", .done, doneAt: time) }
+        let old = [at(9), at(8), at(7), at(6)]
+        // One finished meanwhile, the page two long.
+        let joined = TaskDone.refreshed(old, more: false, first: TaskDone.Page(tasks: [at(10), at(9)], more: true))
+        #expect(joined.pages.map(\.id) == ["t10", "t9", "t8", "t7", "t6"])
+        #expect(!joined.more)
+        // As many new ones as a page holds: a gap, so from the start.
+        let apart = TaskDone.refreshed(old, more: false, first: TaskDone.Page(tasks: [at(12), at(11)], more: true))
+        #expect(apart.pages.map(\.id) == ["t12", "t11"])
+        #expect(apart.more)
+        // The first page is all there is.
+        let all = TaskDone.refreshed(old, more: true, first: TaskDone.Page(tasks: [at(9)], more: false))
+        #expect(all.pages.map(\.id) == ["t9"])
+        #expect(!all.more)
+    }
+
     @Test("What a person does to a task is sent whether or not anything waits for the answer")
     @MainActor
     func deskSends() async throws {

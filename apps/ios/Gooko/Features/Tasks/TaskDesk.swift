@@ -110,6 +110,7 @@ private struct TaskDeskModifier: ViewModifier {
                 TextField(L10n.t("tasks.renameTitle"), text: $desk.naming.title)
                 Button(L10n.t("common.cancel"), role: .cancel) {}
                 Button(L10n.t("common.save")) { desk.rename(appState) }
+                    .disabled(desk.naming.title.allSatisfy(\.isWhitespace))
             }
             .sheet(item: $desk.toPark) { task in
                 TaskParkSheet(task: task) { until, note in desk.park(appState, task, until: until, note: note) }
@@ -198,8 +199,10 @@ struct TaskRows: View {
 }
 
 extension AppState {
-    /// A conversation that is not in the list has its name from the snapshot, which does not come again for a new one.
+    /// A finished task that is not in the lists any more has its name from the snapshot or from `task_history`, which do
+    /// not come again for a new one.
     func renamed(conversation id: String, to title: String) {
+        board.lastRename = TaskBoard.Rename(id: id, title: title)
         guard let vm = viewModels[id], var info = vm.info else { return }
         info.title = title
         vm.setInfo(info)

@@ -261,7 +261,7 @@ private struct DoneTasksList: View {
     @State private var pages: [TaskInfo] = []
     /// Whether there is more to ask for: until the first page has said, there may be.
     @State private var more = true
-    @State private var loading = false
+    @State private var loading: Task<Void, Never>?
     @State private var failed = false
     /// How many answers came: a new last row for each, so it appears (and asks) again while it is still on screen.
     @State private var answers = 0
@@ -280,7 +280,8 @@ private struct DoneTasksList: View {
                 }
                 .listSectionSeparator(.hidden)
             }
-            if more && isConnected && !groups.isEmpty {
+            // Once the first page is here: only then is there a place to go on from.
+            if more && isConnected && (answers > 0 || (failed && !groups.isEmpty)) {
                 Group {
                     if failed {
                         Button {
@@ -309,39 +310,54 @@ private struct DoneTasksList: View {
         .listSectionSpacing(.compact)
         .overlay {
             if groups.isEmpty {
-                if loading {
-                    ProgressView()
+                if !more {
+                    ContentUnavailableView(L10n.t("tasks.doneEmpty"), systemImage: "checkmark.circle")
+                } else if appState.presentedStatus == .offline {
+                    ContentUnavailableView(L10n.t("common.offline"), systemImage: "wifi.slash")
                 } else if failed {
                     ContentUnavailableView {
                         Label(L10n.t("tasks.done.failed"), systemImage: "exclamationmark.circle")
                     } actions: {
-                        Button(L10n.t("common.retry")) { Task { await load() } }
+                        Button(L10n.t("common.retry")) { Task { await load(fromStart: true) } }
                     }
-                } else if !more || !isConnected {
-                    ContentUnavailableView(L10n.t("tasks.doneEmpty"), systemImage: "checkmark.circle")
+                } else {
+                    ProgressView()
                 }
             }
         }
-        // From the start on every connection: what was finished meanwhile elsewhere.
+        // From the start on every connection, and on the way back from a task: what was finished meanwhile.
         .task(id: isConnected) { if isConnected { await load(fromStart: true) } }
-        .refreshable { await load(fromStart: true) }
+        .refreshable {
+            await appState.refresh()
+            await load(fromStart: true)
+        }
+        // The server says nothing of an older one that is only called something else.
+        .onChange(of: appState.board.lastRename) { _, renamed in
+            guard let renamed, let at = pages.firstIndex(where: { $0.id == renamed.id }) else { return }
+            pages[at].title = renamed.title
+        }
     }
 
+    /// The next page, or the first one again (after what is on its way: the last to answer would win).
     private func load(fromStart: Bool = false) async {
-        guard !loading, fromStart || more else { return }
-        loading = true
+        if fromStart { await loading?.value } else if loading != nil { return }
+        let task = Task { await ask(fromStart: fromStart) }
+        loading = task
+        await task.value
+        if loading == task { loading = nil }
+    }
+
+    private func ask(fromStart: Bool) async {
         failed = false
-        defer { loading = false }
         var params: [String: JSONValue] = ["limit": .number(50)]
         if !fromStart, let last = pages.last, let doneAt = last.doneAt {
             params["after"] = .object(["doneAt": .number(doneAt), "id": .string(last.id)])
         }
         do {
             let page = try await appState.fetch(TaskDone.Page.self, method: "task_history", params: params)
-            pages = fromStart ? page.tasks : pages + page.tasks
-            more = page.more
+            (pages, more) =
+                fromStart ? TaskDone.refreshed(pages, more: more, first: page) : (pages + page.tasks, page.more)
             answers += 1
-        } catch is CancellationError {
         } catch {
             failed = true
         }

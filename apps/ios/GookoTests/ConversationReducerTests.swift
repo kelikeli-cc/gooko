@@ -22,7 +22,6 @@ struct ConversationReducerTests {
     func appliesSnapshotBeforeLiveEntry() async throws {
         let app = AppState(historyCache: HistoryCacheStore(databaseURL: nil))
         let vm = app.viewModel(for: "main")
-        vm.markLoadedEmpty()
         app.subscribe(conversation: "main")
         let first = ProjectedEntry.user(ProjectedUserEntry(seq: 1, id: "u1", text: "first"))
         let second = ProjectedEntry.user(ProjectedUserEntry(seq: 2, id: "u2", text: "second"))

@@ -506,13 +506,7 @@ public final class AppState {
         guard vm.anchorHasNewer else { return }
         vm.clearAnchorMode()
         guard connectionStatus == .connected else { return }
-        if subscribed.contains(id) {
-            sendSubscribe(id)
-        } else {
-            Task { [weak self] in
-                _ = await self?.loadHistoryAround(conversation: id, seq: 0, before: 80, after: 0)
-            }
-        }
+        if subscribed.contains(id) { sendSubscribe(id) }
     }
 
     /// The person's own messages a Stop (sent with `key`) took out of the queue; handed over once.

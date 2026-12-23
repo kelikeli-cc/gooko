@@ -51,6 +51,7 @@ struct ChatHeaderTitlePill: View {
                         Image(systemName: "chevron.right")
                             .font(GookoFont.badgeSemibold)
                             .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
                     }
                 }
                 if isDone {
@@ -83,7 +84,7 @@ struct ChatHeaderTitlePill: View {
                 pill
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(L10n.t("session.detail.title"))
+            .accessibilityHint(L10n.t("session.detail.title"))
         } else {
             pill
         }

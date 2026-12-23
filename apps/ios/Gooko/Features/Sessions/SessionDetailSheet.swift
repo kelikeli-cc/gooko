@@ -94,7 +94,8 @@ public struct SessionDetailSheet: View {
                     Button(L10n.t("common.close")) { dismiss() }
                 }
             }
-            .task {
+            // Again when its folder is back (opened again) or its setup is through.
+            .task(id: conversation.setup) {
                 await loadOverview()
             }
             .confirmationDialog(

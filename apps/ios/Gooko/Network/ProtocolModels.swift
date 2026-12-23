@@ -201,9 +201,8 @@ public struct ConversationInfo: Codable, Sendable, Equatable, Identifiable {
     /// Whether the session is mid-turn or preparing its workspace (its task cannot be finished until stopped).
     public var isBusy: Bool { running || setup == "preparing" }
 
-    /// Only looked at: what is left of a removed assistant, a routine's run. A finished task is not: writing in it goes on
-    /// with it.
-    public var isReadOnly: Bool { kind == "run" || (kind == "assistant" && setup == "archived") }
+    /// Only looked at: what is left of a removed assistant. A finished task is not: writing in it goes on with it.
+    public var isReadOnly: Bool { kind == "assistant" && setup == "archived" }
 }
 
 public struct ProjectFolderInfo: Codable, Sendable, Equatable, Identifiable {
@@ -614,7 +613,6 @@ public struct HistoryAroundResponse: Codable, Sendable, Equatable {
     public let total: Int
     public let hasOlder: Bool
     public let hasNewer: Bool
-    public let archived: Bool?
     public let info: ConversationInfo?
 }
 
