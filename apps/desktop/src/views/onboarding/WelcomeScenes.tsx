@@ -1,21 +1,22 @@
 // The right half of the welcome screen: what Gooko does, as three short scenes in turn. Each is one thing asked and the
 // work that comes of it, drawn as itself and not as the app's window: two tasks at once, a document on the computer summed
-// up on the phone, and what runs by itself every morning. They need nothing set up but an account, and are told as one
-// story: what the first scene did is in the last one's list. What follows is timed to its cause: a card waits for a yes
-// once its last step is done, a file comes over once it is found. A picture, not controls: hidden from screen readers, and
+// up on the phone, and what it looks after by itself every night. What they have in common is that nobody is asked along
+// the way: a test that fails is put right and run again, a problem found at night is fixed by the morning. They need
+// nothing set up but an account. What follows is timed to its cause: a card is done once its last step is, a file comes
+// over once it is found. A picture, not controls: hidden from screen readers, and
 // gone in a narrow window.
 
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Spinner } from "@/components/ui/Spinner";
-import { IconArrowUp, IconCheckCircle2, IconClock, IconFileText, IconFolder1 } from "@/icons/central";
+import { IconArrowUp, IconCheckCircle2, IconCircleX, IconClock, IconFileText, IconFolder1 } from "@/icons/central";
 import { DEFAULT_GOOKO } from "../../components/GookoIdentity.tsx";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { Icon, type IconComponent } from "../../icon.tsx";
 import { sceneStyles as styles } from "./WelcomeScenes.styles.ts";
 
-const SCENES = [TogetherScene, AwayScene, DailyScene];
+const SCENES = [TogetherScene, AwayScene, NightScene];
 
 /**
  * A scene's last animation is its own way out, and the next one follows it: the time is the animations' own, so a hidden
@@ -48,42 +49,52 @@ function TogetherScene() {
         <Task
           title={t("onboarding.preview.loginTitle")}
           steps={[
-            { key: "onboarding.preview.loginStep1", doneAt: 1500 },
-            { key: "onboarding.preview.loginStep2", doneAt: 2400 },
-            { key: "onboarding.preview.testStep", doneAt: 3000 },
+            { key: "onboarding.preview.loginStep1", doneAt: 1400 },
+            { key: "onboarding.preview.testStep", doneAt: 2250, failed: "onboarding.preview.testFailed" },
+            { key: "onboarding.preview.testAgain", doneAt: 4000 },
           ]}
         />
         <Task
           title={t("onboarding.preview.darkTitle")}
           steps={[
-            { key: "onboarding.preview.darkStep1", doneAt: 1950 },
-            { key: "onboarding.preview.darkStep2", doneAt: 2800 },
-            { key: "onboarding.preview.testStep", doneAt: 3500 },
+            { key: "onboarding.preview.darkStep1", doneAt: 1700 },
+            { key: "onboarding.preview.darkStep2", doneAt: 2500 },
+            { key: "onboarding.preview.testStep", doneAt: 3250 },
           ]}
         />
       </div>
-      <Reply at={3950}>{t("onboarding.preview.togetherReply")}</Reply>
+      <Reply at={4450}>{t("onboarding.preview.togetherReply")}</Reply>
     </>
   );
 }
 
-/** One of the tasks: a step comes as the one before it ends, and after the last the card waits for the person. */
-function Task({ title, steps }: { title: string; steps: readonly { key: PlainMessageKey; doneAt: number }[] }) {
+/** `failed`: what the step says instead once it ended badly; the next one puts it right. */
+interface TaskStep {
+  readonly key: PlainMessageKey;
+  readonly doneAt: number;
+  readonly failed?: PlainMessageKey;
+}
+
+/** One of the tasks: a step comes as the one before it ends; one that failed is seen for a moment first. */
+function Task({ title, steps }: { title: string; steps: readonly TaskStep[] }) {
   const t = useT();
   const over = steps.at(-1)!.doneAt + 150;
   return (
     <span {...stylex.props(styles.task)}>
       <span {...stylex.props(styles.taskBody)}>
         <span {...stylex.props(styles.taskTitle)}>{title}</span>
-        {steps.map(({ key, doneAt }, i) => (
-          <Step key={key} at={i > 0 ? steps[i - 1]!.doneAt - 80 : undefined} doneAt={doneAt}>
-            {t(key)}
-          </Step>
-        ))}
+        {steps.map(({ key, doneAt, failed }, i) => {
+          const before = steps[i - 1];
+          return (
+            <Step key={key} at={before && before.doneAt + (before.failed ? 350 : -80)} doneAt={doneAt} failed={failed && t(failed)}>
+              {t(key)}
+            </Step>
+          );
+        })}
       </span>
       <span {...stylex.props(styles.taskFoot)}>
         <span {...stylex.props(styles.status, styles.busy, styles.at(over))}>{t("onboarding.preview.working")}</span>
-        <span {...stylex.props(styles.status, styles.waiting, styles.fadeIn, styles.at(over + 90))}>{t("onboarding.preview.review")}</span>
+        <span {...stylex.props(styles.status, styles.over, styles.fadeIn, styles.at(over + 90))}>{t("onboarding.preview.finished")}</span>
       </span>
     </span>
   );
@@ -127,14 +138,12 @@ function AwayScene() {
         </Step>
         <span {...stylex.props(styles.attachment, styles.comeOver, styles.at(2480))}>
           <span {...stylex.props(styles.attachmentName)}>
+            {t("onboarding.preview.awayFile")}
             <span {...stylex.props(styles.mark, styles.quiet)}>
               <Icon icon={IconFileText} size={15} />
             </span>
-            {t("onboarding.preview.awayFile")}
           </span>
-          <span {...stylex.props(styles.summary)}>
-            <Points of={["onboarding.preview.point1", "onboarding.preview.point2", "onboarding.preview.point3"]} />
-          </span>
+          <Points of={["onboarding.preview.point1", "onboarding.preview.point2", "onboarding.preview.point3"]} />
         </span>
         <Reply at={3100}>{t("onboarding.preview.awayReply")}</Reply>
         <span {...stylex.props(styles.phoneComposer)}>
@@ -157,35 +166,52 @@ const FileRow = ({ icon, width }: { icon: IconComponent; width: number }) => (
   </span>
 );
 
-function DailyScene() {
+function NightScene() {
   const t = useT();
   return (
     <>
-      <Ask at={150}>{t("onboarding.preview.dailyAsk")}</Ask>
+      <Ask at={150}>{t("onboarding.preview.nightAsk")}</Ask>
       <div {...stylex.props(styles.card, styles.arrive, styles.at(650))}>
         <span {...stylex.props(styles.cardHead)}>
-          {t("onboarding.preview.dailyTitle")}
+          {t("onboarding.preview.nightTitle")}
           <span {...stylex.props(styles.when)}>
             <Icon icon={IconClock} size={14} />
-            {t("onboarding.preview.dailyTime")}
+            {t("onboarding.preview.nightTime")}
           </span>
         </span>
-        <Step doneAt={1800}>{t("onboarding.preview.dailyStep")}</Step>
-        <span {...stylex.props(styles.list, styles.arrive, styles.at(1960))}>
-          <Points dots of={["onboarding.preview.change1", "onboarding.preview.change2", "onboarding.preview.change3"]} />
+        <Step doneAt={1500}>{t("onboarding.preview.nightStep")}</Step>
+        <span {...stylex.props(styles.list, styles.arrive, styles.at(1650))}>
+          <Problem fixedAt={2600}>{t("onboarding.preview.problem1")}</Problem>
+          <Problem fixedAt={3250}>{t("onboarding.preview.problem2")}</Problem>
         </span>
+        <Step at={3350} doneAt={4150}>
+          {t("onboarding.preview.nightTest")}
+        </Step>
       </div>
-      <Reply at={2500}>{t("onboarding.preview.dailyReply")}</Reply>
+      <Reply at={4600}>{t("onboarding.preview.nightReply")}</Reply>
     </>
   );
 }
 
+/** Something it found, and what became of it. */
+function Problem({ fixedAt, children }: { fixedAt: number; children: ReactNode }) {
+  const t = useT();
+  return (
+    <span {...stylex.props(styles.problem)}>
+      {children}
+      <span {...stylex.props(styles.outcome)}>
+        <span {...stylex.props(styles.status, styles.busy, styles.at(fixedAt))}>{t("onboarding.preview.fixing")}</span>
+        <span {...stylex.props(styles.status, styles.over, styles.fadeIn, styles.at(fixedAt + 90))}>{t("onboarding.preview.fixed")}</span>
+      </span>
+    </span>
+  );
+}
+
 /** Three short lines; they come with what holds them. */
-function Points({ of, dots }: { of: readonly [PlainMessageKey, PlainMessageKey, PlainMessageKey]; dots?: boolean }) {
+function Points({ of }: { of: readonly [PlainMessageKey, PlainMessageKey, PlainMessageKey] }) {
   const t = useT();
   return of.map((key) => (
     <span key={key} {...stylex.props(styles.point)}>
-      {dots && <span {...stylex.props(styles.dot)} />}
       {t(key)}
     </span>
   ));
@@ -199,25 +225,32 @@ function Reply({ at, children }: { at: number; children: ReactNode }) {
   return <span {...stylex.props(styles.reply, styles.arrive, styles.at(at))}>{children}</span>;
 }
 
-/** With no `at` it is there with what holds it. */
-function Step({ at, doneAt, children }: { at?: number; doneAt: number; children: ReactNode }) {
+/** With no `at` it is there with what holds it. `failed`: how it ended, where that was badly. */
+function Step({ at, doneAt, failed, children }: { at?: number; doneAt: number; failed?: string; children: ReactNode }) {
   return (
     <span {...stylex.props(styles.step, at !== undefined && styles.arrive, at !== undefined && styles.at(at))}>
-      <Mark at={doneAt} />
-      {children}
+      <Mark at={doneAt} failed={failed !== undefined} />
+      {failed === undefined ? (
+        children
+      ) : (
+        <span {...stylex.props(styles.turn)}>
+          <span {...stylex.props(styles.status, styles.busy, styles.at(doneAt))}>{children}</span>
+          <span {...stylex.props(styles.status, styles.strong, styles.fadeIn, styles.at(doneAt + 90))}>{failed}</span>
+        </span>
+      )}
     </span>
   );
 }
 
-/** A spinner until `at`, then a check in its place. */
-function Mark({ at }: { at: number }) {
+/** A spinner until `at`, then how it ended in its place. */
+function Mark({ at, failed }: { at: number; failed: boolean }) {
   return (
     <span {...stylex.props(styles.mark, styles.flush)}>
       <span {...stylex.props(styles.marked, styles.busy, styles.at(at))}>
         <Spinner size={14} />
       </span>
-      <span {...stylex.props(styles.marked, styles.done, styles.at(at))}>
-        <Icon icon={IconCheckCircle2} size={15} />
+      <span {...stylex.props(styles.marked, styles.done, failed && styles.failed, styles.at(at))}>
+        <Icon icon={failed ? IconCircleX : IconCheckCircle2} size={15} />
       </span>
     </span>
   );

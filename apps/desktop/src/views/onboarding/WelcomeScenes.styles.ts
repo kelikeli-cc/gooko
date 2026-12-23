@@ -133,15 +133,19 @@ export const sceneStyles = stylex.create({
     animationTimingFunction: layout.ease,
     animationFillMode: "backwards",
   },
+  failed: { color: colors.warn },
+  // Two texts in one place, the second instead of the first.
+  turn: { display: "grid" },
+  strong: { color: colors.strong },
   quiet: { color: colors.muted },
   when: { display: "inline-flex", alignItems: "center", gap: 5, marginInlineStart: "auto", fontSize: 12, fontWeight: 400, color: colors.muted },
-  // The same room on every side, and each dot close to what it marks.
-  list: { display: "flex", flexDirection: "column", gap: 8, padding: 12, borderRadius: radii.sm, backgroundColor: colors.chip },
+  list: { display: "flex", flexDirection: "column", gap: 8, paddingBlock: 9, paddingInline: 12, borderRadius: radii.sm, backgroundColor: colors.chip },
   point: { display: "flex", alignItems: "center", gap: 8, color: colors.strong },
-  dot: { flexShrink: 0, width: 4, height: 4, borderRadius: "50%", backgroundColor: colors.hint },
+  problem: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, color: colors.strong },
+  outcome: { display: "grid", flexShrink: 0, justifyItems: "end", fontSize: 12 },
 
   // The computer at home, and the phone in hand over it.
-  away: { position: "relative", height: 456 },
+  away: { position: "relative", display: "flex", justifyContent: "flex-end" },
   desktop: {
     position: "absolute",
     top: 52,
@@ -172,14 +176,11 @@ export const sceneStyles = stylex.create({
   found: { position: "absolute", inset: 0, borderRadius: radii.sm, backgroundColor: colors.select },
   // One edge, and the bar at the foot every phone has: enough to say what it is.
   phone: {
-    position: "absolute",
-    top: 0,
-    insetInlineEnd: 0,
+    position: "relative",
     display: "flex",
     flexDirection: "column",
     gap: 12,
     width: 224,
-    height: 456,
     paddingTop: 20,
     paddingBottom: 20,
     paddingInline: 16,
@@ -213,7 +214,7 @@ export const sceneStyles = stylex.create({
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    marginTop: "auto",
+    marginTop: 12,
     paddingBlock: 5,
     paddingInlineStart: 12,
     paddingInlineEnd: 5,
@@ -223,10 +224,9 @@ export const sceneStyles = stylex.create({
     color: colors.hint,
   },
   phoneSend: { display: "grid", placeItems: "center", width: 24, height: 24, borderRadius: "50%", backgroundColor: colors.button, color: colors.onButton },
-  attachment: { display: "flex", flexDirection: "column", gap: 6, padding: 12, borderRadius: radii.md, backgroundColor: colors.chip },
-  // Under the name of the file, as its content.
-  summary: { display: "flex", flexDirection: "column", gap: 6, paddingInlineStart: 25 },
-  attachmentName: { display: "flex", alignItems: "center", gap: 9, paddingBottom: 2, fontWeight: 500, color: colors.strong },
+  // One edge for all it says, the one the composer's text has too. Lines of text bring room of their own above and below.
+  attachment: { display: "flex", flexDirection: "column", gap: 6, paddingBlock: 9, paddingInline: 12, borderRadius: radii.md, backgroundColor: colors.chip },
+  attachmentName: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontWeight: 500, color: colors.strong },
   line: { display: "block", flexShrink: 0, height: 5, borderRadius: radii.pill, backgroundColor: colors.chipHover },
 
   // Two tasks side by side.
@@ -252,5 +252,5 @@ export const sceneStyles = stylex.create({
     fontSize: 12,
   },
   status: { gridArea: "1 / 1" },
-  waiting: { fontWeight: 500, color: colors.strong },
+  over: { fontWeight: 500, color: colors.strong },
 });
