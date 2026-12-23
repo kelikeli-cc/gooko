@@ -4,20 +4,25 @@ import * as stylex from "@stylexjs/stylex";
 import { colors, layout, motion } from "@/theme/tokens.stylex";
 import { useT } from "../../i18n.ts";
 
-/** This computer (or the pairing), the account, the first conversation. A git or proxy question belongs to the step it serves, so the count never changes. */
-export type SetupStage = 1 | 2 | 3;
-const STAGES: readonly SetupStage[] = [1, 2, 3];
+/**
+ * This computer (or the pairing), the account, the first conversation; two of them for who never saw the first, because
+ * Gooko was already running here. A git or proxy question belongs to the step it serves, so the count never changes.
+ */
+export interface SetupStage {
+  readonly at: number;
+  readonly of: 2 | 3;
+}
 
-export function StepBars({ current }: { current: SetupStage }) {
+export function StepBars({ stage: { at, of } }: { stage: SetupStage }) {
   const t = useT();
   return (
     <div {...stylex.props(styles.root)}>
       <span {...stylex.props(styles.bars)} aria-hidden="true">
-        {STAGES.map((stage) => (
-          <span key={stage} {...stylex.props(styles.bar, stage <= current && styles.barReached)} />
+        {Array.from({ length: of }, (_, i) => (
+          <span key={i} {...stylex.props(styles.bar, i < at && styles.barReached)} />
         ))}
       </span>
-      <span {...stylex.props(styles.label)}>{t("onboarding.progress", { step: current, total: STAGES.length })}</span>
+      <span {...stylex.props(styles.label)}>{t("onboarding.progress", { step: at, total: of })}</span>
     </div>
   );
 }

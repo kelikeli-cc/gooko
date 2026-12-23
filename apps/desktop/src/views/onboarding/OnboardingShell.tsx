@@ -17,7 +17,7 @@ export interface OnboardingShellProps {
   children?: ReactNode;
   /** How far setup is, for the picture; without it the picture is what Gooko does. */
   preview?: SetupProgress;
-  /** Which of the three steps this is; the welcome screen has none. */
+  /** Which step this is; the welcome screen has none. */
   stage?: SetupStage;
   /** Preserves `data-shot="ob-card"` on the column for `scripts/ui-shots.sh`. */
   shotId?: string;
@@ -34,7 +34,7 @@ export function OnboardingShell({ children, preview, stage, shotId, mark, onBack
     <div {...stylex.props(shellStyles.root)}>
       <div {...stylex.props(shellStyles.main)}>
         <div data-drag-region="" {...stylex.props(shellStyles.topBar)}>
-          <div {...stylex.props(shellStyles.measure, shellStyles.toEnd)}>{stage && <StepBars current={stage} />}</div>
+          <div {...stylex.props(shellStyles.measure, shellStyles.toEnd)}>{stage && <StepBars stage={stage} />}</div>
         </div>
         <div {...stylex.props(shellStyles.scroll)}>
           {children !== undefined && (

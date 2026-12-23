@@ -6,7 +6,7 @@
 // gone in a narrow window.
 
 import * as stylex from "@stylexjs/stylex";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Spinner } from "@/components/ui/Spinner";
 import { IconArrowUp, IconCheckCircle2, IconClock, IconFileText, IconFolder1 } from "@/icons/central";
@@ -16,36 +16,23 @@ import { Icon, type IconComponent } from "../../icon.tsx";
 import { sceneStyles as styles } from "./WelcomeScenes.styles.ts";
 
 const SCENES = [TogetherScene, AwayScene, DailyScene];
-/** Time to watch one through and read it, then the fade before the next. */
-const SCENE_MS = 8_000;
-const FADE_MS = 240;
 
-/** The scene playing, and whether it is on its way out. Under reduced motion the first one stays, finished. */
-function useScene(): { index: number; leaving: boolean } {
-  const [index, setIndex] = useState(0);
-  const [leaving, setLeaving] = useState(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new scene starts its own time
-  useEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const out = setTimeout(() => setLeaving(true), SCENE_MS);
-    const next = setTimeout(() => {
-      setLeaving(false);
-      setIndex((i) => (i + 1) % SCENES.length);
-    }, SCENE_MS + FADE_MS);
-    return () => {
-      clearTimeout(out);
-      clearTimeout(next);
-    };
-  }, [index]);
-  return { index, leaving };
-}
-
+/**
+ * A scene's last animation is its own way out, and the next one follows it: the time is the animations' own, so a hidden
+ * window, which holds them, holds the scene too. Under reduced motion there is none, and the first scene stays, finished.
+ */
 export function WelcomeScenes() {
-  const { index, leaving } = useScene();
+  const [index, setIndex] = useState(0);
   const Scene = SCENES[index]!;
   return (
     <div inert aria-hidden="true" {...stylex.props(styles.stage)}>
-      <div key={index} {...stylex.props(styles.scene, leaving && styles.gone)}>
+      <div
+        key={index}
+        onAnimationEnd={(event) => {
+          if (event.target === event.currentTarget) setIndex((i) => (i + 1) % SCENES.length);
+        }}
+        {...stylex.props(styles.scene)}
+      >
         <Scene />
       </div>
     </div>
@@ -96,7 +83,7 @@ function Task({ title, steps }: { title: string; steps: readonly { key: PlainMes
       </span>
       <span {...stylex.props(styles.taskFoot)}>
         <span {...stylex.props(styles.status, styles.busy, styles.at(over))}>{t("onboarding.preview.working")}</span>
-        <span {...stylex.props(styles.status, styles.waiting, styles.fadeIn, styles.at(over))}>{t("onboarding.preview.review")}</span>
+        <span {...stylex.props(styles.status, styles.waiting, styles.fadeIn, styles.at(over + 90))}>{t("onboarding.preview.review")}</span>
       </span>
     </span>
   );
@@ -118,7 +105,7 @@ function AwayScene() {
         <span {...stylex.props(styles.files)}>
           <FileRow icon={IconFolder1} width={72} />
           <span {...stylex.props(styles.fileRow)}>
-            <span {...stylex.props(styles.found, styles.fadeIn, styles.at(2300))} />
+            <span {...stylex.props(styles.found, styles.fadeIn, styles.at(1700))} />
             <span {...stylex.props(styles.fileArt)}>
               <Icon icon={IconFileText} size={15} />
             </span>
@@ -146,10 +133,10 @@ function AwayScene() {
             {t("onboarding.preview.awayFile")}
           </span>
           <span {...stylex.props(styles.summary)}>
-            <Points of={["onboarding.preview.point1", "onboarding.preview.point2", "onboarding.preview.point3"]} at={2800} />
+            <Points of={["onboarding.preview.point1", "onboarding.preview.point2", "onboarding.preview.point3"]} />
           </span>
         </span>
-        <Reply at={3600}>{t("onboarding.preview.awayReply")}</Reply>
+        <Reply at={3100}>{t("onboarding.preview.awayReply")}</Reply>
         <span {...stylex.props(styles.phoneComposer)}>
           {t("composer.placeholder")}
           <span {...stylex.props(styles.phoneSend)}>
@@ -184,20 +171,20 @@ function DailyScene() {
           </span>
         </span>
         <Step doneAt={1800}>{t("onboarding.preview.dailyStep")}</Step>
-        <span {...stylex.props(styles.list, styles.fadeIn, styles.at(1950))}>
-          <Points dots of={["onboarding.preview.change1", "onboarding.preview.change2", "onboarding.preview.change3"]} at={2000} />
+        <span {...stylex.props(styles.list, styles.arrive, styles.at(1960))}>
+          <Points dots of={["onboarding.preview.change1", "onboarding.preview.change2", "onboarding.preview.change3"]} />
         </span>
       </div>
-      <Reply at={2900}>{t("onboarding.preview.dailyReply")}</Reply>
+      <Reply at={2500}>{t("onboarding.preview.dailyReply")}</Reply>
     </>
   );
 }
 
-/** Three short lines, each a little sooner after the last. */
-function Points({ of, at, dots }: { of: readonly [PlainMessageKey, PlainMessageKey, PlainMessageKey]; at: number; dots?: boolean }) {
+/** Three short lines; they come with what holds them. */
+function Points({ of, dots }: { of: readonly [PlainMessageKey, PlainMessageKey, PlainMessageKey]; dots?: boolean }) {
   const t = useT();
-  return of.map((key, i) => (
-    <span key={key} {...stylex.props(styles.point, styles.arrive, styles.at(at + [0, 180, 320][i]!))}>
+  return of.map((key) => (
+    <span key={key} {...stylex.props(styles.point)}>
       {dots && <span {...stylex.props(styles.dot)} />}
       {t(key)}
     </span>

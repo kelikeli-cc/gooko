@@ -80,7 +80,8 @@ export const shellStyles = stylex.create({
     backgroundColor: { default: "transparent", ":hover": colors.hover },
     fontSize: 13,
     color: { default: colors.muted, ":hover": colors.strong },
-    transitionProperty: "color, background-color",
+    transform: { default: null, ":active:not(:disabled)": "scale(0.97)" },
+    transitionProperty: "color, background-color, transform",
     transitionDuration: motion.fast,
     transitionTimingFunction: layout.ease,
     opacity: { default: null, ":disabled": 0.5 },
@@ -91,14 +92,14 @@ export const shellStyles = stylex.create({
     overflowY: "auto",
     overflowX: "hidden",
     scrollbarWidth: "thin",
-    display: "flex",
-    flexDirection: "column",
     paddingInline: 34,
-    WebkitAppRegion: "drag",
     // What is left over goes a little more under the column than over it: the middle of a page looks low. In a short
-    // window there is none, and the column starts at the top and scrolls.
-    "::before": { content: '""', flexGrow: 4, flexShrink: 0, flexBasis: 8 },
-    "::after": { content: '""', flexGrow: 5, flexShrink: 0, flexBasis: 24 },
+    // window there is none, and the column starts at the top and scrolls. Rows, not boxes before and after: a box after
+    // the column would drag the window too, and take the mouse from a fold that hangs into it (`hang`).
+    display: "grid",
+    gridTemplateColumns: "minmax(0, 1fr)",
+    gridTemplateRows: "minmax(8px, 4fr) auto minmax(24px, 5fr)",
+    WebkitAppRegion: "drag",
   },
   column: {
     // Over the room left under it, which an opened fold reaches into (`hang`).
@@ -107,7 +108,7 @@ export const shellStyles = stylex.create({
     width: "100%",
     maxWidth: 420,
     marginInline: "auto",
-    flexShrink: 0,
+    gridRow: 2,
     display: "flex",
     flexDirection: "column",
     gap: 24,

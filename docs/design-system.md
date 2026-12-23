@@ -27,8 +27,9 @@ does. On the welcome screen it is what Gooko does, three scenes in turn
 (`apps/desktop/src/views/onboarding/WelcomeScenes.tsx`): an ask, the work, one line back. They are about
 building a product, in words that need no code, and show only what works with nothing set up but an account. Its icons are the app's own, in
 `colors.muted`: a colored one takes the eye from what the scene says. What follows is timed to its cause (a file comes
-over once it is found), and under reduced motion the first scene stays, finished. During setup it is the app's window
-filling in (`WorkspacePreview.tsx`), a close look that runs off the right and the bottom with all it says kept inside.
+over once it is found), and under reduced motion the first scene stays, finished. The dark theme's ground is a step
+lighter than the page, and the cards on it (`colors.stageCard`) a step lighter still. During setup it is the app's window
+filling in (`WorkspacePreview.tsx`), level with the column beside it, and running off the right with all it says kept inside.
 The cards of a step are `colors.tray` without an edge, rounded `lg`; a logo in one stands on a white tile.
 What a step holds is centered a little above the middle; a fold at its end hangs from it (`shellStyles.hang`), so opening
 it moves nothing. A sign-in takes the step's place instead of opening a dialog, and does not ask what it can tell

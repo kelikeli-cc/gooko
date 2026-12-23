@@ -1790,7 +1790,6 @@
   "onboarding.localDataTitle": "Your data stays here",
   "onboarding.localDataNote": "Chats, memory, and credentials are kept on this computer. Only what a request needs is sent to the model provider you choose.",
   "onboarding.progress": "Step {step} of {total}",
-  "onboarding.preview.setupCaption": "Your Gooko",
   "onboarding.preview.hostPending": "Set up this computer",
   "onboarding.preview.hostBusy": "Setting up this computer…",
   "onboarding.preview.hostDone": "This computer is set up",

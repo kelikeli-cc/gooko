@@ -39,7 +39,15 @@ const PAIR_STATUS: Partial<Record<ConnectionStatus, PlainMessageKey>> = {
 const INSTALL_CMD = "scripts/launchd.sh install";
 const SECURITY_URL = "https://github.com/yikZero/gooko/blob/main/SECURITY.md";
 
-export function Onboarding({ client, status, pendingPairLink }: { client: GookoClient; status: ConnectionStatus; pendingPairLink?: SafePairLink }) {
+interface Props {
+  client: GookoClient;
+  status: ConnectionStatus;
+  pendingPairLink?: SafePairLink;
+  /** Said before connecting: whether the way here had a page of its own, which setup then counts as its first step. */
+  onHostStep: (seen: boolean) => void;
+}
+
+export function Onboarding({ client, status, pendingPairLink, onHostStep }: Props) {
   const t = useT();
   const [step, setStep] = useState<Step>(() => (pendingPairLink ? "remote" : "choose"));
   const [navDir, setNavDir] = useState<"forward" | "back" | null>(null);
@@ -122,6 +130,7 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
   const connectLocal = async () => {
     setLocalBusy(true);
     setLocalError("");
+    onHostStep(step !== "choose");
     try {
       await client.localConnect();
     } catch (reason) {
@@ -137,6 +146,7 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
     setLocalBusy(true);
     setLocalError("");
     setInstallStep("copying");
+    onHostStep(true);
     try {
       await client.localInstall(setInstallStep);
       setInstallStep(undefined);
@@ -153,6 +163,7 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
   const submitRemote = async () => {
     if (!parsedLink) return;
     setRemoteBusy(true);
+    onHostStep(true);
     setRemoteError("");
     try {
       await client.pair(parsedLink.link);
@@ -246,7 +257,7 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
       onBack={step === "choose" ? undefined : goBack}
       backDisabled={localBusy || remoteBusy}
       mark={<GookoFace />}
-      stage={step === "choose" ? undefined : 1}
+      stage={step === "choose" ? undefined : { at: 1, of: 3 }}
       preview={step === "choose" ? undefined : { remote: step === "remote", host: localBusy || remoteBusy ? "busy" : "pending", account: "pending" }}
     >
       {step === "choose" ? (

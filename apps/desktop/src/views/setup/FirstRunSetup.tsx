@@ -70,9 +70,13 @@ interface Props {
   onStatus: (next: SetupStatus) => void;
   /** Leaves setup for now (it comes back at the next start while steps are due). */
   onLater: () => void;
+  /** The computer was a step of its own just before. */
+  hostStep: boolean;
+  /** Back from the first screen: to the welcome screen, or to where setup was opened from. */
+  onLeave?: () => void | Promise<void>;
 }
 
-export function FirstRunSetup({ client, status, steps, onStatus, onLater }: Props) {
+export function FirstRunSetup({ client, status, steps, hostStep, onStatus, onLater, onLeave }: Props) {
   const t = useT();
   // A failed connectivity test can send the owner back to configure an HTTP proxy.
   const [back, setBack] = useState<SetupStep | undefined>();
@@ -110,10 +114,26 @@ export function FirstRunSetup({ client, status, steps, onStatus, onLater }: Prop
   const networkReason = status.network.reason ?? (back === "network" ? "test" : undefined);
   const ready = visibleStep === "model" && stage.at === "ready";
   const signingIn = visibleStep === "model" && stage.at === "signIn" && picked !== undefined;
+  const of = hostStep || shown.includes("git") ? 3 : 2;
+  const [leaving, setLeaving] = useState(false);
+  const leave = async () => {
+    setLeaving(true);
+    await onLeave?.();
+    setLeaving(false);
+  };
+  const goBack =
+    back === "network"
+      ? () => setBack(undefined)
+      : signingIn
+        ? () => pick(undefined)
+        : onLeave && (visibleStep !== "model" || stage.at === "signIn")
+          ? () => void leave()
+          : undefined;
 
   return (
     <OnboardingShell
-      onBack={back === "network" ? () => setBack(undefined) : signingIn ? () => pick(undefined) : undefined}
+      onBack={goBack}
+      backDisabled={leaving}
       mark={
         !ready ? undefined : gooko.src === DEFAULT_GOOKO.src ? (
           <GookoFace hop />
@@ -121,7 +141,7 @@ export function FirstRunSetup({ client, status, steps, onStatus, onLater }: Prop
           <Avatar name={gooko.name} seed="gooko" shape="square" size={56} src={gooko.src} aria-hidden="true" />
         )
       }
-      stage={visibleStep === "git" ? 1 : ready ? 3 : 2}
+      stage={{ at: visibleStep === "git" ? 1 : ready ? of : of - 1, of }}
       preview={{
         remote,
         host: "done",

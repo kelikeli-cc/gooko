@@ -9,7 +9,7 @@ const arrive = stylex.keyframes({
 });
 
 const pop = stylex.keyframes({
-  from: { opacity: 0, transform: "scale(0.6)" },
+  from: { opacity: 0, transform: "scale(0.9)" },
   to: { opacity: 1, transform: "none" },
 });
 
@@ -17,39 +17,25 @@ export const previewStyles = stylex.create({
   stage: {
     display: "flex",
     flexDirection: "column",
-    justifyContent: "flex-end",
-    gap: 20,
     height: "100%",
-    paddingTop: 40,
     paddingInlineStart: 56,
     overflow: "hidden",
     borderRadius: radii.md,
     backgroundColor: colors.stage,
     backgroundImage: colors.stageWash,
     userSelect: "none",
+    // As the column beside it and the welcome scenes: a little above the middle.
+    "::before": { content: '""', flexGrow: 4 },
+    "::after": { content: '""', flexGrow: 5 },
   },
-  caption: {
-    flexShrink: 0,
-    margin: 0,
-    paddingInlineEnd: 40,
-    fontSize: 14,
-    lineHeight: "20px",
-    fontWeight: 500,
-    color: colors.strong,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  // Larger than the stage: it runs off the right and the bottom by 72 px, and `chat` keeps what it says inside.
+  // Wider than the stage: it runs off the right by 72 px, and `chat` keeps what it says inside.
   window: {
     display: "flex",
-    flexGrow: 0,
-    flexShrink: 1,
-    flexBasis: "72%",
-    // What the longest example needs, in a short window.
-    minHeight: 480,
+    flexShrink: 0,
+    height: "60%",
+    minHeight: 420,
+    maxHeight: 600,
     marginInlineEnd: -72,
-    marginBottom: -72,
     overflow: "hidden",
     borderRadius: radii.lg,
     backgroundColor: colors.page,
@@ -91,8 +77,8 @@ export const previewStyles = stylex.create({
     overflow: "hidden",
     margin: 8,
     marginInlineStart: 0,
+    paddingBottom: 20,
     // The 72 px out of sight, less the margin, and the room to the stage's edge.
-    paddingBottom: 92,
     paddingInlineStart: 28,
     paddingInlineEnd: 92,
     borderRadius: radii.sm,

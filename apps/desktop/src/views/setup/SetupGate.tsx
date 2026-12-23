@@ -17,12 +17,15 @@ export function SetupGate({
   client,
   connected,
   waitForFirstCheck = false,
+  hostStep = false,
   children,
 }: {
   client: GookoClient;
   connected: boolean;
   /** True right after pairing in this window: wait briefly for `setup_status` instead of flashing the workspace first. */
   waitForFirstCheck?: boolean;
+  /** The computer was a step of its own just now, so the account is the second. */
+  hostStep?: boolean;
   children: ReactNode;
 }) {
   const owner = useClient(client, () => client.selfInfo?.user?.role === "owner");
@@ -72,6 +75,16 @@ export function SetupGate({
     setLater(true);
   }, []);
 
+  // Back to the welcome screen, to choose again. Leaving this computer's own server costs nothing: "Get started" returns
+  // to it. Another computer would want a new pairing link, so there it is left in Settings.
+  const leaveHost = useCallback(async () => {
+    try {
+      await client.unpair();
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : String(reason));
+    }
+  }, [client]);
+
   // Held only briefly: a host that doesn't answer shows the workspace and its connection state, not an empty page.
   useEffect(() => {
     if (!waitForFirstCheck || checked) return;
@@ -80,7 +93,7 @@ export function SetupGate({
   }, [waitForFirstCheck, checked]);
 
   // Between pairing and the first step: the same page, its picture already showing the host as done.
-  const handoff = <OnboardingShell stage={2} preview={{ remote: !isLocal, host: "done", account: "pending" }} />;
+  const handoff = <OnboardingShell stage={hostStep ? { at: 2, of: 3 } : { at: 1, of: 2 }} preview={{ remote: !isLocal, host: "done", account: "pending" }} />;
   if (waitForFirstCheck && !later && !checked && (!connected || owner)) {
     return handoff;
   }
@@ -88,7 +101,15 @@ export function SetupGate({
   if (!owner || later || !status || steps.length === 0) return children;
   return (
     <Suspense fallback={handoff}>
-      <FirstRunSetup client={client} status={status} steps={steps} onStatus={onStatus} onLater={onLater} />
+      <FirstRunSetup
+        client={client}
+        status={status}
+        steps={steps}
+        hostStep={hostStep}
+        onStatus={onStatus}
+        onLater={onLater}
+        onLeave={asked > 0 ? onLater : isLocal ? leaveHost : undefined}
+      />
     </Suspense>
   );
 }

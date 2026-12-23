@@ -108,6 +108,7 @@ export function App() {
     };
   }, []);
   const [justPaired, setJustPaired] = useState(false);
+  const [hostStep, setHostStep] = useState(false);
   useEffect(() => {
     if (unpaired) {
       setJustPaired(true);
@@ -125,12 +126,12 @@ export function App() {
       <TooltipProvider>
         {unpaired ? (
           <Suspense fallback={null}>
-            <Onboarding client={client} status={status} pendingPairLink={pendingPairLink} />
+            <Onboarding client={client} status={status} pendingPairLink={pendingPairLink} onHostStep={setHostStep} />
           </Suspense>
         ) : (
           <>
             <ClientActiveReporter client={client} connected={status === "connected"} />
-            <SetupGate client={client} connected={status === "connected"} waitForFirstCheck={justPaired}>
+            <SetupGate client={client} connected={status === "connected"} waitForFirstCheck={justPaired} hostStep={hostStep}>
               <Workspace status={status} pendingPairLink={pendingPairLink} />
             </SetupGate>
           </>

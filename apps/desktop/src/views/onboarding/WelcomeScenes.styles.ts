@@ -22,7 +22,7 @@ const comeOver = stylex.keyframes({
   to: { opacity: 1, transform: "none" },
 });
 const pop = stylex.keyframes({
-  from: { opacity: 0, transform: "scale(0.8)" },
+  from: { opacity: 0, transform: "scale(0.9)" },
   to: { opacity: 1, transform: "none" },
 });
 
@@ -55,12 +55,13 @@ export const sceneStyles = stylex.create({
     fontSize: 13,
     lineHeight: "20px",
     color: colors.ink,
-    transitionProperty: "opacity",
-    transitionDuration: "240ms",
-    transitionTimingFunction: layout.ease,
+    // Time to watch one through and read it; then it goes, all at once, before the next comes.
+    animationName: { default: vanish, [REDUCED_MOTION]: "none" },
+    animationDelay: "8s",
+    animationDuration: "240ms",
+    animationTimingFunction: layout.ease,
+    animationFillMode: "forwards",
   },
-  // One scene goes before the next comes.
-  gone: { opacity: 0 },
 
   at: (ms: number) => ({ animationDelay: `${ms}ms` }),
   wide: (width: string) => ({ width }),
@@ -109,7 +110,7 @@ export const sceneStyles = stylex.create({
     gap: 14,
     padding: 16,
     borderRadius: radii.lg,
-    backgroundColor: colors.card,
+    backgroundColor: colors.stageCard,
     boxShadow: shadows.pop,
   },
   cardHead: { display: "flex", alignItems: "center", gap: 10, fontWeight: 500, color: colors.strong },
@@ -147,7 +148,7 @@ export const sceneStyles = stylex.create({
     insetInlineStart: 0,
     width: 300,
     borderRadius: radii.md,
-    backgroundColor: colors.card,
+    backgroundColor: colors.stageCard,
     boxShadow: shadows.pop,
     overflow: "hidden",
   },
@@ -183,7 +184,7 @@ export const sceneStyles = stylex.create({
     paddingBottom: 20,
     paddingInline: 16,
     borderRadius: 20,
-    backgroundColor: colors.card,
+    backgroundColor: colors.stageCard,
     boxShadow: shadows.modal,
     "::after": {
       content: '""',
@@ -235,7 +236,7 @@ export const sceneStyles = stylex.create({
     flexDirection: "column",
     minWidth: 0,
     borderRadius: radii.lg,
-    backgroundColor: colors.card,
+    backgroundColor: colors.stageCard,
     boxShadow: shadows.pop,
   },
   taskBody: { display: "flex", flexDirection: "column", gap: 10, padding: 16 },

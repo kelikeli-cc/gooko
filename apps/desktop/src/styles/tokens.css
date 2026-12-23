@@ -46,25 +46,27 @@
   --cmd-backdrop: light-dark(rgba(0, 0, 0, 0.24), rgba(0, 0, 0, 0.5));
   --nav-assistant-hover: light-dark(color-mix(in srgb, #000000 3.5%, #f8f8f8), color-mix(in srgb, #ffffff 5%, #0e0e10));
   --nav-assistant-select: light-dark(color-mix(in srgb, #000000 5.5%, #f8f8f8), color-mix(in srgb, #ffffff 8%, #0e0e10));
-  /* The ground of first-run setup's picture, darker than the cards on it in the dark theme too, with Gooko's own green
-     and a cool blue, faint: the one tinted ground in the app. */
-  --stage: light-dark(#f4f4f4, #0c0c0e);
+  /* The ground of first-run setup's picture, with Gooko's own green and a cool blue, faint: the one tinted ground in the
+     app. In the dark theme it is a step lighter than the page beside it, so that what stands on it has an edge, and its
+     green leans from yellow, which turns brown on a dark ground. */
+  --stage: light-dark(#f4f4f4, #1a1b1f);
+  --stage-card: light-dark(#ffffff, #242429);
   /* Fades slower the further out, so that neither color ends in an edge. */
   --stage-wash:
     radial-gradient(
       90% 60% at 100% 0%,
-      light-dark(rgba(120, 160, 255, 0.26), rgba(90, 130, 255, 0.15)) 0%,
-      light-dark(rgba(120, 160, 255, 0.161), rgba(90, 130, 255, 0.093)) 22%,
-      light-dark(rgba(120, 160, 255, 0.078), rgba(90, 130, 255, 0.045)) 44%,
-      light-dark(rgba(120, 160, 255, 0.026), rgba(90, 130, 255, 0.015)) 66%,
+      light-dark(rgba(120, 160, 255, 0.26), rgba(115, 145, 255, 0.24)) 0%,
+      light-dark(rgba(120, 160, 255, 0.161), rgba(115, 145, 255, 0.149)) 22%,
+      light-dark(rgba(120, 160, 255, 0.078), rgba(115, 145, 255, 0.072)) 44%,
+      light-dark(rgba(120, 160, 255, 0.026), rgba(115, 145, 255, 0.024)) 66%,
       transparent 90%
     ),
     radial-gradient(
       80% 70% at 0% 100%,
-      light-dark(rgba(190, 240, 60, 0.3), rgba(160, 220, 40, 0.11)) 0%,
-      light-dark(rgba(190, 240, 60, 0.186), rgba(160, 220, 40, 0.068)) 22%,
-      light-dark(rgba(190, 240, 60, 0.09), rgba(160, 220, 40, 0.033)) 44%,
-      light-dark(rgba(190, 240, 60, 0.03), rgba(160, 220, 40, 0.011)) 66%,
+      light-dark(rgba(190, 240, 60, 0.3), rgba(125, 210, 110, 0.12)) 0%,
+      light-dark(rgba(190, 240, 60, 0.186), rgba(125, 210, 110, 0.074)) 22%,
+      light-dark(rgba(190, 240, 60, 0.09), rgba(125, 210, 110, 0.036)) 44%,
+      light-dark(rgba(190, 240, 60, 0.03), rgba(125, 210, 110, 0.012)) 66%,
       transparent 90%
     );
   --qr-paper: #ffffff;

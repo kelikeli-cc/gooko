@@ -60,8 +60,9 @@ export const colors = stylex.defineConsts({
   shine: "var(--shine)",
   /** Behind a code block or a log. */
   codeBg: "var(--code-bg)",
-  /** A background image, for the picture beside first-run setup only. */
+  /** Behind the picture beside first-run setup only, with the cards on it and a background image over it. */
   stage: "var(--stage)",
+  stageCard: "var(--stage-card)",
   stageWash: "var(--stage-wash)",
   /** An off switch's track, and under the pointer. */
   switchOff: "var(--switch-off)",

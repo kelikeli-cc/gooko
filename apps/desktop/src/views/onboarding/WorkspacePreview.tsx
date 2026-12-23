@@ -35,7 +35,6 @@ export function WorkspacePreview({ state }: { state: SetupProgress }) {
   const awake = state.host === "done";
   return (
     <div inert aria-hidden="true" {...stylex.props(styles.stage)}>
-      <p {...stylex.props(styles.caption)}>{t("onboarding.preview.setupCaption")}</p>
       <div {...stylex.props(styles.window)}>
         <div {...stylex.props(styles.sidebar)}>
           <span {...stylex.props(styles.lights)}>

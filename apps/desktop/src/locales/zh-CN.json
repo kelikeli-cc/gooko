@@ -1790,7 +1790,6 @@
   "onboarding.localDataTitle": "数据留在本机",
   "onboarding.localDataNote": "对话、记忆和登录凭证都存在这台电脑上。只有处理请求时，相关内容才会发给你选的模型服务商。",
   "onboarding.progress": "第 {step} 步，共 {total} 步",
-  "onboarding.preview.setupCaption": "你的 Gooko",
   "onboarding.preview.hostPending": "设置这台电脑",
   "onboarding.preview.hostBusy": "正在设置这台电脑…",
   "onboarding.preview.hostDone": "这台电脑已设置好",
