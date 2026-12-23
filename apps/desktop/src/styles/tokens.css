@@ -46,7 +46,9 @@
   --cmd-backdrop: light-dark(rgba(0, 0, 0, 0.24), rgba(0, 0, 0, 0.5));
   --nav-assistant-hover: light-dark(color-mix(in srgb, #000000 3.5%, #f8f8f8), color-mix(in srgb, #ffffff 5%, #0e0e10));
   --nav-assistant-select: light-dark(color-mix(in srgb, #000000 5.5%, #f8f8f8), color-mix(in srgb, #ffffff 8%, #0e0e10));
-  /* The picture beside first-run setup: Gooko's own green and a cool blue, faint, the one tinted ground in the app. */
+  /* The ground of first-run setup's picture, darker than the cards on it in the dark theme too, with Gooko's own green
+     and a cool blue, faint: the one tinted ground in the app. */
+  --stage: light-dark(#f4f4f4, #0c0c0e);
   --stage-wash:
     radial-gradient(90% 60% at 100% 0%, light-dark(rgba(120, 160, 255, 0.28), rgba(90, 130, 255, 0.16)), transparent 70%),
     radial-gradient(80% 70% at 0% 100%, light-dark(rgba(190, 240, 60, 0.34), rgba(160, 220, 40, 0.12)), transparent 70%);

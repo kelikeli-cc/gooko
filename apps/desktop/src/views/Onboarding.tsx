@@ -247,14 +247,10 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
       backDisabled={localBusy || remoteBusy}
       mark={<GookoFace />}
       stage={step === "choose" ? undefined : 1}
-      preview={
-        step === "choose"
-          ? { scene: "example" }
-          : { scene: "setup", remote: step === "remote", host: localBusy || remoteBusy ? "busy" : "pending", account: "pending" }
-      }
+      preview={step === "choose" ? undefined : { remote: step === "remote", host: localBusy || remoteBusy ? "busy" : "pending", account: "pending" }}
     >
       {step === "choose" ? (
-        <OnboardingHead title={t("onboarding.title")} subtitle={t("onboarding.tagline")} />
+        <OnboardingHead title={t("onboarding.title")} tagline={t("onboarding.tagline")} />
       ) : step === "local" ? (
         <OnboardingHead
           title={t("onboarding.localStepTitle")}
@@ -305,7 +301,7 @@ export function Onboarding({ client, status, pendingPairLink }: { client: GookoC
                 setStep("remote");
               }}
             >
-              {t("onboarding.remoteTitle")}
+              {t("onboarding.remoteChoice")}
             </Button>
           </div>
           {(localNote || clipLink) && (

@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { bubbleColors, colors, layout, motion, radii, shadows } from "@/theme/tokens.stylex";
+import { colors, layout, motion, radii, shadows } from "@/theme/tokens.stylex";
 
 const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
 
@@ -23,8 +23,8 @@ export const previewStyles = stylex.create({
     paddingTop: 40,
     paddingInlineStart: 56,
     overflow: "hidden",
-    borderRadius: radii.lg,
-    backgroundColor: colors.tray,
+    borderRadius: radii.md,
+    backgroundColor: colors.stage,
     backgroundImage: colors.stageWash,
     userSelect: "none",
   },
@@ -40,15 +40,6 @@ export const previewStyles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
-  captionIn: {
-    animationName: { default: arrive, [REDUCED_MOTION]: "none" },
-    animationDuration: motion.panel,
-    animationTimingFunction: layout.ease,
-    animationFillMode: "backwards",
-  },
-  // One example goes before the next comes.
-  fades: { transitionProperty: "opacity", transitionDuration: "240ms", transitionTimingFunction: layout.ease },
-  gone: { opacity: 0 },
   // Larger than the stage: it runs off the right and the bottom by 72 px, and `chat` keeps what it says inside.
   window: {
     display: "flex",
@@ -104,7 +95,7 @@ export const previewStyles = stylex.create({
     paddingBottom: 92,
     paddingInlineStart: 28,
     paddingInlineEnd: 92,
-    borderRadius: radii.md,
+    borderRadius: radii.sm,
     backgroundColor: colors.panel,
     boxShadow: shadows.card,
   },
@@ -125,17 +116,6 @@ export const previewStyles = stylex.create({
   send: { display: "grid", placeItems: "center", width: 26, height: 26, borderRadius: "50%", backgroundColor: colors.chip, color: colors.hint },
   sendReady: { backgroundColor: colors.button, color: colors.onButton },
   thread: { display: "flex", flex: 1, flexDirection: "column", gap: 18, minHeight: 0 },
-  bubble: {
-    alignSelf: "flex-end",
-    maxWidth: "85%",
-    paddingBlock: 8,
-    paddingInline: 13,
-    borderRadius: radii.lg,
-    backgroundColor: bubbleColors.bg,
-    color: bubbleColors.ink,
-    textWrap: "balance",
-  },
-  work: { display: "flex", flexDirection: "column", gap: 8 },
   timeline: { display: "flex", flexDirection: "column", gap: 14 },
   item: { display: "flex", alignItems: "center", gap: 10, color: colors.ink },
   done: { flexShrink: 0, color: colors.ok },
@@ -156,20 +136,6 @@ export const previewStyles = stylex.create({
   },
   ringBusy: { borderStyle: "solid", borderWidth: 4, borderColor: colors.strong },
   reply: { paddingTop: 2, textWrap: "pretty" },
-  file: {
-    display: "inline-flex",
-    alignSelf: "flex-start",
-    alignItems: "center",
-    gap: 8,
-    paddingBlock: 9,
-    paddingInlineStart: 11,
-    paddingInlineEnd: 14,
-    borderRadius: radii.md,
-    backgroundColor: colors.card,
-    boxShadow: shadows.card,
-    color: colors.strong,
-  },
-  fileIcon: { flexShrink: 0, color: colors.muted },
   hello: { display: "flex", alignItems: "flex-start", gap: 10 },
   enter: {
     animationName: { default: arrive, [REDUCED_MOTION]: "none" },
@@ -179,7 +145,4 @@ export const previewStyles = stylex.create({
     animationDelay: "300ms",
   },
   delay1: { animationDelay: "900ms" },
-  delay2: { animationDelay: "1300ms" },
-  delay3: { animationDelay: "1700ms" },
-  delayReply: { animationDelay: "2300ms" },
 });

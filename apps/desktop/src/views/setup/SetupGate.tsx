@@ -80,7 +80,7 @@ export function SetupGate({
   }, [waitForFirstCheck, checked]);
 
   // Between pairing and the first step: the same page, its picture already showing the host as done.
-  const handoff = <OnboardingShell stage={2} preview={{ scene: "setup", remote: !isLocal, host: "done", account: "pending" }} />;
+  const handoff = <OnboardingShell stage={2} preview={{ remote: !isLocal, host: "done", account: "pending" }} />;
   if (waitForFirstCheck && !later && !checked && (!connected || owner)) {
     return handoff;
   }

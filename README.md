@@ -29,7 +29,7 @@ Gooko is in early development.
 
 1. Download `Gooko.dmg` from [Releases](https://github.com/yikZero/gooko/releases), open it and drag Gooko to
    Applications.
-2. Open Gooko and choose **Use on this computer**, then **Install and start**: the server inside the app is set up as a
+2. Open Gooko and choose **Get started**, then **Install and start**: the server inside the app is set up as a
    background service on this Mac.
 3. Follow the first-run setup: command line tools, a model sign-in and a test message (and a proxy, when this Mac
    seems to need one).

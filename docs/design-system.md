@@ -21,9 +21,13 @@ Three levels, no more:
 | 2 | dialogs | `--modal-shadow`: the same ring and a deeper soft shadow |
 
 First-run setup is the one screen in two halves: on the left one thing to do at a time, on the panel color, with 36 px
-buttons and the main action first; on the right a picture of the app that fills in as setup goes on
-(`apps/desktop/src/views/onboarding/WorkspacePreview.tsx`), on `colors.stageWash`, the only tinted ground in the app.
-The picture is a close look, not a small whole: it runs off the right and the bottom, with all it says kept inside.
+buttons and the main action first; on the right a picture, on
+`colors.stage` with `colors.stageWash`, the only tinted ground in the app, standing in the window as the app's own panel
+does. On the welcome screen it is what Gooko does, three scenes in turn
+(`apps/desktop/src/views/onboarding/WelcomeScenes.tsx`): an ask, the work, one line back. Its icons are the app's own, in
+`colors.muted`: a colored one takes the eye from what the scene says. What follows is timed to its cause (a file comes
+over once it is found), and under reduced motion the first scene stays, finished. During setup it is the app's window
+filling in (`WorkspacePreview.tsx`), a close look that runs off the right and the bottom with all it says kept inside.
 The cards of a step are `colors.tray` without an edge, rounded `lg`; a logo in one stands on a white tile.
 What a step holds is centered a little above the middle; a fold at its end hangs from it (`shellStyles.hang`), so opening
 it moves nothing. A sign-in takes the step's place instead of opening a dialog, and does not ask what it can tell

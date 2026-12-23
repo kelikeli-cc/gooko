@@ -7,7 +7,7 @@ supports.
 
 1. Download `Gooko.dmg` from [Releases](https://github.com/yikZero/gooko/releases), open it and drag Gooko to
    Applications.
-2. Open Gooko and choose **Use on this computer**, then **Install and start**. The app copies the server it carries
+2. Open Gooko and choose **Get started**, then **Install and start**. The app copies the server it carries
    (`Gooko Server.app`, checked with `codesign`) to `~/.gooko/server/`, writes a LaunchAgent that runs it with its own
    Node, starts it and waits until it answers, then connects to it. macOS says a background item was added: the
    server starts at login and restarts after a crash. When it starts, the server takes your login shell's `PATH`
@@ -175,7 +175,7 @@ does that. To keep the server stopped without uninstalling: `launchctl disable g
 (`KEY=value` lines; see Environment variables above).
 
 A packaged app (`pnpm desktop:package`) carries the server, its own Node and Pi's search tools: on a Mac where no
-server runs, **Use on this computer → Install and start** sets that copy up as the background service, with no
+server runs, **Get started → Install and start** sets that copy up as the background service, with no
 checkout, Node or pnpm. It copies `Gooko Server.app` to `~/.gooko/server/` and writes the same LaunchAgent; Settings
 → Host & devices → Advanced → Remove this computer's server takes it away again (the data stays), and Repair background service
 there installs it again. A service installed from a checkout is never touched by the app.
@@ -187,7 +187,7 @@ stays in Settings → General.
 ### 5. Connect the apps
 
 - **Desktop app on the host**: `pnpm desktop:dev` (or a packaged build, `pnpm desktop:package`), then choose
-  **Use on this computer**.
+  **Get started**.
 - **Other devices**: print a pairing link on the host and open it on the other device, or scan its QR code from the
   desktop app (Settings → Host & devices → Pair new device):
 
@@ -198,7 +198,7 @@ stays in Settings → General.
   A new install listens on the host alone (`127.0.0.1`), so nothing else on the network can reach it until you want
   another device to. Making a pairing link for another device (either way above, or inviting a member) turns on the
   host setting `listenOnNetwork` (`~/.gooko/settings.json`), and the server then listens on every interface, at once
-  and without dropping the apps already connected. The host's own app ("Use on this computer") does not turn it on. Turn it
+  and without dropping the apps already connected. The host's own app ("Get started") does not turn it on. Turn it
   off again in Settings → Host & devices (Allow other devices to connect) to keep the server to the host; devices paired before can't connect while it
   is off. An install from before this setting keeps listening on every interface. `GOOKO_BIND` in `gooko.env`
   overrides the setting; when it keeps the server on `127.0.0.1`, a pairing link is refused with that reason unless a

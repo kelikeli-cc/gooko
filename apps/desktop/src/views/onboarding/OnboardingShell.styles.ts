@@ -32,7 +32,8 @@ export const shellStyles = stylex.create({
     flexShrink: 1,
     flexBasis: "54%",
     minWidth: 0,
-    padding: 10,
+    // As the app's own panel stands in the window, so nothing moves when setup ends.
+    padding: layout.gap,
     WebkitAppRegion: "drag",
   },
   // Everything on the left half keeps to one measure, so the bars and the text share their edges.
@@ -45,7 +46,7 @@ export const shellStyles = stylex.create({
     flexShrink: 0,
     height: 56,
     paddingTop: 8,
-    paddingInline: 40,
+    paddingInline: 34,
     WebkitAppRegion: "drag",
   },
   // The window's own corner, under its buttons, not the text's measure: the language belongs to the app, not to the step.
@@ -92,7 +93,7 @@ export const shellStyles = stylex.create({
     scrollbarWidth: "thin",
     display: "flex",
     flexDirection: "column",
-    paddingInline: 40,
+    paddingInline: 34,
     WebkitAppRegion: "drag",
     // What is left over goes a little more under the column than over it: the middle of a page looks low. In a short
     // window there is none, and the column starts at the top and scrolls.
@@ -135,6 +136,7 @@ export const shellStyles = stylex.create({
     letterSpacing: "-0.015em",
     textWrap: "balance",
   },
+  tagline: { marginTop: -6, color: colors.muted },
   subtitle: {
     margin: 0,
     fontSize: 13,

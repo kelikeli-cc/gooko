@@ -123,7 +123,6 @@ export function FirstRunSetup({ client, status, steps, onStatus, onLater }: Prop
       }
       stage={visibleStep === "git" ? 1 : ready ? 3 : 2}
       preview={{
-        scene: "setup",
         remote,
         host: "done",
         account: visibleStep !== "model" ? "pending" : ready ? "done" : stage.at === "testing" || signingIn ? "busy" : "pending",

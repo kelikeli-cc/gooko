@@ -10,11 +10,13 @@ import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { shellStyles } from "./OnboardingShell.styles.ts";
 import { type SetupStage, StepBars } from "./StepBars.tsx";
-import { type PreviewState, WorkspacePreview } from "./WorkspacePreview.tsx";
+import { WelcomeScenes } from "./WelcomeScenes.tsx";
+import { type SetupProgress, WorkspacePreview } from "./WorkspacePreview.tsx";
 
 export interface OnboardingShellProps {
   children?: ReactNode;
-  preview: PreviewState;
+  /** How far setup is, for the picture; without it the picture is what Gooko does. */
+  preview?: SetupProgress;
   /** Which of the three steps this is; the welcome screen has none. */
   stage?: SetupStage;
   /** Preserves `data-shot="ob-card"` on the column for `scripts/ui-shots.sh`. */
@@ -57,18 +59,20 @@ export function OnboardingShell({ children, preview, stage, shotId, mark, onBack
           <LanguageSelect size="sm" xstyle={shellStyles.langSelect} />
         </div>
       </div>
-      <div {...stylex.props(shellStyles.aside)}>
-        <WorkspacePreview state={preview} />
-      </div>
+      <div {...stylex.props(shellStyles.aside)}>{preview ? <WorkspacePreview state={preview} /> : <WelcomeScenes />}</div>
     </div>
   );
 }
 
-/** The top of every first-run screen: the title, and at most two short sentences on why it is there. */
-export function OnboardingHead({ title, subtitle }: { title: ReactNode; subtitle?: ReactNode }) {
+/**
+ * The top of every first-run screen: the title, and at most two short sentences on why it is there. The welcome screen has
+ * a tagline instead, as large as the title: the two read as one.
+ */
+export function OnboardingHead({ title, tagline, subtitle }: { title: ReactNode; tagline?: ReactNode; subtitle?: ReactNode }) {
   return (
     <div {...stylex.props(shellStyles.head)}>
       <h1 {...stylex.props(shellStyles.title)}>{title}</h1>
+      {tagline && <p {...stylex.props(shellStyles.title, shellStyles.tagline)}>{tagline}</p>}
       {subtitle && <p {...stylex.props(shellStyles.subtitle)}>{subtitle}</p>}
     </div>
   );
