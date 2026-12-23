@@ -8,12 +8,12 @@ on listed()
 	end tell
 end listed
 
-on ran(given)
+on ran(passed)
 	-- The server waits a little longer (RUN_MS in src/mac-apps/helper.ts).
 	with timeout of 290 seconds
 		tell application id "com.apple.shortcuts.events"
-			if (count of given) is 1 then return run shortcut id (item 1 of given)
-			return run shortcut id (item 1 of given) with input (item 2 of given)
+			if (count of passed) is 1 then return run shortcut id (item 1 of passed)
+			return run shortcut id (item 1 of passed) with input (item 2 of passed)
 		end tell
 	end timeout
 end ran
