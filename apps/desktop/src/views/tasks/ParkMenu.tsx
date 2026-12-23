@@ -1,5 +1,5 @@
 // "Later": sets a task aside. An optional line on why, then when it
-// comes back: later today, tomorrow morning, next week, a time picked by hand, or no time at all.
+// comes back: later today, tomorrow morning, next week, or a time picked by hand.
 import * as stylex from "@stylexjs/stylex";
 import { type ComponentPropsWithRef, type KeyboardEvent, type ReactNode, useCallback, useState } from "react";
 import { DropdownMenu, type MenuItem } from "@/components/ui/Menu";
@@ -32,7 +32,7 @@ export function ParkMenu({
 }: {
   /** The task's title, for the menu's name. */
   title: string;
-  onPark: (until: number | undefined, note: string | undefined) => void;
+  onPark: (until: number, note: string | undefined) => void;
   onOpenChange?: (open: boolean) => void;
   trigger: (props: { open: boolean; triggerProps: ComponentPropsWithRef<"button"> }) => ReactNode;
 }) {
@@ -44,25 +44,23 @@ export function ParkMenu({
   const [times, setTimes] = useState(() => parkTimes(undefined, workWeekStart(regionLocale())));
   // The field for a time takes the focus as it appears (the choice that showed it goes away).
   const focusOnShow = useCallback((el: HTMLInputElement | null) => el?.focus({ preventScroll: true }), []);
-  const park = (until?: number) => onPark(until, note.trim() || undefined);
+  const park = (until: number) => onPark(until, note.trim() || undefined);
   const pickedAt = pickedTime(picked);
+  const { later } = times;
   const items: MenuItem[] = [
     ...(picking
       ? [
           {
             label: pickedAt ? t("tasks.park.until", { when: formatMessageTime(pickedAt) }) : t("tasks.park.pickFirst"),
             disabled: !pickedAt,
-            onSelect: () => park(pickedAt),
+            onSelect: () => pickedAt && park(pickedAt),
           },
         ]
       : []),
-    ...(times.later
-      ? [{ label: t("tasks.park.laterToday"), description: formatMessageTime(times.later), divider: picking, onSelect: () => park(times.later) }]
-      : []),
-    { label: t("tasks.park.tomorrow"), description: formatMessageTime(times.tomorrow), divider: picking && !times.later, onSelect: () => park(times.tomorrow) },
+    ...(later ? [{ label: t("tasks.park.laterToday"), description: formatMessageTime(later), divider: picking, onSelect: () => park(later) }] : []),
+    { label: t("tasks.park.tomorrow"), description: formatMessageTime(times.tomorrow), divider: picking && !later, onSelect: () => park(times.tomorrow) },
     { label: t("tasks.park.nextWeek"), description: formatMessageTime(times.nextWeek), onSelect: () => park(times.nextWeek) },
     ...(picking ? [] : [{ label: t("tasks.park.pick"), keepOpen: true, onSelect: () => setPicking(true) }]),
-    { label: t("tasks.park.noTime"), divider: true, onSelect: () => park(undefined) },
   ];
   return (
     <DropdownMenu

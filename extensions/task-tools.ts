@@ -1,6 +1,6 @@
 // Pi bridge tools for tasks. Every session is one: an assistant reads and keeps the ones on its list, a session keeps
-// itself. Nobody sets where a task stands: the server works it out from the session's facts, these marks and the
-// task's park.
+// itself. Nobody sets where a task stands: the server works it out from the session's facts, these marks and whether its
+// person set it aside.
 import { defineTool, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -8,7 +8,7 @@ type HostCall = <T>(ctx: ExtensionContext, method: string, payload: unknown) => 
 type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
 
 const STATES =
-  "`attention` and `reason` are worked out by the server and cannot be set; the first that holds wins. blocked: question (a question waits on your person), failed (its last turn or its setup failed). parked: set aside, by your person (later) or by an assistant or a session (`waiting_on`); `parked_by`, `parked_days`, `park_note` and `park_until` say more. yours: todo (something for them to look at or do; a session's `wrap_up` todo becomes one when its turn ends), ready (finished, for them to mark done), woke (their park's time came). Both blocked and yours are shown to them as waiting on them. running (`activity` says what keeps it busy). news: reply (a reply they have not read). quiet: idle (`activity` checks: its pull request's checks still run). done (`done_by` server: finished by itself, its pull request merged or nothing moving on it for a week). `marked_by` says who wrote a set-aside, ready or needs-you mark: an assistant, the task's session (your person talks to a session directly too; it says when their own message started that turn, and the session's digest shows what they said), or the server (a merged pull request).";
+  "`attention` and `reason` are worked out by the server and cannot be set; the first that holds wins. blocked: question (a question waits on your person), failed (its last turn or its setup failed). parked: your person set it aside until `park_until` (`park_note`: why). yours: todo (something for them to look at or do; a session's `wrap_up` todo becomes one when its turn ends), ready (finished, for them to mark done), woke (their park's time came). Both blocked and yours are shown to them as waiting on them. running (`activity` says what keeps it busy). news: reply (a reply they have not read). quiet: idle (`activity` checks: its pull request's checks still run; `waiting_on`: who or what the work waits on). done (`done_by` server: finished by itself, its pull request merged or nothing moving on it for a week). `marked_by` says who wrote a waiting, ready or needs-you mark: an assistant, the task's session (your person talks to a session directly too; it says when their own message started that turn, and the session's digest shows what they said), or the server (what a follow-up found, a week without news).";
 
 const resources = Type.Optional(
   Type.Array(
@@ -67,12 +67,13 @@ const notTheirTurn = (session: boolean) =>
 const marksFor = (session: boolean) => ({
   waiting_on: Type.Optional(
     Type.String({
-      description: `The work stopped on something other than your person: one sentence on who or what it waits on (as your person knows them) or why it is stuck. Sets the task aside, off their list, until \`until\`, until something needs them, or until ${session ? "this session's" : "its session's"} next turn. \`none\` takes it off${notTheirTurn(session)}`,
+      description: `The work stopped on something other than your person: one sentence on who or what it waits on (as your person knows them) or why it is stuck, as they would read it on the task ("Waiting for Dana's review"). It stays among their open tasks; ${session ? "this session's" : "its session's"} next turn clears it, and after a week without news they are asked about it. \`none\` takes it off${notTheirTurn(session)}`,
     }),
   ),
-  until: Type.Optional(
+  later_until: Type.Optional(
     Type.String({
-      description: "With waiting_on: when to bring it back to your person by itself, ISO-8601 with the offset (when they or the source gave a time)",
+      description:
+        'Your person asks to leave this task until a time ("next Monday"): it goes off their list and comes back then, or sooner when it needs them. ISO-8601 with the offset, 09:00 for a day alone. Only on their word, in a turn their message started; with waiting_on, that line is why; a to-do on the task comes back with it',
     }),
   ),
   ready_to_close: Type.Optional(
@@ -122,7 +123,7 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
       name: "update_task",
       label: "Update task",
       description:
-        "Change a task on your list. create_session makes one; something your person wants noted for later is suggest_task with `asked_by_person`. The marks below say why the work stopped; writing one takes off the ones it contradicts, and the session's next turn clears them all. A task your person set aside stays so until they take it back or something needs them.",
+        "Change a task on your list. create_session makes one; something your person wants noted for later is suggest_task with `asked_by_person`. The marks below say why the work stopped; writing one takes off the ones it contradicts, and the session's next turn clears them all. A task your person set aside stays so until its time, until they take it back, or until something needs them.",
       parameters: Type.Object({
         task: Type.String({ description: "The task's id" }),
         title: Type.Optional(Type.String({ description: "One line, at most 120 characters" })),

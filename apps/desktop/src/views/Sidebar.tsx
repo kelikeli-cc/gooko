@@ -89,7 +89,7 @@ export interface SidebarProps {
   tasks: readonly TaskInfo[];
   homeId: string;
   onTaskDone: (task: TaskInfo) => Promise<unknown>;
-  onTaskPark: (task: TaskInfo, until?: number, note?: string) => void;
+  onTaskPark: (task: TaskInfo, until: number, note?: string) => void;
   onTaskUnpark: (task: TaskInfo) => void;
   /** Opens "New task", with a project named when it is asked for from one. */
   onNewTask: (project?: string) => void;

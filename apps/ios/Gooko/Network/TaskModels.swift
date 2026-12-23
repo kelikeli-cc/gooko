@@ -48,9 +48,7 @@ public struct TaskInfo: Codable, Sendable, Equatable, Identifiable {
     public var activity: String? = nil
     /// The project it belongs to; none for work that is not in a project.
     public var project: String? = nil
-    /// `parked`: who set it aside (`person`, `assistant` or `session`), when (ms), until when (ms; none: no time set),
-    /// and their one line on why.
-    public var parkedBy: String? = nil
+    /// `parked`: when the person set it aside (ms), until when (ms), and their one line on why.
     public var parkedAt: Double? = nil
     public var parkUntil: Double? = nil
     public var parkNote: String? = nil

@@ -3,8 +3,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { DONE_BY_SERVER } from "./state.ts";
 
-export type TaskParker = "person" | "assistant" | "session";
-
 export interface TaskResource {
   readonly kind: string;
   readonly name: string;
@@ -26,19 +24,18 @@ export interface TaskRow {
   readonly projectId: string | null;
   readonly sourceKey: string | null;
   readonly sourceLink: string | null;
-  /**
-   * Set aside: by its person, or by its assistant or its session (it
-   * waits on someone, or is stuck: the conclusion of their last stop, so their session's next turn ends it).
-   */
-  readonly parkedBy: TaskParker | null;
+  /** Set aside by its person ("Later"), */
   readonly parkedAt: number | null;
-  /** When it comes back by itself; none: when something happens, or its person takes it back. */
+  /** until this time (set whenever `parkedAt` is), */
   readonly parkUntil: number | null;
+  /** with this one line. */
   readonly parkNote: string | null;
   /** Its park's time came with nothing else on it for its person: theirs to look at until they act on it. */
   readonly wokeAt: number | null;
   readonly needsKind: "input" | "review" | null;
   readonly needsText: string | null;
+  /** Who or what the work waits on, as its assistant or its session said at its last stop. */
+  readonly waitingOn: string | null;
   readonly proposedDone: boolean;
   readonly doneNote: string | null;
   /**
@@ -46,7 +43,7 @@ export interface TaskRow {
    * person's own message started there), or the server (a merged pull request).
    */
   readonly markedBy: "assistant" | "session" | "session_person" | "server" | null;
-  /** The merged pull request that already made it ready to close once (not again after its person asked for more). */
+  /** The merged pull request that already had its say on this task (not again after its person asked for more). */
   readonly autoDonePr: number | null;
   readonly resources: readonly TaskResource[];
   readonly doneAt: number | null;
@@ -65,13 +62,13 @@ export const TASK_COLUMNS = `
         summary TEXT NOT NULL DEFAULT '',
         source_key TEXT,
         source_link TEXT,
-        parked_by TEXT,
         parked_at INTEGER,
         park_until INTEGER,
         park_note TEXT,
         woke_at INTEGER,
         needs_kind TEXT,
         needs_text TEXT,
+        waiting_on TEXT,
         proposed_done INTEGER NOT NULL DEFAULT 0,
         done_note TEXT,
         marked_by TEXT,
@@ -87,13 +84,13 @@ const COLUMNS: Readonly<Record<keyof Omit<TaskRow, "id" | "userId" | "projectId"
   summary: "summary",
   sourceKey: "source_key",
   sourceLink: "source_link",
-  parkedBy: "parked_by",
   parkedAt: "parked_at",
   parkUntil: "park_until",
   parkNote: "park_note",
   wokeAt: "woke_at",
   needsKind: "needs_kind",
   needsText: "needs_text",
+  waitingOn: "waiting_on",
   proposedDone: "proposed_done",
   doneNote: "done_note",
   markedBy: "marked_by",
@@ -125,13 +122,13 @@ const toRow = (r: Sql): TaskRow => ({
   projectId: typeof r.project === "string" && r.project ? r.project : null,
   sourceKey: (r.source_key as string | null) ?? null,
   sourceLink: (r.source_link as string | null) ?? null,
-  parkedBy: r.parked_by === "person" || r.parked_by === "assistant" || r.parked_by === "session" ? r.parked_by : null,
   parkedAt: (r.parked_at as number | null) ?? null,
   parkUntil: (r.park_until as number | null) ?? null,
   parkNote: (r.park_note as string | null) ?? null,
   wokeAt: (r.woke_at as number | null) ?? null,
   needsKind: r.needs_kind === "input" || r.needs_kind === "review" ? r.needs_kind : null,
   needsText: (r.needs_text as string | null) ?? null,
+  waitingOn: (r.waiting_on as string | null) ?? null,
   proposedDone: r.proposed_done === 1,
   doneNote: (r.done_note as string | null) ?? null,
   markedBy: r.marked_by === "assistant" || r.marked_by === "session" || r.marked_by === "session_person" || r.marked_by === "server" ? r.marked_by : null,
@@ -190,6 +187,11 @@ export class TaskStore {
       .prepare("SELECT id FROM conversations WHERE kind = 'session' AND user_id = ? AND source_key = ? AND (done_at IS NULL OR done_at >= ?) LIMIT 1")
       .get(userId, sourceKey, doneSince) as { id: string } | undefined;
     return row?.id;
+  }
+
+  /** Whether a follow-up about a task still looks for something (src/routines). */
+  followedUp(id: string): boolean {
+    return this.#db.prepare("SELECT 1 FROM schedules WHERE task_id = ? AND enabled = 1 LIMIT 1").get(id) !== undefined;
   }
 
   /** Everyone who ever had one: a person whose last task was just finished is still looked at. */

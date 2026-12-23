@@ -15,7 +15,7 @@ import { join, resolve } from "node:path";
 import { loadPrSummaries } from "../src/gooko/helpers.ts";
 import type { ConversationInfo, ConversationPrSummary } from "../src/protocol.ts";
 import { Store } from "../src/store.ts";
-import { autoDoneCandidates, cleanupCandidates, FOLDER_KEEP_MS, sessionLastActivity } from "../src/tasks/cleanup.ts";
+import { cleanupCandidates, FOLDER_KEEP_MS, sessionLastActivity, weekOldTasks } from "../src/tasks/cleanup.ts";
 import { Tasks } from "../src/tasks/tasks.ts";
 import { sessionFactsOf } from "../src/tasks/watch.ts";
 
@@ -51,12 +51,13 @@ try {
   const now = Date.now();
 
   console.log(`As of ${new Date(now).toISOString()}, in ${resolve(homeArg)} (read from a copy):\n`);
-  const done = store.tasks.owners().flatMap((userId) => autoDoneCandidates(store, tasks, userId, prOf, now).map((c) => ({ userId, ...c })));
-  console.log(`Tasks the server would finish (quiet or ready, no open pull request, nothing moved for 7 days): ${done.length}`);
-  for (const { userId, task, lastMoved } of done) {
-    const where = `${task.status.attention}/${task.status.reason}`;
-    console.log(`  ${task.id}  ${userId}  ${where.padEnd(16)} last moved ${day(lastMoved)} (${daysAgo(lastMoved, now)} days ago)  ${task.title}`);
+  const old = store.tasks.owners().flatMap((userId) => weekOldTasks(store, tasks, userId, prOf, now));
+  console.log(`Tasks nothing moved on for 7 days: ${old.length}`);
+  for (const { task, does } of old) {
+    const moved = Math.max(task.updatedAt, sessionLastActivity(store.conversation(task.id)!));
+    console.log(`  ${task.id}  ${task.userId}  would ${does.padEnd(7)} last moved ${day(moved)} (${daysAgo(moved, now)} days ago)  ${task.title}`);
   }
+  const done = old.filter((one) => one.does === "finish");
 
   // The tasks just listed are finished ones after that: counted as the server would, a day on.
   for (const { task } of done) store.tasks.update(task.id, { doneAt: now, doneBy: "auto" }, task.updatedAt);

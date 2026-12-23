@@ -337,7 +337,6 @@ export interface MessageParams {
   "tasks.runningCount": { readonly count: number };
   "tasks.moreSuggestions": { readonly count: number };
   "tasks.reason.withLine": { readonly line: string | number; readonly word: string | number };
-  "tasks.parkedDays": { readonly count: number };
   "tasks.parkedUntil": { readonly when: string | number };
   "tasks.prMerged": { readonly number: string | number };
   "tasks.park.menu": { readonly title: string | number };

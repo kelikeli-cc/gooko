@@ -11,10 +11,8 @@ import type { TaskRow } from "./store.ts";
 import type { Tasks, TaskView } from "./tasks.ts";
 
 const DAY = 86_400_000;
-/** A task nothing moved on for this long is finished by the server. */
-export const AUTO_DONE_AFTER_MS = 7 * DAY;
-/** A task a merge left ready to close (its session had left a to-do) is finished this long after. */
-export const MERGED_DONE_AFTER_MS = DAY;
+/** A task nothing moved on for this long is finished by the server, or asked about. */
+export const WEEK_OLD_MS = 7 * DAY;
 /** A finished task's folder stays this long after its end and its last word, to go on in it as it is. */
 export const FOLDER_KEEP_MS = DAY;
 
@@ -28,6 +26,8 @@ export const sessionLastActivity = (row: Pick<ConversationRow, "lastActivityAt" 
 export interface AutoDoneSession {
   /** Its pull request waits on review or merge. */
   readonly prOpen: boolean;
+  /** A follow-up about it still looks for something. */
+  readonly followedUp?: boolean;
   /** When anyone last wrote in it. */
   readonly lastActivity?: number;
 }
@@ -36,21 +36,23 @@ export interface AutoDoneSession {
 export const lastMoved = (task: Pick<TaskRow, "updatedAt">, session: AutoDoneSession): number => Math.max(task.updatedAt, session.lastActivity ?? 0);
 
 /**
- * Whether the server finishes a task by itself: open, standing at quiet or ready to finish, with no pull request still
- * open, and nothing moved on it for 7 days (a day, when it is a merged pull request that made it ready). Never one with
- * a reply nobody read (news), set aside, with a to-do, back from a park, stopped on its person, or running.
+ * What the server does with an open task nothing moved on for a week: `finish` it, or `ask` its person about the one
+ * whose work waits on someone. Only one standing at quiet or ready to finish (never one set aside, with a to-do, back
+ * from a park, stopped on its person, or running), and none a follow-up still looks after. One with a reply nobody read
+ * is not finished, but asked about all the same: its person may have read the result in their assistant's words. One with
+ * a pull request open is not finished.
  */
-export function autoDone(
-  task: Pick<TaskRow, "doneAt" | "updatedAt"> &
-    Partial<Pick<TaskRow, "markedBy" | "autoDonePr">> & { readonly status: Pick<TaskStatus, "attention" | "reason"> },
+export function weekOld(
+  task: Pick<TaskRow, "doneAt" | "updatedAt" | "waitingOn"> & { readonly status: Pick<TaskStatus, "attention" | "reason"> },
   session: AutoDoneSession,
   now: number,
-): boolean {
-  if (task.doneAt) return false;
+): "finish" | "ask" | undefined {
+  if (task.doneAt || session.followedUp || now - lastMoved(task, session) < WEEK_OLD_MS) return undefined;
   const { attention, reason } = task.status;
-  const settled = attention === "quiet" || (attention === "yours" && reason === "ready");
-  const byMerge = reason === "ready" && task.markedBy === "server" && Boolean(task.autoDonePr);
-  return settled && !session.prOpen && now - lastMoved(task, session) >= (byMerge ? MERGED_DONE_AFTER_MS : AUTO_DONE_AFTER_MS);
+  if (attention === "news") return task.waitingOn ? "ask" : undefined;
+  if (attention !== "quiet" && !(attention === "yours" && reason === "ready")) return undefined;
+  if (task.waitingOn) return "ask";
+  return session.prOpen ? undefined : "finish";
 }
 
 /** Whether a finished task's folder is put away now. Whether it can be (nothing runs in it) is the caller's to wait for. */
@@ -73,13 +75,17 @@ export function sessionPrs(store: Store, sessionId: string, badge: ReturnType<Pr
   return { open: prOpen(badge) || another, merged: badge?.state === "MERGED" && !another };
 }
 
-/** A person's tasks the server would finish now, each with when it last moved. */
-export function autoDoneCandidates(store: Store, tasks: Tasks, userId: string, prOf: PrOf, now: number): { task: TaskView; lastMoved: number }[] {
+/** A person's tasks nothing moved on for a week, and what the server does with each now. */
+export function weekOldTasks(store: Store, tasks: Tasks, userId: string, prOf: PrOf, now: number): { task: TaskView; does: "finish" | "ask" }[] {
   return tasks.list(userId).flatMap((task) => {
     const row = store.conversation(task.id);
     if (!row) return [];
-    const session: AutoDoneSession = { prOpen: sessionPrs(store, task.id, prOf(task.id)).open, lastActivity: sessionLastActivity(row) };
-    return autoDone(task, session, now) ? [{ task, lastMoved: lastMoved(task, session) }] : [];
+    const does = weekOld(
+      task,
+      { prOpen: sessionPrs(store, task.id, prOf(task.id)).open, followedUp: store.tasks.followedUp(task.id), lastActivity: sessionLastActivity(row) },
+      now,
+    );
+    return does ? [{ task, does }] : [];
   });
 }
 

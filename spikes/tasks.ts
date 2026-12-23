@@ -180,21 +180,21 @@ const fromChat = async () => {
       .slice(0, 300),
   );
   show("waiting on Dana");
-  // Set aside on the wait, or stopped on a to-do line of its own ("tell Dana"), which as its last word replaces the wait
+  // Its row says so, or it stopped on a to-do line of its own ("tell Dana"), which as its last word replaces the wait
   // (D29): either way the row names her.
   const waits = tasks()[0];
   check(
     "the task waits on Dana",
-    /Dana/.test(`${waits?.parkNote ?? ""} ${waits?.status.line ?? ""}`) && ["parked", "yours"].includes(waits?.status.attention ?? ""),
-    `${waits?.status.attention}:${waits?.status.reason} ${waits?.parkNote ?? waits?.status.line}`,
+    /Dana/.test(`${waits?.waitingOn ?? ""} ${waits?.status.line ?? ""}`) && waits?.status.attention !== "parked",
+    `${waits?.status.attention}:${waits?.status.reason} ${waits?.waitingOn ?? waits?.status.line}`,
   );
 
-  // 4b. Told in the main chat to leave it until Monday: Gooko sets it aside with a time (`waiting_on` and `until`).
+  // 4b. Told in the main chat to leave it until Monday: Gooko sets it aside until then (`later_until`).
   calls = await say(main, "对比文档这件事先放着，下周一再说。");
-  const later = calls.find((c) => c.name === "update_task" && c.arguments?.waiting_on !== undefined);
+  const later = calls.find((c) => c.name === "update_task" && c.arguments?.later_until !== undefined);
   check(
     "left until Monday, it sets the task aside with a time",
-    later !== undefined && typeof later.arguments?.until === "string",
+    later !== undefined,
     calls
       .map((c) => `${c.name} ${JSON.stringify(c.arguments)}`)
       .join("; ")

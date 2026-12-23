@@ -784,7 +784,8 @@ export interface TaskInfo {
   readonly reason: TaskReason;
   /**
    * The one line its row shows for its reason: the question, what went wrong, the to-do, the result. `woke`: the note
-   * it was set aside with. `parked`: the to-do it was set aside with, if any (the note itself is `parkNote`).
+   * it was set aside with. `parked`: the to-do it was set aside with, if any (the note itself is `parkNote`). `idle`: who
+   * or what the work waits on, if it was said.
    */
   readonly line?: string;
   /**
@@ -794,13 +795,11 @@ export interface TaskInfo {
   readonly activity?: "running" | "queued" | "preparing" | "jobs" | "checks" | "handing_back";
   /** The project it belongs to; none for work that is not in a project (grouped by its assistant instead). */
   readonly project?: string;
-  /** `parked`: who set it aside, */
-  readonly parkedBy?: "person" | "assistant" | "session";
-  /** when, */
+  /** `parked`: when its person set it aside, */
   readonly parkedAt?: number;
-  /** until when (none: no time was set), */
+  /** until when, */
   readonly parkUntil?: number;
-  /** and their one line on why or on whom it waits. */
+  /** and their one line on why. */
   readonly parkNote?: string;
   readonly resources?: readonly { readonly kind: string; readonly name: string; readonly link?: string }[];
   readonly doneAt?: number;

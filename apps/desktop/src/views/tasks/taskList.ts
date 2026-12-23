@@ -69,11 +69,6 @@ export function filterCounts(tasks: readonly TaskInfo[]): { readonly waiting: nu
   };
 }
 
-const DAY = 86_400_000;
-
-/** Whole days since a task was set aside (0 the same day). */
-export const daysParked = (parkedAt: number | undefined, now = Date.now()): number => (parkedAt ? Math.max(0, Math.floor((now - parkedAt) / DAY)) : 0);
-
 /** Hour of the day from which "later today" is not offered: by then it would be the same as tomorrow morning. */
 const EVENING = 17;
 

@@ -2,7 +2,6 @@
 // and the "For you" page. No React: tested from Node (test/desktop-tasks.test.ts).
 import type { TaskInfo, TaskReason } from "../../../../../src/protocol.ts";
 import type { PlainMessageKey, Translate } from "../../i18n.ts";
-import { daysParked } from "./taskList.ts";
 
 /** Every reason's own words, said when the server sent no line of its own for it. */
 export const REASON_KEY = {
@@ -28,7 +27,6 @@ const ACTIVITY_KEY = {
 } as const satisfies Record<Exclude<NonNullable<TaskInfo["activity"]>, "handing_back">, PlainMessageKey>;
 
 export interface ReasonTextOptions {
-  readonly now?: number;
   /** A time ahead, as the interface says it ("18:00", "Dec 18, 09:00"). */
   readonly when: (at: number) => string;
   /** The assistant whose list a task is on (a result handed back goes to it). */
@@ -48,16 +46,9 @@ const serverWords = (line = "", t: Translate): string => {
   return pr ? t("tasks.prMerged", { number: pr }) : line;
 };
 
-/** A set-aside task's line: its note, how long it has been set aside, until when. */
+/** A set-aside task's line: its note, and until when. */
 function parkedLine(task: TaskInfo, t: Translate, opts: ReasonTextOptions): string {
-  const days = daysParked(task.parkedAt, opts.now);
-  return [
-    task.parkNote || task.line,
-    days > 0 ? t("tasks.parkedDays", { count: days }) : "",
-    task.parkUntil ? t("tasks.parkedUntil", { when: opts.when(task.parkUntil) }) : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  return [task.parkNote || task.line, task.parkUntil ? t("tasks.parkedUntil", { when: opts.when(task.parkUntil) }) : ""].filter(Boolean).join(" · ");
 }
 
 /**

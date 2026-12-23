@@ -10,7 +10,8 @@ import type { ConversationInfo } from "../src/protocol.ts";
 import type { PushNotifyEvent } from "../src/push/routing.ts";
 import { handleRoutineDialog } from "../src/routines/dialog.ts";
 import { saveRoutineSchedule, watchExpiredNote } from "../src/routines/run.ts";
-import { AUTO_DONE_AFTER_MS, autoDone, FOLDER_KEEP_MS, folderCleanup } from "../src/tasks/cleanup.ts";
+import { validateScheduleInput } from "../src/routines/scheduler.ts";
+import { FOLDER_KEEP_MS, folderCleanup, WEEK_OLD_MS, weekOld } from "../src/tasks/cleanup.ts";
 import { taskInfoOf } from "../src/tasks/requests.ts";
 import { DONE_BY_SERVER, type TaskStatus } from "../src/tasks/state.ts";
 import { TaskWatch } from "../src/tasks/watch.ts";
@@ -21,29 +22,36 @@ const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 17, 6);
 
 const status = (attention: TaskStatus["attention"], reason: TaskStatus["reason"]) => ({ attention, reason }) as TaskStatus;
-const open = (place: TaskStatus, extra: Partial<{ updatedAt: number; doneAt: number }> = {}) => ({
+const open = (place: TaskStatus, extra: Partial<{ updatedAt: number; doneAt: number; waitingOn: string }> = {}) => ({
   doneAt: null,
+  waitingOn: null,
   updatedAt: NOW - 8 * DAY,
   status: place,
   ...extra,
 });
 
-test("auto-complete: a quiet or ready task after 7 days; never with an open PR, or one that needs its person", () => {
+test("a week without news: a quiet or ready task is finished, one that waits on someone is asked about", () => {
   const still = { prOpen: false, lastActivity: NOW - 8 * DAY };
-  // Quiet and ready to finish: finished once nothing moved for a week.
-  assert.equal(autoDone(open(status("quiet", "idle")), still, NOW), true);
-  assert.equal(autoDone(open(status("yours", "ready")), still, NOW), true);
-  assert.equal(autoDone(open(status("quiet", "idle"), { updatedAt: NOW - AUTO_DONE_AFTER_MS }), { prOpen: false }, NOW), true, "exactly a week");
+  assert.equal(weekOld(open(status("quiet", "idle")), still, NOW), "finish");
+  assert.equal(weekOld(open(status("yours", "ready")), still, NOW), "finish");
+  assert.equal(weekOld(open(status("quiet", "idle"), { updatedAt: NOW - WEEK_OLD_MS }), { prOpen: false }, NOW), "finish", "exactly a week");
+  // It waits on someone: never finished for its person, a pull request open or not.
+  const waits = open(status("quiet", "idle"), { waitingOn: "等 Dana" });
+  assert.equal(weekOld(waits, still, NOW), "ask");
+  assert.equal(weekOld(waits, { ...still, prOpen: true }, NOW), "ask");
+  // Its last reply was never opened in the session (its person read it in their assistant's words): asked all the same.
+  assert.equal(weekOld(open(status("news", "reply"), { waitingOn: "等 Dana" }), still, NOW), "ask");
+  assert.equal(weekOld(open(status("news", "reply")), still, NOW), undefined);
   // Something moved within the week: the task, or its session.
-  assert.equal(autoDone(open(status("quiet", "idle"), { updatedAt: NOW - 6 * DAY }), still, NOW), false);
-  assert.equal(autoDone(open(status("quiet", "idle")), { prOpen: false, lastActivity: NOW - DAY }, NOW), false);
-  // Its pull request is still open (or a draft).
-  assert.equal(autoDone(open(status("yours", "ready")), { ...still, prOpen: true }, NOW), false);
+  assert.equal(weekOld(open(status("quiet", "idle"), { updatedAt: NOW - 6 * DAY }), still, NOW), undefined);
+  assert.equal(weekOld(open(status("quiet", "idle")), { prOpen: false, lastActivity: NOW - DAY }, NOW), undefined);
+  // Its pull request is still open, or a follow-up still looks for something.
+  assert.equal(weekOld(open(status("yours", "ready")), { ...still, prOpen: true }, NOW), undefined);
+  for (const task of [waits, open(status("quiet", "idle"))]) assert.equal(weekOld(task, { ...still, followedUp: true }, NOW), undefined);
   // Not open any more.
-  assert.equal(autoDone(open(status("done", "done"), { doneAt: NOW - 9 * DAY }), still, NOW), false);
+  assert.equal(weekOld(open(status("done", "done"), { doneAt: NOW - 9 * DAY }), still, NOW), undefined);
   // Never what needs its person or could still move: an unread reply, parked, a to-do, a park whose time came, stopped on them, running.
   for (const [attention, reason] of [
-    ["news", "reply"],
     ["parked", "parked"],
     ["yours", "todo"],
     ["yours", "woke"],
@@ -51,7 +59,7 @@ test("auto-complete: a quiet or ready task after 7 days; never with an open PR, 
     ["blocked", "failed"],
     ["running", "running"],
   ] as const)
-    assert.equal(autoDone(open(status(attention, reason)), still, NOW), false, `${attention}/${reason}`);
+    assert.equal(weekOld(open(status(attention, reason), { waitingOn: "等 Dana" }), still, NOW), undefined, `${attention}/${reason}`);
 });
 
 test("a finished task's folder goes a day after its end and its last word; an open one's never", () => {
@@ -109,10 +117,7 @@ test("the watch finishes a week-old quiet or ready task by itself, says nothing,
   const { store, watch, tasks, info, running, sent, session, untouched, settle } = setup("cleanup-auto");
   const quiet = tasks.get(session("s-quiet", 8 * DAY))!;
   const ready = tasks.get(session("s-ready", 8 * DAY))!;
-  tasks.turnEnded("s-ready", "合并 PR");
-  info.set("s-ready", { pr: { number: 4, url: "https://example.com/pr/4", state: "MERGED", draft: false } });
-  watch.sync();
-  assert.equal(tasks.get(ready.id)?.status.reason, "ready");
+  tasks.update(ready.id, { proposedDone: true, doneNote: "查完了" });
   const withPr = tasks.get(session("s-pr", 8 * DAY))!;
   info.set("s-pr", { pr: { number: 5, url: "https://example.com/pr/5", state: "OPEN", draft: false } });
   const busy = tasks.get(session("s-busy", 8 * DAY))!;
@@ -121,13 +126,11 @@ test("the watch finishes a week-old quiet or ready task by itself, says nothing,
   const todo = tasks.get(session("s-todo", 8 * DAY))!;
   tasks.update(todo.id, { needsKind: "review", needsText: "看看结论" });
   const parked = tasks.get(session("s-parked", 8 * DAY))!;
-  tasks.park(parked.id, undefined, "下周再说");
+  tasks.park(parked.id, Date.now() + DAY, "下周再说");
   const unread = tasks.get(session("s-unread", 8 * DAY))!;
   store.setUnread("s-unread", true);
   for (const task of [quiet, ready, withPr, busy, fresh, todo, parked, unread]) untouched(task.id, 8 * DAY);
   untouched(fresh.id, 2 * DAY);
-  // Ready by a merge: a day is enough.
-  untouched(ready.id, DAY);
   watch.sync();
   const doneBy = (id: string) => tasks.get(id)?.doneBy ?? null;
   assert.deepEqual(
@@ -147,6 +150,44 @@ test("the watch finishes a week-old quiet or ready task by itself, says nothing,
   watch.sync();
   await settle();
   assert.equal(store.conversation("s-ready")?.status, "archived");
+  watch.stop();
+  store.close();
+});
+
+test("a week after its last word, a task that waits on someone comes back to its person once, unless a follow-up looks after it", () => {
+  const { store, watch, tasks, sent, session, untouched } = setup("cleanup-waits");
+  // One reported to its assistant when it stopped: that was a week ago, and does not keep the question quiet.
+  session("s-waits", 8 * DAY, { followUp: true });
+  watch.listChanged([{ id: "s-waits", kind: "session", running: true }]);
+  store.addNote(TEST_MAIN, "session finished", "s-waits", "action");
+  watch.listChanged([{ id: "s-waits", kind: "session", running: false }]);
+  store.markNotesDelivered(store.claimNotes(TEST_MAIN).map((note) => note.id));
+  session("s-watched", 8 * DAY);
+  watch.sync();
+  for (const id of ["s-waits", "s-watched"]) {
+    tasks.update(id, { waitingOn: "等 Dana 核实数字" }, "session");
+    untouched(id, 8 * DAY);
+  }
+  const followUp = validateScheduleInput({
+    userId: TEST_USER,
+    id: "sch-1",
+    name: "Dana",
+    kind: "watch",
+    runAt: Date.now() + DAY,
+    prompt: "Look for her answer",
+  });
+  store.upsertSchedule({ ...followUp, userId: TEST_USER });
+  store.setScheduleTask("sch-1", "s-watched");
+  watch.sync();
+  watch.sync();
+  const asked = tasks.get("s-waits")!;
+  assert.deepEqual([asked.status.attention, asked.status.line, sent.length], ["yours", "A week without news: 等 Dana 核实数字", 1]);
+  assert.equal(tasks.get("s-watched")?.status.attention, "quiet");
+  // Looked after no more: it is asked about too.
+  store.disableTaskSchedules("s-watched");
+  watch.sync();
+  assert.equal(tasks.get("s-watched")?.status.attention, "yours");
+  assert.equal(sent.length, 2);
   watch.stop();
   store.close();
 });
@@ -276,17 +317,17 @@ test("a follow-up about a task: its result becomes the to-do and ends a park, it
   watch.sync();
   const saved = await save({ task: task.id });
   assert.deepEqual([saved.task, store.scheduleTask(saved.schedule.id)], [task.id, task.id]);
-  // Its result: the task's to-do, its park over, without a second notification (the follow-up's note was the one).
+  // Its result: the task's to-do, instead of what it waited on, without a second notification (the follow-up's note was the one).
   watch.followUpCame({ id: saved.schedule.id, userId: TEST_USER }, "Dana replied — the numbers are in the sheet");
   watch.sync();
   const back = tasks.get(task.id)!;
   assert.deepEqual(
-    [back.status.attention, back.status.reason, back.status.line, back.parkedAt, back.markedBy],
+    [back.status.attention, back.status.reason, back.status.line, back.waitingOn, back.markedBy],
     ["yours", "todo", "Dana replied — the numbers are in the sheet", null, "server"],
   );
   assert.equal(sent.length, 0);
   // Its person set it aside again; a follow-up that ran out says so, in its own words, and brings it back.
-  tasks.park(task.id, undefined, "等财务");
+  tasks.park(task.id, Date.now() + DAY, "等财务");
   const late = await save({ name: "Finance", task: task.id });
   const expired = watchExpiredNote("zh-CN");
   watch.followUpCame({ id: late.schedule.id, userId: TEST_USER }, expired);
