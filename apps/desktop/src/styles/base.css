@@ -30,13 +30,20 @@
   #root {
     isolation: isolate;
   }
+  /* The window itself never scrolls, not even by script: `hidden` alone still lets a list that takes focus before it is
+     placed (a select's, for one frame under the page) pull the whole page up to it. Clipped by the body, what is outside
+     the window is nothing to scroll to. */
+  html {
+    overflow: hidden;
+  }
   body {
+    position: relative;
     margin: 0;
     font: 13px / 1.5 var(--font);
     color: var(--ink);
     background: var(--page);
     -webkit-font-smoothing: antialiased;
-    overflow: hidden;
+    overflow: clip;
   }
   button {
     font: inherit;
