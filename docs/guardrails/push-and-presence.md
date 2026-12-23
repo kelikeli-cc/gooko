@@ -84,7 +84,7 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
   nothing and takes nothing off the phone.
 - **I13 The person's own time zone.** Quiet hours and the day that counts judged emergencies follow the IANA zone the
   person's devices report in `hello`, kept in the store (`src/time-zone.ts`); without one, the host's.
-- **I14 A reply from a notification is a person at the phone.** The iOS app sends it over a socket of its own
+- **I15 A reply from a notification is a person at the phone.** The iOS app sends it over a socket of its own
   (`apps/ios/Gooko/Network/ReplySender.swift`) that says `focused` with no conversation, so its `mark_read` counts
   (I12). It repeats the message under one key until the server answers, never under a new one.
 
@@ -129,4 +129,4 @@ APNs, or with the person's phone pushes off), then settle it if it is seen, else
   `test/pbt-push-crypto.test.ts`, `test/time-sensitive.test.ts`, `test/notifications.test.ts`, `test/pairing.test.ts` (I9)
 - `pnpm test:tear`: `test/models/push-routing.tear.ts` (an unread notice reaches the phone once nobody is at a
   desktop and the timers have run, whatever happened before: restarts, APNs outages, holds)
-- `pnpm verify:ios`: `apps/ios/GookoTests/PushCryptoTests.swift`, `apps/ios/GookoTests/ReplySenderTests.swift` (I14)
+- `pnpm verify:ios`: `apps/ios/GookoTests/PushCryptoTests.swift`, `apps/ios/GookoTests/ReplySenderTests.swift` (I15)
