@@ -5,7 +5,7 @@ import test from "node:test";
 import { loginIntro, loginStep, mayBeBlank, ownWay } from "../apps/desktop/src/views/settings/loginFlow.ts";
 import type { ModelLoginView, ModelProvider } from "../apps/desktop/src/views/settings/modelAuthTypes.ts";
 import { findNewlyPairedDeviceId } from "../apps/desktop/src/views/settings/pairDeviceDiff.ts";
-import { featuredSignIns, recommendedModel } from "../apps/desktop/src/views/setup/featuredSignIns.ts";
+import { featuredSignIns } from "../apps/desktop/src/views/setup/featuredSignIns.ts";
 import {
   hasAnySignIn,
   initialModelVerifyState,
@@ -17,6 +17,7 @@ import {
   visibleSetupSteps,
 } from "../apps/desktop/src/views/setup/modelVerifyState.ts";
 import type { ModelTest } from "../src/model-auth/types.ts";
+import { recommendedModel } from "../src/shared/recommended-model.ts";
 
 const MODELS: readonly PickerModelChoice[] = [
   { provider: "openai", id: "gpt-5", name: "GPT-5" },

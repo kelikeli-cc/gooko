@@ -20,6 +20,8 @@ export interface GreeterOptions {
    */
   readonly proven: (model: string) => boolean;
   readonly stopped: () => boolean;
+  /** The language to greet a person in, when known. */
+  readonly language?: (userId: string) => string | undefined;
   readonly retryMs?: number;
 }
 
@@ -35,6 +37,7 @@ export class Greeter {
   readonly #signedIn: () => Promise<readonly string[]>;
   readonly #proven: (model: string) => boolean;
   readonly #stopped: () => boolean;
+  readonly #language: (userId: string) => string | undefined;
   readonly #greeted = new Set<string>();
   readonly #waiting = new Set<string>();
   #providers?: { at: number; ids: Promise<readonly string[] | undefined> };
@@ -43,13 +46,14 @@ export class Greeter {
 
   readonly #retryMs: number;
 
-  constructor({ store, host, signedIn, proven, stopped, retryMs = BUSY_RETRY_MS }: GreeterOptions) {
+  constructor({ store, host, signedIn, proven, stopped, language = () => undefined, retryMs = BUSY_RETRY_MS }: GreeterOptions) {
     this.#retryMs = retryMs;
     this.#store = store;
     this.#host = host;
     this.#signedIn = signedIn;
     this.#proven = proven;
     this.#stopped = stopped;
+    this.#language = language;
   }
 
   schedule(convId: string, delayMs: number): void {
@@ -58,6 +62,15 @@ export class Greeter {
     this.#greeted.add(convId);
     this.#waiting.delete(convId);
     setTimeout(() => void this.#greet(convId), delayMs).unref();
+  }
+
+  /** At start: the ones without a message yet, gently one after another. */
+  scheduleNew(convIds: readonly string[]): void {
+    convIds
+      .filter((id) => !this.#store.hasMessages(id))
+      .forEach((id, i) => {
+        this.schedule(id, 1500 + i * 600);
+      });
   }
 
   /** Forgets a conversation (a new or deleted assistant), so it can be greeted again. */
@@ -102,7 +115,7 @@ export class Greeter {
       else this.#wait(convId);
       return;
     }
-    const model = this.#store.conversation(convId)?.model;
+    const { model, userId } = this.#store.conversation(convId) ?? {};
     const pokes = this.#pokes;
     if (!model || !this.#proven(model) || !(await this.#reachable(model))) {
       // Signed in meanwhile: ask again with a fresh list.
@@ -112,7 +125,10 @@ export class Greeter {
     }
     if (this.#stopped() || !this.#due(convId, false, false)) return;
     if (this.#host.isBusy(convId)) return void this.#greet(convId, tries);
-    await this.#host.internal(convId, "/gooko-greet").catch((error) => console.error(`greeting ${convId} failed:`, error));
+    const language = userId && this.#language(userId);
+    await this.#host
+      .internal(convId, language ? `/gooko-greet ${language}` : "/gooko-greet")
+      .catch((error) => console.error(`greeting ${convId} failed:`, error));
   }
 
   async #reachable(model: string): Promise<boolean> {

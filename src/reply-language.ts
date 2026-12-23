@@ -195,6 +195,15 @@ export function noteClientLanguage(store: Store, userId: string, language: Clien
 /** Last UI language reported by any of this person's connected clients, if known. */
 export const clientUiLanguage = (store: Store, userId: string): ClientLanguage | undefined => clientLanguage(store.kvGet(uiLangKey(userId)));
 
+/**
+ * The language of a first greeting: nothing was written yet, and Gooko's home was made before an app connected, so what
+ * the app is shown in decides. Undefined when no app said.
+ */
+export function greetingLanguage(home: Pick<GookoHome, "root">, store: Store, userId: string): string | undefined {
+  const ui = clientUiLanguage(store, userId);
+  return replyLanguageOf(home, store, userId) ?? (ui === "zh-CN" ? "Simplified Chinese" : ui === "en" ? "English" : undefined);
+}
+
 /** The language Gooko's own words to this person come in (notices, statuses): explicit reply language, else chat language, else app UI language. */
 export function personLanguage(home: Pick<GookoHome, "root">, store: Store, userId: string): ClientLanguage {
   const inferred = replyLanguageOf(home, store, userId);

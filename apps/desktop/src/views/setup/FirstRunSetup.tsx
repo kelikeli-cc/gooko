@@ -421,6 +421,11 @@ function ModelVerifyStep({
     [client, onModels],
   );
 
+  // Here the owner chooses and tests; the server, which does it for an install that left this for later, keeps out.
+  useEffect(() => {
+    void client.request("setup_skip", { step: "model", skip: false }).catch(() => undefined);
+  }, [client]);
+
   // Auto-test once only when the already-configured default model is reachable.
   const autoRanRef = useRef(false);
   useEffect(() => {

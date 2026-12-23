@@ -136,7 +136,12 @@ export function SetupGate({
       setLeaving(false);
     }
   }, [client]);
-  const onLeave = asked > 0 ? onLater : remote ? undefined : () => void leaveHost();
+  const leaveForLater = useCallback(() => {
+    // Until it is opened again, the server looks after the first model.
+    void client.request("setup_skip", { step: "model" }).catch(() => undefined);
+    onLater();
+  }, [client, onLater]);
+  const onLeave = asked > 0 ? leaveForLater : remote ? undefined : () => void leaveHost();
 
   // The first page's list is asked for along with the step, not after it.
   useEffect(() => {

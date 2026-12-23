@@ -36,7 +36,8 @@ import type { ConversationHost, Launch, SettledRun } from "./conversations.ts";
 import { cleanFilesTmpDir } from "./files/blobs.ts";
 import { Browsers, computerDriver, leaseView } from "./gooko/browsers.ts";
 import { handleGookoDialog } from "./gooko/dialog.ts";
-import { Greeter } from "./gooko/greeter.ts";
+import { createGreeting, type FirstModel } from "./gooko/first-model.ts";
+import type { Greeter } from "./gooko/greeter.ts";
 import {
   type ActiveRoutineRun,
   type CreateSession,
@@ -69,7 +70,6 @@ import { LeaseManager } from "./lease.ts";
 import { createMcpLive, type McpLive } from "./mcp/live.ts";
 import { devicesSnapshot } from "./members.ts";
 import { ModelAuthLive } from "./model-auth/live.ts";
-import { readModelTest } from "./model-auth/test.ts";
 import { mainOf } from "./people.ts";
 import {
   ensureProjectsGit,
@@ -167,6 +167,7 @@ export class Gooko {
   readonly #syncingSessions = new Set<string>();
   readonly #archivingSessions = new Set<string>();
   readonly #greeter: Greeter;
+  readonly #firstModel: FirstModel;
   readonly #autoGreet: boolean;
   readonly #status = new ConversationStatusTracker();
   readonly #wakeGate: WakeGate;
@@ -245,16 +246,18 @@ export class Gooko {
     this.#modelAuth = new ModelAuthLive(
       { home, store, host, push: this.push },
       (id, subject, text, details) => this.#noteTo(id, subject, text, { details }),
-      () => this.#greeter.poke(),
+      () => this.#firstModel.changed(),
     );
-    const signedIn = async () => (await this.#modelAuth.manager.providers()).filter((p) => p.configured).map((p) => p.id);
-    this.#greeter = new Greeter({
+    const greeting = createGreeting({
+      home,
       store,
       host,
-      signedIn,
-      proven: (model) => store.answeredBefore() || (readModelTest(home)?.ok === true && readModelTest(home)?.model === model),
+      providers: () => this.#modelAuth.manager.providers(),
+      assistants: () => this.assistants(),
       stopped: () => this.#stopController.signal.aborted || this.#draining,
     });
+    this.#greeter = greeting.greeter;
+    this.#firstModel = greeting.firstModel;
     this.#upkeep = new UpkeepCoordinator({
       home,
       store,
@@ -405,15 +408,9 @@ export class Gooko {
       slotFreed: (userId, excludeId) => this.#pump.slotFreed(userId, excludeId),
       askPushDue: (id, callId) => this.#notifyAsk(id, callId),
     });
-    // Greet any brand-new assistant conversations that have no messages yet (staggered gently after boot).
     if (this.#autoGreet) {
-      let greetOffset = 0;
-      for (const convId of [...mains, ...activeSpecialistConvIds]) {
-        if (!this.#store.hasMessages(convId)) {
-          this.#greeter.schedule(convId, 1500 + greetOffset * 600);
-          greetOffset += 1;
-        }
-      }
+      this.#greeter.scheduleNew([...mains, ...activeSpecialistConvIds]);
+      this.#firstModel.changed();
     }
     this.#warm = new WarmPool({
       home,
@@ -622,7 +619,7 @@ export class Gooko {
         mcpLogin: this.#mcp.login,
         mcp: this.#mcp,
         modelAuth: this.#modelAuth.manager,
-        modelsReady: () => this.#greeter.poke(),
+        modelsReady: () => this.#firstModel.changed(),
         browser: this.#browsers.for(client.userId),
         keepAwake: this.#keepAwake,
         secrets: this.#secrets.for(client.userId),
