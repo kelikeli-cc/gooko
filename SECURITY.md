@@ -39,8 +39,9 @@ Run Gooko on a Mac and a user account whose contents you are willing to let an a
   both sides run a password-authenticated key exchange over the digits and the certificate (CPace,
   `src/pairing-code.ts`): someone in between with another certificate fails, learns nothing to test guesses against, and
   the client accepts a certificate only after the server proved the code. A code works once and for 10 minutes, and 5
-  tries end it, from however many addresses; the most a stranger gets is 5 guesses at 7 secret digits, 1 in 2 million.
-  Someone who can reach the server can use the tries up, so that you need a new code or the QR code; they get nothing else.
+  tries end it, from however many addresses; the most a stranger gets at a code is 5 guesses at 7 secret digits, 1 in
+  2 million. Someone who can reach the server can use the tries up, so that you need a new code or the QR code; they get
+  nothing else.
 - While a pairing code can be used, a Mac that listens on every interface announces its name and address on the local
   network (Bonjour, `_gooko._tcp`), so that the other device finds it. It stops when the code is used or runs out. Nothing
   announced is trusted.

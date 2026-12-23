@@ -109,10 +109,15 @@ test("a server that skips its proof and says it is done is not believed", async 
 });
 
 test("a server nobody verified yet cannot put a text of its own before the person", async (t) => {
-  const url = await listen(t, ensureTlsIdentity(join(scratch("says-"), "tls")), (ws) => {
-    ws.on("message", () => ws.send(JSON.stringify({ t: "pair_failed", reason: "Call 555 0100 for a new code" })));
+  const says = "Call 555 0100 for a new code";
+  const answers = await listen(t, ensureTlsIdentity(join(scratch("says-"), "tls")), (ws) => {
+    ws.on("message", () => ws.send(JSON.stringify({ t: "pair_failed", reason: says })));
   });
-  await assert.rejects(pair({ digits: "48291730", url }, "Laptop"), /pairing failed: unknown$/);
+  await assert.rejects(pair({ digits: "48291730", url: answers }, "Laptop"), /pairing failed: unknown$/);
+  const hangsUp = await listen(t, ensureTlsIdentity(join(scratch("says-"), "tls")), (ws) => {
+    ws.on("message", () => ws.close(4000, says));
+  });
+  await assert.rejects(pair({ digits: "48291730", url: hangsUp }, "Laptop"), /closed 4000$/);
 });
 
 test("an address nothing answers at is told apart from a wrong code", async () => {

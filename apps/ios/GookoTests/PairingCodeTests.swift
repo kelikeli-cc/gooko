@@ -177,6 +177,17 @@ struct PairingCodeConnectionTests {
     }
 }
 
+@Suite("Short pairing code: the certificate learned")
+struct LearnedCertificateTests {
+    @Test("A second connection of the dial cannot swap the certificate the exchange proves")
+    func firstCertificateOnly() {
+        let learn = PinnedTLSDelegate.Expectation.learn
+        #expect(learn.takes("AA:01", first: nil))
+        #expect(learn.takes("AA:01", first: "AA:01"))
+        #expect(!learn.takes("BB:02", first: "AA:01"))
+    }
+}
+
 @Suite("Short pairing code: what is typed")
 struct PairingCodeTextTests {
     @Test("Reads the digits however they are spaced, and nothing else as digits")

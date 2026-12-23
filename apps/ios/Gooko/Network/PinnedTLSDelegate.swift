@@ -83,6 +83,16 @@ public final class PinnedTLSDelegate: NSObject, URLSessionDelegate, URLSessionWe
         /// Any certificate opens, and `presentedFingerprint` says which: only for pairing with a short code, whose
         /// exchange then proves it.
         case learn
+
+        /// Whether a connection may show this certificate. A dial can open a second connection (a redirect, a retry):
+        /// learning, only the first certificate counts, or the exchange could prove another than the socket's.
+        func takes(_ presented: String, first: String?) -> Bool {
+            switch self {
+            case .pinned(let fingerprint):
+                TLSFingerprint.constantTimeEquals(presented, TLSFingerprint.normalized(fingerprint))
+            case .learn: first == nil || first == presented
+            }
+        }
     }
 
     private let expected: Expectation
@@ -170,20 +180,29 @@ public final class PinnedTLSDelegate: NSObject, URLSessionDelegate, URLSessionWe
 
         let der = SecCertificateCopyData(leaf) as Data
         let presented = TLSFingerprint.sha256ColonHex(for: der)
-        let taken =
-            switch expected {
-            case .pinned(let fingerprint):
-                TLSFingerprint.constantTimeEquals(presented, TLSFingerprint.normalized(fingerprint))
-            case .learn: true
-            }
+        let taken = state.withLock { s in
+            guard expected.takes(presented, first: s.presented) else { return false }
+            s.presented = presented
+            return true
+        }
         if taken {
-            state.withLock { $0.presented = presented }
             // Pinning replaces CA/hostname verification: the TLS handshake proves key possession.
             completionHandler(.useCredential, URLCredential(trust: trust))
         } else {
             state.withLock { $0.mismatchedPresented = .some(presented) }
             completionHandler(.cancelAuthenticationChallenge, nil)
         }
+    }
+
+    /// The server redirects nowhere, and what was checked is this address's certificate.
+    public func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
     }
 
     public func urlSession(

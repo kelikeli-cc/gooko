@@ -314,7 +314,8 @@ function request<R extends ServerMessage>(
       }
       if (accept(reply)) finish(() => resolve(reply));
     };
-    const onClose = (code: number, reason: Buffer) => finish(() => reject(new Error(`closed ${code} ${reason}`)));
+    // The code alone: the reason is the other side's own text, and it may be nobody verified yet (`pairWithCode`).
+    const onClose = (code: number) => finish(() => reject(new Error(`closed ${code}`)));
     socket.on("message", onMessage);
     socket.once("close", onClose);
     try {
