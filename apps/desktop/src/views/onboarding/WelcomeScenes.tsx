@@ -95,9 +95,16 @@ function Task({ title, steps }: { title: string; steps: readonly { key: PlainMes
         ))}
       </span>
       <span {...stylex.props(styles.taskFoot)}>
-        <span {...stylex.props(styles.status, styles.busy, styles.at(over))}>{t("onboarding.preview.working")}</span>
+        <span {...stylex.props(styles.status, styles.busy, styles.at(over))}>
+          <span {...stylex.props(styles.mark, styles.flush)}>
+            <span {...stylex.props(styles.statusDot)} />
+          </span>
+          {t("onboarding.preview.working")}
+        </span>
         <span {...stylex.props(styles.status, styles.waiting, styles.fadeIn, styles.at(over))}>
-          <span {...stylex.props(styles.statusDot)} />
+          <span {...stylex.props(styles.mark, styles.flush)}>
+            <span {...stylex.props(styles.statusDot, styles.warn)} />
+          </span>
           {t("onboarding.preview.review")}
         </span>
       </span>
@@ -123,7 +130,7 @@ function AwayScene() {
           <span {...stylex.props(styles.fileRow)}>
             <span {...stylex.props(styles.found, styles.fadeIn, styles.at(2300))} />
             <span {...stylex.props(styles.fileArt)}>
-              <Icon icon={IconFileText} size={16} />
+              <Icon icon={IconFileText} size={15} />
             </span>
             <span {...stylex.props(styles.fileName)}>{t("onboarding.preview.awayFile")}</span>
           </span>
@@ -143,7 +150,9 @@ function AwayScene() {
         </Step>
         <span {...stylex.props(styles.attachment, styles.comeOver, styles.at(2480))}>
           <span {...stylex.props(styles.attachmentName)}>
-            <Icon icon={IconFileText} size={16} className={stylex.props(styles.quiet).className} />
+            <span {...stylex.props(styles.mark, styles.quiet)}>
+              <Icon icon={IconFileText} size={15} />
+            </span>
             {t("onboarding.preview.awayFile")}
           </span>
           <Points of={["onboarding.preview.point1", "onboarding.preview.point2", "onboarding.preview.point3"]} at={2800} />
@@ -163,7 +172,7 @@ function AwayScene() {
 const FileRow = ({ icon, width }: { icon: IconComponent; width: number }) => (
   <span {...stylex.props(styles.fileRow)}>
     <span {...stylex.props(styles.fileArt)}>
-      <Icon icon={icon} size={16} />
+      <Icon icon={icon} size={15} />
     </span>
     <span {...stylex.props(styles.line, styles.wide(`${width}px`))} />
   </span>
@@ -183,13 +192,11 @@ function DailyScene() {
             {t("onboarding.preview.dailyTime")}
           </span>
         </span>
-        <span {...stylex.props(styles.steps)}>
-          <Step underFace doneAt={1800}>
-            {t("onboarding.preview.dailyStep")}
-          </Step>
-        </span>
+        <Step underFace doneAt={1800}>
+          {t("onboarding.preview.dailyStep")}
+        </Step>
         <span {...stylex.props(styles.list, styles.fadeIn, styles.at(1950))}>
-          <Points of={["onboarding.preview.change1", "onboarding.preview.change2", "onboarding.preview.change3"]} at={2000} />
+          <Points underFace of={["onboarding.preview.change1", "onboarding.preview.change2", "onboarding.preview.change3"]} at={2000} />
         </span>
       </div>
       <Reply at={2900}>{t("onboarding.preview.dailyReply")}</Reply>
@@ -198,11 +205,13 @@ function DailyScene() {
 }
 
 /** Three short lines, each a little sooner after the last. */
-function Points({ of, at }: { of: readonly [PlainMessageKey, PlainMessageKey, PlainMessageKey]; at: number }) {
+function Points({ of, at, underFace }: { of: readonly [PlainMessageKey, PlainMessageKey, PlainMessageKey]; at: number; underFace?: boolean }) {
   const t = useT();
   return of.map((key, i) => (
     <span key={key} {...stylex.props(styles.point, styles.arrive, styles.at(at + [0, 180, 320][i]!))}>
-      <span {...stylex.props(styles.dot)} />
+      <span {...stylex.props(styles.mark, underFace && styles.underFace)}>
+        <span {...stylex.props(styles.dot)} />
+      </span>
       {t(key)}
     </span>
   ));
@@ -219,22 +228,22 @@ function Reply({ at, children }: { at: number; children: ReactNode }) {
 /** With no `at` it is there with what holds it. */
 function Step({ at, doneAt, underFace, children }: { at?: number; doneAt: number; underFace?: boolean; children: ReactNode }) {
   return (
-    <span {...stylex.props(styles.step, underFace && styles.underFace, at !== undefined && styles.arrive, at !== undefined && styles.at(at))}>
-      <Mark at={doneAt} />
+    <span {...stylex.props(styles.step, at !== undefined && styles.arrive, at !== undefined && styles.at(at))}>
+      <Mark at={doneAt} underFace={underFace} />
       {children}
     </span>
   );
 }
 
 /** A spinner until `at`, then a check in its place. */
-function Mark({ at }: { at: number }) {
+function Mark({ at, underFace }: { at: number; underFace?: boolean }) {
   return (
-    <span {...stylex.props(styles.mark)}>
+    <span {...stylex.props(styles.mark, underFace ? styles.underFace : styles.flush)}>
       <span {...stylex.props(styles.marked, styles.busy, styles.at(at))}>
         <Spinner size={14} />
       </span>
       <span {...stylex.props(styles.marked, styles.done, styles.at(at))}>
-        <Icon icon={IconCheckCircle2} size={16} />
+        <Icon icon={IconCheckCircle2} size={15} />
       </span>
     </span>
   );
