@@ -564,6 +564,12 @@ public struct ChatView: View {
                             isInputFocused: isInputFocused,
                             paused: queueEditor.isEditing
                         )
+                        .modifier(
+                            SharedContentReceiver(
+                                appState: appState, conversationId: conversationId, text: $draftText,
+                                isInputFocused: $isInputFocused, paused: queueEditor.isEditing,
+                                attach: handlePickedFiles)
+                        )
                         .task(
                             id: stagedAttachments.filter {
                                 $0.previewImage == nil
@@ -937,6 +943,7 @@ public struct ChatView: View {
         let result = await appState.sendCommand(conversation: conversationId, command: cmd, key: key)
         switch result {
         case .accepted, .duplicate:
+            appState.noteWritten(to: conversationId)
             store.clearSubmitted(for: conversationId, expectedText: rawDraft, submittedAttachmentIds: submittedIds)
             stagedAttachments = store.attachments(for: conversationId)
             pendingRetryKey = nil

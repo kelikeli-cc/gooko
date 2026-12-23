@@ -166,6 +166,18 @@ if (touchesAny((p) => p === "src/protocol.ts" || p === "apps/ios/Gooko/App/AppId
   }
 }
 
+// Handoff matches the two apps by the activity's type: the desktop's, the one the iOS app offers, and its Info.plist's.
+if (touchesAny((p) => p === "apps/desktop/electron/identity.json" || p === "apps/ios/project.yml" || p.endsWith("/HandoffActivity.swift"))) {
+  const { handoffActivity } = JSON.parse(readFileSync("apps/desktop/electron/identity.json", "utf8"));
+  const offered = /static let type = "([^"]+)"/.exec(readFileSync("apps/ios/Gooko/App/System/HandoffActivity.swift", "utf8"))?.[1];
+  const declared = readFileSync("apps/ios/project.yml", "utf8").includes(`- ${handoffActivity}\n`);
+  if (offered !== handoffActivity || !declared) {
+    fail(
+      `handoff: apps/desktop/electron/identity.json says ${handoffActivity}; HandoffActivity.swift and NSUserActivityTypes in apps/ios/project.yml must too`,
+    );
+  }
+}
+
 // File-size ratchet: keep business modules <= 800 lines (single-read agent context window) while locking existing
 // oversized files to their current ceiling (+30 line bugfix buffer) so debt only shrinks over time.
 // The iOS budgets were raised once when apps/ios adopted swift-format (apps/ios/.swift-format), which wraps long lines.

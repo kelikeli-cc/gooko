@@ -24,6 +24,7 @@ import type { ConnectionInfo, ConnectionStatus, SafePairLink } from "../src/clie
 import { acquireSingleInstance, blockWebviewAttachment, installPermissionPolicy } from "./desktop-policy.ts";
 import { applyDraftUpdate } from "./draft-snapshot.ts";
 import { destroyPinnedAgents, FileDiskCache, registerFileIpc, registerFileProtocol } from "./file-proxy.ts";
+import { createHandoff } from "./handoff.ts";
 import { HistoryCache } from "./history-cache.ts";
 import {
   createHistoryWriteQueue,
@@ -165,8 +166,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   let onlineDevices: readonly OnlineDeviceInfo[] = [];
   /** Safe metadata of the active pairing (never tokens or fingerprints). */
   let connectionInfo: ConnectionInfo | undefined;
-  /** The certificate of the server this app is paired with. */
-  /** A conversation a notification asked to open before a window existed; handed to the next window that asks. */
+  /** A conversation asked for from outside the window (`openConversation`) before one existed; handed to the next window that asks. */
   let pendingSelect: string | undefined;
   /** A `gooko://pair#...` link opened externally (including cold start); always confirmed in the UI before pairing. */
   let pendingPairLink: SafePairLink | undefined;
@@ -176,20 +176,18 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   let pairingBusy = false;
   /** The window's language, for the notifications this process shows (their quiet hours and on/off are the controller's). */
   let language = textLanguage();
+  /** The conversation on screen: the last one subscribed (as presence reports it, presence.ts). */
+  const viewing = () => [...subscribedConversations].at(-1);
   const notifications = createNotificationController({
     app,
     Notification,
     nativeImage,
     presetDir: path.join(dirname, "avatars"),
     isFocused: () => Boolean(win && !win.isDestroyed() && win.isFocused()),
-    // The conversation on screen: the last one subscribed (as presence reports it, presence.ts).
-    viewing: () => [...subscribedConversations].at(-1),
-    onOpenConversation: (conversationId) => {
-      pendingSelect = conversationId;
-      const shown = revealWindow();
-      if (shown) whenLoaded(shown, () => pendingSelect && toRenderer("gooko:select", pendingSelect));
-    },
+    viewing,
+    onOpenConversation: openConversation,
   });
+  const handoff = createHandoff({ app, paired: () => connection !== undefined, viewing, open: openConversation });
   const syncDockBadge = () => notifications.syncDockBadge(conversations, taskBoard.tasks, subscribedConversations);
 
   function isLoopbackHost(host: string): boolean {
@@ -207,6 +205,13 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     else win.show();
     win.focus();
     return win;
+  }
+
+  /** Opened from outside the window: a notification, or a conversation handed off from the iPhone. */
+  function openConversation(conversationId: string): void {
+    pendingSelect = conversationId;
+    const shown = revealWindow();
+    if (shown) whenLoaded(shown, () => pendingSelect && toRenderer("gooko:select", pendingSelect));
   }
 
   function captureWindowBounds() {
@@ -262,6 +267,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     pendingHistoryEpochs.clear();
     pendingDraftSaves.clear();
     subscribedConversations.clear();
+    handoff.sync();
     initialSubscribe.clearAll();
     droppedLiveWhileHidden = false;
     historyWrites.clear();
@@ -293,13 +299,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     if (shown) whenLoaded(shown, () => pendingPairLink && toRenderer("gooko:pairLink", pendingPairLink));
   }
 
-  function pairingLinkFromArgv(argv: readonly string[]): SafePairLink | undefined {
-    for (const arg of argv) {
-      const parsed = parseSafePairingLink(arg);
-      if (parsed) return parsed;
-    }
-    return undefined;
-  }
+  const pairingLinkFromArgv = (argv: readonly string[]): SafePairLink | undefined =>
+    argv.map((arg) => parseSafePairingLink(arg)).find((link) => link !== undefined);
 
   function handleSecondInstance(argv: readonly string[]): void {
     const parsed = pairingLinkFromArgv(argv);
@@ -323,6 +324,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       for (const conv of subscribedConversations) connection?.send({ t: "unsubscribe", conversation: conv });
     }
     subscribedConversations.clear();
+    handoff.sync();
     initialSubscribe.clearAll();
     droppedLiveWhileHidden = false;
   }
@@ -439,6 +441,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     });
     // Move out of the pairing screen immediately once credentials are saved, before `welcome` arrives.
     setStatus("connecting");
+    handoff.openAsked();
   }
 
   /** Only Gooko's own top-level page may call the bridge. */
@@ -571,6 +574,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       onSubscriptionsChanged: () => {
         syncDockBadge();
         presenceTracker.sync();
+        handoff.sync();
       },
     }),
   });

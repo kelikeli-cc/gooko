@@ -45,6 +45,11 @@
 	<string>Used to connect directly to the computer running Gooko on your local network.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Show recent photos and videos so you can choose which ones to attach to a message.</string>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>com.yikzero.gooko.conversation</string>
+		<string>INSendMessageIntent</string>
+	</array>
 	<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
 	<true/>
 	<key>UIBackgroundModes</key>

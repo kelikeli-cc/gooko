@@ -95,6 +95,15 @@ public final class GookoAppDelegate: NSObject, UIApplicationDelegate, UNUserNoti
     }
 
     public func application(
+        _ application: UIApplication, configurationForConnecting session: UISceneSession,
+        options: UIScene.ConnectionOptions
+    ) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
+        configuration.delegateClass = GookoSceneDelegate.self
+        return configuration
+    }
+
+    public func application(
         _ application: UIApplication,
         didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
     ) {

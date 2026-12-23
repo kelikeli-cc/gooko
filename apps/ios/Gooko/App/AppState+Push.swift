@@ -9,6 +9,7 @@ extension AppState {
         touchLRU(id)
         let wasSubscribed = subscribed.contains(id)
         subscriptionStack.append(id)
+        handoff.show(activeConversationId)
         if !vm.loaded {
             let cache = historyCache
             Task { [weak vm] in
@@ -30,6 +31,7 @@ extension AppState {
         if let idx = subscriptionStack.firstIndex(of: id) {
             subscriptionStack.remove(at: idx)
         }
+        handoff.show(activeConversationId)
         // Keep the live subscription intact when another view (e.g., same-conversation search jump) still holds it.
         guard !subscribed.contains(id) else {
             if connectionStatus == .connected {

@@ -133,6 +133,12 @@ struct RootTabsView: View {
             openOnHome(target, project: conversation?.project, isSession: conversation?.kind == "session")
             appState.pendingDeepLinkConversationId = nil
         }
+        .onChange(of: appState.pendingNewTask, initial: true) { _, asked in
+            guard asked else { return }
+            appState.pendingNewTask = false
+            showSettings = false
+            if newTaskSeed == nil { newTaskSeed = NewTaskSeed() }
+        }
     }
 
     private func openOnHome(_ id: String, project: String?, isSession: Bool) {

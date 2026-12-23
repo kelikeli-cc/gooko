@@ -16,7 +16,8 @@ const localesDir = join(root, "apps/desktop/src/locales");
 const desktopSrc = join(root, "apps/desktop/src");
 const electronMainText = join(root, "apps/desktop/electron/main-text.ts");
 const serverSrc = join(root, "src");
-const iosSrc = join(root, "apps/ios/Gooko");
+/** The app, and the share extension, which shows the app's own strings. */
+const iosSrc = ["Gooko", "GookoShareExtension"].map((name) => join(root, "apps/ios", name));
 const iosResources = join(root, "apps/ios/Gooko/Resources");
 /** Languages the project keeps complete: a missing key fails the check. Others fall back to English. */
 const COMPLETE = new Set(["zh-CN"]);
@@ -601,15 +602,18 @@ function checkIos(errors) {
   };
 
   checkStringsPair("InfoPlist.strings");
+  // Siri and Shortcuts read these in the system's language; their keys are the English text.
+  checkStringsPair("AppIntents.strings");
+  checkStringsPair("AppShortcuts.strings");
   const main = checkStringsPair("Localizable.strings");
-  if (!main || !existsSync(iosSrc)) return;
+  if (!main) return;
 
   const { iosEn } = main;
   const usedKeys = new Set();
   const dynamicPrefixes = new Set(["tool.verb."]);
   const swiftCallRe = /\bL10n\.(t|plural)\s*\(/g;
 
-  for (const file of walk(iosSrc, /\.swift$/)) {
+  for (const file of iosSrc.flatMap((dir) => walk(dir, /\.swift$/))) {
     const src = blankComments(readFileSync(file, "utf8"), { swift: true });
     const rel = relative(root, file);
     swiftCallRe.lastIndex = 0;

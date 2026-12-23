@@ -32,6 +32,10 @@ public final class AppState {
     public var pendingDeepLinkConversationId: String?
     /// A tapped mention chip: the conversation to go to from the one on screen (`HomeRoute.afterMention`).
     public var pendingMentionConversationId: String?
+    /// The new-task sheet was asked for from outside the app (`SystemEntry`).
+    var pendingNewTask = false
+    /// Shared from other apps, until their chat's composer takes them (`SharedContentReceiver`).
+    var pendingShares: [SharedItem] = []
     public var isPairing = false
     public var pairingError: String?
 
@@ -100,6 +104,10 @@ public final class AppState {
     /// Per-conversation in-flight `mark_read` watermarks so intermediate broadcasts don't flicker or swallow newer replies.
     @ObservationIgnored var pendingMarkReads: [String: PendingMarkRead] = [:]
     @ObservationIgnored var markReadGeneration: UInt64 = 0
+    @ObservationIgnored let handoff = HandoffActivity()
+    @ObservationIgnored var publishedAssistants: PublishedAssistants?
+    /// Taken from `pendingShares`, and perhaps not out of the inbox yet.
+    @ObservationIgnored var takenShares: Set<String> = []
 
     private static let statusGrace: Duration = .milliseconds(1200)
     /// Away this long, the host has dropped the silent socket (it pings every 25 s): reconnect instead of probing.
@@ -152,6 +160,7 @@ public final class AppState {
                 self.pairing = saved
                 initialPairing = saved
                 loadHomeCache()
+                collectShares()
                 // Start quiet: the cached list is on screen, and "连接中…" appears only if connecting takes a while.
                 self.presentedStatus = .connected
                 self.connectionStatus = .connecting
@@ -226,6 +235,7 @@ public final class AppState {
                 self.pairing = stored
                 self.pendingPairLink = nil
                 self.pendingDeepLinkConversationId = nil
+                self.pendingNewTask = false
                 PushBridge.shared.consumePendingConversationId()
                 self.connectionStatus = .connecting
                 await self.connection.start(with: stored)
@@ -296,6 +306,7 @@ public final class AppState {
         pendingDeepLinkConversationId = nil
         PushBridge.shared.consumePendingConversationId()
         forgetRecentAssistants()
+        withdrawAssistants()
         pairing = nil
         activeURL = nil; activeRouteKind = nil; rttMs = nil
         conversations = []; projects = []; assistants = []; board.clear(cacheURL?.appendingPathExtension("tasks"))
