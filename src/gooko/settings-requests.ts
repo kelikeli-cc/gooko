@@ -372,6 +372,12 @@ export async function handleSettingsRequest(ctx: GookoRequestContext, method: Me
       await ctx.browser.stop();
       return ctx.automationStatus();
     }
+    case "computer_install":
+      ctx.computer.install();
+      return ctx.automationStatus();
+    case "computer_grant":
+      ctx.computer.grant();
+      return ctx.automationStatus();
     case "computer_check_permissions":
       return ctx.automationStatus();
     default:

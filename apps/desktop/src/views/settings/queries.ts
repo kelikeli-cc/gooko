@@ -62,7 +62,7 @@ export const automationQuery = (client: GookoClient) =>
 /** An automation request that answers with the whole status (saving a switch, opening or stopping the browser). */
 export function useAutomationAction<P extends Record<string, unknown>>(
   client: GookoClient,
-  method: Extract<RequestMethod, "save_automation_settings" | "browser_open_login" | "browser_stop">,
+  method: Extract<RequestMethod, "save_automation_settings" | "browser_open_login" | "browser_stop" | "computer_install" | "computer_grant">,
 ) {
   const queryClient = useQueryClient();
   return useMutation({

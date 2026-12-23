@@ -1,7 +1,7 @@
 // Where a person's browser keeps its profile, and the state of the processes on it: what cua-driver decides
 // (its `profile_root`) and what Chrome leaves behind when it is killed.
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { writeFileAtomic } from "./atomic-write.ts";
@@ -33,8 +33,13 @@ export function markProfileExitedCleanly(profileDir: string): void {
   }
 }
 
-/** The Chrome the dedicated browser runs on macOS (elsewhere the driver picks a browser it trusts). */
-export const CHROME_APP = "/Applications/Google Chrome.app";
+/** The browsers cua-driver starts for the dedicated one on macOS, in its order (elsewhere it picks one it trusts). */
+const BROWSER_APPS = ["Google Chrome", "Microsoft Edge", "Brave Browser"] as const;
+
+/** Whether one of them is there. */
+export function hasDedicatedBrowser(applications = "/Applications"): boolean {
+  return BROWSER_APPS.some((name) => existsSync(join(applications, `${name}.app`)));
+}
 
 /** Where cua-driver keeps a named isolated profile (its `profile_root`, per platform). */
 export function cuaProfileDir(name: string, platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env): string {

@@ -31,9 +31,8 @@ import { NotesBackgroundSource } from "./background/notes-source.ts";
 import { type BackgroundPump, createHostBackgroundPump } from "./background/pump.ts";
 import { type ClientLanguage, clientError, pick } from "./client-errors.ts";
 import { REFUSALS } from "./command-refusals.ts";
-import { ComputerController } from "./computer-control.ts";
+import { ComputerController, type DriverSetup } from "./computer-control.ts";
 import type { ConversationHost, Launch, SettledRun } from "./conversations.ts";
-import type { CuaDaemonKeeper } from "./cua-daemon.ts";
 import { cleanFilesTmpDir } from "./files/blobs.ts";
 import { Browsers, computerDriver, leaseView } from "./gooko/browsers.ts";
 import { handleGookoDialog } from "./gooko/dialog.ts";
@@ -199,7 +198,7 @@ export class Gooko {
       autoGreet?: boolean;
       wakeDebounceMs?: number;
       secrets?: SecretVaults;
-      cuaDaemon?: CuaDaemonKeeper | undefined;
+      driver?: Pick<DriverSetup, "daemon" | "app">;
     } = {},
   ) {
     this.#home = home;
@@ -220,7 +219,7 @@ export class Gooko {
       this.#browsers.computerPeople((id) => this.#host.isRunning(id)),
       this.hostActivity,
       {
-        daemon: options.cuaDaemon,
+        ...options.driver,
         // A conversation gets the tools when its Pi starts: the ones open now start again, between their turns.
         installed: () => void Promise.allSettled(this.#host.list().map((c) => this.#host.recycle(c.id))),
       },
@@ -636,6 +635,7 @@ export class Gooko {
         modelsReady: () => this.#firstModel.changed(),
         firstModel: this.#firstModel,
         browser: this.#browsers.for(client.userId),
+        computer: this.#computer,
         keepAwake: this.#keepAwake,
         secrets: this.#secrets.for(client.userId),
         syncingSessions: this.#syncingSessions,

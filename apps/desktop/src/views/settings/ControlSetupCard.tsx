@@ -1,12 +1,11 @@
-// Settings → Browser & computer: the steps on the host that are left before Gooko can use them, ticked as they get done
-// (the page asks again by itself). Here on the host Terminal is opened with the installer; on another computer the
-// command is copied there, through Screen Sharing.
+// Settings → Browser & computer: what is left before Gooko can use them, ticked as it gets done (the page asks again by
+// itself). The server installs the driver itself and has macOS ask for the permissions; one from before it could gets
+// the command to copy.
 
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
-import { toast } from "@/components/ui/Toaster";
 import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
 import { IconCheckCircle2, IconSquareArrowTopRight } from "@/icons/central";
 import { colors } from "@/theme/tokens.stylex";
@@ -15,6 +14,7 @@ import { type AutomationStatusResponse, type GookoClient, useClient } from "../.
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import type { ControlStep, ControlStepId } from "./controlSetup.ts";
+import { errorText, useAutomationAction } from "./queries.ts";
 import { SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 
@@ -39,16 +39,24 @@ export function ControlSetupCard({
 }) {
   const t = useT();
   const isLocal = useClient(client, () => client.isLocal);
-  const [inTerminal, setInTerminal] = useState(false);
+  const install = useAutomationAction(client, "computer_install");
+  const grant = useAutomationAction(client, "computer_grant");
+  // macOS shows its Screen Recording prompt only once ever: from the first click on, the way to its settings stays.
+  const [asked, setAsked] = useState(false);
   const { copied, copy } = useCopyFeedback();
   const now = steps.find((step) => !step.done)?.id;
 
-  const install = async () => {
-    if (await client.installComputerControl()) setInTerminal(true);
-    else toast.error(t("automation.setup.installFailed"));
-  };
+  const onError = (error: unknown) => client.showError(errorText(error));
+  const { setup } = computer;
+  const state = setup?.install;
+  const failed = state?.phase === "failed" ? state.reason : undefined;
+  const installing = install.isPending || (state !== undefined && !failed);
+  const granting = grant.isPending || setup?.granting === true;
+  // An older server, or a driver that cannot be asked for: only the switches in System Settings are left.
+  const manual = !setup || setup.manual === true;
+
   const copyButton = (
-    <Button size="sm" variant={isLocal ? "ghost" : "primary"} onClick={() => void copy(CUA_DRIVER_INSTALL)}>
+    <Button size="sm" variant={setup ? "ghost" : "primary"} onClick={() => void copy(CUA_DRIVER_INSTALL)}>
       {copied ? t("session.copied") : t("automation.setup.copyCommand")}
     </Button>
   );
@@ -64,39 +72,70 @@ export function ControlSetupCard({
       </Button>
     );
 
+  const driverText = (): string => {
+    if (!setup) return isLocal ? t("automation.setup.driverCopy") : t("automation.setup.driverRemote", { host: hostName });
+    if (failed && !isLocal) {
+      if (failed === "download") return t("automation.setup.failedDownloadRemote", { host: hostName });
+      if (failed === "permission") return t("automation.setup.failedPermissionRemote", { host: hostName });
+      return t("automation.setup.failedOtherRemote", { host: hostName });
+    }
+    if (failed === "download") return t("automation.setup.failedDownload");
+    if (failed === "permission") return t("automation.setup.failedPermission");
+    if (failed) return t("automation.setup.failedOther");
+    if (state?.phase === "downloading") return t("automation.setup.downloading", { percent: state.percent });
+    if (state?.phase === "installing") return t("automation.setup.installing");
+    return isLocal ? t("automation.setup.driverWhy") : t("automation.setup.driverWhyRemote", { host: hostName });
+  };
+  const permissionsText = (): string => {
+    const host = { host: hostName };
+    if (computer.installed && manual) return isLocal ? t("automation.setup.permissionsManual") : t("automation.setup.permissionsManualRemote", host);
+    if (computer.installed && (granting || asked)) return isLocal ? t("automation.setup.permissionsAsked") : t("automation.setup.permissionsAskedRemote", host);
+    return isLocal ? t("automation.setup.permissionsWhy") : t("automation.setup.permissionsRemote", host);
+  };
   const rows: Record<ControlStepId, { title: string; text: string; action?: ReactNode }> = {
     driver: {
       title: t("automation.setup.driver"),
-      text: !isLocal ? t("automation.setup.driverRemote", { host: hostName }) : t(inTerminal ? "automation.setup.driverWaiting" : "automation.setup.driverWhy"),
-      action: isLocal ? (
-        <>
-          {copyButton}
-          <Button size="sm" variant={inTerminal ? "secondary" : "primary"} onClick={() => void install()}>
-            {t(inTerminal ? "automation.setup.installAgain" : "automation.setup.install")}
-          </Button>
-        </>
-      ) : (
+      text: driverText(),
+      action: !setup ? (
         <>
           {screenSharing}
           {copyButton}
         </>
+      ) : (
+        !installing && (
+          <>
+            {failed === "other" && screenSharing}
+            {failed === "other" && copyButton}
+            <Button size="sm" variant="primary" onClick={() => install.mutate({}, { onError })}>
+              {failed ? t("settings.retry") : t("automation.setup.install")}
+            </Button>
+          </>
+        )
       ),
     },
     permissions: {
       title: t("automation.setup.permissions"),
-      text: isLocal ? t("automation.setup.permissionsWhy") : t("automation.setup.permissionsRemote", { host: hostName }),
-      action: isLocal ? (
+      text: permissionsText(),
+      action: (
         <>
-          {pane("accessibility", t("automation.permAccessibility"))}
-          {pane("screenRecording", t("automation.permScreen"))}
+          {!isLocal && screenSharing}
+          {isLocal && (granting || asked || manual) && (
+            <>
+              {pane("accessibility", t("automation.permAccessibility"))}
+              {pane("screenRecording", t("automation.permScreen"))}
+            </>
+          )}
+          {!manual && !granting && (
+            <Button size="sm" variant="primary" onClick={() => grant.mutate({}, { onError, onSuccess: () => setAsked(true) })}>
+              {t("automation.setup.permissionsAsk")}
+            </Button>
+          )}
         </>
-      ) : (
-        screenSharing
       ),
     },
-    chrome: {
-      title: t("automation.setup.chrome"),
-      text: isLocal ? t("automation.setup.chromeWhy") : t("automation.setup.chromeRemote", { host: hostName }),
+    browser: {
+      title: t("automation.setup.browser"),
+      text: isLocal ? t("automation.setup.browserWhy") : t("automation.setup.browserRemote", { host: hostName }),
       action: isLocal && (
         <Button
           size="sm"
@@ -104,7 +143,7 @@ export function ControlSetupCard({
           icon={<Icon icon={IconSquareArrowTopRight} size={14} />}
           onClick={() => window.open(CHROME_URL, "_blank", "noopener,noreferrer")}
         >
-          {t("automation.setup.chromeGet")}
+          {t("automation.setup.browserGet")}
         </Button>
       ),
     },
@@ -128,7 +167,7 @@ export function ControlSetupCard({
                 <span {...stylex.props(styles.mark)} role="img" aria-label={t(done ? "automation.setup.done" : "automation.setup.todo")}>
                   {done ? (
                     <Icon icon={IconCheckCircle2} size={16} />
-                  ) : id === "driver" && inTerminal ? (
+                  ) : (id === "driver" && installing) || (id === "permissions" && granting) ? (
                     <Spinner size={14} />
                   ) : (
                     <span {...stylex.props(styles.todo, id === now && styles.now)} />

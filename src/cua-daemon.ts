@@ -75,7 +75,11 @@ blocked_chord if {
 
 const xml = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
-/** The daemon's LaunchAgent, as cua-driver's docs describe it, with the policy in its environment. */
+/**
+ * The daemon's LaunchAgent, as cua-driver's docs describe it, with the policy in its environment. Without its
+ * permissions gate: that one refuses the browser's tools too, which need no permission, and opens a guide of its own.
+ * What does need them Gooko refuses itself (src/computer-control.ts).
+ */
 export function daemonPlist(bin: string, policyPath: string, logPath: string): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -88,11 +92,14 @@ export function daemonPlist(bin: string, policyPath: string, logPath: string): s
   <array>
     <string>${xml(bin)}</string>
     <string>serve</string>
+    <string>--no-permissions-gate</string>
   </array>
   <key>EnvironmentVariables</key>
   <dict>
     <key>CUA_DRIVER_POLICY_FILE</key>
     <string>${xml(policyPath)}</string>
+    <key>CUA_DRIVER_RS_TELEMETRY_ENABLED</key>
+    <string>0</string>
   </dict>
   <key>RunAtLoad</key>
   <true/>
@@ -257,6 +264,19 @@ export async function ensureCuaDaemon(serverDir: string, bin: string): Promise<s
   return "restarted with the policy";
 }
 
+/** Starts Gooko's own daemon again, for the permissions macOS gave the app since; false when it did not (or is not Gooko's). */
+export async function restartCuaDaemon(bin: string): Promise<boolean> {
+  const plist = readOr(join(homedir(), "Library", "LaunchAgents", `${CUA_DAEMON_LABEL}.plist`));
+  if (!plist?.includes(MARK)) return false;
+  const before = (await status(bin)).pid;
+  const asked = await execFileAsync("launchctl", ["kickstart", "-k", `gui/${process.getuid?.() ?? 501}/${CUA_DAEMON_LABEL}`], { timeout: 10_000 }).then(
+    () => true,
+    () => false,
+  );
+  // The old one still answers for a moment after it was told to stop.
+  return asked && (await until(async () => ((now) => now.running && now.pid !== before)(await status(bin)), 15_000));
+}
+
 /** The driver's permissions as its own app has them; asks for nothing. Undefined: it did not say. */
 export async function driverPermissions(bin: string): Promise<{ accessibility: boolean; screenRecording: boolean } | undefined> {
   try {
@@ -287,6 +307,10 @@ export class CuaDaemonKeeper {
   /** Whether this driver's daemon was looked after. */
   has(bin: string): boolean {
     return this.#done.has(bin);
+  }
+
+  restart(bin: string): Promise<boolean> {
+    return restartCuaDaemon(bin);
   }
 
   /** The driver is gone: one installed again there is another one. */

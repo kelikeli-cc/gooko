@@ -5,7 +5,7 @@ import { execFile, spawn } from "node:child_process";
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statfsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { CHROME_APP } from "../browser-control.ts";
+import { hasDedicatedBrowser } from "../browser-profile.ts";
 import { findCuaDriverBinary } from "../computer-control.ts";
 import type { FilesStoreStats } from "../files/gc.ts";
 import type { GookoHome } from "../home.ts";
@@ -89,7 +89,7 @@ export async function optionalTools(env: NodeJS.ProcessEnv = process.env): Promi
     agentDevice: onPath("agent-device", path),
     cuaDriver: cua !== undefined,
     ...(cuaVersion ? { cuaDriverVersion: cuaVersion } : {}),
-    chrome: existsSync(CHROME_APP),
+    chrome: hasDedicatedBrowser(),
     ffmpeg: onPath("ffmpeg", path) && onPath("ffprobe", path),
   };
 }
@@ -122,7 +122,9 @@ function optionalChecks(tools: OptionalTools, reinstall: string, l: (en: string,
             detail: l("Optional, not installed: PR follow-up is off and agents can’t open pull requests", "可选，尚未安装：不会跟进 PR，助手也无法开 PR"),
             hint: l(`Install gh (https://cli.github.com), run gh auth login, ${restart}`, `安装 gh（https://cli.github.com）并运行 gh auth login，${restart}`),
           };
-  const browserMissing = [!tools.cuaDriver && "cua-driver", !tools.chrome && "Google Chrome"].filter(Boolean).join(l(" and ", " 和 "));
+  const browserMissing = [!tools.cuaDriver && "cua-driver", !tools.chrome && l("Google Chrome (or Edge, Brave)", "Google Chrome（或 Edge、Brave）")]
+    .filter(Boolean)
+    .join(l(" and ", " 和 "));
   const computer = line(
     "computer-control",
     l("Computer control", "电脑操控"),
@@ -166,7 +168,7 @@ function optionalChecks(tools: OptionalTools, reinstall: string, l: (en: string,
       "browser-control",
       l("Browser control", "浏览器操控"),
       tools.cuaDriver && tools.chrome,
-      l("cua-driver and Google Chrome found", "已找到 cua-driver 和 Google Chrome"),
+      l("cua-driver and a browser for it found", "已找到 cua-driver 和可用的浏览器"),
       l(`Optional, needs ${browserMissing}: agents can’t use a signed-in browser of their own`, `可选，缺少 ${browserMissing}：助手无法使用自己的已登录浏览器`),
       l("Install what is missing; Settings → Browser & computer use shows how", "装上缺少的部分，方法见「设置 → 浏览器与电脑操控」"),
     ),

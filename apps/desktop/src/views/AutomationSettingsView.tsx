@@ -34,8 +34,12 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const owner = useClient(client, () => client.selfInfo?.user.role !== "member");
   const statusQuery = useQuery({
     ...automationQuery(client),
-    // Something is still to be set up on the host: seen as soon as it is done, without a refresh.
-    refetchInterval: (query) => (owner && query.state.data && controlSteps(query.state.data).length > 0 ? 3_000 : false),
+    // Something is still to be set up on the host: seen as soon as it is done, without a refresh. A download moves on.
+    refetchInterval: ({ state: { data } }) => {
+      if (!owner || !data || controlSteps(data).length === 0) return false;
+      const phase = data.computer.setup?.install?.phase;
+      return phase && phase !== "failed" ? 1_000 : 3_000;
+    },
   });
   const status = statusQuery.data;
   const loading = statusQuery.isPending && statusQuery.isFetching;
@@ -296,6 +300,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
 
                   {computer.installed &&
                     computer.settings.enabled &&
+                    cuaPermsReady &&
                     !computer.error &&
                     computer.healthHints &&
                     computer.healthHints.length > 0 &&

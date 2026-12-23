@@ -357,7 +357,6 @@ export interface MessageParams {
   "modelAuth.titleKey": { readonly name: string | number };
   "automation.setup.driverRemote": { readonly host: string | number };
   "automation.setup.permissionsRemote": { readonly host: string | number };
-  "automation.setup.chromeRemote": { readonly host: string | number };
   "modelAuth.piLinkOffRemote": { readonly host: string | number };
   "modelAuth.introKeyRemote": { readonly host: string | number };
   "modelAuth.onHost": { readonly host: string | number };
@@ -376,4 +375,12 @@ export interface MessageParams {
   "setup.networkWhySystemRemote": { readonly host: string | number };
   "setup.networkWhyTestRemote": { readonly host: string | number };
   "starter.project.folderPermHintRemote": { readonly host: string | number; readonly name: string | number };
+  "automation.setup.driverWhyRemote": { readonly host: string | number };
+  "automation.setup.downloading": { readonly percent: string | number };
+  "automation.setup.browserRemote": { readonly host: string | number };
+  "automation.setup.failedDownloadRemote": { readonly host: string | number };
+  "automation.setup.failedPermissionRemote": { readonly host: string | number };
+  "automation.setup.failedOtherRemote": { readonly host: string | number };
+  "automation.setup.permissionsAskedRemote": { readonly host: string | number };
+  "automation.setup.permissionsManualRemote": { readonly host: string | number };
 }

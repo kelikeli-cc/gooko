@@ -8,11 +8,11 @@
 // (pages stay), start it again in the same session once it is gone (one launch per call at most), and end the session
 // only when something else holds the profile. An action the driver may have done is never sent twice.
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 import { collectDownloads, folderNames } from "./browser-download.ts";
-import { alive, CHROME_APP, cuaProfileDir, exists, markProfileExitedCleanly } from "./browser-profile.ts";
+import { alive, cuaProfileDir, exists, hasDedicatedBrowser, markProfileExitedCleanly } from "./browser-profile.ts";
 import {
   BINDING_CODES,
   BROWSER_TOOLS,
@@ -32,7 +32,7 @@ import { ClientError, clientError } from "./client-errors.ts";
 import type { LeaseInfo, LeaseManager, ResourceName } from "./lease.ts";
 
 // Where they were before the split: the doctor and the tests import them from here.
-export { BROWSER_TOOLS, CHROME_APP, cuaProfileDir, markProfileExitedCleanly };
+export { BROWSER_TOOLS, cuaProfileDir, hasDedicatedBrowser, markProfileExitedCleanly };
 
 const execFileAsync = promisify(execFile);
 
@@ -68,7 +68,7 @@ export interface BrowserDriver {
 
 export interface BrowserStatus {
   readonly available: boolean;
-  /** Google Chrome is on the host (`available` also wants the driver). */
+  /** A browser the driver can use is on the host (`available` also wants the driver). */
   readonly chrome: boolean;
   readonly running: boolean;
   readonly profileDir: string;
@@ -144,6 +144,19 @@ class BindError extends ClientError {
     super(`Couldn’t connect to the browser: ${text.slice(0, 300)}`, `无法连接到浏览器：${text.slice(0, 300)}`);
     this.code = code ?? (/no CDP target correlates/.test(text) ? "browser_wrong_target_refused" : undefined);
   }
+}
+
+/** It came to the front; only which window has the focus could not be read, which takes the Accessibility permission. */
+function broughtUnverified({ code, data }: DriverResult): boolean {
+  if (code !== "bring_to_front_exact_window_unverified") return false;
+  const seen = data as
+    | {
+        process_activated?: boolean;
+        exact_window_effect?: { front_in_process_on_display?: boolean };
+        observed?: { focused_window_id?: number | null };
+      }
+    | undefined;
+  return seen?.process_activated === true && seen.exact_window_effect?.front_in_process_on_display === true && seen.observed?.focused_window_id === null;
 }
 
 /** A running browser that lists no window at all. */
@@ -236,7 +249,7 @@ export class BrowserController {
 
   status(): BrowserStatus {
     const running = this.#bound !== undefined && alive(this.#bound.pid);
-    const chrome = process.platform !== "darwin" || existsSync(CHROME_APP);
+    const chrome = process.platform !== "darwin" || hasDedicatedBrowser();
     return {
       available: this.#driver.installed() && chrome,
       chrome,
@@ -333,6 +346,7 @@ export class BrowserController {
       for (let attempt = 0; ; attempt += 1) {
         const front = await this.#call("bring_to_front", { pid: bound.pid, window_id: bound.windowId }, evidenceDir);
         if (front.ok && (front.data as { activated?: boolean } | undefined)?.activated !== false) return this.status();
+        if (broughtUnverified(front)) return this.status();
         if (attempt === 1) {
           throw clientError(`Couldn’t bring the browser to the front: ${front.text.slice(0, 300)}`, `无法将浏览器切到前台：${front.text.slice(0, 300)}`);
         }
