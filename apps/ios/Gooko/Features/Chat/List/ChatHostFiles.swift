@@ -105,22 +105,39 @@ final class HostFileOpener {
         presenter: @escaping () -> UIViewController?,
         then: @escaping (_ url: URL, _ copy: Bool) -> Void
     ) {
+        fetch(name: file.name, presenter: presenter) { onProgress in
+            try await appState.openFile(
+                fileId: file.fileId, sourcePath: file.sourcePath, displayName: file.name, onProgress: onProgress)
+        } then: {
+            then($0.file, $0.copy)
+        }
+    }
+
+    /// Runs `load` behind the sheet, which can cancel it, and hands over what it gave.
+    func fetch<Fetched: Sendable>(
+        name: String,
+        presenter: @escaping () -> UIViewController?,
+        load: @escaping @MainActor (_ onProgress: @escaping @MainActor (Double) -> Void) async throws -> Fetched,
+        then: @escaping (Fetched) -> Void
+    ) {
         task?.cancel()
         reveal?.cancel()
-        let sheet = HostFileLoadingController(name: file.name)
+        let sheet = HostFileLoadingController(name: name)
         // Cancelled with the download (here, Cancel, or the next file), so a late sheet never shows for a file gone.
         let reveal = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(350))
             if !Task.isCancelled { presenter()?.present(sheet, animated: true) }
         }
+        // A phone that locks itself stops the download.
+        UIApplication.shared.isIdleTimerDisabled = true
         let task = Task { @MainActor in
+            // One cancelled for the next file leaves this to that one.
+            defer { if !Task.isCancelled { UIApplication.shared.isIdleTimerDisabled = false } }
             do {
-                let fetched = try await appState.openFile(
-                    fileId: file.fileId, sourcePath: file.sourcePath, displayName: file.name
-                ) { sheet.progress = $0 }
+                let fetched = try await load { sheet.progress = $0 }
                 reveal.cancel()
                 guard !Task.isCancelled else { return sheet.finish(then: nil) }
-                sheet.finish { then(fetched.file, fetched.copy) }
+                sheet.finish { then(fetched) }
             } catch {
                 reveal.cancel()
                 guard !Task.isCancelled else { return sheet.finish(then: nil) }
@@ -131,6 +148,7 @@ final class HostFileOpener {
         sheet.onCancel = {
             reveal.cancel()
             task.cancel()
+            UIApplication.shared.isIdleTimerDisabled = false
         }
         self.task = task
         self.reveal = reveal
@@ -216,11 +234,17 @@ private final class HostFileItem: NSObject, QLPreviewItem {
 final class HostFileLoadingController: UIViewController {
     var onCancel: (() -> Void)?
     var progress: Double = 0 {
-        didSet { bar.setProgress(Float(progress), animated: true) }
+        didSet {
+            guard !finished else { return }
+            spinner.stopAnimating()
+            bar.isHidden = false
+            bar.setProgress(Float(progress), animated: true)
+        }
     }
 
     private let name: String
     private let bar = UIProgressView(progressViewStyle: .default)
+    private let spinner = UIActivityIndicatorView(style: .medium)
     private let status = UILabel()
     private let button = UIButton(configuration: .gray())
     private var appeared = false
@@ -250,7 +274,13 @@ final class HostFileLoadingController: UIViewController {
         title.text = name
         title.font = .preferredFont(forTextStyle: .headline)
         title.lineBreakMode = .byTruncatingMiddle
-        let header = UIStackView(arrangedSubviews: [icon, title])
+        // Beside the name until it is known how far the download is; of some it never is.
+        spinner.setContentHuggingPriority(.required, for: .horizontal)
+        if progress == 0 {
+            bar.isHidden = true
+            spinner.startAnimating()
+        }
+        let header = UIStackView(arrangedSubviews: [icon, title, spinner])
         header.spacing = 8
         header.alignment = .center
         status.font = .preferredFont(forTextStyle: .footnote)
@@ -296,6 +326,7 @@ final class HostFileLoadingController: UIViewController {
         isModalInPresentation = false
         loadViewIfNeeded()
         bar.isHidden = true
+        spinner.stopAnimating()
         status.text = message
         status.textColor = .label
         button.configuration?.title = L10n.t("common.close")

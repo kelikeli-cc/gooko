@@ -133,6 +133,7 @@
     "onboarding": "First-run welcome screen: run on this computer or connect to another one",
     "pair": "Pairing screen error and status messages",
     "picker": "Model and thinking-effort popover picker",
+    "dataExport": "Settings → Updates & about: exporting the person's own data as a ZIP",
     "project": "Project settings page and add-project dialog (Git, scripts, env vars, actions, secrets)",
     "queue": "Message queue panel above the composer while the assistant is busy",
     "receipt": "Compact receipt pill under assistant replies showing background updates it saved",

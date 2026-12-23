@@ -10,7 +10,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { Switch } from "@/components/ui/Switch";
 import { IconCalendar, IconCheckCircle2, IconCrossMedium, IconLayersTwo, IconSquareArrowTopRight } from "@/icons/central";
 import { colors } from "@/theme/tokens.stylex";
-import type { AutomationControlSettings, MacAppId, MacAppStatus, MacAppsStatus, McpRoleScope } from "../../../../../src/protocol.ts";
+import type { AutomationControlSettings, MacAppId, MacAppStatus, MacAppsStatus } from "../../../../../src/protocol.ts";
 import type { GookoClient } from "../../client.ts";
 import { friendlyDeviceName } from "../../deviceName.ts";
 import { useHostPlace } from "../../hostPlace.ts";

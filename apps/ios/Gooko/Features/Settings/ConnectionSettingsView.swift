@@ -204,6 +204,12 @@ public struct ConnectionSettingsView: View {
             }
 
             NavigationLink {
+                DataExportView(appState: appState)
+            } label: {
+                SettingsRowLabel(title: L10n.t("export.title"), systemImage: "square.and.arrow.up")
+            }
+
+            NavigationLink {
                 AdvancedDiagnosticsView(appState: appState)
             } label: {
                 SettingsRowLabel(title: L10n.t("settings.section.diagnostics"), systemImage: "stethoscope")

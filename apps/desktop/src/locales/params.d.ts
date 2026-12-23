@@ -221,6 +221,8 @@ export interface MessageParams {
   "session.mergeChecksFailedWarn": { readonly count: number };
   "session.mergeChecksPendingWarn": { readonly count: number };
   "session.openPr": { readonly number: string | number; readonly state: string | number };
+  "dataExport.filesSize": { readonly size: string | number };
+  "dataExport.done": { readonly name: string | number };
   "avatar.option": { readonly n: string | number };
   "members.inviteTitle": { readonly name: string | number };
   "members.inviteDesc": { readonly name: string | number };

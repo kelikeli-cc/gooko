@@ -233,6 +233,10 @@ async function writeBody(
   } catch (error) {
     await response.body?.cancel().catch(() => undefined);
     await fs.promises.rm(part, { force: true });
+    // A transfer of unknown size (an export) can only tell from these that it did not get to its end.
+    const code = error instanceof Error ? (error as NodeJS.ErrnoException).code : undefined;
+    if (code === "ECONNRESET") throw new Error(say("transferCut"));
+    if (code === "ENOSPC") throw new Error(say("diskFull"));
     throw error;
   }
 }

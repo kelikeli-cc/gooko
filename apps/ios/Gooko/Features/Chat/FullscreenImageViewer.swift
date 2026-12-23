@@ -84,10 +84,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
 
     /// Shows pictures that are not in a message yet (staged or queued) from SwiftUI, over the keyboard's place.
     static func present(_ items: [ChatGalleryItem], at index: Int, appState: AppState) {
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first {
-            $0.activationState == .foregroundActive
-        }
-        guard let window = scene?.keyWindow, let presenter = window.topPresenter else { return }
+        guard let window = UIWindow.current, let presenter = window.topPresenter else { return }
         window.endEditing(true)
         presenter.present(
             ChatImageViewerController(appState: appState, items: items, initialIndex: index), animated: false)

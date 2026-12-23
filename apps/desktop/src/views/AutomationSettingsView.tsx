@@ -12,7 +12,7 @@ import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowRotateClockwise, IconCircleInfo, IconGlobe2, IconMacbook, IconSquareArrowTopRight, IconStopCircle } from "@/icons/central";
-import { type AutomationControlSettings, type GookoClient, type McpRoleScope, useClient } from "../client.ts";
+import { type AutomationControlSettings, type GookoClient, useClient } from "../client.ts";
 import { friendlyDeviceName } from "../deviceName.ts";
 import { shortHome } from "../format.ts";
 import { useHostPlace } from "../hostPlace.ts";

@@ -43,7 +43,7 @@ export async function openInDefaultApp(client: GookoClient, source: FileSource):
 }
 
 /** Saves the file where the person says and returns the name it got; undefined when they changed their mind. */
-async function downloadFile(client: GookoClient, source: FileSource): Promise<string | undefined> {
+export async function downloadFile(client: GookoClient, source: FileSource): Promise<string | undefined> {
   const name = await transfer(client, source, "media.downloading", (target) => client.files.download(target)).catch((error: unknown) => {
     // Electron puts the channel in front of the main process's own words.
     throw new Error(String(error).replace(/^Error: (Error invoking remote method '[^']+': )?(Error: )?/, ""));

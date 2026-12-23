@@ -3,6 +3,7 @@
 // - GET/HEAD /v1/files/:id                 : pure immutable CAS read (`?variant=thumb`, `?disposition=inline|attachment`)
 // - GET      /v1/conversations/:id/files   : keyset-paginated listing of persisted conversation files
 // - GET/HEAD /v1/fs                        : live workspace file (`O_NOFOLLOW | O_NONBLOCK`) or directory listing (`?path=&kind=file|dir`)
+// - GET/HEAD /v1/export                    : everything of the person's as one ZIP (`?files=0`; src/export/http.ts)
 // - POST     /local/update                 : loopback updater control (0600 local secret)
 import { constants, createReadStream, createWriteStream, rmSync } from "node:fs";
 import { lstat as lstatAsync, open as openAsync, readdir as readdirAsync, stat as statAsync } from "node:fs/promises";
@@ -12,6 +13,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { pipeline } from "node:stream";
 import { mayReadPath, ownsConversation, type Principal } from "../access.ts";
 import { ClientError, clientLanguage, errorText, localizer } from "../client-errors.ts";
+import { handleExport } from "../export/http.ts";
 import type { GookoHome } from "../home.ts";
 import { checkLocalPair } from "../pairing.ts";
 import type { Store } from "../store.ts";
@@ -738,6 +740,13 @@ export function handleFilesHttpRequest(deps: FilesHttpDeps, request: IncomingMes
       return void sendJson(response, 400, { error: "invalid conversation id" });
     }
     handleListConversationFiles(deps, auth.principal, conversationId, url, request, response);
+    return;
+  }
+
+  if ((request.method === "GET" || request.method === "HEAD") && url.pathname === "/v1/export") {
+    const { principal, deviceId } = auth;
+    const withFiles = url.searchParams.get("files") !== "0";
+    void handleExport({ home, store: deps.store, userId: principal.userId, deviceId, withFiles, say }, request, response);
     return;
   }
 
