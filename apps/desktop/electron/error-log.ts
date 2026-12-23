@@ -38,17 +38,16 @@ const KNOWN_MESSAGES = [
   /^Failed to fetch(?: dynamically imported module)?(?=$|:)/,
   /^Minified React error #\d{1,4}(?=;)/,
 ];
-/** `at name (…/file.js:1:2)` or `at …/file.js:1:2`, as Chromium and React write a frame. */
-const FRAME = /^\s*at (?:async )?(?:([\w$.<>[\] ]{1,80}) \()?(?:file|https?|node):[^\s()]*?([\w.-]{1,80}\.[cm]?[jt]sx?):(\d{1,7}):(\d{1,7})\)?$/;
-/** The main process's bundle is named by its path alone. */
-const MAIN_FRAME = /^\s*at (?:async )?(?:([\w$.<>[\] ]{1,80}) \()?\/[^()]*?\/(main\.cjs):(\d{1,7}):(\d{1,7})\)?$/;
+/** `at name (…/file.js:1:2)` or `at …/file.js:1:2`, as Chromium and React write a frame; the main bundle is a bare path. */
+const FRAME =
+  /^\s*at (?:async )?(?:([\w$.<>[\] ]{1,80}) \()?(?:(?:file|https?):[^\s()]*?|\/[^()]*?\/(?=main\.cjs:))([\w.-]{1,80}\.[cm]?[jt]sx?):(\d{1,7}):(\d{1,7})\)?$/;
 
 const text = (value: unknown): string => (typeof value === "string" ? value.slice(0, MAX_TEXT) : "");
 
 function framesOf(stack: string): string[] {
   const frames: string[] = [];
   for (const line of stack.split("\n")) {
-    const [, name, file, row, column] = FRAME.exec(line) ?? MAIN_FRAME.exec(line) ?? [];
+    const [, name, file, row, column] = FRAME.exec(line) ?? [];
     if (file) frames.push(`    at ${name ? `${name} ` : ""}${file}:${row}:${column}`);
     if (frames.length === MAX_FRAMES) break;
   }
@@ -76,7 +75,7 @@ const SOURCES: Record<ErrorReport["source"], string> = {
   rejection: "unhandled rejection in the window",
 };
 
-export function createErrorLog(app: Pick<App, "getPath" | "getVersion">, now: () => Date = () => new Date()) {
+export function createErrorLog(app: Pick<App, "getPath" | "getVersion" | "on">, now: () => Date = () => new Date()) {
   const written = new Set<string>();
 
   /** Writes an entry the first time it happens in this run. At once: the app may be on its way down. */
@@ -93,13 +92,16 @@ export function createErrorLog(app: Pick<App, "getPath" | "getVersion">, now: ()
     }
   }
 
-  /** Only watched: Electron still shows its dialog for an uncaught error. */
-  function watchMainProcess(): void {
+  /** From the start of the app. Only watched: Electron still shows its dialog, and renderer-recovery.ts reloads the window. */
+  function watch(): void {
     const log = (what: string, thrown: unknown) => write(`${what} in the main process\n  ${describeError(thrown instanceof Error ? thrown : {})}`);
     process.on("uncaughtExceptionMonitor", (error) => log("uncaught error", error));
     process.on("unhandledRejection", (reason) => {
       console.error("[desktop] unhandled rejection:", reason);
       log("unhandled rejection", reason);
+    });
+    app.on("render-process-gone", (_event, _contents, { reason, exitCode }) => {
+      if (reason !== "clean-exit") write(`the window's process ended: ${reason} (${exitCode})`);
     });
   }
 
@@ -114,5 +116,6 @@ export function createErrorLog(app: Pick<App, "getPath" | "getVersion">, now: ()
     });
   }
 
-  return { write, watchMainProcess, registerIpc };
+  // Not `write`: what goes into the log is decided in this file alone.
+  return { watch, registerIpc };
 }

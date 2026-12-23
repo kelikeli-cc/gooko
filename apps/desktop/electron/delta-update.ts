@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import nodeFs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 import zlib from "node:zlib";
 import type { UpdateNet } from "./http-download.ts";
@@ -65,38 +66,10 @@ function sha256Buffer(buf: Uint8Array): string {
   return createHash("sha256").update(buf).digest("hex");
 }
 
-/** For `buildDeltaPack`, which only the publish script runs. */
-function sha256FileSync(filePath: string): string {
-  const hash = createHash("sha256");
-  const fd = fs.openSync(filePath, "r");
-  const buf = Buffer.allocUnsafe(256 * 1024);
-  try {
-    for (;;) {
-      const bytesRead = fs.readSync(fd, buf, 0, buf.length, null);
-      if (bytesRead <= 0) break;
-      hash.update(buf.subarray(0, bytesRead));
-    }
-  } finally {
-    fs.closeSync(fd);
-  }
-  return hash.digest("hex");
-}
-
-/** Hashes a file a block at a time; an abort stops it between blocks. */
+/** Asynchronous, a block at a time; an abort stops it between blocks. */
 async function sha256File(filePath: string, signal: AbortSignal): Promise<string> {
   const hash = createHash("sha256");
-  const file = await fs.promises.open(filePath, "r");
-  const buf = Buffer.allocUnsafe(256 * 1024);
-  try {
-    for (;;) {
-      signal.throwIfAborted();
-      const { bytesRead } = await file.read(buf, 0, buf.length, null);
-      if (bytesRead <= 0) break;
-      hash.update(buf.subarray(0, bytesRead));
-    }
-  } finally {
-    await file.close();
-  }
+  await pipeline(fs.createReadStream(filePath, { highWaterMark: 256 * 1024 }), hash, { signal });
   return hash.digest("hex");
 }
 
@@ -107,6 +80,7 @@ async function sha256File(filePath: string, signal: AbortSignal): Promise<string
 export function buildDeltaPack(appBundleDir: string, packPath: string, manifestPath: string) {
   const seenBlocks = new Map<string, DeltaBlock>();
   const entries: DeltaEntry[] = [];
+  const packHash = createHash("sha256");
   let packOffset = 0;
   let totalRawBytes = 0;
   const packOut = fs.openSync(packPath, "w");
@@ -148,6 +122,7 @@ export function buildDeltaPack(appBundleDir: string, packPath: string, manifestP
               });
               const compSha256 = sha256Buffer(comp);
               fs.writeSync(packOut, comp, 0, comp.length, packOffset);
+              packHash.update(comp);
               meta = {
                 rawSha256,
                 rawSize: bytesRead,
@@ -178,8 +153,8 @@ export function buildDeltaPack(appBundleDir: string, packPath: string, manifestP
     fs.closeSync(packOut);
   }
 
-  const packSha256 = sha256FileSync(packPath);
-  const packSize = fs.statSync(packPath).size;
+  const packSha256 = packHash.digest("hex");
+  const packSize = packOffset;
   const manifest: DeltaManifest = {
     format: DELTA_FORMAT,
     appName: "Gooko.app",
@@ -413,12 +388,12 @@ export async function applyDeltaUpdate({ manifest, currentAppDir, stagedAppDir, 
     try {
       if (localChunks.size > 0) local = await fs.promises.open(localPath, "r");
       if (entry.size > 0) await out.truncate(entry.size);
+      const copyBuf = Buffer.allocUnsafe(blockSize);
       let fileOffset = 0;
       for (const blk of entry.blocks) {
         signal.throwIfAborted();
         const hit = localChunks.get(blk.rawSha256);
         if (local && hit && hit.length === blk.rawSize) {
-          const copyBuf = Buffer.allocUnsafe(hit.length);
           await local.read(copyBuf, 0, hit.length, hit.offset);
           await out.write(copyBuf, 0, hit.length, fileOffset);
         } else {

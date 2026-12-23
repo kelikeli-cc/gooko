@@ -1,11 +1,11 @@
 // The desktop app's error log (apps/desktop/electron/error-log.ts): it says where an error happened and quotes nothing
 // of a conversation or a secret.
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { scratch } from "./helpers.ts";
 
 const require = createRequire(import.meta.url);
 const { createErrorLog, describeError } = require("../apps/desktop/electron/error-log.ts");
@@ -74,46 +74,42 @@ test("an error that quotes a conversation, a path or a secret is written without
   }
 });
 
-test("a repeating error is written once, a flood of different ones stops, and a full log starts over", () => {
-  const dir = mkdtempSync(join(tmpdir(), "gooko-error-log-"));
-  try {
-    const file = join(dir, "logs", "desktop.log");
-    const start = () => createErrorLog({ getPath: () => join(dir, "logs"), getVersion: () => "0.3.6" }, () => new Date(0));
-    const log = start();
-    log.write("the window failed");
-    assert.equal(readFileSync(file, "utf8"), "1970-01-01T00:00:00.000Z 0.3.6 the window failed\n");
-    assert.equal(statSync(file).mode & 0o777, 0o600);
-    log.write("again");
-    const twice = readFileSync(file, "utf8");
-    log.write("again");
-    assert.equal(readFileSync(file, "utf8"), twice);
-    for (let i = 0; i < 1000; i++) log.write(`different ${i}`);
-    assert.ok(readFileSync(file, "utf8").split("\n").length < 300);
+/** A log in `dir`, and how the window tells it of an error (from Gooko's own page unless `event` says otherwise). */
+function openLog(dir: string) {
+  let listener: ((event: unknown, report: unknown) => void) | undefined;
+  createErrorLog({ getPath: () => dir, getVersion: () => "0.3.6", on() {} }, () => new Date(0)).registerIpc({
+    ipcMain: { on: (_channel: string, answer: typeof listener) => (listener = answer) },
+    trusted: (event: unknown) => event === "own page",
+  });
+  return (report: unknown, event = "own page") => listener!(event, report);
+}
 
-    writeFileSync(file, "x".repeat(1024 * 1024 + 1));
-    start().write("fresh");
-    assert.equal(readFileSync(file, "utf8"), "1970-01-01T00:00:00.000Z 0.3.6 fresh\n");
-    assert.ok(existsSync(`${file}.old`));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+test("a repeating error is written once, a flood of different ones stops, and a full log starts over", () => {
+  const dir = join(scratch("error-log"), "logs");
+  const file = join(dir, "desktop.log");
+  const tell = openLog(dir);
+  const failure = { source: "error", name: "RangeError", message: "Invalid array length" };
+  const entry = "1970-01-01T00:00:00.000Z 0.3.6 uncaught error in the window\n  RangeError: Invalid array length\n";
+  tell(failure);
+  tell(failure);
+  assert.equal(readFileSync(file, "utf8"), entry);
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+  for (let i = 0; i < 1000; i++) tell({ ...failure, stack: `\n    at file:///dist/index.js:${i}:1` });
+  assert.ok(readFileSync(file, "utf8").split("RangeError").length < 300);
+
+  writeFileSync(file, "x".repeat(1024 * 1024 + 1));
+  openLog(dir)(failure);
+  assert.equal(readFileSync(file, "utf8"), entry);
+  assert.ok(existsSync(`${file}.old`));
 });
 
 test("only Gooko's own page writes to the log", () => {
-  const dir = mkdtempSync(join(tmpdir(), "gooko-error-log-"));
-  try {
-    const file = join(dir, "desktop.log");
-    let listener: ((event: unknown, report: unknown) => void) | undefined;
-    createErrorLog({ getPath: () => dir, getVersion: () => "0.3.6" }).registerIpc({
-      ipcMain: { on: (_channel: string, answer: typeof listener) => (listener = answer) },
-      trusted: (event: unknown) => event === "own page",
-    });
-    listener!("another page", { source: "error", name: "TypeError" });
-    listener!("own page", { source: "constructor", name: "TypeError" });
-    assert.equal(existsSync(file), false);
-    listener!("own page", { source: "render", ...report("RangeError", "Invalid array length") });
-    assert.match(readFileSync(file, "utf8"), /rendering failed\n {2}RangeError: Invalid array length\n/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const dir = scratch("error-log");
+  const file = join(dir, "desktop.log");
+  const tell = openLog(dir);
+  tell({ source: "error", name: "TypeError" }, "another page");
+  tell({ source: "constructor", name: "TypeError" });
+  assert.equal(existsSync(file), false);
+  tell({ source: "render", ...report("RangeError", "Invalid array length") });
+  assert.match(readFileSync(file, "utf8"), /rendering failed\n {2}RangeError: Invalid array length\n/);
 });

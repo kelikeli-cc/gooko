@@ -640,7 +640,6 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
       resetRendererState: resetWindowRendererState,
       revealWindow,
       getLanguage: () => language,
-      log: errorLog.write,
     });
 
     let shownOnce = false;
@@ -720,6 +719,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
   }
 
   function start(): void {
+    errorLog.watch();
     blockWebviewAttachment(app);
     // Register before app.whenReady() so macOS cold-start `gooko://` launches are captured.
     app.on("open-url", (event, url) => {
@@ -730,11 +730,8 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     pendingPairLink = pairingLinkFromArgv(process.argv.slice(1));
 
     app.whenReady().then(async () => {
-      errorLog.watchMainProcess();
-      if (protocol) {
-        registerFileProtocol(protocol, () => connection?.getHttpTarget(), getFileCache());
-        confineFilePages(protocol, net, dirname);
-      }
+      if (protocol) registerFileProtocol(protocol, () => connection?.getHttpTarget(), getFileCache());
+      confineFilePages(session.defaultSession, dirname);
       installPermissionPolicy(session.defaultSession, (contents, url) => Boolean(contents && contents === win?.webContents && isOwnPage(url)));
       windowState = loadWindowState(windowStateFile());
       if (windowState.theme) nativeTheme.themeSource = windowState.theme;

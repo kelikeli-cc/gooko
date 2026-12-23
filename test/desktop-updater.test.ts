@@ -186,12 +186,12 @@ describe("desktop updater", () => {
       buildDeltaPack(app, join(root, "Gooko.pack"), manifestPath);
       // An unchanged app downloads nothing, so nothing but the file work can let other events in.
       let turns = 0;
-      let done = false;
+      let next: NodeJS.Immediate;
       const count = () => {
         turns += 1;
-        if (!done) setImmediate(count);
+        next = setImmediate(count);
       };
-      setImmediate(count);
+      next = setImmediate(count);
       await applyDeltaUpdate({
         manifest: JSON.parse(readFileSync(manifestPath, "utf8")),
         currentAppDir: app,
@@ -199,8 +199,7 @@ describe("desktop updater", () => {
         packUrl: `${RELEASE_HOST}/Gooko.pack`,
         signal: new AbortController().signal,
         net: { fetch: () => assert.fail("an unchanged app downloads nothing") },
-      });
-      done = true;
+      }).finally(() => clearImmediate(next));
       assert.ok(turns >= 40, `the main process handled other events ${turns} times while 40 files were copied`);
     } finally {
       rmSync(root, { recursive: true, force: true });
