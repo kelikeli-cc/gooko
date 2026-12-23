@@ -32,7 +32,7 @@ struct ChatTextSelectionSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.t("common.done")) { dismiss() }
+                    ConfirmButton(title: L10n.t("common.done")) { dismiss() }
                 }
             }
         }

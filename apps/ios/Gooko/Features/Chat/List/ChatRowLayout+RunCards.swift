@@ -191,7 +191,7 @@ extension ChatRowLayoutEngine.Builder {
         nodes.append(labelNode(CGRect(x: rx, y: y, width: timeW, height: headH), timeStr, .captionSecondary))
         rx -= 8 + stateW
         if card.state == .error || card.state == .asking {
-            let dotColor: UIColor = card.state == .error ? .tertiaryLabel : .systemOrange
+            let dotColor: UIColor = card.state == .error ? .tertiaryLabel : Palette.dotWait
             nodes.append(
                 .fill(CGRect(x: rx - 10, y: y + (headH - 6) / 2, width: 6, height: 6), color: dotColor, radius: 3))
         }

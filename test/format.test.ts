@@ -12,6 +12,14 @@ test("plainPreview unwraps markdown links, images, and inline formatting", () =>
   assert.equal(plainPreview("## 标题\n- 第一项 ~~旧~~"), "标题 第一项 旧");
 });
 
+test("plainPreview reads a table as its cells, not as pipes and dashes", () => {
+  const table = "按人数算。\n\n| 方案 | 离线 |\n|---|:---:|\n| 自己托管 | 支持 |";
+  assert.equal(plainPreview(table), "按人数算。 方案 · 离线 自己托管 · 支持");
+  // Stored on one line before the cells were read this way.
+  assert.equal(plainPreview(table.replace(/\s+/g, " ")), "按人数算。 · 方案 · 离线 自己托管 · 支持");
+  assert.equal(plainPreview("用 `ls | wc -l` 数一下"), "用 ls | wc -l 数一下");
+});
+
 test("plainPreview cleans up partial markdown links truncated by older stored previews", () => {
   assert.equal(plainPreview("PR [#12345](https://github.com/org/repo/pull/12345"), "PR #12345");
   assert.equal(plainPreview("附图 ![桌面原图](https://example.com/very-long-url"), "附图 桌面原图");

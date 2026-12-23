@@ -5,9 +5,18 @@
 import { stripGookoComments } from "./gooko-comments.ts";
 import { cut } from "./message-format.ts";
 
+/** The row under a table's head (`|---|:--:|`), also where a stored preview already joined the lines. */
+const TABLE_RULE = /\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)+\|?/g;
+
+/** A table's cells with " · " between them, as the search index has them (src/search.ts). A `|` in a text without one stays. */
+function cellsInline(text: string): string {
+  const withoutRules = text.replace(TABLE_RULE, "\n");
+  if (withoutRules === text) return text;
+  return withoutRules.replace(/^[ \t]*\||\|[ \t]*$/gm, "").replace(/(?:[ \t]*\|)+[ \t]*/g, " · ");
+}
+
 const strip = (text: string): string =>
-  stripGookoComments(text, { unclosed: true })
-    .replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, " ")
+  cellsInline(stripGookoComments(text, { unclosed: true }).replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, " "))
     .replace(/<br\s*\/?>/gi, " ")
     .replace(/!\[([^[\]\n]*)\]\((?:[^()\s\n]|\([^()\s\n]*\))*\)/g, "$1")
     .replace(/\[([^[\]\n]*)\]\((?:[^()\s\n]|\([^()\s\n]*\))*\)/g, "$1")
