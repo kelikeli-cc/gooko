@@ -30,7 +30,6 @@ import type {
   TaskInfo,
 } from "../../../src/protocol.ts";
 import { runningParts } from "../../../src/shared/draft-parts.ts";
-import { taskCountsOf } from "../../../src/shared/task-view.ts";
 import type { OpenInAppInfo, OpenInAppKey } from "../electron/open-in-apps.ts";
 import { EarlierPages } from "./clientEarlier.ts";
 import { reduceClientLiveEvent } from "./clientLive.ts";
@@ -49,7 +48,7 @@ import { type Attempt, whileRestarting } from "./commandRetry.ts";
 import { uploadFileViaBridge } from "./files/resolver.ts";
 import { applyEntryUpdateToView, mergeSnapshotEntries } from "./historyMerge.ts";
 import { language, t } from "./i18n.ts";
-import { conversationsFromOlderServer, entriesFromOlderServer, fromOlderServer, tasksFromOlderServer } from "./olderServer.ts";
+import { conversationsFromOlderServer, entriesFromOlderServer, fromOlderServer, taskBoardFromOlderServer } from "./olderServer.ts";
 
 export { useClient, useConversationView } from "./clientHooks.ts";
 export * from "./clientTypes.ts";
@@ -57,6 +56,8 @@ export * from "./clientTypes.ts";
 import type { Bridge } from "./clientBridge.ts";
 
 type Listener = () => void;
+
+const NO_TASKS: TaskCounts = { waiting: 0, news: 0 };
 
 const EMPTY_DRAFT: LiveDraft = { parts: [] };
 /** What the model wrote of the draft so far (its thoughts and text), without the running tools. */
@@ -99,7 +100,7 @@ export class GookoClient {
   assistants: readonly AssistantInfo[] = [];
   tasks: readonly TaskInfo[] = [];
   suggestions: readonly SuggestionInfo[] = [];
-  taskCounts: TaskCounts = taskCountsOf([]);
+  taskCounts: TaskCounts = NO_TASKS;
   connection?: ConnectionInfo;
   /** The server paired with is this computer's own: the main process says (`createServerPlace`), connected or not. */
   isLocal = false;
@@ -181,7 +182,7 @@ export class GookoClient {
         if (!this.#liveFields.has("conversations")) this.conversations = conversationsFromOlderServer(state.conversations);
         if (!this.#liveFields.has("projects")) this.projects = state.projects ?? [];
         if (!this.#liveFields.has("assistants")) this.assistants = state.assistants ?? [];
-        if (!this.#liveFields.has("tasks")) this.#setTasks({ ...state, tasks: tasksFromOlderServer(state.tasks ?? []) });
+        if (!this.#liveFields.has("tasks")) this.#setTasks(taskBoardFromOlderServer(state));
         if (!this.#liveFields.has("host")) this.hostInfo = state.host;
         if (!this.#liveFields.has("self")) this.selfInfo = state.self;
         if (!this.#liveFields.has("onlineDevices")) this.onlineDevices = state.onlineDevices ?? [];
@@ -741,7 +742,7 @@ export class GookoClient {
   #setTasks(board: { readonly tasks?: readonly TaskInfo[]; readonly suggestions?: readonly SuggestionInfo[]; readonly taskCounts?: TaskCounts }): void {
     this.tasks = board.tasks ?? [];
     this.suggestions = board.suggestions ?? [];
-    this.taskCounts = board.taskCounts ?? taskCountsOf(this.tasks);
+    this.taskCounts = board.taskCounts ?? NO_TASKS;
   }
 
   #setConversations(next: readonly ConversationInfo[]): void {

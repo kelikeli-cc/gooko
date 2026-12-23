@@ -66,7 +66,6 @@ export interface ModelLoginView {
   readonly notice?: string;
   /** The provider's latest status lines, newest last (English: they come from Pi). */
   readonly messages: readonly string[];
-  readonly links?: readonly { url: string; label?: string }[];
   readonly error?: string;
   /** Signed in, but the model list could not be refreshed yet. */
   readonly warning?: string;

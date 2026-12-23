@@ -23,7 +23,7 @@ import { styles } from "../Onboarding.styles.ts";
 import { OnboardingHead, OnboardingShell } from "../onboarding/OnboardingShell.tsx";
 import { accountName } from "../settings/loginFlow.ts";
 import { ModelSignIns } from "../settings/ModelSignIns.tsx";
-import { settingsKeys } from "../settings/queries.ts";
+import { errorText, settingsKeys } from "../settings/queries.ts";
 import { setupStyles as local } from "./FirstRunSetup.styles.ts";
 import { type ModelStage, modelStage, toVisibleStep, type VisibleSetupStep, visibleSetupSteps } from "./modelStage.ts";
 import { NetworkStep } from "./NetworkStep.tsx";
@@ -65,8 +65,6 @@ const refOf = (m: Model) => `${m.provider}/${m.id}`;
 
 /** A provider's error is often its JSON body: its `message` is the part worth reading. */
 const providerMessage = (error: string) => /"message"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(error)?.[1] ?? error;
-
-const errorText = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
 
 interface Props {
   client: GookoClient;

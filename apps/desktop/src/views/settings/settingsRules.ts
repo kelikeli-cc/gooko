@@ -64,14 +64,13 @@ export const proxyScopeVisible = (owner: boolean, proxy: string | undefined): bo
 const isPhone = (platform: string | undefined) => platform === "ios" || platform === "android";
 
 /**
- * The phone push options (always push, task alerts): only for a person with a paired phone whose pushes are on, and a
- * server that reports them.
+ * The phone push options (always push, task alerts): only for a person with a paired phone whose pushes are on.
  */
 export function phonePushVisible(snapshot: {
-  readonly push?: { readonly enabled: boolean };
-  readonly devices?: readonly { readonly platform?: string }[];
+  readonly push: { readonly enabled: boolean };
+  readonly devices: readonly { readonly platform?: string }[];
 }): boolean {
-  return Boolean(snapshot.push?.enabled) && (snapshot.devices ?? []).some((d) => isPhone(d.platform));
+  return snapshot.push.enabled && snapshot.devices.some((d) => isPhone(d.platform));
 }
 
 /**

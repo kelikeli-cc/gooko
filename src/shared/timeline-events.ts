@@ -8,7 +8,7 @@
 //
 // Keep zero Node.js imports here so Vite can bundle it directly into the desktop renderer.
 
-import type { EntryFrom, InputIntent, PendingNoteSummary, ProjectedEntry, QueuedSender } from "../protocol.ts";
+import type { InputIntent, PendingNoteSummary, ProjectedEntry, QueuedSender } from "../protocol.ts";
 
 /**
  * Where a timeline event belongs in the conversation view (docs/design-system.md §10):

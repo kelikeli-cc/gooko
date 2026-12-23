@@ -372,7 +372,7 @@ public struct Dock: Codable, Sendable, Equatable {
     public var notes: [PendingNoteSummary]
     public var attention: [AttentionItem]
     public var notices: [DockNotice]
-    /// The quick replies the latest turn offers while a tap still answers it (absent from servers before it).
+    /// The quick replies the latest turn offers while a tap still answers it (nil: none are offered).
     public var next: DockNext?
 
     public init(

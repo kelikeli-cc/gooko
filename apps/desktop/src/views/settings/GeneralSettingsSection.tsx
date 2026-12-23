@@ -136,7 +136,7 @@ export function GeneralSettingsSection({ client, controller, loadError }: Genera
       ) : (
         loadError
       )}
-      <ReplyLanguageRow controller={controller} />
+      {snapshot && <ReplyLanguageRow controller={controller} />}
 
       <MemorySettingsSection client={client} controller={controller} />
 

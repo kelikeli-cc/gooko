@@ -131,17 +131,7 @@ test("a wake-up from a server one protocol behind has its line, however it comes
   const labels = () => client.view("s1").entries.map((entry) => entry.kind === "trigger" && entry.line.label);
   bridge.onStatus("connected");
   const stop = client.subscribe("s1");
-  bridge.onMessage({
-    t: "snapshot",
-    conversation: "s1",
-    epoch: 1,
-    seq: 1,
-    entries: [woken(1)],
-    total: 1,
-    state: { running: false, streaming: false },
-    draft: { parts: [] },
-    interrupted: [],
-  });
+  bridge.onMessage(snapshot([woken(1)]));
   bridge.onMessage({ t: "entry", conversation: "s1", epoch: 1, seq: 2, entry: woken(2) });
   assert.deepEqual(labels(), ["job", "job"]);
   await client.loadHistoryAround("s1", 3);

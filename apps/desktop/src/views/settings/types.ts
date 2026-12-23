@@ -1,5 +1,5 @@
 // Shared types for Settings sections.
-import type { PersonPushSettings } from "../../../../../src/protocol.ts";
+import type { PersonPushSettings, QuietHoursSettings } from "../../../../../src/protocol.ts";
 import type { DevicePlatform } from "../../client.ts";
 
 export interface Settings {
@@ -41,37 +41,31 @@ export interface DeviceInfo {
   platform?: DevicePlatform;
 }
 
-export interface QuietHours {
-  enabled: boolean;
-  start: string;
-  end: string;
-}
-
 export interface SettingsSnapshot {
   settings: Settings;
   usage: { tokens: number; cost: number };
-  usageHistory?: UsageDay[];
+  usageHistory: UsageDay[];
   userContext?: string;
-  quietHours?: QuietHours;
+  quietHours: QuietHoursSettings;
   /** An assistant may mark a notification time-sensitive on its own judgment (default on). */
   aiTimeSensitive: boolean;
   /** This person's pull requests are followed without asking (default off). */
   autoFollowPrs: boolean;
   /** Pushes to this person's phone: on at all, also while they are at a Mac, and when a task asks them something. */
-  push?: PersonPushSettings;
+  push: PersonPushSettings;
   /** The language this person named for replies; absent: the one they write in. */
   replyLanguage?: string;
   /** This person put all their scheduled tasks on hold. */
-  routinesPaused?: boolean;
-  devices?: DeviceInfo[];
+  routinesPaused: boolean;
+  devices: DeviceInfo[];
   /** The proxy's address (no password). */
   httpProxy?: string;
   /** Where the proxy comes from: the host's GOOKO_HTTP_PROXY, the owner's setting, a chosen direct connection, or not asked yet. */
-  httpProxySource?: "env" | "settings" | "direct" | "unset";
+  httpProxySource: "env" | "settings" | "direct" | "unset";
   /** What decides `listenOnNetwork`: GOOKO_BIND on the host (Settings cannot change it), or the owner's setting. */
   listenOnNetworkSource: "env" | "settings";
   /** A member's own model defaults (the rest follows the owner's). */
-  ownDefaults?: Record<string, string>;
+  ownDefaults: Record<string, string>;
   /** The owner's view: everyone's usage today. */
   people?: PersonUsage[];
 }

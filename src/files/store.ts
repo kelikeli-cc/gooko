@@ -679,10 +679,6 @@ export class FilesStore {
     writeFileScan(this.db, conversationId, entryId, options);
   }
 
-  referencedIds(): Set<string> {
-    return queryReferencedFileIds(this.db);
-  }
-
   mediaRev(conversationId: string): number {
     return getConversationMediaRev(this.db, conversationId);
   }

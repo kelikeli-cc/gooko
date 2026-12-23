@@ -269,7 +269,7 @@ public struct HostInfo: Codable, Sendable, Equatable {
     public let platform: String
     public let lanAddresses: [String]
     public let publicUrls: [String]
-    /// The port the server listens on, which `lanAddresses` are reached at (nil: a server from before the field).
+    /// The port the server listens on, which `lanAddresses` are reached at.
     public var port: Int? = nil
     /// Changes when the server rewrote stored history; a cache made under another value is dropped.
     public var historyGeneration: String? = nil

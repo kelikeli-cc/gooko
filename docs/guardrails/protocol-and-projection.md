@@ -58,8 +58,8 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   transaction. A delta snapshot of a new epoch keeps them: the host already matched `entryId`, so `adoptEpoch` moves
   the rows to the new epoch.
 - **I8 Two versions meet while one side updates.** Nothing translates between them, and neither side may break. An app
-  from `MIN_CLIENT_PROTOCOL` on (`src/protocol.ts`, said in its `hello`; one that names none predates it) is sent
-  everything. One below it gets its `welcome` and its requests answered, but no snapshot, no updates and empty history
+  from `MIN_CLIENT_PROTOCOL` on (`src/protocol.ts`, said in its `hello`; one that names none is taken as it is) is sent
+  everything. One below the window gets its `welcome` and its requests answered, but no snapshot, no updates and empty history
   pages, `history` and `history_around` alike (`clientReadsConversations` in `src/server.ts`; a new request that
   answers with entries is gated there too): it cannot read them, and the desktop app from before protocol 13 broke its
   whole window on the first one. `MIN_CLIENT_PROTOCOL` stays below `PROTOCOL_VERSION` only while what
@@ -71,8 +71,8 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   app cannot read raises `MIN_CLIENT_PROTOCOL` with `PROTOCOL_VERSION`. The desktop app following a server
   of the window fills in what it cannot draw without (`apps/desktop/src/olderServer.ts`: a wake-up without its `line`,
   tasks without their `row`, a pull request without its `tone`) and translates nothing else, and nothing at all for a
-  server below the window; iOS decodes a missing `step` as an unlabeled one and drops a frame
-  it cannot decode.
+  server below the window; iOS shows a tool call whose `step` it cannot read by its name, and
+  drops a frame it cannot decode.
 - **I9 A string cut for the wire is still text.** Cut what goes to the apps with `safeSlice`
   (`src/shared/message-format.ts`) or `cutUriSafe`, never a plain `slice`: they keep UTF-16 pairs whole. JSON carries
   a lone half as an escape that iOS's decoder refuses, and the app drops the whole frame.

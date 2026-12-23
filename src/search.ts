@@ -1039,49 +1039,6 @@ export class SearchIndex {
     if (row) this.#indexEntityFtsRow(row.id, key, title, subtitle, pr.url, iconKind);
   }
 
-  /** Synchronously backfills all unindexed entries (used in unit tests). */
-  backfillAllSync(): number {
-    const rows = this.#db
-      .prepare(
-        `SELECT e.conversation_id, e.seq, e.entry_id, e.entry, e.command_key, cmd.command AS cmd_json
-         FROM entries e
-         JOIN conversations c ON c.id = e.conversation_id
-         LEFT JOIN commands cmd ON cmd.key = e.command_key
-         WHERE c.kind != 'run'
-           AND NOT EXISTS (SELECT 1 FROM search_docs d WHERE d.conversation_id = e.conversation_id AND d.seq = e.seq)
-         ORDER BY e.rowid`,
-      )
-      .all() as {
-      conversation_id: string;
-      seq: number;
-      entry_id: string;
-      entry: string;
-      command_key: string | null;
-      cmd_json: string | null;
-    }[];
-    if (rows.length === 0) {
-      this.#stmt("INSERT OR REPLACE INTO kv (k, v) VALUES ('search_index_version', ?)").run(SEARCH_INDEX_VERSION);
-      return 0;
-    }
-    this.#db.exec("BEGIN");
-    try {
-      for (const row of rows) {
-        try {
-          const cmdMessage = row.cmd_json ? extractCommandUserPayload(row.cmd_json).message : undefined;
-          this.indexEntry(row.conversation_id, row.seq, row.entry_id, JSON.parse(row.entry), cmdMessage, { commandKey: row.command_key });
-        } catch {
-          // skip corrupt row
-        }
-      }
-      this.#stmt("INSERT OR REPLACE INTO kv (k, v) VALUES ('search_index_version', ?)").run(SEARCH_INDEX_VERSION);
-      this.#db.exec("COMMIT");
-    } catch (error) {
-      this.#db.exec("ROLLBACK");
-      throw error;
-    }
-    return rows.length;
-  }
-
   /** Non-blocking chunked backfill on server startup (60 entries per tick, yields event loop, resumes via kv cursor). */
   startBackfill(signal?: AbortSignal): void {
     const versionRow = this.#stmt("SELECT v FROM kv WHERE k = 'search_index_version'").get() as { v: string } | undefined;

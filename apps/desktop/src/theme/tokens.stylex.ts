@@ -118,7 +118,6 @@ export const overlay = stylex.defineConsts({
   buttonHover: "rgba(0, 0, 0, 0.84)",
   /** Behind a video while it loads. */
   stage: "#000000",
-  /** A pill on the dark bubble. */
 });
 
 /** Fixed light/dark miniature-window colors for the appearance theme cards (same palette as tokens.css). */

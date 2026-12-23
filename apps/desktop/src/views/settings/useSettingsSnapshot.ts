@@ -19,7 +19,7 @@ export interface SettingsSnapshotController {
   setError: (message: string) => void;
   retry: () => void;
   applySnapshot: (data: SettingsSnapshot) => void;
-  updateDevices: (devices?: DeviceInfo[], fallback?: SettingsSnapshot) => void;
+  updateDevices: (devices: DeviceInfo[], fallback?: SettingsSnapshot) => void;
   enqueuePatch: (task: () => Promise<boolean>) => Promise<boolean>;
   patchServer: (patch: Record<string, unknown>, note?: string, refreshModels?: boolean) => Promise<boolean>;
   showToast: (text: string) => void;
@@ -60,7 +60,7 @@ export function useSettingsSnapshot(client: GookoClient, section: SettingsSectio
   );
 
   const updateDevices = useCallback(
-    (devices?: DeviceInfo[], fallback?: SettingsSnapshot) => {
+    (devices: DeviceInfo[], fallback?: SettingsSnapshot) => {
       queryClient.setQueryData<SettingsSnapshot>(settingsKeys.snapshot, (prev) => (prev ? { ...prev, devices } : fallback));
       void queryClient.cancelQueries({ queryKey: settingsKeys.snapshot });
     },

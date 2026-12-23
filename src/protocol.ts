@@ -444,7 +444,7 @@ export interface ConversationInfo {
   readonly running: boolean;
   /**
    * When that run opened (ms, the server's clock). A live turn counts from it until the message that began the turn is
-   * stored, then from that message: the later of the two. Missing (a server from before it): the apps show no time.
+   * stored, then from that message: the later of the two. Missing while nothing runs.
    */
   readonly runStartedAt?: number;
   /** Background shell commands running in this conversation now (`src/jobs/jobs.ts`). */
@@ -658,7 +658,7 @@ export interface HostInfo {
   readonly platform: string;
   readonly lanAddresses: readonly string[];
   /**
-   * The port the server listens on, which `lanAddresses` are reached at (missing: a server from before the field).
+   * The port the server listens on, which `lanAddresses` are reached at.
    * A device connected through a public name on another port must not take that port for them.
    */
   readonly port?: number;
@@ -704,7 +704,7 @@ export interface AssistantInfo {
   readonly avatar?: AvatarSpec;
   /** The color its person chose, a name in `ASSISTANT_COLORS`; left out, it follows the avatar. */
   readonly color?: string;
-  /** The colors `color` or the avatar gives its chat (left out by an older server). */
+  /** The colors `color` or the avatar gives its chat (left out by a server from before 0.3.6). */
   readonly tint?: AssistantTint;
   readonly model?: string;
   readonly thinking?: string;
@@ -886,7 +886,7 @@ export interface TaskInfo {
   readonly line?: string;
   /**
    * `running`: what keeps it busy (`handing_back`: its result is on its way to the assistant). `idle`: `checks` while its
-   * pull request's checks run (a server from before that sent it as `running`).
+   * pull request's checks run.
    */
   readonly activity?: "running" | "queued" | "preparing" | "jobs" | "checks" | "handing_back";
   /** The project it belongs to; none for work that is not in a project (grouped by its assistant instead). */
@@ -1506,7 +1506,7 @@ export interface Dock {
   readonly notices: readonly DockNotice[];
   /**
    * The quick replies the turn's last reply offers (its `wrap_up` call), while a tap still answers it: nothing runs or
-   * waits, nothing came after that reply. Absent from servers before it; an app shows the reply's `todo` without buttons.
+   * waits, nothing came after that reply. Without it an app shows the reply's `todo` without buttons.
    */
   readonly next?: DockNext;
 }
@@ -1612,7 +1612,7 @@ export type ClientMessage =
       /**
        * The secret of the host's 0600 `local.json`, from an app that runs on the host and can read it; empty from a
        * desktop app that holds none. It is what makes the connection `isLocal`; the address a socket comes from is
-       * not enough. Missing from a desktop app made before the field, which is judged by its address.
+       * not enough.
        */
       readonly localSecret?: string;
       /**

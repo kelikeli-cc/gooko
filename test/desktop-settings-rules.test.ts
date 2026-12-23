@@ -115,7 +115,6 @@ test("phone push options: only with a paired phone whose pushes are on", () => {
   assert.equal(phonePushVisible({ push, devices: [{ platform: "macos" }] }), false);
   assert.equal(phonePushVisible({ push, devices: [{ platform: "macos" }, { platform: "ios" }] }), true);
   assert.equal(phonePushVisible({ push: { ...push, enabled: false }, devices: [{ platform: "ios" }] }), false);
-  assert.equal(phonePushVisible({ devices: [{ platform: "ios" }] }), false);
 });
 
 test("models shown in pickers: every provider starts folded; a search opens them", () => {

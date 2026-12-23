@@ -35,7 +35,7 @@ test("once the message that began the turn is stored, the turn counts from it, a
   assert.equal(liveTurnStartedAt(RUN, [...earlier, { kind: "user", answers: [{}], timestamp: RUN + 300 }]), RUN);
 });
 
-test("without the run's time (a server from before it) there is no count, not a guessed one", () => {
+test("without the run's time (nothing runs) there is no count, not a guessed one", () => {
   assert.equal(liveTurnStartedAt(undefined, earlier), undefined);
 });
 

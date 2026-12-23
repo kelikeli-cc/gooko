@@ -3,9 +3,10 @@
 // side to update (protocolCompat.ts). This translates nothing from one version to the other: it fills in what this app
 // cannot draw without, so the window stands and the server can be updated from it. A message that lacks nothing comes
 // back as the same object. Only for the servers from MIN_CLIENT_PROTOCOL on (now: 16, before the server worked out a
-// wake-up's line, a pull request's tone and the tasks' rows): raising that number takes out what it covered here.
+// wake-up's line, a pull request's tone and the tasks' rows): raising that number takes out what it covered here. An
+// assistant's `tint` is also missing before 0.3.6, but its chat then gets a color from its id (theme/chatColors.ts).
 
-import type { ConversationInfo, ProjectedEntry, ServerMessage, TaskInfo } from "../../../src/protocol.ts";
+import type { ConversationInfo, ProjectedEntry, ServerMessage, TaskCounts, TaskInfo } from "../../../src/protocol.ts";
 import { prBadgeOf } from "../../../src/shared/pr-tone.ts";
 import { systemTriggerOf } from "../../../src/shared/system-trigger.ts";
 import { byPlace, taskCountsOf, taskView } from "../../../src/shared/task-view.ts";
@@ -31,22 +32,26 @@ export function tasksFromOlderServer(tasks: readonly TaskInfo[]): readonly TaskI
   return tasks.every((task) => task.row) ? tasks : tasks.map(taskView).sort(byPlace);
 }
 
+/** The task board with its rows and its counts, which came together. */
+export function taskBoardFromOlderServer<T extends { readonly tasks?: readonly TaskInfo[]; readonly taskCounts?: TaskCounts }>(board: T): T {
+  if (board.taskCounts) return board;
+  const tasks = tasksFromOlderServer(board.tasks ?? []);
+  return { ...board, tasks, taskCounts: taskCountsOf(tasks) };
+}
+
 export function fromOlderServer(message: ServerMessage): ServerMessage {
   switch (message.t) {
     case "welcome": {
+      const board = taskBoardFromOlderServer(message);
       const conversations = conversationsFromOlderServer(message.conversations);
-      const tasks = tasksFromOlderServer(message.tasks ?? []);
-      return conversations === message.conversations && message.taskCounts ? message : { ...message, conversations, tasks, taskCounts: taskCountsOf(tasks) };
+      return conversations === message.conversations ? board : { ...board, conversations };
     }
     case "conversations": {
       const conversations = conversationsFromOlderServer(message.conversations);
       return conversations === message.conversations ? message : { ...message, conversations };
     }
-    case "tasks": {
-      if (message.taskCounts) return message;
-      const tasks = tasksFromOlderServer(message.tasks);
-      return { ...message, tasks, taskCounts: taskCountsOf(tasks) };
-    }
+    case "tasks":
+      return taskBoardFromOlderServer(message);
     case "snapshot":
     case "history": {
       const entries = entriesFromOlderServer(message.entries);

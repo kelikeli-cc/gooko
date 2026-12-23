@@ -11,25 +11,22 @@ import { Icon } from "../../icon.tsx";
 import type { MemorySwitchKey } from "./settingsRules.ts";
 
 export interface MemoryFlowStripProps {
-  readonly states: Readonly<Partial<Record<MemorySwitchKey, boolean>>>;
+  readonly states: Readonly<Record<MemorySwitchKey, boolean>>;
 }
 
 export function MemoryFlowStrip({ states }: MemoryFlowStripProps) {
   const t = useT();
   // Matches MEMORY_SWITCH_KEYS order directly below so toggling switch N lights up dot N.
-  const allSteps: readonly { readonly key: MemorySwitchKey; readonly label: string }[] = [
+  const steps: readonly { readonly key: MemorySwitchKey; readonly label: string }[] = [
     { key: "memoryCapture", label: t("settings.memoryStepCapture") },
     { key: "memoryRecall", label: t("settings.memoryStepRecall") },
     { key: "memoryDream", label: t("settings.memoryStepTidy") },
   ];
-  const steps = allSteps.filter((step) => states[step.key] !== undefined);
-
-  if (steps.length < 2) return null;
 
   return (
     <div aria-hidden="true" {...stylex.props(styles.strip)}>
       {steps.map((step, i) => {
-        const on = Boolean(states[step.key]);
+        const on = states[step.key];
         return (
           <Fragment key={step.key}>
             {i > 0 && <Icon icon={IconChevronRightMedium} size={12} className={sx(styles.arrow)} />}
