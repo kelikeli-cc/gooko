@@ -1,5 +1,5 @@
 // Shared Markdown YAML frontmatter parser for project actions and Agent Skills.
-import { parse as parseYaml } from "yaml";
+import { isMap, isScalar, parseDocument, parse as parseYaml } from "yaml";
 
 export interface ParsedFrontmatter {
   readonly data: Readonly<Record<string, unknown>>;
@@ -36,6 +36,22 @@ export function parseFrontmatter(raw: string): ParsedFrontmatter {
   }
   return { data: {}, body };
 }
+
+/** The frontmatter as it is written, without `keys` (compared in lowercase): empty when there is none, or none that reads. */
+export function otherFrontmatter(raw: string, keys: readonly string[]): string {
+  const document = frontmatterDocument(raw);
+  if (!document || document.errors.length > 0 || !isMap(document.contents)) return "";
+  document.contents.items = document.contents.items.filter((pair) => !keys.includes(String(isScalar(pair.key) ? pair.key.value : pair.key).toLowerCase()));
+  return document.contents.items.length > 0 ? document.toString({ lineWidth: 0 }).trimEnd() : "";
+}
+
+/** Whether the frontmatter is YAML that reads (or there is none). */
+export const readableFrontmatter = (raw: string): boolean => (frontmatterDocument(raw)?.errors.length ?? 0) === 0;
+
+const frontmatterDocument = (raw: string) => {
+  const front = FRONTMATTER_RE.exec(raw.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n"))?.[1];
+  return front === undefined ? undefined : parseDocument(front);
+};
 
 export function frontmatterString(data: Readonly<Record<string, unknown>>, key: string): string {
   const value = data[key.toLowerCase()];

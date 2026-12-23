@@ -12,6 +12,7 @@ import type { GookoHome } from "../home.ts";
 import { PI_CLI_ENTRY } from "../pi/rpc.ts";
 import type { McpProbeServer } from "../protocol.ts";
 import { hasTokenFor, normalizeExposure, readOAuthPresence, readRawMcpFile, VALID_SERVER_NAME } from "./config.ts";
+import { problemOf } from "./problems.ts";
 
 /** Parses the JSON output of `pi mcp list --json` (`tools` is `string[]`; per-tool overrides live in `toolExposure`). */
 export function parseProbeMcpJson(stdout: string): { readonly servers: readonly McpProbeServer[]; readonly errors: readonly string[] } {
@@ -35,6 +36,7 @@ export function parseProbeMcpJson(stdout: string): { readonly servers: readonly 
     const rawState = s.state ?? "unknown";
     const canNeedAuth = s.enabled !== false && s.transport !== "stdio" && rawState !== "connected" && rawState !== "disabled";
     const state = canNeedAuth && (NEEDS_AUTH_STATE.test(rawState) || NEEDS_AUTH_ERROR.test(s.error ?? "")) ? "needs-auth" : rawState;
+    const problem = state !== "connected" && state !== "needs-auth" ? problemOf(s.error) : undefined;
     return {
       name: s.name,
       state,
@@ -42,6 +44,7 @@ export function parseProbeMcpJson(stdout: string): { readonly servers: readonly 
       exposure: normalizeExposure(s.exposure),
       transport: s.transport,
       ...(s.error ? { error: s.error } : {}),
+      ...(problem ? { problem } : {}),
       tools: (s.tools ?? []).flatMap((t) => {
         if (typeof t !== "string") return [];
         const exp = s.toolExposure?.[t];
@@ -439,7 +442,7 @@ export class McpLoginManager {
 
   async logout(home: GookoHome, server: string, env: NodeJS.ProcessEnv): Promise<void> {
     if (!VALID_SERVER_NAME.test(server)) throw clientError(`Invalid integration name: ${server}`, `无效的集成名称：${server}`);
-    await promisify(execFile)(process.execPath, [PI_CLI_ENTRY, "mcp", "logout", server], {
+    await promisify(execFile)(process.execPath, [this.#cli, "mcp", "logout", server], {
       env: { ...env, PI_CODING_AGENT_DIR: home.piDir },
       timeout: 15_000,
     });

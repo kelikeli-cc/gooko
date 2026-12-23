@@ -118,7 +118,7 @@ const AREAS: { readonly [A in Exclude<MethodArea, "connection">]: AreaHandler<A>
   projects: handleProjectRequest,
   routines: handleRoutineRequest,
   tasks: handleTaskRequest,
-  skills: (ctx, method, { params, client }) => handleSkillRequest(ctx.home, method, params, client),
+  skills: (ctx, method, { params, client }) => handleSkillRequest(ctx.home, method, params, client, () => ctx.store.accounts.listUsers().map((u) => u.id)),
   mcp: (ctx, method, { params, client }) => handleMcpRequest(ctx, method, params, client),
   settings: handleSettingsRequest,
   push: handlePushRequest,

@@ -1,4 +1,4 @@
-// An assistant's own MCP tools (`list_mcp_servers`, `save_mcp_server`, `remove_mcp_server`, extensions/mcp-tools.ts):
+// An assistant's own MCP tools (`list_mcp_servers`, `save_mcp_server`, extensions/mcp-tools.ts):
 // the person's own servers, the layer Settings writes too (src/mcp/layers.ts). Never the generated `pi/mcp.json`,
 // which the layers overwrite, and never the shared servers, which are the owner's to change in Settings.
 import { execFile } from "node:child_process";
