@@ -9,6 +9,7 @@ import { mayReadPath } from "./access.ts";
 import { type AvatarOwner, parseAvatarSpec } from "./avatar-spec.ts";
 import { clientError } from "./client-errors.ts";
 import { storedBlobPath, writeBlobBufferSync } from "./files/blobs.ts";
+import { FileTooLargeError } from "./files/ingest.ts";
 import { withSipsSlot } from "./files/semaphore.ts";
 import { isDeniedGookoInternalPath, normalizeHostPath } from "./files/target.ts";
 import { AVATAR_MAX_PX, imageSize, isHeicBytes, MAX_AVATAR_SOURCE_BYTES, sniffRasterImageMime } from "./files/types.ts";
@@ -59,9 +60,8 @@ export async function ingestAvatarImage(
   } catch {
     throw clientError("Image not found", "找不到这张图片");
   }
-  if (!stat.isFile() || stat.size === 0 || stat.size > MAX_AVATAR_SOURCE_BYTES) {
-    throw clientError("The image is empty or larger than 30 MB", "图片为空或超过 30 MB");
-  }
+  if (!stat.isFile() || stat.size === 0) throw clientError("The image is empty", "图片为空");
+  if (stat.size > MAX_AVATAR_SOURCE_BYTES) throw new FileTooLargeError(MAX_AVATAR_SOURCE_BYTES);
   const raw = readFileSync(file);
   if (!sniffRasterImageMime(raw) && !isHeicBytes(raw)) {
     throw clientError("Choose a PNG, JPEG, HEIC or WebP picture", "请选 PNG、JPEG、HEIC 或 WebP 图片");

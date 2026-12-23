@@ -339,8 +339,6 @@ export const composerStyles = stylex.create({
     padding: 0,
     borderWidth: 0,
     borderRadius: radii.pill,
-  },
-  fileRmThumb: {
     top: 4,
     right: 4,
     backgroundColor: {

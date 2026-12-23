@@ -105,7 +105,7 @@ export function uploadBinaryPinned(
         port: parsed.port || 443,
         path: parsed.pathname,
         method: "POST",
-        agent: agentForFingerprint(target.fp),
+        agent: agentForFingerprint(target.fp, "upload"),
         rejectUnauthorized: false,
         headers,
         signal,
@@ -207,6 +207,7 @@ export function registerFileIpc({ ipcMain, trusted, getTarget, onOnline }: FileI
       const stop = new AbortController();
       if (uploadKey) underWay.set(uploadKey, stop);
       let sentPercent = -1;
+      let sentAt = 0;
       return await uploadBinaryPinned(target, {
         conversation: String(payload.conversation ?? ""),
         name: String(payload.name ?? "attachment"),
@@ -215,11 +216,13 @@ export function registerFileIpc({ ipcMain, trusted, getTarget, onOnline }: FileI
         bytes: payload.bytes instanceof Uint8Array ? payload.bytes : undefined,
         filePath: typeof payload.filePath === "string" && payload.filePath ? payload.filePath : undefined,
         signal: stop.signal,
-        // A large file is thousands of chunks: the window hears of whole percents.
+        // A large file is thousands of chunks: the window hears of a new percent, five times a second at most.
         onProgress: (progress) => {
           const percent = Math.floor(progress * 100);
-          if (percent === sentPercent) return;
+          const now = Date.now();
+          if (percent === sentPercent || now - sentAt < 200) return;
           sentPercent = percent;
+          sentAt = now;
           if (uploadKey && isProgressTarget(sender) && !sender.isDestroyed()) {
             sendIpcEvent(sender, "gooko:uploadProgress", { uploadKey, progress });
           }

@@ -14,12 +14,13 @@ import { TextField } from "@/components/ui/TextField";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowUpWall, IconChevronDownMedium, IconFolder1, IconHome, IconPaperclip1 } from "@/icons/central";
 import { colors, radii } from "@/theme/tokens.stylex";
-import { percentSteps, sortIncoming, tooLargeText } from "../../attachments.ts";
+import { reportsProgress, sortIncoming } from "../../attachments.ts";
 import { type FileObject, type GookoClient, useClient } from "../../client.ts";
 import { shortHome } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { clampThinking, type ModelChoices, toLevel, toPicker } from "../../models.ts";
+import { useRefusedFiles } from "../useRefusedFiles.ts";
 import { buildCreateSessionWorktreeParams, initialRunOptions, NewTaskBranchControls, type ProjectRunOptions } from "./NewTaskBranchControls.tsx";
 import { newTaskPillStyles } from "./newTaskPill.styles.ts";
 import { useTaskListName } from "./taskText.ts";
@@ -39,8 +40,6 @@ interface PendingUpload {
   readonly ref?: FileObject;
   readonly progress?: number;
   readonly error?: string;
-  /** Never sent, so nothing to send again. */
-  readonly tooLarge?: boolean;
 }
 
 export function NewTaskDialog({
@@ -90,6 +89,7 @@ export function NewTaskDialog({
   const [model, setModel] = useState<string | undefined>();
   const [thinking, setThinking] = useState<string | undefined>();
   const [uploads, setUploads] = useState<PendingUpload[]>([]);
+  const { refused, refuse, dismiss: dismissRefused, clear: clearRefused } = useRefusedFiles();
   const [dragDepth, setDragDepth] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -114,6 +114,7 @@ export function NewTaskDialog({
     setModel(undefined);
     setThinking(undefined);
     setUploads([]);
+    clearRefused();
     setDragDepth(0);
     attempt.current = undefined;
     setLead(seededLead);
@@ -145,7 +146,7 @@ export function NewTaskDialog({
     underWay.current.set(id, stop);
     patch({ error: undefined, progress: undefined });
     void client
-      .uploadFile(homeId, file, { onProgress: percentSteps(file.size, (progress) => patch({ progress })), signal: stop.signal })
+      .uploadFile(homeId, file, { onProgress: reportsProgress(file.size, (progress) => patch({ progress })), signal: stop.signal })
       .then((ref) => patch({ ref }))
       .catch((reason: unknown) => patch({ error: reason instanceof Error ? reason.message : String(reason) }))
       .finally(() => underWay.current.delete(id));
@@ -165,16 +166,11 @@ export function NewTaskDialog({
   const addFiles = (files: FileList | readonly File[]) => {
     if (!homeId) return;
     const limits = client.uploadLimits;
-    const { take, tooLarge, tooMany } = sortIncoming(Array.from(files), uploads.filter((u) => !u.tooLarge).length, limits);
+    const { take, tooLarge, tooMany } = sortIncoming(Array.from(files), uploads.length, limits);
     setError(tooMany ? t("composer.tooManyFiles", { max: limits.maxFiles }) : "");
-    const refused = tooLarge.map((file) => ({
-      id: crypto.randomUUID(),
-      file,
-      tooLarge: true,
-      error: tooLargeText(t, file.size, limits),
-    }));
+    refuse(tooLarge, limits);
     const taken = take.map((file) => ({ id: crypto.randomUUID(), file }));
-    setUploads((prev) => [...prev, ...taken, ...refused]);
+    setUploads((prev) => [...prev, ...taken]);
     for (const item of taken) upload(item);
   };
 
@@ -238,7 +234,7 @@ export function NewTaskDialog({
     if (!typed || !homeId || busyRef.current) return;
     if (uploading || modelBlocked) return;
     // As in the composer: a file that did not go up is sent again or taken out, not left behind unsaid.
-    if (uploads.some((u) => u.error && !u.tooLarge)) return void setError(t("composer.uploadIncomplete"));
+    if (uploads.some((u) => u.error)) return void setError(t("composer.uploadIncomplete"));
     busyRef.current = true;
     setBusy(true);
     setError("");
@@ -307,7 +303,7 @@ export function NewTaskDialog({
       width={560}
       closeButton
       closeLabel={t("common.close")}
-      closeOnBackdrop={!text.trim() && uploads.length === 0 && !busy}
+      closeOnBackdrop={!text.trim() && uploads.length + refused.length === 0 && !busy}
       error={error}
       footer={
         <>
@@ -394,7 +390,7 @@ export function NewTaskDialog({
           {...stylex.props(styles.composer)}
         />
 
-        {uploads.length > 0 && (
+        {uploads.length + refused.length > 0 && (
           <div {...stylex.props(styles.uploads)}>
             {uploads.map((item) => (
               <FileCard
@@ -405,8 +401,19 @@ export function NewTaskDialog({
                 progress={item.progress}
                 error={item.error}
                 disabled={busy}
-                onRetry={item.tooLarge ? undefined : () => retryFile(item)}
+                onRetry={() => retryFile(item)}
                 onRemove={() => removeFile(item.id)}
+              />
+            ))}
+            {refused.map((item) => (
+              <FileCard
+                key={item.id}
+                name={item.name}
+                size={item.size}
+                status={item.status}
+                error={item.error}
+                disabled={busy}
+                onRemove={() => dismissRefused(item.id)}
               />
             ))}
           </div>

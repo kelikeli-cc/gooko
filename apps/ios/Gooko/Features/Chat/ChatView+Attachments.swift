@@ -121,8 +121,7 @@ extension ChatView {
                     $0.byteSize = copy.size
                 }
                 refreshStaged()
-                startUploadTask(
-                    id: id, byteSize: copy.size, data: nil, file: copy.file, name: item.name, mimeType: mimeType)
+                startUploadTask(id: id, data: nil, file: copy.file, name: item.name, mimeType: mimeType)
             }
         }
     }
@@ -176,8 +175,7 @@ extension ChatView {
         }
         refreshStaged()
         startUploadTask(
-            id: id, byteSize: prepared.data.count, data: prepared.data, file: nil, name: prepared.fileName,
-            mimeType: prepared.mimeType)
+            id: id, data: prepared.data, file: nil, name: prepared.fileName, mimeType: prepared.mimeType)
     }
 
     private func finishVideo(_ id: UUID, _ result: Result<VideoAttachment.Prepared, Error>) {
@@ -193,8 +191,7 @@ extension ChatView {
                 $0.byteSize = video.size
             }
             refreshStaged()
-            startUploadTask(
-                id: id, byteSize: video.size, data: nil, file: video.file, name: video.name, mimeType: video.mimeType)
+            startUploadTask(id: id, data: nil, file: video.file, name: video.name, mimeType: video.mimeType)
         case .failure(let error):
             fail(id, error.localizedDescription)
         }
@@ -215,13 +212,12 @@ extension ChatView {
         }
         refreshStaged()
         startUploadTask(
-            id: id, byteSize: existing.byteSize ?? existing.retryData?.count ?? 0, data: existing.retryData,
-            file: existing.retryFile, name: existing.name, mimeType: mimeType)
+            id: id, data: existing.retryData, file: existing.retryFile, name: existing.name, mimeType: mimeType)
     }
 
     /// Uploads `data`, or `file`: a temporary copy of ours, read chunk by chunk and removed afterwards, or kept to be
     /// sent again when it failed.
-    private func startUploadTask(id: UUID, byteSize: Int, data: Data?, file: URL?, name: String, mimeType: String) {
+    private func startUploadTask(id: UUID, data: Data?, file: URL?, name: String, mimeType: String) {
         let store = appState.draftStore
         let convId = conversationId
         let appState = appState
@@ -249,9 +245,6 @@ extension ChatView {
                 store.updateAttachment(id: id, for: convId) {
                     $0.uploadedFile = uploaded
                     $0.uploadProgress = 1
-                    $0.retryData = nil
-                    $0.retryFile = nil
-                    $0.retryMimeType = nil
                 }
             } catch {
                 guard !Task.isCancelled else { return }

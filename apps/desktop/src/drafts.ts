@@ -92,7 +92,7 @@ function revokeBlobUrl(url?: string): void {
 }
 
 /** An attachment leaves the composer: its picture is let go of, and an upload still going stops. */
-function release(item: DraftAttachment): void {
+export function release(item: DraftAttachment): void {
   item.cancel?.();
   revokeBlobUrl(item.previewUrl);
 }
@@ -433,7 +433,7 @@ export function createDraftStore(
       if (!changed) return;
       attachmentMap.set(key, next);
       syncRefs(key);
-      emit();
+      emit(key);
     },
 
     removeAttachment(key: string, id: string): void {

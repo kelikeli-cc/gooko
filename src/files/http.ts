@@ -26,6 +26,7 @@ import {
   type FileRole,
   fileMimeForPath,
   MAX_AVATAR_SOURCE_BYTES,
+  MAX_MESSAGE_FILES,
   MAX_UPLOAD_BYTES,
   resolveDisplayMediaType,
   resolveDisposition,
@@ -35,8 +36,8 @@ import {
 
 const MAX_CONCURRENT_HTTP_UPLOADS = 64;
 const MAX_CONCURRENT_UPLOADS_PER_USER = 16;
-/** Uploaded and not sent yet, per person: ten of the largest files. */
-const MAX_USER_STAGED_BYTES = 10 * MAX_UPLOAD_BYTES;
+/** Uploaded and not sent yet, per person: as much as the largest message holds. */
+const MAX_USER_STAGED_BYTES = MAX_MESSAGE_FILES * MAX_UPLOAD_BYTES;
 const MAX_USER_STAGED_REFS = 5_000;
 const UPLOAD_IDLE_TIMEOUT_MS = 60_000;
 const MAX_DIR_ENTRIES = 500;

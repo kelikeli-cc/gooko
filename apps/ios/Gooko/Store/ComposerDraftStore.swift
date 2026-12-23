@@ -170,18 +170,18 @@ public final class ComposerDraftStore {
     }
 
     public func removeAttachment(id: UUID, for key: String) {
-        uploadTasks.removeValue(forKey: id)?.cancel()
-        guard var list = stagedAttachments[key] else { return }
-        guard let index = list.firstIndex(where: { $0.id == id }) else { return }
-        Self.dropCopies(of: [list.remove(at: index)])
+        guard var list = stagedAttachments[key], let index = list.firstIndex(where: { $0.id == id }) else { return }
+        release([list.remove(at: index)])
         if list.isEmpty { stagedAttachments.removeValue(forKey: key) } else { stagedAttachments[key] = list }
         syncRefs(key)
         revision &+= 1
     }
 
-    /// The copy kept to send a failed file again goes with it: it can be as large as any attachment.
-    private static func dropCopies(of items: [StagedAttachment]) {
+    /// Attachments leave the tray: an upload still going stops, and the copy kept to send a failed file again goes too
+    /// (it can be as large as any attachment).
+    private func release(_ items: [StagedAttachment]) {
         for item in items {
+            uploadTasks.removeValue(forKey: item.id)?.cancel()
             if let file = item.retryFile { try? FileManager.default.removeItem(at: file) }
         }
     }
@@ -258,9 +258,8 @@ public final class ComposerDraftStore {
             changed = true
         }
         if !submittedAttachmentIds.isEmpty, var existing = stagedAttachments[key] {
-            for id in submittedAttachmentIds { uploadTasks.removeValue(forKey: id)?.cancel() }
             let before = existing.count
-            Self.dropCopies(of: existing.filter { submittedAttachmentIds.contains($0.id) })
+            release(existing.filter { submittedAttachmentIds.contains($0.id) })
             existing.removeAll { submittedAttachmentIds.contains($0.id) }
             if existing.count != before {
                 if existing.isEmpty {
@@ -296,8 +295,7 @@ public final class ComposerDraftStore {
             previewCache.removeValue(forKey: key)
         }
         if let removed = stagedAttachments.removeValue(forKey: key) {
-            for att in removed { uploadTasks.removeValue(forKey: att.id)?.cancel() }
-            Self.dropCopies(of: removed)
+            release(removed)
             revision &+= 1
             listPreviewRevision &+= 1
         } else if hadText {
@@ -314,7 +312,7 @@ public final class ComposerDraftStore {
         uploadTasks.removeAll()
         textDrafts.removeAll()
         previewCache.removeAll()
-        for removed in stagedAttachments.values { Self.dropCopies(of: removed) }
+        for removed in stagedAttachments.values { release(removed) }
         stagedAttachments.removeAll()
         dirty = true
         flush()

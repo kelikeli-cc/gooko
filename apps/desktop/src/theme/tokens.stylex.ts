@@ -111,9 +111,8 @@ export const overlay = stylex.defineConsts({
   inkMuted: "rgba(255, 255, 255, 0.78)",
   /** Behind a label or a play mark on a picture. */
   scrim: "rgba(20, 20, 22, 0.56)",
-  /** Over a whole thumbnail while it uploads, or after it failed. */
+  /** Over a whole thumbnail while it uploads. */
   dim: "rgba(0, 0, 0, 0.25)",
-  dimStrong: "rgba(0, 0, 0, 0.45)",
   /** A small button on a thumbnail. */
   button: "rgba(0, 0, 0, 0.62)",
   buttonHover: "rgba(0, 0, 0, 0.84)",

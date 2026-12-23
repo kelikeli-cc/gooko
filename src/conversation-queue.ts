@@ -7,7 +7,6 @@
 import { randomBytes } from "node:crypto";
 import { cleanPendingNoteText } from "./entry-projection.ts";
 import { loadPiImagesForFiles } from "./files/ingest.ts";
-import { FILE_ID_RE, MAX_MESSAGE_FILES } from "./files/types.ts";
 import { formatFilesForPiPrompt } from "./files/user-entry.ts";
 import { formatCommandKeyMarker, formatPeerPromptBody, stripAssistantPrefix, stripCommandKeyMarker } from "./gooko/input-format.ts";
 import type { GookoHome } from "./home.ts";
@@ -24,6 +23,7 @@ import type {
   QueuedSender,
   QueueMode,
 } from "./protocol.ts";
+import { parseFileInputs } from "./server-parse.ts";
 import { safeSlice } from "./shared/message-format.ts";
 import { visiblePendingNotes } from "./shared/timeline-events.ts";
 
@@ -366,24 +366,8 @@ export function parseQueueMutation(params: Readonly<Record<string, unknown>>): Q
   if (action === "steer_now") return { action: "steer_now", itemId };
   if (action === "edit") {
     if (typeof params.text !== "string" || params.text.length > 200_000) throw new Error("text must be a string (<= 200 KB)");
-    let fileIds: FileInputSpec[] | undefined;
-    if (params.fileIds !== undefined) {
-      if (!Array.isArray(params.fileIds) || params.fileIds.length > MAX_MESSAGE_FILES) throw new Error("fileIds must be an array");
-      const seen = new Set<string>();
-      fileIds = [];
-      for (const raw of params.fileIds) {
-        if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("invalid file spec");
-        const o = raw as Record<string, unknown>;
-        if (typeof o.id !== "string" || !FILE_ID_RE.test(o.id)) throw new Error("invalid file id");
-        if (o.name !== undefined && (typeof o.name !== "string" || !o.name.trim() || o.name.length > 256)) {
-          throw new Error("invalid file name");
-        }
-        if (seen.has(o.id)) continue;
-        seen.add(o.id);
-        const name = typeof o.name === "string" ? o.name.trim() : undefined;
-        fileIds.push(name ? { id: o.id, name } : { id: o.id });
-      }
-    }
+    const fileIds = parseFileInputs(params.fileIds);
+    if (params.fileIds !== undefined && !fileIds) throw new Error("fileIds is invalid");
     return { action: "edit", itemId, text: params.text, ...(fileIds !== undefined ? { fileIds } : {}) };
   }
   throw new Error(`unknown queue action ${String(action)}`);

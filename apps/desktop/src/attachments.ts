@@ -28,16 +28,12 @@ export const tooLargeText = (t: ReturnType<typeof useT>, size: number, limits: U
 /** Below this an upload is over before a number could be read. */
 const PROGRESS_FROM_BYTES = 4 * 1024 * 1024;
 
-/** Reports an upload's progress (0..1) a whole percent at a time, and only for a file large enough to take a while. */
-export function percentSteps(size: number, report: (progress: number) => void): (progress: number) => void {
-  let shown = 0;
-  return (progress) => {
-    const percent = Math.floor(progress * 100);
-    if (size < PROGRESS_FROM_BYTES || percent <= shown) return;
-    shown = percent;
-    report(percent / 100);
-  };
-}
+/** `report` for a file large enough that its progress is worth showing, else nothing. */
+export const reportsProgress = (size: number, report: (progress: number) => void) => (size >= PROGRESS_FROM_BYTES ? report : undefined);
+
+/** The percent to show on an attachment; none before the first is known, and none once it is up. */
+export const uploadPercent = (status: string, progress: number | undefined): number | undefined =>
+  status === "uploading" && progress !== undefined && progress < 1 ? Math.round(progress * 100) : undefined;
 
 const WHOLE_NAME = 24;
 const NAME_END = 12;

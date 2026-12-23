@@ -1,5 +1,6 @@
-// Files the composer could not take because they are too large. Each stays among the attachments as a card with the
-// reason until it is removed or the message goes; none is part of the draft, uploaded, or in the way of sending.
+// Files the composer or the new-task dialog could not take because they are too large. Each stays among the attachments as
+// a card with the reason until it is removed or the message goes; none is part of the draft, uploaded, or in the way of
+// sending.
 import { useCallback, useState } from "react";
 import type { UploadLimits } from "../../../../src/protocol.ts";
 import { tooLargeText } from "../attachments.ts";

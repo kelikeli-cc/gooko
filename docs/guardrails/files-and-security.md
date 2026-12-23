@@ -35,7 +35,7 @@ Read this before changing `src/files/`, the desktop file proxy (`apps/desktop/el
   does. An app reads an attachment from disk as it sends it, never whole into memory. A ref with role `upload` or
   `avatar` is stored with `source_path` `null`.
 - **I3 Upload quotas** (`src/files/http.ts`): `MAX_CONCURRENT_HTTP_UPLOADS = 64`,
-  `MAX_CONCURRENT_UPLOADS_PER_USER = 16`, `MAX_USER_STAGED_BYTES` (ten files of `MAX_UPLOAD_BYTES`) and `MAX_USER_STAGED_REFS = 5_000` per person,
+  `MAX_CONCURRENT_UPLOADS_PER_USER = 16`, `MAX_USER_STAGED_BYTES` (`MAX_MESSAGE_FILES` of `MAX_UPLOAD_BYTES`) and `MAX_USER_STAGED_REFS = 5_000` per person,
   `UPLOAD_IDLE_TIMEOUT_MS = 60_000`. A whole request may take an hour (`REQUEST_TIMEOUT_MS` in `src/server-listen.ts`,
   the same on iOS): Node's own 5 minutes cut a large file off on a slow uplink. An app stops the upload of a file taken
   out of the composer, and the server drops what came of it.

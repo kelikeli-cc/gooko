@@ -1,11 +1,12 @@
 // A file on its way into a message: what it is, its name (cut in the middle, the extension stays) and one line under it
 // for its size, how far it is, or why it did not go up. The composer and the new-task dialog show the same one.
 import * as stylex from "@stylexjs/stylex";
+import { IconButton } from "@/components/ui/IconButton";
 import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowRotateClockwise, IconCrossMedium, IconExclamationTriangle, IconFileText } from "@/icons/central";
 import { colors, radii } from "@/theme/tokens.stylex";
-import { splitFileName } from "../attachments.ts";
+import { splitFileName, uploadPercent } from "../attachments.ts";
 import { formatBytes } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
@@ -40,7 +41,7 @@ export function FileCard({
   const failed = status === "error";
   const [head, tail] = splitFileName(name);
   const kind = resolveFileIconKind(name);
-  const percent = status === "uploading" && progress !== undefined && progress < 1 ? `${Math.round(progress * 100)}% · ` : "";
+  const percent = uploadPercent(status, progress);
   return (
     <div {...stylex.props(styles.card)} data-status={status} title={error ? `${name}\n${error}` : name}>
       <span {...stylex.props(styles.tile, failed && !previewUrl && styles.tileFailed)} aria-hidden="true">
@@ -65,19 +66,23 @@ export function FileCard({
         {failed ? (
           <span {...stylex.props(styles.meta, styles.metaFailed)}>{error}</span>
         ) : (
-          <span {...stylex.props(styles.meta)}>{`${percent}${formatBytes(size)}`}</span>
+          <span {...stylex.props(styles.meta)}>{percent === undefined ? formatBytes(size) : `${percent}% · ${formatBytes(size)}`}</span>
         )}
       </span>
       {failed && onRetry && (
         <Tooltip content={t("settings.retry")} side="top">
-          <button type="button" {...stylex.props(styles.action)} aria-label={t("settings.retry")} disabled={disabled} onClick={onRetry}>
-            <Icon icon={IconArrowRotateClockwise} size={12} />
-          </button>
+          <IconButton icon={IconArrowRotateClockwise} size="sm" iconSize={12} label={t("settings.retry")} title="" disabled={disabled} onClick={onRetry} />
         </Tooltip>
       )}
-      <button type="button" {...stylex.props(styles.action)} aria-label={t("composer.removeAttachment", { name })} disabled={disabled} onClick={onRemove}>
-        <Icon icon={IconCrossMedium} size={12} />
-      </button>
+      <IconButton
+        icon={IconCrossMedium}
+        size="sm"
+        iconSize={12}
+        label={t("composer.removeAttachment", { name })}
+        title=""
+        disabled={disabled}
+        onClick={onRemove}
+      />
     </div>
   );
 }
@@ -160,19 +165,5 @@ const styles = stylex.create({
   },
   metaFailed: {
     color: colors.danger,
-  },
-  action: {
-    display: "inline-grid",
-    flexShrink: 0,
-    placeItems: "center",
-    width: 22,
-    height: 22,
-    padding: 0,
-    borderWidth: 0,
-    borderRadius: radii.xs,
-    backgroundColor: { default: "transparent", ":hover": colors.hover },
-    color: { default: colors.muted, ":hover": colors.ink },
-    transitionProperty: "background-color, color",
-    transitionDuration: "120ms",
   },
 });

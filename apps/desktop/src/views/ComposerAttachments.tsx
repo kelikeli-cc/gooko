@@ -4,7 +4,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { Spinner } from "@/components/ui/Spinner";
 import { IconCrossMedium, IconPlay } from "@/icons/central";
-import type { GookoClient } from "../client.ts";
+import { uploadPercent } from "../attachments.ts";
 import { FileCard } from "../components/FileCard.tsx";
 import type { DraftAttachment } from "../drafts.ts";
 import { fileResolver } from "../files/resolver.ts";
@@ -20,7 +20,6 @@ export function ComposerAttachments({
   onRemove,
 }: {
   items: readonly DraftAttachment[];
-  client?: GookoClient;
   busy: boolean;
   onPreview: (id: string) => void;
   onRetry: (item: DraftAttachment) => void;
@@ -49,7 +48,7 @@ export function ComposerAttachments({
             />
           );
         }
-        const percent = item.status === "uploading" && item.progress !== undefined && item.progress < 1 ? Math.round(item.progress * 100) : undefined;
+        const percent = uploadPercent(item.status, item.progress);
         const remoteThumbUrl = item.uploaded ? fileResolver.thumbUrl(item.uploaded.id) : undefined;
         const imgSrc = item.previewUrl ?? (item.status === "ready" ? remoteThumbUrl : undefined);
         return (
@@ -95,7 +94,7 @@ export function ComposerAttachments({
             )}
             <button
               type="button"
-              {...stylex.props(composerStyles.fileRm, composerStyles.fileRmThumb)}
+              {...stylex.props(composerStyles.fileRm)}
               disabled={busy}
               aria-label={t("composer.removeAttachment", { name: item.name })}
               onClick={() => onRemove(item.id)}

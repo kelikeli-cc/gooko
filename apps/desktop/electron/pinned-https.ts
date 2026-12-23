@@ -21,12 +21,14 @@ interface PinnableSocket {
 
 // Dedicated per-fingerprint keep-alive agents with `maxCachedSessions: 0` so TLS 1.3 session tickets
 // can never omit the leaf peer certificate from `socket.getPeerCertificate()`, while reusing verified sockets.
+// Uploads have connections of their own: a few large ones would hold every one that pictures and files load over.
 const pinnedAgents = new Map<string, https.Agent>();
-export function agentForFingerprint(fp: string): https.Agent {
-  let agent = pinnedAgents.get(fp);
+export function agentForFingerprint(fp: string, use: "read" | "upload" = "read"): https.Agent {
+  const key = `${use}:${fp}`;
+  let agent = pinnedAgents.get(key);
   if (!agent) {
-    agent = new https.Agent({ keepAlive: true, maxSockets: 8, maxCachedSessions: 0 });
-    pinnedAgents.set(fp, agent);
+    agent = new https.Agent({ keepAlive: true, maxSockets: use === "upload" ? 4 : 8, maxCachedSessions: 0 });
+    pinnedAgents.set(key, agent);
   }
   return agent;
 }

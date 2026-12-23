@@ -20,13 +20,13 @@ import { Spinner } from "@/components/ui/Spinner";
 import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowUp } from "@/icons/central";
-import { NO_LIMITS, percentSteps, sortIncoming } from "../attachments.ts";
+import { NO_LIMITS, reportsProgress, sortIncoming } from "../attachments.ts";
 import type { FileObject, GookoClient, QueuedMessage } from "../client.ts";
 import { modalIsOpen } from "../components/focusTrap.ts";
 import { ImageLightbox, type LightboxImage } from "../components/LazyImageLightbox.tsx";
 import { ModelPicker } from "../components/ModelPicker.tsx";
 import { textToSend } from "../composerMarkdown.ts";
-import { type DraftAttachment, draftStore, isHeicFile, isImageFile } from "../drafts.ts";
+import { type DraftAttachment, draftStore, isHeicFile, isImageFile, release } from "../drafts.ts";
 import { fileResolver, isRenderableInlineImageMime, isVideoMime, type UploadOptions } from "../files/resolver.ts";
 import { useT } from "../i18n.ts";
 import { Icon, IconStopFill } from "../icon.tsx";
@@ -54,14 +54,13 @@ export interface ComposerHandle {
 const LONG_PASTE_CHARS = 8000;
 const LONG_PASTE_LINES = 200;
 const VIDEO_NAME = /\.(mp4|m4v|mov|webm)$/i;
-const EMPTY_ITEMS: readonly DraftAttachment[] = [];
 const EMPTY_IDS: ReadonlySet<string> = new Set();
 
 export interface ComposerProps {
   client?: GookoClient;
   composerRef?: RefObject<ComposerHandle | null>;
   /** Stable key for persisting unsent text and retaining staged attachments across view switches. */
-  draftKey?: string;
+  draftKey: string;
   placeholder?: string;
   running?: boolean;
   /** Stop applies though no turn runs (a compaction, a message on its way): once nothing of this composer's is sending,
@@ -137,8 +136,7 @@ export const Composer = memo(function Composer({
   const t = useT();
   const isEditingQueue = Boolean(editingQueueItem);
   const [text, setTextState] = useState(() => {
-    const hasDraft = draftKey ? draftStore.hasDraft(draftKey) : false;
-    return unsentTextFallback(hasDraft, initialText, initialFiles) ?? (draftKey ? draftStore.getText(draftKey) : "");
+    return unsentTextFallback(draftStore.hasDraft(draftKey), initialText, initialFiles) ?? draftStore.getText(draftKey);
   });
   const textRef = useRef(text);
   textRef.current = text;
@@ -146,20 +144,24 @@ export const Composer = memo(function Composer({
   const busyRef = useRef(false);
   const showStop = running || (Boolean(stoppable) && !busy);
   const [previewLightbox, setPreviewLightbox] = useState<{ items: readonly LightboxImage[]; activeId: string } | null>(null);
-  const [localItems, setLocalItems] = useState<DraftAttachment[]>([]);
   const [editItems, setEditItems] = useState<DraftAttachment[]>([]);
   const editItemsRef = useRef(editItems);
   editItemsRef.current = editItems;
-  const subscribeDrafts = useCallback((listener: () => void) => (draftKey ? draftStore.subscribe(listener) : () => undefined), [draftKey]);
-  const storedItems = useSyncExternalStore(subscribeDrafts, () => (draftKey ? draftStore.getAttachments(draftKey) : EMPTY_ITEMS));
+  const storedItems = useSyncExternalStore(draftStore.subscribe, () => draftStore.getAttachments(draftKey));
   // Attachments of a send in flight: off the composer at once, still kept until the host has them.
   const [sendingIds, setSendingIds] = useState<ReadonlySet<string>>(EMPTY_IDS);
-  const allItems = isEditingQueue ? editItems : draftKey ? storedItems : localItems;
+  const allItems = isEditingQueue ? editItems : storedItems;
   const items = sendingIds.size === 0 ? allItems : allItems.filter((it) => !sendingIds.has(it.id));
   const input = useRef<ComposerEditorHandle>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const { notice, say, clear: clearNotice } = useComposerNotice();
   const { refused, refuse, dismiss: dismissRefused, clear: clearRefused } = useRefusedFiles();
+  /** Between the draft and a queued message being edited: what was added to that message, or refused, stays behind. */
+  const dropEditItems = useCallback(() => {
+    for (const item of editItemsRef.current) release(item);
+    setEditItems([]);
+    clearRefused();
+  }, [clearRefused]);
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const mountedRef = useRef(true);
@@ -181,7 +183,7 @@ export const Composer = memo(function Composer({
       textRef.current = value;
       if (persist && !isEditingQueue) {
         lastLocalEditAtRef.current = Date.now();
-        if (draftKey) draftStore.setText(draftKey, value);
+        draftStore.setText(draftKey, value);
       }
       setTextState(value);
     },
@@ -193,19 +195,19 @@ export const Composer = memo(function Composer({
   const prevEditingItemRef = useRef<QueuedMessage | null>(null);
   const savedDraftTextRef = useRef<string | null>(null);
   const restoreSavedDraft = useCallback(() => {
-    const restored = savedDraftTextRef.current ?? (draftKey ? draftStore.getText(draftKey) : "");
+    const restored = savedDraftTextRef.current ?? draftStore.getText(draftKey);
     savedDraftTextRef.current = null;
     textRef.current = restored;
     setTextState(restored);
-    setEditItems([]);
-  }, [draftKey]);
+    dropEditItems();
+  }, [draftKey, dropEditItems]);
 
   useEffect(() => {
     const prev = prevEditingItemRef.current;
     if (!editingQueueItem) {
       if (prev) {
         prevEditingItemRef.current = null;
-        setEditItems([]);
+        dropEditItems();
         // If the item disappeared externally (Pi sent it) without edits, restore the pre-edit draft;
         // if the user already modified it, keep their edited text as a normal draft and let them know.
         const currentTrimmed = textRef.current.trim();
@@ -213,7 +215,7 @@ export const Composer = memo(function Composer({
           restoreSavedDraft();
         } else if (currentTrimmed) {
           savedDraftTextRef.current = null;
-          if (draftKey) draftStore.setText(draftKey, textRef.current);
+          draftStore.setText(draftKey, textRef.current);
           toast.info(t("queue.alreadySentKept"));
         } else {
           restoreSavedDraft();
@@ -237,45 +239,41 @@ export const Composer = memo(function Composer({
       status: "ready",
       uploaded: f,
     }));
+    dropEditItems();
     setEditItems(seeded);
     requestAnimationFrame(() => input.current?.focus(true));
-  }, [draftKey, editingQueueItem, restoreSavedDraft, t]);
+  }, [draftKey, dropEditItems, editingQueueItem, restoreSavedDraft, t]);
 
   // Reflect cloud draft updates from other devices live when this box is not actively mid-keystroke.
   useEffect(() => {
-    if (!draftKey || isEditingQueue) return;
+    if (isEditingQueue) return;
     return draftStore.subscribeRemote(draftKey, (remoteText) => {
       if (input.current?.focused() && Date.now() - lastLocalEditAtRef.current < 1500) return;
       setTextState(remoteText);
     });
   }, [draftKey, isEditingQueue]);
 
-  // Revoke object URLs on unmount only when attachments are component-local (draftStore owns them when draftKey is set).
+  // The draft store keeps the draft's own attachments; what was added to a queued message goes with the box.
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      if (!draftKey) {
-        for (const item of itemsRef.current) {
-          if (item.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(item.previewUrl);
-        }
-      }
+      for (const item of editItemsRef.current) release(item);
     };
-  }, [draftKey]);
+  }, []);
 
   const uploadEntry = useCallback(
     (id: string, file: File, targetEditMode: boolean) => {
       if (!onUploadFile) return;
-      // One staged item changes, wherever it is kept (queue edit, draft store, or this box); nothing does once it is taken out.
+      // One staged item changes, wherever it is kept (queue edit or draft store); nothing does once it is taken out.
       const patch = (change: Partial<DraftAttachment>) => {
         if (targetEditMode) {
           if (mountedRef.current) setEditItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...change } : it)));
-        } else if (draftKey) draftStore.updateAttachment(draftKey, id, change);
-        else if (mountedRef.current) setLocalItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...change } : it)));
+        } else draftStore.updateAttachment(draftKey, id, change);
       };
       const stop = new AbortController();
       patch({ status: "uploading", error: undefined, progress: undefined, cancel: () => stop.abort() });
-      void onUploadFile(file, { onProgress: percentSteps(file.size, (progress) => patch({ progress })), signal: stop.signal })
+      void onUploadFile(file, { onProgress: reportsProgress(file.size, (progress) => patch({ progress })), signal: stop.signal })
         .then((uploaded) => {
           patch({
             status: "ready",
@@ -298,7 +296,7 @@ export const Composer = memo(function Composer({
       if (!onUploadFile) return added;
       const list = Array.from(incoming);
       if (!list.length) return added;
-      const currentCount = isEditingQueue ? editItemsRef.current.length : draftKey ? draftStore.getAttachments(draftKey).length : itemsRef.current.length;
+      const currentCount = isEditingQueue ? editItemsRef.current.length : draftStore.getAttachments(draftKey).length;
       const limits = client?.uploadLimits ?? NO_LIMITS;
       const { take, tooLarge, tooMany } = sortIncoming(list, currentCount, limits);
       refuse(tooLarge, limits);
@@ -319,8 +317,7 @@ export const Composer = memo(function Composer({
           status: "uploading",
         };
         if (isEditingQueue) setEditItems((prev) => [...prev, entry]);
-        else if (draftKey) draftStore.appendAttachment(draftKey, entry, initialText && !initialFiles?.length ? textRef.current : undefined);
-        else setLocalItems((prev) => [...prev, entry]);
+        else draftStore.appendAttachment(draftKey, entry, initialText && !initialFiles?.length ? textRef.current : undefined);
         uploadEntry(id, file, isEditingQueue);
         added.push(id);
       }
@@ -338,28 +335,12 @@ export const Composer = memo(function Composer({
   );
 
   const removeItem = (id: string) => {
-    if (refused.some((it) => it.id === id)) {
-      dismissRefused(id);
-      focusInput();
-      return;
-    }
-    if (isEditingQueue) {
+    if (refused.some((it) => it.id === id)) dismissRefused(id);
+    else if (isEditingQueue) {
       const target = editItemsRef.current.find((it) => it.id === id);
-      target?.cancel?.();
-      if (target?.file && target.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(target.previewUrl);
+      if (target) release(target);
       setEditItems((prev) => prev.filter((it) => it.id !== id));
-      focusInput();
-      return;
-    }
-    if (draftKey) {
-      draftStore.removeAttachment(draftKey, id);
-      focusInput();
-      return;
-    }
-    const target = itemsRef.current.find((it) => it.id === id);
-    target?.cancel?.();
-    if (target?.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(target.previewUrl);
-    setLocalItems((prev) => prev.filter((it) => it.id !== id));
+    } else draftStore.removeAttachment(draftKey, id);
     focusInput();
   };
 
@@ -388,10 +369,10 @@ export const Composer = memo(function Composer({
   const cancelQueueEdit = useCallback(() => {
     textRef.current = "";
     setTextState("");
-    setEditItems([]);
+    dropEditItems();
     onCancelQueueEdit?.();
     focusInput();
-  }, [focusInput, onCancelQueueEdit]);
+  }, [dropEditItems, focusInput, onCancelQueueEdit]);
 
   useImperativeHandle(
     composerRef,
@@ -484,10 +465,10 @@ export const Composer = memo(function Composer({
         restoreSavedDraft();
       } else if (outcome === "already_sent") {
         prevEditingItemRef.current = null;
-        setEditItems([]);
+        dropEditItems();
         if (editedTrimmed && editedTrimmed !== origTrimmed) {
           savedDraftTextRef.current = null;
-          if (draftKey) draftStore.setText(draftKey, editedRaw);
+          draftStore.setText(draftKey, editedRaw);
           textRef.current = editedRaw;
           setTextState(editedRaw);
           toast.info(t("queue.alreadySentKept"));
@@ -520,7 +501,6 @@ export const Composer = memo(function Composer({
     if (!canSend) return;
     busyRef.current = true;
     const submittedIds = new Set(readyItems.map((it) => it.id));
-    const submittedPreviews = readyItems.map((it) => it.previewUrl).filter((u): u is string => Boolean(u?.startsWith("blob:")));
     setBusy(true);
     // The message leaves the composer at once, as it shows in the conversation; the draft store keeps it until the host
     // has it (so leaving meanwhile loses nothing), and a failure puts it back.
@@ -531,17 +511,11 @@ export const Composer = memo(function Composer({
     try {
       const sent = await onSend(message, how, readyFiles.length > 0 ? readyFiles : undefined);
       if (sent) {
-        if (draftKey) {
-          draftStore.clearSubmitted(draftKey, raw, submittedIds);
-        }
-        if (mountedRef.current && !draftKey) {
-          for (const url of submittedPreviews) URL.revokeObjectURL(url);
-          setLocalItems((prev) => prev.filter((it) => !submittedIds.has(it.id)));
-        }
+        draftStore.clearSubmitted(draftKey, raw, submittedIds);
       } else {
         // Put back only into an empty composer (anything typed meanwhile stays), and into the draft store too, so it is
         // there even if the conversation was left meanwhile.
-        if (draftKey && !draftStore.getText(draftKey)) draftStore.setText(draftKey, raw);
+        if (!draftStore.getText(draftKey)) draftStore.setText(draftKey, raw);
         if (mountedRef.current && !textRef.current) {
           textRef.current = raw;
           setTextState(raw);
@@ -613,7 +587,6 @@ export const Composer = memo(function Composer({
           <ComposerAttachments
             items={refused.length ? [...items, ...refused] : items}
             busy={busy}
-            client={client}
             onPreview={openAttachmentLightbox}
             onRetry={retryItem}
             onRemove={removeItem}
