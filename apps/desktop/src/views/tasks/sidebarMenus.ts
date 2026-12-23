@@ -7,13 +7,11 @@ import {
   IconEyeOpen,
   IconFolderOpen,
   IconPencil,
-  IconRobot2,
   IconSettingsGear2,
   IconSquareBehindSquare1,
   IconStopCircle,
   IconTextEdit,
   IconTrashCan,
-  IconUser,
 } from "@/icons/central";
 import type { TaskInfo } from "../../../../../src/protocol.ts";
 import type { ConversationInfo, ProjectInfo } from "../../client.ts";
@@ -24,14 +22,11 @@ import { sessionBusy } from "./taskFinish.ts";
 /** Actions a task or session menu can invoke from either a row button or a right-click context menu. */
 export interface TaskMenuHandlers {
   isLocal: boolean;
-  /** The assistant a task of the person's own would be handed to. */
-  handName: (list: string) => string;
   onPage: (page: Page) => void;
   onDone: (task: TaskInfo) => void;
   onPark: (task: TaskInfo, until?: number, note?: string) => void;
   onUnpark: (task: TaskInfo) => void;
   onRemove: (task: TaskInfo) => void;
-  onHand: (task: TaskInfo, to: "assistant" | "person") => void;
   onRename: (sessionId: string) => void;
   onStop: (sessionId: string) => void;
   onArchiveSession: (sessionId: string) => void;
@@ -81,11 +76,6 @@ export function taskMenuItems(t: ReturnType<typeof useT>, task: TaskInfo | undef
     ...(task ? [{ label: t("tasks.markDone"), icon: IconCheckmark1, disabled: sessionBusy(session), onSelect: () => h.onDone(task) }] : []),
     ...(task?.attention === "parked" ? [{ label: t("tasks.unpark"), icon: IconEyeOpen, onSelect: () => h.onUnpark(task) }] : []),
     ...(task ? [{ label: t("tasks.details"), icon: IconPencil, onSelect: () => h.onPage({ kind: "tasks", task: task.id }) }] : []),
-    // Whose it is to do: handed to the assistant whose list it is on (their Gooko when that one is gone), or taken back.
-    ...(task?.owner === "person"
-      ? [{ label: t("tasks.handTo", { name: h.handName(task.list) }), icon: IconRobot2, onSelect: () => h.onHand(task, "assistant") }]
-      : []),
-    ...(task?.owner === "assistant" ? [{ label: t("tasks.takeBack"), icon: IconUser, onSelect: () => h.onHand(task, "person") }] : []),
     ...(session ? [{ label: t("session.rename"), icon: IconTextEdit, divider: Boolean(task), onSelect: () => h.onRename(session.id) }] : []),
     ...(session?.running ? [{ label: t("nav.stop"), icon: IconStopCircle, onSelect: () => h.onStop(session.id) }] : []),
     ...(cwd && h.isLocal && reveal ? [{ label: t("media.revealInFinder"), icon: IconFolderOpen, onSelect: () => reveal(cwd) }] : []),

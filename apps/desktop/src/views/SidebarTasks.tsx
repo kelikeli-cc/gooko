@@ -1,5 +1,5 @@
 // The sidebar is a map: every project holds its open tasks, each in
-// its place by zone (stuck on you, your turn, new reply, running, quiet); only its mark changes with where it stands.
+// its place by zone (waits on you, new reply, running, quiet); only its mark changes with where it stands.
 // What is set aside is collected in one folded row at the end of its folder; what is done is a page away.
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, useRef, useState } from "react";

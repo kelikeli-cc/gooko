@@ -2,7 +2,7 @@
 // the person, then what is set aside, then what is done; and the times "Later" offers. No React: tested from Node
 // (test/desktop-tasks.test.ts).
 import type { TaskInfo } from "../../../../../src/protocol.ts";
-import { byPriorityThenNewest } from "./sidebarTasks.ts";
+import { byNewest, byZone, waitsOnPerson } from "./sidebarTasks.ts";
 import { daysToWeekStart } from "./taskGroups.ts";
 
 /** The page's filters. */
@@ -10,11 +10,10 @@ export const TASK_FILTERS = ["waiting", "parked", "done"] as const;
 export type TaskFilter = (typeof TASK_FILTERS)[number];
 
 /** The sections of the "For you" filter, top to bottom. */
-export const WAITING_ZONES = ["blocked", "yours", "news"] as const;
-export type WaitingZone = (typeof WAITING_ZONES)[number];
+export type WaitingZone = "waiting" | "news";
 
 /**
- * Whether "Later" is offered: on an open task that is neither stuck on the person (a park would end at once, and the
+ * Whether "Later" is offered: on an open task that is neither stopped on the person (a park would end at once, and the
  * server refuses it) nor set aside already ("Look now" is offered there instead).
  */
 export const canPark = (task: Pick<TaskInfo, "attention">): boolean => task.attention !== "blocked" && task.attention !== "parked" && task.attention !== "done";
@@ -22,19 +21,21 @@ export const canPark = (task: Pick<TaskInfo, "attention">): boolean => task.atte
 /** Suggestions shown before "N more suggestions". */
 export const SUGGESTIONS_SHOWN = 3;
 
-/** The sections that have tasks, in order, each newest first (what is marked high before). */
+/** The sections that have tasks: what waits on the person (what is stopped on them first), then new replies, each newest first. */
 export function waitingSections(tasks: readonly TaskInfo[]): { readonly zone: WaitingZone; readonly tasks: readonly TaskInfo[] }[] {
-  return WAITING_ZONES.map((zone) => ({ zone, tasks: tasks.filter((task) => task.attention === zone).sort(byPriorityThenNewest) })).filter(
-    (section) => section.tasks.length > 0,
-  );
+  const sections = [
+    { zone: "waiting" as const, tasks: tasks.filter(waitsOnPerson).sort(byZone) },
+    { zone: "news" as const, tasks: tasks.filter((task) => task.attention === "news").sort(byNewest) },
+  ];
+  return sections.filter((section) => section.tasks.length > 0);
 }
 
 /** What runs now, for the one line at the top of the "For you" filter. */
-export const runningTasks = (tasks: readonly TaskInfo[]): TaskInfo[] => tasks.filter((task) => task.attention === "running").sort(byPriorityThenNewest);
+export const runningTasks = (tasks: readonly TaskInfo[]): TaskInfo[] => tasks.filter((task) => task.attention === "running").sort(byNewest);
 
 /** What is set aside, the latest set aside first. */
 export const parkedTasks = (tasks: readonly TaskInfo[]): TaskInfo[] =>
-  tasks.filter((task) => task.attention === "parked").sort((a, b) => (b.parkedAt ?? 0) - (a.parkedAt ?? 0) || byPriorityThenNewest(a, b));
+  tasks.filter((task) => task.attention === "parked").sort((a, b) => (b.parkedAt ?? 0) - (a.parkedAt ?? 0) || byNewest(a, b));
 
 /** What is done, the latest done first. */
 export const doneTasks = (tasks: readonly TaskInfo[]): TaskInfo[] =>
@@ -43,7 +44,7 @@ export const doneTasks = (tasks: readonly TaskInfo[]): TaskInfo[] =>
 /** The counts on the filters: "For you" counts its rows (not the suggestions), "Set aside" its own. */
 export function filterCounts(tasks: readonly TaskInfo[]): { readonly waiting: number; readonly parked: number } {
   return {
-    waiting: tasks.filter((task) => task.attention === "blocked" || task.attention === "yours" || task.attention === "news").length,
+    waiting: tasks.filter((task) => waitsOnPerson(task) || task.attention === "news").length,
     parked: tasks.filter((task) => task.attention === "parked").length,
   };
 }

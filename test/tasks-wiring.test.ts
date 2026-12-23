@@ -330,12 +330,8 @@ test("a session an assistant opens gets a task; one goal, one task", async () =>
 
 test("the task tools: lists, one task for one goal, marks, and closing only on the person's word", async () => {
   const { tasks, call, main, biscuit, session, add, store, watch } = setup("task-tools");
-  const own = await call<{ task: { id: string; attention: string; reason: string; whose: string } }>(main, "save_task", {
-    title: "续签 TLS 证书",
-    whose: "person",
-    due_on: "2099-01-15",
-  });
-  assert.deepEqual([own.task.attention, own.task.reason, own.task.whose], ["quiet", "mine", "person"]);
+  // Kept by the person themselves (an app from before could make one): the tools do not write on it.
+  const own = { task: tasks.create({ userId: TEST_USER, list: main.id, title: "续签 TLS 证书", owner: "person" }) };
   const again = await call<{ existing?: boolean; task: { id: string } }>(main, "save_task", { title: " 续签 TLS 证书 " });
   assert.deepEqual([again.existing, again.task.id], [true, own.task.id]);
   const waits = await call<{
@@ -356,11 +352,6 @@ test("the task tools: lists, one task for one goal, marks, and closing only on t
   await assert.rejects(() => call(biscuit, "save_task", { id: waits.task.id, until: "2099-01-05T09:00:00Z" }), /until goes with waiting_on/);
   await assert.rejects(() => call(main, "save_task", { id: own.task.id, waiting_on: "Dana" }), /the person's own/);
   await assert.rejects(() => call(main, "save_task", {}), /title is required/);
-  // Refused whole: a person's own task made with a mark of an assistant's work leaves no row behind.
-  await assert.rejects(() => call(main, "save_task", { title: "不该存在", whose: "person", waiting_on: "x" }), /the person's own/);
-  assert.equal(tasks.existing(TEST_USER, main.id, { title: "不该存在" }), undefined);
-  await assert.rejects(() => call(main, "save_task", { id: own.task.id, parent: own.task.id }), zhError(/父任务/));
-  await assert.rejects(() => call(main, "save_task", { title: "子任务", parent: waits.task.id }), zhError(/父任务/));
   // Ready to close takes the wait off, so nothing is said about watching for an answer.
   const both = await call<{ task: { attention: string; reason: string }; note?: string }>(biscuit, "save_task", {
     title: "两个都写",
@@ -370,7 +361,6 @@ test("the task tools: lists, one task for one goal, marks, and closing only on t
   });
   assert.deepEqual([both.task.attention, both.task.reason, both.note], ["yours", "ready", undefined]);
   tasks.archive(tasks.existing(TEST_USER, biscuit.id, { title: "两个都写" })!.id);
-  await assert.rejects(() => call(main, "save_task", { title: "x", due_on: "tomorrow" }), /YYYY-MM-DD/);
 
   // Gooko sees every assistant's list, by the assistant's name; an assistant sees its own.
   const all = await call<{ tasks: { id: string; list?: string }[] }>(main, "list_tasks");
@@ -645,7 +635,6 @@ test("suggestions through the tools: hung out by a routine or an assistant, take
   assert.deepEqual([again.id, store.suggestions.waiting(TEST_USER).length], [hung.id, 1]);
   assert.match(again.note, /already waiting/);
   await assert.rejects(() => call(watchRun, "suggest_task", { why: "no title" }), /title is required/);
-  await assert.rejects(() => call(watchRun, "suggest_task", { title: "x", priority: "urgent" }), /priority is/);
 
   // Read with the list: the assistant sees what waits on its list; their Gooko sees every list's.
   const listed = await call<{ tasks: unknown[]; suggestions?: { id: string; title: string; source: string; waiting_days: number }[] }>(biscuit, "list_tasks", {
@@ -831,7 +820,7 @@ test("what else tells the person: an assistant's question on a task, a turn that
   store.close();
 });
 
-test("a task's card stays in its tag; a task handed over from the task page is not thereby called done; parents, dates and titles are checked", async () => {
+test("a task's card stays in its tag; a task handed over from the task page is not thereby called done; titles and links are checked", async () => {
   const { store, tasks, watch, call, main, biscuit, created, add } = setup("task-guards");
   // What a card says was written by models: its closing tag in a summary does not end the card.
   const carried = await call<{ task: { id: string } }>(biscuit, "save_task", {
@@ -857,20 +846,12 @@ test("a task's card stays in its tag; a task handed over from the task page is n
   add(main.id, person("订好了，关掉吧"));
   assert.equal((await call<{ closed: boolean }>(main, "close_task", { id: handed.task.id })).closed, true);
 
-  // A parent is another open task on the same list, and never one that is part of the task itself.
-  const top = await call<{ task: { id: string } }>(main, "save_task", { title: "搬家" });
-  const mid = await call<{ task: { id: string } }>(main, "save_task", { title: "打包", parent: top.task.id });
-  const low = await call<{ task: { id: string } }>(main, "save_task", { title: "买箱子", parent: mid.task.id });
-  await assert.rejects(() => call(main, "save_task", { id: top.task.id, parent: low.task.id }), zhError(/父任务必须是/));
-  await assert.rejects(() => call(main, "save_task", { id: top.task.id, parent: top.task.id }), zhError(/父任务必须是/));
-  await call(main, "archive_task", { id: mid.task.id });
-  await assert.rejects(() => call(main, "save_task", { title: "贴标签", parent: mid.task.id }), zhError(/父任务必须是/));
-  // Moved to another assistant's list, it leaves the parent it had there.
-  await call(main, "save_task", { id: low.task.id, list: "Biscuit" });
-  assert.deepEqual([tasks.get(low.task.id)?.list, tasks.get(low.task.id)?.parentId], [biscuit.id, null]);
+  // Gooko moves a task to another assistant's list.
+  const moved = await call<{ task: { id: string } }>(main, "save_task", { title: "买箱子" });
+  await call(main, "save_task", { id: moved.task.id, list: "Biscuit" });
+  assert.equal(tasks.get(moved.task.id)?.list, biscuit.id);
 
-  // A day that does not exist is no date; a title is whatever it says, the word "none" too.
-  await assert.rejects(() => call(main, "save_task", { title: "x", due_on: "2026-02-31" }), /due_on is a date/);
+  // A title is whatever it says, the word "none" too.
   assert.equal((await call<{ task: { title: string } }>(main, "save_task", { title: "None" })).task.title, "None");
   // A link too long to be one is left out, the resource kept.
   const linked = await call<{ task: { resources: { name: string; link?: string }[] } }>(main, "save_task", {
@@ -902,7 +883,6 @@ test("each person's tasks and suggestions are their own through the tools too", 
     ["save_task", { id: mine.task.id, title: "改掉" }],
     ["archive_task", { id: mine.task.id }],
     ["close_task", { id: mine.task.id }],
-    ["save_task", { title: "挂到别人下面", parent: mine.task.id }],
   ] as const) {
     await assert.rejects(() => call(theirs, method, input), zhError(/没有这个任务/), method);
   }

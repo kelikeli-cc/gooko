@@ -8,7 +8,7 @@ type HostCall = <T>(ctx: ExtensionContext, method: string, payload: unknown) => 
 type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
 
 const STATES =
-  "`attention` and `reason` are worked out by the server and cannot be set; the first that holds wins. blocked: question (a question waits on your person), failed (its last turn or its setup failed). parked: set aside, by your person (later) or by an assistant or a session (`waiting_on`); `parked_by`, `parked_days`, `park_note` and `park_until` say more. yours: todo (something for them to look at or do; a session's `wrap_up` todo becomes one when its turn ends), ready (finished, for them to mark done), woke (their park's time came), due (their own task, due today or earlier). running (`activity` says what keeps it busy). news: reply (a reply they have not read). quiet: idle (`activity` checks: its pull request's checks still run), no_session (nobody is on it), mine (their own, not due). done (`done_by` server: finished by itself, its pull request merged or nothing moving on it for a week). `marked_by` says who wrote a set-aside, ready or needs-you mark: an assistant, the task's session (your person talks to a session directly too; it says when their own message started that turn, and the session's digest shows what they said), or the server (a merged pull request).";
+  "`attention` and `reason` are worked out by the server and cannot be set; the first that holds wins. blocked: question (a question waits on your person), failed (its last turn or its setup failed). parked: set aside, by your person (later) or by an assistant or a session (`waiting_on`); `parked_by`, `parked_days`, `park_note` and `park_until` say more. yours: todo (something for them to look at or do; a session's `wrap_up` todo becomes one when its turn ends), ready (finished, for them to mark done), woke (their park's time came). Both blocked and yours are shown to them as waiting on them. running (`activity` says what keeps it busy). news: reply (a reply they have not read). quiet: idle (`activity` checks: its pull request's checks still run), no_session (nobody is on it). done (`done_by` server: finished by itself, its pull request merged or nothing moving on it for a week). `marked_by` says who wrote a set-aside, ready or needs-you mark: an assistant, the task's session (your person talks to a session directly too; it says when their own message started that turn, and the session's digest shows what they said), or the server (a merged pull request).";
 
 const resources = Type.Optional(
   Type.Array(
@@ -48,7 +48,6 @@ const suggestionFields = {
       description: "When its source last changed, ISO-8601, as the app says. A suggestion that went unanswered comes back only when this is newer",
     }),
   ),
-  priority: Type.Optional(Type.Union([Type.Literal("high"), Type.Literal("medium"), Type.Literal("low")])),
   list: Type.Optional(
     Type.String({
       description:
@@ -121,13 +120,11 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
       name: "save_task",
       label: "Save task",
       description:
-        "Add a task to your list, or change one (`id`). A session you open with create_session gets its task by itself, so this is for work with no session: something you did here and want on record, something that waits, something your person keeps as their own (`whose: person`, which you then leave alone). Do not call save_task and then run multi-step testing, browser investigations, or coding inline in this assistant chat—call create_session instead (it creates the task for you). Adding one that is already there adds nothing and returns it with `existing: true`. The marks below say why the work stopped; writing one takes off the ones it contradicts, and the next turn of the task's session clears them all. A task your person set aside stays so until they take it back or something needs them.",
+        "Add a task to your list, or change one (`id`). A session you open with create_session gets its task by itself, so this is for work with no session: something you did here and want on record, or something that waits. Do not call save_task and then run multi-step testing, browser investigations, or coding inline in this assistant chat—call create_session instead (it creates the task for you). Adding one that is already there adds nothing and returns it with `existing: true`. The marks below say why the work stopped; writing one takes off the ones it contradicts, and the next turn of the task's session clears them all. A task your person set aside stays so until they take it back or something needs them.",
       parameters: Type.Object({
         id: Type.Optional(Type.String({ description: "The task to change; leave out to add one" })),
         title: Type.Optional(Type.String({ description: "One line, at most 140 characters (required for a new task)" })),
         summary: Type.Optional(Type.String({ description: "One or two sentences on where it stands, for someone who opens it fresh" })),
-        whose: Type.Optional(Type.Union([Type.Literal("assistant"), Type.Literal("person")], { description: "Whose it is to do (default: yours)" })),
-        parent: Type.Optional(Type.String({ description: "The id of the open task this one is part of. `none` clears it" })),
         needs_you: Type.Optional(
           Type.Union([Type.Literal("input"), Type.Literal("review"), Type.Literal("none")], {
             description:
@@ -137,8 +134,6 @@ export function createTaskTools(host: HostCall, json: JsonWrap) {
         needs_text: Type.Optional(Type.String({ description: "With needs_you: the question, or what is ready and what to do with it" })),
         ...marksFor(false),
         source: sourceParam,
-        due_on: Type.Optional(Type.String({ description: "YYYY-MM-DD, only when your person or the source gave a date. `none` clears it" })),
-        priority: Type.Optional(Type.Union([Type.Literal("high"), Type.Literal("medium"), Type.Literal("low")])),
         list: Type.Optional(Type.String({ description: "Gooko only: move it to this assistant's list (its id or name, `main` for Gooko's own)" })),
       }),
       async execute(_id, params, _signal, _onUpdate, ctx) {

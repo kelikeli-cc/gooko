@@ -778,13 +778,8 @@
 "tasks.state.queued" = "排队中";
 "tasks.state.handingBack" = "正在交回 %@";
 "tasks.state.checks" = "等检查完成";
-"tasks.due" = "%@ 截止";
-"tasks.dueToday" = "今天截止";
-"tasks.overdue" = "%@ 已逾期";
 "tasks.markDone" = "标为完成";
 "tasks.reopen" = "重新打开";
-"tasks.handTo" = "交给 %@";
-"tasks.takeBack" = "我自己做";
 "tasks.remove" = "移除";
 "tasks.details" = "详情";
 "tasks.resources" = "资料";
@@ -800,7 +795,6 @@
 "tasks.suggestion.plan" = "计划";
 "tasks.suggestion.source" = "来源";
 "tasks.cardTitle" = "任务";
-"tasks.today" = "今天";
 "tasks.goneAssistant" = "已移除的助手";
 "tasks.openSession" = "打开对话";
 "tasks.removeConfirm" = "把这个任务从列表移除？";
@@ -819,15 +813,9 @@
 "tasks.newWhat" = "要做什么？";
 "tasks.newNoProject" = "不指定";
 "tasks.startAction" = "开始";
-"tasks.noteAction" = "记下来";
 "tasks.followedBy" = "由 %@ 跟进";
 "home.noProject" = "无项目";
 "tab.home" = "首页";
-"tasks.dueDate" = "截止日期";
-"tasks.dueTomorrow" = "明天截止";
-"tasks.dueNextWeek" = "下周一";
-"tasks.duePickDate" = "选择日期…";
-"tasks.dueClear" = "清除日期";
 "tasks.titleLabel" = "标题";
 "tasks.summaryPlaceholder" = "补充说明";
 "tasks.saveFromMessage" = "记为任务";
@@ -835,7 +823,7 @@
 "home.moreAssistants.other" = "还有 %lld 位助手";
 "tasks.reason.question" = "等你回答";
 "tasks.reason.failed" = "出错了";
-"tasks.reason.todo" = "轮到你";
+"tasks.reason.todo" = "等你处理";
 "tasks.reason.ready" = "可完成";
 "tasks.reason.readyLine" = "可完成：%@";
 "tasks.reason.woke" = "到时间了";

@@ -1,5 +1,5 @@
 // The one way a task starts: borderless composer, one line of what it is set to (project, branch/worktree, extra
-// dirs, due date), and under it the attachments and the model beside two outcomes: start it now, or only note it. Who follows it up is not asked: the assistant whose conversation it came from, else the person's Gooko.
+// dirs), and under it the attachments and the model beside the one button that starts it. Who follows it up is not asked: the assistant whose conversation it came from, else the person's Gooko.
 import * as stylex from "@stylexjs/stylex";
 import { type ClipboardEvent, type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ModelPicker } from "@/components/ModelPicker";
@@ -11,20 +11,17 @@ import { Kbd } from "@/components/ui/Kbd";
 import { DropdownMenu, type DropdownMenuItem, onMenuSearchKeyDown } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
 import { TextField } from "@/components/ui/TextField";
-import { toast } from "@/components/ui/Toaster";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconArrowUpWall, IconChevronDownMedium, IconClock, IconCrossMedium, IconFolder1, IconHome, IconPaperclip1 } from "@/icons/central";
+import { IconArrowUpWall, IconChevronDownMedium, IconCrossMedium, IconFolder1, IconHome, IconPaperclip1 } from "@/icons/central";
 import { colors, radii } from "@/theme/tokens.stylex";
 import { type FileObject, type GookoClient, useClient } from "../../client.ts";
 import { shortHome } from "../../format.ts";
-import { regionLocale, useT } from "../../i18n.ts";
+import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
-import { isPrimaryModifier } from "../../keys.ts";
 import { clampThinking, type ModelChoices, toLevel, toPicker } from "../../models.ts";
-import { workWeekStart } from "../../systemClock.ts";
 import { buildCreateSessionWorktreeParams, initialRunOptions, NewTaskBranchControls, type ProjectRunOptions } from "./NewTaskBranchControls.tsx";
 import { newTaskPillStyles } from "./newTaskPill.styles.ts";
-import { nextWeekStart, offsetDay, titleAndSummary } from "./taskGroups.ts";
+import { titleAndSummary } from "./taskGroups.ts";
 import { useTaskListName } from "./taskText.ts";
 
 const NONE = "";
@@ -83,7 +80,6 @@ export function NewTaskDialog({
   const [text, setText] = useState("");
   const [lead, setLead] = useState(homeId);
   const [projectId, setProjectId] = useState(NONE);
-  const [dueOn, setDueOn] = useState("");
   const [projectSearch, setProjectSearch] = useState("");
   const [runOptions, setRunOptions] = useState<ProjectRunOptions>(() => initialRunOptions(undefined));
   const [model, setModel] = useState<string | undefined>();
@@ -91,8 +87,6 @@ export function NewTaskDialog({
   const [uploads, setUploads] = useState<PendingUpload[]>([]);
   const [dragDepth, setDragDepth] = useState(0);
   const [busy, setBusy] = useState(false);
-  /** Which button the running request came from: only that one shows the spinner. */
-  const [busyMode, setBusyMode] = useState<"start" | "note">("start");
   const [error, setError] = useState("");
 
   const lists = useMemo(() => [homeId, ...assistants.map((a) => a.conversationId)].filter(Boolean), [homeId, assistants]);
@@ -106,7 +100,6 @@ export function NewTaskDialog({
     const named = opened?.project && projects.some((p) => p.id === opened.project) ? opened.project : NONE;
     const seededLead = [opened?.who, contextAssistant].find((id) => id && lists.includes(id)) ?? homeId;
     setText(opened?.text ?? "");
-    setDueOn("");
     setError("");
     busyRef.current = false;
     setBusy(false);
@@ -126,8 +119,6 @@ export function NewTaskDialog({
   const starts = Boolean(project);
   const uploading = starts && uploads.some((u) => !u.ref && !u.error);
   const modelBlocked = noModelAvailable(models);
-  /** Attachments go with a session only: a note would drop them, so it waits until they are removed. */
-  const noteDropsFiles = starts && uploads.length > 0;
 
   // Drop staged uploads when switching to a mode without a session (they only apply to starting a project conversation).
   useEffect(() => {
@@ -213,38 +204,20 @@ export function NewTaskDialog({
     ];
   }, [sortedProjects, project, projectId, projectSearch, pickProject, busy, onAddProject, onEditProject, onClose, t]);
 
-  const now = new Date();
-  const today = offsetDay(0, now);
-  const tomorrow = offsetDay(1, now);
-  const nextWeek = nextWeekStart(now, workWeekStart(regionLocale()));
-  const dueLabel = !dueOn ? t("tasks.dueDate") : dueOn === today ? t("tasks.dueToday") : dueOn === tomorrow ? t("tasks.dueTomorrow") : dueOn;
-
-  const dueItems = useMemo<DropdownMenuItem[]>(
-    () => [
-      { label: t("tasks.dueToday"), description: today, type: "radio", checked: dueOn === today, onSelect: () => setDueOn(today) },
-      { label: t("tasks.dueTomorrow"), description: tomorrow, type: "radio", checked: dueOn === tomorrow, onSelect: () => setDueOn(tomorrow) },
-      { label: t("tasks.dueNextWeek"), description: nextWeek, type: "radio", checked: dueOn === nextWeek, onSelect: () => setDueOn(nextWeek) },
-      ...(dueOn ? [{ label: t("tasks.dueClear"), divider: true, onSelect: () => setDueOn("") }] : []),
-    ],
-    [dueOn, today, tomorrow, nextWeek, t],
-  );
-
   const selectedModel = model ?? models.fallback ?? models.models[0]?.id ?? "";
   const selectedPickerModel = models.models.find((m) => m.id === selectedModel);
   const picker = toPicker(thinking ?? models.thinking, selectedPickerModel);
 
-  /** `start`: work begins now (a session in the project, or the assistant arranges it); `note`: the person's own to-do. */
-  const submit = async (mode: "start" | "note", keepOpen = false) => {
+  /** Work begins now: a session in the project, or the assistant arranges it. */
+  const submit = async () => {
     const typed = text.trim();
     if (!typed || !homeId || busyRef.current) return;
-    if (mode === "start" && (uploading || modelBlocked)) return;
-    if (mode === "note" && noteDropsFiles) return;
+    if (uploading || modelBlocked) return;
     busyRef.current = true;
-    setBusyMode(mode);
     setBusy(true);
     setError("");
     try {
-      if (mode === "start" && project) {
+      if (project) {
         const readyFiles = uploads.map((u) => u.ref).filter((r): r is FileObject => Boolean(r));
         const fileIds = readyFiles.map((f) => ({ id: f.id, name: f.name }));
         const wt = buildCreateSessionWorktreeParams(project, runOptions);
@@ -253,7 +226,6 @@ export function NewTaskDialog({
           message: typed,
           list: follower,
           ...wt,
-          ...(dueOn ? { dueOn } : {}),
           ...(fileIds.length ? { fileIds } : {}),
           ...(model ? { model } : {}),
           ...(thinking ? { thinking } : {}),
@@ -267,25 +239,11 @@ export function NewTaskDialog({
         return;
       }
       const { title, summary } = titleAndSummary(typed);
-      const saveParams = {
-        title,
-        ...(summary ? { summary } : {}),
-        ...(project ? { project: project.id } : {}),
-        ...(dueOn ? { dueOn } : {}),
-        ...(mode === "note" ? { owner: "person", list: homeId } : { owner: "assistant", list: follower }),
-      };
+      const saveParams = { title, ...(summary ? { summary } : {}), owner: "assistant", list: follower };
       const savePayload = JSON.stringify(saveParams);
       if (attempt.current?.payload !== savePayload) attempt.current = { key: crypto.randomUUID(), payload: savePayload };
       await client.request("task_save", saveParams, attempt.current.key);
       attempt.current = undefined;
-      if (keepOpen) {
-        toast.success(t("tasks.addedToast"));
-        setText("");
-        setDueOn("");
-        setUploads([]);
-        requestAnimationFrame(() => textareaRef.current?.focus());
-        return;
-      }
       onClose();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
@@ -377,21 +335,7 @@ export function NewTaskDialog({
             </div>
           )}
           <span {...stylex.props(styles.footHint)}>{follower !== homeId ? t("tasks.followedBy", { name: listName(follower) }) : null}</span>
-          <Tooltip content={t("tasks.addAnotherHint")} shortcut="⌘⇧↩">
-            <Button
-              variant="secondary"
-              loading={busy && busyMode === "note"}
-              disabled={(busy && busyMode !== "note") || !canSubmit || noteDropsFiles}
-              onClick={() => void submit("note")}
-            >
-              {t("tasks.noteAction")}
-            </Button>
-          </Tooltip>
-          <Button
-            loading={busy && busyMode === "start"}
-            disabled={(busy && busyMode !== "start") || !canSubmit || uploading || modelBlocked}
-            onClick={() => void submit("start")}
-          >
+          <Button loading={busy} disabled={!canSubmit || uploading || modelBlocked} onClick={() => void submit()}>
             {t("tasks.startAction")}
             <Kbd keys="enter" xstyle={styles.ctaKbd} />
           </Button>
@@ -429,14 +373,9 @@ export function NewTaskDialog({
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
             if (event.key !== "Enter") return;
-            if (isPrimaryModifier(event) && event.shiftKey) {
-              event.preventDefault();
-              void submit("note", true);
-              return;
-            }
             if (event.shiftKey) return;
             event.preventDefault();
-            void submit("start");
+            void submit();
           }}
           {...stylex.props(styles.composer)}
         />
@@ -500,33 +439,6 @@ export function NewTaskDialog({
           {starts && project && (
             <NewTaskBranchControls key={project.id} client={client} project={project} projects={projects} options={runOptions} onChange={setRunOptions} />
           )}
-
-          <DropdownMenu
-            aria-label={t("tasks.dueDate")}
-            items={dueItems}
-            width={230}
-            header={
-              <div {...stylex.props(newTaskPillStyles.menuHead)}>
-                <TextField size="sm" type="date" aria-label={t("tasks.dueDate")} value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
-              </div>
-            }
-            trigger={({ open, triggerProps }) => (
-              <button
-                type="button"
-                {...stylex.props(
-                  newTaskPillStyles.pill,
-                  newTaskPillStyles.pillWhole,
-                  Boolean(dueOn) && newTaskPillStyles.pillActive,
-                  open && newTaskPillStyles.pillOpen,
-                )}
-                {...triggerProps}
-              >
-                <Icon icon={IconClock} size={13} className={stylex.props(newTaskPillStyles.pillIcon).className} />
-                <span {...stylex.props(newTaskPillStyles.pillLabel)}>{dueLabel}</span>
-                <Icon icon={IconChevronDownMedium} size={11} className={stylex.props(newTaskPillStyles.pillCaret).className} />
-              </button>
-            )}
-          />
         </div>
       </div>
     </Dialog>

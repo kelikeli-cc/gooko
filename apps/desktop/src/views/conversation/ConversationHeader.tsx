@@ -14,7 +14,6 @@ import {
   IconArrowRotateClockwise,
   IconBranch,
   IconCheckmark1,
-  IconClock,
   IconCodeBrackets,
   IconConsole,
   IconDotGrid1x3Horizontal,
@@ -25,7 +24,6 @@ import {
   IconSidebarSimpleRightWide,
   IconSquareBehindSquare1,
   IconTrashCan,
-  IconUser,
 } from "@/icons/central";
 import { colors, radii, typography } from "@/theme/tokens.stylex";
 import { type AssistantInfo, type ConnectionStatus, type ConversationInfo, type GookoClient, useClient } from "../../client.ts";
@@ -151,40 +149,6 @@ const pillStyles = stylex.create({
     textOverflow: "ellipsis",
     minWidth: 0,
   },
-  duePill: {
-    flexShrink: 0,
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 4,
-    height: 22,
-    paddingBlock: 0,
-    paddingInline: 6,
-    borderRadius: radii.sm,
-    borderWidth: 0,
-    backgroundColor: {
-      default: "transparent",
-      ":hover": colors.hover,
-    },
-    color: {
-      default: colors.muted,
-      ":hover": colors.ink,
-    },
-    fontFamily: "inherit",
-    fontSize: 11.5,
-    fontVariantNumeric: "tabular-nums",
-    lineHeight: 1,
-    whiteSpace: "nowrap",
-    WebkitAppRegion: "no-drag",
-    transitionProperty: "background-color, color",
-    transitionDuration: "120ms",
-    transitionTimingFunction: "ease",
-  },
-  duePillLate: {
-    color: {
-      default: colors.danger,
-      ":hover": colors.danger,
-    },
-  },
   branchTip: {
     display: "flex",
     flexDirection: "column",
@@ -290,7 +254,7 @@ export const ConversationHeader = memo(function ConversationHeader({
   const failedTask = isTask && info?.setup === "failed";
   const serverHost = useClient(client, () => client.serverHost);
   const listName = useTaskListName(assistants, homeId);
-  const { label: taskLabel, rowLine: taskLine, due: taskDue } = useTaskText(listName);
+  const { label: taskLabel, rowLine: taskLine } = useTaskText(listName);
   const taskActions = useTaskActions(client);
   const [taskCardOpen, setTaskCardOpen] = useState(false);
 
@@ -502,7 +466,6 @@ export const ConversationHeader = memo(function ConversationHeader({
   const pendingJobs = info?.pendingJobs ?? 0;
   const hasContextActions = dirtyCount > 0 || runningJobs > 0 || pendingJobs > 0 || jobsOpen || Boolean(nextAction);
 
-  const dueBadge = openTask && !archived ? taskDue(openTask, true) : undefined;
   const pausedReason = openTask && !archived && openTask.attention === "parked" ? openTask : undefined;
   const archiveDisabled = Boolean(running || merging || info?.setup === "preparing");
 
@@ -545,19 +508,6 @@ export const ConversationHeader = memo(function ConversationHeader({
                   {taskLabel(pausedReason)}
                 </Badge>
               </span>
-            </Tooltip>
-          )}
-          {dueBadge && openTask && (
-            <Tooltip content={taskDue(openTask)?.text ?? dueBadge.text} side="bottom">
-              <button
-                type="button"
-                {...stylex.props(pillStyles.duePill, dueBadge.late && pillStyles.duePillLate)}
-                aria-label={taskDue(openTask)?.text ?? dueBadge.text}
-                onClick={() => setTaskCardOpen(true)}
-              >
-                <Icon icon={IconClock} size={11} />
-                <span>{dueBadge.text}</span>
-              </button>
             </Tooltip>
           )}
           {pr && tone && !archived && <HeaderPrPill pr={pr} livePr={livePr} tone={tone} branch={prBranch} base={prBase} />}
@@ -660,15 +610,6 @@ export const ConversationHeader = memo(function ConversationHeader({
                           label: t("tasks.details"),
                           icon: <Icon icon={IconPencil} size={14} />,
                           onSelect: () => setTaskCardOpen(true),
-                        },
-                      ]
-                    : []),
-                  ...(openTask?.owner === "assistant"
-                    ? [
-                        {
-                          label: t("tasks.takeBack"),
-                          icon: <Icon icon={IconUser} size={14} />,
-                          onSelect: () => void taskActions.hand(openTask, "person"),
                         },
                       ]
                     : []),

@@ -1,30 +1,9 @@
-// Dates, links and titles as the task views say them. No React: tested from Node (test/desktop-tasks.test.ts).
+// Lists, links and titles as the task views say them. No React: tested from Node (test/desktop-tasks.test.ts).
 
 /** The lists that have tasks or suggestions, the person's Gooko first, then as given by `order` (the assistants as the sidebar shows them). */
 export function taskLists(items: readonly { readonly list: string }[], order: readonly string[]): string[] {
   const used = new Set(items.map((item) => item.list));
   return [...order.filter((id) => used.has(id)), ...[...used].filter((id) => !order.includes(id)).sort()];
-}
-
-/** A date a task is due, against today (both YYYY-MM-DD, the person's own calendar day). */
-export const dueState = (dueOn: string, today: string): "overdue" | "today" | "later" => (dueOn < today ? "overdue" : dueOn === today ? "today" : "later");
-
-/** Today as YYYY-MM-DD where the person is. */
-export const localDay = (now = new Date()): string =>
-  `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-
-/** Calendar day `days` from `now`, as local YYYY-MM-DD. */
-export function offsetDay(days: number, now = new Date()): string {
-  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
-  return localDay(d);
-}
-
-/**
- * The next start of a working week after `now` (always 1–7 days ahead), as local YYYY-MM-DD. `weekStart` is its day,
- * Sunday 0: Monday unless the region's weekend says otherwise (`workWeekStart` in systemClock.ts).
- */
-export function nextWeekStart(now = new Date(), weekStart = 1): string {
-  return offsetDay(daysToWeekStart(now, weekStart), now);
 }
 
 /** Days from `now` to the next `weekStart` (Sunday 0), 1 to 7: a week ahead on that day itself. */

@@ -1,5 +1,5 @@
 // A task's card: where it stands, what was said about it, what it made, and the fields a person edits on it
-// (title, summary, due date). Opened from the task page, sidebar context menu, or a conversation's header menu.
+// (title, summary). Opened from the task page, sidebar context menu, or a conversation's header menu.
 import * as stylex from "@stylexjs/stylex";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -38,21 +38,19 @@ export function TaskCardDialog({
   const actions = useTaskActions(client);
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
-  const [dueOn, setDueOn] = useState("");
   // What the fields held when the card opened: only what the person changed from that is saved, so a title the
   // assistant changed meanwhile is not written over by the one the card opened with.
-  const [opened, setOpened] = useState({ title: "", summary: "", dueOn: "" });
+  const [opened, setOpened] = useState({ title: "", summary: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const shown = useRef(taskId);
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset when another task is opened, not on each update of it
   useEffect(() => {
     shown.current = taskId;
-    const fields = { title: task?.title ?? "", summary: task?.summary ?? "", dueOn: task?.dueOn ?? "" };
+    const fields = { title: task?.title ?? "", summary: task?.summary ?? "" };
     setOpened(fields);
     setTitle(fields.title);
     setSummary(fields.summary);
-    setDueOn(fields.dueOn);
     setError("");
     setBusy(false);
   }, [taskId]);
@@ -66,9 +64,8 @@ export function TaskCardDialog({
   const changed = {
     title: title.trim() !== opened.title,
     summary: trimmedSummary !== opened.summary.trim(),
-    dueOn: dueOn !== opened.dueOn,
   };
-  const dirty = changed.title || changed.summary || changed.dueOn;
+  const dirty = changed.title || changed.summary;
   const save = async (event?: FormEvent) => {
     event?.preventDefault();
     if (!title.trim() || busy) return;
@@ -81,7 +78,6 @@ export function TaskCardDialog({
         id,
         ...(changed.title ? { title: title.trim() } : {}),
         ...(changed.summary ? { summary: trimmedSummary } : {}),
-        ...(changed.dueOn ? { dueOn: dueOn || "none" } : {}),
       });
       // The card may show another task by now: that one is left alone.
       if (shown.current === id) onClose();
@@ -184,7 +180,6 @@ export function TaskCardDialog({
           onChange={(event) => setSummary(event.target.value)}
           onSubmitShortcut={() => void save()}
         />
-        <TextField label={t("tasks.dueDate")} type="date" optional value={dueOn} onChange={(event) => setDueOn(event.target.value)} />
         {/* Enter in a field saves. */}
         <button type="submit" hidden tabIndex={-1} />
       </form>

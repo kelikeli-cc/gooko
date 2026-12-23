@@ -13,11 +13,8 @@ struct TaskDetailSheet: View {
     @Environment(\.openURL) private var openURL
     @State private var editTitle: String
     @State private var editSummary: String
-    @State private var hasDueDate: Bool
-    @State private var editDueDate: Date
     @State private var initialTitle: String
     @State private var initialSummary: String
-    @State private var initialDueOn: String?
     @State private var busy = false
     @State private var errorText: String?
 
@@ -34,23 +31,11 @@ struct TaskDetailSheet: View {
         _editSummary = State(initialValue: opened.summary ?? "")
         _initialTitle = State(initialValue: opened.title.trimmingCharacters(in: .whitespacesAndNewlines))
         _initialSummary = State(initialValue: normalizedSummary)
-        if let raw = opened.dueOn, let parsed = TaskDate.parseDay(raw) {
-            _initialDueOn = State(initialValue: TaskDate.isoDay(parsed))
-            _hasDueDate = State(initialValue: true)
-            _editDueDate = State(initialValue: parsed)
-        } else {
-            _initialDueOn = State(initialValue: nil)
-            _hasDueDate = State(initialValue: false)
-            _editDueDate = State(initialValue: Date())
-        }
     }
 
-    private var editedDueOn: String? { hasDueDate ? TaskDate.isoDay(editDueDate) : nil }
     private var trimmedTitle: String { editTitle.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var trimmedSummary: String { editSummary.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var isDirty: Bool {
-        trimmedTitle != initialTitle || trimmedSummary != initialSummary || editedDueOn != initialDueOn
-    }
+    private var isDirty: Bool { trimmedTitle != initialTitle || trimmedSummary != initialSummary }
 
     var body: some View {
         let task = appState.tasks.first { $0.id == opened.id } ?? opened
@@ -80,22 +65,6 @@ struct TaskDetailSheet: View {
                         .background(
                             Color(.secondarySystemBackground),
                             in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    VStack(alignment: .leading, spacing: 8) {
-                        Toggle(L10n.t("tasks.dueDate"), isOn: $hasDueDate)
-                            .font(GookoFont.body)
-                        if hasDueDate {
-                            DatePicker(
-                                L10n.t("tasks.dueDate"), selection: $editDueDate, displayedComponents: .date
-                            )
-                            .datePickerStyle(.compact)
-                            .labelsHidden()
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(
-                        Color(.secondarySystemBackground),
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                     if let resources = task.resources, !resources.isEmpty {
                         VStack(alignment: .leading, spacing: 0) {
@@ -186,7 +155,6 @@ struct TaskDetailSheet: View {
         var params: [String: JSONValue] = ["id": .string(task.id)]
         if trimmedTitle != initialTitle { params["title"] = .string(trimmedTitle) }
         if trimmedSummary != initialSummary { params["summary"] = .string(trimmedSummary) }
-        if editedDueOn != initialDueOn { params["dueOn"] = .string(editedDueOn ?? "none") }
         do {
             _ = try await appState.request(method: "task_save", params: params)
             dismiss()

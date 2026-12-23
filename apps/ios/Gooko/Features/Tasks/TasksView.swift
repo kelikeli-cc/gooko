@@ -48,7 +48,7 @@ enum TaskText {
         case .ready:
             return said.map { L10n.t("tasks.reason.readyLine", $0) } ?? word(.ready)
         case .due:
-            return due(task, now: now)?.text ?? word(.due)
+            return word(.due)
         case .running:
             // At work on its own: what it says it is doing; anything else (queued, checks, handing back) is said.
             guard task.activity == nil || task.activity == "running" else { return activity(task, listName: listName) }
@@ -104,23 +104,6 @@ enum TaskText {
         case .parked: L10n.t("tasks.shelf.parked")
         case .done: L10n.t("tasks.shelf.done")
         }
-    }
-
-    /// The day a `YYYY-MM-DD` names, where the person is. Read by hand: this runs for every row drawn.
-    static func day(_ dueOn: String) -> Date? {
-        TaskDate.parseDay(dueOn)
-    }
-
-    /// Its date against today; nothing once it is done. `late`: the day has passed. `short`: the day alone (a row).
-    static func due(_ task: TaskInfo, short: Bool = false, now: Date = Date()) -> (text: String, late: Bool)? {
-        guard let dueOn = task.dueOn, !task.isDone, let day = day(dueOn) else { return nil }
-        let cal = TaskDate.gregorianCalendar()
-        let today = cal.startOfDay(for: now)
-        let isToday = cal.isDate(day, inSameDayAs: today)
-        let date = day.formatted(.dateTime.month(.abbreviated).day().locale(L10n.currentLocale))
-        if short { return (isToday ? L10n.t("tasks.today") : date, day < today && !isToday) }
-        if isToday { return (L10n.t("tasks.dueToday"), false) }
-        return day < today ? (L10n.t("tasks.overdue", date), true) : (L10n.t("tasks.due", date), false)
     }
 
     /// A link as a card shows it: what it points at, not its whole address (apps/desktop/src/views/tasks/taskGroups.ts).
@@ -285,20 +268,17 @@ extension AppState {
     }
 }
 
-/// A task's mark on a project's page and in search: a red dot for what has stopped on the person, a ring for their
-/// turn, a small blue dot for a reply they have not read, a breathing dot for work under way, nothing for the rest.
+/// A task's mark on a project's page and in search: a red dot for what waits on the person (stopped on them or their
+/// turn: one thing to them), a small blue dot for a reply they have not read, a breathing dot for work under way,
+/// nothing for the rest.
 struct TaskMark: View {
     let attention: TaskAttention
 
     var body: some View {
         switch attention {
-        case .blocked:
+        case .blocked, .yours:
             Circle().fill(.red)
                 .frame(width: 7, height: 7)
-                .accessibilityHidden(true)
-        case .yours:
-            Circle().strokeBorder(Color(uiColor: .label), lineWidth: 1.5)
-                .frame(width: 8, height: 8)
                 .accessibilityHidden(true)
         case .news:
             Circle().fill(.blue)
@@ -375,14 +355,13 @@ struct TaskRow: View {
             .foregroundStyle(task.isDone ? .secondary : .primary)
     }
 
-    /// Its day if it has one, else when it last changed.
+    /// When it last changed.
     @ViewBuilder
     private var time: some View {
-        let due = TaskText.due(task, short: true)
-        if due != nil || task.updatedAt > 0 {
-            Text(due?.text ?? ConversationRow.compactRelativeTime(fromMillis: task.updatedAt))
+        if task.updatedAt > 0 {
+            Text(ConversationRow.compactRelativeTime(fromMillis: task.updatedAt))
                 .font(GookoFont.metaDigits)
-                .foregroundStyle(due?.late == true ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
         }
