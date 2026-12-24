@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   pickup:
-    name: Pick up (macos-26-intel, round 2)
+    name: Pick up (macos-26-intel, round 3)
     runs-on: macos-26-intel
     timeout-minutes: 2
     steps:
