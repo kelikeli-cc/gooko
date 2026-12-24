@@ -133,7 +133,7 @@
               "effort": "low"
             }
           },
-          "system": "41badab955d6",
+          "system": "a73e5c8bc11e",
           "tools": [
             "read",
             "bash",
@@ -284,7 +284,7 @@
             {
               "role": "system",
               "content": [
-                "Updated system prompt section \"codemode\":\n\n<codemode>\nIn scripts, the tools you are offered resolve to text, except: `tools.read()` to `string | { data: string; mimeType: string; note: string; type: \"image\"; }`; `tools.bash()` to `{ output, truncated, full_output_path?, full_output_error?, exit_code, wall_time_seconds }`.\nNamespaces of tools scripts can call; a namespace is not a tool, api(\"<namespace>\") shows its tools:\n- mcp__labscript: LAB-MCP-DESC labscript\n</codemode>"
+                "Updated system prompt section \"codemode\":\n\n<codemode>\nIn scripts, the tools you are offered resolve to text, except: `tools.read()` to `string | { data: string; mimeType: string; note: string; type: \"image\"; }`; `tools.bash()` to `{ output, truncated, full_output_path?, full_output_error?, exit_code, wall_time_seconds }`.\nNamespaces of tools scripts can call; a namespace is not a tool, api(\"<namespace>\") shows its tools:\n- mcp__labscript: LAB-MCP-DESC labscript\nTools of MCP servers resolve to `{ content, structuredContent?, isError? }`; `api(\"<tool>\")` shows the whole type.\n</codemode>"
               ]
             },
             {
