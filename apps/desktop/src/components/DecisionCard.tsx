@@ -321,7 +321,7 @@ const styles = stylex.create({
   foldedText: { flex: 1, minWidth: 0, color: colors.text },
   show: { color: { default: colors.muted, ":hover": colors.ink } },
   head: { display: "flex", alignItems: "center", gap: 6, height: 24, paddingInline: 2 },
-  task: { display: "inline-flex", flex: 1, alignItems: "center", gap: 6, minWidth: 0, color: colors.muted },
+  task: { display: "inline-flex", flex: 1, alignItems: "center", gap: 6, minWidth: 0, color: colors.muted, "--icon-stroke": 1.75 },
   taskText: { overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", fontSize: 12, fontWeight: 500, color: colors.muted },
   taskSep: { flexShrink: 0, fontSize: 12, color: colors.faint },
   taskMeta: { flexShrink: 0, fontSize: 12, fontWeight: 400, color: colors.muted },

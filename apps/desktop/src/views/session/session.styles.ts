@@ -413,7 +413,7 @@ export const sessionStyles = stylex.create({
     gap: 6,
   },
   inspectorLabel: {
-    "--icon-stroke": 2,
+    "--icon-stroke": 1.75,
     display: "flex",
     alignItems: "center",
     gap: 6,
@@ -550,7 +550,7 @@ export const sessionStyles = stylex.create({
     transitionTimingFunction: "ease",
   },
   inspectorDisclosureTitle: {
-    "--icon-stroke": 2,
+    "--icon-stroke": 1.75,
     display: "inline-flex",
     alignItems: "center",
     gap: 6,

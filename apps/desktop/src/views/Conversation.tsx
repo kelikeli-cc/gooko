@@ -344,7 +344,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
                 content={<AskPreviewContent questions={batch.questions} answers={answeredItems} />}
               >
                 <div {...stylex.props(styles.receiptPill, styles.receiptPillPreview)}>
-                  <Icon icon={IconBubble2} size={12} className={stylex.props(styles.receiptPillIcon).className} />
+                  <Icon icon={IconBubble2} className={stylex.props(styles.receiptPillIcon).className} />
                   <span {...stylex.props(styles.receiptPillText)}>{t("decision.askedDone", { summary })}</span>
                 </div>
               </HoverCard>
@@ -360,18 +360,18 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
                   {...stylex.props(styles.receiptPill, styles.receiptPillLink)}
                   onClick={() => onOpenSettings(receipt.section!)}
                 >
-                  <Icon icon={receiptIcon(receipt.kind)} size={12} className={stylex.props(styles.receiptPillIcon).className} />
+                  <Icon icon={receiptIcon(receipt.kind)} className={stylex.props(styles.receiptPillIcon).className} />
                   <span>{label}</span>
                   <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.receiptPillIcon, styles.receiptPillArrow).className} />
                 </button>
               ) : receipt.preview ? (
                 <button key={receipt.key} type="button" {...stylex.props(styles.receiptPill, styles.receiptPillPreview)}>
-                  <Icon icon={receiptIcon(receipt.kind)} size={12} className={stylex.props(styles.receiptPillIcon).className} />
+                  <Icon icon={receiptIcon(receipt.kind)} className={stylex.props(styles.receiptPillIcon).className} />
                   <span>{label}</span>
                 </button>
               ) : (
                 <span key={receipt.key} {...stylex.props(styles.receiptPill)}>
-                  <Icon icon={receiptIcon(receipt.kind)} size={12} className={stylex.props(styles.receiptPillIcon).className} />
+                  <Icon icon={receiptIcon(receipt.kind)} className={stylex.props(styles.receiptPillIcon).className} />
                   <span>{label}</span>
                 </span>
               );

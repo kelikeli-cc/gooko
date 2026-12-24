@@ -14,6 +14,7 @@ const styles = stylex.create({
     flexShrink: 0,
     fontFamily: typography.mono,
     fontWeight: 500,
+    "--icon-stroke": 1.75,
     fontVariantNumeric: "tabular-nums",
     lineHeight: 1,
     color: colors.muted,
@@ -49,7 +50,7 @@ export function PrMark({
       )}
       data-tone={tone}
     >
-      <Icon icon={tone === "merged" ? IconMerged : IconPullRequest} size={iconOnly ? 16 : 12} />
+      <Icon icon={tone === "merged" ? IconMerged : IconPullRequest} />
       {!iconOnly && <span {...stylex.props(tone === "closed" && styles.closed)}>#{number}</span>}
     </span>
   );

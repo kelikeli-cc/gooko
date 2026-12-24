@@ -121,27 +121,37 @@ Weights: 400, 500 for a name, a title or a button, 600 for the title of a page a
 else: in Chinese 600 is hardly heavier than 500. Next to its description a name differs by color (`colors.strong`,
 `colors.muted`) before it differs by size, and never by 600.
 
-**Icons.** An icon is drawn with a line as thick as the strokes of the text beside it. In the 24 units an icon is drawn
-in, that is `24 × stroke of the text ÷ size of the icon`. The system font's strokes are 0.078 em at 400 and 0.097 em at
-500 (Latin and Chinese averaged; Inter and Noto Sans SC give 0.083 and 0.101), which comes to these:
+**Icons.** Size and line are worked out from the text beside the icon, not chosen:
 
-| Icon | Beside | Works out at | Line |
-|---|---|---|---|
-| 16 px | 13 px, 400 | 1.5–1.6 | 1.5 |
-| 16 px | 13 px, 500 | 1.9–2.0 | 2 |
-| 12 px | 12 px, 400 | 1.9–2.0 | 2 |
-| 20 px | 16 px, 400 | 1.5–1.6 | 1.5 |
+- An icon is drawn as high as the text, from the top of its tallest letter to the bottom of its lowest:
+  `size = font size × height of the text ÷ 0.751`, 0.751 being the part of its box a Central icon fills (the middle one
+  of 70). The text is 0.975 em high in Inter and 0.94 em in Noto Sans SC. Buttons in Material (18 px beside 14), Primer
+  and Carbon (16 beside 14) come out at 1.00 to 1.05 of this height, their icons filling more or less of the box.
+- Its line is as thick as the strokes of the text: `line = 24 × stroke of the text × font size ÷ icon size`, in the 24
+  units an icon is drawn in. A stroke is twice the ink's area over the length of its outline, averaged over Latin and
+  Chinese: 0.075 em at 400, 0.091 at 500, 0.103 at 600.
 
-- Three sizes (`IconSize` in `apps/desktop/src/icon.tsx`, checked by the compiler). 16 unless one of these holds: 12 for
-  a chevron that opens or leads on, a tick, a cross, and an icon in a tag, a pill or a line of 12 px text; 20 in an empty
-  state, over a picture, or for the outcome of a step. A file's mark, a provider's logo and a favicon in a row are 16 too.
-- The line is not chosen where an icon is used: `icons/svg.tsx` draws 12 px at 2 and the rest at 1.5. What has a medium
-  label beside its icon (a button, the current row, a row whose name is medium) sets `"--icon-stroke": 2` in its own
-  styles. An icon that stands alone, in an icon button or on a tile, stays at 1.5 whatever is near it.
-- Outlines only. What is selected says so with its ground, ink and weight, and its icon's line follows the weight; a
-  solid icon has twice the ink of an outline and would be a second signal. Solid marks are for what is a filled shape by
-  nature or too small for an outline (stop, the bolt of a ready worktree).
-- An icon takes the color of its text or one step quieter (`colors.muted`), and never a color of its own (§3).
+| Text | Icon | Size works out at | Line at 400 | at 500 | at 600 |
+|---|---|---|---|---|---|
+| 11 px | 14 px | 13.8 | 1.41 | 1.70 | 1.94 |
+| 12 px | 16 px | 15.1 | 1.35 | 1.63 | 1.85 |
+| 13 px | 16 px | 16.4 | 1.46 | 1.76 | 2.01 |
+| 14 px | 18 px | 17.6 | 1.40 | 1.69 | 1.92 |
+| 16 px | 20 px | 20.1 | 1.44 | 1.74 | 1.98 |
+| **Used** | | | **1.5** | **1.75** | **2** |
+
+- `IconSize` in `apps/desktop/src/icon.tsx` holds these sizes, and 12 for what is a sign and not a picture: a chevron
+  that opens or leads on, a tick, a cross. Those take line 2 (1.8 beside 12 px text, 1.95 beside 13).
+  An icon with no text beside it is 16 in a button, 20 in an empty state, over a picture, or for the outcome of a step. A
+  file's mark, a provider's logo and a favicon fill more of their box and are 16.
+- The line is not set where an icon is used: `icons/svg.tsx` draws 1.5. What has a medium label beside its icon (a
+  button, the current row, a tag) sets `"--icon-stroke": 1.75` in its own styles. An icon that stands alone, in an icon
+  button or on a tile, stays at 1.5 whatever is near it.
+- Outlines, and one place for a solid icon (`solid`): the page one is on, in a navigation. It takes `colors.text`, not
+  the ink of its label. A solid icon has 1.7 times the ink of an outline at line 2; seen through the eye's contrast
+  sensitivity (a 2x screen at 50 cm) it stands out 1.4 times as much as its label in the same ink, and as much as the
+  label at 65% black. `colors.text` is 61%, and comes out at 0.93 of the label in the light theme and 0.98 in the dark.
+- An icon beside text takes the color of its text or one step quieter (`colors.muted`), and never a color of its own (§3).
 - On iOS, SF Symbols follow the weight and size of the font they are given: set the text's own font on them, not a size
   and weight by hand. Outlines there too; `.fill` for what is selected or a state, as the system's own controls have it.
 

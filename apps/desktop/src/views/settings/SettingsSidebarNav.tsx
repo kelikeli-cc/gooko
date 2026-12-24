@@ -51,7 +51,11 @@ export function SettingsSidebarNav({ section, anim, onBack, onPage, showMembers,
                 onClick={() => onPage({ kind: "settings", section: item.id })}
               >
                 <span {...stylex.props(styles.leadSlot)} aria-hidden="true">
-                  <Icon icon={item.icon} className={stylex.props(styles.navItemIcon, isItemCurrent && styles.navItemIconCurrent).className} />
+                  <Icon
+                    icon={item.icon}
+                    solid={isItemCurrent}
+                    className={stylex.props(styles.navItemIcon, isItemCurrent && styles.navItemIconCurrent).className}
+                  />
                 </span>
                 <span {...stylex.props(styles.navTitle)}>{t(item.labelKey)}</span>
                 {item.id === "devices" && devicesBadge && <span {...stylex.props(styles.navTrail)}>{devicesBadge}</span>}

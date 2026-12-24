@@ -130,7 +130,7 @@ export const styles = stylex.create({
     color: colors.muted,
   },
   row: {
-    "--icon-stroke": 2,
+    "--icon-stroke": 1.75,
     display: "flex",
     alignItems: "center",
     gap: 10,

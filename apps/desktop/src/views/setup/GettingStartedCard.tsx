@@ -266,7 +266,7 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
           allDone ? (
             // Nothing left to open: the title says so, and closing is all there is to do.
             <span {...stylex.props(styles.toggle)}>
-              <Icon icon={IconCheckCircle2} size={12} className={stylex.props(styles.doneIcon).className} />
+              <Icon icon={IconCheckCircle2} className={stylex.props(styles.doneIcon).className} />
               <span>{t("guide.done")}</span>
               <span {...stylex.props(styles.count)}>{t("guide.progress", { done, total: steps.length })}</span>
             </span>

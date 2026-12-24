@@ -283,15 +283,16 @@ export const styles = stylex.create({
   navItemCurrent: {
     backgroundColor: colors.select,
     fontWeight: 500,
-    "--icon-stroke": 2,
+    "--icon-stroke": 1.75,
     color: colors.strong,
   },
   navItemIcon: {
     flexShrink: 0,
     color: colors.muted,
   },
+  // A solid icon in the ink of its label would outweigh it: this gray is the one that comes out even with it.
   navItemIconCurrent: {
-    color: colors.ink,
+    color: colors.text,
   },
   navTitle: {
     flex: 1,
@@ -478,7 +479,7 @@ export const styles = stylex.create({
     color: colors.strong,
   },
   folderToggle: {
-    "--icon-stroke": 2,
+    "--icon-stroke": 1.75,
     flex: 1,
     minWidth: 0,
     display: "flex",

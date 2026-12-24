@@ -123,7 +123,7 @@ const ENABLED_HOVER = ":hover:not(:disabled)";
 const styles = stylex.create({
   button: {
     "--btn-icon": "currentColor",
-    "--icon-stroke": 2,
+    "--icon-stroke": 1.75,
     position: "relative",
     display: "inline-flex",
     alignItems: "center",

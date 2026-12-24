@@ -2,14 +2,14 @@
 // owner's license (not this project's: see NOTICE). How thick their lines are drawn: icons/svg.tsx.
 import type { ComponentType, CSSProperties } from "react";
 
-export type IconComponent = ComponentType<{ size?: number | string; className?: string; ariaHidden?: boolean; style?: CSSProperties }>;
+export type IconComponent = ComponentType<{ size?: number | string; solid?: boolean; className?: string; ariaHidden?: boolean; style?: CSSProperties }>;
 
-/** 16 for almost everything; 12 for an arrow, a tick, a cross and what stands in a tag or a pill; 20 in an empty state or over a picture. */
-export type IconSize = 12 | 16 | 20;
+/** Beside 11 px text 14, beside 12 and 13 px 16, beside 14 px 18, beside 16 px and on its own 20; a chevron, a tick, a cross 12. Worked out in docs/design-system.md §4. */
+export type IconSize = 12 | 14 | 16 | 18 | 20;
 
-/** An icon beside text or in a button. Its line is as thick as the strokes of the text beside it (`icons/svg.tsx`). */
-export const Icon = ({ icon: Glyph, size = 16, className }: { icon: IconComponent; size?: IconSize; className?: string }) => (
-  <Glyph size={size} className={className} ariaHidden />
+/** An icon beside text or in a button. Its line is as thick as the strokes of the text beside it (`icons/svg.tsx`); `solid` is for the page one is on. */
+export const Icon = ({ icon: Glyph, size = 16, solid, className }: { icon: IconComponent; size?: IconSize; solid?: boolean; className?: string }) => (
+  <Glyph size={size} solid={solid} className={className} ariaHidden />
 );
 
 /**

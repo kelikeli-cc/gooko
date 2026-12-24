@@ -37,7 +37,7 @@ export function ReceiptPreviewContent({ receipt, client }: { receipt: Maintenanc
     <div {...stylex.props(styles.receiptPreview)}>
       <div {...stylex.props(styles.receiptPreviewHead)}>
         <span {...stylex.props(styles.receiptPreviewPath)}>
-          <Icon icon={receiptIcon(receipt.kind)} size={12} className={stylex.props(styles.receiptPreviewPathIcon).className} />
+          <Icon icon={receiptIcon(receipt.kind)} className={stylex.props(styles.receiptPreviewPathIcon).className} />
           <span {...stylex.props(sharedStyles.mono, styles.receiptPreviewPathText)}>{receipt.target}</span>
         </span>
         {receipt.detail && <span {...stylex.props(styles.receiptPreviewMeta)}>{receipt.detail}</span>}
@@ -183,7 +183,7 @@ export function DecisionReceiptCard({
         {...rest}
         {...withClass(className, stylex.props(styles.receiptPill, hoverable && styles.receiptPillPreview, styles.decisionSkippedPill))}
       >
-        <Icon icon={IconQuestionmark} size={12} className={stylex.props(styles.receiptPillIcon).className} />
+        <Icon icon={IconQuestionmark} className={stylex.props(styles.receiptPillIcon).className} />
         <span {...stylex.props(styles.receiptPillText)}>{label}</span>
       </div>
     );

@@ -323,7 +323,7 @@ export const Sidebar = memo(function Sidebar({
               onClick={() => onPage({ kind: "tasks" })}
             >
               <span {...stylex.props(styles.leadSlot)} aria-hidden="true">
-                <Icon icon={IconInbox} className={stylex.props(styles.navItemIcon, onInbox && styles.navItemIconCurrent).className} />
+                <Icon icon={IconInbox} solid={onInbox} className={stylex.props(styles.navItemIcon, onInbox && styles.navItemIconCurrent).className} />
               </span>
               <span {...stylex.props(styles.navTitle)}>{t("nav.inbox")}</span>
               {taskCounts.waiting > 0 && (

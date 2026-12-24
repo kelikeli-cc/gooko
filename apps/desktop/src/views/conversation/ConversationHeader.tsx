@@ -490,7 +490,7 @@ export const ConversationHeader = memo(function ConversationHeader({
               aria-label={`${t("session.copyBranch")}: ${activeBranch}`}
               onClick={() => void branchCopy.copy(activeBranch)}
             >
-              <Icon icon={branchCopy.copied ? IconCheckmark1 : IconBranch} size={12} />
+              <Icon icon={branchCopy.copied ? IconCheckmark1 : IconBranch} />
               <span {...stylex.props(pillStyles.branchPillText)}>{activeBranch}</span>
             </button>
           </Tooltip>

@@ -38,8 +38,8 @@ export function Badge({ tone = "neutral", size = "sm", dot, live, icon, count, m
     >
       {lead === "dot" && <span {...stylex.props(styles.dot, dotTones[tone], live && styles.live)} aria-hidden="true" />}
       {lead === "icon" && (
-        <span {...stylex.props(styles.icon)} aria-hidden="true">
-          <Glyph icon={icon} size={12} />
+        <span {...stylex.props(styles.icon, md && styles.iconMd)} aria-hidden="true">
+          <Glyph icon={icon} size={md ? 16 : 14} />
         </span>
       )}
       {isCount ? formatCount(count, max, lang) : <span {...stylex.props(styles.label)}>{children}</span>}
@@ -83,6 +83,7 @@ const styles = stylex.create({
     fontFamily: typography.sans,
     fontSize: 11,
     fontWeight: 500,
+    "--icon-stroke": 1.75,
     lineHeight: "16px",
     whiteSpace: "nowrap",
     verticalAlign: "middle",
@@ -117,7 +118,8 @@ const styles = stylex.create({
       opacity: { default: null, "@media (prefers-reduced-motion: reduce)": 0 },
     },
   },
-  icon: { display: "grid", flex: "none", placeItems: "center", width: 12, height: 12 },
+  icon: { display: "grid", flex: "none", placeItems: "center", width: 14, height: 14 },
+  iconMd: { width: 16, height: 16 },
 });
 
 const dotTones = stylex.create({
