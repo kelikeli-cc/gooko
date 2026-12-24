@@ -4,6 +4,7 @@
 // the same way a CLI tool on the host would connect.
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { withoutProxy } from "./home.ts";
 import type { ProxyScope } from "./settings.ts";
 
 const run = promisify(execFile);
@@ -28,8 +29,8 @@ export interface ProxyCheckResult {
 }
 
 /**
- * Checks every target at once, through `proxy` (undefined: as a child without one connects, the host environment's own
- * proxy variables included). With the proxy for conversations only (`conversations`), what is not a model provider is
+ * Checks every target at once, through `proxy` (undefined: directly, as a conversation without one does whatever proxy the
+ * host's environment names). With the proxy for conversations only (`conversations`), what is not a model provider is
  * checked the way the server reaches it then: without it.
  */
 export async function checkProxy(
@@ -45,7 +46,11 @@ export async function checkProxy(
       const how = proxy && !through ? { direct: true as const } : {};
       try {
         // The proxy goes in curl's environment, not its arguments: a password in it would show in `ps`.
-        const env = through ? { ...process.env, https_proxy: through, HTTPS_PROXY: through, ALL_PROXY: "", all_proxy: "" } : process.env;
+        const env = !proxy
+          ? withoutProxy()
+          : through
+            ? { ...process.env, https_proxy: through, HTTPS_PROXY: through, ALL_PROXY: "", all_proxy: "" }
+            : process.env;
         const { stdout } = await curl(["-sS", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", String(timeoutSeconds), url], env);
         const status = Number(stdout.trim());
         return { name, url, ok: status > 0, ...(status > 0 ? { status } : { error: "no answer" }), ms: Date.now() - started, ...how };

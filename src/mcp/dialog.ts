@@ -4,7 +4,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { GookoDialogContext } from "../gooko/dialog.ts";
-import { piEnv } from "../home.ts";
+import { conversationEnv } from "../home.ts";
 import { probeMcpServers, saveMcpServer } from "../mcp.ts";
 import { personHome } from "../people.ts";
 import type { McpRoleScope } from "../protocol.ts";
@@ -127,7 +127,7 @@ export async function handleMcpDialog(
         const hasCustomHeaders = Boolean(server.headers && Object.keys(server.headers).length > 0);
         if (server.transport === "http" && server.url && !hasCustomHeaders) {
           const home = personHome(ctx.home, userId);
-          const fast = await probeSingleHttpNeedsAuth(server.url, { ...process.env, ...piEnv(home) });
+          const fast = await probeSingleHttpNeedsAuth(server.url, conversationEnv(home));
           needsSignIn =
             fast ??
             (await probe()

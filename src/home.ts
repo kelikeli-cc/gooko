@@ -104,6 +104,11 @@ export function hostProxy(home: GookoHome): string | undefined {
   return loadSettings(home).httpProxyScope === "all" ? proxyFor(home).url : undefined;
 }
 
+const PROXY_NAMES = ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"].flatMap((name) => [name, name.toLowerCase()]);
+
+/** The server's own environment without the proxy it names. */
+export const withoutProxy = (): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(process.env).filter(([name]) => !PROXY_NAMES.includes(name)));
+
 const proxyEnv = (proxy: string | undefined): Record<string, string> =>
   proxy ? { HTTP_PROXY: proxy, HTTPS_PROXY: proxy, http_proxy: proxy, https_proxy: proxy, NO_PROXY, no_proxy: NO_PROXY } : {};
 
@@ -123,9 +128,21 @@ export function piEnv(home: GookoHome): Record<string, string> {
   return { ...gookoEnv(home), ...proxyEnv(proxyFor(home).url) };
 }
 
-/** The environment for what the server runs itself that is not Pi (git, gh, a project's scripts): the proxy by its scope. */
-export function toolEnv(home: GookoHome): Record<string, string> {
-  return { ...gookoEnv(home), ...proxyEnv(hostProxy(home)) };
+/**
+ * The same for what the server runs beside a conversation, on top of its own environment. A proxy only that one names is
+ * nobody's choice in Gooko, and the conversation does not use it either.
+ */
+export function conversationEnv(home: GookoHome): NodeJS.ProcessEnv {
+  return { ...(proxyFor(home).url ? process.env : withoutProxy()), ...piEnv(home) };
+}
+
+/**
+ * The environment for what the server runs itself that is not Pi (git, gh, a project's scripts): the proxy by its
+ * scope. Without one they are on the host's own network, with the proxy the host's environment names, unless the owner
+ * chose to go directly.
+ */
+export function serverEnv(home: GookoHome): NodeJS.ProcessEnv {
+  return { ...(proxyFor(home).source === "direct" ? withoutProxy() : process.env), ...gookoEnv(home), ...proxyEnv(hostProxy(home)) };
 }
 
 /**

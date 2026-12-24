@@ -71,7 +71,7 @@ export function standaloneSource(parts: StandaloneSourceParts): ReleaseSource {
   const copies = packageCopies(parts.installed);
   const archive = `${copies.next}.tar.gz`;
   /**
-   * curl, for its proxy support: `run` gives it the server's (src/home.ts `toolEnv`), and `-q` keeps a ~/.curlrc from
+   * curl, for its proxy support: `run` gives it the server's (src/home.ts `serverEnv`), and `-q` keeps a ~/.curlrc from
    * naming another. HTTPS only, redirects included.
    */
   const curl = async (url: string, args: readonly string[], timeoutMs: number) => {

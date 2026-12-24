@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { ConversationHost } from "../src/conversations.ts";
-import { gookoHome, hostProxy, piEnv, toolEnv } from "../src/home.ts";
+import { conversationEnv, gookoHome, hostProxy, piEnv, serverEnv } from "../src/home.ts";
 import { workerEnv } from "../src/model-auth/manager.ts";
 import { checkProxy } from "../src/proxy-check.ts";
 import { loadSettings, saveSettings } from "../src/settings.ts";
@@ -13,6 +13,12 @@ import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts
 
 const PROXY = "http://10.0.0.1:7890";
 const KEYS = ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"];
+const NAMES = [...KEYS, "ALL_PROXY", "all_proxy"];
+// What the machine that runs these tests has of its own.
+const dropProxy = () => {
+  for (const name of [...NAMES, "NO_PROXY", "no_proxy"]) delete process.env[name];
+};
+dropProxy();
 
 test("a Pi process has the proxy whatever its scope; the server's own git, gh and scripts only when the owner lets them", () => {
   const root = scratch("proxy-scope");
@@ -22,33 +28,49 @@ test("a Pi process has the proxy whatever its scope; the server's own git, gh an
   for (const key of KEYS) {
     assert.equal(piEnv(home)[key], PROXY, "a model request has no way out but the proxy");
     assert.equal(workerEnv(home)[key], PROXY, "the same for signing in and the model test");
-    assert.equal(toolEnv(home)[key], undefined);
+    assert.equal(serverEnv(home)[key], undefined);
   }
-  assert.equal(toolEnv(home).NO_PROXY, undefined);
-  assert.equal(toolEnv(home).GOOKO_HOME, root, "the rest of the environment stays");
+  assert.equal(serverEnv(home).NO_PROXY, undefined);
+  assert.equal(serverEnv(home).GOOKO_HOME, root, "the rest of the environment stays");
   assert.equal(hostProxy(home), undefined, "APNs and the host's app updates use the host's own network");
 
   saveSettings(home, { httpProxyScope: "all" });
   for (const key of KEYS) {
     assert.equal(piEnv(home)[key], PROXY);
-    assert.equal(toolEnv(home)[key], PROXY);
+    assert.equal(serverEnv(home)[key], PROXY);
   }
   assert.equal(hostProxy(home), PROXY);
 
   // The scope also holds for a proxy the host's environment decides.
   const fromEnv = gookoHome({ GOOKO_HOME: root, GOOKO_HTTP_PROXY: "http://10.0.0.2:1" });
   assert.equal(piEnv(fromEnv).HTTPS_PROXY, "http://10.0.0.2:1");
-  assert.equal(toolEnv(fromEnv).HTTPS_PROXY, "http://10.0.0.2:1");
+  assert.equal(serverEnv(fromEnv).HTTPS_PROXY, "http://10.0.0.2:1");
   saveSettings(home, { httpProxyScope: "conversations" });
   assert.equal(piEnv(fromEnv).HTTPS_PROXY, "http://10.0.0.2:1");
-  assert.equal(toolEnv(fromEnv).HTTPS_PROXY, undefined);
+  assert.equal(serverEnv(fromEnv).HTTPS_PROXY, undefined);
   assert.equal(hostProxy(fromEnv), undefined);
 
   // Anything else in settings.json reads as conversations only.
   mkdirSync(root, { recursive: true });
   writeFileSync(join(root, "settings.json"), JSON.stringify({ httpProxy: PROXY, httpProxyScope: "some" }));
   assert.equal(loadSettings(home).httpProxyScope, "conversations");
-  assert.equal(toolEnv(home).HTTPS_PROXY, undefined);
+  assert.equal(serverEnv(home).HTTPS_PROXY, undefined);
+});
+
+test("a proxy only the host's own environment names is used by no conversation, nor by the server's git once the owner chose to go directly", (t) => {
+  const HOST = "http://10.0.0.9:3128";
+  t.after(dropProxy);
+  for (const name of NAMES) process.env[name] = HOST;
+  const home = gookoHome({ GOOKO_HOME: scratch("proxy-of-the-host") });
+  const named = (env: NodeJS.ProcessEnv) => NAMES.filter((name) => env[name] === HOST);
+  // Nothing asked yet: git reaches the network the way this host does.
+  assert.deepEqual([named(conversationEnv(home)), named(serverEnv(home))], [[], NAMES]);
+  saveSettings(home, { httpProxy: null });
+  assert.deepEqual([named(conversationEnv(home)), named(serverEnv(home))], [[], []]);
+  // A proxy for conversations only leaves git on the host's own network.
+  saveSettings(home, { httpProxy: PROXY });
+  assert.equal(conversationEnv(home).HTTPS_PROXY, PROXY);
+  assert.deepEqual(named(serverEnv(home)), NAMES);
 });
 
 test("a proxy test reaches the model providers through the proxy and says what it reached without it", async () => {

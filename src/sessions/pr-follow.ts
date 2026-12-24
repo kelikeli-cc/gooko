@@ -20,7 +20,7 @@ import { access } from "node:fs/promises";
 import type { BackgroundClaim, BackgroundSource } from "../background/source.ts";
 import type { ConversationHost } from "../conversations.ts";
 import { prSummaryFromInfo } from "../gooko/helpers.ts";
-import { type GookoHome, toolEnv } from "../home.ts";
+import { type GookoHome, serverEnv } from "../home.ts";
 import { fetchPrSnapshot, fetchPrSnapshotsBatch, type PrSnapshot } from "../projects/pr-snapshot.ts";
 import {
   assessPr,
@@ -251,7 +251,7 @@ export class PrFollower implements BackgroundSource {
     if (row?.kind !== "session" || row.status !== "ready") return { following: false, reason: "not_ready" };
     const projects = loadProjects(this.#deps.home);
     const project = row.project ? projects.find((p) => p.id === row.project) : undefined;
-    const env = { ...process.env, ...toolEnv(this.#deps.home) };
+    const env = serverEnv(this.#deps.home);
     // Fresh: a PR opened a moment ago may not be in fetchPrInfo's short cache yet.
     const find = this.#deps.findPr ?? ((cwd, branch, base, toolsEnv) => fetchPrInfo(cwd, branch, base, toolsEnv, undefined, true));
     const folders = prFolders(row, project, loadFollowState(this.#deps.store, id));
@@ -459,7 +459,7 @@ export class PrFollower implements BackgroundSource {
 
   /** After a turn, where PRs are followed by themselves: the open PRs of the session's branches not followed yet. */
   async #followNew(row: ConversationRow, project: Project | undefined): Promise<void> {
-    const env = { ...process.env, ...toolEnv(this.#deps.home) };
+    const env = serverEnv(this.#deps.home);
     const find = this.#deps.findPr ?? ((cwd, branch, base, toolsEnv) => fetchPrInfo(cwd, branch, base, toolsEnv, undefined, true));
     for (const folder of prFolders(row, project, loadFollowState(this.#deps.store, row.id))) {
       const found = await find(folder.path, folder.branch, folder.base, env).catch(() => undefined);
@@ -502,7 +502,7 @@ export class PrFollower implements BackgroundSource {
     if (!row) return false;
     const folders = sessionPrFolders(row, this.#projectOf(row));
     if (folders.length < 2) return false;
-    const env = { ...process.env, ...toolEnv(this.#deps.home) };
+    const env = serverEnv(this.#deps.home);
     const find = this.#deps.findPr ?? fetchPrInfo;
     const found = await Promise.all(folders.map((folder) => find(folder.path, folder.branch, folder.base, env).catch(() => undefined)));
     return found.some((pr) => pr?.state === "OPEN");
@@ -522,7 +522,7 @@ export class PrFollower implements BackgroundSource {
       // Pre-fetch all known open PR snapshots in ONE batched GraphQL call instead of N sequential `gh` processes.
       let prefetched: Map<string, PrSnapshot> | undefined;
       if (!this.#deps.snapshot) {
-        const env = { ...process.env, ...toolEnv(this.#deps.home) };
+        const env = serverEnv(this.#deps.home);
         const urls: string[] = [];
         for (const row of rows) {
           if (row.status !== "ready") continue;
@@ -562,7 +562,7 @@ export class PrFollower implements BackgroundSource {
       if (badge?.state === "OPEN") open.set(row.id, badge.url);
     }
     if (!open.size) return;
-    const env = { ...process.env, ...toolEnv(this.#deps.home) };
+    const env = serverEnv(this.#deps.home);
     const read = this.#deps.snapshot;
     const snapshots = read
       ? new Map(
@@ -591,7 +591,7 @@ export class PrFollower implements BackgroundSource {
     try {
       const project = row.project ? projects.find((p) => p.id === row.project) : undefined;
       const rules: PrFollowRules = project?.prFollow ?? { ignoredChecks: [] };
-      const env = { ...process.env, ...toolEnv(this.#deps.home) };
+      const env = serverEnv(this.#deps.home);
       const folders = prFolders(row, project, loadFollowState(store, row.id));
       // Perform all async GitHub fetches first; assess and persist against fresh state synchronously after all awaits
       // so concurrent `delivered()` commits cannot be clobbered by a stale `prs` snapshot.
@@ -767,7 +767,7 @@ export function refreshPrBadge(home: GookoHome, store: Store, row: ConversationR
   const project = row.project ? loadProjects(home).find((p) => p.id === row.project) : undefined;
   const { id, cwd, branch } = row;
   void access(cwd)
-    .then(() => fetchPrInfo(cwd, branch, row.base ?? project?.base, { ...process.env, ...toolEnv(home) }))
+    .then(() => fetchPrInfo(cwd, branch, row.base ?? project?.base, serverEnv(home)))
     .then((pr) => {
       if (store.conversation(id)?.status === "ready") update(id, pr);
     })

@@ -8,7 +8,7 @@ import { type ClientLanguage, clientError, localizer, pick } from "../client-err
 import type { ComputerController } from "../computer-control.ts";
 import type { ConversationHost } from "../conversations.ts";
 import { type ActiveRoutineRun, clip, lastAssistantFromEntries } from "../gooko/helpers.ts";
-import { type GookoHome, piEnv } from "../home.ts";
+import { conversationEnv, type GookoHome, piEnv } from "../home.ts";
 import type { LeaseManager } from "../lease.ts";
 import { mainOf, personDataDir, personGookoDir } from "../people.ts";
 import { type Project, toolPath } from "../projects.ts";
@@ -164,7 +164,7 @@ export async function routinePrecheckEnv(
   return {
     cwd,
     env: {
-      ...process.env,
+      ...conversationEnv(ctx.home),
       ...project?.env,
       ...basePiEnv,
       ...(hasProxy ? { NODE_USE_ENV_PROXY: "1" } : {}),

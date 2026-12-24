@@ -4,7 +4,7 @@ import { realpathSync } from "node:fs";
 import { clientError } from "../client-errors.ts";
 import { makeParamHelpers, unknownRequest } from "../gooko/helpers.ts";
 import type { GookoRequestContext, RequestCall } from "../gooko/requests.ts";
-import { toolEnv } from "../home.ts";
+import { serverEnv } from "../home.ts";
 import {
   browse,
   commitProjectsHome,
@@ -101,7 +101,7 @@ export async function handleProjectRequest(ctx: GookoRequestContext, method: Met
           instructions: str("instructions"),
           ...(params.autoFollowPrs === null ? { autoFollowPrs: null } : { autoFollowPrs: bool("autoFollowPrs") }),
         },
-        { ...process.env, ...toolEnv(ctx.home) },
+        serverEnv(ctx.home),
       );
       const savedProject = loadProjects(ctx.home).find((p) => p.id === id);
       const primaryChanged = Boolean(prevProject && savedProject && prevProject.repo !== savedProject.repo);
@@ -116,7 +116,7 @@ export async function handleProjectRequest(ctx: GookoRequestContext, method: Met
         env !== undefined;
       if (savedProject && warmConfigChanged) {
         await ctx.cancelWarmRefill(id);
-        await invalidateWarmWorktree(savedProject, { ...process.env, ...toolEnv(ctx.home) }, prevProject ? [prevProject.repo] : []);
+        await invalidateWarmWorktree(savedProject, serverEnv(ctx.home), prevProject ? [prevProject.repo] : []);
       }
       void commitProjectsHome(ctx.home, `app: ${id} ${isNew ? "add project" : "update settings"}`);
       ctx.projectsChanged();
@@ -127,7 +127,7 @@ export async function handleProjectRequest(ctx: GookoRequestContext, method: Met
       const id = need("id");
       const prevProject = loadProjects(ctx.home).find((p) => p.id === id);
       await ctx.cancelWarmRefill(id);
-      if (prevProject) await invalidateWarmWorktree(prevProject, { ...process.env, ...toolEnv(ctx.home) });
+      if (prevProject) await invalidateWarmWorktree(prevProject, serverEnv(ctx.home));
       removeProjectConfig(ctx.home, id);
       // A later project of the same name does not inherit what its sessions were allowed.
       ctx.secrets.setProjectGrants(id, []);

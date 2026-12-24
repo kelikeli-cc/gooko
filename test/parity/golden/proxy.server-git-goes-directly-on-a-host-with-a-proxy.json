@@ -1,0 +1,13 @@
+{
+  "notes": {
+    "the server's own fetch went": {
+      "proxy": false,
+      "direct": true
+    },
+    "a conversation's fetch": "fetched",
+    "the proxy saw": []
+  },
+  "conversations": {
+    "session 1": {}
+  }
+}

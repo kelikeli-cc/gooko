@@ -9,7 +9,7 @@ import { clientError, errorText, pick } from "../client-errors.ts";
 import type { ComputerController } from "../computer-control.ts";
 import type { ConversationHost } from "../conversations.ts";
 import { type CreateSession, clip, reportsToOwner, shouldWakeMainForSession } from "../gooko/helpers.ts";
-import { conversationSessionDir, type GookoHome, toolEnv } from "../home.ts";
+import { conversationSessionDir, type GookoHome, serverEnv } from "../home.ts";
 import type { Jobs } from "../jobs/jobs.ts";
 import type { LeaseManager } from "../lease.ts";
 import { mainOf } from "../people.ts";
@@ -234,7 +234,7 @@ export async function runSessionSetup(
   plannedWorktrees?: readonly PlannedSessionWorktree[],
   setupDone: Set<string> = new Set(),
 ): Promise<void> {
-  const env = { ...process.env, ...toolEnv(ctx.home) };
+  const env = serverEnv(ctx.home);
   const controller = new AbortController();
   const prepareJobId = `${id}:${ctx.nextSetupAttemptId()}`;
   const prepareJobIds = new Set<string>();
@@ -662,7 +662,7 @@ async function addSessionWorktreeUnlocked(ctx: SessionLifecycleContext, id: stri
     );
   }
 
-  const env = { ...process.env, ...toolEnv(ctx.home) };
+  const env = serverEnv(ctx.home);
   const settings = loadSettings(ctx.home);
   const effectiveBase = options.base?.trim() || folder?.base || (await defaultBase(repoReal, env)) || "HEAD";
   const repoName = basename(repoReal) || repoReal;

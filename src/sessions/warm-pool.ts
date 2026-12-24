@@ -2,7 +2,7 @@
 // session starts in a second instead of waiting for the setup. Filled at start and after each claim; looked at every
 // REFRESH_MS and rebuilt in the background when its base moved in what the setup installs from (dependency locks,
 // manifests, patches), so a session claiming it does not have to run the whole setup again.
-import { type GookoHome, toolEnv } from "../home.ts";
+import { type GookoHome, serverEnv } from "../home.ts";
 import { hasWarmWorktree, loadProjects, type PrepareQueue, type Project, refillWarmWorktree, warmWorktreeStale } from "../projects.ts";
 
 export const REFRESH_MS = 30 * 60_000;
@@ -84,7 +84,7 @@ export class WarmPool {
     const controller = new AbortController();
     const signal = AbortSignal.any([stopSignal, controller.signal]);
     const started = Date.now();
-    const promise = job(project, { ...process.env, ...toolEnv(this.#deps.home) }, signal)
+    const promise = job(project, serverEnv(this.#deps.home), signal)
       .then((built) => {
         if (!built || signal.aborted) return;
         console.log(`${new Date().toISOString()} warm ${projectId}: ${kind} ready in ${Math.round((Date.now() - started) / 1000)}s`);
