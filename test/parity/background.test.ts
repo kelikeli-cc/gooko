@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { WireReply } from "../fixtures/mock-anthropic.ts";
+import { lastSaid } from "./control.ts";
 import { type Stage, scenario } from "./parity.ts";
 import { call, killAgent, newResults, processes, shown, wordsOf } from "./work.ts";
 
@@ -351,9 +352,11 @@ scenario("background/ends-while-a-card-waits", { ...SERVER, host: { askWaitMs: 3
   await new Promise((resolve) => setTimeout(resolve, 5_000));
   assert.equal(told(lab, id).length, 0, "a conversation that waits for its person is not started by a command");
   lab.note("shown meanwhile", { ...badge(lab, id), jobs: await listed(lab, id) });
-  lab.plan(id, [says("dev it is."), says("And the command ended.")]);
-  await lab.settles(id, () => lab.send(id, { type: "answer", request: card(lab, id)!, answers: [{ question: "Which branch?", answer: "dev" }] }), 2);
-  assert.equal(told(lab, id).length, 1);
+  lab.plan(id, [says("dev it is, and the command ended.")]);
+  await lab.settles(id, () => lab.send(id, { type: "answer", request: card(lab, id)!, answers: [{ question: "Which branch?", answer: "dev" }] }));
+  assert.match(lastSaid(lab, id), /behind the card/, "the turn that goes on hears of it with the answer");
+  assert.equal(told(lab, id).length, 0, "so no turn of its own tells it");
+  assert.equal(badge(lab, id).pending, 0);
 });
 
 scenario("background/outlives-its-agent", { ...SERVER, without: ["live"] }, async (lab) => {

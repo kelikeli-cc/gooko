@@ -175,7 +175,12 @@ export function queryOwnerWrote(db: DatabaseSync, conversationId: string): boole
   return db.prepare(sql).get(conversationId) !== undefined;
 }
 
-export function queryUndeliveredCommands(db: DatabaseSync, conversationId: string, inFlight: ReadonlySet<string>): { key: string; message: string }[] {
+export function queryUndeliveredCommands(
+  db: DatabaseSync,
+  conversationId: string,
+  inFlight: ReadonlySet<string>,
+  waiting: ReadonlySet<string>,
+): { key: string; message: string }[] {
   const rows = db
     .prepare(
       `SELECT key, command, state, disposition, origin, intent, details, file_ids, created_at, ${MARKED_COMMAND} AS marked FROM commands WHERE conversation_id = ? AND state IN ('pending', 'sent', 'unknown') ORDER BY created_at`,
@@ -210,7 +215,7 @@ export function queryUndeliveredCommands(db: DatabaseSync, conversationId: strin
   db.exec("BEGIN");
   try {
     for (const row of rows) {
-      if (row.state === "pending" && inFlight.has(row.key)) continue;
+      if (waiting.has(row.key) || (row.state === "pending" && inFlight.has(row.key))) continue;
       const command = JSON.parse(row.command) as { type: string; message?: string; language?: string; files?: FileObject[] };
       const details = parseInputDetails(row.details);
       const rawMessage =

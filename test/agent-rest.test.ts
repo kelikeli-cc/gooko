@@ -1,0 +1,248 @@
+// What a conversation of an agent keeps for the process after this one (src/agent/session.ts): the messages that wait
+// for the running turn, and a turn that rests on a question to the person.
+import assert from "node:assert/strict";
+import { cpSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { agentLab, until } from "./fixtures/agent-lab.ts";
+
+const ASK = { calls: [{ id: "ask", name: "ask_user", arguments: {} }] };
+const HANGS = { calls: [{ id: "slow", name: "bash", arguments: { command: "sleep 30" } }] };
+const waits = (text: string) => ({ content: [{ type: "text" as const, text }], details: {}, terminate: true, waits: true });
+
+/** A question that nobody answers in time, until `answers` has something. */
+function asking(answers: string[] = [], late: () => Promise<void> = async () => {}) {
+  const extension = (pi: ExtensionAPI) =>
+    pi.registerTool({
+      name: "ask_user",
+      label: "Ask",
+      description: "Asks",
+      parameters: { type: "object", properties: {} } as never,
+      execute: async () => {
+        await late();
+        return answers.length > 0 ? { content: [{ type: "text", text: answers.join() }], details: {} } : waits("no answer yet");
+      },
+    });
+  return { answers, extension };
+}
+
+/** The store as a process that died at this moment would leave it. */
+function died({ file }: { readonly file: string }): { file: string } {
+  const copy = join(mkdtempSync(join(tmpdir(), "gooko-died-")), "conversation.sqlite");
+  for (const part of ["", "-wal"]) if (existsSync(file + part)) cpSync(file + part, copy + part);
+  return { file: copy };
+}
+
+const settled = (lab: Awaited<ReturnType<typeof agentLab>>) => lab.events.filter(({ type }) => type === "agent_settled").length;
+const takeUp = async (lab: Awaited<ReturnType<typeof agentLab>>) => {
+  const goesOn = Promise.withResolvers<boolean>();
+  await lab.session.takeUp(goesOn.resolve);
+  return goesOn.promise;
+};
+
+test("a turn rests on a question and goes on with the answer", async () => {
+  const { answers, extension } = asking();
+  const lab = await agentLab({ replies: [ASK, { text: "dev it is" }], extension });
+  const { over } = lab.send("which branch?");
+  await until(() => settled(lab) === 1);
+  assert.equal(lab.session.restsOn, "ask");
+  assert.equal(lab.session.isStreaming, false);
+  answers.push("dev");
+  assert.equal(await takeUp(lab), true);
+  await over;
+  assert.deepEqual(lab.said(), ["user: which branch?", "assistant: [toolCall]", "toolResult: dev", "assistant: dev it is"]);
+  assert.equal(settled(lab), 2);
+  assert.equal(await takeUp(lab), false);
+});
+
+for (const how of ["ended", "died"])
+  test(`a turn whose process ${how} while it rested goes on in the next one`, async () => {
+    const before = await agentLab({ replies: [ASK], extension: asking().extension });
+    void before.send("which branch?");
+    await until(() => settled(before) === 1);
+    if (how === "ended") await before.session.close();
+    const lab = await agentLab({ replies: [{ text: "dev it is" }], extension: asking(["dev"]).extension, after: before });
+    assert.equal(lab.session.restsOn, "ask");
+    assert.deepEqual(lab.said(), ["user: which branch?", "assistant: [toolCall]"]);
+    assert.equal(await takeUp(lab), true);
+    await until(() => settled(lab) === 1);
+    assert.deepEqual(lab.said().slice(2), ["toolResult: dev", "assistant: dev it is"]);
+    assert.equal(lab.requests.length, 1);
+  });
+
+test("a question asked when the process died waits in the next one, and is not answered by it", async () => {
+  const asked = Promise.withResolvers<void>();
+  const never = asking([], () => {
+    asked.resolve();
+    return new Promise(() => {});
+  }).extension;
+  const before = await agentLab({ replies: [ASK], extension: never });
+  void before.send("which branch?");
+  await asked.promise;
+  const lab = await agentLab({ replies: [{ text: "dev it is" }], extension: asking(["dev"]).extension, after: before });
+  assert.equal(lab.session.restsOn, "ask");
+  assert.equal(lab.requests.length, 0);
+  assert.equal(await takeUp(lab), true);
+  await until(() => settled(lab) === 1);
+  assert.deepEqual(lab.said().slice(2), ["toolResult: dev", "assistant: dev it is"]);
+});
+
+for (const reopened of [false, true])
+  test(`a message sent past a question ${reopened ? "of an earlier process " : ""}ends its turn and starts the next`, async () => {
+    const { extension } = asking();
+    let lab = await agentLab({ replies: [ASK, { text: "main then" }], extension });
+    void lab.send("which branch?");
+    await until(() => settled(lab) === 1);
+    if (reopened) lab = await agentLab({ replies: [{ text: "main then" }], extension, after: lab });
+    const { became, over } = lab.send("just use main");
+    assert.equal(await became, "started");
+    await over;
+    assert.deepEqual(lab.said().slice(1), ["assistant: [toolCall]", "toolResult: no answer yet", "user: just use main", "assistant: main then"]);
+    assert.equal(lab.session.restsOn, undefined);
+    assert.equal(settled(lab), reopened ? 1 : 2);
+  });
+
+test("a note for a turn that rests comes after the answer, not between the question and it", async () => {
+  const { answers, extension } = asking();
+  let api: ExtensionAPI | undefined;
+  const lab = await agentLab({
+    replies: [ASK],
+    extension: (pi) => {
+      api = pi;
+      extension(pi);
+    },
+  });
+  void lab.send("which branch?");
+  await until(() => settled(lab) === 1);
+  api!.sendMessage({ customType: "note", content: "by the way", display: false }, { triggerTurn: false });
+  answers.push("dev");
+  await takeUp(lab);
+  await until(() => settled(lab) === 2);
+  assert.deepEqual(
+    lab.requests[1]!.slice(-3).map(({ role }) => role),
+    ["assistant", "toolResult", "user"],
+  );
+});
+
+test("Stop ends a turn that went on with an answer", async () => {
+  const { answers, extension } = asking();
+  const lab = await agentLab({ replies: [ASK, { hangs: true }], extension });
+  const { over } = lab.send("which branch?");
+  await until(() => settled(lab) === 1);
+  answers.push("dev");
+  await takeUp(lab);
+  await until(() => lab.requests.length === 2);
+  await lab.session.stop();
+  await over;
+  assert.equal(lab.said().at(-1), "assistant: Request was aborted");
+  assert.equal(lab.session.restsOn, undefined);
+});
+
+test("a message that waits when a question runs out of time is answered at once", async () => {
+  const [asked, late] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const { extension } = asking([], () => {
+    asked.resolve();
+    return late.promise;
+  });
+  const lab = await agentLab({ replies: [ASK], extension });
+  const { over } = lab.send("which branch?");
+  await asked.promise;
+  await lab.send("and this?").became;
+  late.resolve();
+  await over;
+  assert.deepEqual(lab.said().slice(2), ["toolResult: no answer yet", "user: and this?", "assistant: ok"]);
+  assert.equal(lab.session.restsOn, undefined);
+});
+
+/** A question that ran out of time while a command of the same answer still runs. */
+async function askedBesideACommand() {
+  const [asked, late] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const { extension } = asking([], () => {
+    asked.resolve();
+    return late.promise;
+  });
+  const command = { id: "slow", name: "bash", arguments: { command: "until [ -e go ]; do sleep 0.02; done; echo went" } };
+  const lab = await agentLab({ replies: [{ calls: [...ASK.calls, command] }], extension });
+  const { over } = lab.send("which branch?");
+  await asked.promise;
+  late.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  return { lab, over, go: () => writeFileSync(join(dirname(lab.file), "work", "go"), "") };
+}
+
+test("a question beside a command is rested on once the command is done", async () => {
+  const { lab, go } = await askedBesideACommand();
+  assert.equal(settled(lab), 0);
+  go();
+  await until(() => settled(lab) === 1);
+  assert.equal(lab.session.restsOn, "ask");
+});
+
+test("a message sent while a command beside a question runs is answered when the command is done", async () => {
+  const { lab, over, go } = await askedBesideACommand();
+  assert.equal(await lab.send("just use main").became, "queued");
+  go();
+  await over;
+  assert.deepEqual(lab.said().slice(2, 4).toSorted(), ["toolResult: no answer yet", "toolResult: went\n"]);
+  assert.deepEqual(lab.said().slice(4), ["assistant: ok", "user: just use main", "assistant: ok"]);
+  assert.equal(lab.session.restsOn, undefined);
+});
+
+test("Stop during a command beside a question ends the turn, which does not rest", async () => {
+  const { lab, over } = await askedBesideACommand();
+  await lab.session.stop();
+  await over;
+  assert.equal(lab.session.restsOn, undefined);
+  assert.equal(lab.said().at(-1), "assistant: Request was aborted");
+  const end = lab.events.find(({ type }) => type === "agent_settled");
+  assert.deepEqual(end, { type: "agent_settled", aborted: true });
+});
+
+test("messages that waited when the process died are answered in the next one, as they were last arranged", async () => {
+  const before = await agentLab({ replies: [HANGS] });
+  void before.send("go");
+  await until(() => before.said().includes("assistant: [toolCall]"));
+  for (const text of ["one", "two", "three"]) await before.send(text, { queue: { id: text, mode: "followUp", shown: { of: text } } }).became;
+  await before.session.arrangeQueue([
+    { id: "three", mode: "followUp" },
+    { id: "one", mode: "followUp", message: "one again", shown: { of: "one again" } },
+  ]);
+  const left = died(before);
+  await before.session.stop();
+
+  const lab = await agentLab({ replies: [], after: left });
+  assert.deepEqual(lab.session.waiting, [
+    { id: "three", mode: "followUp", shown: { of: "three" } },
+    { id: "one", mode: "followUp", shown: { of: "one again" } },
+  ]);
+  const goesOn = Promise.withResolvers<boolean>();
+  await lab.session.goOn(1, goesOn.resolve);
+  assert.equal(await goesOn.promise, true);
+  assert.deepEqual(
+    lab.said().filter((line) => line.startsWith("user")),
+    ["user: go", "user: three", "user: one again"],
+  );
+  const after = await agentLab({ replies: [], after: lab });
+  assert.deepEqual(after.session.waiting, []);
+});
+
+test("a message that waited when the process died after the last answer starts a turn", async () => {
+  let left: { file: string } | undefined;
+  const before = await agentLab({
+    replies: [{ calls: [{ id: "quick", name: "bash", arguments: { command: "sleep 0.2" } }] }, { text: "done" }],
+    extension: (pi) =>
+      pi.on("turn_end", ({ message }) => {
+        if (message.role === "assistant" && message.stopReason === "stop") left ??= died(before);
+      }),
+  });
+  const { over } = before.send("go");
+  await until(() => before.said().includes("assistant: [toolCall]"));
+  await before.send("next").became;
+  await over;
+  const lab = await agentLab({ replies: [], after: left! });
+  assert.equal(lab.said().at(-1), "assistant: done");
+  await lab.session.goOn(1, () => {});
+  assert.deepEqual(lab.said().slice(-2), ["user: next", "assistant: ok"]);
+});

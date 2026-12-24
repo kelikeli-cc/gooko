@@ -34,7 +34,7 @@
           "callId": "<id 3>",
           "toolName": "codemode",
           "isError": false,
-          "output": "Script completed\nWall time <duration>\nOutput:\n\n[\"echo labscript: before\",\"Cut off: the process ended while this ran. It is not known how far it came.\",\"echo labscript: after\"]",
+          "output": "Script completed\nWall time <duration>\nOutput:\n\n[\"echo labscript: before\",\"Cut off: the process ended while this ran. It is not known how far it came. Something it started may still run.\",\"echo labscript: after\"]",
           "nestedCalls": {
             "complete": true,
             "calls": [
@@ -49,7 +49,7 @@
                 "name": "bash",
                 "summary": "{\"command\":\"echo x >> held.ran; echo $$ > held.pid; until [ -f held.go ]; do sleep 0.05; done; echo held finished\"}",
                 "status": "error",
-                "error": "Cut off: the process ended while this ran. It is not known how far it came."
+                "error": "Cut off: the process ended while this ran. It is not known how far it came. Something it started may still run."
               },
               {
                 "id": "<id 7>",
@@ -240,7 +240,7 @@
                 {
                   "type": "tool_result",
                   "tool_use_id": "<id 3>",
-                  "content": "Script completed\nWall time <duration>\nOutput:\n\n[\"echo labscript: before\",\"Cut off: the process ended while this ran. It is not known how far it came.\",\"echo labscript: after\"]",
+                  "content": "Script completed\nWall time <duration>\nOutput:\n\n[\"echo labscript: before\",\"Cut off: the process ended while this ran. It is not known how far it came. Something it started may still run.\",\"echo labscript: after\"]",
                   "is_error": false
                 }
               ]

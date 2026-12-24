@@ -32,4 +32,9 @@ export const accepted: readonly Accepted[] = [
     difference: /as the model got them.*"image\/jpeg 44x2000" → "image\/png 44x2000"/,
     why: "pi-durable keeps a PNG a PNG while it fits, where Pi took the smaller of PNG and JPEG.",
   },
+  {
+    scenario: /^mcp\/sign-in-missing-from-the-start$/,
+    difference: /requests\[4\]\.messages\[3\]\.content\[0\]: "Updated system prompt section \\"codemode\\".* → \(nothing\)$/s,
+    why: "What scripts get from the tools of a server signed in a moment ago is told now or in the next turn: whether it has connected again when this one begins is a matter of milliseconds.",
+  },
 ];

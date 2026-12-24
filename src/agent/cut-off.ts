@@ -3,6 +3,7 @@
 import { type Conversation, type EntryDraft, type Harness, LiveDoc, type SubmissionId } from "@earendil-works/pi-durable";
 import { type Core, type CustomMessage, ctx } from "./core.ts";
 import { CODEMODE } from "./durable-tools.ts";
+import { inputDraft } from "./notes.ts";
 import { type AgentMessage, messageDraft } from "./transcript.ts";
 
 export const CUT_OFF = "Cut off: the process ended while this ran. It is not known how far it came.";
@@ -10,25 +11,31 @@ export const CUT_OFF = "Cut off: the process ended while this ran. It is not kno
 /** What the last agent of this conversation left running ends here: nothing is asked or run a second time. */
 export async function endLeftover(harness: Harness, core: Core): Promise<void> {
   const { root } = core;
-  let ended: Promise<unknown> | undefined;
-  if ((await harness.snapshot(LiveDoc, root.id, ctx))?.run) {
-    await core.commit(async (tx) => void delete (await tx.doc(LiveDoc, root.id)).generation?.message);
-    ended = root.abort(ctx);
-  }
+  if (!(await harness.snapshot(LiveDoc, root.id, ctx))?.run) return;
+  await core.commit(async (tx) => void delete (await tx.doc(LiveDoc, root.id)).generation?.message);
+  const ended = root.abort(ctx);
   harness.resume();
-  await ended;
+  // A message on its way into the turn stays in the conversation.
+  const { withdrawn } = await ended;
+  await core.append(...withdrawn.map(inputDraft));
 }
 
 /** A run whose agent died while a script ran: Durable has every call the script had finished and goes on after them. */
 export interface LeftRun {
-  readonly submission: SubmissionId;
+  readonly inputs: readonly SubmissionId[];
+  /** The calls of the last answer that are not done, by id. */
+  readonly calls: ReadonlySet<string>;
+  /** Those of them that wait for the person. */
+  readonly parked: ReadonlySet<string>;
 }
 
 export async function leftWithScript(harness: Harness, root: Conversation): Promise<LeftRun | undefined> {
-  const live = await harness.snapshot(LiveDoc, root.id, ctx);
-  const submission = live?.run?.inputs.at(-1);
-  const runs = live?.tools?.some(({ name, status }) => name === CODEMODE && status !== "done");
-  return runs && submission !== undefined ? { submission } : undefined;
+  const { run, tools = [] } = (await harness.snapshot(LiveDoc, root.id, ctx)) ?? {};
+  const left = tools.filter(({ status }) => status !== "done");
+  if (!run || !left.some(({ name }) => name === CODEMODE)) return undefined;
+  const parked = left.filter(({ name, status }) => status === "sleeping" && name !== CODEMODE);
+  const ids = (slots: typeof left) => new Set(slots.map(({ callId }) => callId));
+  return { inputs: [...run.inputs], calls: ids(left), parked: ids(parked) };
 }
 
 /** Whether the model still had something to do: the last word is not an answer it finished. */

@@ -1,6 +1,6 @@
 {
   "notes": {
-    "the command is gone": true,
+    "the command is gone": false,
     "right after": {
       "shown": [
         "user: run the job",

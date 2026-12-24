@@ -1,26 +1,30 @@
 // Runs the tools of a conversation: the calls of an answer and the calls those tools make themselves, both of which
 // Durable starts. Extensions see every call before and after it, and the apps see each as a step.
+//
+// A question to the person can take days. Once the server stops waiting for the answer (`waits` in the tool's result),
+// the call is parked in Durable: it holds no process, and is asked again when there is an answer.
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import type { ToolCall } from "@earendil-works/pi-ai";
 import type { ExtensionRunner, ToolResultEvent } from "@earendil-works/pi-coding-agent";
-import type {
-  Agent,
-  JsonObject,
-  NestedToolSlot,
-  ToolExecutionApi,
-  ToolExecutionResult,
-  ToolHookCall,
-  ToolHooks,
-  ToolPark,
-  ToolRegistration,
+import {
+  type Agent,
+  defineSignal,
+  type JsonObject,
+  type NestedToolSlot,
+  type ToolExecutionApi,
+  type ToolExecutionResult,
+  type ToolHookCall,
+  type ToolHooks,
+  type ToolPark,
+  type ToolRegistration,
 } from "@earendil-works/pi-durable";
 import { messageOf } from "./core.ts";
-import { CUT_OFF } from "./cut-off.ts";
+import { CUT_OFF, type LeftRun } from "./cut-off.ts";
 import { durableTool, isWithinScripts } from "./durable-tools.ts";
 import type { AgentTool, Loadout, ReachableTool, ToolOutcome, ToolResult } from "./loadout.ts";
 import { combineUsage, nestedCallsOf, usageOf } from "./nested-calls.ts";
 import { looseSchema } from "./output-schema.ts";
-import { type AgentMessage, packDetails, plain } from "./transcript.ts";
+import { type AgentMessage, fromStored, packDetails, plain, toStored } from "./transcript.ts";
 
 /** `parentToolCallId`: the call that made this one, unless the model did. */
 type StepOf = { readonly toolCallId: string; readonly toolName: string; readonly parentToolCallId?: string };
@@ -38,6 +42,14 @@ export interface ToolCallHost {
   signal(): AbortSignal;
   /** Tells the extensions, then the server. */
   step(step: ToolStep): Promise<void>;
+  /** A turn rests on a question: the process is there, the turn is not running. */
+  resting(): boolean;
+  /** The calls that are left all wait for the person. */
+  rest(callId: string): void;
+  /** What a parked call wakes to: true, the turn goes on with it; false, something else comes first. */
+  goesOn(): Promise<boolean>;
+  /** When the last answer came, with the calls that run now. */
+  answeredAt(): number;
   /** Makes a result's pictures fit the model. */
   fit(content: ToolResult["content"]): Promise<ToolResult["content"]>;
   /** The tools as they are now: Durable shows a call those of the moment it started. */
@@ -49,6 +61,26 @@ export interface ToolCallHost {
 }
 
 const NO_LIMIT = { maxBytes: Number.MAX_SAFE_INTEGER, maxLines: Number.MAX_SAFE_INTEGER } as const;
+
+/** Tools that ask the person. The server knows what came of a question, so asking it again is safe. */
+const ASKS: ReadonlySet<string> = new Set(["ask_user"]);
+export const asksPerson = (name: string): boolean => ASKS.has(name);
+
+/** Wakes a parked call; what it goes on with, it asks (`goesOn`, the server). */
+export const Wake = defineSignal({ name: "gooko.wake", version: 1, schema: { type: "boolean" } });
+
+/** What a parked call keeps. */
+interface Parked {
+  readonly since: number;
+  /** What it ends with when something else comes first; it is asked for then when not here. */
+  readonly outcome?: ToolOutcome;
+}
+
+const park = (callId: string, checkpoint: Parked): ToolPark => ({
+  kind: "sleep",
+  signals: [Wake.key(callId)],
+  checkpoint: toStored(checkpoint),
+});
 
 /** What extensions see of a result: Pi's event, and whether the turn ends with it. */
 export type ToolResultGiven = ToolResultEvent & { readonly terminate?: true };
@@ -107,7 +139,8 @@ class Round {
   readonly #calls: readonly ToolCall[];
   readonly #prepared: ReadonlyMap<string, PromiseWithResolvers<void>>;
   readonly #oneByOne: boolean;
-  readonly results = new Map<string, ToolExecutionResult>();
+  readonly #results = new Map<string, ToolExecutionResult>();
+  readonly #parked = new Set<string>();
 
   constructor(calls: readonly ToolCall[], oneByOne: boolean) {
     this.#calls = calls;
@@ -130,8 +163,32 @@ class Round {
   }
 
   /** Taken up again after a restart: what was still to be checked then waits for nothing. */
-  isTakenUp(): void {
+  isTakenUp(parked: Iterable<string>): void {
     for (const { resolve } of this.#prepared.values()) resolve();
+    for (const id of parked) this.#parked.add(id);
+  }
+
+  /** One after another, a call behind this one would wait for the person too. */
+  get mayPark(): boolean {
+    return !this.#oneByOne;
+  }
+
+  park(id: string): void {
+    this.#parked.add(id);
+  }
+
+  result(id: string): ToolExecutionResult | undefined {
+    return this.#results.get(id);
+  }
+
+  ended(id: string, result: ToolExecutionResult): void {
+    this.#parked.delete(id);
+    this.#results.set(id, result);
+  }
+
+  /** The question all of it waits for, once nothing else of it runs. */
+  get restsOn(): string | undefined {
+    return this.#parked.size + this.#results.size === this.#calls.length ? [...this.#parked][0] : undefined;
   }
 
   async allPrepared(): Promise<void> {
@@ -152,12 +209,17 @@ export class ToolCalls {
     this.#host = host;
   }
 
-  /** An answer with these calls is about to be stored; `takenUp`: it was, and the agent that ran them is gone. */
-  startRound(calls: readonly ToolCall[], takenUp = false): void {
+  /** An answer with these calls is about to be stored; `left`: it was, and the agent that ran them is gone. */
+  startRound(calls: readonly ToolCall[], left?: LeftRun): void {
     const alone = calls.some((call) => this.#host.loadout.active.find((tool) => tool.name === call.name)?.executionMode === "sequential");
-    this.#round = new Round(calls, alone);
-    if (takenUp) this.#round.isTakenUp();
+    this.#round = new Round(left ? calls.filter(({ id }) => left.calls.has(id)) : calls, alone);
+    if (left) this.#round.isTakenUp(left.parked);
     this.running = calls.length > 0;
+  }
+
+  /** The turn that rested is at work again. */
+  goOn(): void {
+    this.running = true;
   }
 
   endRound(): void {
@@ -172,7 +234,7 @@ export class ToolCalls {
   /** The tool as Durable runs it. */
   registration({ tool, ...reached }: ReachableTool): ToolRegistration {
     const { name, description, parameters, outputSchema, constrainedSampling, prepareArguments, executionMode } = tool;
-    const replay = durableTool(name)?.replay;
+    const replay = asksPerson(name) ? "safe" : durableTool(name)?.replay;
     return {
       name,
       description,
@@ -213,7 +275,8 @@ export class ToolCalls {
 
   readonly hooks: Pick<ToolHooks, "beforeTool"> = {
     beforeTool: async ({ parent, ...call }, _api, context) => {
-      if (isWithinScripts(call.name)) return undefined;
+      // The question of a turn that rests is only parked again (`#run`).
+      if (isWithinScripts(call.name) || this.#host.resting()) return undefined;
       const round = this.#round;
       if (!parent) await round.turnOf(call.id);
       const begun = await this.#begin(call, parent?.callId);
@@ -241,20 +304,46 @@ export class ToolCalls {
   }
 
   async #run(tool: AgentTool, args: Record<string, unknown>, api: ToolExecutionApi, given: Context): Promise<ToolExecutionResult | ToolPark> {
-    const { callId: id } = api;
-    // Only a call taken up after a restart is not known here.
-    const taken: ToolCall = { type: "toolCall", id, name: tool.name, arguments: args as ToolCall["arguments"] };
-    const begun = this.#begun.get(id) ?? (await this.#begin(taken, this.#round.call(id) ? undefined : id.slice(0, id.lastIndexOf("/"))));
-    if (!begun.parentToolCallId) await this.#round.allPrepared();
+    const { callId: id, wake, checkpoint } = api;
+    // Left by a process that died while it asked: the turn goes on only when its person answers.
+    if (!wake && this.#host.resting()) return park(id, { since: this.#host.answeredAt() });
+    const begun = this.#begun.get(id) ?? (await this.#takeUp(id, tool.name, args, wake !== undefined));
+    const round = this.#round;
+    if (!begun.parentToolCallId) await round.allPrepared();
     const signal = this.#signalOf(id, given);
     const context = withAbortSignal(signal, given);
     this.#callers.set(id, { api, context, made: 0 });
     try {
+      if (wake)
+        return await this.#finish(begun, await this.#woken(fromStored<Parked>(checkpoint), () => this.#execute(tool, begun, args, signal, api, context)));
       const outcome = await this.#execute(tool, begun, args, signal, api, context);
-      return isParked(outcome) ? outcome : await this.#finish(begun, outcome, tool.outputSchema !== undefined);
+      if (isParked(outcome)) return outcome;
+      if (!("waits" in outcome.result) || begun.parentToolCallId || !round.mayPark) return await this.#finish(begun, outcome, tool.outputSchema !== undefined);
+      round.park(id);
+      this.#maybeRest();
+      return park(id, { since: Date.now() - (outcome.durationMs ?? 0), outcome });
     } finally {
       this.#callers.delete(id);
     }
+  }
+
+  /** A call this process did not begin. One that waited was told of by the last one. */
+  async #takeUp(id: string, name: string, args: Record<string, unknown>, waited: boolean): Promise<Begun> {
+    const call: ToolCall = { type: "toolCall", id, name, arguments: args as ToolCall["arguments"] };
+    if (waited) return { call };
+    return this.#begin(call, this.#round.call(id) ? undefined : id.slice(0, id.lastIndexOf("/")));
+  }
+
+  /** A call that waited: there is an answer, or something else came first and it ends as it was. */
+  async #woken({ since, outcome }: Parked, ask: () => Promise<ToolOutcome | ToolPark>): Promise<ToolOutcome> {
+    const goesOn = await this.#host.goesOn();
+    const ended = (!goesOn && outcome) || ((await ask()) as ToolOutcome);
+    return { ...ended, durationMs: Date.now() - since };
+  }
+
+  #maybeRest(): void {
+    const { restsOn } = this.#round;
+    if (restsOn !== undefined) this.#host.rest(restsOn);
   }
 
   async #execute(
@@ -336,7 +425,10 @@ export class ToolCalls {
       ...(usage ? { usage } : {}),
       ...(Object.keys(control).length > 0 ? { control } : {}),
     } satisfies ToolExecutionResult;
-    if (!parentToolCallId) this.#round.results.set(call.id, stored);
+    if (!parentToolCallId) {
+      this.#round.ended(call.id, stored);
+      this.#maybeRest();
+    }
     return stored;
   }
 
@@ -357,13 +449,19 @@ export class ToolCalls {
             diagnostics: [],
           };
     const round = this.#round;
-    const known = round.results.get(call.id);
+    const known = round.result(call.id);
     if (known) return { ...known, diagnostics: [] };
     if (!parent) await round.turnOf(call.id);
     const begun = this.#begun.get(call.id) ?? (await this.#begin(call, parent?.callId));
     const why = problem.code === "tool_unavailable" ? this.#host.whyMissing(call.name) : undefined;
     const text =
-      problem.code === "aborted" ? STOPPED : problem.code === "interrupted" ? CUT_OFF : why ? `Tool ${call.name} is not available: ${why}` : problem.message;
+      problem.code === "aborted"
+        ? STOPPED
+        : problem.code === "interrupted"
+          ? `${CUT_OFF} Something it started may still run.`
+          : why
+            ? `Tool ${call.name} is not available: ${why}`
+            : problem.message;
     const outcome = begun.refused ?? failed(this.#host.signal().aborted ? STOPPED : text);
     round.isPrepared(call.id);
     const stored = await this.#finish(begun, outcome);

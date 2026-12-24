@@ -1,13 +1,16 @@
 // An `ask_user` card that waits inside its turn: the tool call holds
 // until its person answers, and the answer is the call's result, so the turn goes on. It waits at most `ASK_WAIT_MS`;
 // then, or when the server drains or holds, it is parked: the call returns what it always returned
-// (`awaiting_owner_response`, the turn ends) and the card stays open for an answer that starts a new turn, as before.
+// (`awaiting_owner_response`) and the card stays open. When the question is all there is left to do the agent keeps the
+// call open in its store (src/agent/rests.ts): the turn is over for everyone, its process may end, and the answer goes
+// on with it, however late (`take_up`). The call then asks here again and gets the answer from the record. Otherwise
+// the call ends, and the answer starts a new turn.
 //
-// Only which call waits, and how to answer it, lives here, in memory: a restart leaves no call waiting, so every open
-// card is a parked one. The card itself is the attention row; whatever resolves it (typing instead, Stop,
-// archiving) lets the call go through `AttentionStore`'s resolved listener.
+// Only which call waits in a running turn, and how to answer it, lives here, in memory: a restart leaves no call
+// waiting, so every open card is a parked one. The card itself is the attention row; whatever resolves it (typing
+// instead, Stop, archiving) lets the call go through `AttentionStore`'s resolved listener.
 
-import type { AttentionStore } from "./attention/store.ts";
+import type { AttentionRow, AttentionStore } from "./attention/store.ts";
 import type { ConversationHost } from "./conversations.ts";
 import type { AnswerItem, Command, PendingDecisionFact, PendingDecisionQuestion, ServerMessage } from "./protocol.ts";
 import { CONFIRMATION_FACT_CHARS, normalizeAskQuestions } from "./shared/ask-questions.ts";
@@ -136,10 +139,25 @@ export async function askUserDialog(ctx: AskContext, row: ConversationRow, input
   if (!callId) throw new Error("callId is required");
   const questions = normalizeAskQuestions(callId, Array.isArray(input.questions) ? input.questions : []);
   if (!questions?.length) throw new Error("questions must be a non-empty array of valid ask_user questions");
+  const card = ctx.store.attention.get(callId);
+  if (card?.conversationId === row.id) return { ok: true, id: callId, questionCount: questions.length, ...askedAgain(ctx.store, card) };
   // One card waits at a time: a second would close the first, which its own turn still waits on.
   if (ctx.host.askWaiting(row.id)) throw new Error("A card already waits for an answer in this turn: put every question in one ask_user call (up to 4).");
   return { ok: true, id: callId, questionCount: questions.length, ...(await askInTurn(ctx, row, callId, questions)) };
 }
+
+/** What became of a card whose call asks again, because its person answered or its agent died meanwhile. */
+function askedAgain(store: Store, card: AttentionRow): AskOutcome {
+  const key = card.resolution === "answered" ? card.resolvedBy : store.attention.claimedBy(card.id);
+  const details = key ? store.commandMetaBatch([key]).get(key)?.details : undefined;
+  if (details?.kind === "answer") return { status: "answered", answers: details.answers, ...(details.note ? { note: details.note } : {}) };
+  if (card.resolution === "superseded") return { status: "superseded" };
+  return { status: card.resolvedAt === null ? "awaiting_owner_response" : "cancelled" };
+}
+
+/** Whether run `startedAt` asked its person something that they can still answer: it waits, whatever became of its agent. */
+export const waitsForAnswer = (store: Store, id: string, startedAt: number): boolean =>
+  store.attention.openRows(id).some((row) => row.kind === "question" && row.expiresAt === null && row.createdAt >= startedAt);
 
 /** What the server asks before it does something that cannot be taken back. */
 export interface Confirmation {

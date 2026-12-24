@@ -103,15 +103,6 @@ export class Core {
     this.#writing = this.#writing.then(() => this.root.configure({ model, thinkingLevel }, ctx)).catch(this.onProblem);
   }
 
-  /** Whether the model can be asked: a message to one that cannot is refused before it is stored. */
-  async checkSignIn(): Promise<void> {
-    if (!this.model) throw new Error("No model selected.");
-    const { provider } = this.model;
-    if (this.models.hasConfiguredAuth(provider) || (await this.models.checkAuth(provider))) return;
-    if (this.models.isUsingOAuth(provider)) throw new Error(`Authentication failed for "${provider}". Credentials may have expired or network is unavailable.`);
-    throw new Error(`No API key found for ${provider}.`);
-  }
-
   /** The tools a search loaded are these from now on. */
   keepLoaded(names: readonly string[]): void {
     this.commit(async (tx) => {

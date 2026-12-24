@@ -26,8 +26,8 @@ async function goesOnAfter(end: "killed" | "closed"): Promise<void> {
   await until(() => linesOf(first, "ran").length === 2);
   if (end === "closed") await first.session.close();
   const next = await agentLab({ replies: [{ text: "Done." }], extension: withScripts, after: first });
-  if (end === "killed") await first.session.abort();
-  await over.catch(() => undefined);
+  // The turn of one that was closed is not over: it is the next one's.
+  if (end === "killed") await Promise.all([first.session.abort(), over]);
   const taken: boolean[] = [];
   await next.session.goOn(1, (goesOn) => taken.push(goesOn));
   assert.deepEqual(taken, [true]);
@@ -41,6 +41,43 @@ async function goesOnAfter(end: "killed" | "closed"): Promise<void> {
 
 test("a script goes on where it was when its agent was killed, and what it had done is not done again", () => goesOnAfter("killed"));
 test("a script goes on where it was when its agent was asked to end", () => goesOnAfter("closed"));
+
+for (const waited of [true, false])
+  test(`a question beside a script is still open when both go on in the next agent, ${waited ? "after it had waited" : "asked as the last one died"}`, async () => {
+    const asked = Promise.withResolvers<void>();
+    const answers: string[] = [];
+    const asks = (dies: boolean) => (pi: ExtensionAPI) => {
+      withScripts(pi);
+      pi.registerTool({
+        name: "ask_user",
+        label: "Ask",
+        description: "Asks",
+        parameters: { type: "object", properties: {} } as never,
+        execute: async (_id, _args, signal) => {
+          asked.resolve();
+          if (dies) await new Promise((over) => signal?.addEventListener("abort", over, { once: true }));
+          if (answers.length > 0) return { content: [{ type: "text", text: answers.join() }], details: {} };
+          return { content: [{ type: "text", text: "no answer yet" }], details: {}, terminate: true, waits: true };
+        },
+      });
+    };
+    const replies = [{ calls: [script(THREE), { id: "ask", name: "ask_user", arguments: {} }] }];
+    const first = await agentLab({ replies, extension: asks(!waited) });
+    void first.send("run it and ask");
+    await Promise.all([asked.promise, until(() => linesOf(first, "ran").length === 2)]);
+    await first.session.close();
+    const next = await agentLab({ replies: [{ text: "Done." }], extension: asks(false), after: first });
+    void next.session.goOn(1, () => undefined);
+    await until(() => next.session.restsOn === "ask");
+    assert.equal(next.requests.length, 0);
+    answers.push("dev");
+    await next.session.takeUp(() => undefined);
+    await until(() => next.said().at(-1) === "assistant: Done.");
+    const results = next.requests[0]!.filter((message) => message.role === "toolResult").map((message) => JSON.stringify(message.content));
+    assert.match(results[0]!, /said by the first/);
+    assert.match(results[1]!, /dev/);
+    assert.deepEqual(next.broken, []);
+  });
 
 test("a script nobody goes on with ends, and the next message is answered", async () => {
   const first = await agentLab({ replies: [{ calls: [script(THREE)] }], extension: withScripts });

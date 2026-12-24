@@ -134,7 +134,8 @@ export async function agentLab(options: {
     skillsByHand: (loaded) => loaded,
     onBroken: (error) => broken.push(error),
   });
-  await session.choose(services.modelRuntime.getModel("acme", "m")!, "off", { model: true, thinkingLevel: true });
+  const isNew = options.after === undefined;
+  await session.choice.start(services.modelRuntime.getModel("acme", "m")!, "off", { model: isNew, thinkingLevel: isNew });
   await session.start(({ error }) => console.error("extension:", error));
 
   return {

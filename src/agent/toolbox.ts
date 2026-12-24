@@ -21,7 +21,7 @@ import { type ToolCallHost, ToolCalls } from "./tool-calls.ts";
 
 const EXTENSION = "gooko";
 
-export interface ToolboxHost extends Pick<ToolCallHost, "signal" | "step" | "fit"> {
+export interface ToolboxHost extends Omit<ToolCallHost, "runner" | "loadout" | "agent" | "nested" | "whyMissing"> {
   /** The agent that made the calls Durable still has is gone, and nobody takes them up. */
   readonly areLost: () => boolean;
   /** Before the model is asked, and once the calls of its answer are done. */

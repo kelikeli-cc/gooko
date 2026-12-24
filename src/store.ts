@@ -1035,10 +1035,11 @@ export class Store {
 
   /**
    * Messages accepted but not found in Pi's session: `sent` / `unknown` ones, and `pending` ones whose key is not in
-   * `inFlight` (left from an earlier server run). The ones found are marked delivered on the way.
+   * `inFlight` (left from an earlier server run), but for those `waiting` in the agent. The ones found are marked
+   * delivered on the way.
    */
-  undeliveredCommands(conversationId: string, inFlight: ReadonlySet<string>): { key: string; message: string }[] {
-    return queryUndeliveredCommands(this.#db, conversationId, inFlight);
+  undeliveredCommands(conversationId: string, inFlight: ReadonlySet<string>, waiting: ReadonlySet<string> = new Set()): { key: string; message: string }[] {
+    return queryUndeliveredCommands(this.#db, conversationId, inFlight, waiting);
   }
 
   /** The person's own messages no agent got, until a device takes them back or dismisses them (they stay in the conversation's snapshot). */

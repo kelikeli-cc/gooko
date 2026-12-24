@@ -114,10 +114,11 @@ const askUserTool = defineTool({
       }
       // Answered in the turn: the answers are the result, and the turn goes on.
       if (result.status === "answered") return json({ ok: true, status: "answered", answers: result.answers, ...(result.note ? { note: result.note } : {}) });
-      // Written past (the person's message comes next) or parked (the answer comes as a new message): the turn ends here.
+      // Written past (the person's message comes next) or not answered in time: the turn ends here. Unanswered, it may also
+      // rest on this call (`waits`, src/agent/tool-calls.ts): this is then the result only if something else comes first.
       const status = result.status === "superseded" ? "superseded" : "awaiting_owner_response";
       const questionCount = typeof result.questionCount === "number" ? result.questionCount : raw.length;
-      return { ...json({ ok: true, status, questionCount }), terminate: true };
+      return { ...json({ ok: true, status, questionCount }), terminate: true, ...(status === "superseded" ? {} : { waits: true }) };
     } catch (error) {
       return json({ ok: false, error: error instanceof Error ? error.message : String(error) });
     }

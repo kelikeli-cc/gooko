@@ -51,8 +51,8 @@ export function reduceRetryStatus(retry: RetryStatus | undefined, event: AgentEv
 }
 
 /** Accepted commands missing from Pi's session are reported (`Store.unsentMessages`), not replayed automatically. True if there are any. */
-export function interruptUndelivered(store: Store, id: string, inFlight: ReadonlySet<string>): boolean {
-  const lost = store.undeliveredCommands(id, inFlight);
+export function interruptUndelivered(store: Store, id: string, inFlight: ReadonlySet<string>, waiting: readonly { readonly commandKey: string }[]): boolean {
+  const lost = store.undeliveredCommands(id, inFlight, new Set(waiting.map((item) => item.commandKey)));
   for (const command of lost) store.setCommandState(command.key, "interrupted");
   return lost.length > 0;
 }
