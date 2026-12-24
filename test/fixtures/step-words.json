@@ -211,6 +211,38 @@
     "running": "正在移除 MCP 连接 {target}",
     "done": "移除 MCP 连接 {target}"
   },
+  "listReminders": {
+    "running": "正在查看提醒事项",
+    "done": "查看提醒事项"
+  },
+  "saveReminder": {
+    "running": "正在保存提醒{target}",
+    "done": "保存提醒{target}"
+  },
+  "deleteReminder": {
+    "running": "正在请求删除提醒",
+    "done": "请求删除提醒"
+  },
+  "listEvents": {
+    "running": "正在查看日历",
+    "done": "查看日历"
+  },
+  "saveEvent": {
+    "running": "正在保存日程{target}",
+    "done": "保存日程{target}"
+  },
+  "deleteEvent": {
+    "running": "正在请求删除日程",
+    "done": "请求删除日程"
+  },
+  "listShortcuts": {
+    "running": "正在查看快捷指令",
+    "done": "查看快捷指令"
+  },
+  "runShortcut": {
+    "running": "正在运行快捷指令{target}",
+    "done": "运行快捷指令{target}"
+  },
   "browser": {
     "running": "正在操作浏览器：{target}",
     "done": "操作浏览器：{target}"

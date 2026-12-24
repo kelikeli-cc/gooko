@@ -2,10 +2,14 @@
 
 ## Scope
 
-Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/entry-projection-fit.ts`,
+Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/entry-projection-batch.ts`,
+`src/entry-projection-fit.ts`,
 `src/conversation-input.ts`, `src/store-commands.ts`, `src/conversation-runtime.ts` (`buildSnapshotMessage`),
 `src/conversation-fit.ts` (`projectLiveEvent`, `fitDraft`), what the server works out for the apps
-(`src/shared/tool-step.ts`, `src/shared/step-time.ts`, `src/shared/receipts.ts`, `src/shared/draft-parts.ts`),
+(`src/shared/tool-step.ts`, `src/shared/step-time.ts`, `src/shared/receipts.ts`, `src/shared/turn-tally.ts`,
+`src/shared/draft-parts.ts`, `src/shared/system-trigger.ts`, `src/shared/plain-preview.ts`, `src/shared/media-type.ts`,
+`src/run-card-view.ts`, `src/shared/task-view.ts`, `src/shared/pr-tone.ts`, `src/sessions/next-steps.ts`,
+`src/conversation-records.ts`),
 `src/shared/turn-start.ts`, `apps/desktop/src/historyMerge.ts`, `apps/desktop/src/olderServer.ts`,
 `apps/desktop/src/clientEarlier.ts`, `apps/desktop/electron/history-cache.ts`,
 `apps/ios/Gooko/Store/EarlierHistory.swift`, `apps/ios/Gooko/Network/ProtocolModels.swift`,
@@ -31,9 +35,12 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   compares `src/protocol.ts` with `apps/ios/Gooko/App/AppIdentity.swift`. A change to any wire field also updates
   `test/fixtures/protocol-samples.json`.
 - **I2 Marker boundary.** Plain-text owner `chat` carries no marker: `piMessage === rawMessage === command.message`.
-  Every input with files and every non-chat input carries exactly one `<!--gooko:cmd <key>-->`
-  (`src/conversation-input.ts`). When matching undelivered commands, `src/store-commands.ts` allows the text fallback
-  only for `!row.file_ids && (row.intent === null || row.intent === "chat")` with non-empty text.
+  Every input with files or a quote and every non-chat input carries exactly one `<!--gooko:cmd <key>-->`
+  (`src/conversation-input.ts`), and only those rows (`MARKED_COMMAND`) bind an entry to a command. When matching
+  undelivered commands, `src/store-commands.ts` allows the text fallback only for chat without files or a quote, with
+  non-empty text.
+- **I2b A quote is worded for the model once.** Clients send and read `MessageQuote` (`{ text, seq? }`) and never put
+  a quote into `message`. `src/shared/message-quote.ts` alone cuts it and turns it into what the model reads.
 - **I3 Budgets never split a URI.** `src/entry-projection-fit.ts` caps one entry at `ENTRY_BYTES` (512 KiB), one
   string at `STRING_CHARS` (32 * 1024 characters) and one page at `PAGE_BYTES` (4 MiB). Truncation goes through
   `cutUriSafe`, which never cuts inside `gooko://files/<64-hex>`, `gooko://fs?...` or a UTF-16 surrogate pair.
@@ -46,7 +53,7 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   streaming draft. The desktop cache's `replaceEntries` updates existing rows and `media_rev` only; it does not
   change `ranges` and does nothing for another epoch.
 - **I6 Cache version and self-healing.** Desktop: `CACHE_SCHEMA_VERSION = 5`, `DEFAULT_MAX_BYTES` 100 MiB,
-  `KEEP_ACTIVE_TAIL = 200`, file mode `0600`. iOS: `cacheSchemaVersion = 5`, `defaultMaxBytes` 50 MiB. A cache whose
+  `KEEP_ACTIVE_TAIL = 200`, file mode `0600`. iOS: `cacheSchemaVersion = 6`, `defaultMaxBytes` 50 MiB. A cache whose
   `user_version` differs is deleted and recreated, not converted. The desktop also rebuilds on `SQLITE_CORRUPT` (11)
   and `SQLITE_NOTADB` (26). The desktop's `bindDevice` clears everything when the device, the protocol suffix
   (`/p<version>`) or the history generation changes.
@@ -55,8 +62,8 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   transaction. A delta snapshot of a new epoch keeps them: the host already matched `entryId`, so `adoptEpoch` moves
   the rows to the new epoch.
 - **I8 Two versions meet while one side updates.** Nothing translates between them, and neither side may break. An app
-  from `MIN_CLIENT_PROTOCOL` on (`src/protocol.ts`, said in its `hello`; one that names none predates it) is sent
-  everything. One below it gets its `welcome` and its requests answered, but no snapshot, no updates and empty history
+  from `MIN_CLIENT_PROTOCOL` on (`src/protocol.ts`, said in its `hello`; one that names none is taken as it is) is sent
+  everything. One below the window gets its `welcome` and its requests answered, but no snapshot, no updates and empty history
   pages, `history` and `history_around` alike (`clientReadsConversations` in `src/server.ts`; a new request that
   answers with entries is gated there too): it cannot read them, and the desktop app from before protocol 13 broke its
   whole window on the first one. `MIN_CLIENT_PROTOCOL` stays below `PROTOCOL_VERSION` only while what
@@ -65,10 +72,13 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   `DevicePlatform`…) has no value they do not know. Each version is frozen as it ships
   (`test/fixtures/protocol-samples-p<N>.json` and `protocol-values-p<N>.json`); `test/protocol-window.test.ts` holds
   what the server sends to every version in the window, and the iOS tests decode their samples too. A change an older
-  app cannot read raises `MIN_CLIENT_PROTOCOL` with `PROTOCOL_VERSION`. The desktop app following an older server
-  fills in what it cannot draw without (`apps/desktop/src/olderServer.ts`: a draft without `parts`, a tool call
-  without its `step`) and translates nothing else; iOS decodes a missing `step` as an unlabeled one and drops a frame
-  it cannot decode.
+  app cannot read raises `MIN_CLIENT_PROTOCOL` with `PROTOCOL_VERSION`. The desktop app following a server
+  of the window fills in what it cannot draw without (`apps/desktop/src/olderServer.ts`: a wake-up without its `line`,
+  tasks without their `row`, a pull request without its `tone`) and translates nothing else, and nothing at all for a
+  server below the window; it offers no quote to one before protocol 17, which would drop it (`takesQuotes`, on iOS
+  `hostTakesQuotes`). iOS fills in nothing: until the server is updated it shows no number beside "For you", tasks in the
+  order they come and a pull request without its color. It shows a tool call whose `step` it cannot read by its name, and
+  drops a frame it cannot decode.
 - **I9 A string cut for the wire is still text.** Cut what goes to the apps with `safeSlice`
   (`src/shared/message-format.ts`) or `cutUriSafe`, never a plain `slice`: they keep UTF-16 pairs whole. JSON carries
   a lone half as an escape that iOS's decoder refuses, and the app drops the whole frame.
@@ -85,6 +95,17 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   sent is kept, not ended; a late answer for an older top is set aside without ending the current one. The
   conversation asks again only when its history or `loadingHistory` changes: a request ended any other way leaves it
   stuck.
+- **I12 An entry says the same however it is sent.** What `projectEntries` takes from earlier entries (a call's
+  arguments, the time before a message, what the turn has come to: `src/shared/turn-tally.ts`) is the same for a whole
+  page, a page that starts inside a turn, a live entry and an `entry_updated`: it reads back in the store as far as it
+  needs. The tally kept of each conversation's newest entry only saves that reading, and is used only for the entry
+  right after it. An app reads what a turn came to off the turn's last entry and never works it out itself, nor what a
+  wake-up says (`line`, `lines`) or how a result card stands (`expanded`, `preview`): it only words and draws them.
+- **I13 What a list shows is decided once, on the server.** The order of tasks, what a row says (`word`, `row`), the
+  numbers beside "For you" (`taskCounts`), a pull request's `tone` and the next steps of a session with the messages they
+  send are worked out in `src/shared/task-view.ts`, `src/shared/pr-tone.ts` and `src/sessions/next-steps.ts`. An app
+  filters by `attention`, puts keys into words and writes times; it never sorts tasks, counts them for a badge, reads a
+  color out of a pull request's state, or writes a message to the model.
 
 ## Before you change it
 
@@ -93,7 +114,8 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
 - [ ] Raised `PROTOCOL_VERSION`? Raise `protocolVersion` in `apps/ios/Gooko/App/AppIdentity.swift` too, freeze the
       new version (`GOOKO_FREEZE_PROTOCOL=1 node --test test/protocol-window.test.ts`, again until a release has it),
       and decide `MIN_CLIENT_PROTOCOL`: kept, if every version in the window still reads what is sent (I8); raised
-      otherwise, removing the frozen files of the versions it leaves out.
+      otherwise, removing the frozen files of the versions it leaves out and what `apps/desktop/src/olderServer.ts`
+      fills in for them.
 - [ ] Added a value to a closed set (a `kind`, a `type`, an enum iOS decodes)? It is in `CLOSED_VALUES`
       (`test/protocol-window.ts`), and an app of the window that does not know it is reason to raise
       `MIN_CLIENT_PROTOCOL` (I8).
@@ -121,7 +143,8 @@ Read this before changing `src/protocol.ts`, `src/entry-projection.ts`, `src/ent
   `test/entry-projection.test.ts`,
   `test/input-origin.test.ts`, `test/desktop-history-cache.test.ts`, `test/pbt-desktop-state.test.ts`,
   `test/desktop-client.test.ts` (an older server), `test/draft-parts.test.ts`, `test/tool-summary.test.ts`,
-  `test/receipts.test.ts`, `test/turn-assembly.test.ts` (the cases both apps run:
+  `test/receipts.test.ts`, `test/system-trigger.test.ts`, `test/trigger-words.test.ts`, `test/run-card-view.test.ts`,
+  `test/task-view.test.ts` and `test/next-steps.test.ts` (I13), `test/entry-facts.test.ts` (I12), `test/turn-assembly.test.ts` (the cases both apps run:
   `test/fixtures/turn-assembly.json`)
 - `pnpm verify`: `test/turn-aligned-window.test.ts`, the older-history cases in `test/desktop-client.test.ts`
 - `pnpm test:tear`: `test/models/protocol-sync.tear.ts`, `test/models/history-paging.tear.ts`

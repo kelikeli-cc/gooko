@@ -36,6 +36,9 @@ export const colors = stylex.defineConsts({
   okSoft: "var(--ok-soft)",
   merged: "var(--merged)",
   mergedSoft: "var(--merged-soft)",
+  /** Dots only (`components/ui/Dot.tsx`): not read yet, waits on the person. Text takes `warn`. */
+  dotNew: "var(--dot-new)",
+  dotWait: "var(--dot-wait)",
   button: "var(--button)",
   onButton: "var(--on-button)",
   focus: "var(--focus)",
@@ -46,6 +49,8 @@ export const colors = stylex.defineConsts({
   navAssistantSelect: "var(--nav-assistant-select)",
   qrPaper: "var(--qr-paper)",
   qrInk: "var(--qr-ink)",
+  /** The tile behind a brand's logo in its own colors: white in light and dark. */
+  brandPaper: "var(--brand-paper)",
   /** A soft hover fill for quiet controls (ghost buttons, icon buttons). */
   wash: "var(--wash)",
   /** The raised thumb of a segmented control or toggle group: the card in light, a lighter gray in dark. */
@@ -83,7 +88,6 @@ export const shadows = stylex.defineConsts({
   card: "var(--card-shadow)",
   composer: "var(--composer-shadow)",
   pop: "var(--pop-shadow)",
-  searchHover: "var(--search-hover-shadow)",
   /** Level 2: dialogs (docs/design-system.md §2). */
   modal: "var(--modal-shadow)",
   /** A secondary button or a field at rest, and hovered. */
@@ -111,17 +115,13 @@ export const overlay = stylex.defineConsts({
   inkMuted: "rgba(255, 255, 255, 0.78)",
   /** Behind a label or a play mark on a picture. */
   scrim: "rgba(20, 20, 22, 0.56)",
-  /** Over a whole thumbnail while it uploads, or after it failed. */
+  /** Over a whole thumbnail while it uploads. */
   dim: "rgba(0, 0, 0, 0.25)",
-  dimStrong: "rgba(0, 0, 0, 0.45)",
   /** A small button on a thumbnail. */
   button: "rgba(0, 0, 0, 0.62)",
   buttonHover: "rgba(0, 0, 0, 0.84)",
   /** Behind a video while it loads. */
   stage: "#000000",
-  /** A pill on the dark bubble. */
-  chip: "rgba(255, 255, 255, 0.14)",
-  chipHover: "rgba(255, 255, 255, 0.22)",
 });
 
 /** Fixed light/dark miniature-window colors for the appearance theme cards (same palette as tokens.css). */

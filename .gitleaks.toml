@@ -3,11 +3,12 @@
 useDefault = true
 
 [[allowlists]]
-description = "Fake keys in the redaction tests; content hashes of interface strings"
+description = "Fake keys in the redaction tests; the CPace draft's published test vectors; content hashes of interface strings"
 paths = [
   '''^test/secrets\.test\.ts$''',
   '''^test/project-secrets\.test\.ts$''',
   '''^test/vault(-migrate)?\.test\.ts$''',
+  '''^test/fixtures/cpace\.json$''',
   '''^test/protocol-samples\.test\.ts$''',
   '''^test/fixtures/protocol-samples(-p\d+)?\.json$''',
   '''^apps/desktop/src/locales/en\.source\.json$''',

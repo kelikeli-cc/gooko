@@ -27,24 +27,6 @@ public struct AssistantToolImage: Sendable, Equatable, Identifiable {
     }
 }
 
-public enum MarkdownImagePath {
-    /// Extracts a host filesystem path from a Markdown image URL, or returns `nil` for remote HTTP(S) URLs.
-    public static func hostPath(from url: URL) -> String? {
-        if url.isFileURL {
-            return url.path
-        }
-        guard url.scheme == nil else {
-            return nil
-        }
-        let raw = url.absoluteString.removingPercentEncoding ?? url.absoluteString
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.hasPrefix("/") || trimmed.hasPrefix("~/") {
-            return trimmed
-        }
-        return nil
-    }
-}
-
 public enum ProcessStep: Sendable, Equatable, Identifiable {
     case thinking(id: String, text: String)
     case narration(id: String, text: String)
@@ -95,7 +77,7 @@ public enum DisplayItem: Sendable, Equatable, Identifiable {
     case routineResult(id: String, title: String, body: String)
     case user(
         id: String, text: String, files: [FileObject], answers: [AnsweredItem], sender: QueuedSender? = nil,
-        timestampMs: Double? = nil)
+        timestampMs: Double? = nil, quote: MessageQuote? = nil)
     /// `files`: content-addressed `FileObject` map keyed by `file.id` across the turn.
     case assistant(
         id: String,
@@ -119,14 +101,14 @@ public enum DisplayItem: Sendable, Equatable, Identifiable {
         case .runResultCards(let id, _, _, _): id
         case .compaction(let id, _, _): id
         case .routineResult(let id, _, _): id
-        case .user(let id, _, _, _, _, _): id
+        case .user(let id, _, _, _, _, _, _): id
         case .assistant(let id, _, _, _, _, _, _, _, _): id
         }
     }
 
     public var timestampMs: Double? {
         switch self {
-        case .user(_, _, _, _, _, let ts), .assistant(_, _, _, _, _, _, _, let ts, _): ts
+        case .user(_, _, _, _, _, let ts, _), .assistant(_, _, _, _, _, _, _, let ts, _): ts
         case .notice, .trigger, .runResultCards, .compaction, .routineResult: nil
         }
     }
@@ -146,7 +128,7 @@ public enum DisplayItem: Sendable, Equatable, Identifiable {
             return summary.isEmpty ? nil : summary
         case .routineResult(_, _, let body):
             return body
-        case .user(_, let text, _, let answers, _, _):
+        case .user(_, let text, _, let answers, _, _, _):
             if !answers.isEmpty {
                 let sep = L10n.currentLanguage == .en ? ": " : "："
                 return answers.map { "\($0.header ?? $0.question)\(sep)\($0.answer)" }.joined(separator: "\n")
@@ -163,9 +145,12 @@ public enum DisplayItem: Sendable, Equatable, Identifiable {
 }
 
 public struct ToolResultSummary: Sendable, Equatable {
+    public let seq: Int
     public let isError: Bool
     public let output: String
     public let durationMs: Int?
+    /// How long its turn had taken when it was stored (`tool_result.turnMs`).
+    public let turnMs: Int?
     public let receipt: ToolReceipt?
     /// What its `ask_user` card got while the turn waited on it.
     public let answers: [AnsweredItem]
@@ -176,9 +161,11 @@ public struct ToolResultSummary: Sendable, Equatable {
     public let isAborted: Bool
 
     public init(
+        seq: Int = 0,
         isError: Bool,
         output: String,
         durationMs: Int? = nil,
+        turnMs: Int? = nil,
         receipt: ToolReceipt? = nil,
         answers: [AnsweredItem] = [],
         files: [ToolFileItem] = [],
@@ -187,9 +174,11 @@ public struct ToolResultSummary: Sendable, Equatable {
         nestedCallsComplete: Bool = true,
         isAborted: Bool = false
     ) {
+        self.seq = seq
         self.isError = isError
         self.output = output
         self.durationMs = durationMs
+        self.turnMs = turnMs
         self.receipt = receipt
         self.answers = answers
         self.files = files
@@ -200,22 +189,8 @@ public struct ToolResultSummary: Sendable, Equatable {
     }
 }
 
-/// Pure Swift 6 display-item builder consuming server-projected protocol v12 `ProjectedEntry` values.
+/// Pure Swift 6 display-item builder consuming server-projected `ProjectedEntry` values.
 public enum MessageParser {
-    private static let isoFractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
-    private static let isoPlain = Date.ISO8601FormatStyle(includingFractionalSeconds: false)
-
-    public static func parseTimestampMs(_ raw: String?) -> Double? {
-        guard let raw, !raw.isEmpty else { return nil }
-        if let date = try? isoFractional.parse(raw) {
-            return date.timeIntervalSince1970 * 1000
-        }
-        if let date = try? isoPlain.parse(raw) {
-            return date.timeIntervalSince1970 * 1000
-        }
-        return nil
-    }
-
     private static func formatClock(fromMs ms: Double?) -> String? {
         guard let ms else { return nil }
         let date = Date(timeIntervalSince1970: ms / 1000)
@@ -289,9 +264,11 @@ public enum MessageParser {
         return (
             tr.callId,
             ToolResultSummary(
+                seq: tr.seq,
                 isError: tr.isError,
                 output: tr.output ?? "",
                 durationMs: tr.durationMs,
+                turnMs: tr.turnMs,
                 receipt: tr.receipt,
                 answers: tr.answers ?? [],
                 files: tr.files ?? [],
@@ -316,15 +293,11 @@ public enum MessageParser {
             )
 
         case .trigger(let t):
-            return TimelinePolicy.systemTriggerNotice(
+            return .trigger(
                 id: t.id,
-                intent: t.intent,
-                name: t.name,
-                details: t.details,
-                body: t.body,
-                time: formatClock(fromMs: t.timestamp),
-                absorbable: t.absorb
-            )
+                trigger: SystemTriggerItem(
+                    id: t.id, line: t.line, lines: t.lines, jobs: t.details?.jobs ?? [], body: t.body,
+                    absorbable: t.absorb))
 
         case .notice(let n):
             let fallbackTime = formatClock(fromMs: n.timestamp)
@@ -343,14 +316,14 @@ public enum MessageParser {
                     body: [source, body].filter { !$0.isEmpty }.joined(separator: "\n\n")
                 )
 
-            case .dream(let body):
-                let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !text.isEmpty else { return nil }
+            case .dream(let body, let preview):
+                let title = preview ?? body
+                guard !title.isEmpty else { return nil }
                 return .notice(
                     id: n.id,
-                    title: text,
+                    title: title,
                     preview: "",
-                    body: text.count > 24 || text.contains("\n") ? text : "",
+                    body: title == body ? "" : body,
                     time: fallbackTime,
                     count: 1
                 )
@@ -391,7 +364,8 @@ public enum MessageParser {
                 files: files,
                 answers: answers,
                 sender: sender,
-                timestampMs: u.timestamp
+                timestampMs: u.timestamp,
+                quote: u.quote
             )
         }
     }
@@ -415,17 +389,11 @@ public enum MessageParser {
 
         var items: [DisplayItem] = []
         var pendingAssistantGroup: [ProjectedAssistantEntry] = []
-        var lastTriggerMs: Double?
 
         func flushAssistantGroup() {
             guard !pendingAssistantGroup.isEmpty else { return }
-            defer {
-                pendingAssistantGroup.removeAll(keepingCapacity: true)
-                lastTriggerMs = nil
-            }
-            if let item = buildAssistantTurn(
-                from: pendingAssistantGroup, toolResults: toolResults, triggerMs: lastTriggerMs)
-            {
+            defer { pendingAssistantGroup.removeAll(keepingCapacity: true) }
+            if let item = buildAssistantTurn(from: pendingAssistantGroup, toolResults: toolResults) {
                 items.append(item)
             }
         }
@@ -436,16 +404,10 @@ public enum MessageParser {
                 continue
             case .assistant(let a):
                 pendingAssistantGroup.append(a)
-            case .compaction:
+            case .compaction, .notice, .trigger, .user:
                 flushAssistantGroup()
                 if let item = buildSingleNonAssistantItem(from: projected) {
                     items.append(item)
-                }
-            case .notice, .trigger, .user:
-                flushAssistantGroup()
-                if let item = buildSingleNonAssistantItem(from: projected) {
-                    items.append(item)
-                    lastTriggerMs = projected.timestamp
                 }
             }
         }
@@ -516,8 +478,7 @@ public enum MessageParser {
 
     public static func buildAssistantTurn(
         from group: [ProjectedAssistantEntry],
-        toolResults: [String: ToolResultSummary],
-        triggerMs: Double? = nil
+        toolResults: [String: ToolResultSummary]
     ) -> DisplayItem? {
         guard let first = group.first else { return nil }
         let turnId = first.id.isEmpty ? "turn-\(first.seq)" : first.id
@@ -528,22 +489,21 @@ public enum MessageParser {
         var stop: EntryStop?
         var todo: String?
         var asks = TurnAsks()
-        // How long the turn waited on its person (cards answered in it): not the turn's own time.
-        var waitedMs = 0
         var turnFiles: [String: FileObject] = [:]
         var embeddedFileIds = Set<String>()
         var embeddedSourcePaths = Set<String>()
-        var firstEntryMs: Double?
+        // How long the turn has taken, as its last message or result says: the server counts it.
+        var last: (seq: Int, turnMs: Int?) = (0, nil)
         var latestMs: Double?
         var processStartKey: String?
-        // The calls of the last message that made any: a stop during a tool comes as one more, empty message after it.
-        var lastCallIds: [String] = []
+        // The calls a stop broke off, which the server names: not failures of their own.
+        var brokenOff: [String] = []
+        if case .aborted(_, let calls?) = group.last?.stop { brokenOff = calls }
         // How long the thoughts at the end of the pending steps took: the call right after them says it with its thought.
         var trailingThoughtMs: Int?
 
         func recordTimestamp(_ ms: Double?) {
             guard let ms, ms.isFinite, ms > 0 else { return }
-            if firstEntryMs == nil || ms < firstEntryMs! { firstEntryMs = ms }
             if latestMs == nil || ms > latestMs! { latestMs = ms }
         }
 
@@ -557,13 +517,13 @@ public enum MessageParser {
 
         for entry in group {
             recordTimestamp(entry.timestamp)
+            if entry.seq > last.seq { last = (entry.seq, entry.turnMs) }
             // The message's thinking time is its first thought's.
             var thinkingMs = entry.thinkingMs
             // Always update from the latest entry in the turn so a clean concluding reply clears any prior stop.
             stop = entry.stop
             // The last message of the turn says whose turn it is: one that follows without a line clears the line before it.
             todo = entry.todo
-            var entryCallIds: [String] = []
 
             for (idx, part) in entry.parts.enumerated() {
                 let blockKey = "\(entry.seq)-\(idx)"
@@ -578,17 +538,16 @@ public enum MessageParser {
                     }
                 case .toolCall(let callId, let name, let args, let stepLabel, let questions):
                     let result = toolResults[callId]
+                    if let result, result.seq > last.seq { last = (result.seq, result.turnMs) }
                     // A question that was asked is a card, not a step; an `ask_user` call that failed is a failed step.
                     if name == "ask_user", let questions, !questions.isEmpty, result?.isError != true {
                         asks.asked = true
                         if let result, !result.answers.isEmpty {
                             asks.answered += result.answers
-                            waitedMs += result.durationMs ?? 0
                         }
                         continue
                     }
                     if pendingSteps.isEmpty { processStartKey = blockKey }
-                    entryCallIds.append(callId)
                     recordTimestamp(result?.timestampMs)
                     let thoughtMs = trailingThoughtMs
                     trailingThoughtMs = nil
@@ -609,7 +568,7 @@ public enum MessageParser {
                                 thoughtMs: thoughtMs,
                                 receipt: result?.receipt,
                                 unanswered: result == nil && entry.expectingTools == true,
-                                interrupted: result?.isAborted ?? false,
+                                interrupted: result?.isAborted == true || brokenOff.contains(callId),
                                 nestedCalls: result?.nestedCalls ?? [],
                                 nestedCallsComplete: result?.nestedCallsComplete ?? true
                             )
@@ -658,37 +617,9 @@ public enum MessageParser {
                     }
                 }
             }
-            if !entryCallIds.isEmpty { lastCallIds = entryCallIds }
         }
 
         flushProcess()
-        // What a stop broke off is not a failure of its own: the call running when it came (the last one), and one that
-        // failed without a word. An earlier call that failed with output did fail.
-        if case .aborted = stop {
-            let brokenOff = Set(
-                lastCallIds.filter { callId in
-                    guard let result = toolResults[callId], result.isError, !result.isAborted else { return false }
-                    return result.output.isEmpty || callId == lastCallIds.last
-                })
-            if !brokenOff.isEmpty {
-                segments = segments.map { segment in
-                    guard case .process(let id, let steps) = segment else { return segment }
-                    return .process(
-                        id: id,
-                        steps: steps.map { step in
-                            guard
-                                case .tool(
-                                    let callId, let name, let summary, let isError, let output, let isRunning,
-                                    let detail) = step,
-                                brokenOff.contains(callId), let detail
-                            else { return step }
-                            return .tool(
-                                id: callId, name: name, summary: summary, isError: isError, output: output,
-                                isRunning: isRunning, detail: detail.withInterrupted())
-                        })
-                }
-            }
-        }
         // Hide a tool image the answer's Markdown already embeds: always match by `file.id`;
         // for `inline` (resized Pi `read` images), also deduplicate by `sourcePath`.
         let toolImages = rawToolImages.filter { img in
@@ -698,26 +629,15 @@ public enum MessageParser {
         }
         guard !segments.isEmpty || !toolImages.isEmpty || stop != nil || todo != nil || asks.asked
         else { return nil }
-        var startMs = firstEntryMs
-        if let triggerMs, let first = firstEntryMs, triggerMs > 0, triggerMs <= first, first - triggerMs <= 900_000 {
-            startMs = triggerMs
-        }
-        let durationMs: Int?
-        if let startMs, let latestMs {
-            let delta = latestMs - startMs - Double(waitedMs)
-            durationMs = (delta.isFinite && delta >= 1_000 && delta <= 86_400_000) ? Int(delta) : nil
-        } else {
-            durationMs = nil
-        }
         return .assistant(
             id: turnId,
             segments: segments,
             toolImages: toolImages,
             stop: stop,
             files: turnFiles,
-            durationMs: durationMs,
+            durationMs: last.turnMs,
             todo: todo,
-            timestampMs: latestMs ?? firstEntryMs,
+            timestampMs: latestMs,
             asks: asks
         )
     }

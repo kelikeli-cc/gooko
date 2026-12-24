@@ -26,6 +26,7 @@ import {
   IconSquareBehindSquare1,
   IconTicket,
 } from "@/icons/central";
+import { asLinkIconKind } from "../../../../src/shared/link-icons.ts";
 import {
   type AssistantInfo,
   type ConversationInfo,
@@ -37,7 +38,7 @@ import {
   type SearchResponse,
   useClient,
 } from "../client.ts";
-import { shortHome } from "../format.ts";
+import { PR_BADGE_TONE, prStateKey, shortHome } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import en from "../locales/en.json" with { type: "json" };
@@ -45,8 +46,10 @@ import { ago } from "../time.ts";
 import type { Page } from "../views/Sidebar.tsx";
 import { SETTINGS_GROUPS } from "../views/settings/settingsPages.ts";
 import type { NewTaskSeed } from "../views/tasks/NewTaskDialog.tsx";
+import { markOf } from "../views/tasks/sidebarTasks.ts";
+import { ALERT_TONE } from "../views/tasks/TaskRow.tsx";
 import { styles } from "./CommandPalette.styles.ts";
-import { conversationState, narrowResponse, normalizeIconKind, prBadge, type SearchScopeTab, TAB_KINDS } from "./commandPaletteRows.ts";
+import { conversationState, narrowResponse, type SearchScopeTab, TAB_KINDS } from "./commandPaletteRows.ts";
 import { handleFocusTrapTab } from "./focusTrap.ts";
 import { HighlightedSnippet } from "./HighlightedSnippet.tsx";
 import { LinkBrandIcon } from "./LinkBrandIcon.tsx";
@@ -197,12 +200,17 @@ export function CommandPalette({ client, conversations, projects, assistants, on
     () => [{ value: "", label: t("search.scopeAll") }, ...projects.map((p) => ({ value: p.id, label: p.title }))],
     [projects, t],
   );
-  // The second line of a conversation: where it stands, then its project (left out once a project is picked).
+  const tasks = useClient(client, () => client.tasks);
+  const taskById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
+  // The second line of a conversation: where it stands (what its dot says first), then its project (left out once a project is picked).
   const stateLabels = useMemo(() => ({ running: t("search.stateRunning"), preparing: t("search.statePreparing"), failed: t("row.failed") }), [t]);
   const whereItStands = useCallback(
-    (live: ConversationInfo | undefined, projectId?: string, branch?: string) =>
-      [conversationState(live, stateLabels), project ? branch : projectTitle(projectId)].filter(Boolean).join(" · ") || undefined,
-    [project, projectTitle, stateLabels],
+    (live: ConversationInfo | undefined, projectId?: string, branch?: string) => {
+      const task = live && taskById.get(live.id);
+      const state = task && ALERT_TONE[markOf(task)] ? t(`tasks.reason.${task.reason}`) : conversationState(live, stateLabels);
+      return [state, project ? branch : projectTitle(projectId)].filter(Boolean).join(" · ") || undefined;
+    },
+    [project, projectTitle, stateLabels, taskById, t],
   );
 
   // Sessions only: the assistants have their own place in the sidebar. Matched here at once while the host is asked.
@@ -220,10 +228,10 @@ export function CommandPalette({ client, conversations, projects, assistants, on
       subtitle: whereItStands(s, s.project, s.branch),
       meta: ago(s.updatedAt),
       badge: doneBadge(Boolean(s.doneAt)),
-      icon: <SessionGlyph info={s} />,
+      icon: <SessionGlyph info={s} task={taskById.get(s.id)} />,
       onSelect: () => jumpTo(s.id, s.title),
     }),
-    [jumpTo, whereItStands, doneBadge],
+    [jumpTo, whereItStands, doneBadge, taskById],
   );
 
   const sections = useMemo<PaletteSection[]>(() => {
@@ -248,7 +256,7 @@ export function CommandPalette({ client, conversations, projects, assistants, on
         ) : specialist ? (
           <SpecialistAvatar id={specialist.id} name={specialist.name} avatar={specialist.avatar} size={20} />
         ) : (
-          <SessionGlyph info={live} />
+          <SessionGlyph info={live} task={taskById.get(c.id)} />
         );
       return {
         key: `conv:${c.id}`,
@@ -264,7 +272,7 @@ export function CommandPalette({ client, conversations, projects, assistants, on
     };
 
     const toEntityRow = (e: SearchEntityHit): PaletteRow => {
-      const brand = normalizeIconKind(e.iconKind);
+      const brand = asLinkIconKind(e.iconKind);
       const fallbackIcon =
         e.kind === "pr" ? (
           <Icon icon={IconPullRequest} size={15} />
@@ -278,7 +286,7 @@ export function CommandPalette({ client, conversations, projects, assistants, on
       const icon = brand ? <LinkBrandIcon kind={brand} className={stylex.props(styles.brandIcon).className} /> : fallbackIcon;
       const displaySub = e.kind === "file" && e.subtitle ? shortHome(e.subtitle) : e.subtitle;
       const subParts = [displaySub, e.conversationTitle].filter(Boolean);
-      const badge = e.kind === "pr" ? prBadge(e.prState, t) : undefined;
+      const badge = e.prTone ? { label: t(prStateKey(e.prTone)), tone: PR_BADGE_TONE[e.prTone] } : undefined;
       return {
         key: `ent:${e.kind}:${e.key}:${e.conversationId}:${e.seq}`,
         group: e.kind,
@@ -423,6 +431,7 @@ export function CommandPalette({ client, conversations, projects, assistants, on
     assistants,
     projectTitle,
     whereItStands,
+    taskById,
     t,
     jumpTo,
     isOwner,

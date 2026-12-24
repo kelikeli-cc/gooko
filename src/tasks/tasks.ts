@@ -4,7 +4,7 @@
 //
 // The marks that say why work stopped (needs the person, ready to close, waits on someone) are the conclusion of the last
 // stop. A new turn of the task's session clears them, and whoever stops next says again where it stands; writing one
-// clears the ones it contradicts (D18). A session's to-do line is written as one of them when its turn ends (D29).
+// clears the ones it contradicts. A session's to-do line is written as one of them when its turn ends.
 // A park ("Later") is its person's alone, and always until a time: that time, they themselves, or something that needs
 // them ends it. An assistant sets one only on their word.
 

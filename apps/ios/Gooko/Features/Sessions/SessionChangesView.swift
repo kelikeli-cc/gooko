@@ -7,8 +7,8 @@ struct DiffCounts: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            if added > 0 { Text("+\(added)").foregroundStyle(.green) }
-            if removed > 0 { Text("−\(removed)").foregroundStyle(.red) }
+            if added > 0 { Text("+\(added)").foregroundStyle(Color(uiColor: Palette.ok)) }
+            if removed > 0 { Text("−\(removed)").foregroundStyle(Color(uiColor: Palette.danger)) }
         }
         .font(GookoFont.metaDigits)
         .fixedSize()
@@ -63,8 +63,8 @@ struct SessionChangesView: View {
 
     private func markColor(_ mark: String) -> Color {
         switch mark {
-        case "A": .green
-        case "D": .red
+        case "A": Color(uiColor: Palette.ok)
+        case "D": Color(uiColor: Palette.danger)
         default: .secondary
         }
     }
@@ -230,8 +230,8 @@ private struct DiffLineRow: View {
 
     private var tint: Color? {
         switch line.kind {
-        case .added: .green
-        case .removed: .red
+        case .added: Color(uiColor: Palette.ok)
+        case .removed: Color(uiColor: Palette.danger)
         default: nil
         }
     }

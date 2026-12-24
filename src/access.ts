@@ -19,7 +19,7 @@ import type { Store } from "./store.ts";
  * - `device`: the device named by `id` is the caller's.
  * - `project`: the project named by `id` is the caller's; without one, a new project of theirs.
  * - `self`: only the caller's own things; the handler reads and writes per person.
- * - `owner`: instance-wide settings and integrations, the owner's alone for now (members get their own in P3).
+ * - `owner`: instance-wide settings, setup, updates and members, the owner's alone.
  */
 export { METHOD_ACCESS };
 
@@ -194,7 +194,8 @@ export function authorize(store: Store, homeRoot: string, who: Principal, method
       // Shared MCP servers are the owner's to add, change and remove (anyone turns one off for themselves).
       // Only a save can be scopes-only (which conversations of theirs use a shared server); a delete or import never is.
       const ownScopes = method === "save_mcp" && params.scopesOnly === true;
-      if (["save_mcp", "delete_mcp", "import_mcp"].includes(method) && params.layer === "shared" && !ownScopes && who.role !== "owner") {
+      const toShared = params.layer === "shared" || params.previousLayer === "shared"; // moved out of the shared ones: a change to them too
+      if (["save_mcp", "delete_mcp", "import_mcp"].includes(method) && toShared && !ownScopes && who.role !== "owner") {
         throw clientError("Only the admin can change shared integrations", "只有管理员可以修改共享集成");
       }
       // A member changes their profile and their own model defaults; the rest of the settings is the owner's.

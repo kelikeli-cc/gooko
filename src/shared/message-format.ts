@@ -16,6 +16,11 @@ export function safeSlice(str: string, start: number, end = str.length): string 
   return str.slice(s, e);
 }
 
+/** At most `max` characters, the last an ellipsis when some were left out; never half of an emoji. */
+export function cut(text: string, max: number): string {
+  return text.length > max ? `${safeSlice(text, 0, max - 1)}…` : text;
+}
+
 /** Placeholder text written to Pi when a person sends files without accompanying words. */
 export const ATTACHMENT_ONLY_LINES = new Set(["See the attached images.", "See the attached video.", "See the attached files."]);
 

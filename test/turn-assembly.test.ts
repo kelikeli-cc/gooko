@@ -4,8 +4,9 @@
 // words no app owns: segments (process steps with their state and time, the answer's text), how it stopped, its to-do
 // line, the tool pictures left to show, the questions asked as cards, what it kept for good, how long it took.
 //
-// What depends only on the entries before one comes in with the input, worked out by the server (plan P3): how long a
-// tool call and a message's thinking took, and what a maintenance call changed (its receipt). An app shows them as given.
+// What depends only on the entries before one comes in with the input, worked out by the server: how long a tool call
+// and a message's thinking took, what a maintenance call changed (its receipt), and what the turn has come to at each
+// entry (src/shared/turn-tally.ts: its time, its receipts joined, the calls a stop broke off). An app shows them as given.
 //
 // Not in `turn`, on purpose: folding, keys, wording.
 //
@@ -19,19 +20,12 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
-import {
-  assembleTurnBase,
-  mergeTurnDraft,
-  runningToolsOf,
-  type TurnSegment,
-  turnDurationOf,
-  turnStopNote,
-  visibleTurnSegments,
-} from "../apps/desktop/src/turnAssembly.ts";
+import { assembleTurnBase, mergeTurnDraft, runningToolsOf, type TurnSegment, turnStopNote, visibleTurnSegments } from "../apps/desktop/src/turnAssembly.ts";
 import type { AnswerItem, AssistantPart, DraftToolCall, FileObject, LiveDraft, PendingDecisionQuestion, ProjectedEntry } from "../src/protocol.ts";
 import { receiptOf, type ToolReceipt } from "../src/shared/receipts.ts";
 import { thinkingDurationMs, thoughtShare, toolDurationMs } from "../src/shared/step-time.ts";
 import { toolStepOf } from "../src/shared/tool-step.ts";
+import { tallyEntries } from "../src/shared/turn-tally.ts";
 
 const FIXTURE = new URL("./fixtures/turn-assembly.json", import.meta.url);
 
@@ -73,12 +67,26 @@ interface TurnCase {
     readonly entries: readonly (AssistantEntry | ToolResultEntry)[];
     /** The conversation streams this turn now. */
     readonly streaming: boolean;
-    /** When what the turn answers (the person's message, a wake-up) was stored. */
-    readonly triggerAt?: number;
     /** What streams now (`LiveDraft.parts`). */
     readonly draft?: Pick<LiveDraft, "parts">;
   };
   readonly turn: Turn;
+}
+
+/** A case as written here: the entries before the server counts their turn, and when what the turn answers was stored. */
+type WrittenCase = Omit<TurnCase, "input"> & { readonly input: TurnCase["input"] & { readonly triggerAt?: number } };
+
+/** The case with its entries as the server sends them, in the order it stored them. */
+function counted({ name, rule, input: { triggerAt, entries, ...input }, turn }: WrittenCase): TurnCase {
+  const asked: ProjectedEntry[] = triggerAt === undefined ? [] : [{ seq: 0, id: "asked", timestamp: triggerAt, kind: "user", text: "Go." }];
+  const stored = entries.map((entry, index) => ({ ...entry, seq: entries[0]!.seq + index }));
+  const sent = tallyEntries([...asked, ...stored]).entries;
+  return {
+    name,
+    rule,
+    input: { entries: sent.filter((entry): entry is AssistantEntry | ToolResultEntry => entry.kind === "assistant" || entry.kind === "tool_result"), ...input },
+    turn,
+  };
 }
 
 const T = 1_765_000_000_000;
@@ -147,7 +155,7 @@ const question: PendingDecisionQuestion = {
   ],
 };
 
-const cases: readonly TurnCase[] = [
+const written: readonly WrittenCase[] = [
   {
     name: "an answer",
     rule: "A reply with no steps is one text segment; it took from the message it answers to its own.",
@@ -732,7 +740,7 @@ const cases: readonly TurnCase[] = [
         ],
         durationMs: 3000,
       },
-    } satisfies TurnCase;
+    } satisfies WrittenCase;
   })(),
   {
     name: "a turn too quick to time",
@@ -783,13 +791,14 @@ const cases: readonly TurnCase[] = [
     },
   },
 ];
+const cases = written.map(counted);
 
 /** The desktop app's turn for a case, in the fixture's words. */
 function desktopTurn(input: TurnCase["input"]): Turn {
   const entries = input.entries.filter((entry): entry is AssistantEntry => entry.kind === "assistant");
   const results = new Map(input.entries.flatMap((entry) => (entry.kind === "tool_result" ? [[entry.callId, entry] as const] : [])));
   const runningTools = runningToolsOf(input.draft?.parts);
-  const base = assembleTurnBase({ entries, results, runningTools, streaming: input.streaming, triggerTimestamp: input.triggerAt });
+  const base = assembleTurnBase({ entries, results, runningTools, streaming: input.streaming });
   const merged = mergeTurnDraft(base, { streaming: input.streaming, draftParts: input.draft?.parts });
   const shown = visibleTurnSegments(base, merged.segments);
   const segments = shown.flatMap((segment: TurnSegment): Turn["segments"] => {
@@ -816,7 +825,7 @@ function desktopTurn(input: TurnCase["input"]): Turn {
   const stop = turnStopNote(base, false)?.kind;
   const asks = base.askedBatches.map((batch) => batch.callId);
   const answers = base.answeredInTurn;
-  const durationMs = turnDurationOf(base, input.streaming, input.triggerAt);
+  const durationMs = input.streaming ? undefined : base.turnMs;
   return {
     segments,
     ...(stop ? { stop } : {}),

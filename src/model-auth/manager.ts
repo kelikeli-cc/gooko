@@ -1,4 +1,4 @@
-// The owner's model sign-ins (plan §6.3): each runs Pi's login in a worker process (worker.ts) and the app answers its
+// The owner's model sign-ins: each runs Pi's login in a worker process (worker.ts) and the app answers its
 // questions by polling (`model_auth`): open a page, enter a device code, paste a key or the browser's final address.
 // A browser on another computer cannot reach the host's callback port; every browser login also asks for the pasted
 // address, so that is how a remote sign-in finishes. Keys reach the worker only, never a log or the database.
@@ -70,7 +70,6 @@ interface Login {
   deviceCode?: ModelLoginView["deviceCode"];
   messages: string[];
   notice?: string;
-  links?: ModelLoginView["links"];
   /** Pi's own words, or Gooko's in both languages. */
   error?: string | LocalText;
   warning?: string;
@@ -319,7 +318,6 @@ export class ModelAuthManager {
         login.messages = [...login.messages, event.message].slice(-5);
         if (event.type === "info") {
           login.notice = event.message;
-          login.links = event.links?.length ? event.links : undefined;
         }
       }
     } else if (message.t === "stored") {
@@ -379,7 +377,6 @@ export class ModelAuthManager {
       ...(login.deviceCode ? { deviceCode: login.deviceCode } : {}),
       ...(login.notice ? { notice: login.notice } : {}),
       messages: login.messages,
-      ...(login.links ? { links: login.links } : {}),
       ...(login.error ? { error: typeof login.error === "string" ? login.error : pick(login.error, language) } : {}),
       ...(login.warning ? { warning: login.warning } : {}),
       ...(login.refreshing ? { refreshing: true } : {}),

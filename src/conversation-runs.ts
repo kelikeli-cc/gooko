@@ -26,7 +26,7 @@ export interface Run {
   fromSeqReady?: Promise<number>;
   /** Actor that sent an explicit `abort` command while this run was active. */
   abortedBy?: CommandActor;
-  /** Command keys that opened/started this run (used to scope `Handoff.clearStarted` on settle — Invariant #6). */
+  /** Command keys that opened/started this run (used to scope `Handoff.clearStarted` on settle). */
   startedHandoffKeys?: readonly string[];
   /** Its settle's sync is over and its hand-offs are cleared: a start heard after that leaves nothing waiting on it. */
   synced?: boolean;
@@ -145,7 +145,7 @@ export function onRunAgentStart(
 /**
  * Handles Pi's `agent_settled`:
  * Transitions the active `streaming` (or direct `starting` without `agent_start`) run to `settling`.
- * Once in `settling`, the run is frozen and accepts no further commands (Invariant #6).
+ * Once in `settling`, the run is frozen and accepts no further commands.
  */
 export function onRunAgentSettled(runs: Run[], startedHandoffKeys?: readonly string[]): Run | undefined {
   const active = streamingRunOf(runs) ?? startingRunOf(runs);
@@ -155,7 +155,7 @@ export function onRunAgentSettled(runs: Run[], startedHandoffKeys?: readonly str
   return active;
 }
 
-/** Removes a finished `settling` run by id (never touching any newer `starting` / `streaming` run — Invariant #6). */
+/** Removes a finished `settling` run by id (never touching any newer `starting` / `streaming` run). */
 export function finishSettlingRun(runs: Run[], runId: string): Run | undefined {
   const idx = runs.findIndex((r) => r.id === runId);
   if (idx < 0) return undefined;
@@ -182,7 +182,6 @@ export function markActiveRunAborted(runs: readonly Run[], actor: CommandActor):
 
 /**
  * Derives settlement `actors` and `decisionAnswerContinuation` purely from `commands` rows bound to `run_id`
- * (Design §5 — eliminates `Runtime.runActors`, `Runtime.pendingActors`, and `Runtime.runDecisionAnswer`).
  */
 export function runActorsFromCommands(rows: readonly { readonly origin: InputOrigin | null; readonly intent: InputIntent | null }[]): {
   readonly actors: CommandActor[];

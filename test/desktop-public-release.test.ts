@@ -7,7 +7,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import WebSocket from "ws";
-import type { DesktopUpdateState } from "../apps/desktop/src/clientTypes.ts";
 import { ConversationHost } from "../src/conversations.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import type { ServerMessage } from "../src/protocol.ts";
@@ -16,7 +15,7 @@ import { ensureTlsIdentity } from "../src/tls.ts";
 import { scratch, testStore } from "./helpers.ts";
 
 const require = createRequire(import.meta.url);
-const { betaFeedUrl, fetchPublicRelease, parsePublicRelease, releaseFeedUrl } = require("../apps/desktop/electron/public-release.ts");
+const { fetchPublicRelease, parsePublicRelease, releaseFeedUrl } = require("../apps/desktop/electron/public-release.ts");
 const { createDesktopUpdater } = require("../apps/desktop/electron/updater.ts");
 const { createUpdateNet } = require("../apps/desktop/electron/http-download.ts");
 
@@ -253,190 +252,5 @@ test("the host tells the desktop app on its own Mac which proxy its traffic take
     remote.close();
     silent.close();
     await server.close();
-  }
-});
-
-test("the Beta channel's feed sits beside a GitHub Stable feed, and nowhere else", () => {
-  assert.equal(
-    betaFeedUrl("https://github.com/acme/app/releases/latest/download/latest.json"),
-    "https://github.com/acme/app/releases/download/beta/latest.json",
-  );
-  for (const other of [undefined, "https://example.com/latest.json", "https://github.com/acme/app/releases/download/v1.0.0/latest.json"]) {
-    assert.equal(betaFeedUrl(other), undefined, String(other));
-  }
-});
-
-test("the Beta channel offers the newer of Stable's release and the newest beta; Stable never reads betas", {
-  skip: process.platform !== "darwin",
-}, async () => {
-  const dir = mkdtempSync(join(tmpdir(), "gooko-updater-beta-"));
-  const stableUrl = "https://github.com/acme/app/releases/latest/download/latest.json";
-  const betaUrl = "https://github.com/acme/app/releases/download/beta/latest.json";
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ version: "0.2.0", gookoBuild: 5, gookoReleaseFeed: stableUrl }));
-  const saved = process.env.GOOKO_RELEASE_FEED;
-  delete process.env.GOOKO_RELEASE_FEED;
-  try {
-    const feeds = new Map<string, () => Response>([
-      [stableUrl, () => new Response(JSON.stringify(release(7)))],
-      [betaUrl, () => new Response(JSON.stringify(release(8, { version: "0.3.0-beta.1" })))],
-    ]);
-    const fetched: string[] = [];
-    const remembered: string[] = [];
-    let kept: "beta" | undefined;
-    const handlers = new Map<string, (event: unknown, ...args: unknown[]) => Promise<DesktopUpdateState | undefined>>();
-    const make = () =>
-      createDesktopUpdater({
-        app: { getAppPath: () => dir, isPackaged: false },
-        ipcMain: { handle: (name: string, fn: never) => handlers.set(name, fn) },
-        net: {
-          fetch: async (url: string) => {
-            fetched.push(url);
-            return feeds.get(url)?.() ?? new Response("Not Found", { status: 404 });
-          },
-        },
-        trusted: () => true,
-        refreshProxy: async () => undefined,
-        onStateChange: () => undefined,
-        channel: () => kept,
-        rememberChannel: (channel: string) => {
-          remembered.push(channel);
-          kept = channel === "beta" ? "beta" : undefined;
-        },
-      });
-    make();
-    const check = () => handlers.get("gooko:checkForUpdate")!({});
-    const choose = (channel: unknown) => handlers.get("gooko:setUpdateChannel")!({}, channel);
-
-    // Stable: the beta feed is never asked.
-    let state = await check();
-    assert.deepEqual([state?.channel, state?.betaOffered, state?.release?.version], ["stable", true, "0.2.0"]);
-    assert.deepEqual(fetched, [stableUrl]);
-    // Beta: kept, and checked again at once; the newer of the two is offered.
-    state = await choose("beta");
-    assert.deepEqual([state?.channel, state?.release?.version, state?.release?.build], ["beta", "0.3.0-beta.1", 8]);
-    assert.deepEqual(remembered, ["beta"]);
-    // A release newer than the newest beta: the release.
-    feeds.set(stableUrl, () => new Response(JSON.stringify(release(9, { version: "0.3.0" }))));
-    assert.equal((await check())?.release?.version, "0.3.0");
-    // No `beta` release yet, or its feed unreachable: Stable's release, no error.
-    feeds.delete(betaUrl);
-    assert.deepEqual([(await check())?.phase, (await check())?.release?.version], ["available", "0.3.0"]);
-    feeds.set(betaUrl, () => new Response("", { status: 502 }));
-    assert.deepEqual([(await check())?.phase, (await check())?.release?.version], ["available", "0.3.0"]);
-    // Both unreachable: said.
-    feeds.set(stableUrl, () => new Response("", { status: 502 }));
-    assert.equal((await check())?.phase, "error");
-    // Back to Stable, and the choice is kept for the next start.
-    feeds.set(stableUrl, () => new Response(JSON.stringify(release(7))));
-    feeds.set(betaUrl, () => new Response(JSON.stringify(release(8, { version: "0.3.0-beta.1" }))));
-    assert.equal((await choose("stable"))?.release?.version, "0.2.0");
-    assert.deepEqual(remembered, ["beta", "stable"]);
-    assert.equal(await choose("nightly"), undefined);
-    // Started with Beta kept: reads both.
-    kept = "beta";
-    make();
-    fetched.length = 0;
-    assert.equal((await check())?.channel, "beta");
-    assert.deepEqual(fetched.sort(), [betaUrl, stableUrl]);
-  } finally {
-    if (saved !== undefined) process.env.GOOKO_RELEASE_FEED = saved;
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("a feed with no Beta channel beside it cannot be switched to Beta", { skip: process.platform !== "darwin" }, async () => {
-  const dir = mkdtempSync(join(tmpdir(), "gooko-updater-nobeta-"));
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ version: "0.2.0", gookoBuild: 5, gookoReleaseFeed: "https://example.com/latest.json" }));
-  const saved = process.env.GOOKO_RELEASE_FEED;
-  delete process.env.GOOKO_RELEASE_FEED;
-  try {
-    const handlers = new Map<string, (event: unknown, ...args: unknown[]) => Promise<DesktopUpdateState | undefined>>();
-    const remembered: string[] = [];
-    createDesktopUpdater({
-      app: { getAppPath: () => dir, isPackaged: false },
-      ipcMain: { handle: (name: string, fn: never) => handlers.set(name, fn) },
-      net: { fetch: async () => new Response(JSON.stringify(release(7))) },
-      trusted: () => true,
-      refreshProxy: async () => undefined,
-      onStateChange: () => undefined,
-      channel: () => "beta",
-      rememberChannel: (channel: string) => void remembered.push(channel),
-    });
-    const state = await handlers.get("gooko:setUpdateChannel")!({}, "beta");
-    assert.deepEqual([state?.channel, state?.betaOffered, remembered], ["stable", false, []]);
-  } finally {
-    if (saved !== undefined) process.env.GOOKO_RELEASE_FEED = saved;
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("the Beta channel: kept across a restart though read after the updater is made, a switch mid-check checks again, and nothing offered with a feed down is an error", {
-  skip: process.platform !== "darwin",
-}, async () => {
-  const dir = mkdtempSync(join(tmpdir(), "gooko-updater-beta-races-"));
-  const stableUrl = "https://github.com/acme/app/releases/latest/download/latest.json";
-  const betaUrl = "https://github.com/acme/app/releases/download/beta/latest.json";
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ version: "0.2.0", gookoBuild: 5, gookoReleaseFeed: stableUrl }));
-  const saved = process.env.GOOKO_RELEASE_FEED;
-  delete process.env.GOOKO_RELEASE_FEED;
-  try {
-    const feeds = new Map<string, () => Promise<Response>>([
-      [stableUrl, async () => new Response(JSON.stringify(release(7)))],
-      [betaUrl, async () => new Response(JSON.stringify(release(8, { version: "0.3.0-beta.1" })))],
-    ]);
-    const handlers = new Map<string, (event: unknown, ...args: unknown[]) => Promise<DesktopUpdateState | undefined>>();
-    // As the main process does: the window state (and the channel kept in it) is loaded after the updater is made.
-    let kept: "beta" | undefined;
-    const phases: string[] = [];
-    createDesktopUpdater({
-      app: { getAppPath: () => dir, isPackaged: false },
-      ipcMain: { handle: (name: string, fn: never) => handlers.set(name, fn) },
-      net: { fetch: (url: string) => feeds.get(url)?.() ?? Promise.resolve(new Response("Not Found", { status: 404 })) },
-      trusted: () => true,
-      refreshProxy: async () => undefined,
-      onStateChange: (state: DesktopUpdateState) => phases.push(state.phase),
-      channel: () => kept,
-      rememberChannel: (channel: string) => {
-        kept = channel === "beta" ? "beta" : undefined;
-      },
-    });
-    kept = "beta";
-    const check = () => handlers.get("gooko:checkForUpdate")!({});
-    const choose = (channel: string) => handlers.get("gooko:setUpdateChannel")!({}, channel);
-    let state = await check();
-    assert.deepEqual([state?.channel, state?.release?.version], ["beta", "0.3.0-beta.1"]);
-
-    // Off Beta while the check reads both feeds: the beta that check finds is not offered; Stable is checked again.
-    const slow = Promise.withResolvers<Response>();
-    feeds.set(betaUrl, () => slow.promise);
-    const checking = check();
-    await new Promise((resolve) => setImmediate(resolve));
-    phases.length = 0;
-    assert.equal((await choose("stable"))?.channel, "stable");
-    slow.resolve(new Response(JSON.stringify(release(9, { version: "0.3.0-beta.2" }))));
-    state = await checking;
-    assert.deepEqual([state?.channel, state?.phase, state?.release?.version, state?.release?.build], ["stable", "available", "0.2.0", 7]);
-    // Nothing in between said the old channel's answer.
-    assert.deepEqual(
-      phases.filter((phase) => phase !== "checking"),
-      ["available"],
-    );
-
-    // On Beta with no `beta` release yet and Stable down: an error, not "up to date".
-    await choose("beta");
-    feeds.delete(betaUrl);
-    feeds.set(stableUrl, async () => new Response("", { status: 502 }));
-    assert.equal((await check())?.phase, "error");
-    // Stable offering only what runs and the `beta` feed down: an error too, and the beta found before stays offered.
-    feeds.set(stableUrl, async () => new Response(JSON.stringify(release(9, { version: "0.3.0-beta.2" }))));
-    feeds.set(betaUrl, async () => new Response(JSON.stringify(release(9, { version: "0.3.0-beta.2" }))));
-    assert.equal((await check())?.release?.version, "0.3.0-beta.2");
-    feeds.set(stableUrl, async () => new Response(JSON.stringify(release(5))));
-    feeds.set(betaUrl, async () => new Response("", { status: 502 }));
-    state = await check();
-    assert.deepEqual([state?.phase, state?.release?.version], ["error", "0.3.0-beta.2"]);
-  } finally {
-    if (saved !== undefined) process.env.GOOKO_RELEASE_FEED = saved;
-    rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import type { IncomingHttpHeaders } from "node:http";
 import { Readable } from "node:stream";
 import type { Protocol } from "electron";
+import { FILE_ID_RE } from "../../../src/shared/gooko-uri.ts";
 import type { CachedEntry, FileDiskCache } from "./file-disk-cache.ts";
 import { type HttpTarget, openPinnedHttps } from "./pinned-https.ts";
 
@@ -17,7 +18,6 @@ export type ByteRange = { readonly unsatisfiable: true } | { readonly start: num
 const errorField = (error: unknown, field: "code" | "status" | "message"): unknown =>
   error !== null && typeof error === "object" && field in error ? (error as Record<string, unknown>)[field] : undefined;
 
-const FILE_ID_RE = /^[0-9a-f]{64}$/;
 const CONV_FILES_RE = /^\/([^/?#]+)\/files$/;
 const MAX_CACHEABLE_FILE_BYTES = 10 * 1024 * 1024;
 const SVG_SANDBOX_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
@@ -43,7 +43,7 @@ const STRICT_DIGITS_RE = /^\d+$/;
 
 const CORS_HEADERS = {
   "access-control-allow-origin": "*",
-  "access-control-expose-headers": "x-gooko-path, content-disposition, content-type, content-length, etag",
+  "access-control-expose-headers": "x-gooko-path, content-disposition, content-type, content-length, etag, x-gooko-files-bytes",
 };
 
 const PASSTHROUGH_HEADERS = [
@@ -57,6 +57,7 @@ const PASSTHROUGH_HEADERS = [
   "content-security-policy",
   "x-content-type-options",
   "x-gooko-path",
+  "x-gooko-files-bytes",
 ];
 
 /** Node's web stream of a readable, as the body of a fetch `Response` (the two stream types are one at run time). */
@@ -215,14 +216,25 @@ async function streamPassthrough(target: HttpTarget, request: Request, reqPath: 
   return new Response(toWebBody(response), { status: response.statusCode || 200, headers: resHeaders });
 }
 
+/** Answers one `gooko-file://` request, with its body still to come. */
+export type FileFetch = (request: Request) => Promise<Response>;
+
+/** Registers the Electron `gooko-file://` custom scheme. */
+export function registerFileProtocol(protocol: Pick<Protocol, "handle">, fetchFile: FileFetch): void {
+  protocol.handle("gooko-file", fetchFile);
+}
+
 /**
- * Registers the Electron `gooko-file://` custom scheme with fixed hostnames:
+ * What answers `gooko-file://`, for the window (`registerFileProtocol`) and for copies on this Mac (file-copies.ts), with
+ * fixed hostnames:
  * - `gooko-file://files/<id>[?variant=thumb&disposition=inline|attachment]` -> `/v1/files/<id>` (200 MiB LRU cache)
  * - `gooko-file://fs/?path=<enc>[&kind=file|dir]` -> `/v1/fs` (uncached live host file/directory)
  * - `gooko-file://conversations/<convId>/files[?...]` -> `/v1/conversations/<convId>/files`
+ * - `gooko-file://export/[?files=0]` -> `/v1/export` (everything of the person's as one ZIP)
  */
-export function registerFileProtocol(protocol: Pick<Protocol, "handle">, getTarget: () => HttpTarget | undefined, cache: FileDiskCache): void {
-  protocol.handle("gooko-file", async (request) => {
+export function createFileFetch(getTarget: () => HttpTarget | undefined, getCache: () => FileDiskCache): FileFetch {
+  return async (request) => {
+    const cache = getCache();
     let url: URL;
     try {
       url = new URL(request.url);
@@ -241,7 +253,8 @@ export function registerFileProtocol(protocol: Pick<Protocol, "handle">, getTarg
         return new Response("bad disposition", { status: 400, headers: CORS_HEADERS });
       }
       const isThumb = variant === "thumb";
-      const cacheKey = isThumb ? `${id}-thumb` : id;
+      // `thumb2`: a tall picture's thumbnail got wider, and one kept under the old name would stay blurred.
+      const cacheKey = isThumb ? `${id}-thumb2` : id;
       const diskHit = await cache.get(cacheKey);
       if (diskHit) {
         return respondFromCachedFile(diskHit, request, disposition ?? undefined);
@@ -409,6 +422,16 @@ export function registerFileProtocol(protocol: Pick<Protocol, "handle">, getTarg
       }
     }
 
+    if (host === "export") {
+      const target = getTarget();
+      if (!target) return new Response("offline", { status: 503, headers: CORS_HEADERS });
+      try {
+        return await streamPassthrough(target, request, `/v1/export${url.search}`, 60_000);
+      } catch (error) {
+        return new Response(String(errorField(error, "message") || "export error"), { status: 502, headers: CORS_HEADERS });
+      }
+    }
+
     if (host === "conversations") {
       const match = CONV_FILES_RE.exec(url.pathname);
       if (!match) return new Response("not found", { status: 404, headers: CORS_HEADERS });
@@ -427,5 +450,5 @@ export function registerFileProtocol(protocol: Pick<Protocol, "handle">, getTarg
     }
 
     return new Response("not found", { status: 404, headers: CORS_HEADERS });
-  });
+  };
 }

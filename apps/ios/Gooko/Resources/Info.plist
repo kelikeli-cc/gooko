@@ -39,12 +39,23 @@
 	<string>$(GOOKO_BUNDLE_ID)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_gooko._tcp</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Used to scan pairing QR codes from Gooko Desktop and take photos in chat.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Used to connect directly to the computer running Gooko on your local network.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Save pictures and videos from a conversation to your photo library.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Show recent photos and videos so you can choose which ones to attach to a message.</string>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>com.yikzero.gooko.conversation</string>
+		<string>INSendMessageIntent</string>
+	</array>
 	<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
 	<true/>
 	<key>UIBackgroundModes</key>

@@ -3,6 +3,7 @@ import SwiftUI
 /// Unified iOS typography scale mapped directly onto Apple HIG Dynamic Type text styles (default `.large` metrics):
 ///
 /// - `hero`      (`.largeTitle` / 34pt bold)   — Pairing hero display title only
+/// - `code`      (`.title2` / 22pt medium)   — the digits of a pairing code only
 /// - `body`      (`.body` / 17pt)              — primary rows, screen/row titles (semibold), hero CTAs (chat prose uses `.callout` / 16pt in `ChatTypography`)
 /// - `secondary` (`.subheadline` / 15pt)       — subtitles, previews, trailing values, sheet buttons, chat tables (chat code uses 14pt mono in `ChatTypography`)
 /// - `meta`      (`.footnote` / 13pt)          — section headers, footers, timestamps, process steps, inline pills, errors
@@ -10,6 +11,9 @@ import SwiftUI
 public enum GookoFont {
     // 1. Display (34pt)
     public static let hero = Font.largeTitle.weight(.bold)
+
+    /// A digit of the pairing code, in its tile.
+    public static let code = Font.title2.weight(.medium).monospacedDigit()
 
     // 2. Body (17pt — `.body` / `.headline`)
     public static let body = Font.body

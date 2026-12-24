@@ -97,8 +97,11 @@ test("the browser and computer tools are offered only when cua-driver is install
   const missing = await launch(false);
   assert.equal(missing.env?.GOOKO_BROWSER_ENABLED, "0");
   assert.equal(missing.env?.GOOKO_COMPUTER_ENABLED, "0");
-  // Without the driver the prompt says where it is set up, so a request for it is pointed there.
-  assert.match(missing.appendSystemPrompt ?? "", /cua-driver is not installed[^\n]*Settings → Browser & computer use, where they can install it/);
+  // Without the driver the prompt says where it is set up, so a request for it is pointed there: a Mac's Settings
+  // install it, no other machine's do.
+  const where =
+    process.platform === "darwin" ? /cua-driver is not installed[^\n]*Settings → Browser & computer use/ : /cua-driver is not installed[^\n]*cua\.ai\/docs/;
+  assert.match(missing.appendSystemPrompt ?? "", where);
   const present = await launch(true);
   assert.doesNotMatch(present.appendSystemPrompt ?? "", /cua-driver is not installed/);
   assert.equal(present.env?.GOOKO_BROWSER_ENABLED, "1");
@@ -135,6 +138,7 @@ test("a member's Gooko sees only their own assistants and sessions, and can pass
     host,
     browser: {} as never,
     computer: {} as never,
+    macApps: {} as never,
     secrets: {} as never,
     scheduler: {} as never,
     activeRuns: new Map(),

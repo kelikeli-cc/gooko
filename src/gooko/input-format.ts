@@ -1,7 +1,7 @@
-// Server-side formatting, key-marker tagging, and projection stripping for structured conversation inputs (P2).
-// D9: owner chat carries zero markers; non-chat prompt inputs carry only `<!--gooko:cmd <key>-->` (no JSON in body).
-// D10: stored entry JSON stays untouched; projection attaches `from`/`details`/`answers` and strips markers before send.
-// D11: decision answers are formatted into model-facing text on the server from structured `AnswerItem[]`.
+// Server-side formatting, key-marker tagging, and projection stripping for structured conversation inputs.
+// - Owner chat carries zero markers; non-chat prompt inputs carry only `<!--gooko:cmd <key>-->` (no JSON in body).
+// - Stored entry JSON stays untouched; projection attaches `from`/`details`/`answers` and strips markers before send.
+// - Decision answers are formatted into model-facing text on the server from structured `AnswerItem[]`.
 
 import type { ClientLanguage } from "../client-errors.ts";
 import type { AnswerItem, EntryFrom, InputDetails, InputIntent, InputOrigin, QueuedSender } from "../protocol.ts";
@@ -44,7 +44,7 @@ export function formatPeerPromptBody(body: string, assistantName: string, includ
   return includeAssistantPrefix ? `[From assistant ${assistantName}]\n${clean}` : clean;
 }
 
-/** Formats structured decision answers into concise model-facing text in the person's interface language (D11). */
+/** Formats structured decision answers into concise model-facing text in the person's interface language. */
 export function formatAnswerForModel(answers: readonly AnswerItem[], note?: string, language?: ClientLanguage | string): string {
   const en = !language?.startsWith("zh");
   const valid = answers.filter((item) => item.question.trim() && item.answer.trim());
@@ -68,7 +68,7 @@ export function formatAnswerForModel(answers: readonly AnswerItem[], note?: stri
   return extra ? `${body}\n\n${extra}` : body;
 }
 
-/** Default human-readable label for a system/non-owner intent when no richer `details` exist (D21 fallback). */
+/** Default human-readable label for a system/non-owner intent when no richer `details` exist. */
 export function defaultIntentLabel(intent: InputIntent): string {
   switch (intent) {
     case "job":

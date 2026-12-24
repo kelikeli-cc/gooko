@@ -1,0 +1,14 @@
+{
+  "about": "What a file is by its name, and its mark: run by the server and desktop (test/desktop-file-preview.test.ts) and iOS (FilePreviewTests.swift). kind null: the table does not know it.",
+  "cases": [
+    { "name": "/work/季度 报告.PDF", "kind": "pdf", "icon": "pdf" },
+    { "name": "main.ts", "kind": "text", "icon": "code" },
+    { "name": "/work/Dockerfile", "kind": "text", "icon": "code" },
+    { "name": "/work/v1.2/README", "kind": null, "icon": null },
+    { "name": ".mp4", "kind": null, "icon": null },
+    { "name": "archive.tar.gz", "kind": "archive", "icon": "archive" },
+    { "name": "q4.csv", "kind": "table", "icon": "spreadsheet" },
+    { "name": "logo.svg", "kind": "svg", "icon": "image" },
+    { "name": "photo.heic", "kind": "image", "icon": "image" }
+  ]
+}

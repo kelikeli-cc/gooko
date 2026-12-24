@@ -1,13 +1,10 @@
 // Unified ingestion pipeline for uploads (attachments & avatars), inline Base64 externalization, and host target snapshots.
-import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, openSync, readFileSync, readSync, rmSync, statSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { basename, extname, join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { basename, extname } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { promisify } from "node:util";
-import { clientError } from "../client-errors.ts";
+import { ClientError, clientError } from "../client-errors.ts";
 import type { GookoHome } from "../home.ts";
 import {
   blobPath,
@@ -19,7 +16,7 @@ import {
   storedBlobPath,
   writeBlobBufferSync,
 } from "./blobs.ts";
-import { withSipsSlot } from "./semaphore.ts";
+import { convertHeicToJpeg, squareAvatarPng } from "./images.ts";
 import { getStoredFile, insertFileRef, upsertFile } from "./store.ts";
 import {
   AVATAR_MAX_PX,
@@ -29,8 +26,9 @@ import {
   isHeicBytes,
   MAX_AVATAR_SOURCE_BYTES,
   MAX_INLINE_PI_IMAGE_BYTES,
+  MAX_KEPT_FILE_BYTES,
+  MAX_KEPT_VIDEO_BYTES,
   MAX_UPLOAD_BYTES,
-  MAX_VIDEO_BYTES,
   PI_IMAGE_MIMES,
   resolveDisplayMediaType,
   safeFileName,
@@ -38,37 +36,6 @@ import {
   sniffRasterImageMime,
 } from "./types.ts";
 import { loadVideoKeyframeImages, type PiImageContent, processVideoBlobAsync, processVideoBlobSync } from "./video.ts";
-
-const execFileAsync = promisify(execFile);
-
-export async function convertHeicToJpeg(from: string, to: string): Promise<void> {
-  await withSipsSlot(async () => {
-    await execFileAsync("/usr/bin/sips", ["-s", "format", "jpeg", "-s", "formatOptions", "85", from, "--out", to], { timeout: 30_000 });
-  });
-}
-
-async function cropSquareAvatarPng(file: string): Promise<Buffer> {
-  const sips = "/usr/bin/sips";
-  if (!existsSync(sips)) throw clientError("Couldn’t process this image", "无法处理这张图片");
-  return await withSipsSlot(async () => {
-    const dir = await mkdtemp(join(tmpdir(), "gooko-avatar-"));
-    try {
-      const { stdout } = await execFileAsync(sips, ["-g", "pixelWidth", "-g", "pixelHeight", file], { timeout: 30_000 });
-      const width = Number(/pixelWidth: (\d+)/.exec(stdout)?.[1]);
-      const height = Number(/pixelHeight: (\d+)/.exec(stdout)?.[1]);
-      if (!width || !height) throw new Error("no size");
-      const side = String(Math.min(width, height));
-      const out = join(dir, "avatar.png");
-      await execFileAsync(sips, ["-s", "format", "png", "--cropToHeightWidth", side, side, file, "--out", out], { timeout: 30_000 });
-      if (Number(side) > AVATAR_MAX_PX) await execFileAsync(sips, ["-Z", String(AVATAR_MAX_PX), out], { timeout: 30_000 });
-      return await readFile(out);
-    } catch {
-      throw clientError("This image can’t be used as an avatar", "这张图片无法用作头像");
-    } finally {
-      await rm(dir, { recursive: true, force: true }).catch(() => undefined);
-    }
-  });
-}
 
 function readHeadSync(filePath: string, maxBytes = 65_536): Buffer | undefined {
   let fd: number;
@@ -85,6 +52,14 @@ function readHeadSync(filePath: string, maxBytes = 65_536): Buffer | undefined {
     return undefined;
   } finally {
     closeSync(fd);
+  }
+}
+
+/** An upload over what its kind may weigh: answered with 413. */
+export class FileTooLargeError extends ClientError {
+  constructor(limit: number) {
+    const mb = Math.round(limit / (1024 * 1024));
+    super(`Files cannot be larger than ${mb} MB`, `文件不能超过 ${mb} MB`);
   }
 }
 
@@ -111,10 +86,9 @@ export async function ingestUploadedTempFile(home: Pick<GookoHome, "root">, db: 
     const st = statSync(workingPath);
     if (!st.isFile() || st.size === 0) throw clientError("File is empty", "文件内容为空");
     const head = await readHeadFromPathAsync(workingPath, 65_536);
-    const sniffedInitial = sniffMimeFromBytes(head);
 
     if (purpose === "avatar") {
-      if (st.size > MAX_AVATAR_SOURCE_BYTES) throw clientError("The image is empty or larger than 30 MB", "图片为空或超过 30 MB");
+      if (st.size > MAX_AVATAR_SOURCE_BYTES) throw new FileTooLargeError(MAX_AVATAR_SOURCE_BYTES);
       // Strictly require magic-byte proof of raster image or HEIC (never trust filename extension alone).
       if (!sniffRasterImageMime(head) && !isHeicBytes(head)) {
         throw clientError("Choose a PNG, JPEG, HEIC or WebP picture", "请选 PNG、JPEG、HEIC 或 WebP 图片");
@@ -124,7 +98,7 @@ export async function ingestUploadedTempFile(home: Pick<GookoHome, "root">, db: 
         return dims && dims.width === dims.height && dims.width <= AVATAR_MAX_PX && sniffRasterImageMime(buf) === "image/png" ? dims : undefined;
       };
       const raw = await readFile(workingPath);
-      const png = fitsPng(raw) ? raw : await (options.cropAvatar ?? cropSquareAvatarPng)(workingPath);
+      const png = fitsPng(raw) ? raw : await (options.cropAvatar ?? squareAvatarPng)(workingPath);
       const dims = fitsPng(png);
       if (!dims) throw clientError("This image can’t be used as an avatar", "这张图片无法用作头像");
       const blob = writeBlobBufferSync(home, png);
@@ -169,15 +143,9 @@ export async function ingestUploadedTempFile(home: Pick<GookoHome, "root">, db: 
       }
     }
 
-    // Only grant the 200 MB video size budget when magic bytes actually confirm a video container.
-    const isSniffedVideo = Boolean(sniffedInitial?.startsWith("video/"));
-    const limit = isSniffedVideo ? MAX_VIDEO_BYTES : MAX_UPLOAD_BYTES;
-    const blob = await commitTempFileToBlobAsync(home, workingPath, limit);
+    const blob = await commitTempFileToBlobAsync(home, workingPath, MAX_UPLOAD_BYTES);
     workingPath = "";
-    if (!blob) {
-      const mb = Math.round(limit / (1024 * 1024));
-      throw clientError(`Files cannot be larger than ${mb} MB`, `文件不能超过 ${mb} MB`);
-    }
+    if (!blob) throw new FileTooLargeError(MAX_UPLOAD_BYTES);
 
     const sniffed = heicFailed ? null : (sniffMimeFromBytes(blob.head) ?? null);
     const mediaType = heicFailed ? "application/octet-stream" : resolveDisplayMediaType(sniffed, displayName);
@@ -387,7 +355,7 @@ export function archiveHostFileSync(
     if (st.size > maxInlineBytes) return { bytes: 0, deferred: true };
   }
 
-  const limit = isVideo ? MAX_VIDEO_BYTES : MAX_UPLOAD_BYTES;
+  const limit = isVideo ? MAX_KEPT_VIDEO_BYTES : MAX_KEPT_FILE_BYTES;
   if (st.size > limit) return { bytes: 0, rejected: true };
   const blob = ingestLocalFileToBlobSync(home, real, limit);
   if (!blob) return { bytes: 0 };
@@ -463,7 +431,7 @@ export async function archiveHostFileAsync(
   }
 
   const isVideo = Boolean(preSniffed?.startsWith("video/"));
-  const limit = isVideo ? MAX_VIDEO_BYTES : MAX_UPLOAD_BYTES;
+  const limit = isVideo ? MAX_KEPT_VIDEO_BYTES : MAX_KEPT_FILE_BYTES;
   const blob = await ingestLocalFileToBlobAsync(home, real, limit);
   if (!blob) return { bytes: 0 };
 

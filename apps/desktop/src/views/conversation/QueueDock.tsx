@@ -2,19 +2,19 @@
 // attachment chip, edit / delete / send now), then the ones still on their way to the agent (nothing to edit yet).
 
 import * as stylex from "@stylexjs/stylex";
-import { type DragEvent, type KeyboardEvent, memo, useRef, useState } from "react";
+import { type DragEvent, type KeyboardEvent, memo, type ReactNode, useRef, useState } from "react";
 import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconArrowCornerUpLeft, IconCrossMedium, IconDotGrid2x3, IconPaperclip1, IconPencil, IconTrashCan } from "@/icons/central";
-import { buildSystemTrigger, isSystemSender, isTriggerIntent } from "../../../../../src/shared/timeline-events.ts";
+import { IconArrowCornerUpLeft, IconCloseQuote2, IconCrossMedium, IconDotGrid2x3, IconPencil, IconTrashCan } from "@/icons/central";
 import type { QueuedMessage } from "../../client.ts";
+import { FileMark } from "../../components/LinkBrandIcon.tsx";
 import { SenderAvatar } from "../../components/SenderAvatar.tsx";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { moveQueueId } from "../../queueOrder.ts";
 import { rowHoverMarker } from "../../theme/markers.stylex.ts";
 import { queueDockStyles as styles } from "./QueueDock.styles.ts";
-import { formatTriggerHeadline } from "./systemTriggers.tsx";
+import { triggerWords } from "./triggerWords.ts";
 
 const DRAG_TYPE = "application/x-gooko-queue";
 
@@ -31,6 +31,17 @@ export interface QueueDockProps {
   onDelete: (item: QueuedMessage) => void;
   onReorder: (itemIds: string[]) => void;
   onClearAll?: () => void;
+}
+
+/** What a queued message brings besides its words: its first file, or the passage it replies to. */
+function QueueChip({ mark, title, more = 0, children }: { mark: ReactNode; title?: string; more?: number; children: ReactNode }) {
+  return (
+    <span {...stylex.props(styles.attachmentChip)} title={title}>
+      {mark}
+      <span {...stylex.props(styles.attachmentName)}>{children}</span>
+      {more > 0 && <span>+{more}</span>}
+    </span>
+  );
 }
 
 export const QueueDock = memo(function QueueDock({
@@ -123,10 +134,8 @@ export const QueueDock = memo(function QueueDock({
               const isBusy = busyItemId === item.id || busyItemId === "__all__";
               const attachmentCount = item.files?.length ?? 0;
               const firstAttachment = item.files?.[0];
-              const isSystem = isSystemSender(item.sender) || isTriggerIntent(item.intent);
-              const displayText = isSystem
-                ? formatTriggerHeadline(buildSystemTrigger({ intent: item.intent, name: item.sender?.name, details: item.details, rawBody: item.text }), t)
-                : item.text;
+              const isSystem = Boolean(item.trigger);
+              const displayText = item.trigger ? triggerWords([item.trigger.line], t) : item.text;
               if (!isOwn) {
                 const label = displayText || (!isSystem && attachmentCount > 0 ? t("queue.attachments", { count: attachmentCount }) : t("queue.emptyText"));
                 return (
@@ -140,11 +149,13 @@ export const QueueDock = memo(function QueueDock({
                       {label}
                     </span>
                     {firstAttachment && item.text && !isSystem && (
-                      <span {...stylex.props(styles.attachmentChip)} title={item.files?.map((att) => att.name).join("\n")}>
-                        <Icon icon={IconPaperclip1} size={14} />
-                        <span {...stylex.props(styles.attachmentName)}>{firstAttachment.name}</span>
-                        {attachmentCount > 1 && <span>+{attachmentCount - 1}</span>}
-                      </span>
+                      <QueueChip
+                        mark={<FileMark name={firstAttachment.name} mediaType={firstAttachment.mediaType} size={14} />}
+                        title={item.files?.map((att) => att.name).join("\n")}
+                        more={attachmentCount - 1}
+                      >
+                        {firstAttachment.name}
+                      </QueueChip>
                     )}
                   </div>
                 );
@@ -185,12 +196,22 @@ export const QueueDock = memo(function QueueDock({
                       {item.text || (attachmentCount > 0 ? t("queue.attachments", { count: attachmentCount }) : t("queue.emptyText"))}
                     </span>
                   </button>
+                  {item.quote && (
+                    <QueueChip
+                      mark={<Icon icon={IconCloseQuote2} size={14} className={stylex.props(styles.attachmentIcon).className} />}
+                      title={item.quote.text}
+                    >
+                      {item.quote.text}
+                    </QueueChip>
+                  )}
                   {firstAttachment && item.text && (
-                    <span {...stylex.props(styles.attachmentChip)} title={item.files?.map((att) => att.name).join("\n")}>
-                      <Icon icon={IconPaperclip1} size={14} />
-                      <span {...stylex.props(styles.attachmentName)}>{firstAttachment.name}</span>
-                      {attachmentCount > 1 && <span>+{attachmentCount - 1}</span>}
-                    </span>
+                    <QueueChip
+                      mark={<FileMark name={firstAttachment.name} mediaType={firstAttachment.mediaType} size={14} />}
+                      title={item.files?.map((att) => att.name).join("\n")}
+                      more={attachmentCount - 1}
+                    >
+                      {firstAttachment.name}
+                    </QueueChip>
                   )}
                   <div {...stylex.props(styles.actions)}>
                     <Tooltip content={t("queue.edit")} side="top">
@@ -232,10 +253,9 @@ export const QueueDock = memo(function QueueDock({
             })}
             {waiting.map((item) => {
               const waitingAttachments = item.files?.length ?? 0;
-              const displayText =
-                isSystemSender(item.sender) || isTriggerIntent(item.intent)
-                  ? formatTriggerHeadline(buildSystemTrigger({ intent: item.intent, name: item.sender?.name, details: item.details, rawBody: item.text }), t)
-                  : item.text || (waitingAttachments > 0 ? t("queue.attachments", { count: waitingAttachments }) : t("queue.emptyText"));
+              const displayText = item.trigger
+                ? triggerWords([item.trigger.line], t)
+                : item.text || (waitingAttachments > 0 ? t("queue.attachments", { count: waitingAttachments }) : t("queue.emptyText"));
               return (
                 <div key={item.id} {...stylex.props(styles.row, styles.rowWaiting)}>
                   <span {...stylex.props(styles.waitingMark)}>

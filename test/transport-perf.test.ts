@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import diagnostics from "node:diagnostics_channel";
 import { readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer as createNetServer } from "node:net";
@@ -57,7 +58,15 @@ const { destroyPinnedAgents, FileDiskCache, openPinnedHttps, unbracketHost, uplo
   unbracketHost: (host: string) => string;
   uploadBinaryPinned: (
     target: { baseUrl: string; fp: string; token: string },
-    opts: { conversation: string; name: string; mimeType?: string; bytes?: Uint8Array; filePath?: string; onProgress?: (p: number) => void },
+    opts: {
+      conversation: string;
+      name: string;
+      mimeType?: string;
+      bytes?: Uint8Array;
+      filePath?: string;
+      onProgress?: (p: number) => void;
+      signal?: AbortSignal;
+    },
   ) => Promise<{ id: string; name: string; mediaType: string; size: number }>;
 };
 const { createInitialSubscribeTracker } = require("../apps/desktop/electron/history-mirror.ts") as {
@@ -89,7 +98,7 @@ test("parseByteRange handles standard, open-ended, suffix, multi-range, and inva
   assert.equal(parseByteRange("bytes=0-0", 0), "invalid");
   assert.equal(parseByteRange("bytes=0abc-10", 100), "invalid");
   assert.equal(parseByteRange("bytes=0-10xyz", 100), "invalid");
-  assert.equal(MAX_UPLOAD_BYTES, 50 * 1024 * 1024);
+  assert.equal(MAX_UPLOAD_BYTES, 500 * 1024 * 1024);
   assert.equal(unbracketHost("[::1]"), "::1");
   assert.equal(unbracketHost("127.0.0.1"), "127.0.0.1");
 });
@@ -313,7 +322,7 @@ test("HTTPS binary /v1/files, Range, POST /v1/files, /v1/fs, pinned TLS rejectio
     assert.equal(keptDenied.response.statusCode, 404);
     keptDenied.response.resume();
 
-    // Reject directory path cleanly in uploadBinaryPinned and reject >50MB Content-Length with 413 + no orphan .part.
+    // Reject directory path cleanly in uploadBinaryPinned and reject a Content-Length over the limit with 413 + no orphan .part.
     await assert.rejects(
       () => uploadBinaryPinned(ownerTarget, { conversation: TEST_MAIN, name: "dir", filePath: dir }),
       /Folders can’t be uploaded|不支持直接上传文件夹/,
@@ -334,12 +343,40 @@ test("HTTPS binary /v1/files, Range, POST /v1/files, /v1/fs, pinned TLS rejectio
     const leftoverParts = readdirSync(filesTmpDir, { recursive: true }).filter((f) => String(f).endsWith(".part"));
     assert.deepEqual(leftoverParts, []);
 
+    // An upload the person takes back stops on the way, and nothing of it stays on the host.
+    const stop = new AbortController();
+    await assert.rejects(
+      () =>
+        uploadBinaryPinned(ownerTarget, {
+          conversation: TEST_MAIN,
+          name: "taken-back.bin",
+          bytes: Buffer.alloc(64 * 1024 * 1024),
+          onProgress: () => stop.abort(),
+          signal: stop.signal,
+        }),
+      { name: "AbortError" },
+    );
+    const partsLeft = () => readdirSync(filesTmpDir, { recursive: true }).filter((f) => String(f).endsWith(".part"));
+    for (let i = 0; i < 100 && partsLeft().length > 0; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(partsLeft(), []);
+
+    // The largest attachment has the time to arrive over a 2 Mbit/s uplink (Node's own limit is 5 minutes a request).
+    const listener = await new Promise<{ requestTimeout: number }>((resolve) => {
+      const seen = (message: unknown) => {
+        diagnostics.unsubscribe("http.server.request.start", seen);
+        resolve((message as { server: { requestTimeout: number } }).server);
+      };
+      diagnostics.subscribe("http.server.request.start", seen);
+      void openPinnedHttps(ownerTarget, { reqPath: `/v1/files/${uploaded.id}` }).then((r) => r.response.resume());
+    });
+    assert.ok((MAX_UPLOAD_BYTES * 8) / 2_000_000 < listener.requestTimeout / 1000);
+
     // 5. P2 hello with piggybacked subscribe AND RFC 7692 server_no_context_takeover client offer both succeed.
     const ws = new WebSocket(`wss://127.0.0.1:${port}`, {
       rejectUnauthorized: false,
       perMessageDeflate: { serverNoContextTakeover: true },
     });
-    const received: { t: string; delta?: boolean; entries?: unknown[] }[] = [];
+    const received: { t: string; delta?: boolean; entries?: unknown[]; host?: { uploads?: { maxFileBytes: number } } }[] = [];
     await new Promise<void>((resolve, reject) => {
       ws.once("error", reject);
       ws.once("open", () => {
@@ -354,6 +391,8 @@ test("HTTPS binary /v1/files, Range, POST /v1/files, /v1/fs, pinned TLS rejectio
     });
     ws.close();
     assert.equal(received[0]?.t, "welcome");
+    // What the apps go by is what the upload above was held to.
+    assert.equal(received[0]?.host?.uploads?.maxFileBytes, MAX_UPLOAD_BYTES);
     assert.equal(received[1]?.t, "snapshot");
     assert.equal(received[1]?.delta, true);
     assert.equal(received[1]?.entries?.length, 1);

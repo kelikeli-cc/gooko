@@ -19,7 +19,7 @@ struct QueueAndSenderTests {
             ))
         let peerItems = MessageParser.buildDisplayItems(from: [peerEntry])
         #expect(peerItems.count == 1)
-        guard case .user(_, let text, _, let answers, let sender, _) = peerItems[0] else {
+        guard case .user(_, let text, _, let answers, let sender, _, _) = peerItems[0] else {
             Issue.record("Expected .user item")
             return
         }
@@ -37,7 +37,7 @@ struct QueueAndSenderTests {
             ))
         let answerItems = MessageParser.buildDisplayItems(from: [answerEntry])
         #expect(answerItems.count == 1)
-        guard case .user(_, _, _, let projectedAnswers, let ansSender, _) = answerItems[0] else {
+        guard case .user(_, _, _, let projectedAnswers, let ansSender, _, _) = answerItems[0] else {
             Issue.record("Expected .user item for answer")
             return
         }
@@ -52,7 +52,7 @@ struct QueueAndSenderTests {
             ProjectedUserEntry(seq: 3, id: "u-plain", text: "[From assistant Gooko]\n检查日志"))
         let items = MessageParser.buildDisplayItems(from: [plainEntry])
         #expect(items.count == 1)
-        guard case .user(_, let body, _, _, let sender, _) = items[0] else {
+        guard case .user(_, let body, _, _, let sender, _, _) = items[0] else {
             Issue.record("Expected .user item")
             return
         }

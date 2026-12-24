@@ -273,6 +273,30 @@ struct HistoryCacheStoreTests {
         #expect(urlHits.first?.seq == 1)
     }
 
+    @Test("Offline search finds a wake-up by its command, what that printed, and a task's title")
+    func offlineSearchFindsWakeUps() async {
+        let store = HistoryCacheStore(databaseURL: nil)
+        let job = JobOutcomeDetail(
+            id: "job_1", description: "Build the installer", outcome: "exited with code 1", exitCode: 1, failed: true,
+            tail: "ENOSPC: no space left")
+        let entries: [ProjectedEntry] = [
+            .trigger(
+                ProjectedTriggerEntry(
+                    seq: 1, id: "e1", intent: "job", name: "Background command", absorb: true,
+                    line: .job(name: "Build the installer", code: 1, failed: true),
+                    details: .job(jobs: [job], failed: true), body: "")),
+            .trigger(
+                ProjectedTriggerEntry(
+                    seq: 2, id: "e2", intent: "handover", name: "Task handed over", absorb: false,
+                    line: .handover(name: "Compare prices", project: "acme-app"), body: "")),
+        ]
+        await store.save(conversation: "c-wake", epoch: 1, entries: entries, total: 2)
+        for (query, seq) in [("installer", 1), ("ENOSPC", 1), ("Compare prices", 2)] {
+            let (hits, _) = await store.searchLocal(query: query, conversationId: "c-wake")
+            #expect(hits.map(\.seq) == [seq], "\(query)")
+        }
+    }
+
     @Test("replaceEntries updates existing rows and mediaRev in place without inserting holes")
     func replaceEntriesUpdatesInPlaceWithoutHoles() async throws {
         let store = HistoryCacheStore(databaseURL: nil)

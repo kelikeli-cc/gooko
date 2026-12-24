@@ -39,10 +39,11 @@ import { executeQueueMutation, type QueueMutation, toPublicQueue } from "./conve
 import * as runState from "./conversation-runs.ts";
 import type { Listener, Runtime } from "./conversation-runtime.ts";
 import * as rt from "./conversation-runtime.ts";
-import { fitProjectedEntry, fitProjectedPage, projectEntries } from "./entry-projection.ts";
+import { projectEntries } from "./entry-projection-batch.ts";
+import { fitProjectedEntry, fitProjectedPage } from "./entry-projection-fit.ts";
 import { loadPiImagesForFiles } from "./files/ingest.ts";
 import { FileProjectionScanner } from "./files/projection.ts";
-import { conversationSessionDir, type GookoHome, piEnv, userEnv } from "./home.ts";
+import { conversationMark, conversationSessionDir, type GookoHome, piEnv, userEnv } from "./home.ts";
 import { jobsDir } from "./jobs/jobs.ts";
 import { LiveDeltaCoalescer } from "./live-coalesce.ts";
 import { mainOf, personHome } from "./people.ts";
@@ -121,14 +122,14 @@ export class ConversationHost {
   /** Holds an `ask_user` call in its running turn until it is answered (src/conversation-asks.ts); parked at once while held. */
   waitForAnswer(id: string, callId: string): Promise<AskOutcome> {
     if (this.#draining || this.#asksHeld || !this.isRunning(id)) return Promise.resolve({ status: "awaiting_owner_response" });
-    // A message of the person's already waits in Pi's queue (D6): the card gives way to it now, not after the wait.
+    // A message of the person's already waits in Pi's queue: the card gives way to it now, not after the wait.
     const queued = this.#runtimes.get(id)?.queuedItems.find((item) => personWrites({ origin: item.origin ?? "owner", intent: item.intent }));
     if (queued && this.#store.attention.resolve(callId, "superseded", queued.commandKey)) return Promise.resolve({ status: "superseded" });
     return this.#asks.wait(id, callId);
   }
   /** The `ask_user` call waiting in the conversation's turn, if one is. */
   readonly askWaiting = (id: string): string | undefined => this.#asks.waiting(id);
-  /** An update holds new work (D3): cards waiting in their turns are parked, and later ones park at once. */
+  /** An update holds new work: cards waiting in their turns are parked, and later ones park at once. */
   holdAsks(on: boolean): void {
     this.#asksHeld = on;
     if (on) this.#asks.park();
@@ -500,8 +501,7 @@ export class ConversationHost {
   }
 
   #broadcastEntryUpdated(id: string, entryId: string, mediaRev: number): void {
-    const runtime = this.#runtimes.get(id);
-    const row = runtime?.listeners.size ? this.#store.entryById(id, entryId) : undefined;
+    const row = this.#runtimes.get(id)?.listeners.size ? this.#store.entryById(id, entryId) : undefined;
     const entry = row ? fitProjectedEntry(projectEntries(this.#home, this.#store, id, [row])[0]!) : undefined;
     if (entry) this.#broadcast(id, (epoch, seq) => ({ t: "entry_updated", conversation: id, epoch, seq, mediaRev, entry }));
   }
@@ -546,9 +546,9 @@ export class ConversationHost {
     if (runtime.retired && row.status !== "archived") return refuse(REFUSALS.archiving);
     const blocked = this.#hooks.beforeCommand?.(id, command, actor);
     if (blocked) return refuse(blocked);
-    // A tapped quick reply answers the turn it was offered under, not one that came after (plan D15).
+    // A tapped quick reply answers the turn it was offered under, not one that came after.
     if (command.type === "prompt" && command.next && this.#buildDock(id).next?.callId !== command.next) return refuse(REFUSALS.nextGone);
-    // Two-phase answer claim (plan §3 & §9): claim the open question/update at admission before recording or handing off.
+    // Two-phase answer claim: claim the open question/update at admission before recording or handing off.
     if (command.type === "answer") {
       const claim = this.#store.attention.claimForAnswer(id, command.request, key, { silentChanged: true });
       if (!claim.ok) return refuse(claim.reason === "submitting" ? REFUSALS.answerSubmitting : REFUSALS.answerNotOpen);
@@ -577,7 +577,7 @@ export class ConversationHost {
       if (command.type === "answer") this.#store.attention.releaseAnswerClaim(command.request, key, { silentChanged: true });
       return { t: "ack", key, status: "duplicate" };
     }
-    // An answer to the card waiting in the turn is that call's result, never handed to Pi or shown as sent (D5, R6).
+    // An answer to the card waiting in the turn is that call's result, never handed to Pi or shown as sent.
     if (command.type === "answer" && this.#asks.waiting(id) === command.request)
       return this.#asks.answerCommand(this.#store, runState.activeRunOf(runtime.runs)?.id, id, key, command);
     const fromPerson = actor.kind === "owner" && !actor.continuation && Boolean(client);
@@ -763,7 +763,7 @@ export class ConversationHost {
     // Stop was pressed after this was queued and before its turn: it is not handed over.
     if (stopEpoch !== undefined && stopEpoch !== runtime.stopEpoch) return failCancelled();
     if (prepared?.onlyIfRunning && !runState.hasActiveRun(runtime.runs)) return failNotRunning();
-    // Aborting an idle/stopped conversation never spawns a new Pi process; D6 still cancels open question/update.
+    // Aborting an idle/stopped conversation never spawns a new Pi process; the stop still cancels open question/update.
     if (command.type === "abort" && !runtime.pi?.running && !runtime.starting) {
       this.#store.attention.resolveConversation(id, "cancelled", "stop", (r) => r.kind === "question" || r.kind === "update");
       this.#store.setCommandState(key, "sent");
@@ -852,7 +852,7 @@ export class ConversationHost {
         }
         if (disposition === "started") {
           rt.resolveStartedPromptRun(runtime, this.#store, id, key, promptRunId, () => this.#hooks.runningChanged?.(id));
-          // Effective moment #1 (plan §3): Pi accepted this starting input -> apply input-vs-attention rules once.
+          // Effective moment #1: Pi accepted this starting input -> apply input-vs-attention rules once.
           if (markAttentionKeyApplied(runtime.appliedAttentionKeys, key)) {
             applyInputToAttention(this.#store.attention, {
               conversationId: id,
@@ -877,7 +877,7 @@ export class ConversationHost {
           runtime.queuedUnmarkedOwnerChats = 0;
           return failCancelled(disposition);
         }
-        // The person wrote while a card waits in the turn: it gives way now, or the message would wait behind it (D6).
+        // The person wrote while a card waits in the turn: it gives way now, or the message would wait behind it.
         const writesPast = disposition === "queued" && this.#asks.waiting(id) && personWrites(prepared!);
         if (writesPast && markAttentionKeyApplied(runtime.appliedAttentionKeys, key))
           applyInputToAttention(this.#store.attention, { conversationId: id, commandKey: key, origin: "owner", intent: prepared!.intent });
@@ -1087,7 +1087,7 @@ export class ConversationHost {
         // The project's variables (and its PATH) first; Gooko's Pi home, proxy and identity always win.
         ...launch.env,
         ...piEnv(personHome(this.#home, row.userId)),
-        GOOKO_CONVERSATION: id,
+        ...conversationMark(this.#home, id),
         GOOKO_KIND: row.kind,
         // Where its bash tool runs commands so that one can go on in the background; a run has no later turn to hear of it.
         ...(row.kind === "run" ? {} : { GOOKO_JOBS_DIR: jobsDir(this.#home, row.userId, id) }),
@@ -1109,7 +1109,7 @@ export class ConversationHost {
       onExit: () => {
         if (!current()) return;
         // Died during a run (not stopped by Gooko): capture active run first, then reset before invoking hooks.settled.
-        this.#asks.drop(id); // its card stays open, parked (D4)
+        this.#asks.drop(id); // its card stays open, parked
         const activeRun = runState.takeActiveRunForExit(runtime.runs);
         const unexpected = Boolean(activeRun) && runtime.process !== "closing" && !runtime.closing && !this.#draining;
         const fromSeq = activeRun?.fromSeq ?? this.#store.lastSeq(id);
@@ -1241,7 +1241,7 @@ export class ConversationHost {
         if (conv?.kind !== "run") this.listChanged();
       } else {
         // Transition active run `streaming/starting -> settling` BEFORE clearing attention/dock so isBusy() stays true
-        // across D6 cancel, #queueSync, and hooks.settled, and Run N is frozen against any Run N+1 commands (Invariant #6).
+        // across the cards' cancel, #queueSync, and hooks.settled, and Run N is frozen against any Run N+1 commands.
         const settledRun = runState.onRunAgentSettled(runtime.runs, runtime.handoff.startedKeys());
         if (!settledRun) {
           this.#turns.wake();
@@ -1260,7 +1260,7 @@ export class ConversationHost {
           const dockDirty = runtime.queuedItems.length > 0;
           if (dockDirty) runtime.queuedItems = [];
           const abortedBy = settledRun.abortedBy;
-          // D6: Stop cancels any question/update created during the aborted turn before status/dock updates.
+          // Stop cancels any question/update created during the aborted turn before status/dock updates.
           const cancelled = event.aborted
             ? this.#store.attention.resolveConversation(id, "cancelled", "stop", (r) => r.kind === "question" || r.kind === "update")
             : [];
@@ -1367,7 +1367,7 @@ export class ConversationHost {
         const { fresh, inlineFiles } = rt.externalizeFreshEntries(this.#home, entries, known);
         const added = this.#store.appendEntries(id, fresh, inlineFiles, runtime.pendingToolDurations);
         rt.trackPersistedToolResults(runtime, added);
-        // Effective moment #2 (plan §3): queued inputs that bypassed idle handoff take effect once when their entry lands.
+        // Effective moment #2: queued inputs that bypassed idle handoff take effect once when their entry lands.
         const consumeUnmarked = () => {
           if (runtime.queuedUnmarkedOwnerChats <= 0) return false;
           runtime.queuedUnmarkedOwnerChats -= 1;

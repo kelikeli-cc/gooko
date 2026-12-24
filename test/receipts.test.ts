@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isShownInTurn, shownReceipts } from "../apps/desktop/src/receipts.ts";
-import { mergeReceipts, receiptOf, type ToolReceipt } from "../src/shared/receipts.ts";
+import { latestReceipts, receiptOf, type ToolReceipt } from "../src/shared/receipts.ts";
+import { tallyEntries } from "../src/shared/turn-tally.ts";
 
 interface Call {
   readonly id: string;
@@ -18,9 +19,17 @@ function receiptsOf(calls: readonly Call[], results: ReadonlyMap<string, { isErr
   });
 }
 
-/** A turn's receipts as the desktop shows them: the server's, joined by what they changed, with project names. */
+/** The receipts of one turn as the server sends them: each joined with those before it that changed the same thing. */
+function joinedReceipts(receipts: readonly ToolReceipt[]): ToolReceipt[] {
+  const results = receipts.map(
+    (receipt, seq) => ({ seq, id: `r${seq}`, kind: "tool_result", callId: `c${seq}`, isError: false, output: "", receipt }) as const,
+  );
+  return tallyEntries(results).entries.flatMap((entry) => (entry.kind === "tool_result" && entry.receipt ? [entry.receipt] : []));
+}
+
+/** A turn's receipts as the desktop shows them: one for each thing changed, with project names. */
 const shown = (calls: readonly Call[], results: ReadonlyMap<string, { isError: boolean; text: string }>, projectTitle: (id: string) => string) =>
-  shownReceipts(mergeReceipts(receiptsOf(calls, results)), projectTitle);
+  shownReceipts(latestReceipts(joinedReceipts(receiptsOf(calls, results))), projectTitle);
 
 test("receipts project completed maintenance & memory writes and skips errors or unrelated writes", () => {
   const calls = [

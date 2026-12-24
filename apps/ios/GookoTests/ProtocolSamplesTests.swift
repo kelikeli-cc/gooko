@@ -30,6 +30,37 @@ struct ProtocolSamplesTests {
         }
     }
 
+    @Test("Reads each kind of a conversation's records")
+    func readsConversationRecords() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(
+            "../../../test/fixtures/protocol-samples.json")
+        let samples = try JSONDecoder().decode([Sample].self, from: Data(contentsOf: file))
+        let sample = try #require(samples.first { $0.name == "response, conversation records" })
+        guard
+            case .response(_, let result?, _) = try JSONDecoder().decode(
+                ServerMessage.self, from: JSONEncoder().encode(sample.message))
+        else {
+            Issue.record("not a response")
+            return
+        }
+        let page = try JSONDecoder().decode(
+            ConversationRecordsResponse.self, from: JSONEncoder().encode(result))
+        let kinds = page.records.map { record in
+            switch record.content {
+            case .message(let message): "\(message.role) \(message.senderName ?? "-")"
+            case .media(let file): "media \(file.name)"
+            case .file(let file): "file \(file.name)"
+            case .link(let link): "link \(link.host) \(link.iconKind ?? "-")"
+            }
+        }
+        #expect(
+            kinds == [
+                "user Release notes", "assistant -", "media shot.png", "file report.md", "link github.com github",
+                "link example.com -",
+            ])
+        #expect(page.cursor == "37:5")
+    }
+
     /// The frozen samples of each protocol version in the server's window (test/protocol-window.test.ts): this app
     /// reads a server of an older version within it, as it read the samples when that version shipped.
     @Test("Decodes the frozen samples of every protocol version still in the window")
@@ -71,11 +102,14 @@ struct ProtocolSamplesTests {
         #expect(payload.assistants?.map(\.name) == ["Alice", "Bob"])
         #expect(payload.assistants?.map(\.tint?.dark.bubble) == ["#1a3d26", nil])
         #expect(payload.host?.push?.modes == ["direct"])
+        #expect(payload.host?.uploads == UploadLimits(maxFileBytes: 524_288_000, maxFiles: 12))
         #expect(payload.selfInfo?.push?.status == "active")
         // Protocol 15: where a task stands is the server's, as it said it.
         #expect(payload.tasks?.map(\.attention) == [.parked, .quiet])
         #expect(payload.tasks?.map(\.reason) == [.parked, .idle])
         #expect(payload.tasks?.first?.parkUntil == 1_765_800_000_000)
+
+        #expect(payload.drafts?["main_u1"]?.quote?.seq == 1)
 
         let decisionSnap = try #require(samples.first { $0.name == "snapshot, idle with pending decision" })
         guard
@@ -176,6 +210,13 @@ struct ProtocolSamplesTests {
         } else {
             Issue.record("expected .hidden entry")
         }
+        if case .user(let u) = running.entries[1] {
+            #expect(u.quote == MessageQuote(text: "All green\nShip it?", seq: 1))
+        } else {
+            Issue.record("expected .user entry with a quote")
+        }
+        #expect(running.draft.dock?.queue.first?.quote?.seq == 1)
+        #expect(running.draft.dock?.handoff.first?.asQueued.quote?.seq == 1)
         if case .assistant(let a) = running.entries[2] {
             #expect(a.todo == "Verify screenshot")
             #expect(a.expectingTools == true)
@@ -192,7 +233,7 @@ struct ProtocolSamplesTests {
             Issue.record("expected .assistant entry")
         }
         if case .assistant(let a2) = running.entries[3] {
-            #expect(a2.stop == .aborted(leakedToolCall: "ask_user"))
+            #expect(a2.stop == .aborted(leakedToolCall: "ask_user", brokenOff: ["call-1"]))
             #expect(a2.tooLarge == true)
         } else {
             Issue.record("expected leaked-tool-call .assistant entry")
@@ -215,6 +256,7 @@ struct ProtocolSamplesTests {
         if case .trigger(let t) = running.entries[6], case .job(let jobs, let failed) = t.details {
             #expect(jobs.count == 1)
             #expect(failed == false)
+            #expect(t.line == .job(name: "Run tests", code: nil, failed: false))
         } else {
             Issue.record("expected .job trigger")
         }
@@ -230,6 +272,8 @@ struct ProtocolSamplesTests {
             #expect(nums == [42])
             #expect(failedChecks == 1)
             #expect(comments == 2)
+            #expect(t.line == .pr(number: 42))
+            #expect(t.lines == [.jobs(count: 2, failed: true), .pr(number: 42)])
         } else {
             Issue.record("expected .prFollow trigger")
         }
@@ -248,6 +292,8 @@ struct ProtocolSamplesTests {
         }
         if case .notice(let n) = running.entries[11], case .notes(let notes) = n.notice {
             #expect(notes.cards?.first?.title == "Fix login")
+            #expect(notes.cards?.first?.expanded == true)
+            #expect(notes.cards?.last?.preview == "Stopped at the second page, see the shot")
             #expect(notes.rest?.finding?.title == "Nightly")
         } else {
             Issue.record("expected .notes notice")
@@ -263,8 +309,9 @@ struct ProtocolSamplesTests {
         } else {
             Issue.record("expected .extensionError notice")
         }
-        if case .notice(let n) = running.entries[14], case .dream(let body) = n.notice {
+        if case .notice(let n) = running.entries[14], case .dream(let body, let preview) = n.notice {
             #expect(body == "Organized 3 notes")
+            #expect(preview == "Organized 3 notes")
         } else {
             Issue.record("expected .dream notice")
         }
@@ -276,6 +323,9 @@ struct ProtocolSamplesTests {
         #expect(running.draft.dock?.queue.first?.intent == "answer")
         #expect(running.draft.dock?.queue.first?.answers?.count == 1)
         #expect(running.draft.dock?.handoff.first?.intent == "handover")
+        #expect(
+            running.draft.dock?.handoff.first?.trigger
+                == SystemTrigger(line: .handover(name: "Ship v11", project: "App"), body: ""))
     }
 
     @Test("A Stop's answer carries the waiting messages it took, with their attachments")
@@ -429,6 +479,15 @@ extension ProtocolSamplesTests {
             if case .assistant(let assistant) = entry { assistant.thinkingMs } else { nil }
         }
         #expect(thinking == [1800])
+        // Read back after encoding, as the history cache keeps them.
+        let turnTimes = snapshot.entries.compactMap { entry -> Int? in
+            switch entry {
+            case .assistant(let assistant): assistant.turnMs
+            case .toolResult(let result): result.turnMs
+            default: nil
+            }
+        }
+        #expect(turnTimes == [5000])
     }
 }
 

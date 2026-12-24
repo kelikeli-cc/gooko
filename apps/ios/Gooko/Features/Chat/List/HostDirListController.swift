@@ -70,7 +70,7 @@ final class HostDirListController: UITableViewController {
             return
         }
         if let errorMessage {
-            tableView.backgroundView = centeredMessage(errorMessage, color: .systemRed, retry: true)
+            tableView.backgroundView = centeredMessage(errorMessage, color: .label, retry: true)
             return
         }
         if listing?.entries.isEmpty == true {
@@ -129,7 +129,7 @@ final class HostDirListController: UITableViewController {
             config.secondaryText = nil
             cell.accessoryType = .disclosureIndicator
         } else {
-            config.image = UIImage(systemName: "doc")
+            config.image = ChatFileMarks.image(.forFile(entry.name), side: 24, traits: traitCollection)
             config.secondaryText = ByteCountFormatter.string(fromByteCount: Int64(entry.size), countStyle: .file)
             config.secondaryTextProperties.color = .secondaryLabel
             cell.accessoryType = .none
@@ -140,16 +140,33 @@ final class HostDirListController: UITableViewController {
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        guard let listing, indexPath.row < listing.entries.count else { return }
+        if let file = file(at: indexPath) { open(file) }
+    }
+
+    override func tableView(
+        _ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath, point: CGPoint
+    ) -> UIContextMenuConfiguration? {
+        guard let file = file(at: indexPath) else { return nil }
+        let actions = HostFileActions(
+            appState: appState, presenter: { [weak self] in self },
+            done: { _ in UINotificationFeedbackGenerator().notificationOccurred(.success) })
+        return UIContextMenuConfiguration(actionProvider: { [weak self] _ in
+            actions.menu(for: file) { self?.open(file) }
+        })
+    }
+
+    private func file(at indexPath: IndexPath) -> HostFile? {
+        guard let listing, indexPath.row < listing.entries.count else { return nil }
         let entry = listing.entries[indexPath.row]
-        let childPath = (listing.path as NSString).appendingPathComponent(entry.name)
-        if entry.isDirectory {
+        return HostFile(path: (listing.path as NSString).appendingPathComponent(entry.name), isDir: entry.isDirectory)
+    }
+
+    private func open(_ file: HostFile) {
+        if file.isDir, let path = file.sourcePath {
             navigationController?.pushViewController(
-                HostDirListController(path: childPath, appState: appState), animated: true)
+                HostDirListController(path: path, appState: appState), animated: true)
         } else {
-            HostFileOpener.shared.open(
-                fileId: nil, sourcePath: childPath, displayName: entry.name, appState: appState
-            ) { [weak self] in self }
+            HostFileOpener.shared.open(file, appState: appState) { [weak self] in self }
         }
     }
 }

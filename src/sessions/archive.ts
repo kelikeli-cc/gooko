@@ -115,7 +115,7 @@ async function archiveSessionUnlocked(ctx: SessionLifecycleContext, id: string, 
   await ctx.runner.stop(id, false).catch(() => undefined);
   await ctx.jobs?.stopConversation(id).catch(() => undefined);
   ctx.runner.forget(id);
-  await reapConversationOrphans(id, { port: archivedRow.port ?? undefined }).catch(() => undefined);
+  await reapConversationOrphans(ctx.home, id, { port: archivedRow.port ?? undefined }).catch(() => undefined);
   // Its Pi child is gone (retire): the scratch files go whether or not a worktree stays.
   removeScratch(ctx.home, id);
 

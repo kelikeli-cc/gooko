@@ -79,16 +79,26 @@
 "devices.lastSeen" = "Last seen %@";
 "devices.neverSeen" = "Not seen yet";
 "devices.pairNew" = "Pair new device";
-"devices.pairHint" = "Scan with Gooko on your own device";
+"devices.pairHint" = "Open Gooko on the new device, then enter the pairing code or scan it";
 "devices.qrA11y" = "Pairing QR code";
 "devices.pairExpiresIn" = "Expires in %@";
 "devices.pairExpired" = "This code has expired";
-"devices.securityCode" = "Security code %@";
+"devices.pairOther" = "Other ways to connect";
+"devices.pairLink" = "Pairing link";
+"devices.pairAddress" = "Address";
+"devices.securityCode" = "Security code";
 "devices.pairRefresh" = "New code";
 "devices.pairFailed" = "Your computer didn’t return a pairing code";
 "settings.thisDevice" = "This device";
 "settings.renameDevice.title" = "Rename device";
 "settings.renameDevice.placeholder" = "Device name";
+"export.title" = "Export your data";
+"export.withFiles" = "Include pictures and files";
+"export.action" = "Export…";
+"export.hint" = "Saves your chats, tasks, assistants’ memory and project notes in one ZIP: Markdown to read, JSON for programs. It holds private content, so keep it safe. Saved secrets and sign-ins aren’t exported.";
+"export.keepOpen" = "Keep Gooko open until it’s done.";
+"export.unsupported" = "Update the server to export your data";
+"export.failedHttp" = "Couldn’t export (HTTP %lld)";
 "settings.repair.button" = "Pair again…";
 "settings.repair.footer" = "Clears local credentials; you’ll need to pair again";
 "settings.repair.confirmTitle" = "Pair this device again?";
@@ -107,6 +117,10 @@
 
 /* Push notifications */
 "push.fallback.body" = "New message";
+"push.reply" = "Reply";
+"push.replyPlaceholder" = "Message";
+"push.replyNotSent" = "Couldn’t send your reply";
+"push.replyNotSentHint" = "Open Gooko to look it over and send it from the input box";
 "push.enable" = "Push notifications";
 "push.alwaysPushToPhone" = "Also push while on desktop";
 "push.sessionAskUser" = "Task alerts";
@@ -123,14 +137,23 @@
 "push.footerAlways" = "End-to-end encrypted, sent immediately";
 
 /* Pairing */
-"pairing.subtitle" = "Scan the pairing code from Gooko on your computer";
+"pairing.subtitle" = "Scan the QR code from Gooko on your computer, or enter its pairing code";
 "pairing.scanQR" = "Scan QR code";
-"pairing.useLink" = "Use pairing link";
+"pairing.useCode" = "Enter pairing code";
+"pairing.code" = "Pairing code";
+"pairing.help" = "How do I get a pairing code?";
+"pairing.helpMac" = "Settings → Computer & devices → Pair new device";
+"pairing.address" = "Address";
+"pairing.addressByHand" = "Enter an address";
+"pairing.addressNearby" = "Use a computer nearby";
+"pairing.nearby" = "Computers nearby";
+"pairing.looking" = "Looking for computers nearby…";
+"pairing.none" = "No computers found nearby";
+"pairing.localNetworkDenied" = "Allow Gooko to use the local network to find and connect to computers nearby";
+"pairing.badAddress" = "Enter a valid address, like 192.168.1.20";
+"pairing.paste" = "Paste code or link";
 "pairing.stoppedReconnect" = "Auto-reconnect stopped. Scan a QR code to pair again.";
-"pairing.clipboardEmpty" = "Clipboard is empty. Copy a pairing link first.";
-"pairing.parseAndConnect" = "Connect";
-"pairing.pasteAndConnect" = "Paste & connect";
-"pairing.linkSheetTitle" = "Pairing link";
+"pairing.clipboardEmpty" = "There’s no pairing code or link on the clipboard";
 "pairing.hostName" = "Name";
 "pairing.confirmHostTitle" = "Confirm computer";
 "pairing.fingerprintFooter" = "Match this with the code shown on your computer";
@@ -139,8 +162,10 @@
 "pairing.confirmConnect" = "Connect";
 "pairing.qr.hint" = "Point at the pairing QR code";
 "pairing.qr.unavailableTitle" = "Camera unavailable";
-"pairing.qr.unavailableDesc" = "Use a pairing link instead";
+"pairing.qr.unavailableDesc" = "Use a pairing code instead";
 "pairing.qr.title" = "Scan QR code";
+"pairing.qr.torchOnA11y" = "Turn on flashlight";
+"pairing.qr.torchOffA11y" = "Turn off flashlight";
 
 /* Pairing & Transport Errors */
 "error.pairing.tooLong" = "Pairing link is too long. Generate a new QR code.";
@@ -150,6 +175,11 @@
 "error.pairing.missingFingerprint" = "Pairing link is missing the security code";
 "error.pairing.missingCode" = "Pairing link is missing a pairing code";
 "error.pairing.noValidUrls" = "Pairing link has no usable wss:// address";
+"error.pairing.unknown" = "Pairing code doesn’t match. Check it, or generate a new one.";
+"error.pairing.used" = "This pairing code was already used. Generate a new one.";
+"error.pairing.expired" = "This pairing code expired (valid for 10 minutes). Generate a new one.";
+"error.pairing.locked" = "Too many failed attempts for this code. Generate a new one.";
+"error.pairing.rateLimited" = "Too many attempts. Try again in 10 minutes.";
 "error.transport.invalidUrl" = "Invalid address: %@";
 "error.transport.fingerprintMismatch" = "Security code doesn’t match. Scan the QR code to pair again.";
 "error.transport.handshakeTimeout" = "Connection timed out (%@)";
@@ -179,7 +209,6 @@
 "error.file.empty" = "Empty files can’t be uploaded";
 "error.video.unreadable" = "Unable to read this video";
 "error.photo.unreadable" = "Unable to read this photo";
-"error.video.tooLarge" = "Video exceeds the 200 MB limit";
 "error.unexpectedReply" = "Unexpected server response";
 "error.newTaskNoId" = "Couldn’t start the task";
 "error.abortFailed" = "Stop failed: %@";
@@ -221,13 +250,22 @@
 "composer.tapToRetry" = "Tap to retry";
 "home.time.daysAgo.one" = "%lldd";
 "home.time.daysAgo.other" = "%lldd";
+"home.time.minutesAgoA11y.one" = "%lld minute ago";
+"home.time.minutesAgoA11y.other" = "%lld minutes ago";
+"home.time.hoursAgoA11y.one" = "%lld hour ago";
+"home.time.hoursAgoA11y.other" = "%lld hours ago";
+"home.time.daysAgoA11y.one" = "%lld day ago";
+"home.time.daysAgoA11y.other" = "%lld days ago";
 "search.indexing" = "Indexing %lld/%lld…";
 "search.openInBrowser" = "Open in browser";
 "search.copyLink" = "Copy link";
 "chat.a11y.openFile" = "Open %@";
+"chat.a11y.openQuote" = "Go to the quoted text";
 "chat.file.open" = "Open";
+"chat.file.saveToFiles" = "Save to Files";
 "chat.file.copyPath" = "Copy path";
 "chat.file.keptCopyTitle" = "%@ (saved copy)";
+"chat.file.startTitle" = "%@ (first 2 MB)";
 "chat.file.downloading" = "Downloading…";
 "chat.dir.empty" = "Empty folder";
 "chat.dir.truncated" = "Showing first 500 items";
@@ -269,7 +307,6 @@
 "session.next.fixCi" = "Fix CI";
 "session.next.addressReviews" = "Address reviews";
 "session.next.commitAndPr" = "Commit & open PR";
-"pr.state.open" = "Open";
 "pr.state.openBadge" = "Open";
 "pr.state.draft" = "Draft";
 "pr.state.closed" = "Closed";
@@ -292,7 +329,6 @@
 "chat.decisionCount" = "%lld to answer";
 "chat.decisionTapReply" = "Tap to reply";
 "chat.backWithUnread" = "Back, %lld unread";
-"chat.searchInChatA11y" = "Search in chat";
 "chat.switcher.a11yHint" = "Switch to another assistant, the inbox or a new task";
 "chat.switcher.to" = "Switch to %@";
 "chat.switcher.draft" = "Draft";
@@ -300,11 +336,19 @@
 "chat.switcher.forYou.other" = "%lld waiting on you";
 "chat.undeliveredSteer" = "Message wasn’t delivered";
 "chat.selectText" = "Select text";
-"chat.inChatSearch.placeholder" = "Search messages";
-"chat.inChatSearch.noResults" = "No results";
-"chat.inChatSearch.prevA11y" = "Previous match";
-"chat.inChatSearch.nextA11y" = "Next match";
-"chat.inChatSearch.closeA11y" = "Close search";
+"chat.quote" = "Quote";
+"chat.history.title" = "Chat history";
+"chat.history.placeholder" = "Search chat history";
+"chat.history.byDay" = "Find by date";
+"chat.history.clearDayA11y" = "Stops filtering by date";
+"chat.history.media" = "Media";
+"chat.history.empty.message" = "No messages yet";
+"chat.history.empty.media" = "No photos or videos yet";
+"chat.history.empty.file" = "No files yet";
+"chat.history.empty.link" = "No links yet";
+"chat.history.failed" = "Couldn’t load the chat history";
+"chat.history.offlineHint" = "You can still search the messages kept offline";
+"chat.history.offlineResults" = "Messages kept offline";
 
 /* Chat Composer & Queue */
 "composer.editingMessage" = "Editing message";
@@ -323,6 +367,8 @@
 "composer.enqueueA11y" = "Add to queue";
 "composer.sendA11y" = "Send";
 "composer.removeAttachmentA11y" = "Remove %@";
+"composer.replyingToA11y" = "Replying to %@";
+"composer.removeQuoteA11y" = "Remove quote";
 "composer.uploading" = "Uploading…";
 "composer.attachLimit" = "Up to %lld attachments per message";
 "composer.someFailed" = "%lld attachments weren’t added";
@@ -356,13 +402,15 @@
 "queue.cancelEditA11y" = "Cancel editing";
 "queue.editItemA11y" = "Edit queued message";
 "queue.previewImageA11y" = "Preview %@";
-"queue.closePreviewA11y" = "Close preview";
 "queue.notice.alreadySent" = "Queued message already sent";
 "queue.notice.sentKeptDraft" = "Queued message already sent. Your edits were kept.";
 
 /* Chat Media Viewer */
 "media.copyImage" = "Copy image";
-"media.shareImage" = "Share image";
+"media.longImage" = "Long image";
+"media.saveToPhotos" = "Save to Photos";
+"media.savedToPhotos" = "Saved to Photos";
+"media.photosDenied" = "Allow Gooko to add to Photos in Settings, then try again";
 "media.loadFailed" = "Unable to load image";
 "media.videoLoading" = "Loading %lld%%";
 "media.shareVideoA11y" = "Share or save video";
@@ -399,14 +447,15 @@
 "chat.row.prFollow" = "PR follow-up";
 "chat.trigger.jobEnded" = "Background command “%@” ended";
 "chat.trigger.jobFailed" = "Background command “%@” failed";
+"chat.trigger.jobFailedCode" = "Background command “%@” exited with code %lld";
 "chat.trigger.jobsEnded" = "%lld background commands ended";
 "chat.trigger.jobsFailed" = "%lld background commands ended with errors";
 "chat.trigger.prFollowNumber" = "PR #%lld follow-up";
+"chat.trigger.prFollowMany" = "%lld PR follow-ups";
 "chat.trigger.taskHandover" = "Handed over “%@”";
 "chat.trigger.secretAuthorized" = "Authorized secret “%@”";
 "chat.trigger.secretCancelled" = "Canceled secret “%@”";
-"chat.trigger.secretsUpdated.one" = "%lld secret updated";
-"chat.trigger.secretsUpdated.other" = "%lld secrets updated";
+"chat.trigger.secretsUpdated" = "%lld secrets updated";
 "chat.row.memberNoticeFrom" = "From %@’s %@";
 "chat.result.done" = "Done";
 "chat.result.asking" = "Needs input";
@@ -700,6 +749,22 @@
 "tool.verb.saveMcp.running" = "Saving MCP connection %@";
 "tool.verb.removeMcp.done" = "Remove MCP connection %@";
 "tool.verb.removeMcp.running" = "Removing MCP connection %@";
+"tool.verb.listReminders.done" = "Check reminders";
+"tool.verb.listReminders.running" = "Checking reminders";
+"tool.verb.saveReminder.done" = "Save reminder %@";
+"tool.verb.saveReminder.running" = "Saving reminder %@";
+"tool.verb.deleteReminder.done" = "Ask to delete reminders";
+"tool.verb.deleteReminder.running" = "Asking to delete reminders";
+"tool.verb.listEvents.done" = "Check the calendar";
+"tool.verb.listEvents.running" = "Checking the calendar";
+"tool.verb.saveEvent.done" = "Save event %@";
+"tool.verb.saveEvent.running" = "Saving event %@";
+"tool.verb.deleteEvent.done" = "Ask to delete an event";
+"tool.verb.deleteEvent.running" = "Asking to delete an event";
+"tool.verb.listShortcuts.done" = "Check shortcuts";
+"tool.verb.listShortcuts.running" = "Checking shortcuts";
+"tool.verb.runShortcut.done" = "Run shortcut %@";
+"tool.verb.runShortcut.running" = "Running shortcut %@";
 "tool.verb.browser.done" = "Browser: %@";
 "tool.verb.browser.running" = "Browser: %@";
 "tool.verb.computer.done" = "Computer: %@";
@@ -797,14 +862,13 @@
 "tasks.reason.failed" = "Error";
 "tasks.reason.todo" = "Waiting on you";
 "tasks.reason.ready" = "Can be finished";
-"tasks.reason.readyLine" = "Can be finished: %@";
 "tasks.reason.woke" = "Time’s up";
-"tasks.reason.wokeLine" = "Time’s up: %@";
 "tasks.reason.reply" = "New reply";
 "tasks.reason.running" = "Working";
 "tasks.reason.parked" = "Set aside";
 "tasks.reason.idle" = "Idle";
 "tasks.reason.done" = "Done";
+"tasks.reason.withLine" = "%1$@: %2$@";
 "tasks.section.other" = "Other tasks";
 "tasks.shelf.running" = "Running";
 "tasks.shelf.parked" = "Set aside";
@@ -871,7 +935,6 @@
 "chat.removedAssistant" = "This assistant was removed. Its chat is read-only.";
 "tasks.rename" = "Rename";
 "tasks.renameTitle" = "Rename task";
-"tasks.prMerged" = "PR #%@ merged";
 "tasks.section.asked" = "To start";
 "tasks.done.today" = "Today";
 "tasks.done.yesterday" = "Yesterday";
@@ -879,3 +942,12 @@
 "tasks.done.month" = "Last 30 days";
 "tasks.done.earlier" = "Earlier";
 "tasks.done.failed" = "Couldn’t load finished tasks";
+"share.title" = "Choose an assistant";
+"share.hint" = "It goes in the input box. Nothing is sent until you send it.";
+"share.saved" = "Added to %@’s input box";
+"share.savedHint" = "Open Gooko to look it over and send it";
+"share.failed" = "Couldn’t read what was shared";
+"share.noAssistants" = "No assistants yet";
+"share.noAssistantsHint" = "Open Gooko and pair it with your computer first";
+"share.unreadable.one" = "%lld item couldn’t be read. Choose an assistant to share the rest.";
+"share.unreadable.other" = "%lld items couldn’t be read. Choose an assistant to share the rest.";

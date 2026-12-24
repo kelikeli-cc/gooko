@@ -3,7 +3,6 @@
 // Pure: the root tests import this file.
 
 import type { ProjectedEntry } from "../../../../../src/protocol.ts";
-import { isRenderableInlineImageMime } from "../../files/resolver.ts";
 
 /** What a piece of the conversation is, as far as spacing goes. A routine's report reads like a reply; a pure decision receipt has no hover footer below it. */
 export type Rhythm = "user" | "assistant" | "decision" | "line";
@@ -39,22 +38,7 @@ export function rhythmChain(start: Rhythm | undefined): (next: Rhythm) => number
   };
 }
 
-/** The run cards a `notes` notice carries (src/sessions/result-cards.ts), for rhythm before they render. */
-export function runCardReplies(entry: Extract<ProjectedEntry, { readonly kind: "notice" }>): { reply: string; images: boolean; expanded: boolean }[] {
-  if (entry.notice.kind !== "notes" || !entry.notice.cards?.length) return [];
-  return entry.notice.cards.map((card) => {
-    const embeddedImages = Boolean(
-      card.embeddedFileIds?.some((id) => {
-        const file = card.files?.[id];
-        return Boolean(file && isRenderableInlineImageMime(file.mediaType));
-      }),
-    );
-    const images = (card.galleryIds?.length ?? 0) > 0 || embeddedImages;
-    const questions = (card.questions?.length ?? 0) > 0;
-    return {
-      reply: card.reply,
-      images,
-      expanded: card.state === "asking" || images || questions,
-    };
-  });
+/** Whether a notice holds a run card that stands open: spaced like a reply, where closed ones are quiet lines. */
+export function hasOpenRunCard(entry: Extract<ProjectedEntry, { readonly kind: "notice" }>): boolean {
+  return entry.notice.kind === "notes" && Boolean(entry.notice.cards?.some((card) => card.expanded));
 }

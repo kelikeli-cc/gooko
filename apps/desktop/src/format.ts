@@ -1,18 +1,20 @@
 // Shared presentation helpers for paths and connection status.
 
-import { stripGookoComments } from "../../../src/shared/gooko-comments.ts";
+import type { PrTone } from "../../../src/protocol.ts";
 import type { ConnectionStatus } from "./client.ts";
 import type { PlainMessageKey } from "./i18n.ts";
 
 /** Shortens /Users/<name>/... to ~/... for compact display. */
 export const shortHome = (path: string) => path.replace(/^\/Users\/[^/]+/, "~");
 
-/** Formats a byte count into a compact human-readable label (B / KB / MB). */
+/** Formats a byte count into a compact human-readable label (B / KB / MB / GB), without a `.0`. */
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "0 B";
   if (bytes < 1024) return `${Math.round(bytes)} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  const short = (value: number) => String(Number(value.toFixed(1)));
+  if (bytes < 1024 ** 2) return `${short(bytes / 1024)} KB`;
+  if (bytes < 1024 ** 3) return `${short(bytes / 1024 ** 2)} MB`;
+  return `${short(bytes / 1024 ** 3)} GB`;
 }
 
 /** A video's length as a player shows it: `0:46`, `12:05`, `1:02:03`. */
@@ -24,23 +26,6 @@ export function formatClock(ms: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
 
-/** Strips Gooko metadata comments and inline markdown syntax (links, images, `**`, `` ` ``, `#`) for clean single-line previews. */
-export const plainPreview = (text: string) =>
-  stripGookoComments(text.slice(0, 4096), { unclosed: true })
-    .replace(/(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g, " ")
-    .replace(/<br\s*\/?>/gi, " ")
-    .replace(/!\[([^[\]\n]*)\]\((?:[^()\s\n]|\([^()\s\n]*\))*\)/g, "$1")
-    .replace(/\[([^[\]\n]*)\]\((?:[^()\s\n]|\([^()\s\n]*\))*\)/g, "$1")
-    .replace(/!\[([^[\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*(?:\([^()\n]*)?$/g, "$1")
-    .replace(/\[([^[\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*(?:\([^()\n]*)?$/g, "$1")
-    .replace(/(?:^|\n)[ \t]*(?:#{1,6}\s+|>\s*|[-*+]\s+)/g, " ")
-    .replace(/(^|\s)#{1,6}\s+/g, "$1")
-    .replace(/(\*\*|~~)([^\n]*?)\1/g, "$2")
-    .replace(/(^|[^\w`])__([^\n`]+?)__(?=[^\w`]|$)/g, "$1$2")
-    .replace(/`([^`\n]+)`/g, "$1")
-    .replace(/\s+/g, " ")
-    .trim();
-
 const CONNECTION_STATUS_KEY: Partial<Record<ConnectionStatus, PlainMessageKey>> = {
   connected: "status.connected",
   connecting: "status.connecting",
@@ -51,19 +36,11 @@ const CONNECTION_STATUS_KEY: Partial<Record<ConnectionStatus, PlainMessageKey>> 
   "no-bridge": "status.noBridge",
 };
 
+/** Red once the server no longer accepts this device (only pairing again helps); quiet while it reconnects by itself. */
+export const connectionTone = (status: ConnectionStatus): "danger" | "neutral" =>
+  status === "revoked" || status === "unauthorized" || status === "fingerprint" ? "danger" : "neutral";
+
 export const connectionStatusKey = (status: ConnectionStatus): PlainMessageKey => CONNECTION_STATUS_KEY[status] ?? "status.connecting";
-
-export type PrTone = "open" | "draft" | "closed" | "merged" | "failed" | "pending";
-
-/** One color rule for a PR wherever it shows (sidebar, header, iOS mirrors it in PrTone.swift). */
-export function prTone(pr: { state: string; draft: boolean; checks?: "pass" | "fail" | "pending" }): PrTone {
-  const state = pr.state.toUpperCase();
-  if (state === "MERGED") return "merged";
-  if (state === "CLOSED") return "closed";
-  if (pr.checks === "fail") return "failed";
-  if (pr.checks === "pending") return "pending";
-  return pr.draft ? "draft" : "open";
-}
 
 const PR_STATE_KEY: Record<PrTone, PlainMessageKey> = {
   open: "session.prOpen",
@@ -73,6 +50,16 @@ const PR_STATE_KEY: Record<PrTone, PlainMessageKey> = {
   failed: "session.prChecksFailedState",
   pending: "session.prChecksPendingState",
 };
+
+/** The Badge tone of each. */
+export const PR_BADGE_TONE = {
+  open: "success",
+  draft: "neutral",
+  closed: "neutral",
+  merged: "purple",
+  failed: "warning",
+  pending: "neutral",
+} as const satisfies Record<PrTone, string>;
 
 /** The status a PR's color stands for, in words (for screen readers and hover titles). */
 export const prStateKey = (tone: PrTone): PlainMessageKey => PR_STATE_KEY[tone];

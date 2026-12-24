@@ -3,7 +3,7 @@
 // smoke test on copied state); the switch fast-forwards the live checkout and installs, the way back resets it.
 // A run moves on from the commit the server runs, which is the checkout's own unless the checkout was moved without a
 // restart (a `git pull`, or an update that stopped after its switch): then it is validated and restarted onto as well.
-import { compareReleases, releaseOfTag } from "../shared/version.ts";
+import { compareVersions, releaseOfTag } from "../shared/version.ts";
 import type { GitPort, PlanResult, ReleaseSource, UpdateOptions, UpdatePlan } from "./types.ts";
 
 export interface GitSourceParts {
@@ -92,10 +92,9 @@ export async function planUpdate(
 async function newerReleaseLine(git: GitPort, head: string, ref: string): Promise<boolean> {
   const target = releaseOfTag(ref);
   if (!target) return false;
-  const version = (release: { version: string }) => ({ version: release.version, build: 0 });
   return (await git.tagsAt(head)).some((tag) => {
     const here = releaseOfTag(tag);
-    return here !== undefined && compareReleases(version(target), version(here)) === 1;
+    return here !== undefined && compareVersions(target.version, here.version) === 1;
   });
 }
 

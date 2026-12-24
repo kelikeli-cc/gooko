@@ -8,6 +8,7 @@ extension ChatNode {
         case .text(let r, let layout): return .text(r.offsetBy(dx: dx, dy: dy), layout)
         case .symbol(let r, let name, let size, let weight, let color):
             return .symbol(r.offsetBy(dx: dx, dy: dy), name: name, size: size, weight: weight, color: color)
+        case .fileMark(let r, let icon): return .fileMark(r.offsetBy(dx: dx, dy: dy), icon)
         case .spinner(let r): return .spinner(r.offsetBy(dx: dx, dy: dy))
         case .code(let r, let node): return .code(r.offsetBy(dx: dx, dy: dy), node)
         case .table(let r, let node): return .table(r.offsetBy(dx: dx, dy: dy), node)

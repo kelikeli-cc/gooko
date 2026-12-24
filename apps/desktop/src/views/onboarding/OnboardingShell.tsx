@@ -64,7 +64,7 @@ export function OnboardingShell({ children, preview, stage, shotId, mark, onBack
           <LanguageSelect size="sm" xstyle={shellStyles.langSelect} />
           {offline && (
             <span role="status" {...stylex.props(shellStyles.offline)}>
-              <StatusText tone="warn">{t("status.offline")}</StatusText>
+              <StatusText>{t("status.offline")}</StatusText>
             </span>
           )}
         </div>

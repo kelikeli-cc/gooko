@@ -25,6 +25,10 @@ public protocol WebSocketHandle: Sendable {
 
 public protocol WebSocketDialer: Sendable {
     func dial(url: String, fingerprint: String, timeout: Duration) async throws -> any WebSocketHandle
+    /// Opens whatever certificate is shown and says which: only for `pair(digits:at:deviceName:)`.
+    func dialUnverified(
+        url: String, timeout: Duration
+    ) async throws -> (socket: any WebSocketHandle, fingerprint: String)
 }
 
 // MARK: - Live URLSession WebSocket Handle
@@ -139,12 +143,29 @@ public struct PinnedWebSocketDialer: WebSocketDialer, Sendable {
     public init() {}
 
     public func dial(url: String, fingerprint: String, timeout: Duration) async throws -> any WebSocketHandle {
+        try await open(url: url, delegate: PinnedTLSDelegate(.pinned(fingerprint)), timeout: timeout)
+    }
+
+    public func dialUnverified(
+        url: String, timeout: Duration
+    ) async throws -> (socket: any WebSocketHandle, fingerprint: String) {
+        let delegate = PinnedTLSDelegate(.learn)
+        let socket = try await open(url: url, delegate: delegate, timeout: timeout)
+        guard let fingerprint = delegate.presentedFingerprint else {
+            socket.close(code: .policyViolation)
+            throw TransportError.closedBeforeOpen(url: url, reason: "no certificate")
+        }
+        return (socket, fingerprint)
+    }
+
+    private func open(
+        url: String, delegate: PinnedTLSDelegate, timeout: Duration
+    ) async throws -> any WebSocketHandle {
         try Task.checkCancellation()
         guard let parsedURL = URL(string: url) else {
             throw TransportError.invalidURL(url)
         }
 
-        let delegate = PinnedTLSDelegate(expectedFingerprint: fingerprint)
         let config = URLSessionConfiguration.ephemeral
         config.waitsForConnectivity = false
         config.timeoutIntervalForRequest = 10
@@ -403,7 +424,7 @@ public actor GookoConnection {
 
     nonisolated public let events: AsyncStream<TransportEvent>
     private let eventContinuation: AsyncStream<TransportEvent>.Continuation
-    private let dialer: any WebSocketDialer
+    let dialer: any WebSocketDialer
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
@@ -504,64 +525,6 @@ public actor GookoConnection {
         eventContinuation.finish()
     }
 
-    /// Redeems a one-time pairing link and returns credentials ready to persist in Keychain.
-    public func pair(link: SafePairingLink, deviceName: String) async throws -> StoredPairing {
-        emitLog(L10n.t("log.pairingStart", link.urls.count))
-        let outcome = try await HappyEyeballsRacer.race(
-            urls: link.urls,
-            fingerprint: link.fp,
-            dialer: dialer
-        )
-        let socket = outcome.socket
-        defer { socket.close(code: .normalClosure) }
-
-        let pairText = try encodeClientMessage(.pair(code: link.code, name: deviceName))
-        try await socket.send(text: pairText)
-
-        let reply: ServerMessage = try await withTaskCancellationHandler {
-            try await withThrowingTaskGroup(of: ServerMessage.self) { group in
-                group.addTask {
-                    let localDecoder = JSONDecoder()
-                    while true {
-                        let raw = try await socket.receiveText()
-                        let data = Data(raw.utf8)
-                        guard let msg = try? localDecoder.decode(ServerMessage.self, from: data) else { continue }
-                        switch msg {
-                        case .paired, .pairFailed:
-                            return msg
-                        default:
-                            continue
-                        }
-                    }
-                }
-                group.addTask {
-                    try await Task.sleep(for: .seconds(15))
-                    socket.close(code: .goingAway)
-                    throw TransportError.handshakeTimeout(url: socket.url)
-                }
-                guard let first = try await group.next() else {
-                    throw TransportError.disconnected
-                }
-                group.cancelAll()
-                return first
-            }
-        } onCancel: {
-            socket.close(code: .goingAway)
-        }
-
-        switch reply {
-        case .paired(let deviceId, let token):
-            let ordered = [socket.url] + link.urls.filter { $0 != socket.url }
-            emitLog(L10n.t("log.pairingSuccess", deviceId))
-            return StoredPairing(urls: ordered, fp: link.fp, token: token, deviceId: deviceId, lastGoodURL: socket.url)
-        case .pairFailed(let reason):
-            emitLog(L10n.t("log.pairingRejected", reason))
-            throw TransportError.pairingFailed(reason)
-        default:
-            throw TransportError.pairingFailed(L10n.t("error.unexpectedReply"))
-        }
-    }
-
     private var initialSubscribeProvider: (@Sendable () async -> HelloSubscribe?)?
 
     public func setInitialSubscribeProvider(_ provider: (@Sendable () async -> HelloSubscribe?)?) {
@@ -581,8 +544,13 @@ public actor GookoConnection {
         return HTTPSMediaTarget(baseURL: baseURL, fingerprint: pairing.fp, token: pairing.token)
     }
 
-    public func start(with pairing: StoredPairing) {
+    /// The conversation someone is at without subscribing to it (`start(with:at:)`).
+    private var conversationAt: String?
+
+    /// `conversation`: what someone is looking at, when nothing is subscribed to (a reply on a notification).
+    public func start(with pairing: StoredPairing, at conversation: String? = nil) {
         self.pairing = pairing
+        self.conversationAt = conversation
         self.retryIndex = 0
         startPathMonitorIfNeeded()
         restartLoop()
@@ -758,7 +726,7 @@ public actor GookoConnection {
                 // Send `hello` ONLY on the single winning socket, piggybacking active subscription (-1 RTT) and presence state.
                 let initialSub = await initialSubscribeProvider?()
                 let helloState = isBackgrounded ? "away" : "focused"
-                let helloConvId = isBackgrounded ? nil : initialSub?.conversation
+                let helloConvId = isBackgrounded ? nil : initialSub?.conversation ?? conversationAt
                 let helloText = try encodeClientMessage(
                     .hello(
                         token: currentPairing.token, platform: .ios, subscribe: initialSub, state: helloState,
@@ -967,7 +935,7 @@ public actor GookoConnection {
         eventContinuation.yield(.statusChanged(newStatus))
     }
 
-    private func emitLog(_ text: String) {
+    func emitLog(_ text: String) {
         Self.logger.info("\(text, privacy: .public)")
         eventContinuation.yield(.log(ConnectionLogEntry(message: text)))
     }

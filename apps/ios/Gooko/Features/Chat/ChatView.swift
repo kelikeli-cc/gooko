@@ -25,18 +25,14 @@ public struct ChatView: View {
     @State private var unseenWhileScrolledUp = 0
     @State private var lastSeenBottomItemId: String?
     @State private var hasLiveReplyBelow = false
-    @State private var copiedToastNonce = 0
-    @State private var showCopiedToast = false
+    @State private var doneToastNonce = 0
+    @State private var doneToast: String?
     @State private var jumpRowId: String?
     @State private var jumpNonce = 0
-    @State private var showInChatSearch = false
-    @State private var inChatQuery = ""
-    @State private var inChatMatches: [SearchMessageHit] = []
-    @State private var inChatTotalMatches = 0
-    @State private var inChatMatchIndex = 0
-    @State private var inChatSearching = false
-    @State private var inChatJumpTask: Task<Void, Never>?
-    @FocusState private var isSearchFieldFocused: Bool
+    @State private var showHistory = false
+    @State private var historySearch = ChatHistorySearch()
+    @State private var keepsHistorySearch = false
+    @State private var historyJumpTask: Task<Void, Never>?
     @State private var safeFrame: CGRect = .zero
     @State private var listFrame: CGRect = .zero
     @State private var selectionText: ChatPresentedText?
@@ -49,7 +45,7 @@ public struct ChatView: View {
     @State private var autoPresentedDecisionCallId: String?
     @State private var submittingDecisionCallId: String?
     @State private var inFlightDecisionCallId: String?
-    @State private var queueEditor = ChatQueueEditor()
+    @State var queueEditor = ChatQueueEditor()
 
     @State private var sendHapticTick = 0
     @State private var warningHapticTick = 0
@@ -57,7 +53,7 @@ public struct ChatView: View {
     @State private var turnCompleteHapticTick = 0
     @State private var attentionHapticTick = 0
 
-    @State private var isInputFocused = false
+    @State var isInputFocused = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.switchConversation) private var switchConversation
 
@@ -83,7 +79,7 @@ public struct ChatView: View {
         appState.conversations.first(where: { $0.id == conversationId }) ?? viewModel.info
     }
 
-    private var isReadOnly: Bool { conversationInfo?.isReadOnly == true }
+    var isReadOnly: Bool { conversationInfo?.isReadOnly == true }
 
     private var assistantInfo: AssistantInfo? {
         appState.assistants.first(where: { $0.conversationId == conversationId })
@@ -187,16 +183,18 @@ public struct ChatView: View {
                     onNearTopEdgeChange: { isNearTopEdge = $0 },
                     onNeedOlder: { loadOlderHistoryIfNeeded() },
                     onContinue: { Task { await sendContinue() } },
-                    onSelectText: { selectionText = ChatPresentedText(text: $0) },
+                    onSelectText: { selectionText = $0 },
+                    onQuote: replyToQuote,
+                    onOpenQuote: { seq in Task { await jumpToSeq(seq) } },
                     onSaveAsTask: { text in
                         newTaskSeed = NewTaskSeed(
                             project: conversationInfo?.project,
                             who: conversationInfo?.kind == "assistant" ? conversationInfo?.id : nil,
                             text: text.trimmingCharacters(in: .whitespacesAndNewlines))
                     },
-                    onCopied: {
-                        copiedToastNonce += 1
-                        withAnimation(.snappy(duration: 0.2)) { showCopiedToast = true }
+                    onDone: { message in
+                        doneToastNonce += 1
+                        withAnimation(.snappy(duration: 0.2)) { doneToast = message }
                     }
                 )
                 .onGeometryChange(for: CGRect.self) {
@@ -247,18 +245,18 @@ public struct ChatView: View {
                         ChatQueueNoticeToast(message: queueNotice) {
                             if queueEditor.noticeMessage == queueNotice { queueEditor.noticeMessage = nil }
                         }
-                    } else if showCopiedToast {
-                        Label(L10n.t("common.copied"), systemImage: "checkmark")
+                    } else if let doneToast {
+                        Label(doneToast, systemImage: "checkmark")
                             .font(GookoFont.metaMedium)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
                             .glassEffect(.regular, in: .capsule)
                             .padding(.top, 8)
                             .motionTransition(.move(edge: .top).combined(with: .opacity))
-                            .task(id: copiedToastNonce) {
+                            .task(id: doneToastNonce) {
                                 try? await Task.sleep(for: .seconds(1.3))
                                 guard !Task.isCancelled else { return }
-                                withAnimation(.easeOut(duration: 0.2)) { showCopiedToast = false }
+                                withAnimation(.easeOut(duration: 0.2)) { self.doneToast = nil }
                             }
                     } else if viewModel.loadingHistory && isNearTopEdge {
                         ProgressView()
@@ -335,18 +333,12 @@ public struct ChatView: View {
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 6) {
-                    if showInChatSearch {
-                        inChatSearchBar
-                            .padding(.horizontal, 12)
-                            .padding(.top, 6)
-                            .motionTransition(.move(edge: .top).combined(with: .opacity))
-                    }
                     if appState.presentedStatus != .connected {
                         HStack(spacing: 10) {
                             if appState.presentedStatus.isTerminalError {
                                 Image(systemName: "exclamationmark.triangle.fill")
                                     .font(GookoFont.meta)
-                                    .foregroundStyle(.orange)
+                                    .foregroundStyle(AlertTone.unpaired.color)
                             } else if appState.presentedStatus == .connecting {
                                 ProgressView()
                                     .controlSize(.mini)
@@ -385,7 +377,6 @@ public struct ChatView: View {
                         .frame(maxWidth: .infinity)
                     }
                 }
-                .animation(.snappy(duration: 0.2), value: showInChatSearch)
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 6) {
@@ -450,7 +441,9 @@ public struct ChatView: View {
                                     }
                                 }
                             },
-                            onPreviewImages: { queueEditor.previewPayload = $0 }
+                            onPreviewImages: {
+                                ChatImageViewerController.present($0, at: $1, appState: appState)
+                            }
                         )
                     }
                     if let batch = activePendingDecisions {
@@ -515,6 +508,7 @@ public struct ChatView: View {
                             text: $draftText,
                             stagedAttachments: $stagedAttachments,
                             isInputFocused: $isInputFocused,
+                            maxAttachments: appState.uploadLimits.maxFiles,
                             isRunning: isGenerating,
                             // Stop also ends a compaction and drops what waits. A long-term conversation's compaction (after its
                             // run) shows only while something waits on it, and so does Stop.
@@ -523,6 +517,8 @@ public struct ChatView: View {
                             isConnected: appState.connectionStatus == .connected,
                             isSending: isSending || queueEditor.busyItemId != nil,
                             editingQueueItem: queueEditor.editingItem,
+                            quote: queueEditor.isEditing ? queueEditor.editingItem?.quote : draftQuote,
+                            onRemoveQuote: { appState.draftStore.setQuote(nil, for: conversationId) },
                             onSend: { Task { await performSend(mode: .prompt) } },
                             onQueue: { Task { await performSend(mode: .followUp) } },
                             onSaveQueueEdit: {
@@ -554,7 +550,9 @@ public struct ChatView: View {
                                 appState.draftStore.removeAttachment(id: id, for: conversationId)
                                 stagedAttachments = appState.draftStore.attachments(for: conversationId)
                             },
-                            onPreviewImages: { queueEditor.previewPayload = $0 }
+                            onPreviewImages: {
+                                ChatImageViewerController.present($0, at: $1, appState: appState)
+                            }
                         )
                         .syncComposerDraft(
                             store: appState.draftStore,
@@ -563,6 +561,12 @@ public struct ChatView: View {
                             stagedAttachments: $stagedAttachments,
                             isInputFocused: isInputFocused,
                             paused: queueEditor.isEditing
+                        )
+                        .modifier(
+                            SharedContentReceiver(
+                                appState: appState, conversationId: conversationId, text: $draftText,
+                                isInputFocused: $isInputFocused, paused: queueEditor.isEditing,
+                                attach: handlePickedFiles)
                         )
                         .task(
                             id: stagedAttachments.filter {
@@ -595,7 +599,7 @@ public struct ChatView: View {
                         title: title,
                         isReadOnly: isReadOnly,
                         other: otherAssistant,
-                        onSearch: toggleInChatSearch,
+                        onSearch: openHistory,
                         onLeave: { isInputFocused = false },
                         onOpenDetail: { showSessionDetail = true }
                     )
@@ -610,8 +614,8 @@ public struct ChatView: View {
                     .sharedBackgroundVisibility(.hidden)
                 } else {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button(action: toggleInChatSearch) { Image(systemName: "magnifyingglass") }
-                            .accessibilityLabel(L10n.t("chat.searchInChatA11y"))
+                        Button(action: openHistory) { Image(systemName: "magnifyingglass") }
+                            .accessibilityLabel(L10n.t("chat.history.title"))
                     }
                 }
             }
@@ -661,7 +665,7 @@ public struct ChatView: View {
                     appState.subscribe(conversation: conversationId)
                 }
                 defer {
-                    inChatJumpTask?.cancel()
+                    historyJumpTask?.cancel()
                     appState.unsubscribe(conversation: conversationId)
                 }
                 // A glimpse (the launch's Gooko under a notification tapped at launch) leaves its notifications.
@@ -684,46 +688,22 @@ public struct ChatView: View {
                 else { return }
                 appState.markRead(conversation: conversationId)
             }
-            .task(id: "\(showInChatSearch)|\(inChatQuery)") {
-                guard showInChatSearch else { return }
-                let trimmed = inChatQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty else {
-                    inChatJumpTask?.cancel()
-                    inChatMatches = []
-                    inChatTotalMatches = 0
-                    inChatMatchIndex = 0
-                    inChatSearching = false
-                    return
-                }
-                inChatSearching = true
-                try? await Task.sleep(for: .milliseconds(160))
-                guard !Task.isCancelled else { return }
-                let result = await appState.search(
-                    query: trimmed,
-                    scope: "conversation",
+            .sheet(isPresented: $showHistory, onDismiss: historyClosed) {
+                ChatHistorySheet(
+                    appState: appState,
                     conversationId: conversationId,
-                    kinds: ["message"],
-                    limit: 200
+                    assistantName: conversationInfo?.kind == "session" ? nil : conversationInfo?.title,
+                    search: $historySearch,
+                    onGoTo: goToRecord
                 )
-                guard !Task.isCancelled else { return }
-                inChatMatches = result.response.messages
-                inChatTotalMatches = result.response.totalMessages ?? result.response.messages.count
-                inChatMatchIndex = 0
-                inChatSearching = false
-                if let first = inChatMatches.first {
-                    await jumpToSeq(first.seq)
-                }
             }
             .sheet(item: $selectionText) { item in
-                ChatTextSelectionSheet(text: item.text)
+                ChatTextSelectionSheet(item: item, onQuote: replyToQuote)
             }
             .sheet(item: $newTaskSeed) { seed in
                 NewTaskSheet(appState: appState, seed: seed) { startedId, _ in
                     appState.pendingMentionConversationId = startedId
                 }
-            }
-            .fullScreenCover(item: $queueEditor.previewPayload) { payload in
-                QueueImagePreviewSheet(appState: appState, payload: payload)
             }
             .onChange(of: viewModel.queuedMessages) { _, newQueue in
                 queueEditor.reconcile(
@@ -748,44 +728,21 @@ public struct ChatView: View {
             .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: attentionHapticTick)
     }
 
-    @ViewBuilder
-    private var inChatSearchBar: some View {
-        ChatInChatSearchBar(
-            query: $inChatQuery,
-            isFocused: $isSearchFieldFocused,
-            isSearching: inChatSearching,
-            matchCount: inChatMatches.count,
-            totalMatches: inChatTotalMatches,
-            matchIndex: inChatMatchIndex,
-            onStepOlder: { stepInChatMatch(delta: 1) },
-            onStepNewer: { stepInChatMatch(delta: -1) },
-            onClose: toggleInChatSearch
-        )
-    }
-
-    private func toggleInChatSearch() {
+    private func openHistory() {
         isInputFocused = false
-        showInChatSearch.toggle()
-        isSearchFieldFocused = showInChatSearch
-        guard !showInChatSearch else { return }
-        inChatJumpTask?.cancel()
-        inChatJumpTask = nil
-        inChatQuery = ""
-        inChatMatches = []
-        inChatTotalMatches = 0
-        inChatMatchIndex = 0
-        inChatSearching = false
+        showHistory = true
     }
 
-    private func stepInChatMatch(delta: Int) {
-        guard !inChatSearching, !inChatMatches.isEmpty else { return }
-        UISelectionFeedbackGenerator().selectionChanged()
-        inChatMatchIndex = (inChatMatchIndex + delta + inChatMatches.count) % inChatMatches.count
-        let target = inChatMatches[inChatMatchIndex]
-        inChatJumpTask?.cancel()
-        inChatJumpTask = Task {
-            await jumpToSeq(target.seq)
-        }
+    /// Closed without going to a message: the next look starts afresh.
+    private func historyClosed() {
+        if !keepsHistorySearch { historySearch = ChatHistorySearch() }
+        keepsHistorySearch = false
+    }
+
+    private func goToRecord(_ seq: Int) {
+        keepsHistorySearch = true
+        historyJumpTask?.cancel()
+        historyJumpTask = Task { await jumpToSeq(seq) }
     }
 
     private func jumpToSeq(_ seq: Int) async {
@@ -818,13 +775,14 @@ public struct ChatView: View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.circle.fill")
                 .font(GookoFont.secondary)
-                .foregroundStyle(.orange)
+                .foregroundStyle(AlertTone.waiting.color)
             Text(message)
                 .font(GookoFont.meta)
                 .foregroundStyle(.primary)
             Spacer()
             if pendingRetryKey != nil,
-                pendingRetryText == Self.sendSignature(draftText, stagedAttachments.compactMap(\.uploadedFile))
+                pendingRetryText
+                    == Self.sendSignature(draftText, stagedAttachments.compactMap(\.uploadedFile), draftQuote)
             {
                 Button {
                     Task { await performSend(mode: isGenerating ? .followUp : .prompt) }
@@ -853,7 +811,7 @@ public struct ChatView: View {
             HStack {
                 Label(L10n.t("chat.undeliveredSteer"), systemImage: "exclamationmark.circle")
                     .font(GookoFont.metaSemibold)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(AlertTone.waiting.ink)
                 Spacer()
                 Button(L10n.t("common.dismiss")) {
                     appState.dismissInterrupted(conversation: conversationId)
@@ -868,7 +826,7 @@ public struct ChatView: View {
             }
         }
         .padding(12)
-        .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(AlertTone.waiting.color.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     // MARK: - Actions
@@ -881,10 +839,11 @@ public struct ChatView: View {
         let readyItems = stagedAttachments.filter { $0.uploadedFile != nil }
         let files = readyItems.compactMap(\.uploadedFile)
         let submittedIds = Set(readyItems.map(\.id))
+        let quote = draftQuote
         guard !trimmed.isEmpty || !files.isEmpty else { return }
 
-        // A retry reuses the key of the attempt that may have arrived, only for that same message (text and files).
-        let signature = Self.sendSignature(rawDraft, files)
+        // A retry reuses the key of the attempt that may have arrived, only for that same message (text, files, quote).
+        let signature = Self.sendSignature(rawDraft, files, quote)
         let retryKey = pendingRetryText == signature ? pendingRetryKey : nil
         let key = retryKey ?? UUID().uuidString
         // Shown in the conversation at once when it will start a turn there: not mid-turn or behind one still on its way
@@ -903,12 +862,14 @@ public struct ChatView: View {
         // The message leaves the composer at once (a failed send puts it back): the composer, the keyboard and the list
         // move together now instead of again after the round trip. A failure puts it back through the draft store, so it
         // is there even if the chat was left meanwhile.
-        if showsAtOnce { viewModel.addSending(key: key, text: trimmed, files: files) }
+        if showsAtOnce { viewModel.addSending(key: key, text: trimmed, files: files, quote: quote) }
         sendHapticTick += 1
         let store = appState.draftStore
         let conversationId = conversationId
         draftText = ""
         stagedAttachments.removeAll { submittedIds.contains($0.id) }
+        store.clearSubmitted(
+            for: conversationId, expectedText: rawDraft, submittedAttachmentIds: submittedIds, quote: quote)
         scrollToBottomTick += 1
         let putBack = {
             viewModel.removeSending(key: key)
@@ -916,10 +877,11 @@ public struct ChatView: View {
             if store.text(for: conversationId).isEmpty || store.text(for: conversationId) == rawDraft {
                 store.setText(rawDraft, for: conversationId)
                 if draftText.isEmpty { draftText = rawDraft }
+                if store.quote(for: conversationId) == nil { store.setQuote(quote, for: conversationId) }
             }
             let current = store.attachments(for: conversationId)
             let missing = readyItems.filter { item in !current.contains { $0.id == item.id } }
-            let room = ChatComposerBar.maxAttachments - current.count
+            let room = appState.uploadLimits.maxFiles - current.count
             if !missing.isEmpty, room > 0 {
                 store.setAttachments(Array(missing.prefix(room)) + current, for: conversationId)
             }
@@ -930,15 +892,13 @@ public struct ChatView: View {
             files.isEmpty ? nil : files.map { FileInputSpec(id: $0.id, name: $0.name) }
         let cmd: Command =
             switch mode {
-            case .prompt: .prompt(message: trimmed, fileIds: optFileIds)
-            case .followUp: .followUp(message: trimmed, fileIds: optFileIds)
+            case .prompt: .prompt(message: trimmed, fileIds: optFileIds, quote: quote)
+            case .followUp: .followUp(message: trimmed, fileIds: optFileIds, quote: quote)
             }
 
         let result = await appState.sendCommand(conversation: conversationId, command: cmd, key: key)
         switch result {
         case .accepted, .duplicate:
-            store.clearSubmitted(for: conversationId, expectedText: rawDraft, submittedAttachmentIds: submittedIds)
-            stagedAttachments = store.attachments(for: conversationId)
             pendingRetryKey = nil
             pendingRetryText = nil
             // Accepted without becoming a message (an extension handled it): don't leave it drawn.
@@ -992,8 +952,8 @@ public struct ChatView: View {
         }
     }
 
-    private static func sendSignature(_ text: String, _ files: [FileObject]) -> String {
-        ([text] + files.map { "\($0.id):\($0.name)" }).joined(separator: "\u{0}")
+    private static func sendSignature(_ text: String, _ files: [FileObject], _ quote: MessageQuote?) -> String {
+        ([text] + files.map { "\($0.id):\($0.name)" } + (quote.map { [$0.text] } ?? [])).joined(separator: "\u{0}")
     }
 
     /// "继续" after a failed turn, sent without touching whatever the user is typing in the composer.

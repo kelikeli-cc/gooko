@@ -11,6 +11,8 @@ import type { SettingsSnapshot } from "./types.ts";
 export const settingsKeys = {
   snapshot: ["settings", "snapshot"],
   automation: ["settings", "automation"],
+  macApps: ["settings", "mac-apps"],
+  macAppIcons: ["settings", "mac-app-icons"],
   secrets: ["settings", "secrets"],
   skills: ["settings", "skills"],
   routines: ["settings", "routines"],
@@ -20,6 +22,7 @@ export const settingsKeys = {
   serverUpdate: ["settings", "server-update"],
   setup: ["settings", "setup"],
   doctor: ["settings", "doctor"],
+  dataExport: ["settings", "data-export"],
   /** How the server on this Mac was installed. */
   localInstall: ["settings", "local-install"],
   /** This Mac's own desktop notifications switch (kept by the app, not the server). */

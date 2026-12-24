@@ -1,12 +1,14 @@
 // What the server works out for an entry from the entries stored before it:
-// how long a tool call took, how long a message's thinking took, and what a maintenance call changed. Every way an entry
+// how long a tool call took, how long a message's thinking took, what a maintenance call changed, and what the turn has
+// come to at it (its time, its receipts joined, the calls a stop broke off, what its wake-ups say together). Every way an entry
 // reaches a client must give the same: a whole page, a page that starts after the entry it depends on, one entry alone.
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fitToolArgs } from "../src/conversation-fit.ts";
-import { fitProjectedEntry, projectEntries } from "../src/entry-projection.ts";
+import { projectEntries } from "../src/entry-projection-batch.ts";
+import { fitProjectedEntry } from "../src/entry-projection-fit.ts";
 import type { ProjectedEntry } from "../src/protocol.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
 
@@ -244,4 +246,201 @@ test("a thought has no time without the two times it is counted between", (t) =>
   assert.equal(assistantOf(page.get("next-day")).thinkingMs, undefined);
   // The same when the page starts at the message after the untimed one.
   assert.equal(assistantOf(project(TEST_MAIN, store.entries(TEST_MAIN, 3)).get("after-untimed")).thinkingMs, 2000);
+});
+
+const wakeUp = (id: string, ms: number) => ({
+  id,
+  type: "custom_message",
+  customType: "gooko-job",
+  display: true,
+  timestamp: at(ms),
+  content: "A command ended.",
+});
+const compaction = (id: string, ms: number) => ({ id, type: "compaction", timestamp: at(ms), summary: "So far." });
+const call =
+  (id: string, ...callIds: string[]) =>
+  (ms: number) =>
+    assistant(
+      id,
+      ms,
+      callIds.map((callId) => toolCall(callId, "bash", { command: "ls" })),
+    );
+
+/**
+ * The page of these stored entries, after checking that every other way they reach a client says the same: each alone
+ * as it is stored (a live turn), and each alone later, with nothing counted yet (`entry_updated`, a page's edge).
+ */
+function everyWay(t: { after(fn: () => void): void }, name: string, id: string, entries: readonly { readonly id: string }[]) {
+  const later = setup(t, `${name}-later`);
+  later.store.appendEntries(id, entries);
+  for (const row of later.store.entries(id, 500).reverse()) {
+    const fresh = setup(t, `${name}-${row.seq}`);
+    fresh.store.appendEntries(id, entries);
+    assert.deepEqual(fresh.project(id, [row]).get(row.entryId), later.project(id).get(row.entryId), `${row.entryId} alone`);
+  }
+  const live = setup(t, `${name}-live`);
+  for (const entry of entries) {
+    const added = live.store.appendEntries(id, [entry]);
+    assert.deepEqual(live.project(id, added).get(entry.id), later.project(id).get(entry.id), `${entry.id} as it is stored`);
+  }
+  return later.project(id);
+}
+
+const turnMsOf = (page: ReadonlyMap<string, ProjectedEntry>, ...ids: string[]) =>
+  ids.map((id) => {
+    const entry = page.get(id);
+    assert.ok(entry?.kind === "assistant" || entry?.kind === "tool_result", id);
+    return entry.turnMs;
+  });
+
+test("each message and result says how long its turn has taken, from what the turn answers", (t) => {
+  const page = everyWay(t, "tally-time", TEST_MAIN, [
+    user("u1", 0, "Go."),
+    call("a1", "c1")(4000),
+    result("r1", 9000, "c1", "bash"),
+    assistant("a2", 9500, [{ type: "text", text: "Done." }], "stop"),
+    // Answered 16 minutes after it was sent: the turn counts from its first message.
+    user("u2", 20_000, "And again."),
+    call("a3", "c2")(20_000 + 16 * 60_000),
+    result("r2", 23_000 + 16 * 60_000, "c2", "bash"),
+    // Under a second says nothing.
+    user("u3", 2_000_000, "Thanks."),
+    assistant("a4", 2_000_900, [{ type: "text", text: "Sure." }], "stop"),
+  ]);
+  assert.deepEqual(turnMsOf(page, "a1", "r1", "a2"), [4000, 9000, 9500]);
+  assert.deepEqual(turnMsOf(page, "a3", "r2"), [undefined, 3000]);
+  assert.deepEqual(turnMsOf(page, "a4"), [undefined]);
+});
+
+test("a turn several wake-ups folded into counts from the first, not from the last", (t) => {
+  const page = everyWay(t, "tally-wake", TEST_MAIN, [
+    user("u1", 0, "Go."),
+    call("a1", "c1")(1000),
+    result("r1", 2000, "c1", "bash"),
+    wakeUp("w1", 60_000),
+    wakeUp("w2", 70_000),
+    assistant("a2", 75_000, [{ type: "text", text: "Both ended." }], "stop"),
+  ]);
+  assert.deepEqual(turnMsOf(page, "r1", "a2"), [2000, 15_000]);
+});
+
+const linesOf = (page: ReadonlyMap<string, ProjectedEntry>, ...ids: string[]) =>
+  ids.map((id) => {
+    const entry = page.get(id);
+    assert.ok(entry?.kind === "trigger", id);
+    return entry.lines;
+  });
+
+test("the last wake-up of a turn says what all of them do; one alone, or the next turn's, does not", (t) => {
+  const page = everyWay(t, "tally-lines", TEST_MAIN, [
+    user("u1", 0, "Go."),
+    wakeUp("w1", 1000),
+    // Not shown in a long-lived conversation: the wake-ups around it are still one row.
+    compaction("k1", 1500),
+    wakeUp("w2", 2000),
+    wakeUp("w3", 3000),
+    assistant("a1", 4000, [{ type: "text", text: "All ended." }], "stop"),
+    wakeUp("w4", 60_000),
+  ]);
+  assert.deepEqual(linesOf(page, "w1", "w2", "w3", "w4"), [undefined, [{ label: "jobs", count: 2 }], [{ label: "jobs", count: 3 }], undefined]);
+});
+
+test("a compaction shown between two wake-ups leaves the first on its own line, so the turn does not say it again", (t) => {
+  const page = everyWay(t, "tally-lines-compaction", "s-facts", [
+    user("u1", 0, "Go."),
+    wakeUp("w1", 1000),
+    compaction("k1", 2000),
+    wakeUp("w2", 3000),
+    wakeUp("w3", 4000),
+    assistant("a1", 9000, [{ type: "text", text: "Both ended." }], "stop"),
+  ]);
+  assert.deepEqual(linesOf(page, "w1", "w2", "w3"), [undefined, undefined, [{ label: "jobs", count: 2 }]]);
+  assert.deepEqual(turnMsOf(page, "a1"), [6000]);
+});
+
+test("a session compacted before its reply still counts from the message; compacted after work, what follows is a turn of its own", (t) => {
+  const page = everyWay(t, "tally-compaction", "s-facts", [
+    user("u1", 0, "Go."),
+    compaction("k1", 8000),
+    call("a1", "c1")(10_000),
+    result("r1", 12_000, "c1", "bash"),
+    compaction("k2", 20_000),
+    call("a2", "c2")(30_000),
+    result("r2", 32_000, "c2", "bash"),
+    // Compacted between two wake-ups: the apps fold only the second into the turn after it.
+    wakeUp("w1", 40_000),
+    compaction("k3", 50_000),
+    wakeUp("w2", 60_000),
+    assistant("a3", 65_000, [{ type: "text", text: "Both ended." }], "stop"),
+  ]);
+  assert.deepEqual(turnMsOf(page, "a1", "r1", "a2", "r2", "a3"), [10_000, 12_000, undefined, 2000, 5000]);
+});
+
+test("the wait for an answer to a card is not the turn's time", (t) => {
+  const { store, project } = setup(t, "tally-card");
+  const questions = [{ question: "Deploy to staging now?", options: [{ label: "Deploy" }, { label: "Wait" }] }];
+  const answered = result("r1", 63_000, "ask", "ask_user");
+  Object.assign(answered.message, { details: { status: "answered", answers: [{ question: "Deploy to staging now?", answer: "Deploy" }] } });
+  store.appendEntries(
+    TEST_MAIN,
+    [
+      user("u1", 0, "Go."),
+      assistant("a1", 3000, [toolCall("ask", "ask_user", { questions })]),
+      answered,
+      assistant("a2", 65_000, [{ type: "text", text: "Deployed." }], "stop"),
+    ],
+    undefined,
+    new Map([["ask", 60_000]]),
+  );
+  const page = project(TEST_MAIN);
+  assert.equal(resultOf(page.get("r1")).answers?.length, 1);
+  assert.deepEqual(turnMsOf(page, "a1", "r1", "a2"), [3000, 3000, 5000]);
+});
+
+test("a receipt holds what its turn changed of the same thing before, and nothing of another turn", (t) => {
+  const edit = (id: string, from: string, to: string) => toolCall(id, "edit", { path: "memory/preferences.md", oldText: from, newText: to });
+  const page = everyWay(t, "tally-receipts", TEST_MAIN, [
+    user("u1", 0, "Remember."),
+    assistant("a1", 1000, [edit("c1", "- Tabs", "- Spaces")]),
+    result("r1", 1100, "c1", "edit"),
+    assistant("a2", 2000, [edit("c2", "- Vim", "- Helix")]),
+    result("r2", 2100, "c2", "edit"),
+    user("u2", 3000, "One more."),
+    assistant("a3", 4000, [edit("c3", "- Bash", "- Zsh")]),
+    result("r3", 4100, "c3", "edit"),
+  ]);
+  const changes = (id: string) => resultOf(page.get(id)).receipt?.preview?.changes?.map((change) => change.added);
+  assert.deepEqual([changes("r1"), changes("r2"), changes("r3")], [["- Spaces"], ["- Spaces", "- Helix"], ["- Zsh"]]);
+});
+
+test("a stop names the calls it broke off: the last one, and one that failed without a word, not one that said why", (t) => {
+  const page = everyWay(t, "tally-stop", TEST_MAIN, [
+    user("u1", 0, "Go."),
+    call("a0", "earlier")(500),
+    result("r0", 600, "earlier", "bash", "", true),
+    call("a1", "quiet", "loud", "last")(1000),
+    result("r1", 1100, "quiet", "bash", "", true),
+    result("r2", 1200, "loud", "bash", "exit 1", true),
+    result("r3", 1300, "last", "bash", "Terminated", true),
+    assistant("a2", 1400, [], "aborted"),
+  ]);
+  assert.deepEqual(assistantOf(page.get("a2")).stop, { kind: "aborted", brokenOff: ["quiet", "last"] });
+});
+
+test("a turn's time and its broken-off calls survive an entry too large to send", (t) => {
+  const { store, project } = setup(t, "tally-large");
+  store.appendEntries(TEST_MAIN, [user("u1", 0, "Go."), call("a1", "c1")(4000), result("r1", 9000, "c1", "bash")]);
+  const page = project(TEST_MAIN);
+  const big = "x".repeat(32 * 1024);
+  const message = assistantOf(page.get("a1"));
+  const large = fitProjectedEntry({ ...message, parts: Array.from({ length: 20 }, () => ({ type: "text" as const, text: big })) });
+  assert.equal(assistantOf(large).tooLarge, true);
+  assert.equal(assistantOf(large).turnMs, 4000);
+  const nestedCalls = {
+    complete: true,
+    calls: Array.from({ length: 1200 }, (_, i) => ({ id: `${i}`, name: "bash", status: "error" as const, error: "e".repeat(512) })),
+  };
+  const largeResult = resultOf(fitProjectedEntry({ ...resultOf(page.get("r1")), nestedCalls }));
+  assert.equal(largeResult.tooLarge, true);
+  assert.equal(largeResult.turnMs, 9000);
 });

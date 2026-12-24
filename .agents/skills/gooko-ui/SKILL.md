@@ -44,7 +44,10 @@ The look and the rules are in `docs/design-system.md`; this is how to write the 
 
 - Components take `xstyle` for StyleX overrides (merged last); `className` is for a plain class name only.
 - Colors only from `theme/tokens.stylex.ts` (`colors`, `overlay`, `shadows`); the guard counts literals. `--accent`
-  is ink (near black or white); blue is `colors.link`.
+  is ink (near black or white). Neutral by default: when a color is allowed, and which one (red is rarely it), is the table in
+  `docs/design-system.md` §3. After changing a shared color in `styles/tokens.css`, run `pnpm colors:gen` for iOS.
+- A status dot is `<Dot tone>` or, on an avatar or an icon, `<WithDot tone>` (`components/ui/Dot.tsx`); which tone says what
+  and where it sits: `docs/design-system.md` §3.
 - A new color in `styles/tokens.css` is one line for both themes, `light-dark(<light>, <dark>)`; only a shadow gets a
   second value in the `:root.dark` block. Tints worked out in code (avatar initials) use `oklch()` inside
   `apps/desktop/src/theme/` so their lightness holds across hues (`scripts/guard.mjs` rejects color literals outside `theme/`).

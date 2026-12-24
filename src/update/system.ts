@@ -1,18 +1,20 @@
-// The real machine behind the update engine's ports: the release source (git and pnpm in the install's checkout, or
-// the app's copy of the server), the boot smoke test, the database backup, the live server's loopback control
+// The real machine behind the update engine's ports: the release source (git and pnpm in the install's checkout, the
+// app's copy of the server, or the server's own package), the boot smoke test, the database backup, the live server's loopback control
 // endpoint and the service manager.
 import { execFile, spawn } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { request } from "node:https";
 import { createServer } from "node:net";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { type GookoHome, toolEnv } from "../home.ts";
 import { tryLock } from "../lock.ts";
+import { readReleaseFile } from "../release.ts";
 import { appSource } from "./app-source.ts";
 import { INSTALL_DIR, readServiceInfo, type ServiceInfo } from "./control.ts";
 import { gitSource } from "./git-source.ts";
-import { ensureUpdateDirs, pruneUpdateFiles, saveReport, updatePaths } from "./report.ts";
+import { ensureUpdateDirs, newerDatabase, pruneUpdateFiles, saveReport, updatePaths } from "./report.ts";
+import { standaloneSource } from "./standalone-source.ts";
 import type { GitPort, LiveStatus, UpdatePorts } from "./types.ts";
 
 const SMOKE_TIMEOUT_MS = 90_000;
@@ -286,25 +288,35 @@ export function systemPorts(options: SystemOptions): UpdatePorts {
     }
   };
   const app = options.appSource;
+  /** The package this server runs from, `…/release`, when it is one. */
+  const standalone = !app && readReleaseFile(installDir)?.kind === "standalone" ? dirname(realpathSync(installDir)) : undefined;
+  const source = () => {
+    if (app) return appSource({ installed: installedHelper(serverDir), from: app, run, smoke });
+    if (standalone)
+      return standaloneSource({ installed: standalone, feed: process.env.GOOKO_SERVER_FEED, platform: `${process.platform}-${process.arch}`, run, smoke });
+    return gitSource({
+      git: gitPort(installDir, run),
+      pnpm: {
+        install: async (dir = installDir) => void (await run("pnpm", ["install", "--frozen-lockfile"], { cwd: dir })),
+        check: async (dir) => void (await run("pnpm", ["check"], { cwd: dir })),
+      },
+      smoke: (dir, sha) => smoke(process.execPath, dir, sha),
+      candidateDir: (sha) => join(paths.candidates, sha),
+    });
+  };
 
   return {
     clock: { now: () => Date.now(), sleep },
-    source: app
-      ? appSource({ installed: installedHelper(serverDir), from: app, run, smoke })
-      : gitSource({
-          git: gitPort(installDir, run),
-          pnpm: {
-            install: async (dir = installDir) => void (await run("pnpm", ["install", "--frozen-lockfile"], { cwd: dir })),
-            check: async (dir) => void (await run("pnpm", ["check"], { cwd: dir })),
-          },
-          smoke: (dir, sha) => smoke(process.execPath, dir, sha),
-          candidateDir: (sha) => join(paths.candidates, sha),
-        }),
+    source: source(),
     db: {
       async backup(id) {
         const target = join(paths.backups, `${id}.sqlite`);
         if (existsSync(database)) backupDatabase(database, target);
         return target;
+      },
+      async putAside(id) {
+        const file = newerDatabase(paths, id);
+        return existsSync(file) ? file : undefined;
       },
       prune: async () => pruneUpdateFiles(paths),
     },
@@ -328,16 +340,16 @@ export function systemPorts(options: SystemOptions): UpdatePorts {
           const live = join(installedHelper(serverDir), "Contents", "Resources", "server");
           if (info.mode !== "app" || !sameDir(info.installDir, live)) return `the service runs ${info.installDir}, not the app's copy (${live})`;
         } else if (!sameDir(info.installDir, installDir)) {
-          return `the service runs ${info.installDir}, not this checkout (${installDir}); run the update from there`;
+          return `the service runs ${info.installDir}, not ${standalone ? "this copy" : "this checkout"} (${installDir}); run the update from there`;
         }
         if (info.manager === "none") {
-          return "the server does not run under a service manager (launchd, or a supervisor declared with GOOKO_SERVICE_RESTART=signal), so it cannot be restarted";
+          return "the server does not run under a service manager (launchd, systemd, or a supervisor declared with GOOKO_SERVICE_RESTART=signal), so it cannot be restarted";
         }
         const pid = serverPid(serverDir);
         if (pid && (await insideProcessTree(pid, run))) return "an update cannot run inside the server's own process tree: it would be killed by the restart";
         if (app) return undefined;
         // Before anything is prepared: the tools every later step needs.
-        return run("pnpm", ["--version"], { cwd: installDir }).then(
+        return run(standalone ? "tar" : "pnpm", ["--version"], { cwd: installDir }).then(
           () => undefined,
           (error: Error) => error.message,
         );

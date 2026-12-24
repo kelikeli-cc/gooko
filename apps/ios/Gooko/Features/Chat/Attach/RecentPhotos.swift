@@ -21,12 +21,7 @@ enum RecentPhotos {
     /// for it is turned off (`PHPhotoLibraryPreventAutomaticLimitedAccessAlert`).
     @MainActor
     static func manageLimitedSelection() async {
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first {
-            $0.activationState == .foregroundActive
-        }
-        var top = scene?.keyWindow?.rootViewController
-        while let presented = top?.presentedViewController { top = presented }
-        guard let top else { return }
+        guard let top = UIViewController.topMost else { return }
         _ = await PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: top)
     }
 

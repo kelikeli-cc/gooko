@@ -4,30 +4,28 @@
 import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
+import { ScopeToggle } from "@/components/ScopeToggle";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toaster";
-import { ToggleGroup } from "@/components/ui/ToggleGroup";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconArrowRotateClockwise, IconCircleInfo, IconGlobe2, IconMacbook, IconSquareArrowTopRight, IconStopCircle } from "@/icons/central";
-import { type AutomationControlSettings, type GookoClient, type McpRoleScope, useClient } from "../client.ts";
+import { type AutomationControlSettings, type GookoClient, useClient } from "../client.ts";
 import { friendlyDeviceName } from "../deviceName.ts";
 import { shortHome } from "../format.ts";
 import { useHostPlace } from "../hostPlace.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { ControlSetupCard } from "./settings/ControlSetupCard.tsx";
-import { controlSteps } from "./settings/controlSetup.ts";
+import { controlSteps, driverElsewhere } from "./settings/controlSetup.ts";
 import { automationQuery, errorText, useAutomationAction, useQueryErrorNotice } from "./settings/queries.ts";
 import { SettingsFold } from "./settings/SettingsFold.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
 import { CardSkeleton } from "./settings/SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings/settings.styles.ts";
 import { useHasOtherPeople } from "./settings/useHasOtherPeople.ts";
-
-const ROLES = ["main", "session", "run"] as const;
 
 export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const t = useT();
@@ -52,7 +50,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const saving = save.isPending;
   const browserBusy = openBrowser.isPending ? "open" : closeBrowser.isPending ? "stop" : null;
 
-  const { isLocal, host } = useHostPlace(client);
+  const { isLocal, host, screenSharing } = useHostPlace(client);
   const serverHost = useClient(client, () => client.serverHost);
   const hostInfo = useClient(client, () => client.hostInfo);
   // The switches are the shared setup: the owner's to change, everyone's to see. A person's own browser is theirs.
@@ -83,10 +81,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
           if (!isLocal) {
             toast.success(t("automation.browserOpenedRemote", { host: res.host?.name || hostName }), {
               duration: 8000,
-              action: {
-                label: t("automation.screenSharing"),
-                onClick: () => void client.openScreenSharing(),
-              },
+              ...(screenSharing ? { action: { label: t("automation.screenSharing"), onClick: () => void client.openScreenSharing() } } : {}),
             });
           }
         },
@@ -102,24 +97,7 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
         <small {...stylex.props(settingsStyles.labelDesc)}>{t("mcp.scopeLabel")}</small>
       </span>
       <span {...stylex.props(settingsStyles.control)}>
-        <ToggleGroup<keyof McpRoleScope>
-          size="sm"
-          aria-label={t("mcp.scopeLabel")}
-          disabled={saving || !owner}
-          value={ROLES.filter((role) => current.scopes[role])}
-          onChange={(next) => {
-            const set = new Set(next);
-            updateControl(target, {
-              ...current,
-              scopes: { main: set.has("main"), session: set.has("session"), run: set.has("run") },
-            });
-          }}
-          items={[
-            { value: "main", label: t("mcp.scopeMain") },
-            { value: "session", label: t("mcp.scopeSession") },
-            { value: "run", label: t("mcp.scopeRun") },
-          ]}
-        />
+        <ScopeToggle disabled={saving || !owner} scopes={current.scopes} onChange={(scopes) => updateControl(target, { ...current, scopes })} />
       </span>
     </div>
   );
@@ -129,7 +107,14 @@ export function AutomationSettingsView({ client }: { client: GookoClient }) {
   const cuaPermsReady = Boolean(computer?.installed && computer.accessibility === true && computer.screenRecording === true);
   const steps = status ? controlSteps(status) : [];
   // Not usable yet: the owner has the steps above, anyone else is told whose they are.
-  const pending = steps.length === 0 ? undefined : owner ? t("automation.setup.afterSetup") : t("automation.setup.ownerSetsUp");
+  const pending =
+    status && driverElsewhere(status)
+      ? t("automation.setup.driverElsewhere", { host: hostName })
+      : steps.length === 0
+        ? undefined
+        : owner
+          ? t("automation.setup.afterSetup")
+          : t("automation.setup.ownerSetsUp");
 
   const openLoginBtn = browser && (
     <Button

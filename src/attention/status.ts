@@ -1,4 +1,4 @@
-// Pure conversation status function (D17) and change-detecting publisher (Codex `thread_status.rs` pattern).
+// Pure conversation status function and change-detecting publisher (Codex `thread_status.rs` pattern).
 // Single place that maps `{ running, openAttention }` -> `idle | running | waiting(on)`. A running conversation also says
 // since when (`runStartedAt`): a new run opening while another settles is a change the apps must hear about.
 
@@ -17,7 +17,7 @@ export interface StatusInput {
 }
 
 /**
- * Pure status computation (D17): running wins over waiting, except a run waiting on an `ask_user` card in its turn
+ * Pure status computation: running wins over waiting, except a run waiting on an `ask_user` card in its turn
  * (`askingInTurn`, src/conversation-asks.ts); otherwise open attention means waiting; else idle.
  */
 export function computeConversationStatus(input: StatusInput): ConversationPhaseStatus {

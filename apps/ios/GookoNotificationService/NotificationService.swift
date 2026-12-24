@@ -1,11 +1,13 @@
 import Foundation
+@preconcurrency import Intents
 @preconcurrency import UserNotifications
 
+/// Decrypts a push and gives it its assistant's picture and a reply field.
 final class NotificationService: UNNotificationServiceExtension, @unchecked Sendable {
     private let lock = NSLock()
     private var contentHandler: ((UNNotificationContent) -> Void)?
-    /// Immutable original content delivered if the extension times out before decryption completes.
-    private var fallbackContent: UNNotificationContent?
+    /// The best there is so far, delivered as it is if the time runs out.
+    private var content: UNNotificationContent?
 
     override func didReceive(
         _ request: UNNotificationRequest,
@@ -13,44 +15,50 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
     ) {
         lock.withLock {
             self.contentHandler = contentHandler
-            self.fallbackContent = request.content
+            self.content = request.content
         }
 
+        guard let decrypted = decryptIfPresent(userInfo: request.content.userInfo) else { return deliver() }
         let mutable = (request.content.mutableCopy() as? UNMutableNotificationContent) ?? UNMutableNotificationContent()
-        if let decrypted = decryptIfPresent(userInfo: mutable.userInfo) {
-            mutable.title = decrypted.title
-            mutable.body = decrypted.body
-            mutable.threadIdentifier = decrypted.conversationId
-            var updatedInfo = mutable.userInfo
-            updatedInfo["conversationId"] = decrypted.conversationId
-            updatedInfo["senderId"] = decrypted.senderId
-            updatedInfo["kind"] = decrypted.kind
-            mutable.userInfo = updatedInfo
-        }
+        mutable.title = decrypted.title
+        mutable.body = decrypted.body
+        mutable.threadIdentifier = decrypted.conversationId
+        mutable.categoryIdentifier = NotificationCategory.conversation
+        var updatedInfo = mutable.userInfo
+        updatedInfo["conversationId"] = decrypted.conversationId
+        updatedInfo["senderId"] = decrypted.senderId
+        updatedInfo["kind"] = decrypted.kind
+        mutable.userInfo = updatedInfo
+        lock.withLock { content = mutable }
 
-        finish(with: mutable)
+        // A task's notification keeps the app's icon: it has no picture of its own.
+        guard let assistant = SharedAssistants.load()?.assistants.first(where: { $0.id == decrypted.conversationId })
+        else { return deliver() }
+        // The picture shows only once the system has been told of the message (Apple, "Implementing communication
+        // notifications").
+        let message = AssistantDonation.incoming(from: assistant, as: decrypted.title)
+        message.donate { [self] _ in
+            if let intent = message.intent as? INSendMessageIntent, let pictured = try? mutable.updating(from: intent) {
+                lock.withLock { content = pictured }
+            }
+            deliver()
+        }
     }
 
     override func serviceExtensionTimeWillExpire() {
+        deliver()
+    }
+
+    private func deliver() {
         let pending: ((UNNotificationContent) -> Void, UNNotificationContent)? = lock.withLock {
-            guard let handler = contentHandler, let content = fallbackContent else { return nil }
-            contentHandler = nil
-            fallbackContent = nil
-            return (handler, content)
+            guard let contentHandler, let content else { return nil }
+            self.contentHandler = nil
+            self.content = nil
+            return (contentHandler, content)
         }
         if let (handler, content) = pending {
             handler(content)
         }
-    }
-
-    private func finish(with content: UNNotificationContent) {
-        let handler: ((UNNotificationContent) -> Void)? = lock.withLock {
-            let current = contentHandler
-            contentHandler = nil
-            fallbackContent = nil
-            return current
-        }
-        handler?(content)
     }
 
     private func decryptIfPresent(userInfo: [AnyHashable: Any]) -> PushPlaintextPayload? {

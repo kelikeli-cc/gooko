@@ -34,7 +34,7 @@ struct ChatTitleItem: View {
                         assistants.compactMap { conv in
                             appState.draftStore.draftPreview(for: conv.id)?.isEmpty == false ? conv.id : nil
                         }),
-                    blocking: TaskInbox.badgeCount(appState.tasks),
+                    waiting: appState.board.counts.waiting,
                     onSwitch: { switchConversation($0) },
                     onSearch: other == nil ? nil : onSearch,
                     onOpenInbox: { openTab(.inbox) },
@@ -83,10 +83,10 @@ struct ChatBackButton: View {
                 Text(unread > 99 ? "99+" : "\(unread)")
                     .font(GookoFont.badgeSemibold)
                     .monospacedDigit()
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Color(.systemBackground))
                     .padding(.horizontal, unread > 9 ? 5.5 : 0)
                     .frame(minWidth: 20, minHeight: 20)
-                    .background(Color.blue, in: Capsule())
+                    .background(AlertTone.new.color, in: Capsule())
             }
         }
         .accessibilityLabel(L10n.t("chat.backWithUnread", unread))
@@ -108,19 +108,7 @@ struct ChatSwitchButton: View {
             // Set in the glass as the title's own picture is.
             AssistantAvatar(conversation: other, spec: spec, font: GookoFont.secondarySemibold)
                 .frame(width: 32, height: 32)
-                // The dot stands clear of the picture, whatever its color.
-                .mask {
-                    Rectangle()
-                        .overlay(alignment: .topTrailing) {
-                            if other.unread {
-                                Circle().frame(width: 13, height: 13).offset(x: 2, y: -2).blendMode(.destinationOut)
-                            }
-                        }
-                        .compositingGroup()
-                }
-                .overlay(alignment: .topTrailing) {
-                    if other.unread { Circle().fill(.blue).frame(width: 9, height: 9) }
-                }
+                .alertDot(other.unread ? .new : nil, diameter: 32)
                 .frame(width: 44, height: 44)
                 .glassEffect(.regular.interactive(), in: .circle)
                 .overlay { Circle().strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5) }
@@ -139,8 +127,8 @@ struct ChatSwitcherMenu: View {
     let assistants: [ConversationInfo]
     let currentId: String
     let draftIds: Set<String>
-    /// What has stopped on the person (the inbox tab's red badge).
-    let blocking: Int
+    /// How many tasks wait on the person (the inbox tab's red badge).
+    let waiting: Int
     let onSwitch: (String) -> Void
     /// Search in this chat, when the bar has no button for it.
     let onSearch: (() -> Void)?
@@ -166,11 +154,11 @@ struct ChatSwitcherMenu: View {
         // Text only, no icons: an icon here would push these titles past the assistants' (the menu keeps a checkmark
         // column in front of every item).
         Section {
-            if let onSearch { Button(L10n.t("chat.searchInChatA11y"), action: onSearch) }
+            if let onSearch { Button(L10n.t("chat.history.title"), action: onSearch) }
             Button(action: onOpenInbox) {
                 Text(L10n.t("home.inbox"))
-                if blocking > 0 {
-                    Text(L10n.plural("chat.switcher.forYou", count: blocking))
+                if waiting > 0 {
+                    Text(L10n.plural("chat.switcher.forYou", count: waiting))
                 }
             }
             Button(L10n.t("tasks.new"), action: onNewTask)

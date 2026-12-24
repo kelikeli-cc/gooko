@@ -20,5 +20,8 @@ extension AppState {
         return ServerCompat.of(serverProtocol: hostInfo.protocol)
     }
 
+    /// Whether the host keeps what a message replies to: one before protocol 17 drops it without a word, so none is offered.
+    var hostTakesQuotes: Bool { hostInfo.map { ($0.protocol ?? 0) >= 17 } ?? true }
+
     public var isOwner: Bool { selfInfo?.user?.role == "owner" }
 }

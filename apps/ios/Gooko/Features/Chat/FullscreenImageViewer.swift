@@ -2,17 +2,23 @@ import UIKit
 
 /// One image entry in the conversation's horizontal full-screen gallery.
 struct ChatGalleryItem: Sendable {
-    let rowId: String
-    let indexInRow: Int
+    /// Where in the conversation it is; empty for one that is not in a message (yet).
+    var rowId = ""
+    var indexInRow = 0
     let source: ChatImageSource
+    /// What is here of a picture the host may not have yet (one still being sent), shown until its file is in.
+    var preview: UIImage?
 }
 
 /// Telegram / Apple Photos style full-screen horizontal gallery viewer presented directly from UIKit with:
 /// - Horizontal paging across all images in the conversation with a 20 pt inter-page gutter and `i / N` glass pill
 /// - Hero zoom transition out of the tapped thumbnail and dynamically back into whichever image is active on dismiss
 /// - Guaranteed `.lightContent` status bar over the dark backdrop (never black-on-black)
-/// - Single tap to toggle chrome + status bar, per-page double tap & 5x pinch zoom, interactive vertical drag to dismiss
+/// - A tap goes one step back: out of a zoom, else out of the viewer; also a vertical drag or pinching the picture small
+/// - Per-page double tap & 5x pinch zoom, with the buttons out of the way while zoomed in
+/// - What can be done with the picture in one menu, the one its file has everywhere
 /// - Seamless background upgrade to 2560 px HD and neighbor preloading
+/// - A tall picture opens as wide as the page, at its top, and scrolls (`ImageViewerLayout`)
 @MainActor
 final class ChatImageViewerController: UIViewController, UICollectionViewDataSource, UICollectionViewDelegate,
     UIGestureRecognizerDelegate
@@ -22,6 +28,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     private let appState: AppState
     private let items: [ChatGalleryItem]
     private var currentIndex: Int
+    private let initialIndex: Int
     private let initialImage: UIImage?
     private let sourceViewProvider: (ChatGalleryItem) -> ChatImageNodeView?
 
@@ -32,12 +39,12 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     private let topBar = UIView()
     private let closeButton = UIButton(type: .system)
     private let counterPill = UIButton(type: .system)
-    private let copyButton = UIButton(type: .system)
-    private let shareButton = UIButton(type: .system)
+    private let moreButton = UIButton(type: .system)
 
     private lazy var dismissPan = UIPanGestureRecognizer(target: self, action: #selector(handleDismissPan(_:)))
-    private var copyResetTask: Task<Void, Never>?
+    private var doneResetTask: Task<Void, Never>?
     private var prefetchTasks: [Int: Task<Void, Never>] = [:]
+    /// Whole pictures, of the current page and the ones beside it.
     private var loadedImages: [Int: UIImage] = [:]
 
     /// Thumbnail currently hidden via `alpha = 0` during hero open, vertical drag, or hero close.
@@ -48,7 +55,10 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     private var isRelayouting = false
     private var hasAnimatedIn = false
     private var isDismissing = false
+    /// While zoomed in, the picture has the screen to itself.
     private var chromeHidden = false
+    /// When the pages last moved under a finger or by their own momentum.
+    private var lastPagedAt: CFTimeInterval = 0
     private var darkStatusBar = true
     private var dragStartFrame: CGRect = .zero
 
@@ -56,22 +66,28 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         appState: AppState,
         items: [ChatGalleryItem],
         initialIndex: Int,
-        initialImage: UIImage?,
-        sourceViewProvider: @escaping (ChatGalleryItem) -> ChatImageNodeView?
+        initialImage: UIImage? = nil,
+        sourceViewProvider: @escaping (ChatGalleryItem) -> ChatImageNodeView? = { _ in nil }
     ) {
         self.appState = appState
         self.items = items
         let clampedIndex = max(0, min(initialIndex, max(0, items.count - 1)))
         self.currentIndex = clampedIndex
+        self.initialIndex = clampedIndex
         self.initialImage = initialImage
         self.sourceViewProvider = sourceViewProvider
-        if let initialImage {
-            self.loadedImages[clampedIndex] = initialImage
-        }
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .overFullScreen
         modalPresentationCapturesStatusBarAppearance = true
         overrideUserInterfaceStyle = .dark
+    }
+
+    /// Shows pictures that are not in a message yet (staged or queued) from SwiftUI, over the keyboard's place.
+    static func present(_ items: [ChatGalleryItem], at index: Int, appState: AppState) {
+        guard let window = UIWindow.current, let presenter = window.topPresenter else { return }
+        window.endEditing(true)
+        presenter.present(
+            ChatImageViewerController(appState: appState, items: items, initialIndex: index), animated: false)
     }
 
     @available(*, unavailable)
@@ -95,9 +111,14 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
 
     private var currentImage: UIImage? {
         if let active = activePageCell()?.currentImage { return active }
-        if let cached = loadedImages[currentIndex] { return cached }
-        if let item = currentItem { return appState.fileCache.anyCachedImage(for: item.source.cacheKey) }
-        return nil
+        return loadedImages[currentIndex] ?? preview(at: currentIndex)
+    }
+
+    /// What there is of a picture until the whole one is in.
+    private func preview(at index: Int) -> UIImage? {
+        guard items.indices.contains(index) else { return nil }
+        if index == initialIndex, let initialImage { return initialImage }
+        return items[index].preview ?? appState.fileCache.anyCachedImage(for: items[index].source.cacheKey)
     }
 
     private var pageStride: CGFloat {
@@ -144,8 +165,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         topBar.frame = CGRect(x: 0, y: safeTop + 6, width: view.bounds.width, height: 44)
         let btnSize: CGFloat = 42
         closeButton.frame = CGRect(x: 16, y: 1, width: btnSize, height: btnSize)
-        shareButton.frame = CGRect(x: view.bounds.width - 16 - btnSize, y: 1, width: btnSize, height: btnSize)
-        copyButton.frame = CGRect(x: shareButton.frame.minX - 10 - btnSize, y: 1, width: btnSize, height: btnSize)
+        moreButton.frame = CGRect(x: view.bounds.width - 16 - btnSize, y: 1, width: btnSize, height: btnSize)
         layoutCounterPill()
 
         if view.bounds.size != lastLaidOutSize, view.bounds.width > 0, view.bounds.height > 0 {
@@ -173,8 +193,8 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        copyResetTask?.cancel()
-        copyResetTask = nil
+        doneResetTask?.cancel()
+        doneResetTask = nil
         for task in prefetchTasks.values { task.cancel() }
         prefetchTasks.removeAll()
         appState.fileCache.clearPinned()
@@ -191,13 +211,10 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         topBar.alpha = 0
         view.addSubview(topBar)
 
-        configureCircleGlassButton(
-            closeButton, symbol: "xmark", accessibility: L10n.t("common.close"), action: #selector(closeTapped))
-        configureCircleGlassButton(
-            copyButton, symbol: "doc.on.doc", accessibility: L10n.t("media.copyImage"), action: #selector(copyTapped))
-        configureCircleGlassButton(
-            shareButton, symbol: "square.and.arrow.up", accessibility: L10n.t("media.shareImage"),
-            action: #selector(shareTapped))
+        configureCircleGlassButton(closeButton, symbol: "xmark", accessibility: L10n.t("common.close"))
+        closeButton.addTarget(self, action: #selector(closeTapped), for: .touchUpInside)
+        configureCircleGlassButton(moreButton, symbol: "ellipsis", accessibility: L10n.t("common.more"))
+        moreButton.showsMenuAsPrimaryAction = true
 
         var pillConfig = UIButton.Configuration.glass()
         pillConfig.baseForegroundColor = .white
@@ -208,21 +225,22 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         counterPill.alpha = 0
         counterPill.isHidden = items.count <= 1
 
-        [closeButton, copyButton, shareButton].forEach(topBar.addSubview)
+        [closeButton, moreButton].forEach(topBar.addSubview)
         view.addSubview(counterPill)
     }
 
-    private func configureCircleGlassButton(_ button: UIButton, symbol: String, accessibility: String, action: Selector)
-    {
+    private static func buttonSymbol(_ name: String) -> UIImage? {
+        UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
+    }
+
+    private func configureCircleGlassButton(_ button: UIButton, symbol: String, accessibility: String) {
         var config = UIButton.Configuration.glass()
-        config.image = UIImage(
-            systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold))
+        config.image = Self.buttonSymbol(symbol)
         config.baseForegroundColor = .white
         config.cornerStyle = .capsule
         config.contentInsets = .zero
         button.configuration = config
         button.accessibilityLabel = accessibility
-        button.addTarget(self, action: action, for: .touchUpInside)
     }
 
     private func layoutCounterPill() {
@@ -240,9 +258,9 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     }
 
     private func updateCounterAndActions() {
-        let hasImage = currentImage != nil
-        copyButton.isHidden = !hasImage
-        shareButton.isHidden = !hasImage
+        let file = currentImage == nil ? nil : currentFile
+        moreButton.isHidden = file == nil
+        moreButton.menu = file.map { actions.menu(for: $0) }
 
         if items.count > 1 {
             counterPill.isHidden = false
@@ -283,7 +301,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
     private func animateIn() {
         view.layoutIfNeeded()
         let startImage = initialImage ?? currentImage
-        let targetFrame = fittedFrame(for: startImage)
+        let targetFrame = restFrame(for: startImage)
 
         guard let image = startImage,
             let item = currentItem,
@@ -342,10 +360,12 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         darkStatusBar = false
 
         let activeCell = activePageCell()
-        let startRect = currentRect ?? activeCell?.imageFrame(in: view) ?? fittedFrame(for: currentImage)
+        let startRect = currentRect ?? activeCell?.imageFrame(in: view) ?? restFrame(for: currentImage)
         let sourceInfo = currentItem.flatMap { sourceFrameInView(for: $0) }
 
-        guard let image = currentImage, let sourceInfo, view.bounds.intersects(sourceInfo.frame) else {
+        // A tall picture fades where it is: it may be scrolled far from the top that the thumbnail shows.
+        let isTall = currentItem?.source.isTall ?? false
+        guard !isTall, let image = currentImage, let sourceInfo, view.bounds.intersects(sourceInfo.frame) else {
             let throwY: CGFloat = abs(velocity.y) > 80 ? max(-240, min(240, velocity.y * 0.16)) : 0
             UIView.animate(withDuration: 0.22, delay: 0, options: .curveEaseIn) {
                 self.backdropView.alpha = 0
@@ -401,18 +421,11 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         animator.startAnimation()
     }
 
-    private func fittedFrame(for image: UIImage?) -> CGRect {
-        guard let size = image?.size, size.width > 0, size.height > 0, view.bounds.width > 0 else {
-            return view.bounds
-        }
-        let scale = min(view.bounds.width / size.width, view.bounds.height / size.height)
-        let fitted = CGSize(width: size.width * scale, height: size.height * scale)
-        return CGRect(
-            x: (view.bounds.width - fitted.width) / 2,
-            y: (view.bounds.height - fitted.height) / 2,
-            width: fitted.width,
-            height: fitted.height
-        )
+    /// Where the current picture is when its page opens.
+    private func restFrame(for image: UIImage?) -> CGRect {
+        ImageViewerLayout(
+            page: view.bounds.size, safeArea: view.safeAreaInsets, isTall: currentItem?.source.isTall ?? false
+        ).frame(of: image?.size ?? .zero)
     }
 
     // MARK: - Pager DataSource & Delegate
@@ -432,14 +445,18 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
             as! ImageGalleryPageCell
         let index = indexPath.item
         let item = items[index]
-        let preview = loadedImages[index] ?? appState.fileCache.anyCachedImage(for: item.source.cacheKey)
+        let whole = loadedImages[index]
         cell.configure(
             appState: appState,
             source: item.source,
-            initialImage: preview,
+            initialImage: whole ?? preview(at: index),
+            isWhole: whole != nil,
             horizontalInset: Self.pageGap / 2,
-            onSingleTap: { [weak self] in self?.toggleChrome() },
-            onPinchDismiss: { [weak self] in self?.dismissAnimated() },
+            pagerIsStill: { [weak self] in
+                self.map { CACurrentMediaTime() - $0.lastPagedAt > 0.15 } ?? false
+            },
+            onClose: { [weak self] in self?.dismissAnimated() },
+            onZoomedChange: { [weak self] zoomed in self?.setChromeHidden(zoomed) },
             onImageReady: { [weak self] image in
                 guard let self else { return }
                 if abs(index - self.currentIndex) <= 1 {
@@ -455,6 +472,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard !isRelayouting, scrollView === pagerView, pageStride > 0, !items.isEmpty else { return }
+        lastPagedAt = CACurrentMediaTime()
         let page = max(0, min(items.count - 1, Int(round(scrollView.contentOffset.x / pageStride))))
         guard page != currentIndex else { return }
         let previousIndex = currentIndex
@@ -463,8 +481,8 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         {
             prevCell.resetZoom()
         }
-        copyResetTask?.cancel()
-        updateCopyButtonIcon(copied: false)
+        doneResetTask?.cancel()
+        setMoreButtonIcon(done: false)
         updateCounterAndActions()
         evictDistantLoadedImages(keepingAround: page)
         prefetchNeighbors(around: page)
@@ -515,9 +533,9 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
 
     // MARK: - Gestures & Actions
 
-    private func toggleChrome() {
-        guard !isDismissing else { return }
-        chromeHidden.toggle()
+    private func setChromeHidden(_ hidden: Bool) {
+        guard !isDismissing, hidden != chromeHidden else { return }
+        chromeHidden = hidden
         UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseInOut, .allowUserInteraction]) {
             let alpha: CGFloat = self.chromeHidden ? 0 : 1
             self.topBar.alpha = alpha
@@ -536,7 +554,15 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
             active.isAtMinimumZoom
         else { return false }
         let velocity = dismissPan.velocity(in: view)
-        return abs(velocity.y) > abs(velocity.x)
+        return abs(velocity.y) > abs(velocity.x) && !active.scrolls(toward: velocity.y)
+    }
+
+    /// A tall page scrolls only once the drag turned out not to be one that closes the viewer (past its first or last line).
+    func gestureRecognizer(
+        _ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
+    ) -> Bool {
+        guard gesture === dismissPan, let active = activePageCell() else { return false }
+        return active.isTall && active.owns(other)
     }
 
     @objc private func handleDismissPan(_ gesture: UIPanGestureRecognizer) {
@@ -545,7 +571,7 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         switch gesture.state {
         case .began:
             dragStartFrame = active.imageFrameInScrollView()
-            if let item = currentItem, let sourceInfo = sourceFrameInView(for: item) {
+            if !active.isTall, let item = currentItem, let sourceInfo = sourceFrameInView(for: item) {
                 setHiddenSourceView(sourceInfo.view)
             }
             if !chromeHidden {
@@ -558,14 +584,18 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         case .changed:
             let progress = min(1, abs(translation.y) / 260)
             let scale = 1 - progress * 0.20
-            let w = dragStartFrame.width * scale
-            let h = dragStartFrame.height * scale
-            let cx = dragStartFrame.midX + translation.x * 0.55
-            let cy = dragStartFrame.midY + translation.y
-            active.applyDragFrame(
-                CGRect(x: cx - w / 2, y: cy - h / 2, width: w, height: h),
-                cornerRadius: progress * 12
-            )
+            if active.isTall {
+                active.applyDrag(CGPoint(x: translation.x * 0.55, y: translation.y), scale: scale)
+            } else {
+                let w = dragStartFrame.width * scale
+                let h = dragStartFrame.height * scale
+                let cx = dragStartFrame.midX + translation.x * 0.55
+                let cy = dragStartFrame.midY + translation.y
+                active.applyDragFrame(
+                    CGRect(x: cx - w / 2, y: cy - h / 2, width: w, height: h),
+                    cornerRadius: progress * 12
+                )
+            }
             let backdropAlpha = max(0, 1 - progress * 0.95)
             backdropView.alpha = backdropAlpha
             let wantDarkStatus = backdropAlpha > 0.35
@@ -583,7 +613,11 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
             } else {
                 darkStatusBar = true
                 let animator = UIViewPropertyAnimator(duration: 0.34, dampingRatio: 0.84) {
-                    active.applyDragFrame(self.dragStartFrame, cornerRadius: 0)
+                    if active.isTall {
+                        active.applyDrag(.zero, scale: 1)
+                    } else {
+                        active.applyDragFrame(self.dragStartFrame, cornerRadius: 0)
+                    }
                     self.backdropView.alpha = 1
                     let chromeAlpha: CGFloat = self.chromeHidden ? 0 : 1
                     self.topBar.alpha = chromeAlpha
@@ -605,303 +639,37 @@ final class ChatImageViewerController: UIViewController, UICollectionViewDataSou
         dismissAnimated()
     }
 
-    @objc private func copyTapped() {
-        guard let image = currentImage else { return }
-        UIPasteboard.general.image = image
+    override func accessibilityPerformEscape() -> Bool {
+        dismissAnimated()
+        return true
+    }
+
+    /// The picture's file, which the menu acts on, not the picture as it was decoded for this screen; nil for
+    /// one the host does not have yet.
+    private var currentFile: HostFile? { currentItem.flatMap { HostFile(image: $0.source) } }
+
+    private var actions: HostFileActions {
+        HostFileActions(
+            appState: appState, presenter: { [weak self] in self?.presentedViewController ?? self },
+            done: { [weak self] message in self?.showDone(message) })
+    }
+
+    private func showDone(_ message: String) {
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        updateCopyButtonIcon(copied: true)
-        copyResetTask?.cancel()
-        copyResetTask = Task { [weak self] in
+        UIAccessibility.post(notification: .announcement, argument: message)
+        setMoreButtonIcon(done: true)
+        doneResetTask?.cancel()
+        doneResetTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled else { return }
-            self?.updateCopyButtonIcon(copied: false)
+            self?.setMoreButtonIcon(done: false)
         }
     }
 
-    private func updateCopyButtonIcon(copied: Bool) {
-        guard var config = copyButton.configuration else { return }
-        config.image = UIImage(
-            systemName: copied ? "checkmark" : "doc.on.doc",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .semibold)
-        )
-        copyButton.configuration = config
-    }
-
-    @objc private func shareTapped() {
-        guard let image = currentImage else { return }
-        let sheet = UIActivityViewController(activityItems: [image], applicationActivities: nil)
-        sheet.popoverPresentationController?.sourceView = shareButton
-        sheet.popoverPresentationController?.sourceRect = shareButton.bounds
-        present(sheet, animated: true)
-    }
-}
-
-/// One zoomable, lazily HD-upgraded page inside `ChatImageViewerController`'s horizontal pager.
-@MainActor
-private final class ImageGalleryPageCell: UICollectionViewCell, UIScrollViewDelegate {
-    static let reuseId = "ImageGalleryPageCell"
-
-    private let zoomScrollView = UIScrollView()
-    private let imageView = UIImageView()
-    private let spinner = UIActivityIndicatorView(style: .large)
-    private let failureStack = UIStackView()
-
-    private weak var appState: AppState?
-    private var source: ChatImageSource?
-    private var horizontalInset: CGFloat = 10
-    private var loadTask: Task<Void, Never>?
-    private var onSingleTap: (() -> Void)?
-    private var onPinchDismiss: (() -> Void)?
-    private var onImageReady: ((UIImage) -> Void)?
-    private var pinchDismissArmed = false
-
-    private(set) var currentImage: UIImage?
-
-    var isAtMinimumZoom: Bool {
-        zoomScrollView.zoomScale <= zoomScrollView.minimumZoomScale + 0.01
-    }
-
-    var imageCornerRadius: CGFloat {
-        imageView.layer.cornerRadius
-    }
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        backgroundColor = .clear
-        contentView.backgroundColor = .clear
-
-        zoomScrollView.delegate = self
-        zoomScrollView.minimumZoomScale = 1
-        zoomScrollView.maximumZoomScale = 5
-        zoomScrollView.showsVerticalScrollIndicator = false
-        zoomScrollView.showsHorizontalScrollIndicator = false
-        zoomScrollView.contentInsetAdjustmentBehavior = .never
-        zoomScrollView.backgroundColor = .clear
-        contentView.addSubview(zoomScrollView)
-
-        imageView.contentMode = .scaleAspectFit
-        imageView.clipsToBounds = true
-        zoomScrollView.addSubview(imageView)
-
-        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap(_:)))
-        doubleTap.numberOfTapsRequired = 2
-        zoomScrollView.addGestureRecognizer(doubleTap)
-
-        let singleTap = UITapGestureRecognizer(target: self, action: #selector(handleSingleTap))
-        singleTap.require(toFail: doubleTap)
-        zoomScrollView.addGestureRecognizer(singleTap)
-
-        spinner.color = .white
-        spinner.hidesWhenStopped = true
-        contentView.addSubview(spinner)
-
-        configureFailureView()
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func prepareForReuse() {
-        super.prepareForReuse()
-        loadTask?.cancel()
-        loadTask = nil
-        source = nil
-        currentImage = nil
-        imageView.image = nil
-        imageView.layer.cornerRadius = 0
-        zoomScrollView.zoomScale = 1
-        spinner.stopAnimating()
-        failureStack.isHidden = true
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        let viewport = contentView.bounds.insetBy(dx: horizontalInset, dy: 0)
-        let sizeChanged = zoomScrollView.frame.size != viewport.size
-        zoomScrollView.frame = viewport
-        spinner.center = CGPoint(x: viewport.midX, y: viewport.midY)
-        failureStack.center = CGPoint(x: viewport.midX, y: viewport.midY)
-        if sizeChanged && !isAtMinimumZoom {
-            zoomScrollView.zoomScale = zoomScrollView.minimumZoomScale
-        }
-        if sizeChanged || isAtMinimumZoom {
-            layoutRestImage()
-        }
-    }
-
-    func configure(
-        appState: AppState,
-        source: ChatImageSource,
-        initialImage: UIImage?,
-        horizontalInset: CGFloat,
-        onSingleTap: @escaping () -> Void,
-        onPinchDismiss: @escaping () -> Void,
-        onImageReady: @escaping (UIImage) -> Void
-    ) {
-        loadTask?.cancel()
-        self.appState = appState
-        self.source = source
-        self.horizontalInset = horizontalInset
-        self.onSingleTap = onSingleTap
-        self.onPinchDismiss = onPinchDismiss
-        self.onImageReady = onImageReady
-        self.pinchDismissArmed = false
-        self.currentImage = initialImage
-        self.imageView.image = initialImage
-        self.imageView.layer.cornerRadius = 0
-        self.zoomScrollView.zoomScale = 1
-        self.failureStack.isHidden = true
-
-        setNeedsLayout()
-        layoutIfNeeded()
-        layoutRestImage()
-
-        if currentImage == nil { spinner.startAnimating() } else { spinner.stopAnimating() }
-        startLoad()
-    }
-
-    func resetZoom() {
-        if !isAtMinimumZoom {
-            zoomScrollView.setZoomScale(zoomScrollView.minimumZoomScale, animated: false)
-            layoutRestImage()
-        }
-    }
-
-    func imageFrame(in targetView: UIView) -> CGRect {
-        zoomScrollView.convert(imageView.frame, to: targetView)
-    }
-
-    func imageFrameInScrollView() -> CGRect {
-        imageView.frame
-    }
-
-    func applyDragFrame(_ frame: CGRect, cornerRadius: CGFloat) {
-        imageView.frame = frame
-        imageView.layer.cornerRadius = cornerRadius
-        imageView.layer.cornerCurve = .continuous
-    }
-
-    private func startLoad() {
-        loadTask?.cancel()
-        failureStack.isHidden = true
-        guard let source, let appState else { return }
-        if currentImage == nil {
-            spinner.startAnimating()
-        }
-        let targetKey = source.cacheKey
-        loadTask = Task { [weak self] in
-            let image = await ChatImageViewerController.loadFullResolution(source: source, appState: appState)
-            guard !Task.isCancelled, let self, self.source?.cacheKey == targetKey else { return }
-            self.spinner.stopAnimating()
-            if let image {
-                let hadImage = self.currentImage != nil
-                self.currentImage = image
-                if !hadImage, !UIAccessibility.isReduceMotionEnabled {
-                    UIView.transition(
-                        with: self.imageView, duration: 0.18,
-                        options: [.transitionCrossDissolve, .allowUserInteraction]
-                    ) {
-                        self.imageView.image = image
-                    }
-                    self.layoutRestImage()
-                } else {
-                    self.imageView.image = image
-                    if !hadImage { self.layoutRestImage() }
-                }
-                self.onImageReady?(image)
-            } else if self.currentImage == nil {
-                self.failureStack.isHidden = false
-            }
-        }
-    }
-
-    private func configureFailureView() {
-        let icon = UIImageView(
-            image: UIImage(
-                systemName: "photo.badge.exclamationmark",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 32, weight: .regular)))
-        icon.tintColor = .white.withAlphaComponent(0.85)
-
-        let label = UILabel()
-        label.text = L10n.t("media.loadFailed")
-        label.font = .preferredFont(forTextStyle: .subheadline)
-        label.textColor = .white.withAlphaComponent(0.9)
-
-        let retry = UIButton(type: .system)
-        var config = UIButton.Configuration.glass()
-        config.title = L10n.t("common.retry")
-        config.baseForegroundColor = .white
-        config.cornerStyle = .capsule
-        retry.configuration = config
-        retry.addTarget(self, action: #selector(retryTapped), for: .touchUpInside)
-
-        failureStack.axis = .vertical
-        failureStack.alignment = .center
-        failureStack.spacing = 12
-        [icon, label, retry].forEach(failureStack.addArrangedSubview)
-        failureStack.bounds.size = CGSize(width: 200, height: 130)
-        failureStack.isHidden = true
-        contentView.addSubview(failureStack)
-    }
-
-    private func fittedSize(for image: UIImage?) -> CGSize {
-        let bounds = zoomScrollView.bounds.size
-        guard let size = image?.size, size.width > 0, size.height > 0, bounds.width > 0, bounds.height > 0 else {
-            return bounds
-        }
-        let scale = min(bounds.width / size.width, bounds.height / size.height)
-        return CGSize(width: size.width * scale, height: size.height * scale)
-    }
-
-    private func layoutRestImage() {
-        let size = fittedSize(for: currentImage)
-        imageView.frame = CGRect(origin: .zero, size: size)
-        zoomScrollView.contentSize = size
-        centerImage()
-    }
-
-    private func centerImage() {
-        let x = max((zoomScrollView.bounds.width - zoomScrollView.contentSize.width) / 2, 0)
-        let y = max((zoomScrollView.bounds.height - zoomScrollView.contentSize.height) / 2, 0)
-        imageView.center = CGPoint(
-            x: zoomScrollView.contentSize.width / 2 + x,
-            y: zoomScrollView.contentSize.height / 2 + y
-        )
-    }
-
-    func viewForZooming(in _: UIScrollView) -> UIView? {
-        imageView
-    }
-
-    func scrollViewDidZoom(_ scrollView: UIScrollView) {
-        centerImage()
-        if scrollView.isZooming, scrollView.zoomScale < 0.78 { pinchDismissArmed = true }
-    }
-
-    func scrollViewDidEndZooming(_: UIScrollView, with _: UIView?, atScale scale: CGFloat) {
-        let shouldDismiss = pinchDismissArmed && scale <= 1.01
-        pinchDismissArmed = false
-        if shouldDismiss { onPinchDismiss?() }
-    }
-
-    @objc private func handleSingleTap() {
-        onSingleTap?()
-    }
-
-    @objc private func handleDoubleTap(_ gesture: UITapGestureRecognizer) {
-        if !isAtMinimumZoom {
-            zoomScrollView.setZoomScale(zoomScrollView.minimumZoomScale, animated: true)
-        } else {
-            let point = gesture.location(in: imageView)
-            let targetScale: CGFloat = 2.5
-            let w = zoomScrollView.bounds.width / targetScale
-            let h = zoomScrollView.bounds.height / targetScale
-            zoomScrollView.zoom(to: CGRect(x: point.x - w / 2, y: point.y - h / 2, width: w, height: h), animated: true)
-        }
-    }
-
-    @objc private func retryTapped() {
-        startLoad()
+    private func setMoreButtonIcon(done: Bool) {
+        guard var config = moreButton.configuration else { return }
+        config.image = Self.buttonSymbol(done ? "checkmark" : "ellipsis")
+        moreButton.configuration = config
     }
 }
 

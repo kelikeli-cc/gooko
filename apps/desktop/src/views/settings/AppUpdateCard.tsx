@@ -1,24 +1,14 @@
-// Desktop app version & local-network self-update card inside Settings → Updates & about.
+// Desktop app version & self-update card inside Settings → Updates & about.
 
 import * as stylex from "@stylexjs/stylex";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { ReleaseNotesView } from "@/components/ReleaseNotes";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { AlertDialog } from "@/components/ui/Dialog";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { toast } from "@/components/ui/Toaster";
 import { IconArrowInbox, IconArrowRotateClockwise } from "@/icons/central";
 import { colors, motion, radii, typography } from "@/theme/tokens.stylex";
-import {
-  cancelDesktopUpdate,
-  checkForDesktopUpdate,
-  installDesktopUpdate,
-  openDesktopUpdateDmg,
-  releaseNotes,
-  setDesktopUpdateChannel,
-  useDesktopUpdate,
-} from "../../desktopUpdate.ts";
+import { cancelDesktopUpdate, checkForDesktopUpdate, installDesktopUpdate, openDesktopUpdateDmg, releaseNotes, useDesktopUpdate } from "../../desktopUpdate.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { foldReleaseNotes, parseReleaseNotes, releaseNotesLength } from "../../releaseNotesText.ts";
@@ -87,22 +77,7 @@ export function AppUpdateCard({ title }: { title?: string }) {
   };
   const update = useDesktopUpdate();
   const [expandedReleaseKey, setExpandedReleaseKey] = useState<string>();
-  // Choosing Beta on the host Mac asks first: its server follows the app, for every device.
-  const [betaOnHostOpen, setBetaOnHostOpen] = useState(false);
-  const [askingHost, setAskingHost] = useState(false);
-  const mountedRef = useRef(true);
   const isWorking = update?.phase === "downloading" || update?.phase === "verifying" || update?.phase === "extracting" || update?.phase === "installing";
-  const isWorkingRef = useRef(isWorking);
-  isWorkingRef.current = isWorking;
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-  useEffect(() => {
-    if (isWorking) setBetaOnHostOpen(false);
-  }, [isWorking]);
   const notesId = useId();
   const releaseKey = update?.release ? `${update.release.version}+${update.release.build}` : undefined;
   const notesOpen = Boolean(releaseKey && expandedReleaseKey === releaseKey);
@@ -123,32 +98,6 @@ export function AppUpdateCard({ title }: { title?: string }) {
           : update.installBlockReason === "not_packaged"
             ? t("update.reasonDevMode")
             : undefined;
-
-  const chooseChannel = async (channel: "stable" | "beta") => {
-    if (channel === update.channel) return;
-    setAskingHost(true);
-    try {
-      if (channel === "stable") {
-        await setDesktopUpdateChannel("stable");
-        return;
-      }
-      // Not knowing whether this Mac is the host: asked, as if it were.
-      const install = await window.gooko?.localStatus?.().then(
-        (status) => status?.install,
-        () => "app" as const,
-      );
-      if (isWorkingRef.current) return;
-      if (install === "app") {
-        if (mountedRef.current) setBetaOnHostOpen(true);
-      } else {
-        await setDesktopUpdateChannel("beta");
-      }
-    } finally {
-      if (mountedRef.current) setAskingHost(false);
-    }
-  };
-  // Off Beta while a beta runs: nothing is offered until a release is newer than it.
-  const onBeta = update.current.version.split("+")[0]!.includes("-");
 
   const subtitle =
     update.phase === "error" && update.error
@@ -259,30 +208,6 @@ export function AppUpdateCard({ title }: { title?: string }) {
           </div>
         )}
 
-        {update.betaOffered && (
-          <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-            <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>{t("update.channel")}</b>
-              <small {...stylex.props(settingsStyles.labelDesc)}>
-                {update.channel === "beta" ? t("update.channelBetaHint") : onBeta ? t("update.channelStableOnBetaHint") : t("update.channelStableHint")}
-              </small>
-            </span>
-            <span {...stylex.props(settingsStyles.control)}>
-              <SegmentedControl<"stable" | "beta">
-                size="sm"
-                aria-label={t("update.channel")}
-                value={update.channel}
-                disabled={isWorking || askingHost || update.phase === "checking"}
-                options={[
-                  { value: "stable", label: t("update.channelStable") },
-                  { value: "beta", label: t("update.channelBeta") },
-                ]}
-                onChange={(next) => void chooseChannel(next)}
-              />
-            </span>
-          </div>
-        )}
-
         <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
           <span {...stylex.props(settingsStyles.label)}>
             <b {...stylex.props(settingsStyles.labelTitle)}>{t("update.licenses")}</b>
@@ -294,16 +219,6 @@ export function AppUpdateCard({ title }: { title?: string }) {
           </span>
         </div>
       </section>
-      <AlertDialog
-        open={betaOnHostOpen}
-        onOpenChange={setBetaOnHostOpen}
-        title={t("update.betaOnHostTitle")}
-        description={t("update.betaOnHost")}
-        cancelLabel={t("common.cancel")}
-        confirmLabel={t("update.betaOnHostConfirm")}
-        // Closes at once: the check that follows shows in the card.
-        onConfirm={() => void setDesktopUpdateChannel("beta")}
-      />
     </>
   );
 }

@@ -32,13 +32,13 @@ private struct BinaryUploadResponse: Decodable {
 }
 
 /// Session-level TLS pinning delegate shared by a pooled `URLSession`.
-/// Every TLS handshake on this session must match `expectedFingerprint` or the challenge is cancelled,
+/// Every TLS handshake on this session must match its fingerprint or the challenge is cancelled,
 /// so reused keep-alive / HTTP/2 connections inherit the verified pin without repeating TCP+TLS handshakes.
 private final class PinnedSessionDelegate: NSObject, URLSessionDelegate, URLSessionTaskDelegate, @unchecked Sendable {
     private let pinDelegate: PinnedTLSDelegate
 
     init(fingerprint: String) {
-        self.pinDelegate = PinnedTLSDelegate(expectedFingerprint: fingerprint)
+        self.pinDelegate = PinnedTLSDelegate(.pinned(fingerprint))
         super.init()
     }
 
@@ -65,10 +65,15 @@ private final class TransferProgressDelegate: NSObject, URLSessionTaskDelegate, 
     @unchecked Sendable
 {
     private let pinDelegate: PinnedTLSDelegate
+    private let expectedBytes: Int64
     private let onProgress: (@Sendable (Double) -> Void)?
+    /// Touched only on the session's delegate queue, which is serial.
+    private var reportedPercent = -1
 
-    init(fingerprint: String, onProgress: (@Sendable (Double) -> Void)? = nil) {
-        self.pinDelegate = PinnedTLSDelegate(expectedFingerprint: fingerprint)
+    /// `expectedBytes`: about how much is to come, for an answer that does not say so itself.
+    init(fingerprint: String, expectedBytes: Int64 = 0, onProgress: (@Sendable (Double) -> Void)? = nil) {
+        self.pinDelegate = PinnedTLSDelegate(.pinned(fingerprint))
+        self.expectedBytes = expectedBytes
         self.onProgress = onProgress
         super.init()
     }
@@ -91,7 +96,7 @@ private final class TransferProgressDelegate: NSObject, URLSessionTaskDelegate, 
     ) {
         guard totalBytesExpectedToSend > 0 else { return }
         let ratio = min(0.95, max(0, Double(totalBytesSent) / Double(totalBytesExpectedToSend)))
-        onProgress?(ratio)
+        report(ratio)
     }
 
     func urlSession(
@@ -101,8 +106,17 @@ private final class TransferProgressDelegate: NSObject, URLSessionTaskDelegate, 
         totalBytesWritten: Int64,
         totalBytesExpectedToWrite: Int64
     ) {
-        guard totalBytesExpectedToWrite > 0 else { return }
-        let ratio = min(0.99, max(0, Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)))
+        let expected = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : expectedBytes
+        guard expected > 0 else { return }
+        let ratio = min(0.99, max(0, Double(totalBytesWritten) / Double(expected)))
+        report(ratio)
+    }
+
+    /// A large file is thousands of chunks: whoever listens hears of whole percents.
+    private func report(_ ratio: Double) {
+        let percent = Int(ratio * 100)
+        guard percent != reportedPercent else { return }
+        reportedPercent = percent
         onProgress?(ratio)
     }
 
@@ -113,7 +127,7 @@ private final class TransferProgressDelegate: NSObject, URLSessionTaskDelegate, 
 
 /// Pools long-lived ephemeral `URLSession`s keyed by `(normalizedFingerprint, profile)` so thumbnail grids and
 /// media transfers reuse keep-alive / HTTP/2 connections instead of doing a fresh TCP+TLS handshake per request.
-private enum PinnedSessionPool {
+enum PinnedSessionPool {
     enum Profile: Hashable, Sendable {
         case media
         case transfer
@@ -149,10 +163,12 @@ private enum PinnedSessionPool {
             switch profile {
             case .media:
                 config.timeoutIntervalForRequest = 30
-                config.timeoutIntervalForResource = 60
+                // The whole image, however slow the link; a stalled one ends with the request timeout above.
+                config.timeoutIntervalForResource = 600
             case .transfer:
                 config.timeoutIntervalForRequest = 60
-                config.timeoutIntervalForResource = 300
+                // The whole of a file, however large: one that stops moving is given up after the minute above.
+                config.timeoutIntervalForResource = 6 * 3600
             }
             let delegate = PinnedSessionDelegate(fingerprint: normalized)
             let created = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
@@ -196,53 +212,34 @@ public enum PinnedHTTPSClient {
             throw TransportError.requestFailed(L10n.t("error.media.invalidImageId"))
         }
         let query = thumb ? [URLQueryItem(name: "variant", value: "thumb")] : []
-        guard let url = requestURL(base: target.baseURL, path: "/v1/files/\(id)", query: query) else {
-            throw TransportError.invalidURL(target.baseURL.absoluteString)
+        return try await downloadMapped(
+            target: target, path: "/v1/files/\(id)", query: query, profile: thumb ? .media : .transfer
+        ) { status, _ in
+            L10n.t("error.media.loadFailedHttp", status)
         }
-        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
-        req.httpMethod = "GET"
-        req.setValue("Bearer \(target.token)", forHTTPHeaderField: "Authorization")
-        req.setValue(acceptLanguageHeader, forHTTPHeaderField: "Accept-Language")
-
-        let session = PinnedSessionPool.session(fingerprint: target.fingerprint, profile: .media)
-        let (data, response) = try await session.data(for: req)
-        guard let http = response as? HTTPURLResponse else {
-            throw TransportError.disconnected
-        }
-        guard (200..<300).contains(http.statusCode) else {
-            throw TransportError.requestFailed(L10n.t("error.media.loadFailedHttp", http.statusCode))
-        }
-        return data
     }
 
     /// Downloads raw bytes of a live host file from `GET /v1/fs?kind=file&path=<abs>` (used for unarchived live images).
     public static func downloadFsBytes(target: HTTPSMediaTarget, path: String) async throws -> Data {
-        guard
-            let url = requestURL(
-                base: target.baseURL,
-                path: "/v1/fs",
-                query: [URLQueryItem(name: "kind", value: "file"), URLQueryItem(name: "path", value: path)]
-            )
-        else {
-            throw TransportError.invalidURL(target.baseURL.absoluteString)
+        let query = [URLQueryItem(name: "kind", value: "file"), URLQueryItem(name: "path", value: path)]
+        return try await downloadMapped(target: target, path: "/v1/fs", query: query, profile: .transfer) {
+            status, body in
+            (try? JSONDecoder().decode(BinaryUploadResponse.self, from: body))?.error
+                ?? L10n.t("error.media.loadFailedHttp", status)
         }
-        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
-        req.httpMethod = "GET"
-        req.setValue("Bearer \(target.token)", forHTTPHeaderField: "Authorization")
-        req.setValue(acceptLanguageHeader, forHTTPHeaderField: "Accept-Language")
+    }
 
-        let session = PinnedSessionPool.session(fingerprint: target.fingerprint, profile: .media)
-        let (data, response) = try await session.data(for: req)
-        guard let http = response as? HTTPURLResponse else {
-            throw TransportError.disconnected
-        }
-        guard (200..<300).contains(http.statusCode) else {
-            let msg =
-                (try? JSONDecoder().decode(BinaryUploadResponse.self, from: data))?.error
-                ?? L10n.t("error.media.loadFailedHttp", http.statusCode)
-            throw TransportError.requestFailed(msg)
-        }
-        return data
+    /// The bytes of a download as a view of its file: an original of any size takes up memory only where it is read.
+    private static func downloadMapped(
+        target: HTTPSMediaTarget, path: String, query: [URLQueryItem], profile: PinnedSessionPool.Profile,
+        failure: (Int, Data) -> String
+    ) async throws -> Data {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("gooko-\(UUID().uuidString)")
+        // The view outlives the file's name.
+        defer { try? FileManager.default.removeItem(at: file) }
+        _ = try await downloadToDisk(
+            target: target, path: path, query: query, to: file, profile: profile, onProgress: nil, failure: failure)
+        return try Data(contentsOf: file, options: .mappedIfSafe)
     }
 
     /// Streams an immutable CAS blob (`GET /v1/files/<id>`) directly to disk with live progress, returning its Content-Type.
@@ -282,6 +279,50 @@ public enum PinnedHTTPSClient {
                 ?? L10n.t("error.media.loadFailedHttp", status)
         }
         return http.value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream"
+    }
+
+    /// What an export of the person's data would be: its file name, and how much the pictures and files in it take.
+    public struct ExportOffer: Sendable, Equatable {
+        public let name: String
+        public let filesBytes: Int64
+    }
+
+    /// Asks what `GET /v1/export` would give; nil from a server that has no export.
+    public static func exportOffer(target: HTTPSMediaTarget) async throws -> ExportOffer? {
+        guard let url = requestURL(base: target.baseURL, path: "/v1/export", query: []) else {
+            throw TransportError.invalidURL(target.baseURL.absoluteString)
+        }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+        request.httpMethod = "HEAD"
+        request.setValue("Bearer \(target.token)", forHTTPHeaderField: "Authorization")
+        let session = PinnedSessionPool.session(fingerprint: target.fingerprint, profile: .media)
+        let (_, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw TransportError.disconnected }
+        if http.statusCode == 404 { return nil }
+        guard (200..<300).contains(http.statusCode) else {
+            throw TransportError.requestFailed(L10n.t("export.failedHttp", http.statusCode))
+        }
+        return ExportOffer(
+            name: http.suggestedFilename ?? "gooko-export.zip",
+            filesBytes: http.value(forHTTPHeaderField: "X-Gooko-Files-Bytes").flatMap(Int64.init) ?? 0)
+    }
+
+    /// Streams everything of the person's as one ZIP to disk. The server writes it as it goes and cannot say how large it
+    /// gets, so progress is measured against `expectedBytes`; 0 when nobody knows, and then none is reported.
+    public static func downloadExport(
+        target: HTTPSMediaTarget,
+        withFiles: Bool,
+        expectedBytes: Int64,
+        to destination: URL,
+        onProgress: (@Sendable (Double) -> Void)? = nil
+    ) async throws {
+        _ = try await downloadToDisk(
+            target: target, path: "/v1/export", query: withFiles ? [] : [URLQueryItem(name: "files", value: "0")],
+            to: destination, expectedBytes: expectedBytes, onProgress: onProgress
+        ) { status, body in
+            (try? JSONDecoder().decode(BinaryUploadResponse.self, from: body))?.error
+                ?? L10n.t("export.failedHttp", status)
+        }
     }
 
     public struct HostDirEntry: Codable, Sendable, Equatable {
@@ -345,20 +386,23 @@ public enum PinnedHTTPSClient {
         path: String,
         query: [URLQueryItem],
         to destination: URL,
+        profile: PinnedSessionPool.Profile = .transfer,
+        expectedBytes: Int64 = 0,
         onProgress: (@Sendable (Double) -> Void)?,
         failure: (Int, Data) -> String
     ) async throws -> HTTPURLResponse {
         guard let url = requestURL(base: target.baseURL, path: path, query: query) else {
             throw TransportError.invalidURL(target.baseURL.absoluteString)
         }
-        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 180)
+        var req = URLRequest(
+            url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: profile == .media ? 30 : 180)
         req.httpMethod = "GET"
         req.setValue("Bearer \(target.token)", forHTTPHeaderField: "Authorization")
         req.setValue(acceptLanguageHeader, forHTTPHeaderField: "Accept-Language")
 
-        let session = PinnedSessionPool.session(fingerprint: target.fingerprint, profile: .transfer)
+        let session = PinnedSessionPool.session(fingerprint: target.fingerprint, profile: profile)
         let progressDelegate = onProgress.map {
-            TransferProgressDelegate(fingerprint: target.fingerprint, onProgress: $0)
+            TransferProgressDelegate(fingerprint: target.fingerprint, expectedBytes: expectedBytes, onProgress: $0)
         }
         let (tempURL, response) = try await session.download(for: req, delegate: progressDelegate)
         var moved = false

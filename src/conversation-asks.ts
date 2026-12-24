@@ -4,32 +4,32 @@
 // (`awaiting_owner_response`, the turn ends) and the card stays open for an answer that starts a new turn, as before.
 //
 // Only which call waits, and how to answer it, lives here, in memory: a restart leaves no call waiting, so every open
-// card is a parked one (D4). The card itself is the attention row; whatever resolves it (typing instead, Stop,
+// card is a parked one. The card itself is the attention row; whatever resolves it (typing instead, Stop,
 // archiving) lets the call go through `AttentionStore`'s resolved listener.
 
 import type { AttentionStore } from "./attention/store.ts";
 import type { ConversationHost } from "./conversations.ts";
-import type { AnswerItem, Command, ServerMessage } from "./protocol.ts";
-import { normalizeAskQuestions } from "./shared/ask-questions.ts";
+import type { AnswerItem, Command, PendingDecisionFact, PendingDecisionQuestion, ServerMessage } from "./protocol.ts";
+import { CONFIRMATION_FACT_CHARS, normalizeAskQuestions } from "./shared/ask-questions.ts";
 import type { ConversationRow, Store } from "./store.ts";
 
 /** What an in-turn `ask_user` call gets back. */
 export type AskOutcome =
   | { readonly status: "answered"; readonly answers: readonly AnswerItem[]; readonly note?: string }
-  /** Its person wrote instead (D6): their message is what the model reads next. */
+  /** Its person wrote instead: their message is what the model reads next. */
   | { readonly status: "superseded" }
-  /** Parked (D2): the turn ends, the card stays open. */
+  /** Parked: the turn ends, the card stays open. */
   | { readonly status: "awaiting_owner_response" }
   /** Stopped, archived, or its Pi is gone: nobody reads the result. */
   | { readonly status: "cancelled" };
 
-/** The person writing (`chat`, `handover`): a card waiting in the turn gives way to it (D6). */
+/** The person writing (`chat`, `handover`): a card waiting in the turn gives way to it. */
 export const personWrites = (input: { readonly origin?: string; readonly intent?: string }): boolean =>
   input.origin === "owner" && (input.intent === "chat" || input.intent === "handover");
 
-/** Most prompt caches keep a few minutes: past that, going on in this turn costs what a new one does (D3). */
+/** Most prompt caches keep a few minutes: past that, going on in this turn costs what a new one does. */
 export const ASK_WAIT_MS = 5 * 60_000;
-/** Time for whoever is looking at the screen to answer before the card is pushed (D7). */
+/** Time for whoever is looking at the screen to answer before the card is pushed. */
 export const ASK_PUSH_GRACE_MS = 20_000;
 
 interface Waiting {
@@ -66,7 +66,7 @@ export class InTurnAsks {
     return this.#waits.get(conversationId)?.callId;
   }
 
-  /** Holds call `callId` (its card already open) until it is answered, written past, parked or stopped. One per conversation (D8). */
+  /** Holds call `callId` (its card already open) until it is answered, written past, parked or stopped. One per conversation. */
   wait(conversationId: string, callId: string): Promise<AskOutcome> {
     return new Promise<AskOutcome>((resolve) => {
       const timers = [
@@ -87,7 +87,7 @@ export class InTurnAsks {
   }
 
   /**
-   * Takes an `answer` command (claimed and recorded) for the call waiting in the turn (D5): the answer is that call's
+   * Takes an `answer` command (claimed and recorded) for the call waiting in the turn: the answer is that call's
    * result, not a message for Pi. The command stays in the record, bound to the run, so the turn counts its person in.
    */
   answerCommand(store: Store, runId: string | undefined, id: string, key: string, command: Extract<Command, { type: "answer" }>): ServerMessage {
@@ -100,7 +100,7 @@ export class InTurnAsks {
     return { t: "ack", key, status: "accepted" };
   }
 
-  /** Parks the waiting calls (one conversation's, or all): the server drains or holds (D3). */
+  /** Parks the waiting calls (one conversation's, or all): the server drains or holds. */
   park(conversationId?: string): void {
     for (const id of conversationId === undefined ? [...this.#waits.keys()] : [conversationId]) {
       this.#settle(id, { status: "awaiting_owner_response" });
@@ -122,21 +122,75 @@ export class InTurnAsks {
   }
 }
 
+interface AskContext {
+  readonly store: Store;
+  readonly host: Pick<ConversationHost, "askWaiting" | "waitForAnswer">;
+}
+
 /**
  * The bridge's `ask_user`: opens the card, then waits in the turn for the answer, which is the call's result (or for
  * the card to be written past or parked).
  */
-export async function askUserDialog(
-  ctx: { readonly store: Store; readonly host: Pick<ConversationHost, "askWaiting" | "waitForAnswer"> },
-  row: ConversationRow,
-  input: Record<string, unknown>,
-): Promise<Record<string, unknown>> {
+export async function askUserDialog(ctx: AskContext, row: ConversationRow, input: Record<string, unknown>): Promise<Record<string, unknown>> {
   const callId = typeof input.callId === "string" && input.callId.trim() ? input.callId.trim() : "";
   if (!callId) throw new Error("callId is required");
   const questions = normalizeAskQuestions(callId, Array.isArray(input.questions) ? input.questions : []);
   if (!questions?.length) throw new Error("questions must be a non-empty array of valid ask_user questions");
-  // One card waits at a time (D8): a second would close the first, which its own turn still waits on.
+  // One card waits at a time: a second would close the first, which its own turn still waits on.
   if (ctx.host.askWaiting(row.id)) throw new Error("A card already waits for an answer in this turn: put every question in one ask_user call (up to 4).");
-  ctx.store.attention.open({ id: callId, conversationId: row.id, kind: "question", payload: { callId, questions } });
-  return { ok: true, id: callId, questionCount: questions.length, ...(await ctx.host.waitForAnswer(row.id, callId)) };
+  return { ok: true, id: callId, questionCount: questions.length, ...(await askInTurn(ctx, row, callId, questions)) };
+}
+
+/** What the server asks before it does something that cannot be taken back. */
+export interface Confirmation {
+  readonly question: string;
+  readonly context?: string;
+  readonly facts?: readonly PendingDecisionFact[];
+  readonly yes: string;
+  readonly no: string;
+  /** A second yes, that also holds from now on: `remember` keeps it. */
+  readonly always?: { readonly label: string; readonly remember: () => void };
+}
+
+/**
+ * Asks the person on a card, inside the call `callId`, whether to go ahead; undefined when they said yes, else what the
+ * model is told. Only the exact `yes` (or `always`) with nothing added counts: more words, a skip, a message instead, Stop or no
+ * answer in time all leave things as they are, and the card does not stay to be answered after its call is over.
+ */
+export async function confirmInTurn(ctx: AskContext, row: ConversationRow, callId: string, ask: Confirmation): Promise<Record<string, unknown> | undefined> {
+  if (row.kind === "run")
+    throw new Error("This needs your person's yes, and nobody is there to give it in a background run: tell them what you would do instead.");
+  if (!callId) throw new Error("callId is required");
+  if (ctx.host.askWaiting(row.id)) throw new Error("A card already waits for your person's answer in this turn: call this again once it is answered.");
+  const { yes, no, always, ...card } = ask;
+  const options = [yes, always?.label, no].flatMap((label) => label ?? []).map((label) => ({ label }));
+  const questions = normalizeAskQuestions(callId, [{ ...card, options }], CONFIRMATION_FACT_CHARS);
+  // It ends with its call, also when a restart takes the call away: answering it later would do nothing.
+  const outcome = await askInTurn(ctx, row, callId, questions, Date.now() + ASK_WAIT_MS + ASK_PUSH_GRACE_MS);
+  if (outcome.status !== "answered") ctx.store.attention.resolve(callId, "expired", "confirmation");
+  if (outcome.status === "answered") {
+    const [answer] = outcome.answers;
+    if (answer && !answer.skipped && !outcome.note?.trim()) {
+      if (answer.answer === yes) return undefined;
+      if (always && answer.answer === always.label) {
+        always.remember();
+        return undefined;
+      }
+    }
+    return { ok: true, done: false, status: "declined", answer: answer?.answer, ...(outcome.note ? { note: outcome.note } : {}) };
+  }
+  if (outcome.status !== "awaiting_owner_response") return { ok: true, done: false, status: outcome.status };
+  return { ok: true, done: false, status: "unanswered", next: "Nothing was changed. Say so in one line; your person can ask for it again." };
+}
+
+/** Opens a card and waits for it in the turn. */
+function askInTurn(
+  ctx: AskContext,
+  row: ConversationRow,
+  callId: string,
+  questions: readonly PendingDecisionQuestion[],
+  expiresAt?: number,
+): Promise<AskOutcome> {
+  ctx.store.attention.open({ id: callId, conversationId: row.id, kind: "question", payload: { callId, questions }, ...(expiresAt ? { expiresAt } : {}) });
+  return ctx.host.waitForAnswer(row.id, callId);
 }

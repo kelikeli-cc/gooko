@@ -19,6 +19,7 @@ import {
   useState,
   ViewTransition,
 } from "react";
+import { FilePreviewHost } from "@/components/FilePreviewHost";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
@@ -33,7 +34,7 @@ import { buildMainContextItems } from "./components/LinkHoverPreview.tsx";
 import { MentionContext } from "./components/MentionChip.tsx";
 import { ClientActiveReporter, ReadMarker } from "./components/WindowFocusReporters.tsx";
 import { draftStore } from "./drafts.ts";
-import { connectionStatusKey } from "./format.ts";
+import { connectionStatusKey, connectionTone } from "./format.ts";
 import { useT } from "./i18n.ts";
 import { isPrimaryModifier } from "./keys.ts";
 import { mentionTargets } from "./mentions.ts";
@@ -92,13 +93,13 @@ export function App() {
   }, []);
   useEffect(() => {
     initWindowPauseSync();
-    draftStore.setCloudPusher(async (conversation, text, updatedAt, files) => {
+    draftStore.setCloudPusher(async (conversation, text, updatedAt, files, quote) => {
       const fileIds = files.map((f) => ({ id: f.id, name: f.name }));
-      await client.request("save_draft", { conversation, text, updatedAt, fileIds });
+      await client.request("save_draft", { conversation, text, updatedAt, fileIds, ...(quote ? { quote } : {}) });
     });
     client.setDraftHandlers(
       (snapshot) => draftStore.applyRemoteSnapshot(snapshot),
-      (msg) => draftStore.applyRemoteDraft(msg.conversation, msg.text, msg.updatedAt, msg.files),
+      (msg) => draftStore.applyRemoteDraft(msg.conversation, msg.text, msg.updatedAt, msg.files, msg.quote),
     );
     return () => {
       draftStore.setCloudPusher(undefined);
@@ -132,6 +133,7 @@ export function App() {
             <SetupGate client={client} connected={status === "connected"} waitForFirstCheck={justPaired} hostStep={hostStep}>
               <Workspace status={status} pendingPairLink={pendingPairLink} />
             </SetupGate>
+            <FilePreviewHost client={client} />
           </>
         )}
         <Toaster />
@@ -147,6 +149,7 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
   const assistants = useClient(client, () => client.assistants);
   const tasks = useClient(client, () => client.tasks);
   const suggestions = useClient(client, () => client.suggestions);
+  const taskCounts = useClient(client, () => client.taskCounts);
   const isLocal = useClient(client, () => client.isLocal);
   const showMembers = useClient(client, () => client.selfInfo?.user?.role === "owner");
   const compat = useClient(client, () => serverCompat(client.hostInfo));
@@ -377,7 +380,7 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
     });
   }, []);
   const taskActions = useTaskActions(client);
-  // "New task": the one dialog a task starts from (⌘N, the sidebar's first row, a project's "+", a message action, ⌘K).
+  // "New task": the one dialog a task starts from (⌘N, the sidebar's first row, a project's "+", selected text, ⌘K).
   const [newTask, setNewTask] = useState<NewTaskSeed | null>(null);
   const [newTaskMounted, setNewTaskMounted] = useState(false);
   if (newTask && !newTaskMounted) setNewTaskMounted(true);
@@ -463,11 +466,10 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
     [t, openNewTask, current?.project, current?.kind, current?.id],
   );
 
-  const connTone = status === "revoked" || status === "unauthorized" || status === "fingerprint" ? "danger" : "warning";
   const offlineBadge =
     collapsed && status !== "connected" ? (
       <button type="button" {...stylex.props(shellStyles.noDrag, shellStyles.badgeButton)} onClick={() => onOpenSettings("devices")}>
-        <Badge size="sm" tone={connTone} dot>
+        <Badge size="sm" tone={connectionTone(status)} dot>
           {t(connectionStatusKey(status))}
         </Badge>
       </button>
@@ -535,6 +537,7 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
         resizing={resizing}
         collapsed={collapsed}
         tasks={tasks}
+        taskCounts={taskCounts}
         homeId={homeId}
         onTaskDone={taskActions.done}
         onTaskPark={taskActions.park}
@@ -577,7 +580,6 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
                 onOpenSettings={onOpenSettings}
                 onEditAssistant={onOpenEditAssistant}
                 onSelectConversation={onOpenConversation}
-                onNewTask={openNewTask}
               />
             </Activity>
           )}
@@ -602,7 +604,6 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
                       suggestions={suggestions}
                       assistants={assistants}
                       homeId={homeId}
-                      showDone={page.done}
                       onOpenConversation={onOpenConversation}
                       onRename={onRename}
                     />

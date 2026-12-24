@@ -21,7 +21,7 @@ import {
   startingRunOf,
 } from "./conversation-runs.ts";
 import { DOCK_NEXT_REACH, dockNextOf } from "./dock-next.ts";
-import { fitProjectedAround } from "./entry-projection.ts";
+import { fitProjectedAround } from "./entry-projection-fit.ts";
 import { externalizeEntryImages } from "./files/ingest.ts";
 import type { GookoHome } from "./home.ts";
 import type { CommandBody, PiProcess } from "./pi/rpc.ts";
@@ -41,6 +41,7 @@ import type {
   ServerMessage,
 } from "./protocol.ts";
 import { isLongTermId } from "./shared/conversation-ids.ts";
+import { plainPreview } from "./shared/plain-preview.ts";
 import { TURN_REACH_MAX } from "./shared/turn-start.ts";
 import type { ConversationRow, EntryRow, Store } from "./store.ts";
 
@@ -50,10 +51,10 @@ export interface Runtime {
   readonly id: string;
   /** The current child; events and syncs of an older child are ignored. */
   pi?: PiProcess;
-  /** Process lifecycle axis (D15): `none | starting | ready | compacting | closing`. */
+  /** Process lifecycle axis: `none | starting | ready | compacting | closing`. */
   process: ProcessPhase;
   starting?: Promise<PiProcess>;
-  /** Turn lifecycle axis (D15): at most one run in `starting | streaming`, plus zero or more in `settling`. */
+  /** Turn lifecycle axis: at most one run in `starting | streaming`, plus zero or more in `settling`. */
   readonly runs: Run[];
   epoch: number;
   seq: number;
@@ -114,7 +115,7 @@ export interface Runtime {
   lastTurnActor?: CommandActor;
   /** Command keys whose input-vs-attention effect already ran (prevents double application across handoff + entry sync). */
   readonly appliedAttentionKeys: Set<string>;
-  /** Number of queued plain owner `chat` prompts (no command-key marker per D9) awaiting entry persistence. */
+  /** Number of queued plain owner `chat` prompts (no command-key marker) awaiting entry persistence. */
   queuedUnmarkedOwnerChats: number;
   /** Server-measured durations from non-nested `tool_execution_end` events awaiting `toolResult` persistence. */
   readonly pendingToolDurations: Map<string, number>;
@@ -238,7 +239,8 @@ export function buildConversationInfo(
     model: row.model ?? runtime?.model,
     unread: row.unread,
     updatedAt: row.lastActivityAt ?? row.createdAt,
-    preview: row.lastPreview ?? undefined,
+    // Cleaned again: a line stored before previews left out code still has it.
+    preview: row.lastPreview === null ? undefined : plainPreview(row.lastPreview),
     ...(row.firstMessage !== null ? { unsentMessage: row.firstMessage, unsentFiles: row.firstFiles } : {}),
     ...(runtime?.lastClient ? { lastClientDeviceId: runtime.lastClient.deviceId } : {}),
     ...(extra ?? {}),
@@ -443,7 +445,7 @@ export function closeRuntimePi(runtime: Runtime, pi: PiProcess): Promise<void> {
   return tracked;
 }
 
-/** Clears Pi's queue on Stop, cancels dropped commands in SQLite, releases answer claims, and runs D6 cancel. */
+/** Clears Pi's queue on Stop, cancels dropped commands in SQLite, releases answer claims, and cancels the open cards. */
 export async function clearQueueAndCancelForAbort(
   runtime: Runtime,
   store: Store,
@@ -592,7 +594,7 @@ export function cancelOrClaimBackgroundRun(runtime: Runtime, store: Store): "cla
 }
 
 /**
- * If a prompt RPC sent during `settledRunId` is still in flight across settle, open Run N+1 in `starting` (Invariant #7).
+ * If a prompt RPC sent during `settledRunId` is still in flight across settle, open Run N+1 in `starting`.
  * True when it did: the conversation runs on without a pause, but from a new time the apps must hear about.
  */
 export function promoteInFlightOnSettle(runtime: Runtime, store: Store, id: string, settledRunId: string): boolean {

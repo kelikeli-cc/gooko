@@ -13,7 +13,7 @@ struct ChatRoutineSecretNotice: View {
         HStack(spacing: 8) {
             Image(systemName: "key.fill")
                 .font(GookoFont.badgeMedium)
-                .foregroundStyle(.orange)
+                .foregroundStyle(AlertTone.waiting.color)
             Text(errorMessage ?? L10n.t("secrets.routineNotice", notice.name, notice.secrets.joined(separator: ", ")))
                 .font(GookoFont.meta)
                 .foregroundStyle(errorMessage == nil ? Color.primary : Color.secondary)

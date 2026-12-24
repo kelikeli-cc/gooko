@@ -23,7 +23,7 @@ import { styles } from "../Onboarding.styles.ts";
 import { OnboardingHead, OnboardingShell } from "../onboarding/OnboardingShell.tsx";
 import { accountName } from "../settings/loginFlow.ts";
 import { ModelSignIns } from "../settings/ModelSignIns.tsx";
-import { settingsKeys } from "../settings/queries.ts";
+import { errorText, settingsKeys } from "../settings/queries.ts";
 import { setupStyles as local } from "./FirstRunSetup.styles.ts";
 import { type ModelStage, modelStage, toVisibleStep, type VisibleSetupStep, visibleSetupSteps } from "./modelStage.ts";
 import { NetworkStep } from "./NetworkStep.tsx";
@@ -65,8 +65,6 @@ const refOf = (m: Model) => `${m.provider}/${m.id}`;
 
 /** A provider's error is often its JSON body: its `message` is the part worth reading. */
 const providerMessage = (error: string) => /"message"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(error)?.[1] ?? error;
-
-const errorText = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
 
 interface Props {
   client: GookoClient;
@@ -268,8 +266,6 @@ function GitStep({ client, onStatus }: { client: GookoClient; onStatus: (next: S
 }
 
 const POLL_MS = 1000;
-/** Longer than the server gives a test (90 s). */
-const OLD_TEST_MS = 100_000;
 
 function ModelStep({
   client,
@@ -372,13 +368,7 @@ function ModelStep({
       if (next.steps.length > 0) onLater();
     });
 
-  const tryModel = async () => {
-    if (status.firstModel) return onModel(await client.request<SetupStatus>("setup_model", model ? { model } : {}));
-    // A server from before `setup_model` leaves the saving and the testing to the app.
-    if (model && model !== status.models.main) await client.request("save_settings", { model, assistantModel: model, mainModel: "" });
-    await client.request("model_auth", { action: "test", ...(model ? { model } : {}) }, undefined, OLD_TEST_MS);
-    onModel(await client.request<SetupStatus>("setup_status"));
-  };
+  const tryModel = async () => onModel(await client.request<SetupStatus>("setup_model", model ? { model } : {}));
 
   const refs = new Set(models?.map(refOf));
   const suggested = models && recommendedModel(models);

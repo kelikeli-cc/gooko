@@ -2,6 +2,7 @@
 // URIs, strips optional file metadata (`sourcePath`/`frames`) before fallback, and preserves entry identity.
 import { fitToolArgs } from "./conversation-fit.ts";
 import type { FileObject, InputDetails, ProjectedEntry } from "./protocol.ts";
+import { GOOKO_URI_PATTERN } from "./shared/gooko-uri.ts";
 import { safeSlice } from "./shared/message-format.ts";
 
 /** Max bytes for one projected entry before truncation; page stays under `PAGE_BYTES`. */
@@ -10,7 +11,7 @@ const STRING_CHARS = 32 * 1024;
 const PAGE_BYTES = 4 * 2 ** 20;
 
 const utf8Bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
-const GOOKO_URI_RE = /gooko:\/\/(?:files\/[0-9a-f]{64}(?:#L?\d+(?:-L?\d+)?)?|fs\?[^\s)"'>]+)/gi;
+const GOOKO_URI_RE = new RegExp(GOOKO_URI_PATTERN, "gi");
 
 /** Truncates `text` to at most `maxChars` without splitting UTF-16 surrogates or a `gooko://files/<id>` / `gooko://fs?...` URI. */
 export function cutUriSafe(text: string, maxChars: number): { readonly text: string; readonly cut: boolean } {
@@ -180,40 +181,32 @@ function tooLargeFallback(entry: ProjectedEntry): ProjectedEntry {
         kind: "assistant",
         parts: [{ type: "text", text: placeholder }],
         ...(entry.todo ? { todo: entry.todo } : {}),
+        ...(entry.turnMs !== undefined ? { turnMs: entry.turnMs } : {}),
         ...(entry.stop ? { stop: entry.stop } : {}),
         ...(entry.expectingTools ? { expectingTools: true } : {}),
         tooLarge: true,
       };
     case "tool_result": {
+      const bare: ProjectedEntry = {
+        seq: entry.seq,
+        id: entry.id,
+        ...(entry.timestamp !== undefined ? { timestamp: entry.timestamp } : {}),
+        kind: "tool_result",
+        callId: entry.callId,
+        ...(entry.toolName ? { toolName: entry.toolName } : {}),
+        isError: entry.isError,
+        ...(entry.aborted ? { aborted: true } : {}),
+        ...(entry.durationMs !== undefined ? { durationMs: entry.durationMs } : {}),
+        ...(entry.turnMs !== undefined ? { turnMs: entry.turnMs } : {}),
+        output: placeholder,
+        tooLarge: true,
+      };
       const rich: ProjectedEntry = {
-        seq: entry.seq,
-        id: entry.id,
-        ...(entry.timestamp !== undefined ? { timestamp: entry.timestamp } : {}),
-        kind: "tool_result",
-        callId: entry.callId,
-        ...(entry.toolName ? { toolName: entry.toolName } : {}),
-        isError: entry.isError,
-        ...(entry.aborted ? { aborted: true } : {}),
-        ...(entry.durationMs !== undefined ? { durationMs: entry.durationMs } : {}),
+        ...bare,
         ...(entry.receipt ? { receipt: entry.receipt } : {}),
-        output: placeholder,
         ...(entry.files ? { files: entry.files.map((item) => ({ ...item, file: slimFileObject(item.file) })) } : {}),
-        tooLarge: true,
       };
-      if (utf8Bytes(rich) <= ENTRY_BYTES) return rich;
-      return {
-        seq: entry.seq,
-        id: entry.id,
-        ...(entry.timestamp !== undefined ? { timestamp: entry.timestamp } : {}),
-        kind: "tool_result",
-        callId: entry.callId,
-        ...(entry.toolName ? { toolName: entry.toolName } : {}),
-        isError: entry.isError,
-        ...(entry.aborted ? { aborted: true } : {}),
-        ...(entry.durationMs !== undefined ? { durationMs: entry.durationMs } : {}),
-        output: placeholder,
-        tooLarge: true,
-      };
+      return utf8Bytes(rich) <= ENTRY_BYTES ? rich : bare;
     }
     case "user": {
       const rich: ProjectedEntry = {
@@ -223,6 +216,7 @@ function tooLargeFallback(entry: ProjectedEntry): ProjectedEntry {
         kind: "user",
         text: placeholder,
         ...(entry.files ? { files: entry.files.map(slimFileObject) } : {}),
+        ...(entry.quote ? { quote: entry.quote } : {}),
         ...(entry.peer ? { peer: entry.peer } : {}),
         ...(entry.answers ? { answers: entry.answers } : {}),
       };
@@ -245,6 +239,8 @@ function tooLargeFallback(entry: ProjectedEntry): ProjectedEntry {
         intent: entry.intent,
         name: entry.name,
         absorb: entry.absorb,
+        line: entry.line,
+        ...(entry.lines ? { lines: entry.lines } : {}),
         body: placeholder,
       };
     case "compaction":

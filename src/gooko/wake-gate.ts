@@ -1,5 +1,5 @@
 // Unified 5-question wake-readiness gate.
-// Per-source unblock subscriptions and deferral maps were replaced in P4 by `BackgroundPump` (`src/background/pump.ts`).
+// `BackgroundPump` (`src/background/pump.ts`) asks it before each wake: only `transient_busy` is retried on a timer.
 
 export type WakeGateStatus =
   | { readonly ok: true }
@@ -33,7 +33,7 @@ export class WakeGate {
   }
 
   /**
-   * Five-question readiness check in canonical order (plan §8):
+   * Five-question readiness check in canonical order:
    * 1. archived -> stop
    * 2. awaiting owner attention -> wait passively until resolved
    * 3. running (starting or streaming turn) -> wait passively until settled

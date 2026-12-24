@@ -1,9 +1,10 @@
 // Wire-message parsing and validation for incoming WebSocket client frames (`src/server.ts`).
 
 import { METHOD_ACCESS } from "./access.ts";
-import { FILE_ID_RE } from "./files/types.ts";
+import { FILE_ID_RE, MAX_MESSAGE_FILES } from "./files/types.ts";
 import type { AnswerItem, ClientMessage, Command, DevicePlatform, FileInputSpec, RequestMethod, SubscribeSpec } from "./protocol.ts";
 import { parsePresenceState } from "./push/triggers.ts";
+import { parseQuote } from "./shared/message-quote.ts";
 
 /** Every request the app may make (METHOD_ACCESS lists each one with who may call it). */
 const REQUEST_METHODS: ReadonlySet<string> = new Set(Object.keys(METHOD_ACCESS));
@@ -16,7 +17,7 @@ const parsePlatform = (value: unknown): DevicePlatform | undefined =>
 
 export function parseFileInputs(raw: unknown): FileInputSpec[] | undefined {
   if (raw === undefined) return undefined;
-  if (!Array.isArray(raw) || raw.length > 12) return undefined;
+  if (!Array.isArray(raw) || raw.length > MAX_MESSAGE_FILES) return undefined;
   const out: FileInputSpec[] = [];
   const seen = new Set<string>();
   for (const item of raw) {
@@ -57,6 +58,7 @@ function parseCommand(value: unknown): Command | undefined {
     type?: unknown;
     message?: unknown;
     fileIds?: unknown;
+    quote?: unknown;
     request?: unknown;
     answers?: unknown;
     note?: unknown;
@@ -75,11 +77,13 @@ function parseCommand(value: unknown): Command | undefined {
   if ((command.type === "prompt" || command.type === "steer" || command.type === "follow_up") && isString(command.message, 1_000_000)) {
     const fileIds = command.fileIds === undefined ? undefined : parseFileInputs(command.fileIds);
     if (command.fileIds !== undefined && !fileIds) return undefined;
+    const quote = parseQuote(command.quote);
+    if (command.quote !== undefined && !quote) return undefined;
     // A tapped quick reply (`Dock.next`): only a prompt names one.
     if (command.next !== undefined && (command.type !== "prompt" || !isString(command.next, 200) || !command.next)) return undefined;
     if (command.message.trim() || (fileIds && fileIds.length > 0)) {
       const next = typeof command.next === "string" ? { next: command.next } : {};
-      return fileIds?.length ? { type: command.type, message: command.message, fileIds, ...next } : { type: command.type, message: command.message, ...next };
+      return { type: command.type, message: command.message, ...(fileIds?.length ? { fileIds } : {}), ...(quote ? { quote } : {}), ...next };
     }
   }
   return undefined;
@@ -145,6 +149,10 @@ export function parseMessage(data: unknown): ClientMessage | undefined {
     }
     case "pair":
       return isString(value.code, 32) && isString(value.name, 200) ? { t: "pair", code: value.code, name: value.name } : undefined;
+    case "pair_code":
+      return isString(value.sid, 64) && isString(value.share, 64) ? { t: "pair_code", sid: value.sid, share: value.share } : undefined;
+    case "pair_proof":
+      return isString(value.proof, 128) && isString(value.name, 200) ? { t: "pair_proof", proof: value.proof, name: value.name } : undefined;
     case "pair_local":
       return isString(value.secret, 200) && isString(value.name, 200) ? { t: "pair_local", secret: value.secret, name: value.name } : undefined;
     case "subscribe": {

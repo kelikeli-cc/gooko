@@ -1,6 +1,7 @@
 // AST-based Markdown target extraction and rewriting built on `mdast-util-from-markdown` (same CommonMark/micromark
 // parser as Desktop's Streamdown). Preserves code blocks, inline code, tables, blockquotes, and `#L10-L20` fragments.
 import { fromMarkdown } from "mdast-util-from-markdown";
+import { type ParsedGookoUri, parseGookoUri } from "../shared/gooko-uri.ts";
 import { isLocalTarget, unwrapTarget } from "../shared/local-target.ts";
 import { FILE_ID_RE, type FileObject } from "./types.ts";
 
@@ -13,8 +14,8 @@ export interface MarkdownTargetHit {
   readonly start: number;
   /** Byte/char end offset (exclusive) of the replaceable destination span in the source string. */
   readonly end: number;
-  /** True when the model itself wrote a `gooko:` URI (after entity/escape decoding). */
-  readonly isGookoScheme: boolean;
+  /** The link read, when the model itself wrote a `gooko:` URI (after entity/escape decoding). */
+  readonly gookoUri?: ParsedGookoUri | undefined;
   /** Syntactic form of the hit, so rewriters emit valid syntax for autolinks and HTML attributes. */
   readonly syntax: "markdown" | "autolink" | "html";
 }
@@ -33,8 +34,6 @@ export interface RewriteMarkdownResult {
 
 const LINE_FRAGMENT_RE = /#L?\d+(?:-L?\d+)?$/i;
 const COLON_LINE_RE = /:(\d+)(?::\d+)?(?:-(\d+))?$/;
-const GOOKO_FILES_URI_RE = /^gooko:\/\/files\/([0-9a-f]{64})(#L?\d+(?:-L?\d+)?)?$/i;
-const GOOKO_FS_URI_RE = /^gooko:\/\/fs\?(.+)$/i;
 const FAST_PATH_RE = /\]\(|]:|<img\b|<a\b|<[a-z][a-z0-9+.-]*:/i;
 
 /** Encodes a filesystem path for `gooko://fs?path=...`, also percent-encoding `(` `)` `'` `*` `!` so CommonMark links never break. */
@@ -51,27 +50,6 @@ export function extractLineFragment(target: string): string | undefined {
   const colonMatch = COLON_LINE_RE.exec(beforeQuery);
   if (!colonMatch) return undefined;
   return colonMatch[2] ? `#L${colonMatch[1]}-L${colonMatch[2]}` : `#L${colonMatch[1]}`;
-}
-
-export function parseGookoFileUri(raw: string): { readonly id: string; readonly fragment?: string } | undefined {
-  const match = GOOKO_FILES_URI_RE.exec(raw.trim());
-  if (!match) return undefined;
-  return { id: match[1]!.toLowerCase(), ...(match[2] ? { fragment: match[2] } : {}) };
-}
-
-export function parseGookoFsUri(raw: string): { readonly path: string; readonly kind: "file" | "dir"; readonly fragment?: string } | undefined {
-  const trimmed = raw.trim();
-  const hashIdx = trimmed.indexOf("#");
-  const base = hashIdx >= 0 ? trimmed.slice(0, hashIdx) : trimmed;
-  const rawFragment = hashIdx >= 0 ? trimmed.slice(hashIdx) : undefined;
-  const fragment = rawFragment && LINE_FRAGMENT_RE.test(rawFragment) ? rawFragment : undefined;
-  const match = GOOKO_FS_URI_RE.exec(base);
-  if (!match) return undefined;
-  const params = new URLSearchParams(match[1]!);
-  const path = params.get("path");
-  if (!path) return undefined;
-  const kind = params.get("kind") === "dir" ? "dir" : "file";
-  return { path, kind, ...(fragment ? { fragment } : {}) };
 }
 
 interface MdastNode {
@@ -252,11 +230,12 @@ function findDefinitionDestinationSpan(source: string, nodeStart: number, nodeEn
   return j > destStart ? { start: destStart, end: j } : undefined;
 }
 
-function isRewritableTarget(raw: string): { readonly ok: boolean; readonly isGookoScheme: boolean } {
-  const cleaned = unwrapTarget(raw);
-  if (!cleaned) return { ok: false, isGookoScheme: false };
-  if (/^gooko:/i.test(cleaned)) return { ok: true, isGookoScheme: true };
-  return { ok: isLocalTarget(cleaned), isGookoScheme: false };
+/** A target the server may rewrite: a path on the host, or a `gooko:` link the model wrote. Undefined for any other. */
+function rewritable(raw: string): Pick<MarkdownTargetHit, "target" | "gookoUri"> | undefined {
+  const target = unwrapTarget(raw);
+  if (!target) return undefined;
+  const gookoUri = parseGookoUri(target);
+  return gookoUri || isLocalTarget(target) ? { target, gookoUri } : undefined;
 }
 
 /** Quote-aware HTML tag & attribute scanner directly on `source[start..end]` so blockquote prefixes never drift offsets. */
@@ -321,14 +300,13 @@ function scanHtmlSliceTargets(source: string, sliceStart: number, sliceEnd: numb
       if (attrName !== wantAttr || valEnd <= valStart) continue;
       const rawVal = source.slice(valStart, valEnd);
       const decodedVal = decodeHtmlEntities(rawVal).trim();
-      const check = isRewritableTarget(decodedVal);
-      if (!check.ok) continue;
+      const found = rewritable(decodedVal);
+      if (!found) continue;
       hits.push({
-        target: unwrapTarget(decodedVal),
+        ...found,
         role: tag === "img" ? "markdown_media" : "markdown_file",
         start: valStart,
         end: valEnd,
-        isGookoScheme: check.isGookoScheme,
         syntax: "html",
       });
     }
@@ -361,14 +339,13 @@ export function extractMarkdownTargets(markdown: string): MarkdownTargetHit[] {
       // CommonMark autolink `<scheme:...>` starts with `<` and ends with `>`
       if (node.type === "link" && markdown[start] === "<" && markdown[end - 1] === ">") {
         const semanticTarget = typeof node.url === "string" ? node.url : markdown.slice(start + 1, end - 1);
-        const check = isRewritableTarget(semanticTarget);
-        if (check.ok) {
+        const found = rewritable(semanticTarget);
+        if (found) {
           hits.push({
-            target: unwrapTarget(semanticTarget),
+            ...found,
             role: "markdown_file",
             start,
             end,
-            isGookoScheme: check.isGookoScheme,
             syntax: "autolink",
           });
         }
@@ -378,14 +355,13 @@ export function extractMarkdownTargets(markdown: string): MarkdownTargetHit[] {
           const rawSlice = markdown.slice(span.start, span.end);
           // Use mdast's decoded `node.url` so entity/escape obfuscations (`gooko&#58;//...`, `\(`) are always caught.
           const semanticTarget = typeof node.url === "string" ? node.url : unwrapTarget(rawSlice);
-          const check = isRewritableTarget(semanticTarget);
-          if (check.ok) {
+          const found = rewritable(semanticTarget);
+          if (found) {
             hits.push({
-              target: unwrapTarget(semanticTarget),
+              ...found,
               role: node.type === "image" ? "markdown_media" : "markdown_file",
               start: span.start,
               end: span.end,
-              isGookoScheme: check.isGookoScheme,
               syntax: "markdown",
             });
           }
@@ -396,15 +372,14 @@ export function extractMarkdownTargets(markdown: string): MarkdownTargetHit[] {
       if (span) {
         const rawSlice = markdown.slice(span.start, span.end);
         const semanticTarget = typeof node.url === "string" ? node.url : unwrapTarget(rawSlice);
-        const check = isRewritableTarget(semanticTarget);
-        if (check.ok) {
+        const found = rewritable(semanticTarget);
+        if (found) {
           const isImg = typeof node.identifier === "string" && imageRefIds.has(node.identifier.toLowerCase());
           hits.push({
-            target: unwrapTarget(semanticTarget),
+            ...found,
             role: isImg ? "markdown_media" : "markdown_file",
             start: span.start,
             end: span.end,
-            isGookoScheme: check.isGookoScheme,
             syntax: "markdown",
           });
         }
@@ -479,36 +454,4 @@ export function rewriteMarkdownTargets(markdown: string, resolveHit: (hit: Markd
   }
   out += markdown.slice(cursor);
   return { text: out, files, embeddedFileIds };
-}
-
-/**
- * Restores internal `gooko://files/<id>` and `gooko://fs?path=...` URIs back into human-readable paths or filenames
- * outside code blocks (used when copying Markdown to the clipboard).
- */
-export function humanizeGookoUris(markdown: string, files?: Readonly<Record<string, Pick<FileObject, "name" | "sourcePath">>>): string {
-  if (!/gooko:\/\//i.test(markdown)) return markdown;
-  const hits = extractMarkdownTargets(markdown).filter((h) => h.isGookoScheme);
-  if (hits.length === 0) return markdown;
-  let cursor = 0;
-  let out = "";
-  for (const hit of hits) {
-    if (hit.start < cursor) continue;
-    let replacement: string | undefined;
-    const fileUri = parseGookoFileUri(hit.target);
-    if (fileUri) {
-      const meta = files?.[fileUri.id];
-      const base = meta?.sourcePath ?? meta?.name;
-      if (base) replacement = fileUri.fragment ? `${base}${fileUri.fragment}` : base;
-    } else {
-      const fsUri = parseGookoFsUri(hit.target);
-      if (fsUri) replacement = fsUri.fragment ? `${fsUri.path}${fsUri.fragment}` : fsUri.path;
-    }
-    if (!replacement) continue;
-    const formatted =
-      hit.syntax === "html" ? replacement : hit.syntax === "autolink" ? replacement : /[\s()]/.test(replacement) ? `<${replacement}>` : replacement;
-    out += markdown.slice(cursor, hit.start) + formatted;
-    cursor = hit.end;
-  }
-  out += markdown.slice(cursor);
-  return out;
 }

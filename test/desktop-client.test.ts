@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ConnectionStatus, ConversationInfo } from "../apps/desktop/src/client.ts";
-import type { ClientMessage, ProjectedEntry, ServerMessage } from "../src/protocol.ts";
+import { takesQuotes } from "../apps/desktop/src/olderServer.ts";
+import type { ClientMessage, HostInfo, ProjectedEntry, ServerMessage } from "../src/protocol.ts";
 
 test("entry_updated replaces in place, tracks mediaRev across reconnects, and clears views on unpair", async (ctx) => {
   const subscribes: ClientMessage[] = [];
@@ -116,70 +117,26 @@ async function fakeClient(
   return { client, bridge };
 }
 
-test("a conversation on a server one protocol family behind can still be read: its draft and its tool calls come without what this app expects", async (ctx) => {
-  const { assembleTurnBase, mergeTurnDraft, runningToolsOf } = await import("../apps/desktop/src/turnAssembly.ts");
+test("a wake-up from a server one protocol behind has its line, however it comes", async (ctx) => {
+  // As protocol 16 sent it: no `line`.
+  const woken = (seq: number) =>
+    ({ seq, id: `t${seq}`, kind: "trigger", intent: "job", name: "Background command", absorb: true, body: "It ended." }) as unknown as ProjectedEntry;
   const { client, bridge } = await fakeClient(ctx, (message, reply) => {
     if (message.t !== "request" || message.method !== "history_around") return;
     reply({
       t: "response",
       key: message.key,
-      result: { conversation: "s1", epoch: 1, total: 2, anchorSeq: 2, entries: [called(2, "c2")], hasOlder: false, hasNewer: false, archived: false },
+      result: { conversation: "s1", epoch: 1, total: 3, anchorSeq: 3, entries: [woken(3)], hasOlder: false, hasNewer: false, archived: false },
     });
   });
-  // As protocol 12 sent them: a tool call without its step, what streams as `blocks` and `tools`.
-  const called = (seq: number, callId: string) =>
-    ({
-      seq,
-      id: `e${seq}`,
-      kind: "assistant",
-      parts: [{ type: "tool_call", callId, name: "bash", args: { command: "pnpm test" } }],
-      expectingTools: true,
-    }) as unknown as ProjectedEntry;
-  const stepsOf = (entries: readonly ProjectedEntry[]) =>
-    entries.flatMap((entry) => (entry.kind === "assistant" ? entry.parts : [])).flatMap((part) => (part.type === "tool_call" ? [part.step] : []));
+  const labels = () => client.view("s1").entries.map((entry) => entry.kind === "trigger" && entry.line.label);
   bridge.onStatus("connected");
   const stop = client.subscribe("s1");
-  bridge.onMessage({
-    t: "snapshot",
-    conversation: "s1",
-    epoch: 1,
-    seq: 1,
-    entries: [called(1, "c1")],
-    total: 1,
-    state: { running: true, streaming: true },
-    draft: { blocks: [{ type: "text", text: "half an answer" }], tools: { c1: { name: "bash", args: { command: "pnpm test" }, startedAt: 1 } } },
-    interrupted: [],
-  } as unknown as ServerMessage);
-  assert.deepEqual(client.view("s1").draft, { parts: [] });
-  assert.deepEqual(stepsOf(client.view("s1").entries), [{ verb: "run", target: "pnpm test", activity: "test" }]);
-
-  // Each later way an entry or a running tool comes: an update, a page of history, a tool starting.
-  bridge.onMessage({ t: "entry", conversation: "s1", epoch: 1, seq: 2, entry: called(2, "c2") });
-  bridge.onMessage({
-    t: "live",
-    conversation: "s1",
-    epoch: 1,
-    seq: 3,
-    event: { type: "tool_execution_start", toolCallId: "c2", toolName: "bash", args: { command: "pnpm test" } },
-  } as unknown as ServerMessage);
-  const view = client.view("s1");
-  assert.equal(stepsOf(view.entries).length, 2);
-  assert.ok(stepsOf(view.entries).every((step) => step?.verb === "run"));
-  const running = view.draft.parts.find((part) => part.type === "tool_call");
-  assert.equal(running?.type === "tool_call" && running.step.verb, "run");
-
-  // The turn is put together from them as from any other: every tool row has its label.
-  const assistants = view.entries.filter((entry) => entry.kind === "assistant");
-  const base = assembleTurnBase({ entries: assistants, results: new Map(), runningTools: runningToolsOf(view.draft.parts), streaming: true });
-  const { segments } = mergeTurnDraft(base, { streaming: true, draftParts: view.draft.parts });
-  const rows = segments.flatMap((segment) => (segment.kind === "process" ? segment.steps : [])).filter((step) => step.kind === "tool");
-  assert.equal(rows.length, 2);
-  assert.ok(rows.every((row) => row.kind === "tool" && row.label.verb === "run"));
-
-  // An answer to a request carries entries too.
-  const around = await client.loadHistoryAround("s1", 2);
-  assert.equal(around?.entries.length, 1);
-  assert.deepEqual(stepsOf(client.view("s1").entries), [{ verb: "run", target: "pnpm test", activity: "test" }]);
+  bridge.onMessage(snapshot([woken(1)]));
+  bridge.onMessage({ t: "entry", conversation: "s1", epoch: 1, seq: 2, entry: woken(2) });
+  assert.deepEqual(labels(), ["job", "job"]);
+  await client.loadHistoryAround("s1", 3);
+  assert.deepEqual(labels(), ["job"]);
   stop();
 });
 
@@ -263,6 +220,8 @@ test("tasks and suggestions come whole with welcome and with each `tasks` messag
       title: id,
       attention: "quiet",
       reason: "idle",
+      word: "idle",
+      row: {},
       createdAt: 1,
       updatedAt: 1,
     }) as const;
@@ -286,6 +245,30 @@ test("tasks and suggestions come whole with welcome and with each `tasks` messag
   assert.equal(client.tasks.length, 1);
   bridge.onStatus("unpaired");
   assert.deepEqual([client.tasks, client.suggestions], [[], []]);
+});
+
+test("tasks and pull requests from a server that does not say how they are shown are listed all the same", async (ctx) => {
+  // As protocol 16 sent them: no `row`, `word`, `taskCounts` or `tone`, the tasks in any order.
+  const { client, bridge } = await fakeClient(ctx, () => undefined);
+  const task = (id: string, attention: string, reason: string, line?: string) =>
+    ({ id, userId: "u1", list: "main_u1", title: id, attention, reason, ...(line ? { line } : {}), createdAt: 1, updatedAt: 1 }) as never;
+  const conversation = { id: "s1", kind: "session", pr: { number: 7, url: "https://example.com/pr/7", state: "OPEN", draft: false, checks: "fail" } } as never;
+  const tasks = [task("later", "quiet", "idle"), task("first", "blocked", "question", "Which one?")];
+  const listed = () => [client.tasks.map((t) => [t.id, t.row.line]), client.taskCounts, client.conversations[0]?.pr?.tone];
+  const expected = [
+    [
+      ["first", "Which one?"],
+      ["later", undefined],
+    ],
+    { waiting: 1, news: 0 },
+    "failed",
+  ];
+  bridge.onStatus("connected");
+  bridge.onMessage({ t: "welcome", conversations: [conversation], projects: [], tasks });
+  assert.deepEqual(listed(), expected);
+  bridge.onMessage({ t: "conversations", conversations: [conversation] });
+  bridge.onMessage({ t: "tasks", tasks });
+  assert.deepEqual(listed(), expected);
 });
 
 // Older history: a request for the page above what is loaded is answered, or ends with the history it was for. The
@@ -498,4 +481,13 @@ test("whether the server is this computer's own is what the main process says, k
   assert.equal(client.isLocal, true);
   bridge.onStatus("connected", false);
   assert.equal(client.isLocal, false);
+});
+
+test("a quote is offered only to a server that keeps it: an older one would drop it from the message without a word", () => {
+  const host = (protocol: number | undefined) => ({ protocol }) as HostInfo;
+  assert.deepEqual(
+    [17, 16, undefined].map((protocol) => takesQuotes(host(protocol))),
+    [true, false, false],
+  );
+  assert.equal(takesQuotes(undefined), true, "not connected yet: what is written now goes to a server that is not known");
 });

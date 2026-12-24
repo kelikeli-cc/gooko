@@ -66,7 +66,7 @@ struct HomeSearchFilterBar: View {
                 } else if isOffline {
                     Text(L10n.t("common.offline"))
                         .font(GookoFont.badgeMedium)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.secondary)
                 }
                 Menu {
                     Picker(L10n.t("common.type"), selection: $scope) {
@@ -200,7 +200,8 @@ struct HomeSearchResults: View {
                 ConversationRow(
                     conversation: live,
                     projectBadgeTitle: project == nil ? projectTitle(live.project) : nil,
-                    draftPreview: appState.draftStore.draftPreview(for: live.id)
+                    draftPreview: appState.draftStore.draftPreview(for: live.id),
+                    task: appState.tasks.first { $0.id == live.id }
                 )
             } else if let hit {
                 SearchConversationHitRow(hit: hit, projectTitle: projectTitle(hit.project))
@@ -323,8 +324,7 @@ struct SearchConversationHitRow: View {
                             .background(Color(.tertiarySystemFill), in: Capsule())
                     }
                 }
-                let cleanPreview = hit.preview.map(ConversationRow.plainPreview)
-                let sub = [projectTitle, hit.branch, cleanPreview].compactMap { $0?.isEmpty == false ? $0 : nil }
+                let sub = [projectTitle, hit.branch, hit.preview].compactMap { $0?.isEmpty == false ? $0 : nil }
                     .joined(separator: " / ")
                 if !sub.isEmpty {
                     Text(sub)
@@ -334,7 +334,7 @@ struct SearchConversationHitRow: View {
                 }
             }
             Spacer(minLength: 4)
-            Text(ConversationRow.compactRelativeTime(fromMillis: hit.updatedAt))
+            RelativeTimeText(millis: hit.updatedAt)
                 .font(GookoFont.metaDigits)
                 .foregroundStyle(.secondary)
         }
@@ -367,10 +367,10 @@ struct SearchEntityHitRow: View {
                         .font(GookoFont.secondaryMedium)
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    if let state = entity.prState {
-                        Text(state)
+                    if let tone = entity.prTone {
+                        Text(tone.label)
                             .font(GookoFont.badgeSemibold)
-                            .foregroundStyle(state == "MERGED" ? .purple : state == "OPEN" ? .green : .secondary)
+                            .foregroundStyle(tone.color)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1.5)
                             .background(Color(.tertiarySystemFill), in: Capsule())
@@ -395,7 +395,7 @@ struct SearchEntityHitRow: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     Spacer(minLength: 4)
-                    Text(ConversationRow.compactRelativeTime(fromMillis: entity.timestampMs))
+                    RelativeTimeText(millis: entity.timestampMs)
                         .font(GookoFont.metaDigits)
                         .foregroundStyle(.secondary)
                 }
@@ -404,11 +404,6 @@ struct SearchEntityHitRow: View {
     }
 
     private var fallbackSystemImage: String {
-        switch entity.iconKind {
-        case "image": return "photo"
-        case "code": return "chevron.left.forwardslash.chevron.right"
-        default: break
-        }
         switch entity.kind {
         case "pr": return "arrow.triangle.pull"
         case "ticket": return "ticket"
@@ -442,11 +437,11 @@ struct SearchMessageHitRow: View {
                     .font(GookoFont.meta)
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 4)
-                Text(ConversationRow.compactRelativeTime(fromMillis: hit.timestampMs))
+                RelativeTimeText(millis: hit.timestampMs)
                     .font(GookoFont.metaDigits)
                     .foregroundStyle(.secondary)
             }
-            Text(highlightedAttributedSnippet)
+            Text(HighlightedSnippet.text(hit.snippet, highlights: hit.highlights))
                 .font(GookoFont.secondary)
                 .foregroundStyle(.primary)
                 .lineLimit(2)
@@ -461,21 +456,24 @@ struct SearchMessageHitRow: View {
         default: L10n.t("common.notice")
         }
     }
+}
 
-    private var highlightedAttributedSnippet: AttributedString {
-        let nsText = hit.snippet as NSString
-        var attr = AttributedString(hit.snippet)
-        for span in hit.highlights where span.count == 2 {
+/// A search's snippet with the words found marked (`highlights`: UTF-16 ranges in it).
+enum HighlightedSnippet {
+    static func text(_ snippet: String, highlights: [[Int]]) -> AttributedString {
+        let nsText = snippet as NSString
+        var attr = AttributedString(snippet)
+        for span in highlights where span.count == 2 {
             let start = max(0, min(nsText.length, span[0]))
             let end = max(start, min(nsText.length, span[1]))
             guard end > start else { continue }
             let nsRange = NSRange(location: start, length: end - start)
-            guard let stringRange = Range(nsRange, in: hit.snippet),
+            guard let stringRange = Range(nsRange, in: snippet),
                 let lower = AttributedString.Index(stringRange.lowerBound, within: attr),
                 let upper = AttributedString.Index(stringRange.upperBound, within: attr)
             else { continue }
             attr[lower..<upper].font = GookoFont.secondarySemibold
-            attr[lower..<upper].backgroundColor = Color.accentColor.opacity(0.18)
+            attr[lower..<upper].backgroundColor = Color.primary.opacity(0.12)
         }
         return attr
     }

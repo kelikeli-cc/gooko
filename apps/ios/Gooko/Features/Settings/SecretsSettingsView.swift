@@ -22,7 +22,7 @@ public struct SecretsSettingsView: View {
                 Section {
                     Text(errorMessage)
                         .font(GookoFont.meta)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.primary)
                 }
             }
 
@@ -123,10 +123,10 @@ public struct SecretsSettingsView: View {
                                     .lineLimit(1)
                                 Text(temporaryScopeLabel(item))
                                     .font(GookoFont.badgeMedium)
-                                    .foregroundStyle(.orange)
+                                    .foregroundStyle(.secondary)
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
-                                    .background(Color.orange.opacity(0.14), in: Capsule())
+                                    .background(Color(.tertiarySystemFill), in: Capsule())
                                     .fixedSize()
                             }
                             Text(item.conversationTitle ?? item.conversationId)
@@ -156,7 +156,7 @@ public struct SecretsSettingsView: View {
                         confirmClearTemporary = true
                     }
                     .font(GookoFont.metaMedium)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Color(uiColor: Palette.danger))
                     .textCase(nil)
                     .disabled(busy)
                 }
@@ -213,7 +213,7 @@ public struct SecretsSettingsView: View {
                         Button(L10n.t("common.update")) {
                             updatingSecret = item
                         }
-                        .tint(.blue)
+                        .tint(.gray)
                     }
                 }
             }
@@ -264,7 +264,7 @@ public struct SecretsSettingsView: View {
         do {
             snapshot = try await appState.listSecrets()
         } catch {
-            errorMessage = error.localizedDescription
+            if let text = error.textUnlessCancelled { errorMessage = text }
         }
     }
 

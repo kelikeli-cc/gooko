@@ -178,6 +178,8 @@ export interface UpdatePorts {
   readonly source: ReleaseSource;
   readonly db: {
     backup(runId: string): Promise<string>;
+    /** Where the failed release's database is kept, when the rollback put this run's backup back in its place. */
+    putAside(runId: string): Promise<string | undefined>;
     prune(): Promise<void>;
   };
   readonly live: {

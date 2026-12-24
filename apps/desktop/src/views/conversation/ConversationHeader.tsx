@@ -1,7 +1,7 @@
 // Conversation top bar: title, project/branch breadcrumbs, live PR/changes pills, contextual next action, and open-in menu.
 
 import * as stylex from "@stylexjs/stylex";
-import { memo, type ReactNode, type Ref, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, type Ref, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
@@ -18,6 +18,7 @@ import {
   IconConsole,
   IconDotGrid1x3Horizontal,
   IconFolderOpen,
+  IconMagnifyingGlass,
   IconSettingsGear2,
   IconSidebarSimpleLeftWide,
   IconSidebarSimpleRightWide,
@@ -29,19 +30,12 @@ import { isLongTermId, isMainId } from "../../../../../src/shared/conversation-i
 import { type AssistantInfo, type ConnectionStatus, type ConversationInfo, type GookoClient, useClient } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
 import { AssistantAvatar, SpecialistAvatar } from "../../components/StatusMark.tsx";
-import { connectionStatusKey, prTone } from "../../format.ts";
+import { connectionStatusKey, connectionTone } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import type { SettingsSection } from "../Sidebar.tsx";
-import {
-  buildFixCiPrompt,
-  buildPrPrompt,
-  buildResolveConflictsPrompt,
-  buildReviewFeedbackPrompt,
-  buildSshCommand,
-  type SessionDetailsTab,
-  type SessionInfoData,
-} from "../session/sessionPrompts.ts";
+import { buildSshCommand, type SessionDetailsTab, type SessionInfoData } from "../session/sessionInfo.ts";
+import { runStep, STEP_LABEL, stepsLeft } from "../session/sessionSteps.ts";
 import { shellStyles } from "../shell.styles.ts";
 import { useTaskListName, useTaskText } from "../tasks/taskText.ts";
 import { HeaderJobsPill } from "./HeaderJobsPill.tsx";
@@ -205,9 +199,11 @@ export interface ConversationHeaderProps {
   merging: boolean;
   collapsed: boolean;
   details: boolean;
+  history: boolean;
   detailsToggleRef?: Ref<HTMLButtonElement>;
   onExpand: () => void;
   onToggleDetails: () => void;
+  onToggleHistory: () => void;
   onOpenDetailsOn: (tab: SessionDetailsTab) => void;
   onRefreshSession: () => void;
   onSendPrompt: (text: string) => void;
@@ -237,9 +233,11 @@ export const ConversationHeader = memo(function ConversationHeader({
   merging,
   collapsed,
   details,
+  history,
   detailsToggleRef,
   onExpand,
   onToggleDetails,
+  onToggleHistory,
   onOpenDetailsOn,
   onRefreshSession,
   onSendPrompt,
@@ -332,8 +330,7 @@ export const ConversationHeader = memo(function ConversationHeader({
   const livePr = sessionInfoStale ? undefined : git?.pr;
   const summaryPr = !sessionInfoStale && isPrimaryWorkspace ? info?.pr : undefined;
   const pr = livePr ?? summaryPr;
-  const prChecks = livePr?.checks ? (livePr.checks.failed > 0 ? "fail" : livePr.checks.pending > 0 ? "pending" : "pass") : summaryPr?.checks;
-  const tone = pr ? prTone({ state: pr.state, draft: pr.draft, checks: prChecks }) : undefined;
+  const tone = livePr?.tone ?? summaryPr?.tone;
 
   const pageTitleText = info?.title ?? title ?? "";
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -350,61 +347,28 @@ export const ConversationHeader = memo(function ConversationHeader({
     return () => ro.disconnect();
   }, [pageTitleText, collapsed, finished]);
 
-  const nextAction = useMemo<{ label: string; variant: "primary" | "secondary"; icon?: ReactNode; tooltip?: string; onClick: () => void } | undefined>(() => {
-    if (!session || info?.setup !== "ready" || running || sessionInfoStale) return undefined;
-    if (pr) {
-      if (pr.state === "MERGED") {
-        if (finished) return undefined;
-        return { label: t("tasks.markDone"), variant: "secondary", icon: <Icon icon={IconCheckmark1} size={13} />, onClick: onDone };
-      }
-      if (livePr && livePr.state === "OPEN") {
-        if (livePr.mergeable === "CONFLICTING") {
-          return {
-            label: t("session.resolveConflicts"),
-            variant: "secondary",
-            onClick: () => onSendPrompt(buildResolveConflictsPrompt(livePr, sessionInfo?.base, sessionInfo)),
-          };
-        }
-        if ((livePr.checks?.failed ?? 0) > 0) {
-          return { label: t("session.fixCi"), variant: "secondary", onClick: () => onSendPrompt(buildFixCiPrompt(livePr, sessionInfo)) };
-        }
-        if (livePr.reviewDecision === "CHANGES_REQUESTED") {
-          return { label: t("session.addressReviews"), variant: "secondary", onClick: () => onSendPrompt(buildReviewFeedbackPrompt(livePr, sessionInfo)) };
-        }
-        if (!livePr.draft) {
-          return { label: t("session.mergePr"), variant: "primary", onClick: onOpenMerge };
-        }
-      }
-      return undefined;
-    }
-    if (git && sessionInfo?.worktree && ((git.dirty ?? 0) > 0 || (git.ahead ?? 0) > 0)) {
-      return { label: t("session.commitAndPr"), variant: "secondary", onClick: () => onSendPrompt(buildPrPrompt(sessionInfo)) };
-    }
-    if (openTask?.reason === "ready") {
-      return {
-        label: t("tasks.markDone"),
-        variant: "secondary",
-        icon: <Icon icon={IconCheckmark1} size={13} />,
-        tooltip: openTask.line || undefined,
-        onClick: onDone,
-      };
-    }
-    return undefined;
-  }, [session, info, running, git, pr, livePr, sessionInfo, sessionInfoStale, t, onDone, onOpenMerge, onSendPrompt, finished, openTask]);
+  // Nothing while it runs: what comes next is known once it stops.
+  const ready = session && info?.setup === "ready" && !running && !sessionInfoStale;
+  const next = ready ? stepsLeft(sessionInfo, finished).find((step) => step.kind === sessionInfo?.next) : undefined;
 
   const [jobsOpenState, setJobsOpenState] = useState<{ readonly id?: string; readonly open: boolean }>({ open: false });
   const jobsOpen = jobsOpenState.id === info?.id && jobsOpenState.open;
   const handleJobsOpenChange = useCallback((open: boolean) => setJobsOpenState({ id: info?.id, open }), [info?.id]);
 
-  const connTone = status === "revoked" || status === "unauthorized" || status === "fingerprint" ? "danger" : "warning";
   const offlineBadge =
     collapsed && status && status !== "connected" ? (
       <button type="button" {...stylex.props(shellStyles.noDrag, shellStyles.badgeButton)} onClick={() => onOpenSettings?.("devices")}>
-        <Badge size="sm" tone={connTone} dot>
+        <Badge size="sm" tone={connectionTone(status)} dot>
           {t(connectionStatusKey(status))}
         </Badge>
       </button>
     ) : null;
+
+  const historyButton = (
+    <Tooltip content={t("history.title")} shortcut="⌘F" side="bottom">
+      <IconButton icon={IconMagnifyingGlass} label={t("history.title")} title="" pressed={history} onClick={onToggleHistory} />
+    </Tooltip>
+  );
 
   if (isLongTermId(id) && !readOnly) {
     const assistantName = specialist?.name ?? (isMainId(id) ? own.name : pageTitleText);
@@ -442,6 +406,7 @@ export const ConversationHeader = memo(function ConversationHeader({
             {info && (
               <HeaderJobsPill key={info.id} client={client} conversationId={info.id} count={info.runningJobs ?? 0} pendingCount={info.pendingJobs ?? 0} />
             )}
+            {historyButton}
             {specialist && onEditAssistant ? (
               <Tooltip content={t("assistants.edit")} side="bottom">
                 <IconButton icon={IconSettingsGear2} label={t("assistants.edit")} title="" onClick={() => onEditAssistant(specialist.id)} />
@@ -463,7 +428,7 @@ export const ConversationHeader = memo(function ConversationHeader({
   const dirtyCount = git?.dirty ?? 0;
   const runningJobs = info?.runningJobs ?? 0;
   const pendingJobs = info?.pendingJobs ?? 0;
-  const hasContextActions = dirtyCount > 0 || runningJobs > 0 || pendingJobs > 0 || jobsOpen || Boolean(nextAction);
+  const hasContextActions = dirtyCount > 0 || runningJobs > 0 || pendingJobs > 0 || jobsOpen || Boolean(next);
 
   const pausedReason = openTask && openTask.attention === "parked" ? openTask : undefined;
   const doneDisabled = Boolean(running || merging || info?.setup === "preparing");
@@ -531,6 +496,7 @@ export const ConversationHeader = memo(function ConversationHeader({
           </Tooltip>
         )}
       </div>
+      {readOnly && <div {...stylex.props(shellStyles.pageActions)}>{historyButton}</div>}
       {info && !readOnly && (
         <div {...stylex.props(shellStyles.pageActions)}>
           {hasContextActions && (
@@ -554,10 +520,17 @@ export const ConversationHeader = memo(function ConversationHeader({
                   </button>
                 </Tooltip>
               )}
-              {nextAction && (
-                <Tooltip content={nextAction.tooltip ?? ""} side="bottom" disabled={!nextAction.tooltip}>
-                  <Button size="sm" variant={nextAction.variant} icon={nextAction.icon} loading={actionBusy} disabled={actionBusy} onClick={nextAction.onClick}>
-                    {nextAction.label}
+              {next && (
+                <Tooltip content={next.note ?? ""} side="bottom" disabled={!next.note}>
+                  <Button
+                    size="sm"
+                    variant={next.kind === "merge" ? "primary" : "secondary"}
+                    icon={next.kind === "finish" ? <Icon icon={IconCheckmark1} size={13} /> : undefined}
+                    loading={actionBusy}
+                    disabled={actionBusy}
+                    onClick={() => runStep(next, { onSendPrompt, onOpenMerge, onDone })}
+                  >
+                    {t(STEP_LABEL[next.kind])}
                   </Button>
                 </Tooltip>
               )}
@@ -565,6 +538,7 @@ export const ConversationHeader = memo(function ConversationHeader({
           )}
           {hasContextActions && <span {...stylex.props(pillStyles.actionDivider)} aria-hidden="true" />}
           <div {...stylex.props(pillStyles.actionTools)}>
+            {historyButton}
             {session && openInItems.length > 0 && (
               <DropdownMenu
                 aria-label={t("session.openIn")}

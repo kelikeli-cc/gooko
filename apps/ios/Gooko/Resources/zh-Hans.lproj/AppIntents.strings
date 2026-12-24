@@ -1,0 +1,8 @@
+"Assistant" = "助手";
+"Open assistant" = "打开助手";
+"New task" = "新建任务";
+"Add to input box" = "放进输入框";
+"Puts text and files in an assistant’s input box. Nothing is sent until you send it." = "把文字和文件放进助手的输入框，由你确认后再发送";
+"Text" = "文字";
+"Files" = "文件";
+"Add ${text} and ${files} to ${assistant}" = "把 ${text} 和 ${files} 放进 ${assistant} 的输入框";

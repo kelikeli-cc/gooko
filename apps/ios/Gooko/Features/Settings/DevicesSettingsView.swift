@@ -41,7 +41,7 @@ struct DevicesSettingsView: View {
         List {
             if let errorText {
                 Section {
-                    Text(errorText).font(GookoFont.meta).foregroundStyle(.red)
+                    Text(errorText).font(GookoFont.meta).foregroundStyle(.primary)
                 }
             }
             Section {
@@ -133,7 +133,7 @@ struct DevicesSettingsView: View {
                 }
                 HStack(spacing: 5) {
                     if device.online {
-                        Circle().fill(.green).frame(width: 6, height: 6).accessibilityHidden(true)
+                        Circle().fill(Color(uiColor: Palette.ok)).frame(width: 6, height: 6).accessibilityHidden(true)
                     }
                     Text(status(device))
                 }
@@ -192,7 +192,7 @@ struct DevicesSettingsView: View {
             apply(try await appState.request(method: "get_settings"))
             errorText = nil
         } catch {
-            errorText = error.localizedDescription
+            if let text = error.textUnlessCancelled { errorText = text }
         }
     }
 
@@ -213,6 +213,8 @@ private struct PairNewDeviceSheet: View {
     @Bindable var appState: AppState
     @Environment(\.dismiss) private var dismiss
     @State private var link: String?
+    @State private var code = ""
+    @State private var addresses: [String] = []
     @State private var qr: UIImage?
     @State private var fingerprint = ""
     @State private var deadline: Date?
@@ -229,6 +231,12 @@ private struct PairNewDeviceSheet: View {
                         .font(GookoFont.secondary)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
+                    if link != nil {
+                        Text(PairingCodeText.spaced(code))
+                            .font(GookoFont.hero.monospacedDigit())
+                            .foregroundStyle(expired ? .tertiary : .primary)
+                            .textSelection(.enabled)
+                    }
                     ZStack {
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .fill(Color.white)
@@ -246,37 +254,25 @@ private struct PairNewDeviceSheet: View {
                     }
                     .frame(width: 232, height: 232)
                     if let errorText {
-                        Text(errorText).font(GookoFont.meta).foregroundStyle(.red).multilineTextAlignment(.center)
+                        Text(errorText).font(GookoFont.meta).foregroundStyle(.primary).multilineTextAlignment(.center)
                     } else if link != nil {
-                        VStack(spacing: 4) {
-                            Text(
-                                expired
-                                    ? L10n.t("devices.pairExpired")
-                                    : L10n.t("devices.pairExpiresIn", Self.countdown(remaining))
-                            )
-                            .font(GookoFont.metaDigits)
-                            .foregroundStyle(expired ? .red : .secondary)
-                            Text(L10n.t("devices.securityCode", TLSFingerprint.shortDisplay(fingerprint)))
-                                .font(GookoFont.metaDigits)
-                                .foregroundStyle(.secondary)
-                        }
+                        Text(
+                            expired
+                                ? L10n.t("devices.pairExpired")
+                                : L10n.t("devices.pairExpiresIn", Self.countdown(remaining))
+                        )
+                        .font(GookoFont.metaDigits)
+                        .foregroundStyle(expired ? AlertTone.waiting.ink : .secondary)
                     }
-                    HStack(spacing: 12) {
-                        if let link, !expired {
-                            ShareLink(item: link) {
-                                Label(L10n.t("common.share"), systemImage: "square.and.arrow.up")
-                            }
+                    if expired || errorText != nil {
+                        Button(L10n.t("devices.pairRefresh")) { Task { await generate() } }
                             .buttonStyle(.bordered)
                             .buttonBorderShape(.capsule)
-                        }
-                        if expired || errorText != nil {
-                            Button(L10n.t("devices.pairRefresh")) { Task { await generate() } }
-                                .buttonStyle(.bordered)
-                                .buttonBorderShape(.capsule)
-                                .disabled(loading)
-                        }
+                            .font(GookoFont.secondaryMedium)
+                            .disabled(loading)
+                    } else if let link {
+                        otherWays(link)
                     }
-                    .font(GookoFont.secondaryMedium)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 24)
@@ -286,12 +282,36 @@ private struct PairNewDeviceSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.t("common.done")) { dismiss() }
+                    ConfirmButton(title: L10n.t("common.done")) { dismiss() }
                 }
             }
         }
         .presentationDetents([.large])
         .task { await generate() }
+    }
+
+    /// What only some need: the address, for a device that does not find this computer by itself, and the link.
+    private func otherWays(_ link: String) -> some View {
+        DisclosureGroup(L10n.t("devices.pairOther")) {
+            VStack(spacing: 10) {
+                if !addresses.isEmpty {
+                    LabeledContent(L10n.t("devices.pairAddress")) {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            ForEach(addresses, id: \.self) { Text($0) }
+                        }
+                        .textSelection(.enabled)
+                    }
+                }
+                LabeledContent(L10n.t("devices.securityCode"), value: TLSFingerprint.shortDisplay(fingerprint))
+                LabeledContent(L10n.t("devices.pairLink")) {
+                    ShareLink(item: link) { Text(L10n.t("common.share")) }.foregroundStyle(.primary)
+                }
+            }
+            .padding(.top, 10)
+        }
+        .font(GookoFont.metaDigits)
+        .foregroundStyle(.secondary)
+        .tint(.secondary)
     }
 
     private func generate() async {
@@ -303,6 +323,8 @@ private struct PairNewDeviceSheet: View {
                 throw TransportError.requestFailed(L10n.t("devices.pairFailed"))
             }
             link = next
+            code = res?["shortCode"]?.stringValue ?? ""
+            addresses = res?["urls"]?.arrayValue?.compactMap(\.stringValue).map(PairingCodeText.shortAddress) ?? []
             qr = Self.qrImage(next)
             fingerprint = res?["fingerprint"]?.stringValue ?? ""
             // Against the host's clock skew: never more than the ten minutes a code lives.

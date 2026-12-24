@@ -3,7 +3,7 @@ import Synchronization
 import Testing
 @testable import Gooko
 
-private final class MockWebSocketHandle: WebSocketHandle, Sendable {
+final class MockWebSocketHandle: WebSocketHandle, Sendable {
     let url: String
     let closeCode: Int = 1000
 
@@ -47,7 +47,7 @@ private final class MockWebSocketHandle: WebSocketHandle, Sendable {
     }
 }
 
-private final class MockDialer: WebSocketDialer, Sendable {
+final class MockDialer: WebSocketDialer, Sendable {
     enum Behavior: Sendable {
         case succeedAfter(Duration, incoming: [String] = [])
         case fail(Error)
@@ -96,6 +96,12 @@ private final class MockDialer: WebSocketDialer, Sendable {
             }
             throw TransportError.handshakeTimeout(url: url)
         }
+    }
+
+    func dialUnverified(
+        url: String, timeout: Duration
+    ) async throws -> (socket: any WebSocketHandle, fingerprint: String) {
+        throw TransportError.disconnected
     }
 }
 

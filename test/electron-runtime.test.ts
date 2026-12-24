@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { RendererErrorBoundary } from "../apps/desktop/src/components/RendererErrorBoundary.ts";
+import { buildPairingLink } from "../src/pairing.ts";
 import { ensureTlsIdentity } from "../src/tls.ts";
 
 const require = createRequire(import.meta.url);
@@ -24,14 +25,13 @@ const {
 } = require("../apps/desktop/electron/window-state.ts");
 const { createMessageBatcher } = require("../apps/desktop/electron/ipc-batch.ts");
 const { createMainRuntime } = require("../apps/desktop/electron/main-runtime.ts");
-const { createOwnPage } = require("../apps/desktop/electron/own-page.ts");
+const { confineFilePages, createOwnPage } = require("../apps/desktop/electron/own-page.ts");
 
-test("restoring the window after reconnect only resubscribes conversations on the current connection", () => {
-  const sent: unknown[] = [];
-  const handlers = new Map<string, (event: unknown, message: unknown) => unknown>();
+/** A BrowserWindow for `createMainRuntime`: `event` comes from its own page, `opened()` is the window made last. */
+function testWindow() {
   const frame = { url: "" };
   const webContents = Object.assign(new EventEmitter(), { mainFrame: frame, isCrashed: () => false, send() {}, setWindowOpenHandler() {} });
-  let win: TestWindow;
+  let win: TestWindow | undefined;
   class TestWindow extends EventEmitter {
     webContents = webContents;
     isDestroyed = () => false;
@@ -45,6 +45,14 @@ test("restoring the window after reconnect only resubscribes conversations on th
       frame.url = url;
     }
   }
+  const opened = () => win ?? assert.fail("no window was opened");
+  return { TestWindow, opened, event: { sender: webContents, senderFrame: frame } };
+}
+
+test("restoring the window after reconnect only resubscribes conversations on the current connection", () => {
+  const sent: unknown[] = [];
+  const handlers = new Map<string, (event: unknown, message: unknown) => unknown>();
+  const { TestWindow, opened, event } = testWindow();
   let connection: TestConnection;
   class TestConnection extends EventEmitter {
     constructor() {
@@ -73,14 +81,13 @@ test("restoring the window after reconnect only resubscribes conversations on th
   launch();
 
   createWindow();
-  assert.ok(win!);
+  const win = opened();
   try {
     connect({});
     assert.ok(connection!);
     connection.emit("status", "connected");
     const send = handlers.get("gooko:send");
     assert.ok(send);
-    const event = { sender: webContents, senderFrame: frame };
     assert.equal(send(event, { t: "subscribe", conversation: "old" }), true);
     connection.emit("status", "offline");
     // The user switches conversations while offline; the renderer cannot send an unsubscribe.
@@ -93,6 +100,32 @@ test("restoring the window after reconnect only resubscribes conversations on th
     assert.deepEqual(sent, [{ t: "subscribe", conversation: "current" }]);
   } finally {
     win.emit("closed");
+  }
+});
+
+test("a pairing link on the clipboard reaches the pairing screen", async () => {
+  const handlers = new Map<string, (event: unknown) => unknown>();
+  const { TestWindow, opened, event } = testWindow();
+  const link = buildPairingLink({ v: 1, urls: ["wss://192.168.1.3:4801"], fp: "AB".repeat(32), code: "ABCD1234" });
+  const { createWindow } = createMainRuntime({
+    electron: {
+      app: { isPackaged: true, on() {}, getAppPath: () => "" },
+      // Electron 44 made the clipboard asynchronous.
+      clipboard: { readText: async () => link },
+      ipcMain: { handle: (name: string, handler: (event: unknown) => unknown) => handlers.set(name, handler), on() {} },
+      net: {},
+      nativeTheme: {},
+      screen: { getAllDisplays: () => [], getPrimaryDisplay: () => undefined },
+      BrowserWindow: TestWindow,
+    },
+    dirname: join(process.cwd(), "apps", "desktop", "electron"),
+  });
+  createWindow();
+  try {
+    const found = (await handlers.get("gooko:readPairingClipboard")?.(event)) as { link: string } | undefined;
+    assert.equal(found?.link, link);
+  } finally {
+    opened().emit("closed");
   }
 });
 
@@ -489,5 +522,26 @@ test("createOwnPage ignores an empty GOOKO_DEV_URL and falls back to the built p
   } finally {
     if (prev === undefined) delete process.env.GOOKO_DEV_URL;
     else process.env.GOOKO_DEV_URL = prev;
+  }
+});
+
+test("the window reads file:// addresses only inside the built page's folder", () => {
+  let ask: ((request: { url: string }, answer: (response: { cancel: boolean }) => void) => void) | undefined;
+  confineFilePages({ webRequest: { onBeforeRequest: (_filter: unknown, listener: typeof ask) => (ask = listener) } }, "/Applications/My App/dist-electron");
+  const refused = (url: string) => {
+    let cancel: boolean | undefined;
+    ask!({ url }, (response) => (cancel = response.cancel));
+    return cancel;
+  };
+  assert.equal(refused("file:///Applications/My%20App/dist/index.html"), false);
+  assert.equal(refused("file:///Applications/My%20App/dist/assets/index.js"), false);
+  for (const outside of [
+    "file:///Users/me/.ssh/id_ed25519",
+    "file:///Applications/My%20App/dist-electron/main.cjs",
+    "file:///Applications/My%20App/dist/%2e%2e/package.json",
+    "file:///Applications/My%20App/dist/..%2fpackage.json",
+    "file://host.local/Applications/My%20App/dist/index.html",
+  ]) {
+    assert.equal(refused(outside), true, outside);
   }
 });

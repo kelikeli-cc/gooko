@@ -8,7 +8,7 @@ import { proxyFor, withoutPassword } from "../home.ts";
 import { handleModelAuthRequest } from "../model-auth/requests.ts";
 import { mainOf } from "../people.ts";
 import { validateBranchPrefix } from "../projects.ts";
-import type { AutomationControlSettings, ClientContext } from "../protocol.ts";
+import type { ClientContext } from "../protocol.ts";
 import { checkProxy } from "../proxy-check.ts";
 import type { PushService } from "../push/service.ts";
 import { runningRelease } from "../release.ts";
@@ -20,9 +20,12 @@ import {
   listenAddress,
   loadPersonSettings,
   loadSettings,
+  networkOpening,
   normalizeClockHHMM,
   offeredModel,
+  onlyOnItsMachine,
   PERSONAL_MODEL_KEYS,
+  parseAutomationControl,
   proxyUrl,
   type Settings,
   savePersonSettings,
@@ -43,12 +46,6 @@ export const invalidProxy = () =>
     "Enter the proxy as http://host:port or https://host:port without a username or password (for an authenticated proxy, set the GOOKO_HTTP_PROXY environment variable on the computer running Gooko)",
     "代理地址请填写 http://地址:端口 或 https://地址:端口，不要包含用户名和密码（需要认证的代理请在运行 Gooko 的电脑上通过环境变量 GOOKO_HTTP_PROXY 设置）",
   );
-
-/**
- * What `save_settings` takes that a server from before could show but not save (its snapshot already carried the memory
- * switches, and no reply language reads as automatic): an app shows those controls only when it is said here (I8).
- */
-const SETTINGS_SAVES = ["memory", "replyLanguage"] as const;
 
 /** What Settings shows a person: the settings as they get them, their usage (the owner: everyone's), their devices. */
 export function settingsSnapshot(home: GookoRequestContext["home"], store: Store, userId: string, extra: { devices: unknown; push?: PushService }) {
@@ -73,7 +70,6 @@ export function settingsSnapshot(home: GookoRequestContext["home"], store: Store
     // The language they named for replies; absent: the one they write in.
     ...(own.replyLanguage ? { replyLanguage: own.replyLanguage } : {}),
     push: own.push,
-    saves: SETTINGS_SAVES,
     ...(pushConfig ? { pushConfig } : {}),
     usage: store.usageToday(owner ? undefined : userId),
     usageHistory: store.usageRecent(7, owner ? undefined : userId),
@@ -146,7 +142,8 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: Read
     if (scope !== "all" && scope !== "conversations") throw new Error("httpProxyScope must be all or conversations");
     patch.httpProxyScope = scope;
   }
-  // Every interface or this Mac alone (the server applies it before it answers). Not while GOOKO_BIND decides it.
+  // The network or this machine alone (the server applies it before it answers). Not while GOOKO_BIND decides it, and a
+  // server that is no Mac opens no more than `networkOpening` lets it.
   const listenOnNetwork = typed("listenOnNetwork", "boolean") as boolean | undefined;
   if (listenOnNetwork !== undefined) {
     if (listenAddress(ctx.home).source === "env") {
@@ -155,7 +152,9 @@ export async function saveSettingsRequest(ctx: GookoRequestContext, params: Read
         "监听地址由环境变量 GOOKO_BIND 指定，请在运行 Gooko 的电脑上修改",
       );
     }
-    patch.listenOnNetwork = listenOnNetwork;
+    const opening = listenOnNetwork ? networkOpening(ctx.home) : { listenOnNetwork };
+    if (!opening) throw onlyOnItsMachine();
+    Object.assign(patch, opening);
   }
   // The memory switches and the settle check, `{ enabled }` each: the owner's, as each one's model and thinking (left as
   // they are here).
@@ -330,22 +329,9 @@ export async function handleSettingsRequest(ctx: GookoRequestContext, method: Me
     }
     case "save_automation_settings": {
       const current = loadSettings(ctx.home);
-      const parsePatch = (raw: unknown, prev: AutomationControlSettings): AutomationControlSettings => {
-        if (!raw || typeof raw !== "object" || Array.isArray(raw)) return prev;
-        const obj = raw as Record<string, unknown>;
-        const sc = obj.scopes && typeof obj.scopes === "object" && !Array.isArray(obj.scopes) ? (obj.scopes as Record<string, unknown>) : {};
-        return {
-          enabled: typeof obj.enabled === "boolean" ? obj.enabled : prev.enabled,
-          scopes: {
-            main: typeof sc.main === "boolean" ? sc.main : prev.scopes.main,
-            session: typeof sc.session === "boolean" ? sc.session : prev.scopes.session,
-            run: typeof sc.run === "boolean" ? sc.run : prev.scopes.run,
-          },
-        };
-      };
       const patch: Record<string, unknown> = {};
-      if (params.browserControl !== undefined) patch.browserControl = parsePatch(params.browserControl, current.browserControl);
-      if (params.computerControl !== undefined) patch.computerControl = parsePatch(params.computerControl, current.computerControl);
+      if (params.browserControl !== undefined) patch.browserControl = parseAutomationControl(params.browserControl, current.browserControl);
+      if (params.computerControl !== undefined) patch.computerControl = parseAutomationControl(params.computerControl, current.computerControl);
       if (params.keepAwake !== undefined) {
         if (params.keepAwake !== "off" && params.keepAwake !== "running" && params.keepAwake !== "always") {
           throw new Error("keepAwake must be off, running, or always");
@@ -377,8 +363,6 @@ export async function handleSettingsRequest(ctx: GookoRequestContext, method: Me
       return ctx.automationStatus();
     case "computer_grant":
       ctx.computer.grant();
-      return ctx.automationStatus();
-    case "computer_check_permissions":
       return ctx.automationStatus();
     default:
       return unknownRequest(method);

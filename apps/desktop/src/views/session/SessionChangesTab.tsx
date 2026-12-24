@@ -19,7 +19,7 @@ import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { FileTree, type TreeNode } from "./FileTree.tsx";
 import { sessionStyles } from "./session.styles.ts";
-import { fileTone } from "./sessionPrompts.ts";
+import { fileTone } from "./sessionInfo.ts";
 
 interface DirBuilder {
   name: string;

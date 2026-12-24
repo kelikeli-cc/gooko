@@ -16,9 +16,32 @@ const contender = (path: string, holdMs: number) =>
     child.on("exit", () => resolve(out.trim()));
   });
 
-test("one server per lock, also when started at the same time; released when the holder dies", { skip: process.platform !== "darwin" }, async () => {
+test("one server per lock, also when started at the same time; released when the holder dies", async () => {
   const path = join(scratch("lock"), "server.lock");
   const results = await Promise.all([contender(path, 800), contender(path, 800), contender(path, 800)]);
   assert.equal(results.filter((r) => r === "got").length, 1);
   assert.equal(await contender(path, 0), "got");
+});
+
+test("a child the holder leaves behind does not keep the lock", async () => {
+  const path = join(scratch("lock"), "server.lock");
+  const code = `import(${JSON.stringify(LOCK)}).then(async (m) => {
+    m.acquireLock(${JSON.stringify(path)});
+    const { spawn } = await import("node:child_process");
+    const child = spawn("sleep", ["5"], { detached: true, stdio: "ignore" });
+    child.unref();
+    console.log(child.pid);
+    process.exit(0);
+  });`;
+  const pid = await new Promise<number>((resolve) => {
+    const holder = spawn(process.execPath, ["-e", code], { stdio: ["ignore", "pipe", "inherit"] });
+    let out = "";
+    holder.stdout.on("data", (chunk) => (out += chunk));
+    holder.on("exit", () => resolve(Number(out.trim())));
+  });
+  try {
+    assert.equal(await contender(path, 0), "got");
+  } finally {
+    process.kill(pid);
+  }
 });

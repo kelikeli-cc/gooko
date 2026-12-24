@@ -1,14 +1,14 @@
 import SwiftUI
 
 /// A project as Home lists it (the first of two levels, the map): its open
-/// tasks in the map's order (`TaskMap`), those set aside apart. Every project, the most recently active first (as the
+/// tasks in the server's order (`TaskMap`), those set aside apart. Every project, the most recently active first (as the
 /// assistants above); empty ones after them by name; what is in none comes last, as "No project".
 struct HomeProjectItem: Identifiable, Equatable {
     let id: String
     let title: String
     /// False for "No project".
     let isProject: Bool
-    /// Open tasks not set aside, in the map's order: the first is the one its row speaks for.
+    /// Open tasks not set aside, in the server's order: the first is the one its row speaks for.
     let tasks: [TaskInfo]
     /// Set aside, collected at the end of its page.
     let parked: [TaskInfo]
@@ -33,8 +33,8 @@ struct HomeProjectItem: Identifiable, Equatable {
             let mine = open.filter { routeId(project: $0.project, projects: known) == id }
             return HomeProjectItem(
                 id: id, title: title, isProject: isProject,
-                tasks: TaskMap.ordered(mine),
-                parked: mine.filter { $0.attention == .parked }.sorted(by: TaskInbox.before),
+                tasks: TaskMap.open(mine),
+                parked: TaskInbox.parked(mine),
                 unreadTaskIds: mine.map(\.id).filter { unread.contains($0) })
         }
         let items = projects.map { item(id: $0.id, title: $0.title, isProject: true) }
@@ -54,9 +54,11 @@ struct HomeProjectItem: Identifiable, Equatable {
 }
 
 /// A project row on Home, shaped like an assistant's: a folder badge the size of its avatar, the name, then the task
-/// that most needs the person: its mark, its time and its title.
+/// that most needs the person: its dot (on the badge), its time and its title.
 struct HomeProjectRow: View {
     let item: HomeProjectItem
+    /// The assistant whose list the task it speaks for is on.
+    let listName: String
 
     var body: some View {
         HStack(alignment: .top, spacing: ConversationRow.avatarGap) {
@@ -67,6 +69,7 @@ struct HomeProjectRow: View {
                 .frame(width: ConversationRow.avatarSize, height: ConversationRow.avatarSize)
                 .background(Color(uiColor: ChatPalette.assistantBubbleFill), in: Circle())
                 .overlay { Circle().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5) }
+                .alertDot(item.lead?.alert, diameter: ConversationRow.avatarSize)
                 .padding(.top, 2)
                 .accessibilityHidden(true)
 
@@ -87,8 +90,8 @@ struct HomeProjectRow: View {
             }
         }
         .contentShape(Rectangle())
-        // The mark is drawn only: where the task it speaks for stands is said.
-        .accessibilityValue(item.lead.map { TaskText.word($0.reason) } ?? "")
+        // The dot is drawn only: where the task it speaks for stands is said.
+        .accessibilityValue(item.lead.map { TaskText.word($0, listName: listName) } ?? "")
     }
 
     /// The task that most needs the person (the list is in that order); with all of it set aside, how many are.
@@ -98,32 +101,15 @@ struct HomeProjectRow: View {
         return L10n.t("home.project.empty")
     }
 
-    /// The mark and the time of the task named under it. How many tasks it holds shows inside, not here.
+    /// The time of the task named under it. How many tasks it holds shows inside, not here.
     @ViewBuilder
     private var trailing: some View {
         if let lead = item.lead {
-            HStack(spacing: 6) {
-                if let color = Self.markColor(lead.attention) {
-                    Circle().fill(color)
-                        .frame(width: 7, height: 7)
-                        .accessibilityHidden(true)
-                }
-                Text(ConversationRow.compactRelativeTime(fromMillis: lead.updatedAt))
-                    .font(GookoFont.metaDigits)
-                    .foregroundStyle(.secondary)
-            }
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
-        }
-    }
-
-    /// Only what asks for the person has a mark here: red for what waits on them, blue for a new reply (an assistant's
-    /// unread dot). Work under way needs nothing.
-    static func markColor(_ attention: TaskAttention) -> Color? {
-        switch attention {
-        case .blocked, .yours: .red
-        case .news: .blue
-        case .running, .quiet, .parked, .done: nil
+            RelativeTimeText(millis: lead.updatedAt)
+                .font(GookoFont.metaDigits)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
     }
 }

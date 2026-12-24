@@ -5,7 +5,6 @@ import UniformTypeIdentifiers
 /// iOS 26 Liquid Glass chat composer: a single-row 48 pt pill (`+`, input, send/stop) that expands smoothly for
 /// multi-line text, staged attachments, and queue edits; native image paste via `UITextView`.
 public struct ChatComposerBar: View {
-    public static let maxAttachments = 12
     /// A staged picture in the tray: big enough to tell what it is; a tap opens it full screen.
     static let thumbSize: CGFloat = 88
 
@@ -15,12 +14,17 @@ public struct ChatComposerBar: View {
     @Binding var text: String
     @Binding var stagedAttachments: [StagedAttachment]
     @Binding var isInputFocused: Bool
+    /// How many files go with a message, as the server says.
+    let maxAttachments: Int
     let isRunning: Bool
     /// Stop applies though no turn runs (a compaction, a message on its way): an empty composer offers Stop.
     let canStop: Bool
     let isConnected: Bool
     let isSending: Bool
     let editingQueueItem: QueuedMessage?
+    /// What the message replies to.
+    let quote: MessageQuote?
+    let onRemoveQuote: () -> Void
     let onSend: () -> Void
     let onQueue: () -> Void
     let onSaveQueueEdit: () -> Void
@@ -32,7 +36,7 @@ public struct ChatComposerBar: View {
     let onCapturePhoto: (UIImage) -> Void
     let onRetryAttachment: (UUID) -> Void
     let onRemoveAttachment: (UUID) -> Void
-    let onPreviewImages: (QueuePreviewPayload) -> Void
+    let onPreviewImages: ([ChatGalleryItem], Int) -> Void
 
     @State private var showAttachSheet = false
     @State private var pendingAction: AttachAction?
@@ -48,11 +52,14 @@ public struct ChatComposerBar: View {
         text: Binding<String>,
         stagedAttachments: Binding<[StagedAttachment]>,
         isInputFocused: Binding<Bool>,
+        maxAttachments: Int,
         isRunning: Bool,
         canStop: Bool = false,
         isConnected: Bool,
         isSending: Bool,
         editingQueueItem: QueuedMessage? = nil,
+        quote: MessageQuote? = nil,
+        onRemoveQuote: @escaping () -> Void = {},
         onSend: @escaping () -> Void,
         onQueue: @escaping () -> Void = {},
         onSaveQueueEdit: @escaping () -> Void = {},
@@ -65,18 +72,21 @@ public struct ChatComposerBar: View {
         onCapturePhoto: @escaping (UIImage) -> Void = { _ in },
         onRetryAttachment: @escaping (UUID) -> Void = { _ in },
         onRemoveAttachment: @escaping (UUID) -> Void,
-        onPreviewImages: @escaping (QueuePreviewPayload) -> Void = { _ in }
+        onPreviewImages: @escaping ([ChatGalleryItem], Int) -> Void = { _, _ in }
     ) {
         self.placeholder = placeholder
         self.tone = tone
         self._text = text
         self._stagedAttachments = stagedAttachments
         self._isInputFocused = isInputFocused
+        self.maxAttachments = maxAttachments
         self.isRunning = isRunning
         self.canStop = canStop
         self.isConnected = isConnected
         self.isSending = isSending
         self.editingQueueItem = editingQueueItem
+        self.quote = quote
+        self.onRemoveQuote = onRemoveQuote
         self.onSend = onSend
         self.onQueue = onQueue
         self.onSaveQueueEdit = onSaveQueueEdit
@@ -114,7 +124,7 @@ public struct ChatComposerBar: View {
     }
 
     private var canAddAttachments: Bool {
-        isConnected && stagedAttachments.count < Self.maxAttachments
+        isConnected && stagedAttachments.count < maxAttachments
     }
 
     public var body: some View {
@@ -142,6 +152,11 @@ public struct ChatComposerBar: View {
                 .padding(.top, 10)
                 .padding(.bottom, 6)
                 Divider().opacity(0.35)
+            }
+
+            if let quote {
+                ChatQuoteBar(quote: quote, onRemove: isEditingQueue ? nil : onRemoveQuote)
+                    .motionTransition(.opacity.combined(with: .move(edge: .bottom)))
             }
 
             if !stagedAttachments.isEmpty {
@@ -189,6 +204,7 @@ public struct ChatComposerBar: View {
         .padding(.horizontal, 12)
         .padding(.bottom, 8)
         .animation(.snappy(duration: 0.22), value: stagedAttachments.map(\.id))
+        .animation(.snappy(duration: 0.22), value: quote)
         .animation(.snappy(duration: 0.2), value: canSend)
         .animation(.snappy(duration: 0.2), value: isRunning)
         .animation(.snappy(duration: 0.2), value: canStop)
@@ -201,7 +217,7 @@ public struct ChatComposerBar: View {
             .ignoresSafeArea()
         }
         .sheet(isPresented: $showAttachSheet, onDismiss: finishSelection) {
-            AttachSheet(staged: stagedAttachments, limit: Self.maxAttachments, action: $pendingAction)
+            AttachSheet(staged: stagedAttachments, limit: maxAttachments, action: $pendingAction)
         }
         .sheet(item: $library) { request in
             LibraryPicker(selection: request.selection) { selection in
@@ -418,7 +434,7 @@ public struct ChatComposerBar: View {
                 }
                 .overlay {
                     shape.strokeBorder(
-                        item.error != nil ? Color.orange.opacity(0.6) : Color.primary.opacity(0.1),
+                        item.error != nil ? Color(Palette.dotWait).opacity(0.6) : Color.primary.opacity(0.1),
                         lineWidth: item.error != nil ? 1 : 0.5
                     )
                 }
@@ -461,10 +477,11 @@ public struct ChatComposerBar: View {
         let pictures = stagedAttachments.filter { $0.previewImage != nil && !$0.isVideo && $0.error == nil }
         guard let index = pictures.firstIndex(where: { $0.id == item.id }) else { return }
         let items = pictures.map {
-            QueuePreviewItem(
-                id: $0.id.uuidString, name: $0.name, fileId: $0.uploadedFile?.id, localImage: $0.previewImage)
+            ChatGalleryItem(
+                source: $0.uploadedFile.map(ChatImageSource.file) ?? .pending(path: $0.id.uuidString),
+                preview: $0.previewImage)
         }
-        onPreviewImages(QueuePreviewPayload(items: items, initialIndex: index))
+        onPreviewImages(items, index)
     }
 
     @ViewBuilder
@@ -484,7 +501,7 @@ public struct ChatComposerBar: View {
             HStack(spacing: 8) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(item.error != nil ? Color.orange.opacity(0.12) : Color(.tertiarySystemFill))
+                        .fill(item.error != nil ? Color(Palette.dotWait).opacity(0.12) : Color(.tertiarySystemFill))
                         .frame(width: 34, height: 34)
                     if isUploading {
                         ProgressView()
@@ -492,11 +509,9 @@ public struct ChatComposerBar: View {
                     } else if item.error != nil {
                         Image(systemName: item.canRetry ? "arrow.clockwise" : "exclamationmark.triangle.fill")
                             .font(GookoFont.badge)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Color(Palette.warn))
                     } else {
-                        Image(systemName: Self.fileSymbol(for: item.name))
-                            .font(GookoFont.secondaryMedium)
-                            .foregroundStyle(.primary)
+                        ChatLinkBrandView(icon: .forFile(item.name), size: 20)
                     }
                 }
 
@@ -524,7 +539,7 @@ public struct ChatComposerBar: View {
             }
             .overlay {
                 shape.strokeBorder(
-                    item.error != nil ? Color.orange.opacity(0.6) : Color.primary.opacity(0.1),
+                    item.error != nil ? Color(Palette.dotWait).opacity(0.6) : Color.primary.opacity(0.1),
                     lineWidth: item.error != nil ? 1 : 0.5
                 )
             }
@@ -549,18 +564,6 @@ public struct ChatComposerBar: View {
             .accessibilityLabel(L10n.t("composer.removeAttachmentA11y", item.name))
         }
         .frame(height: Self.thumbSize)
-    }
-
-    private static func fileSymbol(for name: String) -> String {
-        let ext = URL(fileURLWithPath: name).pathExtension.lowercased()
-        switch ext {
-        case "pdf": return "doc.richtext"
-        case "zip", "gz", "tar", "7z", "rar": return "doc.zipper"
-        case "md", "txt", "log", "csv", "json", "yml", "yaml", "xml": return "doc.text"
-        case "swift", "ts", "tsx", "js", "jsx", "py", "rs", "go", "c", "cpp", "h", "sh", "css", "html":
-            return "chevron.left.forwardslash.chevron.right"
-        default: return "doc"
-        }
     }
 }
 

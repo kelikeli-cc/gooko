@@ -3,8 +3,9 @@
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { extractCommandUserPayload, projectUserText } from "./files/user-entry.ts";
 import type {
-  ConversationPrSummary,
+  PrBadge,
   PrInfo,
+  PrTone,
   SearchConversationHit,
   SearchEntityHit,
   SearchEntityKind,
@@ -22,12 +23,15 @@ import {
   rebuildEntityFts,
 } from "./search-fts.ts";
 import { stripGookoComments } from "./shared/gooko-comments.ts";
+import { matchesDomain, resolveFileIconKind, resolveLinkIconKind } from "./shared/link-icons.ts";
 import { withoutFencedBlocks } from "./shared/markdown-fences.ts";
 import { safeSlice } from "./shared/message-format.ts";
+import { plainPreview } from "./shared/plain-preview.ts";
+import { prToneOf } from "./shared/pr-tone.ts";
 
 export { safeSlice };
 
-export const SEARCH_INDEX_VERSION = "4";
+export const SEARCH_INDEX_VERSION = "5";
 
 export type SearchDocKind = "user" | "assistant" | "notice" | "tool_meta";
 
@@ -44,7 +48,7 @@ export interface ExtractedSearchEntity {
   readonly subtitle: string;
   readonly url?: string;
   readonly iconKind?: string;
-  readonly meta?: { readonly prState?: string; readonly prNumber?: number; readonly mimeType?: string };
+  readonly meta?: { readonly prState?: string; readonly prNumber?: number; readonly mimeType?: string; readonly tool?: true };
 }
 
 export interface SearchQueryInput {
@@ -77,168 +81,12 @@ const GITHUB_ISSUE_RE = /^\/([^/]+)\/([^/]+)\/issues\/(\d+)/i;
 const GITLAB_MR_RE = /^\/(.+?)\/-\/merge_requests\/(\d+)/i;
 const JIRA_BROWSE_RE = /\/browse\/([A-Z][A-Z0-9_]{1,11}-\d{1,6})/i;
 const LINEAR_ISSUE_RE = /\/issue\/([A-Z][A-Z0-9]{1,9}-\d{1,6})/i;
-const KNOWN_EXTENSIONLESS_CODE = new Set([
-  "dockerfile",
-  "makefile",
-  "gnumakefile",
-  "rakefile",
-  "gemfile",
-  "podfile",
-  "fastfile",
-  "procfile",
-  "brewfile",
-  "justfile",
-  "cmakelists.txt",
-]);
-
-function escapeLike(raw: string): string {
+export function escapeLike(raw: string): string {
   return raw.replace(/[\\%_]/g, "\\$&");
 }
 
 function escapeRegExp(raw: string): string {
   return raw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-const SPREADSHEET_EXTS = new Set(["xlsx", "xls", "xlsm", "xlsb", "csv", "tsv", "numbers", "ods"]);
-const PDF_EXTS = new Set(["pdf"]);
-const DOCUMENT_EXTS = new Set(["docx", "doc", "rtf", "pages", "odt"]);
-const SLIDES_EXTS = new Set(["pptx", "ppt", "key", "odp"]);
-const ARCHIVE_EXTS = new Set(["zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar", "dmg", "pkg"]);
-const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "webp", "gif", "svg", "heic", "avif", "bmp"]);
-const CODE_EXTS = new Set([
-  "ts",
-  "tsx",
-  "js",
-  "jsx",
-  "mjs",
-  "cjs",
-  "swift",
-  "py",
-  "rs",
-  "go",
-  "java",
-  "kt",
-  "rb",
-  "c",
-  "cc",
-  "cpp",
-  "h",
-  "hpp",
-  "cs",
-  "php",
-  "sh",
-  "zsh",
-  "bash",
-  "json",
-  "yaml",
-  "yml",
-  "toml",
-  "sql",
-  "css",
-  "scss",
-  "html",
-  "xml",
-  "md",
-  "mdx",
-  "txt",
-  "log",
-]);
-
-function extractExtension(value: string): string | undefined {
-  const clean = value.split(/[?#]/, 1)[0] ?? value;
-  const base = clean.split("/").pop()?.trim() ?? "";
-  if (!base || (base.startsWith(".") && !base.slice(1).includes("."))) return undefined;
-  const dot = base.lastIndexOf(".");
-  if (dot <= 0 || dot === base.length - 1) return undefined;
-  return base.slice(dot + 1).toLowerCase();
-}
-
-export function classifyFileIconKind(pathOrName: string): string | undefined {
-  const base = (pathOrName.split(/[?#]/, 1)[0] ?? pathOrName).split("/").pop()?.trim().toLowerCase() ?? "";
-  if (KNOWN_EXTENSIONLESS_CODE.has(base)) return "code";
-  const ext = extractExtension(pathOrName);
-  if (!ext) return undefined;
-  if (SPREADSHEET_EXTS.has(ext)) return "spreadsheet";
-  if (PDF_EXTS.has(ext)) return "pdf";
-  if (DOCUMENT_EXTS.has(ext)) return "document";
-  if (SLIDES_EXTS.has(ext)) return "slides";
-  if (ARCHIVE_EXTS.has(ext)) return "archive";
-  if (IMAGE_EXTS.has(ext)) return "image";
-  if (CODE_EXTS.has(ext)) return "code";
-  return undefined;
-}
-
-function matchesDomain(host: string, domain: string): boolean {
-  return host === domain || host.endsWith(`.${domain}`);
-}
-
-function classifyDownloadExtension(url: URL): string | undefined {
-  const candidates = [
-    url.pathname,
-    url.searchParams.get("filename"),
-    url.searchParams.get("file"),
-    url.searchParams.get("name"),
-    url.searchParams.get("download"),
-  ];
-  for (const candidate of candidates) {
-    if (!candidate) continue;
-    const ext = extractExtension(candidate);
-    if (!ext) continue;
-    if (SPREADSHEET_EXTS.has(ext)) return "spreadsheet";
-    if (PDF_EXTS.has(ext)) return "pdf";
-    if (DOCUMENT_EXTS.has(ext)) return "document";
-    if (SLIDES_EXTS.has(ext)) return "slides";
-    if (ARCHIVE_EXTS.has(ext)) return "archive";
-  }
-  return undefined;
-}
-
-/** Classifies an `http(s):` URL into the shared brand/document icon taxonomy (mirrors Desktop `linkIcons.ts` and iOS `ChatLinkIcons.swift`). */
-export function classifyUrlIconKind(url: URL): string | undefined {
-  const host = url.hostname.toLowerCase();
-  const path = url.pathname.toLowerCase();
-  if (host === "raw.githubusercontent.com") return classifyDownloadExtension(url) ?? "github";
-  if (matchesDomain(host, "github.com")) {
-    if (path.includes("/releases/download/")) return classifyDownloadExtension(url) ?? "github";
-    return "github";
-  }
-  if (matchesDomain(host, "gitlab.com") || host.startsWith("gitlab.") || host.includes(".gitlab.")) return "gitlab";
-  if (matchesDomain(host, "atlassian.net")) return path.startsWith("/wiki") || path.startsWith("/display/") ? "confluence" : "jira";
-  if (host.startsWith("confluence.") || host.includes(".confluence.") || path.startsWith("/wiki/spaces/") || path.includes("/pages/viewpage.action")) {
-    return "confluence";
-  }
-  if (host.startsWith("jira.") || host.includes(".jira.") || JIRA_BROWSE_RE.test(url.pathname)) return "jira";
-  if (host === "docs.google.com") {
-    if (path.startsWith("/spreadsheets")) return "spreadsheet";
-    if (path.startsWith("/presentation")) return "slides";
-    if (path.startsWith("/document")) return "document";
-    return "googleDrive";
-  }
-  if (host === "sheets.google.com") return "spreadsheet";
-  if (host === "slides.google.com") return "slides";
-  if (host === "drive.google.com") return "googleDrive";
-  if (host === "mail.google.com") return "gmail";
-  if (matchesDomain(host, "feishu.cn") || matchesDomain(host, "larksuite.com") || matchesDomain(host, "larkoffice.com")) {
-    if (path.startsWith("/sheets") || path.startsWith("/base")) return "spreadsheet";
-    if (path.startsWith("/slides")) return "slides";
-    if (path.startsWith("/docx") || path.startsWith("/docs")) return "document";
-    return "feishu";
-  }
-  if (matchesDomain(host, "linear.app")) return "linear";
-  if (matchesDomain(host, "figma.com")) return "figma";
-  if (matchesDomain(host, "notion.so") || matchesDomain(host, "notion.site")) return "notion";
-  if (matchesDomain(host, "slack.com")) return "slack";
-  if (matchesDomain(host, "discord.com") || matchesDomain(host, "discord.gg")) return "discord";
-  if (matchesDomain(host, "youtube.com") || host === "youtu.be") return "youtube";
-  if (matchesDomain(host, "x.com") || matchesDomain(host, "twitter.com")) return "x";
-  if (matchesDomain(host, "dropbox.com")) return "dropbox";
-  if (matchesDomain(host, "airtable.com")) return "airtable";
-  if (matchesDomain(host, "trello.com")) return "trello";
-  if (matchesDomain(host, "stripe.com")) return "stripe";
-  if (matchesDomain(host, "supabase.com")) return "supabase";
-  if (matchesDomain(host, "vercel.com") || matchesDomain(host, "vercel.app")) return "vercel";
-  if (matchesDomain(host, "bilibili.com") || host === "b23.tv") return "bilibili";
-  return classifyDownloadExtension(url);
 }
 
 /**
@@ -438,7 +286,7 @@ function extractUrlEntity(rawUrl: string, label?: string): ExtractedSearchEntity
   const host = parsed.hostname.toLowerCase();
   const displayHost = host.replace(/^www\./, "");
   const cleanLabel = label ? safeSlice(stripInlineMarkdown(label).replace(/\s+/g, " ").trim(), 0, 120) : "";
-  const iconKind = classifyUrlIconKind(parsed);
+  const iconKind = resolveLinkIconKind(cleaned);
 
   // GitHub Pull Request
   if (matchesDomain(host, "github.com")) {
@@ -507,7 +355,7 @@ function extractUrlEntity(rawUrl: string, label?: string): ExtractedSearchEntity
   }
 
   // Linear issue URL
-  if (matchesDomain(host, "linear.app")) {
+  if (iconKind === "linear") {
     const linear = LINEAR_ISSUE_RE.exec(parsed.pathname);
     if (linear) {
       const ticketKey = linear[1]!.toUpperCase();
@@ -611,7 +459,7 @@ function collectFileRefEntities(files: readonly SearchFileRefInput[] | undefined
     if (!name) continue;
     const key = file.sourcePath?.trim() || `file:${file.fileId}`;
     const subtitle = file.sourcePath?.trim() || name;
-    const iconKind = classifyFileIconKind(name);
+    const iconKind = resolveFileIconKind(name);
     out.set(`file:${key}`, {
       kind: "file",
       key,
@@ -716,6 +564,7 @@ export function extractSearchArtifacts(
     if (Array.isArray(content)) {
       const textParts: string[] = [];
       const toolMetaParts: string[] = [];
+      const toolEntities = new Map<string, ExtractedSearchEntity>();
       for (const block of content as { type?: string; text?: string; name?: string; arguments?: unknown }[]) {
         if (block?.type === "text" && typeof block.text === "string" && block.text.trim()) {
           textParts.push(block.text);
@@ -723,13 +572,13 @@ export function extractSearchArtifacts(
           const { summary, filePath } = summarizeToolArgsForSearch(block.arguments);
           if (summary) {
             toolMetaParts.push(`${block.name}: ${summary}`);
-            collectEntitiesFromText(summary, entityMap);
+            collectEntitiesFromText(summary, toolEntities);
           }
           if (filePath && filePath.length <= 512 && !filePath.includes("\n") && !filePath.endsWith("/")) {
             const name = filePath.split("/").pop()?.trim() || "";
-            if (name && name !== "." && name !== ".." && !entityMap.has(`file:${filePath}`)) {
-              const iconKind = classifyFileIconKind(name);
-              entityMap.set(`file:${filePath}`, {
+            if (name && name !== "." && name !== ".." && !toolEntities.has(`file:${filePath}`)) {
+              const iconKind = resolveFileIconKind(name);
+              toolEntities.set(`file:${filePath}`, {
                 kind: "file",
                 key: filePath,
                 title: name,
@@ -751,6 +600,12 @@ export function extractSearchArtifacts(
       if (toolMetaParts.length > 0) {
         const metaText = safeSlice(toolMetaParts.join("\n"), 0, 2_048);
         docs.push({ docKind: "tool_meta", plainText: metaText, tokens: buildSearchTokens(metaText) });
+      }
+      // Marked when only a tool call names it: the search finds it, the conversation never showed it.
+      for (const [key, entity] of toolEntities) {
+        const said = entityMap.get(key);
+        if (!said) entityMap.set(key, { ...entity, meta: { ...entity.meta, tool: true } });
+        else if (!said.url && entity.url) entityMap.set(key, entity);
       }
     }
   }
@@ -851,7 +706,7 @@ const DOC_KIND_WEIGHT: Record<SearchDocKind, number> = {
 };
 
 /** The text an entity is searched in: `matchesAllTerms` over it decides a hit. */
-function entityHaystack(key: string, title: string, subtitle: string, url: string | null, iconKind: string | null): string {
+export function entityHaystack(key: string, title: string, subtitle: string, url: string | null, iconKind: string | null): string {
   const aliasText = iconKind ? (ICON_KIND_ALIASES[iconKind]?.join(" ") ?? "") : "";
   return `${key} ${title} ${subtitle} ${url ?? ""} ${aliasText}`.toLowerCase();
 }
@@ -878,6 +733,11 @@ export class SearchIndex {
   #indexEntityFtsRow(rowId: number | bigint, key: string, title: string, subtitle: string, url: string | null, iconKind: string | null): void {
     const text = entityFtsTerm(entityHaystack(key, title, subtitle, url, iconKind));
     this.#stmt("INSERT OR REPLACE INTO search_entities_fts (rowid, tokens) VALUES (?, ?)").run(rowId, text);
+  }
+
+  /** For src/conversation-records.ts, which reads the same tables. */
+  statement(sql: string): StatementSync {
+    return this.#stmt(sql);
   }
 
   #stmt(sql: string): StatementSync {
@@ -1016,7 +876,7 @@ export class SearchIndex {
     const subtitle = parsedEntity?.subtitle || "github.com";
     const iconKind = parsedEntity?.iconKind || "github";
     const title = pr.title?.trim() ? `#${pr.number} ${pr.title.trim()}` : parsedEntity?.title || `PR #${pr.number}`;
-    const meta = JSON.stringify({ prState: pr.draft ? "DRAFT" : pr.state, prNumber: pr.number });
+    const meta = JSON.stringify({ prState: pr.draft && pr.state === "OPEN" ? "DRAFT" : pr.state, prNumber: pr.number });
     const convRow = this.#stmt("SELECT COALESCE(last_activity_at, created_at) AS ts FROM conversations WHERE id = ?").get(conversationId) as
       | { ts: number }
       | undefined;
@@ -1034,49 +894,6 @@ export class SearchIndex {
        RETURNING id`,
     ).get(conversationId, initialTs, key, title, subtitle, pr.url, iconKind, meta) as { id: number } | undefined;
     if (row) this.#indexEntityFtsRow(row.id, key, title, subtitle, pr.url, iconKind);
-  }
-
-  /** Synchronously backfills all unindexed entries (used in unit tests). */
-  backfillAllSync(): number {
-    const rows = this.#db
-      .prepare(
-        `SELECT e.conversation_id, e.seq, e.entry_id, e.entry, e.command_key, cmd.command AS cmd_json
-         FROM entries e
-         JOIN conversations c ON c.id = e.conversation_id
-         LEFT JOIN commands cmd ON cmd.key = e.command_key
-         WHERE c.kind != 'run'
-           AND NOT EXISTS (SELECT 1 FROM search_docs d WHERE d.conversation_id = e.conversation_id AND d.seq = e.seq)
-         ORDER BY e.rowid`,
-      )
-      .all() as {
-      conversation_id: string;
-      seq: number;
-      entry_id: string;
-      entry: string;
-      command_key: string | null;
-      cmd_json: string | null;
-    }[];
-    if (rows.length === 0) {
-      this.#stmt("INSERT OR REPLACE INTO kv (k, v) VALUES ('search_index_version', ?)").run(SEARCH_INDEX_VERSION);
-      return 0;
-    }
-    this.#db.exec("BEGIN");
-    try {
-      for (const row of rows) {
-        try {
-          const cmdMessage = row.cmd_json ? extractCommandUserPayload(row.cmd_json).message : undefined;
-          this.indexEntry(row.conversation_id, row.seq, row.entry_id, JSON.parse(row.entry), cmdMessage, { commandKey: row.command_key });
-        } catch {
-          // skip corrupt row
-        }
-      }
-      this.#stmt("INSERT OR REPLACE INTO kv (k, v) VALUES ('search_index_version', ?)").run(SEARCH_INDEX_VERSION);
-      this.#db.exec("COMMIT");
-    } catch (error) {
-      this.#db.exec("ROLLBACK");
-      throw error;
-    }
-    return rows.length;
   }
 
   /** Non-blocking chunked backfill on server startup (60 entries per tick, yields event loop, resumes via kv cursor). */
@@ -1192,7 +1009,7 @@ export class SearchIndex {
   }
 
   /** Executes a ranked search across conversations, structured entities, and full-text messages. */
-  search(input: SearchQueryInput, prLookup?: (conversationId: string) => ConversationPrSummary | undefined): SearchResponse {
+  search(input: SearchQueryInput, prLookup?: (conversationId: string) => PrBadge | undefined): SearchResponse {
     const started = performance.now();
     const rawQuery = (input.query ?? "").trim().slice(0, 200);
     const scope = input.scope === "conversation" && input.conversationId ? "conversation" : "all";
@@ -1255,7 +1072,7 @@ export class SearchIndex {
             ...(row.branch ? { branch: row.branch } : {}),
             archived: row.status === "archived",
             updatedAt: row.last_activity_at ?? row.created_at,
-            ...(row.last_preview ? { preview: row.last_preview } : {}),
+            ...(row.last_preview ? { preview: plainPreview(row.last_preview) } : {}),
             ...(pr ? { pr } : {}),
           },
         });
@@ -1362,6 +1179,12 @@ export class SearchIndex {
         ) as EntityRow[];
 
         const grouped = new Map<string, { hit: SearchEntityHit; score: number }>();
+        // The session's own pull request as its row shows it now; another one as it was last stored.
+        const prToneFor = (row: EntityRow, stored?: string): { prTone?: PrTone } => {
+          const live = row.kind === "pr" ? prLookup?.(row.conversation_id) : undefined;
+          if (live && extractUrlEntity(live.url)?.key === row.key) return { prTone: live.tone };
+          return stored ? { prTone: prToneOf({ state: stored }) } : {};
+        };
 
         for (const row of rows) {
           const hay = entityHaystack(row.key, row.title, row.subtitle, row.url, row.icon_kind);
@@ -1390,7 +1213,7 @@ export class SearchIndex {
                 count: existing.hit.count + 1,
                 ...(!existing.hit.url && row.url ? { url: row.url } : {}),
                 ...(!existing.hit.iconKind && row.icon_kind ? { iconKind: row.icon_kind } : {}),
-                ...(!existing.hit.prState && meta?.prState ? { prState: meta.prState } : {}),
+                ...(existing.hit.prTone ? {} : prToneFor(row, meta?.prState)),
                 ...(existing.hit.prNumber === undefined && meta?.prNumber !== undefined ? { prNumber: meta.prNumber } : {}),
                 ...(existingIsBare && candidateIsRich ? { title: candidateTitle } : {}),
               },
@@ -1423,7 +1246,7 @@ export class SearchIndex {
               entryId: row.entry_id,
               timestampMs: row.timestamp_ms,
               count: 1,
-              ...(meta?.prState ? { prState: meta.prState } : {}),
+              ...prToneFor(row, meta?.prState),
               ...(meta?.prNumber !== undefined ? { prNumber: meta.prNumber } : {}),
             },
           });
@@ -1556,7 +1379,7 @@ export class SearchIndex {
       }
 
       if (scope === "conversation") {
-        // In-conversation ⌘F keeps exact chronological descending order (newest match first) + total count.
+        // A search within one conversation keeps exact chronological descending order (newest match first) + total count.
         ranked.sort((a, b) => b.row.seq - a.row.seq);
         totalMessages = ranked.length;
       } else {

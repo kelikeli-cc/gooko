@@ -4,11 +4,9 @@ import UIKit
 public struct PairingView: View {
     @Bindable var appState: AppState
     @State private var showScanner = false
-    @State private var showLinkSheet = false
-    @State private var pastedText = ""
+    @State private var showCodeSheet = false
     @State private var localError: String?
     @State private var scanSuccessTick = 0
-    @State private var linkSheetHeight: CGFloat = 260
 
     public init(appState: AppState) {
         self.appState = appState
@@ -31,8 +29,11 @@ public struct PairingView: View {
                     }
                 }
             }
-            .sheet(isPresented: $showLinkSheet) {
-                linkInputSheet
+            .sheet(isPresented: $showCodeSheet) {
+                PairingCodeSheet(appState: appState) { link in
+                    showCodeSheet = false
+                    confirm(link)
+                }
             }
             .sheet(
                 item: Binding(
@@ -91,10 +92,10 @@ public struct PairingView: View {
                     .padding(.horizontal, 24)
             }
 
-            if let error = localError ?? appState.pairingError {
+            if let error = localError ?? appState.pairingError, !showCodeSheet {
                 Text(error)
                     .font(GookoFont.meta)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.primary)
                     .multilineTextAlignment(.center)
                     .padding(.top, 16)
                     .padding(.horizontal, 28)
@@ -125,10 +126,9 @@ public struct PairingView: View {
 
                 Button {
                     localError = nil
-                    pastedText = ""
-                    showLinkSheet = true
+                    showCodeSheet = true
                 } label: {
-                    Text(L10n.t("pairing.useLink"))
+                    Text(L10n.t("pairing.useCode"))
                         .font(GookoFont.secondaryMedium)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -148,7 +148,7 @@ public struct PairingView: View {
     private var terminalErrorCard: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
+                .foregroundStyle(AlertTone.unpaired.color)
             VStack(alignment: .leading, spacing: 4) {
                 Text(appState.connectionStatus.displayLabel)
                     .font(GookoFont.secondarySemibold)
@@ -162,114 +162,21 @@ public struct PairingView: View {
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
     }
 
-    private var linkInputSheet: some View {
-        let hasText = !pastedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-
-        return NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    ZStack(alignment: .topTrailing) {
-                        TextField("gooko://pair#…", text: $pastedText, axis: .vertical)
-                            .lineLimit(3...5)
-                            .keyboardType(.URL)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .font(GookoFont.metaMono)
-                            .padding(12)
-                            .padding(.trailing, hasText ? 34 : 0)
-                            .frame(minHeight: 84, alignment: .topLeading)
-                            .background(
-                                Color(.secondarySystemBackground),
-                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-
-                        if hasText {
-                            Button {
-                                pastedText = ""
-                                localError = nil
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(GookoFont.secondary)
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 44, height: 44)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(L10n.t("common.clear"))
-                        }
-                    }
-
-                    if let localError {
-                        Label(localError, systemImage: "exclamationmark.circle")
-                            .font(GookoFont.meta)
-                            .foregroundStyle(.red)
-                    }
-
-                    let actionFill = Color(uiColor: ChatPalette.composerActionFill)
-                    let actionLabel = Color(uiColor: ChatPalette.composerActionIcon)
-                    Button {
-                        if hasText {
-                            if parseAndConfirm(pastedText) {
-                                showLinkSheet = false
-                            }
-                        } else if let clip = UIPasteboard.general.string,
-                            !clip.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        {
-                            pastedText = clip
-                            if parseAndConfirm(clip) {
-                                showLinkSheet = false
-                            }
-                        } else {
-                            localError = L10n.t("pairing.clipboardEmpty")
-                        }
-                    } label: {
-                        Label(
-                            hasText ? L10n.t("pairing.parseAndConnect") : L10n.t("pairing.pasteAndConnect"),
-                            systemImage: hasText ? "arrow.right.circle.fill" : "doc.on.clipboard"
-                        )
-                        .font(GookoFont.secondarySemibold)
-                        .foregroundStyle(actionLabel)
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: GookoButton.sheetMinHeight)
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.glassProminent)
-                    .tint(actionFill)
-                    .padding(.top, 4)
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 16)
-                .onGeometryChange(for: CGFloat.self) {
-                    $0.size.height
-                } action: { height in
-                    linkSheetHeight = min(max(ceil(height) + 64, 260), 420)
-                }
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .navigationTitle(L10n.t("pairing.linkSheetTitle"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.t("common.cancel")) { showLinkSheet = false }
-                }
-            }
-        }
-        .presentationDetents([.height(linkSheetHeight), .medium])
-        .presentationDragIndicator(.visible)
-    }
-
     @discardableResult
     private func parseAndConfirm(_ raw: String) -> Bool {
         do {
-            let parsed = try PairingLinkParser.parse(raw)
-            localError = nil
-            appState.pairingError = nil
-            appState.pendingPairLink = parsed
+            confirm(try PairingLinkParser.parse(raw))
             return true
         } catch {
             localError = error.localizedDescription
             return false
         }
+    }
+
+    private func confirm(_ link: SafePairingLink) {
+        localError = nil
+        appState.pairingError = nil
+        appState.pendingPairLink = link
     }
 }
 
@@ -354,7 +261,7 @@ private struct PairingConfirmSheet: View {
                     Section {
                         Text(error)
                             .font(GookoFont.meta)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.primary)
                     }
                 }
             }

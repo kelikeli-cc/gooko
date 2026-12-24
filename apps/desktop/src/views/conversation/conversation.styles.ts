@@ -103,49 +103,6 @@ export const conversationStyles = stylex.create({
     paddingBlock: 0,
     paddingInline: 0,
   },
-  chip: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 6,
-    minWidth: 0,
-    maxWidth: 300,
-    height: 26,
-    paddingTop: 0,
-    paddingRight: 8,
-    paddingBottom: 0,
-    paddingLeft: 7,
-    borderWidth: 0,
-    borderRadius: radii.sm,
-    backgroundColor: {
-      default: "transparent",
-      ":hover": colors.hover,
-    },
-    fontSize: 12,
-    color: {
-      default: colors.muted,
-      ":hover": colors.ink,
-    },
-    whiteSpace: "nowrap",
-    transitionProperty: "background-color, color",
-    transitionDuration: "120ms",
-    transitionTimingFunction: "ease",
-  },
-  chipExpanded: {
-    backgroundColor: colors.hover,
-    color: colors.ink,
-  },
-  chipIcon: {
-    flexShrink: 0,
-  },
-  chipLabel: {
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-  },
-  chipCaret: {
-    flexShrink: 0,
-    opacity: 0.6,
-    marginLeft: -2,
-  },
 
   // Conversation stage & messages list
   chatStage: {
@@ -654,7 +611,7 @@ export const conversationStyles = stylex.create({
     width: 6,
     height: 6,
     borderRadius: radii.pill,
-    backgroundColor: colors.link,
+    backgroundColor: colors.dotNew,
     boxShadow: `0 0 0 2px ${colors.card}`,
   },
 
@@ -725,13 +682,6 @@ export const conversationStyles = stylex.create({
   },
   receiptPillAskPending: {
     color: colors.ink,
-  },
-  receiptPillDot: {
-    width: 6,
-    height: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.warn,
-    flexShrink: 0,
   },
 
   // Inline decision receipt card (merged into the assistant turn that asked)

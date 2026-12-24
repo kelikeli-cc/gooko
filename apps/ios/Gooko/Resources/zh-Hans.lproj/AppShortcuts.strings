@@ -1,0 +1,4 @@
+"Open ${target} in ${applicationName}" = "在${applicationName}中打开${target}";
+"Open an assistant in ${applicationName}" = "在${applicationName}中打开助手";
+"New task in ${applicationName}" = "在${applicationName}中新建任务";
+"Add to a message in ${applicationName}" = "放进${applicationName}的输入框";

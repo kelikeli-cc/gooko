@@ -148,9 +148,19 @@ public enum DevicePlatform: String, Codable, Sendable, Equatable {
 public struct ConversationPrSummary: Codable, Sendable, Equatable {
     public let number: Int
     public let url: String
-    public let state: String
-    public let draft: Bool
-    public let checks: String?
+    /// The one state it shows, worked out by the server (src/shared/pr-tone.ts).
+    public var tone: PrTone? = nil
+}
+
+/// What a pull request shows (src/protocol.ts `PrTone`): one color and one word wherever it does. One from a newer server
+/// reads as `open`.
+public enum PrTone: String, Codable, Sendable, CaseIterable {
+    case open, draft, closed, merged, failed, pending
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = PrTone(rawValue: raw) ?? .open
+    }
 }
 
 public struct SessionWorkspace: Codable, Sendable, Equatable, Identifiable {
@@ -247,7 +257,6 @@ public struct AssistantInfo: Codable, Sendable, Equatable, Identifiable {
     public let description: String
     public let soul: String
     public let avatar: AvatarSpec?
-    /// Left out by an older server.
     public let tint: AssistantTint?
     public let model: String?
     public let thinking: String?
@@ -260,13 +269,26 @@ public struct HostInfo: Codable, Sendable, Equatable {
     public let platform: String
     public let lanAddresses: [String]
     public let publicUrls: [String]
-    /// The port the server listens on, which `lanAddresses` are reached at (nil: a server from before the field).
+    /// The port the server listens on, which `lanAddresses` are reached at.
     public var port: Int? = nil
     /// Changes when the server rewrote stored history; a cache made under another value is dropped.
     public var historyGeneration: String? = nil
     public var push: HostPushInfo? = nil
     /// The server's PROTOCOL_VERSION (src/protocol.ts), compared with `AppIdentity.protocolVersion`.
     public var `protocol`: Int? = nil
+    /// What the server takes as attachments (nil: a server from before the field). Read it through
+    /// `AppState.uploadLimits`.
+    public var uploads: UploadLimits? = nil
+}
+
+/// The size of one attachment and how many go with a message, as the server says (`src/protocol.ts`). The app has no
+/// numbers of its own.
+public struct UploadLimits: Codable, Sendable, Equatable {
+    public let maxFileBytes: Int
+    public let maxFiles: Int
+
+    /// Before the server has said (or an older one, which never does), nothing is refused here: the server refuses.
+    static let unlimited = UploadLimits(maxFileBytes: .max, maxFiles: .max)
 }
 
 public struct OnlineDeviceInfo: Codable, Sendable, Equatable, Identifiable {
@@ -334,6 +356,9 @@ public struct QueuedMessage: Codable, Sendable, Equatable, Identifiable {
     public let intent: String?
     public let details: InputDetails?
     public let answers: [AnsweredItem]?
+    /// Set when it is Gooko waking the agent, not a message: drawn as the trigger it will be.
+    public let trigger: SystemTrigger?
+    public let quote: MessageQuote?
     public let createdAt: Double
 
     public var isSteer: Bool { mode == "steer" }
@@ -347,6 +372,8 @@ public struct QueuedMessage: Codable, Sendable, Equatable, Identifiable {
         intent: String? = nil,
         details: InputDetails? = nil,
         answers: [AnsweredItem]? = nil,
+        trigger: SystemTrigger? = nil,
+        quote: MessageQuote? = nil,
         createdAt: Double = 0
     ) {
         self.id = id
@@ -357,6 +384,8 @@ public struct QueuedMessage: Codable, Sendable, Equatable, Identifiable {
         self.intent = intent
         self.details = details
         self.answers = answers
+        self.trigger = trigger
+        self.quote = quote
         self.createdAt = createdAt
     }
 }
@@ -412,6 +441,9 @@ public enum ClientMessage: Sendable, Encodable {
         token: String, platform: DevicePlatform = .ios, subscribe: HelloSubscribe? = nil, state: String? = nil,
         conversationId: String? = nil)
     case pair(code: String, name: String)
+    /// Pairing with a short code (`PairingCodeExchange`): the start, and the proof after the server's own.
+    case pairCode(sid: String, share: String)
+    case pairProof(proof: String, name: String)
     case subscribe(conversation: String, since: SubscribeSince? = nil)
     case unsubscribe(conversation: String)
     case history(conversation: String, beforeSeq: Int, limit: Int? = nil)
@@ -420,7 +452,7 @@ public enum ClientMessage: Sendable, Encodable {
 
     private enum CodingKeys: String, CodingKey {
         case t, token, platform, subscribe, state, conversationId, code, name, conversation, since, beforeSeq, limit,
-            key, command, method, params, language, timeZone
+            key, command, method, params, language, timeZone, sid, share, proof
         case protocolVersion = "protocol"
     }
 
@@ -442,6 +474,14 @@ public enum ClientMessage: Sendable, Encodable {
         case .pair(let code, let name):
             try c.encode("pair", forKey: .t)
             try c.encode(code, forKey: .code)
+            try c.encode(name, forKey: .name)
+        case .pairCode(let sid, let share):
+            try c.encode("pair_code", forKey: .t)
+            try c.encode(sid, forKey: .sid)
+            try c.encode(share, forKey: .share)
+        case .pairProof(let proof, let name):
+            try c.encode("pair_proof", forKey: .t)
+            try c.encode(proof, forKey: .proof)
             try c.encode(name, forKey: .name)
         case .subscribe(let conversation, let since):
             try c.encode("subscribe", forKey: .t)
@@ -476,11 +516,14 @@ public struct DraftRecord: Codable, Sendable, Equatable {
     public let updatedAt: Double
     /// Files already on the host, so the draft continues on another device whole.
     public let files: [FileObject]?
+    /// The passage the message being written replies to.
+    public let quote: MessageQuote?
 
-    public init(text: String, updatedAt: Double, files: [FileObject]? = nil) {
+    public init(text: String, updatedAt: Double, files: [FileObject]? = nil, quote: MessageQuote? = nil) {
         self.text = text
         self.updatedAt = updatedAt
         self.files = files
+        self.quote = quote
     }
 }
 
@@ -490,13 +533,17 @@ public struct WelcomePayload: Codable, Sendable, Equatable {
     public let assistants: [AssistantInfo]?
     public var tasks: [TaskInfo]? = nil
     public var suggestions: [SuggestionInfo]? = nil
+    public var taskCounts: TaskCounts? = nil
+    /// What the app icon counts.
+    public var badge: Int? = nil
     public let drafts: [String: DraftRecord]?
     public let host: HostInfo?
     public let selfInfo: ClientSelfInfo?
     public let onlineDevices: [OnlineDeviceInfo]?
 
     private enum CodingKeys: String, CodingKey {
-        case conversations, projects, assistants, tasks, suggestions, drafts, host, onlineDevices
+        case conversations, projects, assistants, tasks, suggestions, taskCounts, badge, drafts, host,
+            onlineDevices
         case selfInfo = "self"
     }
 }
@@ -546,103 +593,21 @@ public struct SnapshotPayload: Codable, Sendable, Equatable {
     }
 }
 
-// MARK: - Search & Anchor History Models (Aligned with src/protocol.ts)
-
-public struct SearchIndexingProgress: Codable, Sendable, Equatable {
-    public let done: Int
-    public let total: Int
-}
-
-public struct SearchConversationHit: Codable, Sendable, Equatable, Identifiable {
-    public let id: String
-    public let kind: String
-    public let title: String
-    public let project: String?
-    public let branch: String?
-    public let archived: Bool
-    public let updatedAt: Double
-    public let preview: String?
-    public let pr: ConversationPrSummary?
-}
-
-public struct SearchEntityHit: Codable, Sendable, Equatable, Identifiable {
-    public var id: String { "\(kind):\(key):\(conversationId):\(seq)" }
-    public let kind: String
-    public let key: String
-    public let title: String
-    public let subtitle: String?
-    public let url: String?
-    public let iconKind: String?
-    public let conversationId: String
-    public let conversationTitle: String
-    public let conversationKind: String
-    public let project: String?
-    public let archived: Bool
-    public let seq: Int
-    public let entryId: String
-    public let timestampMs: Double
-    public let count: Int
-    public let prState: String?
-    public let prNumber: Int?
-}
-
-public struct SearchMessageHit: Codable, Sendable, Equatable, Identifiable {
-    public var id: String { "\(conversationId):\(seq)" }
-    public let conversationId: String
-    public let conversationTitle: String
-    public let conversationKind: String
-    public let project: String?
-    public let archived: Bool
-    public let seq: Int
-    public let entryId: String
-    public let role: String
-    public let timestampMs: Double
-    public let snippet: String
-    public let highlights: [[Int]]
-}
-
-public struct SearchResponse: Codable, Sendable, Equatable {
-    public let query: String
-    public let tookMs: Double
-    public let indexing: SearchIndexingProgress?
-    public let conversations: [SearchConversationHit]
-    public let entities: [SearchEntityHit]
-    public let messages: [SearchMessageHit]
-    public let totalMessages: Int?
-
-    public static let empty = SearchResponse(
-        query: "",
-        tookMs: 0,
-        indexing: nil,
-        conversations: [],
-        entities: [],
-        messages: [],
-        totalMessages: nil
-    )
-}
-
-public struct HistoryAroundResponse: Codable, Sendable, Equatable {
-    public let conversation: String
-    public let epoch: Int
-    public let entries: [ProjectedEntry]
-    public let total: Int
-    public let hasOlder: Bool
-    public let hasNewer: Bool
-    public let info: ConversationInfo?
-}
-
 public enum ServerMessage: Sendable, Equatable, Decodable {
     case welcome(WelcomePayload)
     case presence(onlineDevices: [OnlineDeviceInfo])
-    case draft(conversation: String, text: String, updatedAt: Double, files: [FileObject])
+    case draft(conversation: String, draft: DraftRecord)
     case conversations([ConversationInfo])
     case projects([ProjectInfo])
     case assistants([AssistantInfo])
-    case tasks([TaskInfo], suggestions: [SuggestionInfo] = [])
+    case tasks([TaskInfo], suggestions: [SuggestionInfo] = [], counts: TaskCounts? = nil)
+    /// What the app icon counts on this device, whenever it changes.
+    case badge(Int)
     case response(key: String, result: JSONValue?, error: String?)
     case error(message: String)
     case paired(deviceId: String, token: String)
     case pairFailed(reason: String)
+    case pairShare(offers: [PairingOffer])
     case snapshot(SnapshotPayload)
     case entry(conversation: String, epoch: Int, seq: Int, entry: ProjectedEntry)
     case entryUpdated(conversation: String, epoch: Int, seq: Int, mediaRev: Int, entry: ProjectedEntry)
@@ -655,8 +620,8 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
 
     private enum CodingKeys: String, CodingKey {
         case t, onlineDevices, conversations, projects, assistants, tasks, suggestions, key, result, error, message
-        case deviceId, token, reason, conversation, epoch, seq, mediaRev, entry, event, state, entries, status, text,
-            updatedAt, files, dropped
+        case deviceId, token, reason, conversation, epoch, seq, mediaRev, entry, event, state, entries, status, dropped,
+            taskCounts, badge, offers
     }
 
     public init(from decoder: Decoder) throws {
@@ -670,9 +635,7 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
         case "draft":
             self = .draft(
                 conversation: try c.decode(String.self, forKey: .conversation),
-                text: try c.decode(String.self, forKey: .text),
-                updatedAt: try c.decode(Double.self, forKey: .updatedAt),
-                files: try c.decodeIfPresent([FileObject].self, forKey: .files) ?? []
+                draft: try DraftRecord(from: decoder)
             )
         case "conversations":
             self = .conversations(try c.decode([ConversationInfo].self, forKey: .conversations))
@@ -683,7 +646,10 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
         case "tasks":
             self = .tasks(
                 try c.decode([TaskInfo].self, forKey: .tasks),
-                suggestions: try c.decodeIfPresent([SuggestionInfo].self, forKey: .suggestions) ?? [])
+                suggestions: try c.decodeIfPresent([SuggestionInfo].self, forKey: .suggestions) ?? [],
+                counts: try c.decodeIfPresent(TaskCounts.self, forKey: .taskCounts))
+        case "badge":
+            self = .badge(try c.decode(Int.self, forKey: .badge))
         case "response":
             self = .response(
                 key: try c.decode(String.self, forKey: .key),
@@ -699,6 +665,8 @@ public enum ServerMessage: Sendable, Equatable, Decodable {
             )
         case "pair_failed":
             self = .pairFailed(reason: try c.decode(String.self, forKey: .reason))
+        case "pair_share":
+            self = .pairShare(offers: try c.decode([PairingOffer].self, forKey: .offers))
         case "snapshot":
             self = .snapshot(try SnapshotPayload(from: decoder))
         case "entry":

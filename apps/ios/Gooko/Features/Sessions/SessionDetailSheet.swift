@@ -57,7 +57,7 @@ public struct SessionDetailSheet: View {
                     Section {
                         Text(errorMessage)
                             .font(GookoFont.meta)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.primary)
                     }
                 }
 
@@ -147,6 +147,11 @@ public struct SessionDetailSheet: View {
         gookoSectionHeader(title)
     }
 
+    /// Merging is offered as the server has it among the steps: not for a draft, nor with a conflict.
+    private var canMerge: Bool {
+        info?["steps"]?.arrayValue?.contains { $0["kind"]?.stringValue == "merge" } ?? false
+    }
+
     private func infoRow<Value: View>(_ label: String, @ViewBuilder value: () -> Value) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(label)
@@ -194,13 +199,13 @@ public struct SessionDetailSheet: View {
                     infoRow(L10n.t("session.detail.env")) {
                         Text(localizedSetupStatus(conversation.setup))
                             .font(GookoFont.secondary)
-                            .foregroundStyle(conversation.setup == "failed" ? .red : .secondary)
+                            .foregroundStyle(conversation.setup == "failed" ? AlertTone.waiting.ink : .secondary)
                     }
                 }
                 if let setupErr, !setupErr.isEmpty {
                     Text(setupErr)
                         .font(GookoFont.meta)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.primary)
                 }
                 changesRows
             } header: {
@@ -256,40 +261,42 @@ public struct SessionDetailSheet: View {
                     }
                     .disabled(actionBusy || prFollowBusy)
 
-                    HStack(spacing: 12) {
-                        Button {
-                            pendingMergeMethod = "squash"
-                        } label: {
-                            HStack(spacing: 7) {
-                                Image(systemName: "arrow.triangle.merge")
-                                    .font(GookoFont.secondaryMedium)
-                                Text(L10n.t("session.detail.squashMerge"))
-                                    .font(GookoFont.body)
+                    if canMerge {
+                        HStack(spacing: 12) {
+                            Button {
+                                pendingMergeMethod = "squash"
+                            } label: {
+                                HStack(spacing: 7) {
+                                    Image(systemName: "arrow.triangle.merge")
+                                        .font(GookoFont.secondaryMedium)
+                                    Text(L10n.t("session.detail.squashMerge"))
+                                        .font(GookoFont.body)
+                                }
                             }
-                        }
-                        // Two controls in one list row: each takes only its own taps.
-                        .buttonStyle(.borderless)
-                        .disabled(actionBusy)
+                            // Two controls in one list row: each takes only its own taps.
+                            .buttonStyle(.borderless)
+                            .disabled(actionBusy)
 
-                        Spacer()
+                            Spacer()
 
-                        Menu {
-                            ForEach(["squash", "merge", "rebase"], id: \.self) { method in
-                                Button(Self.mergeMethodLabel(method)) { pendingMergeMethod = method }
+                            Menu {
+                                ForEach(["squash", "merge", "rebase"], id: \.self) { method in
+                                    Button(Self.mergeMethodLabel(method)) { pendingMergeMethod = method }
+                                }
+                            } label: {
+                                Text(L10n.t("session.detail.otherMethods"))
+                                    .font(GookoFont.metaMedium)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 11)
+                                    .frame(minHeight: GookoButton.pillMinHeight)
+                                    .background(Color(.tertiarySystemFill), in: Capsule())
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
-                        } label: {
-                            Text(L10n.t("session.detail.otherMethods"))
-                                .font(GookoFont.metaMedium)
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 11)
-                                .frame(minHeight: GookoButton.pillMinHeight)
-                                .background(Color(.tertiarySystemFill), in: Capsule())
-                                .frame(minHeight: 44)
-                                .contentShape(Rectangle())
+                            .buttonStyle(.borderless)
+                            .padding(.vertical, -7)
+                            .disabled(actionBusy)
                         }
-                        .buttonStyle(.borderless)
-                        .padding(.vertical, -7)
-                        .disabled(actionBusy)
                     }
                 }
             } header: {
@@ -330,7 +337,7 @@ public struct SessionDetailSheet: View {
     @ViewBuilder
     private func prMetadataStrip(_ pr: JSONValue) -> some View {
         let stateRaw = pr["state"]?.stringValue
-        let draft = pr["draft"]?.boolValue == true
+        let tone = pr["tone"]?.stringValue.flatMap(PrTone.init) ?? .open
         let mergeable = pr["mergeable"]?.stringValue
         let checks = pr["checks"]
         let passed = checks?["passed"]?.intValue ?? 0
@@ -340,9 +347,9 @@ public struct SessionDetailSheet: View {
         HStack(spacing: 10) {
             HStack(spacing: 5) {
                 Circle()
-                    .fill(prStateColor(stateRaw, draft: draft))
+                    .fill(tone.color)
                     .frame(width: 7, height: 7)
-                Text(localizedPRState(stateRaw, draft: draft))
+                Text(tone.label)
                     .foregroundStyle(.secondary)
             }
 
@@ -358,21 +365,21 @@ public struct SessionDetailSheet: View {
                             Image(systemName: "checkmark.circle.fill")
                             Text(String(passed))
                         }
-                        .foregroundStyle(.green)
+                        .foregroundStyle(Color(uiColor: Palette.ok))
                     }
                     if failed > 0 {
                         HStack(spacing: 3) {
                             Image(systemName: "xmark.circle.fill")
                             Text(String(failed))
                         }
-                        .foregroundStyle(.red)
+                        .foregroundStyle(AlertTone.waiting.ink)
                     }
                     if pending > 0 {
                         HStack(spacing: 3) {
                             Image(systemName: "clock.fill")
                             Text(String(pending))
                         }
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -458,7 +465,7 @@ public struct SessionDetailSheet: View {
             )
             prFollow = nil
         } catch {
-            errorMessage = error.localizedDescription
+            if let text = error.textUnlessCancelled { errorMessage = text }
         }
     }
 
@@ -477,7 +484,7 @@ public struct SessionDetailSheet: View {
                 params: ["conversation": .string(conversation.id), "scope": .string(scope.rawValue)],
                 timeout: .seconds(25))
         } catch {
-            if errorMessage == nil { errorMessage = error.localizedDescription }
+            if errorMessage == nil { errorMessage = error.textUnlessCancelled }
             return changes[scope]
         }
     }
@@ -539,26 +546,6 @@ public struct SessionDetailSheet: View {
         }
     }
 
-    private func localizedPRState(_ raw: String?, draft: Bool) -> String {
-        if draft { return L10n.t("pr.state.draft") }
-        switch raw?.uppercased() {
-        case "OPEN": return L10n.t("pr.state.open")
-        case "MERGED": return L10n.t("pr.state.merged")
-        case "CLOSED": return L10n.t("pr.state.closed")
-        default: return raw ?? "-"
-        }
-    }
-
-    private func prStateColor(_ raw: String?, draft: Bool) -> Color {
-        if draft { return .secondary }
-        switch raw?.uppercased() {
-        case "OPEN": return .green
-        case "MERGED": return .purple
-        case "CLOSED": return .secondary
-        default: return .secondary
-        }
-    }
-
     private func localizedMergeable(_ raw: String) -> String {
         switch raw.uppercased() {
         case "MERGEABLE": L10n.t("pr.mergeable.ready")
@@ -570,8 +557,8 @@ public struct SessionDetailSheet: View {
 
     private func mergeableColor(_ raw: String) -> Color {
         switch raw.uppercased() {
-        case "MERGEABLE": .green
-        case "CONFLICTING": .red
+        case "MERGEABLE": Color(uiColor: Palette.ok)
+        case "CONFLICTING": AlertTone.waiting.ink
         default: .secondary
         }
     }

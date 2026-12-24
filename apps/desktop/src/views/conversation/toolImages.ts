@@ -1,5 +1,7 @@
 // Cross-entry deduplication of server-projected tool images for one assistant turn.
+
 import type { FileObject, ProjectedEntry } from "../../../../../src/protocol.ts";
+import { isRenderableInlineImageMime } from "../../../../../src/shared/media-type.ts";
 
 /** A picture for the strip (the same shape as TurnProcess's `ProcessImage`). */
 export interface ToolImage {
@@ -9,11 +11,6 @@ export interface ToolImage {
 }
 
 export type ProjectedToolResultEntry = Extract<ProjectedEntry, { readonly kind: "tool_result" }>;
-
-function isInlineImageMime(mediaType: string): boolean {
-  const mime = mediaType.split(";")[0]?.trim().toLowerCase() ?? "";
-  return mime.startsWith("image/") && mime !== "image/svg+xml";
-}
 
 /** The pictures of one call's result that no earlier call of the turn (`seenFileIds`) showed. */
 export function collectCallImages(
@@ -29,7 +26,7 @@ export function collectCallImages(
 
   for (let i = 0; i < res.files.length; i++) {
     const item = res.files[i]!;
-    if (!isInlineImageMime(item.file.mediaType)) continue;
+    if (!isRenderableInlineImageMime(item.file.mediaType)) continue;
     const seenKey = `file:${item.file.id}`;
     if (seenFileIds.has(seenKey)) continue;
     seenFileIds.add(seenKey);

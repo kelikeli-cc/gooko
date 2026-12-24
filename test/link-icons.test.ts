@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { resolveFileIconKind, resolveLinkIconKind } from "../apps/desktop/src/linkIcons.ts";
+import PREVIEW from "../src/shared/file-preview.json" with { type: "json" };
+import RULES from "../src/shared/link-icons.json" with { type: "json" };
+import { asLinkIconKind, resolveFileIconKind, resolveLinkIconKind } from "../src/shared/link-icons.ts";
 
 describe("resolveLinkIconKind", () => {
   it("recognizes major engineering and collaboration platforms", () => {
@@ -63,6 +66,10 @@ describe("resolveLinkIconKind", () => {
 });
 
 describe("resolveFileIconKind", () => {
+  it("knows code files that have no extension", () => {
+    assert.equal(resolveFileIconKind("~/app/Dockerfile"), "code");
+  });
+
   it("classifies local host files including spreadsheets, docs, images, and code", () => {
     assert.equal(resolveFileIconKind("/tmp/partner-plan.xlsx"), "spreadsheet");
     assert.equal(resolveFileIconKind("~/Desktop/export.CSV"), "spreadsheet");
@@ -75,4 +82,21 @@ describe("resolveFileIconKind", () => {
     assert.equal(resolveFileIconKind("/tmp/README"), undefined);
     assert.equal(resolveFileIconKind("/tmp/.env"), undefined);
   });
+});
+
+// The cases the iOS app runs too, over the same table (apps/ios/GookoTests/LinkRulesTests.swift).
+it("reads the shared table as the iOS app does", () => {
+  const { cases } = JSON.parse(readFileSync(new URL("./fixtures/link-icons.json", import.meta.url), "utf8")) as {
+    cases: { why: string; url: string; icon: string | null }[];
+  };
+  for (const { why, url, icon } of cases) assert.equal(resolveLinkIconKind(url) ?? null, icon, `${why}: ${url}`);
+});
+
+it("every mark the table names is one the apps know", () => {
+  const { sites, downloads } = RULES;
+  const named = [...sites.map((site) => site.icon), ...downloads, ...Object.values(PREVIEW.icons)];
+  assert.deepEqual(
+    named.filter((kind) => !asLinkIconKind(kind)),
+    [],
+  );
 });

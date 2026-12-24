@@ -268,7 +268,7 @@ test("pending ask_user survives system wakes and unheld peer messages, but clear
     assert.deepEqual(attn.questionSummaries("c1"), ["检查范围：检查范围怎么补？"]);
   }
 
-  // Unheld peer message cannot supersede the question (Invariant #4).
+  // Unheld peer message cannot supersede the question.
   applyInputToAttention(attn, { conversationId: "c1", commandKey: "k-peer-unheld", origin: "assistant:peer-1", intent: "peer" });
   assert.equal(attn.openItems("c1")[0]?.id, "tc-src-1");
   assert.deepEqual(attn.questionSummaries("c1"), ["检查范围：检查范围怎么补？"]);
@@ -284,7 +284,7 @@ test("pending ask_user survives system wakes and unheld peer messages, but clear
   assert.equal(attn.openItems("c1").length, 0);
   assert.deepEqual(attn.questionSummaries("c1"), []);
 
-  // A newer question supersedes the older one atomically (D5).
+  // A newer question supersedes the older one atomically.
   attn.open({ id: "tc-src-3", conversationId: "c1", kind: "question", payload: { callId: "tc-src-3", questions } });
   attn.open({ id: "tc-src-4", conversationId: "c1", kind: "question", payload: { callId: "tc-src-4", questions } });
   assert.deepEqual(

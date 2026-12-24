@@ -57,6 +57,8 @@ export interface SaveMcpInput {
   readonly oauth?: McpOAuthConfig;
   readonly toolExposure?: Readonly<Record<string, McpExposure>>;
   readonly scopes?: McpRoleScope;
+  /** A new server: refused when one of this name is there already, rather than replacing it. */
+  readonly create?: boolean;
 }
 
 export const mcpConfigPath = (home: McpPlace) => join(home.piDir, "mcp.json");
@@ -164,7 +166,11 @@ export function listMcpServers(home: McpPlace, mcpScopes: Readonly<Record<string
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function saveMcpServer(home: McpPlace, input: SaveMcpInput): McpServerConfig {
+/**
+ * What `mcp.json` holds after this save, or why it cannot be saved; nothing is written. `before`: the entry it replaces
+ * when that is not in this file (a server moved from the other layer).
+ */
+export function mcpFileWith(home: McpPlace, input: SaveMcpInput, before?: RawMcpEntry): { readonly name: string; readonly file: RawMcpFile } {
   const name = input.name.trim();
   if (!VALID_SERVER_NAME.test(name)) {
     throw clientError(
@@ -178,7 +184,7 @@ export function saveMcpServer(home: McpPlace, input: SaveMcpInput): McpServerCon
   const raw = readRawMcpFile(home);
   const servers = raw.mcpServers ?? {};
   const previous = input.previousName?.trim();
-  if (previous && previous !== name && Object.hasOwn(servers, name)) {
+  if (((previous && previous !== name) || input.create || before) && Object.hasOwn(servers, name)) {
     throw clientError(`Integration “${name}” already exists`, `集成「${name}」已存在`);
   }
   for (const existingName of Object.keys(servers)) {
@@ -196,8 +202,8 @@ export function saveMcpServer(home: McpPlace, input: SaveMcpInput): McpServerCon
     exposure,
   };
   // Fields the app has no form for, set by hand in mcp.json: an edit keeps them.
-  const before = servers[previous || name];
-  if (before?.protocol !== undefined) nextEntry.protocol = before.protocol;
+  const replaced = before ?? servers[previous || name];
+  if (replaced?.protocol !== undefined) nextEntry.protocol = replaced.protocol;
   const desc = (input.description ?? "").trim().slice(0, 240);
   if (desc) nextEntry.description = desc;
 
@@ -218,7 +224,7 @@ export function saveMcpServer(home: McpPlace, input: SaveMcpInput): McpServerCon
     if (headers) nextEntry.headers = headers;
     if (input.oauth && Object.keys(input.oauth).length > 0) nextEntry.oauth = input.oauth;
     // A provider token goes to `url`: it stays only while the URL does.
-    if (before?.url === url && before.auth !== undefined) nextEntry.auth = before.auth;
+    if (replaced?.url === url && replaced.auth !== undefined) nextEntry.auth = replaced.auth;
   } else {
     const command = input.command?.trim();
     if (!command) throw clientError("Enter the command that starts it (npx, uvx or a path to a program)", "请填写启动命令（如 npx、uvx 或可执行文件路径）");
@@ -230,15 +236,19 @@ export function saveMcpServer(home: McpPlace, input: SaveMcpInput): McpServerCon
     if (input.cwd?.trim()) nextEntry.cwd = input.cwd.trim();
   }
 
-  if (typeof input.timeout === "number" && Number.isFinite(input.timeout) && input.timeout > 0) {
-    nextEntry.timeout = Math.round(input.timeout);
-  }
+  if (typeof input.timeout === "number" && Number.isFinite(input.timeout) && input.timeout > 0) nextEntry.timeout = Math.round(input.timeout);
+  else if (replaced?.timeout !== undefined) nextEntry.timeout = replaced.timeout;
   const toolExposure = sanitizeToolExposure(input.toolExposure);
   if (toolExposure) nextEntry.toolExposure = toolExposure;
 
   if (previous && previous !== name) delete servers[previous];
   servers[name] = nextEntry;
-  writeRawMcpFile(home, { ...raw, mcpServers: servers });
+  return { name, file: { ...raw, mcpServers: servers } };
+}
+
+export function saveMcpServer(home: McpPlace, input: SaveMcpInput, before?: RawMcpEntry): McpServerConfig {
+  const { name, file } = mcpFileWith(home, input, before);
+  writeRawMcpFile(home, file);
   return listMcpServers(home, input.scopes ? { [name]: input.scopes } : {}).find((s) => s.name === name)!;
 }
 

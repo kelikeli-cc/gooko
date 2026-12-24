@@ -42,6 +42,16 @@ export function shortDate(at: number): string {
   return getDtf("shortDate", regionLocale(), { month: "short", day: "numeric" }).format(at);
 }
 
+/** A day with its year ("2026年11月26日" / "Nov 26, 2026"). */
+export function fullDate(at: number): string {
+  return getDtf("ymd", regionLocale(), { year: "numeric", month: "short", day: "numeric" }).format(at);
+}
+
+/** A month with its year ("2026年11月" / "November 2026"). */
+export function monthName(at: number): string {
+  return getDtf("month", regionLocale(), { year: "numeric", month: "long" }).format(at);
+}
+
 const sameCalendarDay = (a: Date, b: Date): boolean => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
 /**

@@ -9,20 +9,25 @@ import type {
   HandoffMessage,
   InputDetails,
   InputIntent,
+  MessageQuote,
   ProjectedEntry,
   QueuedMessage,
   QueuedSender,
 } from "../../../../../src/protocol.ts";
+import type { SystemTrigger } from "../../../../../src/shared/system-trigger.ts";
 
 export interface SendingMessage {
   readonly key: string;
   readonly conversation: string;
   readonly text: string;
   readonly files?: readonly FileObject[];
+  readonly quote?: MessageQuote;
   /** An assistant's or system's message the host holds (`HandoffMessage.sender`). */
   readonly sender?: QueuedSender;
   readonly intent?: InputIntent;
   readonly details?: InputDetails;
+  /** Set when it is Gooko waking the agent, not a message (`HandoffMessage.trigger`). */
+  readonly trigger?: SystemTrigger;
   readonly answers?: readonly AnswerItem[];
   /** The newest stored entry when this was sent: an owner message stored after it is this one. */
   readonly afterSeq: number;
@@ -30,11 +35,7 @@ export interface SendingMessage {
   readonly queuedIds: readonly string[];
 }
 
-import { isSystemSender, isTriggerIntent } from "../../../../../src/shared/timeline-events.ts";
-
 export type ProjectedUserEntry = Extract<ProjectedEntry, { readonly kind: "user" }>;
-
-const isTriggerSending = (item: SendingMessage): boolean => isSystemSender(item.sender) || isTriggerIntent(item.intent);
 
 /** The newest stored entry's seq, for `afterSeq`. */
 export function lastSeq(entries: readonly ProjectedEntry[]): number {
@@ -59,7 +60,7 @@ export function stillSending(
   }
   const rest: SendingMessage[] = [];
   for (const item of sending) {
-    if (isTriggerSending(item)) {
+    if (item.trigger) {
       if (storedTriggers > 0) {
         storedTriggers -= 1;
         continue;
@@ -100,9 +101,11 @@ export function withHandoff(
           conversation,
           text: item.text,
           ...(item.files?.length ? { files: item.files } : {}),
+          ...(item.quote ? { quote: item.quote } : {}),
           ...(item.sender ? { sender: item.sender } : {}),
           ...(item.intent ? { intent: item.intent } : {}),
           ...(item.details ? { details: item.details } : {}),
+          ...(item.trigger ? { trigger: item.trigger } : {}),
           ...(item.answers?.length ? { answers: item.answers } : {}),
           afterSeq: item.afterSeq,
           // The host takes it out of its list as it queues it: no queued text stands for it.
@@ -121,6 +124,7 @@ export function sendingEntry(item: SendingMessage): ProjectedUserEntry {
     kind: "user",
     text: item.text,
     ...(item.files?.length ? { files: item.files } : {}),
+    ...(item.quote ? { quote: item.quote } : {}),
     ...(peer ? { peer } : {}),
     ...(item.answers?.length ? { answers: item.answers } : {}),
   };

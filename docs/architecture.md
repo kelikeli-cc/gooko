@@ -3,7 +3,8 @@
 Gooko is an agent workstation that runs on one always-on Mac (the **host**) and is used from a desktop app and an iOS
 app. It is built on [Pi](https://github.com/earendil-works/pi): every conversation is a Pi child process, and Gooko adds
 what a long-lived, multi-device assistant needs around it. This document is the overview; the topic docs it links to
-describe each part as built.
+describe each part as built. The server also runs on a Linux machine of its own, without the app
+([server.md](server.md)); what this page says of the host Mac holds there unless that page says otherwise.
 
 ## Pieces
 
@@ -25,7 +26,7 @@ host Mac
 │ Pi children × N  (cwd = a worktree, a project folder or an assistant home)  │
 └─────────────────────────────────────────────────────────────────────────────┘
         ▲ LAN, or any private network the owner sets up (Gooko does no networking of its own);
-        │ loopback only until the owner pairs another device or turns on listenOnNetwork
+        │ loopback only until the owner pairs another device (Linux: decision 6) or turns on listenOnNetwork
 ┌───────┴──────────────────────────┐   ┌──────────────────────────────┐
 │ desktop app (Electron, apps/desktop)│   │ iOS app (SwiftUI, apps/ios)   │
 └──────────────────────────────────┘   └──────────────────────────────┘
@@ -45,8 +46,8 @@ These shape the code; change them only on purpose.
 | 3 | The bridge uses Pi's extension UI sub-protocol | Only the server holds a child's stdio, so commands the agent runs cannot reach the channel: no socket, no capability token |
 | 4 | Full access by default | Conversations run with the same rights as Pi in a terminal: no sandbox, no command gate, no approvals. The base prompt asks the agent to check with the owner before force pushes, deleting remote branches, merging PRs, commenting on other people's PRs or changing Gooko's own configuration. See `SECURITY.md` |
 | 5 | Repository content is loaded as text, never as code | A session loads the repository's `AGENTS.md`/`CLAUDE.md`, skills and prompt templates; it refuses `.pi/extensions`, `.pi/settings.json`, `.pi/mcp.json` and `.pi/SYSTEM.md` (`src/project.ts`) |
-| 6 | Every client call needs a device token, loopback included; the server listens on loopback until the owner lets other devices in | Without a sandbox an agent can reach local ports; a host whose owner only uses it from that Mac is not on the network at all. Pairing another device turns `listenOnNetwork` on, an install from before the setting kept every interface, `GOOKO_BIND` overrides it, and a change moves the listener without dropping connections (`src/settings.ts`, `src/server-listen.ts`) |
-| 7 | Self-signed TLS with a pinned fingerprint | Clients reach the host by LAN address, `.local` name or a private-network address; they pin the certificate's SHA-256 from the pairing link instead of checking host names (`src/tls.ts`, `src/pairing.ts`) |
+| 6 | Every client call needs a device token, loopback included; the server listens on loopback until the owner lets other devices in | Without a sandbox an agent can reach local ports; a host whose owner only uses it from that Mac is not on the network at all. On a Mac, pairing another device turns `listenOnNetwork` on. A standalone Linux server may have a public address, so it never listens on every interface by itself: pairing opens it on its mesh VPN address when it has one, otherwise it takes an explicit `gooko-server listen` or an SSH tunnel. Settings that do not say, or do not read, open nothing. `GOOKO_BIND` overrides all of it, and a change moves the listener without dropping connections (`src/settings.ts`, `src/server-listen.ts`) |
+| 7 | Self-signed TLS with a pinned fingerprint | Clients reach the host by LAN address, `.local` name or a private-network address; they pin the certificate's SHA-256, from the pairing link or as proven by the exchange over a short pairing code, instead of checking host names (`src/tls.ts`, `src/pairing.ts`, `src/pairing-code.ts`) |
 | 8 | Several people can share one host | Product-level privacy, not OS isolation: see `docs/multi-user.md` |
 | 9 | A project has memory; a session does not | A session ends with its task, so what it learned that the repository cannot hold (pitfalls of this host, how outside services behave, why something was decided) belongs to its project: `~/.gooko/projects/<id>/memory/notes.md` (`src/projects/notes.ts`), its person's, never in the repository. Notes are appended via `note_project` and read as files on demand, not placed in the system prompt, so they rank with repository text (decision 5); see `docs/memory.md`. A session an assistant opens for work that is not code (no project) is given that assistant's memory index to read and changes none of it: what is worth keeping goes back in its reply, for the assistant to note |
 | 10 | A task is a session, one row of `conversations` (`src/tasks/store.ts`) | Two things with two states each (a task open or done, its session live or archived) only asked people which one to look for. Opening a task opens its conversation, always; finishing one deletes nothing said in it, and writing in it takes it up again, its folder and branch made anew when they were cleaned up a day after (`src/sessions/revive.ts`). `list` (whose list it is on) is apart from `owner_conversation` (whom its next result goes to), which a message from another assistant changes. Work nobody started is no task: it is a suggestion, or something its person asked to have noted (`task_suggestions.asked`) |
@@ -152,17 +153,22 @@ of asking a model.
   what it acted on and what it risks, worked out from the whole arguments by `src/shared/tool-step.ts`),
   and what an entry takes from the entries before it: how long a tool call and a message's thinking
   took (`src/shared/step-time.ts`), what a maintenance call changed for good (`src/shared/receipts.ts`, protocol `v13`)
-  and what an `ask_user` card got while its turn waited (`tool_result.answers`, with `AttentionItem.inTurn`, protocol
+  what an `ask_user` card got while its turn waited (`tool_result.answers`, with `AttentionItem.inTurn`, protocol
   `v14`)
-  (`src/entry-projection.ts`, `src/entry-projection-fit.ts`). Clients render projected fields without parsing raw Pi JSONL, body comments, or
+  and what its turn has come to at it: how long it has taken (`turnMs`), its receipts joined and the calls a stop broke
+  off (`EntryStop.brokenOff`; `src/shared/turn-tally.ts`, protocol `v17`), which the apps read off the turn's last entry,
+  and what a system wake-up says in one line (`trigger.line`, a label and its values for the app to word, on a waiting
+  message too: `src/shared/system-trigger.ts`; `lines` when several began one turn) and how a result card stands
+  (`expanded`, `preview`: `src/run-card-view.ts`), both protocol `v17`
+  (`src/entry-projection.ts`, `src/entry-projection-batch.ts`, `src/entry-projection-fit.ts`). Clients render projected fields without parsing raw Pi JSONL, body comments, or
   regex-matching provider/system text, and idle reclaim or compaction never changes visible history.
 - Client history caches (Desktop and iOS SQLite, schema `v5`) key cache invalidation on `historyGeneration` plus
-  protocol version (`/p13`) and skip persisting frames when connected to a server on a different protocol version.
+  protocol version (`/p<version>`) and skip persisting frames when connected to a server on a different protocol version.
 - The apps and the server are updated separately and nothing translates between two versions. While one side is
   behind, each app says which to update. An app from `MIN_CLIENT_PROTOCOL` on is sent conversations as they are: the
   server keeps what it sends additive for the apps of that window, checked against each version's frozen samples and
   closed sets of values (`test/protocol-window.test.ts`). An app below it is sent no conversation (it could not read
-  it). The desktop app reads an older server's conversations with what is missing filled in
+  it). The desktop app fills in what a server of that window leaves out
   (`apps/desktop/src/olderServer.ts`).
 - Each projected entry is keyed by the Pi entry id (idempotent writes); streamed deltas go only to live clients; a
   stopped answer is stored as `aborted` with what was shown. What is streaming (`LiveDraft`, kept per run for
@@ -177,8 +183,9 @@ of asking a model.
 - Commands are serialized per conversation and carry an idempotency key; a command counts as sent only once the
   server has stored it. Stop (`abort`), steer, and structured card answers (`answer`, carrying `request` id and answers
   formatted server-side) are distinct commands.
-- Pairing: a short-lived one-time code plus the certificate fingerprint in a pairing link or QR code; devices can be
-  revoked, which disconnects them at once.
+- Pairing: a short-lived one-time code plus the certificate fingerprint in a pairing link or QR code, or 6 digits to
+  type, which prove the certificate through a password-authenticated key exchange (`src/pairing-code.ts`,
+  `src/cpace.ts`; tries are counted in `src/accounts.ts`). Devices can be revoked, which disconnects them at once.
 
 ## Projects, sessions and worktrees
 
@@ -188,7 +195,9 @@ their base branch, worktree switch, files to copy, setup and archive scripts; sc
 `~/.gooko/projects/<id>/`, never from the repository. Each session gets its own block of ports and
 `GOOKO_*` variables naming its folders; each person's Gooko and assistants get a block too, so a preview they start
 never sits in a session's block. A session idle for six hours loses the background processes it left behind: its
-own, and listeners on its block that no other conversation started (`src/reaper.ts`); background commands it started
+own, and listeners on its block that no other conversation started (`src/reaper.ts`). Each process carries which Gooko
+started it, so a second one on the same computer (the demo, a test run) and the installed one leave each other's alone;
+only the one at `~/.gooko`, and only on a Mac, goes by a port alone. Background commands it started
 with `start_job` (`src/jobs/jobs.ts`), and `bash` commands that ran for a minute and became one of those
 (`extensions/bash-to-background.ts`: the same process, at most 10 of both kinds at once in a conversation), keep running until
 they end, time out or the session is archived. Archiving runs each worktree's

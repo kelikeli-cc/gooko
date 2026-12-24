@@ -5,7 +5,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { linkPreviewsOn } from "../apps/desktop/src/linkPreviews.ts";
-import { isDefaultScopes, mcpAdvancedOpen, mcpGroups } from "../apps/desktop/src/views/mcp/presets.ts";
+import { isDefaultScopes, mcpAdvancedOpen, mcpGroups, mcpState } from "../apps/desktop/src/views/mcp/presets.ts";
+import { kvRecordOf, kvRowsOf } from "../apps/desktop/src/views/mcp/values.ts";
 import { MAX_NOTIFY_LIMIT, notifyLimitParam } from "../apps/desktop/src/views/routines/notifyLimit.ts";
 import { providerOpen, toggledProvider } from "../apps/desktop/src/views/settings/modelGroups.ts";
 import {
@@ -17,13 +18,13 @@ import {
   proxyScopeVisible,
   REPLY_LANGUAGES,
   replyLanguageChoices,
-  serverSaves,
   serverUpdateCardVisible,
   serverVersionHeadline,
   settleCheckRow,
   sharedScopeOffered,
   splitChecks,
 } from "../apps/desktop/src/views/settings/settingsRules.ts";
+import { MCP_VALUE_KEPT } from "../src/protocol.ts";
 
 test("solo: an owner alone on the host has no one to share with; a member always does", () => {
   assert.equal(hasOtherPeople("owner", undefined), false);
@@ -92,9 +93,8 @@ test("host rows: the proxy's scope is the owner's, with a proxy", () => {
   assert.equal(proxyScopeVisible(false, "http://host.local:8080"), false);
 });
 
-test("allow other devices to connect: the owner's switch, fixed by GOOKO_BIND, absent on older servers", () => {
+test("allow other devices to connect: the owner's switch, fixed by GOOKO_BIND, absent until the settings are read", () => {
   assert.equal(listenOnNetworkRow(true, undefined), undefined);
-  assert.equal(listenOnNetworkRow(true, { settings: {} }), undefined);
   assert.deepEqual(listenOnNetworkRow(true, { settings: { listenOnNetwork: false }, listenOnNetworkSource: "settings" }), {
     checked: false,
     disabled: false,
@@ -117,7 +117,6 @@ test("phone push options: only with a paired phone whose pushes are on", () => {
   assert.equal(phonePushVisible({ push, devices: [{ platform: "macos" }] }), false);
   assert.equal(phonePushVisible({ push, devices: [{ platform: "macos" }, { platform: "ios" }] }), true);
   assert.equal(phonePushVisible({ push: { ...push, enabled: false }, devices: [{ platform: "ios" }] }), false);
-  assert.equal(phonePushVisible({ devices: [{ platform: "ios" }] }), false);
 });
 
 test("models shown in pickers: every provider starts folded; a search opens them", () => {
@@ -144,13 +143,35 @@ test("integrations: Advanced opens only off the defaults; alone, one list with n
   );
   assert.deepEqual(
     mcpGroups(servers, true).map((g) => g.key),
-    ["shared", "personal"],
+    ["personal", "shared"],
   );
   assert.deepEqual(
     mcpGroups([{ layer: "personal" as const }], true).map((g) => g.key),
-    ["all"],
+    ["personal"],
   );
   assert.deepEqual(mcpGroups([], false), []);
+});
+
+test("an integration asks for a sign-in when it was never done, though it connects; one not reached yet has not failed", () => {
+  assert.equal(mcpState({ enabled: true, signIn: "needed" }, { state: "connected" }), "sign-in");
+  assert.equal(mcpState({ enabled: true, signIn: "in" }, { state: "needs-auth" }), "sign-in");
+  assert.equal(mcpState({ enabled: true, signIn: "out" }, { state: "connected" }), "ready");
+  assert.equal(mcpState({ enabled: true, signIn: "none" }, { state: "failed" }), "failed");
+  assert.equal(mcpState({ enabled: true, signIn: "out" }, undefined, true), "connecting");
+  assert.equal(mcpState({ enabled: false, signIn: "needed" }, { state: "failed" }), "off");
+});
+
+test("an integration's form: a saved value stays until another is typed, and is never the text of a field", () => {
+  const secret = `!"\${GOOKO_HOME:-$HOME/.gooko}/server/bin/secret-get" --user u1 --name MCP_DOCS_AUTHORIZATION`;
+  const rows = kvRowsOf({ Authorization: secret, "X-Key": MCP_VALUE_KEPT, "X-Region": "eu" });
+  assert.deepEqual(
+    rows.map((row) => row.value),
+    ["", "", "eu"],
+  );
+  assert.deepEqual(kvRecordOf(rows), { Authorization: secret, "X-Key": MCP_VALUE_KEPT, "X-Region": "eu" });
+  const replaced = rows.map((row) => (row.key === "X-Key" ? { ...row, replacing: true, value: "new" } : { ...row, replacing: true }));
+  assert.deepEqual(kvRecordOf(replaced), { Authorization: secret, "X-Key": "new", "X-Region": "eu" });
+  assert.equal(kvRecordOf([{ id: 1, key: "", value: "x" }]), undefined);
 });
 
 test("link previews are on unless turned off", () => {
@@ -170,7 +191,7 @@ test("a routine's daily notification limit: 1 to 20 is kept; empty or out of ran
   assert.equal(notifyLimitParam(2.5), 0);
 });
 
-test("memory switches: the ones the server reports, on unless off, the owner's to change", () => {
+test("memory switches: as the server has them, the owner's to change", () => {
   const settings = { memoryCapture: { enabled: true }, memoryRecall: { enabled: false }, memoryDream: { enabled: true } };
   assert.deepEqual(memorySwitchRows(true, settings), [
     { key: "memoryCapture", checked: true, disabled: false },
@@ -186,32 +207,13 @@ test("memory switches: the ones the server reports, on unless off, the owner's t
       [true, true],
     ],
   );
-  // A server from before the switches reports none: no section.
-  assert.deepEqual(memorySwitchRows(true, {}), []);
-  assert.deepEqual(memorySwitchRows(true, undefined), []);
-  assert.deepEqual(memorySwitchRows(true, { memoryDream: {} }), [{ key: "memoryDream", checked: true, disabled: false }]);
 });
 
-test("the settle check: shown only when the server reports it, off unless on, the owner's to change", () => {
+test("the settle check: as the server has it, the owner's to change", () => {
   assert.deepEqual(settleCheckRow(true, { settleCheck: { enabled: true } }), { checked: true, disabled: false });
   assert.deepEqual(settleCheckRow(true, { settleCheck: { enabled: false } }), { checked: false, disabled: false });
-  assert.deepEqual(settleCheckRow(true, { settleCheck: {} }), { checked: false, disabled: false });
   // A member sees it as it is, and cannot switch it.
   assert.deepEqual(settleCheckRow(false, { settleCheck: { enabled: true } }), { checked: true, disabled: true });
-  // A server from before it reports nothing: no row.
-  assert.equal(settleCheckRow(true, {}), undefined);
-  assert.equal(settleCheckRow(true, undefined), undefined);
-});
-
-test("memory switches and reply language show only for a server that saves them, not one that only reports them", () => {
-  // A server from before them: its snapshot has the memory switches (and no reply language), but it saves neither.
-  const older = { settings: { memoryCapture: { enabled: true }, memoryRecall: { enabled: true }, memoryDream: { enabled: true } } };
-  assert.equal(serverSaves(older, "memory"), false);
-  assert.equal(serverSaves(older, "replyLanguage"), false);
-  assert.equal(serverSaves(undefined, "memory"), false);
-  const current = { ...older, saves: ["memory", "replyLanguage"] };
-  assert.equal(serverSaves(current, "memory"), true);
-  assert.equal(serverSaves(current, "replyLanguage"), true);
 });
 
 test("reply language: automatic first, the list by its own names, the stored one kept when the list lacks it", () => {

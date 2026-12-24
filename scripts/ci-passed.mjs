@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { ciJobsSince } from "./verify-changed.mjs";
 
 /** The jobs of CI (.github/workflows/ci.yml) every run has. */
-export const CI_JOBS = ["Plan", "Static checks", "Unit tests (1/2)", "Unit tests (2/2)", "E2E and model tests", "CI result"];
+export const CI_JOBS = ["Plan", "Static checks", "Unit tests (1/2)", "Unit tests (2/2)", "E2E and model tests", "Linux server package", "CI result"];
 /** The steps of the macOS job that each output of CI's plan turns on (the job itself passes with them skipped). */
 export const CI_PLANNED_STEPS = {
   macos_tests: [["macOS tests and desktop app", "macOS-only tests"]],

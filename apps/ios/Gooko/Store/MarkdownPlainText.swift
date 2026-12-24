@@ -1,7 +1,7 @@
 import Foundation
 
-/// Single-source Markdown stripper shared by offline local search (`HistoryCacheStore`)
-/// and conversation list previews (`HomeShellView`).
+/// Markdown as plain text for what this app makes a line of itself: offline local search (`HistoryCacheStore`) and a
+/// routine's summary. The one-line previews of messages come from the server (src/shared/plain-preview.ts).
 public enum MarkdownPlainText {
     private static let regexes: [(regex: NSRegularExpression, template: String)] = {
         let specs: [(String, NSRegularExpression.Options, String)] = [
@@ -33,5 +33,18 @@ public enum MarkdownPlainText {
             cleaned = regex.stringByReplacingMatches(in: cleaned, options: [], range: range, withTemplate: template)
         }
         return cleaned.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// The same, with the line breaks kept and code blocks as written.
+    public static func lines(_ raw: String) -> String {
+        var open: String?
+        var out: [String] = []
+        for line in raw.prefix(16_384).components(separatedBy: "\n") {
+            let inside = open != nil
+            open = GookoURI.nextFence(open, line)
+            if inside != (open != nil) { continue }
+            out.append(inside ? line : strip(line))
+        }
+        return out.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

@@ -2,16 +2,19 @@
 // git in a real checkout, the server's hold, and how the service is discovered.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { releaseOfTag } from "../src/shared/version.ts";
+import { Store } from "../src/store.ts";
+import { SCHEMA_VERSION } from "../src/store-migrations.ts";
 import { nextClockTime, parseUpdateArgs } from "../src/update/cli.ts";
 import { createUpdateControl, detectService } from "../src/update/control.ts";
 import { planUpdate } from "../src/update/git-source.ts";
 import { ensureUpdateDirs, listReports, markInterrupted, pruneUpdateFiles, readReport, saveReport, updatePaths, updateRunning } from "../src/update/report.ts";
+import { putBackupBack } from "../src/update/rollback-db.ts";
 import { backupDatabase, gitPort, runner } from "../src/update/system.ts";
 import type { UpdateReport } from "../src/update/types.ts";
 import { git, repoWithUpstream, scratch } from "./helpers.ts";
@@ -123,6 +126,51 @@ test("database: a consistent backup of a live WAL database", () => {
     ["before"],
   );
   copy.close();
+});
+
+test("a rollback after a schema change: the previous server starts on the backup and the newer database is kept", () => {
+  const p = paths();
+  const file = join(p.dir, "..", "app.sqlite");
+  const backup = join(p.backups, "r1.sqlite");
+  const say = (text: string) => {
+    const db = new DatabaseSync(file);
+    db.exec("CREATE TABLE IF NOT EXISTS said (text TEXT)");
+    db.prepare("INSERT INTO said (text) VALUES (?)").run(text);
+    return db;
+  };
+  new Store(file).close();
+  say("before").close();
+  backupDatabase(file, backup);
+  // The release that fails: it migrates, writes, and is killed with its write-ahead log in place.
+  const failed = say("after");
+  failed.exec(`PRAGMA user_version = ${SCHEMA_VERSION + 1}`);
+  for (const suffix of ["", "-wal", "-shm"]) cpSync(`${file}${suffix}`, `${file}.killed${suffix}`);
+  failed.close();
+  for (const suffix of ["", "-wal", "-shm"]) renameSync(`${file}.killed${suffix}`, `${file}${suffix}`);
+
+  const run = (step: UpdateReport["step"]) => saveReport(p, report("r1", { pid: process.pid, step, dbBackup: backup }));
+  // Only while a rollback runs: any other newer database is a person's to decide on.
+  run("health");
+  assert.equal(putBackupBack(p, file), undefined);
+  assert.throws(() => new Store(file), /this server knows up to/);
+  run("rollback_health");
+  const kept = putBackupBack(p, file);
+  const texts = (path: string) => {
+    const db = new DatabaseSync(path, { readOnly: true });
+    try {
+      return db
+        .prepare("SELECT text FROM said ORDER BY rowid")
+        .all()
+        .map((row) => row.text);
+    } finally {
+      db.close();
+    }
+  };
+  assert.deepEqual(texts(kept!), ["before", "after"]);
+  new Store(file).close();
+  assert.deepEqual(texts(file), ["before"]);
+  // The next start of the same server changes nothing.
+  assert.equal(putBackupBack(p, file), undefined);
 });
 
 test("git in a real checkout: plan, refusals, worktree, fast-forward and back", async () => {
@@ -327,7 +375,7 @@ test("--by is the next time the host's clock shows it: today while ahead, else t
 
 test("a release's tag names its release; the releases before the workflow are tagged with their build", () => {
   assert.deepEqual(releaseOfTag("v0.2.0"), { version: "0.2.0", build: 0 });
-  assert.deepEqual(releaseOfTag("refs/tags/v0.3.0-beta.2"), { version: "0.3.0-beta.2", build: 0 });
+  assert.deepEqual(releaseOfTag("refs/tags/v0.3.0-beta.1"), { version: "0.3.0-beta.1", build: 0 });
   assert.deepEqual(releaseOfTag("v0.1.1-203"), { version: "0.1.1", build: 203 });
   for (const tag of ["0.2.0", "v0.2", "v0.2.0-rc.1", "v01.2.0", "main", "v0.2.0-beta"]) assert.equal(releaseOfTag(tag), undefined, tag);
 });

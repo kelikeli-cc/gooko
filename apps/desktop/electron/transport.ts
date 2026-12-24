@@ -1,11 +1,12 @@
 // The connection to the Gooko server, in Electron's main process.
 // TLS with the server's self-signed certificate, pinned by SHA-256 fingerprint from the pairing link: the host name is
 // not checked, so the same pairing works over the LAN IP, the .local name or a private-network address. Nothing is
-// sent before the fingerprint matches.
+// sent before the fingerprint matches; pairing with a short code (`pairWithCode`) has none yet and learns it.
 import { EventEmitter } from "node:events";
 import type { IncomingMessage } from "node:http";
 import type { TLSSocket } from "node:tls";
 import WebSocket from "ws";
+import { pairAsDevice } from "../../../src/pairing-code.ts";
 import {
   type ClientMessage,
   type ClientPresenceState,
@@ -15,6 +16,7 @@ import {
   type ServerMessage,
   type SubscribeSpec,
 } from "../../../src/protocol.ts";
+import { SHORT_CODE_DIGITS } from "../../../src/shared/pairing-text.ts";
 import type { SafePairLink } from "../src/clientTypes.ts";
 import { textLanguage } from "./main-text.ts";
 
@@ -71,8 +73,8 @@ export function parsePairingLink(link: unknown): PairingLink {
 }
 
 /** Strict non-throwing parser for untrusted external/clipboard links (`gooko://pair#<base64url>`). */
-export function parseSafePairingLink(raw: unknown): SafePairLink | undefined {
-  const trimmed = String(raw ?? "").trim();
+export function parseSafePairingLink(raw: string): SafePairLink | undefined {
+  const trimmed = raw.trim();
   if (trimmed.length > 8192 || !/^gooko:\/\/pair#[A-Za-z0-9_-]+$/.test(trimmed)) return undefined;
   try {
     const parsed = parsePairingLink(trimmed);
@@ -96,7 +98,11 @@ export function isServerUrl(value: unknown): value is string {
 }
 
 /** Opens a WebSocket to `url` and resolves once TLS is up and the certificate is the pinned one. */
-function openPinned(url: string, fingerprint: string, timeoutMs = 8000, signal?: AbortSignal): Promise<WebSocket> {
+const openPinned = (url: string, fingerprint: string, timeoutMs = 8000, signal?: AbortSignal): Promise<WebSocket> =>
+  openChecked(url, (presented) => presented === fingerprint, timeoutMs, signal);
+
+/** Opens a WebSocket to `url` and resolves once TLS is up and `accept` takes the certificate shown (its fingerprint). */
+function openChecked(url: string, accept: (presented: string | undefined) => boolean, timeoutMs = 8000, signal?: AbortSignal): Promise<WebSocket> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
       reject(new Error("aborted"));
@@ -126,7 +132,7 @@ function openPinned(url: string, fingerprint: string, timeoutMs = 8000, signal?:
       // A wss:// upgrade rides a TLS socket; anything else has no certificate to show and fails the pin below.
       const tlsSocket = response.socket as Partial<TLSSocket>;
       const presented = typeof tlsSocket.getPeerCertificate === "function" ? tlsSocket.getPeerCertificate()?.fingerprint256 : undefined;
-      if (presented !== fingerprint) {
+      if (!accept(presented)) {
         socket.terminate();
         finish(() => reject(Object.assign(new Error(`certificate fingerprint mismatch at ${url}`), { code: "FINGERPRINT" })));
         return;
@@ -308,7 +314,8 @@ function request<R extends ServerMessage>(
       }
       if (accept(reply)) finish(() => resolve(reply));
     };
-    const onClose = (code: number, reason: Buffer) => finish(() => reject(new Error(`closed ${code} ${reason}`)));
+    // The code alone: the reason is the other side's own text, and it may be nobody verified yet (`pairWithCode`).
+    const onClose = (code: number) => finish(() => reject(new Error(`closed ${code}`)));
     socket.on("message", onMessage);
     socket.once("close", onClose);
     try {
@@ -319,44 +326,69 @@ function request<R extends ServerMessage>(
   });
 }
 
-/** Redeems the link's one-time code. Returns what the app keeps: { urls, fp, token, deviceId } with reachable URL first. */
 type PairReply = Extract<ServerMessage, { t: "paired" | "pair_failed" }>;
 const isPairReply = (m: ServerMessage): m is PairReply => m.t === "paired" || m.t === "pair_failed";
 
-export async function pair(link: unknown, deviceName: string): Promise<Pairing> {
-  const data = parsePairingLink(link);
-  const { socket, url } = await openAny(data.urls, data.fp).catch((error: OpenError) => {
-    // Only the message crosses to the window: the addresses tried ride on it (src/pairing.ts `pairingAttempts`).
-    // A refused address can come as an AggregateError with no message: its code says it.
-    const why = error.message || error.code || "unreachable";
-    throw new Error(`${why} attempts=${JSON.stringify(error.attempts ?? [])}`, { cause: error });
-  });
-  socket.on("error", () => undefined);
-  try {
-    const reply = await request(socket, { t: "pair", code: data.code, name: deviceName }, isPairReply);
-    if (reply.t !== "paired") throw new Error(`pairing failed: ${reply.reason}`);
-    const urls = [url, ...data.urls.filter((u) => u !== url)];
-    return { urls, fp: data.fp, token: reply.token, deviceId: reply.deviceId };
-  } finally {
-    socket.close();
-  }
+/** Only the message crosses to the window: the addresses tried ride on it (src/pairing.ts `pairingAttempts`). */
+function unopened(error: OpenError, attempts: readonly OpenAttempt[]): never {
+  // A refused address can come as an AggregateError with no message: its code says it.
+  const why = error.message || error.code || "unreachable";
+  throw new Error(`${why} attempts=${JSON.stringify(attempts)}`, { cause: error });
 }
 
-/** Exchanges the server's 0600 local secret over loopback for a normal device token. */
-export async function pairLocal(port: number | string, fp: string, secret: string, deviceName: string): Promise<Pairing> {
-  const url = `wss://127.0.0.1:${port}`;
-  const socket = await openPinned(url, fp);
+/** Asks for the token over a socket just opened, with the message `ask` ends on, and closes it. */
+async function pairOver(socket: WebSocket, urls: string[], fp: string, ask: () => ClientMessage | Promise<ClientMessage>): Promise<Pairing> {
   socket.on("error", () => undefined);
   try {
-    const reply = await request(socket, { t: "pair_local", secret, name: deviceName }, isPairReply);
+    const reply = await request(socket, await ask(), isPairReply);
     if (reply.t !== "paired") throw new Error(`pairing failed: ${reply.reason}`);
-    return { urls: [url], fp, token: reply.token, deviceId: reply.deviceId };
+    return { urls, fp, token: reply.token, deviceId: reply.deviceId };
   } catch (error) {
     if (/closed 4400/.test(String(error))) throw new Error("server_outdated");
     throw error;
   } finally {
     socket.close();
   }
+}
+
+/** Redeems a link's one-time code, or a short code. Returns what the app keeps: { urls, fp, token, deviceId } with the reachable URL first. */
+export async function pair(target: unknown, deviceName: string): Promise<Pairing> {
+  if (target !== null && typeof target === "object") return pairWithCode(target as Record<string, unknown>, deviceName);
+  const data = parsePairingLink(target);
+  const { socket, url } = await openAny(data.urls, data.fp).catch((error: OpenError) => unopened(error, error.attempts ?? []));
+  return pairOver(socket, [url, ...data.urls.filter((u) => u !== url)], data.fp, () => ({ t: "pair", code: data.code, name: deviceName }));
+}
+
+const CODE_REFUSALS: ReadonlySet<string> = new Set(["expired", "locked", "rate_limited"]);
+
+/**
+ * Pairs with a short code (src/pairing-code.ts). No certificate is known yet, so the one shown goes into the exchange:
+ * it is kept, and this device named, only after the server's proof that it knows the code and shows that certificate.
+ */
+async function pairWithCode({ digits, url }: Readonly<Record<string, unknown>>, deviceName: string): Promise<Pairing> {
+  if (typeof digits !== "string" || digits.length !== SHORT_CODE_DIGITS || !/^\d+$/.test(digits)) throw new Error("pairing failed: unknown");
+  if (!isServerUrl(url)) throw new Error("not a wss:// address");
+  let fp = "";
+  const socket = await openChecked(url, (presented) => {
+    fp = presented ?? "";
+    return fp !== "";
+  }).catch((error: OpenError) => unopened(error, [{ url, reason: String(error.code || error.message) }]));
+  return pairOver(socket, [url], fp, async () => {
+    const exchange = pairAsDevice(digits, fp);
+    const share = await request(socket, exchange.first, (m) => m.t === "pair_share" || isPairReply(m));
+    // Said by nobody known yet, and shown to the person: only what a server refuses a short code with.
+    if (share.t === "pair_failed") throw new Error(`pairing failed: ${CODE_REFUSALS.has(share.reason) ? share.reason : "unknown"}`);
+    // Nothing else counts before the proof, a `paired` least of all: it would pin whoever answered.
+    const proof = share.t === "pair_share" ? exchange.prove(share) : undefined;
+    if (!proof) throw new Error("pairing failed: unknown");
+    return { t: "pair_proof", proof, name: deviceName };
+  });
+}
+
+/** Exchanges the server's 0600 local secret over loopback for a normal device token. */
+export async function pairLocal(port: number | string, fp: string, secret: string, deviceName: string): Promise<Pairing> {
+  const url = `wss://127.0.0.1:${port}`;
+  return pairOver(await openPinned(url, fp), [url], fp, () => ({ t: "pair_local", secret, name: deviceName }));
 }
 
 /**

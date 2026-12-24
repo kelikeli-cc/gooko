@@ -50,7 +50,7 @@ struct ChatSecretRequestCard: View {
             if let errorMessage {
                 Text(errorMessage)
                     .font(GookoFont.meta)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.primary)
             }
         }
         .padding(14)
@@ -91,10 +91,10 @@ struct ChatSecretRequestCard: View {
                     if request.existsInKeychain {
                         Text(L10n.t("secrets.card.savedBadge"))
                             .font(GookoFont.badgeSemibold)
-                            .foregroundStyle(.green)
+                            .foregroundStyle(.secondary)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
-                            .background(Color.green.opacity(0.14), in: Capsule())
+                            .background(Color(.tertiarySystemFill), in: Capsule())
                             .fixedSize()
                     }
                 }
@@ -137,7 +137,7 @@ struct ChatSecretRequestCard: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: allowRoutine ? "checkmark.square.fill" : "square")
                         .font(GookoFont.bodyMedium)
-                        .foregroundStyle(allowRoutine ? Color.accentColor : Color.secondary)
+                        .foregroundStyle(allowRoutine ? .primary : .secondary)
                     Text(L10n.t("secrets.card.allowRoutine", routine.name))
                         .font(GookoFont.meta)
                         .foregroundStyle(.primary)

@@ -1,17 +1,17 @@
-// Bottom dock for ImageLightbox: optional gallery thumbnail filmstrip and action toolbar; the image's right-click menu.
+// Bottom dock for ImageLightbox: optional gallery thumbnail filmstrip and action toolbar.
 import * as stylex from "@stylexjs/stylex";
-import type { ReactElement, RefObject } from "react";
-import { ContextMenu } from "@/components/ui/Menu";
+import type { RefObject } from "react";
+import { DropdownMenu } from "@/components/ui/Menu";
 import { Tooltip } from "@/components/ui/Tooltip";
 import {
   IconArrowDownWall,
   IconCheckmark1,
-  IconFolderOpen,
-  IconMinusMedium,
-  IconPlusMedium,
-  IconSquareArrowTopRight,
+  IconChevronLeftMedium,
+  IconChevronRightMedium,
+  IconDotGrid1x3Horizontal,
   IconSquareBehindSquare1,
 } from "@/icons/central";
+import type { FileMenuItem } from "../files/useFileActions.tsx";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { lightboxStyles as styles } from "./ImageLightbox.styles.ts";
@@ -27,24 +27,19 @@ export interface ImageLightboxDockProps {
   readonly scale: number;
   readonly zoomText: string;
   readonly mask: string;
-  readonly busy: "copy" | "open" | null;
-  readonly isLocal: boolean;
-  readonly hostPath?: string;
+  readonly copying: boolean;
+  /** What else can be done with the picture; copying and downloading have buttons of their own. */
+  readonly menuItems: () => FileMenuItem[];
   readonly stripRef: RefObject<HTMLDivElement | null>;
   readonly activeThumbRef: RefObject<HTMLButtonElement | null>;
   readonly onMaskChange: (mask: string) => void;
   readonly onSelectIndex: (index: number) => void;
-  readonly onZoomOut: () => void;
-  readonly onZoomIn: () => void;
-  readonly canZoomOut: boolean;
-  readonly canZoomIn: boolean;
   readonly onToggleActual: () => void;
   /** The image was just copied from the dock's button. */
   readonly copied: boolean;
   readonly onCopy: () => void;
   readonly onDownload: () => void;
-  readonly onRevealInFinder: () => void;
-  readonly onOpenInApp: () => void;
+  readonly onMenuOpenChange: (open: boolean) => void;
 }
 
 export function ImageLightboxDock({
@@ -56,25 +51,20 @@ export function ImageLightboxDock({
   scale,
   zoomText,
   mask,
-  busy,
-  isLocal,
-  hostPath,
+  copying,
+  menuItems,
   stripRef,
   activeThumbRef,
   onMaskChange,
   onSelectIndex,
-  onZoomOut,
-  onZoomIn,
-  canZoomOut,
-  canZoomIn,
   onToggleActual,
   copied,
   onCopy,
   onDownload,
-  onRevealInFinder,
-  onOpenInApp,
+  onMenuOpenChange,
 }: ImageLightboxDockProps) {
   const t = useT();
+  const more = menuItems().filter((item) => item.kind !== "copyImage" && item.kind !== "download");
   return (
     <div {...stylex.props(styles.dock)}>
       {hasGallery && (
@@ -118,26 +108,16 @@ export function ImageLightboxDock({
       )}
 
       <div {...stylex.props(styles.bar)} role="toolbar" aria-label={caption}>
-        <Tooltip content={t("media.zoomOut")} shortcut="-" side="top" disabled={!canZoomOut}>
-          <button type="button" {...stylex.props(styles.btn)} disabled={!canZoomOut} onClick={onZoomOut} aria-label={t("media.zoomOut")}>
-            <Icon icon={IconMinusMedium} size={14} />
-          </button>
-        </Tooltip>
         <Tooltip content={scale === 1 ? t("media.actualSize") : t("media.fitWindow")} shortcut={scale === 1 ? "1" : "0"} side="top">
           <button type="button" {...stylex.props(styles.pct)} onClick={onToggleActual} aria-label={scale === 1 ? t("media.actualSize") : t("media.fitWindow")}>
             {zoomText}
-          </button>
-        </Tooltip>
-        <Tooltip content={t("media.zoomIn")} shortcut="+" side="top" disabled={!canZoomIn}>
-          <button type="button" {...stylex.props(styles.btn)} disabled={!canZoomIn} onClick={onZoomIn} aria-label={t("media.zoomIn")}>
-            <Icon icon={IconPlusMedium} size={14} />
           </button>
         </Tooltip>
 
         <span {...stylex.props(styles.sep)} aria-hidden="true" />
 
         <Tooltip content={t("media.copyImage")} shortcut="⌘C" side="top">
-          <button type="button" {...stylex.props(styles.btn)} disabled={busy !== null} onClick={onCopy} aria-label={t("media.copyImage")}>
+          <button type="button" {...stylex.props(styles.btn)} disabled={copying} onClick={onCopy} aria-label={t("media.copyImage")}>
             <Icon icon={copied ? IconCheckmark1 : IconSquareBehindSquare1} size={15} />
           </button>
         </Tooltip>
@@ -146,29 +126,40 @@ export function ImageLightboxDock({
             <Icon icon={IconArrowDownWall} size={15} />
           </button>
         </Tooltip>
-        {isLocal && hostPath && (
-          <Tooltip content={t("media.revealInFinder")} side="top">
-            <button type="button" {...stylex.props(styles.btn)} onClick={onRevealInFinder} aria-label={t("media.revealInFinder")}>
-              <Icon icon={IconFolderOpen} size={15} />
-            </button>
-          </Tooltip>
+        {more.length > 0 && (
+          <DropdownMenu
+            align="end"
+            side="top"
+            aria-label={t("session.more")}
+            items={more}
+            onOpenChange={onMenuOpenChange}
+            trigger={({ triggerProps }) => (
+              <button {...triggerProps} type="button" {...stylex.props(styles.btn)} title={t("session.more")} aria-label={t("session.more")}>
+                <Icon icon={IconDotGrid1x3Horizontal} size={15} />
+              </button>
+            )}
+          />
         )}
-        <Tooltip content={t("media.openInApp")} side="top">
-          <button type="button" {...stylex.props(styles.btn)} disabled={busy !== null} onClick={onOpenInApp} aria-label={t("media.openInApp")}>
-            <Icon icon={IconSquareArrowTopRight} size={15} />
-          </button>
-        </Tooltip>
       </div>
     </div>
   );
 }
 
-/** The right-click menu on the open image: the toolbar's copy */
-export function ImageCopyMenu({ caption, onCopy, children }: { caption: string; onCopy: () => void; children: ReactElement }) {
+/** The arrows at the window's sides. */
+export function ImageLightboxNav({ canPrev, canNext, onStep }: { canPrev: boolean; canNext: boolean; onStep: (delta: -1 | 1) => void }) {
   const t = useT();
   return (
-    <ContextMenu aria-label={caption} items={[{ label: t("media.copyImage"), icon: IconSquareBehindSquare1, shortcut: "⌘C", onSelect: onCopy }]}>
-      {children}
-    </ContextMenu>
+    <>
+      <Tooltip content={t("media.prevImage")} shortcut="←" side="right" disabled={!canPrev}>
+        <button type="button" {...stylex.props(styles.navBtn, styles.navPrev)} disabled={!canPrev} aria-label={t("media.prevImage")} onClick={() => onStep(-1)}>
+          <Icon icon={IconChevronLeftMedium} size={18} />
+        </button>
+      </Tooltip>
+      <Tooltip content={t("media.nextImage")} shortcut="→" side="left" disabled={!canNext}>
+        <button type="button" {...stylex.props(styles.navBtn, styles.navNext)} disabled={!canNext} aria-label={t("media.nextImage")} onClick={() => onStep(1)}>
+          <Icon icon={IconChevronRightMedium} size={18} />
+        </button>
+      </Tooltip>
+    </>
   );
 }

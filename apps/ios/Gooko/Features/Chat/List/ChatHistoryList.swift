@@ -23,9 +23,11 @@ struct ChatHistoryList: UIViewControllerRepresentable {
     var onNearTopEdgeChange: (Bool) -> Void
     var onNeedOlder: () -> Void
     var onContinue: () -> Void
-    var onSelectText: (String) -> Void
+    var onSelectText: (ChatPresentedText) -> Void
+    var onQuote: ((MessageQuote) -> Void)?
+    var onOpenQuote: (Int) -> Void
     var onSaveAsTask: (String) -> Void = { _ in }
-    var onCopied: () -> Void = {}
+    var onDone: (String) -> Void = { _ in }
 
     final class Coordinator {
         var scrollToBottomTick = 0
@@ -119,8 +121,10 @@ struct ChatHistoryList: UIViewControllerRepresentable {
         }
         controller.onContinue = onContinue
         controller.onSelectText = onSelectText
+        controller.onQuote = onQuote
+        controller.onOpenQuote = onOpenQuote
         controller.onSaveAsTask = onSaveAsTask
-        controller.onCopied = onCopied
+        controller.onDone = onDone
     }
 
     private func flushPendingCallbacks(from controller: ChatHistoryController, coordinator: Coordinator) {
@@ -144,48 +148,4 @@ struct ChatHistoryList: UIViewControllerRepresentable {
             }
         }
     }
-}
-
-/// "选择文本": the message in a plain selectable text view (the list itself draws text and does not select).
-struct ChatTextSelectionSheet: View {
-    let text: String
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            SelectableTextView(text: text)
-                .navigationTitle(L10n.t("chat.selectText"))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(L10n.t("common.done")) { dismiss() }
-                    }
-                }
-        }
-    }
-}
-
-private struct SelectableTextView: UIViewRepresentable {
-    let text: String
-
-    func makeUIView(context _: Context) -> UITextView {
-        let view = UITextView()
-        view.isEditable = false
-        view.isSelectable = true
-        view.font = UIFont.preferredFont(forTextStyle: .body)
-        view.adjustsFontForContentSizeCategory = true
-        view.textContainerInset = UIEdgeInsets(top: 16, left: 12, bottom: 24, right: 12)
-        view.text = text
-        return view
-    }
-
-    func updateUIView(_ view: UITextView, context _: Context) {
-        if view.text != text { view.text = text }
-    }
-}
-
-/// Identifiable wrapper for SwiftUI's `item:` presentation.
-struct ChatPresentedText: Identifiable {
-    let id = UUID()
-    let text: String
 }

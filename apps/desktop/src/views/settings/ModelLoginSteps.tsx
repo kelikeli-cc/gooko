@@ -78,8 +78,7 @@ export function ModelLoginSteps({ flow, action }: { flow: ModelLoginFlow; action
     const key = words(text);
     return key ? t(key) : text;
   };
-  // A server from before `notice` had it as the latest line, the one with links.
-  const notice = login?.notice ?? (login?.links?.length ? login.messages.at(-1) : undefined);
+  const notice = login?.notice;
   const reason = login?.error || error;
   const field = (
     <form id={FORM_ID} onSubmit={flow.submit}>
@@ -294,16 +293,16 @@ const styles = stylex.create({
     paddingBlock: 10,
     paddingInline: 12,
     borderRadius: radii.md,
-    backgroundColor: colors.dangerSoft,
+    backgroundColor: colors.chip,
     fontSize: 13,
     lineHeight: "20px",
-    color: colors.danger,
+    color: colors.ink,
   },
-  alertIcon: { flexShrink: 0, marginTop: 2 },
+  alertIcon: { flexShrink: 0, marginTop: 2, color: colors.warn },
   alertText: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0, overflowWrap: "anywhere" },
   detail: { fontSize: 11.5, lineHeight: "18px", opacity: 0.85 },
   note: { margin: 0, fontSize: 12.5, lineHeight: "18px", color: colors.muted, overflowWrap: "anywhere" },
-  bad: { color: colors.danger },
+  bad: { color: colors.ink },
   ways: { display: "flex", flexDirection: "column", gap: 8 },
   way: {
     display: "flex",

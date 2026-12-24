@@ -2,18 +2,11 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import {
-  encodeGookoFsPath,
-  extractLineFragment,
-  extractMarkdownTargets,
-  humanizeGookoUris,
-  parseGookoFileUri,
-  parseGookoFsUri,
-  rewriteMarkdownTargets,
-} from "../src/files/markdown-rewrite.ts";
+import { encodeGookoFsPath, extractLineFragment, extractMarkdownTargets, rewriteMarkdownTargets } from "../src/files/markdown-rewrite.ts";
 import { extractEntryFileTargets, FileScanQueue } from "../src/files/scan-queue.ts";
 import { getConversationMediaRev, queryEntryFileRefs } from "../src/files/store.ts";
 import type { FileObject } from "../src/files/types.ts";
+import { humanizeGookoUris, parseGookoUri } from "../src/shared/gooko-uri.ts";
 import { scratch, TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
 
 const ID_A = "a".repeat(64);
@@ -67,7 +60,7 @@ test("rewriteMarkdownTargets preserves line ranges, handles parens/spaces/defs/H
   ].join("\n");
 
   const res = rewriteMarkdownTargets(md, (hit) => {
-    if (hit.isGookoScheme) return { kind: "drop" };
+    if (hit.gookoUri) return { kind: "drop" };
     if (hit.target.includes("shot (1).png") || hit.target.includes("shot(1).png")) return { kind: "file", file: fileA };
     if (hit.target.includes("report.ts")) return { kind: "file", file: fileB };
     if (hit.target.includes("my (dir)")) return { kind: "dir", realPath: "/Users/me/my (dir)!'*" };
@@ -89,8 +82,8 @@ test("rewriteMarkdownTargets preserves line ranges, handles parens/spaces/defs/H
   // encodeGookoFsPath must not leave raw unencoded parentheses that break Markdown links
   const encoded = encodeGookoFsPath("/Users/me/a (1)!'*.txt");
   assert.ok(!/[()'*!]/.test(encoded));
-  assert.equal(parseGookoFsUri(`gooko://fs?kind=dir&path=${encoded}`)?.path, "/Users/me/a (1)!'*.txt");
-  assert.deepEqual(parseGookoFileUri(`GOOKO://FILES/${ID_A.toUpperCase()}#L10-L20`), { id: ID_A, fragment: "#L10-L20" });
+  assert.deepEqual(parseGookoUri(`gooko://fs?kind=dir&path=${encoded}`), { kind: "fs", fsKind: "dir", path: "/Users/me/a (1)!'*.txt" });
+  assert.deepEqual(parseGookoUri(`GOOKO://FILES/${ID_A.toUpperCase()}#L10-L20`), { kind: "file", id: ID_A, fragment: "#L10-L20", line: 10, lineEnd: 20 });
   assert.equal(extractLineFragment("/a/b.ts:12:4"), "#L12");
 });
 
@@ -136,7 +129,7 @@ test("adversarial gooko:// bypasses, blockquote HTML offset drift, and complex C
   ].join("\n");
 
   const res = rewriteMarkdownTargets(md, (hit) => {
-    if (hit.isGookoScheme) return { kind: "drop" };
+    if (hit.gookoUri) return { kind: "drop" };
     if (hit.target.includes("shot")) return { kind: "file", file: fileA };
     if (hit.target.includes("report.ts")) return { kind: "file", file: fileB };
     return undefined;

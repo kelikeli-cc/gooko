@@ -58,7 +58,7 @@ export interface HostHooks {
   enrich?(row: ConversationRow): Partial<Pick<ConversationInfo, "pr" | "setupStage" | "avatar" | "runningJobs" | "pendingJobs">> | undefined;
   /** Persistent non-blocking notices (routine secrets, MCP sign-ins) docked above the composer. */
   dockNotices?(id: string): readonly DockNotice[];
-  /** Called when a conversation's running state transitions (for unified D17 status tracking). */
+  /** Called when a conversation's running state transitions (for status tracking). */
   runningChanged?(id: string): void;
   /** Called on background delivery release events (`send_message_error`, `settled`, `exit`). */
   backgroundRelease?(id: string, reason: "send_message_error" | "settled" | "exit"): void;

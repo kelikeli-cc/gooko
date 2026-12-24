@@ -3,14 +3,14 @@
   "ignoreExportsUsedInFile": true,
   "ignore": ["evals/probes/**"],
   "ignoreDependencies": ["streamdown"],
-  "ignoreBinaries": ["ffmpeg", "hdiutil", "lipo", "openssl", "otool", "scutil", "spctl", "strip", "xcodegen"],
+  "ignoreBinaries": ["ffmpeg", "flock", "hdiutil", "lipo", "openssl", "otool", "scutil", "sha256sum", "spctl", "strip"],
   "ignoreIssues": {
     "apps/desktop/src/components/ui/**": ["exports", "types", "files", "unlisted"]
   },
   "workspaces": {
     ".": {
-      "entry": ["extensions/*.ts", "spikes/*.ts", "scripts/*.mjs", "test/*.test.ts", "test/e2e/*.test.ts", "test/models/*.tear.ts"],
-      "project": ["src/**/*.ts", "extensions/**/*.ts", "spikes/**/*.ts", "evals/*.ts", "scripts/**/*.mjs", "test/**/*.ts"]
+      "entry": ["extensions/*.ts", "spikes/*.ts", "scripts/*.mjs", "scripts/demo/gh.mjs", "test/*.test.ts", "test/e2e/*.test.ts", "test/models/*.tear.ts"],
+      "project": ["src/**/*.ts", "extensions/**/*.ts", "spikes/**/*.ts", "evals/*.ts", "scripts/**/*.{mjs,ts}", "test/**/*.ts"]
     },
     "apps/desktop": {
       "entry": ["electron/main.ts", "electron/preload.ts", "scripts/*.mjs", "src/scrollLab/main.tsx"],

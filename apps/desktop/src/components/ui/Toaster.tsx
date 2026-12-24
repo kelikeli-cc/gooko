@@ -1,7 +1,7 @@
 import { Toast } from "@base-ui/react/toast";
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
-import { IconCheckmark1, IconCrossMedium } from "@/icons/central";
+import { IconCheckmark1, IconCrossMedium, IconExclamationTriangle } from "@/icons/central";
 import { colors, layout, radii, shadows, zIndex } from "@/theme/tokens.stylex";
 import { useUi } from "@/uiText";
 import { sx } from "./sx.ts";
@@ -56,11 +56,30 @@ function show(type: Kind, title: ReactNode, options?: ToastOptions) {
   });
 }
 
+/** A notice that stays while something runs: `describe` says how far it is, `close` ends it. Its button stops the work. */
+function progress(title: ReactNode, action: ToastAction): { readonly describe: (text: string) => void; readonly close: () => void } {
+  const id = manager.add({
+    title,
+    type: "info",
+    timeout: 0,
+    priority: "low",
+    actionProps: {
+      children: action.label,
+      onClick: () => {
+        manager.close(id);
+        action.onClick();
+      },
+    },
+  });
+  return { describe: (text) => manager.update(id, { description: text }), close: () => manager.close(id) };
+}
+
 /** toast("Saved"), toast.success(…), toast.error(…), toast.info(…); `{ action }` adds a button (Undo). */
 export const toast = Object.assign((title: ReactNode, options?: ToastOptions) => show("default", title, options), {
   success: (title: ReactNode, options?: ToastOptions) => show("success", title, options),
   error: (title: ReactNode, options?: ToastOptions) => show("error", title, options),
   info: (title: ReactNode, options?: ToastOptions) => show("info", title, options),
+  progress,
 });
 
 /** Mount once at the app's root. */
@@ -97,7 +116,7 @@ function List() {
       <Toast.Content className={(s) => sx(styles.content, s.behind && !s.expanded && styles.behind)}>
         {t.type === "success" || t.type === "error" ? (
           <span {...stylex.props(styles.mark, t.type === "error" ? styles.markError : styles.markOk)} aria-hidden="true">
-            {t.type === "error" ? <IconCrossMedium size={14} /> : <IconCheckmark1 size={14} />}
+            {t.type === "error" ? <IconExclamationTriangle size={14} /> : <IconCheckmark1 size={14} />}
           </span>
         ) : null}
         <div {...stylex.props(styles.text)}>
@@ -173,10 +192,10 @@ const styles = stylex.create({
   behind: { opacity: 0 },
   mark: { display: "grid", flex: "none", placeItems: "center", width: 20, height: 20 },
   markOk: { color: colors.ok },
-  markError: { color: colors.danger },
+  markError: { color: colors.warn },
   text: { display: "grid", flex: 1, minWidth: 0 },
   title: { margin: 0, fontSize: "inherit", fontWeight: 500, color: colors.strong, overflowWrap: "anywhere" },
-  desc: { margin: 0, color: colors.text, overflowWrap: "anywhere" },
+  desc: { margin: 0, color: colors.text, overflowWrap: "anywhere", fontVariantNumeric: "tabular-nums" },
   action: {
     flex: "0 1 auto",
     alignSelf: "center",

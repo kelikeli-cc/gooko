@@ -181,18 +181,6 @@ export const composerStyles = stylex.create({
     paddingBlock: 6,
     paddingInline: 6,
   },
-  left: {
-    display: "flex",
-    alignItems: "center",
-    gap: 4,
-    minWidth: 0,
-  },
-  right: {
-    display: "flex",
-    alignItems: "center",
-    gap: 4,
-    minWidth: 0,
-  },
   note: {
     paddingTop: 8,
     paddingRight: 14,
@@ -201,82 +189,20 @@ export const composerStyles = stylex.create({
     fontSize: 12,
     color: colors.muted,
   },
-  chip: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 6,
-    minWidth: 0,
-    maxWidth: 300,
-    height: 26,
-    paddingTop: 0,
-    paddingRight: 8,
-    paddingBottom: 0,
-    paddingLeft: 7,
-    borderWidth: 0,
-    borderRadius: radii.sm,
-    backgroundColor: {
-      default: "transparent",
-      ":hover": colors.hover,
-    },
-    fontSize: 12,
-    color: {
-      default: colors.muted,
-      ":hover": colors.ink,
-    },
-    whiteSpace: "nowrap",
-    transitionProperty: "background-color, color",
-    transitionDuration: "120ms",
-    transitionTimingFunction: "ease",
-  },
-  chipActive: {
-    backgroundColor: {
-      default: colors.select,
-      ":hover": colors.hover,
-    },
-    color: {
-      default: colors.strong,
-      ":hover": colors.ink,
-    },
-  },
-  chipExpanded: {
-    backgroundColor: colors.hover,
-    color: colors.ink,
-  },
-  chipLabel: {
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-  },
-  chipSvg: {
-    flexShrink: 0,
-  },
-  chipIcon: {
-    paddingRight: 7,
-    paddingLeft: 7,
-  },
-  chipCaret: {
-    flexShrink: 0,
-    opacity: 0.6,
-    marginLeft: -2,
-  },
-  menuSearch: {
-    width: "100%",
-    paddingTop: 2,
-    paddingRight: 2,
-    paddingBottom: 6,
-    paddingLeft: 2,
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: colors.line,
-    marginBottom: 4,
-  },
+  // Pictures in rows of their own, the files' chips under them.
   files: {
     display: "flex",
-    flexWrap: "wrap",
+    flexDirection: "column",
     gap: 8,
     paddingTop: 10,
     paddingRight: 14,
     paddingBottom: 0,
     paddingLeft: 14,
+  },
+  filesRow: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: 6,
   },
   thumb: {
     position: "relative",
@@ -293,9 +219,6 @@ export const composerStyles = stylex.create({
       pointerEvents: "none",
       boxShadow: `inset 0 0 0 0.5px ${colors.imgHairline}`,
     },
-  },
-  thumbError: {
-    boxShadow: `0 0 0 1px ${colors.danger}`,
   },
   thumbImg: {
     width: "100%",
@@ -325,39 +248,6 @@ export const composerStyles = stylex.create({
     fontWeight: 500,
     fontVariantNumeric: "tabular-nums",
   },
-  fileChip: {
-    position: "relative",
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 6,
-    maxWidth: 220,
-    height: 32,
-    paddingTop: 0,
-    paddingRight: 26,
-    paddingBottom: 0,
-    paddingLeft: 9,
-    borderRadius: radii.sm,
-    backgroundColor: colors.tray,
-    boxShadow: `inset 0 0 0 0.5px ${colors.line}`,
-    fontSize: 12,
-    color: colors.ink,
-  },
-  fileChipError: {
-    boxShadow: `inset 0 0 0 1px ${colors.danger}`,
-  },
-  fileName: {
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    fontWeight: 500,
-  },
-  fileSize: {
-    flexGrow: 0,
-    flexShrink: 0,
-    flexBasis: "auto",
-    color: colors.muted,
-    fontVariantNumeric: "tabular-nums",
-  },
   fileSpinThumb: {
     position: "absolute",
     inset: 0,
@@ -365,11 +255,6 @@ export const composerStyles = stylex.create({
     placeItems: "center",
     backgroundColor: overlay.dim,
     color: overlay.ink,
-  },
-  fileSpinChip: {
-    display: "grid",
-    placeItems: "center",
-    color: colors.muted,
   },
   fileRm: {
     position: "absolute",
@@ -380,8 +265,6 @@ export const composerStyles = stylex.create({
     padding: 0,
     borderWidth: 0,
     borderRadius: radii.pill,
-  },
-  fileRmThumb: {
     top: 4,
     right: 4,
     backgroundColor: {
@@ -403,31 +286,6 @@ export const composerStyles = stylex.create({
     padding: 0,
     borderWidth: 0,
     backgroundColor: "transparent",
-  },
-  retryOverlay: {
-    position: "absolute",
-    inset: 0,
-    display: "grid",
-    placeItems: "center",
-    borderWidth: 0,
-    padding: 0,
-    backgroundColor: overlay.dimStrong,
-    color: overlay.ink,
-  },
-  retryInline: {
-    display: "inline-grid",
-    placeItems: "center",
-    width: 18,
-    height: 18,
-    padding: 0,
-    borderWidth: 0,
-    borderRadius: radii.pill,
-    backgroundColor: {
-      default: "transparent",
-      ":hover": colors.hover,
-    },
-    color: colors.danger,
-    flexShrink: 0,
   },
   // Beside the primary action (Stop next to Queue): one filled button per row.
   sendSecondary: {
@@ -497,18 +355,5 @@ export const composerStyles = stylex.create({
   editSaveDisabled: {
     color: colors.faint,
     backgroundColor: colors.composerCard,
-  },
-  fileRmChip: {
-    top: "50%",
-    right: 5,
-    transform: "translateY(-50%)",
-    backgroundColor: {
-      default: "transparent",
-      ":hover": colors.hover,
-    },
-    color: {
-      default: colors.muted,
-      ":hover": colors.ink,
-    },
   },
 });

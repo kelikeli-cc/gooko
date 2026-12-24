@@ -79,16 +79,26 @@
 "devices.lastSeen" = "上次在线：%@";
 "devices.neverSeen" = "还没连接过";
 "devices.pairNew" = "配对新设备";
-"devices.pairHint" = "用你另一台设备上的 Gooko 扫码";
+"devices.pairHint" = "在新设备上打开 Gooko，输入配对码或扫码";
 "devices.qrA11y" = "配对二维码";
 "devices.pairExpiresIn" = "%@ 后过期";
 "devices.pairExpired" = "配对码已过期";
-"devices.securityCode" = "安全校验码 %@";
+"devices.pairOther" = "其他连接方式";
+"devices.pairLink" = "配对链接";
+"devices.pairAddress" = "地址";
+"devices.securityCode" = "安全校验码";
 "devices.pairRefresh" = "重新生成";
 "devices.pairFailed" = "电脑没有返回配对码";
 "settings.thisDevice" = "本机";
 "settings.renameDevice.title" = "重命名设备";
 "settings.renameDevice.placeholder" = "设备名称";
+"export.title" = "导出你的数据";
+"export.withFiles" = "包含图片和文件";
+"export.action" = "导出…";
+"export.hint" = "把对话、任务、助手的记忆和项目笔记存成一个 ZIP：Markdown 方便阅读，JSON 供程序处理。里面有私人内容，请妥善保管。已保存的密钥和登录信息不会导出。";
+"export.keepOpen" = "完成前请保持 Gooko 打开。";
+"export.unsupported" = "更新服务端后才能导出数据";
+"export.failedHttp" = "导出失败（HTTP %lld）";
 "settings.repair.button" = "重新配对…";
 "settings.repair.footer" = "清除本机凭证，之后需重新配对";
 "settings.repair.confirmTitle" = "重新配对？";
@@ -107,6 +117,10 @@
 
 /* Push notifications */
 "push.fallback.body" = "收到一条新消息";
+"push.reply" = "回复";
+"push.replyPlaceholder" = "消息";
+"push.replyNotSent" = "回复没有发出";
+"push.replyNotSentHint" = "已放进输入框，打开 Gooko 查看并发送";
 "push.enable" = "推送通知";
 "push.alwaysPushToPhone" = "电脑在线时也推送";
 "push.sessionAskUser" = "任务需要处理时推送";
@@ -123,14 +137,23 @@
 "push.footerAlways" = "端到端加密，立即推到手机";
 
 /* Pairing */
-"pairing.subtitle" = "扫描电脑上 Gooko 的配对码";
+"pairing.subtitle" = "扫描电脑上 Gooko 的二维码，或输入配对码";
 "pairing.scanQR" = "扫码配对";
-"pairing.useLink" = "使用配对链接";
+"pairing.useCode" = "输入配对码";
+"pairing.code" = "配对码";
+"pairing.help" = "如何获取配对码";
+"pairing.helpMac" = "设置 → 电脑与设备 → 配对新设备";
+"pairing.address" = "地址";
+"pairing.addressByHand" = "手动填写地址";
+"pairing.addressNearby" = "改用附近的电脑";
+"pairing.nearby" = "附近的电脑";
+"pairing.looking" = "正在查找附近的电脑…";
+"pairing.none" = "没找到附近的电脑";
+"pairing.localNetworkDenied" = "允许 Gooko 访问本地网络，才能找到并连接附近的电脑";
+"pairing.badAddress" = "请输入有效的地址，例如 192.168.1.20";
+"pairing.paste" = "粘贴配对码或链接";
 "pairing.stoppedReconnect" = "已停止自动重连，重新扫码配对即可";
-"pairing.clipboardEmpty" = "剪贴板为空，请先复制配对链接";
-"pairing.parseAndConnect" = "连接";
-"pairing.pasteAndConnect" = "粘贴并连接";
-"pairing.linkSheetTitle" = "配对链接";
+"pairing.clipboardEmpty" = "剪贴板里没有配对码或链接";
 "pairing.hostName" = "名称";
 "pairing.confirmHostTitle" = "确认电脑";
 "pairing.fingerprintFooter" = "请确认与电脑上显示的校验码一致";
@@ -139,8 +162,10 @@
 "pairing.confirmConnect" = "连接";
 "pairing.qr.hint" = "对准配对二维码";
 "pairing.qr.unavailableTitle" = "无法使用摄像头";
-"pairing.qr.unavailableDesc" = "请改用配对链接连接";
+"pairing.qr.unavailableDesc" = "请改用配对码连接";
 "pairing.qr.title" = "扫码配对";
+"pairing.qr.torchOnA11y" = "打开手电筒";
+"pairing.qr.torchOffA11y" = "关闭手电筒";
 
 /* Pairing & Transport Errors */
 "error.pairing.tooLong" = "配对链接过长，重新生成二维码";
@@ -150,6 +175,11 @@
 "error.pairing.missingFingerprint" = "配对链接缺少安全校验码";
 "error.pairing.missingCode" = "配对链接缺少配对码";
 "error.pairing.noValidUrls" = "配对链接缺少可用的 wss:// 地址";
+"error.pairing.unknown" = "配对码不对，检查后再试，或重新生成一个";
+"error.pairing.used" = "这个配对码已经用过了，重新生成一个";
+"error.pairing.expired" = "配对码过期了（10 分钟内有效），重新生成一个";
+"error.pairing.locked" = "这个配对码试错太多次，重新生成一个";
+"error.pairing.rateLimited" = "尝试过于频繁，10 分钟后再试";
 "error.transport.invalidUrl" = "连接地址格式有误：%@";
 "error.transport.fingerprintMismatch" = "安全校验码不一致，请重新扫码配对";
 "error.transport.handshakeTimeout" = "连接超时（%@）";
@@ -179,7 +209,6 @@
 "error.file.empty" = "空文件无法上传";
 "error.video.unreadable" = "无法读取这段视频";
 "error.photo.unreadable" = "无法读取这张照片";
-"error.video.tooLarge" = "视频超过 200 MB 上限";
 "error.unexpectedReply" = "收到意外的服务端响应";
 "error.newTaskNoId" = "未能启动任务";
 "error.abortFailed" = "停止失败：%@";
@@ -221,13 +250,22 @@
 "composer.tapToRetry" = "轻点重试";
 "home.time.daysAgo.one" = "%lld 天前";
 "home.time.daysAgo.other" = "%lld 天前";
+"home.time.minutesAgoA11y.one" = "%lld 分钟前";
+"home.time.minutesAgoA11y.other" = "%lld 分钟前";
+"home.time.hoursAgoA11y.one" = "%lld 小时前";
+"home.time.hoursAgoA11y.other" = "%lld 小时前";
+"home.time.daysAgoA11y.one" = "%lld 天前";
+"home.time.daysAgoA11y.other" = "%lld 天前";
 "search.indexing" = "正在建立索引 %lld/%lld…";
 "search.openInBrowser" = "在浏览器中打开";
 "search.copyLink" = "复制链接";
 "chat.a11y.openFile" = "打开 %@";
+"chat.a11y.openQuote" = "查看引用的原文";
 "chat.file.open" = "打开";
+"chat.file.saveToFiles" = "存储到文件";
 "chat.file.copyPath" = "复制路径";
 "chat.file.keptCopyTitle" = "%@（当时保存的副本）";
+"chat.file.startTitle" = "%@（仅显示前 2 MB）";
 "chat.file.downloading" = "正在下载…";
 "chat.dir.empty" = "空目录";
 "chat.dir.truncated" = "仅显示前 500 项";
@@ -265,11 +303,10 @@
 "session.setup.preparing" = "初始化中…";
 "session.setup.failed" = "初始化失败";
 "session.next.header" = "下一步";
-"session.next.resolveConflicts" = "解决合并冲突";
-"session.next.fixCi" = "修复失败的 CI";
-"session.next.addressReviews" = "处理审查意见";
+"session.next.resolveConflicts" = "解决冲突";
+"session.next.fixCi" = "修复 CI";
+"session.next.addressReviews" = "处理评论";
 "session.next.commitAndPr" = "提交并创建 PR";
-"pr.state.open" = "进行中";
 "pr.state.openBadge" = "进行中";
 "pr.state.draft" = "草稿";
 "pr.state.closed" = "已关闭";
@@ -277,7 +314,7 @@
 "pr.state.failed" = "CI 失败";
 "pr.state.pending" = "CI 运行中";
 "pr.mergeable.ready" = "可合并";
-"pr.mergeable.conflicting" = "存在冲突";
+"pr.mergeable.conflicting" = "有冲突";
 "pr.mergeable.checking" = "检查中";
 
 /* Chat */
@@ -292,7 +329,6 @@
 "chat.decisionCount" = "%lld 项待回复";
 "chat.decisionTapReply" = "轻点回复";
 "chat.backWithUnread" = "返回，另有 %lld 个未读对话";
-"chat.searchInChatA11y" = "在对话中搜索";
 "chat.switcher.a11yHint" = "切换到其他助手、待处理或新建任务";
 "chat.switcher.to" = "切换到 %@";
 "chat.switcher.draft" = "草稿";
@@ -300,11 +336,19 @@
 "chat.switcher.forYou.other" = "%lld 项待处理";
 "chat.undeliveredSteer" = "有消息未送达";
 "chat.selectText" = "选择文本";
-"chat.inChatSearch.placeholder" = "搜索消息";
-"chat.inChatSearch.noResults" = "无结果";
-"chat.inChatSearch.prevA11y" = "上一条匹配";
-"chat.inChatSearch.nextA11y" = "下一条匹配";
-"chat.inChatSearch.closeA11y" = "关闭搜索";
+"chat.quote" = "引用";
+"chat.history.title" = "聊天记录";
+"chat.history.placeholder" = "搜索聊天记录";
+"chat.history.byDay" = "按日期查找";
+"chat.history.clearDayA11y" = "取消按日期查找";
+"chat.history.media" = "媒体";
+"chat.history.empty.message" = "还没有消息";
+"chat.history.empty.media" = "还没有图片或视频";
+"chat.history.empty.file" = "还没有文件";
+"chat.history.empty.link" = "还没有链接";
+"chat.history.failed" = "无法加载聊天记录";
+"chat.history.offlineHint" = "仍可搜索离线保存的消息";
+"chat.history.offlineResults" = "离线保存的消息";
 
 /* Chat Composer & Queue */
 "composer.editingMessage" = "正在编辑消息";
@@ -323,6 +367,8 @@
 "composer.enqueueA11y" = "加入排队";
 "composer.sendA11y" = "发送";
 "composer.removeAttachmentA11y" = "移除附件 %@";
+"composer.replyingToA11y" = "正在回复 %@";
+"composer.removeQuoteA11y" = "移除引用";
 "composer.uploading" = "上传中…";
 "composer.attachLimit" = "每条消息最多 %lld 个附件";
 "composer.someFailed" = "%lld 个附件没加上";
@@ -356,13 +402,15 @@
 "queue.cancelEditA11y" = "取消编辑";
 "queue.editItemA11y" = "编辑排队消息";
 "queue.previewImageA11y" = "预览图片 %@";
-"queue.closePreviewA11y" = "关闭预览";
 "queue.notice.alreadySent" = "原排队消息已经发出";
 "queue.notice.sentKeptDraft" = "原排队消息已发出，修改内容已保留";
 
 /* Chat Media Viewer */
 "media.copyImage" = "复制图片";
-"media.shareImage" = "分享图片";
+"media.longImage" = "长图";
+"media.saveToPhotos" = "存储到照片";
+"media.savedToPhotos" = "已存储到照片";
+"media.photosDenied" = "请在「设置」里允许 Gooko 添加照片后再试";
 "media.loadFailed" = "图片加载失败";
 "media.videoLoading" = "加载中 %lld%%";
 "media.shareVideoA11y" = "分享或存储视频";
@@ -399,14 +447,15 @@
 "chat.row.prFollow" = "PR 跟进";
 "chat.trigger.jobEnded" = "后台命令「%@」已结束";
 "chat.trigger.jobFailed" = "后台命令「%@」失败";
+"chat.trigger.jobFailedCode" = "后台命令「%@」失败（退出码 %lld）";
 "chat.trigger.jobsEnded" = "%lld 个后台命令已结束";
 "chat.trigger.jobsFailed" = "%lld 个后台命令异常结束";
 "chat.trigger.prFollowNumber" = "PR #%lld 跟进";
+"chat.trigger.prFollowMany" = "%lld 个 PR 跟进";
 "chat.trigger.taskHandover" = "交办任务「%@」";
 "chat.trigger.secretAuthorized" = "已授权密钥「%@」";
 "chat.trigger.secretCancelled" = "已取消提供密钥「%@」";
-"chat.trigger.secretsUpdated.one" = "已处理 %lld 项密钥授权";
-"chat.trigger.secretsUpdated.other" = "已处理 %lld 项密钥授权";
+"chat.trigger.secretsUpdated" = "已处理 %lld 项密钥授权";
 "chat.row.memberNoticeFrom" = "来自 %@ 的 %@";
 "chat.result.done" = "已完成";
 "chat.result.asking" = "等你回答";
@@ -700,6 +749,22 @@
 "tool.verb.saveMcp.running" = "正在保存 MCP 连接 %@";
 "tool.verb.removeMcp.done" = "移除 MCP 连接 %@";
 "tool.verb.removeMcp.running" = "正在移除 MCP 连接 %@";
+"tool.verb.listReminders.done" = "查看提醒事项";
+"tool.verb.listReminders.running" = "正在查看提醒事项";
+"tool.verb.saveReminder.done" = "保存提醒%@";
+"tool.verb.saveReminder.running" = "正在保存提醒%@";
+"tool.verb.deleteReminder.done" = "请求删除提醒";
+"tool.verb.deleteReminder.running" = "正在请求删除提醒";
+"tool.verb.listEvents.done" = "查看日历";
+"tool.verb.listEvents.running" = "正在查看日历";
+"tool.verb.saveEvent.done" = "保存日程%@";
+"tool.verb.saveEvent.running" = "正在保存日程%@";
+"tool.verb.deleteEvent.done" = "请求删除日程";
+"tool.verb.deleteEvent.running" = "正在请求删除日程";
+"tool.verb.listShortcuts.done" = "查看快捷指令";
+"tool.verb.listShortcuts.running" = "正在查看快捷指令";
+"tool.verb.runShortcut.done" = "运行快捷指令%@";
+"tool.verb.runShortcut.running" = "正在运行快捷指令%@";
 "tool.verb.browser.done" = "操作浏览器：%@";
 "tool.verb.browser.running" = "正在操作浏览器：%@";
 "tool.verb.computer.done" = "操作电脑：%@";
@@ -797,14 +862,13 @@
 "tasks.reason.failed" = "出错了";
 "tasks.reason.todo" = "等你处理";
 "tasks.reason.ready" = "可完成";
-"tasks.reason.readyLine" = "可完成：%@";
 "tasks.reason.woke" = "到时间了";
-"tasks.reason.wokeLine" = "到时间了：%@";
 "tasks.reason.reply" = "有新回复";
 "tasks.reason.running" = "进行中";
 "tasks.reason.parked" = "稍后";
 "tasks.reason.idle" = "空闲";
 "tasks.reason.done" = "已完成";
+"tasks.reason.withLine" = "%1$@：%2$@";
 "tasks.section.other" = "其他任务";
 "tasks.shelf.running" = "进行中";
 "tasks.shelf.parked" = "稍后";
@@ -871,7 +935,6 @@
 "chat.removedAssistant" = "这个助手已移除，对话只能查看";
 "tasks.rename" = "重命名";
 "tasks.renameTitle" = "重命名任务";
-"tasks.prMerged" = "PR #%@ 已合并";
 "tasks.section.asked" = "待开始";
 "tasks.done.today" = "今天";
 "tasks.done.yesterday" = "昨天";
@@ -879,3 +942,12 @@
 "tasks.done.month" = "最近 30 天";
 "tasks.done.earlier" = "更早";
 "tasks.done.failed" = "加载失败";
+"share.title" = "选择助手";
+"share.hint" = "会放进输入框，由你确认后再发送";
+"share.saved" = "已放进「%@」的输入框";
+"share.savedHint" = "打开 Gooko 查看并发送";
+"share.failed" = "无法读取分享的内容";
+"share.noAssistants" = "还没有助手";
+"share.noAssistantsHint" = "请先打开 Gooko 并与电脑配对";
+"share.unreadable.one" = "有 %lld 项无法读取。选择助手后会分享其余内容。";
+"share.unreadable.other" = "有 %lld 项无法读取。选择助手后会分享其余内容。";

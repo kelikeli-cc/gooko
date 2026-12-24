@@ -2,7 +2,7 @@
 // (`attention`) and why (`reason`). Nobody sets it: it is worked out, when read, from the facts of its session (running,
 // stopped on a question, failed, idle), the marks of its last stop (needs the person, ready to close), whether it is set
 // aside (parked) and the time. A session's to-do line is one of those marks: it is written as "needs the person, to look
-// at" when the turn ends (src/tasks/tasks.ts turnEnded, D29), so whoever writes after it replaces it like any other. The
+// at" when the turn ends (src/tasks/tasks.ts turnEnded), so whoever writes after it replaces it like any other. The
 // order in `attentionOf` is the whole rule: the first row that holds wins. The apps only draw the result.
 
 import type { TaskAttention, TaskReason } from "../protocol.ts";
@@ -63,7 +63,7 @@ export function sessionFacts(s: SessionSignals): SessionFacts {
   return { phase: "idle", ...notes };
 }
 
-/** `done_by` of a task the server finished by itself (P2: a week nobody touched it); `TaskInfo.auto` says so. */
+/** `done_by` of a task the server finished by itself (a week nobody touched it); `TaskInfo.auto` says so. */
 export const DONE_BY_SERVER = "auto";
 
 /** The marks of a task that where it stands depends on. */

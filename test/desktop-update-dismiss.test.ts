@@ -32,10 +32,6 @@ test("the skipped release is kept in window-state.json, and anything else there 
     saveWindowState(file, { theme: "dark", dismissedUpdate: "0.2.0-7" });
     assert.deepEqual(loadWindowState(file), { theme: "dark", dismissedUpdate: "0.2.0-7" });
     assert.deepEqual(parseWindowState({ dismissedUpdate: "1.0.0-beta.1-12" }), { dismissedUpdate: "1.0.0-beta.1-12" });
-    // The Beta channel is kept; Stable is no entry, and nothing else is read as a channel.
-    assert.deepEqual(parseWindowState({ updateChannel: "beta" }), { updateChannel: "beta" });
-    assert.deepEqual(parseWindowState({ updateChannel: "stable" }), {});
-    assert.deepEqual(parseWindowState({ updateChannel: "nightly" }), {});
     for (const dismissedUpdate of [7, "", "0.2.0", "../x-1", "0.2.0-7\n", "a b-1"]) assert.deepEqual(parseWindowState({ dismissedUpdate }), {});
   } finally {
     rmSync(dir, { recursive: true, force: true });

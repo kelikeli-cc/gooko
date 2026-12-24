@@ -897,6 +897,58 @@
       "en": ["Saving MCP connection cloudflare", "Saved MCP connection cloudflare"]
     },
     {
+      "name": "list_reminders",
+      "args": {},
+      "step": {
+        "verb": "listReminders",
+        "activity": "browse"
+      },
+      "zh": ["正在查看提醒事项", "查看提醒事项"],
+      "en": ["Checking reminders", "Checked reminders"]
+    },
+    {
+      "name": "save_reminder",
+      "args": {
+        "title": "Buy milk",
+        "due": "2026-12-24"
+      },
+      "step": {
+        "verb": "saveReminder",
+        "target": "Buy milk",
+        "quote": true,
+        "activity": "generic"
+      },
+      "zh": ["正在保存提醒「Buy milk」", "保存提醒「Buy milk」"],
+      "en": ["Saving reminder “Buy milk”", "Saved reminder “Buy milk”"]
+    },
+    {
+      "name": "delete_calendar_event",
+      "args": {
+        "id": "e1"
+      },
+      "step": {
+        "verb": "deleteEvent",
+        "activity": "generic"
+      },
+      "zh": ["正在请求删除日程", "请求删除日程"],
+      "en": ["Asking to delete an event", "Asked to delete an event"]
+    },
+    {
+      "name": "run_shortcut",
+      "args": {
+        "name": "Lights off",
+        "input": "bedroom"
+      },
+      "step": {
+        "verb": "runShortcut",
+        "target": "Lights off",
+        "quote": true,
+        "activity": "generic"
+      },
+      "zh": ["正在运行快捷指令「Lights off」", "运行快捷指令「Lights off」"],
+      "en": ["Running shortcut “Lights off”", "Ran shortcut “Lights off”"]
+    },
+    {
       "name": "remove_mcp_server",
       "args": {
         "name": "gmail"

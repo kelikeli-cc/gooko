@@ -34,6 +34,13 @@ test("it goes when a new queue item has its text (the agent got busy first), not
   assert.deepEqual(stillSending(old, [], [queued]), old);
 });
 
+test("what it replies to shows with it from the start, on this device and on another", () => {
+  const quote = { text: "It failed.", seq: 4 };
+  assert.deepEqual(sendingEntry({ ...echo("k1", "why?", 0), quote }).quote, quote);
+  const [shown] = withHandoff([], [{ ...held("k1", "prompt", "why?"), quote }], "c");
+  assert.deepEqual(shown?.quote, quote);
+});
+
 test("its entry carries the files the way the conversation reads them", () => {
   const file = { id: "a".repeat(64), name: "a.png", mediaType: "image/png", size: 3 };
   const entry = sendingEntry({ ...echo("k1", "看图", 0), files: [file] });
@@ -77,4 +84,13 @@ test("an assistant's held message keeps its sender", () => {
   const entry = sendingEntry(item!);
   assert.deepEqual(entry.peer, { id: "biscuit", conversationId: "assistant_u_biscuit", name: "Biscuit" });
   assert.equal(entry.text, "看看这个");
+});
+
+test("a wake-up the host holds gives way to a stored trigger, not to an owner's message", () => {
+  const trigger = { line: { label: "job" as const, name: "Run tests" }, body: "" };
+  const shown = withHandoff([], [{ ...held("k1", "prompt", "A command ended."), trigger }], "c");
+  assert.deepEqual(shown[0]?.trigger, trigger);
+  assert.equal(stillSending(shown, [user(7, "u7")]).length, 1);
+  const stored: ProjectedEntry = { seq: 7, id: "t7", kind: "trigger", intent: "job", name: "Background command", absorb: true, ...trigger };
+  assert.deepEqual(stillSending(shown, [stored]), []);
 });

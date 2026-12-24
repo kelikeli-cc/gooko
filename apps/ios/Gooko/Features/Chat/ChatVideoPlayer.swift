@@ -9,6 +9,17 @@ struct ChatVideoInfo: Sendable, Hashable {
     let durationMs: Int?
     let name: String
 
+    init(fileId: String, mediaType: String, durationMs: Int?, name: String) {
+        self.fileId = fileId
+        self.mediaType = mediaType
+        self.durationMs = durationMs
+        self.name = name
+    }
+
+    init(_ file: FileObject) {
+        self.init(fileId: file.id, mediaType: file.mediaType, durationMs: file.durationMs, name: file.name)
+    }
+
     /// `0:46`, `12:05`, `1:02:03`.
     var lengthLabel: String? {
         guard let durationMs, durationMs > 0 else { return nil }
@@ -23,10 +34,7 @@ struct ChatVideoInfo: Sendable, Hashable {
 @MainActor
 enum ChatVideoPlayer {
     static func present(_ video: ChatVideoInfo, appState: AppState, from view: UIView) {
-        guard var presenter = view.window?.rootViewController else { return }
-        while let presented = presenter.presentedViewController, !presented.isBeingDismissed {
-            presenter = presented
-        }
+        guard let presenter = view.window?.topPresenter else { return }
         let controller = UIHostingController(rootView: ChatVideoScreen(video: video, appState: appState))
         controller.modalPresentationStyle = .overFullScreen
         controller.view.backgroundColor = .clear
@@ -146,12 +154,18 @@ private struct ChatVideoScreen: View {
                 let player = AVPlayer(url: url)
                 self.player = player
                 player.play()
-            } catch is CancellationError {
             } catch {
-                failure = error.localizedDescription
+                failure = error.textUnlessCancelled
             }
         }
-        .onDisappear { player?.pause() }
+        .onDisappear {
+            guard let player else { return }
+            player.pause()
+            // Music another app was playing goes on. Off the main thread: it waits for the audio hardware.
+            Task.detached(priority: .userInitiated) {
+                try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            }
+        }
     }
 }
 

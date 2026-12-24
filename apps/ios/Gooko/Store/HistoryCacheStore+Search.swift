@@ -143,12 +143,14 @@ extension HistoryCacheStore {
                 }
                 if let rest = n.rest, !rest.body.isEmpty { parts.append(rest.body) }
                 rawText = parts.joined(separator: "\n")
-            case .routineResult(_, _, let body), .extensionError(_, _, let body), .dream(let body):
+            case .routineResult(_, _, let body), .extensionError(_, _, let body), .dream(let body, _):
                 rawText = body
             }
         case .trigger(let e):
             role = "notice"
-            rawText = [e.name, e.body].filter { !$0.isEmpty }.joined(separator: "\n")
+            // The same text as the desktop app's index (`triggerSearchText`, src/shared/system-trigger.ts).
+            let outcomes = (e.details?.jobs ?? []).flatMap { [$0.description, $0.outcome, $0.tail ?? ""] }
+            rawText = ([e.name] + e.line.names + [e.body] + outcomes).filter { !$0.isEmpty }.joined(separator: "\n")
         case .hidden, .toolResult, .compaction:
             return nil
         }

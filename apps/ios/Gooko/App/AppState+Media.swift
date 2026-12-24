@@ -1,6 +1,9 @@
 import Foundation
 
 extension AppState {
+    /// What the server takes as attachments.
+    var uploadLimits: UploadLimits { hostInfo?.uploads ?? .unlimited }
+
     /// Downloads raw bytes of a content-addressed file (`GET /v1/files/<id>[?variant=thumb]`) over pinned TLS.
     public func readFileData(fileId: String, thumb: Bool = false) async throws -> Data {
         guard let target = await connection.currentHTTPSTarget() else { throw TransportError.disconnected }
@@ -130,7 +133,7 @@ extension AppState {
                 return (liveDest, false)
             } catch {
                 try? fm.removeItem(at: liveDest)
-                if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled {
+                if Task.isCancelled || error.isCancellation {
                     throw error
                 }
                 guard let fileId, PinnedHTTPSClient.isValidFileId(fileId) else { throw error }
@@ -144,7 +147,11 @@ extension AppState {
         }
 
         let blobURL: URL
-        if let cached = fileCache.existingBlobURL(for: fileId) {
+        // A video that was played is kept under its extension.
+        let playedExt = (displayName as NSString).pathExtension
+        if let cached = fileCache.existingBlobURL(for: fileId)
+            ?? fileCache.existingBlobURL(for: fileId, ext: playedExt)
+        {
             blobURL = cached
             onProgress(1.0)
         } else {
@@ -173,5 +180,33 @@ extension AppState {
     public func hostDirectory(path: String) async throws -> PinnedHTTPSClient.HostDirListing {
         guard let target = await connection.currentHTTPSTarget() else { throw TransportError.disconnected }
         return try await PinnedHTTPSClient.listDirectory(target: target, path: path)
+    }
+
+    /// What an export of the person's data would be; nil from a server that has none (`HEAD /v1/export`).
+    public func exportOffer() async throws -> PinnedHTTPSClient.ExportOffer? {
+        guard let target = await connection.currentHTTPSTarget() else { throw TransportError.disconnected }
+        return try await PinnedHTTPSClient.exportOffer(target: target)
+    }
+
+    /// Where exports wait to be shared. Emptied before each, at launch and with the pairing: what is in it is private, and may be large.
+    private nonisolated static let exportsFolder = FileManager.default.temporaryDirectory
+        .appendingPathComponent("gooko-export", isDirectory: true)
+
+    /// Downloads everything of the person's as one ZIP and returns where it is; `discardExports` once it was handed over.
+    public func downloadExport(
+        _ offer: PinnedHTTPSClient.ExportOffer, withFiles: Bool, onProgress: @escaping @MainActor (Double) -> Void
+    ) async throws -> URL {
+        guard let target = await connection.currentHTTPSTarget() else { throw TransportError.disconnected }
+        discardExports()
+        try FileManager.default.createDirectory(at: Self.exportsFolder, withIntermediateDirectories: true)
+        let file = Self.exportsFolder.appendingPathComponent(SafeFileName.of(offer.name))
+        try await PinnedHTTPSClient.downloadExport(
+            target: target, withFiles: withFiles, expectedBytes: withFiles ? offer.filesBytes : 0, to: file,
+            onProgress: wrapProgress(onProgress))
+        return file
+    }
+
+    public func discardExports() {
+        try? FileManager.default.removeItem(at: Self.exportsFolder)
     }
 }

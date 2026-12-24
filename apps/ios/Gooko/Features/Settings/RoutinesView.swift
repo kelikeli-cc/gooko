@@ -49,7 +49,7 @@ struct RoutinesView: View {
             if let errorMessage {
                 Text(errorMessage)
                     .font(GookoFont.meta)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.primary)
             }
             section(
                 all.filter { $0.enabled || $0.isRunning }.sorted {
@@ -108,7 +108,7 @@ struct RoutinesView: View {
             if let state = state(routine) {
                 Text(state)
                     .font(GookoFont.secondaryDigits)
-                    .foregroundStyle(routine.enabled && routine.lastFailed ? .red : .secondary)
+                    .foregroundStyle(routine.enabled && routine.lastFailed ? AlertTone.waiting.ink : .secondary)
                     .lineLimit(1)
                     .layoutPriority(1)
             }
@@ -174,7 +174,7 @@ private struct RoutineDetailView: View {
                 .disabled(isRunning || runs == nil)
             } footer: {
                 if let errorMessage {
-                    Text(errorMessage).font(GookoFont.meta).foregroundStyle(.red)
+                    Text(errorMessage).font(GookoFont.meta).foregroundStyle(.primary)
                 } else if routine.enabled && allPaused {
                     Text(L10n.t("routines.allPaused")).font(GookoFont.meta)
                 } else if routine.enabled, let upcoming = routine.upcoming, !upcoming.isEmpty {
@@ -232,7 +232,8 @@ private struct RoutineDetailView: View {
                 Spacer(minLength: 8)
                 Text(count > 1 ? L10n.t("routines.skippedTimes", count) : RoutineText.outcome(run.status))
                     .font(GookoFont.meta)
-                    .foregroundStyle(run.status == "error" ? .red : run.status == "blocked" ? .orange : .secondary)
+                    .foregroundStyle(
+                        run.status == "error" || run.status == "blocked" ? AlertTone.waiting.ink : .secondary)
             }
             if let summary = run.summary, !summary.isEmpty, run.status != "skipped" {
                 Text(MarkdownPlainText.strip(summary))

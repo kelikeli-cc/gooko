@@ -8,6 +8,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Spinner } from "@/components/ui/Spinner";
 import { IconArrowCornerUpLeft, IconFolderOpen } from "@/icons/central";
 import { radii } from "@/theme/tokens.stylex";
+import { fileErrorMessage } from "../files/fileSource.ts";
 import { fileResolver } from "../files/resolver.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
@@ -30,15 +31,7 @@ interface HostDirListing {
 
 async function fetchDir(path: string, signal: AbortSignal): Promise<HostDirListing> {
   const res = await fetch(fileResolver.fsUrl(path, "dir"), { signal });
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    let msg = body || `HTTP ${res.status}`;
-    try {
-      const parsed = JSON.parse(body) as { error?: string };
-      if (parsed.error) msg = parsed.error;
-    } catch {}
-    throw new Error(msg);
-  }
+  if (!res.ok) throw new Error(await fileErrorMessage(res));
   return (await res.json()) as HostDirListing;
 }
 
@@ -153,7 +146,7 @@ const styles = stylex.create({
   error: {
     paddingBlock: 16,
     fontSize: 13,
-    color: colors.danger,
+    color: colors.ink,
   },
   empty: {
     paddingBlock: 24,

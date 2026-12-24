@@ -1,16 +1,16 @@
 // `node src/main.ts` — the Gooko server: the app database, the conversation host and the client API (wss, paired
-// devices). Runs under launchd (scripts/launchd.sh). Pair a device with `node src/cli.ts pair`.
+// devices). Runs under launchd (scripts/launchd.sh, or the app's service) or, as its own package on a machine without
+// the app, under systemd (src/standalone). Pair a device with `node src/cli.ts pair` (`gooko-server pair`).
 // Projects are ~/.gooko/projects/<id>/project.json (src/projects.ts); each person's things are ~/.gooko/users/<id>/
 // (src/people.ts, docs/multi-user.md).
 // Settings (default model, branch prefix, worktree root) are ~/.gooko/settings.json (src/settings.ts).
-// Env: GOOKO_BIND (instead of the settings' listenOnNetwork: 0.0.0.0 or 127.0.0.1), GOOKO_PORT (default 4801),
+// Env: GOOKO_BIND (instead of the settings' listenOnNetwork and listenOn: 0.0.0.0, 127.0.0.1 or one address), GOOKO_PORT (default 4801),
 //      GOOKO_MODEL (overrides the settings' model), GOOKO_IDLE_MINUTES (default 30),
 //      GOOKO_MAX_PROCESSES (default 8), GOOKO_MAX_RUNNING_SESSIONS (per person, default 3),
 //      GOOKO_VAULT_KEY / GOOKO_VAULT_KEY_FILE (the saved secrets' master key instead of the Keychain: src/vault).
 
 import { randomBytes } from "node:crypto";
 import { readFileSync, unwatchFile, watchFile } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { findCuaDriverBinary } from "./computer-control.ts";
 import { ConversationHost } from "./conversations.ts";
@@ -18,7 +18,7 @@ import { CuaDaemonKeeper, ensureCuaDaemon } from "./cua-daemon.ts";
 import { askDriverApp, CuaSetup, canAskDriverApp, installCuaDriver } from "./cua-setup.ts";
 import { ensurePersonGooko } from "./gooko/person.ts";
 import { Gooko } from "./gooko.ts";
-import { gookoHome, hostProxy, prepareHome, withoutPassword } from "./home.ts";
+import { gookoHome, hostProxy, isDefaultHome, prepareHome, withoutPassword } from "./home.ts";
 import { acquireLock } from "./lock.ts";
 import { loginShellPath } from "./login-path.ts";
 import { removeLocalCredential, writeLocalCredential } from "./pairing.ts";
@@ -29,24 +29,31 @@ import { Store } from "./store.ts";
 import { ensureTlsIdentity } from "./tls.ts";
 import { createUpdateControl, detectService, writeServiceInfo } from "./update/control.ts";
 import { ensureUpdateDirs, markInterrupted, updatePaths } from "./update/report.ts";
+import { putBackupBack } from "./update/rollback-db.ts";
 import { createUpdateService, setUpdateService } from "./update/service.ts";
 import { writeSecretGet } from "./vault/helper.ts";
 import { takeVaultKeyFromEnv } from "./vault/master-key.ts";
 import { SecretVaults } from "./vault/vaults.ts";
 
-// launchd gives the service its plist's fixed PATH: the person's tools are on their login shell's, read before anything
+// A service manager gives the server a fixed PATH: the person's tools are on their login shell's, read before anything
 // else is spawned (src/login-path.ts).
-if (detectService().manager === "launchd") process.env.PATH = await loginShellPath(process.env.PATH ?? "");
+if (detectService().manager !== "none") process.env.PATH = await loginShellPath(process.env.PATH ?? "");
 const home = gookoHome();
 prepareHome(home);
 const serverDir = join(home.root, "server");
 acquireLock(join(serverDir, "server.lock"));
-// Before the database exists: a new home listens on this Mac alone, one from before the setting as it did (src/settings.ts).
-pinListenOnNetwork(home);
+// Before the database exists: a home that does not say otherwise listens on this computer alone (src/settings.ts).
+if (pinListenOnNetwork(home) && process.env.GOOKO_BIND === undefined)
+  console.error(
+    `${new Date().toISOString()} the server now listens on this computer alone: to let your other devices in again, turn on "Allow other devices to connect" in Settings`,
+  );
 const updateFiles = updatePaths(serverDir);
 ensureUpdateDirs(updateFiles);
 for (const report of markInterrupted(updateFiles)) console.error(`${new Date().toISOString()} update ${report.id} was interrupted: ${report.error}`);
-const store = new Store(join(serverDir, "app.sqlite"));
+const database = join(serverDir, "app.sqlite");
+const newerKept = putBackupBack(updateFiles, database);
+if (newerKept) console.error(`${new Date().toISOString()} rolled back: the database is the update's backup again; the newer one is kept at ${newerKept}`);
+const store = new Store(database);
 // The updater's boot smoke test (src/update/system.ts): this server runs on a copy of the state and must only prove
 // that it starts, so it never starts a Pi child, a routine or a PR check.
 const smoke = process.env.GOOKO_SMOKE === "1";
@@ -63,7 +70,7 @@ const host = new ConversationHost(home, store, {
   maxRunningSessions,
 });
 // The live install only: a smoke test or a throwaway home (a spike) must not restart the Mac's driver, nor install one.
-const live = !smoke && process.platform === "darwin" && home.root === join(homedir(), ".gooko");
+const live = !smoke && process.platform === "darwin" && isDefaultHome(home);
 const cuaDaemon = live ? new CuaDaemonKeeper((bin) => ensureCuaDaemon(serverDir, bin)) : undefined;
 // The driver's own processes send its maker usage counts unless told not to.
 process.env.CUA_DRIVER_RS_TELEMETRY_ENABLED ??= "0";

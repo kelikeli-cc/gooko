@@ -4,6 +4,7 @@ import type { ClientLanguage } from "./client-errors.ts";
 import type { CuaInstallState } from "./shared/cua-driver.ts";
 import type { DraftPart, DraftToolCall } from "./shared/draft-parts.ts";
 import type { ToolReceipt } from "./shared/receipts.ts";
+import type { SystemTrigger, TriggerLine } from "./shared/system-trigger.ts";
 import type { ToolStep } from "./shared/tool-step.ts";
 
 /** Unified file descriptor shared across protocol v12, storage projection, and HTTP APIs. */
@@ -97,7 +98,12 @@ export type ModelErrorKind = "quota" | "context_length" | "rate_limit" | "overlo
 
 /** Static per-entry abnormal stop state on an assistant entry (cross-entry `cut` is computed by clients from `expectingTools`). */
 export type EntryStop =
-  | { readonly kind: "aborted"; readonly leakedToolCall?: string }
+  | {
+      readonly kind: "aborted";
+      readonly leakedToolCall?: string;
+      /** The turn's calls whose failed result is the stop's doing, by call id (protocol 17, `src/shared/turn-tally.ts`): shown as broken off, not failed. */
+      readonly brokenOff?: readonly string[];
+    }
   | { readonly kind: "length" }
   | { readonly kind: "error"; readonly errorKind?: ModelErrorKind; readonly message: string; readonly raw: string };
 
@@ -150,7 +156,8 @@ export interface ProjectedNotesRest extends ProjectedNotesHeadline {
 export type ProjectedNotice =
   | { readonly kind: "routine_result"; readonly name?: string; readonly conversationId?: string; readonly body: string }
   | { readonly kind: "extension_error"; readonly extensionPath?: string; readonly event?: string; readonly body: string }
-  | { readonly kind: "dream"; readonly body: string }
+  /** `preview`: the body on one line (protocol 17); the same as `body` when there is nothing more to open. */
+  | { readonly kind: "dream"; readonly body: string; readonly preview?: string }
   | ({
       readonly kind: "notes";
       readonly count: number;
@@ -163,6 +170,15 @@ export type ProjectedNotice =
       readonly rest?: ProjectedNotesRest;
     } & ProjectedNotesHeadline);
 
+/**
+ * What a message replies to (protocol 17): a passage of the same conversation, as its reader saw it, and the entry it
+ * is from, to go back to. Cleaned, cut and put to the model by the server alone (`src/shared/message-quote.ts`).
+ */
+export interface MessageQuote {
+  readonly text: string;
+  readonly seq?: number;
+}
+
 interface ProjectedEntryBase {
   readonly seq: number;
   /** Stable Pi session entry id. */
@@ -173,7 +189,7 @@ interface ProjectedEntryBase {
 
 /**
  * One stored entry of a conversation projected for clients (protocol v12): strict discriminated union by `kind`.
- * Raw Pi JSONL stays untouched in SQLite (D10); hidden runtime plumbing emits a minimal `{ seq, id, kind: "hidden" }`
+ * Raw Pi JSONL stays untouched in SQLite; hidden runtime plumbing emits a minimal `{ seq, id, kind: "hidden" }`
  * placeholder so clients keep contiguous `seq` range algebra in their local history caches.
  */
 export type ProjectedEntry =
@@ -186,6 +202,7 @@ export type ProjectedEntry =
       readonly text: string;
       /** Unified uploaded images, videos, documents, and inline images. */
       readonly files?: readonly FileObject[];
+      readonly quote?: MessageQuote;
       readonly peer?: { readonly id: string; readonly conversationId: string; readonly name: string };
       readonly answers?: readonly AnswerItem[];
     })
@@ -204,6 +221,11 @@ export type ProjectedEntry =
        * thought's share of what the message wrote (`src/shared/step-time.ts`). Absent without a thought or a time.
        */
       readonly thinkingMs?: number;
+      /**
+       * How long the turn had taken when this was stored (protocol 17, `src/shared/turn-tally.ts`): a settled turn took
+       * what its last message or result says. Absent when it says nothing (under a second, over a day).
+       */
+      readonly turnMs?: number;
       readonly stop?: EntryStop;
       /** True when Pi stopped with `stopReason === "toolUse"` (clients compute `cut` when tools remain unanswered after streaming ends). */
       readonly expectingTools?: true;
@@ -221,7 +243,12 @@ export type ProjectedEntry =
        * to this result when that says something (`src/shared/step-time.ts`). Clients show it as given.
        */
       readonly durationMs?: number;
-      /** What the call changed for good (a memory file, a project, a skill…), in a person's own Gooko; one turn's are joined by the client. */
+      /** The turn's time so far, as on a message. */
+      readonly turnMs?: number;
+      /**
+       * What the call changed for good (a memory file, a project, a skill…), in a person's own Gooko, joined with what
+       * its turn changed of the same thing before (protocol 17): the last one of a `key` stands for the turn's.
+       */
       readonly receipt?: ToolReceipt;
       /** An `ask_user` card answered while its turn waited (protocol 14): what was chosen, drawn where the call was. */
       readonly answers?: readonly AnswerItem[];
@@ -236,7 +263,16 @@ export type ProjectedEntry =
       readonly name: string;
       /** True when folded into the following assistant turn's process header (`turn-trigger`); false for standalone `quiet-line`. */
       readonly absorb: boolean;
+      /** What it says as one line, for the apps to word (protocol 17, `src/shared/system-trigger.ts`). */
+      readonly line: TriggerLine;
+      /**
+       * What the turn's wake-ups up to this one say together, when it is not the turn's first (protocol 17,
+       * `src/shared/turn-tally.ts`): the last one's stands for the turn.
+       */
+      readonly lines?: readonly TriggerLine[];
+      /** A job's outcomes are drawn from it. The rest of it only an app from before `line` reads. */
       readonly details?: InputDetails;
+      /** Markdown that opens under the line; empty when there is no more to say. */
       readonly body: string;
     })
   | (ProjectedEntryBase & {
@@ -254,6 +290,17 @@ export interface ConversationPrSummary {
   readonly state: string;
   readonly draft: boolean;
   readonly checks?: "pass" | "fail" | "pending";
+}
+
+/**
+ * The one state a pull request shows, wherever it shows: its color and its word. Worked out by the server
+ * (src/shared/pr-tone.ts): merged or closed first, then its checks, then whether it is a draft.
+ */
+export type PrTone = "open" | "draft" | "closed" | "merged" | "failed" | "pending";
+
+/** A session's pull request as the apps get it. */
+export interface PrBadge extends ConversationPrSummary {
+  readonly tone: PrTone;
 }
 
 export type SetupStepId = "fetch" | "worktree" | "copy" | "setup";
@@ -319,6 +366,21 @@ export interface PrInfo {
     readonly pending: number;
     readonly items: readonly PrCheckItem[];
   };
+}
+
+/**
+ * What a session's work can go on with, from its folder, its pull request and its task (src/sessions/next-steps.ts):
+ * `resolve_conflicts`, `fix_ci`, `address_reviews` and `open_pr` are messages to the assistant, `merge` merges the pull
+ * request, `finish` marks the task done.
+ */
+export type SessionStepKind = "resolve_conflicts" | "fix_ci" | "address_reviews" | "merge" | "open_pr" | "finish";
+
+export interface SessionStep {
+  readonly kind: SessionStepKind;
+  /** The message to send as the person's own, in the language they read the app in. None: the app does the step itself. */
+  readonly prompt?: string;
+  /** Why it is offered, when the button alone does not say (what the assistant wrote as it proposed to finish). */
+  readonly note?: string;
 }
 
 export interface SessionCommitInfo {
@@ -392,7 +454,7 @@ export interface ConversationInfo {
   readonly running: boolean;
   /**
    * When that run opened (ms, the server's clock). A live turn counts from it until the message that began the turn is
-   * stored, then from that message: the later of the two. Missing (a server from before it): the apps show no time.
+   * stored, then from that message: the later of the two. Missing while nothing runs.
    */
   readonly runStartedAt?: number;
   /** Background shell commands running in this conversation now (`src/jobs/jobs.ts`). */
@@ -420,7 +482,7 @@ export interface ConversationInfo {
   /** Device that most recently sent a message/command to this conversation (for multi-device notification routing). */
   readonly lastClientDeviceId?: string;
   /** Last known PR status for this session (populated asynchronously when inspected). */
-  readonly pr?: ConversationPrSummary;
+  readonly pr?: PrBadge;
 }
 
 export type UserRole = "owner" | "member";
@@ -468,7 +530,7 @@ export type AvatarSpec =
  * change needs the other side to know it. The apps and the server are updated separately: an app that meets a server of
  * another version says so (apps/desktop/src/protocolCompat.ts) instead of working around it.
  */
-export const PROTOCOL_VERSION = 16;
+export const PROTOCOL_VERSION = 17;
 
 /**
  * The oldest app protocol the server still sends conversations to (docs/guardrails/protocol-and-projection.md, I8). An
@@ -606,12 +668,22 @@ export interface HostInfo {
   readonly platform: string;
   readonly lanAddresses: readonly string[];
   /**
-   * The port the server listens on, which `lanAddresses` are reached at (missing: a server from before the field).
+   * The port the server listens on, which `lanAddresses` are reached at.
    * A device connected through a public name on another port must not take that port for them.
    */
   readonly port?: number;
   readonly publicUrls: readonly string[];
   readonly push?: HostPushInfo;
+  /** What a person may attach (missing: a server from before the field, which still refuses what is over its own). */
+  readonly uploads?: UploadLimits;
+}
+
+/** What the server takes as attachments, so an app can refuse a file before sending it. No app has numbers of its own. */
+export interface UploadLimits {
+  /** The size of one file, of whatever type. */
+  readonly maxFileBytes: number;
+  /** How many files go with one message. */
+  readonly maxFiles: number;
 }
 
 /** One currently connected device, broadcast in `welcome` and `presence`. */
@@ -652,7 +724,7 @@ export interface AssistantInfo {
   readonly avatar?: AvatarSpec;
   /** The color its person chose, a name in `ASSISTANT_COLORS`; left out, it follows the avatar. */
   readonly color?: string;
-  /** The colors `color` or the avatar gives its chat (left out by an older server). */
+  /** The colors `color` or the avatar gives its chat (left out by a server from before 0.3.6). */
   readonly tint?: AssistantTint;
   readonly model?: string;
   readonly thinking?: string;
@@ -754,8 +826,7 @@ export interface ProjectDetail {
   readonly inherited: {
     readonly branchPrefix: string;
     readonly worktreeRoot: string;
-    /** Absent: a server from before, which cannot save it either. */
-    readonly autoFollowPrs?: boolean;
+    readonly autoFollowPrs: boolean;
   };
 }
 
@@ -787,6 +858,27 @@ export type TaskAttention = "blocked" | "yours" | "news" | "running" | "parked" 
  */
 export type TaskReason = "question" | "failed" | "todo" | "ready" | "woke" | "reply" | "running" | "parked" | "idle" | "done";
 
+/** The few words for where a task stands, as a key the apps word: its reason, or what it is busy with or waits for. */
+export type TaskWord = TaskReason | "queued" | "preparing" | "jobs" | "checks" | "handing_back";
+
+/**
+ * The one muted line of a task's row, ready to be put together: `word: line` when there are both, else the one there
+ * is (nothing when there is neither), then until when. What each says is decided by the server
+ * (src/shared/task-view.ts); the apps word the key and write the time their person's way.
+ */
+export interface TaskRowText {
+  readonly word?: TaskWord;
+  readonly line?: string;
+  /** `parked`: until when. */
+  readonly until?: number;
+}
+
+/** How many tasks are stopped on their person (`blocked`), and how many have a reply they have not read: the numbers beside "For you". */
+export interface TaskCounts {
+  readonly waiting: number;
+  readonly news: number;
+}
+
 /**
  * A task as the apps show it: a session, by where it stands for its person. The open ones come with every update, each
  * finished one until some days after (the older ones: `task_history`); its conversation, name and folder are the
@@ -802,15 +894,19 @@ export interface TaskInfo {
   readonly summary?: string;
   readonly attention: TaskAttention;
   readonly reason: TaskReason;
+  /** Where it stands in a few words (`handing_back`: to the assistant whose list it is on). */
+  readonly word: TaskWord;
+  /** What its row says under the title. */
+  readonly row: TaskRowText;
   /**
-   * The one line its row shows for its reason: the question, what went wrong, the to-do, the result. `woke`: the note
+   * What was said for its reason, which `row` words: the question, what went wrong, the to-do, the result. `woke`: the note
    * it was set aside with. `parked`: the to-do it was set aside with, if any (the note itself is `parkNote`). `idle`: who
    * or what the work waits on, if it was said.
    */
   readonly line?: string;
   /**
    * `running`: what keeps it busy (`handing_back`: its result is on its way to the assistant). `idle`: `checks` while its
-   * pull request's checks run (a server from before that sent it as `running`).
+   * pull request's checks run.
    */
   readonly activity?: "running" | "queued" | "preparing" | "jobs" | "checks" | "handing_back";
   /** The project it belongs to; none for work that is not in a project (grouped by its assistant instead). */
@@ -944,7 +1040,10 @@ export interface SkillInfo {
   readonly hasScripts: boolean;
   readonly hasReferences: boolean;
   readonly filePath: string;
+  /** Another skill of this name is used instead, by its id: where both apply, only one is listed to the model. */
   readonly shadowedBy?: string;
+  /** Why Pi does not load it (`enabled` is false then): its `SKILL.md` says no description, or its frontmatter cannot be read. */
+  readonly problem?: "no-description" | "unreadable";
 }
 
 export interface SkillDetail extends SkillInfo {
@@ -963,6 +1062,36 @@ export interface McpRoleScope {
 export interface AutomationControlSettings {
   readonly enabled: boolean;
   readonly scopes: McpRoleScope;
+}
+
+/** The apps of the server's Mac that conversations can use (src/mac-apps). */
+export type MacAppId = "reminders" | "calendar" | "shortcuts";
+
+/** What macOS lets Gooko do with an app: `undecided` was never asked for, `restricted` is not the person's to give. */
+export type MacAppAccess = "granted" | "undecided" | "denied" | "restricted";
+
+export interface MacAppStatus {
+  readonly settings: AutomationControlSettings;
+  /** Missing where macOS did not say. */
+  readonly access?: MacAppAccess;
+  /** macOS shows its question on the server's screen now. */
+  readonly asking?: boolean;
+}
+
+export interface MacAppsStatus {
+  /** The computer the server runs on: the one whose apps these are, and where macOS asks. */
+  readonly host: string;
+  /** Why there are none: `mac`: the server does not run on one; `app`: its Gooko.app has no part that reads them. */
+  readonly unavailable?: "mac" | "app";
+  readonly apps: Readonly<Record<MacAppId, MacAppStatus>>;
+  /** The shortcuts that run without asking first. */
+  readonly trustedShortcuts: readonly TrustedShortcut[];
+}
+
+/** A shortcut its owner chose to always let run, as it was named then. */
+export interface TrustedShortcut {
+  readonly id: string;
+  readonly name: string;
 }
 
 export type KeepAwakeMode = "off" | "running" | "always";
@@ -986,8 +1115,8 @@ export interface AutomationStatusResponse {
   readonly browser: {
     readonly settings: AutomationControlSettings;
     readonly available: boolean;
-    /** A browser cua-driver can use (Google Chrome, Microsoft Edge or Brave) is on the host; missing from a server that does not say. */
-    readonly chrome?: boolean;
+    /** A browser cua-driver can use (Google Chrome, Microsoft Edge or Brave) is on the host. */
+    readonly chrome: boolean;
     readonly running: boolean;
     readonly profileDir: string;
     readonly tabCount: number;
@@ -1025,11 +1154,18 @@ export interface McpOAuthConfig {
   readonly clientSecret?: string;
   readonly callbackPort?: number;
   readonly callbackUrl?: string;
-  readonly clientName?: string;
   readonly clientRegistration?: "auto" | "dcr" | "cimd";
   readonly scope?: string;
-  readonly authServerMetadataUrl?: string;
 }
+
+/** What a client is given in place of a credential in an MCP server's settings; saved back, it means the stored one. */
+export const MCP_VALUE_KEPT = "••••••••";
+
+/**
+ * Whether a person signs in to a server: `none` (a local command, or it has an Authorization header of its own),
+ * `out` (not signed in; whether it asks for it shows when it is probed), `needed` (set up to sign in, and not done), `in`.
+ */
+export type McpSignIn = "none" | "out" | "needed" | "in";
 
 export interface McpServerConfig {
   readonly name: string;
@@ -1050,6 +1186,13 @@ export interface McpServerConfig {
   readonly hasOAuthToken?: boolean;
   /** Shared (the owner's to change, everyone's to use) or the person's own. */
   readonly layer?: "shared" | "personal";
+  /** One of the person's own that stands in for a shared server of the same name. */
+  readonly replacesShared?: true;
+  /** Where it points, as it may be shown: the URL without its query, or the command with credential-like arguments masked. */
+  readonly summary?: string;
+  readonly signIn?: McpSignIn;
+  /** The saved secrets it reads when it connects. */
+  readonly secretNames?: readonly string[];
 }
 
 export interface McpProbeTool {
@@ -1064,8 +1207,27 @@ export interface McpProbeServer {
   readonly enabled: boolean;
   readonly exposure: McpExposure;
   readonly transport?: string;
+  /** What went wrong, in the words of Pi or the server. */
   readonly error?: string;
+  /** The same as a kind a client has words for (`src/mcp/problems.ts`); missing for one it does not know. */
+  readonly problem?: McpProblem;
   readonly tools: readonly McpProbeTool[];
+}
+
+export interface McpProblem {
+  readonly kind:
+    | "command-missing"
+    | "stopped"
+    | "unreachable"
+    | "timeout"
+    | "key-refused"
+    | "wrong-address"
+    | "server-error"
+    | "secret-missing"
+    | "env-missing"
+    | "value-failed";
+  /** The command, the secret or the variable it is about. */
+  readonly name?: string;
 }
 
 /** A server an import would add, as the app previews it: no value that may hold a credential. */
@@ -1078,6 +1240,8 @@ export interface McpImportPreview {
   readonly headerKeys: readonly string[];
   /** The header and env names (and `clientSecret`) whose values the import saves as the person's secrets. */
   readonly secretKeys: readonly string[];
+  /** The layer it would go to has one of this name, which the import replaces. */
+  readonly alreadyConfigured?: boolean;
 }
 
 export interface DiscoveredMcpServer extends McpImportPreview {
@@ -1100,7 +1264,7 @@ export interface SearchConversationHit {
   readonly archived: boolean;
   readonly updatedAt: number;
   readonly preview?: string;
-  readonly pr?: ConversationPrSummary;
+  readonly pr?: PrBadge;
 }
 
 export interface SearchEntityHit {
@@ -1119,7 +1283,7 @@ export interface SearchEntityHit {
   readonly entryId: string;
   readonly timestampMs: number;
   readonly count: number;
-  readonly prState?: string;
+  readonly prTone?: PrTone;
   readonly prNumber?: number;
 }
 
@@ -1145,6 +1309,57 @@ export interface SearchResponse {
   readonly entities: readonly SearchEntityHit[];
   readonly messages: readonly SearchMessageHit[];
   readonly totalMessages?: number;
+}
+
+/** What of one conversation `conversation_records` lists. */
+export type RecordKind = "message" | "media" | "file" | "link";
+
+interface RecordBase {
+  /** Where it is in the conversation (`history_around` goes there). */
+  readonly seq: number;
+  readonly entryId: string;
+  readonly timestampMs: number;
+}
+
+export interface MessageRecord extends RecordBase {
+  readonly kind: "message";
+  readonly role: SearchMessageHit["role"];
+  /** Who wrote a `user` message that another assistant sent. */
+  readonly senderName?: string;
+  readonly snippet: string;
+  readonly highlights: readonly (readonly [number, number])[];
+}
+
+/** A picture or a video that was sent or shown in the conversation. */
+export interface MediaRecord extends RecordBase {
+  readonly kind: "media";
+  readonly file: FileObject;
+}
+
+/** Any other file that was. */
+export interface FileRecord extends RecordBase {
+  readonly kind: "file";
+  readonly file: FileObject;
+}
+
+export interface LinkRecord extends RecordBase {
+  readonly kind: "link";
+  readonly url: string;
+  readonly title: string;
+  readonly host: string;
+  readonly iconKind?: string;
+}
+
+export type ConversationRecord = MessageRecord | MediaRecord | FileRecord | LinkRecord;
+
+/**
+ * One conversation's records of one kind, newest first. A file or a link that came up more than once is listed once,
+ * where it came up last. `cursor` (absent: that was all) asks for the ones before.
+ */
+export interface ConversationRecordsResponse {
+  readonly records: readonly ConversationRecord[];
+  readonly cursor?: string;
+  readonly indexing?: SearchResponse["indexing"];
 }
 
 export interface HistoryAroundResponse {
@@ -1240,6 +1455,7 @@ export interface DraftRecord {
   readonly updatedAt: number;
   /** Uploaded files already in the host files store, so the draft continues on another device whole. */
   readonly files?: readonly FileObject[];
+  readonly quote?: MessageQuote;
 }
 
 export interface QueuedSender {
@@ -1258,10 +1474,13 @@ export interface QueuedMessage {
   readonly mode: QueueMode;
   readonly text: string;
   readonly files?: readonly FileObject[];
+  readonly quote?: MessageQuote;
   readonly sender?: QueuedSender;
   readonly intent?: InputIntent;
   readonly details?: InputDetails;
   readonly answers?: readonly AnswerItem[];
+  /** Set when it is Gooko waking the agent, not a message: drawn as the trigger it will be (protocol 17). */
+  readonly trigger?: SystemTrigger;
   readonly createdAt: number;
 }
 
@@ -1278,10 +1497,13 @@ export interface HandoffMessage {
   readonly afterSeq: number;
   readonly text: string;
   readonly files?: readonly FileObject[];
+  readonly quote?: MessageQuote;
   readonly sender?: QueuedSender;
   readonly intent?: InputIntent;
   readonly details?: InputDetails;
   readonly answers?: readonly AnswerItem[];
+  /** As on a queued message. */
+  readonly trigger?: SystemTrigger;
   readonly createdAt: number;
 }
 
@@ -1306,6 +1528,10 @@ export interface RunResultCard {
   /** Screenshots the run's tools returned that `reply` does not embed, newest last. */
   readonly galleryIds?: readonly string[];
   readonly questions?: readonly string[];
+  /** It stands open: it waits on the person, or has pictures to see (protocol 17). Set as it is sent, like `preview` (`src/run-card-view.ts`). */
+  readonly expanded?: true;
+  /** What a closed card says of its reply, on one line. */
+  readonly preview?: string;
 }
 
 export interface BackgroundJobInfo {
@@ -1377,7 +1603,7 @@ export interface QuestionAttentionPayload {
   readonly questions: readonly PendingDecisionQuestion[];
 }
 
-/** One unresolved owner-attention item in `Dock.attention` (persisted in SQLite `attention` table, P3). */
+/** One unresolved owner-attention item in `Dock.attention` (persisted in SQLite `attention` table). */
 export type AttentionItem =
   | {
       readonly id: string;
@@ -1408,12 +1634,12 @@ export type AttentionItem =
       readonly payload: PendingSecretRequest;
     };
 
-/** Non-blocking configuration notices docked above the composer (D8: never block turns or wake gates). */
+/** Non-blocking configuration notices docked above the composer (they never block turns or wake gates). */
 export type DockNotice =
   | { readonly kind: "routine_secret"; readonly routine: string; readonly name: string; readonly secrets: readonly string[] }
   | { readonly kind: "mcp_signin"; readonly server: string; readonly at: number; readonly resumes?: boolean };
 
-/** Unified composer dock state replaced atomically on `snapshot` and `gooko_dock` live events (P3, Design §6). */
+/** Unified composer dock state replaced atomically on `snapshot` and `gooko_dock` live events. */
 export interface Dock {
   readonly queue: readonly QueuedMessage[];
   readonly handoff: readonly HandoffMessage[];
@@ -1424,7 +1650,7 @@ export interface Dock {
   readonly notices: readonly DockNotice[];
   /**
    * The quick replies the turn's last reply offers (its `wrap_up` call), while a tap still answers it: nothing runs or
-   * waits, nothing came after that reply. Absent from servers before it; an app shows the reply's `todo` without buttons.
+   * waits, nothing came after that reply. Without it an app shows the reply's `todo` without buttons.
    */
   readonly next?: DockNext;
 }
@@ -1530,7 +1756,7 @@ export type ClientMessage =
       /**
        * The secret of the host's 0600 `local.json`, from an app that runs on the host and can read it; empty from a
        * desktop app that holds none. It is what makes the connection `isLocal`; the address a socket comes from is
-       * not enough. Missing from a desktop app made before the field, which is judged by its address.
+       * not enough.
        */
       readonly localSecret?: string;
       /**
@@ -1541,6 +1767,13 @@ export type ClientMessage =
     }
   /** First contact of a new device: a one-time code from `gooko pair`. Answered with a device token, once. */
   | { readonly t: "pair"; readonly code: string; readonly name: string }
+  /**
+   * Pairing with a short code instead (src/pairing-code.ts): `sid` and `share` are this device's start of the
+   * exchange (base64url). Answered with `pair_share`, or `pair_failed`.
+   */
+  | { readonly t: "pair_code"; readonly sid: string; readonly share: string }
+  /** The device's proof that it has the code, on the same connection. Answered as `pair` is. */
+  | { readonly t: "pair_proof"; readonly proof: string; readonly name: string }
   /** Loopback auto-pairing using the server's 0600 local credential. Answered with a normal device token. */
   | { readonly t: "pair_local"; readonly secret: string; readonly name: string }
   | { readonly t: "subscribe"; readonly conversation: string; readonly since?: { readonly seq: number; readonly entryId: string; readonly mediaRev?: number } }
@@ -1561,11 +1794,12 @@ export type Command =
       readonly type: "prompt";
       readonly message: string;
       readonly fileIds?: readonly FileInputSpec[];
+      readonly quote?: MessageQuote;
       /** A tapped quick reply: the `Dock.next` call it answers. Refused once that call is no longer `Dock.next`. */
       readonly next?: string;
     }
-  | { readonly type: "steer"; readonly message: string; readonly fileIds?: readonly FileInputSpec[] }
-  | { readonly type: "follow_up"; readonly message: string; readonly fileIds?: readonly FileInputSpec[] }
+  | { readonly type: "steer"; readonly message: string; readonly fileIds?: readonly FileInputSpec[]; readonly quote?: MessageQuote }
+  | { readonly type: "follow_up"; readonly message: string; readonly fileIds?: readonly FileInputSpec[]; readonly quote?: MessageQuote }
   | { readonly type: "answer"; readonly request: string; readonly answers: readonly AnswerItem[]; readonly note?: string }
   | { readonly type: "abort" };
 
@@ -1575,8 +1809,11 @@ export type ServerMessage =
       readonly conversations: readonly ConversationInfo[];
       readonly projects: readonly ProjectInfo[];
       readonly assistants?: readonly AssistantInfo[];
-      /** The person's tasks that are not finished, and the ones finished in the last days. */
+      /** The person's tasks that are not finished, and the ones finished in the last days, in the order they are listed. */
       readonly tasks?: readonly TaskInfo[];
+      readonly taskCounts?: TaskCounts;
+      /** What the app icon counts (`badge`). */
+      readonly badge?: number;
       /** What waits for the person among their suggestions. */
       readonly suggestions?: readonly SuggestionInfo[];
       readonly drafts?: Readonly<Record<string, DraftRecord>>;
@@ -1592,17 +1829,28 @@ export type ServerMessage =
       readonly text: string;
       readonly updatedAt: number;
       readonly files?: readonly FileObject[];
+      readonly quote?: MessageQuote;
       readonly sourceDeviceId?: string;
     }
   | { readonly t: "conversations"; readonly conversations: readonly ConversationInfo[] }
   | { readonly t: "projects"; readonly projects: readonly ProjectInfo[] }
   | { readonly t: "assistants"; readonly assistants: readonly AssistantInfo[] }
-  /** The person's tasks and waiting suggestions, whole, whenever something a card shows changed. */
-  | { readonly t: "tasks"; readonly tasks: readonly TaskInfo[]; readonly suggestions?: readonly SuggestionInfo[] }
+  /**
+   * The person's tasks and waiting suggestions, whole, whenever something a card shows changed. The tasks come in the
+   * order they are listed (src/shared/task-view.ts): an app filters them, it does not sort them.
+   */
+  | { readonly t: "tasks"; readonly tasks: readonly TaskInfo[]; readonly suggestions?: readonly SuggestionInfo[]; readonly taskCounts?: TaskCounts }
+  /**
+   * What the app icon counts on this device, whenever it changes: the same number the pushes carry (src/push/service.ts),
+   * less the conversation this device has on screen.
+   */
+  | { readonly t: "badge"; readonly badge: number }
   | { readonly t: "response"; readonly key: string; readonly result?: unknown; readonly error?: string }
   | { readonly t: "error"; readonly message: string }
   | { readonly t: "paired"; readonly deviceId: string; readonly token: string }
   | { readonly t: "pair_failed"; readonly reason: string }
+  /** The server's half of a short code exchange for each code open there, with its proof that it has it (base64url). */
+  | { readonly t: "pair_share"; readonly offers: readonly { readonly share: string; readonly proof: string }[] }
   | {
       readonly t: "snapshot";
       readonly conversation: string;

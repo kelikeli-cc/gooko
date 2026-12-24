@@ -33,10 +33,6 @@ test("without the driver the page asks for the driver, not for a browser that is
   // It would not start: its error is shown, nobody is sent to switches that may be on. A permission known to be off stays.
   assert.deepEqual(left(status({}, { installed: true, error: "timed out" })), []);
   assert.deepEqual(left(status({}, { installed: true, error: "timed out", accessibility: false })), ["permissions"]);
-  // An older server only says the browser is not usable.
-  const older = status({}, { installed: true, accessibility: true, screenRecording: true });
-  const { chrome: _, ...browser } = older.browser;
-  assert.deepEqual(left({ ...older, browser }), ["browser"]);
   assert.deepEqual(controlSteps({ ...status(), host: { platform: "linux" } }), []);
   // Only what is switched on is asked for.
   const off = { settings: { enabled: false, scopes } };

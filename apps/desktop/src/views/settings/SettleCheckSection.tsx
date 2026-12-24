@@ -24,8 +24,8 @@ export function SettleCheckSection({ client, controller }: { client: GookoClient
     };
   }, []);
 
-  const row = settleCheckRow(owner, snapshot?.settings);
-  if (!row) return null;
+  if (!snapshot) return null;
+  const row = settleCheckRow(owner, snapshot.settings);
 
   const save = async (enabled: boolean) => {
     setPicked(enabled);

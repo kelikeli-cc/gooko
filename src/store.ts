@@ -4,7 +4,7 @@ import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { Accounts, type DeviceRow, initAccounts, type PairingResult } from "./accounts.ts";
 import { initAttentionTable, SqliteAttentionBackend } from "./attention/sqlite-backend.ts";
 import { AttentionStore } from "./attention/store.ts";
-import { deleteDraftRecord, initDraftsTable, listDraftRecords, type SavedDraft, setDraftRecord } from "./drafts.ts";
+import { type DraftFiles, deleteDraftRecord, initDraftsTable, listDraftRecords, type SavedDraft, setDraftRecord } from "./drafts.ts";
 import {
   bindCommandFileRefsToEntry,
   FilesStore,
@@ -19,12 +19,12 @@ import { extractEntryCommandKey } from "./gooko/input-format.ts";
 import { MemoryIndex } from "./memory/search-index.ts";
 import { MethodUse } from "./method-use.ts";
 import type {
-  ConversationPrSummary,
   DraftRecord,
   FileObject,
   InputDetails,
   InputIntent,
   InputOrigin,
+  PrBadge,
   PrInfo,
   ScheduleInfo,
   ScheduleRunInfo,
@@ -37,6 +37,7 @@ import { finishScheduleRunRow, type ScheduleRow, takeScheduleRunDeliveryRows, wr
 import { SearchIndex, type SearchQueryInput } from "./search.ts";
 import { isConversationId } from "./shared/conversation-ids.ts";
 import {
+  CLAIM_MARKED_COMMAND,
   cancelQueuedCommandRows,
   insertCommandRow,
   type QueuedCommandRow,
@@ -177,7 +178,7 @@ export class Store {
   readonly #db: DatabaseSync;
   readonly #accounts: Accounts;
   readonly #stmts = new Map<string, StatementSync>();
-  readonly #search: SearchIndex;
+  readonly searchIndex: SearchIndex;
   #worktreesVersion = 0;
   #worktreesCache?: readonly { readonly userId: string; readonly path: string }[];
   /** Each person's memory/ files in the search index (src/memory/search-index.ts). */
@@ -369,7 +370,7 @@ export class Store {
     this.#db.exec("CREATE INDEX IF NOT EXISTS idx_commands_run_id ON commands (run_id) WHERE run_id IS NOT NULL;");
     this.files = new FilesStore(this.#db);
     this.#accounts = new Accounts(this.#db);
-    this.#search = new SearchIndex(this.#db);
+    this.searchIndex = new SearchIndex(this.#db);
     this.memory = new MemoryIndex(this.#db);
     this.push = new PushStore(this.#db);
     this.methodUse = new MethodUse(this.#db);
@@ -537,15 +538,6 @@ export class Store {
     return Boolean(this.#db.prepare(sql).get(ownerConversation, excludeId ?? "", ...(among ?? [])));
   }
 
-  /** Active follow-up sessions owned by `ownerConversation` (excluding archived/runs). */
-  activeFollowUpSessions(ownerConversation: string, excludeId?: string): ConversationRow[] {
-    return asRows<ConversationSql>(
-      this.#stmt(
-        `${CONVERSATION_SELECT} WHERE kind = 'session' AND status != 'archived' AND follow_up = 1 AND owner_conversation = ? AND id != ? ORDER BY created_at`,
-      ).all(ownerConversation, excludeId ?? ""),
-    ).map(toConversation);
-  }
-
   /** The first prompt was handed to Pi (or replaced by something the owner sent). */
   clearFirstMessage(id: string): boolean {
     const cleared =
@@ -627,29 +619,9 @@ export class Store {
     this.#db.prepare("UPDATE conversations SET extra_dirs = ? WHERE id = ?").run(extraDirs.length ? JSON.stringify(extraDirs) : null, id);
   }
 
-  /** The text of the newest user or assistant message among the last few entries (for a one-line preview). */
-  lastMessageText(conversationId: string): { role: string; text: string } | undefined {
-    const rows = this.#db
-      .prepare(
-        `SELECT e.entry, cmd.command AS cmd_json
-         FROM entries e
-         LEFT JOIN commands cmd ON cmd.key = e.command_key
-         WHERE e.conversation_id = ?
-         ORDER BY e.seq DESC
-         LIMIT 12`,
-      )
-      .all(conversationId) as { entry: string; cmd_json: string | null }[];
-    for (const row of rows) {
-      const cmdMessage = row.cmd_json ? extractCommandUserPayload(row.cmd_json).message : undefined;
-      const parsed = extractPreview(JSON.parse(row.entry), cmdMessage);
-      if (parsed) return parsed;
-    }
-    return undefined;
-  }
-
   /** Re-indexes `file_refs` entities in SearchIndex for an entry after async/sync file scanning finishes. */
   indexEntryFiles(conversationId: string, entryId: string): void {
-    this.#search.indexEntryFiles(conversationId, entryId);
+    this.searchIndex.indexEntryFiles(conversationId, entryId);
   }
 
   /** Scoped clean user message for a command-keyed prompt belonging to `conversationId`. */
@@ -796,9 +768,7 @@ export class Store {
     const insert = this.#stmt(
       "INSERT OR IGNORE INTO entries (conversation_id, seq, entry_id, entry, entry_type, role, custom_type, timestamp_ms, command_key, origin, intent, tool_duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     );
-    const findCmd = this.#stmt(
-      "SELECT origin, intent, command, file_ids FROM commands WHERE key = ? AND conversation_id = ? AND ((intent IS NOT NULL AND intent != 'chat') OR file_ids IS NOT NULL) AND state NOT IN ('failed', 'cancelled', 'dismissed') AND NOT EXISTS (SELECT 1 FROM entries WHERE conversation_id = ? AND command_key = ?)",
-    );
+    const findCmd = this.#stmt(CLAIM_MARKED_COMMAND);
     const claimedKeys = new Set<string>();
     const upsertUsage = this.#stmt(
       "INSERT INTO usage (day, conversation_id, tokens, cost) VALUES (?, ?, ?, ?) ON CONFLICT(day, conversation_id) DO UPDATE SET tokens = tokens + excluded.tokens, cost = cost + excluded.cost",
@@ -889,7 +859,7 @@ export class Store {
             }
           }
           const cmdMessage = cmdRow ? extractCommandUserPayload(cmdRow.command).message : undefined;
-          if (shouldIndex) this.#search.indexEntry(conversationId, seq, entry.id, entry, cmdMessage, { commandKey: storedKey });
+          if (shouldIndex) this.searchIndex.indexEntry(conversationId, seq, entry.id, entry, cmdMessage, { commandKey: storedKey });
           // Background usage entries (e.g. prompt cache warming) are cost bookkeeping, not conversation activity:
           // advancing last_activity_at for them reorders idle sessions and delays quiet-time hooks (pr-follow, tidy, capture).
           const ts = Date.parse((entry as { timestamp?: string }).timestamp ?? "");
@@ -998,20 +968,16 @@ export class Store {
   }
 
   /** Full-text and structured entity search across conversations, messages, links, PRs, tickets, and files. */
-  search(input: SearchQueryInput, prLookup?: (conversationId: string) => ConversationPrSummary | undefined): SearchResponse {
-    return this.#search.search(input, prLookup);
+  search(input: SearchQueryInput, prLookup?: (conversationId: string) => PrBadge | undefined): SearchResponse {
+    return this.searchIndex.search(input, prLookup);
   }
 
   upsertConversationPrEntity(conversationId: string, pr: PrInfo): void {
-    this.#search.upsertConversationPr(conversationId, pr);
+    this.searchIndex.upsertConversationPr(conversationId, pr);
   }
 
   startSearchBackfill(signal?: AbortSignal): void {
-    this.#search.startBackfill(signal);
-  }
-
-  backfillSearchSync(): number {
-    return this.#search.backfillAllSync();
+    this.searchIndex.startBackfill(signal);
   }
 
   entryCount(conversationId: string): number {
@@ -1154,10 +1120,6 @@ export class Store {
     return Number(this.#db.prepare(sql).run(now, taskId).changes);
   }
 
-  setScheduleOwner(id: string, userId: string): void {
-    this.#db.prepare("UPDATE schedules SET user_id = ? WHERE id = ?").run(userId, id);
-  }
-
   /** The person a routine belongs to; undefined when there is no such routine. */
   scheduleOwner(id: string): string | undefined {
     return (this.#stmt("SELECT user_id FROM schedules WHERE id = ?").get(id) as { user_id: string } | undefined)?.user_id;
@@ -1295,8 +1257,8 @@ export class Store {
     return listDraftRecords(this.#db, now, keep);
   }
 
-  setDraft(conversationId: string, text: string, updatedAt = Date.now(), files?: readonly FileObject[] | (() => readonly FileObject[])): SavedDraft {
-    return setDraftRecord(this.#db, conversationId, text, updatedAt, files);
+  setDraft(conversationId: string, text: string, updatedAt = Date.now(), files?: DraftFiles, quote?: SavedDraft["quote"]): SavedDraft {
+    return setDraftRecord(this.#db, conversationId, text, updatedAt, files, quote);
   }
 
   #draftClearedListeners = new Set<(conversationId: string, updatedAt: number) => void>();

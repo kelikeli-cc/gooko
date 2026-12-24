@@ -9,12 +9,12 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { toast } from "@/components/ui/Toaster";
 import { IconArrowUpRight, IconCheckCircle2, IconEmail1, IconGlobe2, IconSquareBehindSquare1 } from "@/icons/central";
 import { colors, radii, typography } from "@/theme/tokens.stylex";
+import type { LinkIconKind } from "../../../../src/shared/link-icons.ts";
 import type { LinkPreview } from "../client.ts";
+import { copyImageToClipboard } from "../files/fileSource.ts";
 import { type t as TranslateFn, useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
-import type { LinkIconKind } from "../linkIcons.ts";
 import { useLinkPreviews } from "../linkPreviews.ts";
-import { copyImageToClipboard } from "./imageLightboxActions.ts";
 import { LinkBrandIcon } from "./LinkBrandIcon.tsx";
 
 type Translator = typeof TranslateFn;

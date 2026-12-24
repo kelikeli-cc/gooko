@@ -7,7 +7,9 @@ import UIKit
 /// One row of the chat list, built on the main thread from the view model (cheap) and laid out off it.
 struct ChatRow: Sendable, Equatable {
     enum Kind: Sendable, Equatable {
-        case user(text: String, files: [FileObject], answers: [AnsweredItem], sender: QueuedSender? = nil)
+        case user(
+            text: String, files: [FileObject], answers: [AnsweredItem], sender: QueuedSender? = nil,
+            quote: MessageQuote? = nil)
         case assistant(
             segments: [TurnSegment],
             toolImages: [AssistantToolImage],
@@ -39,7 +41,7 @@ struct ChatRow: Sendable, Equatable {
     /// Computed lazily only when opening the context menu instead of on every 55ms streaming tick across all rows.
     var copyableText: String? {
         switch kind {
-        case .user(let text, _, let answers, _):
+        case .user(let text, _, let answers, _, _):
             if !answers.isEmpty {
                 return ChatMarkdown.copyable(Self.formatCopyableAnswers(answers))
             }
@@ -106,7 +108,7 @@ struct ChatRow: Sendable, Equatable {
     /// Shows images whose box may depend on sizes learned later (`ChatImageSizes`).
     var showsImages: Bool {
         switch kind {
-        case .user(_, let files, _, _):
+        case .user(_, let files, _, _, _):
             files.contains { $0.isRenderableInlineImage || $0.isVideo }
         case .assistant(let segments, let toolImages, _, _, _, _, _, _):
             !toolImages.isEmpty
@@ -233,10 +235,11 @@ struct ChatRow: Sendable, Equatable {
             previousRendered = item
             previousHadDecisionReceipt = !mergedAnswers.isEmpty
             switch item {
-            case .user(let id, let text, let files, let answers, let sender, let timestampMs):
+            case .user(let id, let text, let files, let answers, let sender, let timestampMs, let quote):
                 rows.append(
                     ChatRow(
-                        id: id, kind: .user(text: text, files: files, answers: answers, sender: sender),
+                        id: id,
+                        kind: .user(text: text, files: files, answers: answers, sender: sender, quote: quote),
                         gapAbove: gap, timestampMs: timestampMs))
             case .assistant(
                 let id, let segments, let toolImages, let stop, let files, let durationMs, let todo,
@@ -315,9 +318,8 @@ struct ChatRow: Sendable, Equatable {
                 let liveLabel: String =
                     waitingForAnswer
                     ? L10n.t("chat.row.waitingForAnswer")
-                    : triggerLinks.liveTriggers.isEmpty
-                        ? L10n.t("chat.row.thinking")
-                        : "\(TimelinePolicy.combinedHeadline(triggerLinks.liveTriggers)) · \(L10n.t("chat.row.thinking"))"
+                    : triggerLinks.liveTriggers.last.map { "\($0.turnTitle) · \(L10n.t("chat.row.thinking"))" }
+                        ?? L10n.t("chat.row.thinking")
                 rows.append(ChatRow(id: "live-thinking", kind: .thinking(label: liveLabel), gapAbove: draftGap))
             }
         }
@@ -342,10 +344,12 @@ enum ChatAction: Sendable, Hashable {
     case continueAfterError
     case copy(String)
     case openImage(ChatImageSource)
-    case openFile(fileId: String?, sourcePath: String?, displayName: String, isDir: Bool = false)
+    case openFile(HostFile)
     case openConversation(String)
     /// A quick reply under the latest turn (`Dock.next`): sends `label` as the owner's message naming `callId`.
     case quickReply(callId: String, label: String)
+    /// Goes back to the passage a message replies to.
+    case openQuote(seq: Int)
 }
 
 struct ChatImageNode: Sendable {
@@ -470,6 +474,8 @@ enum ChatNode: @unchecked Sendable {
     case fill(CGRect, color: UIColor, radius: CGFloat, stroke: UIColor? = nil)
     case text(CGRect, ChatTextLayout)
     case symbol(CGRect, name: String, size: CGFloat, weight: UIImage.SymbolWeight, color: UIColor)
+    /// The mark of a file, drawn at its frame's size.
+    case fileMark(CGRect, ChatLinkIcon)
     case spinner(CGRect)
     case code(CGRect, ChatCodeNode)
     case table(CGRect, ChatTableNode)
@@ -569,8 +575,8 @@ enum ChatRowLayoutEngine {
     static func layout(_ row: ChatRow, context: ChatLayoutContext) -> ChatRowLayout {
         var builder = Builder(context: context)
         switch row.kind {
-        case .user(let text, let files, let answers, let sender):
-            builder.user(rowId: row.id, text: text, files: files, answers: answers, sender: sender)
+        case .user(let text, let files, let answers, let sender, let quote):
+            builder.user(rowId: row.id, text: text, files: files, answers: answers, sender: sender, quote: quote)
             if let note = row.pendingNote { builder.pendingNote(note) }
         case .assistant(
             let segments, let toolImages, let stop, let files, let streaming, let durationMs, let folded,
@@ -590,7 +596,7 @@ enum ChatRowLayoutEngine {
         case .trigger(let trigger):
             builder.quietLine(
                 key: "notice:\(row.id)", label: trigger.title, body: trigger.body, copyTitle: trigger.title,
-                dotColor: trigger.failed ? .systemRed : nil)
+                dotColor: trigger.failed ? .tertiaryLabel : nil)
         case .runResultCards(let cards, let rest, _):
             builder.runResultCards(rowId: row.id, cards: cards, rest: rest)
         case .compaction(let summary, _):
@@ -667,7 +673,8 @@ enum ChatRowLayoutEngine {
         // MARK: User
 
         mutating func user(
-            rowId: String, text: String, files: [FileObject], answers: [AnsweredItem], sender: QueuedSender? = nil
+            rowId: String, text: String, files: [FileObject], answers: [AnsweredItem], sender: QueuedSender? = nil,
+            quote: MessageQuote? = nil
         ) {
             let maxBubble = contentRight - contentLeft - ChatMetrics.userLeadingInset
             var first = true
@@ -690,13 +697,17 @@ enum ChatRowLayoutEngine {
                 y += 16
             }
 
+            if let quote {
+                quoteLine(quote)
+                first = false
+            }
+
             // SVG (`image/svg+xml`) is excluded from `isRenderableInlineImage` and routes to a tappable file chip below.
             let visualFiles = files.filter { $0.isRenderableInlineImage || $0.isVideo }
             let images: [ChatImageNode] = visualFiles.map { file in
                 let video: ChatVideoInfo? =
                     file.isVideo
-                    ? ChatVideoInfo(
-                        fileId: file.id, mediaType: file.mediaType, durationMs: file.durationMs, name: file.name)
+                    ? ChatVideoInfo(file)
                     : nil
                 return ChatImageNode(
                     source: .file(file), alt: file.name, maxPixelSize: 960,
@@ -820,7 +831,7 @@ enum ChatRowLayoutEngine {
             let isAborted: Bool = if case .aborted = stop { true } else { false }
             let isTruncated: Bool = if case .length = stop { true } else { false }
             let isError: Bool = if case .error = stop { true } else { false }
-            let isLeaked: Bool = if case .aborted(let leaked) = stop, leaked != nil { true } else { false }
+            let isLeaked: Bool = if case .aborted(let leaked, _) = stop, leaked != nil { true } else { false }
             let isCut = MessageParser.isCut(segments: segments, stop: stop, streaming: streaming)
             let processCount = segments.reduce(0) { count, seg in if case .process = seg { count + 1 } else { count } }
             let lastProcessIndex = segments.lastIndex { if case .process = $0 { true } else { false } }
@@ -894,7 +905,7 @@ enum ChatRowLayoutEngine {
             if isLeaked {
                 turnEndLine(
                     L10n.t(isLatest ? "chat.row.leakedToolCallResume" : "chat.row.leakedToolCall"),
-                    dotColor: .systemOrange)
+                    dotColor: Palette.dotWait)
             } else if case .error(let errorKind, let message, let raw) = stop {
                 y += 8
                 let plain = ModelErrorText.describe(kind: errorKind, message: message)
@@ -915,7 +926,7 @@ enum ChatRowLayoutEngine {
                 let rowHeight = max(buttonHeight, text.size.height)
                 nodes.append(
                     .fill(
-                        CGRect(x: contentLeft, y: y + (rowHeight - 7) / 2, width: 7, height: 7), color: .systemOrange,
+                        CGRect(x: contentLeft, y: y + (rowHeight - 7) / 2, width: 7, height: 7), color: Palette.dotWait,
                         radius: 3.5))
                 let textFrame = CGRect(
                     x: contentLeft + 15, y: y + (rowHeight - text.size.height) / 2, width: text.size.width,
@@ -954,7 +965,7 @@ enum ChatRowLayoutEngine {
                     y += rawLayout.size.height + 2
                 }
             } else if let endMessage = stopLabels.endLine {
-                turnEndLine(endMessage, dotColor: .systemOrange)
+                turnEndLine(endMessage, dotColor: Palette.dotWait)
             }
             return stop != nil || isCut
         }
@@ -987,7 +998,7 @@ enum ChatRowLayoutEngine {
 
         /// What the owner has to do next, under the latest turn (matching Desktop `TurnEndLine`).
         mutating func ownerTodo(_ todo: String) {
-            turnEndLine(L10n.t("chat.row.needsYou", todo), dotColor: .systemOrange)
+            turnEndLine(L10n.t("chat.row.needsYou", todo), dotColor: Palette.dotWait)
         }
 
         func appendMarkdownBlocks(
@@ -1158,27 +1169,6 @@ enum ChatRowLayoutEngine {
             )
             nodes.append(
                 .fill(CGRect(x: contentLeft, y: top, width: 2, height: y - top), color: UIColor.separator, radius: 1))
-        }
-
-        // MARK: Images
-
-        /// The box an image takes: its own aspect when known (from the host's ref or an earlier load), so loading never
-        /// changes the row height; otherwise `fallback` (laid out again once the real size is known).
-        func fitted(_ source: ChatImageSource, max: CGSize, fallback: CGSize) -> CGSize {
-            var aspect = source.aspectRatio
-            if aspect == nil, let size = ChatImageSizes.shared.size(for: source.cacheKey) {
-                aspect = size.width / size.height
-            }
-            guard let aspect, aspect > 0 else {
-                return CGSize(width: min(fallback.width, max.width), height: min(fallback.height, max.height))
-            }
-            var width = max.width
-            var height = width / aspect
-            if height > max.height {
-                height = max.height
-                width = height * aspect
-            }
-            return CGSize(width: floor(width), height: floor(height))
         }
     }
 }

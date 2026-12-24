@@ -46,6 +46,7 @@ import {
   isAutomationAllowed,
   loadPrSummaries,
   MAIN,
+  prBadgeIn,
   prSummaryFromInfo,
   resolveExtraDirs,
   shouldAutoGreetConversation,
@@ -54,7 +55,7 @@ import {
 } from "./gooko/helpers.ts";
 import { identityAvatar } from "./gooko/identity.ts";
 import { buildLaunch } from "./gooko/launch.ts";
-import { ensurePersonGooko } from "./gooko/person.ts";
+import { ensureEveryonesGooko } from "./gooko/person.ts";
 import { handleGookoRequest } from "./gooko/requests.ts";
 import { settleAfterRestart } from "./gooko/restart.ts";
 import { settingsSnapshot } from "./gooko/settings-requests.ts";
@@ -68,6 +69,7 @@ import { hostDisplayName } from "./hostname.ts";
 import { Jobs } from "./jobs/jobs.ts";
 import { KeepAwakeController } from "./keep-awake.ts";
 import { LeaseManager } from "./lease.ts";
+import { MacApps } from "./mac-apps/helper.ts";
 import { createMcpLive, type McpLive } from "./mcp/live.ts";
 import { devicesSnapshot } from "./members.ts";
 import { ModelAuthLive } from "./model-auth/live.ts";
@@ -152,6 +154,7 @@ export class Gooko {
   readonly #leases = new LeaseManager();
   readonly #browsers: Browsers;
   readonly #computer: ComputerController;
+  readonly #macApps: MacApps;
   readonly hostActivity = new HostActivity();
   readonly #keepAwake = new KeepAwakeController();
   readonly #secrets: SecretVaults;
@@ -225,9 +228,10 @@ export class Gooko {
         installed: () => void Promise.allSettled(this.#host.list().map((c) => this.#host.recycle(c.id))),
       },
     );
+    this.#macApps = new MacApps(home);
     cleanFilesTmpDir(home);
     this.#secrets = options.secrets ?? new SecretVaults(home, store);
-    // D7: retire pre-restart `update` cards before clients connect or timers arm (callbacks wire after boot init).
+    // Retire pre-restart `update` cards before clients connect or timers arm (callbacks wire after boot init).
     store.attention.retireUpdatesOnBoot();
     this.#wakeGate = new WakeGate({
       isArchived: (id) => !store.conversation(id) || store.conversation(id)?.status === "archived" || store.tasks.finishedByPerson(id),
@@ -279,7 +283,7 @@ export class Gooko {
       noteTo: (id, subject, text) => this.#noteTo(id, subject, text, false),
       sweepPushOrphans: () => this.push.sweepOrphans(),
     });
-    // Ordered conversation retirement cleanup shared by session archival and assistant deletion (plan §7).
+    // Ordered conversation retirement cleanup shared by session archival and assistant deletion.
     this.#teardown
       .addSync("leases", (id) => this.#leases.releaseAll(id))
       .addSync("computer", (id) => this.#computer.releaseConversation(id))
@@ -324,9 +328,8 @@ export class Gooko {
     loadPrSummaries(store, this.#prCache);
     this.#maxRunningSessions = options.maxRunningSessions ?? 3;
     // Everyone's own Gooko (src/gooko/person.ts), on the model the settings give it.
-    const people = store.accounts.listUsers().filter((u) => u.status !== "disabled");
-    for (const user of people) ensurePersonGooko(home, store, host, user.id);
-    const mains = people.map((u) => mainOf(u.id));
+    const people = ensureEveryonesGooko(home, store, host);
+    const mains = people.map(mainOf);
     // Who else uses this Gooko is part of every launch (send_to_member, <privacy>): renew the processes when it changes.
     const activePeople = () =>
       store.accounts
@@ -344,9 +347,9 @@ export class Gooko {
       const settings = settingsFor(home, userId);
       return { ...assistantDefaults(settings), main: settings.mainModel ?? assistantDefaults(settings).model };
     };
-    for (const user of people) {
-      const id = mainOf(user.id);
-      const assistantDefault = defaultsOf(user.id);
+    for (const userId of people) {
+      const id = mainOf(userId);
+      const assistantDefault = defaultsOf(userId);
       const desiredMainModel = assistantDefault.main;
       const row = store.conversation(id);
       if (row && row.model !== desiredMainModel) store.setModel(id, desiredMainModel, row.thinking ?? assistantDefault.thinking ?? null);
@@ -545,7 +548,7 @@ export class Gooko {
       return avatar || jobsPart ? { ...(avatar ?? {}), ...(jobsPart ?? {}) } : undefined;
     }
     if (row.kind !== "session") return jobsPart;
-    const pr = this.#prCache.get(row.id);
+    const pr = prBadgeIn(this.#prCache, row.id);
     const setupStage =
       row.status === "preparing" ? [...(this.#setupTrackers.get(row.id)?.steps.values() ?? [])].find((s) => s.state === "running")?.id : undefined;
     return pr || setupStage || jobsPart ? { ...(pr ? { pr } : {}), ...(setupStage ? { setupStage } : {}), ...(jobsPart ?? {}) } : undefined;
@@ -553,7 +556,7 @@ export class Gooko {
 
   #updatePrCache(id: string, pr?: PrInfo): void {
     if (pr) this.#store.upsertConversationPrEntity(id, pr);
-    if (updatePrSummary(this.#store, this.#prCache, id, prSummaryFromInfo(pr))) this.#host.listChanged();
+    if (updatePrSummary(this.#store, this.#prCache, id, pr && prSummaryFromInfo(pr))) this.#host.listChanged();
   }
 
   #trackJob(job: Promise<void>): void {
@@ -639,7 +642,7 @@ export class Gooko {
         modelsReady: () => this.#firstModel.changed(),
         firstModel: this.#firstModel,
         browser: this.#browsers.for(client.userId),
-        computer: this.#computer,
+        ...{ computer: this.#computer, macApps: this.#macApps },
         keepAwake: this.#keepAwake,
         secrets: this.#secrets.for(client.userId),
         syncingSessions: this.#syncingSessions,
@@ -657,7 +660,7 @@ export class Gooko {
         scheduleWarmRefill: (projectId) => this.#warm.fill(projectId),
         cancelWarmRefill: (projectId) => this.#warm.cancel(projectId),
         updatePrCache: (id, pr) => this.#updatePrCache(id, pr),
-        prSummary: (id) => this.#prCache.get(id),
+        prSummary: (id) => prBadgeIn(this.#prCache, id),
         prFollow: this.#prFollow,
         buildSetupProgress: (row, project, log) => buildSetupProgress(this.#setupTrackers, row, project, log),
         handleSetupAction: (id, action) => setupAction(this.#sessionCtx(), id, action),
@@ -1046,7 +1049,7 @@ export class Gooko {
           activeRunSchedule: (runId) => this.#activeRuns.get(runId)?.schedule,
           sessionPort: (id) => this.#store.sessionPort(id, PORT_SPAN),
           projectSecrets: (userId, projectId) => this.#secrets.for(userId).projectGrants(projectId),
-          store: this.#store,
+          ...{ store: this.#store, macApps: this.#macApps },
         },
         row,
       )
@@ -1096,7 +1099,7 @@ export class Gooko {
     }
     if (row.kind !== "session") return;
     if (!continuing) {
-      // The to-do line it ended on is its task's mark from now on (D29), before anything reads the task below.
+      // The to-do line it ended on is its task's mark from now on, before anything reads the task below.
       this.tasks.turnEnded(row.id, run.actors.some((actor) => actor.kind === "owner") ? "session_person" : "session", run.fromSeq);
       this.#pump.poke(row.id);
       this.#prFollow.settled(row.id);
@@ -1117,7 +1120,7 @@ export class Gooko {
     return handleGookoDialog(
       {
         ...{ home: this.#home, store: this.#store, host: this.#host, computer: this.#computer, scheduler: this.#scheduler, activeRuns: this.#activeRuns },
-        browser: this.#browsers.for(row.userId),
+        ...{ browser: this.#browsers.for(row.userId), macApps: this.#macApps },
         secrets: this.#secrets.for(row.userId),
         dreams: this.#upkeep.dreams,
         maxRunningSessions: this.#maxRunningSessions,

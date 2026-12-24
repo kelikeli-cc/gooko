@@ -1,12 +1,14 @@
 # Self-update
 
-Gooko updates its own install. One engine (`src/update/engine.ts`) does it for both ways of installing the server,
+Gooko updates its own install. One engine (`src/update/engine.ts`) does it for every way of installing the server,
 each with its own release source:
 
 - **From a checkout** (`scripts/launchd.sh`): the git checkout the server runs from moves to a newer commit
   (`src/update/git-source.ts`). Most of this page.
-- **By the app** (Install and start in the desktop app): the copy of the server in `~/.gooko/server/Gooko Server.app`
+- **By the app** (Get started → Install in the desktop app): the copy of the server in `~/.gooko/server/Gooko Server.app`
   is replaced by the one inside a newer Gooko.app (`src/update/app-source.ts`, see [The app's copy](#the-apps-copy)).
+- **On its own** ([server.md](server.md)): the package in `~/.gooko/server/release` is replaced by a release's
+  (`src/update/standalone-source.ts`, see [The standalone server](#the-standalone-server)).
 
 Started on the host with
 
@@ -32,15 +34,8 @@ The desktop app updates itself (`apps/desktop/electron/updater.ts`) from the pub
 latest GitHub release (`gookoReleaseFeed` in `apps/desktop/package.json`, or `GOOKO_RELEASE_FEED` in the app's
 environment), read by the app itself (`public-release.ts`) shortly after it starts, every six hours and when asked,
 whichever server it is connected to. Every file in it is an `https://` address. A pushed release tag publishes one
-(`docs/releases/README.md`): a draft release with its files, then its `latest.json`, then published. A prerelease
-(`v0.2.0-beta.1`) is never the latest, so this feed does not serve it. Servers know nothing of desktop builds.
-
-Settings → Updates & about → Beta versions chooses the Beta channel (kept in `window-state.json`). It reads the
-rolling `beta` release's `latest.json` beside the Stable feed too (`betaFeedUrl`), which the release workflow points at
-the newest release or beta, and offers whichever of the two is newer. Turning it off goes back to Stable without
-going back: a beta that runs stays until a release is newer. On the host Mac (the app set up the server), turning it
-on asks first: the app's server follows the app, so a beta reaches every device. A feed other than GitHub's has no
-Beta channel, and the switch is not shown.
+(`docs/releases/README.md`): a draft release with its files, then its `latest.json`, then published. Every release goes
+to everyone. Servers know nothing of desktop builds.
 
 On the host Mac the app reads the public feed and downloads through the proxy Gooko is set to use for everything, if
 any (the server tells the app on its own Mac only, in its answer to `update_proxy`, and not one that needs a password
@@ -53,10 +48,10 @@ refuses; Settings → Computer & devices → Advanced → Repair background serv
 ## The app's copy
 
 Releases are `version+build` (`release.json` beside the server's `package.json`, written when the app is packaged).
-Which is newer is `compareReleases` (`src/shared/version.ts`), as for the desktop app's own update: the version by
-SemVer precedence (a prerelease before its release), then the build; a hotfix of the version before, built later, is
-older. The newer app on the Mac is the source: the desktop app records where it runs from
-(`~/.gooko/server/app.json`) and, after it updated itself, starts the server's update from its own copy
+Which is newer is `compareReleases` (`src/shared/version.ts`), as for the desktop app's own update: the version,
+then the build; a hotfix of the version before, built later, is older. The newer app on the Mac is the source: the
+desktop app records where it runs from (`~/.gooko/server/app.json`) and, after it updated itself, starts the server's
+update from its own copy
 (`update --app <…/Gooko.app/Contents/Helpers/Gooko Server.app> --by 03:00`). Settings → Updates & about → Server update
 on any device starts the same. The updater always runs from the newer app's copy, never from the one it replaces.
 
@@ -68,6 +63,24 @@ on any device starts the same. The updater always runs from the newer app's copy
 | `switch` | Two renames: the running copy becomes `Gooko Server.app.previous`, the new one takes its place. The LaunchAgent's paths do not change |
 | `rollback` | The reverse; `previous` stays after a successful update until the next one |
 
+## The standalone server
+
+`gooko-server update` and Settings → Updates & about → Server update (whichever device) move a server installed on its
+own to the latest release, `--ref v1.2.3` to that one, never to an older one. Every release has `server.json` beside its
+packages (`scripts/server-feed.mjs`, `docs/releases/README.md`): the version and build, and for each platform the
+package's address, size and SHA-256.
+
+| Step | What happens |
+|---|---|
+| `verify` | The package is downloaded with `curl`, over https only and through the proxy Gooko uses for its own requests, and must have the size and SHA-256 the feed names. The feed's own https connection is what vouches for it: the packages carry no signature |
+| `copy` | Unpacked to `release.next` beside the running copy |
+| `smoke`, `switch`, `rollback` | As for the app's copy (`src/update/copies.ts` is both): `release.previous` stays until the next update |
+
+The restart is SIGTERM: systemd starts what is installed by then (`GOOKO_SERVICE_RESTART=signal`, in the unit
+`src/standalone/systemd.ts` writes). `KillMode=process` keeps the updater, and a conversation's background commands,
+alive over it. `gooko-server service install`, which the installer runs, holds the same lock and refuses an older
+package.
+
 ## What a run does
 
 | Step | What happens | If it fails |
@@ -78,7 +91,7 @@ on any device starts the same. The updater always runs from the newer app's copy
 | `backup`, `switch` | Backs up the database (`VACUUM INTO`), checks the checkout again, then `git merge --ff-only <target>` and `pnpm install --frozen-lockfile` in the live checkout | The checkout is put back, the hold is released, the old server never stopped |
 | `restart` | Through the service manager, from outside the service's process tree | Rollback |
 | `health` | Within 120 s a new process must answer on the loopback control endpoint and report the target commit | Rollback |
-| `rollback`, `rollback_health` | `git reset --keep <recorded commit>`, install, restart, verify the recorded commit the same way. The database is left as it is | `rollback_failed`: needs a person |
+| `rollback`, `rollback_health` | `git reset --keep <recorded commit>`, install, restart, verify the recorded commit the same way. The database is left as it is, unless the new server had already changed its schema: then the backup is put back ([below](#pieces)) | `rollback_failed`: needs a person |
 
 Statuses: `succeeded`, `up_to_date` (the server runs the target and the install holds it), `failed` (the old version never stopped), `rolled_back`, `rollback_failed`,
 `interrupted`, `superseded` (a newer update took its place before the hold).
@@ -116,7 +129,8 @@ One run at a time (the lock), but a newer one does not queue behind an older one
 - **Control endpoint**: `POST /local/update` on the server's TLS port, loopback only, authenticated with the 0600
   local credential (`server/local.json`). Operations: `status` (pid, commit, what is in flight), `hold`, `release`.
   A held server whose updater died (the update lock is free) releases itself.
-- **Lock**: `server/update/update.lock`, a kernel lock like the server's. A second update waits for it, or asks the
+- **Lock**: `server/update/update.lock`, a kernel lock like the server's (`src/lock.ts`: `O_EXLOCK` on a Mac, util-linux's
+  `flock` on Linux). A second update waits for it, or asks the
   holder to give way (above).
 - **Report**: `server/update/runs/<id>.json` (steps with timings and errors, from → to, requester, pid), saved after
   every step; command output in `server/update/logs/<id>.log`. A report still `running` whose updater is gone (the
@@ -124,9 +138,12 @@ One run at a time (the lock), but a newer one does not queue behind an older one
   lock) is an updater that crashed or was killed: the next server start, or the app reading the state, marks it
   `interrupted` and says whether the checkout had moved.
 - **Database**: one `VACUUM INTO` backup per run, before the switch, at `server/update/backups/<id>.sqlite`; its
-  path is in the report (`dbBackup`). A rollback never puts it back: migrations in `src/store.ts` only add (columns,
-  tables), so the previous release runs on the newer database, and swapping the file would lose what the new release
-  wrote. The backup is for a person, by hand, with the server stopped.
+  path is in the report (`dbBackup`). A release refuses a database with a newer schema than it knows
+  (`openableVersion`, `src/store-migrations.ts`). So when the failed release had run a migration, the previous server
+  puts the backup back as the rollback starts it (`src/update/rollback-db.ts`): what the failed release wrote is kept
+  as `backups/<id>.newer.sqlite`, which the report's error names. With the schema unchanged the database stays as it
+  is. A release up to 0.3.6 does not do this as the one gone back to: the run then ends `rollback_failed`, and a person
+  puts the backup back ([below](#putting-the-backup-back)).
 - **Interrupted run**: nothing finishes it. It is marked `interrupted` (above) with whether the checkout had moved; a
   person runs the update again, which goes on from the release that runs (below).
 - **The install elsewhere than the server**: the checkout moved without a restart (a `git pull` in it, a run
@@ -141,7 +158,33 @@ One run at a time (the lock), but a newer one does not queue behind an older one
   - The report keeps where the install was (`installed`); `update --check` shows it, and `doctor` warns while the
     install and the running server differ. Moving the checkout by hand skips the validation, and a restart in between
     (a crash, a restart from Settings) runs that code: let the update move it.
-- **Kept**: the last 20 reports and the last two database backups.
+- **Kept**: the last 20 reports and the databases of the last two runs that made a backup.
+
+## Putting the backup back
+
+By hand, to go back to a release from before a schema change: after a `rollback_failed` whose server log says `The
+database is at schema version …; this server knows up to …`, or by choice. What was written since the backup is not in
+it. On a Mac, for the default home and service:
+
+1. Quit the desktop app, which loads a service it finds unloaded, and stop the server:
+   `launchctl bootout gui/$(id -u)/com.yikzero.gooko.server`. Wait until `launchctl print` of the same name fails:
+   `bootout` returns before the server has ended.
+2. Keep the newer database, with its two side files if they are there: move `app.sqlite`, `app.sqlite-wal` and
+   `app.sqlite-shm` out of `~/.gooko/server/`. A side file left beside the backup would be read as part of it.
+3. Copy the backup (`dbBackup` in the run's report) to `~/.gooko/server/app.sqlite`.
+4. Have the older release in place. After a failed rollback it is there already; otherwise check it out and run
+   `pnpm install`, or for the app's copy move the newer `Gooko Server.app` away and rename `Gooko Server.app.previous`
+   to it.
+5. Start it: `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.yikzero.gooko.server.plist`.
+
+Under systemd the steps are the same with `systemctl --user stop` and `start`, and `release.previous` for the package.
+
+An update that is not run by the updater (a new server started by hand on an existing home) makes no backup. Before
+one, with the server running or not:
+
+```bash
+sqlite3 ~/.gooko/server/app.sqlite ".backup '$HOME/gooko-backup.sqlite'"
+```
 
 ## From the app and from a conversation
 
@@ -165,7 +208,7 @@ with `--ref <the commit the owner was shown>`.
   delivered with the owner's next message; the server looks for unreported runs at start and when a run ends
   without a restart. The Settings row shows the same outcome.
 
-The iOS app has no row or card yet; it shows the tool call as a step.
+The iOS app asks with a card of its own (`apps/ios/Gooko/App/AppState+Dock.swift`) and has no row in Settings.
 
 ## While the server is held and restarts
 

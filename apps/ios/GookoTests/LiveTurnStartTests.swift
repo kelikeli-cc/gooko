@@ -49,7 +49,7 @@ struct LiveTurnStartTests {
         #expect(LiveTurnStart.startedAt(runStartedAt: Self.run, entries: Self.earlier + [answer]) == Self.run)
     }
 
-    @Test("without the run's time (a server from before it) there is no count")
+    @Test("without the run's time (nothing runs) there is no count")
     func noRunTime() {
         #expect(LiveTurnStart.startedAt(runStartedAt: nil, entries: Self.earlier) == nil)
     }

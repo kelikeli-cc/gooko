@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import type { BackgroundClaim, BackgroundSource } from "../background/source.ts";
 import { clientError } from "../client-errors.ts";
 import type { ConversationHost } from "../conversations.ts";
-import type { GookoHome } from "../home.ts";
+import { conversationMark, type GookoHome } from "../home.ts";
 import { personDir } from "../people.ts";
 import type { BackgroundJobInfo } from "../protocol.ts";
 import { isConversationId } from "../shared/conversation-ids.ts";
@@ -203,7 +203,7 @@ export class Jobs implements BackgroundSource {
       const child = spawn("/bin/bash", argv, {
         cwd,
         // Its conversation's mark, whatever the environment had: archiving and the reaper find it by it.
-        env: { ...env, ...named, GOOKO_CONVERSATION: row.id, GOOKO_JOB_ID: id },
+        env: { ...env, ...named, ...conversationMark(this.#deps.home, row.id), GOOKO_JOB_ID: id },
         detached: true,
         stdio: ["ignore", out, out],
       });
@@ -452,7 +452,7 @@ export class Jobs implements BackgroundSource {
     return true;
   }
 
-  /** `BackgroundSource.pending`: true once unclaimed finished jobs exist past the merge window (D20). */
+  /** `BackgroundSource.pending`: true once unclaimed finished jobs exist past the merge window. */
   pending(conversationId: string): boolean {
     if (this.#stopped) return false;
     const ended = this.#unclaimedEnded(conversationId);
@@ -575,7 +575,7 @@ export class Jobs implements BackgroundSource {
     return [...out];
   }
 
-  /** Event #4 (boot reconciliation): mark already-persisted claimed jobs `told`, release the rest to pending. */
+  /** Boot reconciliation: mark already-persisted claimed jobs `told`, release the rest to pending. */
   reconcileOnBoot(): void {
     const byConv = new Map<string, JobRecord[]>();
     for (const job of this.#jobs.values()) {
@@ -635,7 +635,7 @@ export class Jobs implements BackgroundSource {
       // It may have written its code just now.
       const late = readExit(job.logPath);
       if (late !== undefined) this.#end(job, "exited", late);
-      else this.#end(job, "lost", undefined, "ended without leaving its exit code (stopped from outside, or the Mac restarted)");
+      else this.#end(job, "lost", undefined, "ended without leaving its exit code (stopped from outside, or the computer restarted)");
     }
   }
 

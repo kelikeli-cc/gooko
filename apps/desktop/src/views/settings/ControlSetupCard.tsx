@@ -1,6 +1,6 @@
 // Settings → Browser & computer: what is left before Gooko can use them, ticked as it gets done (the page asks again by
-// itself). The server installs the driver itself and has macOS ask for the permissions; one from before it could gets
-// the command to copy.
+// itself). The server installs the driver itself and has macOS ask for the permissions; one that does not
+// (src/main.ts: a home of its own beside the live one) gets the command to copy.
 
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
@@ -52,7 +52,7 @@ export function ControlSetupCard({
   const failed = state?.phase === "failed" ? state.reason : undefined;
   const installing = install.isPending || (state !== undefined && !failed);
   const granting = grant.isPending || setup?.granting === true;
-  // An older server, or a driver that cannot be asked for: only the switches in System Settings are left.
+  // A server that does not ask, or a driver that cannot be asked for: only the switches in System Settings are left.
   const manual = !setup || setup.manual === true;
 
   const copyButton = (

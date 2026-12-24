@@ -1,6 +1,7 @@
-// Input-vs-attention resolution rules (plan Design §3 & Tear Invariants #4 and #9).
+// Input-vs-attention resolution rules (docs/guardrails/runs-and-attention.md).
 // Applied ONLY at the two effective moments: (1) Pi accepts a starting prompt (`started`), or (2) a queued input's
-// entry lands in `entries`. Inputs refused or cancelled before Pi accepts them never resolve any attention item.
+// entry lands in `entries` (one earlier moment: I4 on that page). Inputs refused or cancelled before Pi accepts them
+// never resolve any attention item.
 
 import type { InputIntent, InputOrigin } from "../protocol.ts";
 import type { AttentionRow, AttentionStore } from "./store.ts";
@@ -17,7 +18,7 @@ export interface AcceptedInputEvent {
 }
 
 /**
- * Applies Design §3's input-vs-attention table once Pi has accepted the input (or its entry persisted).
+ * Applies the input-vs-attention rules once Pi has accepted the input (or its entry persisted).
  * Returns the attention rows resolved by this input (empty if none).
  */
 export function applyInputToAttention(attention: AttentionStore, input: AcceptedInputEvent): AttentionRow[] {
@@ -41,7 +42,7 @@ export function applyInputToAttention(attention: AttentionStore, input: Accepted
     }
 
     case "peer": {
-      // Invariant #4: a peer message resolves open `question`/`update` ONLY if that assistant was previously held
+      // A peer message resolves open `question`/`update` ONLY if that assistant was previously held
       // in `held_for`; leaves `secret` untouched.
       if (!input.origin.startsWith("assistant:")) return [];
       const peerConvId = input.origin.slice("assistant:".length);
@@ -163,7 +164,7 @@ export function applyPersistedEntriesToAttention(
     const role = (row.entry as { message?: { role?: string } }).message?.role;
     if (role !== "user" || !row.origin || !row.intent) continue;
     const cmdKey = row.commandKey;
-    // Plain owner `chat` carries no command-key marker (D9): only apply here when a queued plain chat is expected,
+    // Plain owner `chat` carries no command-key marker: only apply here when a queued plain chat is expected,
     // so `started` turns (already applied at handoff) and pre-restart entries never supersede cards opened after them.
     if (!cmdKey && row.origin === "owner" && row.intent === "chat" && options?.consumeQueuedUnmarkedOwnerChat && !options.consumeQueuedUnmarkedOwnerChat()) {
       continue;

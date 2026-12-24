@@ -15,7 +15,7 @@ import { SessionBranchTab } from "./session/SessionBranchTab.tsx";
 import { SessionChangesTab } from "./session/SessionChangesTab.tsx";
 import { SessionRunnerDrawer } from "./session/SessionRunnerDrawer.tsx";
 import { sessionStyles } from "./session/session.styles.ts";
-import type { SessionDetailsTab, SessionInfoData } from "./session/sessionPrompts.ts";
+import type { SessionDetailsTab, SessionInfoData } from "./session/sessionInfo.ts";
 
 export type { SessionDetailsTab, SessionInfoData };
 
@@ -143,7 +143,7 @@ export const SessionDetails = memo(function SessionDetails({
                 label={t("session.startScriptTitle")}
                 title=""
                 aria-expanded={runnerOpen}
-                xstyle={[sessionStyles.runnerToggle, runnerOpen && sessionStyles.runnerToggleExpanded, runnerRunning && sessionStyles.runnerToggleRunning]}
+                xstyle={[sessionStyles.runnerToggle, runnerOpen && sessionStyles.runnerToggleExpanded]}
                 data-running={runnerRunning || undefined}
                 onClick={() => setRunnerOpen((v) => !v)}
               />

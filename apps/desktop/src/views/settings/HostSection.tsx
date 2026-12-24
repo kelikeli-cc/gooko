@@ -15,7 +15,7 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import { IconImac, IconSquareArrowTopRight } from "@/icons/central";
 import { type ConnectionStatus, type GookoClient, type KeepAwakeMode, useClient } from "../../client.ts";
 import { friendlyDeviceName } from "../../deviceName.ts";
-import { connectionStatusKey } from "../../format.ts";
+import { connectionStatusKey, connectionTone } from "../../format.ts";
 import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
@@ -36,7 +36,7 @@ export function HostSection({ client, status, controller }: { client: GookoClien
   const save = useAutomationAction<{ keepAwake: KeepAwakeMode }>(client, "save_automation_settings");
   const saving = save.isPending;
 
-  const { isLocal, host } = useHostPlace(client);
+  const { isLocal, host, screenSharing } = useHostPlace(client);
   const serverHost = useClient(client, () => client.serverHost);
   const hostInfo = useClient(client, () => client.hostInfo);
   const owner = useClient(client, () => client.selfInfo?.user.role !== "member");
@@ -92,7 +92,7 @@ export function HostSection({ client, status, controller }: { client: GookoClien
                 {connected ? (
                   <StatusText tone="ok">{t(connectionStatusKey(status))}</StatusText>
                 ) : (
-                  <Badge size="md" dot tone="warning">
+                  <Badge size="md" dot tone={connectionTone(status)}>
                     {t(connectionStatusKey(status))}
                   </Badge>
                 )}
@@ -100,7 +100,7 @@ export function HostSection({ client, status, controller }: { client: GookoClien
               <small {...stylex.props(settingsStyles.labelDesc)}>{hostMeta}</small>
             </span>
           </span>
-          {!isLocal && (
+          {screenSharing && (
             <span {...stylex.props(settingsStyles.control)}>
               <Tooltip content={t("automation.screenSharingHint", { host })} side="top">
                 <Button size="sm" variant="secondary" icon={<Icon icon={IconSquareArrowTopRight} size={14} />} onClick={() => void client.openScreenSharing()}>
@@ -135,7 +135,8 @@ export function HostSection({ client, status, controller }: { client: GookoClien
           </div>
         )}
 
-        {keepAwake && (
+        {/* A server that cannot be kept awake (no Mac) is one that does not go to sleep: nothing to choose. */}
+        {keepAwake?.supported && (
           <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
             <span {...stylex.props(settingsStyles.label)}>
               <b {...stylex.props(settingsStyles.labelTitle)}>
@@ -149,10 +150,10 @@ export function HostSection({ client, status, controller }: { client: GookoClien
                 variant="tray"
                 size="sm"
                 aria-label={t("automation.keepAwakeTitle")}
-                disabled={!connected || saving || !keepAwake.supported || !owner}
+                disabled={!connected || saving || !owner}
                 value={keepAwake.mode}
                 onChange={(mode) => {
-                  if (connected && owner && !saving && keepAwake.supported) updateKeepAwake(mode);
+                  if (connected && owner && !saving) updateKeepAwake(mode);
                 }}
                 options={[
                   { value: "off", label: t("automation.keepAwakeOff") },

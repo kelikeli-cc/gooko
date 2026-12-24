@@ -26,6 +26,7 @@ import type {
 } from "../src/protocol.ts";
 import type { DraftPart } from "../src/shared/draft-parts.ts";
 import type { ReceiptKind } from "../src/shared/receipts.ts";
+import type { TriggerLine } from "../src/shared/system-trigger.ts";
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type Sample = { name: string; message: Json };
@@ -72,6 +73,17 @@ export const CLOSED_VALUES: Record<string, string[]> = {
   "ConversationInfo.kind": every<ConversationInfo["kind"]>({ main: true, assistant: true, session: true, run: true }),
   "AvatarShape.kind": every<AvatarShape["kind"]>({ circle: true, ellipse: true, path: true }),
   "AvatarSpec.kind": every<AvatarSpec["kind"]>({ art: true, image: true, monogram: true, preset: true }),
+  "TriggerLine.label": every<TriggerLine["label"]>({
+    job: true,
+    jobs: true,
+    pr: true,
+    prs: true,
+    handover: true,
+    secret: true,
+    secret_cancelled: true,
+    secrets: true,
+    named: true,
+  }),
   ReceiptKind: every<ReceiptKind>({
     profile: true,
     memory: true,

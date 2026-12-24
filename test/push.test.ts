@@ -1297,6 +1297,8 @@ test("the app icon's count is the unread chats with the person's Gooko and assis
     env.store.setUnread(assistantId, true);
     env.store.setUnread("sess-1", true);
     blocked = 2;
+    // An app is told it without the conversation it has on screen (src/server-badges.ts).
+    assert.deepEqual([service.badgeOf(owner.id), service.badgeOf(owner.id, assistantId), service.badgeOf(owner.id, "sess-1")], [4, 3, 4]);
     service.syncBadge(owner.id);
     await new Promise((r) => setTimeout(r, 40));
     assert.equal(sent.length, 1);

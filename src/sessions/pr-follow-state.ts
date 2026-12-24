@@ -20,7 +20,7 @@ export interface PendingPrRound {
 export interface PrFollowState {
   /**
    * Followed: its person turned it on (`follow_pr`, the apps' switch). Always written as true or false; a stored state
-   * without it is from before following was opt-in and is upgraded once at start (`migrateLegacyStates`).
+   * without it is from before following was opt-in (0.3.4 and older) and is upgraded once at start (`migrateLegacyStates`).
    */
   readonly on?: boolean;
   /** Before following was opt-in: the switch turned off. Read only by the upgrade, never written. */

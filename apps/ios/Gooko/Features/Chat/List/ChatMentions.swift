@@ -205,8 +205,7 @@ final class ChatMentionAvatar: NSObject, @unchecked Sendable {
         case .asset(let name): asset = target.picture == nil ? name : nil
         default: asset = isMain && target.picture == nil ? "GookoAvatar" : nil
         }
-        let trimmed = target.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        monogram = trimmed.isEmpty ? "A" : String(trimmed.prefix(1)).uppercased()
+        monogram = AvatarFace.initial(of: target.name)
     }
 
     static let trailingGap: CGFloat = 3

@@ -23,8 +23,8 @@ export const styles = stylex.create({
     paddingBlock: 10,
     paddingInline: 12,
     borderRadius: radii.md,
-    backgroundColor: colors.dangerSoft,
-    color: colors.danger,
+    backgroundColor: colors.chip,
+    color: colors.ink,
     fontSize: 13,
     lineHeight: "20px",
     overflowWrap: "anywhere",
@@ -32,6 +32,7 @@ export const styles = stylex.create({
   alertIcon: {
     flexShrink: 0,
     marginTop: 2,
+    color: colors.warn,
   },
   choices: {
     display: "flex",
@@ -220,7 +221,7 @@ export const styles = stylex.create({
   },
   urlWhy: {
     fontSize: 11.5,
-    color: colors.danger,
+    color: colors.ink,
   },
   // The main action first, then the others beside it as text; they wrap in a language that needs the room.
   actions: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 },
@@ -228,45 +229,7 @@ export const styles = stylex.create({
   cta: { height: 36, minWidth: 88, paddingInline: 16, borderRadius: radii.md, fontSize: 13 },
   // The way out of a step, not one of its answers.
   leave: { minWidth: 0, color: colors.muted },
-  // How to get the link, numbered, with a line from one step to the next.
-  howTo: { display: "flex", flexDirection: "column", gap: 14, margin: 0, padding: 0, listStyleType: "none" },
-  how: {
-    position: "relative",
-    display: "flex",
-    gap: 12,
-    fontSize: 13,
-    lineHeight: "22px",
-    color: colors.text,
-    "::before": {
-      content: { default: '""', ":last-child": "none" },
-      position: "absolute",
-      insetInlineStart: 10.5,
-      top: 26,
-      bottom: -10,
-      width: 1,
-      backgroundColor: colors.line,
-    },
-  },
-  howNumber: {
-    display: "grid",
-    flexShrink: 0,
-    placeItems: "center",
-    width: 22,
-    height: 22,
-    borderRadius: "50%",
-    backgroundColor: colors.tray,
-    fontSize: 12,
-    fontWeight: 500,
-    fontVariantNumeric: "tabular-nums",
-    color: colors.ink,
-  },
-  linkRow: { display: "flex", alignItems: "flex-start", gap: 8 },
-  linkField: { flex: 1, minWidth: 0 },
-  linkPaste: { height: 36, paddingInline: 14, borderRadius: 8 },
-  menuPath: {
-    color: colors.ink,
-  },
-  // No device paired yet: a quiet disclosure under the field's hint, starting where the hint does (the chevron trails).
+  // Where the code is: a quiet disclosure under the form (the chevron trails).
   remoteGuide: {
     display: "flex",
     flexDirection: "column",
@@ -313,14 +276,22 @@ export const styles = stylex.create({
     gridTemplateRows: "1fr",
     opacity: 1,
   },
-  remoteGuideParagraph: {
+  /** The fold's one child: a grid row that closes to nothing. */
+  remoteGuideBody: {
     minHeight: 0,
     overflow: "hidden",
-    margin: 0,
-    paddingTop: 6,
-    lineHeight: "20px",
-    textWrap: "pretty",
   },
+  remoteGuideRows: {
+    display: "grid",
+    gridTemplateColumns: "auto minmax(0, 1fr)",
+    columnGap: 16,
+    rowGap: 8,
+    margin: 0,
+    paddingTop: 10,
+  },
+  // Broken between the menus, not within a name.
+  remoteGuideWhere: { margin: 0, color: colors.ink, wordBreak: "keep-all" },
+  remoteGuideLinks: { display: "flex", flexWrap: "wrap", columnGap: 12, rowGap: 4 },
   remoteGuideCode: {
     paddingBlock: 1,
     paddingInline: 5,

@@ -1,5 +1,5 @@
-// Persists and validates BrowserWindow geometry, theme choice, this Mac's notification choices, the desktop release
-// skipped in the update banner and the update channel across restarts.
+// Persists and validates BrowserWindow geometry, theme choice, this Mac's notification choices and the desktop release
+// skipped in the update banner across restarts.
 // Pure helpers (`parseWindowState`, `resolveWindowBounds`) are decoupled from Electron so unit tests run directly in Node.
 import fs from "node:fs";
 import path from "node:path";
@@ -24,8 +24,6 @@ export interface WindowState {
   notifications?: boolean;
   /** The desktop release ("version-build") the person skipped: not offered again until a newer one. */
   dismissedUpdate?: string;
-  /** Betas are offered too (the Beta channel); absent: Stable. */
-  updateChannel?: "beta";
 }
 
 /** A display's usable area, or a window's frame. */
@@ -60,7 +58,6 @@ export function parseWindowState(input: unknown): WindowState {
   const language = typeof raw.language === "string" && LANG_TAG.test(raw.language) ? raw.language : undefined;
   const notifications = typeof raw.notifications === "boolean" ? raw.notifications : undefined;
   const dismissedUpdate = typeof raw.dismissedUpdate === "string" && RELEASE_KEY.test(raw.dismissedUpdate) ? raw.dismissedUpdate : undefined;
-  const updateChannel = raw.updateChannel === "beta" ? "beta" : undefined;
   return {
     ...(width !== undefined ? { width } : {}),
     ...(height !== undefined ? { height } : {}),
@@ -71,7 +68,6 @@ export function parseWindowState(input: unknown): WindowState {
     ...(language !== undefined ? { language } : {}),
     ...(notifications !== undefined ? { notifications } : {}),
     ...(dismissedUpdate !== undefined ? { dismissedUpdate } : {}),
-    ...(updateChannel !== undefined ? { updateChannel } : {}),
   };
 }
 

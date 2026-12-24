@@ -4,6 +4,7 @@ import UIKit
 // - Plain completed/stopped/error runs sit as a quiet, borderless single line (`title · snippet  HH:MM ›`)
 //   that expands into a 2pt left-rail Markdown quote with a link to open the original session.
 // - Runs awaiting a decision (`asking` / `questions`) or carrying screenshots open directly as a 2pt left-rail card.
+// Which one a card is, and a closed one's line, are the server's (src/run-card-view.ts).
 
 extension ChatRowLayoutEngine.Builder {
     mutating func runResultCards(rowId: String, cards: [RunResultCardItem], rest: RunResultCardsRest?) {
@@ -34,8 +35,8 @@ extension ChatRowLayoutEngine.Builder {
 
         var x = contentLeft
         if card.state != .done {
-            let dotColor: UIColor = card.state == .error ? .systemRed : .tertiaryLabel
-            nodes.append(.fill(CGRect(x: x, y: y + (height - 6) / 2, width: 6, height: 6), color: dotColor, radius: 3))
+            nodes.append(
+                .fill(CGRect(x: x, y: y + (height - 6) / 2, width: 6, height: 6), color: .tertiaryLabel, radius: 3))
             x += 12
         }
 
@@ -49,7 +50,7 @@ extension ChatRowLayoutEngine.Builder {
         let stateW: CGFloat = stateWord.map { Self.measureWidth($0, font: palette.typography.footnote) } ?? 0
         let stateReserve: CGFloat = stateW > 0 ? stateW + 6 : 0
 
-        let snippet = card.plainSnippet
+        let snippet = card.preview
         let showSnippet = !snippet.isEmpty && !open
         let availForTitle = max(1, rightBound - x - stateReserve)
         let titleMaxW = showSnippet ? min(availForTitle, max(44, availForTitle * 0.42)) : availForTitle
@@ -67,7 +68,8 @@ extension ChatRowLayoutEngine.Builder {
             let stateBoxW = max(1, min(stateW, rightBound - x))
             nodes.append(
                 labelNode(
-                    CGRect(x: x, y: y, width: stateBoxW, height: height), stateWord, .footnoteSecondary))
+                    CGRect(x: x, y: y, width: stateBoxW, height: height), stateWord,
+                    card.state == .error ? .footnotePrimary : .footnoteSecondary))
             x += stateBoxW
         }
 
@@ -189,11 +191,14 @@ extension ChatRowLayoutEngine.Builder {
         nodes.append(labelNode(CGRect(x: rx, y: y, width: timeW, height: headH), timeStr, .captionSecondary))
         rx -= 8 + stateW
         if card.state == .error || card.state == .asking {
-            let dotColor: UIColor = card.state == .error ? .systemRed : .systemOrange
+            let dotColor: UIColor = card.state == .error ? .tertiaryLabel : Palette.dotWait
             nodes.append(
                 .fill(CGRect(x: rx - 10, y: y + (headH - 6) / 2, width: 6, height: 6), color: dotColor, radius: 3))
         }
-        nodes.append(labelNode(CGRect(x: rx, y: y, width: stateW, height: headH), stateWord, .footnoteSecondary))
+        nodes.append(
+            labelNode(
+                CGRect(x: rx, y: y, width: stateW, height: headH), stateWord,
+                card.state == .error ? .footnotePrimary : .footnoteSecondary))
 
         if opens {
             // Strictly bounded to the header row so it never intercepts links on line 1 of `card.reply`.

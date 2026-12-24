@@ -2,23 +2,23 @@
 // health without auto-restarting, and always confirm addresses & fingerprint before redeeming a remote pairing link.
 
 import * as stylex from "@stylexjs/stylex";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { CodeBlock } from "@/components/ui/CodeBlock";
 import { Spinner } from "@/components/ui/Spinner";
-import { TextField } from "@/components/ui/TextField";
 import { IconArrowRotateClockwise, IconChainLink1, IconChevronRightMedium, IconExclamationTriangle, IconStorage } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
-import type { ConnectionStatus, GookoClient, LocalInstallStep, LocalServerStatus, SafePairLink } from "../client.ts";
+import type { ConnectionStatus, GookoClient, LocalInstallStep, LocalServerStatus, PairByCode as PairTarget, SafePairLink } from "../client.ts";
 import { type PlainMessageKey, useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
-import { pairingAttempts, pairingErrorMessage, parseClientPairingLink, shortFingerprint } from "../pairing.ts";
+import { pairingAttempts, pairingErrorMessage, parseClientPairingLink, pathBlocked, shortFingerprint } from "../pairing.ts";
 import { styles } from "./Onboarding.styles.ts";
 import { GookoFace } from "./onboarding/GookoFace.tsx";
 import { shellStyles } from "./onboarding/OnboardingShell.styles.ts";
 import { OnboardingHead, OnboardingShell } from "./onboarding/OnboardingShell.tsx";
+import { PairByCode } from "./onboarding/PairByCode.tsx";
 import { loadSetup } from "./setup/loadSetup.ts";
 
 type Step = "choose" | "local" | "remote";
@@ -31,6 +31,8 @@ const PAIR_STATUS: Partial<Record<ConnectionStatus, PlainMessageKey>> = {
 
 const INSTALL_CMD = "scripts/launchd.sh install";
 const SECURITY_URL = "https://github.com/yikZero/gooko/blob/main/SECURITY.md";
+const DOWNLOAD_URL = "https://github.com/yikZero/gooko/releases/latest";
+const SERVER_GUIDE_URL = "https://github.com/yikZero/gooko/blob/main/docs/server.md";
 
 interface Props {
   client: GookoClient;
@@ -57,13 +59,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
   /** Why each address failed, beside it while the error shows. */
   const [tried, setTried] = useState<ReturnType<typeof pairingAttempts>>([]);
   const [fromExternal, setFromExternal] = useState(Boolean(pendingPairLink));
-  /** Paste was pressed with no pairing link on the clipboard. */
-  const [pasteEmpty, setPasteEmpty] = useState(false);
   const [cliOpen, setCliOpen] = useState(false);
-  const remoteInputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (step === "remote" && !link.trim()) remoteInputRef.current?.focus();
-  }, [step, link]);
 
   const refreshLocal = useCallback(async () => {
     setCheckingLocal(true);
@@ -123,7 +119,6 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
   }, [step, checkClipboard]);
 
   const parsedLink = useMemo(() => parseClientPairingLink(link), [link]);
-  const invalidDraft = Boolean(link.trim()) && !parsedLink;
 
   const connectLocal = async () => {
     setLocalBusy(true);
@@ -158,29 +153,25 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
     }
   };
 
-  const submitRemote = async () => {
-    if (!parsedLink) return;
+  const pairWith = async (target: string | PairTarget) => {
     setRemoteBusy(true);
     onHostStep(true);
-    setRemoteError("");
     try {
-      await client.pair(parsedLink.link);
-    } catch (reason) {
-      setRemoteError(pairingErrorMessage(reason, t));
-      setTried(pairingAttempts(reason));
+      await client.pair(target);
     } finally {
       setRemoteBusy(false);
     }
   };
 
-  const pasteLink = async () => {
-    const found = await client.readPairingClipboard().catch(() => undefined);
-    setClipLink(found);
-    setPasteEmpty(!found);
-    if (!found) return;
-    setLink(found.link);
+  const submitRemote = async () => {
+    if (!parsedLink) return;
     setRemoteError("");
-    setTried([]);
+    try {
+      await pairWith(parsedLink.link);
+    } catch (reason) {
+      setRemoteError(pairingErrorMessage(reason, t));
+      setTried(pairingAttempts(reason));
+    }
   };
 
   const goBack = useCallback(() => {
@@ -193,7 +184,6 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
       setTried([]);
     }
     setLocalError("");
-    setPasteEmpty(false);
     setNavDir("back");
     setStep("choose");
   }, [client, fromExternal]);
@@ -209,8 +199,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
     return () => window.removeEventListener("keydown", onKey);
   }, [step, localBusy, remoteBusy, goBack]);
 
-  const showNetworkTip =
-    Boolean(remoteError) && tried.some((a) => a.why === "pair.tried.unreachable" || a.why === "pair.tried.timeout" || a.why === "pair.tried.notFound");
+  const showNetworkTip = Boolean(remoteError) && pathBlocked(tried);
   // This Mac's service, said once under the two ways in when there is something to say.
   // A running service says nothing: the button goes straight in.
   const localNote = local?.running ? null : local?.waitingMount ? (
@@ -219,24 +208,6 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
     <StatusText tone="warn">{t("onboarding.localNotReady")}</StatusText>
   ) : null;
   const stepAnim = navDir === "forward" ? styles.paneForward : navDir === "back" ? styles.paneBack : null;
-
-  // The menu path is a shade darker: it is what to look for on the host.
-  const [pathBefore, pathAfter] = t("onboarding.remoteHow2", { path: "\u0000" }).split("\u0000");
-  const howTo = [
-    { id: "open", text: t("onboarding.remoteHow1") },
-    {
-      id: "path",
-      text: (
-        <>
-          {pathBefore}
-          <span {...stylex.props(styles.menuPath)}>{t("onboarding.remotePairPath")}</span>
-          {pathAfter}
-        </>
-      ),
-    },
-    { id: "paste", text: t("onboarding.remoteHow3") },
-  ];
-  const [cliBefore, cliAfter] = t("onboarding.remoteCliHint", { command: "\u0000" }).split("\u0000");
 
   // Said before the server is installed: the install button is the consent. One line, or nobody reads it.
   const accessNote = (
@@ -264,7 +235,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
       ) : (
         <OnboardingHead
           title={t(parsedLink ? "onboarding.confirmTitle" : "onboarding.remoteTitle")}
-          subtitle={t(parsedLink ? "onboarding.confirmFingerprintHint" : "onboarding.remoteHostNote")}
+          subtitle={parsedLink ? t("onboarding.confirmFingerprintHint") : undefined}
         />
       )}
 
@@ -459,54 +430,11 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
       {step === "remote" && (
         <div key="remote" {...stylex.props(styles.pane, stepAnim)}>
           {!parsedLink ? (
-            <div key="paste" {...stylex.props(styles.pane)}>
-              <ol {...stylex.props(styles.howTo)}>
-                {howTo.map((item, i) => (
-                  <li key={item.id} {...stylex.props(styles.how)}>
-                    <span {...stylex.props(styles.howNumber)} aria-hidden="true">
-                      {i + 1}
-                    </span>
-                    <span>{item.text}</span>
-                  </li>
-                ))}
-              </ol>
+            <div key="code" {...stylex.props(styles.pane)}>
+              <PairByCode client={client} busy={remoteBusy} clipLink={clipLink} onPair={pairWith} onLink={setLink} />
 
-              <div {...stylex.props(styles.linkRow)}>
-                <TextField
-                  ref={remoteInputRef}
-                  size="lg"
-                  xstyle={styles.linkField}
-                  value={link}
-                  onChange={(e) => {
-                    setLink(e.target.value);
-                    setPasteEmpty(false);
-                    setRemoteError("");
-                    setTried([]);
-                    if (fromExternal) {
-                      client.consumePairLink();
-                      setFromExternal(false);
-                    }
-                  }}
-                  clearable
-                  onClear={() => {
-                    setLink("");
-                    setRemoteError("");
-                    setTried([]);
-                  }}
-                  spellCheck={false}
-                  placeholder={t("pair.placeholder")}
-                  aria-label={t("onboarding.remoteHow3")}
-                  inputXstyle={sharedStyles.mono}
-                  hint={clipLink ? <StatusText tone="ok">{t("onboarding.clipboardFound")}</StatusText> : undefined}
-                  error={invalidDraft ? t("pair.badLink") : pasteEmpty ? t("onboarding.remotePasteEmpty") : undefined}
-                />
-                <Button variant={clipLink ? "primary" : "secondary"} xstyle={styles.linkPaste} onClick={() => void pasteLink()}>
-                  {t("onboarding.remotePaste")}
-                </Button>
-              </div>
-
-              {/* No device paired yet: pair from the host Mac's own app, or, on a host without the app, from its checkout.
-                  Folded: most people never need it. It hangs from the column, so opening it moves nothing. */}
+              {/* Where the code is, a row for each kind of computer. The one place that explains, and folded: most
+                  people have the code before them. It hangs from the column, so opening it moves nothing. */}
               <div {...stylex.props(styles.remoteGuide)}>
                 <button
                   type="button"
@@ -524,12 +452,30 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
                 </button>
                 <div {...stylex.props(shellStyles.hang)}>
                   <div id="ob-remote-cli" inert={!cliOpen} {...stylex.props(styles.fold, cliOpen && styles.foldOpen)}>
-                    <p {...stylex.props(styles.remoteGuideParagraph)}>
-                      {cliBefore}
-                      {/* biome-ignore lint/plugin: a command, not interface text */}
-                      <code {...stylex.props(styles.remoteGuideCode)}>node src/cli.ts pair</code>
-                      {cliAfter}
-                    </p>
+                    <div {...stylex.props(styles.remoteGuideBody)}>
+                      <dl {...stylex.props(styles.remoteGuideRows)}>
+                        {/* biome-ignore lint/plugin: a name */}
+                        <dt>Mac</dt>
+                        <dd {...stylex.props(styles.remoteGuideWhere)}>{t("onboarding.remotePairPath")}</dd>
+                        {/* biome-ignore lint/plugin: a name */}
+                        <dt>Linux</dt>
+                        <dd {...stylex.props(styles.remoteGuideWhere)}>
+                          <code {...stylex.props(styles.remoteGuideCode)}>
+                            {/* biome-ignore lint/plugin: a command, not interface text */}
+                            gooko-server pair
+                          </code>
+                        </dd>
+                        <dt>{t("onboarding.remoteHintNew")}</dt>
+                        <dd {...stylex.props(styles.remoteGuideWhere, styles.remoteGuideLinks)}>
+                          <a href={DOWNLOAD_URL} target="_blank" rel="noopener noreferrer" {...stylex.props(styles.noteLink)}>
+                            {t("onboarding.remoteHintDownload")}
+                          </a>
+                          <a href={SERVER_GUIDE_URL} target="_blank" rel="noopener noreferrer" {...stylex.props(styles.noteLink)}>
+                            {t("onboarding.remoteHintInstall")}
+                          </a>
+                        </dd>
+                      </dl>
+                    </div>
                   </div>
                 </div>
               </div>

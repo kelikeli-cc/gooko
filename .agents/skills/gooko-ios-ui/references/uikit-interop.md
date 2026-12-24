@@ -6,7 +6,7 @@ Read this only when touching `UIViewRepresentable`, `ChatHistoryController`, `Ch
 ## 1. Choosing SwiftUI vs UIKit
 
 - **Use SwiftUI** for screens, navigation, settings, sheets, toolbars, and short lists (`HomeShellView`, `PairingView`,
-  `ConnectionSettingsView`, `NewSessionSheet`, `SessionDetailSheet`, `AttachSheet`).
+  `ConnectionSettingsView`, `NewTaskSheet`, `SessionDetailSheet`, `AttachSheet`).
 - **Keep UIKit / CoreText** for the chat timeline (`apps/ios/Gooko/Features/Chat/List/`) and the pasteable multiline
   composer (`apps/ios/Gooko/Features/Chat/PasteableComposerTextView.swift`) where exact scroll-pinning, off-main bitmap
   rendering, and IME/image-paste responder hooks matter.

@@ -72,13 +72,8 @@ describe("desktop updater", () => {
     assert.equal(isNewerDesktopRelease(cur, { version: "0.1.0", build: 3, arch: "arm64", platform: "darwin" }), true);
     assert.equal(isNewerDesktopRelease(cur, { version: "0.1.1", build: 1, arch: "arm64", platform: "darwin" }), true);
     assert.equal(isNewerDesktopRelease(cur, { version: "0.1.0", build: 5, arch: "x64", platform: "darwin" }), false);
-    // A prerelease comes before its release, whatever the builds: a beta tester gets the release, a hotfix of the
-    // version before is not offered over the next one's beta.
-    const beta = { version: "0.2.0-beta.1", build: 204, arch: "arm64", platform: "darwin" };
-    assert.equal(isNewerDesktopRelease(beta, { version: "0.2.0", build: 205, arch: "arm64", platform: "darwin" }), true);
-    assert.equal(isNewerDesktopRelease(beta, { version: "0.2.0-beta.2", build: 205, arch: "arm64", platform: "darwin" }), true);
-    assert.equal(isNewerDesktopRelease(beta, { version: "0.1.2", build: 208, arch: "arm64", platform: "darwin" }), false);
-    assert.equal(isNewerDesktopRelease({ ...beta, version: "0.2.0" }, { version: "0.2.0-beta.3", build: 209, arch: "arm64", platform: "darwin" }), false);
+    // A hotfix of the version before, built later.
+    assert.equal(isNewerDesktopRelease({ ...cur, version: "0.2.0", build: 204 }, { version: "0.1.2", build: 208, arch: "arm64", platform: "darwin" }), false);
 
     assert.equal(
       releaseAssetUrl("https://releases.example.com/Gooko-darwin-arm64.zip", "0.1.0-3"),
@@ -173,6 +168,36 @@ describe("desktop updater", () => {
       }
     } finally {
       rmSync(deltaRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("goes on answering the window while a delta update copies the installed app", async () => {
+    const root = mkdtempSync(join(tmpdir(), "gooko-delta-loop-"));
+    try {
+      const app = join(root, "Gooko.app");
+      mkdirSync(app);
+      for (let i = 0; i < 40; i++) writeFileSync(join(app, `lib-${i}`), Buffer.alloc(1024 * 1024, i));
+      const manifestPath = join(root, "Gooko.delta.json");
+      buildDeltaPack(app, join(root, "Gooko.pack"), manifestPath);
+      // An unchanged app downloads nothing, so nothing but the file work can let other events in.
+      let turns = 0;
+      let next: NodeJS.Immediate;
+      const count = () => {
+        turns += 1;
+        next = setImmediate(count);
+      };
+      next = setImmediate(count);
+      await applyDeltaUpdate({
+        manifest: JSON.parse(readFileSync(manifestPath, "utf8")),
+        currentAppDir: app,
+        stagedAppDir: join(root, "staged", "Gooko.app"),
+        packUrl: `${RELEASE_HOST}/Gooko.pack`,
+        signal: new AbortController().signal,
+        net: { fetch: () => assert.fail("an unchanged app downloads nothing") },
+      }).finally(() => clearImmediate(next));
+      assert.ok(turns >= 40, `the main process handled other events ${turns} times while 40 files were copied`);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 

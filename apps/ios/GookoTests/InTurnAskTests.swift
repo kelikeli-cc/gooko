@@ -33,7 +33,7 @@ struct InTurnAskTests {
                 #"""
                 [{"seq":1,"id":"a1","timestamp":1000,"kind":"assistant","expectingTools":true,"parts":[{"type":"text","text":"One thing first."},{"type":"tool_call","callId":"ask-3","name":"ask_user","args":{},"step":{"verb":"ask","activity":"ask"},"questions":[{"id":"ask-3:0","callId":"ask-3","index":0,"question":"Which branch?","kind":"decision","multiSelect":false,"options":[]}]}]},
                  {"seq":2,"id":"r2","timestamp":61000,"kind":"tool_result","callId":"ask-3","toolName":"ask_user","isError":false,"durationMs":60000,"answers":[{"question":"Which branch?","answer":"dev"}]},
-                 {"seq":3,"id":"a3","timestamp":64000,"kind":"assistant","parts":[{"type":"text","text":"On dev."}]}]
+                 {"seq":3,"id":"a3","timestamp":64000,"turnMs":3000,"kind":"assistant","parts":[{"type":"text","text":"On dev."}]}]
                 """#.utf8))
         var results: [String: ToolResultSummary] = [:]
         for entry in entries {
@@ -44,14 +44,14 @@ struct InTurnAskTests {
         let assistants = entries.compactMap { entry -> ProjectedAssistantEntry? in
             if case .assistant(let a) = entry { a } else { nil }
         }
-        let turn = try #require(MessageParser.buildAssistantTurn(from: assistants, toolResults: results, triggerMs: 0))
+        let turn = try #require(MessageParser.buildAssistantTurn(from: assistants, toolResults: results))
         guard case .assistant(_, _, _, _, _, let durationMs, _, _, let asks) = turn else {
             Issue.record("no turn")
             return
         }
         let dev = [AnsweredItem(question: "Which branch?", answer: "dev")]
         #expect(asks == TurnAsks(asked: true, answered: dev))
-        // From the first message to the last, less the minute it waited on its person.
+        // As the server counted it on the last message: less the minute it waited on its person.
         #expect(durationMs == 3_000)
 
         let rows = ChatRow.rows(items: [turn], draft: [], isGenerating: false)

@@ -1,0 +1,40 @@
+import Foundation
+import Intents
+import Testing
+
+@testable import Gooko
+
+@MainActor
+struct SystemEntryTests {
+    @Test func theConversationOnScreenIsHandedOffByIdAlone() throws {
+        let handoff = HandoffActivity()
+        handoff.show("main_a")
+        let activity = try #require(handoff.current)
+        #expect(HandoffActivity.conversationId(in: activity) == "main_a")
+        #expect(activity.userInfo?.count == 1)
+        #expect(activity.title == nil)
+        #expect(!activity.isEligibleForSearch)
+
+        handoff.show("main_a")
+        #expect(handoff.current === activity)
+        handoff.show(nil)
+        #expect(handoff.current == nil)
+    }
+
+    @Test func anActivityWithoutAUsableConversationOpensNothing() {
+        let activity = NSUserActivity(activityType: HandoffActivity.type)
+        #expect(HandoffActivity.conversationId(in: activity) == nil)
+        activity.userInfo = ["conversationId": String(repeating: "x", count: 201)]
+        #expect(HandoffActivity.conversationId(in: activity) == nil)
+    }
+
+    @Test func aShareGoesToItsOwnChatOnce() {
+        let state = AppState(storage: InMemoryPairingStorage(pairing: nil))
+        state.pendingShares = ["main_a", "assistant_a_b"].map {
+            SharedItem(id: "to-\($0)", conversationId: $0, text: "", files: [], createdAt: Date())
+        }
+        #expect(state.takeShares(for: "main_a").map(\.id) == ["to-main_a"])
+        #expect(state.takeShares(for: "main_a").isEmpty)
+        #expect(state.pendingShares.map(\.conversationId) == ["assistant_a_b"])
+    }
+}

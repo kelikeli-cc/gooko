@@ -37,9 +37,13 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
     var onContinue: () -> Void = {}
     /// The `Dock.next` call a quick reply was just sent for: its buttons stay away unless the send fails.
     var quickReplySent: String?
-    var onSelectText: (String) -> Void = { _ in }
+    var onSelectText: (ChatPresentedText) -> Void = { _ in }
+    /// Nil while there is nothing to reply with (a read-only conversation, a queued message being edited).
+    var onQuote: ((MessageQuote) -> Void)?
+    var onOpenQuote: (Int) -> Void = { _ in }
     var onSaveAsTask: (String) -> Void = { _ in }
-    var onCopied: () -> Void = {}
+    /// Says in a word that something was done (copied, saved).
+    var onDone: (String) -> Void = { _ in }
 
     private let listLayout = ChatListLayout()
     lazy var collectionView = UICollectionView(frame: .zero, collectionViewLayout: listLayout)
@@ -1078,9 +1082,11 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         floatingDatePill.show(text: text)
     }
 
-    func notifyCopied() {
+    func notifyCopied() { notifyDone(L10n.t("common.copied")) }
+
+    func notifyDone(_ message: String) {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        onCopied()
+        onDone(message)
     }
 
     private func reportEdges() {
@@ -1121,21 +1127,13 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         {
             let local = cell.rowView.convert(point, from: collectionView)
             contextMenuPreview = (indexPath, local)
-            // Long-pressing an image shows image-only actions (never text selection from a sibling text bubble).
+            // Long-pressing an image or a file's chip shows its own actions (never those of a sibling text bubble).
             if let imageView = cell.rowView.imageNode(at: local) {
-                guard let image = imageView.currentImage else { return nil }
-                return UIContextMenuConfiguration(actionProvider: { [weak self] _ in
-                    UIMenu(children: [
-                        UIAction(title: L10n.t("media.copyImage"), image: UIImage(systemName: "doc.on.doc")) { _ in
-                            UIPasteboard.general.image = image
-                            self?.notifyCopied()
-                        },
-                        UIAction(title: L10n.t("common.share"), image: UIImage(systemName: "square.and.arrow.up")) {
-                            _ in
-                            self?.shareItem(image)
-                        },
-                    ])
-                })
+                guard let node = imageView.shownNode else { return nil }
+                return UIContextMenuConfiguration(actionProvider: { [weak self] _ in self?.mediaMenu(node) })
+            }
+            if let file = layout.file(at: local) {
+                return UIContextMenuConfiguration(actionProvider: { [weak self] _ in self?.fileMenu(file) })
             }
             region = layout.regions.first { $0.rect.insetBy(dx: -4, dy: -4).contains(local) }
             tappedLink = cell.rowView.link(at: local).flatMap { ChatMention.conversationId(from: $0) == nil ? $0 : nil }
@@ -1146,45 +1144,23 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
         return UIContextMenuConfiguration(actionProvider: { [weak self] _ in
             var children: [UIMenuElement] = []
             if let link = tappedLink, let menu = self?.linkMenu(link, rowId: row.id) { children.append(menu) }
-            if let region, region.text != row.copyableText {
+            if let self, let region, region.text != row.copyableText {
                 children.append(
                     UIMenu(
                         title: region.title, options: .displayInline,
-                        children: [
-                            UIAction(
-                                title: L10n.t("chat.context.copySection"), image: UIImage(systemName: "doc.on.doc")
-                            ) { _ in
-                                UIPasteboard.general.string = region.text
-                                self?.notifyCopied()
-                            },
-                            UIAction(
-                                title: L10n.t("chat.selectText"), image: UIImage(systemName: "selection.pin.in.out")
-                            ) { _ in self?.onSelectText(region.text) },
-                            UIAction(
-                                title: L10n.t("tasks.new"), image: UIImage(systemName: "square.and.pencil")
-                            ) { _ in self?.onSaveAsTask(region.text) },
-                        ]))
+                        children: textActions(
+                            region.text, quoting: region.text, of: row, copyTitle: L10n.t("chat.context.copySection"))))
             }
-            if let text = row.copyableText {
+            if let self, let text = row.copyableText {
+                let share = UIAction(
+                    title: L10n.t("common.share"), image: UIImage(systemName: "square.and.arrow.up")
+                ) { [weak self] _ in self?.shareItem(text) }
                 children.append(
                     UIMenu(
                         options: .displayInline,
-                        children: [
-                            UIAction(title: L10n.t("chat.context.copyAll"), image: UIImage(systemName: "doc.on.doc")) {
-                                _ in
-                                UIPasteboard.general.string = text
-                                self?.notifyCopied()
-                            },
-                            UIAction(
-                                title: L10n.t("chat.selectText"), image: UIImage(systemName: "selection.pin.in.out")
-                            ) { _ in self?.onSelectText(text) },
-                            UIAction(
-                                title: L10n.t("tasks.new"), image: UIImage(systemName: "square.and.pencil")
-                            ) { _ in self?.onSaveAsTask(text) },
-                            UIAction(title: L10n.t("common.share"), image: UIImage(systemName: "square.and.arrow.up")) {
-                                _ in self?.shareItem(text)
-                            },
-                        ]))
+                        children: textActions(
+                            text, quoting: row.quotableText ?? text, of: row, copyTitle: L10n.t("chat.context.copyAll"))
+                            + [share]))
             }
             return UIMenu(children: children)
         })
@@ -1269,12 +1245,14 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             UIPasteboard.general.string = text
         case .openImage(let source):
             presentImageViewer(source, from: nil)
-        case .openFile(let fileId, let sourcePath, let displayName, let isDir):
-            openFile(fileId: fileId, sourcePath: sourcePath, displayName: displayName, isDir: isDir)
+        case .openFile(let file):
+            openFile(file)
         case .openConversation(let conversationId):
             appState.pendingMentionConversationId = conversationId
         case .quickReply(let callId, let label):
             sendQuickReply(label, callId: callId)
+        case .openQuote(let seq):
+            onOpenQuote(seq)
         }
     }
 

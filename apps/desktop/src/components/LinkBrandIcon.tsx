@@ -1,17 +1,44 @@
 // Inline brand & file-type SVG marks (24x24 viewBox, Simple Icons CC0 + geometric file marks).
-// Shared paths & taxonomy match iOS `ChatLinkIcons.swift`.
+// The brands' paths are the same as iOS `ChatLinkIcons.swift`; the files' are read by both from src/shared/file-icons.json. Which link gets which mark is src/shared/link-icons.ts.
 import * as stylex from "@stylexjs/stylex";
 import { mergeStylexClass } from "@/theme/shared.styles";
-import type { LinkIconKind } from "../linkIcons.ts";
+import FILE_ICONS from "../../../../src/shared/file-icons.json";
+import { filePreviewIcon, filePreviewKind } from "../../../../src/shared/file-preview.ts";
+import { asLinkIconKind, type LinkIconKind } from "../../../../src/shared/link-icons.ts";
 
 type BrandTone =
-  "spreadsheet" | "red" | "doc" | "slides" | "archive" | "image" | "atlassian" | "gitlab" | "linear" | "figma" | "slack" | "discord" | "drive" | "sky";
+  | "spreadsheet"
+  | "red"
+  | "doc"
+  | "slides"
+  | "archive"
+  | "image"
+  | "atlassian"
+  | "gitlab"
+  | "linear"
+  | "figma"
+  | "slack"
+  | "discord"
+  | "drive"
+  | "sky"
+  | "code"
+  | "video"
+  | "audio";
 
 interface IconSpec {
   readonly path: string;
   /** StyleX token tone; omit to follow the parent link color (`currentColor`). */
   readonly tone?: BrandTone;
+  /** A second, lighter shape (a page's folded corner). */
+  readonly fold?: string;
 }
+
+/** A file's mark: a page with a folded corner, the kind cut out of it. The iOS app draws the same shapes. */
+const fileMark = (mark: keyof typeof FILE_ICONS.marks, tone: BrandTone): IconSpec => ({
+  path: FILE_ICONS.page + FILE_ICONS.marks[mark],
+  fold: FILE_ICONS.fold,
+  tone,
+});
 
 const ICONS: Record<LinkIconKind, IconSpec> = {
   github: {
@@ -90,43 +117,50 @@ const ICONS: Record<LinkIconKind, IconSpec> = {
     tone: "atlassian",
     path: "M2.5 4.2l11.2 4.6c1.5.6 2.5 2 2.5 3.6v2.1L2.5 9.2V4.2zm4.8 7.5l14.2 5.9-7.4 3.6c-1.7.8-3.8.5-5.2-.8L2.5 14.5l4.8-2.8z",
   },
-  spreadsheet: {
-    tone: "spreadsheet",
-    path: "M5 3h14a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zm-.5 2.5V11H11V5.5H4.5zm8.5 0V11h6.5V5.5H13zM4.5 13v5.5H11V13H4.5zm8.5 0v5.5h6.5V13H13z",
+  bilibili: {
+    tone: "sky",
+    path: "M17.813 4.653h.854c1.51.054 2.769.578 3.773 1.574 1.004.995 1.524 2.249 1.56 3.76v7.36c-.036 1.51-.556 2.769-1.56 3.773s-2.262 1.524-3.773 1.56H5.333c-1.51-.036-2.769-.556-3.773-1.56S.036 18.858 0 17.347v-7.36c.036-1.511.556-2.765 1.56-3.76 1.004-.996 2.262-1.52 3.773-1.574h.774l-1.174-1.12a1.234 1.234 0 0 1-.373-.906c0-.356.124-.658.373-.907l.027-.027c.267-.249.573-.373.92-.373.347 0 .653.124.92.373L9.653 4.44c.071.071.134.142.187.213h4.267a.836.836 0 0 1 .16-.213l2.853-2.747c.267-.249.573-.373.92-.373.347 0 .662.151.929.4.267.249.391.551.391.907 0 .355-.124.657-.373.906zM5.333 7.24c-.746.018-1.373.276-1.88.773-.506.498-.769 1.13-.786 1.894v7.52c.017.764.28 1.395.786 1.893.507.498 1.134.756 1.88.773h13.334c.746-.017 1.373-.275 1.88-.773.506-.498.769-1.129.786-1.893v-7.52c-.017-.765-.28-1.396-.786-1.894-.507-.497-1.134-.755-1.88-.773zM8 11.107c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c0-.373.129-.689.386-.947.258-.257.574-.386.947-.386zm8 0c.373 0 .684.124.933.373.25.249.383.569.4.96v1.173c-.017.391-.15.711-.4.96-.249.25-.56.374-.933.374s-.684-.125-.933-.374c-.25-.249-.383-.569-.4-.96V12.44c.017-.391.15-.711.4-.96.249-.249.56-.373.933-.373Z",
   },
-  pdf: {
-    tone: "red",
-    path: "M6 2h8.5L20 7.5V13H4V4a2 2 0 0 1 2-2zm8 2v4h4l-4-4zM4 15h16v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-5z",
-  },
-  document: {
-    tone: "doc",
-    path: "M6 2h8.5L20 7.5V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 2v4h4l-4-4zM7.5 11.5v1.8h9v-1.8h-9zm0 3.5v1.8h9V15h-9zm0 3.5v1.8h6v-1.8h-6z",
-  },
-  slides: {
-    tone: "slides",
-    path: "M3.5 3.5h17A1.5 1.5 0 0 1 22 5v10.5a1.5 1.5 0 0 1-1.5 1.5H13v2.5h3.5a1 1 0 1 1 0 2h-9a1 1 0 1 1 0-2H11V17H3.5A1.5 1.5 0 0 1 2 15.5V5a1.5 1.5 0 0 1 1.5-1.5zm6 3.5v6.5l5.5-3.25L9.5 7z",
-  },
-  archive: {
-    tone: "archive",
-    path: "M3 3.5h18a1.5 1.5 0 0 1 1.5 1.5v2.5A1.5 1.5 0 0 1 21 9H3A1.5 1.5 0 0 1 1.5 7.5V5A1.5 1.5 0 0 1 3 3.5zm.5 7h17V19a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-8.5zM9 13.5v2h6v-2H9z",
-  },
-  code: {
-    path: "M8.5 6.5L3 12l5.5 5.5 1.5-1.5L6 12l4-4-1.5-1.5zm7 0L14 8l4 4-4 4 1.5 1.5L21 12l-5.5-5.5zM13.2 5l-3.8 14h1.9l3.8-14h-1.9z",
-  },
-  image: {
-    tone: "image",
-    path: "M4.5 3.5h15A2.5 2.5 0 0 1 22 6v12a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 18V6a2.5 2.5 0 0 1 2.5-2.5zm0 2.5v9.2l4-4 3.5 3.5 2.5-2.5 5 5V6h-15zM8.5 8a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z",
-  },
+  spreadsheet: fileMark("spreadsheet", "spreadsheet"),
+  pdf: fileMark("pdf", "red"),
+  document: fileMark("document", "doc"),
+  slides: fileMark("slides", "slides"),
+  archive: fileMark("archive", "archive"),
+  code: fileMark("code", "code"),
+  image: fileMark("image", "image"),
+  video: fileMark("video", "video"),
+  audio: fileMark("audio", "audio"),
 };
 
-export function LinkBrandIcon({ kind, className }: { kind: LinkIconKind; className?: string }) {
-  const spec = ICONS[kind];
+function Mark({ spec, className, size }: { spec: IconSpec; className?: string; size?: number }) {
   return (
-    <svg {...mergeStylexClass(className, stylex.props(!className && styles.inline, spec.tone && toneStyles[spec.tone]))} viewBox="0 0 24 24" aria-hidden="true">
-      <path d={spec.path} fill="currentColor" />
+    <svg
+      {...mergeStylexClass(
+        className,
+        stylex.props(!className && !size && styles.inline, size !== undefined && styles.block, spec.tone && toneStyles[spec.tone]),
+      )}
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      aria-hidden="true"
+    >
+      <path d={spec.path} fill="currentColor" fillRule={spec.fold ? "evenodd" : undefined} />
+      {spec.fold && <path d={spec.fold} fill="currentColor" opacity={0.5} />}
     </svg>
   );
 }
+
+export function LinkBrandIcon({ kind, className }: { kind: LinkIconKind; className?: string }) {
+  return <Mark spec={ICONS[kind]} className={className} />;
+}
+
+/** The mark of a file by its name, else its media type; a plain page for a kind without one. */
+export function FileMark({ name, mediaType, size }: { name: string; mediaType?: string; size: number }) {
+  const kind = asLinkIconKind(filePreviewIcon(filePreviewKind(name, mediaType)));
+  return <Mark spec={kind ? ICONS[kind] : PLAIN_PAGE} size={size} />;
+}
+
+const PLAIN_PAGE: IconSpec = { path: FILE_ICONS.page, fold: FILE_ICONS.fold, tone: "code" };
 
 const styles = stylex.create({
   inline: {
@@ -136,6 +170,10 @@ const styles = stylex.create({
     marginLeft: "0.2em",
     marginRight: "0.3em",
     verticalAlign: "-0.15em",
+    flexShrink: 0,
+  },
+  block: {
+    display: "block",
     flexShrink: 0,
   },
 });
@@ -155,4 +193,7 @@ const toneStyles = stylex.create({
   discord: { color: "var(--link-icon-discord)" },
   drive: { color: "var(--link-icon-drive)" },
   sky: { color: "var(--link-icon-sky)" },
+  code: { color: "var(--link-icon-code)" },
+  video: { color: "var(--link-icon-video)" },
+  audio: { color: "var(--link-icon-audio)" },
 });

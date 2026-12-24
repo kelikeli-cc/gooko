@@ -23,6 +23,8 @@ public final class AppState {
     public internal(set) var projects: [ProjectInfo] = []
     public internal(set) var assistants: [AssistantInfo] = [] { didSet { prewarmAvatars() } }
     public let board = TaskBoard()
+    /// What the app icon counts, as the server last said (`welcome`, then `badge`).
+    var iconBadge: Int?
     public private(set) var hostInfo: HostInfo?
     public internal(set) var selfInfo: ClientSelfInfo?
     public private(set) var onlineDevices: [OnlineDeviceInfo] = []
@@ -32,8 +34,14 @@ public final class AppState {
     public var pendingDeepLinkConversationId: String?
     /// A tapped mention chip: the conversation to go to from the one on screen (`HomeRoute.afterMention`).
     public var pendingMentionConversationId: String?
+    /// The new-task sheet was asked for from outside the app (`SystemEntry`).
+    var pendingNewTask = false
+    /// Shared from other apps, until their chat's composer takes them (`SharedContentReceiver`).
+    var pendingShares: [SharedItem] = []
     public var isPairing = false
     public var pairingError: String?
+    /// What the server answered the last pairing with, when it refused it; nil when it was not reached.
+    private(set) var pairingRefusal: TransportError?
 
     public let fileCache = FileCache()
     public let historyCache: HistoryCacheStore
@@ -62,7 +70,9 @@ public final class AppState {
     @ObservationIgnored var viewModels: [String: ConversationViewModel] = [:]
     @ObservationIgnored private var lruOrder: [String] = []
     /// Ordered, ref-counted stack of active conversation views so same-conversation jumps and transitions keep the newest ID on top.
-    @ObservationIgnored var subscriptionStack: [String] = []
+    @ObservationIgnored var subscriptionStack: [String] = [] {
+        didSet { handoff.show(activeConversationId) }
+    }
     @ObservationIgnored var cursors: [String: ConversationCursor] = [:]
     @ObservationIgnored var awaitingSnapshot = Set<String>()
     /// Every request for older history, kept until it is answered or the history it was for changes.
@@ -100,6 +110,9 @@ public final class AppState {
     /// Per-conversation in-flight `mark_read` watermarks so intermediate broadcasts don't flicker or swallow newer replies.
     @ObservationIgnored var pendingMarkReads: [String: PendingMarkRead] = [:]
     @ObservationIgnored var markReadGeneration: UInt64 = 0
+    @ObservationIgnored let handoff = HandoffActivity()
+    /// Taken from `pendingShares`, and perhaps not out of the inbox yet.
+    @ObservationIgnored var takenShares: Set<String> = []
 
     private static let statusGrace: Duration = .milliseconds(1200)
     /// Away this long, the host has dropped the silent socket (it pings every 25 s): reconnect instead of probing.
@@ -117,19 +130,20 @@ public final class AppState {
         self.historyCache = historyCache
         self.draftStore = draftStore
         self.backgroundTasks = backgroundTasks
-        self.draftStore.cloudPusher = { [weak self] conversation, text, updatedAt, files in
+        self.draftStore.cloudPusher = { [weak self] conversation, draft in
             guard let self, self.connectionStatus == .connected else { return false }
-            let fileIds: [JSONValue] = files.map { file in
+            let fileIds: [JSONValue] = (draft.files ?? []).map { file in
                 var obj: [String: JSONValue] = ["id": .string(file.id)]
                 if !file.name.isEmpty { obj["name"] = .string(file.name) }
                 return .object(obj)
             }
-            let params: [String: JSONValue] = [
+            var params: [String: JSONValue] = [
                 "conversation": .string(conversation),
-                "text": .string(text),
-                "updatedAt": .number(updatedAt),
+                "text": .string(draft.text),
+                "updatedAt": .number(draft.updatedAt),
                 "fileIds": .array(fileIds),
             ]
+            if let quote = draft.quote { params["quote"] = quote.json }
             return (try? await self.request(method: "save_draft", params: params, timeout: .seconds(8))) != nil
         }
     }
@@ -137,6 +151,7 @@ public final class AppState {
     public func bootstrap() {
         guard !started else { return }
         started = true
+        discardExports()
 
         // `connection.events` is created eagerly in `GookoConnection.init()`, eliminating startup drops.
         let stream = connection.events
@@ -152,6 +167,7 @@ public final class AppState {
                 self.pairing = saved
                 initialPairing = saved
                 loadHomeCache()
+                collectShares()
                 // Start quiet: the cached list is on screen, and "连接中…" appears only if connecting takes a while.
                 self.presentedStatus = .connected
                 self.connectionStatus = .connecting
@@ -201,11 +217,21 @@ public final class AppState {
     }
 
     public func pair(with link: SafePairingLink) async {
+        await pair { try await self.connection.pair(link: link, deviceName: $0) }
+    }
+
+    /// Pairs with the 6 digits a computer shows, at its address.
+    public func pair(digits: String, at url: String) async {
+        await pair { try await self.connection.pair(digits: digits, at: url, deviceName: $0) }
+    }
+
+    private func pair(_ redeem: @escaping @MainActor (_ deviceName: String) async throws -> StoredPairing) async {
         guard !isPairing else { return }
         pairingGeneration &+= 1
         let gen = pairingGeneration
         isPairing = true
         pairingError = nil
+        pairingRefusal = nil
 
         let deviceName = UIDevice.current.name
         let task = Task { @MainActor in
@@ -217,7 +243,7 @@ public final class AppState {
             }
             do {
                 let stored = try await PairingPermissionRetry.run {
-                    try await self.connection.pair(link: link, deviceName: deviceName)
+                    try await redeem(deviceName)
                 }
                 try Task.checkCancellation()
                 guard self.pairingGeneration == gen else { return }
@@ -226,6 +252,7 @@ public final class AppState {
                 self.pairing = stored
                 self.pendingPairLink = nil
                 self.pendingDeepLinkConversationId = nil
+                self.pendingNewTask = false
                 PushBridge.shared.consumePendingConversationId()
                 self.connectionStatus = .connecting
                 await self.connection.start(with: stored)
@@ -234,6 +261,9 @@ public final class AppState {
             } catch {
                 guard self.pairingGeneration == gen, !Task.isCancelled else { return }
                 self.pairingError = error.localizedDescription
+                if let refusal = error as? TransportError, case .pairingFailed = refusal {
+                    self.pairingRefusal = refusal
+                }
             }
         }
         pairingTask = task
@@ -293,9 +323,11 @@ public final class AppState {
         failAllPendingOperations(reason: L10n.t("error.transport.disconnected"))
         try? storage.delete()
         pushManager.clearLocalState()
+        iconBadge = nil
         pendingDeepLinkConversationId = nil
         PushBridge.shared.consumePendingConversationId()
         forgetRecentAssistants()
+        withdrawAssistants()
         pairing = nil
         activeURL = nil; activeRouteKind = nil; rttMs = nil
         conversations = []; projects = []; assistants = []; board.clear(cacheURL?.appendingPathExtension("tasks"))
@@ -321,6 +353,7 @@ public final class AppState {
         let fCache = fileCache
         Task.detached(priority: .utility) { await fCache.clearAll() }
         AvatarImages.shared.clearAll()
+        discardExports()
         PinnedHTTPSClient.resetSessions()
         draftStore.clearAll()
         connectionStatus = .unpaired
@@ -523,7 +556,7 @@ public final class AppState {
             return .notSent(L10n.t("error.notConnected"))
         }
 
-        return await withTaskCancellationHandler {
+        let result = await withTaskCancellationHandler {
             await withCheckedContinuation { cont in
                 if let existing = pendingCommands.removeValue(forKey: key) {
                     existing.timeoutTask.cancel()
@@ -559,6 +592,11 @@ public final class AppState {
                 pending.continuation.resume(returning: .unknown(L10n.t("error.waitCancelled")))
             }
         }
+        switch result {
+        case .accepted, .duplicate: noteAccepted(command, in: id)
+        case .failed, .notSent, .unknown: break
+        }
+        return result
     }
 
     public func request(
@@ -631,6 +669,7 @@ public final class AppState {
             if unpairing && status == .revoked { return }
             if status == .revoked {
                 pushManager.clearLocalState()
+                iconBadge = nil
                 let fCache = fileCache
                 Task.detached(priority: .utility) { await fCache.clearAll() }
                 AvatarImages.shared.clearAll()
@@ -678,7 +717,9 @@ public final class AppState {
             setConversations(payload.conversations)
             projects = payload.projects
             assistants = payload.assistants ?? []
-            board.set(payload.tasks ?? [], payload.suggestions ?? [], cache: taskCacheURL)
+            board.set(
+                payload.tasks ?? [], payload.suggestions ?? [], counts: payload.taskCounts, cache: taskCacheURL)
+            iconBadge = payload.badge
             syncPushBadgeCount()
             hostInfo = payload.host
             selfInfo = payload.selfInfo
@@ -714,14 +755,14 @@ public final class AppState {
                 )
             }
 
-        case .draft(let conversation, let text, let updatedAt, let files):
+        case .draft(let conversation, let draft):
             draftStore.applyRemoteDraft(
-                conversation: conversation, text: text, updatedAt: updatedAt, files: files)
+                conversation: conversation, text: draft.text, updatedAt: draft.updatedAt, files: draft.files ?? [],
+                quote: draft.quote)
 
         case .conversations(let list):
             setConversations(list)
             scheduleHomeCacheSave()
-            syncPushBadgeCount()
 
         case .projects(let list):
             projects = list
@@ -731,9 +772,11 @@ public final class AppState {
             assistants = list
             scheduleHomeCacheSave()
 
-        case .tasks(let list, let suggested):
-            board.set(list, suggested, cache: taskCacheURL)
-            // The icon's badge counts tasks stopped on the person, so it follows the list too.
+        case .tasks(let list, let suggested, let counts):
+            board.set(list, suggested, counts: counts, cache: taskCacheURL)
+
+        case .badge(let count):
+            iconBadge = count
             syncPushBadgeCount()
 
         case .response(let key, let result, let error):

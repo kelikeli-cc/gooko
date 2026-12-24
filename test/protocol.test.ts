@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import WebSocket from "ws";
 import { ConversationHost } from "../src/conversations.ts";
-import { fitProjectedEntry, fitProjectedPage } from "../src/entry-projection.ts";
+import { fitProjectedEntry, fitProjectedPage } from "../src/entry-projection-fit.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import { type LiveDraft, MIN_CLIENT_PROTOCOL, PROTOCOL_VERSION, type ServerMessage } from "../src/protocol.ts";
 import { parseMessage, startServer } from "../src/server.ts";
@@ -201,13 +201,13 @@ test("an app below the protocol window is welcomed and answered, but sent no con
   const none = () => () => undefined;
   const gooko = {
     handle: async (method: string) => (method === "history_around" ? around : {}),
-    tasks: { watch: none, tasks: { list: () => [] } },
+    tasks: { watch: none, blockedSeen: () => 0, tasks: { list: () => [] } },
     projects: () => [],
     assistants: () => [],
     watchProjects: none,
     watchAssistants: none,
     hostActivity: { agentAlone: none },
-    push: { hostPushInfo: none, clientPushStatus: none, onPresenceChanged: none, cleanupUser: none, sweepOrphans: none },
+    push: { badgeOf: () => 0, hostPushInfo: none, clientPushStatus: none, onPresenceChanged: none, cleanupUser: none, sweepOrphans: none },
     reads: { presenceChanged: none },
   };
   const server = await startServer({ host, store, tls, port, bind: "127.0.0.1", gooko: gooko as never });

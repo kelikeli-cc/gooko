@@ -14,7 +14,8 @@ export type Access = "conversation" | "schedule" | "device" | "project" | "self"
  * Which handler answers (src/gooko/requests.ts lists them); `connection`: src/server.ts itself, for what needs the
  * socket (pairing, presence, drafts, the update card).
  */
-export type MethodArea = "connection" | "core" | "sessions" | "projects" | "routines" | "tasks" | "skills" | "mcp" | "settings" | "push" | "secrets";
+export type MethodArea =
+  "connection" | "core" | "sessions" | "projects" | "routines" | "tasks" | "skills" | "mcp" | "settings" | "macApps" | "push" | "secrets";
 
 export interface MethodSpec {
   readonly area: MethodArea;
@@ -25,9 +26,9 @@ export interface MethodSpec {
 
 export const METHODS = {
   search: { area: "core", access: "self" },
+  conversation_records: { area: "core", access: "conversation" },
   history_around: { area: "core", access: "conversation" },
   create_session: { area: "sessions", access: "self", mutating: true },
-  list_assistants: { area: "core", access: "self" },
   save_assistant: { area: "core", access: "self", mutating: true },
   delete_assistant: { area: "core", access: "self", mutating: true },
   mark_read: { area: "core", access: "conversation" },
@@ -78,6 +79,10 @@ export const METHODS = {
   save_settings: { area: "settings", access: "self", mutating: true },
   get_automation_status: { area: "settings", access: "self" },
   save_automation_settings: { area: "settings", access: "owner", mutating: true },
+  get_mac_apps: { area: "macApps", access: "owner" },
+  save_mac_apps: { area: "macApps", access: "owner", mutating: true },
+  grant_mac_app: { area: "macApps", access: "owner", mutating: true },
+  distrust_shortcut: { area: "macApps", access: "owner", mutating: true },
   check_proxy: { area: "settings", access: "owner" },
   model_auth: { area: "settings", access: "owner" },
   setup_status: { area: "settings", access: "owner" },
@@ -90,7 +95,6 @@ export const METHODS = {
   browser_stop: { area: "settings", access: "self" },
   computer_install: { area: "settings", access: "owner", mutating: true },
   computer_grant: { area: "settings", access: "owner", mutating: true },
-  computer_check_permissions: { area: "settings", access: "self" },
   create_pairing: { area: "connection", access: "self" },
   rename_device: { area: "core", access: "device", mutating: true },
   revoke_device: { area: "core", access: "device", mutating: true },
@@ -119,9 +123,7 @@ export const METHODS = {
   members: { area: "connection", access: "owner" },
   gooko_identity: { area: "connection", access: "self" },
   register_push: { area: "push", access: "self", mutating: true },
-  unregister_push: { area: "push", access: "self", mutating: true },
   set_client_state: { area: "connection", access: "self" },
-  save_push_config: { area: "push", access: "owner", mutating: true },
   test_push: { area: "push", access: "self" },
 } as const satisfies Record<string, MethodSpec>;
 

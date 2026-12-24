@@ -20,7 +20,14 @@ test("i18n:check holds the iOS copy rules the iOS tests hold: no middle dot, a s
   const repo = fileURLToPath(new URL("..", import.meta.url));
   const dir = mkdtempSync(join(tmpdir(), "gooko-i18n-"));
   try {
-    for (const path of ["scripts/i18n.mjs", "src", "apps/desktop/src", "apps/desktop/electron/main-text.ts", "apps/ios/Gooko"]) {
+    for (const path of [
+      "scripts/i18n.mjs",
+      "src",
+      "apps/desktop/src",
+      "apps/desktop/electron/main-text.ts",
+      "apps/ios/Gooko",
+      "apps/ios/GookoShareExtension",
+    ]) {
       cpSync(join(repo, path), join(dir, path), { recursive: true });
     }
     const strings = (lang: string) => join(dir, `apps/ios/Gooko/Resources/${lang}.lproj/Localizable.strings`);

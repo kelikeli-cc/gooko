@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { conversationSessionDir, type GookoHome } from "./home.ts";
 
-const GOOKO_SKILLS = fileURLToPath(new URL("../skills/", import.meta.url));
+export const GOOKO_SKILLS = fileURLToPath(new URL("../skills/", import.meta.url));
 /** agent-browser's bundled skills that apply to Gooko's work. */
 const BROWSER_SKILLS = ["core", "electron", "dogfood"];
 
@@ -48,10 +48,17 @@ export function builtinSkillDirs(): readonly { readonly dir: string; readonly la
   return out;
 }
 
-/** `--skill` arguments every conversation gets (plus a project's own skills for its sessions). */
-export function sharedSkillArgs(home: GookoHome, projectId?: string): string[] {
-  const dirs = [GOOKO_SKILLS, ...automation().browserSkills, join(home.root, "shared", "skills")];
-  if (projectId) dirs.push(join(home.root, "projects", projectId, "skills"));
+export const projectSkillsDir = (home: Pick<GookoHome, "root">, projectId: string): string => join(home.root, "projects", projectId, "skills");
+
+/** `--skill` arguments of a conversation, first the ones used when names clash (extensions/skill-precedence.ts): its project's, the person's own, the shared and the built-in ones. */
+export function skillArgs(home: GookoHome, gookoDir: string, projectId?: string): string[] {
+  const dirs = [
+    ...(projectId ? [projectSkillsDir(home, projectId)] : []),
+    join(gookoDir, "skills"),
+    join(home.root, "shared", "skills"),
+    GOOKO_SKILLS,
+    ...automation().browserSkills,
+  ];
   return dirs.filter(isDir).flatMap((dir) => ["--skill", dir]);
 }
 

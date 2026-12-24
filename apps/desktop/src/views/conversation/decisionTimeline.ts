@@ -24,7 +24,6 @@ export interface TurnDecisionLinks {
   readonly absorbedAnswerIds: ReadonlySet<string>;
   readonly absorbedToTurnId: ReadonlyMap<string, string>;
   readonly absorbedSendingKeys: ReadonlySet<string>;
-  readonly triggerTimestampByTurnId: ReadonlyMap<string, number>;
 }
 
 function isAbsorbableAnswerEntry(entry: ProjectedUserEntry): boolean {
@@ -46,7 +45,6 @@ export function linkTurnDecisions(
   const absorbedIds = new Set<string>();
   const absorbedMap = new Map<string, string>();
   const absorbedSending = new Set<string>();
-  const triggerMap = new Map<string, number>();
   /** Turns a message of the person's answered (not only the turn's own cards, answered while it waited). */
   const pairedTurns = new Set<string>();
 
@@ -75,10 +73,6 @@ export function linkTurnDecisions(
     if (inTurn.length > 0) {
       answersMap.set(item.id, inTurn);
       absorbedAnswersMap.set(item.id, inTurn);
-    }
-    const prev = items[i - 1];
-    if (prev && (prev.kind === "user" || prev.kind === "notice" || prev.kind === "trigger") && typeof prev.entry.timestamp === "number") {
-      triggerMap.set(item.id, prev.entry.timestamp);
     }
     // Only pair with the immediately adjacent user reply; never absorb across intervening notices or compaction dividers.
     const next = items[i + 1];
@@ -125,6 +119,5 @@ export function linkTurnDecisions(
     absorbedAnswerIds: absorbedIds,
     absorbedToTurnId: absorbedMap,
     absorbedSendingKeys: absorbedSending,
-    triggerTimestampByTurnId: triggerMap,
   };
 }

@@ -7,17 +7,38 @@ supports.
 
 1. Download `Gooko.dmg` from [Releases](https://github.com/yikZero/gooko/releases), open it and drag Gooko to
    Applications.
-2. Open Gooko and choose **Get started**, then **Install and start**. The app copies the server it carries
+2. Open Gooko and choose **Get started**, then **Install**. The app copies the server it carries
    (`Gooko Server.app`, checked with `codesign`) to `~/.gooko/server/`, writes a LaunchAgent that runs it with its own
    Node, starts it and waits until it answers, then connects to it. macOS says a background item was added: the
-   server starts at login and restarts after a crash. When it starts, the server takes your login shell's `PATH`
-   (`src/login-path.ts`), so a command line tool installed later is found once the server restarts.
+   server starts at login and restarts after a crash.
 3. First-run setup walks through what is still missing, one step at a time: Apple's command line tools (Git), the
    network (a direct connection or an HTTP proxy), a model sign-in and a test message. A step that is already done
    is not shown, and the network step only when this Mac seems to need a proxy (see Network below). Git and the
    sign-in can be skipped; a skipped step stays in Settings → General under **Continue setup**.
 
+To run the server on a Linux machine without the app, see [server.md](server.md).
+
 Other Macs connect to this host by pairing (see Connect the apps below). The app updates itself from Releases (`docs/update.md`).
+
+## Tools some features need
+
+The app carries the server, its Node and Pi's search tools: conversations, memory, routines and the apps work with
+nothing else installed. Some features use tools of their own. First-run setup offers to install Git, and Settings →
+Updates & about → System status checks for Git and has a line for each tool in the table below but Xcode and the
+Android SDK (for `gh`, whether it is signed in); Settings → Browser & computer use installs cua-driver. The other tools
+are used when they are found on the server's `PATH`, which it takes from your login shell when it starts
+(`src/login-path.ts`): a tool installed later is found once the server restarts.
+
+| Feature | Needs |
+|---|---|
+| Coding sessions in Git projects, versioned memory | Git (Apple's command line tools: `xcode-select --install`) |
+| Pull request follow-up (GitHub only) | [GitHub CLI](https://cli.github.com) (`gh`), signed in |
+| Computer control | [cua-driver](https://github.com/trycua/cua) (Settings → Browser & computer use installs it), with Accessibility and Screen Recording allowed |
+| Browser control (a dedicated Chrome per person) | cua-driver and Google Chrome |
+| Reminders, Calendar and Shortcuts (Settings → Integrations, off by default) | The server on a Mac, with access to them allowed when macOS asks |
+| Agents testing web pages and Electron apps | [agent-browser](https://github.com/vercel-labs/agent-browser) |
+| Agents testing on simulators and devices | [agent-device](https://github.com/callstack/agent-device); Xcode for iOS simulators, the Android SDK for Android |
+| Video in conversations (previews, frames for the model) | `ffmpeg` and `ffprobe` |
 
 ## Where your data lives
 
@@ -65,6 +86,8 @@ A server installed from a checkout is removed with `scripts/launchd.sh uninstall
   6 hours while it runs (`apps/desktop/electron/updater.ts`), and the download it names. `GOOKO_RELEASE_FEED` in the
   app's environment replaces the address; set to an empty value, it turns the check off
   (`apps/desktop/electron/public-release.ts`).
+- **A server on its own** ([server.md](server.md)) reads `server.json` of the latest release on GitHub when you check for
+  updates or start one, and downloads the package it names.
 - **Link previews**: when you point at a link in a conversation, the desktop app fetches that page's title, image and
   icon, without cookies and never from a private network address (`apps/desktop/electron/link-preview.ts`).
 - **Test connection** in the proxy setting checks `api.anthropic.com`, `api.openai.com`,
@@ -85,13 +108,14 @@ restart it after a change (Settings → Computer & devices → Advanced → Repa
 |---|---|---|
 | `GOOKO_HTTP_PROXY` | HTTP proxy for model requests; while set, Settings shows it and cannot change it | none (Settings) |
 | `GOOKO_PORT` | port of the client API (wss) | `4801` |
-| `GOOKO_BIND` | address it listens on, instead of the host setting below; while set, Settings shows it and cannot change it, and pairing does not change it | none: the setting (`127.0.0.1` on a new install, `0.0.0.0` on one from before the setting) |
+| `GOOKO_BIND` | address it listens on, instead of the host setting below; while set, Settings shows it and cannot change it, and pairing does not change it | none: the setting (`127.0.0.1` until you let other devices in; a Linux server: [server.md](server.md#who-can-reach-it)) |
 | `GOOKO_IDLE_MINUTES` | a conversation's Pi process is stopped after this long idle | `30` |
 | `GOOKO_LONG_TERM_IDLE_MINUTES` | the same for the long-lived conversations of Gooko and the assistants | `65` |
 | `GOOKO_MAX_PROCESSES` | Pi processes at once; at the limit the least recently used idle one is stopped | `8` |
 | `GOOKO_MAX_RUNNING_SESSIONS` | coding sessions running at once, per person; more wait their turn | `3` |
 | `GOOKO_MODEL` | model (`provider/model`) used instead of the one chosen in Settings | none |
 | `GOOKO_PUBLIC_URLS` | extra addresses for pairing links, comma-separated (`wss://host:4801`); Settings → Computer & devices → Advanced → Remote access URLs does the same | none |
+| `GOOKO_SERVER_FEED` | another feed than the latest release's for a server on its own to update from (`https://…/server.json`) | none |
 | `GOOKO_REQUIRE_MOUNT` | a volume that must be mounted before the server starts (code on an external drive); launchd tries again until it is | none |
 | `GOOKO_VAULT_KEY` | the vault master key (64 hex digits) instead of the Keychain | none |
 | `GOOKO_VAULT_KEY_FILE` | a file holding that key (mode 600; relative to `~/.gooko/server/`) | `server/vault.key` if it exists, else the Keychain |
@@ -175,7 +199,7 @@ does that. To keep the server stopped without uninstalling: `launchctl disable g
 (`KEY=value` lines; see Environment variables above).
 
 A packaged app (`pnpm desktop:package`) carries the server, its own Node and Pi's search tools: on a Mac where no
-server runs, **Get started → Install and start** sets that copy up as the background service, with no
+server runs, **Get started → Install** sets that copy up as the background service, with no
 checkout, Node or pnpm. It copies `Gooko Server.app` to `~/.gooko/server/` and writes the same LaunchAgent; Settings
 → Computer & devices → Advanced → Remove background service takes it away again (the data stays), and Repair background service
 there installs it again. A service installed from a checkout is never touched by the app.
@@ -188,20 +212,24 @@ stays in Settings → General.
 
 - **Desktop app on the host**: `pnpm desktop:dev` (or a packaged build, `pnpm desktop:package`), then choose
   **Get started**.
-- **Other devices**: print a pairing link on the host and open it on the other device, or scan its QR code from the
-  desktop app (Settings → Computer & devices → Pair new device):
+- **Other devices**: type the 6-digit pairing code the host shows, or scan its QR code with the phone. The desktop app
+  shows both (Settings → Computer & devices → Pair new device); in a terminal on the host:
 
   ```bash
   node src/cli.ts pair
   ```
 
+  A Mac on the same network is found by itself while its code can be used; for any other host, type the address shown
+  with the code too. A code works once, within 10 minutes. The command also prints a pairing link, which does the same
+  without typing.
+
   A new install listens on the host alone (`127.0.0.1`), so nothing else on the network can reach it until you want
-  another device to. Making a pairing link for another device (either way above, or inviting a member) turns on the
+  another device to. Making a pairing code for another device (either way above, or inviting a member) turns on the
   host setting `listenOnNetwork` (`~/.gooko/settings.json`), and the server then listens on every interface, at once
   and without dropping the apps already connected. The host's own app ("Get started") does not turn it on. Turn it
   off again in Settings → Computer & devices (Allow other devices to connect) to keep the server to the host; devices paired before can't connect while it
-  is off. An install from before this setting keeps listening on every interface. `GOOKO_BIND` in `gooko.env`
-  overrides the setting; when it keeps the server on `127.0.0.1`, a pairing link is refused with that reason unless a
+  is off. Settings that do not say, or that do not read, keep the server to the host too. `GOOKO_BIND` in `gooko.env`
+  overrides the setting; when it keeps the server on `127.0.0.1`, a pairing code is refused with that reason unless a
   remote access URL (below) leads to the host.
 
   Devices outside your LAN need a private network to the host. A mesh VPN address in `100.64.0.0/10` (the range most

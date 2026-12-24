@@ -5,6 +5,11 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+
+import { isVersion } from "../src/shared/version.ts";
+
+import { COLOR_FILES, colorProblems } from "./colors.mjs";
+
 import { findPrivateWord, privateWords } from "./private-words.mjs";
 
 const { values: cli } = parseArgs({
@@ -166,6 +171,23 @@ if (touchesAny((p) => p === "src/protocol.ts" || p === "apps/ios/Gooko/App/AppId
   }
 }
 
+// The colors the two apps share are one definition, and readable.
+if (touchesAny((p) => COLOR_FILES.includes(p) || p === "scripts/colors.mjs")) {
+  for (const problem of colorProblems()) fail(`colors: ${problem}`);
+}
+
+// Handoff matches the two apps by the activity's type: the desktop's, the one the iOS app offers, and its Info.plist's.
+if (touchesAny((p) => p === "apps/desktop/electron/identity.json" || p === "apps/ios/project.yml" || p.endsWith("/HandoffActivity.swift"))) {
+  const { handoffActivity } = JSON.parse(readFileSync("apps/desktop/electron/identity.json", "utf8"));
+  const offered = /static let type = "([^"]+)"/.exec(readFileSync("apps/ios/Gooko/App/System/HandoffActivity.swift", "utf8"))?.[1];
+  const declared = readFileSync("apps/ios/project.yml", "utf8").includes(`- ${handoffActivity}\n`);
+  if (offered !== handoffActivity || !declared) {
+    fail(
+      `handoff: apps/desktop/electron/identity.json says ${handoffActivity}; HandoffActivity.swift and NSUserActivityTypes in apps/ios/project.yml must too`,
+    );
+  }
+}
+
 // File-size ratchet: keep business modules <= 800 lines (single-read agent context window) while locking existing
 // oversized files to their current ceiling (+30 line bugfix buffer) so debt only shrinks over time.
 // The iOS budgets were raised once when apps/ios adopted swift-format (apps/ios/.swift-format), which wraps long lines.
@@ -189,7 +211,6 @@ const FILE_LINE_BUDGETS = {
   "apps/ios/Gooko/Features/Chat/ChatView.swift": 1083,
   "apps/desktop/src/views/RoutinesSettingsView.tsx": 950,
   "extensions/gooko-bridge.ts": 910,
-  "apps/ios/Gooko/Features/Chat/FullscreenImageViewer.swift": 953,
   "src/browser-control.ts": 880,
   "apps/ios/Gooko/Store/HistoryCacheStore.swift": 860,
   "apps/desktop/src/views/Sidebar.tsx": 860,
@@ -202,7 +223,7 @@ if (isFullRepo) {
 }
 for (const path of activeFiles) {
   if (
-    !/^(src|extensions|apps\/desktop\/src|apps\/desktop\/electron|apps\/ios\/Gooko)\//.test(path) ||
+    !/^(src|extensions|apps\/desktop\/src|apps\/desktop\/electron|apps\/ios\/Gooko(?!Tests)\w*)\//.test(path) ||
     !/\.(ts|tsx|cjs|swift)$/.test(path) ||
     path.startsWith("apps/desktop/src/locales/") ||
     path.startsWith("apps/desktop/src/icons/") ||
@@ -220,16 +241,15 @@ for (const path of activeFiles) {
 
 // Monorepo version parity: Server, Desktop, and iOS MARKETING_VERSION must stay in lockstep; iOS build is positive int.
 if (touchesAny((p) => p === "package.json" || p === "apps/desktop/package.json" || p === "apps/ios/project.yml")) {
-  const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
   const rootVersion = JSON.parse(readFileSync("package.json", "utf8")).version;
   const desktopVersion = JSON.parse(readFileSync("apps/desktop/package.json", "utf8")).version;
   const iosProjectYml = readFileSync("apps/ios/project.yml", "utf8");
   const iosMarketingVersion = iosProjectYml.match(/^\s*MARKETING_VERSION:\s*"?([^"\n]+)"?\s*$/m)?.[1]?.trim();
   const iosBuildVersion = iosProjectYml.match(/^\s*CURRENT_PROJECT_VERSION:\s*"?([^"\n]+)"?\s*$/m)?.[1]?.trim();
-  if (!SEMVER_RE.test(rootVersion ?? "")) fail(`version: root package.json version "${rootVersion}" is not valid semver`);
+  if (!isVersion(rootVersion)) fail(`version: root package.json version "${rootVersion}" is not X.Y.Z`);
   if (rootVersion !== desktopVersion || rootVersion !== iosMarketingVersion) {
     fail(
-      `version: mismatch across server (${rootVersion}), desktop (${desktopVersion}), and iOS MARKETING_VERSION (${iosMarketingVersion}); run \`pnpm version:bump <semver>\` to align`,
+      `version: mismatch across server (${rootVersion}), desktop (${desktopVersion}), and iOS MARKETING_VERSION (${iosMarketingVersion}); run \`pnpm version:bump <X.Y.Z>\` to align`,
     );
   }
   if (!/^[1-9]\d*$/.test(iosBuildVersion ?? "")) {
@@ -326,9 +346,9 @@ for (const path of activeFiles) {
 // Base UI dialogs use `data-modal` (not `aria-modal`); the four existing custom overlays are ratcheted below. The other
 // desktop UI rules of .agents/skills/gooko-ui/SKILL.md are scripts/biome/desktop-ui-rules.grit.
 const ARIA_MODAL_BUDGETS = {
-  "apps/desktop/src/components/ChatVideo.tsx": 1,
   "apps/desktop/src/components/CommandPalette.tsx": 1,
   "apps/desktop/src/components/ImageLightbox.tsx": 1,
+  "apps/desktop/src/components/VideoViewer.tsx": 1,
   "apps/desktop/src/views/ConversationPage.tsx": 1,
 };
 if (isFullRepo) {

@@ -1,4 +1,4 @@
-// What the apps ask about notifications on a phone: registering its token, and the owner's APNs settings and test.
+// What the apps ask about notifications on a phone: registering its token, and a test.
 
 import { clientError } from "../client-errors.ts";
 import { makeParamHelpers, unknownRequest } from "../gooko/helpers.ts";
@@ -24,20 +24,6 @@ export async function handlePushRequest(ctx: GookoRequestContext, method: Method
         keyVersion,
       });
       return { push: status };
-    }
-    case "unregister_push": {
-      ctx.push.unregister(client.deviceId);
-      return { ok: true };
-    }
-    case "save_push_config": {
-      const p8 = str("privateKeyPem");
-      const config = ctx.push.configureDirectApns({
-        keyId: need("keyId"),
-        teamId: need("teamId"),
-        defaultTopic: need("defaultTopic"),
-        ...(p8?.trim() ? { privateKeyPem: p8 } : {}),
-      });
-      return { pushConfig: config };
     }
     case "test_push": {
       const targetDevice = str("deviceId");

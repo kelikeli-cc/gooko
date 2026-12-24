@@ -4,11 +4,10 @@
 import { parseAvatarArt } from "./avatar.ts";
 import { clientError } from "./client-errors.ts";
 import type { AvatarSpec } from "./protocol.ts";
+import { FILE_ID_RE } from "./shared/gooko-uri.ts";
 
 /** Whose avatar: a person's own Gooko, or one of their assistants. */
 export type AvatarOwner = "main" | "assistant";
-
-const FILE_ID = /^[0-9a-f]{64}$/;
 
 /**
  * The avatar `owner` may show, checked. Undefined is its default (Gooko's picture for a person's own Gooko, the
@@ -28,7 +27,7 @@ export function parseAvatarSpec(raw: unknown, owner: AvatarOwner): AvatarSpec | 
     case "art":
       return { kind: "art", art: parseAvatarArt(value.art) };
     case "image":
-      if (typeof value.fileId === "string" && FILE_ID.test(value.fileId)) return { kind: "image", fileId: value.fileId };
+      if (typeof value.fileId === "string" && FILE_ID_RE.test(value.fileId)) return { kind: "image", fileId: value.fileId };
       break;
     case "monogram":
       if (owner === "assistant") return undefined;

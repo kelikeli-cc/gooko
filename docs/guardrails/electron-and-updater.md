@@ -6,8 +6,8 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
 `main-runtime.ts`, `preload.ts`, `ipc-contract.ts`, `ipc-main.ts`, `desktop-policy.ts`, `server-install.ts`,
 `updater.ts`, `updater-stage.ts`, `delta-update.ts`, `transport.ts`, `local.ts` and `identity.json` there), its build
 (`apps/desktop/scripts/build-electron.mjs`, `apps/desktop/scripts/package.mjs`), the server's self-update
-(`src/update/`, `src/lock.ts`) or `scripts/launchd.sh`. How updates work is in
-`docs/update.md`; this page lists what must not break.
+(`src/update/`, `src/lock.ts`), `scripts/launchd.sh` or the standalone server's service (`src/standalone/`,
+`scripts/gooko-server.sh`). How updates work is in `docs/update.md`; this page lists what must not break.
 
 ## Vocabulary
 
@@ -24,7 +24,11 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
   `SMAppService` agent: `SMAppService` wants the plist signed inside the app bundle, so the server would run from
   `/Applications/Gooko.app`, and could neither update apart from the app nor outlive its deletion.
 - **Update lock**: `~/.gooko/server/update/update.lock`, a kernel lock. Node opens it with `O_EXLOCK | O_NONBLOCK`
-  (`src/lock.ts`, `apps/desktop/electron/server-install.ts`); shell uses `/usr/bin/lockf` (`scripts/launchd.sh`).
+  (`src/lock.ts`, `apps/desktop/electron/server-install.ts`); shell uses `/usr/bin/lockf` (`scripts/launchd.sh`). On
+  Linux `src/lock.ts` has util-linux's `flock` lock an open file: the lock is the process's, and no child inherits it.
+- **The standalone server**: the package in `~/.gooko/server/release` on a Linux machine, under a systemd user unit
+  (`src/standalone/systemd.ts`). Its unit's `KillMode=process` and `GOOKO_SERVICE_RESTART=signal` are what its self-update
+  relies on: with another kill mode the restart would end the updater.
 - **Pinned transport**: `apps/desktop/electron/transport.ts` races candidate addresses
   (`HAPPY_EYEBALLS_STAGGER_MS = 400`), checks the leaf certificate's SHA-256 on `upgrade`, caps a frame at 16 MiB
   (`maxPayload`) and drops a socket silent for `QUIET_TIMEOUT_MS = 40_000`.
@@ -45,6 +49,10 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
   app holds the single-instance lock, prevents `will-attach-webview`, and grants only `clipboard-sanitized-write` and
   `fullscreen`, to the main frame of Gooko's own page (`apps/desktop/electron/desktop-policy.ts`). `will-navigate`
   stays on Gooko's page and `setWindowOpenHandler` denies every window.
+  The page's Content-Security-Policy (`apps/desktop/index.html`) allows scripts of its own only, and no plugin, frame,
+  `<base>` or native form submit: `base-uri` and `form-action` do not fall back to `default-src`.
+  `confineFilePages` (`apps/desktop/electron/own-page.ts`) cancels every `file://` request of the window for
+  what is outside `dist/`: without it a `file://` page can fetch any file the person can read.
   The application menu (`apps/desktop/electron/menu.ts`) is Gooko's own, never Electron's default: Reload, Force
   Reload and Toggle Developer Tools are in it only when `!app.isPackaged`, and those roles are the only way their
   shortcuts exist.
@@ -63,18 +71,22 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
   match the release's exact size and SHA-256; a delta manifest likewise. Archive and manifest paths with `..` are
   refused. `parseDesignatedRequirement` refuses an ad-hoc signature, and the staged app must satisfy the running
   app's requirement. An app under `/AppTranslocation/` or `/Volumes/` does not install. The release comes from the
-  public feeds only (Stable's, and on the Beta channel the `beta` release's beside it), and every download is `https://` (`openDownload` in `apps/desktop/electron/http-download.ts`
-  refuses anything else).
+  public feed only, and every download is `https://` (`openDownload` in `apps/desktop/electron/http-download.ts` refuses
+  anything else).
 - **I9 The swap is atomic and rolls back.** The script of `buildAtomicSwapScript` waits up to 20 s (100 × 0.2 s) for
   `OLD_PID`, moves the app to `TARGET_APP.prev.OLD_PID`, moves the staged app in, and moves the backup back if that
   fails. It then runs `lsregister -f` and opens the app.
 - **I10 `delta-update.ts` reads and writes `.asar` through `original-fs`.** Electron's `node:fs` treats an `.asar` as a
   directory. The module is loaded lazily with `createRequire`, falls back to `node:fs` outside Electron, and
   `original-fs` stays external in the bundle.
+  `applyDeltaUpdate` runs in the main process while the window is in use: its file work and decompression are
+  asynchronous. Only `buildDeltaPack`, which the publish script runs, is synchronous.
 - **I11 Server update order.** `src/update/engine.ts` runs preflight, prepare (beside the live install), `wait_idle`
   (which takes the hold), `backup`, `switch`, `restart`, `health`, and `rollback` when health fails. Nothing live is
   touched before the hold is taken. Health waits `DEFAULT_HEALTH_TIMEOUT_MS = 120_000` (plus
-  `FORCED_DRAIN_MS = 180_000` when turns were still running), asking every `DEFAULT_POLL_MS = 2_000`.
+  `FORCED_DRAIN_MS = 180_000` when turns were still running), asking every `DEFAULT_POLL_MS = 2_000`. After a rollback
+  from a release that changed the schema, the previous server puts the run's backup back before it opens the database,
+  and keeps the newer one (`src/update/rollback-db.ts`); at any other time a newer database is refused.
 - **I12 The copy being replaced never replaces itself.** `launchUpdater` (`src/update/control.ts`) starts the updater
   detached, outside the service's process tree; for the app's copy, `appRunner` runs it with the newer app's Node and
   server tree.
@@ -88,9 +100,24 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
 - **I15 `detectService` checks the pid.** Children inherit `XPC_SERVICE_NAME`, so the label counts only when
   `launchctl print` reports `process.pid` or `process.ppid` (`src/update/control.ts`).
 - **I16 Pin before use.** `openPinned` terminates the socket on `upgrade` when the leaf fingerprint differs and never
-  resolves an unverified socket. A pairing link is at most 8192 characters and its addresses are `wss://` without
+  resolves an unverified socket. One exception, `pairWithCode` (`apps/desktop/electron/transport.ts`; on iOS
+  `GookoConnection.pair(digits:at:deviceName:)`): it takes the certificate shown, sends only the start of the exchange over
+  it, and pins it and names the device only after the server's proof (`src/pairing-code.ts`). A pairing link is at most 8192 characters and its addresses are `wss://` without
   user info. Addresses the host announces in `welcome` are saved with the pairing (`pairing.bin`), at most
   `MAX_CANDIDATE_URLS` (16); each is still opened through `openPinned`.
+- **I17 The error log holds no content.** `desktop.log` (`apps/desktop/electron/error-log.ts`; `~/Library/Logs/Gooko` on
+  a Mac) takes errors of the window and the main process. A message may quote a conversation, a path or a secret, so
+  `describeError` writes only messages it knows as the engine's or React's own, and of a stack only function names and
+  places in the app's own files. Whatever else is logged there is a fixed text with codes, never a value from outside.
+- **I18 macOS asks for `Gooko Server.app`, whatever the server runs.** For a protected app or folder, macOS looks at the
+  responsible process, which is the launcher of that bundle for the server and everything it starts. A usage description
+  missing from the bundle's `Info.plist`, or a hardened-runtime entitlement missing from its signature
+  (`apps/desktop/build/entitlements.mac.plist`), is a refusal without a prompt. Reminders and Calendar need
+  `NSRemindersFullAccessUsageDescription`, `NSCalendarsFullAccessUsageDescription` and
+  `com.apple.security.personal-information.calendars` (it covers both), Shortcuts (Apple events to Shortcuts Events)
+  `NSAppleEventsUsageDescription` and `com.apple.security.automation.apple-events`; `gooko-mac-apps`
+  (`apps/desktop/scripts/gooko-mac-apps.swift`) reaches them from inside the bundle. Changing the bundle's identifier or
+  signing identity makes macOS ask everyone again.
 
 ## Before you change it
 
@@ -105,6 +132,8 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
       `apps/desktop/scripts/server-bundle.mjs`).
 - [ ] Changed `src/update/engine.ts`? Everything it touches is still a port of `UpdatePorts`, and every failure before
       the restart releases the hold (`undo`).
+- [ ] Reaching another protected app or folder of macOS? Its usage description and entitlement are on
+      `Gooko Server.app` (I18), and `apps/desktop/scripts/app-smoke.mjs` looks for the words.
 - [ ] Changed where files sit in the packaged app? Update from an older build once by hand, full and delta: the
       layout inside the `.asar` is not covered by a test.
 
@@ -124,7 +153,7 @@ Read this before changing the Electron main process (`apps/desktop/electron/`, a
 ## Tests
 
 - `pnpm verify`: `test/electron-runtime.test.ts`, `test/desktop-app-menu.test.ts`, `test/desktop-updater.test.ts`,
-  `test/desktop-public-release.test.ts`, `test/desktop-server-install.test.ts`, `test/pairing.test.ts`,
+  `test/desktop-public-release.test.ts`, `test/desktop-server-install.test.ts`, `test/pairing.test.ts`, `test/pairing-code.test.ts`,
   `test/launcher.test.ts`, `test/lock.test.ts`, `test/update-app-source.test.ts`,
   `test/update-engine.test.ts`, `test/update-service.test.ts`, `test/update-system.test.ts`.
 - `pnpm test:macos`: the launchd, lock and updater suites on a Mac, including the delta update under real

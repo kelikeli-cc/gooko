@@ -12,17 +12,12 @@ export const sharedStyles = stylex.create({
     flexDirection: "column",
     gap: 14,
   },
-  formRow: {
-    display: "grid",
-    gridTemplateColumns: "1fr 1fr",
-    gap: 12,
-  },
   note: {
     fontSize: 12,
     color: colors.muted,
   },
   noteError: {
-    color: colors.danger,
+    color: colors.ink,
   },
   folderList: {
     maxHeight: 260,
@@ -90,10 +85,6 @@ export const sharedStyles = stylex.create({
     fontWeight: 500,
     color: colors.ink,
   },
-  sourceFoldersCount: {
-    fontSize: 12,
-    color: colors.muted,
-  },
   sourceFoldersCard: {
     borderRadius: radii.md,
     backgroundColor: colors.card,
@@ -114,9 +105,6 @@ export const sharedStyles = stylex.create({
     borderBottomWidth: 1,
     borderBottomStyle: "solid",
     borderBottomColor: colors.line,
-  },
-  sourceFolderRowLast: {
-    borderBottomWidth: 0,
   },
   sourceFolderRowIcon: {
     flexShrink: 0,

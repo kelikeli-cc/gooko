@@ -2,6 +2,7 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { memo, useLayoutEffect, useRef, useState } from "react";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/Card";
 import { IconButton } from "@/components/ui/IconButton";
@@ -26,21 +27,16 @@ import { rowHoverMarker } from "@/theme/markers.stylex";
 import { sharedStyles } from "@/theme/shared.styles";
 import { type ConversationInfo, type GookoClient, useClient } from "../../client.ts";
 import { CopyButton } from "../../components/CopyButton.tsx";
-import { shortHome } from "../../format.ts";
+import { PrMark } from "../../components/PrMark.tsx";
+import { PR_BADGE_TONE, prStateKey, shortHome } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import type { ModelChoices } from "../../models.ts";
 import { CommitTrail } from "./CommitTrail.tsx";
 import { sessionStyles } from "./session.styles.ts";
+import { buildSshCommand, type SessionInfoData } from "./sessionInfo.ts";
 import { showsPorts } from "./sessionPorts.ts";
-import {
-  buildFixCiPrompt,
-  buildPrPrompt,
-  buildResolveConflictsPrompt,
-  buildReviewFeedbackPrompt,
-  buildSshCommand,
-  type SessionInfoData,
-} from "./sessionPrompts.ts";
+import { runStep, STEP_LABEL, stepsLeft } from "./sessionSteps.ts";
 import { TerminalLog } from "./TerminalLog.tsx";
 
 export interface SessionBranchTabProps {
@@ -158,21 +154,9 @@ export const SessionBranchTab = memo(function SessionBranchTab({
     }
   };
 
-  const prTone = pr ? (pr.draft ? "neutral" : pr.state === "MERGED" ? "purple" : pr.state === "CLOSED" ? "danger" : "success") : "neutral";
-  const prStateLabel = pr
-    ? pr.draft
-      ? t("session.prDraft")
-      : pr.state === "MERGED"
-        ? t("session.prMerged")
-        : pr.state === "CLOSED"
-          ? t("session.prClosed")
-          : t("session.prOpen")
-    : "";
-
   const trailCommits = git?.commits ?? [];
 
   const sshCmd = activePath && serverHost ? buildSshCommand(serverHost, activePath) : undefined;
-  const canOpenPr = Boolean(data?.worktree && ((git?.dirty ?? 0) > 0 || (git?.ahead ?? 0) > 0));
   const hasPrHealth = Boolean(
     pr &&
       (pr.checks ||
@@ -181,15 +165,9 @@ export const SessionBranchTab = memo(function SessionBranchTab({
         pr.mergeable === "CONFLICTING" ||
         (pr.commentCount ?? 0) > 0),
   );
-  const canMergePr = Boolean(pr && pr.state === "OPEN" && !pr.draft && pr.mergeable !== "CONFLICTING");
-  const hasPrActions = Boolean(
-    pr &&
-      (canMergePr ||
-        (pr.state === "MERGED" && !info.doneAt) ||
-        (pr.state === "OPEN" && pr.mergeable === "CONFLICTING") ||
-        (pr.state === "OPEN" && (pr.checks?.failed ?? 0) > 0) ||
-        (pr.state === "OPEN" && (pr.reviewDecision === "CHANGES_REQUESTED" || (pr.commentCount ?? 0) > 0))),
-  );
+  const steps = stepsLeft(data, Boolean(info.doneAt));
+  const openPr = steps.find((step) => step.kind === "open_pr");
+  const does = { onSendPrompt, onOpenMerge, onDone };
 
   const availableRepoSet = new Set((data?.availableRepos ?? []).map((r) => r.repo));
   // The session's own worktrees are shown in the workspace switcher, not as extra folders.
@@ -198,19 +176,13 @@ export const SessionBranchTab = memo(function SessionBranchTab({
   const aheadCount = git?.ahead ?? 0;
   const behindCount = git?.behind ?? 0;
 
-  const prToneStyle =
-    prTone === "success"
-      ? sessionStyles.toneSuccess
-      : prTone === "purple"
-        ? sessionStyles.tonePurple
-        : prTone === "danger"
-          ? sessionStyles.toneDanger
-          : undefined;
+  // Its checks say so themselves, a line below.
+  const prState = pr?.tone && pr.tone !== "failed" && pr.tone !== "pending" ? pr.tone : undefined;
   const checksToneStyle = pr?.checks
     ? pr.checks.failed > 0
-      ? sessionStyles.toneDanger
+      ? sessionStyles.toneWarning
       : pr.checks.pending > 0
-        ? sessionStyles.toneWarning
+        ? undefined
         : sessionStyles.toneSuccess
     : undefined;
 
@@ -221,13 +193,13 @@ export const SessionBranchTab = memo(function SessionBranchTab({
           {pr ? (
             <Card xstyle={[sessionStyles.branchCard, sessionStyles.prCard]}>
               <div {...stylex.props(sessionStyles.prCardMeta)}>
-                <span {...stylex.props(sessionStyles.prCardId)} data-tone={prTone}>
-                  <Icon icon={IconPullRequest} size={13} className={stylex.props(sessionStyles.prCardIcon, prToneStyle).className} />
-                  <span {...stylex.props(sharedStyles.mono)}>#{pr.number}</span>
-                  <span {...stylex.props(sessionStyles.prCardSep)} aria-hidden="true">
-                    ·
-                  </span>
-                  <span {...stylex.props(sessionStyles.prCardState, prToneStyle)}>{prStateLabel}</span>
+                <span {...stylex.props(sessionStyles.prCardId)} data-tone={pr.tone}>
+                  {pr.tone ? <PrMark number={pr.number} tone={pr.tone} size="md" /> : <span {...stylex.props(sharedStyles.mono)}>#{pr.number}</span>}
+                  {prState && (
+                    <Badge size="sm" tone={PR_BADGE_TONE[prState]}>
+                      {t(prStateKey(prState))}
+                    </Badge>
+                  )}
                 </span>
                 <Tooltip content="GitHub" side="top">
                   <a {...stylex.props(sessionStyles.prCardExt)} href={pr.url} target="_blank" rel="noreferrer" aria-label={`PR #${pr.number}`}>
@@ -247,7 +219,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
                       <button
                         type="button"
                         {...stylex.props(sessionStyles.prSignal, sessionStyles.prSignalBtn, checksToneStyle)}
-                        data-tone={pr.checks.failed > 0 ? "danger" : pr.checks.pending > 0 ? "warning" : "success"}
+                        data-tone={pr.checks.failed > 0 ? "warning" : pr.checks.pending > 0 ? "neutral" : "success"}
                         onClick={() => setChecksOpen((v) => !v)}
                         aria-expanded={checksOpen}
                       >
@@ -281,7 +253,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
                       </span>
                     )}
                     {pr.mergeable === "CONFLICTING" && (
-                      <span {...stylex.props(sessionStyles.prSignal, sessionStyles.toneDanger)} data-tone="danger">
+                      <span {...stylex.props(sessionStyles.prSignal, sessionStyles.toneWarning)} data-tone="warning">
                         {t("session.mergeConflict")}
                       </span>
                     )}
@@ -300,8 +272,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
                               stylex.props(
                                 sessionStyles.prChecksIcon,
                                 chk.status === "pass" && sessionStyles.toneSuccess,
-                                chk.status === "fail" && sessionStyles.toneDanger,
-                                chk.status === "pending" && sessionStyles.toneWarning,
+                                chk.status === "fail" && sessionStyles.toneWarning,
                               ).className
                             }
                           />
@@ -333,38 +304,19 @@ export const SessionBranchTab = memo(function SessionBranchTab({
                   />
                 </div>
               )}
-              {hasPrActions && (
+              {steps.length > 0 && (
                 <CardFooter xstyle={sessionStyles.prCardFoot}>
-                  {canMergePr && (
-                    <Button size="sm" variant="primary" disabled={controlsDisabled} onClick={onOpenMerge}>
-                      {t("session.mergePr")}
-                    </Button>
-                  )}
-                  {pr.state === "MERGED" && !info.doneAt && (
-                    <Button size="sm" variant="primary" disabled={controlsDisabled} onClick={onDone}>
-                      {t("tasks.markDone")}
-                    </Button>
-                  )}
-                  {pr.state === "OPEN" && pr.mergeable === "CONFLICTING" && (
+                  {steps.map((step) => (
                     <Button
+                      key={step.kind}
                       size="sm"
-                      variant="secondary"
+                      variant={step.prompt ? "secondary" : "primary"}
                       disabled={controlsDisabled}
-                      onClick={() => onSendPrompt(buildResolveConflictsPrompt(pr, data?.base, data))}
+                      onClick={() => runStep(step, does)}
                     >
-                      {t("session.resolveConflicts")}
+                      {t(STEP_LABEL[step.kind])}
                     </Button>
-                  )}
-                  {pr.state === "OPEN" && (pr.checks?.failed ?? 0) > 0 && (
-                    <Button size="sm" variant="secondary" disabled={controlsDisabled} onClick={() => onSendPrompt(buildFixCiPrompt(pr, data))}>
-                      {t("session.fixCi")}
-                    </Button>
-                  )}
-                  {pr.state === "OPEN" && (pr.reviewDecision === "CHANGES_REQUESTED" || (pr.commentCount ?? 0) > 0) && (
-                    <Button size="sm" variant="secondary" disabled={controlsDisabled} onClick={() => onSendPrompt(buildReviewFeedbackPrompt(pr, data))}>
-                      {t("session.addressReviews")}
-                    </Button>
-                  )}
+                  ))}
                 </CardFooter>
               )}
             </Card>
@@ -382,11 +334,11 @@ export const SessionBranchTab = memo(function SessionBranchTab({
                       : undefined
                 }
                 action={
-                  canOpenPr ? (
-                    <Button size="sm" variant="secondary" disabled={controlsDisabled} onClick={() => onSendPrompt(buildPrPrompt(data))}>
-                      {t("session.commitAndPr")}
+                  openPr && (
+                    <Button size="sm" variant="secondary" disabled={controlsDisabled} onClick={() => runStep(openPr, does)}>
+                      {t(STEP_LABEL.open_pr)}
                     </Button>
-                  ) : undefined
+                  )
                 }
               />
             </Card>

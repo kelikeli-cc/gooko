@@ -1,6 +1,6 @@
 // The person's getting-started guide as the server keeps it (src/setup/onboarding.ts), asked again when something it
 // counts may have changed here: connecting, a first project, a first session, the end of a turn in their main
-// conversation (Gooko may have saved their profile). A server from before it answers with an error: no guide.
+// conversation (Gooko may have saved their profile).
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { OnboardingState } from "../../../../../src/setup/types.ts";
 import { isMainId } from "../../../../../src/shared/conversation-ids.ts";

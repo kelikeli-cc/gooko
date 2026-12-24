@@ -1,20 +1,18 @@
 // The task views' layout rules (apps/desktop/src/views/tasks/): the sidebar's map by project, the "For you" list, the
-// counts, the Dock badge, the times "Later" offers and the words a row says. Where a task stands (`attention`,
-// `reason`) is the server's; these only order, count and say it.
+// times "Later" offers and the words a row says. Where a task stands, the order tasks come in, their counts and what a
+// row says are the server's (test/task-view.test.ts); these only file and word them.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { countDockBadge } from "../apps/desktop/electron/notifications.ts";
 import type { Translate } from "../apps/desktop/src/i18n.ts";
 import { formatMessage } from "../apps/desktop/src/i18nFormat.ts";
 import en from "../apps/desktop/src/locales/en.json" with { type: "json" };
 import zhCN from "../apps/desktop/src/locales/zh-CN.json" with { type: "json" };
 import { isReadOnly } from "../apps/desktop/src/views/conversation/readOnly.ts";
-import { folderMark, markOf, NO_PROJECT_FOLDER, tasksByProject, waitingCounts } from "../apps/desktop/src/views/tasks/sidebarTasks.ts";
+import { folderMark, markOf, NO_PROJECT_FOLDER, sessionMark, tasksByProject } from "../apps/desktop/src/views/tasks/sidebarTasks.ts";
 import { linkLabel } from "../apps/desktop/src/views/tasks/taskGroups.ts";
 import {
   canPark,
   doneGroups,
-  filterCounts,
   parkedTasks,
   parkTimes,
   pickedTime,
@@ -23,33 +21,37 @@ import {
   TASK_FILTERS,
   waitingSections,
 } from "../apps/desktop/src/views/tasks/taskList.ts";
-import { REASON_KEY, reasonText } from "../apps/desktop/src/views/tasks/taskReasons.ts";
-import type { TaskAttention, TaskInfo, TaskReason } from "../src/protocol.ts";
+import { rowText, wordText } from "../apps/desktop/src/views/tasks/taskReasons.ts";
+import type { TaskAttention, TaskInfo, TaskReason, TaskWord } from "../src/protocol.ts";
+import { byPlace, type TaskFacts, taskView } from "../src/shared/task-view.ts";
 
 let n = 0;
-/** A task where the server put it: `reason` defaults to the zone's usual one. */
-const task = (attention: TaskAttention, extra: Partial<TaskInfo> = {}): TaskInfo => ({
-  id: `task_${++n}`,
-  userId: "u1",
-  list: "main_u1",
-  title: `T${n}`,
-  attention,
-  reason: (
-    { blocked: "question", yours: "todo", news: "reply", running: "running", parked: "parked", quiet: "idle", done: "done" } as const satisfies Record<
-      TaskAttention,
-      TaskReason
-    >
-  )[attention],
-  createdAt: n,
-  updatedAt: n,
-  ...extra,
-});
+/** A task as the server sends it: `reason` defaults to the zone's usual one. */
+const task = (attention: TaskAttention, extra: Partial<TaskFacts> = {}): TaskInfo =>
+  taskView({
+    id: `task_${++n}`,
+    userId: "u1",
+    list: "main_u1",
+    title: `T${n}`,
+    attention,
+    reason: (
+      { blocked: "question", yours: "todo", news: "reply", running: "running", parked: "parked", quiet: "idle", done: "done" } as const satisfies Record<
+        TaskAttention,
+        TaskReason
+      >
+    )[attention],
+    createdAt: n,
+    updatedAt: n,
+    ...extra,
+  });
+/** In the order the server sends them. */
+const sent = (...tasks: TaskInfo[]) => tasks.sort(byPlace);
 
 const t = ((key: string, params?: Record<string, string | number>) => formatMessage(en, en, key, params)) as Translate;
 const say = { when: (at: number) => `@${at}`, listName: (list: string) => (list === "assistant_u1_a1" ? "Pip" : "Gooko") };
 
 test("inside a folder: what waits on you (stopped on you before your turn), new reply, running, quiet, each newest first", () => {
-  const tasks = [
+  const tasks = sent(
     task("quiet", { id: "quiet", project: "app", updatedAt: 99 }),
     task("news", { id: "news", project: "app", updatedAt: 98 }),
     task("running", { id: "run", project: "app", updatedAt: 1 }),
@@ -57,7 +59,7 @@ test("inside a folder: what waits on you (stopped on you before your turn), new 
     task("yours", { id: "yours-new", project: "app", updatedAt: 20 }),
     task("blocked", { id: "blocked", project: "app", updatedAt: 2, reason: "failed" }),
     task("done", { id: "done", project: "app", updatedAt: 100 }),
-  ];
+  );
   assert.deepEqual(
     tasksByProject(tasks, ["app"])[0]?.tasks.map((x) => x.id),
     ["blocked", "yours-new", "yours-old", "news", "run", "quiet"],
@@ -65,12 +67,12 @@ test("inside a folder: what waits on you (stopped on you before your turn), new 
 });
 
 test("set-aside tasks are collected at the end of their folder, the newest first, and do not set its mark", () => {
-  const tasks = [
+  const tasks = sent(
     task("parked", { id: "p-old", project: "app", updatedAt: 1 }),
     task("quiet", { id: "q", project: "app", updatedAt: 2 }),
     task("parked", { id: "p-new", project: "app", updatedAt: 3 }),
     task("parked", { id: "p-loose", updatedAt: 4 }),
-  ];
+  );
   const [app, loose] = tasksByProject(tasks, ["app"]);
   assert.deepEqual([app?.tasks.map((x) => x.id), app?.parked.map((x) => x.id)], [["q"], ["p-new", "p-old"]]);
   assert.deepEqual([loose?.id, loose?.tasks.length, loose?.parked.map((x) => x.id)], [NO_PROJECT_FOLDER, 0, ["p-loose"]]);
@@ -105,7 +107,7 @@ test("a link is shown as what it points at, not its whole address", () => {
 });
 
 test("the sidebar is a map: every project, an empty one too, then the tasks in none; a folded folder shows its most urgent mark", () => {
-  const tasks = [
+  const tasks = sent(
     task("running", { id: "run", project: "app" }),
     task("yours", { id: "ready", project: "app", reason: "ready" }),
     task("blocked", { id: "ask", project: "site" }),
@@ -114,7 +116,7 @@ test("the sidebar is a map: every project, an empty one too, then the tasks in n
     task("quiet", { id: "loose" }),
     task("quiet", { id: "gone-project", project: "deleted" }),
     task("done", { id: "done", project: "app" }),
-  ];
+  );
   assert.deepEqual(
     tasksByProject(tasks, ["app", "site", "empty"]).map((folder) => [folder.kind, folder.id, folder.tasks.map((x) => x.id)]),
     [
@@ -128,38 +130,22 @@ test("the sidebar is a map: every project, an empty one too, then the tasks in n
     tasksByProject([task("quiet", { id: "filed", project: "app" })], ["app"]).map((folder) => folder.id),
     ["app"],
   );
-  // The marks: one red dot for all that waits on the person, small dot, spinner, none; a folded folder's is its first row's.
+  // The marks: one for all that waits on the person, a failed task included; new reply, spinner, none. A folded
+  // folder's is its first row's.
   assert.deepEqual(
-    (["blocked", "yours", "running", "news", "quiet", "parked", "done"] as const).map((attention) => markOf({ attention })),
+    (["blocked", "yours", "running", "news", "quiet", "parked", "done"] as const).map((attention) => markOf(task(attention))),
     ["waiting", "waiting", "running", "news", "none", "none", "done"],
   );
+  assert.equal(markOf(task("blocked", { reason: "failed" })), "waiting");
+  assert.equal(folderMark(tasks.filter((x) => x.project === "site")), "waiting");
   assert.equal(folderMark(tasks.filter((x) => x.project === "app")), "waiting");
-  assert.equal(folderMark([task("running"), task("news")]), "news");
-  assert.equal(folderMark([task("quiet"), task("running")]), "running");
+  assert.equal(folderMark(sent(task("running"), task("news"))), "news");
+  assert.equal(folderMark(sent(task("quiet"), task("running"))), "running");
   assert.equal(folderMark([]), "none");
 });
 
-test("the For you row counts what waits on the person (red) apart from new replies (grey)", () => {
-  const tasks = [
-    task("blocked"),
-    task("blocked", { reason: "failed" }),
-    task("yours"),
-    task("yours", { reason: "woke" }),
-    task("news"),
-    task("running"),
-    task("parked"),
-    task("quiet"),
-    task("done"),
-  ];
-  assert.deepEqual(waitingCounts(tasks), { waiting: 4, news: 1 });
-  assert.deepEqual(waitingCounts([]), { waiting: 0, news: 0 });
-  // The page's filters: For you counts the same five rows, Set aside its own; there is no "All" any more.
-  assert.deepEqual(filterCounts(tasks), { waiting: 5, parked: 1 });
-  assert.deepEqual([...TASK_FILTERS], ["waiting", "parked", "done"]);
-});
-
 test("the For you list: running in one line, then what waits on you (stopped on you first), new replies, each newest first; set aside and done apart", () => {
-  const tasks = [
+  const tasks = sent(
     task("news", { id: "news", updatedAt: 9 }),
     task("yours", { id: "yours-old", updatedAt: 1 }),
     task("yours", { id: "yours-new", updatedAt: 8 }),
@@ -170,7 +156,7 @@ test("the For you list: running in one line, then what waits on you (stopped on 
     task("parked", { id: "parked-new", parkedAt: 20 }),
     task("quiet", { id: "quiet" }),
     task("done", { id: "done", doneAt: 5 }),
-  ];
+  );
   assert.deepEqual(
     waitingSections(tasks).map((section) => [section.zone, section.tasks.map((x) => x.id)]),
     [
@@ -193,6 +179,7 @@ test("the For you list: running in one line, then what waits on you (stopped on 
     ["parked-new", "parked-old"],
   );
   assert.equal(SUGGESTIONS_SHOWN, 3);
+  assert.deepEqual([...TASK_FILTERS], ["waiting", "parked", "done"]);
 });
 
 test("Later is offered on an open task that is neither stuck on the person nor set aside already", () => {
@@ -209,13 +196,6 @@ test("Later is offered on an open task that is neither stuck on the person nor s
       ["done", false],
     ],
   );
-});
-
-test("the Dock badge counts, of the tasks, only what is stuck on the person", () => {
-  assert.equal(countDockBadge([], [task("blocked"), task("blocked", { reason: "failed" }), task("yours"), task("news"), task("parked"), task("done")]), 2);
-  assert.equal(countDockBadge([], []), 0);
-  // What arrives is not assumed well-formed.
-  assert.equal(countDockBadge([], [null, undefined, {}]), 0);
 });
 
 test("Later offers 18:00 today (not in the evening), 9:00 tomorrow and 9:00 next Monday; a picked time must be ahead", () => {
@@ -240,34 +220,39 @@ test("Later offers 18:00 today (not in the evening), 9:00 tomorrow and 9:00 next
   // How long it has been set aside, in whole days.
 });
 
-test("every reason has its words in both languages, and a row says the server's line, led by the reason where the line alone would not say why", () => {
-  const reasons: TaskReason[] = ["question", "failed", "todo", "ready", "woke", "reply", "running", "parked", "idle", "done"];
-  assert.deepEqual(Object.keys(REASON_KEY).sort(), [...reasons].sort());
-  for (const key of Object.values(REASON_KEY)) {
-    assert.ok(Object.hasOwn(en, key), `en: ${key}`);
-    assert.ok(Object.hasOwn(zhCN, key), `zh-CN: ${key}`);
+test("every word the server sends for a task has its text in both languages", () => {
+  const words: Record<TaskWord, true> = {
+    question: true,
+    failed: true,
+    todo: true,
+    ready: true,
+    woke: true,
+    reply: true,
+    running: true,
+    parked: true,
+    idle: true,
+    done: true,
+    queued: true,
+    preparing: true,
+    jobs: true,
+    checks: true,
+    handing_back: true,
+  };
+  for (const [language, messages] of Object.entries({ en, zhCN })) {
+    const has = ((key: string) => (Object.hasOwn(messages, key) ? key : assert.fail(`${language}: ${key}`))) as Translate;
+    for (const word of Object.keys(words) as TaskWord[]) wordText(task("running"), word, has, say);
   }
-  const now = new Date(2026, 11, 17, 10).getTime();
-  const line = (extra: Partial<TaskInfo> & Pick<TaskInfo, "attention" | "reason">) => reasonText(task(extra.attention, extra), t, say);
-  assert.equal(line({ attention: "blocked", reason: "question", line: "Which timeout?" }), "Which timeout?");
-  assert.equal(line({ attention: "blocked", reason: "question" }), "Needs your answer");
-  assert.equal(line({ attention: "blocked", reason: "failed", line: "Setup failed" }), "Setup failed");
-  assert.equal(line({ attention: "yours", reason: "todo", line: "Needs you: look at the draft" }), "Needs you: look at the draft");
-  assert.equal(line({ attention: "yours", reason: "ready", line: "PR #12 merged" }), "Can be marked as done: PR #12 merged");
-  assert.equal(line({ attention: "yours", reason: "woke", line: "waiting on the invoice" }), "Time’s up: waiting on the invoice");
-  assert.equal(line({ attention: "yours", reason: "woke" }), "Time’s up");
-  assert.equal(line({ attention: "news", reason: "reply", line: "The comparison is done" }), "The comparison is done");
-  // A running task says what keeps it busy.
-  assert.equal(line({ attention: "running", reason: "running", activity: "jobs" }), "Running a command");
-  // An idle one whose pull request's checks run says so, before what it is about.
-  assert.equal(line({ attention: "quiet", reason: "idle", activity: "checks", summary: "Fix the export" }), "Waiting for checks");
-  assert.equal(line({ attention: "running", reason: "running", activity: "handing_back", list: "assistant_u1_a1" }), "Handing back to Pip");
-  // Set aside: its note, until when.
-  assert.equal(line({ attention: "parked", reason: "parked", parkNote: "after lunch", parkUntil: now + 1000 }), `after lunch · Until @${now + 1000}`);
-  assert.equal(line({ attention: "parked", reason: "parked", parkedAt: now }), "Set aside");
-  assert.equal(line({ attention: "quiet", reason: "idle", summary: "Migrate the orders table" }), "Migrate the orders table");
-  assert.equal(line({ attention: "done", reason: "done", auto: true, summary: "Fix the export" }), "Fix the export");
-  assert.equal(line({ attention: "done", reason: "done", doneNote: "Shipped" }), "Shipped");
+  assert.equal(wordText(task("running", { list: "assistant_u1_a1" }), "handing_back", t, say), "Handing back to Pip");
+});
+
+test("a row puts together what the server says of it: the word before the line, then until when", () => {
+  const says = (row: TaskInfo["row"]) => rowText({ ...task("quiet"), row }, t, say);
+  assert.equal(says({ line: "Which timeout?" }), "Which timeout?");
+  assert.equal(says({ word: "question" }), "Needs your answer");
+  assert.equal(says({ word: "woke", line: "waiting on the invoice" }), "Time’s up: waiting on the invoice");
+  assert.equal(says({ line: "after lunch", until: 5 }), "after lunch · Until @5");
+  assert.equal(says({ until: 5 }), "Until @5");
+  assert.equal(says({}), "");
 });
 
 test("what is done, by when: older pages and the last days' live list as one, without what was opened again", () => {
@@ -293,4 +278,14 @@ test("a finished task can be written in; a routine's run and a removed assistant
   assert.equal(isReadOnly("run-r1", undefined), true);
   assert.equal(isReadOnly("a1", { kind: "assistant", setup: "archived" }), true);
   assert.equal(isReadOnly("a1", { kind: "assistant", setup: "ready" }), false);
+});
+
+test("search marks a session as the sidebar marks its task, even while its turn runs on", () => {
+  assert.equal(sessionMark({ running: true, unread: true, setup: "ready" }, task("blocked")), "waiting");
+  assert.equal(sessionMark({ running: false, unread: true, setup: "ready" }, task("blocked", { reason: "failed" })), "waiting");
+  assert.equal(sessionMark({ running: true, unread: true, setup: "ready" }, task("running")), "running");
+  assert.equal(sessionMark({ running: false, unread: true, setup: "ready" }, task("news")), "news");
+  // What only the session knows.
+  assert.equal(sessionMark({ running: false, unread: false, setup: "failed" }, undefined), "waiting");
+  assert.equal(sessionMark({ running: false, unread: true, setup: "ready", unsentMessage: "hi" }, undefined), "waiting");
 });

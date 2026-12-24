@@ -16,6 +16,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { Dot } from "@/components/ui/Dot";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { HoverCard } from "@/components/ui/HoverCard";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
@@ -26,7 +27,7 @@ import { messageHoverMarker } from "@/theme/markers.stylex";
 import { sharedStyles } from "@/theme/shared.styles";
 import type { DockNext, ProjectedEntry, RetryStatus } from "../../../../src/protocol.ts";
 import { isLongTermId } from "../../../../src/shared/conversation-ids.ts";
-import { buildSystemTrigger, isSystemSender, isTriggerIntent, type ParsedSystemTrigger } from "../../../../src/shared/timeline-events.ts";
+import { humanizeGookoUris } from "../../../../src/shared/gooko-uri.ts";
 import { liveTurnStartedAt } from "../../../../src/shared/turn-start.ts";
 import type { ConversationView, GookoClient, QueuedMessage } from "../client.ts";
 import { ImageGalleryProvider } from "../components/imageGallery.tsx";
@@ -34,21 +35,12 @@ import { Markdown } from "../components/Markdown.tsx";
 import { TurnEndLine } from "../components/TurnEndLine.tsx";
 import { type ProcessStep, TurnProcess } from "../components/TurnProcess.tsx";
 import type { AnsweredItem } from "../decisions.ts";
-import { fileResolver, humanizeGookoUris } from "../files/resolver.ts";
+import { fileResolver } from "../files/resolver.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { copyableMarkdown } from "../markdownBreaks.ts";
 import { isShownInTurn, receiptLabel, shownReceipts } from "../receipts.ts";
-import {
-  assembleTurnBase,
-  mergeTurnDraft,
-  type RunningTools,
-  runningToolsOf,
-  type TurnSegment,
-  turnDurationOf,
-  turnStopNote,
-  visibleTurnSegments,
-} from "../turnAssembly.ts";
+import { assembleTurnBase, mergeTurnDraft, type RunningTools, runningToolsOf, type TurnSegment, turnStopNote, visibleTurnSegments } from "../turnAssembly.ts";
 import { flattenFoldedTimeline, foldTurnSegments } from "../turnFolding.ts";
 import { AnchorKeeper } from "./conversation/anchorKeeper.ts";
 import { CompactionItem } from "./conversation/CompactionItem.tsx";
@@ -65,12 +57,14 @@ import { NoticeEntryRow } from "./conversation/NoticeItem.tsx";
 import { PendingNotes } from "./conversation/PendingNotes.tsx";
 import { PendingSteerBubbles } from "./conversation/PendingSteerBubbles.tsx";
 import { AskPreviewContent, DecisionReceiptCard, ReceiptPreviewContent, receiptIcon } from "./conversation/PreviewCards.tsx";
+import { QuoteToolbar } from "./conversation/QuoteToolbar.tsx";
+import { quotedSeq } from "./conversation/quoting.ts";
 import { initialRenderFrom, revealOlder, windowEntries } from "./conversation/renderWindow.ts";
-import { type Rhythm, rhythmChain, runCardReplies } from "./conversation/rhythm.ts";
+import { hasOpenRunCard, type Rhythm, rhythmChain } from "./conversation/rhythm.ts";
 import { getRememberedScrollPosition, RememberScrollPosition, ROW_ID_ATTR, restoreViewportAnchor, rowSelector } from "./conversation/scrollMemory.ts";
 import { type SendingMessage, sendingEntry } from "./conversation/sendingEcho.ts";
 import { StandaloneTriggerLine } from "./conversation/systemTriggers.tsx";
-import { linkSystemTriggers, type TriggerTimelineItem } from "./conversation/triggerLinking.ts";
+import { linkSystemTriggers, type ProjectedTriggerEntry, type TriggerTimelineItem } from "./conversation/triggerLinking.ts";
 import { createTurnStabilizerCache, pruneTurnStabilizerCache, rememberedTurnIds, rememberTurnIds, stabilizeTurnSlice } from "./conversation/turnMemo.ts";
 import { MessageTimestamp, UserItem } from "./conversation/UserItem.tsx";
 import { useReaderScroll } from "./conversation/useReaderScroll.ts";
@@ -82,7 +76,6 @@ type ProjectedToolResultEntry = Extract<ProjectedEntry, { readonly kind: "tool_r
 type ProjectedUserEntry = Extract<ProjectedEntry, { readonly kind: "user" }>;
 type ProjectedNoticeEntry = Extract<ProjectedEntry, { readonly kind: "notice" }>;
 type ProjectedCompactionEntry = Extract<ProjectedEntry, { readonly kind: "compaction" }>;
-type ProjectedTriggerEntry = Extract<ProjectedEntry, { readonly kind: "trigger" }>;
 
 const EMPTY_ENTRIES: readonly ProjectedAssistantEntry[] = [];
 
@@ -91,7 +84,7 @@ type DraftParts = ConversationView["draft"]["parts"];
 type DisplayItem =
   | { kind: "notice"; id: string; entry: ProjectedNoticeEntry }
   | { kind: "compaction"; id: string; entry: ProjectedCompactionEntry }
-  | { kind: "trigger"; id: string; entry: ProjectedTriggerEntry; trigger: ParsedSystemTrigger; absorb: boolean; timestamp?: number }
+  | { kind: "trigger"; id: string; entry: ProjectedTriggerEntry }
   | { kind: "user"; id: string; entry: ProjectedUserEntry }
   | { kind: "assistant"; id: string; entries: ProjectedAssistantEntry[] };
 
@@ -108,7 +101,6 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   answeredItems,
   absorbedAnswerItems,
   triggers,
-  triggerTimestamp,
   liveStartedAt,
   next,
   onQuickReply,
@@ -132,7 +124,6 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   answeredItems?: readonly AnsweredItem[];
   absorbedAnswerItems?: readonly AnsweredItem[];
   triggers?: readonly TriggerTimelineItem[];
-  triggerTimestamp?: number;
   /** When the live turn began (`liveTurnStartedAt`): its head and a thought with nothing to quote yet count from it. */
   liveStartedAt?: number;
   /** The quick replies offered under the latest turn (`Dock.next`). */
@@ -154,10 +145,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
     return toolsRef.current;
   }, [draftParts]);
   // Completed segments and tool-image candidates, independently of 60fps draft deltas (turnAssembly.ts).
-  const base = useMemo(
-    () => assembleTurnBase({ entries, results, runningTools, streaming, triggers, triggerTimestamp }),
-    [entries, results, runningTools, streaming, triggers, triggerTimestamp],
-  );
+  const base = useMemo(() => assembleTurnBase({ entries, results, runningTools, streaming, triggers }), [entries, results, runningTools, streaming, triggers]);
   // The server sends receipts only in a person's own Gooko.
   const receipts = useMemo(
     () => shownReceipts(base.receipts.filter(isShownInTurn), (projectId) => client.projects.find((p) => p.id === projectId)?.title ?? projectId),
@@ -179,7 +167,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const folded = useMemo(() => foldTurnSegments(filteredSegments, streaming), [filteredSegments, streaming]);
   const foldedSteps = useMemo<readonly ProcessStep[]>(() => flattenFoldedTimeline(folded), [folded]);
 
-  const turnDurationMs = useMemo(() => turnDurationOf(base, streaming, triggerTimestamp), [base, streaming, triggerTimestamp]);
+  const turnDurationMs = streaming ? undefined : base.turnMs;
 
   // Each process bar opens on its own; state persists in ConversationExpandProvider across remounts (the conversation
   // left and opened again) and resyncs cleanly if `itemId` or conversation changes.
@@ -218,7 +206,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const stoppedInfo = useMemo(() => (stopNote && stopNote.kind !== "error" ? { kind: stopNote.kind, latest: isLatest } : undefined), [stopNote, isLatest]);
   useRevealSteps(revealSeq, entries, filteredSegments, folded.folded, setOpen);
   const showLiveLoader = streaming && segments.length === 0;
-  // The turn waits on the card it asked after writing something: no steps head it, so a line of its own says so (R7).
+  // The turn waits on the card it asked after writing something: no steps head it, so a line of its own says so.
   const waitingAfterText = streaming && Boolean(pendingAskCallId) && filteredSegments.at(-1)?.kind === "text";
   // Once the user answers via the structured card and that message was absorbed into this turn,
   // render the merged inline decision receipt inside this turn instead of a separate user bubble + standalone asked pill.
@@ -228,7 +216,8 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
   const visibleAskedBatches = askedBatches.filter((batch) => batch.callId === pendingAskCallId || !hasStructuredAnswer);
   const copySource = folded.folded ? (folded.finalText?.text ?? "") : assistantText;
   const showCopy = !streaming && Boolean(copySource.trim());
-  const turnTimestamp = !streaming ? base.entryTimestamps[base.entryTimestamps.length - 1] : undefined;
+  const answerSeq = showCopy ? quotedSeq({ entries }) : undefined;
+  const turnTimestamp = streaming ? undefined : base.repliedAt;
   const hasVisibleSegments = folded.folded
     ? foldedSteps.length > 0 || Boolean(folded.finalText)
     : filteredSegments.some((seg) => seg.kind === "text" || seg.steps.length > 0);
@@ -339,7 +328,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
                 {...stylex.props(styles.receiptPill, styles.receiptPillLink, styles.receiptPillAskPending)}
                 onClick={onRevealDecision}
               >
-                <span {...stylex.props(styles.receiptPillDot)} aria-hidden="true" />
+                <Dot tone="wait" />
                 <span {...stylex.props(styles.receiptPillText)}>{t("decision.askedWaiting", { summary })}</span>
               </button>
             ) : (
@@ -411,7 +400,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
               pill
             );
           })}
-          {showCopy && <MessageCopy text={humanizeGookoUris(copyableMarkdown(copySource), turnFiles)} rest={isLatest ? "dim" : "hidden"} />}
+          {showCopy && <MessageCopy text={humanizeGookoUris(copyableMarkdown(copySource), turnFiles)} seq={answerSeq} rest={isLatest ? "dim" : "hidden"} />}
           {turnTimestamp !== undefined && <MessageTimestamp at={turnTimestamp} hoverOnly />}
         </div>
       )}
@@ -428,7 +417,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
       )}
       {(showCopy || (turnTimestamp !== undefined && !showDecisionReceipt)) && receipts.length === 0 && visibleAskedBatches.length === 0 && (
         <div {...stylex.props(isLatest ? styles.msgAssistantFooterLatest : styles.msgAssistantFooterEarlier)}>
-          {showCopy && <MessageCopy text={humanizeGookoUris(copyableMarkdown(copySource), turnFiles)} rest={isLatest ? "dim" : "hidden"} />}
+          {showCopy && <MessageCopy text={humanizeGookoUris(copyableMarkdown(copySource), turnFiles)} seq={answerSeq} rest={isLatest ? "dim" : "hidden"} />}
           {turnTimestamp !== undefined && <MessageTimestamp at={turnTimestamp} hoverOnly={isLatest} />}
         </div>
       )}
@@ -731,9 +720,6 @@ export function Conversation({
             kind: "trigger",
             id: entry.id,
             entry,
-            trigger: buildSystemTrigger({ intent: entry.intent, name: entry.name, details: entry.details, rawBody: entry.body }),
-            absorb: entry.absorb,
-            timestamp: entry.timestamp,
           });
           break;
         case "user":
@@ -796,30 +782,16 @@ export function Conversation({
   const liveStartedAt = useMemo(() => liveTurnStartedAt(runStartedAt, view.entries), [runStartedAt, view.entries]);
   // A message drawn at the tail starts a turn (one sent while a turn runs queues instead): its live line shows with it,
   // so the run starting a moment later changes nothing on screen.
-  const startsTurn = !view.anchorHasNewer && !hasLiveDraft && !isCompacting && Boolean(sending?.some((item) => !isSystemSender(item.sender)));
+  const startsTurn = !view.anchorHasNewer && !hasLiveDraft && !isCompacting && Boolean(sending?.some((item) => !item.trigger));
   const showStandaloneLiveTurn = (hasLiveDraft && !attachLiveToLastTurn) || startsTurn;
 
-  const {
-    answersByTurnId,
-    absorbedAnswersByTurnId,
-    askedQuestionsByUserId,
-    absorbedAnswerIds,
-    absorbedToTurnId,
-    absorbedSendingKeys,
-    triggerTimestampByTurnId,
-  } = useMemo(
+  const { answersByTurnId, absorbedAnswersByTurnId, askedQuestionsByUserId, absorbedAnswerIds, absorbedToTurnId, absorbedSendingKeys } = useMemo(
     () => linkTurnDecisions(items, results, sending, Boolean(view.anchorHasNewer), isCompacting),
     [items, results, sending, view.anchorHasNewer, isCompacting],
   );
 
-  const hasVisibleUserSending = Boolean(!view.anchorHasNewer && sending?.some((item) => !absorbedSendingKeys.has(item.key) && !isSystemSender(item.sender)));
-  const {
-    triggersByTurnId,
-    liveTriggers,
-    absorbedTriggerIds,
-    absorbedTriggerToTurnId,
-    triggerTimestampByTurnId: systemTriggerTimestampByTurnId,
-  } = useMemo(
+  const hasVisibleUserSending = Boolean(!view.anchorHasNewer && sending?.some((item) => !absorbedSendingKeys.has(item.key) && !item.trigger));
+  const { triggersByTurnId, liveTriggers, absorbedTriggerIds, absorbedTriggerToTurnId } = useMemo(
     () => linkSystemTriggers(items, showStandaloneLiveTurn && !hasVisibleUserSending && (!isCompacting || Boolean(retry))),
     [items, showStandaloneLiveTurn, hasVisibleUserSending, isCompacting, retry],
   );
@@ -840,7 +812,7 @@ export function Conversation({
       item.kind === "compaction" || item.kind === "trigger"
         ? "line"
         : item.kind === "notice"
-          ? item.entry.notice.kind === "routine_result" || runCardReplies(item.entry).some((card) => card.expanded)
+          ? item.entry.notice.kind === "routine_result" || hasOpenRunCard(item.entry)
             ? "assistant"
             : "line"
           : item.kind === "assistant" && absorbedAnswersByTurnId.has(item.id) && !hasProse(item.entries)
@@ -924,7 +896,13 @@ export function Conversation({
       if (item.kind === "trigger") {
         return (
           <EntryBoundary key={item.id} fallback={renderFailedFallback} gap={gaps[idx]}>
-            <StandaloneTriggerLine trigger={item.trigger} client={client} itemId={item.id} highlighted={highlightItemId === item.id} />
+            <StandaloneTriggerLine
+              trigger={item.entry}
+              details={item.entry.details}
+              client={client}
+              itemId={item.id}
+              highlighted={highlightItemId === item.id}
+            />
           </EntryBoundary>
         );
       }
@@ -959,7 +937,6 @@ export function Conversation({
             answeredItems={answersByTurnId.get(item.id)}
             absorbedAnswerItems={absorbedAnswersByTurnId.get(item.id)}
             triggers={triggersByTurnId.get(item.id)}
-            triggerTimestamp={systemTriggerTimestampByTurnId.get(item.id) ?? triggerTimestampByTurnId.get(item.id)}
             onRevealDecision={item.id === pendingAskTurnId ? onRevealDecision : undefined}
             client={client}
             onOpenSettings={onOpenSettings}
@@ -997,8 +974,6 @@ export function Conversation({
     answersByTurnId,
     absorbedAnswersByTurnId,
     triggersByTurnId,
-    systemTriggerTimestampByTurnId,
-    triggerTimestampByTurnId,
     turnResults,
     results,
     latestAssistantId,
@@ -1183,13 +1158,9 @@ export function Conversation({
                   sending
                     ?.filter((item) => !absorbedSendingKeys.has(item.key))
                     .map((item) =>
-                      isSystemSender(item.sender) || isTriggerIntent(item.intent) ? (
+                      item.trigger ? (
                         <EntryBoundary key={`sending-${item.key}`} fallback={renderFailedFallback} gap={tailGap("line")}>
-                          <StandaloneTriggerLine
-                            trigger={buildSystemTrigger({ intent: item.intent, name: item.sender?.name, details: item.details, rawBody: item.text })}
-                            client={client}
-                            itemId={`sending-${item.key}`}
-                          />
+                          <StandaloneTriggerLine trigger={item.trigger} details={item.details} client={client} itemId={`sending-${item.key}`} />
                         </EntryBoundary>
                       ) : (
                         waitingMessage(`sending-${item.key}`, sendingEntry(item), heldNote)
@@ -1202,7 +1173,6 @@ export function Conversation({
                       results={results}
                       draftParts={view.draft.parts}
                       triggers={liveTriggers.length > 0 ? liveTriggers : undefined}
-                      triggerTimestamp={liveTriggers[0]?.timestamp}
                       liveStartedAt={liveStartedAt}
                       streaming
                       retry={retry}
@@ -1234,6 +1204,7 @@ export function Conversation({
         streaming={view.state.streaming}
         onScrollToBottom={scrollToBottom}
       />
+      <QuoteToolbar scrollEl={scrollEl} items={items} />
     </div>
   );
 }

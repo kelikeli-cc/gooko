@@ -277,7 +277,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
               </span>
               <span {...stylex.props(settingsStyles.modelControls)}>
                 <Select
-                  xstyle={[settingsStyles.selectModel, settingsStyles.selectModelBeside]}
+                  xstyle={[settingsStyles.field, settingsStyles.selectModelBeside]}
                   aria-label={t("settings.sessionDefault")}
                   value={settings.model}
                   placeholder={t("picker.choose")}
@@ -302,7 +302,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
               </span>
               <span {...stylex.props(settingsStyles.modelControls)}>
                 <Select
-                  xstyle={[settingsStyles.selectModel, settingsStyles.selectModelBeside]}
+                  xstyle={[settingsStyles.field, settingsStyles.selectModelBeside]}
                   aria-label={t("settings.assistantDefault")}
                   value={assistantModelRef ?? ""}
                   disabled={defaultModelOptions.length === 0}

@@ -12,8 +12,7 @@ import {
   saveProject,
   summarizeProjectChanges,
 } from "../projects.ts";
-import { loadPersonSettings, savePersonSettings } from "../settings.ts";
-import { deleteSkill, makeSkillId, saveSkill } from "../skills.ts";
+import { carrySkillChoices, deleteSkill, makeSkillId, saveSkill } from "../skills.ts";
 import type { ConversationRow } from "../store.ts";
 import type { DialogTools, GookoDialogContext } from "./dialog.ts";
 
@@ -184,8 +183,7 @@ export async function handleProjectDialog(
       const name = text("name")!;
       const skillId = makeSkillId(scope, name);
       deleteSkill(ctx.home, gookoDir, skillId);
-      const { disabledSkills } = loadPersonSettings(ctx.home, row.userId);
-      if (disabledSkills.includes(skillId)) savePersonSettings(ctx.home, row.userId, { disabledSkills: disabledSkills.filter((s) => s !== skillId) });
+      carrySkillChoices(ctx.home, scope === "shared" ? ctx.store.accounts.listUsers().map((u) => u.id) : [row.userId], skillId);
       return { deleted: name, scope };
     }
     default:

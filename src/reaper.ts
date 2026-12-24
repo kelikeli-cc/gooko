@@ -1,11 +1,18 @@
-// Automatic orphan process reaper for Gooko (macOS), by env cookie and session port-block ownership:
+// Automatic orphan process reaper for Gooko (`ps` and `lsof` on a Mac, /proc on Linux), by env cookie and session port-block ownership:
+//   - Only this Gooko's: another one of the same account (a demo, a test run, a second GOOKO_HOME) has conversations
+//     this database does not know. What a conversation starts carries the instance too (`conversationMark`), and a
+//     process with a conversation but another instance, or none (from before the mark), is left alone.
 //   - Reaps escaped background children (nohup/setsid dev servers, watchers, emulators) carrying `GOOKO_CONVERSATION=<id>`
-//     or listening on a session's port range (`port .. port + PORT_SPAN - 1`) without another conversation's cookie.
+//     or listening on a session's port range (`port .. port + PORT_SPAN - 1`) without another conversation's cookie. Every
+//     Gooko hands out the same ports, so only the installed one (`isDefaultHome`) goes by the port alone, and only on a
+//     Mac, which hides the environment of some programs. Linux shows it, and gives these ports out to any program.
 //   - Triggered immediately on session archive, once on server startup (for archived/unknown sessions), and periodically
 //     after 6 hours of session inactivity (never interrupting active turns, live Pi children, or managed `start.sh` runs).
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { type GookoHome, instanceId, isDefaultHome } from "./home.ts";
+import { linuxListening, linuxProcesses } from "./proc-linux.ts";
 import { PORT_SPAN } from "./projects.ts";
 import type { ConversationRow } from "./store.ts";
 
@@ -20,6 +27,8 @@ export interface ProcessEntry {
   readonly ppid: number;
   readonly pgid: number;
   readonly conversationId?: string;
+  /** The Gooko that started it (`instanceId`). */
+  readonly instance?: string;
   readonly command: string;
   readonly isUpdater: boolean;
 }
@@ -37,6 +46,8 @@ export interface ReapedProcess {
 }
 
 export interface ReaperSystemPorts {
+  /** Whether a listener on a session's port, with no cookie at all, is taken for the session's. */
+  readonly goesByPort: boolean;
   readonly selfPid: number;
   readonly selfPpid: number;
   readonly listProcesses: () => Promise<ProcessEntry[]>;
@@ -47,6 +58,7 @@ export interface ReaperSystemPorts {
 }
 
 const ENV_CONV_RE = /(?:^|\s)GOOKO_CONVERSATION=([^\s]+)/;
+const ENV_INSTANCE_RE = /(?:^|\s)GOOKO_INSTANCE=([^\s]+)/;
 const ENV_UPDATER_RE = /(?:^|\s)GOOKO_UPDATE_DETACHED=1(?:\s|$)/;
 const PS_LINE_RE = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/;
 const LSOF_PORT_RE = /:(\d+)$/;
@@ -64,10 +76,11 @@ export function parsePsEnvOutput(stdout: string): ProcessEntry[] {
     if (!Number.isSafeInteger(pid) || pid <= 1) continue;
     const convMatch = ENV_CONV_RE.exec(rest);
     const conversationId = convMatch?.[1] || undefined;
+    const instance = ENV_INSTANCE_RE.exec(rest)?.[1];
     const isUpdater = ENV_UPDATER_RE.test(rest);
     // Keep only the leading command slice (env vars follow at the end of `ps -Eww` lines).
     const command = rest.slice(0, 160).trim();
-    out.push({ pid, ppid, pgid, ...(conversationId ? { conversationId } : {}), command, isUpdater });
+    out.push({ pid, ppid, pgid, ...(conversationId ? { conversationId } : {}), ...(instance ? { instance } : {}), command, isUpdater });
   }
   return out;
 }
@@ -99,37 +112,48 @@ export function parseLsofListening(stdout: string): ListeningSocket[] {
   return out;
 }
 
+type ProcessReaders = Pick<ReaperSystemPorts, "goesByPort" | "listProcesses" | "listListening">;
+
+const macReaders = (uid: string): ProcessReaders => ({
+  goesByPort: true,
+  async listProcesses() {
+    try {
+      const { stdout } = await execFileAsync("ps", ["-xEww", "-u", uid, "-o", "pid=,ppid=,pgid=,command="], {
+        timeout: 10_000,
+        maxBuffer: 32 << 20,
+      });
+      return parsePsEnvOutput(stdout);
+    } catch {
+      return [];
+    }
+  },
+  async listListening() {
+    try {
+      const { stdout } = await execFileAsync("lsof", ["-a", "-u", uid, "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"], {
+        timeout: 10_000,
+        maxBuffer: 16 << 20,
+      });
+      return parseLsofListening(stdout);
+    } catch (error) {
+      // lsof exits 1 when no sockets match, often still with empty stdout.
+      const out = (error as { stdout?: unknown }).stdout;
+      return typeof out === "string" && out ? parseLsofListening(out) : [];
+    }
+  },
+});
+
+/** Reads nothing, so reaps nothing, on any other system. */
+function processReaders(): ProcessReaders {
+  if (process.platform === "darwin") return macReaders(String(process.getuid?.() ?? ""));
+  if (process.platform === "linux") return { goesByPort: false, listProcesses: async () => linuxProcesses(), listListening: async () => linuxListening() };
+  return { goesByPort: false, listProcesses: async () => [], listListening: async () => [] };
+}
+
 export function defaultReaperPorts(): ReaperSystemPorts {
-  const uid = String(process.getuid?.() ?? "");
   return {
     selfPid: process.pid,
     selfPpid: process.ppid,
-    async listProcesses() {
-      if (process.platform !== "darwin") return [];
-      try {
-        const { stdout } = await execFileAsync("ps", ["-xEww", "-u", uid, "-o", "pid=,ppid=,pgid=,command="], {
-          timeout: 10_000,
-          maxBuffer: 32 << 20,
-        });
-        return parsePsEnvOutput(stdout);
-      } catch {
-        return [];
-      }
-    },
-    async listListening() {
-      if (process.platform !== "darwin") return [];
-      try {
-        const { stdout } = await execFileAsync("lsof", ["-a", "-u", uid, "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"], {
-          timeout: 10_000,
-          maxBuffer: 16 << 20,
-        });
-        return parseLsofListening(stdout);
-      } catch (error) {
-        // lsof exits 1 when no sockets match, often still with empty stdout.
-        const out = (error as { stdout?: unknown }).stdout;
-        return typeof out === "string" && out ? parseLsofListening(out) : [];
-      }
-    },
+    ...processReaders(),
     signal(pid, sig) {
       try {
         process.kill(pid, sig);
@@ -154,12 +178,17 @@ function isProtected(proc: ProcessEntry, ports: Pick<ReaperSystemPorts, "selfPid
   return false;
 }
 
+/** Started by this conversation of the Gooko `instance`: the same id in another Gooko is another conversation. */
+function startedBy(proc: ProcessEntry, conversationId: string, instance: string): boolean {
+  return proc.conversationId === conversationId && proc.instance === instance;
+}
+
 /**
- * A listener on a conversation's port block is left alone when it carries another conversation's cookie: someone
- * else started it there, and its own conversation's lifecycle stops it.
+ * A listener on a conversation's port block is left alone when it carries the cookie of another conversation, or of
+ * another Gooko: someone else started it there, and its own conversation's lifecycle stops it.
  */
-function startedElsewhere(proc: ProcessEntry | undefined, conversationId: string): boolean {
-  return proc?.conversationId !== undefined && proc.conversationId !== conversationId;
+function startedElsewhere(proc: ProcessEntry, conversationId: string, instance: string): boolean {
+  return proc.conversationId !== undefined && !startedBy(proc, conversationId, instance);
 }
 
 /** Sends SIGTERM to `pids`, waits up to `graceMs` for clean exit, then escalates remaining survivors to SIGKILL. */
@@ -188,7 +217,8 @@ export interface ReapConversationOptions {
  * Reaps escaped background processes belonging to one conversation: anything carrying `GOOKO_CONVERSATION=<id>`
  * or listening on the session's port block (`port .. port + PORT_SPAN - 1`) without another conversation's cookie.
  */
-export async function reapConversationOrphans(conversationId: string, options: ReapConversationOptions = {}): Promise<ReapedProcess[]> {
+export async function reapConversationOrphans(home: GookoHome, conversationId: string, options: ReapConversationOptions = {}): Promise<ReapedProcess[]> {
+  const instance = instanceId(home);
   const ports = options.ports ?? defaultReaperPorts();
   const excluded = new Set(options.excludePgids ?? []);
   const [procs, sockets] = await Promise.all([ports.listProcesses(), options.port ? ports.listListening() : Promise.resolve([])]);
@@ -203,21 +233,20 @@ export async function reapConversationOrphans(conversationId: string, options: R
   const matched = new Map<number, ReapedProcess>();
   for (const proc of procs) {
     if (isProtected(proc, ports, excluded)) continue;
-    if (proc.conversationId === conversationId) {
+    if (startedBy(proc, conversationId, instance)) {
       matched.set(proc.pid, { pid: proc.pid, conversationId, ports: portsByPid.get(proc.pid) ?? [], command: proc.command });
     }
   }
-  if (options.port) {
+  if (options.port && ports.goesByPort && isDefaultHome(home)) {
     const minPort = options.port;
     const maxPort = options.port + PORT_SPAN - 1;
     for (const s of sockets) {
       if (s.port < minPort || s.port > maxPort) continue;
       const proc = procByPid.get(s.pid);
-      if (proc && isProtected(proc, ports, excluded)) continue;
-      if (startedElsewhere(proc, conversationId)) continue;
-      if (s.pid === ports.selfPid || s.pid === ports.selfPpid || excluded.has(s.pid)) continue;
+      if (!proc || isProtected(proc, ports, excluded)) continue; // one the list has no line for could be anything
+      if (startedElsewhere(proc, conversationId, instance)) continue;
       if (!matched.has(s.pid)) {
-        matched.set(s.pid, { pid: s.pid, conversationId, ports: portsByPid.get(s.pid) ?? [s.port], command: proc?.command ?? "" });
+        matched.set(s.pid, { pid: s.pid, conversationId, ports: portsByPid.get(s.pid) ?? [s.port], command: proc.command });
       }
     }
   }
@@ -233,6 +262,7 @@ export async function reapConversationOrphans(conversationId: string, options: R
 }
 
 export interface SweepDeps {
+  readonly home: GookoHome;
   readonly listConversations: () => readonly Pick<ConversationRow, "id" | "kind" | "status" | "port" | "lastActivityAt" | "createdAt">[];
   readonly isBusy: (id: string) => boolean;
   readonly isManagedRunnerActive: (id: string) => boolean;
@@ -255,6 +285,7 @@ export interface SweepResult {
  */
 export async function sweepOrphanedProcesses(deps: SweepDeps): Promise<SweepResult> {
   const ports = deps.ports ?? defaultReaperPorts();
+  const instance = instanceId(deps.home);
   const now = (deps.now ?? Date.now)();
   const idleTtlMs = deps.idleTtlMs ?? IDLE_ORPHAN_TTL_MS;
   const [procs, sockets] = await Promise.all([ports.listProcesses(), ports.listListening()]);
@@ -277,7 +308,7 @@ export async function sweepOrphanedProcesses(deps: SweepDeps): Promise<SweepResu
 
   // Pass 1: archived or unknown conversations carrying GOOKO_CONVERSATION=<id>.
   for (const proc of procs) {
-    if (!proc.conversationId || isProtected(proc, ports, excluded)) continue;
+    if (!proc.conversationId || proc.instance !== instance || isProtected(proc, ports, excluded)) continue;
     const conv = byId.get(proc.conversationId);
     if (!conv || conv.status === "archived") {
       archivedOrUnknown.push({ pid: proc.pid, conversationId: proc.conversationId, ports: portsByPid.get(proc.pid) ?? [], command: proc.command });
@@ -294,21 +325,20 @@ export async function sweepOrphanedProcesses(deps: SweepDeps): Promise<SweepResu
     const hit = new Map<number, ReapedProcess>();
     for (const proc of procs) {
       if (isProtected(proc, ports, excluded)) continue;
-      if (proc.conversationId === conv.id) {
+      if (startedBy(proc, conv.id, instance)) {
         hit.set(proc.pid, { pid: proc.pid, conversationId: conv.id, ports: portsByPid.get(proc.pid) ?? [], command: proc.command });
       }
     }
-    if (conv.port) {
+    if (conv.port && ports.goesByPort && isDefaultHome(deps.home)) {
       const minPort = conv.port;
       const maxPort = conv.port + PORT_SPAN - 1;
       for (const s of sockets) {
         if (s.port < minPort || s.port > maxPort) continue;
         const proc = procByPid.get(s.pid);
-        if (proc && isProtected(proc, ports, excluded)) continue;
-        if (startedElsewhere(proc, conv.id)) continue;
-        if (s.pid === ports.selfPid || s.pid === ports.selfPpid || excluded.has(s.pid)) continue;
+        if (!proc || isProtected(proc, ports, excluded)) continue;
+        if (startedElsewhere(proc, conv.id, instance)) continue;
         if (!hit.has(s.pid)) {
-          hit.set(s.pid, { pid: s.pid, conversationId: conv.id, ports: portsByPid.get(s.pid) ?? [s.port], command: proc?.command ?? "" });
+          hit.set(s.pid, { pid: s.pid, conversationId: conv.id, ports: portsByPid.get(s.pid) ?? [s.port], command: proc.command });
         }
       }
     }
@@ -381,8 +411,11 @@ export function gookoActivePgids(ctx: GookoReaperContext): number[] {
 }
 
 /** Convenience wiring for Gooko's server lifecycle (startup sweep + 6 h idle port reaper). */
-export function startGookoReaper(ctx: GookoReaperContext & { readonly isDraining: () => boolean; readonly stopSignal: AbortSignal }): void {
+export function startGookoReaper(
+  ctx: GookoReaperContext & { readonly home: GookoHome; readonly isDraining: () => boolean; readonly stopSignal: AbortSignal },
+): void {
   startProcessReaper({
+    home: ctx.home,
     listConversations: () => ctx.store.listConversations(true),
     isBusy: (id) => ctx.host.isBusy(id),
     isManagedRunnerActive: (id) => ctx.runner.isRunning(id),

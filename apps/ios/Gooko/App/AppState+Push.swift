@@ -104,9 +104,10 @@ extension AppState {
         }
     }
 
+    /// Puts on the app icon what the server last said to; until it has, the pushes' number stays.
     func syncPushBadgeCount() {
-        let count = TaskInbox.iconBadgeCount(conversations: conversations, tasks: tasks)
-        pushManager.syncBadge(unreadCount: count)
+        guard let iconBadge else { return }
+        pushManager.syncBadge(unreadCount: iconBadge)
     }
 
     /// Serializes `set_client_state` RPCs so rapid subscribe/unsubscribe/background transitions never arrive out of order.

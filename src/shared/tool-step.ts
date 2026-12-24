@@ -4,8 +4,8 @@
 // over it; the apps only word a step (apps/desktop/src/components/stepWords.ts, apps/ios/Gooko/Store/ToolStepLabel.swift).
 
 import { describeGookoTool, describeMcp, mcpTitle, readableTarget } from "./gooko-steps.ts";
-import { safeSlice } from "./message-format.ts";
-import { cut, describeShell, primaryShellCommand, type ShellRisk, shellRisks, shortPath } from "./shell-steps.ts";
+import { cut, safeSlice } from "./message-format.ts";
+import { describeShell, primaryShellCommand, type ShellRisk, shellRisks, shortPath } from "./shell-steps.ts";
 
 export type { ShellRisk };
 
@@ -329,6 +329,14 @@ export type StepVerb =
   | "listMcp"
   | "saveMcp"
   | "removeMcp"
+  | "listReminders"
+  | "saveReminder"
+  | "deleteReminder"
+  | "listEvents"
+  | "saveEvent"
+  | "deleteEvent"
+  | "listShortcuts"
+  | "runShortcut"
   | "browser"
   | "computer"
   | "listActions"

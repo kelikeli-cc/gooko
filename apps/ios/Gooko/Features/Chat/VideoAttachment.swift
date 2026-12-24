@@ -26,7 +26,6 @@ struct PickedMovie: Transferable {
 /// memory whole), named, and given a poster frame for the composer. The host keeps the video, makes its keyframes for
 /// the model and plays it back (`src/files/video.ts`), for the formats it knows.
 enum VideoAttachment {
-    static let maxBytes = 200 * 1024 * 1024
     private static let extensions: Set<String> = ["mp4", "m4v", "mov", "webm"]
 
     struct Prepared: Sendable {
@@ -46,19 +45,19 @@ enum VideoAttachment {
         item.supportedContentTypes.contains { $0.conforms(to: .movie) }
     }
 
-    static func prepare(_ item: PhotosPickerItem) async -> Result<Prepared, Error> {
+    static func prepare(_ item: PhotosPickerItem, maxBytes: Int) async -> Result<Prepared, Error> {
         do {
             guard let movie = try await item.loadTransferable(type: PickedMovie.self) else {
                 throw TransportError.requestFailed(L10n.t("error.video.unreadable"))
             }
             defer { try? FileManager.default.removeItem(at: movie.url) }
-            return await prepareLibraryVideo(AVURLAsset(url: movie.url))
+            return await prepareLibraryVideo(AVURLAsset(url: movie.url), maxBytes: maxBytes)
         } catch {
             return .failure(error)
         }
     }
 
-    static func prepare(_ photo: PHAsset) async -> Result<Prepared, Error> {
+    static func prepare(_ photo: PHAsset, maxBytes: Int) async -> Result<Prepared, Error> {
         // The callback hands this read-only asset to one export task. AVAsset predates Sendable.
         struct Movie: @unchecked Sendable { let asset: AVAsset }
         let movie: Movie? = await withCheckedContinuation { continuation in
@@ -71,13 +70,14 @@ enum VideoAttachment {
         guard let asset = movie?.asset else {
             return .failure(TransportError.requestFailed(L10n.t("error.video.unreadable")))
         }
-        return await prepareLibraryVideo(asset)
+        return await prepareLibraryVideo(asset, maxBytes: maxBytes)
     }
 
-    private static func prepareLibraryVideo(_ asset: AVAsset) async -> Result<Prepared, Error> {
+    private static func prepareLibraryVideo(_ asset: AVAsset, maxBytes: Int) async -> Result<Prepared, Error> {
         do {
             let copy = try await withoutLocation(asset)
-            return await prepared(copy, name: "video-\(Int(Date().timeIntervalSince1970)).mov")
+            return await prepared(
+                copy, name: "video-\(Int(Date().timeIntervalSince1970)).mov", maxBytes: maxBytes)
         } catch {
             return .failure(error)
         }
@@ -106,14 +106,14 @@ enum VideoAttachment {
     }
 
     /// A video picked in Files: copied out of its security scope first.
-    static func prepare(_ url: URL) async -> Result<Prepared, Error> {
+    static func prepare(_ url: URL, maxBytes: Int) async -> Result<Prepared, Error> {
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
         do {
             let info = try url.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
             if info.isDirectory == true { throw TransportError.requestFailed(L10n.t("error.file.folderUnsupported")) }
             if let size = info.fileSize, size > maxBytes {
-                throw TransportError.requestFailed(L10n.t("error.video.tooLarge"))
+                throw PickedFile.tooLarge(maxBytes)
             }
             let ext = url.pathExtension.lowercased()
             let copy: URL
@@ -127,18 +127,18 @@ enum VideoAttachment {
                     "gooko-\(UUID().uuidString).\(ext)")
                 try FileManager.default.copyItem(at: url, to: copy)
             }
-            return await prepared(copy, name: url.lastPathComponent)
+            return await prepared(copy, name: url.lastPathComponent, maxBytes: maxBytes)
         } catch {
             return .failure(error)
         }
     }
 
-    private static func prepared(_ file: URL, name: String) async -> Result<Prepared, Error> {
+    private static func prepared(_ file: URL, name: String, maxBytes: Int) async -> Result<Prepared, Error> {
         let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
         guard size > 0, size <= maxBytes else {
             try? FileManager.default.removeItem(at: file)
             return .failure(
-                TransportError.requestFailed(size > 0 ? L10n.t("error.video.tooLarge") : L10n.t("error.file.empty")))
+                size > 0 ? PickedFile.tooLarge(maxBytes) : TransportError.requestFailed(L10n.t("error.file.empty")))
         }
         let mimeType = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "video/quicktime"
         return .success(Prepared(file: file, size: size, name: name, mimeType: mimeType, poster: await poster(file)))

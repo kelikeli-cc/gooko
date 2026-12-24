@@ -29,7 +29,7 @@ public enum ChatBubbleTone: Sendable, Equatable {
         return .assistant(seeded[Int(hash % UInt32(seeded.count))])
     }
 
-    /// For an assistant without a tint (an older server, one since deleted): what `assistantTint` in
+    /// For an assistant without a tint (one since deleted, a server from before 0.3.6): what `assistantTint` in
     /// src/shared/assistant-color.ts gives its `SEED_HUES`, in the same order.
     private static let seeded: [AssistantTint] = [
         seed(light: "#5f3d6f", dark: "#3f2b48", send: "#e2acfa", onSend: "#1f1225"),
@@ -161,7 +161,7 @@ struct ChatPalette: @unchecked Sendable, Equatable {
             secondaryLabel: c(.secondaryLabel),
             tertiaryLabel: c(.tertiaryLabel),
             userBubbleText: c(Self.userBubbleTextColor),
-            link: c(.link),
+            link: c(Palette.link),
             pillFill: c(Self.inlineCodeFill),
             pillStroke: c(Self.inlineCodeStroke),
             quoteBar: c(UIColor.separator.fading(0.8)),

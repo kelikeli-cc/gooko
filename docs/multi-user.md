@@ -89,7 +89,7 @@ not projects); typing the path by hand still works.
 | **Personal** | conversations, assistants, sessions, routines, projects and worktrees, MCP and sign-ins, secrets, browser, memory and profile, which skills are on, their own skills, default model and thinking level, usage, devices (including pairing a new device of their own) | their own: sees and changes | their own: sees and changes |
 | **Shared, read-only** | model list, shared and built-in skills, shared MCP, worktree defaults (branch prefix, location), scanned folders, the browser and computer switches and their scope, keep awake | changes | sees it, controls disabled, labelled "Managed by the host admin, shared by everyone" |
 | **Taken in turn** | this computer (Computer use queues), files on the Mac (not other people's personal parts, nor anything in `~/.gooko` outside `shared/`) | uses | uses |
-| **Owner's to manage** | members (invite, disable), server self-update, public addresses | has the entry points | entry points hidden |
+| **Owner's to manage** | members (invite, disable), server self-update, public addresses, the Mac's Reminders, Calendar and Shortcuts (they are in the owner's account there: `src/mac-apps/`) | has the entry points | entry points hidden |
 
 Interface rules: personal things show and edit normally; shared things show to members but are disabled, and skill
 cards carry `editable: false`; what the owner manages has its entry points hidden from members ("Members" in the
@@ -100,7 +100,7 @@ view on the usage page).
 
 | # | Decision |
 |---|---|
-| D1 | Sign-in is by **invitation pairing**: in "Members" the owner adds a person and makes a one-time link that expires after 10 minutes; a device paired with it belongs to that person. A member can also pair new devices of their own |
+| D1 | Sign-in is by **invitation pairing**: in "Members" the owner adds a person and makes a one-time code (6 digits, a QR code or a link) that expires after 10 minutes; a device paired with it belongs to that person. A member can also pair new devices of their own |
 | D2 | The owner cannot see a member's content; the management screen shows only members, device counts, status and usage |
 | D4 | A project belongs to the person who made it and is not shared; two people can each make a project on the same repository |
 | D5 | Model sign-ins are shared; usage is counted per person; each person has a browser; the computer is taken in turn |
@@ -112,7 +112,7 @@ view on the usage page).
 
 ### 4.1 People and devices
 
-`src/accounts.ts` (people, devices, pairing codes; only hashes are stored), `src/members.ts` (the owner's members page:
+`src/accounts.ts` (people, devices, pairing codes; only hashes are stored, except of the 6 digits, which are kept until used, replaced or out of date), `src/members.ts` (the owner's members page:
 invite, rename, disable, enable). Disabling a person disconnects their devices, stops their running turns and takes no
 new work or routines; enabling them again makes their devices work again. CLI: `pair [--user <id>]`, `members`,
 `devices`, `revoke <id>`.
@@ -145,6 +145,8 @@ with them (`followDefaults`).
   (`file_id IS NULL`) do not count towards a file's owners (`queryFileOwners` in `src/files/store.ts`). Every way in
   that writes (messages, drafts, queued messages, new conversations, avatars) checks ownership through
   `resolveOwnedFiles`.
+- **Export:** `GET /v1/export` gives a person everything of their own as one ZIP (`src/export/`), read by their user id
+  alone. The owner cannot export a member's.
 - **Agents** (`src/gooko/dialog.ts`): lists and actions stay within the person's own (assistants, sessions, routines,
   notes, skills, secrets and MCP are looked up only among theirs); changing shared settings (self-update, shared
   skills) is only for the owner. Another person's project id is answered as "not found", as in the app
@@ -169,14 +171,20 @@ with them (`followDefaults`).
   a shared server that needs OAuth is signed in to once per person; the scope (which conversations may use a server)
   is a personal setting. Scanning the configs of other tools in the host's account (Claude Code, Claude Desktop,
   Cursor, Codex) is only for the owner: those files hold the owner's tokens; a member scans only their projects'
-  `.mcp.json`. Tokens found on import go into the importing person's vault, and `mcp.json` holds only a `secret-get`
-  reference (`src/mcp/import.ts`); for an import to the shared layer, everyone's Pi reads from the owner's vault.
+  `.mcp.json`. Keys typed in the form or found on import go into the vault of the person who saves them, and
+  `mcp.json` holds only a `secret-get` reference (`src/mcp/credentials.ts`); a client is told that there is a key,
+  never the key. For a shared server, everyone's Pi reads from the owner's vault.
+  - Whether a shared server is on is each person's setting, on unless they turned it off; its file does not say.
+  - The owner can move a server between the two layers. A rename, another URL, a move away from shared or a delete
+    signs out the people it concerns, since Pi keeps a sign-in by name and URL (`src/mcp/requests.ts`); saved keys stay
+    in the vault, and the delete dialog names them.
 - **Skills in four layers:** shared (`shared/skills`, changed by the owner), built-in (the repository's `skills/` and
   those that come with agent-browser; read-only, never copied into a person's folder), personal
   (`users/<id>/gooko/skills`, usable in all of the person's conversations, sessions included) and project
   (`projects/<id>/skills`). Which skills are on is per person: every turn the bridge asks `context` for the skills this
   person turned off, and a conversation already running (of any kind) loses such a skill from its next turn
-  (`extensions/skill-precedence.ts`).
+  (`extensions/skill-precedence.ts`). Of skills with one name, the project's is used in its own project, then the
+  personal, the shared and the built-in one (a repository's own comes before them all); a `SKILL.md` Pi cannot load is listed with the reason (`SkillInfo.problem`, `src/skills.ts`).
 - **Secrets:** one vault per person (`src/vault/vaults.ts`, `src/vault/`). The install has one random 32-byte master
   key: on a Mac an item in the login Keychain (`gooko.vault` / `master-key-v1`; any other `GOOKO_HOME` has its own
   item `gooko.vault.<path hash>`, so tests and the updater's trial run never touch the real one). It can instead come

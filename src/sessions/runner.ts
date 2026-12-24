@@ -6,6 +6,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 import { clientError } from "../client-errors.ts";
+import { conversationMark, type GookoHome } from "../home.ts";
 import { withProjectEnv } from "../projects/session-env.ts";
 import type { Project } from "../projects.ts";
 import type { SessionRunnerState } from "../protocol.ts";
@@ -87,7 +88,7 @@ export class SessionRunner {
     return entry?.status === "running" ? entry.pgid : undefined;
   }
 
-  start(conversationId: string, project: Project, cwd: string, env: NodeJS.ProcessEnv): SessionRunnerState {
+  start(home: GookoHome, conversationId: string, project: Project, cwd: string, env: NodeJS.ProcessEnv): SessionRunnerState {
     if (this.#closed) {
       throw clientError("Gooko is restarting. Start the script again in a moment.", "Gooko 正在重启，请稍后再启动脚本");
     }
@@ -115,7 +116,7 @@ export class SessionRunner {
         ...withProjectEnv(project, env),
         GOOKO_MAIN_CHECKOUT: project.repo,
         GOOKO_WORKTREE: cwd,
-        GOOKO_CONVERSATION: conversationId,
+        ...conversationMark(home, conversationId),
       },
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],

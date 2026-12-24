@@ -42,8 +42,8 @@ struct RootTabsView: View {
     }
 
     var body: some View {
-        // The list's badge is red, so it counts only what has stopped on the person (`TaskInbox.badgeCount`).
-        let blocking = TaskInbox.badgeCount(appState.tasks)
+        // The red number: the tasks the server says are stopped on the person.
+        let waiting = appState.board.counts.waiting
 
         TabView(selection: $tab) {
             Tab(L10n.t("tab.home"), systemImage: "house", value: AppTab.home) {
@@ -62,7 +62,7 @@ struct RootTabsView: View {
                         }
                 }
             }
-            .badge(blocking)
+            .badge(waiting)
             Tab(value: AppTab.search, role: .search) {
                 SearchTabView(appState: appState, path: $searchPath)
             }
@@ -105,7 +105,7 @@ struct RootTabsView: View {
                 ConnectionSettingsView(appState: appState)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button(L10n.t("common.done")) { showSettings = false }
+                            ConfirmButton(title: L10n.t("common.done")) { showSettings = false }
                         }
                     }
             }
@@ -132,6 +132,12 @@ struct RootTabsView: View {
             let conversation = appState.conversations.first { $0.id == target }
             openOnHome(target, project: conversation?.project, isSession: conversation?.kind == "session")
             appState.pendingDeepLinkConversationId = nil
+        }
+        .onChange(of: appState.pendingNewTask, initial: true) { _, asked in
+            guard asked else { return }
+            appState.pendingNewTask = false
+            showSettings = false
+            if newTaskSeed == nil { newTaskSeed = NewTaskSeed() }
         }
     }
 

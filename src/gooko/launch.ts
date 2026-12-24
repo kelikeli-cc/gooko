@@ -6,6 +6,7 @@ import { assistantDir, assistantSlugFromId, listAssistants, memoryIndex, ownerPr
 import { findCuaDriverBinary } from "../computer-control.ts";
 import type { Launch } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
+import { MAC_APPS, type MacApps } from "../mac-apps/helper.ts";
 import { mcpLaunchArgs } from "../mcp.ts";
 import { isMainId, personDataDir, personDir, personGookoDir, personHome } from "../people.ts";
 import { projectResources } from "../project.ts";
@@ -18,8 +19,10 @@ import { routineDir } from "../routines/run.ts";
 import { resolveAssistantSender } from "../sender-tag.ts";
 import { autoFollows } from "../sessions/pr-follow-state.ts";
 import { loadPersonSettings, loadSettings } from "../settings.ts";
+import { whereToSetUpCuaDriver } from "../shared/cua-driver.ts";
+import { THIS_MACHINE } from "../shared/machine.ts";
 import type { ConversationRow, Store } from "../store.ts";
-import { evidenceDir, sharedSkillArgs, withAutomation } from "../tools.ts";
+import { evidenceDir, GOOKO_SKILLS, projectSkillsDir, skillArgs, withAutomation } from "../tools.ts";
 import { otherGookos, otherPeople } from "./dialog-access.ts";
 import { ASSISTANT_DELEGATION_RULES, isAutomationAllowed, MAIN, readTrimmed } from "./helpers.ts";
 import { readIdentity, soulForPrompt } from "./identity.ts";
@@ -172,10 +175,12 @@ export function firstMeeting(home: GookoHome, userId: string): string | undefine
  * installed instead of a guess. Nothing is asked of the person on day one (they opt in later).
  */
 export function automationMissing(member: boolean): string {
-  return member
-    ? "Browser and computer control are not set up on this Mac (cua-driver is not installed). If your person asks for them, say the admin can set them up in Gooko's Settings → Browser & computer use."
-    : "Browser and computer control are not set up on this Mac (cua-driver is not installed). If your person asks for them, point them to Gooko's Settings → Browser & computer use, where they can install it.";
+  return `Browser and computer control are not set up on ${THIS_MACHINE} (cua-driver is not installed). If your person asks for them, say ${member ? "the admin" : "they"} can set them up ${whereToSetUpCuaDriver(process.platform)}.`;
 }
+
+/** Said to the owner's assistants while both are off for them: a request for one gets pointed to the switch. */
+const MAC_APPS_OFF =
+  "Your person's Apple Reminders, Calendar and Shortcuts are off for you. If they ask for something there, say they can turn them on in Gooko's Settings → Integrations.";
 
 const OWNER_MEETS_KEY = "setup.ownerFirstMeeting";
 
@@ -203,6 +208,8 @@ export interface LaunchContext {
   readonly projectSecrets?: (userId: string, projectId: string) => readonly string[];
   /** Whether cua-driver is on the host (default: looked up now); without it no browser or computer tools are offered. */
   readonly cuaDriverInstalled?: () => boolean;
+  /** Reminders, Calendar and Shortcuts of the host Mac; without it, or where they are unavailable, nothing is offered or said. */
+  readonly macApps?: Pick<MacApps, "unavailable">;
 }
 
 /** A person's Gooko and assistants get their own block too: a preview they start stays out of every session's block. */
@@ -261,15 +268,21 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
   const driver = (ctx.cuaDriverInstalled ?? (() => Boolean(findCuaDriverBinary())))();
   const browserEnabled = driver && isAutomationAllowed(settings.browserControl, row.kind);
   const computerEnabled = driver && isAutomationAllowed(settings.computerControl, row.kind);
+  // The owner's: it is their account on the Mac that these are in.
+  const macAppsHere = !member && ctx.macApps !== undefined && !ctx.macApps.unavailable;
+  const macApps = macAppsHere ? MAC_APPS.filter((app) => isAutomationAllowed(settings.macApps[app], row.kind)) : [];
+  const macAppsNote = macAppsHere && macApps.length === 0 ? MAC_APPS_OFF : undefined;
   const sharedData = personDataDir(ctx.home, row.userId);
   const sharedDataHint = `Shared cross-assistant data directory: ${sharedData} ($GOOKO_SHARED_DATA_DIR). Store watchlists, scraped data, and cross-assistant state files in topic subfolders there so they persist independently of individual assistants.`;
   const multiUser = otherPeople(ctx.store, row.userId).length > 0;
   const skillEnv: Record<string, string> = {
     GOOKO_ASSISTANT_SKILLS_DIR: join(gookoDir, "skills"),
     GOOKO_SHARED_SKILLS_DIR: join(ctx.home.root, "shared", "skills"),
+    GOOKO_BUILTIN_SKILLS_DIR: GOOKO_SKILLS,
     GOOKO_SHARED_DATA_DIR: sharedData,
     GOOKO_BROWSER_ENABLED: browserEnabled ? "1" : "0",
     GOOKO_COMPUTER_ENABLED: computerEnabled ? "1" : "0",
+    ...(macApps.length ? { GOOKO_MAC_APPS: macApps.join(",") } : {}),
     ...(member ? { GOOKO_MEMBER: "1" } : {}),
     ...(multiUser ? { GOOKO_USERS_ROOT: join(ctx.home.root, "users"), GOOKO_USER_DIR: personDir(ctx.home, row.userId) } : {}),
   };
@@ -279,12 +292,13 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
     const mcpArgs = mcpArgsFor(row.kind);
     const own = ownPorts(ctx, row.id);
     return {
-      args: ["--no-approve", "--skill", join(gookoDir, "skills"), ...sharedSkillArgs(ctx.home), ...mcpArgs],
+      args: ["--no-approve", ...skillArgs(ctx.home, gookoDir), ...mcpArgs],
       appendSystemPrompt: [
         `You are ${readIdentity(ctx.home, row.userId).name}, the long-term assistant of the person you talk to here in Gooko, in your main conversation. Your home directory is ${gookoDir} (your memory is in memory/ there).`,
         member || ownerMeets(ctx.store) ? firstMeeting(ctx.home, row.userId) : undefined,
         sharedDataHint,
         driver ? undefined : automationMissing(member),
+        macAppsNote,
         own.note,
         BASE_RULES,
         ASSISTANT_DELEGATION_RULES,
@@ -311,11 +325,12 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
     const desc = cfg?.description ? ` Role: ${cfg.description}.` : "";
     const own = ownPorts(ctx, row.id);
     return {
-      args: ["--no-approve", "--skill", join(gookoDir, "skills"), ...sharedSkillArgs(ctx.home), ...mcpArgs],
+      args: ["--no-approve", ...skillArgs(ctx.home, gookoDir), ...mcpArgs],
       appendSystemPrompt: [
         `You are ${name}, one of the assistants inside Gooko.${desc} Your isolated home directory is ${row.cwd} (your private memory is in memory/ there).`,
         sharedDataHint,
         driver ? undefined : automationMissing(member),
+        macAppsNote,
         own.note,
         BASE_RULES,
         ASSISTANT_DELEGATION_RULES,
@@ -374,7 +389,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
       .filter(Boolean)
       .join("\n");
     return {
-      args: [...(resources?.args ?? ["--no-approve"]), "--skill", join(gookoDir, "skills"), ...sharedSkillArgs(ctx.home, project?.id), ...mcpArgs],
+      args: [...(resources?.args ?? ["--no-approve"]), ...skillArgs(ctx.home, gookoDir, project?.id), ...mcpArgs],
       appendSystemPrompt: [
         runBrief,
         RUN_BASE_RULES,
@@ -391,6 +406,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
       env: {
         ...project?.env,
         ...skillEnv,
+        ...(project ? { GOOKO_PROJECT_SKILLS_DIR: projectSkillsDir(ctx.home, project.id) } : {}),
         PATH: withAutomation(await toolPath(row.cwd)),
         GOOKO_EVIDENCE_DIR: evidenceDir(ctx.home, row.id),
         ...(routineHome ? { GOOKO_ROUTINE_DIR: routineHome } : {}),
@@ -469,7 +485,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
     .join(" ");
   return {
     // The person's own skills reach their sessions too, besides the shared, built-in and project ones.
-    args: [...resources.args, "--skill", join(gookoDir, "skills"), ...sharedSkillArgs(ctx.home, project?.id), ...mcpArgs],
+    args: [...resources.args, ...skillArgs(ctx.home, gookoDir, project?.id), ...mcpArgs],
     appendSystemPrompt: [
       brief,
       BASE_RULES,
@@ -486,7 +502,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
       ...project?.env,
       ...skillEnv,
       ...place,
-      ...(project ? { GOOKO_PROJECT: project.id } : {}),
+      ...(project ? { GOOKO_PROJECT: project.id, GOOKO_PROJECT_SKILLS_DIR: projectSkillsDir(ctx.home, project.id) } : {}),
       ...(taskSession ? { GOOKO_TASK_SESSION: "1" } : {}),
       ...(autoFollows(ctx.home, row, project) ? { GOOKO_PR_FOLLOW: "auto" } : {}),
       PATH: withAutomation(await toolPath(row.cwd)),

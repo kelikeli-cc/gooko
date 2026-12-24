@@ -2,8 +2,9 @@
 // "You are a coding assistant running inside pi". Pi keeps its tool list and rules only for its own preamble, so they
 // are rebuilt here the way Pi builds them; its pointers to Pi's documentation are left out (nobody here asks about Pi).
 import type { BuildSystemPromptOptions, ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { THIS_MACHINE } from "../src/shared/machine.ts";
 
-const WHERE = "inside Gooko, a personal agent workstation on this Mac";
+const WHERE = `inside Gooko, a personal agent workstation on ${THIS_MACHINE}`;
 
 export const PREAMBLES: Readonly<Record<string, string>> = {
   main: `You are a long-term personal assistant running ${WHERE}. Help your person with whatever they bring: answer, research, plan, and get it done with the tools here.`,

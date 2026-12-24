@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { colors, layout, radii, shadows, zIndex } from "../theme/tokens.stylex.ts";
+import { colors, layout, overlay, radii, shadows, zIndex } from "../theme/tokens.stylex.ts";
 
 const dropFade = stylex.keyframes({
   from: { opacity: 0 },
@@ -13,6 +13,19 @@ const dropLift = stylex.keyframes({
 
 // Shared StyleX styles for chat media strips, inline file links, user attachments, and drag-and-drop overlay.
 export const mediaStyles = stylex.create({
+  /** On a picture's or poster's lower corner: a video's length, "Long image". */
+  cornerLabel: {
+    position: "absolute",
+    right: 6,
+    bottom: 6,
+    paddingBlock: 1,
+    paddingInline: 5,
+    borderRadius: radii.xs,
+    backgroundColor: overlay.scrim,
+    fontSize: 11,
+    color: overlay.ink,
+    pointerEvents: "none",
+  },
   imgStrip: {
     display: "flex",
     flexWrap: "wrap",
@@ -72,6 +85,10 @@ export const mediaStyles = stylex.create({
     transitionProperty: "background-color",
     transitionDuration: "120ms",
     transitionTimingFunction: "ease",
+  },
+  // The name gives the chip its baseline: an item centred like the mark would lift it off the line it sits in.
+  fileLinkName: {
+    alignSelf: "baseline",
   },
   userAttachments: {
     display: "flex",

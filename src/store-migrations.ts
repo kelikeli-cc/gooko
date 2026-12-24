@@ -6,6 +6,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { migration as tasksAreSessions } from "./migrations/015-tasks-are-sessions.ts";
 import { migration as laterIsThePersons } from "./migrations/016-later-is-the-persons.ts";
+import { migration as draftQuote } from "./migrations/017-draft-quote.ts";
 
 export interface Migration {
   /** One more than the entry before it; never reused or reordered. */
@@ -20,7 +21,7 @@ export interface Migration {
  */
 const BASELINE = 14;
 
-export const MIGRATIONS: readonly Migration[] = [tasksAreSessions, laterIsThePersons];
+export const MIGRATIONS: readonly Migration[] = [tasksAreSessions, laterIsThePersons, draftQuote];
 
 export const SCHEMA_VERSION = MIGRATIONS.at(-1)?.version ?? BASELINE;
 

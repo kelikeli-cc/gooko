@@ -1,5 +1,5 @@
 // Command input preparation, one-way Pi prompt rendering, and SQLite-backed queue recovery.
-// Plain-text owner chat carries zero markers; ALL file-carrying inputs and non-chat inputs use `<!--gooko:cmd <key>-->`.
+// Plain-text owner chat carries zero markers; inputs with files or a quote and non-chat inputs use `<!--gooko:cmd <key>-->`.
 
 import type { CommandActor } from "./conversation-fit.ts";
 import { makeQueueItemId, type TrackedQueuedItem } from "./conversation-queue.ts";
@@ -23,11 +23,13 @@ import type {
   InputDetails,
   InputIntent,
   InputOrigin,
+  MessageQuote,
   QueuedSender,
   QueueMode,
   ServerMessage,
 } from "./protocol.ts";
 import { resolveAssistantSender } from "./sender-tag.ts";
+import { parseQuote, quoteForModel } from "./shared/message-quote.ts";
 import type { CommandRecordMeta, Store } from "./store.ts";
 
 export interface CommandInputMeta {
@@ -37,7 +39,7 @@ export interface CommandInputMeta {
   readonly sender?: QueuedSender;
   /** True when Pi should receive `[From assistant X]\n` before the peer prompt body. */
   readonly includeAssistantPrefix?: boolean;
-  /** D16: if true, refuse cleanly at delivery time (`not_running`) unless the conversation is currently running a turn. */
+  /** If true, refuse cleanly at delivery time (`not_running`) unless the conversation is currently running a turn. */
   readonly onlyIfRunning?: boolean;
   /** Refused rather than taking up again what its person finished, also when that is while it waits (they did not ask for it). */
   readonly onlyIfOpen?: boolean;
@@ -50,6 +52,7 @@ export interface PreparedCommand {
   readonly sender?: QueuedSender;
   readonly answers?: readonly AnswerItem[];
   readonly files?: readonly FileObject[];
+  readonly quote?: MessageQuote;
   /** Clean display text (without key marker or `[From assistant X]` prefix). */
   readonly displayText: string;
   /** Exact prompt text sent to Pi (before materialized file paths). Plain-text owner chat carries zero markers. */
@@ -103,7 +106,8 @@ export function prepareCommandInput(
   const files = resolvedFiles?.length ? resolvedFiles : undefined;
 
   if (intent === "chat" && origin === "owner") {
-    if (!files) {
+    const { quote } = command;
+    if (!files && !quote) {
       // Plain-text owner chat carries zero markers.
       return {
         origin,
@@ -114,18 +118,18 @@ export function prepareCommandInput(
         recordMeta: { origin, intent },
       };
     }
-    // Owner chat WITH files reuses the sole `<!--gooko:cmd <key>-->` marker so UI & server readers project clean text from `commands.command`.
+    // Owner chat WITH files or a quote reuses the sole `<!--gooko:cmd <key>-->` marker so UI & server readers project clean text from `commands.command`.
     const cleanText = stripCommandKeyMarker(command.message);
-    const withPaths = formatFilesForPiPrompt(home, conversationId, cleanText, files);
-    const rawMessage = formatCommandKeyMarker(key, withPaths);
+    const withPaths = files ? formatFilesForPiPrompt(home, conversationId, cleanText, files) : cleanText;
     return {
       origin,
       intent,
-      files,
+      ...(files ? { files } : {}),
+      ...(quote ? { quote } : {}),
       displayText: cleanText,
-      piMessage: formatCommandKeyMarker(key, cleanText),
-      rawMessage,
-      recordMeta: { origin, intent, files },
+      piMessage: formatCommandKeyMarker(key, quoteForModel(quote, cleanText)),
+      rawMessage: formatCommandKeyMarker(key, quoteForModel(quote, withPaths)),
+      recordMeta: { origin, intent, ...(files ? { files } : {}) },
     };
   }
 
@@ -175,7 +179,8 @@ export function recoverQueuedItem(
   const details = found.details;
   const fallbackName = origin.startsWith("assistant:") && !details ? resolveAssistantSender(home, store, origin.slice("assistant:".length))?.name : undefined;
   const sender = senderFromInput(origin, intent, details, conversationId, fallbackName);
-  const cmd = found.command as { type?: string; message?: string; language?: string; files?: FileObject[] } | undefined;
+  const cmd = found.command as { type?: string; message?: string; language?: string; files?: FileObject[]; quote?: unknown } | undefined;
+  const quote = parseQuote(cmd?.quote);
   const strippedRaw = stripCommandKeyMarker(raw);
   const hadAssistantPrefix = intent === "peer" && hasAssistantPrefix(strippedRaw);
   const storedClean = typeof cmd?.message === "string" ? stripCommandKeyMarker(cmd.message) : strippedRaw;
@@ -192,6 +197,7 @@ export function recoverQueuedItem(
     text: clean,
     rawMessage: raw,
     ...(cmd?.files?.length ? { files: cmd.files } : {}),
+    ...(quote ? { quote } : {}),
     ...(sender ? { sender } : {}),
     origin,
     intent,

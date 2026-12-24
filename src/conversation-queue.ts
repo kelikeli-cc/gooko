@@ -7,7 +7,6 @@
 import { randomBytes } from "node:crypto";
 import { cleanPendingNoteText } from "./entry-projection.ts";
 import { loadPiImagesForFiles } from "./files/ingest.ts";
-import { FILE_ID_RE } from "./files/types.ts";
 import { formatFilesForPiPrompt } from "./files/user-entry.ts";
 import { formatCommandKeyMarker, formatPeerPromptBody, stripAssistantPrefix, stripCommandKeyMarker } from "./gooko/input-format.ts";
 import type { GookoHome } from "./home.ts";
@@ -19,12 +18,16 @@ import type {
   InputDetails,
   InputIntent,
   InputOrigin,
+  MessageQuote,
   PendingNoteSummary,
   QueuedMessage,
   QueuedSender,
   QueueMode,
 } from "./protocol.ts";
-import { safeSlice } from "./shared/message-format.ts";
+import { parseFileInputs } from "./server-parse.ts";
+import { cut, safeSlice } from "./shared/message-format.ts";
+import { quoteForModel } from "./shared/message-quote.ts";
+import { waitingTrigger } from "./shared/system-trigger.ts";
 import { visiblePendingNotes } from "./shared/timeline-events.ts";
 
 export interface QueuePiLike {
@@ -53,6 +56,7 @@ export interface TrackedQueuedItem {
    */
   readonly sentMessage?: string;
   readonly files?: readonly FileObject[];
+  readonly quote?: MessageQuote;
   readonly sender?: QueuedSender;
   readonly origin?: InputOrigin;
   readonly intent?: InputIntent;
@@ -98,6 +102,7 @@ export function buildTrackedQueuedItem(input: {
   readonly rawMessage: string;
   readonly originalMessage: string;
   readonly files?: readonly FileObject[];
+  readonly quote?: MessageQuote;
   readonly sender?: QueuedSender;
   readonly origin?: InputOrigin;
   readonly intent?: InputIntent;
@@ -116,6 +121,7 @@ export function buildTrackedQueuedItem(input: {
     text: cleanText,
     rawMessage: input.rawMessage,
     ...(input.files?.length ? { files: [...input.files] } : {}),
+    ...(input.quote ? { quote: input.quote } : {}),
     ...(input.sender ? { sender: input.sender } : {}),
     ...(input.origin ? { origin: input.origin } : {}),
     ...(input.intent ? { intent: input.intent } : {}),
@@ -231,16 +237,18 @@ function serializeItemPrompt(
     readonly commandKey?: string;
     readonly text: string;
     readonly files?: readonly FileObject[];
+    readonly quote?: MessageQuote;
     readonly sender?: QueuedSender;
     readonly intent?: InputIntent;
     readonly hadAssistantPrefix?: boolean;
   },
 ): string {
   const isPlainOwnerChat = !item.sender && (!item.intent || item.intent === "chat");
-  if (isPlainOwnerChat && !item.files?.length) return item.text;
+  if (isPlainOwnerChat && !item.files?.length && !item.quote) return item.text;
   const body = item.intent === "peer" && item.sender ? formatPeerPromptBody(item.text, item.sender.name, item.hadAssistantPrefix) : item.text;
   const withPaths = item.files?.length && home && conversationId ? formatFilesForPiPrompt(home, conversationId, body, item.files) : body;
-  return item.commandKey ? formatCommandKeyMarker(item.commandKey, withPaths) : withPaths;
+  const whole = quoteForModel(item.quote, withPaths);
+  return item.commandKey ? formatCommandKeyMarker(item.commandKey, whole) : whole;
 }
 
 /** Applies a delete, in-place order-preserving edit, promote-to-steer, or clear-all mutation. */
@@ -302,6 +310,7 @@ export function applyQueueMutation(
         commandKey: target.commandKey,
         text: nextText,
         files: nextFiles.length > 0 ? nextFiles : undefined,
+        quote: target.quote,
         sender: target.sender,
         intent: target.intent,
         hadAssistantPrefix: target.hadAssistantPrefix,
@@ -321,19 +330,29 @@ export function applyQueueMutation(
   return { nextItems: [...steerItems, promoted, ...followItems], removedItems: [], targetFound: true };
 }
 
-/** Public wire projection of queued items (caps text per item to keep snapshots compact). */
-export function toPublicQueue(items: readonly TrackedQueuedItem[]): QueuedMessage[] {
-  return items.slice(0, 50).map((item) => ({
+/** Text of a waiting message sent to the apps at most. */
+const PUBLIC_TEXT_CHARS = 8000;
+
+/** What the queue and the hand-off both send of a waiting message: long texts capped, to keep a dock frame small. */
+export function publicMessage(item: TrackedQueuedItem): Omit<QueuedMessage, "mode"> {
+  const trigger = waitingTrigger(item);
+  return {
     id: item.id,
-    mode: item.mode,
-    text: item.text.length > 8000 ? `${safeSlice(item.text, 0, 8000)}…` : item.text,
+    text: cut(item.text, PUBLIC_TEXT_CHARS),
     ...(item.files?.length ? { files: item.files } : {}),
+    ...(item.quote ? { quote: item.quote } : {}),
     ...(item.sender ? { sender: item.sender } : {}),
     ...(item.intent ? { intent: item.intent } : {}),
     ...(item.details ? { details: item.details } : {}),
     ...(item.answers?.length ? { answers: item.answers } : {}),
+    ...(trigger ? { trigger: { ...trigger, body: cut(trigger.body, PUBLIC_TEXT_CHARS) } } : {}),
     createdAt: item.createdAt,
-  }));
+  };
+}
+
+/** Public wire projection of queued items. */
+export function toPublicQueue(items: readonly TrackedQueuedItem[]): QueuedMessage[] {
+  return items.slice(0, 50).map((item) => ({ ...publicMessage(item), mode: item.mode }));
 }
 
 /** Filters, cleans (stripping internal slugs and image markup), and caps pending notes for `Dock.notes`. */
@@ -366,24 +385,8 @@ export function parseQueueMutation(params: Readonly<Record<string, unknown>>): Q
   if (action === "steer_now") return { action: "steer_now", itemId };
   if (action === "edit") {
     if (typeof params.text !== "string" || params.text.length > 200_000) throw new Error("text must be a string (<= 200 KB)");
-    let fileIds: FileInputSpec[] | undefined;
-    if (params.fileIds !== undefined) {
-      if (!Array.isArray(params.fileIds) || params.fileIds.length > 12) throw new Error("fileIds must be an array");
-      const seen = new Set<string>();
-      fileIds = [];
-      for (const raw of params.fileIds) {
-        if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("invalid file spec");
-        const o = raw as Record<string, unknown>;
-        if (typeof o.id !== "string" || !FILE_ID_RE.test(o.id)) throw new Error("invalid file id");
-        if (o.name !== undefined && (typeof o.name !== "string" || !o.name.trim() || o.name.length > 256)) {
-          throw new Error("invalid file name");
-        }
-        if (seen.has(o.id)) continue;
-        seen.add(o.id);
-        const name = typeof o.name === "string" ? o.name.trim() : undefined;
-        fileIds.push(name ? { id: o.id, name } : { id: o.id });
-      }
-    }
+    const fileIds = parseFileInputs(params.fileIds);
+    if (params.fileIds !== undefined && !fileIds) throw new Error("fileIds is invalid");
     return { action: "edit", itemId, text: params.text, ...(fileIds !== undefined ? { fileIds } : {}) };
   }
   throw new Error(`unknown queue action ${String(action)}`);

@@ -1,5 +1,5 @@
-// Skills as a grid of cards (settings → Skills): a tinted glyph for the scope, the name, two lines of description,
-// tags, and an on/off switch in the corner. Also the drop zone that fills the new-skill form from a SKILL.md.
+// Skills as a grid of cards (settings → Skills): the name, two lines of description, a tag only for what changes
+// how it is used, and an on/off switch in the corner. Also the drop zone that fills the new-skill form from a SKILL.md.
 
 import * as stylex from "@stylexjs/stylex";
 import { type DragEvent, type ReactNode, useRef, useState } from "react";
@@ -8,10 +8,17 @@ import { Switch } from "@/components/ui/Switch";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { IconFileText } from "@/icons/central";
 import { colors, radii, shadows, typography } from "@/theme/tokens.stylex";
-import { Icon, type IconComponent } from "../../icon.tsx";
+import type { SkillInfo } from "../../client.ts";
+import type { PlainMessageKey } from "../../i18n.ts";
+import { Icon } from "../../icon.tsx";
 
-export type SkillTone = "purple" | "blue" | "green" | "orange";
-export type SkillTag = { label: string; tone?: "warning"; title?: string };
+export type SkillTag = { label: string; title?: string };
+
+/** Why a skill cannot be used, on its card and in its form. */
+export const SKILL_PROBLEM = {
+  "no-description": "skills.problemNoDescription",
+  unreadable: "skills.problemUnreadable",
+} as const satisfies Record<NonNullable<SkillInfo["problem"]>, PlainMessageKey>;
 
 export function SkillGrid({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -24,8 +31,7 @@ export function SkillGrid({ label, children }: { label: string; children: ReactN
 export function SkillTile({
   name,
   description,
-  icon,
-  tone,
+  problem,
   tags,
   enabled,
   fresh,
@@ -34,11 +40,10 @@ export function SkillTile({
 }: {
   name: string;
   description: string;
-  icon: IconComponent;
-  tone: SkillTone;
-  /** The scope first, then what's special about it. */
-  tags: SkillTag[];
-  enabled: boolean;
+  /** Why it cannot be used, in place of its description; it has no switch then. */
+  problem?: string;
+  tags: readonly SkillTag[];
+  enabled?: boolean;
   /** Just added: the card lights up for a moment. */
   fresh?: boolean;
   onOpen: () => void;
@@ -46,32 +51,31 @@ export function SkillTile({
 }) {
   return (
     <li {...stylex.props(styles.card, fresh && styles.fresh)}>
-      <button type="button" {...stylex.props(stylex.defaultMarker(), styles.open, !enabled && styles.off)} onClick={onOpen}>
+      <button type="button" {...stylex.props(stylex.defaultMarker(), styles.open, enabled === false && styles.off)} onClick={onOpen}>
         <span {...stylex.props(styles.head)}>
-          <span aria-hidden="true" {...stylex.props(styles.glyph, toneStyles[tone])}>
-            <Icon icon={icon} size={14} />
-          </span>
           <span {...stylex.props(styles.name)}>{name}</span>
         </span>
-        <span {...stylex.props(styles.desc)}>{description}</span>
+        <span {...stylex.props(styles.desc, problem !== undefined && styles.problem)}>{problem ?? description}</span>
       </button>
-      <span {...stylex.props(styles.tags, !enabled && styles.off)}>
-        {tags.map((tag) => {
-          const chip = (
-            <span key={tag.label} {...stylex.props(styles.tag, tag.tone === "warning" && styles.tagWarning, tag.title != null && styles.tagHover)}>
-              {tag.label}
-            </span>
-          );
-          return tag.title ? (
-            <Tooltip key={tag.label} content={tag.title}>
-              {chip}
-            </Tooltip>
-          ) : (
-            chip
-          );
-        })}
-      </span>
-      <Switch size="sm" checked={enabled} onCheckedChange={onToggle} aria-label={name} xstyle={styles.corner} />
+      {tags.length > 0 && (
+        <span {...stylex.props(styles.tags, enabled === false && styles.off)}>
+          {tags.map((tag) => {
+            const chip = (
+              <span key={tag.label} {...stylex.props(styles.tag, tag.title != null && styles.tagHover)}>
+                {tag.label}
+              </span>
+            );
+            return tag.title ? (
+              <Tooltip key={tag.label} content={tag.title}>
+                {chip}
+              </Tooltip>
+            ) : (
+              chip
+            );
+          })}
+        </span>
+      )}
+      {enabled !== undefined && <Switch size="sm" checked={enabled} onCheckedChange={onToggle} aria-label={name} xstyle={styles.corner} />}
     </li>
   );
 }
@@ -81,14 +85,12 @@ export function SkillTileSkeleton({ width }: { width: number }) {
   return (
     <li aria-hidden="true" {...stylex.props(styles.card, styles.skeleton)}>
       <span {...stylex.props(styles.head)}>
-        <Skeleton width={22} height={22} radius={6} />
         <Skeleton width={width} height={12} radius={4} />
       </span>
       <span {...stylex.props(styles.skeletonDesc)}>
         <Skeleton width="94%" height={10} radius={4} />
         <Skeleton width="72%" height={10} radius={4} />
       </span>
-      <Skeleton width={46} height={18} radius={5} />
       <span {...stylex.props(styles.corner)}>
         <Skeleton width={26} height={16} radius={9} />
       </span>
@@ -96,14 +98,14 @@ export function SkillTileSkeleton({ width }: { width: number }) {
   );
 }
 
-export type SkillFile = { fileName: string; name: string; description: string; body: string };
+export type SkillFile = { name: string; description: string; body: string; disableModelInvocation: boolean };
 
 /** Drop a SKILL.md here, or click to pick one: its frontmatter fills the name and description, the rest the body. */
 export function SkillFileDrop({ title, subtitle, onFile }: { title: string; subtitle?: string; onFile: (file: SkillFile) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const read = async (file: File | undefined) => {
-    if (file) onFile({ fileName: file.name, ...parseSkillMarkdown(await file.text()) });
+    if (file) onFile(parseSkillMarkdown(await file.text()));
   };
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
@@ -141,11 +143,11 @@ export function SkillFileDrop({ title, subtitle, onFile }: { title: string; subt
   );
 }
 
-/** Name, description and body of a SKILL.md; plain `key: value`, quoted values and `>` / `|` blocks in the frontmatter. */
-export function parseSkillMarkdown(raw: string): { name: string; description: string; body: string } {
+/** What the form takes from a SKILL.md; plain `key: value`, quoted values and `>` / `|` blocks in the frontmatter. */
+function parseSkillMarkdown(raw: string): SkillFile {
   const text = raw.replace(/\r\n/g, "\n");
   const match = /^---\n([\s\S]*?)\n---(?:\n|$)([\s\S]*)$/.exec(text);
-  if (!match) return { name: "", description: "", body: text.trim() };
+  if (!match) return { name: "", description: "", body: text.trim(), disableModelInvocation: false };
   const fields: Record<string, string> = {};
   const lines = match[1]!.split("\n");
   for (let i = 0; i < lines.length; i++) {
@@ -161,22 +163,22 @@ export function parseSkillMarkdown(raw: string): { name: string; description: st
     }
     fields[m[1]!.toLowerCase()] = value;
   }
-  return { name: fields.name ?? "", description: fields.description ?? "", body: match[2]!.trim() };
+  return {
+    name: fields.name ?? "",
+    description: fields.description ?? "",
+    body: match[2]!.trim(),
+    disableModelInvocation: fields["disable-model-invocation"] === "true",
+  };
 }
-
-const toneStyles = stylex.create({
-  purple: { backgroundColor: colors.mergedSoft, color: colors.merged },
-  blue: { backgroundColor: `color-mix(in srgb, ${colors.link} 12%, transparent)`, color: colors.link },
-  green: { backgroundColor: colors.okSoft, color: colors.ok },
-  orange: { backgroundColor: colors.warnSoft, color: colors.warn },
-});
 
 const styles = stylex.create({
   grid: {
     display: "grid",
     gridTemplateColumns: "repeat(auto-fill, minmax(232px, 1fr))",
     gap: 12,
-    margin: 0,
+    marginTop: 12,
+    marginBottom: 0,
+    marginInline: 0,
     padding: 0,
     listStyle: "none",
   },
@@ -212,7 +214,6 @@ const styles = stylex.create({
   },
   off: { opacity: 0.55 },
   head: { display: "flex", alignItems: "center", gap: 10, minWidth: 0, paddingInlineEnd: 34 },
-  glyph: { display: "grid", flex: "none", placeItems: "center", width: 22, height: 22, borderRadius: 6 },
   name: {
     minWidth: 0,
     overflow: "hidden",
@@ -233,6 +234,7 @@ const styles = stylex.create({
     lineHeight: "18px",
     color: colors.muted,
   },
+  problem: { color: colors.ink },
   // Above the card's click area only where a tag has a tooltip to show.
   tags: { position: "relative", display: "flex", flexWrap: "wrap", gap: 6, minWidth: 0, pointerEvents: "none" },
   tag: {
@@ -247,7 +249,6 @@ const styles = stylex.create({
     whiteSpace: "nowrap",
   },
   tagHover: { pointerEvents: "auto" },
-  tagWarning: { backgroundColor: colors.warnSoft, color: colors.warn },
   corner: { position: "absolute", top: 15, right: 14 },
   skeleton: { pointerEvents: "none", backgroundColor: colors.card },
   skeletonDesc: { display: "flex", flexDirection: "column", justifyContent: "center", gap: 6, minHeight: 36 },

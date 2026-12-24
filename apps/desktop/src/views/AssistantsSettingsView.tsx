@@ -123,7 +123,7 @@ export function AssistantsSettingsView({
             <b {...stylex.props(settingsStyles.labelTitle)}>{t("assistants.model")}</b>
           </span>
           <Select
-            xstyle={settingsStyles.selectModel}
+            xstyle={settingsStyles.field}
             aria-label={`${own.name} ${t("assistants.model")}`}
             value={mainModel}
             disabled={controller.loading || savingId === "main" || models.models.length === 0}
@@ -182,7 +182,7 @@ export function AssistantsSettingsView({
               <b {...stylex.props(settingsStyles.labelTitle)}>{t("assistants.model")}</b>
             </span>
             <Select
-              xstyle={settingsStyles.selectModel}
+              xstyle={settingsStyles.field}
               aria-label={`${a.name} ${t("assistants.model")}`}
               value={a.model ?? ""}
               disabled={savingId === a.id || models.models.length === 0}

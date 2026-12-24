@@ -169,12 +169,6 @@ export const shellStyles = stylex.create({
     flexShrink: 0,
     WebkitAppRegion: "no-drag",
   },
-  pageBody: {
-    position: "relative",
-    flex: 1,
-    minHeight: 0,
-    display: "flex",
-  },
   pageCol: {
     flex: 1,
     minWidth: 0,
@@ -196,13 +190,9 @@ export const shellStyles = stylex.create({
     paddingBottom: 6,
     paddingLeft: 12,
     borderRadius: radii.md,
-    backgroundColor: colors.dangerSoft,
-    color: colors.danger,
+    backgroundColor: colors.chip,
+    color: colors.ink,
     fontSize: 12.5,
   },
-  bannerDismiss: {
-    flexShrink: 0,
-    color: colors.danger,
-    backgroundColor: { default: "transparent", ":hover": `color-mix(in srgb, ${colors.danger} 12%, transparent)` },
-  },
+  bannerDismiss: { flexShrink: 0 },
 });

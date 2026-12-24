@@ -11,10 +11,16 @@ import { type ClientLanguage, clientError, type LocalText, pick } from "../clien
 import type { GookoHome } from "../home.ts";
 import { PI_CLI_ENTRY } from "../pi/rpc.ts";
 import type { McpProbeServer } from "../protocol.ts";
-import { hasTokenFor, normalizeExposure, readOAuthPresence, readRawMcpFile, VALID_SERVER_NAME } from "./config.ts";
+import { hasOwnAuthorization } from "./agent.ts";
+import { hasTokenFor, normalizeExposure, type RawMcpFile, readOAuthPresence, readRawMcpFile, VALID_SERVER_NAME } from "./config.ts";
+import { problemOf } from "./problems.ts";
 
 /** Parses the JSON output of `pi mcp list --json` (`tools` is `string[]`; per-tool overrides live in `toolExposure`). */
-export function parseProbeMcpJson(stdout: string): { readonly servers: readonly McpProbeServer[]; readonly errors: readonly string[] } {
+/** `configured`: the servers as Pi reads them. One with a key of its own that is refused needs another key, not a sign-in. */
+export function parseProbeMcpJson(
+  stdout: string,
+  configured: RawMcpFile["mcpServers"] = {},
+): { readonly servers: readonly McpProbeServer[]; readonly errors: readonly string[] } {
   const parsed = JSON.parse(stdout) as {
     servers?: {
       name: string;
@@ -34,7 +40,10 @@ export function parseProbeMcpJson(stdout: string): { readonly servers: readonly 
   const servers: McpProbeServer[] = (parsed.servers ?? []).map((s) => {
     const rawState = s.state ?? "unknown";
     const canNeedAuth = s.enabled !== false && s.transport !== "stdio" && rawState !== "connected" && rawState !== "disabled";
-    const state = canNeedAuth && (NEEDS_AUTH_STATE.test(rawState) || NEEDS_AUTH_ERROR.test(s.error ?? "")) ? "needs-auth" : rawState;
+    const refused = canNeedAuth && (NEEDS_AUTH_STATE.test(rawState) || NEEDS_AUTH_ERROR.test(s.error ?? ""));
+    const keyRefused = refused && hasOwnAuthorization(configured[s.name]?.headers);
+    const state = keyRefused ? "failed" : refused ? "needs-auth" : rawState;
+    const problem = keyRefused ? ({ kind: "key-refused" } as const) : state !== "connected" && state !== "needs-auth" ? problemOf(s.error) : undefined;
     return {
       name: s.name,
       state,
@@ -42,6 +51,7 @@ export function parseProbeMcpJson(stdout: string): { readonly servers: readonly 
       exposure: normalizeExposure(s.exposure),
       transport: s.transport,
       ...(s.error ? { error: s.error } : {}),
+      ...(problem ? { problem } : {}),
       tools: (s.tools ?? []).flatMap((t) => {
         if (typeof t !== "string") return [];
         const exp = s.toolExposure?.[t];
@@ -78,7 +88,7 @@ export async function probeMcpServers(
         : clientError("Checking the MCP integration failed", "检测 MCP 服务失败");
     }
   }
-  return parseProbeMcpJson(stdout);
+  return parseProbeMcpJson(stdout, readRawMcpFile(home).mcpServers);
 }
 
 /**
@@ -439,7 +449,7 @@ export class McpLoginManager {
 
   async logout(home: GookoHome, server: string, env: NodeJS.ProcessEnv): Promise<void> {
     if (!VALID_SERVER_NAME.test(server)) throw clientError(`Invalid integration name: ${server}`, `无效的集成名称：${server}`);
-    await promisify(execFile)(process.execPath, [PI_CLI_ENTRY, "mcp", "logout", server], {
+    await promisify(execFile)(process.execPath, [this.#cli, "mcp", "logout", server], {
       env: { ...env, PI_CODING_AGENT_DIR: home.piDir },
       timeout: 15_000,
     });

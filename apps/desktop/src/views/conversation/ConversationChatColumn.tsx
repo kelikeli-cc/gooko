@@ -2,7 +2,7 @@
 // DecisionCard, and Composer — isolating 60fps streaming updates from ConversationHeader and SessionDetails.
 
 import * as stylex from "@stylexjs/stylex";
-import { type ReactNode, type RefObject, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/Toaster";
 import { chatColors } from "@/theme/chatColors";
 import { sharedStyles } from "@/theme/shared.styles";
@@ -14,8 +14,10 @@ import {
   type GookoClient,
   type HandoffMessage,
   type McpSignInNotice,
+  type MessageQuote,
   type QueuedMessage,
   type SetupProgress,
+  useClient,
   useConversationView,
 } from "../../client.ts";
 import { dockDecisionOf, dockMcpSignInsOf, dockRoutineSecretsOf, dockSecretOf } from "../../clientLive.ts";
@@ -23,10 +25,11 @@ import { DecisionCard } from "../../components/DecisionCard.tsx";
 import { ConnectToStart, NoModelNotice, noModelAvailable } from "../../components/NoModelNotice.tsx";
 import { SetupProgressCard } from "../../components/SetupProgressCard.tsx";
 import { draftStore } from "../../drafts.ts";
-import { isRenderableInlineImageMime, isVideoMime } from "../../files/resolver.ts";
+import { isRenderableInlineImageMime, isVideoMime, type UploadOptions } from "../../files/resolver.ts";
 import { useT } from "../../i18n.ts";
 import type { ModelChoices } from "../../models.ts";
 import { isRunConversation } from "../../navigation.ts";
+import { takesQuotes } from "../../olderServer.ts";
 import { useIsDark } from "../../theme.ts";
 import { Composer, type ComposerHandle, type SendHow } from "../Composer.tsx";
 import { Conversation, type ConversationHandle } from "../Conversation.tsx";
@@ -35,6 +38,7 @@ import { RoutineSecretWarning } from "../routines/RoutineSecretWarning.tsx";
 import type { SettingsSection } from "../Sidebar.tsx";
 import { conversationStyles } from "./conversation.styles.ts";
 import { QueueDock } from "./QueueDock.tsx";
+import { type QuoteActions, QuoteActionsContext } from "./quoting.ts";
 import { SecretRequestCard } from "./SecretRequestCard.tsx";
 import { lastSeq, type SendingMessage, stillSending, withHandoff } from "./sendingEcho.ts";
 import { useDecisionDock } from "./useDecisionDock.ts";
@@ -46,16 +50,9 @@ const NO_IDS: ReadonlySet<string> = new Set();
 const NO_SIGN_INS: readonly McpSignInNotice[] = [];
 
 /** A message the host holds, as the queue shows one (it is not in the agent's queue yet: nothing to edit). */
-const waitingItem = (item: HandoffMessage): QueuedMessage => ({
-  id: item.id,
-  mode: item.mode === "steer" ? "steer" : "follow_up",
-  text: item.text,
-  ...(item.files?.length ? { files: item.files } : {}),
-  ...(item.sender ? { sender: item.sender } : {}),
-  ...(item.intent ? { intent: item.intent } : {}),
-  ...(item.details ? { details: item.details } : {}),
-  ...(item.answers?.length ? { answers: item.answers } : {}),
-  createdAt: item.createdAt,
+const waitingItem = ({ key: _key, afterSeq: _afterSeq, mode, ...item }: HandoffMessage): QueuedMessage => ({
+  ...item,
+  mode: mode === "steer" ? "steer" : "follow_up",
 });
 
 /** Sends whose answer was lost, per conversation: resending the same text reuses the key, so it never runs twice. */
@@ -67,8 +64,14 @@ export function clearLostSends(): void {
   lostSends.clear();
 }
 
+/** What goes with a message besides its words and files: what it replies to, or the quick replies it answers (`Dock.next`). */
+interface SendExtra {
+  readonly quote?: MessageQuote;
+  readonly next?: string;
+}
+
 export interface ChatColumnHandle {
-  send(message: string, how: SendHow, files?: FileObject[]): Promise<boolean>;
+  send(message: string, how: SendHow, files?: FileObject[], extra?: SendExtra): Promise<boolean>;
   focus(): void;
 }
 
@@ -81,7 +84,8 @@ export interface ConversationChatColumnProps {
   readOnly: boolean;
   jumpSeq?: number;
   jumpNonce?: number;
-  searchBar?: ReactNode;
+  /** Goes to an entry of this conversation. */
+  onJumpTo?: (seq: number) => void;
   models: ModelChoices;
   setupProgress?: SetupProgress;
   onRefreshSessionQuiet: () => void;
@@ -99,7 +103,7 @@ export function ConversationChatColumn({
   readOnly,
   jumpSeq,
   jumpNonce,
-  searchBar,
+  onJumpTo,
   models,
   setupProgress,
   onRefreshSessionQuiet,
@@ -126,7 +130,7 @@ export function ConversationChatColumn({
     activeIdRef.current = id;
   }, [id]);
 
-  const uploadFile = useCallback((file: File, onProgress: (p: number) => void) => client.uploadFile(id, file, onProgress), [client, id]);
+  const uploadFile = useCallback((file: File, options: UploadOptions) => client.uploadFile(id, file, options), [client, id]);
   const canAttach = !readOnly && info?.setup !== "preparing" && info?.setup !== "failed";
   const running = !readOnly && (view.state.streaming || Boolean(info?.running));
   const dock = view.draft.dock;
@@ -234,7 +238,12 @@ export function ConversationChatColumn({
   );
 
   const restoreItemsToDraft = useCallback(
-    (items: readonly { readonly id: string; readonly text: string; readonly files?: readonly FileObject[] }[], prefix: string) => {
+    (
+      items: readonly { readonly id: string; readonly text: string; readonly files?: readonly FileObject[]; readonly quote?: MessageQuote }[],
+      prefix: string,
+    ) => {
+      // One draft replies to one passage: the one it has, or the first that comes back.
+      if (!draftStore.getQuote(id)) draftStore.setQuote(id, items.find((item) => item.quote)?.quote);
       for (const item of items) {
         for (const [idx, file] of (item.files ?? []).entries()) {
           draftStore.appendAttachment(id, {
@@ -289,6 +298,7 @@ export function ConversationChatColumn({
               type: "follow_up",
               message: item.text,
               ...(fileIds?.length ? { fileIds } : {}),
+              ...(item.quote ? { quote: item.quote } : {}),
             });
             if (result.status !== "accepted" && result.status !== "duplicate") {
               toast.error(result.error ? t("composer.notSentWhy", { error: result.error }) : t("composer.notSent"));
@@ -432,7 +442,7 @@ export function ConversationChatColumn({
   }, [running, outgoing.length, handoff.length, view.anchorHasNewer, view.entries, queuedItems]);
 
   const sendOnce = useCallback(
-    async (message: string, sig: string, how: SendHow, files?: FileObject[], next?: string) => {
+    async (message: string, sig: string, how: SendHow, files?: FileObject[], { quote, next }: SendExtra = {}) => {
       const targetId = id;
       const pending = lostSends.get(targetId);
       const retry = pending?.text === sig ? pending.key : undefined;
@@ -447,6 +457,7 @@ export function ConversationChatColumn({
               conversation: targetId,
               text: message,
               files,
+              quote,
               afterSeq: lastSeq(snap.entries),
               queuedIds: snap.queuedItems.map((item) => item.id),
             }
@@ -457,7 +468,13 @@ export function ConversationChatColumn({
       conversationRef.current?.scrollToBottom();
       const fileIds = files?.map((f) => ({ id: f.id, name: f.name }));
       // The echo's key is the command's: the host lists it under that key, and this window draws it once.
-      const command = { type: how, message, ...(fileIds?.length ? { fileIds } : {}), ...(next && how === "prompt" ? { next } : {}) };
+      const command = {
+        type: how,
+        message,
+        ...(fileIds?.length ? { fileIds } : {}),
+        ...(quote ? { quote } : {}),
+        ...(next && how === "prompt" ? { next } : {}),
+      };
       const result = await client.command(targetId, command, retry ?? echo?.key);
       if (result.status === "accepted" || result.status === "duplicate") {
         lostSends.delete(targetId);
@@ -483,18 +500,18 @@ export function ConversationChatColumn({
     [client, id, t],
   );
   const send = useCallback(
-    (message: string, how: SendHow, files?: FileObject[], next?: string) => {
-      const sig = files?.length ? `${message}\0${files.map((a) => `${a.id}:${a.name}`).join("|")}` : message;
+    (message: string, how: SendHow, files?: FileObject[], extra?: SendExtra) => {
+      const sig = [message, ...(files ?? []).map((a) => `${a.id}:${a.name}`), ...(extra?.quote ? [extra.quote.text] : [])].join("\0");
       // A send can wait out a restart; the same text sent again meanwhile (its draft is back after leaving) is that send.
       const waiting = sendsInFlight.get(id);
       if (waiting?.text === sig) return waiting.result;
-      const result = sendOnce(message, sig, how, files, next).finally(() => sendsInFlight.get(id)?.result === result && sendsInFlight.delete(id));
+      const result = sendOnce(message, sig, how, files, extra).finally(() => sendsInFlight.get(id)?.result === result && sendsInFlight.delete(id));
       sendsInFlight.set(id, { text: sig, result });
       return result;
     },
     [id, sendOnce],
   );
-  const onQuickReply = useCallback((label: string, callId: string) => send(label, "prompt", undefined, callId), [send]);
+  const onQuickReply = useCallback((label: string, callId: string) => send(label, "prompt", undefined, { next: callId }), [send]);
   useImperativeHandle(
     chatHandleRef,
     () => ({
@@ -592,6 +609,14 @@ export function ConversationChatColumn({
     },
   });
 
+  const serverTakesQuotes = useClient(client, () => takesQuotes(client.hostInfo));
+  // Not while a queued message is edited: what it replies to stays as it was sent.
+  const canQuote = serverTakesQuotes && !readOnly && !connectFirst && !editingQueueItem && info?.setup !== "preparing" && info?.setup !== "failed";
+  const quoteActions = useMemo<QuoteActions>(
+    () => ({ ...(canQuote ? { quote: (quote) => composerRef.current?.quote(quote) } : {}), ...(onJumpTo ? { jumpTo: onJumpTo } : {}) }),
+    [canQuote, onJumpTo],
+  );
+
   const drop = useFileDrop(canAttach, (files) => composerRef.current?.addFiles(files));
 
   // Memoized as a whole: the composer is memo'd and this column renders on every streamed token.
@@ -615,7 +640,6 @@ export function ConversationChatColumn({
   return (
     // A file drop target wrapping the chat column (useFileDrop).
     <div {...stylex.props(conversationStyles.pageCol, chatColors(id, assistantTint, isDark))} data-chat-column="" {...drop.handlers}>
-      {searchBar}
       {isSetupStage ? (
         <div {...stylex.props(conversationStyles.setupStage)}>
           <SetupProgressCard
@@ -631,40 +655,42 @@ export function ConversationChatColumn({
         </div>
       ) : (
         <>
-          <Conversation
-            conversationRef={conversationRef}
-            id={id}
-            kind={info?.kind}
-            view={view}
-            client={client}
-            empty={
-              connectFirst ? (
-                <ConnectToStart client={client} onOpenModels={handleOpenModels} />
-              ) : models.fallback === undefined || info?.kind === "main" ? undefined : ( // Gooko speaks first there, any moment now.
-                t("chat.empty")
-              )
-            }
-            pendingAskCallId={dockedDecisions.length > 0 ? pendingBatch?.callId : undefined}
-            pendingSteers={pendingSteers}
-            waitingIds={waitingIds}
-            sending={outgoing}
-            runStartedAt={info?.running ? info.runStartedAt : undefined}
-            jumpSeq={jumpSeq}
-            jumpNonce={jumpNonce}
-            onQuickReply={onQuickReply}
-            onRevealDecision={onRevealDecision}
-            onOpenSettings={onOpenSettings}
-            onSelectConversation={onSelectConversation}
-            onRestoreInterrupted={
-              !readOnly
-                ? (text) => {
-                    composerRef.current?.appendText(text);
-                    client.dismissInterrupted(id);
-                  }
-                : undefined
-            }
-          />
-          {drop.dragging && <FileDropOverlay />}
+          <QuoteActionsContext value={quoteActions}>
+            <Conversation
+              conversationRef={conversationRef}
+              id={id}
+              kind={info?.kind}
+              view={view}
+              client={client}
+              empty={
+                connectFirst ? (
+                  <ConnectToStart client={client} onOpenModels={handleOpenModels} />
+                ) : models.fallback === undefined || info?.kind === "main" ? undefined : ( // Gooko speaks first there, any moment now.
+                  t("chat.empty")
+                )
+              }
+              pendingAskCallId={dockedDecisions.length > 0 ? pendingBatch?.callId : undefined}
+              pendingSteers={pendingSteers}
+              waitingIds={waitingIds}
+              sending={outgoing}
+              runStartedAt={info?.running ? info.runStartedAt : undefined}
+              jumpSeq={jumpSeq}
+              jumpNonce={jumpNonce}
+              onQuickReply={onQuickReply}
+              onRevealDecision={onRevealDecision}
+              onOpenSettings={onOpenSettings}
+              onSelectConversation={onSelectConversation}
+              onRestoreInterrupted={
+                !readOnly
+                  ? (text) => {
+                      composerRef.current?.appendText(text);
+                      client.dismissInterrupted(id);
+                    }
+                  : undefined
+              }
+            />
+          </QuoteActionsContext>
+          {drop.dragging && <FileDropOverlay maxFileBytes={client.uploadLimits.maxFileBytes} />}
           {!readOnly &&
             routineSecretNotices.map((notice) => (
               <div key={notice.routine} {...stylex.props(conversationStyles.decisionDock)}>

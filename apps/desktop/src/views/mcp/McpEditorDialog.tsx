@@ -2,27 +2,28 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { StatusText } from "@/components/StatusText";
+import { ScopeToggle } from "@/components/ScopeToggle";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
-import { IconButton } from "@/components/ui/IconButton";
 import { ScrollArea } from "@/components/ui/ScrollArea";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { TextArea } from "@/components/ui/TextArea";
 import { TextField } from "@/components/ui/TextField";
-import { ToggleGroup } from "@/components/ui/ToggleGroup";
-import { Tooltip } from "@/components/ui/Tooltip";
-import { IconChevronDownMedium, IconCrossMedium, IconPlusLarge } from "@/icons/central";
+import { IconChevronDownMedium } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import { colors, layout, radii } from "@/theme/tokens.stylex";
 import type { GookoClient, McpExposure, McpImportPreview, McpRoleScope, McpServerConfig, McpTransport } from "../../client.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
-import { useHasOtherPeople } from "../settings/useHasOtherPeople.ts";
+import { errorText } from "../settings/queries.ts";
 import { hasMalformedMcpImportJson } from "./import-syntax.ts";
+import { type McpLayer, McpLayerField } from "./McpLayerField.tsx";
+import { McpValueRows } from "./McpValueRows.tsx";
 import { mcpStyles } from "./mcp.styles.ts";
-import { DEFAULT_SCOPES, type KvRow, mcpAdvancedOpen, type RemotePreset } from "./presets.ts";
+import { DEFAULT_SCOPES, mcpAdvancedOpen, type RemotePreset } from "./presets.ts";
+import { type KvRow, kvRecordOf, kvRowsOf } from "./values.ts";
 
 export function McpEditorDialog({
   client,
@@ -41,7 +42,6 @@ export function McpEditorDialog({
   onImported: (count: number) => void;
 }) {
   const t = useT();
-  const nextKvId = useRef(1);
   const mountedRef = useRef(true);
   const parseSeqRef = useRef(0);
   useEffect(() => {
@@ -51,11 +51,8 @@ export function McpEditorDialog({
     };
   }, []);
   const [addMode, setAddMode] = useState<"paste" | "form">(editing || preset ? "form" : "paste");
-  // The owner adds to their own servers or to the shared ones; an edit stays in its layer. Alone on the host, there is
-  // no one to share with: a new server is their own and the choice is not offered.
-  const owner = client.selfInfo?.user.role !== "member";
-  const hasOthers = useHasOtherPeople(client);
-  const [layer, setLayer] = useState<"personal" | "shared">(editing?.layer ?? "personal");
+  const savedLayer: McpLayer = editing?.layer ?? "personal";
+  const [layer, setLayer] = useState<McpLayer>(savedLayer);
   const [pasteText, setPasteText] = useState("");
   const [parsedList, setParsedList] = useState<McpImportPreview[]>([]);
   const [parseError, setParseError] = useState("");
@@ -71,25 +68,21 @@ export function McpEditorDialog({
   const [cwd, setCwd] = useState(editing?.cwd ?? "");
   const [exposure, setExposure] = useState<McpExposure>(editing?.exposure ?? "codemode");
   const [scopes, setScopes] = useState<McpRoleScope>(editing?.scopes ?? DEFAULT_SCOPES);
-  const [headerRows, setHeaderRows] = useState<KvRow[]>(() =>
-    Object.entries(editing?.headers ?? preset?.headers ?? {}).map(([key, value]) => ({ id: nextKvId.current++, key, value })),
-  );
-  const [envRows, setEnvRows] = useState<KvRow[]>(() => Object.entries(editing?.env ?? {}).map(([key, value]) => ({ id: nextKvId.current++, key, value })));
+  const [headerRows, setHeaderRows] = useState<readonly KvRow[]>(() => kvRowsOf(editing?.headers ?? preset?.headers));
+  const [envRows, setEnvRows] = useState<readonly KvRow[]>(() => kvRowsOf(editing?.env));
   const kvRows = transport === "http" ? headerRows : envRows;
-  const setKvRows = transport === "http" ? setHeaderRows : setEnvRows;
   const oauth = editing?.oauth;
   const [oauthClientId, setOauthClientId] = useState(oauth?.clientId ?? "");
+  // The saved one never comes back to the form: only whether there is one.
+  const [oauthSecret, setOauthSecret] = useState("");
   const [oauthCallbackPort, setOauthCallbackPort] = useState(oauth?.callbackPort ? String(oauth.callbackPort) : "");
   const [oauthCallbackUrl, setOauthCallbackUrl] = useState(oauth?.callbackUrl ?? "");
-  const [oauthOpen, setOauthOpen] = useState(Boolean(oauth?.clientId || oauth?.callbackPort || oauth?.callbackUrl));
+  const [oauthOpen, setOauthOpen] = useState(Boolean(oauth?.clientId || oauth?.clientSecret || oauth?.callbackPort || oauth?.callbackUrl));
   const [advancedOpen, setAdvancedOpen] = useState(() => mcpAdvancedOpen(exposure, scopes));
   const [formError, setFormError] = useState("");
-  // Values a command fills in, as they came in: shown as a sentence until Edit (one typed by hand stays a field).
-  const [summarized, setSummarized] = useState<ReadonlySet<number>>(
-    () => new Set([...headerRows, ...envRows].filter((row) => row.value.startsWith("!")).map((row) => row.id)),
-  );
-  const [editedRow, setEditedRow] = useState<number>();
   const [saving, setSaving] = useState(false);
+  // A sign-in belongs to the name and the URL it was made with (src/mcp/requests.ts).
+  const signsOut = editing?.signIn === "in" && (transport !== "http" || name.trim() !== editing.name || url.trim() !== editing.url);
 
   const exposureOptions = useMemo(
     () => [
@@ -118,18 +111,18 @@ export function McpEditorDialog({
       setParsing(true);
       setParseError("");
       try {
-        const res = await client.request<{ servers: McpImportPreview[] }>("parse_mcp_import", { text });
+        const res = await client.request<{ servers: McpImportPreview[] }>("parse_mcp_import", { text, layer });
         if (!mountedRef.current || seq !== parseSeqRef.current) return;
         setParsedList(res.servers);
       } catch (reason) {
         if (!mountedRef.current || seq !== parseSeqRef.current) return;
         setParsedList([]);
-        setParseError(reason instanceof Error ? reason.message : String(reason));
+        setParseError(errorText(reason));
       } finally {
         if (mountedRef.current && seq === parseSeqRef.current) setParsing(false);
       }
     },
-    [client, t],
+    [client, layer, t],
   );
 
   useEffect(() => {
@@ -156,7 +149,7 @@ export function McpEditorDialog({
       await client.request("import_mcp", { text: pasteText, layer });
       if (mountedRef.current) onImported(parsedList.length);
     } catch (reason) {
-      if (mountedRef.current) setParseError(reason instanceof Error ? reason.message : String(reason));
+      if (mountedRef.current) setParseError(errorText(reason));
     } finally {
       if (mountedRef.current) setSaving(false);
     }
@@ -165,19 +158,15 @@ export function McpEditorDialog({
   const saveForm = async () => {
     if (saving || !name.trim() || (transport === "http" ? !url.trim() : !command.trim())) return;
     setFormError("");
-    const kv: Record<string, string> = {};
-    for (const row of kvRows) {
-      const k = row.key.trim();
-      if (!k && !row.value.trim()) continue;
-      if (!k) {
-        setFormError(t("mcp.kvKeyRequired"));
-        return;
-      }
-      kv[k] = row.value;
+    const kv = kvRecordOf(kvRows);
+    if (!kv) {
+      setFormError(t("mcp.kvKeyRequired"));
+      return;
     }
     const nextOAuth: Record<string, unknown> = { ...(editing?.oauth ?? {}) };
     if (oauthClientId.trim()) nextOAuth.clientId = oauthClientId.trim();
     else delete nextOAuth.clientId;
+    if (oauthSecret.trim()) nextOAuth.clientSecret = oauthSecret.trim();
     const rawPort = oauthCallbackPort.trim();
     if (rawPort) {
       const parsedPort = Number(rawPort);
@@ -196,7 +185,7 @@ export function McpEditorDialog({
     const payload: Record<string, unknown> = {
       name: name.trim(),
       layer,
-      ...(editing ? { previousName: editing.name } : {}),
+      ...(editing ? { previousName: editing.name, previousLayer: savedLayer } : { create: true }),
       transport,
       enabled,
       exposure,
@@ -223,7 +212,7 @@ export function McpEditorDialog({
       await client.request("save_mcp", payload);
       if (mountedRef.current) onSaved(enabled);
     } catch (reason) {
-      if (mountedRef.current) setFormError(reason instanceof Error ? reason.message : String(reason));
+      if (mountedRef.current) setFormError(errorText(reason));
     } finally {
       if (mountedRef.current) setSaving(false);
     }
@@ -239,9 +228,10 @@ export function McpEditorDialog({
           name.trim() !== (preset?.name ?? "") ||
           url.trim() !== (preset?.url ?? "") ||
           command.trim() ||
-          JSON.stringify(headerRows.map((r) => [r.key, r.value])) !== JSON.stringify(Object.entries(preset?.headers ?? {})) ||
+          JSON.stringify(kvRecordOf(headerRows)) !== JSON.stringify(preset?.headers ?? {}) ||
           envRows.length > 0 ||
           oauthClientId ||
+          oauthSecret ||
           oauthCallbackPort ||
           oauthCallbackUrl
         )
@@ -288,20 +278,7 @@ export function McpEditorDialog({
           }
         }}
       >
-        {!editing && owner && hasOthers && (
-          <SegmentedControl<"personal" | "shared">
-            variant="tray"
-            size="md"
-            fullWidth
-            aria-label={t("mcp.layer")}
-            value={layer}
-            onChange={setLayer}
-            options={[
-              { value: "personal", label: t("mcp.layerPersonal") },
-              { value: "shared", label: t("mcp.layerShared") },
-            ]}
-          />
-        )}
+        <McpLayerField client={client} value={layer} saved={savedLayer} onChange={setLayer} />
         {!editing && !preset && (
           <SegmentedControl<"paste" | "form">
             variant="tray"
@@ -359,9 +336,7 @@ export function McpEditorDialog({
                     <div key={item.name} {...stylex.props(styles.previewRow)}>
                       <span {...stylex.props(styles.previewHead)}>
                         <b {...stylex.props(sharedStyles.mono)}>{item.name}</b>
-                        <StatusText dot={false} className={stylex.props(styles.pushEnd).className}>
-                          {item.transport === "http" ? "HTTP" : "stdio"}
-                        </StatusText>
+                        {item.alreadyConfigured && <Badge>{t("mcp.alreadyAdded")}</Badge>}
                       </span>
                       <div {...stylex.props(styles.previewSummary, sharedStyles.mono)}>{item.summary}</div>
                       {item.secretKeys.length > 0 && (
@@ -460,65 +435,14 @@ export function McpEditorDialog({
               </>
             )}
 
-            <div {...stylex.props(mcpStyles.formField, styles.kvSection)}>
-              <div {...stylex.props(styles.kvHead)}>
-                <span {...stylex.props(mcpStyles.fieldLabel)}>{transport === "http" ? t("mcp.headers") : t("mcp.env")}</span>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon={<Icon icon={IconPlusLarge} size={13} />}
-                  onClick={() => setKvRows((prev) => [...prev, { id: nextKvId.current++, key: "", value: "" }])}
-                >
-                  {t("mcp.addKv")}
-                </Button>
-              </div>
-              {kvRows.map((row) => (
-                <div key={row.id} {...stylex.props(mcpStyles.kvRow)}>
-                  <TextField
-                    xstyle={styles.kvKey}
-                    inputXstyle={sharedStyles.mono}
-                    placeholder={transport === "http" ? "Authorization" : "API_KEY"}
-                    value={row.key}
-                    onChange={(e) => setKvRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, key: e.target.value } : r)))}
-                  />
-                  {summarized.has(row.id) ? (
-                    // A value a command fills in when connecting (GitHub's comes from its CLI login): said, not shown as shell.
-                    <span {...stylex.props(styles.commandValue)}>
-                      <span {...stylex.props(styles.commandText)}>{commandSummary(row.value, t)}</span>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => {
-                          setSummarized((prev) => new Set([...prev].filter((id) => id !== row.id)));
-                          setEditedRow(row.id);
-                        }}
-                      >
-                        {t("common.edit")}
-                      </Button>
-                    </span>
-                  ) : (
-                    <TextField
-                      xstyle={mcpStyles.kvVal}
-                      inputXstyle={sharedStyles.mono}
-                      placeholder={transport === "http" ? "Bearer $" + "{TOKEN}" : "$" + "{MY_TOKEN}"}
-                      value={row.value}
-                      autoFocus={editedRow === row.id}
-                      onFocus={() => setEditedRow(undefined)}
-                      onChange={(e) => setKvRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, value: e.target.value } : r)))}
-                    />
-                  )}
-                  <Tooltip content={t("project.envRemoveRow")}>
-                    <IconButton
-                      icon={IconCrossMedium}
-                      size="sm"
-                      label={t("project.envRemoveRow")}
-                      title=""
-                      onClick={() => setKvRows((prev) => prev.filter((r) => r.id !== row.id))}
-                    />
-                  </Tooltip>
-                </div>
-              ))}
-            </div>
+            {signsOut && <p {...stylex.props(mcpStyles.fieldHint, styles.signsOut)}>{t("mcp.signInAgainHint")}</p>}
+
+            <McpValueRows
+              key={transport}
+              kind={transport === "http" ? "headers" : "env"}
+              rows={kvRows}
+              onChange={transport === "http" ? setHeaderRows : setEnvRows}
+            />
 
             {transport === "http" && !kvRows.some((r) => r.key.trim().toLowerCase() === "authorization") && (
               <div {...stylex.props(styles.oauthWrap)}>
@@ -557,6 +481,21 @@ export function McpEditorDialog({
                       </div>
                     </div>
                     <div {...stylex.props(mcpStyles.formField)}>
+                      <label {...stylex.props(mcpStyles.fieldLabel)} htmlFor="mcp-oauth-secret">
+                        {t("mcp.oauthClientSecret")}
+                      </label>
+                      <TextField
+                        id="mcp-oauth-secret"
+                        size="sm"
+                        type="password"
+                        autoComplete="off"
+                        inputXstyle={sharedStyles.mono}
+                        value={oauthSecret}
+                        onChange={(e) => setOauthSecret(e.target.value)}
+                        placeholder={oauth?.clientSecret ? t("mcp.valueReplaceHint") : ""}
+                      />
+                    </div>
+                    <div {...stylex.props(mcpStyles.formField)}>
                       <label {...stylex.props(mcpStyles.fieldLabel)} htmlFor="mcp-oauth-cb">
                         {t("mcp.oauthCallbackUrl")}
                       </label>
@@ -590,20 +529,7 @@ export function McpEditorDialog({
                     <div {...stylex.props(mcpStyles.formField)}>
                       <span {...stylex.props(mcpStyles.fieldLabel)}>{t("mcp.scopeLabel")}</span>
                       <div {...stylex.props(styles.scopesInline)}>
-                        <ToggleGroup<keyof McpRoleScope>
-                          size="sm"
-                          aria-label={t("mcp.scopeLabel")}
-                          value={(["main", "session", "run"] as const).filter((role) => scopes[role])}
-                          onChange={(next) => {
-                            const set = new Set(next);
-                            setScopes({ main: set.has("main"), session: set.has("session"), run: set.has("run") });
-                          }}
-                          items={[
-                            { value: "main", label: t("mcp.scopeMain") },
-                            { value: "session", label: t("mcp.scopeSession") },
-                            { value: "run", label: t("mcp.scopeRun") },
-                          ]}
-                        />
+                        <ScopeToggle scopes={scopes} onChange={setScopes} />
                       </div>
                     </div>
                   </div>
@@ -621,35 +547,9 @@ export function McpEditorDialog({
 
 const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
 
-/** What a `!command` value does, in words: a saved secret (src/mcp/agent.ts secretCommand), the GitHub CLI's login, or "from a command". */
-const commandSummary = (value: string, t: ReturnType<typeof useT>) => {
-  const secret = /\/secret-get" --user \S+ --name ([A-Za-z0-9_]+)/.exec(value)?.[1];
-  if (secret) return t("mcp.valueFromSecret", { name: secret });
-  return /\bgh auth token\b/.test(value) ? t("mcp.valueFromGh") : t("mcp.valueFromCommand");
-};
-
 const styles = stylex.create({
-  pushEnd: {
-    marginLeft: "auto",
-  },
-  commandValue: {
-    display: "flex",
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    minWidth: 0,
-    minHeight: 32,
-    paddingInline: 10,
-    borderRadius: radii.sm,
-    backgroundColor: colors.tray,
-  },
-  commandText: {
-    overflow: "hidden",
-    fontSize: 12.5,
-    color: colors.muted,
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
+  signsOut: {
+    margin: 0,
   },
   parseFoot: {
     display: "flex",
@@ -692,25 +592,6 @@ const styles = stylex.create({
     flexWrap: "wrap",
     gap: 6,
     minHeight: 32,
-  },
-  kvSection: {
-    paddingTop: 12,
-    borderTopWidth: 0.5,
-    borderTopStyle: "solid",
-    borderTopColor: colors.line,
-    gap: 8,
-  },
-  kvHead: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  kvKey: {
-    flexGrow: 0,
-    flexShrink: 0,
-    flexBasis: 180,
-    minWidth: 0,
   },
   oauthWrap: {
     borderRadius: radii.md,

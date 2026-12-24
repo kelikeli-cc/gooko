@@ -7,6 +7,8 @@ import { createHash } from "node:crypto";
 import nodeFs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { pipeline } from "node:stream/promises";
+import { promisify } from "node:util";
 import zlib from "node:zlib";
 import type { UpdateNet } from "./http-download.ts";
 import { openDownload } from "./http-download.ts";
@@ -55,6 +57,7 @@ const fs = loadRawFs();
 
 export const DELTA_FORMAT = 1;
 export const DELTA_BLOCK_SIZE = 256 * 1024;
+const brotliDecompress = promisify(zlib.brotliDecompress);
 const SHA256_RE = /^[a-f0-9]{64}$/;
 const MAX_COALESCE_GAP_BYTES = 64 * 1024;
 const MAX_SPAN_BYTES = 8 * 1024 * 1024;
@@ -63,19 +66,10 @@ function sha256Buffer(buf: Uint8Array): string {
   return createHash("sha256").update(buf).digest("hex");
 }
 
-function sha256FileSync(filePath: string): string {
+/** Asynchronous, a block at a time; an abort stops it between blocks. */
+async function sha256File(filePath: string, signal: AbortSignal): Promise<string> {
   const hash = createHash("sha256");
-  const fd = fs.openSync(filePath, "r");
-  const buf = Buffer.allocUnsafe(256 * 1024);
-  try {
-    for (;;) {
-      const bytesRead = fs.readSync(fd, buf, 0, buf.length, null);
-      if (bytesRead <= 0) break;
-      hash.update(buf.subarray(0, bytesRead));
-    }
-  } finally {
-    fs.closeSync(fd);
-  }
+  await pipeline(fs.createReadStream(filePath, { highWaterMark: 256 * 1024 }), hash, { signal });
   return hash.digest("hex");
 }
 
@@ -86,6 +80,7 @@ function sha256FileSync(filePath: string): string {
 export function buildDeltaPack(appBundleDir: string, packPath: string, manifestPath: string) {
   const seenBlocks = new Map<string, DeltaBlock>();
   const entries: DeltaEntry[] = [];
+  const packHash = createHash("sha256");
   let packOffset = 0;
   let totalRawBytes = 0;
   const packOut = fs.openSync(packPath, "w");
@@ -127,6 +122,7 @@ export function buildDeltaPack(appBundleDir: string, packPath: string, manifestP
               });
               const compSha256 = sha256Buffer(comp);
               fs.writeSync(packOut, comp, 0, comp.length, packOffset);
+              packHash.update(comp);
               meta = {
                 rawSha256,
                 rawSize: bytesRead,
@@ -157,8 +153,8 @@ export function buildDeltaPack(appBundleDir: string, packPath: string, manifestP
     fs.closeSync(packOut);
   }
 
-  const packSha256 = sha256FileSync(packPath);
-  const packSize = fs.statSync(packPath).size;
+  const packSha256 = packHash.digest("hex");
+  const packSize = packOffset;
   const manifest: DeltaManifest = {
     format: DELTA_FORMAT,
     appName: "Gooko.app",
@@ -325,11 +321,12 @@ export interface ApplyDeltaOptions {
 
 /**
  * Reconstructs `stagedAppDir` by reusing unchanged files/blocks from `currentAppDir` and fetching only
- * missing compressed blocks from `packUrl` over HTTP Range. Verifies every block and file SHA-256.
+ * missing compressed blocks from `packUrl` over HTTP Range. Verifies every block and file SHA-256. It reads some
+ * 300 MB of the installed app in the main process while the window is in use, so all file work here is asynchronous.
  */
 export async function applyDeltaUpdate({ manifest, currentAppDir, stagedAppDir, packUrl, signal, net, onPlan, onProgress }: ApplyDeltaOptions) {
   validateDeltaManifest(manifest);
-  fs.mkdirSync(stagedAppDir, { recursive: true });
+  await fs.promises.mkdir(stagedAppDir, { recursive: true });
 
   const blockSize = manifest.blockSize;
   const symlinks: { destPath: string; target: string }[] = [];
@@ -337,10 +334,10 @@ export async function applyDeltaUpdate({ manifest, currentAppDir, stagedAppDir, 
   const missingBlocks = new Map<string, { block: DeltaBlock; targets: { destPath: string; fileOffset: number }[] }>();
 
   for (const entry of manifest.entries) {
-    if (signal.aborted) throw new Error("aborted");
+    signal.throwIfAborted();
     const destPath = path.join(stagedAppDir, entry.path);
     if (entry.type === "dir") {
-      fs.mkdirSync(destPath, { recursive: true });
+      await fs.promises.mkdir(destPath, { recursive: true });
       continue;
     }
     if (entry.type === "symlink") {
@@ -348,20 +345,20 @@ export async function applyDeltaUpdate({ manifest, currentAppDir, stagedAppDir, 
       continue;
     }
 
-    fs.mkdirSync(path.dirname(destPath), { recursive: true });
+    await fs.promises.mkdir(path.dirname(destPath), { recursive: true });
     const localPath = path.join(currentAppDir, entry.path);
     let localStat: nodeFs.Stats | undefined;
     try {
-      localStat = fs.lstatSync(localPath);
+      localStat = await fs.promises.lstat(localPath);
     } catch {
       localStat = undefined;
     }
 
     // Fast path: identical full file -> copy directly without hashing individual chunks.
     if (localStat?.isFile() && localStat.size === entry.size) {
-      if (entry.size === 0 || sha256FileSync(localPath) === entry.sha256) {
-        fs.copyFileSync(localPath, destPath);
-        fs.chmodSync(destPath, entry.mode);
+      if (entry.size === 0 || (await sha256File(localPath, signal)) === entry.sha256) {
+        await fs.promises.copyFile(localPath, destPath);
+        await fs.promises.chmod(destPath, entry.mode);
         continue;
       }
     }
@@ -369,33 +366,36 @@ export async function applyDeltaUpdate({ manifest, currentAppDir, stagedAppDir, 
     // Partial match path: scan local file chunks to reuse matching 256 KB blocks (e.g. Mach-O before codesign tail).
     const localChunks = new Map<string, { offset: number; length: number }>();
     if (localStat?.isFile() && localStat.size > 0) {
-      const lfd = fs.openSync(localPath, "r");
+      const local = await fs.promises.open(localPath, "r");
       const scanBuf = Buffer.allocUnsafe(blockSize);
       try {
         let off = 0;
         for (;;) {
-          const n = fs.readSync(lfd, scanBuf, 0, blockSize, off);
+          signal.throwIfAborted();
+          const { bytesRead: n } = await local.read(scanBuf, 0, blockSize, off);
           if (n <= 0) break;
           const sha = sha256Buffer(scanBuf.subarray(0, n));
           if (!localChunks.has(sha)) localChunks.set(sha, { offset: off, length: n });
           off += n;
         }
       } finally {
-        fs.closeSync(lfd);
+        await local.close();
       }
     }
 
-    const outFd = fs.openSync(destPath, "w");
-    const localFd = localChunks.size > 0 ? fs.openSync(localPath, "r") : undefined;
+    const out = await fs.promises.open(destPath, "w");
+    let local: nodeFs.promises.FileHandle | undefined;
     try {
-      if (entry.size > 0) fs.ftruncateSync(outFd, entry.size);
+      if (localChunks.size > 0) local = await fs.promises.open(localPath, "r");
+      if (entry.size > 0) await out.truncate(entry.size);
+      const copyBuf = Buffer.allocUnsafe(blockSize);
       let fileOffset = 0;
       for (const blk of entry.blocks) {
-        const hit = localFd !== undefined ? localChunks.get(blk.rawSha256) : undefined;
-        if (localFd !== undefined && hit && hit.length === blk.rawSize) {
-          const copyBuf = Buffer.allocUnsafe(hit.length);
-          fs.readSync(localFd, copyBuf, 0, hit.length, hit.offset);
-          fs.writeSync(outFd, copyBuf, 0, hit.length, fileOffset);
+        signal.throwIfAborted();
+        const hit = localChunks.get(blk.rawSha256);
+        if (local && hit && hit.length === blk.rawSize) {
+          await local.read(copyBuf, 0, hit.length, hit.offset);
+          await out.write(copyBuf, 0, hit.length, fileOffset);
         } else {
           let pending = missingBlocks.get(blk.rawSha256);
           if (!pending) {
@@ -407,8 +407,8 @@ export async function applyDeltaUpdate({ manifest, currentAppDir, stagedAppDir, 
         fileOffset += blk.rawSize;
       }
     } finally {
-      if (localFd !== undefined) fs.closeSync(localFd);
-      fs.closeSync(outFd);
+      await local?.close();
+      await out.close();
     }
     filesToVerify.push({ destPath, entry });
   }
@@ -419,10 +419,10 @@ export async function applyDeltaUpdate({ manifest, currentAppDir, stagedAppDir, 
 
   let downloadedBytes = 0;
   let lastEmit = 0;
-  const openTargetFds = new Map<string, number>();
+  const openTargets = new Map<string, nodeFs.promises.FileHandle>();
   try {
     for (const span of spans) {
-      if (signal.aborted) throw new Error("aborted");
+      signal.throwIfAborted();
       const spanBuf = await fetchRangeSpan({
         url: packUrl,
         start: span.start,
@@ -444,37 +444,37 @@ export async function applyDeltaUpdate({ manifest, currentAppDir, stagedAppDir, 
         if (sha256Buffer(compSlice) !== blk.compSha256) {
           throw new Error(`Compressed block SHA-256 mismatch at offset ${blk.offset}`);
         }
-        const rawBuf = zlib.brotliDecompressSync(compSlice);
+        const rawBuf = await brotliDecompress(compSlice);
         if (rawBuf.length !== blk.rawSize || sha256Buffer(rawBuf) !== blk.rawSha256) {
           throw new Error(`Decompressed block SHA-256 mismatch for ${blk.rawSha256}`);
         }
         const entry = missingBlocks.get(blk.rawSha256);
         if (!entry) continue;
         for (const target of entry.targets) {
-          let fd = openTargetFds.get(target.destPath);
-          if (fd === undefined) {
-            fd = fs.openSync(target.destPath, "r+");
-            openTargetFds.set(target.destPath, fd);
+          let file = openTargets.get(target.destPath);
+          if (!file) {
+            file = await fs.promises.open(target.destPath, "r+");
+            openTargets.set(target.destPath, file);
           }
-          fs.writeSync(fd, rawBuf, 0, rawBuf.length, target.fileOffset);
+          await file.write(rawBuf, 0, rawBuf.length, target.fileOffset);
         }
       }
     }
   } finally {
-    for (const fd of openTargetFds.values()) fs.closeSync(fd);
+    await Promise.all([...openTargets.values()].map((file) => file.close()));
   }
   onProgress?.(missingDownloadBytes, missingDownloadBytes);
 
   for (const { destPath, entry } of filesToVerify) {
-    const actualSize = fs.statSync(destPath).size;
-    if (actualSize !== entry.size || sha256FileSync(destPath) !== entry.sha256) {
+    const actualSize = (await fs.promises.stat(destPath)).size;
+    if (actualSize !== entry.size || (await sha256File(destPath, signal)) !== entry.sha256) {
       throw new Error(`Reconstructed file integrity check failed: ${entry.path}`);
     }
-    fs.chmodSync(destPath, entry.mode);
+    await fs.promises.chmod(destPath, entry.mode);
   }
   for (const { destPath, target } of symlinks) {
-    fs.mkdirSync(path.dirname(destPath), { recursive: true });
-    fs.symlinkSync(target, destPath);
+    await fs.promises.mkdir(path.dirname(destPath), { recursive: true });
+    await fs.promises.symlink(target, destPath);
   }
   return { missingBlocks: missingBlocks.size, missingDownloadBytes, spanCount: spans.length };
 }

@@ -129,7 +129,7 @@ const styles = stylex.create({
     boxShadow: { default: "none", ":hover": "none", [stylex.when.ancestor(":hover")]: "none" },
   },
   boxInvalid: {
-    boxShadow: { default: `inset 0 0 0 1px ${colors.danger}`, ":hover": `inset 0 0 0 1px ${colors.danger}` },
+    boxShadow: { default: `inset 0 0 0 1px ${colors.warn}`, ":hover": `inset 0 0 0 1px ${colors.warn}` },
   },
   indicator: { display: "grid", placeItems: "center" },
   mark: { display: "block", width: 16, height: 16, fill: "none", stroke: "currentColor" },
@@ -146,6 +146,6 @@ const styles = stylex.create({
   label: { overflowWrap: "anywhere" },
   labelCard: { fontWeight: 500 },
   desc: { fontSize: 12, lineHeight: "16px", color: colors.muted, overflowWrap: "anywhere" },
-  error: { margin: 0, marginInlineStart: 26, fontSize: 12, lineHeight: "16px", color: colors.danger, overflowWrap: "anywhere" },
+  error: { margin: 0, marginInlineStart: 26, fontSize: 12, lineHeight: "16px", color: colors.ink, overflowWrap: "anywhere" },
   errorCard: { marginInlineStart: 2 },
 });

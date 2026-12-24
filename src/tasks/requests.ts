@@ -9,6 +9,7 @@ import { mainOf } from "../people.ts";
 import { loadProjects } from "../projects.ts";
 import type { ServerMessage, SuggestionInfo, TaskInfo } from "../protocol.ts";
 import type { MethodsIn } from "../shared/methods.ts";
+import { byPlace, taskCountsOf, taskView } from "../shared/task-view.ts";
 import { DONE_BY_SERVER } from "./state.ts";
 import type { DismissReason, SuggestionRow } from "./suggestions.ts";
 import { PARK_DEFAULT_MS, type TaskFieldsInput, type TaskView } from "./tasks.ts";
@@ -16,7 +17,7 @@ import { PARK_DEFAULT_MS, type TaskFieldsInput, type TaskView } from "./tasks.ts
 /** A task as the apps get it. */
 export function taskInfoOf(task: TaskView): TaskInfo {
   const { status } = task;
-  return {
+  return taskView({
     id: task.id,
     userId: task.userId,
     list: task.list,
@@ -41,7 +42,7 @@ export function taskInfoOf(task: TaskView): TaskInfo {
       : {}),
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
-  };
+  });
 }
 
 /** A suggestion as the apps get it. */
@@ -63,9 +64,15 @@ export function suggestionInfoOf(s: SuggestionRow): SuggestionInfo {
   };
 }
 
+/** One person's tasks and suggestions as `welcome` and the `tasks` message carry them: in the order they are listed. */
+export function taskBoardOf(tasks: readonly TaskView[], suggestions: readonly SuggestionRow[]) {
+  const infos = tasks.map(taskInfoOf).sort(byPlace);
+  return { tasks: infos, suggestions: suggestions.map(suggestionInfoOf), taskCounts: taskCountsOf(infos) };
+}
+
 /** The `tasks` message for one person, as sent to each of their devices (the others' lists did not change). */
 export const tasksPayload = (tasks: readonly TaskView[], suggestions: readonly SuggestionRow[]): string =>
-  JSON.stringify({ t: "tasks", tasks: tasks.map(taskInfoOf), suggestions: suggestions.map(suggestionInfoOf) } satisfies ServerMessage);
+  JSON.stringify({ t: "tasks", ...taskBoardOf(tasks, suggestions) } satisfies ServerMessage);
 
 /** What kind of page a source is, for the task made from it (the kinds a task's resources use). */
 const RESOURCE_KIND = new Map([

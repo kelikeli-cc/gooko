@@ -180,8 +180,7 @@ export function NotificationsSettingsSection({
             <QuietHoursBar start={quietHours.start} end={quietHours.end} showNow={isLocal} live={quietHours.enabled} />
           </div>
         </div>
-        {/* An older server has no such setting: nothing to show. */}
-        {snapshot?.aiTimeSensitive !== undefined && (
+        {snapshot && (
           <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
             <span {...stylex.props(settingsStyles.label)}>
               <b {...stylex.props(settingsStyles.labelTitle)}>{t("notify.timeSensitiveTitle")}</b>
@@ -190,7 +189,7 @@ export function NotificationsSettingsSection({
             <div {...stylex.props(settingsStyles.control)}>
               <Switch
                 aria-label={t("notify.timeSensitiveTitle")}
-                disabled={timeSensitivePicked !== undefined || !snapshot}
+                disabled={timeSensitivePicked !== undefined}
                 checked={timeSensitive}
                 onCheckedChange={(next) => void saveTimeSensitive(next)}
               />

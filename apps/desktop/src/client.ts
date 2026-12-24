@@ -2,6 +2,7 @@
 // `seq` or a new `epoch` asks for a fresh snapshot. The connection itself (TLS pinning, device token, reconnects) is
 // in Electron's main process; the renderer talks to it through window.gooko (electron/preload.ts).
 
+import type { FoundServer } from "../../../src/pairing-beacon.ts";
 import type {
   AssistantInfo,
   BackgroundJobInfo,
@@ -15,23 +16,29 @@ import type {
   HistoryAroundResponse,
   HostInfo,
   LiveDraft,
+  MessageQuote,
   OnlineDeviceInfo,
   ProjectInfo,
   QueuedMessage,
   RequestMethod,
-  SearchConversationHit,
-  SearchMessageHit,
   SearchResponse,
   SecretScope,
   SecretsSnapshot,
   ServerMessage,
   SuggestionInfo,
+  TaskCounts,
   TaskInfo,
+  UploadLimits,
 } from "../../../src/protocol.ts";
 import { runningParts } from "../../../src/shared/draft-parts.ts";
+import type { SystemSettingsPane } from "../electron/ipc-contract.ts";
+import type { MacAppIcons } from "../electron/mac-app-icons.ts";
 import type { OpenInAppInfo, OpenInAppKey } from "../electron/open-in-apps.ts";
+import { NO_LIMITS } from "./attachments.ts";
+import type { Bridge } from "./clientBridge.ts";
 import { EarlierPages } from "./clientEarlier.ts";
 import { reduceClientLiveEvent } from "./clientLive.ts";
+import { offlineSearch } from "./clientOfflineSearch.ts";
 import type {
   CommandResult,
   ConnectionInfo,
@@ -39,22 +46,24 @@ import type {
   ConversationView,
   LocalInstallStep,
   LocalServerStatus,
+  PairByCode,
   SafePairLink,
   SearchRequestParams,
   UnpairResult,
 } from "./clientTypes.ts";
 import { type Attempt, whileRestarting } from "./commandRetry.ts";
-import { uploadFileViaBridge } from "./files/resolver.ts";
+import { fileBridge } from "./files/fileBridge.ts";
+import { type UploadOptions, uploadFileViaBridge } from "./files/resolver.ts";
 import { applyEntryUpdateToView, mergeSnapshotEntries } from "./historyMerge.ts";
 import { language, t } from "./i18n.ts";
-import { entriesFromOlderServer, fromOlderServer } from "./olderServer.ts";
+import { conversationsFromOlderServer, entriesFromOlderServer, fromOlderServer, taskBoardFromOlderServer } from "./olderServer.ts";
 
 export { useClient, useConversationView } from "./clientHooks.ts";
 export * from "./clientTypes.ts";
 
-import type { Bridge } from "./clientBridge.ts";
-
 type Listener = () => void;
+
+const NO_TASKS: TaskCounts = { waiting: 0, news: 0 };
 
 const EMPTY_DRAFT: LiveDraft = { parts: [] };
 /** What the model wrote of the draft so far (its thoughts and text), without the running tools. */
@@ -72,6 +81,8 @@ const EMPTY: ConversationView = {
 const MAX_CACHED_VIEWS = 15;
 export class GookoClient {
   readonly #bridge?: Bridge;
+  /** What this Mac can do with a file: Quick Look, and other apps. */
+  readonly files = fileBridge(window.gooko);
   #listeners = new Set<Listener>();
   #viewListeners = new Map<string, Set<Listener>>();
   #dirtyViews = new Set<string>();
@@ -97,6 +108,7 @@ export class GookoClient {
   assistants: readonly AssistantInfo[] = [];
   tasks: readonly TaskInfo[] = [];
   suggestions: readonly SuggestionInfo[] = [];
+  taskCounts: TaskCounts = NO_TASKS;
   connection?: ConnectionInfo;
   /** The server paired with is this computer's own: the main process says (`createServerPlace`), connected or not. */
   isLocal = false;
@@ -106,7 +118,7 @@ export class GookoClient {
   pendingSelect?: string;
   pendingPairLink?: SafePairLink;
   #onDrafts?: (drafts: Readonly<Record<string, DraftRecord>>) => void;
-  #onDraft?: (msg: { conversation: string; text: string; updatedAt: number; files?: readonly FileObject[] }) => void;
+  #onDraft?: (msg: { conversation: string; text: string; updatedAt: number; files?: readonly FileObject[]; quote?: MessageQuote }) => void;
   #exitingAnchor = new Set<string>();
   #requests = new Map<string, { resolve: (result: unknown) => void; reject: (error: Error) => void }>();
   status: ConnectionStatus = "connecting";
@@ -114,7 +126,7 @@ export class GookoClient {
 
   setDraftHandlers(
     onDrafts?: (drafts: Readonly<Record<string, DraftRecord>>) => void,
-    onDraft?: (msg: { conversation: string; text: string; updatedAt: number; files?: readonly FileObject[] }) => void,
+    onDraft?: (msg: { conversation: string; text: string; updatedAt: number; files?: readonly FileObject[]; quote?: MessageQuote }) => void,
   ): void {
     this.#onDrafts = onDrafts;
     this.#onDraft = onDraft;
@@ -175,11 +187,10 @@ export class GookoClient {
         this.#receivedLiveStatus &&
         (this.status === "unpaired" || this.status === "revoked" || this.status === "unauthorized" || this.status === "fingerprint");
       if (!terminal) {
-        if (!this.#liveFields.has("conversations")) this.conversations = state.conversations;
+        if (!this.#liveFields.has("conversations")) this.conversations = conversationsFromOlderServer(state.conversations);
         if (!this.#liveFields.has("projects")) this.projects = state.projects ?? [];
         if (!this.#liveFields.has("assistants")) this.assistants = state.assistants ?? [];
-        if (!this.#liveFields.has("tasks")) this.tasks = state.tasks ?? [];
-        if (!this.#liveFields.has("tasks")) this.suggestions = state.suggestions ?? [];
+        if (!this.#liveFields.has("tasks")) this.#setTasks(taskBoardFromOlderServer(state));
         if (!this.#liveFields.has("host")) this.hostInfo = state.host;
         if (!this.#liveFields.has("self")) this.selfInfo = state.self;
         if (!this.#liveFields.has("onlineDevices")) this.onlineDevices = state.onlineDevices ?? [];
@@ -200,6 +211,11 @@ export class GookoClient {
 
   get hasFileProtocol(): boolean {
     return Boolean(this.#bridge?.hasFileProtocol?.());
+  }
+
+  /** What the server takes as attachments. */
+  get uploadLimits(): UploadLimits {
+    return this.hostInfo?.uploads ?? NO_LIMITS;
   }
 
   get serverHost(): string | undefined {
@@ -246,11 +262,15 @@ export class GookoClient {
     this.#emit();
   }
 
-  async pair(link: string): Promise<void> {
+  async pair(target: string | PairByCode): Promise<void> {
     if (!this.#bridge) throw new Error("not running in the Gooko desktop app");
-    await this.#bridge.pair(link);
+    await this.#bridge.pair(target);
     this.pendingPairLink = undefined;
     this.#emit();
+  }
+
+  async findServers(): Promise<readonly FoundServer[]> {
+    return (await this.#bridge?.findServers?.()) ?? [];
   }
 
   async localStatus(): Promise<LocalServerStatus | undefined> {
@@ -298,7 +318,7 @@ export class GookoClient {
     return (await this.#bridge?.openScreenSharing?.()) ?? false;
   }
 
-  async openSystemSettings(pane: "accessibility" | "screenRecording"): Promise<boolean> {
+  async openSystemSettings(pane: SystemSettingsPane): Promise<boolean> {
     return (await this.#bridge?.openSystemSettings?.(pane)) ?? false;
   }
 
@@ -324,13 +344,13 @@ export class GookoClient {
     return (await this.#bridge?.openInApps?.()) ?? [];
   }
 
-  async openMediaInApp(name: string, data: string | Uint8Array): Promise<boolean> {
-    return (await this.#bridge?.openMediaInApp?.(typeof data === "string" ? { name, dataBase64: data } : { name, bytes: data })) ?? false;
+  async macAppIcons(): Promise<MacAppIcons> {
+    return (await this.#bridge?.macAppIcons?.()) ?? {};
   }
 
   /** Uploads a File over pinned-TLS binary HTTPS (`POST /v1/files`). */
-  uploadFile(conversation: string, file: File, onProgress?: (progress: number) => void, purpose?: "attachment" | "avatar"): Promise<FileObject> {
-    return uploadFileViaBridge(this.#bridge, conversation, file, { purpose, onProgress });
+  uploadFile(conversation: string, file: File, options?: UploadOptions): Promise<FileObject> {
+    return uploadFileViaBridge(this.#bridge, conversation, file, options);
   }
 
   async readPairingClipboard(): Promise<SafePairLink | undefined> {
@@ -394,7 +414,7 @@ export class GookoClient {
     if (this.status === "connected") this.#sendSubscribe(id, false, prefetch);
   }
 
-  /** `prefetch`: the app shell forwards it without counting the conversation as open (Dock badge, reconnect). */
+  /** `prefetch`: the app shell forwards it without counting the conversation as open (presence, reconnect). */
   #sendSubscribe(id: string, forceFull = false, prefetch = false): void {
     this.#awaitingSnapshot.add(id);
     let since: { seq: number; entryId: string; mediaRev?: number } | undefined;
@@ -610,57 +630,7 @@ export class GookoClient {
           limit: params.limit,
         })
       : undefined;
-    const convById = new Map(this.conversations.map((c) => [c.id, c]));
-    const terms = params.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const wantConversations = params.scope !== "conversation" && (!params.kinds || params.kinds.includes("conversation"));
-    const conversations: SearchConversationHit[] =
-      wantConversations && terms.length > 0
-        ? this.conversations
-            .filter((c) => {
-              const hay = `${c.title} ${c.branch ?? ""} ${c.project ?? ""} ${c.preview ?? ""}`.toLowerCase();
-              return terms.every((term) => hay.includes(term));
-            })
-            .sort((a, b) => b.updatedAt - a.updatedAt)
-            .slice(0, 10)
-            .map((c) => ({
-              id: c.id,
-              kind: c.kind === "assistant" ? "assistant" : c.kind === "session" ? "session" : "main",
-              title: c.title || c.id,
-              ...(c.project ? { project: c.project } : {}),
-              ...(c.branch ? { branch: c.branch } : {}),
-              archived: Boolean(c.doneAt),
-              updatedAt: c.updatedAt,
-              ...(c.preview ? { preview: c.preview } : {}),
-              ...(c.pr ? { pr: c.pr } : {}),
-            }))
-        : [];
-    const messages: SearchMessageHit[] = wantMessages
-      ? (local?.messages ?? []).map((m) => {
-          const conv = convById.get(m.conversationId);
-          return {
-            conversationId: m.conversationId,
-            conversationTitle: conv?.title || m.conversationId,
-            conversationKind: conv?.kind === "assistant" ? "assistant" : conv?.kind === "session" ? "session" : "main",
-            ...(conv?.project ? { project: conv.project } : {}),
-            archived: Boolean(conv?.doneAt),
-            seq: m.seq,
-            entryId: m.entryId,
-            role: m.role,
-            timestampMs: m.timestampMs,
-            snippet: m.snippet,
-            highlights: m.highlights,
-          };
-        })
-      : [];
-    return {
-      query: params.query.trim(),
-      tookMs: local?.tookMs ?? 0,
-      conversations,
-      entities: [],
-      messages,
-      ...(local?.totalMessages !== undefined ? { totalMessages: local.totalMessages } : {}),
-      offline: true,
-    };
+    return offlineSearch(params, this.conversations, local);
   }
 
   async loadHistoryAround(id: string, seq: number, before = 35, after = 35): Promise<HistoryAroundResponse | undefined> {
@@ -736,6 +706,12 @@ export class GookoClient {
   }
 
   /** One that is open and leaves the list (its folder was put away, its assistant removed) keeps saying what it was. */
+  #setTasks(board: { readonly tasks?: readonly TaskInfo[]; readonly suggestions?: readonly SuggestionInfo[]; readonly taskCounts?: TaskCounts }): void {
+    this.tasks = board.tasks ?? [];
+    this.suggestions = board.suggestions ?? [];
+    this.taskCounts = board.taskCounts ?? NO_TASKS;
+  }
+
   #setConversations(next: readonly ConversationInfo[]): void {
     const listed = new Set(next.map((c) => c.id));
     for (const was of this.conversations) {
@@ -815,8 +791,7 @@ export class GookoClient {
       this.conversations = [];
       this.projects = [];
       this.assistants = [];
-      this.tasks = [];
-      this.suggestions = [];
+      this.#setTasks({});
       this.connection = undefined;
       this.hostInfo = undefined;
       this.selfInfo = undefined;
@@ -882,8 +857,7 @@ export class GookoClient {
         this.#setConversations(message.conversations);
         this.projects = message.projects;
         this.assistants = message.assistants ?? [];
-        this.tasks = message.tasks ?? [];
-        this.suggestions = message.suggestions ?? [];
+        this.#setTasks(message);
         this.hostInfo = message.host;
         this.selfInfo = message.self;
         this.onlineDevices = message.onlineDevices ?? [];
@@ -926,8 +900,7 @@ export class GookoClient {
         this.#liveFields.add(message.t);
         if (message.t === "projects") this.projects = message.projects;
         else if (message.t === "assistants") this.assistants = message.assistants;
-        else this.tasks = message.tasks;
-        if (message.t === "tasks") this.suggestions = message.suggestions ?? [];
+        else this.#setTasks(message);
         this.#emit();
         return;
       case "response": {

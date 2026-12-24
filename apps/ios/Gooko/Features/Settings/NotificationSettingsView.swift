@@ -15,8 +15,6 @@ struct NotificationSettingsView: View {
     @State private var quietStart = "22:00"
     @State private var quietEnd = "09:00"
     @State private var aiTimeSensitive = true
-    /// An older server has no such setting: the section is left out.
-    @State private var aiTimeSensitiveSupported = false
     @State private var timeSensitiveSaveGeneration = 0
     @State private var pushSettingsLoaded = false
     @State private var pushEnabled = true
@@ -59,7 +57,7 @@ struct NotificationSettingsView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(errorText)
                             .font(GookoFont.meta)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.primary)
                         Button(L10n.t("common.retry")) { Task { await reload() } }
                             .font(GookoFont.metaMedium)
                     }
@@ -79,9 +77,7 @@ struct NotificationSettingsView: View {
             } else {
                 pushSection
                 quietHoursSection
-                if aiTimeSensitiveSupported {
-                    timeSensitiveSection
-                }
+                timeSensitiveSection
             }
         }
         .listStyle(.insetGrouped)
@@ -116,7 +112,7 @@ struct NotificationSettingsView: View {
             case .sent:
                 Image(systemName: "checkmark")
                     .font(GookoFont.metaSemibold)
-                    .foregroundStyle(.green)
+                    .foregroundStyle(.primary)
             }
         }
         .disabled(testPushState == .sending || !canSendTestPush)
@@ -137,9 +133,7 @@ struct NotificationSettingsView: View {
                     HStack {
                         SettingsRowLabel(
                             title: L10n.t("push.allowButton"),
-                            systemImage: "bell.badge",
-                            iconTint: .accentColor,
-                            textTint: .accentColor
+                            systemImage: "bell.badge"
                         )
                         Spacer(minLength: 8)
                         if requestingPermission {
@@ -158,9 +152,7 @@ struct NotificationSettingsView: View {
                     HStack {
                         SettingsRowLabel(
                             title: L10n.t("push.openSystemSettings"),
-                            systemImage: "gear",
-                            iconTint: .accentColor,
-                            textTint: .accentColor
+                            systemImage: "gear"
                         )
                         Spacer(minLength: 8)
                         Image(systemName: "arrow.up.forward")
@@ -232,7 +224,7 @@ struct NotificationSettingsView: View {
             if let pushError = pm.lastError {
                 Text(pushError)
                     .font(GookoFont.meta)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.primary)
             } else if pm.isEntitled && pm.hostSupportsDirectForThisApp && pm.isAuthorized && pushSettingsLoaded
                 && pushEnabled
             {
@@ -490,7 +482,6 @@ struct NotificationSettingsView: View {
                 if let value = settingsRes["aiTimeSensitive"]?.boolValue {
                     aiTimeSensitive = value
                 }
-                aiTimeSensitiveSupported = settingsRes["aiTimeSensitive"]?.boolValue != nil
                 if let push = settingsRes["push"] {
                     pushEnabled = push["enabled"]?.boolValue ?? pushEnabled
                     pushAlwaysToPhone = push["alwaysPushToPhone"]?.boolValue ?? pushAlwaysToPhone
@@ -503,7 +494,7 @@ struct NotificationSettingsView: View {
                 }
             }
         } catch {
-            errorText = error.localizedDescription
+            if let text = error.textUnlessCancelled { errorText = text }
         }
     }
 }

@@ -6,32 +6,30 @@ import { join, resolve } from "node:path";
 import { after, describe, it } from "node:test";
 
 const require = createRequire(import.meta.url);
-const { countDockBadge, createAvatarStore, createNotificationController, describeAssistant, fnv1aHex } =
-  require("../apps/desktop/electron/notifications.ts") as {
-    fnv1aHex: (input: string) => string;
-    describeAssistant: (
-      conversation: Record<string, unknown>,
-      assistants: readonly Record<string, unknown>[],
-    ) => { title: string; avatar: { preset?: string; cacheKey?: string } };
-    countDockBadge: (conversations: unknown, tasks: unknown, opts?: { focused?: boolean; subscribedIds?: ReadonlySet<string> }) => number;
-    createNotificationController: (deps: Record<string, unknown>) => {
-      restore: (saved: { notifications?: boolean }) => void;
-      enabled: () => boolean;
-      setEnabled: (on: boolean) => void;
-      show: (
-        notification: { conversationId: string; title: string; body: string; quiet?: boolean; timeSensitive?: boolean },
-        lists?: { conversations?: readonly Record<string, unknown>[]; assistants?: readonly Record<string, unknown>[] },
-      ) => void;
-    };
-    createAvatarStore: (opts: {
-      presetDir: string;
-      cacheDir: string;
-      nativeImage: { createFromBuffer: (buf: Buffer) => { size: number; isEmpty: () => boolean } };
-    }) => {
-      saveDataUrl: (key: string, dataUrl: string) => boolean;
-      resolve: (descriptor: { preset?: string; cacheKey?: string } | undefined) => { size: number; isEmpty: () => boolean } | undefined;
-    };
+const { createAvatarStore, createNotificationController, describeAssistant, fnv1aHex } = require("../apps/desktop/electron/notifications.ts") as {
+  fnv1aHex: (input: string) => string;
+  describeAssistant: (
+    conversation: Record<string, unknown>,
+    assistants: readonly Record<string, unknown>[],
+  ) => { title: string; avatar: { preset?: string; cacheKey?: string } };
+  createNotificationController: (deps: Record<string, unknown>) => {
+    restore: (saved: { notifications?: boolean }) => void;
+    enabled: () => boolean;
+    setEnabled: (on: boolean) => void;
+    show: (
+      notification: { conversationId: string; title: string; body: string; quiet?: boolean; timeSensitive?: boolean },
+      lists?: { conversations?: readonly Record<string, unknown>[]; assistants?: readonly Record<string, unknown>[] },
+    ) => void;
   };
+  createAvatarStore: (opts: {
+    presetDir: string;
+    cacheDir: string;
+    nativeImage: { createFromBuffer: (buf: Buffer) => { size: number; isEmpty: () => boolean } };
+  }) => {
+    saveDataUrl: (key: string, dataUrl: string) => boolean;
+    resolve: (descriptor: { preset?: string; cacheKey?: string } | undefined) => { size: number; isEmpty: () => boolean } | undefined;
+  };
+};
 
 describe("long-term assistant desktop notifications", () => {
   const tempRoot = mkdtempSync(join(tmpdir(), "gooko-notifications-"));
@@ -66,45 +64,6 @@ describe("long-term assistant desktop notifications", () => {
     const retired = [{ id: "pip", name: "皮皮", conversationId: "assistant_u1_pip", avatar: { kind: "preset", id: "retired" } }];
     const assistantRetired = describeAssistant({ id: "assistant_u1_pip", kind: "assistant", title: "Fallback" }, retired);
     assert.deepEqual(assistantRetired.avatar, { cacheKey: `mono:${fnv1aHex("pip\n皮皮")}` });
-  });
-
-  it("counts the assistants' unread conversations plus the tasks stuck on the person for the Dock badge, as the iPhone's app badge does", () => {
-    const convs = [
-      { id: "main_u1", kind: "main", unread: true },
-      { id: "assistant_u1_biscuit", kind: "assistant", unread: true },
-      { id: "assistant_u1_pip", kind: "assistant", unread: false },
-      { id: "assistant_u1_gone", kind: "assistant", unread: true, setup: "archived" },
-      { id: "session-1", kind: "session", unread: true },
-      { id: "run-1", kind: "run", unread: true },
-    ];
-    const tasks = [
-      { id: "t1", attention: "blocked", reason: "question" },
-      { id: "t2", attention: "blocked", reason: "failed" },
-      { id: "t3", attention: "yours", reason: "todo" },
-      { id: "t4", attention: "news", reason: "reply" },
-      { id: "t5", attention: "running", reason: "running" },
-      { id: "t6", attention: "parked", reason: "parked" },
-      { id: "t7", attention: "quiet", reason: "idle" },
-      { id: "t8", attention: "done", reason: "done" },
-    ];
-    // Assistants only: an unread session (its task's news), an archived assistant and a run are not counted.
-    assert.equal(countDockBadge(convs, [], { focused: false, subscribedIds: new Set(["main_u1"]) }), 2);
-    // The assistant on screen is not counted while the window is focused; unfocused it is.
-    assert.equal(countDockBadge(convs, [], { focused: true, subscribedIds: new Set(["main_u1"]) }), 1);
-    assert.equal(countDockBadge(convs, [], { focused: false, subscribedIds: new Set(["main_u1", "assistant_u1_biscuit"]) }), 2);
-    // Tasks: only the ones stuck on the person, added to the assistants'.
-    assert.equal(countDockBadge([], tasks), 2);
-    assert.equal(countDockBadge(convs, tasks, { focused: true, subscribedIds: new Set(["main_u1"]) }), 3);
-    assert.equal(
-      countDockBadge(
-        [],
-        tasks.filter((task) => task.attention !== "blocked"),
-      ),
-      0,
-    );
-    // What arrives is not assumed well-formed: a non-array, or null entries, count nothing.
-    assert.equal(countDockBadge(undefined, undefined), 0);
-    assert.equal(countDockBadge([null, undefined, {}], [null, undefined, {}, ...tasks.slice(0, 1)]), 1);
   });
 
   it("loads bundled preset PNGs and validates/persists dynamic avatar PNG cache entries", () => {

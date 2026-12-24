@@ -77,7 +77,7 @@ export interface SecretVaultOptions {
   readonly metaPath: string;
   readonly backend: SecretBackend;
   readonly now?: () => number;
-  /** Unified SQLite-backed attention store for pending `request_secret` cards (P3, D2/D5). */
+  /** Unified SQLite-backed attention store for pending `request_secret` cards. */
   readonly attention?: AttentionStore;
   /** Sealed store for per-conversation permanent-secret grants (survives restarts without trusting unauthenticated JSON). */
   readonly conversationGrants?: SealedGrantStore;

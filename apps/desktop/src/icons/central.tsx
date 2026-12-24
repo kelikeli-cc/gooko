@@ -195,6 +195,19 @@ export const IconBubble3: IconComponent = (props) => (
   </Svg>
 );
 
+// Drawn here in the same style.
+export const IconCalendar1: IconComponent = (props) => (
+  <Svg {...props}>
+    <path
+      d="M3.75 9.25H20.25M7.75 2.75V5.75M16.25 2.75V5.75M5.75 20.25H18.25C19.3546 20.25 20.25 19.3546 20.25 18.25V6.75C20.25 5.64543 19.3546 4.75 18.25 4.75H5.75C4.64543 4.75 3.75 5.64543 3.75 6.75V18.25C3.75 19.3546 4.64543 20.25 5.75 20.25Z"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
 export const IconChainLink1: IconComponent = (props) => (
   <Svg {...props}>
     <path
@@ -229,6 +242,26 @@ export const IconChart1: IconComponent = (props) => (
     <path d="M16.25 10.75V14.25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     <path d="M8.85694 18.7507L8 21.75" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     <path d="M15.1445 18.7507L16.0015 21.75" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>
+);
+
+// Drawn for Gooko in the set's style.
+export const IconCalendar: IconComponent = (props) => (
+  <Svg {...props}>
+    <rect x="3.75" y="4.75" width="16.5" height="15.5" rx="2" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+    <path d="M3.75 9.75H20.25M8 2.75V6.25M16 2.75V6.25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+  </Svg>
+);
+
+export const IconLayersTwo: IconComponent = (props) => (
+  <Svg {...props}>
+    <path
+      d="M12 3.75L20.25 8.75L12 13.75L3.75 8.75L12 3.75ZM3.75 14.75L12 19.75L20.25 14.75"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
   </Svg>
 );
 
@@ -316,6 +349,23 @@ export const IconClock: IconComponent = (props) => (
   </Svg>
 );
 
+export const IconCloseQuote2: IconComponent = (props) => (
+  <Svg {...props}>
+    <path
+      d="M8.25 4.75H4.75C3.64543 4.75 2.75 5.64543 2.75 6.75V11.0357C2.75 12.1403 3.64543 13.0357 4.75 13.0357H6.25V19.25C6.25 19.25 10.25 17.6964 10.25 13.0357V6.74862C10.25 5.64405 9.35457 4.75 8.25 4.75Z"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M19.25 4.75H15.75C14.6454 4.75 13.75 5.64543 13.75 6.75V11.0357C13.75 12.1403 14.6454 13.0357 15.75 13.0357H17.25V19.25C17.25 19.25 21.25 17.6964 21.25 13.0357V6.74862C21.25 5.64405 20.3546 4.75 19.25 4.75Z"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
 export const IconCmd: IconComponent = (props) => (
   <Svg {...props}>
     <path
@@ -323,18 +373,6 @@ export const IconCmd: IconComponent = (props) => (
       stroke="currentColor"
       strokeWidth="1.5"
       strokeLinecap="square"
-    />
-  </Svg>
-);
-
-export const IconCode: IconComponent = (props) => (
-  <Svg {...props}>
-    <path
-      d="M10.25 9L7.95711 11.2929C7.56658 11.6834 7.56658 12.3166 7.95711 12.7071L10.25 15M13.75 9L16.0429 11.2929C16.4334 11.6834 16.4334 12.3166 16.0429 12.7071L13.75 15M5.75 20.25H18.25C19.3546 20.25 20.25 19.3546 20.25 18.25V5.75C20.25 4.64543 19.3546 3.75 18.25 3.75H5.75C4.64543 3.75 3.75 4.64543 3.75 5.75V18.25C3.75 19.3546 4.64543 20.25 5.75 20.25Z"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
     />
   </Svg>
 );
@@ -594,24 +632,6 @@ export const IconFolderOpen: IconComponent = (props) => (
       strokeLinecap="round"
       strokeLinejoin="round"
     />
-  </Svg>
-);
-
-export const IconGlobe: IconComponent = (props) => (
-  <Svg {...props}>
-    <path
-      d="M21.25 12C21.25 17.1086 17.1086 21.25 12 21.25C6.89137 21.25 2.75 17.1086 2.75 12C2.75 6.89137 6.89137 2.75 12 2.75C17.1086 2.75 21.25 6.89137 21.25 12Z"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="square"
-    />
-    <path
-      d="M12 21C9.79086 21 8 16.9706 8 12C8 7.02944 9.79086 3 12 3C14.2091 3 16 7.02944 16 12C16 16.9706 14.2091 21 12 21Z"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="square"
-    />
-    <path d="M21 12H3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" />
   </Svg>
 );
 
@@ -1016,18 +1036,6 @@ export const IconSettingsSliderHor: IconComponent = (props) => (
   </Svg>
 );
 
-export const IconShield: IconComponent = (props) => (
-  <Svg {...props}>
-    <path
-      d="M20.25 6.94155C20.25 6.08069 19.6991 5.31641 18.8825 5.04418L12.6325 2.96085C12.2219 2.824 11.7781 2.824 11.3675 2.96085L5.11754 5.04418C4.30086 5.31641 3.75 6.08069 3.75 6.94155V11.9124C3.75 16.8848 8 19.25 12 21.4079C16 19.25 20.25 16.8848 20.25 11.9124V6.94155Z"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="square"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-
 export const IconSidebarSimpleLeftWide: IconComponent = (props) => (
   <Svg {...props}>
     <path
@@ -1045,19 +1053,6 @@ export const IconSidebarSimpleRightWide: IconComponent = (props) => (
     <path d="M15.75 5V19" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
     <path
       d="M2.75 6.75C2.75 5.64543 3.64543 4.75 4.75 4.75H19.25C20.3546 4.75 21.25 5.64543 21.25 6.75V17.25C21.25 18.3546 20.3546 19.25 19.25 19.25H4.75C3.64543 19.25 2.75 18.3546 2.75 17.25V6.75Z"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-
-export const IconSparkle: IconComponent = (props) => (
-  <Svg {...props}>
-    <path
-      fillRule="evenodd"
-      clipRule="evenodd"
-      d="M21.25 12C14.8264 12 12 14.8264 12 21.25C12 14.8264 9.17361 12 2.75 12C9.17361 12 12 9.17361 12 2.75C12 9.17361 14.8264 12 21.25 12Z"
       stroke="currentColor"
       strokeWidth="1.5"
       strokeLinejoin="round"

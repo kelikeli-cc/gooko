@@ -650,6 +650,8 @@ test("a session's details read from a folder without a branch of its own leave i
     buildSetupProgress: () => undefined,
     runner: { status: () => undefined },
     prFollow: { follows: () => false },
+    prSummary: () => undefined,
+    tasks: { get: () => undefined },
   } as unknown as GookoRequestContext;
   const info = (await handleSessionRequest(ctx, "session_info", {
     params: { conversation: "s1" },
@@ -658,6 +660,31 @@ test("a session's details read from a folder without a branch of its own leave i
   })) as { git?: unknown };
   assert.ok(info.git);
   assert.deepEqual(updates, []);
+});
+
+test("a session whose own PR is merged is not put forward as finished while another PR of it is followed", async () => {
+  const f = follower({ followed: false });
+  const badge = { number: 7, url: URL, state: "MERGED", draft: false, tone: "merged" };
+  const ctx = {
+    home: testHome(scratch("pr-merged-info")),
+    store: f.store,
+    updatePrCache: () => undefined,
+    buildSetupProgress: () => undefined,
+    runner: { status: () => undefined },
+    prFollow: { follows: () => false },
+    prSummary: () => badge,
+    tasks: { get: () => undefined },
+  } as unknown as GookoRequestContext;
+  const next = async () =>
+    (
+      (await handleSessionRequest(ctx, "session_info", { params: { conversation: "s1" }, key: "k1", client: { userId: TEST_USER } as never })) as {
+        next?: string;
+      }
+    ).next;
+  assert.equal(await next(), "finish");
+  f.pf.setEnabled("s1", true, "https://github.com/acme/lib/pull/12");
+  assert.equal(await next(), undefined, "the work goes on in the other one, as its task has it");
+  f.pf.stop();
 });
 
 test("a PR chosen in another worktree, then found from the session's own folder too, is handed over once", async () => {

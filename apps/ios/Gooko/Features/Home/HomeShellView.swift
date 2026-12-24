@@ -150,7 +150,7 @@ struct HomeShellView: View {
                         } label: {
                             Label(L10n.t("home.markRead"), systemImage: "checkmark.bubble")
                         }
-                        .tint(.blue)
+                        .tint(.gray)
                     }
                 }
                 .conversationContextMenu(
@@ -185,7 +185,8 @@ struct HomeShellView: View {
         Section {
             ForEach(projects) { item in
                 NavigationLink(value: HomeRoute.project(item.id)) {
-                    HomeProjectRow(item: item)
+                    HomeProjectRow(
+                        item: item, listName: item.lead.map { appState.taskListName($0.list) } ?? "")
                 }
                 .navigationLinkIndicatorVisibility(.hidden)
                 .gookoListRow(separatorFrom: ConversationRow.separatorInset)
@@ -198,7 +199,7 @@ struct HomeShellView: View {
                         } label: {
                             Label(L10n.t("home.markRead"), systemImage: "checkmark.bubble")
                         }
-                        .tint(.blue)
+                        .tint(.gray)
                     }
                 }
             }
@@ -213,7 +214,7 @@ struct HomeShellView: View {
         VStack(alignment: .leading, spacing: 8) {
             Label(appState.connectionStatus.displayLabel, systemImage: "exclamationmark.triangle.fill")
                 .font(GookoFont.secondarySemibold)
-                .foregroundStyle(.orange)
+                .foregroundStyle(AlertTone.unpaired.ink)
             Text(L10n.t("home.terminalBanner"))
                 .font(GookoFont.meta)
                 .foregroundStyle(.secondary)
@@ -229,7 +230,7 @@ struct HomeShellView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(AlertTone.unpaired.color.opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private var inlineSubtitle: String {
@@ -278,6 +279,8 @@ struct ConversationRow: View {
     var assistantAvatar: AvatarSpec? = nil
     var projectBadgeTitle: String? = nil
     var draftPreview: String? = nil
+    /// The task a session does, where the row stands for both (search): its dot is the one the task has elsewhere.
+    var task: TaskInfo? = nil
     /// One line of preview: session rows in a list of tasks and sessions. Assistant rows always keep two lines (space for
     /// both reserved, so every assistant row is the same height, as in a messenger's chat list).
     var compactPreview = false
@@ -288,10 +291,10 @@ struct ConversationRow: View {
     nonisolated static let separatorInset: CGFloat = avatarSize + avatarGap
 
     /// Leading margin and status-gutter geometry for avatar-free session rows:
-    /// 5 + 6 + 5 = 16pt so title text and hairlines align dead-flush with the 16pt navigation large title.
-    nonisolated static let sessionLeadingInset: CGFloat = 5
-    nonisolated static let sessionIndicatorSize: CGFloat = 6
-    nonisolated static let sessionIndicatorGap: CGFloat = 5
+    /// 4.5 + 7 + 4.5 = 16pt so title text and hairlines align dead-flush with the 16pt navigation large title.
+    nonisolated static let sessionLeadingInset: CGFloat = 4.5
+    nonisolated static let sessionIndicatorSize: CGFloat = AlertDot.size
+    nonisolated static let sessionIndicatorGap: CGFloat = 4.5
     nonisolated static let sessionSeparatorInset: CGFloat = sessionIndicatorSize + sessionIndicatorGap
 
     private var isAssistant: Bool {
@@ -314,6 +317,9 @@ struct ConversationRow: View {
         HStack(alignment: .top, spacing: Self.avatarGap) {
             assistantAvatarView
                 .frame(width: Self.avatarSize, height: Self.avatarSize)
+                .alertDot(
+                    conversation.unread ? .new : nil, diameter: Self.avatarSize, label: L10n.t("home.unreadA11y")
+                )
                 .padding(.top, 2)
 
             VStack(alignment: .leading, spacing: 3) {
@@ -384,15 +390,13 @@ struct ConversationRow: View {
     @ViewBuilder
     private var sessionLeadingIndicator: some View {
         if conversation.setup == "failed" {
-            Circle()
-                .fill(.red)
-                .accessibilityLabel(L10n.t("common.failed"))
+            AlertDot(tone: .waiting, label: L10n.t("common.failed"))
+        } else if let task, let tone = task.alert {
+            AlertDot(tone: tone, label: TaskText.word(task, listName: ""))
         } else if isActive {
-            QuietActivityDot(size: Self.sessionIndicatorSize)
+            QuietActivityDot()
         } else if conversation.unread {
-            Circle()
-                .fill(.blue)
-                .accessibilityLabel(L10n.t("home.unreadA11y"))
+            AlertDot(tone: .new, label: L10n.t("home.unreadA11y"))
         } else {
             Color.clear
                 .accessibilityHidden(true)
@@ -402,8 +406,9 @@ struct ConversationRow: View {
     @ViewBuilder
     private var previewView: some View {
         if let draftPreview, !draftPreview.isEmpty {
-            (Text(L10n.t("home.draftTag")).foregroundStyle(.orange)
-                + Text(draftPreview).foregroundStyle(.secondary))
+            let tag: Text = Text(L10n.t("home.draftTag")).foregroundStyle(.primary)
+            let draft: Text = Text(draftPreview).foregroundStyle(.secondary)
+            Text("\(tag)\(draft)")
                 .font(GookoFont.secondary)
                 .lineLimit(2, reservesSpace: isAssistant)
         } else if let previewText = displayPreview {
@@ -422,8 +427,7 @@ struct ConversationRow: View {
 
     private var displayPreview: String? {
         if let preview = conversation.preview, !preview.isEmpty {
-            let cleaned = Self.plainPreview(preview)
-            if !cleaned.isEmpty { return cleaned }
+            return preview
         }
         if conversation.setup == "preparing" {
             return L10n.t("home.setupPreparing")
@@ -438,16 +442,11 @@ struct ConversationRow: View {
         AssistantAvatar(conversation: conversation, spec: assistantAvatar)
     }
 
-    /// Quiet top-right metadata for assistant rows: activity pulse or unread dot + relative timestamp.
+    /// Quiet top-right metadata for assistant rows: activity pulse + relative timestamp (unread is on the avatar).
     private var assistantTrailingMeta: some View {
         HStack(spacing: 6) {
             if isActive {
                 QuietActivityDot()
-            } else if conversation.unread {
-                Circle()
-                    .fill(.blue)
-                    .frame(width: 7, height: 7)
-                    .accessibilityLabel(L10n.t("home.unreadA11y"))
             }
             sessionTrailingTime
         }
@@ -460,40 +459,21 @@ struct ConversationRow: View {
         if conversation.setup == "failed" {
             Text(L10n.t("common.failed"))
                 .font(GookoFont.metaMedium)
-                .foregroundStyle(.red)
+                .foregroundStyle(AlertTone.waiting.ink)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
         } else {
-            Text(Self.compactRelativeTime(fromMillis: conversation.updatedAt))
+            RelativeTimeText(millis: conversation.updatedAt)
                 .font(GookoFont.metaDigits)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
         }
     }
-
-    static func plainPreview(_ raw: String) -> String {
-        MarkdownPlainText.strip(raw, maxChars: 4096)
-    }
-
-    static func compactRelativeTime(fromMillis ms: Double) -> String {
-        let date = Date(timeIntervalSince1970: ms / 1000)
-        let seconds = Int(Date().timeIntervalSince(date))
-        if seconds < 60 { return L10n.t("home.time.justNow") }
-        let minutes = seconds / 60
-        if minutes < 60 { return L10n.plural("home.time.minutesAgo", count: minutes) }
-        let hours = minutes / 60
-        if hours < 24 { return L10n.plural("home.time.hoursAgo", count: hours) }
-        let days = hours / 24
-        if days == 1 { return L10n.t("home.time.yesterday") }
-        if days < 7 { return L10n.plural("home.time.daysAgo", count: days) }
-        return date.formatted(.dateTime.locale(L10n.currentLocale).month(.defaultDigits).day(.defaultDigits))
-    }
 }
 
 /// Whisper-quiet monochrome breathing dot for active conversations.
 struct QuietActivityDot: View {
-    var size: CGFloat = 6
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var pulsing = false
@@ -501,7 +481,7 @@ struct QuietActivityDot: View {
     var body: some View {
         Circle()
             .fill(Color.primary.opacity(0.55))
-            .frame(width: size, height: size)
+            .frame(width: AlertDot.size, height: AlertDot.size)
             .opacity(pulsing ? 0.22 : 1.0)
             .onAppear { updatePulse(active: scenePhase == .active) }
             .onDisappear { pulsing = false }

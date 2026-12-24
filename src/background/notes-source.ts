@@ -1,4 +1,4 @@
-// Notes `BackgroundSource` adapter for `BackgroundPump` (P4, Design §4).
+// Notes `BackgroundSource` adapter for `BackgroundPump`.
 // Wraps existing two-phase `notes` (`claimed_at` / `delivered_at`) + `takeNotes` + wake debounce & batch waiting.
 
 import { takeNotes } from "../sessions/news.ts";

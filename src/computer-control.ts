@@ -28,7 +28,7 @@ import type { CuaSetup, DriverPermissions } from "./cua-setup.ts";
 import { HostActivity } from "./host-activity.ts";
 import type { LeaseInfo, LeaseManager } from "./lease.ts";
 import { type McpCallResponse, type McpToolSchema, StdioMcpClient } from "./mcp-stdio.ts";
-import { type CuaInstallState, olderThanTested, TESTED_CUA_DRIVER } from "./shared/cua-driver.ts";
+import { type CuaInstallState, olderThanTested, TESTED_CUA_DRIVER, whereToSetUpCuaDriver } from "./shared/cua-driver.ts";
 
 const MACOS_CUA_CANDIDATES = ["/Applications/CuaDriver.app/Contents/MacOS/cua-driver", "/opt/homebrew/bin/cua-driver", "/usr/local/bin/cua-driver"];
 /** Where the driver's Linux installer puts it (cua.ai/docs/cua-driver), before PATH. */
@@ -236,8 +236,7 @@ function parseMcpContent(
   return { text: joined, parsed, imagePath, mimeType };
 }
 
-const NOT_INSTALLED =
-  "CuaDriver is not installed on the host Mac. Your person sets it up in Gooko's Settings → Browser & computer use (one install and two macOS permissions).";
+const NOT_INSTALLED = `CuaDriver is not installed on the host computer. Your person sets it up ${whereToSetUpCuaDriver(process.platform)}.`;
 
 const NOT_ALLOWED =
   "macOS does not allow CuaDriver to control apps on the host Mac yet. Your person allows it in Gooko's Settings → Browser & computer use (Accessibility and Screen Recording). The browser tool works without it.";
@@ -746,7 +745,7 @@ export class ComputerController {
         if (!check.ok) return { ok: false, code: check.code, error: check.error };
       }
       if (typeof rawArgs.pid === "number" && foreignPids.has(rawArgs.pid)) {
-        return { ok: false, code: "FOREIGN_WINDOW", error: "That window belongs to someone else using this Mac. Leave it alone." };
+        return { ok: false, code: "FOREIGN_WINDOW", error: "That window belongs to someone else using this computer. Leave it alone." };
       }
     }
 
@@ -762,7 +761,7 @@ export class ComputerController {
           ok: false,
           code: "USER_INPUT_ACTIVE",
           error:
-            "Someone has been using this Mac's keyboard or mouse for the last 20 seconds. Foreground input is paused so as not to fight them; prefer background actions (set_value, agent_display, CLI/files) or retry later.",
+            "Someone has been using this computer's keyboard or mouse for the last 20 seconds. Foreground input is paused so as not to fight them; prefer background actions (set_value, agent_display, CLI/files) or retry later.",
         };
       }
     }

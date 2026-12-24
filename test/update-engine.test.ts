@@ -26,6 +26,8 @@ interface World {
   /** Commits whose server never becomes ready. */
   broken: Set<string>;
   installed: string | undefined;
+  /** The previous server put the backup back as it started. */
+  newerKept?: boolean;
   serviceProblem: string | undefined;
   locked: boolean;
   now: number;
@@ -140,6 +142,7 @@ function ports(w: World, patch: (parts: GitSourceParts) => GitSourceParts = (par
         failing("backup");
         return `/backups/${id}.sqlite`;
       },
+      putAside: async (id) => (w.newerKept ? `/backups/${id}.newer.sqlite` : undefined),
       prune: async () => call("prune"),
     },
     live: {
@@ -341,9 +344,6 @@ test("from a release's fix to a newer release on main: the branch moves there; a
   const broken = world({ diverged: new Set([B]), tags, broken: new Set([B]) });
   assert.equal((await run(broken, { ref: "v0.3.0" })).status, "rolled_back");
   assert.equal(broken.head, A);
-  // Asked for by name, a newer beta is a newer release too.
-  const beta = world({ diverged: new Set([B]), tags: { "v0.2.1": A, "v0.3.0-beta.1": B } });
-  assert.equal((await run(beta, { ref: "v0.3.0-beta.1" })).status, "succeeded");
   // An older release, one of the releases before the workflow (v<version>-<build>) that is not newer, a commit, or a
   // checkout that is no release: refused.
   for (const [over, ref] of [
@@ -507,7 +507,7 @@ test("install fails in the live checkout: put back before any restart", async ()
   assert.ok(w.calls.includes("reset aaa") && w.calls.includes("release") && !w.calls.includes("restart"));
 });
 
-test("health check fails: rolls back to the recorded commit, the database backup is kept for a person", async () => {
+test("health check fails: rolls back to the recorded commit, the database backup is kept", async () => {
   const w = world({ broken: new Set([B]) });
   const report = await run(w);
   assert.equal(report.status, "rolled_back");
@@ -521,6 +521,12 @@ test("health check fails: rolls back to the recorded commit, the database backup
   // Bounded: the health check gave up after its timeout.
   const health = report.steps.find((step) => step.name === "health");
   assert.equal((health?.endedAt ?? 0) - (health?.startedAt ?? 0), 10_000);
+});
+
+test("a rollback that put the database back says so, and where the newer one is", async () => {
+  const report = await run(world({ broken: new Set([B]), newerKept: true }));
+  assert.equal(report.status, "rolled_back");
+  assert.match(report.error ?? "", /in time .*from before the update.*\/backups\/run-1\.newer\.sqlite/);
 });
 
 test("a server that comes up with the wrong commit is not healthy", async () => {

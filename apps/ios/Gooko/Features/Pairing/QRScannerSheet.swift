@@ -55,6 +55,7 @@ public struct QRScannerSheet: View {
                         } label: {
                             Image(systemName: torchOn ? "flashlight.on.fill" : "flashlight.off.fill")
                         }
+                        .accessibilityLabel(L10n.t(torchOn ? "pairing.qr.torchOffA11y" : "pairing.qr.torchOnA11y"))
                     }
                 }
             }

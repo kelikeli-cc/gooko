@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bareGithubPr, decodeMarkdownUrl, plainPreview, prRepoLabel, prTone } from "../apps/desktop/src/format.ts";
+import { bareGithubPr, decodeMarkdownUrl, prRepoLabel } from "../apps/desktop/src/format.ts";
+import { firstSentence, plainPreview } from "../src/shared/plain-preview.ts";
 
 test("plainPreview unwraps markdown links, images, and inline formatting", () => {
   assert.equal(plainPreview("PR [#12345](https://github.com/org/repo/pull/12345) 已经处理到只差人工审批"), "PR #12345 已经处理到只差人工审批");
@@ -11,6 +12,14 @@ test("plainPreview unwraps markdown links, images, and inline formatting", () =>
   assert.equal(plainPreview("## 标题\n- 第一项 ~~旧~~"), "标题 第一项 旧");
 });
 
+test("plainPreview reads a table as its cells, not as pipes and dashes", () => {
+  const table = "按人数算。\n\n| 方案 | 离线 |\n|---|:---:|\n| 自己托管 | 支持 |";
+  assert.equal(plainPreview(table), "按人数算。 方案 · 离线 自己托管 · 支持");
+  // Stored on one line before the cells were read this way.
+  assert.equal(plainPreview(table.replace(/\s+/g, " ")), "按人数算。 · 方案 · 离线 自己托管 · 支持");
+  assert.equal(plainPreview("用 `ls | wc -l` 数一下"), "用 ls | wc -l 数一下");
+});
+
 test("plainPreview cleans up partial markdown links truncated by older stored previews", () => {
   assert.equal(plainPreview("PR [#12345](https://github.com/org/repo/pull/12345"), "PR #12345");
   assert.equal(plainPreview("附图 ![桌面原图](https://example.com/very-long-url"), "附图 桌面原图");
@@ -19,16 +28,6 @@ test("plainPreview cleans up partial markdown links truncated by older stored pr
   assert.equal(plainPreview("[![](https://a.com/badge.png)](https://a.com) 完成"), "完成");
   assert.equal(plainPreview("改完了。\n- **SOUL.md**：新加规则\n```ts\nconst a = 1;\n```"), "改完了。 SOUL.md：新加规则");
   assert.equal(plainPreview("已提交。\n```diff\n+unclosed fence when truncated"), "已提交。");
-});
-
-test("prTone maps a PR to one status color: lifecycle first, then checks, then draft", () => {
-  assert.equal(prTone({ state: "OPEN", draft: false }), "open");
-  assert.equal(prTone({ state: "OPEN", draft: false, checks: "pass" }), "open");
-  assert.equal(prTone({ state: "OPEN", draft: true }), "draft");
-  assert.equal(prTone({ state: "OPEN", draft: true, checks: "fail" }), "failed");
-  assert.equal(prTone({ state: "OPEN", draft: false, checks: "pending" }), "pending");
-  assert.equal(prTone({ state: "CLOSED", draft: false, checks: "fail" }), "closed");
-  assert.equal(prTone({ state: "merged", draft: false, checks: "pending" }), "merged");
 });
 
 test("prRepoLabel names the repository of a PR URL", () => {
@@ -49,4 +48,9 @@ test("decodeMarkdownUrl restores a host path the Markdown renderer percent-encod
   assert.equal(decodeMarkdownUrl(encodeURI(path)), path);
   assert.equal(decodeMarkdownUrl(path), path);
   assert.equal(decodeMarkdownUrl("/tmp/100%.txt"), "/tmp/100%.txt");
+});
+
+test("the first sentence of a text is one plain line: the opened text draws its Markdown, the line does not", () => {
+  assert.equal(firstSentence("\n- 改了 **preferences.md** 和 [money.md](/m.md)。\n- 下次在周日"), "改了 preferences.md 和 money.md");
+  assert.equal(firstSentence("x".repeat(80)).length, 64);
 });

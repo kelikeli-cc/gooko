@@ -20,6 +20,7 @@ import { ProjectFolderScripts } from "./project-settings/ProjectFolderScripts.ts
 import { ProjectScriptCard } from "./project-settings/ProjectScriptCard.tsx";
 import { ProjectSecretsSection } from "./project-settings/ProjectSecretsSection.tsx";
 import { ProjectDetailSkeleton } from "./settings/PageSkeletons.tsx";
+import { errorText } from "./settings/queries.ts";
 import { SettingsFold } from "./settings/SettingsFold.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
 
@@ -51,7 +52,6 @@ export function ProjectSettingsView({
   detailRef.current = detail;
   const submittedInstructionsRef = useRef<string | undefined>(undefined);
   const mountedRef = useRef(true);
-  const reloadSeqRef = useRef(0);
   const patchChainRef = useRef<Promise<unknown>>(Promise.resolve());
 
   useEffect(() => {
@@ -61,45 +61,37 @@ export function ProjectSettingsView({
     };
   }, []);
 
-  const applyDetail = useCallback((next: ProjectDetail, preserveDirty = false) => {
+  const applyDetail = useCallback((next: ProjectDetail) => {
     const prev = detailRef.current;
-    const sameProject = Boolean(preserveDirty && prev && prev.id === next.id);
     const sub = submittedInstructionsRef.current;
     setDetail(next);
     setInstructions((cur) => {
-      if (!sameProject || cur.trim() === (prev!.instructions ?? "").trim() || (sub !== undefined && cur.trim() === sub)) {
+      if (!prev || cur.trim() === (prev.instructions ?? "").trim() || (sub !== undefined && cur.trim() === sub)) {
         return next.instructions ?? "";
       }
       return cur;
     });
-    if (!sameProject || (sub !== undefined && sub === (next.instructions ?? "").trim())) {
+    if (!prev || (sub !== undefined && sub === (next.instructions ?? "").trim())) {
       submittedInstructionsRef.current = undefined;
     }
   }, []);
 
   const reload = useCallback(async () => {
-    const seq = ++reloadSeqRef.current;
-    const next = await client.request<ProjectDetail>("get_project", { id: projectId });
-    if (mountedRef.current && seq === reloadSeqRef.current) {
-      applyDetail(next, true);
-    }
-    return next;
+    applyDetail(await client.request<ProjectDetail>("get_project", { id: projectId }));
   }, [client, projectId, applyDetail]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt is the retry trigger
   useEffect(() => {
     let live = true;
-    const seq = ++reloadSeqRef.current;
     setLoading(true);
     setError("");
     client
       .request<ProjectDetail>("get_project", { id: projectId })
       .then((next) => {
-        if (!live || seq !== reloadSeqRef.current) return;
-        applyDetail(next, false);
+        if (live) applyDetail(next);
       })
       .catch((reason) => {
-        if (live) setError(reason instanceof Error ? reason.message : String(reason));
+        if (live) setError(errorText(reason));
       })
       .finally(() => {
         if (live) setLoading(false);
@@ -143,7 +135,7 @@ export function ProjectSettingsView({
           if (mountedRef.current && !quiet) toast.success(t("settings.saved"));
           return true;
         } catch (reason) {
-          const message = reason instanceof Error ? reason.message : String(reason);
+          const message = errorText(reason);
           if (mountedRef.current) {
             if (onErr) onErr(message);
             else toast.error(message);
@@ -167,7 +159,7 @@ export function ProjectSettingsView({
     submittedInstructionsRef.current = trimmed;
     const ok = await patchProject({ instructions: trimmed });
     if (!ok && submittedInstructionsRef.current === trimmed) submittedInstructionsRef.current = undefined;
-    if (mountedRef.current) setSavingInstructions(false);
+    setSavingInstructions(false);
   };
 
   const remove = async () => {

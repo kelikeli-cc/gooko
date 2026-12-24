@@ -39,6 +39,33 @@ enum GookoButton {
     static let pillMinHeight: CGFloat = 30
 }
 
+/// The button that confirms or closes, at the end of a sheet's toolbar: filled with ink. Its label is colored here, as the
+/// system writes in white on a prominent button, and the ink of the dark theme is nearly white.
+struct ConfirmButton: View {
+    let title: String
+    /// Drawn in place of the title, which VoiceOver still reads.
+    var systemImage: String? = nil
+    let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            Group {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                } else {
+                    Text(title)
+                }
+            }
+            .fontWeight(.semibold)
+            .foregroundStyle(Color(uiColor: ChatPalette.composerActionIcon).opacity(isEnabled ? 1 : 0.45))
+        }
+        .buttonStyle(.glassProminent)
+        .tint(Color(uiColor: ChatPalette.composerActionFill))
+        .accessibilityLabel(title)
+    }
+}
+
 /// Unified section header style across all insetGrouped lists, forms, and home sections.
 /// Uses concrete `.secondaryLabel` so SwiftUI's plain `Section` header doesn't double-dim hierarchical `.secondary`.
 func gookoSectionHeader(_ title: String) -> some View {

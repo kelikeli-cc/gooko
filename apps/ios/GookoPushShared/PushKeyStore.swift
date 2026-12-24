@@ -18,28 +18,6 @@ public enum PushKeyStoreError: LocalizedError, Sendable {
     }
 }
 
-/// Resolves the host app's bundle ID from both the main app and its Notification Service Extension.
-public enum PushHostIdentity {
-    public static func hostBundleID(bundle: Bundle = .main) -> String {
-        if let configured = bundle.object(forInfoDictionaryKey: "GOOKO_HOST_BUNDLE_ID") as? String,
-            !configured.isEmpty,
-            !configured.contains("$(")
-        {
-            return configured
-        }
-        let id = bundle.bundleIdentifier ?? "gooko"
-        let suffix = ".notification-service"
-        if id.hasSuffix(suffix) {
-            return String(id.dropLast(suffix.count))
-        }
-        return id
-    }
-
-    public static func appGroupID(hostBundleID: String = hostBundleID()) -> String {
-        "group.\(hostBundleID)"
-    }
-}
-
 /// Stores `PushKeyRecord` in the App Group Keychain item shared exclusively between the main app and the NSE.
 /// Never shares the main app's pairing token (`KeychainStore`), which stays in the default app-private access group.
 public struct KeychainPushKeyStore: PushKeyStorage {

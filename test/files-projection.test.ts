@@ -3,12 +3,12 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { writeBlobBufferSync } from "../src/files/blobs.ts";
-import { parseGookoFsUri } from "../src/files/markdown-rewrite.ts";
 import { FileProjectionScanner, rewriteAssistantMarkdown } from "../src/files/projection.ts";
 import { FileScanQueue } from "../src/files/scan-queue.ts";
 import { formatCommandKeyMarker } from "../src/gooko/input-format.ts";
 import { autoRecall } from "../src/memory/recall.ts";
 import { runResultCard } from "../src/sessions/result-cards.ts";
+import { parseGookoUri } from "../src/shared/gooko-uri.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
 
 const TINY_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -63,17 +63,16 @@ test("FileScanQueue cleans up #inFlight so pending entries rescan when target ap
   assert.equal(searchRes.entities[0]!.title, "late-chart.png");
 });
 
-test("parseGookoFsUri rejects arbitrary injected fragments and rewriteAssistantMarkdown guards dir/role mismatches", (t) => {
+test("a gooko://fs link drops an injected fragment and rewriteAssistantMarkdown guards dir/role mismatches", (t) => {
   const dir = scratch("files-fs-uri-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const home = testHome(dir);
   const store = testStore(join(dir, "app.sqlite"));
   t.after(() => store.close());
 
-  const valid = parseGookoFsUri("gooko://fs?kind=file&path=%2Ftmp%2Fa.ts#L10-L20");
-  assert.equal(valid?.fragment, "#L10-L20");
-  const injected = parseGookoFsUri('gooko://fs?kind=file&path=%2Ftmp%2Fa.ts#" onclick="alert(1)');
-  assert.equal(injected?.fragment, undefined);
+  const link = { kind: "fs", fsKind: "file", path: "/tmp/a.ts" };
+  assert.deepEqual(parseGookoUri("gooko://fs?kind=file&path=%2Ftmp%2Fa.ts#L10-L20"), { ...link, fragment: "#L10-L20", line: 10, lineEnd: 20 });
+  assert.deepEqual(parseGookoUri('gooko://fs?kind=file&path=%2Ftmp%2Fa.ts#" onclick="alert(1)'), link);
 
   const workDir = join(dir, "work");
   mkdirSync(join(workDir, "sub"), { recursive: true });

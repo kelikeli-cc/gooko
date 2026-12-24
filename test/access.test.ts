@@ -50,6 +50,8 @@ test("someone else's conversation answers as if it did not exist; owner-only met
     assert.throws(() => authorize(store, dir, bob, method, { name: "x", layer: "shared", scopesOnly: method !== "save_mcp" }), /admin/);
   }
   assert.throws(() => authorize(store, dir, bob, "save_mcp", { name: "x", layer: "shared" }), /admin/);
+  // Moving one out of the shared ones takes it from everyone.
+  assert.throws(() => authorize(store, dir, bob, "save_mcp", { name: "x", previousName: "x", layer: "personal", previousLayer: "shared" }), /admin/);
   assert.throws(() => authorize(store, dir, bob, "members", {}), /admin/);
   assert.throws(() => authorize(store, dir, bob, "model_auth", { action: "list" }), /admin/);
   assert.throws(() => authorize(store, dir, bob, "save_draft", { conversation: "shared" }), zhError(/找不到这个对话/));

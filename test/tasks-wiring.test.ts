@@ -18,6 +18,7 @@ import type { ConversationInfo } from "../src/protocol.ts";
 import type { PushNotifyEvent } from "../src/push/routing.ts";
 import { noteClientLanguage } from "../src/reply-language.ts";
 import { loadPersonSettings, savePersonSettings } from "../src/settings.ts";
+import { prBadgeOf } from "../src/shared/pr-tone.ts";
 import { sessionFactsOf, TaskWatch } from "../src/tasks/watch.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore, zhError } from "./helpers.ts";
 
@@ -113,6 +114,7 @@ function setup(name: string) {
     host,
     browser: {} as never,
     computer: {} as never,
+    macApps: {} as never,
     secrets: {} as never,
     scheduler: {} as never,
     activeRuns: new Map(),
@@ -210,7 +212,7 @@ test("the facts of a session: running hides the last reply's question; the to-do
   assert.equal(sessionFactsOf(store, host, id).phase, "failed");
   add(id, person("再试一次"), said("合并了。"));
   store.setUnread(id, true);
-  info.set(id, { pr: { number: 7, url: "https://example.com/pr/7", state: "OPEN", draft: false, checks: "pending" }, runningJobs: 0 });
+  info.set(id, { pr: prBadgeOf({ number: 7, url: "https://example.com/pr/7", state: "OPEN", draft: false, checks: "pending" }), runningJobs: 0 });
   assert.deepEqual(sessionFactsOf(store, host, id), { phase: "idle", unread: true, checksPending: true });
   // Its result waits to be handed to the assistant that opened it.
   store.addNote(TEST_MAIN, "session finished", id, "action");
@@ -469,7 +471,7 @@ test("a task that newly needs its person is notified once; a session about to wa
 
   // The pull request is merged while it sits idle: finished, without a sound.
   add(id, person("合并"), said("合并了。"));
-  info.set(id, { pr: { number: 9, url: "https://example.com/pr/9", state: "MERGED", draft: false } });
+  info.set(id, { pr: prBadgeOf({ number: 9, url: "https://example.com/pr/9", state: "MERGED", draft: false }) });
   watch.sync();
   watch.sync();
   assert.deepEqual([tasks.get(task.id)?.status.reason, tasks.get(task.id)?.status.line, sent.length], ["done", "PR #9 merged", 1]);
@@ -778,7 +780,7 @@ test("what else tells the person: an assistant's question on a task, a turn that
   add(merged, person("发"), said("PR 开好了。"));
   const told: PushNotifyEvent[] = [];
   const restarted = new TaskWatch(home, store, host, (event) => told.push(event));
-  info.set(merged, { pr: { number: 7, url: "https://example.com/pr/7", state: "MERGED", draft: false } });
+  info.set(merged, { pr: prBadgeOf({ number: 7, url: "https://example.com/pr/7", state: "MERGED", draft: false }) });
   restarted.sync();
   // The server's own words for it are in the person's language.
   assert.deepEqual([restarted.tasks.get(shipping.id)?.status.reason, restarted.tasks.get(shipping.id)?.status.line, told.length], ["done", "PR #7 已合并", 0]);

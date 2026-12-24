@@ -19,10 +19,12 @@ export type {
   McpImportPreview,
   McpOAuthConfig,
   McpProbeServer,
+  McpProblem,
   McpRoleScope,
   McpServerConfig,
   McpSignInNotice,
   McpTransport,
+  MessageQuote,
   PendingNoteSummary,
   PendingSecretRequest,
   PermanentSecretInfo,
@@ -81,6 +83,12 @@ export interface SafePairLink {
   readonly link: string;
   readonly urls: readonly string[];
   readonly fp: string;
+}
+
+/** A short code (src/pairing-code.ts) and the `wss://` address of the server it was read off. */
+export interface PairByCode {
+  readonly digits: string;
+  readonly url: string;
 }
 
 export interface UnpairResult {
@@ -199,14 +207,8 @@ export type DesktopUpdatePhase = "idle" | "checking" | "available" | "downloadin
 
 export type DesktopInstallBlockReason = "not_packaged" | "unsupported_platform" | "translocated" | "mounted_volume" | "not_writable";
 
-/** Which releases the app offers: Stable's, or Stable's and the betas' (whichever is newer). */
-export type DesktopUpdateChannel = "stable" | "beta";
-
 export interface DesktopUpdateState {
   readonly phase: DesktopUpdatePhase;
-  readonly channel: DesktopUpdateChannel;
-  /** The feed has a Beta channel beside it (a GitHub release feed): the person may choose it. */
-  readonly betaOffered: boolean;
   readonly current: {
     readonly version: string;
     readonly build: number;

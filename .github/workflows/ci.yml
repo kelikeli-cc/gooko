@@ -1,6 +1,7 @@
 # Checks for every push to main or a release/ branch (the fixes of a release, docs/releases/README.md) and every pull
 # request (docs/testing.md, "CI layout"):
-# - Static checks, unit tests (2 shards) and the e2e and model tests run on ubuntu-latest every time.
+# - Static checks, unit tests (2 shards), the e2e and model tests and the Linux server's package run on ubuntu-latest
+#   every time.
 # - The macOS tests and desktop app, and the iOS tests, run on macOS runners only when the changed paths call for them:
 #   the `plan` job asks scripts/verify-changed.mjs, the table `pnpm verify:changed` runs from. A push is compared with
 #   the commit its branch was on before it (a new branch: everything); a manual run runs everything. A push whose very
@@ -183,6 +184,19 @@ jobs:
       - run: pnpm test:e2e
       - run: pnpm test:tear
 
+  server-package:
+    # The server's own package (docs/server.md): built, then booted from its archive with nothing else on the machine's
+    # PATH. The release workflow builds it the same way, for ARM64 too.
+    name: Linux server package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: node scripts/server-package.mjs --out "$RUNNER_TEMP/server"
+
   macos:
     # The tests only macOS can run, and the desktop app: packaged (ad-hoc signed, with the server, its Node and Pi's
     # search tools inside), that server booted the way its LaunchAgent does, and the window. One runner for both: macOS
@@ -272,7 +286,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
       - name: Swift formatting (pnpm ios:lint)
-        run: xcrun swift-format lint --strict --parallel --recursive apps/ios/Gooko apps/ios/GookoTests apps/ios/GookoNotificationService apps/ios/GookoPushShared
+        run: xcrun swift-format lint --strict --parallel --recursive apps/ios/Gooko apps/ios/GookoTests apps/ios/GookoNotificationService apps/ios/GookoPushShared apps/ios/GookoShareExtension apps/ios/GookoShareShared
       # The newest cache main saved; entries are keyed on their inputs, so an old one is never wrong, only missed.
       - name: Restore the Swift packages and the compilation cache
         id: xcode-cache
@@ -321,7 +335,7 @@ jobs:
     name: CI result
     runs-on: ubuntu-slim
     if: always()
-    needs: [plan, static, unit, e2e-models, macos, ios]
+    needs: [plan, static, unit, e2e-models, server-package, macos, ios]
     timeout-minutes: 5
     steps:
       - name: Every job that ran passed

@@ -3,6 +3,7 @@
 // - GET/HEAD /v1/files/:id                 : pure immutable CAS read (`?variant=thumb`, `?disposition=inline|attachment`)
 // - GET      /v1/conversations/:id/files   : keyset-paginated listing of persisted conversation files
 // - GET/HEAD /v1/fs                        : live workspace file (`O_NOFOLLOW | O_NONBLOCK`) or directory listing (`?path=&kind=file|dir`)
+// - GET/HEAD /v1/export                    : everything of the person's as one ZIP (`?files=0`; src/export/http.ts)
 // - POST     /local/update                 : loopback updater control (0600 local secret)
 import { constants, createReadStream, createWriteStream, rmSync } from "node:fs";
 import { lstat as lstatAsync, open as openAsync, readdir as readdirAsync, stat as statAsync } from "node:fs/promises";
@@ -12,12 +13,13 @@ import type { DatabaseSync } from "node:sqlite";
 import { pipeline } from "node:stream";
 import { mayReadPath, ownsConversation, type Principal } from "../access.ts";
 import { ClientError, clientLanguage, errorText, localizer } from "../client-errors.ts";
+import { handleExport } from "../export/http.ts";
 import type { GookoHome } from "../home.ts";
 import { checkLocalPair } from "../pairing.ts";
 import type { Store } from "../store.ts";
 import { makeTmpFilePath, storedBlobPath } from "./blobs.ts";
 import { parseByteRange } from "./http-range.ts";
-import { ingestUploadedTempFile } from "./ingest.ts";
+import { FileTooLargeError, ingestUploadedTempFile } from "./ingest.ts";
 import { queryConversationFiles, queryOwnedFileMeta, queryUserStagedStats } from "./store.ts";
 import { allowedFsRoots, resolveAllowedFsPath } from "./target.ts";
 import { resolveThumbOrOriginalAsync } from "./thumbs.ts";
@@ -26,18 +28,18 @@ import {
   type FileRole,
   fileMimeForPath,
   MAX_AVATAR_SOURCE_BYTES,
+  MAX_MESSAGE_FILES,
   MAX_UPLOAD_BYTES,
-  MAX_VIDEO_BYTES,
   resolveDisplayMediaType,
   resolveDisposition,
   safeFileName,
   sniffMimeFromBytes,
-  videoMimeForPath,
 } from "./types.ts";
 
 const MAX_CONCURRENT_HTTP_UPLOADS = 64;
 const MAX_CONCURRENT_UPLOADS_PER_USER = 16;
-const MAX_USER_STAGED_BYTES = 1024 * 1024 * 1024; // 1 GiB pending staged quota per user
+/** Uploaded and not sent yet, per person: as much as the largest message holds. */
+const MAX_USER_STAGED_BYTES = MAX_MESSAGE_FILES * MAX_UPLOAD_BYTES;
 const MAX_USER_STAGED_REFS = 5_000;
 const UPLOAD_IDLE_TIMEOUT_MS = 60_000;
 const MAX_DIR_ENTRIES = 500;
@@ -205,13 +207,8 @@ async function handleFileUpload(deps: FilesHttpDeps, home: GookoHome, principal:
     }
   }
   const cleanName = safeFileName(decodedName);
-  const rawContentType = typeof request.headers["content-type"] === "string" ? request.headers["content-type"].split(";")[0]!.trim().toLowerCase() : "";
-  const limit =
-    purpose === "avatar" ? MAX_AVATAR_SOURCE_BYTES : videoMimeForPath(cleanName) || rawContentType.startsWith("video/") ? MAX_VIDEO_BYTES : MAX_UPLOAD_BYTES;
-  const tooLarge = () => {
-    const mb = Math.round(limit / (1024 * 1024));
-    return say(`Files cannot be larger than ${mb} MB`, `文件不能超过 ${mb} MB`);
-  };
+  const limit = purpose === "avatar" ? MAX_AVATAR_SOURCE_BYTES : MAX_UPLOAD_BYTES;
+  const tooLarge = () => errorText(new FileTooLargeError(limit), say.language);
   const declaredLen = Number(request.headers["content-length"]);
   if (Number.isFinite(declaredLen) && declaredLen > limit) {
     sendJson(response, 413, { error: tooLarge() }, true);
@@ -352,8 +349,7 @@ async function handleFileUpload(deps: FilesHttpDeps, home: GookoHome, principal:
   } catch (error) {
     if (writer && tmpPath) unlinkAfterClose(writer, tmpPath);
     else if (tmpPath) rmSync(tmpPath, { force: true });
-    const isTooLarge = error instanceof ClientError && /cannot be larger than|larger than 30 MB/i.test(error.message);
-    const status = isTooLarge ? 413 : error instanceof ClientError ? 400 : 500;
+    const status = error instanceof FileTooLargeError ? 413 : error instanceof ClientError ? 400 : 500;
     sendJson(response, status, { error: error instanceof Error ? errorText(error, say.language) : say("The upload failed", "上传失败") }, true);
   } finally {
     activeHttpUploads = Math.max(0, activeHttpUploads - 1);
@@ -391,7 +387,8 @@ async function handleGetFileById(
   let etag: string;
 
   if (variant === "thumb") {
-    const thumb = await resolveThumbOrOriginalAsync(home, id, owned.mediaType);
+    const { width, height } = owned.file;
+    const thumb = await resolveThumbOrOriginalAsync(home, id, owned.mediaType, width && height ? { width, height } : undefined);
     if (response.destroyed || response.closed || response.writableEnded) return;
     if (!thumb) return void sendJson(response, 404, { error: say("Not found", "未找到") });
     targetPath = thumb.file;
@@ -743,6 +740,13 @@ export function handleFilesHttpRequest(deps: FilesHttpDeps, request: IncomingMes
       return void sendJson(response, 400, { error: "invalid conversation id" });
     }
     handleListConversationFiles(deps, auth.principal, conversationId, url, request, response);
+    return;
+  }
+
+  if ((request.method === "GET" || request.method === "HEAD") && url.pathname === "/v1/export") {
+    const { principal, deviceId } = auth;
+    const withFiles = url.searchParams.get("files") !== "0";
+    void handleExport({ home, store: deps.store, userId: principal.userId, deviceId, withFiles, say }, request, response);
     return;
   }
 

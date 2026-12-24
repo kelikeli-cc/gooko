@@ -172,7 +172,7 @@ export function ProjectDialog({
         <div {...stylex.props(sharedStyles.sourceFoldersSection)}>
           <div {...stylex.props(sharedStyles.sourceFoldersHead)}>
             <span {...stylex.props(sharedStyles.sourceFoldersLabel)}>{t("project.sourceFolders")}</span>
-            {selected.length > 1 && <span {...stylex.props(sharedStyles.sourceFoldersCount)}>{t("project.folderCount", { count: selected.length })}</span>}
+            {selected.length > 1 && <span {...stylex.props(sharedStyles.note)}>{t("project.folderCount", { count: selected.length })}</span>}
           </div>
 
           <div {...stylex.props(sharedStyles.sourceFoldersCard)}>

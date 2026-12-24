@@ -7,7 +7,9 @@ import { colors, radii } from "@/theme/tokens.stylex";
 export function QrCode({ value, size = 188, label, expired = false }: { value: string; size?: number; label: string; expired?: boolean }) {
   const encoded = useMemo(() => {
     try {
-      const qr = encode(value, { ecc: "M", border: 2 });
+      // Shown on a screen, nothing wears it off: the least correction makes the largest modules, and the standard asks for
+      // four of them empty around.
+      const qr = encode(value, { ecc: "L", border: 4 });
       const parts: string[] = [];
       for (let y = 0; y < qr.size; y++) {
         const row = qr.data[y]!;

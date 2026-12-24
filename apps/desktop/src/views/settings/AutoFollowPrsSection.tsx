@@ -21,8 +21,7 @@ export function AutoFollowPrsSection({ controller }: { controller: SettingsSnaps
     };
   }, []);
 
-  // A server from before says nothing about it.
-  if (snapshot?.autoFollowPrs === undefined) return null;
+  if (!snapshot) return null;
 
   const save = async (next: boolean) => {
     setPicked(next);

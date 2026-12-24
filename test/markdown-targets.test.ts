@@ -1,8 +1,10 @@
 // Desktop Streamdown `gooko://` protocol allowlist, `parseGookoUri`, and `humanizeGookoUris` verification.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
-import { humanizeGookoUris, parseGookoUri } from "../apps/desktop/src/files/resolver.ts";
+import type { FileObject } from "../src/protocol.ts";
+import { humanizeGookoUris, parseGookoUri } from "../src/shared/gooko-uri.ts";
 
 const desktopRequire = createRequire(new URL("../apps/desktop/package.json", import.meta.url));
 const React = desktopRequire("react") as {
@@ -152,4 +154,19 @@ test("parseGookoUri handles files, fs, pending, and traps unknown gooko schemes;
     },
   );
   assert.equal(humanized, "See ![shot](/Users/me/shot.png) and [src](/Users/me/shot.png#L10) and [live](/Users/me/app.ts#L5)");
+});
+
+// The cases the iOS app runs too (apps/ios/GookoTests/LinkRulesTests.swift).
+test("gooko:// links are read and turned back into paths as on iOS", () => {
+  const { files, parse, humanize } = JSON.parse(readFileSync(new URL("./fixtures/gooko-uris.json", import.meta.url), "utf8")) as {
+    files: Record<string, FileObject>;
+    parse: { uri: string; parsed: Record<string, unknown> | null }[];
+    humanize: { why: string; markdown: string; text: string }[];
+  };
+  for (const { uri, parsed } of parse) {
+    // `fragment` repeats the input; iOS has none.
+    const { fragment: _fragment, ...read } = { fragment: "", ...parseGookoUri(uri) };
+    assert.deepEqual("kind" in read ? read : null, parsed, uri);
+  }
+  for (const { why, markdown, text } of humanize) assert.equal(humanizeGookoUris(markdown, files), text, why);
 });

@@ -10,7 +10,10 @@ import { test } from "node:test";
 import {
   type AssistantInfo,
   type ConversationInfo,
+  type ConversationRecordsResponse,
+  type InputDetails,
   type LiveEvent,
+  type MessageQuote,
   PROTOCOL_VERSION,
   type ProjectedEntry,
   type ProjectInfo,
@@ -19,6 +22,7 @@ import {
   type TaskInfo,
 } from "../src/protocol.ts";
 import { receiptOf } from "../src/shared/receipts.ts";
+import { systemTriggerOf } from "../src/shared/system-trigger.ts";
 import { toolStepOf } from "../src/shared/tool-step.ts";
 
 const FIXTURE = new URL("./fixtures/protocol-samples.json", import.meta.url);
@@ -86,7 +90,7 @@ const conversationFull = {
   userId: "u1",
   avatar: { kind: "art", art },
   lastClientDeviceId: "dev-1",
-  pr: { number: 12, url: "https://github.com/acme/app/pull/12", state: "open", draft: false, checks: "pending" },
+  pr: { number: 12, url: "https://github.com/acme/app/pull/12", state: "open", draft: false, checks: "pending", tone: "pending" },
   runningJobs: 1,
   pendingJobs: 2,
 } satisfies ConversationInfo;
@@ -195,12 +199,14 @@ const hiddenEntry = {
   id: "h1",
   kind: "hidden",
 } satisfies ProjectedEntry;
+const sampleQuote: MessageQuote = { text: "All green\nShip it?", seq: 1 };
 const userEntry = {
   seq: 2,
   id: "e1",
   timestamp: 1_765_440_000_000,
   kind: "user",
   text: "hi",
+  quote: sampleQuote,
 } satisfies ProjectedEntry;
 const mediaEntry = {
   seq: 3,
@@ -237,6 +243,7 @@ const mediaEntry = {
   embeddedFileIds: ["a".repeat(64)],
   todo: "Verify screenshot",
   thinkingMs: 1800,
+  turnMs: 5000,
   stop: { kind: "error", errorKind: "rate_limit", message: "Rate limited", raw: "429 Too Many Requests" },
   expectingTools: true,
 } satisfies ProjectedEntry;
@@ -285,6 +292,7 @@ const receiptEntries = receiptCalls.map(
       toolName,
       isError: false,
       durationMs: 20,
+      turnMs: 30_000 + at,
       receipt: receiptOf(toolName, args, { text: output })!,
       output,
     }) satisfies ProjectedEntry,
@@ -294,7 +302,7 @@ const leakedStopAssistant = {
   id: "e2b",
   kind: "assistant",
   parts: [{ type: "text", text: "partial" }],
-  stop: { kind: "aborted", leakedToolCall: "ask_user" },
+  stop: { kind: "aborted", leakedToolCall: "ask_user", brokenOff: ["call-1"] },
   tooLarge: true,
 } satisfies ProjectedEntry;
 const toolResultEntry = {
@@ -334,6 +342,33 @@ const answerDetails = {
   answers: [{ header: "Scope", question: "Ship now?", answer: "Ship", skipped: false }],
   note: "Looks good",
 };
+const jobDetails = {
+  kind: "job",
+  failed: false,
+  jobs: [
+    {
+      id: "job_1234abcd",
+      description: "Run tests",
+      command: "pnpm test",
+      outcome: "exited with code 0 after 12s",
+      duration: "12s",
+      exitCode: 0,
+      failed: false,
+      logPath: "/Users/me/.gooko/users/u1/jobs/s-1/job_1234abcd.log",
+      tail: "all green",
+    },
+  ],
+} satisfies InputDetails;
+const prFollowDetails = {
+  kind: "pr_follow",
+  prNumbers: [42],
+  failedChecks: 1,
+  hasConflict: false,
+  commentCount: 2,
+  summaryBody: "PR #42 failing lint",
+} satisfies InputDetails;
+const handoverDetails = { kind: "handover", taskId: "task_1", title: "Ship v11", project: "App" } satisfies InputDetails;
+const secretDetails = { kind: "secret_resume", items: [{ name: "API_KEY", action: "authorized" }] } satisfies InputDetails;
 const jobEntry = {
   seq: 7,
   id: "e4",
@@ -342,24 +377,8 @@ const jobEntry = {
   intent: "job",
   name: "Background command",
   absorb: true,
-  details: {
-    kind: "job",
-    failed: false,
-    jobs: [
-      {
-        id: "job_1234abcd",
-        description: "Run tests",
-        command: "pnpm test",
-        outcome: "exited with code 0 after 12s",
-        duration: "12s",
-        exitCode: 0,
-        failed: false,
-        logPath: "/Users/me/.gooko/users/u1/jobs/s-1/job_1234abcd.log",
-        tail: "all green",
-      },
-    ],
-  },
-  body: "A background command you started ended.",
+  details: jobDetails,
+  ...systemTriggerOf({ details: jobDetails, text: "A background command you started ended." }),
 } satisfies ProjectedEntry;
 const peerEntry = {
   seq: 8,
@@ -377,8 +396,12 @@ const prFollowEntry = {
   intent: "pr_follow",
   name: "PR follow-up",
   absorb: true,
-  details: { kind: "pr_follow", prNumbers: [42], failedChecks: 1, hasConflict: false, commentCount: 2, summaryBody: "PR #42 failing lint" },
-  body: "New activity on your PR",
+  details: prFollowDetails,
+  ...systemTriggerOf({ details: prFollowDetails, text: "New activity on your PR" }),
+  lines: [
+    { label: "jobs", count: 2, failed: true },
+    { label: "pr", number: 42 },
+  ],
 } satisfies ProjectedEntry;
 const handoverEntry = {
   seq: 10,
@@ -388,8 +411,8 @@ const handoverEntry = {
   intent: "handover",
   name: "Task handed over",
   absorb: false,
-  details: { kind: "handover", taskId: "task_1", title: "Ship v11", project: "App" },
-  body: "From the task page: “Ship v11” is yours to do",
+  details: handoverDetails,
+  ...systemTriggerOf({ details: handoverDetails, text: "From the task page: “Ship v11” is yours to do" }),
 } satisfies ProjectedEntry;
 const secretResumeEntry = {
   seq: 11,
@@ -399,8 +422,8 @@ const secretResumeEntry = {
   intent: "secret_resume",
   name: "Secret",
   absorb: true,
-  details: { kind: "secret_resume", items: [{ name: "API_KEY", action: "authorized" }] },
-  body: "Authorized secret API_KEY",
+  details: secretDetails,
+  ...systemTriggerOf({ details: secretDetails, text: "Authorized secret API_KEY" }),
 } satisfies ProjectedEntry;
 const notesNoticeEntry = {
   seq: 12,
@@ -425,6 +448,19 @@ const notesNoticeEntry = {
         files: { ["a".repeat(64)]: sampleImageFile },
         embeddedFileIds: ["a".repeat(64)],
         galleryIds: ["a".repeat(64)],
+        expanded: true,
+      },
+      {
+        kind: "session",
+        conversationId: "s-2",
+        title: "Tidy docs",
+        state: "error",
+        at: 1_765_440_041_000,
+        reply: `**Stopped** at the second page, see [the shot](gooko://files/${"a".repeat(64)})`,
+        files: { ["a".repeat(64)]: sampleImageFile },
+        embeddedFileIds: [],
+        galleryIds: [],
+        preview: "Stopped at the second page, see the shot",
       },
     ],
     rest: {
@@ -452,7 +488,7 @@ const dreamNoticeEntry = {
   seq: 15,
   id: "n4",
   kind: "notice",
-  notice: { kind: "dream", body: "Organized 3 notes" },
+  notice: { kind: "dream", body: "Organized 3 notes", preview: "Organized 3 notes" },
 } satisfies ProjectedEntry;
 const compactionEntry = {
   seq: 16,
@@ -470,6 +506,8 @@ const taskFull = {
   summary: "Draft is written; the numbers in section 3 are not checked yet.",
   attention: "parked",
   reason: "parked",
+  word: "parked",
+  row: { line: "Dana: the numbers in section 3", until: 1_765_800_000_000 },
   line: "Look at the draft",
   activity: "checks",
   project: "app",
@@ -493,8 +531,20 @@ const taskMinimal = {
   title: "Renew the domain",
   attention: "quiet",
   reason: "idle",
+  word: "idle",
+  row: {},
   createdAt: 1_765_000_000_000,
   updatedAt: 1_765_000_000_000,
+} satisfies TaskInfo;
+
+const taskWorded = {
+  ...taskMinimal,
+  id: "s-3",
+  attention: "yours",
+  reason: "woke",
+  line: "Waiting on the invoice",
+  word: "woke",
+  row: { word: "woke", line: "Waiting on the invoice" },
 } satisfies TaskInfo;
 
 const suggestionFull = {
@@ -571,6 +621,38 @@ function liveSampleName(event: LiveEvent): string {
   return `${at} ${kind}`;
 }
 
+/** One record of each kind: a page holds only one kind, but the clients read them all with one decoder. */
+const conversationRecords = {
+  records: [
+    {
+      kind: "message",
+      seq: 42,
+      entryId: "e-42",
+      timestampMs: 1_765_000_000_000,
+      role: "user",
+      senderName: "Release notes",
+      snippet: "Ship it on Friday",
+      highlights: [[0, 4]],
+    },
+    { kind: "message", seq: 41, entryId: "e-41", timestampMs: 1_765_000_000_000, role: "assistant", snippet: "Done.", highlights: [] },
+    { kind: "media", seq: 40, entryId: "e-40", timestampMs: 1_765_000_000_000, file: sampleImageFile },
+    { kind: "file", seq: 39, entryId: "e-39", timestampMs: 1_765_000_000_000, file: sampleReportFile },
+    {
+      kind: "link",
+      seq: 38,
+      entryId: "e-38",
+      timestampMs: 1_765_000_000_000,
+      url: "https://github.com/acme/app/pull/12",
+      title: "acme/app#12",
+      host: "github.com",
+      iconKind: "github",
+    },
+    { kind: "link", seq: 37, entryId: "e-37", timestampMs: 1_765_000_000_000, url: "https://example.com/a", title: "Guide", host: "example.com" },
+  ],
+  cursor: "37:5",
+  indexing: { done: 3, total: 10 },
+} satisfies ConversationRecordsResponse;
+
 const samples: { readonly name: string; readonly message: ServerMessage }[] = [
   {
     name: "welcome, everything set",
@@ -581,11 +663,14 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
       assistants: [assistantFull, assistantMinimal],
       tasks: [taskFull, taskMinimal],
       suggestions: [suggestionFull, suggestionMinimal],
+      taskCounts: { waiting: 2, news: 1 },
+      badge: 3,
       drafts: {
         main_u1: {
           text: "half a thought",
           updatedAt: 1_765_000_000_000,
           files: [sampleTextFile],
+          quote: sampleQuote,
         },
       },
       host: {
@@ -597,6 +682,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
         port: 4801,
         publicUrls: ["wss://host.example.com:4801"],
         push: { modes: ["direct"], directTopics: ["com.example.gooko"] },
+        uploads: { maxFileBytes: 524_288_000, maxFiles: 12 },
       },
       self: {
         deviceId: "dev-2",
@@ -620,7 +706,11 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
   { name: "conversations", message: { t: "conversations", conversations: [conversationFull, conversationMinimal] } },
   { name: "projects", message: { t: "projects", projects: [projectFull, projectMinimal] } },
   { name: "assistants", message: { t: "assistants", assistants: [assistantFull, assistantMinimal] } },
-  { name: "tasks", message: { t: "tasks", tasks: [taskFull, taskMinimal], suggestions: [suggestionFull, suggestionMinimal] } },
+  {
+    name: "tasks",
+    message: { t: "tasks", tasks: [taskFull, taskWorded, taskMinimal], suggestions: [suggestionFull, suggestionMinimal], taskCounts: { waiting: 1, news: 0 } },
+  },
+  { name: "badge", message: { t: "badge", badge: 3 } },
   { name: "tasks, none", message: { t: "tasks", tasks: [] } },
   {
     name: "presence",
@@ -631,7 +721,15 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
   },
   {
     name: "draft, with files",
-    message: { t: "draft", conversation: "main_u1", text: "hello", updatedAt: 1_765_000_000_000, files: [sampleTextFile], sourceDeviceId: "dev-1" },
+    message: {
+      t: "draft",
+      conversation: "main_u1",
+      text: "hello",
+      updatedAt: 1_765_000_000_000,
+      files: [sampleTextFile],
+      quote: sampleQuote,
+      sourceDeviceId: "dev-1",
+    },
   },
   { name: "draft, text only", message: { t: "draft", conversation: "main_u1", text: "", updatedAt: 1_765_000_000_000 } },
   {
@@ -689,6 +787,7 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
               id: "q-ans",
               mode: "follow_up",
               text: "Replied: Scope (Ship now?): Ship",
+              quote: sampleQuote,
               intent: "answer",
               details: answerDetails,
               answers: answerEntry.answers,
@@ -702,9 +801,11 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
               mode: "prompt",
               afterSeq: 8,
               text: "From the task page: “Ship v10” is yours to do",
+              quote: sampleQuote,
               sender: { kind: "system", id: "task-handover", conversationId: "s-1", name: "Task handed over" },
               intent: "handover",
               details: handoverEntry.details,
+              trigger: { line: handoverEntry.line, body: handoverEntry.body },
               createdAt: 1_765_000_000_000,
             },
           ],
@@ -1029,10 +1130,12 @@ const samples: { readonly name: string; readonly message: ServerMessage }[] = [
     },
   },
   { name: "response", message: { t: "response", key: "r1", result: { ok: true } } },
+  { name: "response, conversation records", message: { t: "response", key: "r3", result: conversationRecords } },
   { name: "response, failed", message: { t: "response", key: "r2", error: "Not found" } },
   { name: "error", message: { t: "error", message: "bad request" } },
   { name: "paired", message: { t: "paired", deviceId: "dev-9", token: "t".repeat(40) } },
   { name: "pair_failed", message: { t: "pair_failed", reason: "expired" } },
+  { name: "pair_share", message: { t: "pair_share", offers: [{ share: "s".repeat(43), proof: "p".repeat(86) }] } },
 ];
 
 test("the protocol samples the iOS tests decode are the ones written here", () => {

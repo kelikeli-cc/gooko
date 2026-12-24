@@ -4,9 +4,15 @@ import { type GookoClient, useClient } from "./client.ts";
 import { friendlyDeviceName } from "./deviceName.ts";
 import { useT } from "./i18n.ts";
 
-export function useHostPlace(client: GookoClient): { readonly isLocal: boolean; readonly host: string } {
+export function useHostPlace(client: GookoClient): {
+  readonly isLocal: boolean;
+  readonly host: string;
+  /** Another Mac, whose screen this one can open (Screen Sharing); not a Linux server's. */
+  readonly screenSharing: boolean;
+} {
   const t = useT();
   const isLocal = useClient(client, () => client.isLocal);
   const name = useClient(client, () => client.hostInfo?.name);
-  return { isLocal, host: friendlyDeviceName(name ?? "") || t("nav.otherComputer") };
+  const screenSharing = useClient(client, () => !client.isLocal && client.hostInfo?.platform === "darwin");
+  return { isLocal, host: friendlyDeviceName(name ?? "") || t("nav.otherComputer"), screenSharing };
 }

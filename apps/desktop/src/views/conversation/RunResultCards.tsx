@@ -2,21 +2,20 @@
 // - Plain completed/stopped/error runs without screenshots or pending questions sit as a quiet, borderless single line
 //   (matching NotesLine and TurnProcess) that expands into a left-rail quote on click.
 // - Runs carrying screenshots or awaiting a decision (`asking` / `questions`) open directly so visuals and questions
-//   are visible at a glance.
+//   are visible at a glance. Which one a card is, and a closed one's line, are the server's (src/run-card-view.ts).
 
 import * as stylex from "@stylexjs/stylex";
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { IconArrowUpRight, IconChevronRightMedium } from "@/icons/central";
 import { rowHoverMarker, turnHeadMarker } from "@/theme/markers.stylex";
 import { colors, layout, radii } from "@/theme/tokens.stylex";
-import type { ConversationPrSummary, FileObject, RunResultCard } from "../../../../../src/protocol.ts";
+import type { FileObject, PrBadge, RunResultCard } from "../../../../../src/protocol.ts";
 import { type GookoClient, useClient } from "../../client.ts";
 import { useClock } from "../../clock.ts";
 import { Markdown } from "../../components/Markdown.tsx";
 import { PrMark } from "../../components/PrMark.tsx";
 import type { ProcessImage } from "../../components/TurnProcess.tsx";
-import { isRenderableInlineImageMime } from "../../files/resolver.ts";
-import { plainPreview, prStateKey, prTone } from "../../format.ts";
+import { prStateKey } from "../../format.ts";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { conversationStyles } from "./conversation.styles.ts";
@@ -31,19 +30,6 @@ const STATE_KEY: Record<RunResultCard["state"], PlainMessageKey> = {
   error: "chat.resultError",
   stopped: "chat.resultStopped",
 };
-
-function hasEmbeddedImages(card: Pick<RunResultCard, "files" | "embeddedFileIds">): boolean {
-  if (!card.files || !card.embeddedFileIds?.length) return false;
-  return card.embeddedFileIds.some((id) => {
-    const file = card.files?.[id];
-    return Boolean(file && isRenderableInlineImageMime(file.mediaType));
-  });
-}
-
-/** Whether a result card warrants expanded presentation by default (visuals or pending questions). */
-export function isExpandedRunCard(card: Pick<RunResultCard, "state" | "galleryIds" | "questions" | "files" | "embeddedFileIds">): boolean {
-  return card.state === "asking" || Boolean(card.galleryIds?.length) || Boolean(card.questions?.length) || hasEmbeddedImages(card);
-}
 
 /** About six lines of the reply in expanded mode; the rest one click away. */
 const CLAMP_PX = 150;
@@ -98,17 +84,15 @@ function ResultCard({
     }
     return out;
   }, [card.galleryIds, card.files]);
-  const expandedByDefault = isExpandedRunCard(card);
   const title = live?.title || card.title;
   const pr = card.kind === "session" ? live?.pr : undefined;
   // A task's conversation can be opened whether or not it is finished; a removed assistant's is not linked.
   const target = live || card.kind === "session" ? card.conversationId : undefined;
   const files = card.files;
 
-  if (!expandedByDefault) {
-    const snippet = plainPreview(card.reply);
+  if (!card.expanded) {
     const hasDetail = Boolean(card.reply.trim());
-    const showPreview = Boolean(snippet) && !open;
+    const showPreview = Boolean(card.preview) && !open;
     return (
       <div {...stylex.props(styles.compactCard)}>
         <div {...stylex.props(styles.compactHead, rowHoverMarker)}>
@@ -119,12 +103,12 @@ function ResultCard({
             disabled={!hasDetail}
             onClick={() => hasDetail && setOpen((v) => !v)}
           >
-            {card.state !== "done" && <span {...stylex.props(styles.dot, card.state === "error" ? styles.dotError : styles.dotMuted)} aria-hidden="true" />}
+            {card.state !== "done" && <span {...stylex.props(styles.dot)} aria-hidden="true" />}
             <span {...stylex.props(styles.compactTitle, showPreview && styles.compactTitleWithPreview)}>{title}</span>
             {card.state !== "done" && <span {...stylex.props(styles.meta, card.state === "error" && styles.error)}>{t(STATE_KEY[card.state])}</span>}
             {pr && (
-              <span {...stylex.props(styles.meta)} title={`PR #${pr.number} · ${t(prStateKey(prTone(pr)))}`}>
-                <PrMark number={pr.number} tone={prTone(pr)} />
+              <span {...stylex.props(styles.meta)} title={`PR #${pr.number} · ${t(prStateKey(pr.tone))}`}>
+                <PrMark number={pr.number} tone={pr.tone} />
               </span>
             )}
             {showPreview && (
@@ -132,7 +116,7 @@ function ResultCard({
                 <span {...stylex.props(styles.sep)} aria-hidden="true">
                   ·
                 </span>
-                <span {...stylex.props(styles.compactPreview)}>{snippet}</span>
+                <span {...stylex.props(styles.compactPreview)}>{card.preview}</span>
               </>
             )}
             <span {...stylex.props(styles.compactTime)}>{clock.time(card.at)}</span>
@@ -201,7 +185,7 @@ function ExpandedResultCard({
   client: GookoClient;
   card: RunResultCard;
   title: string;
-  pr: ConversationPrSummary | undefined;
+  pr: PrBadge | undefined;
   target: string | undefined;
   files: Readonly<Record<string, FileObject>> | undefined;
   images: readonly ProcessImage[];
@@ -240,8 +224,8 @@ function ExpandedResultCard({
         )}
         <span {...stylex.props(styles.meta, card.state === "error" && styles.error, card.state === "asking" && styles.asking)}>{t(STATE_KEY[card.state])}</span>
         {pr && (
-          <span {...stylex.props(styles.meta)} title={`PR #${pr.number} · ${t(prStateKey(prTone(pr)))}`}>
-            <PrMark number={pr.number} tone={prTone(pr)} />
+          <span {...stylex.props(styles.meta)} title={`PR #${pr.number} · ${t(prStateKey(pr.tone))}`}>
+            <PrMark number={pr.number} tone={pr.tone} />
           </span>
         )}
         <span {...stylex.props(styles.meta)}>{clock.time(card.at)}</span>
@@ -322,12 +306,7 @@ const styles = stylex.create({
     height: 6,
     borderRadius: "50%",
     flexShrink: 0,
-  },
-  dotMuted: {
     backgroundColor: colors.faint,
-  },
-  dotError: {
-    backgroundColor: colors.danger,
   },
   compactTitle: {
     flexShrink: 1,
@@ -496,7 +475,7 @@ const styles = stylex.create({
     color: colors.muted,
     fontVariantNumeric: "tabular-nums",
   },
-  error: { color: colors.danger },
+  error: { color: colors.ink },
   asking: { color: colors.warn },
   body: {
     width: "100%",

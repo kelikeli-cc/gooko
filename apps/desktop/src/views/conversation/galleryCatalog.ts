@@ -1,6 +1,7 @@
 // Data-derived image catalog for the Lightbox: the conversation's images in order, including the ones not in the DOM
 // (tool screenshots inside folded steps), merged with the mounted ones. Pure, for Node unit tests.
 import type { FileObject, ProjectedEntry } from "../../../../../src/protocol.ts";
+import { isOversizedImage } from "../../../../../src/shared/file-preview.ts";
 import { isRenderableInlineImageMime } from "../../files/resolver.ts";
 
 type NoticeEntry = Extract<ProjectedEntry, { readonly kind: "notice" }>;
@@ -23,33 +24,41 @@ export interface GalleryEntry {
   readonly alt?: string;
   readonly meta?: string;
   readonly hostPath?: string;
+  readonly oversized?: boolean;
+}
+
+type FileUrlOf = (id: string, opts?: { variant?: "thumb" }) => string | undefined;
+
+/** A picture as the lightbox shows it; nothing for a file that is no picture, or one with no address yet. */
+export function galleryEntry(file: FileObject, fileUrl: FileUrlOf): GalleryEntry | undefined {
+  if (!isRenderableInlineImageMime(file.mediaType)) return undefined;
+  const url = fileUrl(file.id);
+  if (!url) return undefined;
+  const thumbUrl = fileUrl(file.id, { variant: "thumb" });
+  return {
+    id: `file:${file.id}`,
+    url,
+    ...(thumbUrl && thumbUrl !== url ? { thumbUrl } : {}),
+    name: file.name || "image",
+    ...(file.width && file.height ? { meta: `${file.width} × ${file.height}` } : {}),
+    ...(file.sourcePath ? { hostPath: file.sourcePath } : {}),
+    ...(isOversizedImage(file.width, file.height) ? { oversized: true } : {}),
+  };
 }
 
 export function extractGalleryCatalog(
   items: readonly GalleryItemLike[],
-  fileUrl: (id: string, opts?: { variant?: "thumb" }) => string | undefined,
+  fileUrl: FileUrlOf,
   toolResults?: ReadonlyMap<string, GalleryToolResultEntry>,
 ): GalleryEntry[] {
   const seen = new Set<string>();
   const out: GalleryEntry[] = [];
 
   const pushFile = (file: FileObject) => {
-    if (!isRenderableInlineImageMime(file.mediaType)) return;
-    const id = `file:${file.id}`;
-    if (seen.has(id)) return;
-    const fullUrl = fileUrl(file.id);
-    const thumbUrl = fileUrl(file.id, { variant: "thumb" });
-    if (!fullUrl) return;
-    seen.add(id);
-    const meta = file.width && file.height ? `${file.width} × ${file.height}` : undefined;
-    out.push({
-      id,
-      url: fullUrl,
-      ...(thumbUrl && thumbUrl !== fullUrl ? { thumbUrl } : {}),
-      name: file.name || "image",
-      ...(meta ? { meta } : {}),
-      ...(file.sourcePath ? { hostPath: file.sourcePath } : {}),
-    });
+    const entry = galleryEntry(file, fileUrl);
+    if (!entry || seen.has(entry.id)) return;
+    seen.add(entry.id);
+    out.push(entry);
   };
 
   for (const item of items) {

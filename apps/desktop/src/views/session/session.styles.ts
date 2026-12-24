@@ -51,6 +51,7 @@ export const sessionStyles = stylex.create({
   },
   topTabs: {
     marginBottom: -1,
+    boxShadow: "none",
   },
   topActions: {
     flexShrink: 0,
@@ -85,19 +86,11 @@ export const sessionStyles = stylex.create({
     backgroundColor: colors.hover,
     color: colors.ink,
   },
-  runnerToggleRunning: {
-    borderColor: `color-mix(in srgb, ${colors.ok} 35%, transparent)`,
-    backgroundColor: {
-      default: `color-mix(in srgb, ${colors.ok} 10%, transparent)`,
-      ":hover": `color-mix(in srgb, ${colors.ok} 10%, transparent)`,
-    },
-  },
   runnerToggleDot: {
     width: 7,
     height: 7,
     borderRadius: radii.pill,
-    backgroundColor: colors.ok,
-    boxShadow: `0 0 0 3px color-mix(in srgb, ${colors.ok} 22%, transparent)`,
+    backgroundColor: colors.muted,
   },
   scrollArea: {
     flex: 1,
@@ -228,21 +221,8 @@ export const sessionStyles = stylex.create({
     color: colors.muted,
     fontVariantNumeric: "tabular-nums",
   },
-  prCardIcon: {
-    flexShrink: 0,
-    color: colors.muted,
-  },
-  prCardSep: {
-    color: colors.faint,
-  },
-  prCardState: {
-    fontWeight: 500,
-  },
   toneSuccess: {
     color: colors.ok,
-  },
-  tonePurple: {
-    color: colors.merged,
   },
   toneDanger: {
     color: colors.danger,
@@ -404,9 +384,9 @@ export const sessionStyles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
     color: {
-      default: colors.link,
-      ":hover": colors.linkHover,
-      ":focus-visible": colors.linkHover,
+      default: colors.ink,
+      ":hover": colors.strong,
+      ":focus-visible": colors.strong,
     },
     textDecorationLine: "underline",
     textDecorationStyle: {
@@ -641,7 +621,7 @@ export const sessionStyles = stylex.create({
     paddingBlock: 6,
     paddingInline: 10,
     borderRadius: radii.sm,
-    backgroundColor: colors.dangerSoft,
+    backgroundColor: colors.chip,
   },
   diffInlineErrorNote: {
     margin: 0,

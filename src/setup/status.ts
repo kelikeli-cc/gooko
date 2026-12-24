@@ -1,4 +1,4 @@
-// The setup status (plan §6.4): what this install has and lacks, read by the app's first-run setup, Settings'
+// The setup status: what this install has and lacks, read by the app's first-run setup, Settings'
 // checklist and `doctor`. Which first-run steps are due follows from it, never from what a client remembers: leaving
 // halfway resumes there, and an install that already works (it answered before) sees none.
 import { readFileSync } from "node:fs";

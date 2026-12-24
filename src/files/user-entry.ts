@@ -4,8 +4,9 @@
 // Pi's prompt text or `<!--gooko:files-->` trailers.
 import { stripAssistantPrefix, stripCommandKeyMarker } from "../gooko/input-format.ts";
 import type { GookoHome } from "../home.ts";
-import type { FileObject } from "../protocol.ts";
+import type { FileObject, MessageQuote } from "../protocol.ts";
 import { ATTACHMENT_ONLY_LINES } from "../shared/message-format.ts";
+import { parseQuote } from "../shared/message-quote.ts";
 import { materializeAttachmentForPi } from "./blobs.ts";
 
 const ROUTINE_RUN_RE = /\n*<routine-run>\n[\s\S]*?\n<\/routine-run>/g;
@@ -19,14 +20,18 @@ export const ATTACHMENT_ONLY_TEXT = {
 
 export interface CommandUserPayload {
   readonly message?: string;
+  /** What the message replies to: beside the words, never in them. */
+  readonly quote?: MessageQuote;
 }
 
 /** Extracts the clean user message stored inside `commands.command`. */
 export function extractCommandUserPayload(commandJson: string | null | undefined): CommandUserPayload {
   if (!commandJson) return {};
   try {
-    const parsed = JSON.parse(commandJson) as { message?: unknown };
-    return typeof parsed.message === "string" ? { message: parsed.message } : {};
+    const parsed = JSON.parse(commandJson) as { message?: unknown; quote?: unknown };
+    if (typeof parsed.message !== "string") return {};
+    const quote = parseQuote(parsed.quote);
+    return { message: parsed.message, ...(quote ? { quote } : {}) };
   } catch {
     return {};
   }

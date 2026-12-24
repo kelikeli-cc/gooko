@@ -1,0 +1,68 @@
+// The scroll lab's scenarios about one control on its own page, without a conversation around it.
+import { flushSync } from "react-dom";
+import type { Root } from "react-dom/client";
+import { Select } from "../components/ui/Select.tsx";
+import { Composer } from "../views/Composer.tsx";
+
+interface Lab {
+  readonly root: Root;
+  readonly sleep: (ms: number) => Promise<unknown>;
+  readonly truthy: (name: string, ok: boolean, detail: string) => void;
+  readonly atMost: (name: string, value: number, limit: number) => void;
+}
+
+export const controlScenarios = ({ root, sleep, truthy, atMost }: Lab): Record<string, () => Promise<unknown>> => ({
+  /** Opens a select at the foot of the window (first-run setup's language): the window itself stays where it is. The
+   *  list takes focus before it is placed, which pulled the whole page up to it for one frame. */
+  async selectAtTheFoot() {
+    const options = ["a", "b", "c"].map((value) => ({ value, label: value }));
+    flushSync(() =>
+      root.render(
+        <div style={{ display: "flex", height: "100%", alignItems: "flex-end" }}>
+          <Select options={options} value="b" onChange={() => {}} aria-label="lab" />
+        </div>,
+      ),
+    );
+    await sleep(300);
+    let moved = 0;
+    const onScroll = (event: Event) => {
+      if (event.target === document) moved += 1;
+    };
+    document.addEventListener("scroll", onScroll, true);
+    const trigger = document.querySelector<HTMLElement>("[role=combobox]")!;
+    trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
+    trigger.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+    await sleep(500);
+    document.removeEventListener("scroll", onScroll, true);
+    truthy("the list opened", document.querySelectorAll("[role=option]").length === options.length, "");
+    atMost("the window did not scroll", moved, 0);
+  },
+
+  /** Esc in the composer stops the running turn, unless it is for the input method or for something open above it. */
+  async escapeInTheComposer() {
+    let stops = 0;
+    const onStop = () => {
+      stops += 1;
+    };
+    const menu = (open: boolean) => (
+      <div data-chat-column="">
+        {open && <div data-menu="">menu</div>}
+        <Composer draftKey="lab-esc" running models={{ models: [] }} onSend={async () => true} onStop={onStop} />
+      </div>
+    );
+    flushSync(() => root.render(menu(false)));
+    await sleep(500);
+    const input = document.querySelector<HTMLElement>("[contenteditable=true]")!;
+    input.focus();
+    const esc = (init: KeyboardEventInit = {}) =>
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true, cancelable: true, ...init }));
+    esc();
+    truthy("it stops the turn", stops === 1, `${stops}`);
+    esc({ isComposing: true });
+    esc({ keyCode: 229 });
+    truthy("not while the input method composes", stops === 1, `${stops}`);
+    flushSync(() => root.render(menu(true)));
+    esc();
+    truthy("not with a menu open", stops === 1, `${stops}`);
+  },
+});

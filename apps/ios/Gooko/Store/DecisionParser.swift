@@ -216,7 +216,7 @@ public enum DecisionParser {
         }
     }
 
-    /// Builds structured `AnsweredItem` values for the wire `answer` command (the server formats model-facing text, D11).
+    /// Builds structured `AnsweredItem` values for the wire `answer` command (the server formats model-facing text).
     public static func buildAnswerItems(
         pairs: [(question: AskQuestion, answer: AskDecisionAnswer)],
         approveLabel: String? = nil,

@@ -15,16 +15,17 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { IconPullRequest } from "@/icons/central";
 import { mergeStylexClass } from "@/theme/shared.styles";
 import { colors } from "@/theme/tokens.stylex";
-import type { FileObject } from "../../../../src/protocol.ts";
+import type { FileObject, PrTone } from "../../../../src/protocol.ts";
+import { parseGookoUri } from "../../../../src/shared/gooko-uri.ts";
+import { resolveLinkIconKind } from "../../../../src/shared/link-icons.ts";
 import { isLocalTarget } from "../../../../src/shared/local-target.ts";
 import { nextFence } from "../../../../src/shared/markdown-fences.ts";
 import type { GookoClient } from "../client.ts";
 import { codePlugin } from "../codeHighlighter.ts";
-import { isRenderableInlineImageMime, isVideoMime, parseGookoUri } from "../files/resolver.ts";
-import { bareGithubPr, type PrTone, prStateKey, prTone } from "../format.ts";
+import { isRenderableInlineImageMime, isVideoMime } from "../files/resolver.ts";
+import { bareGithubPr, prStateKey } from "../format.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
-import { resolveLinkIconKind } from "../linkIcons.ts";
 import { closeAutolinkEmphasis, remarkBreakTags, separateNumberedLists } from "../markdownBreaks.ts";
 import { cjkEmphasisSpacing, cjkPlugin, remarkDefaults, remarkStripCjkSpacing } from "../markdownCjk.ts";
 import { escapeCurrencyDollars } from "../markdownMath.ts";
@@ -325,20 +326,10 @@ function MarkdownLink({ href, children: linkChildren, ...rest }: { href?: string
     }
     if (gooko.kind === "file") {
       const file = env.files?.[gooko.id];
-      return (
-        <ChatFileChip
-          client={env.client}
-          file={file}
-          fileId={gooko.id}
-          path={file?.sourcePath}
-          line={gooko.line ?? file?.line}
-          label={linkChildren}
-          variant="inline"
-        />
-      );
+      return <ChatFileChip client={env.client} file={file} fileId={gooko.id} path={file?.sourcePath} label={linkChildren} variant="inline" />;
     }
     if (gooko.kind === "fs") {
-      return <ChatFileChip client={env.client} path={gooko.path} isDir={gooko.fsKind === "dir"} line={gooko.line} label={linkChildren} variant="inline" />;
+      return <ChatFileChip client={env.client} path={gooko.path} isDir={gooko.fsKind === "dir"} label={linkChildren} variant="inline" />;
     }
     return <span>{linkChildren}</span>;
   }
@@ -367,11 +358,11 @@ function MarkdownLink({ href, children: linkChildren, ...rest }: { href?: string
     const known = env.client.conversations.find((c) => c.pr && c.pr.number === pr.number && pr.url.startsWith(c.pr.url))?.pr;
     const mark = (
       <>
-        <Icon icon={IconPullRequest} size={14} className={stylex.props(styles.prIcon, known && PR_ICON_TONE[prTone(known)]).className} />
+        <Icon icon={IconPullRequest} size={14} className={stylex.props(styles.prIcon, known && PR_ICON_TONE[known.tone]).className} />
         {pr.label}
       </>
     );
-    const name = known ? `${pr.label} · ${env.t(prStateKey(prTone(known)))}` : pr.label;
+    const name = known ? `${pr.label} · ${env.t(prStateKey(known.tone))}` : pr.label;
     return env.disableLinkPreview ? (
       <a href={href} target="_blank" rel="noopener noreferrer" {...rest} data-pr-link="" aria-label={name} {...stylex.props(styles.prLink)}>
         {mark}
@@ -591,8 +582,7 @@ const styles = stylex.create({
   },
   prOpen: { color: colors.ok },
   prMerged: { color: colors.merged },
-  prFailed: { color: colors.danger },
-  prPending: { color: colors.warn },
+  prFailed: { color: colors.warn },
   pendingImg: {
     marginBlock: 8,
     marginInline: 0,
@@ -619,5 +609,4 @@ const PR_ICON_TONE: Partial<Record<PrTone, (typeof styles)[keyof typeof styles]>
   open: styles.prOpen,
   merged: styles.prMerged,
   failed: styles.prFailed,
-  pending: styles.prPending,
 };

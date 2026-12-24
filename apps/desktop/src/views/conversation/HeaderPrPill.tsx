@@ -1,14 +1,14 @@
 // Compact session header PR pill with rich HoverCard (status badge, title, CI/review/conflict health, copyable branch).
 import * as stylex from "@stylexjs/stylex";
-import { Badge, type BadgeTone } from "@/components/ui/Badge";
+import { Badge } from "@/components/ui/Badge";
 import { HoverCard } from "@/components/ui/HoverCard";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
 import { IconBranch, IconCheckmark1 } from "@/icons/central";
 import { colors, radii, typography } from "@/theme/tokens.stylex";
-import type { ConversationPrSummary, PrInfo } from "../../../../../src/protocol.ts";
+import type { ConversationPrSummary, PrInfo, PrTone } from "../../../../../src/protocol.ts";
 import { openPr, PrMark } from "../../components/PrMark.tsx";
-import { type PrTone, prRepoLabel, prStateKey } from "../../format.ts";
+import { PR_BADGE_TONE, prRepoLabel, prStateKey } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 
@@ -100,7 +100,6 @@ const styles = stylex.create({
   },
   healthOk: { backgroundColor: colors.okSoft, color: colors.ok },
   healthWarn: { backgroundColor: colors.warnSoft, color: colors.warn },
-  healthDanger: { backgroundColor: colors.dangerSoft, color: colors.danger },
   foot: {
     display: "flex",
     alignItems: "center",
@@ -152,15 +151,6 @@ const styles = stylex.create({
   },
 });
 
-const PR_BADGE_TONE: Record<PrTone, BadgeTone> = {
-  open: "success",
-  draft: "neutral",
-  closed: "neutral",
-  merged: "purple",
-  failed: "danger",
-  pending: "warning",
-};
-
 export function HeaderPrPill({
   pr,
   livePr,
@@ -168,7 +158,7 @@ export function HeaderPrPill({
   branch,
   base,
 }: {
-  pr: Pick<ConversationPrSummary, "number" | "url" | "state" | "draft">;
+  pr: Pick<ConversationPrSummary, "number" | "url">;
   livePr?: PrInfo;
   tone: PrTone;
   branch?: string;
@@ -176,12 +166,12 @@ export function HeaderPrPill({
 }) {
   const t = useT();
   const branchCopy = useCopyFeedback();
-  const healthItems: { key: string; text: string; tone?: "ok" | "warn" | "danger" }[] = [];
+  const healthItems: { key: string; text: string; tone?: "ok" | "warn" }[] = [];
   if (livePr?.checks && livePr.checks.total > 0) {
     if (livePr.checks.failed > 0) {
-      healthItems.push({ key: "ci", text: t("session.checksFailed", { count: livePr.checks.failed }), tone: "danger" });
+      healthItems.push({ key: "ci", text: t("session.checksFailed", { count: livePr.checks.failed }), tone: "warn" });
     } else if (livePr.checks.pending > 0) {
-      healthItems.push({ key: "ci", text: t("session.checksPending", { count: livePr.checks.pending }), tone: "warn" });
+      healthItems.push({ key: "ci", text: t("session.checksPending", { count: livePr.checks.pending }) });
     } else {
       healthItems.push({ key: "ci", text: t("session.checksPassed", { count: livePr.checks.passed }), tone: "ok" });
     }
@@ -189,10 +179,10 @@ export function HeaderPrPill({
   if (livePr?.reviewDecision === "APPROVED") {
     healthItems.push({ key: "review", text: t("session.reviewApproved"), tone: "ok" });
   } else if (livePr?.reviewDecision === "CHANGES_REQUESTED") {
-    healthItems.push({ key: "review", text: t("session.reviewChangesRequested"), tone: "danger" });
+    healthItems.push({ key: "review", text: t("session.reviewChangesRequested"), tone: "warn" });
   }
   if (livePr?.mergeable === "CONFLICTING") {
-    healthItems.push({ key: "conflict", text: t("session.mergeConflict"), tone: "danger" });
+    healthItems.push({ key: "conflict", text: t("session.mergeConflict"), tone: "warn" });
   }
   if (livePr?.commentCount && livePr.commentCount > 0) {
     healthItems.push({
@@ -226,15 +216,7 @@ export function HeaderPrPill({
           {healthItems.length > 0 && (
             <span {...stylex.props(styles.health)}>
               {healthItems.map((item) => (
-                <span
-                  key={item.key}
-                  {...stylex.props(
-                    styles.healthChip,
-                    item.tone === "ok" && styles.healthOk,
-                    item.tone === "warn" && styles.healthWarn,
-                    item.tone === "danger" && styles.healthDanger,
-                  )}
-                >
+                <span key={item.key} {...stylex.props(styles.healthChip, item.tone === "ok" && styles.healthOk, item.tone === "warn" && styles.healthWarn)}>
                   {item.text}
                 </span>
               ))}

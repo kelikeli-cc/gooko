@@ -3,7 +3,7 @@ import Foundation
 
 // Timeline rhythm and system-trigger linking for `ChatRow` (mirrors Desktop `rhythm.ts` and `triggerLinking.ts`).
 extension ChatRow {
-    /// Folds absorbable system triggers (`jobs`, `pr-follow`, `secret`) into the immediately following assistant turn.
+    /// Folds the system triggers the server says a turn absorbs into the immediately following assistant turn.
     static func linkSystemTriggers(_ items: [DisplayItem], hasLiveDraft: Bool) -> (
         absorbedIndices: Set<Int>,
         triggersByAssistantIndex: [Int: [SystemTriggerItem]],

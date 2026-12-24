@@ -183,6 +183,8 @@ test("a task as the apps get it: what its card shows, nothing that is not set", 
     summary: "The numbers",
     attention: "quiet",
     reason: "idle",
+    word: "idle",
+    row: { line: "The numbers" },
     createdAt: tasks.get(made.id)!.createdAt,
     updatedAt: now,
   });
@@ -197,7 +199,7 @@ test("a task as the apps get it: what its card shows, nothing that is not set", 
   now += 2;
   const woke = taskInfoOf(tasks.get(made.id)!);
   assert.deepEqual([woke.attention, woke.reason, woke.line, woke.parkedAt, woke.parkNote], ["yours", "woke", "看一眼", undefined, undefined]);
-  // Finished by the server (P2): said, so it can be undone in one step.
+  // Finished by the server: said, so it can be undone in one step.
   const auto = taskInfoOf(tasks.close(made.id, DONE_BY_SERVER));
   assert.deepEqual([auto.attention, auto.auto], ["done", true]);
   assert.equal(taskInfoOf(tasks.reopen(made.id)).auto, undefined);
@@ -227,20 +229,34 @@ test("each device is sent only its person's tasks: when it connects, and wheneve
     watchProjects: () => none,
     watchAssistants: () => none,
     hostActivity: { agentAlone: none },
-    push: { hostPushInfo: none, clientPushStatus: none, onPresenceChanged: none, cleanupUser: none, sweepOrphans: none },
+    push: {
+      badgeOf: (userId: string) => (userId === bob.id ? 1 : 0),
+      hostPushInfo: none,
+      clientPushStatus: none,
+      onPresenceChanged: none,
+      cleanupUser: none,
+      sweepOrphans: none,
+    },
     reads: { presenceChanged: none },
   };
   const server = await startServer({ host, store, tls: ensureTlsIdentity(join(dir, "tls")), port, bind: "127.0.0.1", homeRoot: dir, gooko: gooko as never });
   /** A device: what its welcome said its tasks are, and every `tasks` message after it. */
   const connect = (token: string) =>
-    new Promise<{ ws: WebSocket; first: string[]; suggested: string[]; later: string[][]; laterSuggested: string[][] }>((resolve, reject) => {
+    new Promise<{ ws: WebSocket; first: string[]; badge?: number; suggested: string[]; later: string[][]; laterSuggested: string[][] }>((resolve, reject) => {
       const ws = new WebSocket(`wss://127.0.0.1:${port}`, { rejectUnauthorized: false });
       const later: string[][] = [];
       const laterSuggested: string[][] = [];
       ws.on("message", (raw) => {
         const message = JSON.parse(String(raw)) as ServerMessage;
         if (message.t === "welcome")
-          resolve({ ws, first: (message.tasks ?? []).map((t) => t.title), suggested: (message.suggestions ?? []).map((x) => x.title), later, laterSuggested });
+          resolve({
+            ws,
+            badge: message.badge,
+            first: (message.tasks ?? []).map((t) => t.title),
+            suggested: (message.suggestions ?? []).map((x) => x.title),
+            later,
+            laterSuggested,
+          });
         if (message.t === "tasks") {
           later.push(message.tasks.map((t) => t.title));
           laterSuggested.push((message.suggestions ?? []).map((x) => x.title));
@@ -259,6 +275,7 @@ test("each device is sent only its person's tasks: when it connects, and wheneve
     const mine = await connect(ownDevice.token);
     const theirs = await connect(paired.token);
     assert.deepEqual([mine.first, theirs.first], [["Mine"], ["Hers"]]);
+    assert.deepEqual([mine.badge, theirs.badge], [0, 1], "the app icon's number comes with the welcome, each person's own");
     assert.deepEqual([mine.suggested, theirs.suggested], [[], ["Hers to consider"]]);
     // Her task changes: her device hears, his hears nothing.
     watch.tasks.update(hers.id, { title: "Hers, renamed" });

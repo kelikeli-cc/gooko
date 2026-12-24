@@ -5,6 +5,7 @@ import * as stylex from "@stylexjs/stylex";
 import { type DragEvent, useEffect, useState } from "react";
 import { mediaStyles } from "@/components/media.styles";
 import { IconArrowUpWall } from "@/icons/central";
+import { formatBytes } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 
@@ -54,7 +55,8 @@ export function useFileDrop(canAttach: boolean, onFiles: (files: FileList) => vo
   return { dragging: dragActive && canAttach, handlers };
 }
 
-export function FileDropOverlay() {
+/** `maxFileBytes`: what the server takes per file; not named while unknown. */
+export function FileDropOverlay({ maxFileBytes }: { readonly maxFileBytes: number }) {
   const t = useT();
   return (
     <div {...stylex.props(mediaStyles.dropOverlay)} aria-hidden="true">
@@ -64,7 +66,9 @@ export function FileDropOverlay() {
             <Icon icon={IconArrowUpWall} size={20} />
           </span>
           <b {...stylex.props(mediaStyles.dropHintTitle)}>{t("composer.attach")}</b>
-          <span {...stylex.props(mediaStyles.dropHintDesc)}>{t("composer.dropHint")}</span>
+          {Number.isFinite(maxFileBytes) && (
+            <span {...stylex.props(mediaStyles.dropHintDesc)}>{t("composer.dropHint", { max: formatBytes(maxFileBytes) })}</span>
+          )}
         </div>
       </div>
     </div>

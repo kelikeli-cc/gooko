@@ -11,10 +11,13 @@ import type { BrowserController } from "../browser-control.ts";
 import { clientError, type LocalText } from "../client-errors.ts";
 import type { ComputerController } from "../computer-control.ts";
 import { parseQueueMutation } from "../conversation-queue.ts";
+import { conversationRecords, RECORD_KINDS } from "../conversation-records.ts";
 import type { ConversationHost } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import type { Jobs } from "../jobs/jobs.ts";
 import type { KeepAwakeController } from "../keep-awake.ts";
+import type { MacApps } from "../mac-apps/helper.ts";
+import { handleMacAppsRequest } from "../mac-apps/requests.ts";
 import type { McpLive } from "../mcp/live.ts";
 import { handleMcpRequest } from "../mcp/requests.ts";
 import type { McpLoginManager } from "../mcp.ts";
@@ -25,7 +28,7 @@ import type {
   AssistantInfo,
   AutomationStatusResponse,
   ClientContext,
-  ConversationPrSummary,
+  PrBadge,
   PrInfo,
   RequestMethod,
   ScheduleInfo,
@@ -69,6 +72,7 @@ export interface GookoRequestContext {
   readonly firstModel: Pick<FirstModel, "choose" | "view">;
   readonly browser: BrowserController;
   readonly computer: Pick<ComputerController, "install" | "grant">;
+  readonly macApps: MacApps;
   readonly keepAwake: KeepAwakeController;
   readonly secrets: SecretVault;
   readonly syncingSessions: Set<string>;
@@ -87,7 +91,7 @@ export interface GookoRequestContext {
   readonly scheduleWarmRefill: (projectId: string) => void;
   readonly cancelWarmRefill: (projectId: string) => Promise<void>;
   readonly updatePrCache: (id: string, pr?: PrInfo) => void;
-  readonly prSummary: (id: string) => ConversationPrSummary | undefined;
+  readonly prSummary: (id: string) => PrBadge | undefined;
   readonly prFollow: Pick<PrFollower, "follows" | "setEnabled">;
   readonly buildSetupProgress: (row: ConversationRow, project?: Project, log?: string) => SetupProgress | undefined;
   readonly handleSetupAction: (id: string, action: "retry" | "skip" | "cancel") => Promise<{ ok: true; setup: string }>;
@@ -118,9 +122,10 @@ const AREAS: { readonly [A in Exclude<MethodArea, "connection">]: AreaHandler<A>
   projects: handleProjectRequest,
   routines: handleRoutineRequest,
   tasks: handleTaskRequest,
-  skills: (ctx, method, { params, client }) => handleSkillRequest(ctx.home, method, params, client),
+  skills: (ctx, method, { params, client }) => handleSkillRequest(ctx.home, method, params, client, () => ctx.store.accounts.listUsers().map((u) => u.id)),
   mcp: (ctx, method, { params, client }) => handleMcpRequest(ctx, method, params, client),
   settings: handleSettingsRequest,
+  macApps: handleMacAppsRequest,
   push: handlePushRequest,
   secrets: (ctx, method, { params, key, client }) => handleSecretRequest(ctx, method, params, key, client),
 };
@@ -147,8 +152,6 @@ export async function handleGookoRequest(
 async function handleCoreRequest(ctx: GookoRequestContext, method: MethodsIn<"core">, { params, client }: RequestCall): Promise<unknown> {
   const { str, bool, need } = makeParamHelpers(params);
   switch (method) {
-    case "list_assistants":
-      return { assistants: ctx.assistants() };
     case "save_assistant": {
       const assistant = await ctx.saveAssistant({
         id: str("id") || undefined,
@@ -257,6 +260,21 @@ async function handleCoreRequest(ctx: GookoRequestContext, method: MethodsIn<"co
         },
         ctx.prSummary,
       );
+    }
+    case "conversation_records": {
+      const conversation = need("conversation");
+      const kind = RECORD_KINDS.find((k) => k === params.kind);
+      if (!kind) throw new Error("conversation_records requires kind");
+      const num = (key: string) => (typeof params[key] === "number" && Number.isFinite(params[key]) ? params[key] : undefined);
+      return conversationRecords(ctx.store.searchIndex, {
+        conversationId: conversation,
+        kind,
+        query: str("query"),
+        sinceMs: num("sinceMs"),
+        untilMs: num("untilMs"),
+        cursor: str("cursor"),
+        limit: num("limit"),
+      });
     }
     case "history_around": {
       const conversation = need("conversation");

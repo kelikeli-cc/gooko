@@ -5,6 +5,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { defineTool, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { type BridgeAudience, bridgeTools } from "../src/shared/bridge-methods.ts";
 import { MEMORY_WORTH } from "../src/shared/memory-notes.ts";
 import { createAvatarTools } from "./avatar-tools.ts";
 import { formatBridgeJson, isFailedBridgeDetails, markBridgeDetails, serializeBridgeJson } from "./bridge-format.ts";
@@ -22,6 +23,7 @@ import { hintAtHistory } from "./history-hint.ts";
 import { createJobTools, tellEndedJobs } from "./job-tools.ts";
 import { stopLeakedToolCalls } from "./leaked-tool-call.ts";
 import { compactAfterRuns, setupLongTermMemory, thresholds } from "./long-term-memory.ts";
+import { createMacAppTools } from "./mac-app-tools.ts";
 import { registerMcpLoadout } from "./mcp-loadout.ts";
 import { createMcpTools } from "./mcp-tools.ts";
 import { type HandedNotes, idleNotesMessage, readNotesOnOwnerTurns } from "./notes-delivery.ts";
@@ -139,7 +141,7 @@ const requestUpdateTool = defineTool({
   // Asks the person: the model's own call, not a script's.
   exposure: "model-only",
   description:
-    "Ask your person to update the running Gooko server. A server run from a git checkout moves to the newest commit of the branch that checkout tracks; a server the Gooko app installed moves to the copy of the server inside the Gooko app on this Mac (a newer app brings a newer server). " +
+    "Ask your person to update the running Gooko server. A server run from a git checkout moves to the newest commit of the branch that checkout tracks; a server the Gooko app installed moves to the copy of the server inside the Gooko app on this Mac (a newer app brings a newer server); the server's own package moves to the newest release. " +
     "This only shows them a confirmation card with the current and target release; the update runs after they confirm it there, never from a command. " +
     "Use it when they ask to update Gooko itself. After calling it, end your turn; you get a note with the outcome after the restart.",
   parameters: Type.Object({}),
@@ -184,6 +186,8 @@ const json = (value: unknown) => formatBridgeJson(value);
 const secretTools = createSecretTools(host, json);
 const mcpTools = createMcpTools(host, json);
 const routineTools = createRoutineTools(host, json);
+
+const macAppTools = createMacAppTools(host, json);
 const taskTools = createTaskTools(host, json);
 
 const MAX_INLINE_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -213,7 +217,7 @@ const browserTools = [
     name: "browser_list_tools",
     label: "Browser tools",
     description:
-      "Discover tools for your person's own managed Chrome on the host Mac (their profile: website logins/cookies kept across sessions). Call with `names` to fetch exact parameter schemas for only the tools you need.",
+      "Discover tools for your person's own managed Chrome on the host computer (their profile: website logins/cookies kept across sessions). Call with `names` to fetch exact parameter schemas for only the tools you need.",
     parameters: Type.Object({
       names: Type.Optional(Type.Array(Type.String(), { description: "Optional tool names to inspect schemas for" })),
     }),
@@ -225,7 +229,7 @@ const browserTools = [
     name: "browser_call",
     label: "Browser action",
     description:
-      "Invoke a tool on your person's own managed Chrome on the host Mac (tabs, open, snapshot, screenshot, click, type, pointer, select, dialog, upload, download, motion, release_lease). Call browser_list_tools for parameter schemas; use open({ url, snapshot: true }) or snapshot({ screenshot: true }) to read page state in the same call.",
+      "Invoke a tool on your person's own managed Chrome on the host computer (tabs, open, snapshot, screenshot, click, type, pointer, select, dialog, upload, download, motion, release_lease). Call browser_list_tools for parameter schemas; use open({ url, snapshot: true }) or snapshot({ screenshot: true }) to read page state in the same call.",
     parameters: Type.Object({
       name: Type.String({ description: "Tool name from browser_list_tools" }),
       args: Type.Optional(Type.Record(Type.String(), Type.Unknown(), { description: "Tool arguments object" })),
@@ -241,7 +245,7 @@ const computerTools = [
     name: "computer_list_tools",
     label: "Computer tools",
     description:
-      "Discover local macOS desktop control tools via host-managed CuaDriver (the only entry for GUI input on the host Mac, which everyone on this Gooko shares: calls wait in turn; do not substitute osascript keystrokes, cliclick, or CGEvent scripts). Pass `names` to retrieve schemas for only the tools you need.",
+      "Discover local desktop control tools via host-managed CuaDriver (the only entry for GUI input on the host computer, which everyone on this Gooko shares: calls wait in turn; do not substitute osascript keystrokes, cliclick, or CGEvent scripts). Pass `names` to retrieve schemas for only the tools you need.",
     parameters: Type.Object({
       names: Type.Optional(Type.Array(Type.String(), { description: "Optional tool names to inspect schemas for" })),
     }),
@@ -253,7 +257,7 @@ const computerTools = [
     name: "computer_call",
     label: "Computer action",
     description:
-      "Invoke a host-managed CuaDriver desktop tool on the host Mac (list_windows, get_window_state: a window's accessibility tree and screenshot, get_desktop_state: a screenshot of the whole screen, run_steps, agent_display, set_window_frame, start_recording, stop_recording, click, set_value, type_text, hotkey, scroll, etc.). Prefer `run_steps` with native `observe: {}` for multi-step UI sequences, and `agent_display` + `set_window_frame` to run desktop apps on a 1:1 virtual display without disturbing the main screen.",
+      "Invoke a host-managed CuaDriver desktop tool on the host computer (list_windows, get_window_state: a window's accessibility tree and screenshot, get_desktop_state: a screenshot of the whole screen, run_steps, agent_display, set_window_frame, start_recording, stop_recording, click, set_value, type_text, hotkey, scroll, etc.). Prefer `run_steps` with native `observe: {}` for multi-step UI sequences, and `agent_display` + `set_window_frame` to run desktop apps on a 1:1 virtual display without disturbing the main screen.",
     parameters: Type.Object({
       name: Type.String({ description: "Tool name from computer_list_tools" }),
       args: Type.Optional(Type.Record(Type.String(), Type.Unknown(), { description: "Tool arguments object" })),
@@ -674,8 +678,12 @@ interface TurnContext {
  * slow-changing sections (live session state is fetched on demand via list_sessions and delivered via [Gooko notes]).
  */
 function registerTurnContext(pi: ExtensionAPI) {
-  const own = process.env.GOOKO_ASSISTANT_SKILLS_DIR;
-  const shared = process.env.GOOKO_SHARED_SKILLS_DIR;
+  const skillDirs = {
+    project: process.env.GOOKO_PROJECT_SKILLS_DIR,
+    own: process.env.GOOKO_ASSISTANT_SKILLS_DIR,
+    shared: process.env.GOOKO_SHARED_SKILLS_DIR,
+    builtin: process.env.GOOKO_BUILTIN_SKILLS_DIR,
+  };
   // A turn whose context did not come back keeps the last list of skills turned off.
   let disabled = new Set<string>();
   pi.on("before_agent_start", async (event, ctx) => {
@@ -685,7 +693,7 @@ function registerTurnContext(pi: ExtensionAPI) {
     if (answered && Array.isArray(context?.disabledSkillPaths)) disabled = new Set(context.disabledSkillPaths);
     const options = event.systemPromptOptions;
     if (answered && context?.workspace) applyWorkspaceContext(options, context.workspace);
-    options.skills = refreshSkills(options.skills, { own, shared, cwd: ctx.cwd }, skillsOff(disabled));
+    options.skills = refreshSkills(options.skills, { ...skillDirs, cwd: ctx.cwd }, skillsOff(disabled));
     if (answered && context && typeof context.memory === "string" && typeof context.projects === "string") {
       const sections = options.sections;
       if (context.owner) sections["gooko-person"] = `About your person (USER.md, shared with their assistants and coding sessions):\n${context.owner}`;
@@ -751,10 +759,16 @@ export default function gookoBridge(pi: ExtensionAPI) {
   if (process.env.GOOKO_COMPUTER_ENABLED !== "0") {
     for (const tool of computerTools) pi.registerTool(tool);
   }
+  // The Mac's own apps their owner turned on here (src/gooko/launch.ts), each tool where the table gives it.
+  const macApps = (process.env.GOOKO_MAC_APPS ?? "").split(",");
+  const allowed = bridgeTools(process.env.GOOKO_KIND as BridgeAudience);
+  for (const [app, tools] of Object.entries(macAppTools)) {
+    if (macApps.includes(app)) for (const tool of tools) if (allowed.includes(tool.name)) pi.registerTool(tool);
+  }
   // A person's own conversations; not background runs, which nobody watches.
   if (["main", "assistant", "session"].includes(process.env.GOOKO_KIND ?? "")) {
     setupSubagent(pi);
-    // Unified P4 background wake handler: claims all ready sources (notes, jobs, PR follow-up) synchronously while Pi is idle.
+    // Unified background wake handler: claims all ready sources (notes, jobs, PR follow-up) synchronously while Pi is idle.
     pi.registerCommand("gooko-wake", {
       description: "Gooko: claim and deliver pending background updates",
       handler: async (_args, ctx) => {

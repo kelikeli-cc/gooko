@@ -60,8 +60,8 @@ struct ComposerDraftStoreTests {
         store.applyRemoteDraft(conversation: "cleared-elsewhere", text: "from mac", updatedAt: clockMs - 1000)
 
         var pushed: [(String, String)] = []
-        store.cloudPusher = { conv, text, _, _ in
-            pushed.append((conv, text))
+        store.cloudPusher = { conv, draft in
+            pushed.append((conv, draft.text))
             return true
         }
 
@@ -98,8 +98,8 @@ struct ComposerDraftStoreTests {
 
         // Reconnect snapshot arrives with the older cloud copy; tombstone wins and pushes empty clear.
         var pushed: [(String, String)] = []
-        store.cloudPusher = { conv, text, _, _ in
-            pushed.append((conv, text))
+        store.cloudPusher = { conv, draft in
+            pushed.append((conv, draft.text))
             return true
         }
         store.applyRemoteSnapshot([
@@ -123,8 +123,8 @@ struct ComposerDraftStoreTests {
 
         let store = ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0, nowMs: { clockMs })
         var pushed: [(String, [String])] = []
-        store.cloudPusher = { _, text, _, files in
-            pushed.append((text, files.map(\.id)))
+        store.cloudPusher = { _, draft in
+            pushed.append((draft.text, (draft.files ?? []).map(\.id)))
             return true
         }
         store.setText("看这张", for: "main")
@@ -162,6 +162,32 @@ struct ComposerDraftStoreTests {
         loaded.uploadedFile = photo
         loaded.uploadProgress = 1
         #expect(waiting != loaded)
+    }
+
+    @Test("A failed file's copy goes with its attachment, however the draft is emptied")
+    func dropsTheCopiesOfFailedFiles() throws {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ComposerDraftStore(defaults: defaults, cloudDebounceMs: 0)
+
+        func stageFailed(for key: String) throws -> (id: UUID, copy: URL) {
+            let copy = FileManager.default.temporaryDirectory.appendingPathComponent("gooko-\(UUID().uuidString)")
+            try Data([1]).write(to: copy)
+            var item = StagedAttachment(name: "backup.zip", byteSize: 1)
+            item.error = "offline"
+            item.retryFile = copy
+            store.appendAttachment(item, for: key)
+            return (item.id, copy)
+        }
+        let removed = try stageFailed(for: "main")
+        store.removeAttachment(id: removed.id, for: "main")
+        let cleared = try stageFailed(for: "main")
+        store.clear(for: "main")
+        let unpaired = try stageFailed(for: "main")
+        store.clearAll()
+        for copy in [removed.copy, cleared.copy, unpaired.copy] {
+            #expect(!FileManager.default.fileExists(atPath: copy.path))
+        }
     }
 
     @Test("File storage persists across relaunches")

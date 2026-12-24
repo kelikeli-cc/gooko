@@ -3,6 +3,7 @@
 // and live appends so scrolling up to load earlier pages never re-renders already-mounted turns.
 
 import type { AssistantPart } from "../../../../../src/protocol.ts";
+import { isTallImage, TALL_IMAGE_BOX } from "../../../../../src/shared/file-preview.ts";
 
 export interface TurnMemoEntry {
   readonly id: string;
@@ -112,13 +113,13 @@ export function computeReservedImageBox(naturalWidth?: number, naturalHeight?: n
   if (!naturalWidth || !naturalHeight || naturalWidth <= 0 || naturalHeight <= 0) {
     return compact ? { width: 140, height: 156 } : { width: 280, height: 168 };
   }
-  const isTall = naturalHeight / naturalWidth > 3;
+  const isTall = isTallImage(naturalWidth, naturalHeight);
   if (compact) {
     if (isTall) return { width: 112, height: 156 };
     const scaledWidth = Math.round((naturalWidth * 156) / naturalHeight);
     return { width: Math.min(340, Math.max(48, scaledWidth)), height: 156 };
   }
-  if (isTall) return { width: 240, height: 240 };
+  if (isTall) return { width: TALL_IMAGE_BOX, height: TALL_IMAGE_BOX };
   const scale = Math.min(1, 480 / naturalWidth, 360 / naturalHeight);
   return {
     width: Math.max(48, Math.round(naturalWidth * scale)),

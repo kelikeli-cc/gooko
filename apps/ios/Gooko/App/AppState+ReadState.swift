@@ -30,14 +30,12 @@ extension AppState {
         guard connectionStatus == .connected else { return }
 
         let gen = markReadGeneration
-        var clearedAny = false
         for id in uniqueIds {
             var baseline: Double = 0
             if let idx = conversations.firstIndex(where: { $0.id == id }) {
                 baseline = conversations[idx].updatedAt
                 if conversations[idx].unread {
                     conversations[idx].unread = false
-                    clearedAny = true
                 }
             }
             if var existing = pendingMarkReads[id], existing.generation == gen {
@@ -47,9 +45,6 @@ extension AppState {
             } else {
                 pendingMarkReads[id] = PendingMarkRead(inFlight: 1, baselineUpdatedAt: baseline, generation: gen)
             }
-        }
-        if clearedAny {
-            syncPushBadgeCount()
         }
 
         for id in uniqueIds {
@@ -110,7 +105,6 @@ extension AppState {
             !conversations[idx].unread
         {
             conversations[idx].unread = true
-            syncPushBadgeCount()
         }
     }
 }
