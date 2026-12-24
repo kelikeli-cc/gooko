@@ -7,8 +7,7 @@ import os
 
 extension Duration {
     var totalMilliseconds: Int {
-        let secs = Double(components.seconds) + Double(components.attoseconds) / 1e18
-        return max(1, Int((secs * 1000).rounded()))
+        max(1, Int((self / .milliseconds(1)).rounded()))
     }
 }
 

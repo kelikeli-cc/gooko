@@ -99,7 +99,7 @@ enum AvatarArtRenderer {
         switch shape {
         case .path(let d, let fill):
             cg.setFillColor(color(fill).cgColor)
-            cg.addPath(path(d))
+            cg.addPath(SVGPathParser.parse(d))
             cg.fillPath()
         case .circle(let cx, let cy, let r, let fill):
             cg.setFillColor(color(fill).cgColor)
@@ -112,28 +112,6 @@ enum AvatarArtRenderer {
             cg.fillEllipse(in: CGRect(x: -rx, y: -ry, width: rx * 2, height: ry * 2))
             cg.restoreGState()
         }
-    }
-
-    /// `M x y`, `C x1 y1 x2 y2 x y`, `L x y` and `Z`, the commands the avatars use.
-    static func path(_ d: String) -> CGPath {
-        let path = CGMutablePath()
-        // A command letter may touch its first number ("M72 134 C74 …").
-        let spaced = d.replacingOccurrences(of: "([MCLZ])", with: " $1 ", options: .regularExpression)
-        var tokens = spaced.split(whereSeparator: { $0 == " " }).makeIterator()
-        func number() -> CGFloat { CGFloat(Double(tokens.next() ?? "0") ?? 0) }
-        func point() -> CGPoint { let x = number(); return CGPoint(x: x, y: number()) }
-        while let command = tokens.next() {
-            switch command {
-            case "M": path.move(to: point())
-            case "L": path.addLine(to: point())
-            case "C":
-                let c1 = point(), c2 = point()
-                path.addCurve(to: point(), control1: c1, control2: c2)
-            case "Z": path.closeSubpath()
-            default: continue
-            }
-        }
-        return path
     }
 
     nonisolated static func color(_ hex: String) -> UIColor {
