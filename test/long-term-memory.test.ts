@@ -1,7 +1,6 @@
 // Long-term conversations keep what they learned through compaction (extensions/long-term-memory.ts, src/memory/recall.ts).
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -26,7 +25,7 @@ test("a summary's `## To remember` lines go to memory/, once", () => {
   assert.deepEqual(rememberedLines(summary), ["- 2026-12-01 Bob 偏好深色主题", "- 2026-12-01 每周五发一次版"]);
   assert.deepEqual(rememberedLines("## To remember\n- (none)\n"), []);
   assert.deepEqual(rememberedLines("## Goal\nnothing to keep"), []);
-  const home = mkdtempSync(join(tmpdir(), "gooko-remember-"));
+  const home = scratch("remember");
   assert.equal(saveRemembered(home, rememberedLines(summary), "2026-12-01"), 2);
   assert.equal(saveRemembered(home, ["- 2026-12-01 Bob 偏好深色主题", "- 2026-12-02 新的一条"], "2026-12-02"), 1);
   const file = readFileSync(join(home, "memory", "conversation-notes.md"), "utf8");
