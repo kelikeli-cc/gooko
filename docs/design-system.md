@@ -56,7 +56,8 @@ button 6, a field 6 · 7 · 8 (sm · md · lg), a menu or select 12 with 8 on it
   Gooko's bubbles navy; an assistant's come from one hue, its avatar's or the one its person chose, made deep enough for
   white text in `src/shared/assistant-color.ts`. Nothing else in the window takes an assistant's color.
 - Badges: a normal state (connected, signed in, on, the default) gets no colored pill. At most one badge per row;
-  counts, paths and other details are plain muted text separated by `·`. Prefer a 6 px status dot and plain text
+  counts, paths and other details are plain muted text. Set them apart by their place first and by `·` only where they
+  must share a line: a page full of `·` reads as noise. Prefer a 6 px status dot and plain text
   (`components/StatusText.tsx`; `dot={false}` for a plain attribute) to a colored badge.
 
 **Neutral by default, on both clients.** A screen where nothing has stopped has no color in it but its links:

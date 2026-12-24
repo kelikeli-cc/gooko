@@ -28,7 +28,7 @@ try {
     build: { outDir: out, emptyOutDir: true, rolldownOptions: { input: { index: join(root, "scroll-lab.html") } } },
   });
   const electron = createRequire(import.meta.url)("electron");
-  const child = spawn(electron, [join(root, "scripts", "scroll-lab-runner.cjs")], {
+  const child = spawn(electron, [...(process.getuid?.() === 0 ? ["--no-sandbox"] : []), join(root, "scripts", "scroll-lab-runner.cjs")], {
     env: { ...process.env, LAB_DIST: out, LAB_SCENARIOS: only, ...(shots ? { LAB_SHOTS: shots } : {}) },
     // Chromium logs noise on stderr; LAB_VERBOSE=1 shows it.
     stdio: ["ignore", "pipe", process.env.LAB_VERBOSE ? "inherit" : "ignore"],
