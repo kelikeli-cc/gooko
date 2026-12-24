@@ -141,6 +141,10 @@ export function failedAnswer(model: Model<string>, errorMessage: string, aborted
   };
 }
 
+/** How a turn ended, as extensions are told. */
+export const outcomeOf = (answer: AssistantMessage | undefined) =>
+  answer?.stopReason === "error" || answer?.stopReason === "aborted" ? answer.stopReason : "completed";
+
 /** What Durable says of a run it did not ask the model in (no such model, nothing to answer). */
 export const unansweredBecause = ({ reason, detail }: SubmissionRecord & { readonly status: "unanswered" }) =>
   typeof detail === "string" ? detail : `The model was not asked: ${reason}`;
