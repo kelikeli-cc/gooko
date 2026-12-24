@@ -34,7 +34,7 @@ import { cutOffResults, endLeftover, goOnNote, isUnfinished } from "./cut-off.ts
 import { fitPrompt, fitResult } from "./images.ts";
 import { Instructions } from "./instructions.ts";
 import { Loadout, type ToolChoice } from "./loadout.ts";
-import { MessageQueue, type Queued, WaitingDoc } from "./message-queue.ts";
+import { MessageQueue, type Queued, triggerOf, WaitingDoc } from "./message-queue.ts";
 import { ModelChoice } from "./model-choice.ts";
 import { customEntry, customInput, type Input, inputDraft } from "./notes.ts";
 import { type OpenedStore, observe, openStore } from "./opened-store.ts";
@@ -165,7 +165,6 @@ export class Session {
       },
       fit: (content) => fitResult(content, core),
       resting: () => this.restsOn !== undefined,
-      mayRest: () => !this.#stopped && this.#queue.items.length === 0,
       rest: (callId) => this.#rest(callId),
       goesOn: () => this.#rests.goesOn(),
       answeredAt: () => this.#core.lastMessage("assistant")?.timestamp ?? Date.now(),
@@ -365,6 +364,11 @@ export class Session {
     const run = this.#run;
     if (!run) return;
     this.#rests.begin(run, callId);
+    // Stopped, or a message waits: the question's call ends like the others, and the turn goes on from there.
+    if (this.#stopped || this.#queue.items.length > 0) {
+      this.#rests.leave();
+      return void this.#rests.wake(false).catch(this.#core.onProblem);
+    }
     this.#run = undefined;
     this.#calls.endRound();
     this.#answers.settled();
@@ -742,12 +746,7 @@ export class Session {
 
   #startQueued(left: Queued, onStarted?: () => void): Promise<void> {
     this.#queue.take(left);
-    return this.#start(
-      "custom" in left
-        ? { messageType: "custom", message: left.custom }
-        : { messageType: "user", prompt: left.text, ...(left.images ? { images: [...left.images] } : {}) },
-      onStarted,
-    );
+    return this.#start(triggerOf(left), onStarted);
   }
 
   #becameIdle(): void {

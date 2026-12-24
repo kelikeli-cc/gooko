@@ -1,9 +1,9 @@
 // What a conversation of an agent keeps for the process after this one (src/agent/session.ts): the messages that wait
 // for the running turn, and a turn that rests on a question to the person.
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdtempSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { agentLab, until } from "./fixtures/agent-lab.ts";
@@ -154,6 +154,50 @@ test("a message that waits when a question runs out of time is answered at once"
   await over;
   assert.deepEqual(lab.said().slice(2), ["toolResult: no answer yet", "user: and this?", "assistant: ok"]);
   assert.equal(lab.session.restsOn, undefined);
+});
+
+/** A question that ran out of time while a command of the same answer still runs. */
+async function askedBesideACommand() {
+  const [asked, late] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+  const { extension } = asking([], () => {
+    asked.resolve();
+    return late.promise;
+  });
+  const command = { id: "slow", name: "bash", arguments: { command: "until [ -e go ]; do sleep 0.02; done; echo went" } };
+  const lab = await agentLab({ replies: [{ calls: [...ASK.calls, command] }], extension });
+  const { over } = lab.send("which branch?");
+  await asked.promise;
+  late.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  return { lab, over, go: () => writeFileSync(join(dirname(lab.file), "work", "go"), "") };
+}
+
+test("a question beside a command is rested on once the command is done", async () => {
+  const { lab, go } = await askedBesideACommand();
+  assert.equal(settled(lab), 0);
+  go();
+  await until(() => settled(lab) === 1);
+  assert.equal(lab.session.restsOn, "ask");
+});
+
+test("a message sent while a command beside a question runs is answered when the command is done", async () => {
+  const { lab, over, go } = await askedBesideACommand();
+  assert.equal(await lab.send("just use main").became, "queued");
+  go();
+  await over;
+  assert.deepEqual(lab.said().slice(2, 4).toSorted(), ["toolResult: no answer yet", "toolResult: went\n"]);
+  assert.deepEqual(lab.said().slice(4), ["assistant: ok", "user: just use main", "assistant: ok"]);
+  assert.equal(lab.session.restsOn, undefined);
+});
+
+test("Stop during a command beside a question ends the turn, which does not rest", async () => {
+  const { lab, over } = await askedBesideACommand();
+  await lab.session.stop();
+  await over;
+  assert.equal(lab.session.restsOn, undefined);
+  assert.equal(lab.said().at(-1), "assistant: Request was aborted");
+  const end = lab.events.find(({ type }) => type === "agent_settled");
+  assert.deepEqual(end, { type: "agent_settled", aborted: true });
 });
 
 test("messages that waited when the process died are answered in the next one, as they were last arranged", async () => {

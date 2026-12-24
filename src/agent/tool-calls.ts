@@ -27,11 +27,9 @@ export interface ToolCallHost {
   step(step: ToolStep): Promise<void>;
   /** A turn rests on a question: the process is there, the turn is not running. */
   resting(): boolean;
-  /** Whether the turn may end on a question now, with nothing else to do in it. */
-  mayRest(): boolean;
   /** The calls that are left all wait for the person. */
   rest(callId: string): void;
-  /** Resolves when a turn that rests ends: true when it goes on with the call, false when something else comes first. */
+  /** What a parked call wakes to: true, the turn goes on with it; false, something else comes first. */
   goesOn(): Promise<boolean>;
   /** When the last answer came, with the calls that run now. */
   answeredAt(): number;
@@ -72,7 +70,7 @@ class Round {
   readonly #calls: readonly ToolCall[];
   readonly #prepared: ReadonlyMap<string, PromiseWithResolvers<void>>;
   readonly #oneByOne: boolean;
-  readonly results = new Map<string, ToolExecutionResult>();
+  readonly #results = new Map<string, ToolExecutionResult>();
   readonly #parked = new Set<string>();
 
   constructor(calls: readonly ToolCall[], oneByOne: boolean) {
@@ -104,9 +102,18 @@ class Round {
     this.#parked.add(id);
   }
 
+  result(id: string): ToolExecutionResult | undefined {
+    return this.#results.get(id);
+  }
+
+  ended(id: string, result: ToolExecutionResult): void {
+    this.#parked.delete(id);
+    this.#results.set(id, result);
+  }
+
   /** The question all of it waits for, once nothing else of it runs. */
   get restsOn(): string | undefined {
-    return this.#parked.size + this.results.size === this.#calls.length ? [...this.#parked][0] : undefined;
+    return this.#parked.size + this.#results.size === this.#calls.length ? [...this.#parked][0] : undefined;
   }
 
   async allPrepared(): Promise<void> {
@@ -205,7 +212,7 @@ export class ToolCalls {
       : await this.#execute(tool, call, prepared.args, undefined, this.#host.signal(), (partialResult) =>
           this.#host.step({ type: "tool_execution_update", ...step, args: call.arguments, partialResult }),
         );
-    if (!("waits" in outcome.result) || !round.mayPark || !this.#host.mayRest()) return this.#finish(round, call, outcome);
+    if (!("waits" in outcome.result) || !round.mayPark) return this.#finish(round, call, outcome);
     round.park(id);
     this.#maybeRest(round);
     return park(id, { since: Date.now() - (outcome.durationMs ?? 0), outcome });
@@ -235,7 +242,7 @@ export class ToolCalls {
       ...(usage ? { usage } : {}),
       ...(result.terminate ? { control: { terminate: true } } : {}),
     } satisfies ToolExecutionResult;
-    round.results.set(call.id, stored);
+    round.ended(call.id, stored);
     this.#maybeRest(round);
     return stored;
   }
@@ -255,7 +262,7 @@ export class ToolCalls {
         diagnostics: [],
       };
     const round = this.#round;
-    const known = round.results.get(call.id);
+    const known = round.result(call.id);
     if (known) return { ...known, diagnostics: [] };
     await round.turnOf(call.id);
     await this.#host.step({ type: "tool_execution_start", toolCallId: call.id, toolName: call.name, args: call.arguments });

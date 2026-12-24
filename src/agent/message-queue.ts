@@ -22,6 +22,12 @@ type Kept = Said & { readonly id: string };
 const idOf = (item: Queued) => ("custom" in item ? undefined : item.id);
 const isKept = (item: Queued | undefined): item is Kept => item !== undefined && idOf(item) !== undefined;
 
+/** A run that begins with it. */
+export const triggerOf = (item: Queued) =>
+  "custom" in item
+    ? { messageType: "custom" as const, message: item.custom }
+    : { messageType: "user" as const, prompt: item.text, ...(item.images ? { images: [...item.images] } : {}) };
+
 export const WaitingDoc = defineDoc<{ items: JsonObject[] }>({
   kind: "gooko.waiting",
   version: 1,
