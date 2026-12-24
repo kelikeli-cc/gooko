@@ -142,7 +142,7 @@
     "row": "Status badge in a sidebar task row",
     "search": "Global command/search palette",
     "secrets": "Settings → Secrets and secret authorization dialogs",
-    "serverUpdate": "Settings → Updates & about: Gooko server update card, confirmation, and step labels",
+    "serverUpdate": "Settings → Updates & about: the server's row in the Updates card, its confirmation and step labels",
     "session": "A task's header and details drawer (changes, branch, commits, PR, workspace)",
     "settings": "Settings sidebar groups, page titles, general/appearance/model/project/usage/device settings",
     "setup": "First-run guided setup steps (Git tools, network proxy, model sign-in, test message) and checklist",
@@ -151,7 +151,7 @@
     "status": "Top connection status indicator",
     "tasks": "Tasks page, and what a task's own header says of it: open tasks grouped by where they stand, what waits to be started, and what is done",
     "tool": "Tool call detail box (arguments, result, status, copy buttons)",
-    "update": "Settings → Updates & about: desktop app update card and update banner"
+    "update": "Settings → Updates & about: the Updates card (the desktop app's and the server's rows) and the update banner"
   },
   "terms": {
     "assistant": {
@@ -671,7 +671,7 @@
     "tasks.saveFromMessage": "Menu item on selected text: open the new task dialog with its text"
   },
   "thisComputer": [
-    "about.appUpdateHere",
+    "update.desktopHere",
     "automation.hostLocalHint",
     "devices.disconnectConfirmOffline",
     "devices.disconnectConfirmOnline",

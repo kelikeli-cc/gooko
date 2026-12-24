@@ -315,8 +315,7 @@ export interface MessageParams {
   "secrets.lastUsedAt": { readonly time: string | number };
   "secrets.deleteConfirmTitle": { readonly name: string | number };
   "serverUpdate.behind": { readonly count: number };
-  "serverUpdate.behindApp": { readonly release: string | number };
-  "serverUpdate.behindRelease": { readonly release: string | number };
+  "serverUpdate.behindApp": { readonly from: string | number; readonly to: string | number };
   "serverUpdate.unavailable": { readonly reason: string | number };
   "serverUpdate.confirmTitle": { readonly commit: string | number };
   "serverUpdate.confirmBody": { readonly count: number; readonly current: string | number };
@@ -332,8 +331,9 @@ export interface MessageParams {
   "serverUpdate.needsHost": { readonly error: string | number };
   "serverUpdate.commitCount": { readonly count: number };
   "serverUpdate.notStarted": { readonly error: string | number };
-  "update.currentBuild": { readonly build: string | number; readonly version: string | number };
-  "update.newBuildReady": { readonly build: string | number; readonly version: string | number };
+  "update.serverOn": { readonly host: string | number };
+  "update.versionStatus": { readonly status: string | number; readonly version: string | number };
+  "update.versionArrow": { readonly from: string | number; readonly to: string | number };
   "update.downloadingPct": { readonly pct: string | number };
   "chat.step.running.saveTask": { readonly target: string | number };
   "chat.step.done.saveTask": { readonly target: string | number };
@@ -371,10 +371,9 @@ export interface MessageParams {
   "automation.setup.descRemote": { readonly host: string | number };
   "project.onHost": { readonly host: string | number };
   "project.chooseOnHost": { readonly host: string | number };
-  "about.serverUpdateOn": { readonly host: string | number };
   "about.statusOn": { readonly host: string | number };
   "about.commandsOn": { readonly host: string | number };
-  "serverUpdate.behindAppRemote": { readonly host: string | number; readonly release: string | number };
+  "serverUpdate.behindAppRemote": { readonly from: string | number; readonly host: string | number; readonly to: string | number };
   "setup.modelDescRemote": { readonly host: string | number };
   "setup.networkDescRemote": { readonly host: string | number };
   "setup.networkWhySystemRemote": { readonly host: string | number };

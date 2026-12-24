@@ -62,8 +62,8 @@ gooko-server update                 # to the newest release, when no conversatio
 gooko-server devices                # and: revoke <id>
 ```
 
-Settings → Updates & about → Server update updates it from a paired device. Either way the new release is downloaded
-beside the running one, checked, started once on a copy of the data, and switched to; when it does not come up, the
+**Update** beside the server in Settings → Updates & about updates it from a paired device. Either way the new
+release is downloaded beside the running one, checked, started once on a copy of the data, and switched to; when it does not come up, the
 release before is put back ([update.md](update.md#the-standalone-server)). Running the installer again repairs an install.
 
 Settings go in `~/.gooko/server/gooko.env`, one `KEY=value` per line
