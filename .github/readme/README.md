@@ -15,7 +15,7 @@ the pictures soon after, in this order: opening a conversation clears its unread
 
 | File | Page | State | Theme |
 |---|---|---|---|
-| `chat-light.png` | Desktop, Gooko's conversation | As it opens, scrolled to the end: the plan, the result card and the last reply in view | Light |
+| `chat-light.png` | Desktop, Gooko's conversation | As it opens, scrolled to the end: the fixed bug, the partner's message and the last reply in view | Light |
 | `chat-dark.png` | The same | The same, nothing moved | Dark |
 | `tasks.png` | Desktop, For you | The first tab, pointer outside the window | Light |
 | `session.png` | Desktop, Fix Safari export | The sidebar on the right open on **Branch**: PR #128 and its passed checks | Light |

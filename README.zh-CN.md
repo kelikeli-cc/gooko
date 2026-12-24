@@ -14,7 +14,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/readme/zh-CN/chat-dark.png">
-    <img src=".github/readme/zh-CN/chat-light.png" alt="Mac 上的 Gooko：左边是助手和任务，右边的对话里有一份发布计划" width="960">
+    <img src=".github/readme/zh-CN/chat-light.png" alt="Mac 上的 Gooko：左边是助手和任务，右边的对话里有修好的 bug，也有家人捎来的话" width="960">
   </picture>
 </p>
 -->
@@ -43,7 +43,7 @@ Gooko 把私人助手和编程智能体放在一台常开的电脑上，你在�
 
 <!-- Waiting for its picture, see .github/readme/README.md
 <p align="center">
-  <img src=".github/readme/zh-CN/tasks.png" alt="任务列表：三件事等你回答或审阅，一条新回复，一个任务正在进行" width="800">
+  <img src=".github/readme/zh-CN/tasks.png" alt="任务列表：三件事等你回答或审阅，一条新回复，两条建议，一个任务正在进行" width="800">
 </p>
 -->
 
