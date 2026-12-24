@@ -92,11 +92,11 @@
 "settings.thisDevice" = "本机";
 "settings.renameDevice.title" = "重命名设备";
 "settings.renameDevice.placeholder" = "设备名称";
-"export.title" = "导出你的数据";
+"export.title" = "导出数据";
 "export.withFiles" = "包含图片和文件";
 "export.action" = "导出…";
-"export.hint" = "把对话、任务、助手的记忆和项目笔记存成一个 ZIP：Markdown 方便阅读，JSON 供程序处理。里面有私人内容，请妥善保管。已保存的密钥和登录信息不会导出。";
-"export.keepOpen" = "完成前请保持 Gooko 打开。";
+"export.hint" = "将你的对话、任务、助手记忆和项目笔记导出为 ZIP，不包含已保存的密钥和登录信息";
+"export.keepOpen" = "完成前请保持 Gooko 打开";
 "export.unsupported" = "更新服务端后才能导出数据";
 "export.failedHttp" = "导出失败（HTTP %lld）";
 "settings.repair.button" = "重新配对…";

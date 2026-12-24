@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings → Export your data: everything the server keeps for this person as one ZIP, to save or send with the share
+/// Settings → Export data: everything the server keeps for this person as one ZIP, to save or send with the share
 /// sheet. The download shows its progress and Cancel in the sheet every file has (`HostFileOpener`).
 struct DataExportView: View {
     let appState: AppState

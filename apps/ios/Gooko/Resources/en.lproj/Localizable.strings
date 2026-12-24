@@ -92,11 +92,11 @@
 "settings.thisDevice" = "This device";
 "settings.renameDevice.title" = "Rename device";
 "settings.renameDevice.placeholder" = "Device name";
-"export.title" = "Export your data";
+"export.title" = "Export data";
 "export.withFiles" = "Include pictures and files";
 "export.action" = "Export…";
-"export.hint" = "Saves your chats, tasks, assistants’ memory and project notes in one ZIP: Markdown to read, JSON for programs. It holds private content, so keep it safe. Saved secrets and sign-ins aren’t exported.";
-"export.keepOpen" = "Keep Gooko open until it’s done.";
+"export.hint" = "Exports your chats, tasks, assistant memory, and project notes as a ZIP. Saved secrets and sign-ins aren’t included.";
+"export.keepOpen" = "Keep Gooko open until it’s done";
 "export.unsupported" = "Update the server to export your data";
 "export.failedHttp" = "Couldn’t export (HTTP %lld)";
 "settings.repair.button" = "Pair again…";
