@@ -18,12 +18,10 @@ struct ChatFileMarkShapes: Decodable, Sendable {
     /// The mark as one shape to fill, its line at full width; nil for a kind that is not a file's.
     func path(for kind: String) -> CGPath? {
         guard let mark = marks[kind] else { return nil }
-        let shape = CGMutablePath()
-        shape.addPath(
-            SVGPathParser.parse(mark.line).copy(
-                strokingWithWidth: strokeWidth, lineCap: .round, lineJoin: .round, miterLimit: 10))
-        if let fill = mark.fill { shape.addPath(SVGPathParser.parse(fill)) }
-        return shape
+        let line = SVGPathParser.parse(mark.line).copy(
+            strokingWithWidth: strokeWidth, lineCap: .round, lineJoin: .round, miterLimit: 10)
+        // A union: in one path, a part drawn the other way round than the line leaves a gap where they overlap.
+        return mark.fill.map { line.union(SVGPathParser.parse($0)) } ?? line
     }
 }
 
