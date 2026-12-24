@@ -410,7 +410,8 @@ export class Gooko {
         // A disabled person's conversations take no new work (wake-ups, routines, notes); stopping still works.
         if (cmd.type !== "abort" && this.#store.accounts.user(this.#store.conversation(id)?.userId ?? "")?.status === "disabled") return REFUSALS.disabled;
         if (actor.kind === "owner" || actor.kind === "assistant") this.#consecutiveErrorWakes.delete(id);
-        if (actor.kind === "assistant" && cmd.type !== "abort") this.#batches.prompted(this.#store.conversation(id), actor.conversationId);
+        if (actor.kind === "assistant" && cmd.type !== "abort")
+          this.#batches.prompted(this.#store.conversation(id), actor.conversationId, cmd.type === "steer" && host.isRunning(id));
         return undefined;
       },
       ownMessage: (row, message) => this.tasks.personWrote(row, message),

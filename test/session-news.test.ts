@@ -244,6 +244,40 @@ test("delegated results wait only for the work handed out in the same turn", asy
   assert.deepEqual(h.wakes, [], "a was not what b waits for");
 });
 
+test("a word steered into running work leaves it in the batch it was handed out in", async (t) => {
+  const root = scratch("session-news-steer");
+  const h = harness(root);
+  t.after(async () => {
+    await h.gooko.stop();
+    await h.gooko.dispose();
+    h.store.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+  const steer = (id: string) => h.dialog(TEST_MAIN, "send_to_session", { session: id, message: `note for ${id}`, mode: "steer" });
+  for (const id of ["long", "idle", "new"]) session(h.store, id);
+  await h.dialog(TEST_MAIN, "send_to_session", { session: "long", message: "do long" });
+  h.running.add("long");
+  h.settle(TEST_MAIN, { actors: [{ kind: "owner" }] });
+
+  // The next turn hands out new, and tells long about it.
+  await steer("long");
+  await h.dialog(TEST_MAIN, "send_to_session", { session: "new", message: "do new" });
+  h.settle(TEST_MAIN, { actors: [{ kind: "owner" }] });
+  h.store.appendEntries("new", [reply("new done")]);
+  h.settle("new", { actors: [GOOKO] });
+  assert.deepEqual(h.wakes, [TEST_MAIN], "new does not wait for long");
+  h.wakes.length = 0;
+  h.store.markNotesDelivered(((await h.dialog(TEST_MAIN, "notes", {})) as { ids: number[] }).ids); // the wake-up's turn
+
+  // Steering one that does not run starts a turn of it: work of this batch.
+  h.store.appendEntries("new", [reply("new again")]);
+  await steer("idle");
+  await h.dialog(TEST_MAIN, "send_to_session", { session: "new", message: "do more" });
+  h.running.add("idle");
+  h.settle("new", { actors: [GOOKO] });
+  assert.deepEqual(h.wakes, [], "new waits for idle");
+});
+
 test("delegated work that waits for a background command reports once that command's turn is done", async (t) => {
   const root = scratch("session-news-job");
   const h = harness(root);

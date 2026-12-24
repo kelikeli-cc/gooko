@@ -53,10 +53,13 @@ export class DelegationBatches {
 
   /**
    * `delegator` prompted `target`: work handed out when the prompt reports back to it (send_to_session and
-   * send_to_assistant arm that before they send).
+   * send_to_assistant arm that before they send). One steered into the run in progress (`joinsRun`) adds to the work
+   * `target` has, which stays in the batch it was handed out in: what is handed out now does not wait for it.
    */
-  prompted(target: ConversationRow | undefined, delegator: string): void {
-    if (target?.followUp && target.ownerConversation === delegator) this.delegated(target.id, delegator);
+  prompted(target: ConversationRow | undefined, delegator: string, joinsRun: boolean): void {
+    if (!target?.followUp || target.ownerConversation !== delegator) return;
+    if (joinsRun && this.#batchOf.get(target.id)?.startsWith(`${delegator}#`)) this.#replied.get(target.id)?.delete(delegator);
+    else this.delegated(target.id, delegator);
   }
 
   /** The others handed work in the same turn as `id`. */

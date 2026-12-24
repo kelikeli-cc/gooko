@@ -122,8 +122,8 @@ of asking a model.
   result carries it (`tellEndedJobs`, `extensions/job-tools.ts`), and a turn with nothing left to do can wait for one
   with `job_status` (`wait_seconds`, `src/jobs/wait.ts`).
 - **Waking assistants**: a session an assistant started and asked to report back writes an action note when it stops
-  (work handed out in one turn waits for the rest of that turn's, at most 10 minutes), and so does a session reply that
-  names it with @; `BackgroundPump` wakes the assistant when ready. Notes that do not wake (a session failed to start,
+  (work handed out in one turn waits for the rest of that turn's, at most 10 minutes; a word steered into work already
+  running does not make it part of this turn's), and so does a session reply that names it with @; `BackgroundPump` wakes the assistant when ready. Notes that do not wake (a session failed to start,
   a stop it was waiting on) wait for the person's next message. A note on how a run ended also carries a card for the
   person, the run's reply and screenshots as the desktop shows them, so the assistant adds only what the card does not
   say (`src/sessions/result-cards.ts`). Notes are brought up to date when claimed: one the person overtook by talking
