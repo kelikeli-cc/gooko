@@ -19,7 +19,7 @@ import { type FileObject, type GookoClient, useClient } from "../../client.ts";
 import { shortHome } from "../../format.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
-import { clampThinking, type ModelChoices, toLevel, toPicker } from "../../models.ts";
+import { type ModelChoices, toLevel, toPicker } from "../../models.ts";
 import { useRefusedFiles } from "../useRefusedFiles.ts";
 import { buildCreateSessionWorktreeParams, initialRunOptions, NewTaskBranchControls, type ProjectRunOptions } from "./NewTaskBranchControls.tsx";
 import { newTaskPillStyles } from "./newTaskPill.styles.ts";
@@ -332,11 +332,7 @@ export function NewTaskDialog({
               <ModelPicker
                 models={models.models}
                 value={selectedModel}
-                onChange={(id) => {
-                  setModel(id);
-                  const nextModel = models.models.find((m) => m.id === id);
-                  setThinking((prev) => clampThinking(prev ?? models.thinking, nextModel));
-                }}
+                onChange={setModel}
                 thinking={picker.thinking}
                 onThinkingChange={(on) => setThinking(toLevel(on, picker.effort, selectedPickerModel))}
                 effort={picker.effort}

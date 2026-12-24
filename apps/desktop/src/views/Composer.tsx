@@ -31,7 +31,7 @@ import { type DraftAttachment, draftStore, isHeicFile, isImageFile, joinDraft, r
 import { fileResolver, isRenderableInlineImageMime, isVideoMime, type UploadOptions } from "../files/resolver.ts";
 import { useT } from "../i18n.ts";
 import { Icon, IconStopFill } from "../icon.tsx";
-import { clampThinking, type ModelChoices, toLevel, toPicker } from "../models.ts";
+import { type ModelChoices, toLevel, toPicker } from "../models.ts";
 import { composerStyles } from "./Composer.styles.ts";
 import { ComposerAttachments } from "./ComposerAttachments.tsx";
 import { ComposerAttachTrigger } from "./ComposerAttachTrigger.tsx";
@@ -75,7 +75,8 @@ export interface ComposerProps {
   models: ModelChoices;
   model?: string;
   thinking?: string;
-  onModel?: (model: string, thinking: string) => void;
+  /** Without `thinking`, the level chosen before stays the chosen one, whatever this model can. */
+  onModel?: (model: string, thinking?: string) => void;
   /** Optional upload handler; when provided, enables + file picker, paste screenshots, and attachment chips. */
   onUploadFile?: (file: File, options: UploadOptions) => Promise<FileObject>;
   /** Optional handler to open the out-of-band secret injection dialog from the + menu. */
@@ -677,15 +678,7 @@ export const Composer = memo(function Composer({
                   models={models.models}
                   value={current}
                   returnFocus={() => focusInput()}
-                  onChange={(id) => {
-                    onModel(
-                      id,
-                      clampThinking(
-                        thinking,
-                        models.models.find((m) => m.id === id),
-                      ),
-                    );
-                  }}
+                  onChange={(id) => onModel(id)}
                   thinking={picker.thinking}
                   onThinkingChange={(on) => {
                     onModel(current, toLevel(on, picker.effort, currentModel));
