@@ -561,11 +561,12 @@ export class Session {
     const end = (submission: Submission | undefined) => Promise.race([submission?.wait(ctx), run.rested.promise]);
     let last: Awaited<ReturnType<typeof end>>;
     for (const id of inputs) last = await end(await this.#harness.submission(id, ctx));
-    // A message handed over between two requests may have had to begin anew, where a tool ended the round for good.
-    for (const { submission, input } of run.asked.splice(0)) {
-      last = await end(submission);
+    // A message handed over between two requests may have had to begin anew, where a tool ended the round for good. While
+    // it is answered another may be handed over.
+    for (let asked = run.asked.shift(); asked; asked = run.asked.shift()) {
+      last = await end(asked.submission);
       // Withdrawn by a Stop before it had its place.
-      if (last?.status === "unanswered" && last.entry === undefined) await this.#core.append(inputDraft(input));
+      if (last?.status === "unanswered" && last.entry === undefined) await this.#core.append(inputDraft(asked.input));
     }
     run.busy = false;
     return last ?? undefined;

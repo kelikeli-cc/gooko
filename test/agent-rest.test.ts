@@ -216,6 +216,42 @@ for (const sent of ["just use main", "/compact"])
     assert.equal(lab.session.isStreaming, false);
   });
 
+test("Stop leaves a follow-up waiting when two steers in a row each ended a question", async () => {
+  const open = new Map<string, () => void>();
+  const question = (id: string) => ({ calls: [{ id, name: "ask_user", arguments: {} }] });
+  const lab = await agentLab({
+    replies: [question("first"), question("second"), { hangs: true }],
+    extension: (pi) =>
+      pi.registerTool({
+        name: "ask_user",
+        label: "Ask",
+        description: "Asks",
+        parameters: { type: "object", properties: {} } as never,
+        execute: async (id) => {
+          // Called again to say what the question ends with.
+          if (!open.has(id)) await new Promise<void>((resolve) => open.set(id, resolve));
+          return waits("no answer yet");
+        },
+      }),
+  });
+  const { over } = lab.send("which branch?");
+  await until(() => open.has("first"));
+  await lab.send("then tell me").became;
+  for (const [id, text] of [
+    ["first", "use main"],
+    ["second", "no, use dev"],
+  ] as const) {
+    await until(() => open.has(id));
+    await lab.send(text, { queue: { id: text, mode: "steer" } }).became;
+    open.get(id)!();
+  }
+  await until(() => lab.requests.length === 3);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  await lab.session.stop();
+  await over;
+  assert.deepEqual(await lab.session.clearQueue(), [{ id: "then tell me", mode: "followUp" }]);
+});
+
 test("a message that waits when a question runs out of time is answered at once", async () => {
   const late = Promise.withResolvers<void>();
   const { asked, extension } = asking([], late.promise);
