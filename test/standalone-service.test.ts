@@ -2,7 +2,7 @@
 // command it starts (scripts/gooko-server.sh) and the installer (scripts/install-server.sh).
 import assert from "node:assert/strict";
 import { type SpawnSyncReturns, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -101,7 +101,8 @@ test("the unit starts a home whose path has characters systemd reads as its own"
 });
 
 test("the command finds its package through its link, and reads gooko.env as the service does", () => {
-  const root = scratch("service-launcher");
+  // The launcher says where it really is: a Mac's temporary folder is reached through a link.
+  const root = realpathSync(scratch("service-launcher"));
   const files = join(root, "a package");
   mkdirSync(join(files, "server"), { recursive: true });
   copyFileSync(script("gooko-server.sh"), join(files, "gooko-server"));
