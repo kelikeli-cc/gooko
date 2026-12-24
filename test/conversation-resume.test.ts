@@ -1,0 +1,207 @@
+// A turn whose agent or server died goes on by itself (src/conversation-resume.ts), against a scripted agent
+// (test/fixtures/fake-agent.mjs): when it does, when it must not, and what whoever waits for the turn hears of it.
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { type TestContext, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { MAX_RESUMES } from "../src/conversation-resume.ts";
+import { ConversationHost, type SettledRun } from "../src/conversations.ts";
+import { gookoHome, prepareHome } from "../src/home.ts";
+import { scratch, TEST_USER, testStore } from "./helpers.ts";
+
+const FAKE_AGENT = fileURLToPath(new URL("./fixtures/fake-agent.mjs", import.meta.url));
+
+/** `goOn`: what an agent does with a turn it takes up. */
+function lab(t: TestContext, goOn: "answer" | "hold" | "crash" | "nothing left" = "answer", kind: "assistant" | "session" | "run" = "session") {
+  const dir = scratch("resume");
+  const home = gookoHome({ GOOKO_HOME: dir });
+  prepareHome(home);
+  const store = testStore(join(dir, "app.sqlite"));
+  const settled: SettledRun[] = [];
+  const running: boolean[] = [];
+  const hosts: ConversationHost[] = [];
+  const server = () => {
+    const host = new ConversationHost(home, store, {
+      model: "test/mock",
+      stopTimeoutMs: 300,
+      prepare: async (_argv, env) => ({ argv: [process.execPath, FAKE_AGENT], env: { ...env, FAKE_AGENT_GO_ON: goOn } }),
+    });
+    host.setHooks({ settled: (_row, run) => settled.push(run), runningChanged: (id) => running.push(host.isRunning(id)) });
+    hosts.push(host);
+    return host;
+  };
+  const host = server();
+  host.create("c1", kind, dir, "", TEST_USER);
+  t.after(async () => {
+    for (const each of hosts) await each.drainAll(1000);
+    store.close();
+  });
+  let sent = 0;
+  return {
+    store,
+    settled,
+    running,
+    host,
+    /** The next server, on the same data. */
+    server,
+    send: (to: ConversationHost, message: string, type: "prompt" | "follow_up" = "prompt") => to.command(`k${++sent}`, "c1", { type, message }),
+    /** Sends a message whose turn does not end by itself, until it is stored. */
+    async begins(message = "hold") {
+      assert.equal((await host.command(`k${++sent}`, "c1", { type: "prompt", message })).t, "ack");
+      await until(() => said().includes(message), "the message to be stored");
+    },
+    said,
+    open: () => store.openTurns.all().map(({ conversationId }) => conversationId),
+  };
+
+  function said(): string[] {
+    return store.entries("c1", 200).flatMap(({ entry }) => {
+      const { message } = entry as { message?: { content: { text: string }[] } };
+      return message ? [message.content[0]!.text] : [];
+    });
+  }
+}
+
+async function until(check: () => boolean, what: string): Promise<void> {
+  const deadline = Date.now() + 10_000;
+  while (!check()) {
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+test("a turn whose agent dies goes on in the same run, and is reported once, as done", async (t) => {
+  const { host, store, settled, running, begins, said, open } = lab(t);
+  await begins();
+  const from = store.openTurns.all()[0]!.fromSeq;
+  host.kill("c1");
+  await until(() => settled.length > 0, "the turn to end");
+  assert.deepEqual(said(), ["hold", "go on 1: answer", "echo go on 1: answer"]);
+  assert.equal(settled.length, 1);
+  assert.ok(!settled[0]!.exited);
+  assert.equal(settled[0]!.fromSeq, from, "its beginning is where it was");
+  assert.equal(settled[0]!.actors.length, 1, "whoever began it is still known");
+  assert.ok(!running.slice(0, -1).includes(false), "nobody took it for over meanwhile");
+  assert.deepEqual(open(), []);
+});
+
+test("a turn that keeps losing its agent is given up after a few, reported and unread, and the next message works", async (t) => {
+  const { host, store, settled, begins, said, send, open } = lab(t, "crash");
+  await begins();
+  host.markRead("c1");
+  host.kill("c1");
+  await until(() => settled.length > 0, "the turn to be given up");
+  assert.deepEqual(said(), ["hold", ...Array.from({ length: MAX_RESUMES }, (_, i) => `go on ${i + 1}: crash`)]);
+  assert.equal(settled[0]!.exited, true);
+  assert.equal(store.conversation("c1")!.unread, true);
+  assert.equal(host.isRunning("c1"), false);
+  assert.deepEqual(open(), []);
+  assert.equal((await send(host, "still there?")).t, "ack");
+  await until(() => settled.length === 2, "the next turn");
+  assert.ok(!settled[1]!.exited);
+});
+
+for (const how of ["hang", "die on stop"]) {
+  test(`a turn its person stopped does not go on, though its agent dies of it (${how})`, async (t) => {
+    const { host, settled, begins, said, server, open } = lab(t);
+    await begins(how);
+    await host.command("stop", "c1", { type: "abort" });
+    await until(() => settled.length > 0, "the turn to end");
+    assert.equal(settled[0]!.aborted, true);
+    assert.deepEqual(open(), []);
+    server().resumeOpenTurns();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.deepEqual(said(), [how]);
+  });
+}
+
+test("a turn stopped while it waits for its next agent is over", async (t) => {
+  const { host, store, settled, begins, said, open } = lab(t, "crash");
+  await begins();
+  host.kill("c1");
+  await until(() => store.openTurns.all()[0]?.resumes === 2, "the second try");
+  assert.equal((await host.command("stop", "c1", { type: "abort" })).t, "ack");
+  await until(() => settled.length > 0, "the turn to end");
+  assert.equal(settled[0]!.aborted, true);
+  assert.deepEqual(said(), ["hold", "go on 1: crash"]);
+  assert.deepEqual([host.isRunning("c1"), open()], [false, []]);
+});
+
+test("a turn that asked its person something does not go on without the answer", async (t) => {
+  const { host, store, settled, begins, said } = lab(t);
+  await begins();
+  const question = { id: "ask-1:0", callId: "ask-1", index: 0, question: "Roll back?", kind: "decision" as const, multiSelect: false, options: [] };
+  store.attention.open({ id: "ask-1", conversationId: "c1", kind: "question", payload: { callId: "ask-1", questions: [question] } });
+  host.kill("c1");
+  await until(() => settled.length > 0, "the turn to end");
+  assert.equal(settled[0]!.exited, true);
+  assert.deepEqual(said(), ["hold"]);
+});
+
+test("a routine's run that loses its agent has failed: its schedule says what comes next", async (t) => {
+  const { host, settled, begins, said } = lab(t, "answer", "run");
+  await begins();
+  host.kill("c1");
+  await until(() => settled.length > 0, "the run to end");
+  assert.equal(settled[0]!.exited, true);
+  assert.deepEqual(said(), ["hold"]);
+});
+
+test("the next server goes on with a turn that was running when the last one ended", async (t) => {
+  const { host, settled, begins, said, server, open } = lab(t);
+  await begins();
+  host.beginDrain();
+  host.kill("c1");
+  await until(() => !host.isRunning("c1"), "the agent to be gone");
+  assert.equal(settled.length, 0, "nobody is told that it failed");
+  assert.deepEqual(open(), ["c1"]);
+  const next = server();
+  next.resumeOpenTurns();
+  assert.equal(next.isRunning("c1"), true, "at once, so nothing else starts there");
+  await until(() => settled.length > 0, "the turn to end");
+  assert.deepEqual(said(), ["hold", "go on 1: answer", "echo go on 1: answer"]);
+  assert.deepEqual(open(), []);
+});
+
+test("a turn whose agent died while an update held the server goes on once the update is called off", async (t) => {
+  const { host, settled, begins, said } = lab(t);
+  await begins();
+  host.beginDrain();
+  host.kill("c1");
+  await until(() => !host.isRunning("c1"), "the agent to be gone");
+  host.beginDrain(false);
+  await until(() => settled.length > 0, "the turn to end");
+  assert.equal(said().at(-1), "echo go on 1: answer");
+});
+
+test("a message sent while a turn waits for its next agent joins that turn", async (t) => {
+  const { host, store, settled, begins, said, send } = lab(t, "hold");
+  await begins();
+  host.kill("c1");
+  await until(() => store.openTurns.all()[0]?.resumes === 1, "the death to be noticed");
+  const ack = await send(host, "and this", "follow_up");
+  assert.deepEqual(ack.t === "ack" && [ack.status, ack.disposition], ["accepted", "queued"]);
+  assert.deepEqual([said(), settled.length], [["hold", "go on 1: hold"], 0]);
+});
+
+test("a turn that died before its message was stored is lost: the turn before it is not taken up in its place", async (t) => {
+  const { host, store, settled, begins, said } = lab(t);
+  await begins("over");
+  await until(() => settled.length === 1, "the first turn");
+  store.openTurns.save({ conversationId: "c1", runId: "lost", fromSeq: store.lastSeq("c1"), startedAt: Date.now(), resumes: 0 });
+  host.resumeOpenTurns();
+  await until(() => settled.length === 2, "the second to be reported");
+  assert.equal(settled[1]!.exited, true);
+  assert.deepEqual(said(), ["over", "echo over"]);
+});
+
+test("a turn that had its answer when its agent died is done, not failed", async (t) => {
+  const { host, store, settled, begins } = lab(t, "nothing left");
+  await begins("over");
+  await until(() => settled.length === 1, "the first turn");
+  store.openTurns.save({ conversationId: "c1", runId: "answered", fromSeq: 0, startedAt: Date.now(), resumes: 0 });
+  host.resumeOpenTurns();
+  await until(() => settled.length === 2, "it to be reported");
+  assert.equal(settled[1]!.exited, false);
+  assert.equal(host.isRunning("c1"), false);
+});

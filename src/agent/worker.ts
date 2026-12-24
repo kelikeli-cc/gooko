@@ -178,7 +178,8 @@ async function handle(session: Session, services: AgentSessionServices, command:
     if (command.type === "prompt") {
       const { message, images, queue } = command;
       await session.prompt(message, { images, queue, source: "rpc", taken: (disposition) => answer({ disposition }) });
-    } else answer(await (HANDLERS[command.type] as Handler<CommandType>)(command, session, services));
+    } else if (command.type === "go_on") await session.goOn(command.time, (goesOn) => answer({ goesOn }));
+    else answer(await (HANDLERS[command.type] as Handler<CommandType>)(command, session, services));
   } catch (error) {
     if (answered) console.error(error);
     else send({ type: "response", id, error: messageOf(error) });
@@ -187,7 +188,7 @@ async function handle(session: Session, services: AgentSessionServices, command:
 
 type Handler<T extends CommandType> = (command: CommandOf<T>, session: Session, services: AgentSessionServices) => AnswerOf<T> | Promise<AnswerOf<T>>;
 
-const HANDLERS: { readonly [T in Exclude<CommandType, "prompt">]: Handler<T> } = {
+const HANDLERS: { readonly [T in Exclude<CommandType, "prompt" | "go_on">]: Handler<T> } = {
   abort: (_command, session) => session.stop(),
   arrange_queue: ({ order }, session) => session.arrangeQueue(order),
   clear_queue: (_command, session) => ({ withdrawn: session.clearQueue() }),

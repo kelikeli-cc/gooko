@@ -1,6 +1,8 @@
 // A conversation of an agent at its awkward moments (src/agent/session.ts): what the person or an extension sent is in
 // the conversation or back with whoever sent it, whatever happens meanwhile.
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { StatementSync } from "node:sqlite";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -245,6 +247,56 @@ test("each message sent while a run settles gets its own answer", async (t) => {
   assert.equal(await third.became, "started");
   await Promise.all([first.over, third.over]);
   assert.deepEqual(lab.said(), ["user: first", "assistant: ok", "user: third", "assistant: ok"]);
+});
+
+test("an agent goes on with the turn the last one was killed in: what it ran is not run again, and the model is told", async () => {
+  const first = await agentLab({ replies: [{ calls: [bash("echo ran >> count; sleep 30")] }] });
+  const { over } = first.send("run it");
+  const count = join(dirname(first.file), "work", "count");
+  await until(() => existsSync(count));
+  const next = await agentLab({ replies: [{ text: "It had run." }], after: first });
+  await first.session.abort();
+  await over;
+  const goesOn: boolean[] = [];
+  await next.session.goOn(1, (answer) => goesOn.push(answer));
+  assert.deepEqual(goesOn, [true]);
+  assert.equal(next.requests.length, 1);
+  assert.equal(readFileSync(count, "utf8"), "ran\n");
+  assert.equal(existsSync(join(dirname(next.file), "work", "count")), false, "nor by the next one");
+  const asked = next.requests[0]!;
+  assert.equal(asked.filter((message) => message.role === "toolResult" && message.isError).length, 1, "a call without a result would show as running");
+  assert.match(JSON.stringify(asked.at(-1)), /ended unexpectedly/);
+  assert.equal(next.said().at(-1), "assistant: It had run.");
+  // One more death after that: there is an answer, and nothing to go on with.
+  const last = await agentLab({ replies: [], after: next });
+  await last.session.goOn(2, (answer) => goesOn.push(answer));
+  assert.deepEqual(goesOn, [true, false]);
+  assert.equal(last.requests.length, 0);
+});
+
+test("an answer that was being written when the agent was killed is written anew", async () => {
+  const first = await agentLab({ replies: [{ hangs: true }] });
+  const { over } = first.send("tell me");
+  await until(() => first.requests.length === 1);
+  const next = await agentLab({ replies: [{ text: "Here." }], after: first });
+  await first.session.abort();
+  await over;
+  await next.session.goOn(1, () => undefined);
+  assert.equal(next.requests.length, 1);
+  assert.equal(next.said().filter((line) => line === "user: tell me").length, 1);
+  assert.equal(next.said().at(-1), "assistant: Here.");
+});
+
+test("a turn cut off because its agent is asked to end is not called over, so the next one goes on with it", async () => {
+  const lab = await agentLab({ replies: [{ hangs: true }] });
+  const { over } = lab.send("tell me");
+  await until(() => lab.requests.length === 1);
+  await lab.session.close();
+  await over;
+  assert.ok(!lab.events.some(({ type }) => type === "agent_settled"));
+  const next = await agentLab({ replies: [{ text: "Here." }], after: lab });
+  await next.session.goOn(1, () => undefined);
+  assert.equal(next.said().at(-1), "assistant: Here.");
 });
 
 test("the wait a provider asks for is read in each way providers write it", () => {

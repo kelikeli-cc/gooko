@@ -10,11 +10,21 @@
         },
         {
           "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: hold on"
+            }
+          ]
+        },
+        {
+          "id": "<id 3>",
           "kind": "user",
           "text": "are you there?"
         },
         {
-          "id": "<id 3>",
+          "id": "<id 4>",
           "kind": "assistant",
           "parts": [
             {
@@ -28,17 +38,17 @@
     "session 2": {
       "entries": [
         {
-          "id": "<id 4>",
+          "id": "<id 5>",
           "kind": "user",
           "text": "count"
         },
         {
-          "id": "<id 5>",
+          "id": "<id 6>",
           "kind": "assistant",
           "parts": [
             {
               "type": "tool_call",
-              "callId": "<id 6>",
+              "callId": "<id 7>",
               "name": "bash",
               "args": {
                 "command": "echo one"
@@ -53,15 +63,15 @@
           "expectingTools": true
         },
         {
-          "id": "<id 7>",
+          "id": "<id 8>",
           "kind": "tool_result",
-          "callId": "<id 6>",
+          "callId": "<id 7>",
           "toolName": "bash",
           "isError": false,
           "output": "one"
         },
         {
-          "id": "<id 8>",
+          "id": "<id 9>",
           "kind": "assistant",
           "parts": [
             {

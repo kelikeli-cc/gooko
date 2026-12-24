@@ -93,9 +93,12 @@ of asking a model.
   next turn (`src/home.ts`). A proxy only the host's own environment names is no conversation's; the server's git uses it
   until the owner chose to go directly.
 - **Drain**: a restart waits for running turns to settle (closing the agent's stdin would abort them), bounded in time.
-- **Crashes**: a turn that did not settle is marked interrupted; nothing is replayed automatically. An agent whose
-  server died stops its turn, stores what it had and ends; it holds a lock beside its store (`src/agent/lock.ts`), so
-  the next server's agent for the same conversation waits for it instead of writing beside it.
+- **Crashes**: a turn whose agent or server died goes on by itself with a new agent (`src/conversation-resume.ts`).
+  Nothing is run again: the model is told that it was cut off and looks first. After three new agents in one turn it is
+  given up, and its person told. A turn that was stopped, that asked its person something, or that is a routine's run
+  does not go on, and messages still waiting come back as unsent. An agent whose server died stops its work, stores what
+  it had and ends; it holds a lock beside its store (`src/agent/lock.ts`), so the next server's agent for the same
+  conversation waits for it instead of writing beside it.
 - **The agent** (`src/agent/`): `session.ts` drives a conversation. `pi-durable` stores it and makes the requests;
   retries, compaction, the queue and which tools are declared stay Gooko's, after the rules of Pi's own `AgentSession`,
   which the extensions were written against. A conversation from before this (a Pi JSONL file) is copied into a store

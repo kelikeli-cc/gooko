@@ -154,7 +154,7 @@ export function notifyPushForSettled(options: {
   readonly host: Pick<ConversationHost, "lastClient">;
   readonly push: PushService;
   readonly row: ConversationRow;
-  readonly run: { readonly fromSeq: number; readonly actors: readonly { readonly kind: string }[] };
+  readonly run: { readonly fromSeq: number; readonly exited?: boolean; readonly actors: readonly { readonly kind: string }[] };
   readonly manualAbort: boolean;
   readonly continuing: boolean;
   readonly pendingSecret?: { readonly name: string; readonly label?: string };
@@ -184,7 +184,7 @@ export function notifyPushForSettled(options: {
     // Delegated specialist turns that are about to wake the owner conversation would double-notify; let the owner notify
     // (an emergency goes out now all the same).
     if (row.followUp && row.ownerConversation !== row.id && !marked) return;
-    const textBody = replyPreview(last?.text);
+    const textBody = run.exited ? "" : replyPreview(last?.text); // what it said before its agent died is no reply
     const hasAsk = questions.length > 0 || hasPendingUpdate || Boolean(pendingSecret);
     const lang = clientUiLanguage(store, row.userId);
     const secretLabel = pendingSecret?.label || pendingSecret?.name;
@@ -193,10 +193,10 @@ export function notifyPushForSettled(options: {
       : hasPendingUpdate
         ? say(lang, "Waiting for your update confirmation", "等待你确认服务端更新")
         : say(lang, "Waiting for your decision", "等待你的确认");
-    // A turn that ended in an error left no words: say so, instead of leaving the person to find it stopped.
+    // A turn that ended in an error, or that kept losing its agent, left no words: say so, instead of leaving the person to find it stopped.
     const failedText = isExpiredSignIn(last?.error)
       ? say(lang, "The reply did not finish: the model sign-in has expired", "这次回复没有完成：模型登录已过期")
-      : last?.error
+      : last?.error || run.exited
         ? say(lang, "The reply did not finish", "这次回复没有完成")
         : "";
     const body = hasAsk && !textBody ? cleanBody(questions[0]) || waitText : textBody || failedText;

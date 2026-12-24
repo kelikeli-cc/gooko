@@ -18,6 +18,7 @@ import { extractCommandUserPayload } from "./files/user-entry.ts";
 import { extractEntryCommandKey } from "./gooko/input-format.ts";
 import { MemoryIndex } from "./memory/search-index.ts";
 import { MethodUse } from "./method-use.ts";
+import { OpenTurns } from "./open-turns.ts";
 import type {
   DraftRecord,
   FileObject,
@@ -187,6 +188,7 @@ export class Store {
   readonly methodUse: MethodUse;
   readonly tasks: TaskStore; // the sessions as tasks (src/tasks/tasks.ts works on it)
   readonly suggestions: Suggestions;
+  readonly openTurns: OpenTurns;
   readonly attention: AttentionStore;
   /** Unified content-addressed files, file_refs, and file_scans store (src/files/store.ts). */
   readonly files: FilesStore;
@@ -374,6 +376,7 @@ export class Store {
     this.push = new PushStore(this.#db);
     this.methodUse = new MethodUse(this.#db);
     this.tasks = new TaskStore(this.#db);
+    this.openTurns = new OpenTurns(this.#db);
     this.suggestions = new Suggestions({ db: this.#db, taskOfSource: (userId, key, since) => this.tasks.ofSource(userId, key, since) });
     this.attention = new AttentionStore(new SqliteAttentionBackend(this.#db));
   }

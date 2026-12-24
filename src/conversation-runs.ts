@@ -28,6 +28,8 @@ export interface Run {
   abortedBy?: CommandActor;
   /** Command keys that opened/started this run (used to scope `Handoff.clearStarted` on settle). */
   startedHandoffKeys?: readonly string[];
+  /** How often a new agent took it up, after the one at work on it had died. Such a run keeps its id, its start and its commands. */
+  resumes?: number;
   /** Its settle's sync is over and its hand-offs are cleared: a start heard after that leaves nothing waiting on it. */
   synced?: boolean;
 }
@@ -133,6 +135,8 @@ export function onRunAgentStart(
   const starting = startingRunOf(runs);
   if (starting) {
     starting.phase = "streaming";
+    // One that goes on began where it did.
+    if (starting.resumes !== undefined) return { run: starting, firstStart: false };
     starting.fromSeq = fromSeq;
     starting.fromSeqReady = fromSeqReady;
     return { run: starting, firstStart: true };
@@ -170,6 +174,17 @@ export function takeActiveRunForExit(runs: Run[]): Run | undefined {
   const idx = runs.findIndex((r) => r.phase === "starting" || r.phase === "streaming");
   if (idx < 0) return undefined;
   return runs.splice(idx, 1)[0];
+}
+
+/** The run whose agent died and that the next one is to go on with: from the death to its `agent_start` it is `starting`. */
+export function resumingRunOf(runs: readonly Run[] | undefined): Run | undefined {
+  const run = startingRunOf(runs);
+  return run?.resumes === undefined ? undefined : run;
+}
+
+/** Puts a run back that its agent's death took out. Nothing but its next agent starts it, so it is no `background` one any more. */
+export function holdForNextAgent(runs: Run[], run: Run): void {
+  runs.push(Object.assign(run, { phase: "starting", kind: "internal", resumes: run.resumes ?? 0 } satisfies Partial<Run>));
 }
 
 /** Records an explicit `abort` actor on the currently active (`starting` or `streaming`) run, if any. */

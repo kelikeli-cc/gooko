@@ -35,11 +35,21 @@
         },
         {
           "id": "<id 4>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: [Gooko notes] Background updates requiring your attention (current time: 2026-12"
+            }
+          ]
+        },
+        {
+          "id": "<id 5>",
           "kind": "user",
           "text": "what happened?"
         },
         {
-          "id": "<id 5>",
+          "id": "<id 6>",
           "kind": "assistant",
           "parts": [
             {
@@ -223,6 +233,36 @@
               "role": "user",
               "content": [
                 "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko] Your process ended unexpectedly in the middle of this turn and was started again. Nobody stopped you: go on from where you were.\nWhat was running then was cut off and is not run again by itself. A tool call whose result says that it was cut off or aborted may have done all of its work, part of it or none, and something it started may still run. Before you repeat such a call, check what it did, above all when it commits, pushes, sends, deletes or pays. A subagent that was at work is gone: start a new one if you still need it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: [Gooko notes] Background updates requiring your attention (current time: 2026-12"
               ]
             },
             {

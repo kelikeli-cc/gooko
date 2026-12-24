@@ -3,7 +3,7 @@
 ## Scope
 
 Read this before changing `src/conversation-runs.ts`, `src/conversation-runtime.ts`, `src/conversation-queue.ts`,
-`src/conversations.ts`, `src/agent/`, anything in `src/attention/`, `src/background/` or `src/jobs/`, `extensions/bash-to-background.ts`, `src/gooko/wake-gate.ts`, or the start, hold
+`src/conversations.ts`, `src/conversation-resume.ts`, `src/open-turns.ts`, `src/agent/`, anything in `src/attention/`, `src/background/` or `src/jobs/`, `extensions/bash-to-background.ts`, `src/gooko/wake-gate.ts`, or the start, hold
 and teardown code in `src/gooko.ts`.
 
 ## Vocabulary
@@ -98,10 +98,21 @@ and teardown code in `src/gooko.ts`.
   dismisses only what its draft had room for. When an extension ends a turn, not a Stop, the agent answers what waits in
   a turn of its own; the server's list of what waits changes only with the agent's `queue_update`.
 
+- **I17 A turn cut off goes on in the same run, or is reported lost once.** From `agent_start` until it is over a turn
+  has a row in `open_turns` (`src/open-turns.ts`). When its agent dies the run stays (`holdForNextAgent`: `starting`,
+  `resumes` set, same id, start and commands) and `resumeTurn` (`src/conversation-resume.ts`) hands it to a new agent
+  with `go_on`; `settled` is told at its real end only. The row is closed by `agent_settled`, by a Stop before anything
+  else happens, by archiving, and when the turn is given up (`MAX_RESUMES`, counted before each try). A drain leaves it:
+  the next server, or the end of the hold, goes on with it. So an agent that is ending never says `agent_settled`
+  (`Session.close`). A turn of which nothing was stored is lost, not resumed: the agent would take up the one before it.
+  No call is run again (`endLeftover` in `src/agent/cut-off.ts`). A command can outlive an agent that was killed: it is
+  left alone, and the model is told that it may still run (`goOnNote`).
+
 ## Before you change it
 
 - [ ] Editing `src/conversation-runs.ts`, `src/attention/store.ts`, `src/attention/rules.ts`, `src/background/pump.ts`
       or `src/background/source.ts`? Add no `node:sqlite` import. The Tear models run this code as it is.
+- [ ] Adding a way for a turn to end? Close its row in `open_turns`, or the next server starts it again.
 - [ ] Adding an async branch that starts a turn? Check that every failure and early return releases the `starting` run
       and the answer claim.
 - [ ] Adding a background source? Implement `BackgroundSource` and register it with the pump. Do not poll with your own
@@ -129,6 +140,7 @@ and teardown code in `src/gooko.ts`.
 ## Tests
 
 - `pnpm verify`: `test/attention.test.ts`, `test/background-pump.test.ts`, `test/bash-to-background.test.ts`, `test/conversation-runs.test.ts`,
+  `test/conversation-resume.test.ts`,
   `test/conversation-handoff.test.ts`, `test/jobs.test.ts`, `test/job-tools.test.ts`, `test/queue.test.ts`, `test/wakeup.test.ts`, `test/pbt-wake-gate.test.ts`
 - `pnpm test:tear`: `test/models/attention.tear.ts`, `test/models/wake-gate.tear.ts`,
   `test/models/background-pump.tear.ts`, `test/models/conversation-runs.tear.ts`,

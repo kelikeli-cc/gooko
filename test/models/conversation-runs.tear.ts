@@ -1,7 +1,7 @@
 // Tear model F: Two-axis `ProcessPhase` + `Run[]` lifecycle model (zero `node:sqlite` imports).
 // Drives the real production `src/conversation-runs.ts` state machine + `computeConversationStatus` + `AttentionStore`
 // across overlapping Run N settling / Run N+1 starting, all `starting` exit paths, session slot caps,
-// process startup/close failures, and conversation retirement.
+// process startup/close failures, turns that wait for their next agent after one died, and conversation retirement.
 //
 // Invariants verified:
 //   #6  Run N settling NEVER modifies Run N+1's commands, `abortedBy`, `fromSeq`, `phase`, or started handoff items.
@@ -23,6 +23,7 @@ import {
   hasActiveRun,
   hasSettlingRun,
   hasStreamingRun,
+  holdForNextAgent,
   isProcessReady,
   isRunActive,
   markActiveRunAborted,
@@ -30,6 +31,7 @@ import {
   onRunAgentStart,
   type ProcessPhase,
   type Run,
+  resumingRunOf,
   runActorsFromCommands,
   startingRunOf,
   streamingRunOf,
@@ -88,7 +90,9 @@ export type Act =
   | { op: "agent_settled"; conv: ConvId; aborted: boolean }
   | { op: "finish_settle_sync"; conv: ConvId; runId: string }
   | { op: "stop"; conv: ConvId }
-  | { op: "pi_exit"; conv: ConvId }
+  /** `goesOn`: a turn it was at work on waits for the next agent (`mayResume`). */
+  | { op: "pi_exit"; conv: ConvId; goesOn: boolean }
+  | { op: "give_up_resume"; conv: ConvId }
   | { op: "open_attention"; conv: ConvId }
   | { op: "retire"; conv: ConvId }
   | { op: "quiesce" };
@@ -107,6 +111,7 @@ interface Snap {
   readonly inFlightPromptConvs: readonly ConvId[];
   readonly settlingPairs: readonly { readonly conv: ConvId; readonly runId: string }[];
   readonly bgStartingConvs: readonly ConvId[];
+  readonly resumingConvs: readonly ConvId[];
   readonly activeRunConvs: readonly ConvId[];
 }
 
@@ -452,10 +457,13 @@ class ConversationRunsModelApp {
         const st = this.convs.get(act.conv)!;
         if (st.process === "none") return;
         st.process = "none";
-        const interrupted = takeActiveRunForExit(st.runs);
-        if (interrupted) this.#clearAcceptedForRun(st, interrupted.id);
-        st.acceptedUnsettledCmds.clear();
-        st.piExpectedRunId = undefined;
+        if (!resumingRunOf(st.runs)) {
+          const interrupted = takeActiveRunForExit(st.runs);
+          const goesOn = act.goesOn && interrupted?.phase === "streaming" && !interrupted.abortedBy;
+          for (const [key, runId] of st.acceptedUnsettledCmds) if (!goesOn || runId !== interrupted.id) st.acceptedUnsettledCmds.delete(key);
+          st.piExpectedRunId = goesOn ? interrupted.id : undefined;
+          if (goesOn) holdForNextAgent(st.runs, interrupted);
+        }
         st.startedHandoffs.clear();
         if (st.inFlightPrompt) {
           const cmd = this.commands.find((c) => c.key === st.inFlightPrompt!.key);
@@ -465,6 +473,16 @@ class ConversationRunsModelApp {
           }
           st.inFlightPrompt = undefined;
         }
+        break;
+      }
+
+      case "give_up_resume": {
+        const st = this.convs.get(act.conv)!;
+        const run = resumingRunOf(st.runs);
+        if (!run) return;
+        takeActiveRunForExit(st.runs);
+        this.#clearAcceptedForRun(st, run.id);
+        st.piExpectedRunId = undefined;
         break;
       }
 
@@ -550,6 +568,7 @@ class ConversationRunsModelApp {
       inFlightPromptConvs: SESSIONS.filter((c) => this.convs.get(c)!.inFlightPrompt !== undefined),
       settlingPairs,
       bgStartingConvs: SESSIONS.filter((c) => startingRunOf(this.convs.get(c)!.runs)?.kind === "background"),
+      resumingConvs: SESSIONS.filter((c) => resumingRunOf(this.convs.get(c)!.runs) !== undefined),
       activeRunConvs: SESSIONS.filter((c) => hasActiveRun(this.convs.get(c)!.runs)),
     };
   }
@@ -594,6 +613,9 @@ export default test<Act, RefState, { runs: typeof runsHost }>({
     for (const { conv, runId } of snap.settlingPairs) {
       out.push(choice<Act>({ op: "finish_settle_sync", conv, runId }, 5));
     }
+    for (const conv of snap.resumingConvs) {
+      out.push(choice<Act>({ op: "give_up_resume", conv }, 2));
+    }
     for (const conv of snap.bgStartingConvs) {
       out.push(choice<Act>({ op: "bg_send_message_error", conv }, 2));
     }
@@ -612,7 +634,8 @@ export default test<Act, RefState, { runs: typeof runsHost }>({
       out.push(choice<Act>({ op: "begin_close", conv }, 1));
       out.push(choice<Act>({ op: "toggle_compacting", conv }, 1));
       out.push(choice<Act>({ op: "open_attention", conv }, 1));
-      out.push(choice<Act>({ op: "pi_exit", conv }, 1));
+      out.push(choice<Act>({ op: "pi_exit", conv, goesOn: false }, 1));
+      out.push(choice<Act>({ op: "pi_exit", conv, goesOn: true }, 1));
       if (w.state.step >= 24) {
         out.push(choice<Act>({ op: "retire", conv }, 1));
       }

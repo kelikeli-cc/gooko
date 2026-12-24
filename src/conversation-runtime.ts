@@ -19,6 +19,7 @@ import {
   isProcessTransientBusy,
   type ProcessPhase,
   type Run,
+  resumingRunOf,
   startingRunOf,
 } from "./conversation-runs.ts";
 import { DOCK_NEXT_REACH, dockNextOf } from "./dock-next.ts";
@@ -201,7 +202,8 @@ export function buildConversationState(runtime: Runtime, row?: { readonly model?
   const compacting = runtime.process === "compacting";
   return {
     running: Boolean(runtime.agent?.running),
-    streaming: hasStreamingRun(runtime.runs),
+    // One that waits for its next agent is still the same turn to a reader.
+    streaming: hasStreamingRun(runtime.runs) || resumingRunOf(runtime.runs) !== undefined,
     ...(compacting ? { compacting: true, ...(runtime.compactionReason ? { compactionReason: runtime.compactionReason } : {}) } : {}),
     ...(runtime.retry ? { retry: runtime.retry } : {}),
     model: runtime.model ?? row?.model ?? undefined,
