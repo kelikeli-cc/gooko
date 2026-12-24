@@ -208,7 +208,7 @@ struct DecisionParserTests {
                         payload: QuestionAttentionPayload(callId: "dock-1", questions: questions))
                 ])
             ),
-            interrupted: []
+            unsent: []
         )
         store.applySnapshot(snap)
         #expect(store.pendingDecisions?.callId == "dock-1")
@@ -230,7 +230,7 @@ struct DecisionParserTests {
                         payload: PendingUpdateCard(request: "u1", from: "aaa", to: "bbb", behind: 1))
                 ])
             ),
-            interrupted: []
+            unsent: []
         )
         store.applySnapshot(updateSnap)
         #expect(store.pendingDecisions?.updateRequest == "u1")

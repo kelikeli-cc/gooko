@@ -95,7 +95,6 @@ export function reduceClientLiveEvent(view: ConversationView, event: LiveEvent):
     const parts = endedTool(draft.parts, event.toolCallId);
     return parts === draft.parts ? view : { ...view, draft: { ...draft, parts } };
   }
-  if (event.type === "gooko_interrupted") return { ...view, interrupted: [...view.interrupted, ...event.messages] };
   if (event.type === "gooko_dock" && event.dock) {
     return { ...view, draft: { ...draft, dock: event.dock } };
   }

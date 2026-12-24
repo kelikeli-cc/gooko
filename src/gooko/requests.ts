@@ -170,9 +170,11 @@ async function handleCoreRequest(ctx: GookoRequestContext, method: MethodsIn<"co
       await ctx.deleteAssistant(client.userId, need("id"));
       return { ok: true };
     }
-    case "dismiss_interrupted":
-      ctx.host.dismissInterrupted(need("conversation"));
+    case "dismiss_interrupted": {
+      const keys = Array.isArray(params.keys) ? params.keys.filter((key): key is string => typeof key === "string") : [];
+      ctx.host.dismissInterrupted(need("conversation"), keys);
       return {};
+    }
     case "mark_read": {
       // Only a device someone is at reads; from an away one the read waits for them (src/push/reads.ts).
       const outcome = ctx.reads.markRead(client.userId, client.deviceId, need("conversation"));

@@ -650,7 +650,7 @@ struct ChatListTests {
         vm.applySnapshot(
             SnapshotPayload(
                 conversation: "conv-1", epoch: 1, seq: entries.count, entries: entries, total: entries.count,
-                state: .idle, draft: .empty, interrupted: []))
+                state: .idle, draft: .empty, unsent: []))
         let window = try makeTestWindow()
         let controller = ChatHistoryController(appState: appState, viewModel: vm)
         window.rootViewController = controller
@@ -696,7 +696,7 @@ struct ChatListTests {
                 total: entries.count,
                 state: .idle,
                 draft: .empty,
-                interrupted: []
+                unsent: []
             ))
 
         let window = try makeTestWindow()
@@ -792,7 +792,7 @@ struct ChatListTests {
                 total: entries.count,
                 state: .idle,
                 draft: .empty,
-                interrupted: []
+                unsent: []
             ))
 
         let window = try makeTestWindow()
@@ -891,7 +891,7 @@ struct ChatListTests {
                 total: 80,
                 state: .idle,
                 draft: .empty,
-                interrupted: []
+                unsent: []
             ))
 
         let window = try makeTestWindow()
@@ -958,7 +958,7 @@ struct ChatListTests {
                 total: entries.count,
                 state: .idle,
                 draft: .empty,
-                interrupted: []
+                unsent: []
             ))
 
         final class Probe {
@@ -1133,7 +1133,7 @@ struct ChatListTests {
                 total: 2,
                 state: .idle,
                 draft: .empty,
-                interrupted: []
+                unsent: []
             ))
 
         let window = try makeTestWindow()

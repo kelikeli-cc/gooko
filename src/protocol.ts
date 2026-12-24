@@ -530,7 +530,7 @@ export type AvatarSpec =
  * change needs the other side to know it. The apps and the server are updated separately: an app that meets a server of
  * another version says so (apps/desktop/src/protocolCompat.ts) instead of working around it.
  */
-export const PROTOCOL_VERSION = 17;
+export const PROTOCOL_VERSION = 18;
 
 /**
  * The oldest app protocol the server still sends conversations to (docs/guardrails/protocol-and-projection.md, I8). An
@@ -1727,8 +1727,6 @@ export type LiveEvent =
   | { readonly type: "tool_execution_end"; readonly toolCallId: string; readonly durationMs?: number }
   | { readonly type: "compaction_start"; readonly reason: CompactionReason }
   | { readonly type: "compaction_end"; readonly reason: CompactionReason; readonly aborted: boolean; readonly errorMessage?: string }
-  /** Accepted messages Pi never received, as they are found. */
-  | { readonly type: "gooko_interrupted"; readonly messages: readonly string[] }
   /** The composer dock, whole, whenever something in it changed. */
   | { readonly type: "gooko_dock"; readonly dock: Dock };
 
@@ -1864,7 +1862,13 @@ export type ServerMessage =
       readonly draft: LiveDraft;
       /** What it is, for one that is not among `conversations`: a finished task whose folder was put away, a routine's run. */
       readonly info?: ConversationInfo;
-      /** Accepted messages Pi never received (not resent), until dismissed. */
+      /**
+       * The person's own messages that no agent got and nothing will send: a Stop took them out of the queue, or the
+       * agent went away first. `id` is the sending command's key. Each stays until a device takes it back into its
+       * composer or dismisses it (`dismiss_interrupted` with its id).
+       */
+      readonly unsent: readonly QueuedMessage[];
+      /** Always empty; an app before protocol 18 cannot read a snapshot without it. Goes when MIN_CLIENT_PROTOCOL reaches 18. */
       readonly interrupted: readonly string[];
       /** When true, `entries` contains only entries strictly after `baseSeq` (client appends to its local tail). */
       readonly delta?: boolean;
@@ -1898,7 +1902,8 @@ export type ServerMessage =
       readonly disposition?: "started" | "queued" | "steered";
       /**
        * A Stop's answer: the person's own messages that were still waiting and went with it. The device that stopped
-       * puts them back in its composer; nothing else will ever send them.
+       * puts them back in its composer and then says it has them (`dismiss_interrupted`); until one does, they stay in
+       * the snapshot's `unsent`.
        */
       readonly dropped?: readonly QueuedMessage[];
     };

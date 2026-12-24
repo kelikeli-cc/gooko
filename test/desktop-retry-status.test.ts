@@ -47,6 +47,7 @@ test("desktop restores retry from a reconnect snapshot and clears it on the next
     entries: [{ seq: 1, id: "prompt", kind: "user", text: "hi" }],
     total: 1,
     draft: { parts: [] },
+    unsent: [],
     interrupted: [],
     state: { running: true, streaming: true },
   } as const;

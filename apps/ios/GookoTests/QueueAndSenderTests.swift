@@ -116,7 +116,7 @@ struct QueueAndSenderTests {
         vm.applySnapshot(
             SnapshotPayload(
                 conversation: "main", epoch: 1, seq: 0, entries: [], total: 0, state: .idle, draft: .empty,
-                interrupted: []))
+                unsent: []))
         vm.addSending(key: "k1", text: "一", files: [])
         vm.applyLiveEvent(
             .object([

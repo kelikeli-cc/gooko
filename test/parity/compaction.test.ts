@@ -7,7 +7,7 @@ import { SUMMARY_SYSTEM_PROMPT } from "../../extensions/long-term-summary.ts";
 import { personGookoDir } from "../../src/people.ts";
 import { localDate } from "../../src/shared/memory-notes.ts";
 import { systemText, type WireReply, type WireRequest } from "../fixtures/mock-anthropic.ts";
-import { gate, idle, inFolder, lastSaid, lives, settled, shown, status } from "./control.ts";
+import { gate, idle, inFolder, lastSaid, lives, settled, shown, status, unsent } from "./control.ts";
 import { type Stage, scenario } from "./parity.ts";
 
 const TIME = { timeout: 240_000 };
@@ -180,10 +180,7 @@ scenario("compaction/stopped-with-a-message-waiting", TIME, async (lab) => {
   await lab.until(() => !compacting(lab, id), "the compaction to stop");
   await idle(lab, id);
   lab.note("the person sees", shown(lab, id).slice(6));
-  lab.note(
-    "reported as not sent",
-    lives(lab, id, "gooko_interrupted").map((event) => event.messages),
-  );
+  lab.note("reported as not sent", unsent(lab, id));
 });
 
 scenario("compaction/of-a-session-refused", AT_ONCE, async (lab) => {

@@ -128,7 +128,10 @@ test("real Pi E2E queue: a skill command queued behind a turn is the person's on
       (stop as { dropped?: QueuedMessage[] }).dropped?.map((item) => item.text),
       ["/skill:foo do X"],
     );
-    assert.equal(store.commandState("f1")?.state, "cancelled");
+    assert.deepEqual(
+      store.unsentMessages(conv).map((item) => [item.id, item.text]),
+      [["f1", "/skill:foo do X"]],
+    );
     await pi.until(() => queue().length === 0, "the dock to empty");
 
     // Left in the queue, it reaches Pi as the skill and leaves the dock when Pi takes it.

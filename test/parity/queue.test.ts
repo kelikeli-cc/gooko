@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { CommandInputMeta } from "../../src/conversation-input.ts";
 import { ingestUploadedTempFile } from "../../src/files/ingest.ts";
 import type { Command, ServerMessage } from "../../src/protocol.ts";
-import { dock, gate, idle, lastSaid, midAnswer, queued, release, settled, shown, started, status, streamed, waiting, waitingCall } from "./control.ts";
+import { dock, gate, idle, lastSaid, midAnswer, queued, release, settled, shown, started, status, streamed, unsent, waiting, waitingCall } from "./control.ts";
 import { type Stage, scenario } from "./parity.ts";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
@@ -352,7 +352,7 @@ scenario("queue/waiting-for-a-free-slot", { host: { maxRunningSessions: 1 } }, a
   const again = await midAnswer(lab, first, "busy again");
   await send("slot-3", "forget me");
   lab.note("stopped while it waited", await lab.send(second, { type: "abort" }));
-  await lab.until(() => lab.seen(second, "gooko_interrupted") > 0, "the message to be given back");
+  await lab.until(() => unsent(lab, second).length > 0, "the message to be given back");
   again.open();
   await idle(lab, first);
   await idle(lab, second);

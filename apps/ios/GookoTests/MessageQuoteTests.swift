@@ -23,7 +23,7 @@ struct MessageQuoteTests {
         vm.applySnapshot(
             SnapshotPayload(
                 conversation: "s-1", epoch: 1, seq: 5, entries: entries, total: 5, state: .idle, draft: .empty,
-                interrupted: []))
+                unsent: []))
         return vm
     }
 
@@ -161,8 +161,34 @@ struct MessageQuoteTests {
         #expect(text == "Yes")
 
         app.draftStore.clear(for: "s-1")
-        editor.restoreStopped(
+        editor.takeBack(
             [item], appState: app, conversationId: "s-1", draftText: draftText, stagedAttachments: attachments)
         #expect(app.draftStore.quote(for: "s-1")?.text == "Let me look.")
+    }
+
+    @MainActor
+    @Test("A queued message open for editing does not cost the draft set aside, nor a send that fails meanwhile")
+    func editKeepsDraft() throws {
+        let suite = "gooko.edit.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let app = AppState(
+            historyCache: HistoryCacheStore(databaseURL: nil), draftStore: ComposerDraftStore(defaults: defaults))
+        var text = "my draft"
+        var staged: [StagedAttachment] = []
+        let draftText = Binding(get: { text }, set: { text = $0 })
+        let attachments = Binding(get: { staged }, set: { staged = $0 })
+        let editor = ChatQueueEditor()
+        #expect(!editor.putBackAside(text: "failed", attachments: [], quote: nil))
+        editor.beginEdit(
+            QueuedMessage(id: "q1", mode: "follow_up", text: "first"), appState: app, conversationId: "s-1",
+            draftText: draftText, stagedAttachments: attachments, focus: .constant(false))
+        #expect(editor.putBackAside(text: "failed", attachments: [], quote: nil))
+        #expect(text == "first")
+        text = "first edited"
+        editor.reconcile(
+            queue: [], appState: app, conversationId: "s-1", draftText: draftText, stagedAttachments: attachments)
+        #expect(text == "failed\n\nmy draft\n\nfirst edited")
+        #expect(app.draftStore.text(for: "s-1") == text)
     }
 }

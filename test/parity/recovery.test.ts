@@ -21,6 +21,7 @@ import {
   started,
   status,
   streamed,
+  unsent,
   waiting,
   waitingCall,
 } from "./control.ts";
@@ -29,7 +30,6 @@ import { type Stage, scenario } from "./parity.ts";
 const LONG = "lorem ipsum dolor sit amet ".repeat(1500);
 
 /** What was reported to the person as not delivered. */
-const interrupted = (lab: Stage, id: string) => lives(lab, id, "gooko_interrupted").map((event) => event.messages);
 const unread = (lab: Stage, id: string) => Boolean(lab.store.conversation(id)?.unread);
 /** Ids and positions of the stored messages, hidden ones too: an app's cache is keyed by them. */
 const kept = (lab: Stage, id: string) => lab.host.history(id, Number.MAX_SAFE_INTEGER, 200).map((entry) => `${entry.seq} ${entry.id}`);
@@ -66,10 +66,10 @@ scenario("recovery/killed-while-it-answers", {}, async (lab) => {
   await lab.say(id, "first");
   await midAnswer(lab, id, "a long story");
   await killed(lab, id);
-  lab.note("right after", { shown: shown(lab, id), unread: unread(lab, id), interrupted: interrupted(lab, id) });
+  lab.note("right after", { shown: shown(lab, id), unread: unread(lab, id), unsent: unsent(lab, id) });
   await after(lab, id);
   lab.note("told", lastSaid(lab, id));
-  lab.note("interrupted", interrupted(lab, id));
+  lab.note("unsent", unsent(lab, id));
   assert.equal(shown(lab, id).filter((line) => line === "user: a long story").length, 1);
 });
 
@@ -80,7 +80,7 @@ scenario("recovery/killed-before-the-first-word", {}, async (lab) => {
   await lab.send(id, { type: "prompt", message: "a long story" });
   await lab.until(() => lab.seen(id, "message_start") > 0, "the answer to begin");
   await killed(lab, id);
-  lab.note("right after", { shown: shown(lab, id), unread: unread(lab, id), interrupted: interrupted(lab, id) });
+  lab.note("right after", { shown: shown(lab, id), unread: unread(lab, id), unsent: unsent(lab, id) });
   await after(lab, id);
 });
 
@@ -121,12 +121,12 @@ scenario("recovery/killed-with-messages-waiting", {}, async (lab) => {
   assert.deepEqual(waiting(lab, id), [], "nothing waits in the dock of a dead agent");
   lab.note("right after", {
     shown: shown(lab, id),
-    interrupted: interrupted(lab, id),
+    unsent: unsent(lab, id),
     sent: ["parity-2", "parity-3"].map((key) => lab.store.commandState(key)?.state),
   });
   await after(lab, id);
-  lab.note("interrupted", interrupted(lab, id));
-  assert.equal(JSON.stringify(interrupted(lab, id)).split("then this").length, 2, "reported once");
+  lab.note("unsent", unsent(lab, id));
+  assert.equal(JSON.stringify(unsent(lab, id)).split("then this").length, 2, "reported once");
   // The same key again, as an app does that never got its answer.
   lab.note("sent again", await lab.send(id, { type: "follow_up", message: "then this" }, "parity-2"));
 });
@@ -253,7 +253,7 @@ scenario("recovery/shut-down-during-a-turn", {}, async (lab) => {
   assert.ok(streamed(lab, id).includes(", done."), "the turn ends in peace");
   const next = openAgain(lab, [id]);
   await next.settles(id, () => next.send(id, { type: "prompt", message: "are you there?" }));
-  lab.note("interrupted", interrupted(lab, id));
+  lab.note("unsent", unsent(lab, id));
   await next.close();
 });
 
@@ -326,11 +326,11 @@ scenario("recovery/the-server-dies-while-it-answers", { without: ["live"] }, asy
   const next = openAgain(lab, [id]);
   assert.equal(next.host.isBusy(id), false);
   await next.settles(id, () => next.send(id, { type: "prompt", message: "are you there?" }));
-  lab.note("interrupted", interrupted(lab, id));
+  lab.note("unsent", unsent(lab, id));
   lab.note("told", lastSaid(lab, id));
   lab.note("the person sees", shown(lab, id));
   assert.deepEqual(kept(lab, id).slice(0, before.length), before);
-  assert.ok(JSON.stringify([interrupted(lab, id), shown(lab, id)]).includes("then this"), "a message taken is never lost without a word");
+  assert.ok(JSON.stringify([unsent(lab, id), shown(lab, id)]).includes("then this"), "a message taken is never lost without a word");
   await next.close();
 });
 

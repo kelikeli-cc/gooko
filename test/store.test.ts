@@ -372,11 +372,13 @@ test("attachment-only commands do not false-match empty strings in undeliveredCo
   store.cancelQueued("c", ["txt-2"]);
   assert.equal(store.commandState("txt-2")?.state, "cancelled");
   assert.equal(store.commandState("att-2")?.state, "sent");
-  // Attachment-only interrupted commands remain visible in snapshots via formatted attachment fallback.
+  // An unsent message with only an attachment comes back with it.
   store.setCommandState("att-1", "interrupted");
-  const interrupted = store.interruptedMessages("c");
-  assert.equal(interrupted.length, 1);
-  assert.match(interrupted[0]!, /doc\.pdf/);
+  const unsent = store.unsentMessages("c");
+  assert.deepEqual(
+    unsent.map((m) => [m.id, m.text, m.files?.map((f) => f.name)]),
+    [["att-1", "", ["doc.pdf"]]],
+  );
 });
 
 test("setFollowUp toggles followUp on existing sessions", () => {

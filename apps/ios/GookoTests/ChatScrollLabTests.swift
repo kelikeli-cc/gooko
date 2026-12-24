@@ -194,7 +194,7 @@ final class ChatLab {
     {
         SnapshotPayload(
             conversation: "lab-\(name)", epoch: epoch, seq: entries.last?.seq ?? 0, entries: entries,
-            total: total ?? entries.count, state: .idle, draft: .empty, interrupted: [])
+            total: total ?? entries.count, state: .idle, draft: .empty, unsent: [])
     }
 
     /// The device turned: the window takes `size` and the bars their new heights.

@@ -24,7 +24,6 @@ struct ConversationReducerPropertyTests {
         case textEnd(index: Int, content: String)
         case compactionStart
         case compactionEnd
-        case interrupted(messages: [String])
 
         var json: JSONValue {
             switch self {
@@ -61,10 +60,6 @@ struct ConversationReducerPropertyTests {
                 return .object(["type": .string("compaction_start"), "reason": .string("manual")])
             case .compactionEnd:
                 return .object(["type": .string("compaction_end")])
-            case let .interrupted(messages):
-                return .object([
-                    "type": .string("gooko_interrupted"), "messages": .array(messages.map(JSONValue.string)),
-                ])
             }
         }
 
@@ -81,9 +76,6 @@ struct ConversationReducerPropertyTests {
             },
             Gen.constant(.compactionStart),
             Gen.constant(.compactionEnd),
-            Gen.array(Gen.string(minLength: 1, maxLength: 12, charset: .ascii), minLength: 1, maxLength: 3).map {
-                .interrupted(messages: $0)
-            },
         ])
     }
 
@@ -129,7 +121,7 @@ struct ConversationReducerPropertyTests {
                 total: prevEntries.count,
                 state: .idle,
                 draft: .empty,
-                interrupted: [],
+                unsent: [],
                 loadingHistory: true
             )
 
@@ -153,7 +145,7 @@ struct ConversationReducerPropertyTests {
                 total: snapEntries.count,
                 state: .idle,
                 draft: .empty,
-                interrupted: []
+                unsent: []
             )
             let merged = ConversationReducer.applySnapshot(payload, preserving: view)
             let mergedSeqs = merged.entries.map(\.seq)

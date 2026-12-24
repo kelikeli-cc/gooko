@@ -19,7 +19,8 @@ import {
   type TrackedQueuedItem,
   toPublicQueue,
 } from "../../src/conversation-queue.ts";
-import { adoptQueueUpdate, clearInFlight, clearQueueAndCancelForAbort, createRuntime, sendInFlight } from "../../src/conversation-runtime.ts";
+import { adoptQueueUpdate, clearInFlight, createRuntime, sendInFlight } from "../../src/conversation-runtime.ts";
+import { clearAgentQueue, dropQueued } from "../../src/conversation-stop.ts";
 import { gookoHome, prepareHome } from "../../src/home.ts";
 import type { QueueMode } from "../../src/protocol.ts";
 import { Store } from "../../src/store.ts";
@@ -50,7 +51,7 @@ interface Snap {
   readonly publicModes: readonly QueueMode[];
   /** Messages the model got more than once. */
   readonly twice: readonly string[];
-  /** Messages that are not in exactly one place: with the model, waiting, or cancelled. */
+  /** Messages that are not in exactly one place: with the model, waiting, or cancelled or given back. */
   readonly misplaced: readonly string[];
   readonly handedBackOfOthers: boolean;
   readonly notes: number;
@@ -146,9 +147,15 @@ class QueueModelApp {
       sendInFlight(runtime, item, undefined, undefined);
       const { disposition } = await this.#agent.call({ type: "prompt", message: text, queue: { id: item.id, mode: agentMode(mode) } });
       clearInFlight(runtime);
+      runtime.handing = undefined;
       if (disposition === "queued" && runtime.stopEpoch !== epoch) {
-        await this.#agent.call({ type: "clear_queue" });
-        runtime.queuedItems = [];
+        const cleared = await clearAgentQueue(runtime, this.#agent, undefined);
+        dropQueued(
+          runtime,
+          store,
+          CONV,
+          cleared.filter((one) => one.id !== item.id),
+        );
         store.setCommandState(item.commandKey, "cancelled");
         return;
       }
@@ -167,9 +174,10 @@ class QueueModelApp {
 
   async stop(): Promise<unknown> {
     this.runtime.stopEpoch += 1;
-    const others = new Set(this.runtime.queuedItems.filter((item) => !item.fromPerson).map((item) => item.id));
-    const back = await clearQueueAndCancelForAbort(this.runtime, this.store, this.#agent, CONV, undefined, () => {});
-    this.#handedBackOfOthers ||= Boolean(back?.some((item) => others.has(item.id)));
+    const others = new Set(this.runtime.queuedItems.filter((item) => !item.fromPerson).map((item) => item.commandKey));
+    const back = dropQueued(this.runtime, this.store, CONV, await clearAgentQueue(this.runtime, this.#agent, undefined));
+    this.#handedBackOfOthers ||= back.some((item) => others.has(item.id));
+    await this.#agent.call({ type: "abort" });
     return back;
   }
 
@@ -204,7 +212,9 @@ class QueueModelApp {
     const waiting = this.#queue.waiting;
     const texts = new Map(this.#queue.items.flatMap((item) => ("custom" in item ? [] : [[item.id, item.text] as const])));
     const places = ({ id, key }: { id: string; key: string }) =>
-      Number(this.#got.includes(id)) + Number(waiting.some((item) => item.id === id)) + Number(this.store.commandState(key)?.state === "cancelled");
+      Number(this.#got.includes(id)) +
+      Number(waiting.some((item) => item.id === id)) +
+      Number(["cancelled", "interrupted"].includes(this.store.commandState(key)?.state ?? ""));
     return {
       agent: waiting.map(name),
       shown: this.shown.map((item) => name({ id: item.id, mode: agentMode(item.mode) })),

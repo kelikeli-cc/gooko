@@ -139,7 +139,7 @@ struct HistoryCacheStoreTests {
                 total: 60,
                 state: .idle,
                 draft: .empty,
-                interrupted: []
+                unsent: []
             ))
         #expect(!vm.isFromCache)
         #expect(vm.earliestSeq == 21)
@@ -155,7 +155,7 @@ struct HistoryCacheStoreTests {
                 total: 50,
                 state: .idle,
                 draft: .empty,
-                interrupted: []
+                unsent: []
             ))
         #expect(vm.epoch == 4)
         #expect(vm.earliestSeq == 41)
@@ -225,7 +225,7 @@ struct HistoryCacheStoreTests {
                 total: 40,
                 state: ConversationState(running: true, streaming: true, model: nil, thinkingLevel: nil),
                 draft: .empty,
-                interrupted: []
+                unsent: []
             ))
 
         let prependTask = Task {

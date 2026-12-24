@@ -11,7 +11,7 @@ import { scratch, TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
 
 const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-agent.mjs", import.meta.url));
 
-function fakeHost(name: string, options: { compactionWaitMs?: number; env?: Record<string, string> } = {}) {
+function fakeHost(name: string, options: { compactionWaitMs?: number; stopTimeoutMs?: number; env?: Record<string, string> } = {}) {
   const dir = scratch(name);
   const home = gookoHome({ GOOKO_HOME: dir });
   prepareHome(home);
@@ -39,6 +39,22 @@ async function until(check: () => boolean, what: string): Promise<void> {
 const queueFrames = (frames: readonly ServerMessage[]) =>
   frames.flatMap((f) => (f.t === "live" && f.event.type === "gooko_dock" ? [f.event.dock.queue as readonly unknown[]] : []));
 
+/** The person's own device: what it sends is theirs to get back. */
+const device = {
+  deviceId: "d1",
+  userId: TEST_USER,
+  role: "owner",
+  deviceName: "Mac",
+  isLocal: true,
+  platform: "macos",
+  remoteAddress: "",
+  connectedAt: 0,
+  lastActiveAt: 0,
+} as const;
+
+/** What a snapshot shows as unsent, newest snapshot last. */
+const unsentFrames = (frames: readonly ServerMessage[]) => frames.flatMap((f) => (f.t === "snapshot" ? [f.unsent.map((m) => m.text)] : []));
+
 test("a child that dies mid-run tells watching clients its queue is gone", async () => {
   const { host, store, frames } = fakeHost("host-exit-queue");
   try {
@@ -61,17 +77,6 @@ test("Stop answers with the person's own messages that were still waiting, so th
   try {
     assert.equal((await host.command("k1", "c1", { type: "prompt", message: "hold" })).t, "ack");
     await until(() => host.isRunning("c1"), "the run to start");
-    const device = {
-      deviceId: "d1",
-      userId: TEST_USER,
-      role: "owner",
-      deviceName: "Mac",
-      isLocal: true,
-      platform: "macos",
-      remoteAddress: "",
-      connectedAt: 0,
-      lastActiveAt: 0,
-    } as const;
     const shotId = "a".repeat(64);
     const shot = { id: shotId, name: "shot.png", mediaType: "image/png", size: 10 };
     store.files.upsertFile({ id: shotId, sniffedType: "image/png", size: 10 });
@@ -103,6 +108,141 @@ test("Stop answers with the person's own messages that were still waiting, so th
   }
 });
 
+test("a turn slow to stop does not keep the person's messages: they come back at once, and stay with the host until a device has them", async () => {
+  const { host, store, frames } = fakeHost("host-stop-slow", { stopTimeoutMs: 5000 });
+  const unsent = () => {
+    const snapshot = host.snapshot("c1");
+    return snapshot.t === "snapshot" ? snapshot.unsent.map((m) => [m.id, m.text]) : [];
+  };
+  const stop = async (key: string) => {
+    const ack = await host.command(key, "c1", { type: "abort" }, device, undefined, true);
+    return ack.t === "ack" ? ack.dropped?.map((m) => [m.id, m.text]) : undefined;
+  };
+  try {
+    await host.command("k1", "c1", { type: "prompt", message: "linger" }, device, undefined, true);
+    await until(() => host.isRunning("c1"), "the run to start");
+    await host.command("k2", "c1", { type: "follow_up", message: "one more thing" }, device, undefined, true);
+    assert.deepEqual(await stop("s1"), [["k2", "one more thing"]]);
+    assert.equal(host.isRunning("c1"), true, "the turn is still ending");
+    // The answer may never arrive: whoever connects next still finds the message.
+    assert.deepEqual(unsent(), [["k2", "one more thing"]]);
+
+    // Sent again while the turn ends: Pi would leave it in its queue for good. It waits here, and a Stop gives it back too.
+    const again = await host.command("k3", "c1", { type: "follow_up", message: "again" }, device, undefined, true);
+    assert.equal(again.t === "ack" && again.status, "accepted");
+    assert.deepEqual(await stop("s2"), [["k3", "again"]]);
+    host.dismissInterrupted("c1", ["k2", "k3"]);
+    assert.deepEqual(unsent(), []);
+
+    await host.command("k4", "c1", { type: "follow_up", message: "go on" }, device, undefined, true);
+    assert.equal(host.isRunning("c1"), true, "the turn is still ending");
+    await until(() => store.entries("c1", 50).some((row) => JSON.stringify(row.entry).includes("echo go on")), "the message sent meanwhile to get its answer");
+    assert.equal(store.commandState("k3")?.state, "dismissed", "its hand-off, ended by the Stop, does not bring it back");
+    assert.ok(!store.entries("c1", 50).some((row) => /again|one more thing/.test(JSON.stringify(row.entry))));
+    assert.deepEqual(unsentFrames(frames).at(-1), []);
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
+test("a message goes neither with a child that has to be killed nor with a Stop that is not the person's", async () => {
+  for (const [name, message, stopper] of [
+    ["hung", "hang", { kind: "owner" }],
+    ["lingers", "linger forever", { kind: "owner" }],
+    ["dies", "die on stop", { kind: "owner" }],
+    ["assistant", "hold", { kind: "assistant", conversationId: TEST_MAIN }],
+  ] as const) {
+    const { host, store, frames } = fakeHost(`host-stop-lost-${name}`);
+    try {
+      await host.command("k1", "c1", { type: "prompt", message }, device, undefined, true);
+      await until(() => host.isRunning("c1"), "the run to start");
+      await host.command("k2", "c1", { type: "follow_up", message: "keep me" }, device, undefined, true);
+      await host.command("k3", "c1", { type: "abort" }, undefined, stopper);
+      await until(() => !host.isRunning("c1"), "the run to end");
+      // No device took it back: it shows by itself.
+      await until(() => unsentFrames(frames).at(-1)?.join() === "keep me", `the message to show as unsent (${name})`);
+    } finally {
+      await host.drainAll(1000);
+      store.close();
+    }
+  }
+});
+
+test("a Stop while the queue is being changed gives back what the change left waiting", async () => {
+  const { host, store, frames } = fakeHost("host-stop-mutation");
+  const send = (key: string, message: string) => host.command(key, "c1", { type: "follow_up", message }, device, undefined, true);
+  try {
+    await host.command("k1", "c1", { type: "prompt", message: "hold" }, device, undefined, true);
+    await until(() => host.isRunning("c1"), "the run to start");
+    await send("k2", "slow to queue");
+    await send("k3", "second");
+    await send("k4", "third");
+    const queued = queueFrames(frames).at(-1) as readonly { readonly id: string }[];
+    const change = host.updateQueue("c1", { action: "delete", itemId: queued.at(-1)!.id });
+    await new Promise(setImmediate);
+    await host.command("s1", "c1", { type: "abort" }, device, undefined, true);
+    assert.equal((await change).alreadySent, false);
+    const snapshot = host.snapshot("c1");
+    assert.deepEqual(snapshot.t === "snapshot" && snapshot.unsent.map((m) => m.text), ["slow to queue", "second"]);
+    assert.deepEqual(queueFrames(frames).at(-1), []);
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
+test("a message edited just before a Stop comes back as it was edited", async () => {
+  const { host, store, frames } = fakeHost("host-stop-edited");
+  try {
+    await host.command("k1", "c1", { type: "prompt", message: "hold" }, device, undefined, true);
+    await until(() => host.isRunning("c1"), "the run to start");
+    await host.command("k2", "c1", { type: "follow_up", message: "first words" }, device, undefined, true);
+    const [item] = queueFrames(frames).at(-1) as readonly { readonly id: string }[];
+    const edit = host.updateQueue("c1", { action: "edit", itemId: item!.id, text: "better words" });
+    await new Promise(setImmediate);
+    const stop = await host.command("s1", "c1", { type: "abort" }, device, undefined, true);
+    assert.equal((await edit).alreadySent, false);
+    assert.deepEqual(stop.t === "ack" && stop.dropped?.map((m) => m.text), ["better words"]);
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
+test("a message Pi queued but has not answered for comes back once, to its sender", async () => {
+  const { host, store } = fakeHost("host-stop-handing");
+  try {
+    await host.command("k1", "c1", { type: "prompt", message: "hold" }, device, undefined, true);
+    await until(() => host.isRunning("c1"), "the run to start");
+    const sent = host.command("k2", "c1", { type: "follow_up", message: "slow to queue" }, device, undefined, true);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const stop = await host.command("s1", "c1", { type: "abort" }, device, undefined, true);
+    const answer = await sent;
+    assert.equal(answer.t === "ack" && answer.status, "failed", "its sender has it back");
+    assert.equal(stop.t === "ack" && stop.dropped, undefined);
+    const snapshot = host.snapshot("c1");
+    assert.deepEqual(snapshot.t === "snapshot" && snapshot.unsent, []);
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
+test("a message sent while a child that will not stop is being ended starts a new one", async () => {
+  const { host, store } = fakeHost("host-stop-killed-next");
+  try {
+    await host.command("k1", "c1", { type: "prompt", message: "linger forever" }, device, undefined, true);
+    await until(() => host.isRunning("c1"), "the run to start");
+    await host.command("s1", "c1", { type: "abort" }, device, undefined, true);
+    await host.command("k2", "c1", { type: "prompt", message: "next" }, device, undefined, true);
+    await until(() => store.entries("c1", 50).some((row) => JSON.stringify(row.entry).includes("echo next")), "the message to get its answer");
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
 test("Stop ends a run whose child no longer answers", async () => {
   const { host, store, frames } = fakeHost("host-stop-hung");
   const settled: SettledRun[] = [];
@@ -127,7 +267,7 @@ test("Stop ends a run whose child no longer answers", async () => {
       disposition: "started",
     });
     const snapshot = host.snapshot("c1");
-    assert.deepEqual(snapshot.t === "snapshot" && snapshot.interrupted, []);
+    assert.deepEqual(snapshot.t === "snapshot" && snapshot.unsent, []);
   } finally {
     await host.drainAll(1000);
     store.close();
@@ -301,9 +441,7 @@ test("Stop drops a message still waiting for a compaction and reports it, so its
     await host.command("k3", "c1", { type: "abort" });
     await until(() => store.commandState("k2")?.state === "interrupted", "the waiting message to be dropped");
     await until(() => handoffFrames(frames).at(-1)?.length === 0, "the waiting message to leave");
-    const reported = frames.flatMap((f) => (f.t === "live" && (f.event as { type?: string }).type === "gooko_interrupted" ? [f.event] : []));
-    assert.deepEqual(reported, [{ type: "gooko_interrupted", messages: ["after"] }]);
-    assert.deepEqual(store.interruptedMessages("c1"), ["after"]);
+    assert.deepEqual(unsentFrames(frames).at(-1), ["after"]);
   } finally {
     await host.drainAll(1000);
     store.close();
@@ -321,9 +459,7 @@ test("a message answered while it waited for a compaction and then refused shows
       status: "accepted",
     });
     await until(() => store.commandState("k2")?.state === "interrupted", "the refusal to be reported");
-    const reported = frames.flatMap((f) => (f.t === "live" && f.event.type === "gooko_interrupted" ? f.event.messages : []));
-    assert.deepEqual(reported, ["refuse this"]);
-    assert.deepEqual(store.interruptedMessages("c1"), ["refuse this"]);
+    assert.deepEqual(unsentFrames(frames).at(-1), ["refuse this"]);
   } finally {
     await host.drainAll(1000);
     store.close();
@@ -654,7 +790,10 @@ test("Stop drops a message waiting for a session slot and reports it, so its tex
     await host.command("k3", "s2", { type: "abort" });
     await until(() => store.commandState("k2")?.state === "interrupted", "the waiting message to be dropped");
     await until(() => handoffFrames(frames).at(-1)?.length === 0, "the waiting message to leave");
-    assert.deepEqual(store.interruptedMessages("s2"), ["waiting"]);
+    assert.deepEqual(
+      store.unsentMessages("s2").map((m) => m.text),
+      ["waiting"],
+    );
     assert.equal(host.isRunning("s2"), false);
     assert.equal(host.isRunning("s1"), true, "Stop in one session leaves the others alone");
   } finally {

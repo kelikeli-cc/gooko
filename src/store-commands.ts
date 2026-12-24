@@ -5,7 +5,8 @@ import type { DatabaseSync } from "node:sqlite";
 import { deleteCommandFileRefs, setCommandFileRefs } from "./files/store.ts";
 import { extractCommandUserPayload } from "./files/user-entry.ts";
 import { formatAnswerForModel, stripCommandKeyMarker } from "./gooko/input-format.ts";
-import type { FileObject, InputIntent, InputOrigin } from "./protocol.ts";
+import type { FileObject, InputIntent, InputOrigin, QueuedMessage } from "./protocol.ts";
+import { parseQuote } from "./shared/message-quote.ts";
 import type { CommandRecordMeta, CommandState } from "./store.ts";
 import { type CommandMetaRow, parseInputDetails, textOf } from "./store-format.ts";
 
@@ -280,30 +281,41 @@ export function queryToolResultRead(db: DatabaseSync, conversationId: string, ca
   return (db.prepare(sql).get(conversationId, callId) as { found: number }).found === 1;
 }
 
-export function queryInterruptedMessages(db: DatabaseSync, conversationId: string): string[] {
+/** The person's own messages no agent got, whole, oldest first (`unsent` in a snapshot): each under its command's key. */
+export function queryUnsentMessages(db: DatabaseSync, conversationId: string): QueuedMessage[] {
   return (
     db
-      .prepare("SELECT command, origin, intent, details, file_ids FROM commands WHERE conversation_id = ? AND state = 'interrupted' ORDER BY created_at")
+      .prepare(
+        "SELECT key, command, origin, intent, details, created_at FROM commands WHERE conversation_id = ? AND state = 'interrupted' ORDER BY created_at, rowid",
+      )
       .all(conversationId) as {
+      key: string;
       command: string;
       origin: string | null;
       intent: string | null;
       details: string | null;
-      file_ids: string | null;
+      created_at: number;
     }[]
   )
     .filter((row) => (row.origin === null || row.origin === "owner") && row.intent !== "handover")
-    .map((row) => {
-      const command = JSON.parse(row.command) as { type?: string; message?: string; language?: string; files?: FileObject[] };
-      if (command.type === "answer") {
-        const details = parseInputDetails(row.details);
-        return details?.kind === "answer" ? formatAnswerForModel(details.answers, details.note, command.language) : "";
-      }
-      const rawMessage = stripCommandKeyMarker(command.message ?? "").trim();
-      if (rawMessage) return rawMessage;
-      return fileNamesFallback(command.files, row.file_ids);
+    .map((row): QueuedMessage => {
+      const command = JSON.parse(row.command) as { type?: string; message?: string; language?: string; files?: FileObject[]; quote?: unknown };
+      const details = command.type === "answer" ? parseInputDetails(row.details) : undefined;
+      const text =
+        details?.kind === "answer"
+          ? formatAnswerForModel(details.answers, details.note, command.language)
+          : stripCommandKeyMarker(command.message ?? "").trim();
+      const quote = parseQuote(command.quote);
+      return {
+        id: row.key,
+        mode: command.type === "steer" ? "steer" : "follow_up",
+        text,
+        ...(command.files?.length ? { files: command.files } : {}),
+        ...(quote ? { quote } : {}),
+        createdAt: row.created_at,
+      };
     })
-    .filter(Boolean);
+    .filter((message) => message.text || message.files);
 }
 
 export function cancelQueuedCommandRows(

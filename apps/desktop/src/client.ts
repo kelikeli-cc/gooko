@@ -74,7 +74,7 @@ const EMPTY: ConversationView = {
   total: 0,
   state: { running: false, streaming: false },
   draft: EMPTY_DRAFT,
-  interrupted: [],
+  unsent: [],
   loadingHistory: false,
 };
 
@@ -405,7 +405,7 @@ export class GookoClient {
             total: Math.max(slice.total, slice.entries[slice.entries.length - 1]?.seq ?? slice.entries.length),
             state: { running: false, streaming: false },
             draft: EMPTY_DRAFT,
-            interrupted: [],
+            unsent: [],
             loadingHistory: false,
           }));
         })
@@ -508,9 +508,10 @@ export class GookoClient {
     this.#update(conversation, (view) => (view.info ? { ...view, info: { ...view.info, title } } : view));
   }
 
-  dismissInterrupted(conversation: string): void {
-    this.#update(conversation, (view) => ({ ...view, interrupted: [] }));
-    void this.request("dismiss_interrupted", { conversation }).catch(() => undefined);
+  /** These unsent messages (`id`s in the view's `unsent`) are back in a composer here, or not wanted any more. */
+  dismissUnsent(conversation: string, keys: readonly string[]): void {
+    this.#update(conversation, (view) => ({ ...view, unsent: view.unsent.filter((message) => !keys.includes(message.id)) }));
+    void this.request("dismiss_interrupted", { conversation, keys }).catch(() => undefined);
   }
 
   async listJobs(conversation: string): Promise<BackgroundJobInfo[]> {
@@ -971,7 +972,7 @@ export class GookoClient {
                 total: message.total,
                 state: message.state,
                 draft: message.draft,
-                interrupted: message.interrupted ?? [],
+                unsent: message.unsent ?? [],
                 info: message.info,
               };
             }
@@ -987,7 +988,7 @@ export class GookoClient {
               total: message.total,
               state: message.state,
               draft: message.draft,
-              interrupted: message.interrupted ?? [],
+              unsent: message.unsent ?? [],
               info: message.info,
               loadingHistory: this.#earlier.askingHostAbove(message.conversation, nextEntries),
             };
@@ -1007,7 +1008,7 @@ export class GookoClient {
               total: message.total,
               state: message.state,
               draft: message.draft,
-              interrupted: message.interrupted ?? [],
+              unsent: message.unsent ?? [],
               info: message.info,
             };
           }
@@ -1023,7 +1024,7 @@ export class GookoClient {
             total: message.total,
             state: message.state,
             draft: message.draft,
-            interrupted: message.interrupted ?? [],
+            unsent: message.unsent ?? [],
             info: message.info,
             loadingHistory: this.#earlier.askingHostAbove(message.conversation, entries),
           };

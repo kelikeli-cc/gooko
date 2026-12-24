@@ -133,9 +133,9 @@ public final class ChatQueueEditor {
                     stagedAttachments: stagedAttachments)
                 noticeMessage = L10n.t("queue.notice.alreadySent")
             } else {
-                savedDraft = nil
-                appState.draftStore.setText(draftText.wrappedValue, for: conversationId)
-                noticeMessage = L10n.t("queue.notice.sentKeptDraft")
+                keepEdited(
+                    appState: appState, conversationId: conversationId, draftText: draftText,
+                    stagedAttachments: stagedAttachments)
             }
         }
     }
@@ -163,9 +163,9 @@ public final class ChatQueueEditor {
             editingItem = nil
             if res.alreadySent {
                 if !trimmed.isEmpty && trimmed != item.text.trimmingCharacters(in: .whitespacesAndNewlines) {
-                    savedDraft = nil
-                    appState.draftStore.setText(rawDraft, for: conversationId)
-                    noticeMessage = L10n.t("queue.notice.sentKeptDraft")
+                    keepEdited(
+                        appState: appState, conversationId: conversationId, draftText: draftText,
+                        stagedAttachments: stagedAttachments)
                 } else {
                     restoreSavedDraft(
                         appState: appState, conversationId: conversationId, draftText: draftText,
@@ -225,7 +225,7 @@ public final class ChatQueueEditor {
     }
 
     /// A Stop took these out of the queue: back into the composer, words and attachments, under what was there.
-    public func restoreStopped(
+    public func takeBack(
         _ items: [QueuedMessage],
         appState: AppState,
         conversationId: String,
@@ -238,17 +238,46 @@ public final class ChatQueueEditor {
                 appState: appState, conversationId: conversationId, draftText: draftText,
                 stagedAttachments: stagedAttachments)
         }
-        let words = items.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(
-            separator: "\n\n")
-        let before = draftText.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        let text = before.isEmpty ? words : (words.isEmpty ? draftText.wrappedValue : "\(before)\n\n\(words)")
-        appState.draftStore.setText(text, for: conversationId)
-        appState.draftStore.appendUploaded(items.flatMap { $0.files ?? [] }, for: conversationId)
-        if appState.draftStore.quote(for: conversationId) == nil {
-            appState.draftStore.setQuote(items.compactMap(\.quote).first, for: conversationId)
+        let store = appState.draftStore
+        store.setText(draftText.wrappedValue, for: conversationId)
+        let taken = store.putBack(items, for: conversationId)
+        draftText.wrappedValue = store.text(for: conversationId)
+        stagedAttachments.wrappedValue = store.attachments(for: conversationId)
+        appState.dismissUnsent(taken.map(\.id), conversation: conversationId)
+    }
+
+    /// A send failed while a queued message is open for editing: what was sent goes to the draft set aside, not into
+    /// that message. False when none is open.
+    public func putBackAside(text: String, attachments: [StagedAttachment], quote: MessageQuote?) -> Bool {
+        guard editingItem != nil, let saved = savedDraft else { return false }
+        let missing = attachments.filter { item in !saved.attachments.contains { $0.id == item.id } }
+        savedDraft = (
+            text: ComposerDraftStore.joined(text, saved.text), attachments: missing + saved.attachments,
+            quote: saved.quote ?? quote
+        )
+        return true
+    }
+
+    /// The message being edited is out of the queue: its edited text stays, under the draft that was set aside.
+    private func keepEdited(
+        appState: AppState,
+        conversationId: String,
+        draftText: Binding<String>,
+        stagedAttachments: Binding<[StagedAttachment]>
+    ) {
+        let saved = savedDraft
+        savedDraft = nil
+        let store = appState.draftStore
+        let text = ComposerDraftStore.joined(saved?.text ?? "", draftText.wrappedValue)
+        store.setText(text, for: conversationId)
+        if let saved {
+            let edited = store.attachments(for: conversationId)
+            store.setAttachments(saved.attachments + edited, for: conversationId)
+            store.setQuote(saved.quote, for: conversationId)
         }
         draftText.wrappedValue = text
-        stagedAttachments.wrappedValue = appState.draftStore.attachments(for: conversationId)
+        stagedAttachments.wrappedValue = store.attachments(for: conversationId)
+        noticeMessage = L10n.t("queue.notice.sentKeptDraft")
     }
 
     public func clearAll(

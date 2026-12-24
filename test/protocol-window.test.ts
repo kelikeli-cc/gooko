@@ -18,6 +18,12 @@ const samplesOf = (version: number) => new URL(`protocol-samples-p${version}.jso
 const valuesOf = (version: number) => new URL(`protocol-values-p${version}.json`, FIXTURES);
 const read = <T>(url: URL) => JSON.parse(readFileSync(url, "utf8")) as T;
 
+/**
+ * Samples of an older version that are sent no more on purpose: an app reads a message it never gets well enough. Unsent
+ * messages come with each snapshot since protocol 18 (`unsent`), so an app before it does not show them.
+ */
+const RETIRED = new Set(["live, 18 gooko_interrupted"]);
+
 test("an app is sent conversations from MIN_CLIENT_PROTOCOL on; below it, none", () => {
   assert.ok(MIN_CLIENT_PROTOCOL <= PROTOCOL_VERSION);
   assert.equal(clientReadsConversations(PROTOCOL_VERSION), true);
@@ -42,7 +48,10 @@ test("what the server sends reads as every protocol version in the window", () =
     for (const file of [samplesOf(version), valuesOf(version)]) {
       assert.ok(existsSync(file), `protocol ${version} is in the window and has no ${file.pathname.split("/").at(-1)}: GOOKO_FREEZE_PROTOCOL=1 as it ships`);
     }
-    const before = { samples: read<Sample[]>(samplesOf(version)), values: read<Record<string, string[]>>(valuesOf(version)) };
+    const before = {
+      samples: read<Sample[]>(samplesOf(version)).filter((sample) => !RETIRED.has(sample.name)),
+      values: read<Record<string, string[]>>(valuesOf(version)),
+    };
     assert.deepEqual(unreadable(before, now), [], `an app on protocol ${version} could not read these`);
   }
   // Out of the window, out of the fixtures: the iOS tests decode every frozen version there is.

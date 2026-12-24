@@ -51,7 +51,8 @@ button 6, a field 6 · 7 · 8 (sm · md · lg), a menu or select 12 with 8 on it
 - Readable text has a contrast of at least 4.5:1; `colors.muted` is the lightest text color that does. `colors.hint`
   and `colors.faint` are for decoration (icons, chevrons, separators), never for text a person reads (time stamps,
   shortcuts and button labels included).
-- A chat's own colors are its person's bubbles and the send button (`theme/chatColors.ts`). A session's are neutral and
+- A chat's own colors are its person's bubbles and the send button, with Stop in its place or, lighter, beside it
+  (`theme/chatColors.ts`). A session's are neutral and
   Gooko's bubbles navy; an assistant's come from one hue, its avatar's or the one its person chose, made deep enough for
   white text in `src/shared/assistant-color.ts`. Nothing else in the window takes an assistant's color.
 - Badges: a normal state (connected, signed in, on, the default) gets no colored pill. At most one badge per row;

@@ -192,7 +192,8 @@ of asking a model.
   in snapshots and replaced whole on `gooko_dock` live events.
 - Commands are serialized per conversation and carry an idempotency key; a command counts as sent only once the
   server has stored it. Stop (`abort`), steer, and structured card answers (`answer`, carrying `request` id and answers
-  formatted server-side) are distinct commands.
+  formatted server-side) are distinct commands. A person's message that no agent gets (a Stop took it out of the queue,
+  the agent went away) stays in the snapshot's `unsent` until a device has it back or it is dismissed.
 - Pairing: a short-lived one-time code plus the certificate fingerprint in a pairing link or QR code, or 6 digits to
   type, which prove the certificate through a password-authenticated key exchange (`src/pairing-code.ts`,
   `src/cpace.ts`; tries are counted in `src/accounts.ts`). Devices can be revoked, which disconnects them at once.

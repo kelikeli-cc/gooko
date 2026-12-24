@@ -59,6 +59,12 @@ export function shown(lab: Stage, id: string): string[] {
 }
 
 /** The status of an answer to a command, as a test asserts it. */
+/** The person's messages that no agent got, as their devices see them. */
+export function unsent(lab: Stage, id: string): { readonly mode: string; readonly text: string }[] {
+  const snapshot = lab.host.snapshot(id);
+  return snapshot.t === "snapshot" ? (snapshot.unsent ?? []).map(({ mode, text }) => ({ mode, text })) : [];
+}
+
 export const status = (message: ServerMessage): string => (message.t === "ack" ? message.status : message.t);
 
 /** Starts a turn whose answer stops after its first words until the gate opens. */

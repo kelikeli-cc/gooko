@@ -556,7 +556,9 @@ public struct SnapshotPayload: Codable, Sendable, Equatable {
     public let total: Int
     public let state: ConversationState
     public let draft: LiveDraft
-    public let interrupted: [String]
+    /// The person's own messages no agent got, until a device takes them back or dismisses them (`id`: the sending
+    /// command's key). Missing from a host before protocol 18.
+    public let unsent: [QueuedMessage]?
     public let delta: Bool?
     public let baseSeq: Int?
     public let mediaRev: Int?
@@ -572,7 +574,7 @@ public struct SnapshotPayload: Codable, Sendable, Equatable {
         total: Int,
         state: ConversationState,
         draft: LiveDraft,
-        interrupted: [String],
+        unsent: [QueuedMessage]? = nil,
         delta: Bool? = nil,
         baseSeq: Int? = nil,
         mediaRev: Int? = nil,
@@ -585,7 +587,7 @@ public struct SnapshotPayload: Codable, Sendable, Equatable {
         self.total = total
         self.state = state
         self.draft = draft
-        self.interrupted = interrupted
+        self.unsent = unsent
         self.delta = delta
         self.baseSeq = baseSeq
         self.mediaRev = mediaRev
