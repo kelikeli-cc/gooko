@@ -1116,7 +1116,11 @@ export const conversationStyles = stylex.create({
     borderWidth: 1,
     borderStyle: "solid",
     borderColor: colors.lineStrong,
-    backgroundColor: colors.panel,
+    // It floats over the messages: both fills are opaque, or the text behind shows through.
+    backgroundColor: {
+      default: colors.panel,
+      ":hover": colors.tray,
+    },
     color: colors.strong,
     fontSize: 12.5,
     fontWeight: 500,
@@ -1124,9 +1128,6 @@ export const conversationStyles = stylex.create({
     transitionProperty: "background-color, border-color",
     transitionDuration: "120ms",
     transitionTimingFunction: "ease",
-    ":hover": {
-      backgroundColor: colors.hover,
-    },
   },
   readOnlyBar: {
     flexShrink: 0,
