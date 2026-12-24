@@ -97,8 +97,12 @@ public struct PendingDecisionBatch: Codable, Sendable, Equatable, Identifiable {
     /// Set for a `request_update` card: approving it starts this server update request (`server_update`) instead of
     /// sending an answer; declining answers as usual. Built on the device from `Dock.attention`, never on the wire.
     public let updateRequest: String?
-    /// Its running turn waits on it (`AttentionItem.inTurn`): shown while the turn runs. From `Dock.attention` too.
+    /// Shown while the turn runs (`AttentionItem.inTurn`), which waits on it unless it `keepsWorking`. From
+    /// `Dock.attention` too.
     public let inTurn: Bool
+    public let keepsWorking: Bool
+    /// The running turn stands still until this is answered.
+    public var holdsTurn: Bool { inTurn && !keepsWorking }
 
     private enum CodingKeys: String, CodingKey {
         case callId, questions, submitting
@@ -106,13 +110,14 @@ public struct PendingDecisionBatch: Codable, Sendable, Equatable, Identifiable {
 
     public init(
         callId: String, questions: [AskQuestion], submitting: Bool = false, updateRequest: String? = nil,
-        inTurn: Bool = false
+        inTurn: Bool = false, keepsWorking: Bool = false
     ) {
         self.callId = callId
         self.questions = questions
         self.submitting = submitting
         self.updateRequest = updateRequest
         self.inTurn = inTurn
+        self.keepsWorking = keepsWorking
     }
 
     public init(from decoder: Decoder) throws {
@@ -122,6 +127,7 @@ public struct PendingDecisionBatch: Codable, Sendable, Equatable, Identifiable {
         submitting = try c.decodeIfPresent(Bool.self, forKey: .submitting) ?? false
         updateRequest = nil
         inTurn = false
+        keepsWorking = false
     }
 
     /// A server-sent update card as one approval question in the interface's language (the desktop app's

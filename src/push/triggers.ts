@@ -169,14 +169,15 @@ export function notifyPushForSettled(options: {
 
   // A turn that parked only on cards names them: when its person was told of all of them while the turn waited, its end
   // is nothing new, unless it is an emergency none of them carried (the service decides: src/push/routing.ts `raise`).
-  const open = store.attention.openItems(row.id);
+  // Questions it went on without are told on their own (`notifyPushForInTurnAsk`): its end is about something else.
+  const open = store.attention.blockingRows(row.id);
   const parked = open.length > 0 && open.every((item) => item.kind === "question") && !pendingSecret;
   const covers = parked ? open.map((item) => `ask:${item.id}`) : undefined;
 
   const recent = store.entries(row.id, 30);
   const last = lastAssistantFromEntries(recent, fromSeq);
-  const questions = store.attention.questionSummaries(row.id);
-  const hasPendingUpdate = store.attention.openKinds(row.id).includes("update");
+  const questions = store.attention.questionSummaries(row.id, open);
+  const hasPendingUpdate = open.some((item) => item.kind === "update");
   const sources: NoticeSources = { home, store, host };
   const subject = `turn:${fromSeq}`;
 
@@ -221,7 +222,7 @@ export function notifyPushForSettled(options: {
 }
 
 /**
- * An `ask_user` card still open a while after its running turn began to wait on it (src/conversation-asks.ts): its
+ * An `ask_user` card still open a while after it was asked, whether or not its turn waits on it (src/conversation-asks.ts): its
  * person is told now, not when the turn ends. Its subject makes it once per card, also when the parked turn ends on it
  * (src/push/routing.ts `raise`). It is the running turn's: its initiating device when its person drove it, and an
  * emergency when it is marked.

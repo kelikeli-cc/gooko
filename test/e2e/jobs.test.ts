@@ -36,7 +36,7 @@ async function lab(name: string, env: Record<string, string> = {}) {
   const host = new ConversationHost(home, store, { model: "gooko-scripted/default", stopTimeoutMs: 5_000, env });
   const gate = new WakeGate({
     isArchived: (id) => !store.conversation(id) || store.conversation(id)?.status === "archived",
-    awaitingOwnerInput: (id) => store.attention.hasOpen(id),
+    awaitingOwnerInput: (id) => store.attention.hasBlocking(id),
     isRunning: (id) => host.isRunning(id),
     sessionSlotFree: (id) => host.sessionSlotFree(id),
     isBusy: (id) => host.isBusy(id),

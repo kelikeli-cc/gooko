@@ -131,10 +131,10 @@ export function lastSaid(lab: Stage, id: string): string {
   return JSON.stringify(messages.slice(from + 1).map((message) => message.content));
 }
 
-/** An `ask_user` call with one question of two choices, or with the questions given. */
-export const askCall = (questions?: readonly object[]): ScriptedCall => ({
+/** An `ask_user` call with one question of two choices, or with the questions given; `how`: its other parameters. */
+export const askCall = (questions?: readonly object[], how: { keepWorking?: true } = {}): ScriptedCall => ({
   name: "ask_user",
-  input: { questions: questions ?? [{ question: "Which branch?", options: [{ label: "main" }, { label: "dev" }] }] },
+  input: { ...how, questions: questions ?? [{ question: "Which branch?", options: [{ label: "main" }, { label: "dev" }] }] },
 });
 
 /** Waits for a card (`inTurn`: in the running turn, else once the turn is over) and gives its id. */

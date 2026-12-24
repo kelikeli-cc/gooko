@@ -427,7 +427,7 @@ final class ChatHistoryController: UIViewController, UICollectionViewDataSource,
             assistantName: info?.kind == "session" ? nil : (info?.title ?? "Gooko"), sending: outgoing,
             next: next,
             replySent: next.map { $0.callId == quickReplySent } ?? false,
-            waitingForAnswer: isGenerating && viewModel.pendingDecisions?.inTurn == true)
+            waitingForAnswer: isGenerating && viewModel.pendingDecisions?.holdsTurn == true)
         // What waits at the tail while the conversation compacts says so (it goes in once that ends).
         if viewModel.state.isCompacting {
             for index in rows.indices where rows[index].id.hasPrefix("sending-") {

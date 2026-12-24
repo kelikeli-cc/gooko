@@ -41,7 +41,7 @@ export function useDecisionDock({
   const submittingCallIdRef = useRef<string | null>(null);
 
   const pendingBatch = useMemo<PendingDecisionBatch | undefined>(() => {
-    // A card its running turn waits on shows now; any other waits for the turn to end.
+    // A card its running turn waits on, or goes on without, shows now; any other waits for the turn to end.
     if (!canAttach || !pendingDecision || (running && !pendingDecision.inTurn)) return undefined;
     if (pendingDecision.update) {
       return formatUpdateDecisionCard(pendingDecision.callId, pendingDecision.update, {

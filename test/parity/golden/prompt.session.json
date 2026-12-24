@@ -376,11 +376,15 @@
       },
       {
         "name": "ask_user",
-        "description": "Show 1–4 decision or confirmation cards above your person's composer (numbered choices, optional recommended tag, multi-select, key-value facts, plus built-in custom-input and skip controls). Use it only for genuine ambiguity, a meaningful trade-off, or an explicit confirmation with 2–5 distinct choices—never for trivial questions or facts you can inspect yourself. Keep `question` to one short, direct sentence (the decision itself; do not repeat `header` or write 'multi-select', which the UI labels automatically). Put what they need to decide in the card itself: background, risks, or constraints (1–2 short sentences) in `context` or structured `facts`, each option's consequence in its `description`. Text you write before calling it may reach them only as a short summary; when the decision needs more explanation than the card holds, end your turn with that explanation and the question as your message instead of calling `ask_user`. Never include 'Other' or 'Skip' as options. Call it alone, and write nothing after it in that message: no repeat of the options, no pointer to the card. It waits for the answer: with `answered`, go on with what was chosen; with `superseded`, your person wrote instead, so read their message; with `awaiting_owner_response`, end your turn right away without writing anything (the card stays, and the answer comes as a new message).",
+        "description": "Show 1–4 decision or confirmation cards above your person's composer (numbered choices, optional recommended tag, multi-select, key-value facts, plus built-in custom-input and skip controls). Use it only for genuine ambiguity, a meaningful trade-off, or an explicit confirmation with 2–5 distinct choices—never for trivial questions or facts you can inspect yourself. Keep `question` to one short, direct sentence (the decision itself; do not repeat `header` or write 'multi-select', which the UI labels automatically). Put what they need to decide in the card itself: background, risks, or constraints (1–2 short sentences) in `context` or structured `facts`, each option's consequence in its `description`. Text you write before calling it may reach them only as a short summary; when the decision needs more explanation than the card holds, end your turn with that explanation and the question as your message instead of calling `ask_user`. Never include 'Other' or 'Skip' as options. Call it alone, and write nothing after it in that message: no repeat of the options, no pointer to the card. Your person may answer hours later. When part of the work does not depend on the answer, ask as soon as the question is clear and set `keepWorking`: you get `asked` at once and go on with that part. Without it the call waits: with `answered`, go on with what was chosen; with `superseded`, your person wrote instead, so read their message; with `awaiting_owner_response`, end your turn right away without writing anything (the card stays, and the answer comes as a new message).",
         "eager_input_streaming": true,
         "input_schema": {
           "type": "object",
           "properties": {
+            "keepWorking": {
+              "type": "boolean",
+              "description": "true: go on now with the work that does not depend on the answer (default: wait for it, when everything left does)"
+            },
             "questions": {
               "type": "array",
               "items": {
@@ -465,7 +469,6 @@
                   }
                 }
               },
-              "minItems": 1,
               "maxItems": 4
             }
           },

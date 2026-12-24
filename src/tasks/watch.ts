@@ -45,17 +45,20 @@ export function sessionFactsOf(store: Store, host: Pick<Host, "conversationInfo"
   const info = host.conversationInfo(id);
   // A turn that is settling has not said where it stopped yet (its to-do line is written once it has settled): still
   // running, not idle, so nothing reads it as stopped with nothing open (a merged pull request would mark it ready).
-  // A turn waiting on its `ask_user` card waits on its person (src/conversation-asks.ts), as a parked one does.
-  const running = (host.isRunning(id) && host.askWaiting?.(id) === undefined) || host.isSettling?.(id) === true;
+  // A turn waiting on its `ask_user` card waits on its person (src/conversation-asks.ts), as a parked one does. One that
+  // goes on without the answer needs it too: the sooner it comes, the less is left waiting for it.
+  const works = host.isRunning(id) && host.askWaiting?.(id) === undefined;
+  const jobs = info?.runningJobs ?? 0;
+  const asksMeanwhile = (works || jobs > 0) && store.attention.asksWhileWorking(id);
+  const running = (works && !asksMeanwhile) || host.isSettling?.(id) === true;
   const preparing = row.status === "preparing";
-  const runningJobs = info?.runningJobs ?? 0;
+  const runningJobs = asksMeanwhile ? 0 : jobs;
   if (running || preparing || runningJobs > 0) return sessionFacts({ exists: true, running, preparing, runningJobs });
   // Its own words for what went wrong when it left some; else that much, in the person's language (a card shows it).
   if (row.status === "failed") {
     const lastError = row.error || say(clientUiLanguage(store, row.userId), "Setup failed", "初始化失败");
     return sessionFacts({ exists: true, running: false, setupFailed: true, lastError });
   }
-  const last = lastWord(store, id);
   const askQuestions = store.attention.questionSummaries(id);
   const secret = store.attention.firstOpenSecret(id);
   const secretLabel = secret?.label || secret?.name;
@@ -65,6 +68,8 @@ export function sessionFactsOf(store: Store, host: Pick<Host, "conversationInfo"
       : secretLabel
         ? [say(clientUiLanguage(store, row.userId), `Authorize secret “${secretLabel}”`, `授权密钥「${secretLabel}」`)]
         : [];
+  // A question comes before an error (`sessionFacts`): then the entries need not be read.
+  const last = pendingQuestions.length > 0 ? undefined : lastWord(store, id);
   return sessionFacts({
     exists: true,
     running: false,

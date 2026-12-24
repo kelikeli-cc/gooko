@@ -127,7 +127,9 @@ of asking a model.
   shows as finished, its process may end, and the card stays open. When the question was all that was left to do, the
   call stays open in the conversation's store and the answer, however late, is still its result: the same turn goes on
   (`src/agent/rests.ts`). When something else comes first, or other calls of the round still run, the call returns
-  `terminate: true` like the others, and an answer after that starts a new turn. Stop cancels open
+  `terminate: true` like the others, and an answer after that starts a new turn. With `keepWorking` the call does not
+  wait at all: the agent goes on with what does not depend on the answer, any number of such cards stay open, and each
+  answer is steered into the running turn or starts one. No answer is ever assumed for a person. Stop cancels open
   `question`/`update` items, and a restart keeps `question`/`secret` while retiring `update`. Input-vs-attention rules
   apply when Pi accepts an input (idle hand-off or persisted queued entry), with two-phase claim/commit for `answer`.
 - **Status & unified background delivery**: conversation state (`running | waiting | idle`) is computed in one pure

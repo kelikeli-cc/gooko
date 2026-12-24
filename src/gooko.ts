@@ -236,7 +236,7 @@ export class Gooko {
     store.attention.retireUpdatesOnBoot();
     this.#wakeGate = new WakeGate({
       isArchived: (id) => !store.conversation(id) || store.conversation(id)?.status === "archived" || store.tasks.finishedByPerson(id),
-      awaitingOwnerInput: (id) => this.#store.attention.hasOpen(id),
+      awaitingOwnerInput: (id) => this.#store.attention.hasBlocking(id),
       isRunning: (id) => host.isRunning(id),
       sessionSlotFree: (id) => host.sessionSlotFree(id),
       isBusy: (id) => host.isBusy(id) || this.#syncingSessions.has(id),
@@ -536,8 +536,9 @@ export class Gooko {
     const row = this.#store.conversation(id);
     if (!row || row.kind === "run" || row.status === "archived") return;
     const runStartedAt = this.#host.runStartedAt(id);
-    const askingInTurn = this.#host.askWaiting(id) !== undefined;
-    const input = { running: runStartedAt !== undefined, runStartedAt, askingInTurn, openAttention: this.#store.attention.openKinds(id) };
+    const running = runStartedAt !== undefined;
+    const askingInTurn = running && (this.#host.askWaiting(id) !== undefined || this.#store.attention.asksWhileWorking(id));
+    const input = { running, runStartedAt, askingInTurn, openAttention: this.#store.attention.openKinds(id) };
     this.#status.recompute(id, input, () => this.#host.listChanged());
   }
 

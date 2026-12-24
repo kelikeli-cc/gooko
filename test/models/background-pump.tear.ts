@@ -259,7 +259,7 @@ class BackgroundPumpModelApp {
     });
     this.gate = new WakeGate({
       isArchived: (id) => this.runtimes.get(id as ConvId)?.archived ?? true,
-      awaitingOwnerInput: (id) => this.attention.hasOpen(id),
+      awaitingOwnerInput: (id) => this.attention.hasBlocking(id),
       isRunning: (id) => {
         const rt = this.runtimes.get(id as ConvId);
         return Boolean(rt?.streaming || rt?.startingRun);

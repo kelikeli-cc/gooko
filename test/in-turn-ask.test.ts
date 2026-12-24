@@ -37,6 +37,22 @@ function setup() {
   return { dir, home, store, open, cleanup };
 }
 
+/** A turn of the conversation is over, with a reply when `text` is given. */
+function turnEnds(on: Pick<Parameters<typeof notifyPushForSettled>[0], "home" | "store" | "push" | "row">, how: { text?: string; manualAbort?: boolean } = {}) {
+  const fromSeq = how.text ? (on.store.entries(TEST_MAIN, 1).at(-1)?.seq ?? 0) : 0;
+  if (how.text) {
+    const message = { role: "assistant", content: [{ type: "text", text: how.text }], stopReason: "stop" };
+    on.store.appendEntries(TEST_MAIN, [{ id: `e-${fromSeq + 1}`, type: "message", message } as { id: string }]);
+  }
+  notifyPushForSettled({
+    ...on,
+    host: { lastClient: () => undefined } as never,
+    run: { fromSeq, actors: [] },
+    manualAbort: how.manualAbort === true,
+    continuing: false,
+  });
+}
+
 test("a waiting call is settled once: by its answer, by its person writing instead, by the wait, by the server, by its Pi", async () => {
   const { store, open, cleanup } = setup();
   try {
@@ -171,17 +187,7 @@ test("a card pushed while its turn waited is not pushed again when the parked tu
     assert.equal(alerts[0]!.kind, "ask_user");
     assert.equal(alerts[0]!.body, "Which branch?");
 
-    const settled = () =>
-      notifyPushForSettled({
-        home,
-        store,
-        host: { lastClient: () => undefined } as never,
-        push,
-        row,
-        run: { fromSeq: 0, actors: [] },
-        manualAbort: false,
-        continuing: false,
-      });
+    const settled = () => turnEnds({ home, store, push, row });
     settled();
     await settle();
     assert.equal(alerts.length, 1, "parked, its person already knows");
@@ -205,17 +211,7 @@ test("a card its person was told of and then read is not pushed again when its t
   const { push, userId, alerts, settle, close } = phonePush(home, store);
   try {
     const row = store.conversation(TEST_MAIN)!;
-    const parks = () =>
-      notifyPushForSettled({
-        home,
-        store,
-        host: { lastClient: () => undefined } as never,
-        push,
-        row,
-        run: { fromSeq: 0, actors: [] },
-        manualAbort: false,
-        continuing: false,
-      });
+    const parks = () => turnEnds({ home, store, push, row });
     open("ask-1");
     notifyPushForInTurnAsk({ home, store, push, row, callId: "ask-1" });
     await settle();
@@ -239,11 +235,47 @@ test("a card its person was told of and then read is not pushed again when its t
   }
 });
 
+test("a card the agent goes on without is pushed on its own, and the end of the turn tells its reply", async () => {
+  const { home, store, cleanup } = setup();
+  const { push, alerts, settle, close } = phonePush(home, store);
+  try {
+    const row = store.conversation(TEST_MAIN)!;
+    const due: string[] = [];
+    const asks = new InTurnAsks(store.attention, { pushGraceMs: 10, changed: () => {}, pushDue: (_id, callId) => due.push(callId) });
+    const host = {
+      askWaiting: () => undefined,
+      isHandedOver: () => false,
+      waitForAnswer: () => assert.fail("nothing waits"),
+      askedMeanwhile: (id: string, callId: string) => asks.pushLater(id, callId),
+    };
+    const questions = [{ question: "Which branch?", options: [{ label: "main" }, { label: "dev" }] }];
+    const input = { callId: "ask-1", keepWorking: true, questions };
+    assert.equal((await askUserDialog({ store, host }, row, input)).status, "asked");
+    assert.equal((await askUserDialog({ store, host }, row, input)).status, "asked", "asked again by the next agent: still one card");
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.deepEqual(due, ["ask-1"]);
+    notifyPushForInTurnAsk({ home, store, push, row, callId: "ask-1" });
+    turnEnds({ home, store, push, row }, { text: "The tests are done." });
+    await settle();
+    assert.deepEqual(
+      alerts.map(({ kind, body }) => [kind, body]),
+      [
+        ["ask_user", "Which branch?"],
+        ["reply", "The tests are done."],
+      ],
+    );
+  } finally {
+    close();
+    cleanup();
+  }
+});
+
 test("a second ask_user while a card waits in the turn is refused, and the first keeps waiting", async () => {
   const { store, cleanup } = setup();
   try {
     const row = store.conversation(TEST_MAIN)!;
-    const host = { isHandedOver: () => false, askWaiting: () => "ask-1", waitForAnswer: async () => ({ status: "answered" as const, answers: [] }) };
+    const answered = async () => ({ status: "answered" as const, answers: [] });
+    const host = { askWaiting: () => "ask-1", askedMeanwhile: () => {}, isHandedOver: () => false, waitForAnswer: answered };
     const questions = [{ question: "Which branch?", options: [{ label: "main" }, { label: "dev" }] }];
     await assert.rejects(askUserDialog({ store, host }, row, { callId: "ask-2", questions }), /put every question in one ask_user call/);
     assert.equal(store.attention.openItems(TEST_MAIN).length, 0);
@@ -265,24 +297,7 @@ test("a card answered in its turn does not hold back the push of the reply the t
   const { push, alerts, settle, close } = phonePush(home, store);
   try {
     const row = store.conversation(TEST_MAIN)!;
-    const settled = (how: { manualAbort?: boolean } = {}) => {
-      const fromSeq = store.entries(TEST_MAIN, 1).at(-1)?.seq ?? 0;
-      store.appendEntries(TEST_MAIN, [
-        { id: `e-${fromSeq + 1}`, type: "message", message: { role: "assistant", content: [{ type: "text", text: "Deployed." }], stopReason: "stop" } } as {
-          id: string;
-        },
-      ]);
-      notifyPushForSettled({
-        home,
-        store,
-        host: { lastClient: () => undefined } as never,
-        push,
-        row,
-        run: { fromSeq, actors: [] },
-        manualAbort: how.manualAbort === true,
-        continuing: false,
-      });
-    };
+    const settled = (how: { manualAbort?: boolean } = {}) => turnEnds({ home, store, push, row }, { text: "Deployed.", ...how });
     open("ask-1");
     notifyPushForInTurnAsk({ home, store, push, row, callId: "ask-1" });
     await settle();
