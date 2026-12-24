@@ -159,16 +159,16 @@ test("models that are on are counted among those there are, also when the list n
 });
 
 test("a provider's models that are off are one click away, and one just switched off stays to be switched back", () => {
-  const show = (on: string[], before: [string, boolean][] = [], unfolded = false) => {
-    const { shown, more } = shownModels(["a", "b", "c"], { refOf: (m) => m, on: new Set(on), before: new Map(before), unfolded });
-    return `${shown.join("")}+${more}`;
-  };
-  assert.equal(show(["b"]), "b+2");
-  assert.equal(show(["b"], [], true), "abc+0");
-  assert.equal(show([], [["b", true]]), "b+2");
+  const models = ["a", "b", "c"].map((id) => ({ provider: "p", id }));
+  const show = (on: string[], before: [string, boolean][] = []) =>
+    shownModels(models, { on: new Set(on), before: new Map(before) })
+      .map((m) => m.id)
+      .join("");
+  assert.equal(show(["p/b"]), "b");
+  assert.equal(show([], [["p/b", true]]), "b");
   // None on: all are shown, and stay while the first is turned on.
-  assert.equal(show([]), "abc+0");
-  assert.equal(show(["b"], [["b", false]]), "abc+0");
+  assert.equal(show([]), "abc");
+  assert.equal(show(["p/b"], [["p/b", false]]), "abc");
 });
 
 test("integrations: Advanced opens only off the defaults; alone, one list with no shared/personal headings", () => {

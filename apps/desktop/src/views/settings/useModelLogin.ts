@@ -51,7 +51,7 @@ export function useModelLogin(
   const loginRef = useRef<ModelLoginView | undefined>(undefined);
   loginRef.current = login;
   const closedRef = useRef(false);
-  /** Logins the caller was told are done: each once, when its models are in or when left before. */
+  /** Logins the caller was told are done: when their models are in, or when left before. */
   const toldRef = useRef(new Set<string>());
   const signedInRef = useRef(onSignedIn);
   signedInRef.current = onSignedIn;
@@ -68,12 +68,24 @@ export function useModelLogin(
       .then((ended) => ended.state === "done" && tell(ended))
       .catch(() => undefined);
   };
+  /** Left before the models were in: the caller hears of the login again once they are. */
+  const tellLater = async ({ loginId, provider: signedInTo }: ModelLoginView) => {
+    // The server gives up on the list after 15 s.
+    for (let asked = 0; asked < 20; asked++) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      const view = await client.request<ModelLoginView>("model_auth", { action: "status", loginId }).catch(() => undefined);
+      if (!view?.refreshing) return signedInRef.current(signedInTo);
+    }
+  };
   // The view goes (Back, close, another page): the login ends on the server too, and one already saved is told at once,
   // with the models there are.
   const leave = () => {
     closedRef.current = true;
-    cancel(loginRef.current);
-    if (loginRef.current?.state === "done") tell(loginRef.current);
+    const left = loginRef.current;
+    cancel(left);
+    if (left?.state !== "done" || toldRef.current.has(left.loginId)) return;
+    tell(left);
+    if (left.refreshing) void tellLater(left);
   };
   // Set again on mount, as StrictMode runs the cleanup once in development.
   // biome-ignore lint/correctness/useExhaustiveDependencies: on unmount only

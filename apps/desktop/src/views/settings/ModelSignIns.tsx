@@ -54,9 +54,10 @@ export function ModelSignIns({
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const load = () => listQuery.refetch();
-  // What is still to set up follows from the sign-ins.
+  // What is still to set up follows from the sign-ins, and one may turn models on (src/model-auth/offer.ts).
   const changed = (provider?: string) => {
     void queryClient.invalidateQueries({ queryKey: settingsKeys.setup });
+    void queryClient.invalidateQueries({ queryKey: settingsKeys.snapshot });
     onChanged(provider);
   };
 

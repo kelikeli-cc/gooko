@@ -183,15 +183,6 @@ export function ModelDefaultsSkeleton({ label, rows = 2 }: { readonly label: str
   );
 }
 
-/** The model list: its filter and search bar, then two folded provider headers. */
-export function ModelCatalogSkeleton({ label }: { readonly label: string }) {
-  return (
-    <Loading label={label}>
-      <CardSkeleton rows={2} variant="list" label={label} bare />
-    </Loading>
-  );
-}
-
 /** People: a round picture, their name and a line under it, an action on the right. */
 export function AvatarListSkeleton({ label, rows = 2 }: { readonly label: string; readonly rows?: number }) {
   return (
