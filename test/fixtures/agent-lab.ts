@@ -3,7 +3,7 @@
 // a conversation is test/e2e's and test/parity's.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { type AssistantMessage, createAssistantMessageEventStream, type Message } from "@earendil-works/pi-ai";
+import { type AssistantMessage, createAssistantMessageEventStream, type Message, type Model } from "@earendil-works/pi-ai";
 import { createAgentSessionServices, type ExtensionAPI, type SettingsManager as Settings, SettingsManager } from "@earendil-works/pi-coding-agent";
 import type { AgentEvent, Disposition } from "../../src/agent/channel.ts";
 import { type PromptOptionsIn, Session } from "../../src/agent/session.ts";
@@ -32,12 +32,16 @@ export async function agentLab(options: {
   readonly replies: readonly Reply[];
   readonly extension?: (pi: ExtensionAPI) => void;
   readonly settings?: Parameters<typeof SettingsManager.inMemory>[0];
+  /** What the model costs, and how long its provider keeps a prompt cached, in seconds. */
+  readonly model?: Pick<Model<string>, "cost" | "promptCache">;
 }) {
   const root = scratch("agent");
   const cwd = join(root, "work");
   mkdirSync(cwd);
   const replies = [...options.replies];
   const requests: Message[][] = [];
+  /** The longest answer each of them asked for. */
+  const limits: (number | undefined)[] = [];
   const events: AgentEvent[] = [];
   const broken: unknown[] = [];
 
@@ -69,10 +73,12 @@ export async function agentLab(options: {
                 cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
                 contextWindow: 100_000,
                 maxTokens: 8_000,
+                ...options.model,
               },
             ],
             streamSimple(model, context, request) {
               requests.push(structuredClone(context.messages) as Message[]);
+              limits.push(request?.maxTokens);
               const reply = replies.shift() ?? { text: "ok" };
               const stream = createAssistantMessageEventStream();
               const message: AssistantMessage = {
@@ -126,6 +132,7 @@ export async function agentLab(options: {
     services,
     events,
     requests,
+    limits,
     broken,
     /** Sends as the server does; `became`: what the server is told of it. */
     send(text: string, how: Omit<PromptOptionsIn, "source" | "taken"> = { queue: { id: text, mode: "followUp" } }) {
