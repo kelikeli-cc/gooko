@@ -45,7 +45,7 @@ export function ReceiptPreviewContent({ receipt, client }: { receipt: Maintenanc
       <div {...stylex.props(styles.receiptPreviewBody)}>
         {preview.mode === "write" && preview.content ? (
           <div {...mergeStylexClass("gooko-prose gooko-prose--compact", stylex.props(styles.receiptPreviewProse))}>
-            <Markdown client={client} disableLinkPreview>
+            <Markdown client={client} disableLinkPreview document>
               {preview.content}
             </Markdown>
           </div>

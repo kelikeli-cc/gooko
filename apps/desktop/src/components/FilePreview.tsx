@@ -50,7 +50,11 @@ export function FilePreview({ client, source, file, onClose }: { client: GookoCl
     else {
       const start = markdownStart(text);
       if (start.cut) cutNote = t("media.markdownCut");
-      body = <Markdown client={client}>{start.text}</Markdown>;
+      body = (
+        <Markdown client={client} document>
+          {start.text}
+        </Markdown>
+      );
     }
   } else if (text !== undefined) {
     const start = firstLines(text, MAX_TEXT_LINES);
