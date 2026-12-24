@@ -1150,7 +1150,7 @@
   "routines.cadenceWeekly": "{days} {time}",
   "routines.cadenceMonthly": "Monthly on day {day}, {time}",
   "routines.cadenceManual": "Manual",
-  "routines.dayListSep": ", ",
+  "routines.listSep": ", ",
   "routines.cronExpr": "Cron expression (min hour day month weekday)",
   "routines.timezone": "Time zone",
   "routines.runAt": "Run at",

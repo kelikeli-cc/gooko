@@ -5,6 +5,7 @@ import { memo, useLayoutEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/Card";
+import { FoldChevron } from "@/components/ui/Fold";
 import { IconButton } from "@/components/ui/IconButton";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
@@ -14,7 +15,6 @@ import {
   IconArrowRotateClockwise,
   IconBranch,
   IconCheckCircle2,
-  IconChevronDownMedium,
   IconClock,
   IconCommits,
   IconExclamationTriangle,
@@ -236,11 +236,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
                               ? t("session.checksPending", { count: pr.checks.pending })
                               : t("session.checksPassed", { count: pr.checks.passed })}
                         </span>
-                        <Icon
-                          icon={IconChevronDownMedium}
-                          size={12}
-                          className={stylex.props(sessionStyles.prSignalChev, checksOpen && sessionStyles.prSignalChevOpen).className}
-                        />
+                        <FoldChevron open={checksOpen} down xstyle={sessionStyles.prSignalChev} />
                       </button>
                     )}
                     {pr.reviewDecision === "APPROVED" && (
@@ -535,11 +531,7 @@ export const SessionBranchTab = memo(function SessionBranchTab({
                 <span>{t("session.setupLog")}</span>
                 <span {...stylex.props(sharedStyles.mono, sessionStyles.inspectorMuted)}>prepare.log</span>
               </span>
-              <Icon
-                icon={IconChevronDownMedium}
-                size={12}
-                className={stylex.props(sessionStyles.inspectorDisclosureChev, setupLogOpen && sessionStyles.inspectorDisclosureChevOpen).className}
-              />
+              <FoldChevron open={setupLogOpen} down xstyle={sessionStyles.inspectorDisclosureChev} />
             </button>
             {setupLogOpen && (
               <div {...stylex.props(sessionStyles.inspectorDisclosureBody)}>

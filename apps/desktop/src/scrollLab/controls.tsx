@@ -1,17 +1,20 @@
 // The scroll lab's scenarios about one control on its own page, without a conversation around it.
 import { flushSync } from "react-dom";
 import type { Root } from "react-dom/client";
+import type { GookoClient } from "../client.ts";
+import { Markdown } from "../components/Markdown.tsx";
 import { Select } from "../components/ui/Select.tsx";
 import { Composer } from "../views/Composer.tsx";
 
 interface Lab {
   readonly root: Root;
+  readonly client: GookoClient;
   readonly sleep: (ms: number) => Promise<unknown>;
   readonly truthy: (name: string, ok: boolean, detail: string) => void;
   readonly atMost: (name: string, value: number, limit: number) => void;
 }
 
-export const controlScenarios = ({ root, sleep, truthy, atMost }: Lab): Record<string, () => Promise<unknown>> => ({
+export const controlScenarios = ({ root, client, sleep, truthy, atMost }: Lab): Record<string, () => Promise<unknown>> => ({
   /** Opens a select at the foot of the window (first-run setup's language): the window itself stays where it is. The
    *  list takes focus before it is placed, which pulled the whole page up to it for one frame. */
   async selectAtTheFoot() {
@@ -36,6 +39,19 @@ export const controlScenarios = ({ root, sleep, truthy, atMost }: Lab): Record<s
     document.removeEventListener("scroll", onScroll, true);
     truthy("the list opened", document.querySelectorAll("[role=option]").length === options.length, "");
     atMost("the window did not scroll", moved, 0);
+  },
+
+  /** A diagram taller than a message gives it is made to fit: its last step is not cut off. */
+  async tallDiagram() {
+    const steps = Array.from({ length: 12 }, (_, i) => `  s${i}[Step ${i}] --> s${i + 1}[Step ${i + 1}]`);
+    flushSync(() => root.render(<Markdown client={client}>{["```mermaid", "flowchart TD", ...steps, "```"].join("\n")}</Markdown>));
+    const drawn = () => document.querySelector<SVGElement>("[data-streamdown=mermaid] svg[id^=mermaid]");
+    for (let i = 0; i < 100 && !drawn(); i++) await sleep(100);
+    await sleep(300);
+    const svg = drawn();
+    truthy("it is drawn", svg !== null, "");
+    const box = svg?.closest("[data-streamdown=mermaid]")?.getBoundingClientRect().bottom ?? 0;
+    atMost("nothing of it is below its box", (svg?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY) - box, 0);
   },
 
   /** Esc in the composer stops the running turn, unless it is for the input method or for something open above it. */

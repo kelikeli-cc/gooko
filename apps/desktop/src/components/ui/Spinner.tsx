@@ -28,7 +28,9 @@ export function Spinner({ size = 14, label, className, xstyle, ...rest }: Spinne
   );
 }
 
-const spin = stylex.keyframes({ to: { rotate: "360deg" } });
+// `transform`, not `rotate`: on an SVG Chromium turns only the first on the compositor. `rotate` restyled the page on
+// every frame for as long as anything ran.
+const spin = stylex.keyframes({ to: { transform: "rotate(1turn)" } });
 
 const styles = stylex.create({
   spinner: {

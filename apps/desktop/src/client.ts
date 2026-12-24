@@ -54,7 +54,7 @@ import type {
 import { type Attempt, whileRestarting } from "./commandRetry.ts";
 import { fileBridge } from "./files/fileBridge.ts";
 import { type UploadOptions, uploadFileViaBridge } from "./files/resolver.ts";
-import { applyEntryUpdateToView, mergeSnapshotEntries } from "./historyMerge.ts";
+import { applyEntryUpdateToView, coversSeq, mergeSnapshotEntries } from "./historyMerge.ts";
 import { language, t } from "./i18n.ts";
 import { conversationsFromOlderServer, entriesFromOlderServer, fromOlderServer, taskBoardFromOlderServer } from "./olderServer.ts";
 
@@ -629,14 +629,17 @@ export class GookoClient {
         // Fall through to local offline search when the connection drops mid-request.
       }
     }
+    // The cache knows no projects, only conversations.
+    const known = params.project ? this.conversations.filter((c) => c.project === params.project) : this.conversations;
+    const oneConversation = params.scope === "conversation" && params.conversationId ? [params.conversationId] : undefined;
     const wantMessages = !params.kinds || params.kinds.includes("message");
     const local = wantMessages
       ? await this.#bridge?.cacheSearch?.(params.query, {
-          conversationId: params.scope === "conversation" ? params.conversationId : undefined,
+          conversationIds: oneConversation ?? (params.project ? known.map((c) => c.id) : undefined),
           limit: params.limit,
         })
       : undefined;
-    return offlineSearch(params, this.conversations, local);
+    return offlineSearch(params, known, local);
   }
 
   async loadHistoryAround(id: string, seq: number, before = 35, after = 35): Promise<HistoryAroundResponse | undefined> {
@@ -646,11 +649,14 @@ export class GookoClient {
     this.#exitingAnchor.delete(id);
     const res = await this.request<HistoryAroundResponse>("history_around", { conversation: id, seq, before, after }, undefined, 15_000);
     if (this.#disposed || this.#anchorGen.get(id) !== gen) return undefined;
+    // A conversation opened at a hit asks for this page and for its snapshot at once, and either may come first. A
+    // snapshot (or the local cache) that already has the hit stays: it is being gone to there.
+    if (coversSeq(this.view(id).entries, seq)) return res;
     this.#earlier.drop(id);
     this.#update(id, (view) => ({
       ...view,
       loaded: true,
-      epoch: res.epoch,
+      epoch: this.#cursor.get(id)?.epoch ?? res.epoch,
       fromCache: false,
       anchorHasNewer: res.hasNewer,
       entries: [...entriesFromOlderServer(res.entries)],
@@ -955,7 +961,6 @@ export class GookoClient {
           });
         }
         const exitingAnchor = this.#exitingAnchor.delete(message.conversation);
-        this.#anchorGen.set(message.conversation, (this.#anchorGen.get(message.conversation) ?? 0) + 1);
         this.#clearDraftTimer(message.conversation);
         this.#awaitingSnapshot.delete(message.conversation);
         this.#cursor.set(message.conversation, { epoch: message.epoch, seq: message.seq });

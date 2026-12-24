@@ -3,12 +3,13 @@
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { FoldChevron } from "@/components/ui/Fold";
 import { IconButton } from "@/components/ui/IconButton";
 import { TextField } from "@/components/ui/TextField";
 import { Tooltip } from "@/components/ui/Tooltip";
-import { IconChevronDownMedium, IconCrossMedium, IconPlusLarge } from "@/icons/central";
+import { IconCrossMedium, IconPlusLarge } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
-import { colors, layout, typography } from "@/theme/tokens.stylex";
+import { colors, typography } from "@/theme/tokens.stylex";
 import { SettingsSectionHeader } from "@/views/settings/SettingsHeader";
 import { settingsStyles } from "@/views/settings/settings.styles";
 import type { ProjectDetail } from "../../client.ts";
@@ -214,11 +215,7 @@ export function ProjectEnvSection({ detail, patchProject }: ProjectEnvSectionPro
         <div {...stylex.props(styles.collapse)}>
           <button type="button" {...stylex.props(styles.collapseHead)} aria-expanded={showAvailableEnv} onClick={() => setShowAvailableEnv((open) => !open)}>
             <span>{t("project.availableEnvTitle")}</span>
-            <Icon
-              icon={IconChevronDownMedium}
-              size={12}
-              className={stylex.props(styles.collapseChevron, showAvailableEnv && styles.collapseChevronOpen).className}
-            />
+            <FoldChevron open={showAvailableEnv} down />
           </button>
           {showAvailableEnv && (
             <div {...stylex.props(styles.collapseBody)}>
@@ -251,7 +248,6 @@ export function ProjectEnvSection({ detail, patchProject }: ProjectEnvSectionPro
 }
 
 const MOBILE = "@media (max-width: 900px)" as const;
-const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
 
 const styles = stylex.create({
   envRow: {
@@ -300,14 +296,6 @@ const styles = stylex.create({
     fontSize: 12,
     fontWeight: 500,
     textAlign: "left",
-  },
-  collapseChevron: {
-    transitionProperty: { default: "rotate", [REDUCED_MOTION]: "none" },
-    transitionDuration: "200ms",
-    transitionTimingFunction: layout.ease,
-  },
-  collapseChevronOpen: {
-    rotate: "180deg",
   },
   collapseBody: {
     paddingTop: 2,

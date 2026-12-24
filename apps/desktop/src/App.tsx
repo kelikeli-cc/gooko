@@ -42,6 +42,7 @@ import { resetModels, useModels } from "./models.ts";
 import "./theme.ts";
 import { homeIdOf } from "./navigation.ts";
 import { syncNotificationAvatars } from "./notificationAvatars.ts";
+import { PageHistory } from "./pageHistory.ts";
 import { serverCompat } from "./protocolCompat.ts";
 import { queryClient } from "./queryClient.ts";
 import { stopConversation } from "./takeBack.ts";
@@ -77,11 +78,6 @@ const SIDEBAR_DEFAULT = 268;
 const SIDEBAR_MIN = 220;
 const SIDEBAR_MAX = 380;
 const clampSidebar = (w: number) => Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, Math.round(w)));
-
-function pageKey(p: Page): string {
-  if (p.kind === "tasks") return "t";
-  return p.kind === "conversation" ? `c:${p.id}:${p.jumpSeq ?? 0}` : `s:${p.section}`;
-}
 
 export function App() {
   const status = useClient(client, () => client.status);
@@ -161,8 +157,7 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
   const [page, setPageState] = useState<Page>({ kind: "conversation", id: "" });
   const [keptConv, setKeptConv] = useState<Extract<Page, { kind: "conversation" }> | null>(null);
   const currentPageRef = useRef<Page>({ kind: "conversation", id: "" });
-  const returnPage = useRef<Exclude<Page, { kind: "settings" }>>({ kind: "conversation", id: "" });
-  const navHistoryRef = useRef<{ stack: Page[]; index: number }>({ stack: [{ kind: "conversation", id: "" }], index: 0 });
+  const [pageHistory] = useState(() => new PageHistory({ kind: "conversation", id: "" }));
   const commitPage = useCallback((next: Page) => {
     const prev = currentPageRef.current;
     currentPageRef.current = next;
@@ -199,34 +194,19 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
   }, []);
   const setPage = useCallback(
     (next: Page) => {
-      if (next.kind !== "settings") returnPage.current = next;
-      const hist = navHistoryRef.current;
-      const curr = hist.stack[hist.index];
+      pageHistory.visit(next);
       commitPage(next);
-      if (!curr || pageKey(curr) !== pageKey(next)) {
-        const trimmed = hist.stack.slice(0, hist.index + 1);
-        trimmed.push(next);
-        if (trimmed.length > 40) trimmed.shift();
-        navHistoryRef.current = { stack: trimmed, index: trimmed.length - 1 };
-      }
     },
-    [commitPage],
+    [commitPage, pageHistory],
   );
   const navigateHistory = useCallback(
     (delta: -1 | 1) => {
-      const hist = navHistoryRef.current;
-      const nextIdx = hist.index + delta;
-      if (nextIdx < 0 || nextIdx >= hist.stack.length) return;
-      const target = hist.stack[nextIdx]!;
-      commitPage(target);
-      hist.index = nextIdx;
-      if (target.kind !== "settings") returnPage.current = target;
+      const target = pageHistory.step(delta);
+      if (target) commitPage(target);
     },
-    [commitPage],
+    [commitPage, pageHistory],
   );
-  const backFromSettings = useCallback(() => {
-    commitPage(returnPage.current);
-  }, [commitPage]);
+  const backFromSettings = useCallback(() => commitPage(pageHistory.leaveSettings()), [commitPage, pageHistory]);
   const [addProjectOpen, setAddProjectOpen] = useState(false);
   const [assistantModal, setAssistantModal] = useState<{ mode: "create" } | { mode: "edit"; assistant: AssistantInfo } | null>(null);
   const [commandOpen, setCommandOpen] = useState(false);
@@ -660,9 +640,7 @@ function Workspace({ status, pendingPairLink }: { status: ConnectionStatus; pend
             onDeleted={(deletedConvId) => {
               setAssistantModal(null);
               setKeptConv((prev) => (prev?.id === deletedConvId ? null : prev));
-              if (returnPage.current.kind === "conversation" && returnPage.current.id === deletedConvId) {
-                returnPage.current = { kind: "conversation", id: homeIdOf(client.conversations) };
-              }
+              pageHistory.forget(deletedConvId, homeIdOf(client.conversations));
               if (page.kind === "conversation" && page.id === deletedConvId) {
                 setPage({ kind: "conversation", id: homeIdOf(client.conversations) });
               }

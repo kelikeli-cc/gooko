@@ -5,16 +5,13 @@
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
 import { Dot } from "@/components/ui/Dot";
-import { IconChevronRightMedium } from "@/icons/central";
+import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { turnHeadMarker } from "@/theme/markers.stylex";
-import { colors, layout, radii } from "@/theme/tokens.stylex";
+import { colors, radii } from "@/theme/tokens.stylex";
 import type { PendingNoteSummary, ProjectedNotesHeadline } from "../../../../../src/protocol.ts";
 import { useT } from "../../i18n.ts";
-import { Icon } from "../../icon.tsx";
 import { conversationStyles } from "./conversation.styles.ts";
 import { usePersistedOpen } from "./expandState.tsx";
-
-const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
 
 /** Formats a server-projected notice headline (`finding` / `member` / count). */
 export function useNotesHeadline() {
@@ -89,11 +86,11 @@ export function NotesLine({
         {mark}
         <span {...stylex.props(styles.label)}>{label}</span>
         {tag && <span {...stylex.props(styles.tag)}>· {tag}</span>}
-        <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.chevron, open && styles.chevronOpen).className} />
+        <FoldChevron open={open} xstyle={styles.chevron} />
       </button>
-      <div {...stylex.props(styles.body, open && styles.bodyOpen)} inert={!open}>
-        <div {...stylex.props(styles.clip)}>{everOpened && <div {...stylex.props(styles.content)}>{children}</div>}</div>
-      </div>
+      <Fold open={open} xstyle={styles.body}>
+        {everOpened && <div {...stylex.props(styles.content)}>{children}</div>}
+      </Fold>
     </div>
   );
 }
@@ -134,17 +131,10 @@ const styles = stylex.create({
     cursor: "default",
   },
   chevron: {
-    flexShrink: 0,
     color: {
       default: colors.faint,
       [stylex.when.ancestor(":hover", turnHeadMarker)]: colors.muted,
     },
-    transitionProperty: { default: "rotate, color", [REDUCED_MOTION]: "none" },
-    transitionDuration: "200ms, 140ms",
-    transitionTimingFunction: `${layout.ease}, ease`,
-  },
-  chevronOpen: {
-    rotate: "90deg",
   },
   label: {
     minWidth: 0,
@@ -155,24 +145,7 @@ const styles = stylex.create({
   tag: {
     flexShrink: 0,
   },
-  body: {
-    display: "grid",
-    width: "100%",
-    gridTemplateRows: "0fr",
-    opacity: 0,
-    transitionProperty: { default: "grid-template-rows, opacity", [REDUCED_MOTION]: "none" },
-    transitionDuration: "240ms, 180ms",
-    transitionTimingFunction: `${layout.ease}, ease`,
-  },
-  bodyOpen: {
-    gridTemplateRows: "1fr",
-    opacity: 1,
-  },
-  clip: {
-    minWidth: 0,
-    minHeight: 0,
-    overflow: "hidden",
-  },
+  body: { width: "100%" },
   content: {
     minWidth: 0,
     marginTop: 6,

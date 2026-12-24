@@ -21,7 +21,7 @@ const { HistoryCache, contiguousRuns } = require("../apps/desktop/electron/histo
     loadOlder(conversation: string, epoch: number, beforeSeq: number, limit?: number): ProjectedEntry[] | undefined;
     searchLocal(
       query: string,
-      options?: { conversationId?: string; limit?: number },
+      options?: { conversationIds?: string[]; limit?: number },
     ): {
       query: string;
       tookMs: number;
@@ -192,7 +192,7 @@ describe("Desktop HistoryCache", () => {
         ],
         2,
       );
-      const res = cache.searchLocal("季度路线图", { conversationId: "main" });
+      const res = cache.searchLocal("季度路线图", { conversationIds: ["main"] });
       assert.equal(res.totalMessages, 1);
       assert.equal(res.messages.length, 1);
       assert.equal(res.messages[0]?.seq, 2);
@@ -220,7 +220,15 @@ describe("Desktop HistoryCache", () => {
       const latest = cache.loadLatest("main", 10);
       assert.equal(latest?.mediaRev, 7);
       assert.equal(latest?.entries.length, 2);
-      const fileHit = cache.searchLocal("quarterly-design.pdf", { conversationId: "main" });
+      // Within one project's conversations: another's newer hits neither show nor use up the limit.
+      cache.save("other", 1, [{ seq: 1, id: "o1", kind: "user", text: "quarterly-design.pdf again" }], 1);
+      assert.deepEqual(
+        cache.searchLocal("quarterly", { conversationIds: ["main"], limit: 1 }).messages.map((m) => m.conversationId),
+        ["main"],
+      );
+      assert.deepEqual(cache.searchLocal("quarterly", { conversationIds: [] }).messages, [], "a project without conversations has no messages");
+
+      const fileHit = cache.searchLocal("quarterly-design.pdf", { conversationIds: ["main"] });
       assert.equal(fileHit.messages.length, 1);
       assert.equal(fileHit.messages[0]?.seq, 2);
     } finally {

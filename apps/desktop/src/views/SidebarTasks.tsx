@@ -4,14 +4,13 @@
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, useRef, useState } from "react";
 import { WithDot } from "@/components/ui/Dot";
+import { FoldChevron } from "@/components/ui/Fold";
 import { IconButton } from "@/components/ui/IconButton";
 import { DropdownMenu, type MenuItem } from "@/components/ui/Menu";
 import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
 import {
   IconCheckmark1,
-  IconChevronDownMedium,
-  IconChevronRightMedium,
   IconClock,
   IconDotGrid1x3Horizontal,
   IconEyeOpen,
@@ -364,7 +363,7 @@ export function SidebarTasks({
                   onClick={() => toggleParked(id)}
                 >
                   <span {...stylex.props(local.parkedLabel)}>{t("nav.parked", { count: parked.length })}</span>
-                  <Icon icon={parkedOpen ? IconChevronDownMedium : IconChevronRightMedium} size={12} className={stylex.props(local.chevron).className} />
+                  <FoldChevron open={parkedOpen} xstyle={local.chevron} />
                 </button>
               )}
               {parkedShown.map((task) => taskRow(task, parkedId, open))}
@@ -440,7 +439,7 @@ const local = stylex.create({
   // "Set aside N": quieter than a task, at the end of its folder.
   parkedRow: { gap: 4 },
   parkedLabel: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  chevron: { flexShrink: 0, color: colors.hint },
+  chevron: { color: colors.hint },
   // An open project without tasks: a word, not a row to press, in line with the task titles.
   emptyRow: { display: "flex", alignItems: "center", height: 26, paddingLeft: 32, fontSize: 12, color: colors.muted },
   addFirst: { color: colors.muted },

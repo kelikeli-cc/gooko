@@ -6,9 +6,10 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { IconArrowUpRight, IconChevronRightMedium } from "@/icons/central";
+import { Fold, FoldChevron } from "@/components/ui/Fold";
+import { IconArrowUpRight } from "@/icons/central";
 import { rowHoverMarker, turnHeadMarker } from "@/theme/markers.stylex";
-import { colors, layout, radii } from "@/theme/tokens.stylex";
+import { colors, radii } from "@/theme/tokens.stylex";
 import type { FileObject, PrBadge, RunResultCard } from "../../../../../src/protocol.ts";
 import { type GookoClient, useClient } from "../../client.ts";
 import { useClock } from "../../clock.ts";
@@ -21,8 +22,6 @@ import { Icon } from "../../icon.tsx";
 import { conversationStyles } from "./conversation.styles.ts";
 import { usePersistedOpen } from "./expandState.tsx";
 import { ToolImageStrip } from "./ToolImageStrip.tsx";
-
-const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
 
 const STATE_KEY: Record<RunResultCard["state"], PlainMessageKey> = {
   done: "chat.resultDone",
@@ -120,7 +119,7 @@ function ResultCard({
               </>
             )}
             <span {...stylex.props(styles.compactTime)}>{clock.time(card.at)}</span>
-            {hasDetail && <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.chevron, open && styles.chevronOpen).className} />}
+            {hasDetail && <FoldChevron open={open} xstyle={styles.chevron} />}
           </button>
           {target && onOpen && (
             <button
@@ -135,18 +134,16 @@ function ResultCard({
           )}
         </div>
         {hasDetail && (
-          <div {...stylex.props(styles.compactBodyWrap, open && styles.compactBodyWrapOpen)} inert={!open}>
-            <div {...stylex.props(styles.compactBodyClip)}>
-              {everOpened && (
-                <div {...stylex.props(styles.compactBody)}>
-                  <Markdown client={client} files={files}>
-                    {card.reply}
-                  </Markdown>
-                  {card.cut && <span {...stylex.props(styles.note)}>{t("chat.resultCut")}</span>}
-                </div>
-              )}
-            </div>
-          </div>
+          <Fold open={open}>
+            {everOpened && (
+              <div {...stylex.props(styles.compactBody)}>
+                <Markdown client={client} files={files}>
+                  {card.reply}
+                </Markdown>
+                {card.cut && <span {...stylex.props(styles.note)}>{t("chat.resultCut")}</span>}
+              </div>
+            )}
+          </Fold>
         )}
       </div>
     );
@@ -348,17 +345,10 @@ const styles = stylex.create({
     fontVariantNumeric: "tabular-nums",
   },
   chevron: {
-    flexShrink: 0,
     color: {
       default: colors.faint,
       [stylex.when.ancestor(":hover", turnHeadMarker)]: colors.muted,
     },
-    transitionProperty: { default: "rotate, color", [REDUCED_MOTION]: "none" },
-    transitionDuration: "180ms, 140ms",
-    transitionTimingFunction: `${layout.ease}, ease`,
-  },
-  chevronOpen: {
-    rotate: "90deg",
   },
   openBtn: {
     flexShrink: 0,
@@ -390,22 +380,6 @@ const styles = stylex.create({
   },
   openBtnVisible: {
     opacity: 1,
-  },
-  compactBodyWrap: {
-    display: "grid",
-    gridTemplateRows: "0fr",
-    opacity: 0,
-    transitionProperty: { default: "grid-template-rows, opacity", [REDUCED_MOTION]: "none" },
-    transitionDuration: "220ms, 160ms",
-    transitionTimingFunction: `${layout.ease}, ease`,
-  },
-  compactBodyWrapOpen: {
-    gridTemplateRows: "1fr",
-    opacity: 1,
-  },
-  compactBodyClip: {
-    minHeight: 0,
-    overflow: "hidden",
   },
   compactBody: {
     display: "flex",

@@ -2,10 +2,9 @@
 
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
+import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { Spinner } from "@/components/ui/Spinner";
-import { IconChevronRightMedium } from "@/icons/central";
 import { useT } from "../../i18n.ts";
-import { Icon } from "../../icon.tsx";
 import { styles as onboarding } from "../Onboarding.styles.ts";
 import { shellStyles } from "../onboarding/OnboardingShell.styles.ts";
 import { signInStyles as styles } from "./SignInChoices.styles.ts";
@@ -38,7 +37,7 @@ export function SignInFoot({
           onClick={onToggle}
         >
           {t("setup.signInMore")}
-          <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(onboarding.devFoldChevron, open && onboarding.devFoldChevronOpen).className} />
+          <FoldChevron open={open} xstyle={onboarding.devFoldChevron} />
         </button>
         <button type="button" disabled={leaving} {...stylex.props(onboarding.devFoldToggle, styles.toggle)} onClick={onLater}>
           {leaving && <Spinner size={12} />}
@@ -46,17 +45,18 @@ export function SignInFoot({
         </button>
       </div>
       <div {...stylex.props(shellStyles.hang)}>
-        <div
+        <Fold
           id="setup-more-sign-ins"
-          inert={!open}
+          open={open}
           // In a short window the opened rows would be out of sight.
           onTransitionEnd={(event) => {
             if (open && event.target === event.currentTarget) event.currentTarget.scrollIntoView({ block: "nearest" });
           }}
-          {...stylex.props(onboarding.fold, styles.fold, open && onboarding.foldOpen)}
+          xstyle={[onboarding.fold, styles.fold]}
+          clip={styles.more}
         >
-          <div {...stylex.props(styles.more)}>{children}</div>
-        </div>
+          {children}
+        </Fold>
       </div>
     </>
   );
