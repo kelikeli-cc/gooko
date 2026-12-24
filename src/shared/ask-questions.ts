@@ -18,8 +18,13 @@ function cleanText(value: unknown, maxLen: number): string | undefined {
   return trimmed ? safeSlice(trimmed, 0, maxLen) : undefined;
 }
 
+/** The longest value of a fact in a question an assistant asks. */
+const FACT_CHARS = 240;
+/** In what the server asks before it acts (src/conversation-asks.ts), which shows what will be sent or changed. */
+export const CONFIRMATION_FACT_CHARS = 1_000;
+
 /** Normalizes 0–4 validated structured questions for one `ask_user` call id. */
-export function normalizeAskQuestions(callId: string, rawList: readonly unknown[]): PendingDecisionQuestion[] {
+export function normalizeAskQuestions(callId: string, rawList: readonly unknown[], factChars = FACT_CHARS): PendingDecisionQuestion[] {
   if (!callId.trim()) return [];
   const out: PendingDecisionQuestion[] = [];
   for (let i = 0; i < rawList.length && out.length < 4; i++) {
@@ -39,7 +44,7 @@ export function normalizeAskQuestions(callId: string, rawList: readonly unknown[
       if (facts.length >= 3) break;
       const f = asRecord(rawFact);
       const label = cleanText(f?.label, 48);
-      const value = cleanText(f?.value, 240);
+      const value = cleanText(f?.value, factChars);
       if (label && value) facts.push({ label, value });
     }
 

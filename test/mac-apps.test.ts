@@ -255,6 +255,15 @@ test("changing an event asks first when other people are in it, and never in a b
   const question = await card("Leave as is");
   assert.ok(question.facts?.some((fact) => fact.value.includes("Alice, Bob")));
   assert.equal((await declined).ok, false);
+  assert.match(question.context ?? "", /Only this one is changed/);
+  // How it repeats is of all that follow, also when nothing says `following`.
+  for (const change of [{ following: true, notes: "Bring the plan" }, { repeat: "weekly" }]) {
+    const wider = call("save_calendar_event", { callId: `wide-${"repeat" in change}`, id: "e2", ...change });
+    const asked = await card("Leave as is");
+    assert.match(asked.context ?? "", /all later ones are changed/);
+    if ("notes" in change) assert.ok(asked.facts?.some((fact) => fact.value.includes("Bring the plan")));
+    await wider;
+  }
   saveSettings(home, { macApps: { calendar: { enabled: true, scopes: { main: true, session: false, run: true } } } });
   await assert.rejects(call("save_calendar_event", { callId: "c4", id: "e2", title: "Moved" }, "run-1"), /background run/);
   assert.deepEqual(did(), ["save-event", "save-event"]);
@@ -273,6 +282,17 @@ test("a shortcut runs after a yes each time, until its owner lets that one alway
   );
   assert.equal((await refused).done, false);
   assert.deepEqual(ran(), []);
+  // What is sent is what was read: whole, or with how much is not shown.
+  for (const [callId, input] of [
+    ["long", "word ".repeat(150).trim()],
+    ["longer", "x".repeat(3_000)],
+  ] as const) {
+    const unsaid = call("run_shortcut", { callId, name: "Text Alice", input });
+    const shown = (await card("Don’t run")).facts?.[0]?.value ?? "";
+    if (callId === "long") assert.equal(shown, input);
+    else assert.match(shown, /3000 characters in all, the first 940 shown\)$/);
+    await unsaid;
+  }
 
   const once = call("run_shortcut", { callId: "c2", name: "text alice", input: "On my way" });
   await card("Run");

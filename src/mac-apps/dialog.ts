@@ -14,6 +14,7 @@ import type { MacAppId } from "../protocol.ts";
 import { clientUiLanguage } from "../reply-language.ts";
 import { DEFAULT_TIMEZONE } from "../routines/cron.ts";
 import { loadSettings, saveSettings } from "../settings.ts";
+import { CONFIRMATION_FACT_CHARS } from "../shared/ask-questions.ts";
 import { cut } from "../shared/message-format.ts";
 import type { ConversationRow, Store } from "../store.ts";
 import { calendarDay, localIso, personTimeZone, wallClockTime } from "../time-zone.ts";
@@ -362,6 +363,12 @@ function cardWords(language: ClientLanguage | undefined, zone: string) {
     const more = event.attendees.length - 3;
     return more > 0 ? say(`${names} and ${more} more`, `${names} 等 ${event.attendees.length} 人`) : names;
   };
+  /** What is sent as it is: shown whole, or with how much of it is not shown. */
+  const whole = (text: string) => {
+    const shown = CONFIRMATION_FACT_CHARS - 60;
+    if (text.length <= CONFIRMATION_FACT_CHARS) return text;
+    return `${cut(text, shown)} ${say(`(${text.length} characters in all, the first ${shown} shown)`, `（共 ${text.length} 字，只显示了前 ${shown} 字）`)}`;
+  };
   /** One line on its own, or full sentences one after the other. */
   const prose = (parts: readonly (string | false | undefined)[]) => {
     const said = parts.filter((part): part is string => Boolean(part));
@@ -411,7 +418,7 @@ function cardWords(language: ClientLanguage | undefined, zone: string) {
     runShortcut(shortcut: MacShortcut, given: string | undefined, remember: () => void): Confirmation {
       return {
         question: say(`Run the shortcut ${quoted(shortcut.name)}?`, `运行快捷指令${quoted(shortcut.name)}？`),
-        facts: given ? [{ label: say("Input", "输入"), value: cut(given, 230) }] : [],
+        facts: given ? [{ label: say("Input", "输入"), value: whole(given) }] : [],
         yes: say("Run", "运行"),
         always: { label: say("Always run this one", "以后都直接运行"), remember },
         no: say("Don’t run", "不运行"),
@@ -424,13 +431,17 @@ function cardWords(language: ClientLanguage | undefined, zone: string) {
         change.end && say(`end: ${date(change.end)}`, `结束：${date(change.end)}`),
         change.location !== undefined && say(`place: ${short(change.location) || "none"}`, `地点：${short(change.location) || "无"}`),
         change.place && say(`calendar: ${short(change.place)}`, `日历：${short(change.place)}`),
-        change.notes !== undefined && say("notes", "备注"),
+        change.notes !== undefined && say(`notes: ${short(change.notes, 300) || "none"}`, `备注：${short(change.notes, 300) || "无"}`),
         change.repeat && say("how it repeats", "重复方式"),
         change.alertMinutes !== undefined && say("alert", "提醒时间"),
       ].filter(Boolean);
+      const reach =
+        change.following || change.repeat
+          ? say("This one and all later ones are changed", "这一次和之后的都会修改")
+          : say("Only this one is changed, not the other repeats", "只修改这一次，其他重复的不变");
       return {
         question: say(`Change the event ${quoted(event.title)}?`, `修改日程${quoted(event.title)}？`),
-        context: told,
+        context: prose([event.repeats && reach, told]),
         facts: [...eventFacts(event), { label: say("Change", "改动"), value: parts.join(say("; ", "；")) }],
         yes: say("Change", "修改"),
         no: say("Leave as is", "不修改"),

@@ -10,7 +10,7 @@
 import type { AttentionStore } from "./attention/store.ts";
 import type { ConversationHost } from "./conversations.ts";
 import type { AnswerItem, Command, PendingDecisionFact, PendingDecisionQuestion, ServerMessage } from "./protocol.ts";
-import { normalizeAskQuestions } from "./shared/ask-questions.ts";
+import { CONFIRMATION_FACT_CHARS, normalizeAskQuestions } from "./shared/ask-questions.ts";
 import type { ConversationRow, Store } from "./store.ts";
 
 /** What an in-turn `ask_user` call gets back. */
@@ -163,7 +163,8 @@ export async function confirmInTurn(ctx: AskContext, row: ConversationRow, callI
   if (!callId) throw new Error("callId is required");
   if (ctx.host.askWaiting(row.id)) throw new Error("A card already waits for your person's answer in this turn: call this again once it is answered.");
   const { yes, no, always, ...card } = ask;
-  const questions = normalizeAskQuestions(callId, [{ ...card, options: [yes, always?.label, no].flatMap((label) => label ?? []).map((label) => ({ label })) }]);
+  const options = [yes, always?.label, no].flatMap((label) => label ?? []).map((label) => ({ label }));
+  const questions = normalizeAskQuestions(callId, [{ ...card, options }], CONFIRMATION_FACT_CHARS);
   // It ends with its call, also when a restart takes the call away: answering it later would do nothing.
   const outcome = await askInTurn(ctx, row, callId, questions, Date.now() + ASK_WAIT_MS + ASK_PUSH_GRACE_MS);
   if (outcome.status !== "answered") ctx.store.attention.resolve(callId, "expired", "confirmation");
