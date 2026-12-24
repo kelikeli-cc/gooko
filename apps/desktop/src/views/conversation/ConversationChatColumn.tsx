@@ -25,7 +25,7 @@ import { DecisionCard } from "../../components/DecisionCard.tsx";
 import { ConnectToStart, NoModelNotice, noModelAvailable } from "../../components/NoModelNotice.tsx";
 import { SetupProgressCard } from "../../components/SetupProgressCard.tsx";
 import { draftStore } from "../../drafts.ts";
-import { isRenderableInlineImageMime, isVideoMime, type UploadOptions } from "../../files/resolver.ts";
+import type { UploadOptions } from "../../files/resolver.ts";
 import { useT } from "../../i18n.ts";
 import type { ModelChoices } from "../../models.ts";
 import { isRunConversation } from "../../navigation.ts";

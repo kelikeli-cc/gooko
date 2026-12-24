@@ -1,7 +1,6 @@
 // Size fitting for projected entries, pages, anchor windows, live drafts, live events, and unsent messages.
 import { randomUUID } from "node:crypto";
 import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
-import { stripCommandKeyMarker } from "./gooko/input-format.ts";
 import type { GookoHome } from "./home.ts";
 import type { PiEvent, PiProcess } from "./pi/rpc.ts";
 import { projectResources } from "./project.ts";
