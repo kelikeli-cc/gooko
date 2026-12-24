@@ -943,6 +943,14 @@ export class Store {
     return windows.turnStartBetween((sql) => this.#stmt(sql), conversationId, fromSeq, toSeq);
   }
 
+  /** The newest reply of a conversation, unless its person wrote after it. */
+  lastReplySeq(conversationId: string): number | undefined {
+    const row = this.#stmt(
+      "SELECT seq, role FROM entries WHERE conversation_id = ? AND entry_type = 'message' AND role IN ('user', 'assistant') ORDER BY seq DESC LIMIT 1",
+    ).get(conversationId) as { seq: number; role: string } | undefined;
+    return row?.role === "assistant" ? row.seq : undefined;
+  }
+
   /** The newest `limit` entries before `beforeSeq` (all when omitted), oldest first. */
   entries(conversationId: string, limit = 50, beforeSeq = Number.MAX_SAFE_INTEGER): EntryRow[] {
     return asRows<EntrySql>(this.#stmt(`${ENTRY_SELECT} WHERE conversation_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?`).all(conversationId, beforeSeq, limit))

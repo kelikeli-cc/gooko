@@ -77,14 +77,14 @@ export function sessionPrs(store: Store, sessionId: string, badge: ReturnType<Pr
 
 /** A person's tasks nothing moved on for a week, and what the server does with each now. */
 export function weekOldTasks(store: Store, tasks: Tasks, userId: string, prOf: PrOf, now: number): { task: TaskView; does: "finish" | "ask" }[] {
-  return tasks.list(userId).flatMap((task) => {
-    const row = store.conversation(task.id);
-    if (!row) return [];
-    const does = weekOld(
-      task,
-      { prOpen: sessionPrs(store, task.id, prOf(task.id)).open, followedUp: store.tasks.followedUp(task.id), lastActivity: sessionLastActivity(row) },
-      now,
-    );
+  return store.tasks.list(userId).flatMap((row) => {
+    const session = store.conversation(row.id);
+    if (!session) return [];
+    const lastActivity = sessionLastActivity(session);
+    // Most moved within the week: where each of those stands need not be worked out.
+    if (now - lastMoved(row, { prOpen: false, lastActivity }) < WEEK_OLD_MS) return [];
+    const task = tasks.view(row);
+    const does = weekOld(task, { prOpen: sessionPrs(store, task.id, prOf(task.id)).open, followedUp: store.tasks.followedUp(task.id), lastActivity }, now);
     return does ? [{ task, does }] : [];
   });
 }
