@@ -2,18 +2,19 @@
 // on. Durable could take its own work up again, but only the part it knows: the run around it (`Session`) was in memory.
 import { type EntryDraft, type Harness, LiveDoc } from "@earendil-works/pi-durable";
 import { type Core, type CustomMessage, ctx } from "./core.ts";
+import { inputDraft } from "./notes.ts";
 import { type AgentMessage, messageDraft } from "./transcript.ts";
 
 /** What the last agent of this conversation left running ends here: nothing is asked or run a second time. */
 export async function endLeftover(harness: Harness, core: Core): Promise<void> {
   const { root } = core;
-  let ended: Promise<unknown> | undefined;
-  if ((await harness.snapshot(LiveDoc, root.id, ctx))?.run) {
-    await core.commit(async (tx) => void delete (await tx.doc(LiveDoc, root.id)).generation?.message);
-    ended = root.abort(ctx);
-  }
+  if (!(await harness.snapshot(LiveDoc, root.id, ctx))?.run) return;
+  await core.commit(async (tx) => void delete (await tx.doc(LiveDoc, root.id)).generation?.message);
+  const ended = root.abort(ctx);
   harness.resume();
-  await ended;
+  // A message on its way into the turn stays in the conversation.
+  const { withdrawn } = await ended;
+  await core.append(...withdrawn.map(inputDraft));
 }
 
 /** Whether the model still had something to do: the last word is not an answer it finished. */

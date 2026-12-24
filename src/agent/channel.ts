@@ -42,8 +42,12 @@ export interface QueuedId {
   readonly id: string;
   readonly mode: QueueMode;
 }
-/** Where a waiting message goes, and what it says from now on (as it was, when `message` is not given). */
-export interface QueueChange extends QueuedId {
+/** With what the server shows of it (`TrackedQueuedItem`): the agent keeps that beside the message, for a server that starts after it. */
+export interface QueuedPlace extends QueuedId {
+  readonly shown?: unknown;
+}
+/** Where a waiting message goes, and what it says and shows from now on (as it was, when `message` is not given). */
+export interface QueueChange extends QueuedPlace {
   readonly message?: string;
   readonly images?: readonly ImageContent[];
 }
@@ -57,6 +61,10 @@ export interface AgentState {
   readonly thinkingLevel: ModelThinkingLevel;
   readonly isStreaming: boolean;
   readonly isCompacting: boolean;
+  /** The call that waits for its person in a turn that rests (`rest` in session.ts): `take_up` goes on with it. */
+  readonly restsOn?: string | undefined;
+  /** The messages that wait. An agent that is not at work has some only when the one before it died. */
+  readonly waiting: readonly QueuedPlace[];
   readonly sessionFile?: string | undefined;
 }
 
@@ -68,9 +76,11 @@ interface Exchanges {
   set_model: [{ readonly provider: string; readonly modelId: string }, unknown];
   set_thinking_level: [{ readonly level: ModelThinkingLevel }, unknown];
   /** `queue`: its name and place among the waiting messages when a turn is running; refused then without it. */
-  prompt: [{ readonly message: string; readonly images?: readonly ImageContent[]; readonly queue?: QueuedId }, { readonly disposition: Disposition }];
+  prompt: [{ readonly message: string; readonly images?: readonly ImageContent[]; readonly queue?: QueuedPlace }, { readonly disposition: Disposition }];
   /** Goes on with the turn the last agent died in, for the `time`th time. `goesOn`: false when nothing was left to do. */
   go_on: [{ readonly time: number }, { readonly goesOn: boolean }];
+  /** The person answered the call a turn rests on: it asks the server again, and the turn goes on. False when no turn rests (any more). */
+  take_up: [object, { readonly goesOn: boolean }];
   /**
    * The messages that wait from now on, in this order; the ones left out are withdrawn, and one the model has got
    * meanwhile does not come back. No `queue_update` follows: the answer says it all.

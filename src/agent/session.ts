@@ -4,21 +4,8 @@
 // AgentSession (MIT), which Gooko's extensions and the server were written against.
 
 import { setTimeout as delay } from "node:timers/promises";
-import {
-  type AssistantMessage,
-  clampThinkingLevel,
-  getSupportedThinkingLevels,
-  type ImageContent,
-  type Model,
-  type ModelThinkingLevel,
-} from "@earendil-works/pi-ai";
-import {
-  type BoundaryContextPreview,
-  type CompactionResult,
-  type ExtensionRunner,
-  type SessionEntry,
-  sessionEntryToContextMessages,
-} from "@earendil-works/pi-coding-agent";
+import type { AssistantMessage, ImageContent, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
+import { type CompactionResult, type ExtensionRunner, type SessionEntry, sessionEntryToContextMessages } from "@earendil-works/pi-coding-agent";
 import {
   AssistantEntry,
   type Conversation,
@@ -26,32 +13,36 @@ import {
   defineExtension,
   type EntryDraft,
   GenerationTask,
-  Harness,
+  type Harness,
   hook,
   LiveDoc,
   type Registry,
   type Submission,
+  type SubmissionId,
   type SubmissionRecord,
   section,
   ToolTask,
 } from "@earendil-works/pi-durable";
-import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { compactCommand } from "../shared/compact-command.ts";
 import { Answers, failedAnswer, unansweredBecause } from "./answers.ts";
-import { bindExtensions } from "./bind-extensions.ts";
-import type { AgentEvent, AnswerOf, Disposition, QueueChange, QueuedId, QueueMode } from "./channel.ts";
+import { bindExtensions, runCommand } from "./bind-extensions.ts";
+import { Boundaries } from "./boundaries.ts";
+import type { AgentEvent, AnswerOf, Disposition, QueueChange, QueuedId, QueuedPlace, QueueMode } from "./channel.ts";
 import { Compactor } from "./compactor.ts";
-import { Core, type CoreOptions, type CustomMessage, ctx, HARNESS, messageOf } from "./core.ts";
+import { Core, type CoreOptions, type CustomMessage, ctx } from "./core.ts";
 import { cutOffResults, endLeftover, goOnNote, isUnfinished } from "./cut-off.ts";
 import { fitPrompt, fitResult } from "./images.ts";
 import { Instructions } from "./instructions.ts";
 import { Loadout, type ToolChoice } from "./loadout.ts";
-import { MessageQueue, type Queued } from "./message-queue.ts";
+import { MessageQueue, type Queued, WaitingDoc } from "./message-queue.ts";
+import { ModelChoice } from "./model-choice.ts";
 import { customEntry, customInput, type Input, inputDraft } from "./notes.ts";
+import { openStore } from "./opened-store.ts";
 import { withStream } from "./requests.ts";
+import { Rests, restsOn } from "./rests.ts";
 import { Retries } from "./retries.ts";
 import { ToolCalls } from "./tool-calls.ts";
-import { entryDraft, messageDraft, type NewEntry, sessionDraft, Transcript } from "./transcript.ts";
+import { entryDraft, messageDraft, type Transcript } from "./transcript.ts";
 
 const EXTENSION = "gooko";
 
@@ -62,7 +53,7 @@ type Start = (Input & { readonly after?: readonly EntryDraft[] }) | "continue";
 export interface PromptOptionsIn {
   readonly images?: readonly ImageContent[] | undefined;
   /** Its name and place among the waiting messages when a turn is running; refused then without it. */
-  readonly queue?: { readonly id?: string; readonly mode: QueueMode } | undefined;
+  readonly queue?: (Omit<QueuedPlace, "id"> & { readonly id?: string }) | undefined;
   readonly source: "rpc" | "extension";
   /** Called as soon as it is known what becomes of the message. */
   readonly taken?: (disposition: Disposition) => void;
@@ -83,12 +74,15 @@ interface Run {
   readonly stop: AbortController;
   /** Durable is at work on it. */
   busy: boolean;
+  /** It rested, was over for everyone, and only has to end. */
+  quiet?: true;
   /** Steers handed over between two requests. */
   readonly asked: { readonly submission: Submission; readonly input: Input }[];
 }
 
 export class Session {
   readonly transcript: Transcript;
+  readonly choice: ModelChoice;
   readonly #core: Core;
   readonly #harness: Harness;
   readonly #registry: Registry;
@@ -97,8 +91,11 @@ export class Session {
   readonly #compactor: Compactor;
   readonly #loadout: Loadout;
   readonly #calls: ToolCalls;
+  readonly #boundaries: Boundaries;
+  readonly #rests: Rests<Run>;
   readonly #instructions: Instructions;
 
+  /** None while the turn rests (`Rests`). */
   #run: Run | undefined;
   #settling = false;
   /** Counts the person's Stops: a message on its way in when one comes is not begun. */
@@ -117,7 +114,6 @@ export class Session {
   /** Notes sent during a turn that ask for no answer: they go in when it ends. */
   readonly #atTurnEnd: CustomMessage[] = [];
 
-  #turn = 0;
   /** The answer just given, until the run has decided what follows from it. */
   #answered: AssistantMessage | undefined;
 
@@ -128,10 +124,12 @@ export class Session {
     const core = new Core(root, transcript, options);
     this.#core = core;
     this.#queue = new MessageQueue((waiting) => core.emit({ type: "queue_update", waiting }));
+    this.#rests = new Rests(harness, core);
+    this.#boundaries = new Boundaries(core, { queue: this.#queue, stopped: () => this.#stopped, writeNotes: () => this.#writeNotes() });
     this.#compactor = new Compactor(core, { omitAnswer: (answer) => this.#omitAnswer(answer), ended: () => this.#becameIdle() });
     this.#answers = new Answers(core, {
       signal: () => this.#run?.stop.signal,
-      turn: () => this.#turn,
+      turn: () => this.#boundaries.turn,
       hiddenTools: () => this.#loadout.hidden,
       systemPrompt: () => this.#instructions.replacement,
       finished: (answer) => this.#gotAnswer(answer),
@@ -139,8 +137,8 @@ export class Session {
     this.#retries = new Retries(core);
     core.runner = bindExtensions(core, options.cwd, {
       loadout: () => this.#loadout,
-      setModel: (model) => this.setModel(model),
-      setThinkingLevel: (level) => this.setThinkingLevel(level),
+      setModel: (model) => this.choice.setModel(model),
+      setThinkingLevel: (level) => this.choice.setThinkingLevel(level),
       note: (message, options) => this.#sendCustom(message, options),
       say: (text, images, mode, expand) => this.prompt(text, { images, queue: mode && { mode }, source: "extension" }, expand),
       isIdle: () => this.#isIdle,
@@ -166,55 +164,34 @@ export class Session {
         core.emit(step as AgentEvent);
       },
       fit: (content) => fitResult(content, this.#imageOptions()),
+      resting: () => this.restsOn !== undefined,
+      mayRest: () => !this.#stopped && this.#queue.items.length === 0,
+      rest: (callId) => this.#rest(callId),
+      goesOn: () => this.#rests.goesOn(),
+      answeredAt: () => this.#core.lastMessage("assistant")?.timestamp ?? Date.now(),
     });
     this.#instructions = new Instructions(core, options.cwd, this.#loadout, (sections) => this.#install(sections));
     this.#instructions.prepare();
+    this.choice = new ModelChoice(core, () => this.#instructions.prepare());
   }
 
   static async open(options: SessionOptions): Promise<Session> {
-    const transcript = new Transcript(options.file);
     const registry = createRegistry();
     let session: Session | undefined;
-    const harness = await Harness.open(
-      await openNodeSqliteStorage(options.file),
-      {
-        models: withStream(options.services.modelRuntime, (...request) => session!.#answers.stream(...request)),
-        registry,
-        settings: HARNESS,
-        onReport: ({ error }) => options.onProblem(error),
-      },
-      ctx,
-    );
-    const root = await harness.root(ctx);
-    let cursor: Parameters<typeof root.entries>[2];
-    do {
-      const page = await root.entries({ order: "ascending" }, 500, cursor, ctx);
-      for (const record of page.items) transcript.add(record);
-      cursor = page.next;
-    } while (cursor !== undefined);
-    harness.observeCommits({
-      advance: ({ changes }) => {
-        for (const change of changes) {
-          if (change.type !== "entry") continue;
-          // An observer that throws hears of nothing any more: the conversation would go on without what is stored.
-          try {
-            const shown = transcript.add(change.value);
-            if (session) session.#stored(shown);
-          } catch (error) {
-            options.onBroken(error);
-          }
-        }
-      },
-      end: (end) => {
-        if (session?.isClosing !== true) options.onBroken(end.kind === "failed" ? end.error : end.kind);
-      },
+    const { harness, root, transcript } = await openStore({
+      ...options,
+      registry,
+      models: withStream(options.services.modelRuntime, (...request) => session!.#answers.stream(...request)),
+      stored: (entries) => session && session.#stored(entries),
+      onBroken: (error) => !session?.isClosing && options.onBroken(error),
     });
-    if (!transcript.getHeader()) {
-      const header = { version: 3, id: options.id, timestamp: new Date().toISOString(), cwd: options.cwd };
-      await root.commit((tx) => tx.appendEntry(root.id, sessionDraft(header)), ctx);
-    }
     session = new Session(options, harness, root, registry, transcript);
-    await endLeftover(harness, session.#core);
+    session.#queue.restore((await harness.snapshot(WaitingDoc, root.id, ctx))?.items ?? []);
+    const live = await harness.snapshot(LiveDoc, root.id, ctx);
+    const callId = restsOn(live);
+    if (callId === undefined) await endLeftover(harness, session.#core);
+    else session.#restAgain(callId, live!.run!.inputs);
+    harness.resume();
     return session;
   }
 
@@ -239,6 +216,15 @@ export class Session {
   /** Messages that wait for the running turn. */
   get pendingCount(): number {
     return this.#queue.items.filter((item) => !("custom" in item)).length;
+  }
+
+  get waiting(): QueuedPlace[] {
+    return this.#queue.places;
+  }
+
+  /** The call a turn that rests waits for. */
+  get restsOn(): string | undefined {
+    return this.#rests.callId;
   }
 
   get #isIdle(): boolean {
@@ -331,7 +317,7 @@ export class Session {
       options.taken?.("handled");
       return over;
     }
-    if (expand && (await this.#runCommand(text))) return options.taken?.("handled");
+    if (expand && (await runCommand(this.#core.runner, text))) return options.taken?.("handled");
     if (this.#compactor.running && !this.#run) {
       if (!options.taken) throw new Error("The conversation is being compacted; send the message when that is over.");
       return options.taken("compacting");
@@ -346,7 +332,7 @@ export class Session {
     const images = said.action === "transform" ? (said.images ?? options.images) : options.images;
     const written = said.action === "transform" ? said.text : text;
     const prompt = expand ? this.#instructions.expand(written) : written;
-    if (!this.#run) await this.#checkSignIn();
+    if (!this.#run) await this.choice.checkSignIn();
     if (stops !== this.#stops) return options.taken?.("stopped");
     if (this.#run) return this.#wait({ text: prompt, ...(images?.length ? { images } : {}) }, options);
     await this.#start({ messageType: "user", prompt, ...(images ? { images: [...images] } : {}) }, () => options.taken?.("started"));
@@ -354,20 +340,93 @@ export class Session {
 
   /** Goes on with a turn its last agent died in; `taken`: whether there is something left to do in it. */
   async goOn(time: number, taken: (goesOn: boolean) => void): Promise<void> {
-    if (this.#run || !isUnfinished(this.transcript.messages)) return taken(this.#run !== undefined);
-    await this.#core.append(...cutOffResults(this.transcript.messages));
-    await this.#start({ messageType: "custom", message: goOnNote(time) }, () => taken(true));
+    if (this.#run) return taken(true);
+    if (this.restsOn) return this.takeUp(taken);
+    if (isUnfinished(this.transcript.messages)) {
+      await this.#core.append(...cutOffResults(this.transcript.messages));
+      return this.#start({ messageType: "custom", message: goOnNote(time) }, () => taken(true));
+    }
+    const left = await this.#nextQueued(["steer", "followUp"]);
+    if (left) await this.#startQueued(left, () => taken(true));
+    else taken(false);
   }
 
-  /** For the running turn. */
-  #wait(message: { readonly text: string; readonly images?: readonly ImageContent[] }, { queue, taken }: PromptOptionsIn): void {
+  /** For the running turn. Said to wait once it is in the store. */
+  async #wait(message: { readonly text: string; readonly images?: readonly ImageContent[] }, { queue, taken }: PromptOptionsIn): Promise<void> {
     if (!queue) throw new Error("The agent is at work, and the message says nothing of waiting for it.");
     this.#queue.push({ ...queue, ...message });
+    await this.#keepQueue();
     taken?.("queued");
   }
 
-  /** What came of it is told in the compaction's own events. */
+  /** `sent`: the message taken last is dealt with. */
+  #keepQueue(sent = false): Promise<void> {
+    return this.#core.commit((tx) => this.#queue.keep(tx, this.#core.root.id, sent));
+  }
+
+  // --- A turn that rests on a question ---
+
+  /** All that is left to do is a question: the turn is over until its person answers, and the process may go. */
+  #rest(callId: string): void {
+    const run = this.#run;
+    if (!run) return;
+    this.#rests.begin(run, callId);
+    this.#run = undefined;
+    this.#calls.endRound();
+    this.#answers.settled();
+    // The extensions hear nothing: to them the turn is still going on.
+    this.#core.emit({ type: "agent_end", messages: [], willRetry: false });
+    this.#core.emit({ type: "agent_settled", aborted: false });
+    this.#becameIdle();
+  }
+
+  /** As the last process left it. */
+  #restAgain(callId: string, inputs: readonly SubmissionId[]): void {
+    const run: Run = { stop: new AbortController(), busy: true, asked: [] };
+    this.#rests.begin(run, callId);
+    void this.#drive(run, () => this.#answeredAll(run, inputs)).catch(this.#core.onProblem);
+  }
+
+  /** The person answered: the turn goes on with that. */
+  async takeUp(taken: (goesOn: boolean) => void): Promise<void> {
+    const run = this.#rests.leave();
+    if (!run) return taken(false);
+    this.#run = run;
+    this.#calls.goOn();
+    taken(true);
+    await this.#began();
+    // Told as at the start of any turn, after the answer: it may be another device and another day.
+    this.#atTurnEnd.push(...(await this.#beforeStart({ messageType: "user", prompt: "" })));
+    this.#loadout.stopAwaiting();
+    await this.#rests.wake(true);
+  }
+
+  /** Something else comes first: the question's call ends as unanswered, and the turn with it. */
+  async #endRest(): Promise<void> {
+    const run = this.#rests.leave();
+    if (!run) return;
+    this.#settling = true;
+    run.quiet = true;
+    this.#run = run;
+    this.#calls.goOn();
+    await this.#rests.wake(false);
+    await this.#rests.over;
+  }
+
+  #endQuietly(): void {
+    this.#calls.endRun();
+    this.#run = undefined;
+    this.#settling = false;
+    this.#rests.ended();
+    // What came meanwhile goes after what ended the turn, which begins now.
+    setImmediate(() => {
+      for (const next of this.#afterSettling.splice(0)) void next();
+    });
+  }
+
+  /** A `/compact` the person sent. */
   async #compactByHand(instructions: string): Promise<void> {
+    await this.#endRest();
     if (!this.#compactor.running) await this.#compactor.byHand(instructions || undefined).catch(() => undefined);
   }
 
@@ -381,28 +440,8 @@ export class Session {
       await this.#core.written;
       // The conversation may just have been compacted by itself.
       if (this.transcript.getLeafEntry()?.type !== "compaction") await this.#compactByHand(compaction.instructions);
+      await this.#keepQueue(true);
     }
-  }
-
-  async #runCommand(text: string): Promise<boolean> {
-    const [, name, args = ""] = /^\/([^ ]*)(?: ([\s\S]*))?$/.exec(text) ?? [];
-    const command = name ? this.#core.runner.getCommand(name) : undefined;
-    if (!command) return false;
-    try {
-      await command.handler(args, this.#core.runner.createCommandContext());
-    } catch (error) {
-      this.#core.runner.emitError({ extensionPath: `command:${name}`, event: "command", error: messageOf(error) });
-    }
-    return true;
-  }
-
-  async #checkSignIn(): Promise<void> {
-    if (!this.#core.model) throw new Error("No model selected.");
-    const { provider } = this.#core.model;
-    if (this.#core.models.hasConfiguredAuth(provider) || (await this.#core.models.checkAuth(provider))) return;
-    if (this.#core.models.isUsingOAuth(provider))
-      throw new Error(`Authentication failed for "${provider}". Credentials may have expired or network is unavailable.`);
-    throw new Error(`No API key found for ${provider}.`);
   }
 
   /** Done once the last run has settled. */
@@ -418,16 +457,22 @@ export class Session {
     else if (options.triggerTurn && this.#settling) await this.#later(() => this.#sendCustom(message, options));
     else if (options.triggerTurn) await this.#start({ messageType: "custom", message });
     else if (this.#run) this.#atTurnEnd.push(message);
+    // Not between a call and its result: Durable places it once the call has one.
+    else if (this.restsOn) await this.#core.root.submit({ type: "write", entry: entryDraft(customEntry(message), this.transcript) }, ctx);
     else this.#core.write(customEntry(message));
   }
 
-  clearQueue(): QueuedId[] {
-    return this.#queue.clear();
+  async clearQueue(): Promise<QueuedId[]> {
+    const withdrawn = this.#queue.clear();
+    await this.#keepQueue();
+    return withdrawn;
   }
 
-  arrangeQueue(order: readonly QueueChange[]): AnswerOf<"arrange_queue"> {
+  async arrangeQueue(order: readonly QueueChange[]): Promise<AnswerOf<"arrange_queue">> {
     const expanded = order.map((item) => (item.message === undefined ? item : { ...item, message: this.#instructions.expand(item.message) }));
-    return this.#queue.arrange(expanded);
+    const arranged = this.#queue.arrange(expanded);
+    await this.#keepQueue();
+    return arranged;
   }
 
   /**
@@ -445,12 +490,14 @@ export class Session {
   }
 
   async #start(trigger: Trigger, onStarted?: () => void): Promise<void> {
-    this.#run = { stop: new AbortController(), busy: false, asked: [] };
+    if (this.restsOn) await this.#endRest();
+    const run: Run = { stop: new AbortController(), busy: false, asked: [] };
+    this.#run = run;
     this.#retries.reset();
     this.#goesOn = false;
-    let next: Start | undefined;
+    let first: Start;
     try {
-      next = await this.#prepare(trigger);
+      first = await this.#prepare(trigger);
     } catch (error) {
       this.#run = undefined;
       this.#writeNotes();
@@ -460,25 +507,35 @@ export class Session {
     this.#writeNotes();
     onStarted?.();
     this.#loadout.stopAwaiting();
-    try {
+    await this.#drive(run, async () => {
       await this.#began();
       await this.#instructions.tell();
-      while (next && !(next === "continue" && this.#stopped)) {
+      await this.#go(first);
+    });
+  }
+
+  /** From `first`, which has Durable answer, until nothing is left to do. */
+  async #drive(run: Run, first: () => Promise<void>): Promise<void> {
+    try {
+      await first();
+      while (!run.quiet) {
+        const next = this.#stopped ? undefined : ((await this.#whatNext()) ?? (await this.#cameLate()));
+        if (!next || (next === "continue" && this.#stopped)) break;
         await this.#go(next);
-        next = this.#stopped ? undefined : ((await this.#whatNext()) ?? (await this.#cameLate()));
       }
     } finally {
       if (this.#stopped) this.#retries.gaveUp("Retry cancelled");
       this.#instructions.end();
       this.#writeNotes();
       await this.#core.written;
-      await this.#settle();
+      if (run.quiet) this.#endQuietly();
+      else await this.#settle();
     }
   }
 
   /** The model is at work; said again when it goes on after an answer that had ended the work. */
   async #began(): Promise<void> {
-    this.#turn = 0;
+    this.#boundaries.begin();
     await this.#core.tell((runner) => runner.emit({ type: "agent_start" }));
     this.#core.emit({ type: "agent_start" });
   }
@@ -498,59 +555,23 @@ export class Session {
     this.#core.emit({ type: "agent_end", messages: [], willRetry });
   }
 
-  /** An answer and what its tools gave are complete. True: an extension wants the model to go on. */
-  async #turnOver(): Promise<boolean> {
-    const turnIndex = this.#turn;
-    this.#turn += 1;
-    const last = this.#core.lastMessage("assistant");
-    if (last) this.#core.emit({ type: "turn_end", message: last, toolResults: [] });
-    if (!this.#core.runner.hasHandlers("turn_end")) return false;
-    const branch = this.transcript.getBranch().filter((entry) => entry.type === "message");
-    const at = branch.findLastIndex((entry) => entry.message.role === "assistant");
-    const answer = branch[at];
-    if (!answer) return false;
-    const results = branch.slice(at).flatMap(({ id, message }) => (message.role === "toolResult" ? [{ id, message }] : []));
-    return this.#boundary({
-      type: "turn_end",
-      turnIndex,
-      message: answer.message,
-      toolResults: results.map(({ message }) => message),
-      messageEntryId: answer.id,
-      toolResultEntryIds: results.map(({ id }) => id),
-      outcome: outcomeOf(this.#answered),
-    });
-  }
-
-  /** Where an extension may add to the conversation and have the model go on: whether it does. */
-  async #boundary(event: Parameters<ExtensionRunner["emitBoundary"]>[0]): Promise<boolean> {
-    const said = await this.#core.tell((runner) => runner.emitBoundary(event, (drafts) => this.#preview(drafts as readonly NewEntry[])));
-    for (const draft of said.entries) this.#core.write(draft as NewEntry);
-    this.#writeNotes();
-    await this.#core.written;
-    if (!said.continue || this.#stopped) return false;
-    if (this.#preview([]).canContinue) return true;
-    this.#core.runner.emitError({
-      extensionPath: "<boundary>",
-      event: event.type,
-      error: `${event.type} requested continuation without runnable model context`,
-    });
-    return false;
+  /** What the extensions add to a turn that begins, or goes on after a rest. */
+  async #beforeStart(trigger: Trigger): Promise<CustomMessage[]> {
+    const { base } = this.#instructions;
+    const { messages, systemPromptOptions } = await this.#core.tell((runner) => runner.emitBeforeAgentStart(trigger, base));
+    this.#instructions.begin(systemPromptOptions, base);
+    return messages.map((message): CustomMessage => ({ ...message, role: "custom", content: message.content ?? [], timestamp: Date.now() }));
   }
 
   async #prepare(trigger: Trigger): Promise<Start> {
     const last = this.#core.lastMessage("assistant");
     if (last) await this.#compactor.check(last, false);
-    const { base } = this.#instructions;
-    const { messages, systemPromptOptions } = await this.#core.tell((runner) => runner.emitBeforeAgentStart(trigger, base));
-    this.#instructions.begin(systemPromptOptions, base);
+    const said = await this.#beforeStart(trigger);
     const input =
       trigger.messageType === "custom"
         ? customInput(trigger.message)
         : { content: await fitPrompt(trigger.prompt, trigger.images ?? [], this.#imageOptions()) };
-    const notes = [
-      ...this.#forNextTurn.splice(0),
-      ...messages.map((message): CustomMessage => ({ ...message, role: "custom", content: message.content ?? [], timestamp: Date.now() })),
-    ];
+    const notes = [...this.#forNextTurn.splice(0), ...said];
     return { ...input, after: notes.map((note) => entryDraft(customEntry(note), this.transcript)) };
   }
 
@@ -560,6 +581,7 @@ export class Session {
     const run = this.#run!;
     this.#answered = undefined;
     const id = await this.#core.commit(async (tx) => {
+      await this.#queue.keep(tx, this.#core.root.id, true);
       if (start === "continue") return this.#core.root.admit(tx, { type: "continue" });
       const { content, entry, after = [] } = start;
       const admitted = await this.#core.root.admit(tx, { type: "input", content, ...(entry ? { entry } : {}) });
@@ -568,7 +590,13 @@ export class Session {
     });
     run.busy = true;
     if (this.#stopped) await this.#core.root.abort(ctx);
-    let over = (await (await this.#harness.submission(id, ctx))?.wait(ctx)) as SubmissionRecord | undefined;
+    await this.#answeredAll(run, [id]);
+  }
+
+  /** Until Durable is done with what it was given. */
+  async #answeredAll(run: Run, inputs: readonly SubmissionId[]): Promise<void> {
+    let over: SubmissionRecord | undefined;
+    for (const id of inputs) over = (await (await this.#harness.submission(id, ctx))?.wait(ctx).catch(this.#unlessClosing)) as SubmissionRecord | undefined;
     // A message handed over between two requests may have had to begin anew, where a tool ended the round for good.
     for (const { submission, input } of run.asked.splice(0)) {
       const end = await submission.wait(ctx);
@@ -577,10 +605,14 @@ export class Session {
       over = end;
     }
     run.busy = false;
+    if (run.quiet) return;
     await this.#core.told;
     if (this.#stopped) await this.#endWithout("Request was aborted", true);
     else if (!this.#answered && over?.status === "unanswered") await this.#endWithout(unansweredBecause(over), false);
   }
+
+  /** A turn that rests when the store closes is the next process's: nothing more is done about it here. */
+  readonly #unlessClosing = (error: unknown): Promise<never> => (this.isClosing ? new Promise(() => {}) : Promise.reject(error));
 
   /** A turn that got no answer ends in one that says why, as one stopped while it was written does. */
   async #endWithout(reason: string, aborted: boolean): Promise<void> {
@@ -602,17 +634,25 @@ export class Session {
   async #turnEnded(): Promise<undefined> {
     this.#calls.endRound();
     await this.#core.told;
-    if (!this.#run) return undefined;
-    await this.#turnOver();
+    const run = this.#run;
+    if (!run) return undefined;
+    if (!run.quiet) await this.#boundaries.turnOver(this.#answered);
     // The calls ended by themselves when the run was stopped; now the run does.
-    if (this.#stopped) void this.#core.root.abort(ctx).catch(this.#core.onProblem);
-    if (this.#stopped) return undefined;
+    if (this.#stopped || run.quiet) void this.#core.root.abort(ctx).catch(this.#core.onProblem);
+    if (this.#stopped || run.quiet) return undefined;
     this.#writeNotes();
     await this.#core.written;
     const input = await this.#dequeue(["steer"], () => this.#beforeNextRequest());
     if (!input) await this.#beforeNextRequest();
-    else if (this.#stopped) await this.#core.append(inputDraft(input));
-    else this.#run.asked.push({ input, submission: await this.#core.root.submit({ type: "input", ...input, whenBusy: "steer" }, ctx) });
+    else {
+      const id = await this.#core.commit(async (tx) => {
+        await this.#queue.keep(tx, this.#core.root.id, true);
+        if (this.#stopped) await tx.appendEntry(this.#core.root.id, inputDraft(input));
+        else return this.#core.root.admit(tx, { type: "input", ...input, whenBusy: "steer" });
+      });
+      const submission = id === undefined ? undefined : await this.#harness.submission(id, ctx);
+      if (submission) run.asked.push({ input, submission });
+    }
     return undefined;
   }
 
@@ -624,7 +664,7 @@ export class Session {
   /** The model has given its answer. What is left to do in this run, if anything? */
   async #whatNext(): Promise<Start | undefined> {
     const answer = this.#answered;
-    const goOn = await this.#turnOver();
+    const goOn = await this.#boundaries.turnOver(this.#answered);
     this.#writeNotes();
     await this.#core.written;
     if (answer && answer.stopReason !== "error") {
@@ -669,20 +709,8 @@ export class Session {
 
   /** The last word before the run ends: an extension may still object. */
   async #beforeSettling(): Promise<Start | undefined> {
-    if (this.#stopped || !this.#core.runner.hasHandlers("agent_before_settle")) return undefined;
-    const goOn = await this.#boundary({ type: "agent_before_settle", outcome: outcomeOf(this.#answered) });
-    return goOn ? "continue" : this.#dequeue(["steer", "followUp"]);
-  }
-
-  #preview(drafts: readonly NewEntry[]): BoundaryContextPreview {
-    const { items } = this.#queue;
-    const context = this.transcript.preview(drafts);
-    const last = context.llmMessages.at(-1)?.role;
-    return {
-      ...context,
-      pendingMessages: items.map((item) => ("custom" in item ? item.custom : { role: "user" as const, content: item.text, timestamp: Date.now() })),
-      canContinue: (last !== undefined && last !== "system" && last !== "assistant") || items.length > 0,
-    };
+    if (this.#stopped) return undefined;
+    return (await this.#boundaries.beforeSettling(this.#answered)) ? "continue" : this.#dequeue(["steer", "followUp"]);
   }
 
   async #settle(): Promise<void> {
@@ -704,11 +732,16 @@ export class Session {
     const left = this.#goesOn ? await this.#nextQueued(["steer", "followUp"]) : undefined;
     // A run begun during a compaction in between takes what waits.
     if (!left || this.#run) return this.#becameIdle();
+    await this.#startQueued(left);
+  }
+
+  #startQueued(left: Queued, onStarted?: () => void): Promise<void> {
     this.#queue.take(left);
-    await this.#start(
+    return this.#start(
       "custom" in left
         ? { messageType: "custom", message: left.custom }
         : { messageType: "user", prompt: left.text, ...(left.images ? { images: [...left.images] } : {}) },
+      onStarted,
     );
   }
 
@@ -742,45 +775,8 @@ export class Session {
   /** The person or an extension asks for a compaction. */
   async compact(instructions?: string): Promise<CompactionResult> {
     await this.abort();
+    await this.#endRest();
     return this.#compactor.byHand(instructions);
-  }
-
-  // --- Model and thinking ---
-
-  /** The model a conversation starts with. Only a new conversation writes it down: an old one has said it. */
-  async choose(model: Model<string>, thinkingLevel: ModelThinkingLevel, record: { model: boolean; thinkingLevel: boolean }): Promise<void> {
-    this.#core.model = model;
-    this.#core.thinkingLevel = clampThinkingLevel(model, thinkingLevel);
-    if (record.model) this.#core.write({ type: "model_change", provider: model.provider, modelId: model.id });
-    if (record.thinkingLevel) this.#core.write({ type: "thinking_level_change", thinkingLevel: this.#core.thinkingLevel });
-    this.#core.configure();
-    await this.#core.written;
-    this.#instructions.prepare();
-  }
-
-  async setModel(model: Model<string>): Promise<void> {
-    if (!(await this.#core.models.checkAuth(model.provider))) throw new Error(`No API key for ${model.provider}/${model.id}`);
-    const previousModel = this.#core.model;
-    const level =
-      this.#core.settings.getModelThinkingLevel(model.provider, model.id) ?? this.#core.settings.getDefaultThinkingLevel() ?? this.#core.thinkingLevel;
-    this.#core.model = model;
-    this.#core.write({ type: "model_change", provider: model.provider, modelId: model.id });
-    this.setThinkingLevel(level);
-    this.#core.configure();
-    if (previousModel?.provider === model.provider && previousModel.id === model.id) return;
-    await this.#core.tell((runner) => runner.emit({ type: "model_select", model, previousModel, source: "set" }));
-  }
-
-  setThinkingLevel(level: ModelThinkingLevel): void {
-    const model = this.#core.model;
-    const next = !model ? "off" : getSupportedThinkingLevels(model).includes(level) ? level : clampThinkingLevel(model, level);
-    const previousLevel = this.#core.thinkingLevel;
-    if (next === previousLevel) return;
-    this.#core.thinkingLevel = next;
-    this.#core.write({ type: "thinking_level_change", thinkingLevel: next });
-    this.#core.configure();
-    this.#core.emit({ type: "thinking_level_changed", level: next });
-    void this.#core.tell((runner) => runner.emit({ type: "thinking_level_select", level: next, previousLevel }));
   }
 
   /** Ends what is going on and closes the file. */
@@ -794,6 +790,3 @@ export class Session {
     await this.#harness.close(ctx);
   }
 }
-
-const outcomeOf = (answer: AssistantMessage | undefined) =>
-  answer?.stopReason === "error" || answer?.stopReason === "aborted" ? answer.stopReason : "completed";

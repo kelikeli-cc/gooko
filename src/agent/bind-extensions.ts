@@ -98,3 +98,16 @@ function commands({ runner, resources }: Core): ReturnType<ExtensionActions["get
     ...resources.getSkills().skills.map(({ name, description, sourceInfo }) => ({ name: `skill:${name}`, description, source: "skill" as const, sourceInfo })),
   ] as ReturnType<ExtensionActions["getCommands"]>;
 }
+
+/** Whether it was the name of an extension's command, which has been carried out then. */
+export async function runCommand(runner: ExtensionRunner, text: string): Promise<boolean> {
+  const [, name, args = ""] = /^\/([^ ]*)(?: ([\s\S]*))?$/.exec(text) ?? [];
+  const command = name ? runner.getCommand(name) : undefined;
+  if (!command) return false;
+  try {
+    await command.handler(args, runner.createCommandContext());
+  } catch (error) {
+    runner.emitError({ extensionPath: `command:${name}`, event: "command", error: messageOf(error) });
+  }
+  return true;
+}
