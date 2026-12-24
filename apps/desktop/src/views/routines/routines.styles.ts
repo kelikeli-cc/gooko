@@ -129,7 +129,7 @@ export const routineStyles = stylex.create({
     width: 148,
   },
   fieldLabel: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: 500,
     color: colors.strong,
   },

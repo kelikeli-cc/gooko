@@ -103,13 +103,47 @@ What asks for the person, as a dot or a mark:
   an amber dot. The badges the system draws (the
   app icon, the iPhone's tab) keep the system's red.
 
-## 4. Type and numbers
+## 4. Type, icons and numbers
 
-Sizes: 11, 11.5, 12, 12.5, 13, 14, 16 and 20 px (the guard refuses others). 13 is the app's text; 11 is for counts,
-keycaps and group labels, 20 for the title of a first-run page and a large figure.
+Sizes: 11, 12, 13, 14, 16 and 20 px (the guard refuses others). Two sizes less than 1 px apart read as one, so there
+are no halves.
 
-Weights: 400, 500 for a name, a title or a button, 600 for the title of a page and headings in a document. Next to its
-description a name differs by color (`colors.strong`, `colors.muted`) before it differs by size, and never by 600.
+| Size | For |
+|---|---|
+| 11 | counts, keycaps, tags, group labels in a menu |
+| 12 | what stands second: descriptions, times, paths, small buttons; code and paths beside 13 px text |
+| 13 | the app's text: names, rows, fields, buttons, the steps of a turn |
+| 14 | messages, the title of a dialog |
+| 16 | a heading in a document |
+| 20 | the title of a page, a large figure |
+
+Weights: 400, 500 for a name, a title or a button, 600 for the title of a page and headings in a document, nothing
+else: in Chinese 600 is hardly heavier than 500. Next to its description a name differs by color (`colors.strong`,
+`colors.muted`) before it differs by size, and never by 600.
+
+**Icons.** An icon is drawn with a line as thick as the strokes of the text beside it. In the 24 units an icon is drawn
+in, that is `24 × stroke of the text ÷ size of the icon`. The system font's strokes are 0.078 em at 400 and 0.097 em at
+500 (Latin and Chinese averaged; Inter and Noto Sans SC give 0.083 and 0.101), which comes to these:
+
+| Icon | Beside | Works out at | Line |
+|---|---|---|---|
+| 16 px | 13 px, 400 | 1.5–1.6 | 1.5 |
+| 16 px | 13 px, 500 | 1.9–2.0 | 2 |
+| 12 px | 12 px, 400 | 1.9–2.0 | 2 |
+| 20 px | 16 px, 400 | 1.5–1.6 | 1.5 |
+
+- Three sizes (`IconSize` in `apps/desktop/src/icon.tsx`, checked by the compiler). 16 unless one of these holds: 12 for
+  a chevron that opens or leads on, a tick, a cross, and an icon in a tag, a pill or a line of 12 px text; 20 in an empty
+  state, over a picture, or for the outcome of a step. A file's mark, a provider's logo and a favicon in a row are 16 too.
+- The line is not chosen where an icon is used: `icons/svg.tsx` draws 12 px at 2 and the rest at 1.5. What has a medium
+  label beside its icon (a button, the current row, a row whose name is medium) sets `"--icon-stroke": 2` in its own
+  styles. An icon that stands alone, in an icon button or on a tile, stays at 1.5 whatever is near it.
+- Outlines only. What is selected says so with its ground, ink and weight, and its icon's line follows the weight; a
+  solid icon has twice the ink of an outline and would be a second signal. Solid marks are for what is a filled shape by
+  nature or too small for an outline (stop, the bolt of a ready worktree).
+- An icon takes the color of its text or one step quieter (`colors.muted`), and never a color of its own (§3).
+- On iOS, SF Symbols follow the weight and size of the font they are given: set the text's own font on them, not a size
+  and weight by hand. Outlines there too; `.fill` for what is selected or a state, as the system's own controls have it.
 
 Every number that changes or lines up with others (times, counts,
 costs, percentages, line numbers) uses `fontVariantNumeric: "tabular-nums"`. Code and paths use `typography.mono`.

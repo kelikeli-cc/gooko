@@ -199,7 +199,7 @@ export function DecisionReceiptCard({
       >
         <div {...stylex.props(styles.decisionReceiptLine)}>
           <span {...stylex.props(styles.decisionReceiptIconBox)} aria-hidden="true">
-            <Icon icon={IconQuestionmark} size={13} className={stylex.props(styles.decisionReceiptIcon).className} />
+            <Icon icon={IconQuestionmark} className={stylex.props(styles.decisionReceiptIcon).className} />
           </span>
           <span {...stylex.props(styles.decisionReceiptPair)}>
             <span {...stylex.props(styles.decisionReceiptTopic)}>{item.header || item.question}</span>
@@ -218,7 +218,7 @@ export function DecisionReceiptCard({
     >
       <div {...stylex.props(styles.decisionReceiptLine)}>
         <span {...stylex.props(styles.decisionReceiptIconBox)} aria-hidden="true">
-          <Icon icon={IconQuestionmark} size={13} className={stylex.props(styles.decisionReceiptIcon).className} />
+          <Icon icon={IconQuestionmark} className={stylex.props(styles.decisionReceiptIcon).className} />
         </span>
         <span {...stylex.props(styles.decisionReceiptHead)}>{t("decision.confirmedCount", { count: answers.length })}</span>
       </div>

@@ -4,7 +4,6 @@
 import * as stylex from "@stylexjs/stylex";
 import type { CSSProperties, ReactNode } from "react";
 import { IconProcessor } from "@/icons/central";
-import { Icon } from "../icon.tsx";
 
 const FILES = import.meta.glob<string>("../assets/providers/*.svg", { eager: true, query: "?raw", import: "default" });
 // A data address, not the file's: the page is a file:// one, where a mask from another file is refused.
@@ -22,9 +21,9 @@ function logoFor(provider: string): string | undefined {
   return undefined;
 }
 
-export function ProviderMark({ provider, size = 15, className, style }: { provider: string; size?: number; className?: string; style?: CSSProperties }) {
+export function ProviderMark({ provider, size = 16, className, style }: { provider: string; size?: number; className?: string; style?: CSSProperties }) {
   const logo = logoFor(provider);
-  if (!logo) return <Icon icon={IconProcessor} size={size} className={className} />;
+  if (!logo) return <IconProcessor size={size} className={className} />;
   const own = stylex.props(styles.logo);
   return (
     <span

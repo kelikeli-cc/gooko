@@ -64,7 +64,7 @@ const pillStyles = stylex.create({
       ":hover": colors.strong,
     },
     fontFamily: typography.mono,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: 500,
     fontVariantNumeric: "tabular-nums",
     lineHeight: 1,
@@ -94,7 +94,7 @@ const pillStyles = stylex.create({
     overflow: "hidden",
     whiteSpace: "nowrap",
     textOverflow: "ellipsis",
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: 500,
     color: colors.muted,
   },
@@ -129,7 +129,7 @@ const pillStyles = stylex.create({
       ":hover": colors.ink,
     },
     fontFamily: typography.mono,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 1,
     WebkitAppRegion: "no-drag",
     transitionProperty: "background-color, color",
@@ -149,7 +149,7 @@ const pillStyles = stylex.create({
   },
   branchTipName: {
     fontFamily: typography.mono,
-    fontSize: 11.5,
+    fontSize: 12,
     wordBreak: "break-all",
   },
   branchTipHint: {
@@ -298,7 +298,7 @@ export const ConversationHeader = memo(function ConversationHeader({
         return {
           label: key === "terminal" ? t("session.openTerminal") : name,
           // No icon of each app's own: a terminal's or an editor's.
-          icon: <Icon icon={kind === "terminal" ? IconConsole : IconCodeBrackets} size={14} />,
+          icon: <Icon icon={kind === "terminal" ? IconConsole : IconCodeBrackets} />,
           onSelect: () => {
             void client.openInApp(cwd, key).then((ok) => {
               if (!ok) toast.error(t("session.openAppFailed", { app: name }));
@@ -309,7 +309,7 @@ export const ConversationHeader = memo(function ConversationHeader({
       if (row.kind === "reveal") {
         return {
           label: t("media.revealInFinder"),
-          icon: <Icon icon={IconFinder} size={14} />,
+          icon: <Icon icon={IconFinder} />,
           divider: row.divider,
           onSelect: () => {
             void client.revealInFinder(cwd).then((ok) => {
@@ -319,10 +319,10 @@ export const ConversationHeader = memo(function ConversationHeader({
         };
       }
       if (row.kind === "copySsh") {
-        return { label: t("session.copySsh"), icon: <Icon icon={IconConsole} size={14} />, onSelect: () => void copyText(sshCmd ?? "") };
+        return { label: t("session.copySsh"), icon: <Icon icon={IconConsole} />, onSelect: () => void copyText(sshCmd ?? "") };
       }
       const [label, text] = row.kind === "copyPath" ? [t("session.copyPath"), cwd] : [t("session.copyBranch"), activeBranch ?? ""];
-      return { label, icon: <Icon icon={IconSquareBehindSquare1} size={14} />, onSelect: () => void copyText(text) };
+      return { label, icon: <Icon icon={IconSquareBehindSquare1} />, onSelect: () => void copyText(text) };
     });
   }, [client, activeCwd, activeBranch, isLocal, serverHost, openInApps, t, copyText]);
 
@@ -490,7 +490,7 @@ export const ConversationHeader = memo(function ConversationHeader({
               aria-label={`${t("session.copyBranch")}: ${activeBranch}`}
               onClick={() => void branchCopy.copy(activeBranch)}
             >
-              <Icon icon={branchCopy.copied ? IconCheckmark1 : IconBranch} size={11} />
+              <Icon icon={branchCopy.copied ? IconCheckmark1 : IconBranch} size={12} />
               <span {...stylex.props(pillStyles.branchPillText)}>{activeBranch}</span>
             </button>
           </Tooltip>
@@ -525,7 +525,7 @@ export const ConversationHeader = memo(function ConversationHeader({
                   <Button
                     size="sm"
                     variant={next.kind === "merge" ? "primary" : "secondary"}
-                    icon={next.kind === "finish" ? <Icon icon={IconCheckmark1} size={13} /> : undefined}
+                    icon={next.kind === "finish" ? <Icon icon={IconCheckmark1} /> : undefined}
                     loading={actionBusy}
                     disabled={actionBusy}
                     onClick={() => runStep(next, { onSendPrompt, onOpenMerge, onDone })}
@@ -570,20 +570,20 @@ export const ConversationHeader = memo(function ConversationHeader({
               aria-label={t("session.more")}
               align="end"
               items={[
-                { label: t("tasks.rename"), icon: <Icon icon={IconTextEdit} size={14} />, onSelect: () => onRename(id, pageTitleText) },
-                ...(session ? [{ label: t("session.refresh"), icon: <Icon icon={IconArrowRotateClockwise} size={14} />, onSelect: onRefreshSession }] : []),
+                { label: t("tasks.rename"), icon: <Icon icon={IconTextEdit} />, onSelect: () => onRename(id, pageTitleText) },
+                ...(session ? [{ label: t("session.refresh"), icon: <Icon icon={IconArrowRotateClockwise} />, onSelect: onRefreshSession }] : []),
                 ...(info.project && onOpenSettings
                   ? [
                       {
                         label: t("new.projectSettings"),
-                        icon: <Icon icon={IconSettingsGear2} size={14} />,
+                        icon: <Icon icon={IconSettingsGear2} />,
                         onSelect: () => onOpenSettings(`project:${info.project}`),
                       },
                     ]
                   : []),
                 finished
-                  ? { label: t("tasks.reopen"), icon: <Icon icon={IconArrowCornerUpLeft} size={14} />, divider: true, onSelect: onReopen }
-                  : { label: t("tasks.markDone"), icon: <Icon icon={IconCheckmark1} size={14} />, divider: true, disabled: doneDisabled, onSelect: onDone },
+                  ? { label: t("tasks.reopen"), icon: <Icon icon={IconArrowCornerUpLeft} />, divider: true, onSelect: onReopen }
+                  : { label: t("tasks.markDone"), icon: <Icon icon={IconCheckmark1} />, divider: true, disabled: doneDisabled, onSelect: onDone },
               ]}
               trigger={({ triggerProps }) => (
                 <Tooltip content={t("session.more")} side="bottom">

@@ -51,10 +51,10 @@ export const previewStyles = stylex.create({
   light: { width: 9, height: 9, borderRadius: "50%", backgroundColor: colors.chipHover },
   // Icons and the face stand in slots of one width, so every name starts at the same place.
   slot: { display: "grid", flexShrink: 0, placeItems: "center", width: 20, height: 20 },
-  navRow: { display: "flex", alignItems: "center", gap: 8, minHeight: 28, paddingInline: 6, fontSize: 12.5, whiteSpace: "nowrap" },
-  navTitle: { paddingTop: 14, paddingBottom: 4, paddingInline: 6, fontSize: 11.5, lineHeight: "16px", color: colors.muted },
+  navRow: { display: "flex", alignItems: "center", gap: 8, minHeight: 28, paddingInline: 6, fontSize: 12, whiteSpace: "nowrap" },
+  navTitle: { paddingTop: 14, paddingBottom: 4, paddingInline: 6, fontSize: 12, lineHeight: "16px", color: colors.muted },
   assistant: { display: "flex", alignItems: "center", gap: 8, height: 32, paddingInline: 6, borderRadius: radii.sm, backgroundColor: colors.select },
-  assistantName: { fontSize: 12.5, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  assistantName: { fontSize: 12, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   avatar: {
     filter: "grayscale(0)",
     transitionProperty: "opacity, filter",
@@ -80,7 +80,7 @@ export const previewStyles = stylex.create({
     backgroundColor: colors.panel,
     boxShadow: shadows.card,
   },
-  header: { flexShrink: 0, paddingTop: 12, fontSize: 12.5, fontWeight: 500, textAlign: "center", color: colors.strong },
+  header: { flexShrink: 0, paddingTop: 12, fontSize: 12, fontWeight: 500, textAlign: "center", color: colors.strong },
   composer: {
     display: "flex",
     alignItems: "center",

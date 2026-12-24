@@ -337,7 +337,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
               <TextField
                 xstyle={settingsStyles.search}
                 type="search"
-                prefix={<Icon icon={IconMagnifyingGlass} size={14} />}
+                prefix={<Icon icon={IconMagnifyingGlass} />}
                 value={modelQuery}
                 placeholder={t("settings.modelsSearch")}
                 aria-label={t("settings.modelsSearch")}
@@ -408,7 +408,7 @@ export function ModelsSettingsSection({ client, controller, loadError }: ModelsS
                       </StatusText>
                       <Icon
                         icon={IconChevronDownMedium}
-                        size={15}
+                        size={12}
                         className={stylex.props(settingsStyles.providerChevron, isOpen && settingsStyles.providerChevronOpen).className}
                       />
                     </button>

@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { type ComponentPropsWithRef, type ReactNode, useId, useState } from "react";
 import { useRegionLocale } from "@/i18n";
-import { UiIcon } from "@/icon";
+import { Icon } from "@/icon";
 import { IconExpand45, IconMinimize45 } from "@/icons/central";
 import { colors } from "@/theme/tokens.stylex";
 import { useUi } from "@/uiText";
@@ -135,7 +135,7 @@ export function TextArea({
             aria-controls={inputId}
             onClick={toggle}
           >
-            <UiIcon icon={expanded ? IconMinimize45 : IconExpand45} size={14} />
+            <Icon icon={expanded ? IconMinimize45 : IconExpand45} />
           </button>
         )}
       </div>

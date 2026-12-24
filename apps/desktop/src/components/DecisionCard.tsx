@@ -88,7 +88,7 @@ export function DecisionCard({
     return (
       <div {...stylex.props(styles.card, styles.folded)}>
         <button type="button" ref={foldedRef} {...stylex.props(styles.foldedButton)} onClick={unfold}>
-          <Icon icon={IconQuestionmark} size={14} />
+          <Icon icon={IconQuestionmark} />
           <span {...stylex.props(styles.foldedText)}>{t("decision.waiting", { count: open })}</span>
           <span {...stylex.props(styles.show)}>{t("decision.show")}</span>
         </button>
@@ -120,7 +120,7 @@ export function DecisionCard({
     <div ref={card} {...stylex.props(styles.card, pulse && styles.pulse)} onKeyDown={onKeyDown}>
       <div {...stylex.props(styles.head)}>
         <span {...stylex.props(styles.task)}>
-          <Icon icon={IconQuestionmark} size={14} />
+          <Icon icon={IconQuestionmark} />
           <span {...stylex.props(styles.taskText)}>{q.header || t("decision.needsYou")}</span>
           {q.kind === "decision" && q.multiSelect && (
             <>
@@ -244,7 +244,7 @@ function Question({
         })}
         <div {...stylex.props(styles.own)}>
           <span aria-hidden="true" {...stylex.props(styles.ownIcon)}>
-            <Icon icon={IconPencil} size={14} />
+            <Icon icon={IconPencil} />
           </span>
           <input
             data-own=""
@@ -322,7 +322,7 @@ const styles = stylex.create({
   show: { color: { default: colors.muted, ":hover": colors.ink } },
   head: { display: "flex", alignItems: "center", gap: 6, height: 24, paddingInline: 2 },
   task: { display: "inline-flex", flex: 1, alignItems: "center", gap: 6, minWidth: 0, color: colors.muted },
-  taskText: { overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", fontSize: 12.5, fontWeight: 500, color: colors.muted },
+  taskText: { overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", fontSize: 12, fontWeight: 500, color: colors.muted },
   taskSep: { flexShrink: 0, fontSize: 12, color: colors.faint },
   taskMeta: { flexShrink: 0, fontSize: 12, fontWeight: 400, color: colors.muted },
   pager: { display: "inline-flex", alignItems: "center", gap: 2 },
@@ -331,7 +331,7 @@ const styles = stylex.create({
   body: { display: "grid", gap: 6 },
   prompt: { display: "grid", gap: 4, paddingTop: 2, paddingInline: 2, paddingBottom: 4 },
   question: { margin: 0, fontSize: 14, fontWeight: 500, lineHeight: 1.48, color: colors.ink },
-  context: { margin: 0, fontSize: 12.5, fontWeight: 400, lineHeight: 1.5, color: colors.muted },
+  context: { margin: 0, fontSize: 13, fontWeight: 400, lineHeight: 1.5, color: colors.muted },
   facts: {
     display: "grid",
     gridTemplateColumns: "minmax(52px, max-content) minmax(0, 1fr)",
@@ -344,9 +344,9 @@ const styles = stylex.create({
     borderRadius: radii.sm,
     backgroundColor: colors.tray,
   },
-  fact: { display: "contents", fontSize: 12.5, lineHeight: "19px" },
-  factLabel: { maxWidth: 120, overflowWrap: "anywhere", fontSize: 12.5, lineHeight: "19px", color: colors.muted },
-  factValue: { margin: 0, minWidth: 0, overflowWrap: "anywhere", fontSize: 12.5, lineHeight: "19px", color: colors.text },
+  fact: { display: "contents", fontSize: 13, lineHeight: "19px" },
+  factLabel: { maxWidth: 120, overflowWrap: "anywhere", fontSize: 13, lineHeight: "19px", color: colors.muted },
+  factValue: { margin: 0, minWidth: 0, overflowWrap: "anywhere", fontSize: 13, lineHeight: "19px", color: colors.text },
   rows: { display: "grid", gap: 2, minWidth: 0, margin: 0, padding: 0, borderWidth: 0 },
   choice: {
     display: "flex",
@@ -376,7 +376,7 @@ const styles = stylex.create({
     height: 20,
     marginTop: 1,
     borderRadius: radii.xs,
-    fontSize: 11.5,
+    fontSize: 11,
     fontVariantNumeric: "tabular-nums",
     transitionProperty: "background-color, color",
     transitionDuration: motion.fast,
@@ -385,8 +385,8 @@ const styles = stylex.create({
   keyOn: { backgroundColor: colors.button, color: colors.onButton },
   choiceText: { display: "grid", flex: 1, minWidth: 0 },
   choiceTitle: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 500, lineHeight: "20px", color: colors.ink },
-  recommended: { paddingInline: 6, borderRadius: radii.xs, backgroundColor: colors.tray, fontSize: 11.5, lineHeight: "18px", color: colors.muted },
-  summary: { marginTop: 1, fontSize: 12.5, lineHeight: 1.45, color: colors.muted, overflowWrap: "anywhere" },
+  recommended: { paddingInline: 6, borderRadius: radii.xs, backgroundColor: colors.tray, fontSize: 12, lineHeight: "18px", color: colors.muted },
+  summary: { marginTop: 1, fontSize: 12, lineHeight: 1.45, color: colors.muted, overflowWrap: "anywhere" },
   own: {
     display: "flex",
     alignItems: "center",

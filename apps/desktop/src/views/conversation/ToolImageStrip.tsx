@@ -76,7 +76,7 @@ const styles = stylex.create({
     backgroundColor: overlay.scrim,
     color: overlay.ink,
     fontSize: 20,
-    fontWeight: 600,
+    fontWeight: 500,
     letterSpacing: "-0.01em",
     fontVariantNumeric: "tabular-nums",
     pointerEvents: "none",

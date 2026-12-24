@@ -29,7 +29,7 @@ export const turnProcessStyles = stylex.create({
     borderWidth: 0,
     borderRadius: radii.xs,
     backgroundColor: "transparent",
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: 400,
     lineHeight: 1,
     // "Working for 1m 09s" ticks every second without the line shifting.
@@ -139,7 +139,7 @@ export const turnProcessStyles = stylex.create({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: 1.6,
     // One line whether it has words or not: the slot stays while the turn is live.
     height: "1.6em",
@@ -157,7 +157,7 @@ export const turnProcessStyles = stylex.create({
     borderWidth: 0,
     backgroundColor: "transparent",
     textAlign: "left",
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: "22px",
     color: {
       default: colors.muted,
@@ -178,7 +178,7 @@ export const turnProcessStyles = stylex.create({
   },
   rowTag: {
     flexShrink: 0,
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.muted,
   },
   rowChevron: {
@@ -208,7 +208,7 @@ export const turnProcessStyles = stylex.create({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 1.5,
     color: colors.muted,
   },
@@ -229,7 +229,7 @@ export const turnProcessStyles = stylex.create({
   detailTitle: {
     paddingTop: 8,
     paddingInline: 10,
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.muted,
   },
   // A title with an action at its end (copy): the button sets the height, so the text keeps the plain title's place.
@@ -277,7 +277,7 @@ export const turnProcessStyles = stylex.create({
     paddingBottom: 8,
     paddingInline: 10,
     fontFamily: typography.mono,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 1.55,
     color: colors.text,
     whiteSpace: "pre-wrap",
@@ -293,7 +293,7 @@ export const turnProcessStyles = stylex.create({
     paddingInline: 10,
     borderWidth: 0,
     backgroundColor: "transparent",
-    fontSize: 11.5,
+    fontSize: 12,
     color: {
       default: colors.faint,
       ":hover": colors.muted,
@@ -313,7 +313,7 @@ export const turnProcessStyles = stylex.create({
   thought: {
     paddingBlock: 2,
     paddingInline: 6,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: 1.6,
     color: colors.muted,
     whiteSpace: "pre-wrap",
@@ -329,7 +329,7 @@ export const turnProcessStyles = stylex.create({
     display: "flow-root",
     paddingBlock: 2,
     paddingInline: 6,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: 1.6,
     color: colors.text,
   },
@@ -343,7 +343,7 @@ export const turnProcessStyles = stylex.create({
     padding: 0,
     borderWidth: 0,
     backgroundColor: "transparent",
-    fontSize: 11.5,
+    fontSize: 12,
     color: {
       default: colors.faint,
       ":hover": colors.muted,

@@ -22,7 +22,7 @@ const styles = stylex.create({
   merged: { color: colors.merged },
   failed: { color: colors.warn },
   closed: { textDecoration: "line-through" },
-  sm: { fontSize: 11.5 },
+  sm: { fontSize: 12 },
   md: { fontSize: 12 },
 });
 
@@ -49,7 +49,7 @@ export function PrMark({
       )}
       data-tone={tone}
     >
-      <Icon icon={tone === "merged" ? IconMerged : IconPullRequest} size={iconOnly ? 13 : size === "md" ? 12 : 11} />
+      <Icon icon={tone === "merged" ? IconMerged : IconPullRequest} size={iconOnly ? 16 : 12} />
       {!iconOnly && <span {...stylex.props(tone === "closed" && styles.closed)}>#{number}</span>}
     </span>
   );

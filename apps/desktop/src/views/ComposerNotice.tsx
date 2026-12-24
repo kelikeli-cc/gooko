@@ -32,7 +32,7 @@ const styles = stylex.create({
     paddingTop: 8,
     paddingInline: 16,
     color: colors.muted,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: "18px",
     overflowWrap: "anywhere",
   },

@@ -70,7 +70,7 @@ export function Button({
       }}
     >
       {icon && (
-        <span {...stylex.props(styles.icon, size === "sm" && styles.iconSm)} aria-hidden="true" onErrorCapture={hideBroken}>
+        <span {...stylex.props(styles.icon)} aria-hidden="true" onErrorCapture={hideBroken}>
           {loading ? <LoadingRing /> : icon}
         </span>
       )}
@@ -85,7 +85,7 @@ export function Button({
         </span>
       )}
       {iconRight && (
-        <span {...stylex.props(styles.icon, size === "sm" && styles.iconSm)} aria-hidden="true" onErrorCapture={hideBroken}>
+        <span {...stylex.props(styles.icon)} aria-hidden="true" onErrorCapture={hideBroken}>
           {iconRight}
         </span>
       )}
@@ -123,6 +123,7 @@ const ENABLED_HOVER = ":hover:not(:disabled)";
 const styles = stylex.create({
   button: {
     "--btn-icon": "currentColor",
+    "--icon-stroke": 2,
     position: "relative",
     display: "inline-flex",
     alignItems: "center",
@@ -159,7 +160,6 @@ const styles = stylex.create({
     transitionProperty: "color",
     transitionDuration: "140ms",
   },
-  iconSm: { width: 14, height: 14 },
   ring: {
     display: "block",
     width: "100%",

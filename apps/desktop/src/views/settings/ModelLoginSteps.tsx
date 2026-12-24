@@ -122,7 +122,7 @@ export function ModelLoginSteps({ flow, action }: { flow: ModelLoginFlow; action
             <span {...stylex.props(styles.accountStatus)}>{t(status)}</span>
           </span>
           {step === "done" && !login?.refreshing ? (
-            <Icon icon={IconCheckCircle2} size={18} className={stylex.props(styles.ok).className} />
+            <Icon icon={IconCheckCircle2} size={20} className={stylex.props(styles.ok).className} />
           ) : (
             <Spinner size={14} />
           )}
@@ -130,7 +130,7 @@ export function ModelLoginSteps({ flow, action }: { flow: ModelLoginFlow; action
       )}
       {step === "failed" && (
         <div {...stylex.props(styles.alert)} role="alert">
-          <Icon icon={IconExclamationTriangle} size={15} className={stylex.props(styles.alertIcon).className} />
+          <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
           <span {...stylex.props(styles.alertText)}>
             {t(login?.state === "cancelled" ? "modelAuth.cancelled" : "modelAuth.failed")}
             {reason && <small {...stylex.props(styles.detail)}>{inWords(errorWords, reason)}</small>}
@@ -252,7 +252,7 @@ function WayCard({ label, hint, disabled, onClick }: { label: string; hint?: str
         <span {...stylex.props(styles.accountName)}>{label}</span>
         {hint && <span {...stylex.props(styles.accountStatus)}>{hint}</span>}
       </span>
-      <Icon icon={IconChevronRightMedium} size={14} className={stylex.props(styles.chevron).className} />
+      <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.chevron).className} />
     </button>
   );
 }
@@ -300,8 +300,8 @@ const styles = stylex.create({
   },
   alertIcon: { flexShrink: 0, marginTop: 2, color: colors.warn },
   alertText: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0, overflowWrap: "anywhere" },
-  detail: { fontSize: 11.5, lineHeight: "18px", opacity: 0.85 },
-  note: { margin: 0, fontSize: 12.5, lineHeight: "18px", color: colors.muted, overflowWrap: "anywhere" },
+  detail: { fontSize: 12, lineHeight: "18px", opacity: 0.85 },
+  note: { margin: 0, fontSize: 12, lineHeight: "18px", color: colors.muted, overflowWrap: "anywhere" },
   bad: { color: colors.ink },
   ways: { display: "flex", flexDirection: "column", gap: 8 },
   way: {

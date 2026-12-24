@@ -58,7 +58,7 @@ export const rowStyles = stylex.create({
   second: {
     overflow: "hidden",
     color: colors.muted,
-    fontSize: 12.5,
+    fontSize: 12,
     lineHeight: "18px",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
@@ -70,7 +70,7 @@ export const rowStyles = stylex.create({
     maxWidth: { default: "40%", [NARROW]: "30%" },
     overflow: "hidden",
     color: colors.muted,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: "20px",
     fontVariantNumeric: "tabular-nums",
     textAlign: "end",

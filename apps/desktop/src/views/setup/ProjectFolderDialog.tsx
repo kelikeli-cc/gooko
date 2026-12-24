@@ -30,9 +30,9 @@ interface HostFolder {
 const styles = stylex.create({
   list: { overflowX: "hidden", overflowY: "hidden", padding: 0 },
   listInner: { display: "flex", flexDirection: "column", padding: 4 },
-  path: { fontSize: 11.5, color: colors.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 },
+  path: { fontSize: 12, color: colors.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 },
   picked: { display: "flex", flexDirection: "column", gap: 4, minWidth: 0 },
-  pickedPath: { fontSize: 12.5, color: colors.strong, overflowWrap: "anywhere" },
+  pickedPath: { fontSize: 13, color: colors.strong, overflowWrap: "anywhere" },
 });
 
 export function ProjectFolderDialog({ client, onClose, onChoose }: { client: GookoClient; onClose: () => void; onChoose: (path: string) => void }) {
@@ -83,7 +83,7 @@ export function ProjectFolderDialog({ client, onClose, onChoose }: { client: Goo
       footer={
         <>
           {isLocal && (
-            <Button variant="secondary" icon={<Icon icon={IconFolderOpen} size={14} />} onClick={() => void fromFinder()}>
+            <Button variant="secondary" icon={<Icon icon={IconFolderOpen} />} onClick={() => void fromFinder()}>
               {t("starter.project.chooseFinder")}
             </Button>
           )}
@@ -99,7 +99,7 @@ export function ProjectFolderDialog({ client, onClose, onChoose }: { client: Goo
             autoFocus
             aria-label={t("project.search")}
             placeholder={t("project.search")}
-            prefix={<Icon icon={IconMagnifyingGlass} size={14} />}
+            prefix={<Icon icon={IconMagnifyingGlass} />}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             clearable

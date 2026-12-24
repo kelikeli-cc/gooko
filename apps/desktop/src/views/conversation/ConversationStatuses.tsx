@@ -62,7 +62,7 @@ export function UnsentStatus({
       <div {...stylex.props(styles.interrupted)} role="status">
         <div {...stylex.props(styles.interruptedHead)}>
           <span {...stylex.props(styles.interruptedTitle)}>
-            <Icon icon={IconExclamationTriangle} size={14} className={stylex.props(styles.interruptedIcon).className} />
+            <Icon icon={IconExclamationTriangle} className={stylex.props(styles.interruptedIcon).className} />
             {title}
           </span>
           <div {...stylex.props(styles.interruptedActions)}>
@@ -137,14 +137,14 @@ const extStyles = stylex.create({
   },
   source: {
     fontFamily: typography.mono,
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.muted,
     overflowWrap: "anywhere",
   },
   body: {
     margin: 0,
     fontFamily: typography.mono,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 1.5,
     color: colors.text,
     whiteSpace: "pre-wrap",

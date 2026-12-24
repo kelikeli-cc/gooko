@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { type ComponentPropsWithRef, type ReactNode, useId, useRef, useState } from "react";
-import { UiIcon } from "@/icon";
+import { Icon } from "@/icon";
 import { IconCheckmark1, IconCircleX, IconEyeOpen, IconEyeSlash, IconSquareBehindSquare1 } from "@/icons/central";
 import { colors } from "@/theme/tokens.stylex";
 import { useUi } from "@/uiText";
@@ -156,7 +156,7 @@ export function TextField({
         {suffix != null && <span {...stylex.props(styles.affix, styles.affixEnd)}>{suffix}</span>}
         {showClear && (
           <button type="button" {...stylex.props(fieldStyles.action)} aria-label={labels.clear} tabIndex={-1} onClick={clear}>
-            <UiIcon icon={IconCircleX} size={16} />
+            <Icon icon={IconCircleX} />
           </button>
         )}
         {isPassword && !disabled && (
@@ -167,7 +167,7 @@ export function TextField({
             aria-pressed={revealed}
             onClick={() => setRevealed((r) => !r)}
           >
-            <UiIcon icon={revealed ? IconEyeSlash : IconEyeOpen} size={16} />
+            <Icon icon={revealed ? IconEyeSlash : IconEyeOpen} />
           </button>
         )}
         {copyable && (
@@ -178,7 +178,7 @@ export function TextField({
             onClick={copy}
             disabled={disabled || !text}
           >
-            <UiIcon icon={copied ? IconCheckmark1 : IconSquareBehindSquare1} size={16} />
+            <Icon icon={copied ? IconCheckmark1 : IconSquareBehindSquare1} />
           </button>
         )}
         {copyable && (

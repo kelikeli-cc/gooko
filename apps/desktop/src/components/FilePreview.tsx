@@ -93,13 +93,13 @@ export function FilePreview({ client, source, file, onClose }: { client: GookoCl
                 items={openItems}
                 onOpenChange={actions.onMenuOpenChange}
                 trigger={({ triggerProps }) => (
-                  <Button {...triggerProps} variant="secondary" iconRight={<Icon icon={IconChevronDownMedium} size={14} />}>
+                  <Button {...triggerProps} variant="secondary" iconRight={<Icon icon={IconChevronDownMedium} size={12} />}>
                     {t("media.openWith")}
                   </Button>
                 )}
               />
             )}
-            <Button variant="secondary" icon={<Icon icon={IconArrowDownWall} size={14} />} onClick={() => void actions.run("download")}>
+            <Button variant="secondary" icon={<Icon icon={IconArrowDownWall} />} onClick={() => void actions.run("download")}>
               {t("media.downloadFile")}
             </Button>
           </div>

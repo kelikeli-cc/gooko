@@ -60,7 +60,7 @@ function AppRow({
           <img {...stylex.props(styles.appIcon)} src={image} alt="" />
         ) : (
           <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
-            <Icon icon={icon} size={15} />
+            <Icon icon={icon} />
           </span>
         )
       }
@@ -128,7 +128,7 @@ export function MacAppsSection({ client, only = MAC_APPS }: { client: GookoClien
   /** What the row says while it is on: what is missing, and the way to it. */
   const missing = (id: MacAppId, { access, asking }: MacAppStatus): { text: string; action?: ReactNode } | undefined => {
     const reach = (label: string, open: () => Promise<boolean>) => (
-      <Button size="sm" variant="secondary" icon={<Icon icon={IconSquareArrowTopRight} size={14} />} onClick={() => void open()}>
+      <Button size="sm" variant="secondary" icon={<Icon icon={IconSquareArrowTopRight} />} onClick={() => void open()}>
         {label}
       </Button>
     );

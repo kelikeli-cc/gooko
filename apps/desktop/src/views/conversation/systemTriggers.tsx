@@ -112,7 +112,7 @@ const styles = stylex.create({
     backgroundColor: colors.panel,
   },
   prose: {
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: 1.58,
     color: colors.text,
   },
@@ -127,7 +127,7 @@ const styles = stylex.create({
     alignItems: "center",
     gap: 6,
     minWidth: 0,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: 1.4,
   },
   jobDot: {
@@ -148,7 +148,7 @@ const styles = stylex.create({
   },
   jobMeta: {
     flexShrink: 0,
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.muted,
     fontVariantNumeric: "tabular-nums",
   },
@@ -156,7 +156,7 @@ const styles = stylex.create({
     color: colors.ink,
   },
   sectionLabel: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: 500,
     color: colors.muted,
   },
@@ -167,7 +167,7 @@ const styles = stylex.create({
     borderRadius: radii.xs,
     backgroundColor: colors.page,
     fontFamily: typography.mono,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 1.5,
     color: colors.text,
     whiteSpace: "pre-wrap",
@@ -187,7 +187,7 @@ const styles = stylex.create({
     flexGrow: 1,
     minWidth: 0,
     fontFamily: typography.mono,
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.muted,
     overflow: "hidden",
     textOverflow: "ellipsis",

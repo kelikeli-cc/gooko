@@ -34,7 +34,7 @@ export function SessionGlyph({ info, task }: { info?: ConversationInfo; task?: T
         <Spinner size={12} />
       ) : (
         <WithDot icon tone={ALERT_TONE[mark]}>
-          <Icon icon={IconConsole} size={15} />
+          <Icon icon={IconConsole} />
         </WithDot>
       )}
     </span>

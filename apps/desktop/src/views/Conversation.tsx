@@ -362,7 +362,7 @@ const AssistantTurnItem = memo(function AssistantTurnItem({
                 >
                   <Icon icon={receiptIcon(receipt.kind)} size={12} className={stylex.props(styles.receiptPillIcon).className} />
                   <span>{label}</span>
-                  <Icon icon={IconChevronRightMedium} size={11} className={stylex.props(styles.receiptPillIcon, styles.receiptPillArrow).className} />
+                  <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.receiptPillIcon, styles.receiptPillArrow).className} />
                 </button>
               ) : receipt.preview ? (
                 <button key={receipt.key} type="button" {...stylex.props(styles.receiptPill, styles.receiptPillPreview)}>

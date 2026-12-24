@@ -209,15 +209,15 @@ export const settingsStyles = stylex.create({
     color: colors.ink,
   },
   logoSvg: {
-    width: 15,
-    height: 15,
+    width: 16,
+    height: 16,
   },
   mark: {
     display: "grid",
     flexShrink: 0,
     placeItems: "center",
-    width: 15,
-    height: 15,
+    width: 16,
+    height: 16,
     color: colors.ink,
   },
   markSvg: {
@@ -314,7 +314,7 @@ export const settingsStyles = stylex.create({
   },
   usageNum: {
     fontSize: 20,
-    fontWeight: 600,
+    fontWeight: 500,
     color: colors.strong,
     fontVariantNumeric: "tabular-nums",
   },
@@ -343,7 +343,7 @@ export const settingsStyles = stylex.create({
     marginBottom: 12,
   },
   usageEmpty: {
-    fontSize: 12.5,
+    fontSize: 12,
     color: colors.muted,
     paddingTop: 4,
     paddingBottom: 2,
@@ -369,7 +369,7 @@ export const settingsStyles = stylex.create({
     borderRadius: radii.md,
     backgroundColor: colors.tray,
     boxShadow: `inset 0 0 0 0.5px ${colors.line}`,
-    fontSize: 12.5,
+    fontSize: 12,
     lineHeight: "18px",
     color: colors.muted,
   },
@@ -385,7 +385,7 @@ export const settingsStyles = stylex.create({
     marginTop: 12,
   },
   mutedVal: {
-    fontSize: 12.5,
+    fontSize: 12,
     color: colors.muted,
   },
   rowBtn: {

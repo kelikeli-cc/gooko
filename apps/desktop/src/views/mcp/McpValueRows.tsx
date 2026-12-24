@@ -37,7 +37,7 @@ export function McpValueRows({
     <div {...stylex.props(mcpStyles.formField, styles.section)}>
       <div {...stylex.props(styles.head)}>
         <span {...stylex.props(mcpStyles.fieldLabel)}>{t(kind === "headers" ? "mcp.headers" : "mcp.env")}</span>
-        <Button size="sm" variant="secondary" icon={<Icon icon={IconPlusLarge} size={13} />} onClick={() => onChange((prev) => [...prev, newKvRow()])}>
+        <Button size="sm" variant="secondary" icon={<Icon icon={IconPlusLarge} />} onClick={() => onChange((prev) => [...prev, newKvRow()])}>
           {t("mcp.addKv")}
         </Button>
       </div>
@@ -134,7 +134,7 @@ const styles = stylex.create({
   },
   savedText: {
     overflow: "hidden",
-    fontSize: 12.5,
+    fontSize: 12,
     color: colors.muted,
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",

@@ -81,7 +81,7 @@ export const sharedStyles = stylex.create({
     gap: 8,
   },
   sourceFoldersLabel: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: 500,
     color: colors.ink,
   },
@@ -132,7 +132,7 @@ export const sharedStyles = stylex.create({
     textOverflow: "ellipsis",
   },
   sourceFolderRowPath: {
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.muted,
     overflow: "hidden",
     whiteSpace: "nowrap",

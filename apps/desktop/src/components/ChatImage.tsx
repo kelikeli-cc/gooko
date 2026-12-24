@@ -196,7 +196,7 @@ export const ChatImage = memo(function ChatImage({
     const label = alt || t("media.unavailable");
     return (
       <span {...stylex.props(styles.error)} title={t("media.unavailable")}>
-        <Icon icon={IconImages} size={14} />
+        <Icon icon={IconImages} />
         <span {...stylex.props(styles.errorText)}>{label}</span>
       </span>
     );
@@ -214,7 +214,7 @@ export const ChatImage = memo(function ChatImage({
     const copyVal = effectiveHostPath || src || "";
     return (
       <span {...stylex.props(styles.error)} title={error}>
-        <Icon icon={IconImages} size={14} />
+        <Icon icon={IconImages} />
         <span {...stylex.props(styles.errorText)}>{label}</span>
         {error !== label && <span {...stylex.props(styles.errorWhy)}>{error}</span>}
         {copyVal && <CopyButton value={copyVal} label={t("media.copyPath")} />}

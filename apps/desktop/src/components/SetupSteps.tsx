@@ -61,7 +61,7 @@ function Mark({ state, label }: { state: SetupStepView["state"]; label: string }
   const icon = state === "done" ? IconCheckmark2 : state === "failed" ? IconCrossMedium : state === "skipped" ? IconMinusMedium : null;
   return (
     <span role="img" aria-label={label} {...stylex.props(styles.glyph)}>
-      {icon ? <Icon icon={icon} size={11} /> : <span {...stylex.props(styles.dot)} />}
+      {icon ? <Icon icon={icon} size={12} /> : <span {...stylex.props(styles.dot)} />}
     </span>
   );
 }
@@ -110,5 +110,5 @@ const styles = stylex.create({
     fontVariantNumeric: "tabular-nums",
   },
   elapsed: { color: colors.muted },
-  empty: { margin: 0, paddingBlock: 6, paddingInline: 4, fontSize: 12.5, color: colors.muted },
+  empty: { margin: 0, paddingBlock: 6, paddingInline: 4, fontSize: 12, color: colors.muted },
 });

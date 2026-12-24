@@ -73,7 +73,7 @@ export function SignInChoices({
                   <span {...stylex.props(styles.title)}>{PLAN_NAMES[plan]}</span>
                   <span {...stylex.props(styles.desc)}>{t(`setup.signIn.${plan}`)}</span>
                 </span>
-                <Icon icon={IconChevronRightMedium} size={14} className={stylex.props(styles.chevron).className} />
+                <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.chevron).className} />
               </button>
             ))}
           </div>
@@ -94,7 +94,7 @@ export function SignInChoices({
       <SignInFoot open={more} onToggle={list && (() => setMore((open) => !open))} onLater={onLater} leaving={leaving}>
         {deepseek && (
           <MoreRow
-            mark={<ProviderMark provider={deepseek.id} size={15} />}
+            mark={<ProviderMark provider={deepseek.id} size={16} />}
             title={deepseek.name}
             disabled={linkPi.isPending}
             onClick={() => onPick({ provider: deepseek, method: "api_key" })}
@@ -102,14 +102,14 @@ export function SignInChoices({
         )}
         {list?.piLink.available && !list.piLink.linked && (
           <MoreRow
-            mark={<Icon icon={IconConsole} size={15} />}
+            mark={<Icon icon={IconConsole} />}
             title={t("setup.signInPi")}
             busy={linkPi.isPending}
             disabled={linkPi.isPending}
             onClick={() => linkPi.mutate()}
           />
         )}
-        <MoreRow mark={<Icon icon={IconKey1} size={15} />} title={t("setup.signInOther")} disabled={linkPi.isPending} onClick={() => setAll(true)} />
+        <MoreRow mark={<Icon icon={IconKey1} />} title={t("setup.signInOther")} disabled={linkPi.isPending} onClick={() => setAll(true)} />
       </SignInFoot>
       {all && list && (
         <ModelLoginDialog

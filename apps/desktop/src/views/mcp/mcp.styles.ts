@@ -22,7 +22,7 @@ export const mcpStyles = stylex.create({
     minWidth: 200,
   },
   fieldLabel: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: 500,
     color: colors.strong,
   },

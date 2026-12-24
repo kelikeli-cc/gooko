@@ -3,6 +3,7 @@ import { Menu } from "@base-ui/react/menu";
 import type { BaseUIEvent } from "@base-ui/react/types";
 import * as stylex from "@stylexjs/stylex";
 import { type ComponentPropsWithRef, type ReactElement, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { Icon } from "@/icon";
 import { IconChevronRightMedium } from "@/icons/central";
 import { colors } from "@/theme/tokens.stylex";
 import { away, floatingStyles, Glide, Tick } from "./floating.tsx";
@@ -76,7 +77,7 @@ function Items({ items, hover = false, optionHeld }: { items: MenuItem[]; hover?
       <>
         {item.icon != null && (
           <span {...stylex.props(floatingStyles.icon, item.danger && floatingStyles.iconDanger, item.disabled && floatingStyles.iconDisabled)}>
-            <Glyph icon={item.icon} />
+            <Glyph icon={item.icon} size={16} />
           </span>
         )}
         <span {...stylex.props(floatingStyles.label)}>
@@ -100,7 +101,7 @@ function Items({ items, hover = false, optionHeld }: { items: MenuItem[]; hover?
         <Menu.SubmenuTrigger className={rowClass()}>
           {body}
           <span {...stylex.props(floatingStyles.more)}>
-            <Glyph icon={IconChevronRightMedium} />
+            <Icon icon={IconChevronRightMedium} size={12} />
           </span>
         </Menu.SubmenuTrigger>
         <Menu.Portal className={sx(floatingStyles.layer)}>

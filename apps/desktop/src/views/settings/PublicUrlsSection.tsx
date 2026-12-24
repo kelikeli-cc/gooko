@@ -86,7 +86,7 @@ export function PublicUrlsSection({ client, controller, loadError }: { client: G
 
   const publicUrls = settings?.publicUrls ?? [];
   const addButton = (
-    <Button size="sm" variant="secondary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={() => setAdding(true)}>
+    <Button size="sm" variant="secondary" icon={<Icon icon={IconPlusLarge} />} onClick={() => setAdding(true)}>
       {t("devices.addPublicUrl")}
     </Button>
   );
@@ -109,7 +109,7 @@ export function PublicUrlsSection({ client, controller, loadError }: { client: G
                 <div key={url} {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider)}>
                   <span {...stylex.props(settingsStyles.rowMain)}>
                     <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
-                      <Icon icon={IconChainLink1} size={14} />
+                      <Icon icon={IconChainLink1} />
                     </span>
                     <span {...stylex.props(settingsStyles.monoVal)}>{url}</span>
                   </span>

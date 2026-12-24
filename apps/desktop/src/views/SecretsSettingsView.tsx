@@ -112,7 +112,7 @@ export function SecretsSettingsView({ client }: { client: GookoClient }) {
         description={t("secrets.settingsDesc")}
         action={
           hasAny ? (
-            <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={() => setEditor({ open: true })}>
+            <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} />} onClick={() => setEditor({ open: true })}>
               {t("secrets.addButton")}
             </Button>
           ) : undefined
@@ -139,7 +139,7 @@ export function SecretsSettingsView({ client }: { client: GookoClient }) {
           title={t("secrets.emptyTitle")}
           xstyle={settingsStyles.empty}
           action={
-            <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} size={14} />} onClick={() => setEditor({ open: true })}>
+            <Button size="sm" variant="primary" icon={<Icon icon={IconPlusLarge} />} onClick={() => setEditor({ open: true })}>
               {t("secrets.addButton")}
             </Button>
           }
@@ -172,7 +172,7 @@ export function SecretsSettingsView({ client }: { client: GookoClient }) {
                     <div key={rowKey} {...stylex.props(settingsStyles.row, index > 0 && settingsStyles.rowDivider)}>
                       <span {...stylex.props(settingsStyles.rowMain)}>
                         <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
-                          <Icon icon={IconKey1} size={15} />
+                          <Icon icon={IconKey1} />
                         </span>
                         <span {...stylex.props(settingsStyles.label)}>
                           <b {...stylex.props(settingsStyles.labelTitle)}>
@@ -208,7 +208,7 @@ export function SecretsSettingsView({ client }: { client: GookoClient }) {
                     size="sm"
                     aria-label={t("secrets.searchPlaceholder")}
                     placeholder={t("secrets.searchPlaceholder")}
-                    prefix={<Icon icon={IconMagnifyingGlass} size={14} />}
+                    prefix={<Icon icon={IconMagnifyingGlass} />}
                     value={query}
                     clearable
                     onClear={() => setQuery("")}
@@ -224,7 +224,7 @@ export function SecretsSettingsView({ client }: { client: GookoClient }) {
                     <div key={item.name} {...stylex.props(settingsStyles.row, index > 0 && settingsStyles.rowDivider)}>
                       <span {...stylex.props(settingsStyles.rowMain)}>
                         <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
-                          <Icon icon={IconKey1} size={15} />
+                          <Icon icon={IconKey1} />
                         </span>
                         <span {...stylex.props(settingsStyles.label)}>
                           <b {...stylex.props(settingsStyles.labelTitle)}>
@@ -310,12 +310,12 @@ const styles = stylex.create({
   },
   codeName: {
     fontFamily: typography.mono,
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: 500,
     color: colors.strong,
   },
   itemLabel: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: 400,
     color: colors.text,
   },

@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ComponentPropsWithRef } from "react";
+import type { IconSize } from "@/icon";
 import { colors, layout } from "@/theme/tokens.stylex";
 import { Glyph, type GlyphSource } from "./glyph.tsx";
 import { withClass, type XStyle } from "./sx.ts";
@@ -10,16 +11,14 @@ export type IconButtonProps = Omit<ComponentPropsWithRef<"button">, "children"> 
   label: string;
   /** sm: 24 × 24 · md: 28 × 28 */
   size?: "sm" | "md";
-  /** Glyph side in px (14 for sm, 15 for md). */
-  iconSize?: number;
+  iconSize?: IconSize;
   /** A toggle: sets aria-pressed and keeps it looking pressed while true. */
   pressed?: boolean;
   xstyle?: XStyle;
 };
 
 /** A square, quiet button that is only an icon; a soft wash on hover. */
-export function IconButton({ icon, label, size = "md", iconSize, pressed, title, className, xstyle, type = "button", ...rest }: IconButtonProps) {
-  const side = iconSize ?? (size === "sm" ? 14 : 15);
+export function IconButton({ icon, label, size = "md", iconSize = 16, pressed, title, className, xstyle, type = "button", ...rest }: IconButtonProps) {
   return (
     <button
       type={type}
@@ -29,8 +28,8 @@ export function IconButton({ icon, label, size = "md", iconSize, pressed, title,
       title={title ?? label}
       aria-pressed={pressed}
     >
-      <span {...stylex.props(styles.icon)} style={{ width: side, height: side }} aria-hidden="true">
-        <Glyph icon={icon} />
+      <span {...stylex.props(styles.icon)} style={{ width: iconSize, height: iconSize }} aria-hidden="true">
+        <Glyph icon={icon} size={iconSize} />
       </span>
     </button>
   );

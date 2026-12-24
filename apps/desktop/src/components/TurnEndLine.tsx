@@ -195,7 +195,7 @@ const styles = stylex.create({
     borderWidth: 0,
     backgroundColor: "transparent",
     fontFamily: "inherit",
-    fontSize: 12.5,
+    fontSize: 12,
     color: {
       default: colors.muted,
       ":hover": colors.text,
@@ -208,7 +208,7 @@ const styles = stylex.create({
     marginTop: 4,
     marginLeft: 15,
     fontFamily: typography.mono,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 1.55,
     color: colors.muted,
     overflowWrap: "anywhere",

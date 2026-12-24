@@ -51,13 +51,7 @@ export function ChatFileChip({ client, file, fileId, path, isDir, name, label, s
   const inline = variant === "inline";
   const glyph = (
     <span {...stylex.props(styles.glyph, inline && styles.glyphInline)}>
-      {preview.busy ? (
-        <Spinner size={13} />
-      ) : isDir ? (
-        <Icon icon={IconFolderOpen} size={15} />
-      ) : (
-        <FileMark name={displayName} mediaType={mediaType} size={15} />
-      )}
+      {preview.busy ? <Spinner size={13} /> : isDir ? <Icon icon={IconFolderOpen} /> : <FileMark name={displayName} mediaType={mediaType} size={16} />}
     </span>
   );
 
@@ -85,8 +79,8 @@ const styles = stylex.create({
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
-    width: 15,
-    height: 15,
+    width: 16,
+    height: 16,
     color: colors.muted,
   },
   // On the text's line, as the marks of other links are (LinkBrandIcon).

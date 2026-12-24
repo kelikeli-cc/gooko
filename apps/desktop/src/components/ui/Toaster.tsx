@@ -1,6 +1,7 @@
 import { Toast } from "@base-ui/react/toast";
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
+import { Icon } from "@/icon";
 import { IconCheckmark1, IconCrossMedium, IconExclamationTriangle } from "@/icons/central";
 import { colors, layout, radii, shadows, zIndex } from "@/theme/tokens.stylex";
 import { useUi } from "@/uiText";
@@ -116,7 +117,7 @@ function List() {
       <Toast.Content className={(s) => sx(styles.content, s.behind && !s.expanded && styles.behind)}>
         {t.type === "success" || t.type === "error" ? (
           <span {...stylex.props(styles.mark, t.type === "error" ? styles.markError : styles.markOk)} aria-hidden="true">
-            {t.type === "error" ? <IconExclamationTriangle size={14} /> : <IconCheckmark1 size={14} />}
+            {t.type === "error" ? <Icon icon={IconExclamationTriangle} /> : <Icon icon={IconCheckmark1} />}
           </span>
         ) : null}
         <div {...stylex.props(styles.text)}>
@@ -125,7 +126,7 @@ function List() {
         </div>
         <Toast.Action className={sx(styles.action)} />
         <Toast.Close aria-label={labels.close} className={sx(styles.close)}>
-          <IconCrossMedium size={12} />
+          <Icon icon={IconCrossMedium} size={12} />
         </Toast.Close>
       </Toast.Content>
     </Toast.Root>

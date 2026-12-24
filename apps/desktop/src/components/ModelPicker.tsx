@@ -151,7 +151,7 @@ export function ModelPicker({
                       onClick={() => pick(m.id)}
                       onMouseMove={() => setActive(m.id)}
                     >
-                      {m.icon && <span {...stylex.props(floatingStyles.icon, styles.optionIcon)}>{m.icon}</span>}
+                      {m.icon && <span {...stylex.props(floatingStyles.icon)}>{m.icon}</span>}
                       <span {...stylex.props(floatingStyles.label, m.id === value && styles.optionOn)}>{m.name}</span>
                       {m.id === value && <Tick />}
                     </div>
@@ -208,14 +208,14 @@ const styles = stylex.create({
     backgroundColor: { default: "transparent", ":hover": colors.hover },
     color: { default: colors.text, ":hover": colors.ink },
     font: "inherit",
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: 500,
     outline: { default: "none", ":focus-visible": `2px solid ${colors.focus}` },
     transitionProperty: "background-color, color",
     transitionDuration: "120ms",
   },
   triggerOpen: { backgroundColor: colors.hover, color: colors.ink },
-  triggerIcon: { display: "grid", flex: "none", placeItems: "center", width: 14, height: 14 },
+  triggerIcon: { display: "grid", flex: "none", placeItems: "center", width: 16, height: 16 },
   triggerName: { minWidth: 0, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" },
   triggerTag: { flex: "none", fontWeight: 400, color: colors.muted },
   popup: { width: "min(284px, calc(100vw - 32px))", padding: 5, borderRadius: 13 },
@@ -223,7 +223,6 @@ const styles = stylex.create({
   group: { paddingTop: 4, paddingInline: 8, paddingBottom: 3, fontSize: 11, fontWeight: 500, lineHeight: "14px", color: colors.muted },
   groupRule: { marginTop: 6, paddingTop: 6, borderTopWidth: 0.5, borderTopStyle: "solid", borderTopColor: colors.line },
   option: { minHeight: 34, gap: 9, borderRadius: 8 },
-  optionIcon: { width: 15, height: 15 },
   optionOn: { fontWeight: 500, color: colors.strong },
   settings: {
     display: "grid",
@@ -237,7 +236,7 @@ const styles = stylex.create({
     borderTopStyle: "solid",
     borderTopColor: colors.line,
   },
-  switchRow: { minHeight: 30, paddingInline: 8, fontSize: 12.5, color: colors.text },
+  switchRow: { minHeight: 30, paddingInline: 8, fontSize: 13, color: colors.text },
   effort: { display: "grid", gap: 6, paddingTop: 2, paddingInline: 6, paddingBottom: 5 },
-  effortLabel: { paddingInline: 2, fontSize: 11.5, fontWeight: 500, color: colors.muted },
+  effortLabel: { paddingInline: 2, fontSize: 12, fontWeight: 500, color: colors.muted },
 });

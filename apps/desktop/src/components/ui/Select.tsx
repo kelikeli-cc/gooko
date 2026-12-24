@@ -1,7 +1,7 @@
 import { Select as Base } from "@base-ui/react/select";
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
-import { UiIcon } from "@/icon";
+import { Icon } from "@/icon";
 import { IconChevronDownMedium } from "@/icons/central";
 import { colors, layout } from "@/theme/tokens.stylex";
 import { useUi } from "@/uiText";
@@ -51,7 +51,7 @@ export function Select({ options, value, onChange, placeholder, size = "md", dis
         {lead != null && <span {...stylex.props(floatingStyles.icon)}>{lead}</span>}
         <span {...stylex.props(fieldTrigger.value, !picked && fieldTrigger.placeholder)}>{picked?.label ?? resolvedPlaceholder}</span>
         <Base.Icon className={(s) => sx(styles.chevron, s.open && styles.chevronOpen)}>
-          <UiIcon icon={IconChevronDownMedium} size={16} />
+          <Icon icon={IconChevronDownMedium} size={12} />
         </Base.Icon>
       </Base.Trigger>
       <Base.Portal className={sx(floatingStyles.layer)}>

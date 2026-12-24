@@ -4,17 +4,12 @@ import type { ComponentType, CSSProperties } from "react";
 
 export type IconComponent = ComponentType<{ size?: number | string; className?: string; ariaHidden?: boolean; style?: CSSProperties }>;
 
-// Central draws inside more padding than the set it replaced: one pixel more keeps icons as present at the same size.
-export const Icon = ({ icon: Glyph, size = 16, className }: { icon: IconComponent; size?: number; className?: string }) => (
-  <Glyph size={size + 1} className={className} ariaHidden />
-);
+/** 16 for almost everything; 12 for an arrow, a tick, a cross and what stands in a tag or a pill; 20 in an empty state or over a picture. */
+export type IconSize = 12 | 16 | 20;
 
-/**
- * The same icons at the size their own box asks for ("100%" when CSS sizes it). `stroke: none` on the svg keeps a
- * parent's stroke styling off these.
- */
-export const UiIcon = ({ icon: Glyph, size = "100%", className }: { icon: IconComponent; size?: number | string; className?: string }) => (
-  <Glyph size={size} className={className} ariaHidden style={{ stroke: "none" }} />
+/** An icon beside text or in a button. Its line is as thick as the strokes of the text beside it (`icons/svg.tsx`). */
+export const Icon = ({ icon: Glyph, size = 16, className }: { icon: IconComponent; size?: IconSize; className?: string }) => (
+  <Glyph size={size} className={className} ariaHidden />
 );
 
 /**

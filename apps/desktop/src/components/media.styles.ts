@@ -154,7 +154,7 @@ export const mediaStyles = stylex.create({
     color: colors.strong,
   },
   dropHintDesc: {
-    fontSize: 12.5,
+    fontSize: 12,
     lineHeight: 1.5,
     color: colors.muted,
     textWrap: "balance",

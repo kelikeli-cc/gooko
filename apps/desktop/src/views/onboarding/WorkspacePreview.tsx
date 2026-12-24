@@ -42,13 +42,13 @@ export function WorkspacePreview({ state }: { state: SetupProgress }) {
           </span>
           <span {...stylex.props(styles.navRow)}>
             <span {...stylex.props(styles.slot)}>
-              <Icon icon={IconInbox} size={15} />
+              <Icon icon={IconInbox} />
             </span>
             {t("nav.inbox")}
           </span>
           <span {...stylex.props(styles.navRow)}>
             <span {...stylex.props(styles.slot)}>
-              <Icon icon={IconPencil} size={15} />
+              <Icon icon={IconPencil} />
             </span>
             {t("tasks.new")}
           </span>
@@ -60,7 +60,7 @@ export function WorkspacePreview({ state }: { state: SetupProgress }) {
           <span {...stylex.props(styles.navTitle)}>{t("nav.projects")}</span>
           <span {...stylex.props(styles.navRow, styles.later)}>
             <span {...stylex.props(styles.slot)}>
-              <Icon icon={IconFolderAddRight} size={15} />
+              <Icon icon={IconFolderAddRight} />
             </span>
             {t("new.addProject")}
           </span>
@@ -81,7 +81,7 @@ export function WorkspacePreview({ state }: { state: SetupProgress }) {
           <span {...stylex.props(styles.composer)}>
             {t("composer.placeholder")}
             <span {...stylex.props(styles.send)}>
-              <Icon icon={IconArrowUp} size={13} />
+              <Icon icon={IconArrowUp} size={12} />
             </span>
           </span>
         </div>
@@ -94,7 +94,7 @@ function Milestone({ progress, children }: { progress: PreviewProgress; children
   return (
     <span {...stylex.props(styles.item, progress === "pending" && styles.later)}>
       {progress === "done" ? (
-        <Icon icon={IconCheckCircle2} size={15} className={stylex.props(styles.done, styles.pop).className} />
+        <Icon icon={IconCheckCircle2} className={stylex.props(styles.done, styles.pop).className} />
       ) : (
         <span {...stylex.props(styles.ring, progress === "busy" && styles.ringBusy)} />
       )}

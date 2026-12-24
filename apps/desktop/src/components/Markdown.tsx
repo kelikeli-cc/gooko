@@ -358,7 +358,7 @@ function MarkdownLink({ href, children: linkChildren, ...rest }: { href?: string
     const known = env.client.conversations.find((c) => c.pr && c.pr.number === pr.number && pr.url.startsWith(c.pr.url))?.pr;
     const mark = (
       <>
-        <Icon icon={IconPullRequest} size={14} className={stylex.props(styles.prIcon, known && PR_ICON_TONE[known.tone]).className} />
+        <Icon icon={IconPullRequest} className={stylex.props(styles.prIcon, known && PR_ICON_TONE[known.tone]).className} />
         {pr.label}
       </>
     );
