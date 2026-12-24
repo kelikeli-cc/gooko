@@ -36,6 +36,11 @@ const about = (lab: Stage, env: Record<string, string>) => ({
 
 // Names a server may hold in its own environment, which no command of a conversation has any business with.
 process.env.GOOKO_VAULT_KEY ??= "00".repeat(32);
+// `pnpm test:parity` puts this repository's own tools on the PATH; a server is not started that way.
+process.env.PATH = process.env
+  .PATH!.split(":")
+  .filter((dir) => !dir.startsWith(SOURCE))
+  .join(":");
 process.env.LAB_SERVER_ONLY = "server-only-value";
 process.env.ANTHROPIC_API_KEY = "server-only-value";
 
