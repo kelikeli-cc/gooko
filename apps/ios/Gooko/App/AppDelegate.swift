@@ -72,13 +72,12 @@ public final class PushBridge {
     /// Extracts `conversationId` from decrypted userInfo, or fallback-decrypts `enc` if the notification
     /// arrived Before First Unlock and the user tapped it after unlocking.
     nonisolated public static func resolveConversationId(
-        from userInfo: [AnyHashable: Any],
-        keyStore: any PushKeyStorage = KeychainPushKeyStore()
+        from userInfo: [AnyHashable: Any]
     ) -> String? {
         if let id = userInfo["conversationId"] as? String, !id.isEmpty {
             return id
         }
-        let record = try? keyStore.load()
+        let record = try? KeychainPushKeyStore().load()
         return resolveConversationId(from: userInfo, record: record)
     }
 }

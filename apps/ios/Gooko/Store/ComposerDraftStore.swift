@@ -10,6 +10,8 @@ import SwiftUI
 @Observable
 public final class ComposerDraftStore {
     public static let newSessionMessageKey = "__new_session_message__"
+    /// Where a queued message of `conversation` is edited: its draft stays as it is meanwhile. Not synced.
+    static func queueEditKey(_ conversation: String) -> String { "__queue_edit__\(conversation)" }
     public static let draftTTLMs: Double = 14 * 24 * 60 * 60 * 1000
 
     private static let storageKey = "gooko.composerDrafts.v2"
@@ -233,8 +235,23 @@ public final class ComposerDraftStore {
         return taken
     }
 
-    public func updateAttachment(id: UUID, for key: String, mutate: (inout StagedAttachment) -> Void) {
-        guard var list = stagedAttachments[key], let idx = list.firstIndex(where: { $0.id == id }) else { return }
+    /// The attachments of one draft join another's, after what it has. Their uploads go on.
+    func moveAttachments(from: String, to key: String) {
+        guard let items = stagedAttachments.removeValue(forKey: from) else { return }
+        setAttachments(attachments(for: key) + items, for: key)
+    }
+
+    /// The draft an attachment is in now: a queued message's edit can end while its files are still being uploaded.
+    private func draftKey(ofAttachment id: UUID) -> String? {
+        stagedAttachments.first { $0.value.contains { $0.id == id } }?.key
+    }
+
+    func holdsAttachment(_ id: UUID) -> Bool { draftKey(ofAttachment: id) != nil }
+
+    public func updateAttachment(id: UUID, mutate: (inout StagedAttachment) -> Void) {
+        guard let key = draftKey(ofAttachment: id), var list = stagedAttachments[key],
+            let idx = list.firstIndex(where: { $0.id == id })
+        else { return }
         mutate(&list[idx])
         stagedAttachments[key] = list
         syncRefs(key)
@@ -275,7 +292,7 @@ public final class ComposerDraftStore {
     }
 
     /// A synced file as the tray shows it: on the host already, its picture loaded when shown.
-    private static func staged(_ ref: FileObject) -> StagedAttachment {
+    static func staged(_ ref: FileObject) -> StagedAttachment {
         var item = StagedAttachment(
             name: ref.name, previewImage: nil, byteSize: ref.size,
             isVideo: ref.isVideo)
@@ -688,31 +705,26 @@ private struct ComposerDraftSyncModifier: ViewModifier {
     @Binding var text: String
     @Binding var stagedAttachments: [StagedAttachment]
     let isInputFocused: Bool
-    let paused: Bool
     @State private var lastLocalEditAt: Date = .distantPast
 
     func body(content: Content) -> some View {
         content
             .onChange(of: text) { _, newValue in
-                guard !paused else { return }
                 if newValue != store.text(for: conversationId) { lastLocalEditAt = Date() }
                 store.setText(newValue, for: conversationId)
             }
             .onChange(of: stagedAttachments) { _, newValue in
-                guard !paused else { return }
                 if store.attachments(for: conversationId) != newValue {
                     store.setAttachments(newValue, for: conversationId)
                 }
             }
             .onChange(of: store.revision) { _, _ in
-                guard !paused else { return }
                 let latestAttachments = store.attachments(for: conversationId)
                 if stagedAttachments != latestAttachments {
                     stagedAttachments = latestAttachments
                 }
             }
             .onChange(of: store.remoteRevision(for: conversationId)) { _, _ in
-                guard !paused else { return }
                 if isInputFocused && Date().timeIntervalSince(lastLocalEditAt) < 1.5 { return }
                 let remote = store.text(for: conversationId)
                 if text != remote { text = remote }
@@ -726,8 +738,7 @@ public extension View {
         conversationId: String,
         text: Binding<String>,
         stagedAttachments: Binding<[StagedAttachment]>,
-        isInputFocused: Bool,
-        paused: Bool = false
+        isInputFocused: Bool
     ) -> some View {
         modifier(
             ComposerDraftSyncModifier(
@@ -735,8 +746,7 @@ public extension View {
                 conversationId: conversationId,
                 text: text,
                 stagedAttachments: stagedAttachments,
-                isInputFocused: isInputFocused,
-                paused: paused
+                isInputFocused: isInputFocused
             )
         )
     }

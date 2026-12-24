@@ -11,37 +11,25 @@ public final class ChatQueueEditor {
     public var busyItemId: String?
     public var noticeMessage: String?
 
-    @ObservationIgnored private var savedDraft: (text: String, attachments: [StagedAttachment], quote: MessageQuote?)?
-
     public var isEditing: Bool { editingItem != nil }
 
     public init() {}
 
+    /// The edit is over: the composer shows the draft again.
     private func restoreSavedDraft(
         appState: AppState,
         conversationId: String,
         draftText: Binding<String>,
         stagedAttachments: Binding<[StagedAttachment]>
     ) {
-        let saved = savedDraft
-        savedDraft = nil
-        appState.draftStore.clear(for: conversationId)
-        if let saved {
-            appState.draftStore.setText(saved.text, for: conversationId)
-            appState.draftStore.setQuote(saved.quote, for: conversationId)
-            for att in saved.attachments {
-                appState.draftStore.appendAttachment(att, for: conversationId)
-            }
-            draftText.wrappedValue = saved.text
-            stagedAttachments.wrappedValue = appState.draftStore.attachments(for: conversationId)
-        } else {
-            draftText.wrappedValue = ""
-            stagedAttachments.wrappedValue = []
-        }
+        let store = appState.draftStore
+        store.clear(for: ComposerDraftStore.queueEditKey(conversationId))
+        draftText.wrappedValue = store.text(for: conversationId)
+        stagedAttachments.wrappedValue = store.attachments(for: conversationId)
     }
 
-    /// Starts editing a queued item: stashes any existing composer draft, loads the item's text & attachments,
-    /// and hydrates host image thumbnails asynchronously so they can be previewed in the composer.
+    /// Starts editing a queued item in the composer: its text & attachments in a draft of their own, so the
+    /// conversation's stays as it is, uploads included.
     public func beginEdit(
         _ item: QueuedMessage,
         appState: AppState,
@@ -51,57 +39,17 @@ public final class ChatQueueEditor {
         focus: Binding<Bool>
     ) {
         guard item.sender == nil else { return }
-        if editingItem == nil {
-            savedDraft = (
-                text: draftText.wrappedValue, attachments: stagedAttachments.wrappedValue,
-                quote: appState.draftStore.quote(for: conversationId)
-            )
-        }
+        let store = appState.draftStore
+        if editingItem == nil { store.setText(draftText.wrappedValue, for: conversationId) }
         editingItem = item
         noticeMessage = nil
-        appState.draftStore.clear(for: conversationId)
+        let key = ComposerDraftStore.queueEditKey(conversationId)
+        store.clear(for: key)
+        store.setText(item.text, for: key)
+        store.setAttachments((item.files ?? []).map(ComposerDraftStore.staged), for: key)
         draftText.wrappedValue = item.text
-
-        var seeded: [StagedAttachment] = []
-        for file in item.files ?? [] {
-            var staged = StagedAttachment(
-                name: file.name, previewImage: nil, byteSize: file.size, isVideo: file.isVideo)
-            staged.uploadedFile = file
-            staged.uploadProgress = 1
-            seeded.append(staged)
-        }
-        for s in seeded {
-            appState.draftStore.appendAttachment(s, for: conversationId)
-        }
-        stagedAttachments.wrappedValue = appState.draftStore.attachments(for: conversationId)
+        stagedAttachments.wrappedValue = store.attachments(for: key)
         focus.wrappedValue = true
-
-        let targetId = item.id
-        for staged in seeded {
-            guard let file = staged.uploadedFile, file.isRenderableInlineImage || file.isVideo else { continue }
-            let stagedId = staged.id
-            let fileId = file.id
-            Task { @MainActor [weak self] in
-                guard
-                    let img = try? await appState.fileCache.image(
-                        for: "file:\(fileId)#thumb", maxPixelSize: 256, topOnly: true,
-                        fetcher: { _ in
-                            try await appState.readFileData(fileId: fileId, thumb: true)
-                        })
-                else { return }
-                guard let self, self.editingItem?.id == targetId else { return }
-                appState.draftStore.updateAttachment(id: stagedId, for: conversationId) { current in
-                    var updated = StagedAttachment(
-                        id: current.id, name: current.name, previewImage: img, byteSize: current.byteSize,
-                        isVideo: current.isVideo)
-                    updated.uploadedFile = current.uploadedFile
-                    updated.uploadProgress = current.uploadProgress
-                    updated.error = current.error
-                    current = updated
-                }
-                stagedAttachments.wrappedValue = appState.draftStore.attachments(for: conversationId)
-            }
-        }
     }
 
     public func cancelEdit(
@@ -246,37 +194,20 @@ public final class ChatQueueEditor {
         appState.dismissUnsent(taken.map(\.id), conversation: conversationId)
     }
 
-    /// A send failed while a queued message is open for editing: what was sent goes to the draft set aside, not into
-    /// that message. False when none is open.
-    public func putBackAside(text: String, attachments: [StagedAttachment], quote: MessageQuote?) -> Bool {
-        guard editingItem != nil, let saved = savedDraft else { return false }
-        let missing = attachments.filter { item in !saved.attachments.contains { $0.id == item.id } }
-        savedDraft = (
-            text: ComposerDraftStore.joined(text, saved.text), attachments: missing + saved.attachments,
-            quote: saved.quote ?? quote
-        )
-        return true
-    }
-
-    /// The message being edited is out of the queue: its edited text stays, under the draft that was set aside.
+    /// The message being edited is out of the queue: what was edited stays, under the draft.
     private func keepEdited(
         appState: AppState,
         conversationId: String,
         draftText: Binding<String>,
         stagedAttachments: Binding<[StagedAttachment]>
     ) {
-        let saved = savedDraft
-        savedDraft = nil
         let store = appState.draftStore
-        let text = ComposerDraftStore.joined(saved?.text ?? "", draftText.wrappedValue)
+        let text = ComposerDraftStore.joined(store.text(for: conversationId), draftText.wrappedValue)
         store.setText(text, for: conversationId)
-        if let saved {
-            let edited = store.attachments(for: conversationId)
-            store.setAttachments(saved.attachments + edited, for: conversationId)
-            store.setQuote(saved.quote, for: conversationId)
-        }
-        draftText.wrappedValue = text
-        stagedAttachments.wrappedValue = store.attachments(for: conversationId)
+        store.moveAttachments(from: ComposerDraftStore.queueEditKey(conversationId), to: conversationId)
+        restoreSavedDraft(
+            appState: appState, conversationId: conversationId, draftText: draftText,
+            stagedAttachments: stagedAttachments)
         noticeMessage = L10n.t("queue.notice.sentKeptDraft")
     }
 

@@ -421,10 +421,7 @@ public final class AppState {
             do {
                 let result = try await request(method: "search", params: params, timeout: .seconds(10))
                 if Task.isCancelled { return (.empty, false) }
-                let decoded: SearchResponse? = await Task.detached(priority: .userInitiated) {
-                    guard let data = try? JSONEncoder().encode(result) else { return nil }
-                    return try? JSONDecoder().decode(SearchResponse.self, from: data)
-                }.value
+                let decoded = try? await result?.read(SearchResponse.self)
                 if Task.isCancelled { return (.empty, false) }
                 if let decoded {
                     return (decoded, false)
@@ -520,17 +517,20 @@ public final class AppState {
             "before": .number(Double(before)),
             "after": .number(Double(after)),
         ]
-        guard let result = try? await request(method: "history_around", params: params, timeout: .seconds(15)) else {
-            return nil
-        }
-        if Task.isCancelled { return nil }
-        let decoded: HistoryAroundResponse? = await Task.detached(priority: .userInitiated) {
-            guard let data = try? JSONEncoder().encode(result) else { return nil }
-            return try? JSONDecoder().decode(HistoryAroundResponse.self, from: data)
-        }.value
-        guard let decoded, !Task.isCancelled else { return nil }
-        await viewModel(for: id).applyAnchorWindowOffMain(decoded)
+        guard
+            let decoded = try? await fetch(
+                HistoryAroundResponse.self, method: "history_around", params: params, timeout: .seconds(15)),
+            !Task.isCancelled
+        else { return nil }
+        await showWindow(decoded, conversation: id)
         return decoded
+    }
+
+    /// Puts a window of the history on screen. One that reaches the newest message goes on live, and asks for what came
+    /// while it was on its way: neither the messages stored since nor the words streamed so far are in it.
+    func showWindow(_ window: HistoryAroundResponse, conversation id: String) async {
+        await viewModel(for: id).applyAnchorWindowOffMain(window)
+        if !window.hasNewer, subscribed.contains(id), connectionStatus == .connected { sendSubscribe(id) }
     }
 
     /// Exits anchor-window viewing and re-subscribes to restore the live conversation tail.

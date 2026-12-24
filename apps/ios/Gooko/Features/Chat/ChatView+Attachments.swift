@@ -8,8 +8,8 @@ import UniformTypeIdentifiers
 extension ChatView {
     func handlePickedPhotos(_ selection: PhotoSelection) {
         let store = appState.draftStore
-        for id in selection.removedIds { store.removeAttachment(id: id, for: conversationId) }
-        let current = store.attachments(for: conversationId)
+        for id in selection.removedIds { store.removeAttachment(id: id, for: composerKey) }
+        let current = store.attachments(for: composerKey)
         var items: [StagedAttachment] = []
         var additions: [(id: UUID, source: PhotoSelection.Source)] = []
         var room = roomFor(selection.entries.count { $0.stagedId == nil })
@@ -30,7 +30,7 @@ extension ChatView {
         // Keep attachments received from another device while the sheet was open.
         let retained = Set(items.map(\.id))
         items += current.filter { !retained.contains($0.id) }
-        if items != current { store.setAttachments(items, for: conversationId) }
+        if items != current { store.setAttachments(items, for: composerKey) }
         refreshStaged()
         guard !additions.isEmpty else { return }
         Task {
@@ -116,7 +116,7 @@ extension ChatView {
                     continue
                 }
                 // A picture it cannot read (a PSD, an icon) goes as the file it is, shown as one.
-                appState.draftStore.updateAttachment(id: id, for: conversationId) {
+                appState.draftStore.updateAttachment(id: id) {
                     if $0.isPicture { $0 = StagedAttachment(id: id, name: item.name) }
                     $0.byteSize = copy.size
                 }
@@ -129,7 +129,7 @@ extension ChatView {
     /// How many more fit; when fewer than `wanted`, the person is told the rest were left out.
     private func roomFor(_ wanted: Int) -> Int {
         let limit = appState.uploadLimits.maxFiles
-        let room = max(0, limit - appState.draftStore.attachments(for: conversationId).count)
+        let room = max(0, limit - appState.draftStore.attachments(for: composerKey).count)
         if wanted > room {
             attachNotice = L10n.t("composer.attachLimit", limit)
             errorHapticTick += 1
@@ -138,23 +138,23 @@ extension ChatView {
     }
 
     private func stagePlaceholder(_ staged: StagedAttachment) -> UUID {
-        appState.draftStore.appendAttachment(staged, for: conversationId)
+        appState.draftStore.appendAttachment(staged, for: composerKey)
         refreshStaged()
         return staged.id
     }
 
     private func refreshStaged() {
-        stagedAttachments = appState.draftStore.attachments(for: conversationId)
+        stagedAttachments = appState.draftStore.attachments(for: composerKey)
     }
 
-    /// Still in the tray: one taken out while it was read is not uploaded.
+    /// Still in a draft: one taken out while it was read is not uploaded.
     private func isStaged(_ id: UUID) -> Bool {
-        appState.draftStore.attachments(for: conversationId).contains { $0.id == id }
+        appState.draftStore.holdsAttachment(id)
     }
 
     private func fail(_ id: UUID, _ message: String) {
         guard isStaged(id) else { return }
-        appState.draftStore.updateAttachment(id: id, for: conversationId) { $0.error = message }
+        appState.draftStore.updateAttachment(id: id) { $0.error = message }
         refreshStaged()
         errorHapticTick += 1
     }
@@ -168,7 +168,7 @@ extension ChatView {
 
     private func upload(_ id: UUID, _ prepared: PreparedPhotoUpload) {
         guard isStaged(id) else { return }
-        appState.draftStore.updateAttachment(id: id, for: conversationId) {
+        appState.draftStore.updateAttachment(id: id) {
             $0.name = prepared.fileName
             $0.previewImage = prepared.previewImage ?? $0.previewImage
             $0.byteSize = prepared.data.count
@@ -185,7 +185,7 @@ extension ChatView {
                 try? FileManager.default.removeItem(at: video.file)
                 return
             }
-            appState.draftStore.updateAttachment(id: id, for: conversationId) {
+            appState.draftStore.updateAttachment(id: id) {
                 $0.name = video.name
                 $0.previewImage = video.poster ?? $0.previewImage
                 $0.byteSize = video.size
@@ -199,11 +199,11 @@ extension ChatView {
 
     /// Retries a failed upload when the user taps its error chip.
     func retryStagedAttachment(id: UUID) {
-        guard let existing = appState.draftStore.attachments(for: conversationId).first(where: { $0.id == id }),
+        guard let existing = appState.draftStore.attachments(for: composerKey).first(where: { $0.id == id }),
             existing.canRetry, let mimeType = existing.retryMimeType
         else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        appState.draftStore.updateAttachment(id: id, for: conversationId) {
+        appState.draftStore.updateAttachment(id: id) {
             $0.error = nil
             $0.uploadProgress = 0
             $0.retryData = nil
@@ -229,7 +229,7 @@ extension ChatView {
             }
             do {
                 let onProgress: @MainActor (Double) -> Void = { progress in
-                    store.updateAttachment(id: id, for: convId) { $0.uploadProgress = progress }
+                    store.updateAttachment(id: id) { $0.uploadProgress = progress }
                 }
                 let uploaded =
                     if let file {
@@ -242,14 +242,14 @@ extension ChatView {
                             onProgress: onProgress)
                     }
                 guard !Task.isCancelled else { return }
-                store.updateAttachment(id: id, for: convId) {
+                store.updateAttachment(id: id) {
                     $0.uploadedFile = uploaded
                     $0.uploadProgress = 1
                 }
             } catch {
                 guard !Task.isCancelled else { return }
-                kept = store.attachments(for: convId).contains { $0.id == id }
-                store.updateAttachment(id: id, for: convId) {
+                kept = store.holdsAttachment(id)
+                store.updateAttachment(id: id) {
                     $0.error = error.localizedDescription
                     $0.retryData = data
                     $0.retryFile = file

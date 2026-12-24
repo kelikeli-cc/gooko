@@ -242,12 +242,14 @@ public final class PushManager {
         let center = UNUserNotificationCenter.current()
         let store = keyStore
         center.getDeliveredNotifications { notifications in
+            // Needed only for one that is still encrypted.
+            lazy var record = try? store.load()
             let ids = notifications.compactMap { item -> String? in
                 let content = item.request.content
                 if content.threadIdentifier == conversationId {
                     return item.request.identifier
                 }
-                if PushBridge.resolveConversationId(from: content.userInfo, keyStore: store) == conversationId {
+                if PushBridge.resolveConversationId(from: content.userInfo, record: record) == conversationId {
                     return item.request.identifier
                 }
                 return nil

@@ -4,10 +4,7 @@ public extension AppState {
     func listSecrets(conversation id: String? = nil) async throws -> SecretsSnapshot {
         var params: [String: JSONValue] = [:]
         if let id { params["conversation"] = .string(id) }
-        let result = try await request(method: "list_secrets", params: params)
-        guard let result else { return .empty }
-        let data = try JSONEncoder().encode(result)
-        return try JSONDecoder().decode(SecretsSnapshot.self, from: data)
+        return try await request(method: "list_secrets", params: params)?.read(SecretsSnapshot.self) ?? .empty
     }
 
     @discardableResult
@@ -33,10 +30,8 @@ public extension AppState {
         if let label { params["label"] = .string(label) }
         if let notifyAgent { params["notifyAgent"] = .bool(notifyAgent) }
         if let routine { params["routine"] = .string(routine) }
-        let result = try await request(method: "submit_secret", params: params)
-        guard let result else { return .empty }
-        let data = try JSONEncoder().encode(result)
-        return (try JSONDecoder().decode(SecretMutationResponse.self, from: data)).snapshot ?? .empty
+        return try await request(method: "submit_secret", params: params)?.read(SecretMutationResponse.self).snapshot
+            ?? .empty
     }
 
     /// The owner allows a routine to use Keychain secrets (what the routine's secrets switch in Settings does).
@@ -63,10 +58,8 @@ public extension AppState {
             "scope": .string(scope),
         ]
         if let id { params["conversation"] = .string(id) }
-        let result = try await request(method: "delete_secret", params: params)
-        guard let result else { return .empty }
-        let data = try JSONEncoder().encode(result)
-        return (try JSONDecoder().decode(SecretMutationResponse.self, from: data)).snapshot ?? .empty
+        return try await request(method: "delete_secret", params: params)?.read(SecretMutationResponse.self).snapshot
+            ?? .empty
     }
 
     @discardableResult
@@ -77,9 +70,8 @@ public extension AppState {
         if let id { params["conversation"] = .string(id) }
         if let name { params["name"] = .string(name) }
         if let scope { params["scope"] = .string(scope) }
-        let result = try await request(method: "revoke_conversation_secrets", params: params)
-        guard let result else { return .empty }
-        let data = try JSONEncoder().encode(result)
-        return (try JSONDecoder().decode(SecretMutationResponse.self, from: data)).snapshot ?? .empty
+        return try await request(method: "revoke_conversation_secrets", params: params)?.read(
+            SecretMutationResponse.self
+        ).snapshot ?? .empty
     }
 }
