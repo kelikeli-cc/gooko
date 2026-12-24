@@ -355,9 +355,12 @@ export class Session {
     });
   }
 
-  /** Something else comes first: the question's call ends as unanswered, and the turn with it. */
-  async #endRest(): Promise<void> {
-    if (!this.restsOn) return;
+  /**
+   * Something else comes first: the question's call ends as unanswered, and the turn with it. False when that was
+   * stopped: what was to come next is stopped too, as the person saw one turn only.
+   */
+  async #endRest(): Promise<boolean> {
+    if (!this.restsOn) return true;
     this.#settling = true;
     // The call may have to ask the server what to end with, which it does only in a run that is not stopped.
     const run = this.#leaveRest();
@@ -371,12 +374,14 @@ export class Session {
     setImmediate(() => {
       for (const next of this.#afterSettling.splice(0)) void next();
     });
+    return !run.stop.signal.aborted;
   }
 
   /** A `/compact` the person sent. */
   async #compactByHand(instructions: string): Promise<void> {
-    await this.#endRest();
+    const goesOn = await this.#endRest();
     await this.#endLeft();
+    if (!goesOn) return this.#becameIdle();
     if (!this.#compactor.running) await this.#compactor.byHand(instructions || undefined).catch(() => undefined);
   }
 
@@ -445,8 +450,9 @@ export class Session {
 
   /** `takesUp`: goes on with that run where its agent left it, instead of saying `trigger` to the model. */
   async #start(trigger: Trigger, onStarted?: () => void, takesUp?: LeftRun): Promise<void> {
-    if (this.restsOn) await this.#endRest();
+    const goesOn = !this.restsOn || (await this.#endRest());
     const run = newRun(false);
+    if (!goesOn) run.stop.abort();
     this.#run = run;
     this.#retries.reset();
     this.#goesOn = false;
@@ -524,7 +530,7 @@ export class Session {
   async #prepare(trigger: Trigger): Promise<Start> {
     await this.#endLeft();
     const last = this.#core.lastMessage("assistant");
-    if (last) await this.#compactor.check(last, false);
+    if (last && !this.#stopped) await this.#compactor.check(last, false);
     const said = await this.#beforeStart(trigger);
     const input =
       trigger.messageType === "custom" ? customInput(trigger.message) : { content: await fitPrompt(trigger.prompt, trigger.images ?? [], this.#core) };
@@ -555,11 +561,11 @@ export class Session {
     const end = (submission: Submission | undefined) => Promise.race([submission?.wait(ctx), run.rested.promise]);
     let last: Awaited<ReturnType<typeof end>>;
     for (const id of inputs) last = await end(await this.#harness.submission(id, ctx));
-    // A message handed over between two requests may have had to begin anew, where a tool ended the round for good.
-    for (const { submission, input } of run.asked.splice(0)) {
-      last = await end(submission);
+    // Messages handed over between two requests, also during this, may have had to begin anew: a tool ended the round for good.
+    for (let asked = run.asked.shift(); asked; asked = run.asked.shift()) {
+      last = await end(asked.submission);
       // Withdrawn by a Stop before it had its place.
-      if (last?.status === "unanswered" && last.entry === undefined) await this.#core.append(inputDraft(input));
+      if (last?.status === "unanswered" && last.entry === undefined) await this.#core.append(inputDraft(asked.input));
     }
     run.busy = false;
     return last ?? undefined;
@@ -765,7 +771,10 @@ export class Session {
   /** The person or an extension asks for a compaction. */
   async compact(instructions?: string): Promise<CompactionResult> {
     await this.abort();
-    await this.#endRest();
+    if (!(await this.#endRest())) {
+      this.#becameIdle();
+      throw new Error("Compaction cancelled");
+    }
     return this.#compactor.byHand(instructions);
   }
 
