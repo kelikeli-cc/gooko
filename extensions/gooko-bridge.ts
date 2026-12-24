@@ -39,6 +39,12 @@ import { setupSubagent } from "./subagent/index.ts";
 import { createTaskTools } from "./task-tools.ts";
 import { createWrapUpTool } from "./wrap-up-tool.ts";
 
+/** Said when it matters, with the result, not in the tool's description, which every request carries. */
+const ASKED_NEXT =
+  "The card is open. Go on with what does not depend on the answer; leave alone what does, and never act on a guess of it. " +
+  "The answer comes as a message. If your person settles it in a message of their own instead, take the card back: call `ask_user` with an empty `questions` list. " +
+  "When only work that depends on it is left, end your turn: say what is done and what waits for the answer.";
+
 const askUserTool = defineTool({
   name: "ask_user",
   label: "Ask your person",
@@ -51,8 +57,12 @@ const askUserTool = defineTool({
     "Keep `question` to one short, direct sentence (the decision itself; do not repeat `header` or write 'multi-select', which the UI labels automatically). " +
     "Put what they need to decide in the card itself: background, risks, or constraints (1–2 short sentences) in `context` or structured `facts`, each option's consequence in its `description`. Text you write before calling it may reach them only as a short summary; when the decision needs more explanation than the card holds, end your turn with that explanation and the question as your message instead of calling `ask_user`. " +
     "Never include 'Other' or 'Skip' as options. Call it alone, and write nothing after it in that message: no repeat of the options, no pointer to the card. " +
-    "It waits for the answer: with `answered`, go on with what was chosen; with `superseded`, your person wrote instead, so read their message; with `awaiting_owner_response`, end your turn right away without writing anything (the card stays, and the answer comes as a new message).",
+    "Your person may answer hours later. When part of the work does not depend on the answer, ask as soon as the question is clear and set `keepWorking`: you get `asked` at once and go on with that part. " +
+    "Without it the call waits: with `answered`, go on with what was chosen; with `superseded`, your person wrote instead, so read their message; with `awaiting_owner_response`, end your turn right away without writing anything (the card stays, and the answer comes as a new message).",
   parameters: Type.Object({
+    keepWorking: Type.Optional(
+      Type.Boolean({ description: "true: go on now with the work that does not depend on the answer (default: wait for it, when everything left does)" }),
+    ),
     questions: Type.Array(
       Type.Object({
         header: Type.Optional(Type.String({ description: "Short topic label (<= 24 chars), distinct from question" })),
@@ -84,14 +94,12 @@ const askUserTool = defineTool({
           ),
         ),
       }),
-      { minItems: 1, maxItems: 4 },
+      { maxItems: 4 },
     ),
   }),
   async execute(id, params, signal) {
     const raw = params.questions ?? [];
-    if (raw.length === 0 || raw.length > 4) {
-      return json({ ok: false, error: "ask_user requires 1–4 questions." });
-    }
+    if (raw.length > 4) return json({ ok: false, error: "ask_user takes at most 4 questions." });
     const invalid: number[] = [];
     for (let i = 0; i < raw.length; i++) {
       const q = raw[i];
@@ -107,13 +115,16 @@ const askUserTool = defineTool({
       });
     }
     try {
-      const result = await host<Record<string, unknown>>("ask_user", { callId: id, questions: raw }, signal);
+      const keepWorking = params.keepWorking === true;
+      const result = await host<Record<string, unknown>>("ask_user", { callId: id, questions: raw, ...(keepWorking ? { keepWorking } : {}) }, signal);
       if (signal?.aborted) return json({ ok: false, error: "stopped" });
       if (result?.ok !== true || typeof result.error === "string") {
         return json({ ok: false, error: typeof result?.error === "string" ? result.error : "no Gooko host" });
       }
       // Answered in the turn: the answers are the result, and the turn goes on.
       if (result.status === "answered") return json({ ok: true, status: "answered", answers: result.answers, ...(result.note ? { note: result.note } : {}) });
+      if (result.status === "asked") return json({ ok: true, status: "asked", next: ASKED_NEXT });
+      if (result.status === "withdrawn") return json({ ok: true, status: "withdrawn", cards: result.cards });
       // Written past (the person's message comes next) or not answered in time: the turn ends here. Unanswered, it may also
       // rest on this call (`waits`, src/agent/tool-calls.ts): this is then the result only if something else comes first.
       const status = result.status === "superseded" ? "superseded" : "awaiting_owner_response";

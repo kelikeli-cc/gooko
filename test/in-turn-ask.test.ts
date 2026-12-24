@@ -239,11 +239,59 @@ test("a card its person was told of and then read is not pushed again when its t
   }
 });
 
+test("a card the agent goes on without is pushed on its own, and the end of the turn tells its reply", async () => {
+  const { home, store, cleanup } = setup();
+  const { push, alerts, settle, close } = phonePush(home, store);
+  try {
+    const row = store.conversation(TEST_MAIN)!;
+    const due: string[] = [];
+    const asks = new InTurnAsks(store.attention, { pushGraceMs: 10, changed: () => {}, pushDue: (_id, callId) => due.push(callId) });
+    const host = {
+      askWaiting: () => undefined,
+      waitForAnswer: () => assert.fail("nothing waits"),
+      askedMeanwhile: (id: string, callId: string) => asks.pushLater(id, callId),
+    };
+    const questions = [{ question: "Which branch?", options: [{ label: "main" }, { label: "dev" }] }];
+    const input = { callId: "ask-1", keepWorking: true, questions };
+    assert.equal((await askUserDialog({ store, host }, row, input)).status, "asked");
+    assert.equal((await askUserDialog({ store, host }, row, input)).status, "asked", "asked again by the next agent: still one card");
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.deepEqual(due, ["ask-1"]);
+    notifyPushForInTurnAsk({ home, store, push, row, callId: "ask-1" });
+    store.appendEntries(TEST_MAIN, [
+      { id: "a1", type: "message", message: { role: "assistant", content: [{ type: "text", text: "The tests are done." }], stopReason: "stop" } } as {
+        id: string;
+      },
+    ]);
+    notifyPushForSettled({
+      home,
+      store,
+      host: { lastClient: () => undefined } as never,
+      push,
+      row,
+      run: { fromSeq: 0, actors: [] },
+      manualAbort: false,
+      continuing: false,
+    });
+    await settle();
+    assert.deepEqual(
+      alerts.map(({ kind, body }) => [kind, body]),
+      [
+        ["ask_user", "Which branch?"],
+        ["reply", "The tests are done."],
+      ],
+    );
+  } finally {
+    close();
+    cleanup();
+  }
+});
+
 test("a second ask_user while a card waits in the turn is refused, and the first keeps waiting", async () => {
   const { store, cleanup } = setup();
   try {
     const row = store.conversation(TEST_MAIN)!;
-    const host = { askWaiting: () => "ask-1", waitForAnswer: async () => ({ status: "answered" as const, answers: [] }) };
+    const host = { askWaiting: () => "ask-1", waitForAnswer: async () => ({ status: "answered" as const, answers: [] }), askedMeanwhile: () => {} };
     const questions = [{ question: "Which branch?", options: [{ label: "main" }, { label: "dev" }] }];
     await assert.rejects(askUserDialog({ store, host }, row, { callId: "ask-2", questions }), /put every question in one ask_user call/);
     assert.equal(store.attention.openItems(TEST_MAIN).length, 0);

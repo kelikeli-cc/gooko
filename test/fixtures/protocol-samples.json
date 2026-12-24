@@ -1587,6 +1587,27 @@
                   }
                 ]
               }
+            },
+            {
+              "id": "ask-4",
+              "kind": "question",
+              "createdAt": 1765000000001,
+              "inTurn": true,
+              "payload": {
+                "callId": "ask-4",
+                "questions": [
+                  {
+                    "id": "ask-4:0",
+                    "callId": "ask-4",
+                    "index": 0,
+                    "question": "Release today?",
+                    "kind": "approval",
+                    "multiSelect": false,
+                    "options": []
+                  }
+                ],
+                "keepsWorking": true
+              }
             }
           ],
           "notices": []

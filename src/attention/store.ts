@@ -48,6 +48,10 @@ export interface PeerHoldResponse {
   readonly pending_secret?: { readonly name: string; readonly label?: string };
 }
 
+/** A question whose agent goes on with what does not depend on it: nothing waits for the answer. */
+export const keepsWorking = (row: Pick<AttentionRow, "kind" | "payload">): boolean =>
+  row.kind === "question" && (row.payload as QuestionAttentionPayload).keepsWorking === true;
+
 const MAX_TIMER_MS = 2_147_000_000;
 
 function parseHeldFor(raw: string | null): string[] {
@@ -81,10 +85,10 @@ function clipSummary(text: string, max: number): string {
   return one.length <= max ? one : `${one.slice(0, max - 1)}…`;
 }
 
-/** Order: `question` / `update` first, then `secret` (oldest first within each group). */
+/** Order: `question` / `update` first, then questions the agent goes on without, then `secret` (oldest first within each group). */
 function sortOpenRows(rows: readonly AttentionRow[]): AttentionRow[] {
-  const rank = (kind: AttentionKind) => (kind === "secret" ? 1 : 0);
-  return [...rows].sort((a, b) => rank(a.kind) - rank(b.kind) || a.createdAt - b.createdAt);
+  const rank = (row: AttentionRow) => (row.kind === "secret" ? 2 : keepsWorking(row) ? 1 : 0);
+  return [...rows].sort((a, b) => rank(a) - rank(b) || a.createdAt - b.createdAt);
 }
 
 export class AttentionStore {
@@ -142,15 +146,20 @@ export class AttentionStore {
     this.#claims.clear();
   }
 
-  /** Opens a new attention item, superseding conflicting open items and emitting one change notification. */
+  /**
+   * Opens a new attention item, superseding conflicting open items and emitting one change notification. Questions the
+   * agent goes on without stay open beside any other.
+   */
   open(input: OpenAttentionInput): AttentionRow {
     const now = this.#now();
     const superseded: AttentionRow[] = [];
     this.#backend.transaction(() => {
       const existing = this.#backend.selectOpen(input.conversationId).map(toRow);
-      if (input.kind === "question" || input.kind === "update") {
+      if (keepsWorking(input)) {
+        // It takes nobody's place.
+      } else if (input.kind === "question" || input.kind === "update") {
         for (const row of existing) {
-          if (row.kind === "question" || row.kind === "update") {
+          if ((row.kind === "question" || row.kind === "update") && !keepsWorking(row)) {
             if (this.#backend.markResolved(row.id, "superseded", input.id, now)) {
               superseded.push({ ...row, resolvedAt: now, resolution: "superseded", resolvedBy: input.id });
             }
@@ -207,7 +216,7 @@ export class AttentionStore {
     return rec ? toRow(rec) : undefined;
   }
 
-  /** All unresolved, unexpired rows for a conversation, ordered `question`/`update` first, then `secret` (zero side effects). */
+  /** All unresolved, unexpired rows for a conversation, what the conversation stands still on first: `question`/`update`, the questions its agent goes on without, `secret` (zero side effects). */
   openRows(conversationId: string): AttentionRow[] {
     const now = this.#now();
     return sortOpenRows(
@@ -220,7 +229,9 @@ export class AttentionStore {
 
   /** Wire projection (`AttentionItem[]`) for `Dock.attention`, attaching `submitting` and secret `more` counts. */
   openItems(conversationId: string): AttentionItem[] {
-    const rows = this.openRows(conversationId);
+    // An answer on its way may wait for the running turn's next step: the next card shows meanwhile.
+    const open = this.openRows(conversationId);
+    const rows = [...open.filter((r) => !this.#claims.has(r.id)), ...open.filter((r) => this.#claims.has(r.id))];
     const secrets = rows.filter((r) => r.kind === "secret");
     return rows.map((row): AttentionItem => {
       const submitting = this.#claims.has(row.id);
@@ -258,6 +269,16 @@ export class AttentionStore {
 
   hasOpen(conversationId: string): boolean {
     return this.openRows(conversationId).length > 0;
+  }
+
+  /** Whether something open keeps the conversation standing still: anything but a question its agent goes on without. */
+  hasBlocking(conversationId: string): boolean {
+    return this.openRows(conversationId).some((row) => !keepsWorking(row));
+  }
+
+  /** Whether a question its agent goes on without is still to be answered. */
+  asksWhileWorking(conversationId: string): boolean {
+    return this.openRows(conversationId).some((row) => keepsWorking(row) && !this.#claims.has(row.id));
   }
 
   openKinds(conversationId: string): AttentionKind[] {
@@ -459,9 +480,10 @@ export class AttentionStore {
    * If `targetConversationId` has open attention items that have NOT yet been shown to `readerConversationId`,
    * records `readerConversationId` in `held_for` on every open item and returns the hold payload.
    * Sending again while the same open items already list `readerConversationId` returns `undefined` (allowed through).
+   * A question the agent goes on without holds nothing: the conversation does not wait on it.
    */
   checkPeerHold(targetConversationId: string, readerConversationId: string, running: boolean): PeerHoldResponse | undefined {
-    const relevant = this.openRows(targetConversationId);
+    const relevant = this.openRows(targetConversationId).filter((row) => !keepsWorking(row));
     if (relevant.length === 0) return undefined;
     if (relevant.every((row) => row.heldFor.includes(readerConversationId))) {
       return undefined;

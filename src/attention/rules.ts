@@ -4,7 +4,7 @@
 // never resolve any attention item.
 
 import type { InputIntent, InputOrigin } from "../protocol.ts";
-import type { AttentionRow, AttentionStore } from "./store.ts";
+import { type AttentionRow, type AttentionStore, keepsWorking } from "./store.ts";
 
 export interface AcceptedInputEvent {
   readonly conversationId: string;
@@ -13,6 +13,11 @@ export interface AcceptedInputEvent {
   readonly intent: InputIntent;
   /** For `intent === "answer"`, the `attention.id` being answered. */
   readonly request?: string;
+  /**
+   * A turn that was running takes it: a question that turn goes on without stays open, since the message may be of
+   * something else. The model takes the card back when it is not (src/conversation-asks.ts).
+   */
+  readonly joinsTurn?: boolean;
   /** Optional predicate restricting which open rows this input may supersede (e.g. chronology guard on entry sync). */
   readonly rowFilter?: (row: AttentionRow) => boolean;
 }
@@ -22,7 +27,7 @@ export interface AcceptedInputEvent {
  * Returns the attention rows resolved by this input (empty if none).
  */
 export function applyInputToAttention(attention: AttentionStore, input: AcceptedInputEvent): AttentionRow[] {
-  const allow = input.rowFilter;
+  const allow = (row: AttentionRow) => !(input.joinsTurn && keepsWorking(row)) && (!input.rowFilter || input.rowFilter(row));
   switch (input.intent) {
     case "chat":
     case "handover":
@@ -32,7 +37,7 @@ export function applyInputToAttention(attention: AttentionStore, input: Accepted
         input.conversationId,
         "superseded",
         input.commandKey,
-        (row) => (row.kind === "question" || row.kind === "update") && (!allow || allow(row)),
+        (row) => (row.kind === "question" || row.kind === "update") && allow(row),
       );
 
     case "answer": {
@@ -50,7 +55,7 @@ export function applyInputToAttention(attention: AttentionStore, input: Accepted
         input.conversationId,
         "superseded",
         input.commandKey,
-        (row) => (row.kind === "question" || row.kind === "update") && row.heldFor.includes(peerConvId) && (!allow || allow(row)),
+        (row) => (row.kind === "question" || row.kind === "update") && row.heldFor.includes(peerConvId) && allow(row),
       );
     }
 
@@ -160,6 +165,7 @@ export function applyPersistedEntriesToAttention(
       origin: row.origin,
       intent: row.intent,
       ...(request ? { request } : {}),
+      joinsTurn: true,
       rowFilter: (openRow) =>
         !later.ids.has(openRow.id) && !(later.hasUpdateCall && openRow.kind === "update") && (entryTs === undefined || openRow.createdAt <= entryTs),
     });

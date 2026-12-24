@@ -6,11 +6,16 @@
 // on with it, however late (`answers` of a `prompt`). The call then asks here again and gets the answer from the record. Otherwise
 // the call ends, and the answer starts a new turn.
 //
+// With `keepWorking` nothing waits: the call returns at once (`asked`) and the agent goes on with what does not depend
+// on the answer. The answer is a message: steered into the turn that runs, else the start of a new one. Several such
+// cards may be open; a message its person writes to the turn meanwhile leaves them open, as it may be of something
+// else, and the agent takes them back (`questions: []`) when it was the answer.
+//
 // Only which call waits in a running turn, and how to answer it, lives here, in memory: a restart leaves no call
 // waiting, so every open card is a parked one. The card itself is the attention row; whatever resolves it (typing
 // instead, Stop, archiving) lets the call go through `AttentionStore`'s resolved listener.
 
-import type { AttentionRow, AttentionStore } from "./attention/store.ts";
+import { type AttentionRow, type AttentionStore, keepsWorking } from "./attention/store.ts";
 import type { ConversationHost } from "./conversations.ts";
 import type { AnswerItem, Command, PendingDecisionFact, PendingDecisionQuestion, ServerMessage } from "./protocol.ts";
 import { CONFIRMATION_FACT_CHARS, normalizeAskQuestions } from "./shared/ask-questions.ts";
@@ -24,6 +29,8 @@ export type AskOutcome =
   | { readonly status: "superseded" }
   /** Parked: the turn ends, the card stays open. */
   | { readonly status: "awaiting_owner_response" }
+  /** The agent goes on without it: the answer comes as a message. */
+  | { readonly status: "asked" }
   /** Stopped, archived, or its Pi is gone: nobody reads the result. */
   | { readonly status: "cancelled" };
 
@@ -73,14 +80,23 @@ export class InTurnAsks {
   /** Holds call `callId` (its card already open) until it is answered, written past, parked or stopped. One per conversation. */
   wait(conversationId: string, callId: string): Promise<AskOutcome> {
     return new Promise<AskOutcome>((resolve) => {
-      const timers = [
-        setTimeout(() => this.#settle(conversationId, { status: "awaiting_owner_response" }), this.#options.waitMs ?? ASK_WAIT_MS),
-        ...(this.#options.pushDue ? [setTimeout(() => this.#options.pushDue?.(conversationId, callId), this.#options.pushGraceMs ?? ASK_PUSH_GRACE_MS)] : []),
-      ];
-      for (const timer of timers) (timer as { unref?: () => void }).unref?.();
+      const park = setTimeout(() => this.#settle(conversationId, { status: "awaiting_owner_response" }), this.#options.waitMs ?? ASK_WAIT_MS);
+      const push = this.#pushTimer(conversationId, callId);
+      const timers = push ? [park, push] : [park];
+      for (const timer of timers) timer.unref();
       this.#waits.set(conversationId, { callId, settle: resolve, timers });
       this.#options.changed(conversationId);
     });
+  }
+
+  /** Tells the person of a card nothing waits for, if it is still open after the grace. */
+  pushLater(conversationId: string, callId: string): void {
+    this.#pushTimer(conversationId, callId)?.unref();
+  }
+
+  #pushTimer(conversationId: string, callId: string): NodeJS.Timeout | undefined {
+    const { pushDue, pushGraceMs = ASK_PUSH_GRACE_MS } = this.#options;
+    return pushDue && setTimeout(() => pushDue(conversationId, callId), pushGraceMs);
   }
 
   /** Answers the waiting call; false when `callId` is not the one waiting (it was parked: the answer is a new turn). */
@@ -133,15 +149,29 @@ interface AskContext {
 
 /**
  * The bridge's `ask_user`: opens the card, then waits in the turn for the answer, which is the call's result (or for
- * the card to be written past or parked).
+ * the card to be written past or parked). With `keepWorking` it does not wait; with no questions it takes back the
+ * cards the agent went on without.
  */
-export async function askUserDialog(ctx: AskContext, row: ConversationRow, input: Record<string, unknown>): Promise<Record<string, unknown>> {
+export async function askUserDialog(
+  ctx: AskContext & { readonly host: Pick<ConversationHost, "askedMeanwhile"> },
+  row: ConversationRow,
+  input: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
   const callId = typeof input.callId === "string" && input.callId.trim() ? input.callId.trim() : "";
   if (!callId) throw new Error("callId is required");
+  if (Array.isArray(input.questions) && input.questions.length === 0) {
+    const open = ctx.store.attention.resolveConversation(row.id, "cancelled", callId, keepsWorking);
+    return { ok: true, status: "withdrawn", cards: open.length };
+  }
   const questions = normalizeAskQuestions(callId, Array.isArray(input.questions) ? input.questions : []);
   if (!questions?.length) throw new Error("questions must be a non-empty array of valid ask_user questions");
   const card = ctx.store.attention.get(callId);
   if (card?.conversationId === row.id) return { ok: true, id: callId, questionCount: questions.length, ...askedAgain(ctx.store, card) };
+  if (input.keepWorking === true) {
+    ctx.store.attention.open({ id: callId, conversationId: row.id, kind: "question", payload: { callId, questions, keepsWorking: true } });
+    ctx.host.askedMeanwhile(row.id, callId);
+    return { ok: true, id: callId, questionCount: questions.length, status: "asked" };
+  }
   // One card waits at a time: a second would close the first, which its own turn still waits on.
   if (ctx.host.askWaiting(row.id)) throw new Error("A card already waits for an answer in this turn: put every question in one ask_user call (up to 4).");
   return { ok: true, id: callId, questionCount: questions.length, ...(await askInTurn(ctx, row, callId, questions)) };
@@ -149,6 +179,7 @@ export async function askUserDialog(ctx: AskContext, row: ConversationRow, input
 
 /** What became of a card whose call asks again, because its person answered or its agent died meanwhile. */
 function askedAgain(store: Store, card: AttentionRow): AskOutcome {
+  if (keepsWorking(card)) return { status: "asked" };
   const key = card.resolution === "answered" ? card.resolvedBy : store.attention.claimedBy(card.id);
   const details = key ? store.commandMetaBatch([key]).get(key)?.details : undefined;
   if (details?.kind === "answer") return { status: "answered", answers: details.answers, ...(details.note ? { note: details.note } : {}) };
@@ -166,9 +197,9 @@ export function goesOnFrom(attention: Pick<AttentionStore, "get">, restsOn: stri
   return askedAt !== undefined && now - askedAt > DAY_MS ? now : askedAt;
 }
 
-/** Whether run `startedAt` asked its person something that they can still answer: it waits, whatever became of its agent. */
+/** Whether run `startedAt` asked its person something that they can still answer, and waits on it, whatever became of its agent. */
 export const waitsForAnswer = (store: Store, id: string, startedAt: number): boolean =>
-  store.attention.openRows(id).some((row) => row.kind === "question" && row.expiresAt === null && row.createdAt >= startedAt);
+  store.attention.openRows(id).some((row) => row.kind === "question" && !keepsWorking(row) && row.expiresAt === null && row.createdAt >= startedAt);
 
 /** What the server asks before it does something that cannot be taken back. */
 export interface Confirmation {

@@ -1601,6 +1601,8 @@ export type AttentionResolution = "answered" | "superseded" | "cancelled" | "exp
 export interface QuestionAttentionPayload {
   readonly callId: string;
   readonly questions: readonly PendingDecisionQuestion[];
+  /** The agent goes on with what does not depend on the answer: nothing waits on the card, and the answer comes as a message. */
+  readonly keepsWorking?: true;
 }
 
 /** One unresolved owner-attention item in `Dock.attention` (persisted in SQLite `attention` table). */
@@ -1613,7 +1615,8 @@ export type AttentionItem =
       readonly submitting?: boolean;
       /**
        * The card waits inside its running turn (protocol 14): the answer is the call's result and the turn goes on with
-       * it. Shown while the turn runs; the conversation waits on its person rather than works.
+       * it. Shown while the turn runs; the conversation waits on its person rather than works. Also set, to be shown,
+       * on a card the turn goes on without (`payload.keepsWorking`).
        */
       readonly inTurn?: true;
       readonly payload: QuestionAttentionPayload;
@@ -1644,7 +1647,7 @@ export interface Dock {
   readonly queue: readonly QueuedMessage[];
   readonly handoff: readonly HandoffMessage[];
   readonly notes: readonly PendingNoteSummary[];
-  /** Unresolved attention items (`question` / `update` before `secret`); empty while a turn is running. */
+  /** Unresolved attention items (`question` / `update` before `secret`, one with `keepsWorking` after the others); while a turn runs only the questions marked `inTurn`. */
   readonly attention: readonly AttentionItem[];
   /** Non-blocking notices (routine missing secrets, MCP sign-ins). */
   readonly notices: readonly DockNotice[];
@@ -1667,8 +1670,9 @@ export interface PendingDecision {
   readonly questions: readonly PendingDecisionQuestion[];
   readonly update?: PendingUpdateCard;
   readonly submitting?: boolean;
-  /** Its turn waits on it (`AttentionItem.inTurn`): shown while the turn runs. */
+  /** Shown while the turn runs (`AttentionItem.inTurn`), which waits on it unless it `keepsWorking`. */
   readonly inTurn?: boolean;
+  readonly keepsWorking?: boolean;
 }
 
 export type { DraftPart, DraftToolCall };
