@@ -4,6 +4,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { Spinner } from "@/components/ui/Spinner";
 import type { XStyle } from "@/components/ui/sx";
 import { TextField } from "@/components/ui/TextField";
@@ -231,15 +232,13 @@ function Fallback({ startOpen, hangs, children }: { startOpen: boolean; hangs: b
     <div>
       <button type="button" aria-expanded={open} aria-controls="model-auth-fallback" {...stylex.props(styles.toggle)} onClick={() => setOpen((was) => !was)}>
         {t("modelAuth.pageBroken")}
-        <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.chevron, open && styles.chevronOpen).className} />
+        <FoldChevron open={open} xstyle={styles.chevron} />
       </button>
       <div {...stylex.props(hangs && styles.hangs)}>
-        <div id="model-auth-fallback" inert={!open} {...stylex.props(styles.fold, open && styles.foldOpen)}>
-          <div {...stylex.props(styles.foldInner)}>
-            <p {...stylex.props(styles.note, styles.fallbackNote)}>{t("modelAuth.pasteAddress")}</p>
-            <div {...stylex.props(styles.fallbackRow)}>{children}</div>
-          </div>
-        </div>
+        <Fold id="model-auth-fallback" open={open} xstyle={styles.fold} clip={styles.foldInner}>
+          <p {...stylex.props(styles.note, styles.fallbackNote)}>{t("modelAuth.pasteAddress")}</p>
+          <div {...stylex.props(styles.fallbackRow)}>{children}</div>
+        </Fold>
       </div>
     </div>
   );
@@ -345,28 +344,12 @@ const styles = stylex.create({
     transitionDuration: motion.fast,
     transitionTimingFunction: layout.ease,
   },
-  chevron: {
-    flexShrink: 0,
-    color: colors.hint,
-    transitionProperty: "transform",
-    transitionDuration: motion.fast,
-    transitionTimingFunction: layout.ease,
-  },
-  chevronOpen: { transform: "rotate(90deg)" },
-  fold: {
-    display: "grid",
-    gridTemplateRows: "0fr",
-    opacity: 0,
-    // Hung from a page that drags the window (`hangs`): what it holds is pressed, not dragged.
-    WebkitAppRegion: "no-drag",
-    transitionProperty: "grid-template-rows, opacity",
-    transitionDuration: { default: motion.base, "@media (prefers-reduced-motion: reduce)": "0s" },
-    transitionTimingFunction: layout.ease,
-  },
+  chevron: { flexShrink: 0, color: colors.hint },
+  // Hung from a page that drags the window (`hangs`): what it holds is pressed, not dragged.
+  fold: { WebkitAppRegion: "no-drag" },
   hangs: { height: 0 },
-  foldOpen: { gridTemplateRows: "1fr", opacity: 1 },
   // Room for the field's focus ring, which the fold would cut.
-  foldInner: { minHeight: 0, overflow: "hidden", marginInline: -4, paddingInline: 4, paddingBottom: 4 },
+  foldInner: { marginInline: -4, paddingInline: 4, paddingBottom: 4 },
   fallbackNote: { paddingTop: 6, paddingBottom: 10 },
   fallbackRow: { display: "grid", gridTemplateColumns: "1fr auto", alignItems: "start", gap: 8 },
   fallbackSend: { height: 36, paddingInline: 14, borderRadius: 8 },
