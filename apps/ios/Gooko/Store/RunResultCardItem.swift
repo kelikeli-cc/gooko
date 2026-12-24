@@ -85,10 +85,6 @@ public struct RunResultCardItem: Sendable, Equatable {
     }
 
     public var formattedClock: String {
-        let date = Date(timeIntervalSince1970: at / 1000)
-        let cal = Calendar.current
-        let hour = cal.component(.hour, from: date)
-        let minute = cal.component(.minute, from: date)
-        return String(format: "%02d:%02d", hour, minute)
+        Date(timeIntervalSince1970: at / 1000).clockTime
     }
 }

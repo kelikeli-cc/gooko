@@ -4,6 +4,16 @@ import Testing
 
 @Suite("Video attachments")
 struct VideoAttachmentTests {
+    @Test(
+        "A video's length has hours only from one hour on, counted after rounding",
+        arguments: [
+            (725_000, "12:05"), (3_599_400, "59:59"), (3_599_600, "1:00:00"), (3_723_000, "1:02:03"),
+        ])
+    func lengthLabel(durationMs: Int, label: String) {
+        let video = ChatVideoInfo(fileId: "f", mediaType: "video/mp4", durationMs: durationMs, name: "clip.mp4")
+        #expect(video.lengthLabel == label)
+    }
+
     @Test("A folder with a video extension cannot be prepared for upload")
     func rejectsDirectoryWithMovieExtension() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(

@@ -23,9 +23,9 @@ struct ChatVideoInfo: Sendable, Hashable {
     /// `0:46`, `12:05`, `1:02:03`.
     var lengthLabel: String? {
         guard let durationMs, durationMs > 0 else { return nil }
-        let total = Int((Double(durationMs) / 1000).rounded())
-        let (h, m, s) = (total / 3600, total % 3600 / 60, total % 60)
-        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
+        let seconds = (Double(durationMs) / 1000).rounded()
+        return Duration.seconds(seconds).formatted(
+            .time(pattern: seconds < 3600 ? .minuteSecond : .hourMinuteSecond).locale(L10n.currentLocale))
     }
 }
 

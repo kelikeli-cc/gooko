@@ -15,8 +15,16 @@ struct AvatarArtTests {
         let image = AvatarArtRenderer.image(art, side: 40)
         #expect(image.size == CGSize(width: 40, height: 40))
         #expect(
-            AvatarArtRenderer.path("M0 0 L10 0 C10 5 5 10 0 10 Z").boundingBox
+            SVGPathParser.parse("M0 0 L10 0 C10 5 5 10 0 10 Z").boundingBox
                 == CGRect(x: 0, y: 0, width: 10, height: 10))
+    }
+
+    @Test("A broken path the server lets through ends at the break instead of hanging the app")
+    func brokenPathEnds() {
+        // `parseAvatarArt` (the server) checks the characters of a path, not its grammar.
+        for d in ["M0 0 L10 0 10 10 - Z", "M0 0 L10 0 10 10 . 5", "M0 0 L10 0 10 10 Z 3"] {
+            #expect(SVGPathParser.parse(d).boundingBox == CGRect(x: 0, y: 0, width: 10, height: 10))
+        }
     }
 
     @Test("An avatar is one AvatarSpec: each kind decodes, and an unknown one reads as the default")

@@ -7,10 +7,7 @@ enum PendingNotesRow {
     /// `assistantName` nil: a coding session, which takes its notes with the person's next message.
     static func row(_ notes: [PendingNoteSummary], assistantName: String?) -> ChatRow? {
         guard let latest = notes.last else { return nil }
-        let time = { (note: PendingNoteSummary) in
-            Date(timeIntervalSince1970: note.createdAt / 1000)
-                .formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
-        }
+        let time = { (note: PendingNoteSummary) in Date(timeIntervalSince1970: note.createdAt / 1000).clockTime }
         let body = notes.map { "**\(time($0))** \(line($0))" }.joined(separator: "\n\n")
         // The first routine's note names its routine, as the notes do once handed over (`TimelinePolicy.noticeHeadline`).
         let finding = notes.lazy.compactMap { note -> ProjectedNotesFinding? in

@@ -369,6 +369,7 @@ enum SVGPathParser {
         while true {
             skipSeparators()
             guard i < count else { break }
+            let passStart = i
             if isCommand(bytes[i]) {
                 command = bytes[i]
                 i += 1
@@ -523,6 +524,8 @@ enum SVGPathParser {
             default:
                 command = 0
             }
+            // A stray sign or dot reads as no number: the path ends there instead of being tried forever.
+            if i == passStart { break }
         }
         return path.copy() ?? path
     }

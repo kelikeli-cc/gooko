@@ -192,11 +192,7 @@ public struct ToolResultSummary: Sendable, Equatable {
 /// Pure Swift 6 display-item builder consuming server-projected `ProjectedEntry` values.
 public enum MessageParser {
     private static func formatClock(fromMs ms: Double?) -> String? {
-        guard let ms else { return nil }
-        let date = Date(timeIntervalSince1970: ms / 1000)
-        let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
-        guard let h = comps.hour, let m = comps.minute else { return nil }
-        return String(format: "%02d:%02d", h, m)
+        ms.map { Date(timeIntervalSince1970: $0 / 1000).clockTime }
     }
 
     /// Formats a finished turn duration (`15 秒` / `15s`, `5 分 48 秒` / `5m 48s`).
