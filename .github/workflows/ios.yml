@@ -71,8 +71,8 @@ jobs:
           echo "85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
-      - name: Swift formatting (pnpm ios:lint)
-        run: xcrun swift-format lint --strict --parallel --recursive apps/ios/Gooko apps/ios/GookoTests apps/ios/GookoNotificationService apps/ios/GookoPushShared apps/ios/GookoShareExtension apps/ios/GookoShareShared
+      - name: Swift formatting
+        run: scripts/ios-format.sh --check
       # The newest cache main saved; entries are keyed on their inputs, so an old one is never wrong, only missed.
       - name: Restore the Swift packages and the compilation cache
         id: xcode-cache

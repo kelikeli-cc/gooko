@@ -42,6 +42,7 @@ const PROMPT = ["extensions/", "src/gooko/launch.ts", "src/project.ts", "src/pro
 /** The iOS app, and what its tests read from the rest of the repository. */
 const IOS = [
   "apps/ios/",
+  "scripts/ios-format.sh",
   "scripts/ios-test.sh",
   "src/protocol.ts",
   "src/shared/file-icons.json",
@@ -156,7 +157,7 @@ export const CHECKS = [
     paths: [...STATEFUL, ...PROMPT, PI, "test/e2e/", "test/fixtures/mock-anthropic.ts", "test/fixtures/lab-mcp.mjs", "evals/"],
     command: () => ["pnpm test:e2e"],
   },
-  // What a person and the model see, against what the engine before pi-durable did. Up to ten minutes, so CI leaves it out.
+  // What a person and the model see, against what the engine before pi-durable did. Up to ten minutes, so CI leaves it to Nightly.
   { id: "parity", paths: PARITY_PATHS, command: ({ files }) => [parityCommand(files)] },
   { id: "tear", paths: [...STATEFUL, "test/models/"], command: () => ["pnpm test:tear"], needs: "bun" },
   {
