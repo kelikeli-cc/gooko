@@ -21,7 +21,7 @@ import { Icon } from "../../icon.tsx";
 import { AppUpdateRows } from "./AppUpdateRows.tsx";
 import { DataExportRow, useExportOffer } from "./DataExportRow.tsx";
 import { errorText, settingsKeys, useQueryErrorNotice } from "./queries.ts";
-import { ServerUpdateRow } from "./ServerUpdateRow.tsx";
+import { ServerUpdateRow, useServerUpdate } from "./ServerUpdateRow.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { CardSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
@@ -145,10 +145,10 @@ function SystemStatus({ client }: { client: GookoClient }) {
   );
 }
 
-function LicensesRow({ divided }: { divided: boolean }) {
+function LicensesRow({ openNotices, divided }: { openNotices: () => Promise<boolean>; divided: boolean }) {
   const t = useT();
   const open = async () => {
-    if (!(await window.gooko?.openThirdPartyNotices?.())) toast.error(t("update.licensesFailed"));
+    if (!(await openNotices())) toast.error(t("update.licensesFailed"));
   };
   return (
     <div {...stylex.props(settingsStyles.row, divided && settingsStyles.rowDivider)}>
@@ -168,24 +168,28 @@ export function AboutSettingsSection({ client }: { client: GookoClient }) {
   const t = useT();
   const role = useClient(client, () => client.selfInfo?.user.role);
   const update = useDesktopUpdate();
+  const serverUpdate = useServerUpdate(client, role !== "member");
   const exportOffer = useExportOffer();
+  const openNotices = window.gooko?.openThirdPartyNotices;
   return (
     <>
       <SettingsPageHeader title={t("settings.about")} />
-      {update && (
+      {(update || serverUpdate.shown) && (
         <>
           <SettingsSectionHeader title={t("update.sectionTitle")} first />
           <section {...stylex.props(settingsStyles.card)} aria-label={t("update.sectionTitle")}>
-            <AppUpdateRows update={update} />
-            {role !== "member" && <ServerUpdateRow client={client} />}
+            {update && <AppUpdateRows update={update} />}
+            {serverUpdate.shown && <ServerUpdateRow client={client} update={serverUpdate} divided={Boolean(update)} />}
           </section>
         </>
       )}
       {role === "owner" && <SystemStatus client={client} />}
-      <section {...stylex.props(settingsStyles.card, local.last)}>
-        {exportOffer && <DataExportRow client={client} offer={exportOffer} />}
-        <LicensesRow divided={Boolean(exportOffer)} />
-      </section>
+      {(exportOffer || openNotices) && (
+        <section {...stylex.props(settingsStyles.card, local.last)}>
+          {exportOffer && <DataExportRow client={client} offer={exportOffer} />}
+          {openNotices && <LicensesRow openNotices={openNotices} divided={Boolean(exportOffer)} />}
+        </section>
+      )}
     </>
   );
 }

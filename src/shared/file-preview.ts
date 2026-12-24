@@ -69,13 +69,6 @@ export function fileNameFor(name: string, mediaType: string | undefined): string
   return ext ? `${name}.${ext}` : name;
 }
 
-/** `季度报告` of `季度报告.pdf`, for a link that has the file's mark beside it. Code, an archive or a page keeps its whole name. */
-export function nameBesideMark(name: string): string {
-  const kind = filePreviewKind(name);
-  const ext = extensionOf(name);
-  return ext && (CAPTIONED.has(kind) || kind === "table") ? name.slice(0, -ext.length - 1) : name;
-}
-
 /** The mark of a kind of file (src/shared/link-icons.ts names them); undefined for an unknown one. */
 export function filePreviewIcon(kind: FilePreviewKind): string | undefined {
   return ICONS[kind];

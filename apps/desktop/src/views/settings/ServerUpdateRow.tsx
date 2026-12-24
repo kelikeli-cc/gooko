@@ -110,15 +110,11 @@ export function serverUpdateSubtitle(
   return { text: t("serverUpdate.behind", { count: check.behind }) };
 }
 
-export function ServerUpdateRow({ client }: { client: GookoClient }) {
-  const t = useT();
-  const clock = useClock();
+/** The server's update for the row, and whether there is a row at all: the card has none of its own to show without it. */
+export function useServerUpdate(client: GookoClient, enabled: boolean) {
   const queryClient = useQueryClient();
-  const { isLocal, host } = useHostPlace(client);
-  const title = isLocal ? t("update.server") : t("update.serverOn", { host });
+  const { isLocal } = useHostPlace(client);
   const [starting, setStarting] = useState(false);
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const [byDeadline, setByDeadline] = useState(true);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -143,12 +139,11 @@ export function ServerUpdateRow({ client }: { client: GookoClient }) {
   const stateQuery = useQuery({
     queryKey: settingsKeys.serverUpdate,
     queryFn: () => request("state"),
+    enabled,
     refetchInterval: (query) => (query.state.data?.run?.status === "running" || starting ? 2000 : false),
   });
   const state = stateQuery.data;
   const running = state?.run?.status === "running" || starting;
-  // A server too old to answer leaves the row out; until it answers, the row's shape stands in.
-  const unanswered = stateQuery.isError && !state;
 
   // Checking asks the server to look upstream (slow); the page does it once on opening, quietly, and on the button.
   const checkMutation = useMutation({ mutationFn: (_how: { manual: boolean }) => request("check"), onSuccess: setState });
@@ -163,7 +158,7 @@ export function ServerUpdateRow({ client }: { client: GookoClient }) {
     runCheck({ manual: false });
   }, [answered, runCheck]);
 
-  const start = async () => {
+  const start = async (byDeadline: boolean) => {
     const to = state?.check?.to;
     if (!to) return;
     setStarting(true);
@@ -177,12 +172,33 @@ export function ServerUpdateRow({ client }: { client: GookoClient }) {
     }
   };
 
-  if (!state && unanswered) return null;
-  // This Mac's server, installed by the app, may well need no row: wait for its answer rather than flash a skeleton.
-  if (!state && isLocal) return null;
+  // The app keeps a server it installed here in step: the row is for when it is not (or could not). Until the server
+  // answers, a skeleton stands in, but not for this Mac's, which may well need no row, nor for one too old to answer.
+  const shown = enabled && (state ? running || serverUpdateCardVisible(state, isLocal) : !isLocal && !stateQuery.isError);
+  return { state, shown, running, starting, checking, check, start };
+}
+
+export function ServerUpdateRow({
+  client,
+  update,
+  divided,
+}: {
+  client: GookoClient;
+  update: ReturnType<typeof useServerUpdate>;
+  /** The app's row stands before it. */
+  divided: boolean;
+}) {
+  const t = useT();
+  const clock = useClock();
+  const { isLocal, host } = useHostPlace(client);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [byDeadline, setByDeadline] = useState(true);
+  const { state, running, starting, checking, check, start } = update;
+  const title = isLocal ? t("update.server") : t("update.serverOn", { host });
+
   if (!state)
     return (
-      <Loading label={t("chat.loading")} xstyle={settingsStyles.rowDivider}>
+      <Loading label={t("chat.loading")} xstyle={divided && settingsStyles.rowDivider}>
         <div {...stylex.props(settingsStyles.row)}>
           <span {...stylex.props(settingsStyles.label)}>
             <Skeleton width={136} height={12} line />
@@ -192,8 +208,6 @@ export function ServerUpdateRow({ client }: { client: GookoClient }) {
         </div>
       </Loading>
     );
-  // The app keeps a server it installed here in step: the row is for when it is not (or could not).
-  if (!running && !serverUpdateCardVisible(state, isLocal)) return null;
   const subtitle = serverUpdateSubtitle(state, t, clock.time, isLocal ? undefined : host);
   const behind = state.check?.behind ?? 0;
   // A run still waiting for idle on an older commit gives way to this one (the server keeps its deadline).
@@ -203,7 +217,7 @@ export function ServerUpdateRow({ client }: { client: GookoClient }) {
 
   return (
     <>
-      <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
+      <div {...stylex.props(settingsStyles.row, divided && settingsStyles.rowDivider)}>
         <span {...stylex.props(settingsStyles.label)}>
           {/* A commit says nothing to a person: it is only in the tooltip. */}
           <b {...stylex.props(settingsStyles.labelTitle)} title={versionTooltip(state.commit)}>
@@ -243,7 +257,7 @@ export function ServerUpdateRow({ client }: { client: GookoClient }) {
         }
         cancelLabel={t("common.cancel")}
         confirmLabel={t("serverUpdate.update")}
-        onConfirm={() => void start()}
+        onConfirm={() => void start(byDeadline)}
       >
         <Checkbox
           checked={byDeadline}
