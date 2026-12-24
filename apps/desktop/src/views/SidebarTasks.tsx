@@ -10,8 +10,6 @@ import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
 import {
   IconCheckmark1,
-  IconChevronDownMedium,
-  IconChevronRightMedium,
   IconClock,
   IconDotGrid1x3Horizontal,
   IconEyeOpen,
@@ -26,6 +24,7 @@ import type { TaskInfo } from "../../../../src/protocol.ts";
 import type { AssistantInfo, ConversationInfo, ProjectInfo } from "../client.ts";
 import { modalIsOpen } from "../components/focusTrap.ts";
 import { PrMark } from "../components/PrMark.tsx";
+import { FoldChevron } from "../components/ui/Fold.tsx";
 import { draftStore } from "../drafts.ts";
 import { prStateKey } from "../format.ts";
 import { useT } from "../i18n.ts";
@@ -364,7 +363,7 @@ export function SidebarTasks({
                   onClick={() => toggleParked(id)}
                 >
                   <span {...stylex.props(local.parkedLabel)}>{t("nav.parked", { count: parked.length })}</span>
-                  <Icon icon={parkedOpen ? IconChevronDownMedium : IconChevronRightMedium} size={12} className={stylex.props(local.chevron).className} />
+                  <FoldChevron open={parkedOpen} xstyle={local.chevron} />
                 </button>
               )}
               {parkedShown.map((task) => taskRow(task, parkedId, open))}
@@ -440,7 +439,7 @@ const local = stylex.create({
   // "Set aside N": quieter than a task, at the end of its folder.
   parkedRow: { gap: 4 },
   parkedLabel: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  chevron: { flexShrink: 0, color: colors.hint },
+  chevron: { color: colors.hint },
   // An open project without tasks: a word, not a row to press, in line with the task titles.
   emptyRow: { display: "flex", alignItems: "center", height: 26, paddingLeft: 32, fontSize: 12, color: colors.muted },
   addFirst: { color: colors.muted },

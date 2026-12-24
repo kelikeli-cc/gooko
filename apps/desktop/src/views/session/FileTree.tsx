@@ -3,10 +3,8 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { sx } from "@/components/ui/sx";
-import { IconChevronRightMedium } from "@/icons/central";
+import { FoldChevron } from "@/components/ui/Fold";
 import { colors, radii, typography } from "@/theme/tokens.stylex";
-import { Icon } from "../../icon.tsx";
 
 export type TreeNode = {
   /** Unique in the whole tree. */
@@ -183,8 +181,8 @@ export function FileTree({
                 style={{ left: PAD + level * INDENT + CHEVRON / 2 }}
               />
             ))}
-            <span aria-hidden="true" className={sx(styles.chevron, isOpen && styles.chevronOpen)}>
-              {folder && <Icon icon={IconChevronRightMedium} size={12} />}
+            <span aria-hidden="true" {...stylex.props(styles.chevron)}>
+              {folder && <FoldChevron open={isOpen} />}
             </span>
             {icon != null && (
               <span aria-hidden="true" {...stylex.props(styles.icon, isSelected && styles.iconSelected)}>
@@ -246,10 +244,7 @@ const styles = stylex.create({
     width: CHEVRON,
     height: CHEVRON,
     color: colors.faint,
-    transitionProperty: "transform",
-    transitionDuration: "200ms",
   },
-  chevronOpen: { transform: "rotate(90deg)" },
   icon: { display: "grid", flex: "none", placeItems: "center", width: 16, height: 16, marginInlineEnd: 4, color: colors.muted },
   iconSelected: { color: colors.ink },
   label: {
