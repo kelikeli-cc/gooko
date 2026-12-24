@@ -730,7 +730,7 @@
   "about.statusTitle": "系统状态",
   "about.statusCheck": "重新检查",
   "about.export": "导出诊断信息",
-  "about.exportHint": "导出文件不含密钥、登录凭证和网络地址，日志仅保留报错记录。分享前可先打开检查。",
+  "about.exportHint": "不含密钥、登录凭证和网络地址，日志仅保留报错记录",
   "about.level.ok": "正常",
   "about.level.warn": "需要留意",
   "about.level.fail": "有问题",

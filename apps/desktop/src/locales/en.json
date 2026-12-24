@@ -730,7 +730,7 @@
   "about.statusTitle": "System status",
   "about.statusCheck": "Check again",
   "about.export": "Export diagnostics",
-  "about.exportHint": "Excludes secrets, sign-ins, and network addresses, keeping only error log lines. Review the file before sharing.",
+  "about.exportHint": "Excludes secrets, sign-ins, and network addresses, and keeps only error log lines",
   "about.level.ok": "OK",
   "about.level.warn": "Needs attention",
   "about.level.fail": "Problem",
