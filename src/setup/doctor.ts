@@ -114,7 +114,7 @@ function optionalChecks(tools: OptionalTools, reinstall: string, platform: NodeJ
             level: "ok",
             info: true,
             title: "GitHub CLI",
-            detail: l("Optional, not signed in: PR follow-up is off and agents can’t open pull requests", "可选，尚未登录：不会跟进 PR，助手也无法开 PR"),
+            detail: l("Optional, not signed in: PR follow-up is off and assistants can’t open pull requests", "可选，尚未登录：不会跟进 PR，助手也无法开 PR"),
             hint: l("Run gh auth login in Terminal", "在终端运行 gh auth login"),
           }
         : {
@@ -122,7 +122,7 @@ function optionalChecks(tools: OptionalTools, reinstall: string, platform: NodeJ
             level: "ok",
             info: true,
             title: "GitHub CLI",
-            detail: l("Optional, not installed: PR follow-up is off and agents can’t open pull requests", "可选，尚未安装：不会跟进 PR，助手也无法开 PR"),
+            detail: l("Optional, not installed: PR follow-up is off and assistants can’t open pull requests", "可选，尚未安装：不会跟进 PR，助手也无法开 PR"),
             hint: l(`Install gh (https://cli.github.com), run gh auth login, ${restart}`, `安装 gh（https://cli.github.com）并运行 gh auth login，${restart}`),
           };
   const browserMissing = [!tools.cuaDriver && "cua-driver", !tools.chrome && l("Google Chrome (or Edge, Brave)", "Google Chrome（或 Edge、Brave）")]
@@ -133,7 +133,7 @@ function optionalChecks(tools: OptionalTools, reinstall: string, platform: NodeJ
     l("Computer control", "电脑操控"),
     tools.cuaDriver,
     l("cua-driver found; Settings → Browser & computer use shows its permissions", "已找到 cua-driver；权限见「设置 → 浏览器与电脑操控」"),
-    l("Optional, cua-driver not installed: agents can’t use the computer’s apps", "可选，尚未安装 cua-driver：助手无法操作电脑上的应用"),
+    l("Optional, cua-driver not installed: assistants can’t use the computer’s apps", "可选，尚未安装 cua-driver：助手无法操作电脑上的应用"),
     platform === "darwin"
       ? l(`Run ${CUA_DRIVER_INSTALL}, or see Settings → Browser & computer use`, `运行 ${CUA_DRIVER_INSTALL}，或看「设置 → 浏览器与电脑操控」`)
       : l(`Needs a desktop session: ${CUA_DRIVER_DOCS}`, `需要桌面环境：${CUA_DRIVER_DOCS}`),
@@ -147,7 +147,7 @@ function optionalChecks(tools: OptionalTools, reinstall: string, platform: NodeJ
       "agent-browser",
       tools.agentBrowser,
       l("on PATH", "可用"),
-      l("Optional, not installed: agents can’t test web pages and Electron apps", "可选，尚未安装：助手无法测试网页和 Electron 应用"),
+      l("Optional, not installed: assistants can’t test web pages and Electron apps", "可选，尚未安装：助手无法测试网页和 Electron 应用"),
       l(`Install it (https://github.com/vercel-labs/agent-browser), ${restart}`, `安装它（https://github.com/vercel-labs/agent-browser），${restart}`),
     ),
     line(
@@ -155,7 +155,7 @@ function optionalChecks(tools: OptionalTools, reinstall: string, platform: NodeJ
       "agent-device",
       tools.agentDevice,
       l("on PATH", "可用"),
-      l("Optional, not installed: agents can’t test on simulators and devices", "可选，尚未安装：助手无法在模拟器和设备上测试"),
+      l("Optional, not installed: assistants can’t test on simulators and devices", "可选，尚未安装：助手无法在模拟器和设备上测试"),
       l(`Install it (https://github.com/callstack/agent-device), ${restart}`, `安装它（https://github.com/callstack/agent-device），${restart}`),
     ),
     old
@@ -174,7 +174,10 @@ function optionalChecks(tools: OptionalTools, reinstall: string, platform: NodeJ
       l("Browser control", "浏览器操控"),
       tools.cuaDriver && tools.chrome,
       l("cua-driver and a browser for it found", "已找到 cua-driver 和可用的浏览器"),
-      l(`Optional, needs ${browserMissing}: agents can’t use a signed-in browser of their own`, `可选，缺少 ${browserMissing}：助手无法使用自己的已登录浏览器`),
+      l(
+        `Optional, needs ${browserMissing}: assistants can’t use a signed-in browser of their own`,
+        `可选，缺少 ${browserMissing}：助手无法使用自己的已登录浏览器`,
+      ),
       l("Install what is missing; Settings → Browser & computer use shows how", "装上缺少的部分，方法见「设置 → 浏览器与电脑操控」"),
     ),
     line(

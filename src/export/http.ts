@@ -32,7 +32,7 @@ export async function handleExport({ deviceId, ...options }: ExportCall, request
   if (exporting.has(userId)) {
     response.writeHead(429, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
     response.end(
-      JSON.stringify({ error: say("An export is already running. Wait for it to finish, or cancel it.", "已有一个导出在进行，请等它完成，或先取消") }),
+      JSON.stringify({ error: say("An export is already running. Wait for it to finish, or cancel it.", "正在导出数据，请等它完成或先取消当前导出") }),
     );
     return;
   }

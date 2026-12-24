@@ -88,7 +88,7 @@ export async function* exportedFiles(options: ExportOptions): AsyncGenerator<Zip
       const path =
         row.kind === "run"
           ? name(`scheduled/${safeName(row.title)}`, created.replace(":", "."), ".md")
-          : name(`tasks/${safeName(project ?? say("No project", "不在项目里"))}`, `${created.slice(0, 10)} ${row.title}`, ".md");
+          : name(`tasks/${safeName(project ?? say("No project", "未归属项目"))}`, `${created.slice(0, 10)} ${row.title}`, ".md");
       transcripts.push(path);
       yield { name: path, modifiedAt, content: markdown(row.title, entriesOf(options, row.id), transcript(assistant)) };
     }
@@ -301,13 +301,13 @@ function readme(say: Localizer, withFiles: boolean): string {
     "",
     say(
       "This holds private conversations and files. Keep it somewhere safe, and look through it before you share it.",
-      "这里有私人的对话和文件，请放在安全的地方，分享前先看一遍",
+      "包含私人对话和文件，请妥善保管，分享前先检查内容",
     ),
     "",
-    say("To read, in any Markdown app:", "给人看的（任何 Markdown 应用都能打开）："),
+    say("To read, in any Markdown app:", "方便阅读（可用任意 Markdown 应用打开）："),
     "",
     say("- `chats/`: the chats with your assistants, a file a month", "- `chats/`：和助手的对话，每月一个文件"),
-    say("- `tasks/`: your tasks, by project", "- `tasks/`：任务，按项目分"),
+    say("- `tasks/`: your tasks, by project", "- `tasks/`：任务记录，按项目分类"),
     say("- `scheduled/`: what your scheduled tasks did", "- `scheduled/`：定时任务的运行记录"),
     ...(withFiles ? [say("- `files/`: the pictures and files in the conversations", "- `files/`：对话里的图片和文件")] : []),
     say("- `about-you.md`: what your assistants know about you", "- `about-you.md`：助手对你的了解"),
@@ -315,19 +315,19 @@ function readme(say: Localizer, withFiles: boolean): string {
     say("- `shared-skills/`: the skills everyone here shares", "- `shared-skills/`：大家共用的技能"),
     say("- `projects/`: your projects and their notes", "- `projects/`：项目和项目笔记"),
     "",
-    say("To process with a program, in `data/`:", "给程序处理的，在 `data/` 里："),
+    say("To process with a program, in `data/`:", "供程序处理（位于 `data/`）："),
     "",
     say("- `conversations.json`: every conversation and where its files are", "- `conversations.json`：所有对话，以及对应的文件位置"),
     say(
-      "- `conversations/<id>.jsonl`: everything in one conversation, an entry a line, tool results included. Very long tool inputs are shortened",
-      "- `conversations/<id>.jsonl`：一个对话的全部内容，每行一条，包括工具的结果。特别长的工具输入会截短",
+      "- `conversations/<id>.jsonl`: everything in one conversation, an entry a line, tool results included. Very long tool inputs are shortened.",
+      "- `conversations/<id>.jsonl`：一个对话的全部内容，每行一条，包括工具的结果。特别长的工具输入会截断。",
     ),
     ...(withFiles ? [say("- `files.json`: the files, by the id the conversations use", "- `files.json`：文件列表，用对话里的 id 对应")] : []),
     say("- `scheduled-tasks.json` and `suggestions.json`", "- `scheduled-tasks.json` 和 `suggestions.json`：定时任务和待定的建议"),
     "",
     say(
       "Not included: saved secrets, sign-ins, paired devices, integrations, environment variables and scripts of projects and scheduled tasks, the code in your projects, and other files your assistants keep in their folders.",
-      "不包括：保存的密钥、登录信息、已配对的设备、应用集成、项目和定时任务的环境变量与脚本、项目里的代码，以及助手文件夹里的其他文件",
+      "不包括：已保存的密钥、登录信息、已配对设备、应用集成、项目和定时任务的环境变量与脚本、项目代码，以及助手文件夹里的其他文件",
     ),
     "",
   ];

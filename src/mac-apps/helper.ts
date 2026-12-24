@@ -156,7 +156,7 @@ export class MacApps {
 
   /** Has macOS ask on the Mac's screen, unless it is asking already; `status` tells how it went. */
   ask(app: MacAppId): void {
-    if (this.unavailable) throw clientError("Mac apps are not available on this server", "这台服务端用不了 Mac 应用");
+    if (this.unavailable) throw clientError("Mac apps aren’t available on this computer", "这台电脑用不了 Mac 应用");
     if (this.#asking.has(app)) return;
     this.#asking.add(app);
     void this.call("ask", { app }, ASK_MS)

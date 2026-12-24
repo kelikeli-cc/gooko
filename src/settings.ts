@@ -430,8 +430,8 @@ export function networkOpening(home: Pick<GookoHome, "root">, { platform = proce
 /** Why a client cannot open a server that has no address it may open by itself (`networkOpening`). */
 export const onlyOnItsMachine = () =>
   clientError(
-    "The server listens on its own computer only, and has no mesh VPN address (such as Tailscale’s) to open. Choose an address there with gooko-server listen",
-    "服务端目前只在自己的电脑上监听，也没有可开放的组网地址（例如 Tailscale）。请在那台电脑上用 gooko-server listen 选择监听地址",
+    "The server listens on its own computer only, and has no mesh VPN address (such as Tailscale’s) to open. Choose an address there with gooko-server listen.",
+    "服务端目前仅在本机监听，也没有可开放的组网地址（如 Tailscale）。请在那台电脑上运行 gooko-server listen 指定监听地址。",
   );
 
 export interface NetworkOpening {

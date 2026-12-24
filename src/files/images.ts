@@ -61,7 +61,7 @@ export async function squareAvatarPng(file: string): Promise<Buffer> {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT")
       throw clientError(
-        "The computer running Gooko needs ffmpeg to use this image. A square PNG of at most 512 px works without it",
+        "The computer running Gooko needs ffmpeg to use this image. A square PNG of at most 512 px works without it.",
         "运行 Gooko 的电脑需要安装 ffmpeg 才能处理这张图片；不超过 512 像素的正方形 PNG 可以直接用",
       );
     throw clientError("This image can’t be used as an avatar", "这张图片无法用作头像");

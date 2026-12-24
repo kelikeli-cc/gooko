@@ -367,7 +367,7 @@ function cardWords(language: ClientLanguage | undefined, zone: string) {
   const whole = (text: string) => {
     const shown = CONFIRMATION_FACT_CHARS - 60;
     if (text.length <= CONFIRMATION_FACT_CHARS) return text;
-    return `${cut(text, shown)} ${say(`(${text.length} characters in all, the first ${shown} shown)`, `（共 ${text.length} 字，只显示了前 ${shown} 字）`)}`;
+    return `${cut(text, shown)}${say(` (${text.length} characters in all, the first ${shown} shown)`, `（共 ${text.length} 字，仅显示前 ${shown} 字）`)}`;
   };
   /** One line on its own, or full sentences one after the other. */
   const prose = (parts: readonly (string | false | undefined)[]) => {
@@ -406,8 +406,8 @@ function cardWords(language: ClientLanguage | undefined, zone: string) {
     },
     deleteEvent(event: MacEvent, following: boolean): Confirmation {
       const reach = following
-        ? say("This one and all later ones are deleted", "这一次和之后的都会删除")
-        : say("Only this one is deleted, not the other repeats", "只删除这一次，其他重复的保留");
+        ? say("This one and all later ones are deleted", "这一次及之后的重复日程都会删除")
+        : say("Only this one is deleted, not the other repeats", "只删除这一次，其余重复日程保留");
       return {
         question: say(`Delete the event ${quoted(event.title)}?`, `删除日程${quoted(event.title)}？`),
         context: prose([event.repeats && reach, event.attendees.length > 0 && told]),
@@ -437,8 +437,8 @@ function cardWords(language: ClientLanguage | undefined, zone: string) {
       ].filter(Boolean);
       const reach =
         change.following || change.repeat
-          ? say("This one and all later ones are changed", "这一次和之后的都会修改")
-          : say("Only this one is changed, not the other repeats", "只修改这一次，其他重复的不变");
+          ? say("This one and all later ones are changed", "这一次及之后的重复日程都会修改")
+          : say("Only this one is changed, not the other repeats", "只修改这一次，其余重复日程不变");
       return {
         question: say(`Change the event ${quoted(event.title)}?`, `修改日程${quoted(event.title)}？`),
         context: prose([event.repeats && reach, told]),
