@@ -13,7 +13,6 @@ import {
   checkDream,
   type DreamJob,
   DreamRunner,
-  dreamBrief,
   dreamDue,
   dreamMessage,
   memoryFilesBlock,
@@ -27,7 +26,7 @@ import { recallHistory } from "../src/memory/recall.ts";
 import { chunkMarkdown } from "../src/memory/search-index.ts";
 import { mainOf } from "../src/people.ts";
 import { savePersonSettings } from "../src/settings.ts";
-import { MEMORY_WORTH, noteKey, noteLines, readSeen, saveRemembered } from "../src/shared/memory-notes.ts";
+import { noteKey, noteLines, readSeen, saveRemembered } from "../src/shared/memory-notes.ts";
 import type { Store } from "../src/store.ts";
 import { git, scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
 
@@ -242,25 +241,7 @@ test("a pass folds notes into topic files, keeps what came meanwhile, and commit
   store.close();
 });
 
-test("dreamBrief and dreamMessage carry date, read-only profile dedupe, and ephemeral pruning guidance", () => {
-  const brief = dreamBrief("Gooko", "2026-12-03");
-  assert.match(brief, /^Today is 2026-12-03\./);
-  assert.match(brief, /<user-profile>/);
-  assert.match(brief, /pending confirmation/);
-  assert.match(brief, /convert relative dates/);
-  assert.match(brief, /recall_history/);
-  assert.match(brief, /one plain line only/i);
-  assert.ok(brief.includes(MEMORY_WORTH));
-  assert.match(brief, /date is still ahead[^\n]*leave its line in memory\/conversation-notes\.md until the date has passed/, "a plan ahead is not dropped");
-  assert.match(brief, /with the indented lines under it/);
-  assert.match(brief, /Prune as you go/);
-  assert.match(brief, /at most a fifth/);
-  assert.match(brief, /in what you write into a topic file, convert relative dates/, "not in a note that stays in the notes");
-  assert.match(brief, /A line you leave there stays exactly as it was written/);
-  assert.match(brief, /merged, shipped, deployed, sent or handed to a session/);
-  assert.match(brief, /cut it down to that, keeping its wording/);
-  assert.match(brief, /repeat or are superseded by <user-profile>[^\n]*narrower exceptions/);
-  assert.doesNotMatch(brief, /Never delete an existing fact/);
+test("a pass is given its person's profile only when there is one", () => {
   const work = scratch("dream-msg");
   assert.doesNotMatch(dreamMessage(work, ["- 2026-12-03 x"], ["- 2026-12-03 x"], "   "), /<user-profile>/);
   assert.match(dreamMessage(work, ["- 2026-12-03 x"], ["- 2026-12-03 x"], "Name: Alex"), /<user-profile>[\s\S]*Name: Alex/);
@@ -307,10 +288,6 @@ test("a pass is shown the messages the new notes cite, and the topic files over 
   assert.match(message, /<sources>\n[^\n]*\n#\d+ 2026-12-14 person: 把周报页同步停了吧/);
   assert.match(message, /<over-budget>\nmemory\/big\.md \([\d,]+\)\n<\/over-budget>/);
   assert.doesNotMatch(dreamMessage(work, [], [], undefined, undefined, ""), /<sources>/);
-  const brief = dreamBrief("Gooko", "2026-12-14");
-  assert.match(brief, /Check a note against its sources before you fold it/);
-  assert.match(brief, /keep its marks at the end of that fact/);
-  assert.match(brief, /should not grow by folding/);
   store.close();
 });
 

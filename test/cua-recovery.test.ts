@@ -1,7 +1,7 @@
 // The managed browser's recovery from what cua-driver does to it (src/browser-control.ts), the driver answers read the
 // same way for both controllers (src/computer-errors.ts), the session every call carries (src/computer-sessions.ts) and
 // the arguments the driver is started with (src/mcp-stdio.ts). Driver answers below are the shapes cua-driver 0.78 sent
-// on the wire; `pnpm test:cua-live` runs the same paths against a real driver.
+// on the wire; `node scripts/cua-live-check.mjs` runs the same paths against a real driver.
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

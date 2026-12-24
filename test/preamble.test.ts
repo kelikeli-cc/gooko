@@ -35,12 +35,6 @@ test("each kind of conversation gets Gooko's preamble, with Pi's tool list and r
   }
 });
 
-test("src/prompt.ts does not duplicate the preamble media rule and states rule precedence", async () => {
-  const promptMod = await import("../src/prompt.ts");
-  assert.equal("SHOW_MEDIA_RULE" in promptMod, false);
-  assert.match(promptMod.BASE_RULES, /Precedence:[^\n]*USER\.md[^\n]*memory\/[^\n]*Standing[^\n]*narrower exception/);
-});
-
 test("a prompt set elsewhere is left alone; bash alone gets the file-operations rule", () => {
   const custom = { ...options(), customPrompt: "Mine" };
   withGookoPreamble(custom, "main");

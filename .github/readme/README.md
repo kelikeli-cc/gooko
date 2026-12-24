@@ -7,7 +7,7 @@
 ```bash
 pnpm demo --ios                # English
 pnpm demo --lang zh-CN --ios   # Chinese; without --ios, the desktop app alone
-pnpm demo:clean                # when done: deletes the demo's data and its simulator
+pnpm demo --clean              # when done: deletes the demo's data and its simulator
 ```
 
 Choose **Get started** in the window that opens. The story starts over with each `pnpm demo`, times included, so take

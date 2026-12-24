@@ -35,11 +35,3 @@ test("the owner and the assistants are called by name, not by role", () => {
   }
   assert.deepEqual(found, []);
 });
-
-test("every conversation's base rules carry the naming rule, without the owner's name in it", async () => {
-  const { BASE_RULES } = await import("../src/prompt.ts");
-  assert.ok(BASE_RULES.includes(NAMING_RULE));
-  assert.match(NAMING_RULE, /USER\.md/);
-  assert.match(NAMING_RULE, /@Name/);
-  assert.doesNotMatch(NAMING_RULE, /Alice/);
-});

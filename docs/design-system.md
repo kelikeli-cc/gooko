@@ -1,7 +1,7 @@
 # Design system
 
 How the desktop app looks and moves, for anyone changing its interface. `scripts/guard.mjs` and
-`pnpm i18n:check` check what can be checked; the rest is for review. Some older screens don't follow every rule
+`pnpm i18n check` check what can be checked; the rest is for review. Some older screens don't follow every rule
 yet: bring a screen in line when you work on it, and don't copy what doesn't.
 
 ## 1. Tone and layout
@@ -165,7 +165,7 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
   and beginner-friendly, following `docs/i18n.md`, `apps/desktop/src/locales/glossary.json`, and
   `.agents/skills/gooko-i18n/SKILL.md`. Settings page and section headings use `<SettingsPageHeader>` and
   `<SettingsSectionHeader>` (`apps/desktop/src/views/settings/SettingsHeader.tsx`). English uses the typographic
-  apostrophe (’) and ellipsis (…); `pnpm i18n:check` refuses a straight apostrophe.
+  apostrophe (’) and ellipsis (…); `pnpm i18n check` refuses a straight apostrophe.
 - The marks beside links keep their brands’ colors, in their own block at the end of `styles/tokens.css`.
 - A file is shown by one mark everywhere (`FileMark` in `apps/desktop/src/components/LinkBrandIcon.tsx`): an
   outline in its kind's color. The shapes are `src/shared/file-icons.json`, which iOS draws too; which kind gets which

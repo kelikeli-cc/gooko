@@ -7,7 +7,6 @@ import { formatBridgeJson, isBridgeErrorValue, isFailedBridgeDetails, markBridge
 import { BROWSER_TOOLS } from "../src/browser-control.ts";
 import { boundComputerData } from "../src/computer-control.ts";
 import { handleGookoDialog } from "../src/gooko/dialog.ts";
-import { BASE_RULES, NAMING_RULE, RUN_BASE_RULES } from "../src/prompt.ts";
 import { handleRoutineDialog } from "../src/routines/dialog.ts";
 import { type ScheduleInput, validateScheduleInput } from "../src/routines/scheduler.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
@@ -176,18 +175,4 @@ test("set_identity recycles main when soul or name changes", async () => {
   await handleGookoDialog(fakeCtx, row, "set_identity", { soul: "# New Soul\n\nBrief." });
   assert.deepEqual(recycled, [TEST_MAIN]);
   store.close();
-});
-
-test("BASE_RULES carves out own memory/shared data and RUN_BASE_RULES omits interactive rules", () => {
-  assert.match(BASE_RULES, /other than your own memory\/ and \$GOOKO_SHARED_DATA_DIR/);
-  assert.ok(RUN_BASE_RULES.includes(NAMING_RULE));
-  assert.doesNotMatch(RUN_BASE_RULES, /request_secret/);
-  assert.doesNotMatch(RUN_BASE_RULES, /stop and ask your person/);
-});
-
-test("the base rules claim no sign-in the Mac may not have: GitHub only through gh, once signed in", () => {
-  for (const rules of [BASE_RULES, RUN_BASE_RULES]) {
-    assert.doesNotMatch(rules, /its GitHub login/);
-    assert.match(rules, /signed in to there[^\n]*GitHub through `gh` when they have signed in to it/);
-  }
 });

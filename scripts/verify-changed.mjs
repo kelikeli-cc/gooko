@@ -11,7 +11,7 @@
 // run (the iOS tests off a Mac) is listed as not verified and does not fail the run: nobody here could fix that.
 
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -61,6 +61,57 @@ const IOS = [
   "scripts/i18n.mjs",
 ];
 
+/** Stands among the changed paths for another version of Pi in package.json: what runs on it has every check it can have. */
+const PI = "@earendil-works/";
+
+/**
+ * The behaviour scenarios (test/parity/<area>.test.ts) and what each is about. All of them take about ten minutes, so a
+ * change to the engine runs the areas of the parts it touches, and always the everyday ones. A part no area names runs all.
+ */
+export const PARITY = {
+  turns: ["cache-warmer", "channel", "compile-cache", "core", "read", "run", "session"].map((part) => `src/agent/${part}.ts`),
+  queue: ["src/agent/message-queue.ts"],
+  stop: ["src/agent/run.ts"],
+  ask: ["src/agent/rests.ts"],
+  background: ["src/agent/tool-calls.ts"],
+  compaction: ["src/agent/compaction.ts", "src/agent/compactor.ts"],
+  delegation: ["src/agent/announce.ts", "src/agent/notes.ts"],
+  files: ["src/agent/images.ts"],
+  isolation: ["src/agent/process.ts", "src/agent/start.ts"],
+  mcp: ["src/agent/coming-tools.ts", "src/agent/durable-tools.ts", "src/agent/loadout.ts", "src/agent/output-schema.ts", "src/agent/toolbox.ts"],
+  memory: ["src/agent/compaction.ts", "src/agent/notes.ts"],
+  model: ["src/agent/model-choice.ts", "src/agent/start-model.ts"],
+  "old-session": ["src/agent/import.ts", "src/agent/opened-store.ts", "src/agent/transcript.ts", "test/parity/old/"],
+  prompt: ["src/agent/instructions.ts", "src/agent/prompt.ts", "src/agent/requests.ts"],
+  proxy: ["src/agent/process.ts", "src/agent/start.ts"],
+  recovery: ["cut-off", "lock", "process", "rests", "worker"].map((part) => `src/agent/${part}.ts`).concat("test/parity/again.ts"),
+  retry: ["src/agent/answers.ts", "src/agent/retries.ts"],
+  settle: ["src/agent/bind-extensions.ts", "src/agent/boundaries.ts", "src/agent/run.ts"],
+  subagent: ["src/agent/nested-calls.ts"],
+};
+const PARITY_PATHS = ["src/agent/", "test/parity/", PI];
+const EVERYDAY = ["turns", "queue", "stop"];
+
+/** The areas of `PARITY` that `files` call for. */
+export function parityAreas(files) {
+  const every = Object.keys(PARITY);
+  const wanted = new Set();
+  for (const file of files.filter((path) => anyTouches([path], PARITY_PATHS))) {
+    const own = every.filter((area) => anyTouches([file], [...PARITY[area], `test/parity/${area}.test.ts`, `test/parity/golden/${area}.*`]));
+    if (own.length === 0) return every;
+    for (const area of file.startsWith("src/agent/") ? [...EVERYDAY, ...own] : own) wanted.add(area);
+  }
+  return every.filter((area) => wanted.has(area));
+}
+
+/** `pnpm test:parity`, or its command for some of the areas. */
+function parityCommand(files) {
+  const areas = parityAreas(files);
+  if (areas.length === Object.keys(PARITY).length) return "pnpm test:parity";
+  const { scripts } = JSON.parse(readFileSync(resolve(REPO_ROOT, "package.json"), "utf8"));
+  return scripts["test:parity"].replace("test/parity/*.test.ts", areas.map((area) => `test/parity/${area}.test.ts`).join(" "));
+}
+
 /** Dependencies and the toolchain: mise.toml pins the Node that runs everything and that the desktop app ships. */
 const ROOT_MANIFESTS = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "mise.toml"];
 
@@ -69,7 +120,7 @@ const CI_ITSELF = [".github/workflows/ci.yml", ".github/actions/", "scripts/veri
 
 /**
  * `paths`: what makes the check apply (none: always). `command`: what `pnpm verify:changed` runs for it (none: CI
- * only). `needs`: what the machine must have. `within`: on a machine that has it, another check already runs it.
+ * only), given what `changesSince` answers. `needs`: what the machine must have. `within`: on a machine that has it, another check already runs it.
  * `ci`: the output of CI's `plan` job that turns its job on, with the paths that count only there.
  */
 export const CHECKS = [
@@ -83,11 +134,11 @@ export const CHECKS = [
   {
     id: "e2e",
     // evals/: the behaviour benchmark's runner, whose live path test/e2e/evals-session.test.ts runs on the scripted model.
-    paths: [...STATEFUL, ...PROMPT, "test/e2e/", "test/fixtures/mock-anthropic.ts", "test/fixtures/lab-mcp.mjs", "evals/"],
+    paths: [...STATEFUL, ...PROMPT, PI, "test/e2e/", "test/fixtures/mock-anthropic.ts", "test/fixtures/lab-mcp.mjs", "evals/"],
     command: () => ["pnpm test:e2e"],
   },
-  // What a person and the model see, against what the engine before pi-durable did. About ten minutes, so CI leaves it out.
-  { id: "parity", paths: ["src/agent/", "test/parity/"], command: () => ["pnpm test:parity"] },
+  // What a person and the model see, against what the engine before pi-durable did. Up to ten minutes, so CI leaves it out.
+  { id: "parity", paths: PARITY_PATHS, command: ({ files }) => [parityCommand(files)] },
   { id: "tear", paths: [...STATEFUL, "test/models/"], command: () => ["pnpm test:tear"], needs: "bun" },
   {
     id: "scroll",
@@ -164,6 +215,7 @@ function changesSince(base) {
       .split("\0")
       .filter(Boolean);
   const files = new Set([...paths(["diff", "--name-only", "--no-renames", "-z", mergeBase]), ...paths(["ls-files", "--others", "--exclude-standard", "-z"])]);
+  if (files.has("package.json") && git(["diff", "-U0", mergeBase, "--", "package.json"]).match(/^\+\s*"@earendil-works\//m)) files.add(PI);
   return { ref, mergeBase, ahead: mergeBase !== head, files: [...files].sort() };
 }
 

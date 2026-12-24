@@ -15,9 +15,9 @@ falls back to their base key).
 Add or change the English in `en.json`, the Chinese in `zh-CN.json` (it is kept complete), then:
 
 ```bash
-pnpm i18n:gen            # regenerates params.d.ts for compile-time {placeholder} safety in useT()
-pnpm i18n:check          # Desktop locales, params.d.ts, Electron main-text, Server src/, and iOS strings + Swift call sites
-pnpm i18n:sort           # puts every locale in en.json's key order
+pnpm i18n gen            # regenerates params.d.ts for compile-time {placeholder} safety in useT()
+pnpm i18n check          # Desktop locales, params.d.ts, Electron main-text, Server src/, and iOS strings + Swift call sites
+pnpm i18n sort           # puts every locale in en.json's key order
 ```
 
 ## Adding a language
@@ -25,7 +25,7 @@ pnpm i18n:sort           # puts every locale in en.json's key order
 1. `node scripts/i18n.mjs missing ja --json > /tmp/ja-batch.json` (from the repository root) gives every key to
    translate, with the glossary (`--from zh-CN` adds the Chinese beside the English).
 2. Translate it with any tool or by hand: fill in each item's `text`, or write `{"translations": [{"id", "text"}]}`
-   or `{"key": "text"}`. `pnpm i18n:merge ja /tmp/ja-out.json` checks every `{placeholder}` and writes `ja.json` in
+   or `{"key": "text"}`. `pnpm i18n merge ja /tmp/ja-out.json` checks every `{placeholder}` and writes `ja.json` in
    key order.
 3. In `apps/desktop/src/i18n.ts`, import `./locales/ja.json` and add it to `LANGUAGES` with the language's name in
    itself.

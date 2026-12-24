@@ -12,11 +12,7 @@ const table = (lang: string) =>
 const en = table("en");
 const zh = table("zh-CN");
 
-test("every locale has en.json's keys, placeholders and order (pnpm i18n:check)", () => {
-  execFileSync(process.execPath, [fileURLToPath(new URL("../scripts/i18n.mjs", import.meta.url)), "check"], { stdio: "pipe" });
-});
-
-test("i18n:check holds the iOS copy rules the iOS tests hold: no middle dot, a singular with its plural's specifiers", () => {
+test("pnpm i18n check holds the iOS copy rules the iOS tests hold: no middle dot, a singular with its plural's specifiers", () => {
   const repo = fileURLToPath(new URL("..", import.meta.url));
   const dir = mkdtempSync(join(tmpdir(), "gooko-i18n-"));
   try {

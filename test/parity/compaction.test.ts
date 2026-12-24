@@ -7,7 +7,7 @@ import { SUMMARY_SYSTEM_PROMPT } from "../../extensions/long-term-summary.ts";
 import { personGookoDir } from "../../src/people.ts";
 import { localDate } from "../../src/shared/memory-notes.ts";
 import { systemText, type WireReply, type WireRequest } from "../fixtures/mock-anthropic.ts";
-import { gate, idle, inFolder, lastSaid, lives, settled, shown, status, unsent } from "./control.ts";
+import { gate, idle, inFolder, lives, settled, shown, status, unsent } from "./control.ts";
 import { type Stage, scenario } from "./parity.ts";
 
 const TIME = { timeout: 240_000 };

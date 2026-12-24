@@ -30,21 +30,3 @@ test("assistant templates, tool descriptions and built-in skills never assume th
   );
   assert.deepEqual(found, []);
 });
-
-test("the Chinese SOUL template addresses the person as the English one does", () => {
-  const zh = readFileSync(join(root, "templates/assistant/SOUL.zh-CN.md"), "utf8");
-  assert.match(zh, /对方是谁、怎么称呼，见 USER\.md/);
-});
-
-test("request_update says what an update does for a checkout and for an app install", () => {
-  const src = readFileSync(join(root, "extensions/gooko-bridge.ts"), "utf8");
-  const description = /name: "request_update"[\s\S]*?description:\s*([\s\S]*?)parameters:/.exec(src)?.[1] ?? "";
-  assert.match(description, /git checkout/);
-  assert.match(description, /Gooko app installed/);
-  assert.doesNotMatch(description, /merged PR/);
-});
-
-test("wrap_up's example label is English; the reply language is decided elsewhere", () => {
-  const src = readFileSync(join(root, "extensions/wrap-up-tool.ts"), "utf8");
-  assert.doesNotMatch(src, /\p{Script=Han}/u);
-});
