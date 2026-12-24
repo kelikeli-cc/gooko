@@ -107,6 +107,12 @@ test("humanizeGookoUris restores paths for clipboard outside code blocks", () =>
   assert.equal(htmlHuman, '<img src="/tmp/shot (1).png" />');
 });
 
+test("a destination on the next line of a blockquote is rewritten, not the `>` in front of it", () => {
+  const md = ["> ![shot](", "> /tmp/a.png)", ">", "> [bad](", "> gooko://pair#secret)", ">", "> [r1]:", "> /tmp/a.png"].join("\n");
+  const res = rewriteMarkdownTargets(md, (hit) => (hit.gookoUri ? { kind: "drop" } : { kind: "file", file: fileA }));
+  assert.equal(res.text, ["> ![shot](", `> gooko://files/${ID_A})`, ">", "> [bad](", "> #)", ">", "> [r1]:", `> gooko://files/${ID_A}`].join("\n"));
+});
+
 test("adversarial gooko:// bypasses, blockquote HTML offset drift, and complex CommonMark labels", () => {
   const md = [
     "<gooko://pair#secret>",

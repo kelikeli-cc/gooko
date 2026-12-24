@@ -1,6 +1,6 @@
 // AST-based Markdown target extraction and rewriting built on `mdast-util-from-markdown` (same CommonMark/micromark
 // parser as Desktop's Streamdown). Preserves code blocks, inline code, tables, blockquotes, and `#L10-L20` fragments.
-import { fromMarkdown } from "mdast-util-from-markdown";
+import { fromMarkdown, type Handle } from "mdast-util-from-markdown";
 import { type ParsedGookoUri, parseGookoUri } from "../shared/gooko-uri.ts";
 import { isLocalTarget, unwrapTarget } from "../shared/local-target.ts";
 import { FILE_ID_RE, type FileObject } from "./types.ts";
@@ -64,6 +64,11 @@ interface MdastNode {
   readonly children?: readonly MdastNode[];
 }
 
+interface Span {
+  readonly start: number;
+  readonly end: number;
+}
+
 function decodeHtmlEntities(input: string): string {
   if (!input.includes("&")) return input;
   return input.replace(/&(#x[0-9a-f]+|#[0-9]+|colon|amp|lt|gt|quot|apos);/gi, (full, body: string) => {
@@ -84,150 +89,14 @@ function decodeHtmlEntities(input: string): string {
   });
 }
 
-/** Finds an exact-length closing backtick run starting at `from` (CommonMark §6.1). */
-function findMatchingBackticks(source: string, from: number, end: number, count: number): number {
-  let i = from;
-  while (i < end) {
-    if (source[i] === "`") {
-      let run = 0;
-      while (i + run < end && source[i + run] === "`") run += 1;
-      if (run === count) return i + run;
-      i += run;
-      continue;
-    }
-    i += 1;
-  }
-  return -1;
-}
-
-/**
- * Finds the exact destination span `[start, end)` inside an inline `[label](dest ...)` or `![alt](dest ...)` node slice.
- * Uses `children` end offsets when available so nested images (`[![img](a "title ]")](b)`) and inline HTML
- * (`[<span title="]">x</span>](a)`) never confuse the closing `]` search.
- */
-function findInlineDestinationSpan(
-  source: string,
-  nodeStart: number,
-  nodeEnd: number,
-  children?: readonly MdastNode[],
-): { readonly start: number; readonly end: number } | undefined {
-  let openParen = -1;
-  if (children && children.length > 0) {
-    const lastChildEnd = children.at(-1)?.position?.end?.offset;
-    if (typeof lastChildEnd === "number" && lastChildEnd >= nodeStart && lastChildEnd < nodeEnd) {
-      let k = lastChildEnd;
-      while (k < nodeEnd && source[k] !== "]") k += 1;
-      if (source[k] === "]" && source[k + 1] === "(") openParen = k + 1;
-    }
-  }
-
-  if (openParen === -1) {
-    let i = nodeStart;
-    if (source[i] === "!") i += 1;
-    if (source[i] !== "[") return undefined;
-    let depth = 0;
-    while (i < nodeEnd) {
-      const ch = source[i]!;
-      if (ch === "\\") {
-        i += 2;
-        continue;
-      }
-      if (ch === "`") {
-        let ticks = 0;
-        while (i + ticks < nodeEnd && source[i + ticks] === "`") ticks += 1;
-        const afterClose = findMatchingBackticks(source, i + ticks, nodeEnd, ticks);
-        i = afterClose !== -1 ? afterClose : i + ticks;
-        continue;
-      }
-      if (ch === "[") depth += 1;
-      else if (ch === "]") {
-        depth -= 1;
-        if (depth === 0) {
-          i += 1;
-          break;
-        }
-      }
-      i += 1;
-    }
-    if (depth !== 0 || source[i] !== "(") return undefined;
-    openParen = i;
-  }
-
-  let i = openParen + 1;
-  while (i < nodeEnd && /\s/.test(source[i]!)) i += 1;
-  const destStart = i;
-  if (destStart >= nodeEnd || source[destStart] === ")") return undefined;
-
-  if (source[destStart] === "<") {
-    let j = destStart + 1;
-    while (j < nodeEnd) {
-      if (source[j] === "\\") {
-        j += 2;
-        continue;
-      }
-      if (source[j] === ">") return { start: destStart, end: j + 1 };
-      j += 1;
-    }
-    return undefined;
-  }
-
-  let parenDepth = 0;
-  let j = destStart;
-  while (j < nodeEnd) {
-    const ch = source[j]!;
-    if (ch === "\\") {
-      j += 2;
-      continue;
-    }
-    if (ch === "(") parenDepth += 1;
-    else if (ch === ")") {
-      if (parenDepth === 0) break;
-      parenDepth -= 1;
-    } else if (/\s/.test(ch)) {
-      break;
-    }
-    j += 1;
-  }
-  return j > destStart ? { start: destStart, end: j } : undefined;
-}
-
-/** Finds the exact destination span `[start, end)` inside a reference definition `[label]: dest "title"`. */
-function findDefinitionDestinationSpan(source: string, nodeStart: number, nodeEnd: number): { readonly start: number; readonly end: number } | undefined {
-  let i = nodeStart;
-  while (i < nodeEnd && source[i] !== "[") i += 1;
-  if (i >= nodeEnd) return undefined;
-  i += 1;
-  while (i < nodeEnd) {
-    if (source[i] === "\\") {
-      i += 2;
-      continue;
-    }
-    if (source[i] === "]") {
-      i += 1;
-      break;
-    }
-    i += 1;
-  }
-  if (source[i] !== ":") return undefined;
-  i += 1;
-  while (i < nodeEnd && /\s/.test(source[i]!)) i += 1;
-  const destStart = i;
-  if (destStart >= nodeEnd) return undefined;
-  if (source[destStart] === "<") {
-    let j = destStart + 1;
-    while (j < nodeEnd) {
-      if (source[j] === "\\") {
-        j += 2;
-        continue;
-      }
-      if (source[j] === ">") return { start: destStart, end: j + 1 };
-      j += 1;
-    }
-    return undefined;
-  }
-  let j = destStart;
-  while (j < nodeEnd && !/\s/.test(source[j]!)) j += 1;
-  return j > destStart ? { start: destStart, end: j } : undefined;
+/** The tree, and where the destination of each link, image and definition in it stands in the source (with its `<` `>`). */
+function parseWithDestinations(markdown: string): { readonly tree: MdastNode; readonly destinations: ReadonlyMap<object, Span> } {
+  const destinations = new Map<object, Span>();
+  const note: Handle = function (token) {
+    destinations.set(this.stack.at(-1)!, { start: token.start.offset, end: token.end.offset });
+  };
+  const tree = fromMarkdown(markdown, { mdastExtensions: [{ enter: { resourceDestination: note, definitionDestination: note } }] });
+  return { tree, destinations };
 }
 
 /** A target the server may rewrite: a path on the host, or a `gooko:` link the model wrote. Undefined for any other. */
@@ -319,7 +188,7 @@ function scanHtmlSliceTargets(source: string, sliceStart: number, sliceEnd: numb
  */
 export function extractMarkdownTargets(markdown: string): MarkdownTargetHit[] {
   if (!markdown || !FAST_PATH_RE.test(markdown)) return [];
-  const tree: MdastNode = fromMarkdown(markdown);
+  const { tree, destinations } = parseWithDestinations(markdown);
   const imageRefIds = new Set<string>();
   const collectImageRefs = (node: MdastNode): void => {
     if (node.type === "imageReference" && typeof node.identifier === "string") {
@@ -350,39 +219,17 @@ export function extractMarkdownTargets(markdown: string): MarkdownTargetHit[] {
           });
         }
       } else {
-        const span = findInlineDestinationSpan(markdown, start, end, node.children);
-        if (span) {
-          const rawSlice = markdown.slice(span.start, span.end);
-          // Use mdast's decoded `node.url` so entity/escape obfuscations (`gooko&#58;//...`, `\(`) are always caught.
-          const semanticTarget = typeof node.url === "string" ? node.url : unwrapTarget(rawSlice);
-          const found = rewritable(semanticTarget);
-          if (found) {
-            hits.push({
-              ...found,
-              role: node.type === "image" ? "markdown_media" : "markdown_file",
-              start: span.start,
-              end: span.end,
-              syntax: "markdown",
-            });
-          }
-        }
+        const span = destinations.get(node);
+        // mdast's decoded `node.url`, so entity/escape obfuscations (`gooko&#58;//...`, `\(`) are always caught.
+        const found = span && rewritable(node.url ?? "");
+        if (found) hits.push({ ...found, role: node.type === "image" ? "markdown_media" : "markdown_file", ...span, syntax: "markdown" });
       }
-    } else if (node.type === "definition" && typeof start === "number" && typeof end === "number") {
-      const span = findDefinitionDestinationSpan(markdown, start, end);
-      if (span) {
-        const rawSlice = markdown.slice(span.start, span.end);
-        const semanticTarget = typeof node.url === "string" ? node.url : unwrapTarget(rawSlice);
-        const found = rewritable(semanticTarget);
-        if (found) {
-          const isImg = typeof node.identifier === "string" && imageRefIds.has(node.identifier.toLowerCase());
-          hits.push({
-            ...found,
-            role: isImg ? "markdown_media" : "markdown_file",
-            start: span.start,
-            end: span.end,
-            syntax: "markdown",
-          });
-        }
+    } else if (node.type === "definition") {
+      const span = destinations.get(node);
+      const found = span && rewritable(node.url ?? "");
+      if (found) {
+        const isImg = typeof node.identifier === "string" && imageRefIds.has(node.identifier.toLowerCase());
+        hits.push({ ...found, role: isImg ? "markdown_media" : "markdown_file", ...span, syntax: "markdown" });
       }
     } else if (node.type === "html" && typeof start === "number" && typeof end === "number") {
       scanHtmlSliceTargets(markdown, start, end, hits);
