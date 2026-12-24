@@ -12,7 +12,9 @@ import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { WebSocket } from "ws";
+import { gookoHome, instanceId } from "../../src/home.ts";
 import { PROTOCOL_VERSION } from "../../src/protocol.ts";
+import { defaultReaperPorts } from "../../src/reaper.ts";
 import { startModel } from "./model.ts";
 import { demoPlaces, seedDemo } from "./seed.ts";
 import { type DemoLanguage, story } from "./story.ts";
@@ -49,14 +51,27 @@ function simulator(): string | undefined {
     .find((device) => device.name === SIMULATOR)?.udid;
 }
 
+/** Neither erasing nor deleting is sure to work on a simulator that is on. */
+function shutDown(udid: string): void {
+  try {
+    simctl("shutdown", udid);
+  } catch {
+    // Off already.
+  }
+}
+
 if (options.clean) {
   rmSync(base, { recursive: true, force: true });
   if (process.platform === "darwin") {
+    let udid: string | undefined;
     try {
-      const udid = simulator();
-      if (udid) simctl("delete", udid);
+      udid = simulator();
     } catch {
       // No Xcode: there was no simulator either.
+    }
+    if (udid) {
+      shutDown(udid);
+      simctl("delete", udid);
     }
   }
   console.log("The demo is gone.");
@@ -90,19 +105,29 @@ for (const name of Object.keys(process.env)) if (!(name in demoEnv)) delete proc
 Object.assign(process.env, demoEnv);
 
 const children: ChildProcess[] = [];
-const stop = (code = 0): never => {
-  for (const child of children) {
-    // The whole group: the server's Pi processes and Electron's helpers go with them. Nothing here is worth a clean end.
+const killAll = (pids: readonly (number | undefined)[]) => {
+  for (const pid of pids) {
     try {
-      if (child.pid) process.kill(-child.pid, "SIGKILL");
+      if (pid) process.kill(pid, "SIGKILL");
     } catch {}
   }
+};
+let stopping = false;
+const stop = async (code = 0): Promise<void> => {
+  if (stopping) return;
+  stopping = true;
+  // Whole groups: Electron's helpers go with it. Nothing here is worth a clean end.
+  killAll(children.map((child) => child.pid && -child.pid));
+  // A Pi process and a background command are groups of their own: found by the mark of this demo's server.
+  const instance = instanceId(gookoHome({ GOOKO_HOME: places.home }));
+  const left = await defaultReaperPorts().listProcesses();
+  killAll(left.filter((process) => process.instance === instance).map((process) => process.pid));
   process.exit(code);
 };
-for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => stop());
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => void stop());
 process.on("uncaughtException", (error) => {
   console.error(error);
-  stop(1);
+  void stop(1);
 });
 
 console.log("Making up the data…");
@@ -122,9 +147,10 @@ const server = spawn("/bin/sh", ["-c", 'exec "$0" src/main.ts > "$1" 2>&1', proc
 });
 children.push(server);
 server.on("exit", () => {
+  if (stopping) return;
   console.error(readFileSync(log, "utf8").split("\n").slice(-20).join("\n"));
   console.error(`demo: the server stopped (${log})`);
-  stop(1);
+  void stop(1);
 });
 
 const credential = join(places.home, "server", "local.json");
@@ -168,17 +194,19 @@ delete appEnv.GOOKO_DEV_URL;
 const appArgs = [".", `--user-data-dir=${places.window}`, `--lang=${language}`, "-AppleLanguages", `(${systemLanguage})`];
 const app = spawn(join(desktop, "node_modules", ".bin", "electron"), appArgs, { cwd: desktop, env: appEnv, detached: true, stdio: "ignore" });
 children.push(app);
-app.on("exit", () => stop());
+app.on("exit", () => void stop());
 console.log(`The desktop app is open: choose “${language === "zh-CN" ? "开始使用" : "Get started"}” and it connects to the demo.`);
 
 if (options.ios) {
   console.log("Building the iOS app (a few minutes the first time)…");
-  const udid = simulator() ?? simctl("create", SIMULATOR, SIMULATOR_TYPE);
-  try {
-    simctl("boot", udid);
-  } catch {
-    // Already on.
+  const existing = simulator();
+  const udid = existing ?? simctl("create", SIMULATOR, SIMULATOR_TYPE);
+  if (existing) {
+    // The app in it is paired with the demo before this one, which is gone; its Keychain outlives the app.
+    shutDown(existing);
+    simctl("erase", existing);
   }
+  simctl("boot", udid);
   simctl("bootstatus", udid);
   simctl("spawn", udid, "defaults", "write", "Apple Global Domain", "AppleLanguages", "-array", systemLanguage);
   simctl("spawn", udid, "defaults", "write", "Apple Global Domain", "AppleLocale", language === "zh-CN" ? "zh_CN" : "en_US");

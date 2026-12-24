@@ -31,6 +31,12 @@ function serverCopy(path: string, build: number, version = "0.4.0") {
 }
 const buildAt = (path: string) => (JSON.parse(readFileSync(join(path, "server", "release.json"), "utf8")) as { build: number }).build;
 
+/** The server's copy in `from` as a published package, with its SHA-256 file. */
+function pack(archive: string, from: string) {
+  execFileSync("tar", ["-C", from, "-czf", archive, "gooko-server"]);
+  writeFileSync(`${archive}.sha256`, `${createHash("sha256").update(readFileSync(archive)).digest("hex")}  ${basename(archive)}\n`);
+}
+
 /** A published release 0.4.0+301 and a machine that runs 0.4.0+300. */
 function setup(name: string, platform = "linux-x64") {
   const root = scratch(name);
@@ -38,9 +44,7 @@ function setup(name: string, platform = "linux-x64") {
   mkdirSync(published, { recursive: true });
   serverCopy(join(root, "build", "gooko-server"), 301);
   for (const target of ["linux-x64", "linux-arm64"]) {
-    const archive = join(published, serverPackageName(target));
-    execFileSync("tar", ["-C", join(root, "build"), "-czf", archive, "gooko-server"]);
-    writeFileSync(`${archive}.sha256`, `${createHash("sha256").update(readFileSync(archive)).digest("hex")}  ${basename(archive)}\n`);
+    pack(join(published, serverPackageName(target)), join(root, "build"));
   }
   const release = () => serverFeed({ dir: published, version: "0.4.0", build: 301, asset: (file) => `${RELEASES}/${file}` });
   const { feed } = release();
@@ -61,7 +65,7 @@ function setup(name: string, platform = "linux-x64") {
     },
     smoke: async (_node, _dir, id) => void smoked.push(id),
   });
-  return { published, release, feed, installed, source, asked, smoked };
+  return { root, published, release, feed, installed, source, asked, smoked };
 }
 
 test("a standalone server updates to what a release publishes for its machine, and can go back", async () => {
@@ -117,11 +121,15 @@ test("a feed that would download without https, or without a checksum to hold th
 });
 
 test("a release is not published with a machine's package missing or swapped", () => {
-  const { release, published } = setup("standalone-publish");
+  const { root, release, published } = setup("standalone-publish");
   const arm = join(published, serverPackageName("linux-arm64"));
   copyFileSync(join(published, serverPackageName("linux-x64")), arm);
   writeFileSync(`${arm}.sha256`, `${"0".repeat(64)}  ${basename(arm)}\n`);
   assert.throws(release, /linux-arm64\.tar\.gz is not the package/);
-  execFileSync("rm", [arm]);
+  // Left over from another build, and whole.
+  serverCopy(join(root, "older", "gooko-server"), 300);
+  pack(arm, join(root, "older"));
+  assert.throws(release, /linux-arm64\.tar\.gz holds 0\.4\.0\+300, not 0\.4\.0\+301/);
+  execFileSync("rm", [arm, `${arm}.sha256`]);
   assert.throws(release, /linux-arm64\.tar\.gz and its \.sha256 are missing/);
 });
