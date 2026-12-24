@@ -71,6 +71,7 @@ import { Jobs } from "./jobs/jobs.ts";
 import { KeepAwakeController } from "./keep-awake.ts";
 import { LeaseManager } from "./lease.ts";
 import { MacApps } from "./mac-apps/helper.ts";
+import { Machines } from "./machines/machines.ts";
 import { createMcpLive, type McpLive } from "./mcp/live.ts";
 import { devicesSnapshot } from "./members.ts";
 import { ModelAuthLive } from "./model-auth/live.ts";
@@ -156,6 +157,7 @@ export class Gooko {
   readonly #browsers: Browsers;
   readonly #computer: ComputerController;
   readonly #macApps: MacApps;
+  readonly machines: Machines;
   readonly hostActivity = new HostActivity();
   readonly #keepAwake = new KeepAwakeController();
   readonly #secrets: SecretVaults;
@@ -230,6 +232,7 @@ export class Gooko {
       },
     );
     this.#macApps = new MacApps(home);
+    this.machines = new Machines({ home, store, recycle: (id) => this.#host.recycle(id) });
     cleanFilesTmpDir(home);
     this.#secrets = options.secrets ?? new SecretVaults(home, store);
     // Retire pre-restart `update` cards before clients connect or timers arm (callbacks wire after boot init).
@@ -415,7 +418,7 @@ export class Gooko {
         return undefined;
       },
       ownMessage: (row, message) => this.tasks.personWrote(row, message),
-      dialog: (row, method, payload) => this.#dialog(row, method, payload),
+      dialog: (...call) => this.#dialog(...call),
       settled: (row, run) => this.#settled(row, run),
       stored: (row, entries) => this.#stored(row, entries),
       enrich: (row) => this.#enrichConversation(row),
@@ -645,8 +648,7 @@ export class Gooko {
         modelAuth: this.#modelAuth.manager,
         modelsReady: () => this.#firstModel.changed(),
         firstModel: this.#firstModel,
-        browser: this.#browsers.for(client.userId),
-        ...{ computer: this.#computer, macApps: this.#macApps },
+        ...{ browser: this.#browsers.for(client.userId), computer: this.#computer, macApps: this.#macApps, machines: this.machines },
         keepAwake: this.#keepAwake,
         secrets: this.#secrets.for(client.userId),
         syncingSessions: this.#syncingSessions,
@@ -872,6 +874,7 @@ export class Gooko {
     this.#mcp.login.stop();
     this.#modelAuth.stop();
     this.#keepAwake.stop();
+    this.machines.close();
     this.push.close();
     this.hostActivity.stop();
     await Promise.allSettled([
@@ -1050,7 +1053,7 @@ export class Gooko {
           activeRunSchedule: (runId) => this.#activeRuns.get(runId)?.schedule,
           sessionPort: (id) => this.#store.sessionPort(id, PORT_SPAN),
           projectSecrets: (userId, projectId) => this.#secrets.for(userId).projectGrants(projectId),
-          ...{ store: this.#store, macApps: this.#macApps },
+          ...{ store: this.#store, macApps: this.#macApps, machines: this.machines },
         },
         row,
       )
@@ -1117,12 +1120,11 @@ export class Gooko {
     if (runs.length > 0) notifyPushForStored({ home: this.#home, store: this.#store, push: this.push, row, runs });
   }
 
-  async #dialog(row: ConversationRow, method: string, payload: unknown): Promise<unknown> {
+  async #dialog(row: ConversationRow, ...call: [method: string, payload: unknown, signal: AbortSignal]): Promise<unknown> {
     return handleGookoDialog(
       {
         ...{ home: this.#home, store: this.#store, host: this.#host, computer: this.#computer, scheduler: this.#scheduler, activeRuns: this.#activeRuns },
-        ...{ browser: this.#browsers.for(row.userId), macApps: this.#macApps },
-        secrets: this.#secrets.for(row.userId),
+        ...{ browser: this.#browsers.for(row.userId), macApps: this.#macApps, machines: this.machines, secrets: this.#secrets.for(row.userId) },
         dreams: this.#upkeep.dreams,
         maxRunningSessions: this.#maxRunningSessions,
         wakeClaim: (id, piIdle) => this.#pump.handleWakeClaim(id, piIdle),
@@ -1142,8 +1144,7 @@ export class Gooko {
         onAssistantSent: (sender, target) => this.#batches.replied(sender, target),
       },
       row,
-      method,
-      payload,
+      ...call,
     );
   }
 }

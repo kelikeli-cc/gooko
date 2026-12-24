@@ -47,7 +47,7 @@ export interface HostHooks {
   /** A message the conversation's person typed themselves on one of their devices was admitted. */
   ownMessage?(row: ConversationRow, message: string): void;
   /** What one of Gooko's extensions asks the server (`host`, extensions/host.ts). */
-  dialog?(row: ConversationRow, method: string, payload: unknown): Promise<unknown>;
+  dialog?(row: ConversationRow, method: string, payload: unknown, signal: AbortSignal): Promise<unknown>;
   /**
    * A run of the conversation settled and everything it stored was projected. `fromSeq`: the projection's last seq when
    * the run started; `aborted` from Pi; `actors` / `abortedBy` identify who drove or stopped this run.

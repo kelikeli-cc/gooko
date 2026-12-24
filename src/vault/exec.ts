@@ -4,7 +4,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
-import { userEnv } from "../home.ts";
+import { userEnv } from "../login-path.ts";
 import { clipUtf8 } from "../utf8.ts";
 
 const MAX_OUTPUT_BYTES = 48 * 1024;

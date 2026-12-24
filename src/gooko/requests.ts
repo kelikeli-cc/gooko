@@ -18,6 +18,8 @@ import type { Jobs } from "../jobs/jobs.ts";
 import type { KeepAwakeController } from "../keep-awake.ts";
 import type { MacApps } from "../mac-apps/helper.ts";
 import { handleMacAppsRequest } from "../mac-apps/requests.ts";
+import type { Machines } from "../machines/machines.ts";
+import { handleMachineRequest } from "../machines/requests.ts";
 import type { McpLive } from "../mcp/live.ts";
 import { handleMcpRequest } from "../mcp/requests.ts";
 import type { McpLoginManager } from "../mcp.ts";
@@ -73,6 +75,7 @@ export interface GookoRequestContext {
   readonly browser: BrowserController;
   readonly computer: Pick<ComputerController, "install" | "grant">;
   readonly macApps: MacApps;
+  readonly machines: Machines;
   readonly keepAwake: KeepAwakeController;
   readonly secrets: SecretVault;
   readonly syncingSessions: Set<string>;
@@ -126,6 +129,7 @@ const AREAS: { readonly [A in Exclude<MethodArea, "connection">]: AreaHandler<A>
   mcp: (ctx, method, { params, client }) => handleMcpRequest(ctx, method, params, client),
   settings: handleSettingsRequest,
   macApps: handleMacAppsRequest,
+  machines: handleMachineRequest,
   push: handlePushRequest,
   secrets: (ctx, method, { params, key, client }) => handleSecretRequest(ctx, method, params, key, client),
 };
@@ -214,6 +218,7 @@ async function handleCoreRequest(ctx: GookoRequestContext, method: MethodsIn<"co
       const updated = ctx.store.renameDevice(id, name);
       if (!updated) throw clientError("Device not found, or it has already been removed", "找不到这台设备，或设备已被移除");
       ctx.renameDevice(id, updated.name);
+      ctx.machines.renamed(updated);
       return { device: updated, devices: ctx.devicesSnapshot() };
     }
     case "revoke_device": {

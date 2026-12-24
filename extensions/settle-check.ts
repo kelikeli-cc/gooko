@@ -6,6 +6,7 @@
 // counts as nothing found, and the session settles as it would have.
 import { randomUUID } from "node:crypto";
 import { convertToLlm, type ExtensionAPI, serializeConversation } from "@earendil-works/pi-coding-agent";
+import { CHANGING_BRIDGE_TOOLS } from "../src/shared/bridge-methods.ts";
 import { safeSlice } from "../src/shared/message-format.ts";
 import { THINKING_LEVELS, type ThinkingLevel } from "../src/shared/thinking.ts";
 import { type HostCall, logToHost } from "./host.ts";
@@ -41,7 +42,7 @@ const POINT_CHARS = 400;
  * Tools that change files or run commands. A run that called none of them only read and answered, and a question
  * answered from reading needs no check. `codemode` counts: its script may call any of them.
  */
-export const CHANGING_TOOLS: ReadonlySet<string> = new Set(["edit", "write", "bash", "codemode", "start_job", "run_with_secrets"]);
+export const CHANGING_TOOLS: ReadonlySet<string> = new Set(["edit", "write", "bash", "codemode", ...CHANGING_BRIDGE_TOOLS]);
 
 export type Verdict = { readonly verdict: "ok" } | { readonly verdict: "concern" | "blocker"; readonly points: readonly string[] };
 

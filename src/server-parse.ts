@@ -118,6 +118,8 @@ export function parseMessage(data: unknown): ClientMessage | undefined {
   }
   if (!value || typeof value !== "object") return undefined;
   switch (value.t) {
+    case "machine":
+      return isString(value.token, 200) && typeof value.on === "boolean" ? { t: "machine", token: value.token, on: value.on } : undefined;
     case "hello": {
       if (!isString(value.token, 200)) return undefined;
       const platform = parsePlatform(value.platform);
