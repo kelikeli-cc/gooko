@@ -592,7 +592,7 @@ export function createMainRuntime(deps: MainRuntimeDeps) {
     thirdPartyNotices: () => (app.isPackaged ? path.join(process.resourcesPath, "THIRD_PARTY_NOTICES.txt") : undefined),
     getWindow: () => win ?? undefined,
     copies: fileCopies,
-    macAppIcons: () => macAppIcons(app),
+    macAppIcons: () => macAppIcons(nativeImage),
   });
   const { net: updateNet, takeHostProxy } = createUpdateNet({ app, session });
   const updater = createDesktopUpdater({
