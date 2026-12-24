@@ -1,0 +1,56 @@
+{
+  "notes": {},
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "go on"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "bash",
+              "args": {
+                "command": "until [ -e go ]; do sleep 0.1; done; echo done",
+                "description": "Goes on"
+              },
+              "step": {
+                "verb": "say",
+                "target": "Goes on",
+                "activity": "command"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "Still running after <duration>, so it goes on in the background as <id 5>: the same process, not started again. It has no result yet.\nYou are told its exit code and last lines when it ends (it is stopped after 30m <duration>). Do not run it again or wait for it in bash: go on with work that does not depend on it; with none left, wait with job_status (wait_seconds) if it should end within minutes, or end your turn and say what you are waiting for.\nLog: <root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 6>/<id 5>.log\nNo output so far."
+        },
+        {
+          "id": "<id 7>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "It takes a while"
+            }
+          ],
+          "stop": {
+            "kind": "aborted"
+          }
+        }
+      ]
+    }
+  }
+}

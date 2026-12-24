@@ -1,0 +1,323 @@
+{
+  "notes": {},
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "compare them",
+          "files": [
+            {
+              "id": "<id 2>",
+              "name": "first.png",
+              "mediaType": "image/png",
+              "size": 76,
+              "width": 10,
+              "height": 20
+            },
+            {
+              "id": "<id 3>",
+              "name": "notes.txt",
+              "mediaType": "text/plain",
+              "size": 16
+            },
+            {
+              "id": "<id 4>",
+              "name": "second.png",
+              "mediaType": "image/png",
+              "size": 98,
+              "width": 30,
+              "height": 40
+            },
+            {
+              "id": "<id 5>",
+              "name": "paper.pdf",
+              "mediaType": "application/pdf",
+              "size": 45
+            },
+            {
+              "id": "<id 6>",
+              "name": "with a space & more.csv",
+              "mediaType": "text/csv",
+              "size": 8
+            }
+          ]
+        },
+        {
+          "id": "<id 7>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: <!--gooko:cmd parity-1-->"
+            }
+          ]
+        },
+        {
+          "id": "<id 8>",
+          "kind": "user",
+          "text": "read the notes"
+        },
+        {
+          "id": "<id 9>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 10>",
+              "name": "read",
+              "args": {
+                "path": "<root>/sessions/lab-project-title-lab-lab-session-<id 11>/attachments/notes-4eda90a7.txt"
+              },
+              "step": {
+                "verb": "read",
+                "target": "attachments/notes-4eda90a7.txt",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 12>",
+          "kind": "tool_result",
+          "callId": "<id 10>",
+          "toolName": "read",
+          "isError": false,
+          "output": "a line of notes"
+        },
+        {
+          "id": "<id 13>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "One line."
+            }
+          ]
+        },
+        {
+          "id": "<id 14>",
+          "kind": "user",
+          "text": "",
+          "files": [
+            {
+              "id": "<id 2>",
+              "name": "first.png",
+              "mediaType": "image/png",
+              "size": 76,
+              "width": 10,
+              "height": 20
+            }
+          ]
+        },
+        {
+          "id": "<id 15>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: <!--gooko:cmd parity-3-->"
+            }
+          ]
+        }
+      ],
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "a8d619b0c596",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "<!--gooko:cmd parity-1-->\ncompare them\n\nAttached files saved on host:\n- notes.txt (text/plain, 16 bytes): <root>/sessions/lab-project-title-lab-lab-session-<id 11>/attachments/notes-4eda90a7.txt\n- paper.pdf (application/pdf, 45 bytes): <root>/sessions/lab-project-title-lab-lab-session-<id 11>/attachments/paper-5a838678.pdf\n- with a space & more.csv (text/csv, 8 bytes): <root>/sessions/lab-project-title-lab-lab-session-<id 11>/attachments/with a space & more-492d5ea4.csv\nAttached images saved on host:\n- first.png: <root>/sessions/lab-project-title-lab-lab-session-<id 11>/attachments/first-cf181de7.png\n- second.png: <root>/sessions/lab-project-title-lab-lab-session-<id 11>/attachments/second-290fae3f.png",
+                {
+                  "type": "image"
+                },
+                {
+                  "type": "image"
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: <!--gooko:cmd parity-1-->"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "read the notes"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 10>",
+                  "name": "read",
+                  "input": {
+                    "path": "<root>/sessions/lab-project-title-lab-lab-session-<id 11>/attachments/notes-4eda90a7.txt"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 10>",
+                  "content": "a line of notes\n",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "One line."
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "<!--gooko:cmd parity-3-->\nSee the attached images.\n\nAttached images saved on host:\n- first.png: <root>/sessions/lab-project-title-lab-lab-session-<id 11>/attachments/first-cf181de7.png",
+                {
+                  "type": "image"
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

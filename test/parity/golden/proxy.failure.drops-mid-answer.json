@@ -1,0 +1,87 @@
+{
+  "notes": {
+    "the proxy saw": [
+      "CONNECT model.lab.example.com"
+    ]
+  },
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "a long answer"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "The first half"
+            }
+          ],
+          "stop": {
+            "kind": "error",
+            "message": "terminated: other side closed (UND_ERR_SOCKET)",
+            "raw": "terminated: other side closed (UND_ERR_SOCKET)"
+          }
+        },
+        {
+          "id": "<id 3>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Whole this time."
+            }
+          ]
+        },
+        {
+          "id": "<id 4>",
+          "kind": "user",
+          "text": "go on"
+        },
+        {
+          "id": "<id 5>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: go on"
+            }
+          ]
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: The first half",
+          "state {\"running\":true,\"streaming\":true,\"retry\":{\"attempt\":1,\"maxAttempts\":3}}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: Whole this time.",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: go on",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 6>\",\"text\":\"a long answer\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 7>\",\"text\":\"go on\",\"intent\":\"chat\",\"key\":\"parity-2\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
+        ],
+        "storedFirst": true
+      }
+    }
+  }
+}

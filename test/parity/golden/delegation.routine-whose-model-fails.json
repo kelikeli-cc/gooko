@@ -1,0 +1,11 @@
+{
+  "notes": {
+    "run": {
+      "runs": 1,
+      "status": "error",
+      "summary": "400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"that model is gone\"}}",
+      "notified": false
+    }
+  },
+  "conversations": {}
+}

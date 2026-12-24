@@ -1,0 +1,387 @@
+{
+  "notes": {
+    "reminders after a new start": 2
+  },
+  "conversations": {
+    "main 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "hello"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: hello"
+            }
+          ]
+        },
+        {
+          "id": "<id 3>",
+          "kind": "user",
+          "text": "and one more"
+        },
+        {
+          "id": "<id 4>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: and one more"
+            }
+          ]
+        },
+        {
+          "id": "<id 5>",
+          "kind": "user",
+          "text": "what else?"
+        },
+        {
+          "id": "<id 6>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: what else?"
+            }
+          ]
+        },
+        {
+          "id": "<id 7>",
+          "kind": "user",
+          "text": "and then?"
+        },
+        {
+          "id": "<id 8>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: and then?"
+            }
+          ]
+        },
+        {
+          "id": "<id 9>",
+          "kind": "user",
+          "text": "and after a new start?"
+        },
+        {
+          "id": "<id 10>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: and after a new start?"
+            }
+          ]
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: hello",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: and one more",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: what else?",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: and then?",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":false,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: and after a new start?",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 11>\",\"text\":\"hello\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 12>\",\"text\":\"and one more\",\"intent\":\"chat\",\"key\":\"parity-2\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 13>\",\"text\":\"what else?\",\"intent\":\"chat\",\"key\":\"parity-3\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 14>\",\"text\":\"and then?\",\"intent\":\"chat\",\"key\":\"parity-4\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 15>\",\"text\":\"and after a new start?\",\"intent\":\"chat\",\"key\":\"parity-5\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
+        ],
+        "storedFirst": true
+      },
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "5a58c05c9dd6",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_update",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "subagent",
+            "create_session",
+            "list_sessions",
+            "get_session_digest",
+            "send_to_session",
+            "stop_session",
+            "get_project",
+            "note_project",
+            "mark_time_sensitive",
+            "save_project",
+            "save_skill",
+            "delete_skill",
+            "get_assistant_digest",
+            "send_to_assistant",
+            "list_schedules",
+            "save_schedule",
+            "delete_schedule",
+            "run_schedule",
+            "routine_runs",
+            "routine_run",
+            "list_tasks",
+            "update_task",
+            "close_task",
+            "suggest_task",
+            "dismiss_suggestion",
+            "list_mcp_servers",
+            "save_mcp_server",
+            "set_assistant_avatar",
+            "save_user_context",
+            "save_assistant",
+            "set_identity",
+            "recall_history",
+            "read_history",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "1h"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "hello"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: hello"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "and one more"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: and one more"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "what else?"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko system reminder] This conversation will be compacted soon. As part of this turn, save what from recent turns is worth keeping into memory/ (or USER.md via save_user_context if truly global), if anything. Keep only what will make the assistant act better later or spare the person repeating themselves: preferences and corrections (with why), lasting decisions, stable facts about people and systems, pitfalls and how to avoid them, and where to find things (e.g. which ticket or doc holds a design). Leave out how far a task has got and choices made for a single ticket or PR (that lives in the ticket, PR or session), snapshots that will change (prices, statuses, episode counts, what is not out yet), what can be looked up again, ideas nobody adopted, and unverified hearsay. Saving nothing is a normal outcome. Search memory/ first (recall_history finds lines there) and update the line that already says it instead of adding another. Do not mention this reminder to your person unless you actually saved something worth noting."
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: what else?"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "and then?"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: and then?"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "and after a new start?"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko system reminder] This conversation will be compacted soon. As part of this turn, save what from recent turns is worth keeping into memory/ (or USER.md via save_user_context if truly global), if anything. Keep only what will make the assistant act better later or spare the person repeating themselves: preferences and corrections (with why), lasting decisions, stable facts about people and systems, pitfalls and how to avoid them, and where to find things (e.g. which ticket or doc holds a design). Leave out how far a task has got and choices made for a single ticket or PR (that lives in the ticket, PR or session), snapshots that will change (prices, statuses, episode counts, what is not out yet), what can be looked up again, ideas nobody adopted, and unverified hearsay. Saving nothing is a normal outcome. Search memory/ first (recall_history finds lines there) and update the line that already says it instead of adding another. Do not mention this reminder to your person unless you actually saved something worth noting."
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

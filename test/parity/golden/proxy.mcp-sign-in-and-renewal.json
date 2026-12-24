@@ -1,0 +1,205 @@
+{
+  "notes": {
+    "signing in": {
+      "state": "done",
+      "message": "Signed in"
+    },
+    "the server was asked": [
+      "register",
+      "token authorization_code",
+      "initialize",
+      "notifications/initialized",
+      "tools/list",
+      "tools/call echo",
+      "token refresh_token"
+    ],
+    "the proxy saw": [
+      "CONNECT auth.lab.example.com",
+      "CONNECT mcp.lab.example.com",
+      "CONNECT model.lab.example.com"
+    ]
+  },
+  "conversations": {
+    "main 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "use it"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "mcp__labauth__echo",
+              "args": {
+                "query": "signed in"
+              },
+              "step": {
+                "verb": "mcp",
+                "target": "signed in",
+                "quote": true,
+                "subject": "Labauth · echo",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "mcp__labauth__echo",
+          "isError": false,
+          "output": "echo labauth: signed in"
+        },
+        {
+          "id": "<id 5>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ]
+        },
+        {
+          "id": "<id 6>",
+          "kind": "user",
+          "text": "use it an hour later"
+        },
+        {
+          "id": "<id 7>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 8>",
+              "name": "mcp__labauth__echo",
+              "args": {
+                "query": "renewed"
+              },
+              "step": {
+                "verb": "mcp",
+                "target": "renewed",
+                "quote": true,
+                "subject": "Labauth · echo",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 9>",
+          "kind": "tool_result",
+          "callId": "<id 8>",
+          "toolName": "mcp__labauth__echo",
+          "isError": false,
+          "output": "echo labauth: renewed"
+        },
+        {
+          "id": "<id 10>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Done."
+            }
+          ]
+        },
+        {
+          "id": "<id 11>",
+          "kind": "user",
+          "text": "use it once the sign-in ended"
+        },
+        {
+          "id": "<id 12>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 13>",
+              "name": "mcp__labauth__echo",
+              "args": {
+                "query": "no longer"
+              },
+              "step": {
+                "verb": "mcp",
+                "target": "no longer",
+                "quote": true,
+                "subject": "Labauth · echo",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 14>",
+          "kind": "tool_result",
+          "callId": "<id 13>",
+          "toolName": "mcp__labauth__echo",
+          "isError": true,
+          "output": "MCP server \"labauth\" requires sign-in. Run /mcp to sign in."
+        },
+        {
+          "id": "<id 15>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "It asks for a sign-in."
+            }
+          ]
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 3>\",\"toolName\":\"mcp__labauth__echo\",\"args\":{\"query\":\"signed in\"},\"step\":{\"verb\":\"mcp\",\"target\":\"signed in\",\"quote\":true,\"subject\":\"Labauth · echo\",\"activity\":\"generic\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 3>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: Done.",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 8>\",\"toolName\":\"mcp__labauth__echo\",\"args\":{\"query\":\"renewed\"},\"step\":{\"verb\":\"mcp\",\"target\":\"renewed\",\"quote\":true,\"subject\":\"Labauth · echo\",\"activity\":\"generic\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 8>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: Done.",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 13>\",\"toolName\":\"mcp__labauth__echo\",\"args\":{\"query\":\"no longer\"},\"step\":{\"verb\":\"mcp\",\"target\":\"no longer\",\"quote\":true,\"subject\":\"Labauth · echo\",\"activity\":\"generic\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 13>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: It asks for a sign-in.",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 16>\",\"text\":\"use it\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 17>\",\"text\":\"use it an hour later\",\"intent\":\"chat\",\"key\":\"parity-2\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 18>\",\"text\":\"use it once the sign-in ended\",\"intent\":\"chat\",\"key\":\"parity-3\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[{\"kind\":\"mcp_signin\",\"server\":\"labauth\",\"resumes\":true}]}"
+        ],
+        "storedFirst": true
+      }
+    }
+  }
+}

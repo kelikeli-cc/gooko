@@ -1,0 +1,317 @@
+{
+  "notes": {
+    "the other one still hangs": true,
+    "it reads again after Stop": false
+  },
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "read them"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "read",
+              "args": {
+                "path": "pipe-0"
+              },
+              "step": {
+                "verb": "read",
+                "target": "pipe-0",
+                "group": "read",
+                "activity": "read"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 4>",
+              "name": "read",
+              "args": {
+                "path": "pipe-1"
+              },
+              "step": {
+                "verb": "read",
+                "target": "pipe-1",
+                "group": "read",
+                "activity": "read"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 5>",
+              "name": "read",
+              "args": {
+                "path": "pipe-2"
+              },
+              "step": {
+                "verb": "read",
+                "target": "pipe-2",
+                "group": "read",
+                "activity": "read"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 6>",
+              "name": "read",
+              "args": {
+                "path": "pipe-3"
+              },
+              "step": {
+                "verb": "read",
+                "target": "pipe-3",
+                "group": "read",
+                "activity": "read"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 7>",
+              "name": "read",
+              "args": {
+                "path": "pipe-4"
+              },
+              "step": {
+                "verb": "read",
+                "target": "pipe-4",
+                "group": "read",
+                "activity": "read"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 8>",
+              "name": "read",
+              "args": {
+                "path": "pipe-5"
+              },
+              "step": {
+                "verb": "read",
+                "target": "pipe-5",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 9>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "read",
+          "isError": true,
+          "output": "Operation aborted"
+        },
+        {
+          "id": "<id 10>",
+          "kind": "tool_result",
+          "callId": "<id 4>",
+          "toolName": "read",
+          "isError": true,
+          "output": "Operation aborted"
+        },
+        {
+          "id": "<id 11>",
+          "kind": "tool_result",
+          "callId": "<id 5>",
+          "toolName": "read",
+          "isError": true,
+          "output": "Operation aborted"
+        },
+        {
+          "id": "<id 12>",
+          "kind": "tool_result",
+          "callId": "<id 6>",
+          "toolName": "read",
+          "isError": true,
+          "output": "Operation aborted"
+        },
+        {
+          "id": "<id 13>",
+          "kind": "tool_result",
+          "callId": "<id 7>",
+          "toolName": "read",
+          "isError": true,
+          "output": "Operation aborted"
+        },
+        {
+          "id": "<id 14>",
+          "kind": "tool_result",
+          "callId": "<id 8>",
+          "toolName": "read",
+          "isError": true,
+          "output": "Operation aborted"
+        },
+        {
+          "id": "<id 15>",
+          "kind": "assistant",
+          "parts": [],
+          "stop": {
+            "kind": "aborted",
+            "brokenOff": [
+              "<id 8>"
+            ]
+          }
+        },
+        {
+          "id": "<id 16>",
+          "kind": "user",
+          "text": "and now?"
+        },
+        {
+          "id": "<id 17>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 18>",
+              "name": "read",
+              "args": {
+                "path": "a.txt"
+              },
+              "step": {
+                "verb": "read",
+                "target": "a.txt",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 19>",
+          "kind": "tool_result",
+          "callId": "<id 18>",
+          "toolName": "read",
+          "isError": false,
+          "output": "readable"
+        },
+        {
+          "id": "<id 20>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Back again."
+            }
+          ]
+        }
+      ]
+    },
+    "session 2": {
+      "entries": [
+        {
+          "id": "<id 21>",
+          "kind": "user",
+          "text": "go on"
+        },
+        {
+          "id": "<id 22>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 23>",
+              "name": "read",
+              "args": {
+                "path": "a.txt"
+              },
+              "step": {
+                "verb": "read",
+                "target": "a.txt",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 24>",
+          "kind": "tool_result",
+          "callId": "<id 23>",
+          "toolName": "read",
+          "isError": false,
+          "output": "readable"
+        },
+        {
+          "id": "<id 25>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 26>",
+              "name": "write",
+              "args": {
+                "path": "b.txt",
+                "content": "x"
+              },
+              "step": {
+                "verb": "write",
+                "target": "b.txt",
+                "activity": "edit"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 27>",
+          "kind": "tool_result",
+          "callId": "<id 26>",
+          "toolName": "write",
+          "isError": false,
+          "output": "Successfully wrote to b.txt"
+        },
+        {
+          "id": "<id 28>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 29>",
+              "name": "bash",
+              "args": {
+                "command": "cat b.txt"
+              },
+              "step": {
+                "verb": "read",
+                "target": "b.txt",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 30>",
+          "kind": "tool_result",
+          "callId": "<id 29>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "x"
+        },
+        {
+          "id": "<id 31>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Fine."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

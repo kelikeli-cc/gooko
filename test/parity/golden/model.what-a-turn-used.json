@@ -1,0 +1,447 @@
+{
+  "notes": {
+    "one answer": {
+      "requests": 1,
+      "as the provider said": true
+    },
+    "an answer behind a command": {
+      "requests": 2,
+      "as the provider said": true
+    },
+    "an answer behind a refused one": {
+      "requests": 2
+    }
+  },
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "one"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: one"
+            }
+          ]
+        },
+        {
+          "id": "<id 3>",
+          "kind": "user",
+          "text": "two"
+        },
+        {
+          "id": "<id 4>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 5>",
+              "name": "bash",
+              "args": {
+                "command": "echo hi"
+              },
+              "step": {
+                "verb": "run",
+                "target": "echo hi",
+                "activity": "command"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 6>",
+          "kind": "tool_result",
+          "callId": "<id 5>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "hi"
+        },
+        {
+          "id": "<id 7>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "It said hi."
+            }
+          ]
+        },
+        {
+          "id": "<id 8>",
+          "kind": "user",
+          "text": "three"
+        },
+        {
+          "id": "<id 9>",
+          "kind": "assistant",
+          "parts": [],
+          "stop": {
+            "kind": "error",
+            "errorKind": "overloaded",
+            "message": "mock: busy",
+            "raw": "529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"mock: busy\"}}"
+          }
+        },
+        {
+          "id": "<id 10>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "At last."
+            }
+          ]
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: one",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 5>\",\"toolName\":\"bash\",\"args\":{\"command\":\"echo hi\"},\"step\":{\"verb\":\"run\",\"target\":\"echo hi\",\"activity\":\"command\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 5>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: It said hi.",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "state {\"running\":true,\"streaming\":true,\"retry\":{\"attempt\":1,\"maxAttempts\":3}}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: At last.",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":false,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 11>\",\"text\":\"one\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 12>\",\"text\":\"two\",\"intent\":\"chat\",\"key\":\"parity-2\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 13>\",\"text\":\"three\",\"intent\":\"chat\",\"key\":\"parity-3\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
+        ],
+        "storedFirst": true
+      },
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "a8d619b0c596",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "one"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: one"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "two"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 5>",
+                  "name": "bash",
+                  "input": {
+                    "command": "echo hi"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 5>",
+                  "content": "hi\n",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "It said hi."
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "three"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": []
+        }
+      ]
+    },
+    "session 2": {
+      "entries": [
+        {
+          "id": "<id 16>",
+          "kind": "user",
+          "text": "hello"
+        },
+        {
+          "id": "<id 17>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: hello"
+            }
+          ]
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: hello",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 18>\",\"text\":\"hello\",\"intent\":\"chat\",\"key\":\"parity-4\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
+        ],
+        "storedFirst": true
+      },
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "fc54b394aada",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "hello"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

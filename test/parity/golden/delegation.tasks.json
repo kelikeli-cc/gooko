@@ -1,0 +1,361 @@
+{
+  "notes": {
+    "closed": true
+  },
+  "conversations": {
+    "main 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "please have \"Ship it\" done"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "create_session",
+              "args": {
+                "project": "lab-project-title-lab",
+                "title": "Ship it",
+                "message": "Do it: Ship it",
+                "separate": true
+              },
+              "step": {
+                "verb": "createSession",
+                "target": "Ship it",
+                "quote": true,
+                "activity": "session"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "create_session",
+          "isError": false,
+          "output": "{\"session\":\"lab-project-title-lab-ship-it-<id 5>\",\"note\":\"Created; the message is being sent.\"}"
+        },
+        {
+          "id": "<id 6>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "It is on its way."
+            }
+          ]
+        },
+        {
+          "id": "<id 7>",
+          "kind": "user",
+          "text": "keep it in order, and close it"
+        },
+        {
+          "id": "<id 8>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 9>",
+              "name": "update_task",
+              "args": {
+                "task": "lab-project-title-lab-ship-it-<id 5>",
+                "summary": "Waits for the release.",
+                "waiting_on": "Dana's review",
+                "resources": [
+                  {
+                    "name": "The PR",
+                    "kind": "pr",
+                    "link": "https://example.com/pr/1"
+                  }
+                ]
+              },
+              "step": {
+                "verb": "saveTask",
+                "activity": "task"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 10>",
+          "kind": "tool_result",
+          "callId": "<id 9>",
+          "toolName": "update_task",
+          "isError": false,
+          "output": "{\"task\":{\"id\":\"lab-project-title-lab-ship-it-<id 5>\",\"title\":\"Ship it\",\"summary\":\"Waits for the release.\",\"attention\":\"news\",\"reason\":\"reply\",\"line\":\"Dana's review\",\"waiting_on\":\"Dana's review\",\"project\":\"lab-project-title-lab\",\"marked_by\":\"an assistant\",\"resources\":[{\"kind\":\"pr\",\"name\":\"The PR\",\"link\":\"https://example.com/pr/1\"}]},\"note\":\"The task now says what it waits on; your person is asked about it when nothing moves for a week. Nobody looks for the answer by itself: when the work cannot move without it, set up a follow-up (save_schedule kind 'watch') with task set to this task's id, looking where it could come: what it finds comes back on this task as its to-do (have the watch pass wake: true when the answer should resume the task at once).\"}"
+        },
+        {
+          "id": "<id 11>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 12>",
+              "name": "list_tasks",
+              "args": {
+                "list": "mine"
+              },
+              "step": {
+                "verb": "listTasks",
+                "activity": "task"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 13>",
+          "kind": "tool_result",
+          "callId": "<id 12>",
+          "toolName": "list_tasks",
+          "isError": false,
+          "output": "{\"tasks\":[{\"id\":\"lab-project-title-lab-ship-it-<id 5>\",\"title\":\"Ship it\",\"summary\":\"Waits for the release.\",\"attention\":\"news\",\"reason\":\"reply\",\"line\":\"Dana's review\",\"waiting_on\":\"Dana's review\",\"project\":\"lab-project-title-lab\",\"marked_by\":\"an assistant\",\"resources\":[{\"kind\":\"pr\",\"name\":\"The PR\",\"link\":\"https://example.com/pr/1\"}]}]}"
+        },
+        {
+          "id": "<id 14>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 15>",
+              "name": "update_task",
+              "args": {
+                "task": "lab-project-title-lab-ship-it-<id 5>",
+                "ready_to_close": true,
+                "done_note": "Shipped."
+              },
+              "step": {
+                "verb": "saveTask",
+                "activity": "task"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 16>",
+          "kind": "tool_result",
+          "callId": "<id 15>",
+          "toolName": "update_task",
+          "isError": false,
+          "output": "{\"task\":{\"id\":\"lab-project-title-lab-ship-it-<id 5>\",\"title\":\"Ship it\",\"summary\":\"Waits for the release.\",\"attention\":\"yours\",\"reason\":\"ready\",\"line\":\"Shipped.\",\"project\":\"lab-project-title-lab\",\"marked_by\":\"an assistant\",\"resources\":[{\"kind\":\"pr\",\"name\":\"The PR\",\"link\":\"https://example.com/pr/1\"}]}}"
+        },
+        {
+          "id": "<id 17>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 18>",
+              "name": "list_tasks",
+              "args": {},
+              "step": {
+                "verb": "listTasks",
+                "activity": "task"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 19>",
+          "kind": "tool_result",
+          "callId": "<id 18>",
+          "toolName": "list_tasks",
+          "isError": false,
+          "output": "{\"tasks\":[{\"id\":\"lab-project-title-lab-ship-it-<id 5>\",\"title\":\"Ship it\",\"summary\":\"Waits for the release.\",\"attention\":\"yours\",\"reason\":\"ready\",\"line\":\"Shipped.\",\"list\":\"Gooko\",\"project\":\"lab-project-title-lab\",\"marked_by\":\"an assistant\",\"resources\":[{\"kind\":\"pr\",\"name\":\"The PR\",\"link\":\"https://example.com/pr/1\"}]}]}"
+        },
+        {
+          "id": "<id 20>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 21>",
+              "name": "close_task",
+              "args": {
+                "task": "lab-project-title-lab-ship-it-<id 5>"
+              },
+              "step": {
+                "verb": "closeTask",
+                "activity": "task"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 22>",
+          "kind": "tool_result",
+          "callId": "<id 21>",
+          "toolName": "close_task",
+          "isError": false,
+          "output": "{\"task\":{\"id\":\"lab-project-title-lab-ship-it-<id 5>\",\"title\":\"Ship it\",\"summary\":\"Waits for the release.\",\"attention\":\"done\",\"reason\":\"done\",\"line\":\"Shipped.\",\"project\":\"lab-project-title-lab\",\"resources\":[{\"kind\":\"pr\",\"name\":\"The PR\",\"link\":\"https://example.com/pr/1\"}],\"done_at\":\"<time>\",\"done_note\":\"Shipped.\"},\"closed\":true}"
+        },
+        {
+          "id": "<id 23>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 24>",
+              "name": "list_tasks",
+              "args": {},
+              "step": {
+                "verb": "listTasks",
+                "activity": "task"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 25>",
+          "kind": "tool_result",
+          "callId": "<id 24>",
+          "toolName": "list_tasks",
+          "isError": false,
+          "output": "{\"tasks\":[{\"id\":\"lab-project-title-lab-ship-it-<id 5>\",\"title\":\"Ship it\",\"summary\":\"Waits for the release.\",\"attention\":\"done\",\"reason\":\"done\",\"line\":\"Shipped.\",\"list\":\"Gooko\",\"project\":\"lab-project-title-lab\",\"resources\":[{\"kind\":\"pr\",\"name\":\"The PR\",\"link\":\"https://example.com/pr/1\"}],\"done_at\":\"<time>\",\"done_note\":\"Shipped.\"}]}"
+        },
+        {
+          "id": "<id 26>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 27>",
+              "name": "update_task",
+              "args": {
+                "task": "session-unknown",
+                "title": "No"
+              },
+              "step": {
+                "verb": "saveTask",
+                "activity": "task"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 28>",
+          "kind": "tool_result",
+          "callId": "<id 27>",
+          "toolName": "update_task",
+          "isError": true,
+          "output": "{\"error\":\"No such task: session-unknown\"}"
+        },
+        {
+          "id": "<id 29>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Closed."
+            }
+          ]
+        }
+      ]
+    },
+    "session 2": {
+      "entries": [
+        {
+          "id": "<id 30>",
+          "kind": "user",
+          "text": "Do it: Ship it\n\n---\nYour person's own words that led to this, word for word. The brief above is your task; this is for their wording and the details a retelling loses, not for taking on parts of it the brief did not give you.\n\n> please have \"Ship it\" done",
+          "peer": {
+            "id": "<id 31>",
+            "conversationId": "main_<owner>",
+            "name": "Gooko"
+          }
+        },
+        {
+          "id": "<id 32>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: <!--gooko:cmd first-lab-project-title-lab-ship-it-<id 5>-0-->"
+            }
+          ]
+        },
+        {
+          "id": "<id 33>",
+          "kind": "user",
+          "text": "it is done, close it"
+        },
+        {
+          "id": "<id 34>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 35>",
+              "name": "update_task",
+              "args": {
+                "waiting_on": "the build"
+              },
+              "step": {
+                "verb": "saveTask",
+                "activity": "task"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 36>",
+          "kind": "tool_result",
+          "callId": "<id 35>",
+          "toolName": "update_task",
+          "isError": false,
+          "output": "{\"task\":{\"id\":\"lab-project-title-lab-ship-it-<id 5>\",\"title\":\"Ship it\",\"summary\":\"Waits for the release.\",\"attention\":\"running\",\"reason\":\"running\",\"activity\":\"running\",\"waiting_on\":\"the build\",\"project\":\"lab-project-title-lab\",\"marked_by\":\"its session, in a turn your person's own message started there\",\"resources\":[{\"kind\":\"pr\",\"name\":\"The PR\",\"link\":\"https://example.com/pr/1\"}]},\"note\":\"The task now says what it waits on; your person is asked about it when nothing moves for a week. Nobody looks for the answer by itself: when the work cannot move without it, say so in your reply, so the assistant that opened you can set up a follow-up.\"}"
+        },
+        {
+          "id": "<id 37>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 38>",
+              "name": "close_task",
+              "args": {},
+              "step": {
+                "verb": "closeTask",
+                "activity": "task"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 39>",
+          "kind": "tool_result",
+          "callId": "<id 38>",
+          "toolName": "close_task",
+          "isError": false,
+          "output": "{\"task\":{\"id\":\"lab-project-title-lab-ship-it-<id 5>\",\"title\":\"Ship it\",\"summary\":\"Waits for the release.\",\"attention\":\"done\",\"reason\":\"done\",\"project\":\"lab-project-title-lab\",\"resources\":[{\"kind\":\"pr\",\"name\":\"The PR\",\"link\":\"https://example.com/pr/1\"}],\"done_at\":\"<time>\"},\"closed\":true}"
+        },
+        {
+          "id": "<id 40>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "All set."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

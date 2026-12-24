@@ -1,0 +1,18 @@
+{
+  "notes": {
+    "the server's proxy variables": [
+      "HTTPS_PROXY=http://127.0.0.1:<port>",
+      "HTTP_PROXY=http://127.0.0.1:<port>",
+      "NO_PROXY=localhost,127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,.local",
+      "http_proxy=http://127.0.0.1:<port>",
+      "https_proxy=http://127.0.0.1:<port>",
+      "no_proxy=localhost,127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,.local"
+    ],
+    "the proxy saw": [
+      "CONNECT model.lab.example.com"
+    ]
+  },
+  "conversations": {
+    "main 1": {}
+  }
+}

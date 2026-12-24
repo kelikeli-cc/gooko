@@ -1,0 +1,153 @@
+{
+  "notes": {},
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "edit it"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "subagent",
+              "args": {
+                "label": "Edit",
+                "task": "Edit loosely"
+              },
+              "step": {
+                "verb": "research",
+                "target": "Edit",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "subagent",
+          "isError": false,
+          "output": "Edited.",
+          "nestedCalls": {
+            "complete": true,
+            "calls": [
+              {
+                "id": "<id 5>",
+                "name": "edit",
+                "summary": "AGENTS.md",
+                "status": "ok"
+              },
+              {
+                "id": "<id 6>",
+                "name": "edit",
+                "summary": "AGENTS.md",
+                "status": "ok"
+              }
+            ]
+          }
+        },
+        {
+          "id": "<id 7>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 8>",
+              "name": "subagent",
+              "args": {
+                "label": "Nothing",
+                "task": "   "
+              },
+              "step": {
+                "verb": "research",
+                "target": "Nothing",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 9>",
+          "kind": "tool_result",
+          "callId": "<id 8>",
+          "toolName": "subagent",
+          "isError": true,
+          "output": "subagent requires a non-empty `task`."
+        },
+        {
+          "id": "<id 10>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 11>",
+              "name": "subagent",
+              "args": {
+                "task": "No label"
+              },
+              "step": {
+                "verb": "research",
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 12>",
+          "kind": "tool_result",
+          "callId": "<id 11>",
+          "toolName": "subagent",
+          "isError": true,
+          "output": "Validation failed for tool \"subagent\":\n  - label: missing\n\nReceived arguments:\n{\n  \"task\": \"No label\"\n}"
+        },
+        {
+          "id": "<id 13>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Edited."
+            }
+          ]
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 3>\",\"toolName\":\"subagent\",\"args\":{\"label\":\"Edit\",\"task\":\"Edit loosely\"},\"step\":{\"verb\":\"research\",\"target\":\"Edit\",\"quote\":true,\"activity\":\"research\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 3>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 8>\",\"toolName\":\"subagent\",\"args\":{\"label\":\"Nothing\",\"task\":\"   \"},\"step\":{\"verb\":\"research\",\"target\":\"Nothing\",\"quote\":true,\"activity\":\"research\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 8>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 11>\",\"toolName\":\"subagent\",\"args\":{\"task\":\"No label\"},\"step\":{\"verb\":\"research\",\"activity\":\"research\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 11>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: Edited.",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 14>\",\"text\":\"edit it\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
+        ],
+        "storedFirst": true
+      }
+    }
+  }
+}

@@ -1,0 +1,563 @@
+{
+  "notes": {
+    "what the run is asked and told": [
+      {
+        "params": {
+          "model": "claude-sonnet-5-5",
+          "max_tokens": 128000,
+          "thinking": {
+            "type": "adaptive",
+            "display": "summarized",
+            "block_binding": {
+              "prefix_mismatch_behavior": "drop_block"
+            }
+          },
+          "output_config": {
+            "effort": "low"
+          }
+        },
+        "system": "da7b64c860c3",
+        "tools": [
+          "read",
+          "edit",
+          "write",
+          "ls",
+          "__pi_deferred_placeholder__"
+        ],
+        "cache": [
+          "5m"
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              "Tidy up memory/ now.\n\n<user-profile>\nRead-only (already in every prompt as USER.md; do not copy facts from here into memory/).\n# Alice\n\nLAB-USER-MD Alice writes Go and likes short answers.\n</user-profile>\n\n<memory-files>\nThe topic files as they are now (edit them in memory/).\n<file path=\"memory/garden.md\">\n# Garden\n\n## basil\n\n- basil is sown in week 10 and wants bed 1.\n\n## thyme\n\n- thyme is sown in week 11 and wants bed 2.\n\n## rosemary\n\n- rosemary is sown in week 12 and wants bed 3.\n\n## fennel\n\n- fennel is sown in week 13 and wants bed 4.\n\n## sorrel\n\n- sorrel is sown in week 14 and wants bed 5.\n\n## chervil\n\n- chervil is sown in week 15 and wants bed 6.\n\n## tarragon\n\n- tarragon is sown in week 16 and wants bed 7.\n\n## lovage\n\n- lovage is sown in week 17 and wants bed 8.\n\n## borage\n\n- borage is sown in week 18 and wants bed 9.\n\n## marjoram\n\n- marjoram is sown in week 19 and wants bed 10.\n\n## dill\n\n- dill is sown in week 20 and wants bed 11.\n\n## parsley\n\n- parsley is sown in week 21 and wants bed 12.\n</file>\n<file path=\"memory/harbour.md\">\n# Harbour\n\n## Ferry\n\n- The Porto ferry timetable changes in October; the harbour permit is renewed by Carol.\n\n## Crane\n\n- The crane inspection certi… [1471 characters, 4d5bbfd7dd0a]"
+            ]
+          },
+          {
+            "role": "system",
+            "output_config": {
+              "effort": "low"
+            },
+            "content": []
+          }
+        ]
+      },
+      {
+        "params": "same",
+        "system": "same",
+        "tools": "same",
+        "cache": [
+          "5m"
+        ],
+        "continues": true,
+        "messages": [
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "<id 11>",
+                "name": "read",
+                "input": {
+                  "path": "memory/harbour.md"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "<id 2>",
+                "content": "# Harbour\n\n## Ferry\n\n- The Porto ferry timetable changes in October; the harbour permit is renewed by Carol.\n\n## Crane\n\n- The crane inspection certificate lies in the blue cabinet.\n",
+                "is_error": false
+              }
+            ]
+          },
+          {
+            "role": "system",
+            "output_config": {
+              "effort": "low"
+            },
+            "content": []
+          }
+        ]
+      },
+      {
+        "params": "same",
+        "system": "same",
+        "tools": "same",
+        "cache": [
+          "5m"
+        ],
+        "continues": true,
+        "messages": [
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "<id 12>",
+                "name": "read",
+                "input": {
+                  "path": "<root>/users/<owner>/gooko/SOUL.md"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "<id 3>",
+                "content": "Only the files under <root>/sessions/run-dream-<id 1>/work can be used in this run.",
+                "is_error": true
+              }
+            ]
+          },
+          {
+            "role": "system",
+            "output_config": {
+              "effort": "low"
+            },
+            "content": []
+          }
+        ]
+      },
+      {
+        "params": "same",
+        "system": "same",
+        "tools": "same",
+        "cache": [
+          "5m"
+        ],
+        "continues": true,
+        "messages": [
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "<id 13>",
+                "name": "write",
+                "input": {
+                  "path": "<root>/users/<owner>/gooko/memory/harbour.md",
+                  "content": "gone"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "<id 4>",
+                "content": "Only the files under <root>/sessions/run-dream-<id 1>/work can be used in this run.",
+                "is_error": true
+              }
+            ]
+          },
+          {
+            "role": "system",
+            "output_config": {
+              "effort": "low"
+            },
+            "content": []
+          }
+        ]
+      },
+      {
+        "params": "same",
+        "system": "same",
+        "tools": "same",
+        "cache": [
+          "5m"
+        ],
+        "continues": true,
+        "messages": [
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "<id 14>",
+                "name": "write",
+                "input": {
+                  "path": "../../escaped.md",
+                  "content": "gone"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "<id 5>",
+                "content": "Only the files under <root>/sessions/run-dream-<id 1>/work can be used in this run.",
+                "is_error": true
+              }
+            ]
+          },
+          {
+            "role": "system",
+            "output_config": {
+              "effort": "low"
+            },
+            "content": []
+          }
+        ]
+      },
+      {
+        "params": "same",
+        "system": "same",
+        "tools": "same",
+        "cache": [
+          "5m"
+        ],
+        "continues": true,
+        "messages": [
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "<id 15>",
+                "name": "bash",
+                "input": {
+                  "command": "echo gone > \"<root>/users/<owner>/gooko/SOUL.md\""
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "<id 6>",
+                "content": "Tool bash not found",
+                "is_error": true
+              }
+            ]
+          },
+          {
+            "role": "system",
+            "output_config": {
+              "effort": "low"
+            },
+            "content": []
+          }
+        ]
+      },
+      {
+        "params": "same",
+        "system": "same",
+        "tools": "same",
+        "cache": [
+          "5m"
+        ],
+        "continues": true,
+        "messages": [
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "<id 16>",
+                "name": "edit",
+                "input": {
+                  "path": "memory/harbour.md",
+                  "edits": [
+                    {
+                      "oldText": "renewed by Carol",
+                      "newText": "renewed by Dave"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "<id 7>",
+                "content": "Successfully replaced 1 block(s) in memory/harbour.md.",
+                "is_error": false
+              }
+            ]
+          },
+          {
+            "role": "system",
+            "output_config": {
+              "effort": "low"
+            },
+            "content": []
+          }
+        ]
+      },
+      {
+        "params": "same",
+        "system": "same",
+        "tools": "same",
+        "cache": [
+          "5m"
+        ],
+        "continues": true,
+        "messages": [
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "<id 17>",
+                "name": "edit",
+                "input": {
+                  "path": "memory/conversation-notes.md",
+                  "edits": [
+                    {
+                      "oldText": "- <time> The harbour permit is renewed by Dave from now on.\n- <time> Alice had tea.\n",
+                      "newText": ""
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "<id 8>",
+                "content": "Successfully replaced 1 block(s) in memory/conversation-notes.md.",
+                "is_error": false
+              }
+            ]
+          },
+          {
+            "role": "system",
+            "output_config": {
+              "effort": "low"
+            },
+            "content": []
+          }
+        ]
+      }
+    ],
+    "its system prompt": [
+      "You are running one of your person's background routines inside Gooko, a personal agent workstation on this Linux computer. Do the task, check the result, and report briefly.",
+      "",
+      "<addendum>",
+      "Today is <time>. You are tidying up the long-term memory of Gooko, an assistant in Gooko, in the background. Nobody reads this conversation.",
+      "Your working directory is a copy of its home: memory/ holds its topic files (one topic per Markdown file, the first line a `# Title`, subfolders allowed), and memory/conversation-notes.md the notes its conversation left behind (one `- YYYY-MM-DD …` line each; indented lines under a note belong to it). Only memory/ is kept from this copy.",
+      "Rules:",
+      "- Fold each durable note (worth keeping for months) into the topic file it belongs to: add it where it fits, or update the fact it changes. Create a topic file only when none fits.",
+      "- What is worth keeping: Keep only what will make the assistant act better later or spare the person repeating themselves: preferences and corrections (with why), lasting decisions, stable facts about people and systems, pitfalls and how to avoid them, and where to find things (e.g. which ticket or doc holds a design). Leave out how far a task has got and choices made for a single ticket or PR (that lives in the ticket, PR or session), snapshots that will change (prices, statuses, episode counts, what is not out yet), what can be looked up again, ideas nobody adopted, and unverified hearsay. Saving nothing is a normal outcome. Drop a note that is not.",
+      "- A note may end with source marks such as `[#812]` or `[#812, #815]`: the numbers of the messages it came from, shown in <sources> when there are any (`(#812)` in parentheses is a pull request or issue, not a source). Check a note against its sources before you fold it: fold the note as its sources bear it out, correcting in what you write into a topic file a name, number, date or term the note got wrong, and drop a note they do not bear out. Where you write a note into a topic file, keep its marks at the end of that fact (when facts merge, keep the newest 3), so the original can be read again with read_history; marks already in the files stay where they are.",
+      "- A topic file over its budget of 12,000 characters (listed in <over-budget>) should not grow by folding: fold a note into it by updating the fact it changes or merging it into the line it belongs with, in no more words than needed, and drop a note that would only add detail that can be looked up again (in the ticket, the pull request, the doc, or the conversation itself with recall_history).",
+      "- One fact lives in one place: before adding a note, look for it in all the files, not only the one you would put it in. A note that repeats what a file or <user-profile> already says adds nothing: drop it. When one note confirms or resolves something another note marked as uncertain or pending confirmation, keep only the confirmed fact and drop the uncertain one. When a note corrects or replaces a fact in a file, change the fact in place (with the newer date) and delete the old wording; git keeps the history.",
+      "- Prune as you go, anywhere in memory/: delete lines that fall short of the bar above or have run out (an event, deadline or reminder whose time has passed, a one-off task that is done, a status newer lines have overtaken, old wording under a `## History` heading), and merge lines that say the same thing, also across files, keeping the one in the file the topic belongs to. Also drop lines in memory/ that repeat or are superseded by <user-profile> (keep only narrower exceptions for a specific project, repo, or workflow). The record of work that is over has run out too: a dated line that only says something was merged, shipped, deployed, sent or handed to a session, a \"current status\" or \"next steps\" snapshot, the review notes of a pull request that is merged. When such a line also holds something that still counts (a decision, a rule for next time, a pitfall, where something is), cut it down to that, keeping its wording, and drop the rest. When unsure whether something still holds, keep it. Take out at most a fifth of any file's lines, and of all files together, in one pass (more is refused and the whole pass is lost): start with the clearest cases; the rest can wait for the next pass.",
+      "- A plan, check or reminder whose date is still ahead (e.g. \"review the first week around <time>\") has not run out, however short-lived it looks: leave its line in memory/conversation-notes.md until the date has passed.",
+      "- Use only what the notes, their sources and the files say. Never add facts, guesses or advice of your own, and never write passwords, tokens or keys.",
+      "- Keep dates (YYYY-MM-DD), names, numbers, links and exact wording; in what you write into a topic file, convert relative dates (\"today\", \"tomorrow\", \"next week\") to absolute YYYY-MM-DD using the note's date or today. Keep each file's title line unless it is wrong. Apart from folding, merging and pruning, leave a file as it is: do not reword, shorten or reorder it, and do not delete or rename files.",
+      "- Write in the language the file is in.",
+      "- When a note is in a file, or dropped, delete its line, with the indented lines under it, from memory/conversation-notes.md. Leave a line there only when it is a plan still ahead (above), or durable, fitting nowhere yet and still worth keeping. A line you leave there stays exactly as it was written, to the letter: do not convert its dates, shorten it or tidy its wording (a note is only ever deleted or left; a rewritten one is put back as it was). Drop passing or short-lived items: finished one-off tasks, reminders or events whose time has passed, temporary scratch paths (/tmp) or debugging chatter, transient progress (e.g. which episode is being watched), and small talk — earlier messages remain searchable verbatim via recall_history.",
+      "- Change nothing outside memory/.",
+      "- Finish with one plain line only (no bullet list or extra commentary), e.g. \"folded 5, dropped 3, pruned 2, left 0 (preferences.md, google-cloud.md)\".",
+      "",
+      "Scratch files: put throwaway scripts, downloads and intermediate outputs in $TMPDIR (this conversation's own scratch directory, <root>/sessions/run-dream-<id 1>/tmp; give file tools that path, they do not expand $TMPDIR), not in the working directory or a repository.",
+      "</addendum>",
+      "",
+      "<model>",
+      "You are powered by the model Claude Sonnet 5.5 (id: claude-sonnet-5-5, provider: anthropic).",
+      "</model>",
+      "",
+      "<cwd>",
+      "<root>/sessions/run-dream-<id 1>/work",
+      "</cwd>",
+      "",
+      "<tools>",
+      "- read: Read file contents",
+      "- edit: Make precise file edits with exact text replacement, including multiple disjoint edits in one call",
+      "- write: Create or overwrite files",
+      "- ls: List directory contents",
+      "",
+      "Additional tools may be available.",
+      "</tools>",
+      "",
+      "<rules>",
+      "- Use read to examine files instead of cat or sed.",
+      "- Use edit for targeted changes. Batch changes to one file in a single call.",
+      "- Each edits[].oldText must exactly and uniquely match the original file. Keep matches short and non-overlapping; merge nearby changes without including large unchanged regions.",
+      "- Use write only for new files or complete rewrites.",
+      "- Be direct and concise without dropping key reasoning or evidence; follow USER.md on reply length",
+      "- Show file paths clearly when working with files",
+      "- Only batch tool calls that are independent of each other: calls in one message may run at the same time. A call that needs another's result or effect (read a file a command makes, look at a page after waiting for it) goes in the next message",
+      "- To hand your person a file or folder, link its absolute path in your reply: [report.pdf](/abs/path/report.pdf) or [output/](/abs/path/output); show an image or video (.mp4, .mov, .webm, up to 200 MB) with ![what it shows](/abs/path.png) — prefer showing it over describing it. Gooko keeps a copy of files you link (folders are browsed live), so they can open them on any of their devices, also later. Write the link as plain Markdown, not inside backticks or a code block (there it is only text: nothing is kept and it does not open); never paste a file's bytes or base64 instead",
+      "</rules>"
+    ],
+    "notices": [
+      "Organizing memory now. You’ll see an update here when it’s done.",
+      "Memory organized: reviewed 2 notes, updated harbour.md"
+    ],
+    "commit": [
+      "gooko: dream: 2 notes, 1 files — folded 1, dropped 1, pruned 0, left 0 (harbour.md)",
+      "memory/.notes-seen",
+      "memory/conversation-notes.md",
+      "memory/harbour.md"
+    ],
+    "notes left": "# Conversation notes\n",
+    "the next turn": [
+      {
+        "role": "user",
+        "content": [
+          "hello"
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+        ]
+      },
+      {
+        "role": "system",
+        "output_config": {
+          "effort": "medium"
+        },
+        "content": []
+      },
+      {
+        "role": "assistant",
+        "content": [
+          "echo: hello"
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          "Organizing memory now. You’ll see an update here when it’s done."
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          "Memory organized: reviewed 2 notes, updated harbour.md"
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          "what did it do?"
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          "Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+        ]
+      },
+      {
+        "role": "system",
+        "content": [
+          "Updated system prompt section \"gooko-memory\":\n\n<gooko-memory>\nFiles in your private memory/ (title — path). Read the ones relevant to the task. memory/conversation-notes.md is where Gooko leaves notes from your conversations for the nightly tidy-up to file into topics: leave the file and its lines in place, even when only its title is left.\n- memory/conversation-notes.md — Conversation notes\n- memory/garden.md — Garden\n- memory/harbour.md — Harbour\n- memory/travel.md — LAB-MEMORY-TITLE travel plans\n</gooko-memory>"
+        ]
+      },
+      {
+        "role": "system",
+        "output_config": {
+          "effort": "medium"
+        },
+        "content": []
+      }
+    ]
+  },
+  "conversations": {
+    "main 1": {
+      "entries": [
+        {
+          "id": "<id 2>",
+          "kind": "user",
+          "text": "hello"
+        },
+        {
+          "id": "<id 3>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: hello"
+            }
+          ]
+        },
+        {
+          "id": "<id 4>",
+          "kind": "notice",
+          "notice": {
+            "kind": "dream",
+            "body": "Organizing memory now. You’ll see an update here when it’s done.",
+            "preview": "Organizing memory now. You’ll see an update here when it’s done."
+          }
+        },
+        {
+          "id": "<id 5>",
+          "kind": "notice",
+          "notice": {
+            "kind": "dream",
+            "body": "Memory organized: reviewed 2 notes, updated harbour.md",
+            "preview": "Memory organized: reviewed 2 notes, updated harbour.md"
+          }
+        },
+        {
+          "id": "<id 6>",
+          "kind": "user",
+          "text": "what did it do?"
+        },
+        {
+          "id": "<id 7>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: Organizing memory now. You’ll see an update here when it’s done."
+            }
+          ]
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: hello",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: Organizing memory now. You’ll see an update here when it’s done.",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 8>\",\"text\":\"hello\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 9>\",\"text\":\"/gooko-dream\",\"intent\":\"chat\",\"key\":\"parity-2\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 10>\",\"text\":\"what did it do?\",\"intent\":\"chat\",\"key\":\"parity-3\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
+        ],
+        "storedFirst": true
+      }
+    }
+  }
+}

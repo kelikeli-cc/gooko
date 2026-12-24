@@ -1,0 +1,47 @@
+{
+  "notes": {
+    "came": {
+      "over a WebSocket": false,
+      "as plain requests": 2
+    },
+    "the proxy saw": [
+      "CONNECT codex.lab.example.com"
+    ]
+  },
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "hello Codex"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Answered as a stream."
+            }
+          ]
+        },
+        {
+          "id": "<id 3>",
+          "kind": "user",
+          "text": "and again"
+        },
+        {
+          "id": "<id 4>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Answered as a stream."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

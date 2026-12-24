@@ -110,7 +110,7 @@ function newestUser(body: Json): { text: string; afterToolResult: boolean; toolR
   return { text: said.filter(Boolean).join("\n"), afterToolResult: results.length > 0, toolResults };
 }
 
-interface ScriptedCall {
+export interface ScriptedCall {
   readonly name: string;
   readonly input: Json;
 }
@@ -143,6 +143,24 @@ function scriptedCalls(said: string): ScriptedCall[] {
   return out;
 }
 
+/** An answer written out by the test, where the markers cannot say it: an error, thinking, a stream in pieces or cut off. */
+export interface WireReply {
+  /** Answers with this HTTP status and error instead of a message. */
+  readonly status?: number;
+  readonly error?: { readonly type: string; readonly message: string };
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly thinking?: string;
+  /** The text, in one piece or in several with `gapMs` between them. */
+  readonly text?: string | readonly string[];
+  readonly gapMs?: number;
+  readonly calls?: readonly ScriptedCall[];
+  readonly stop?: string;
+  /** Waited for after the first piece of text: the answer stays unfinished until then. */
+  readonly hold?: Promise<void>;
+  /** The connection ends after the text, before the message does. */
+  readonly cut?: boolean;
+}
+
 export class MockAnthropic {
   readonly requests: WireRequest[] = [];
   #server: Server | undefined;
@@ -151,7 +169,7 @@ export class MockAnthropic {
   readonly #cached = new Map<string, Set<string>>();
   #calls = 0;
   /** Answers a request with this text when it returns one, instead of the scripted reply (a summary request's checkpoint). */
-  reply: ((request: WireRequest) => string | undefined) | undefined;
+  reply: ((request: WireRequest) => string | WireReply | undefined) | undefined;
   /** Added to the context size the next answer reports, once: what makes Pi take a conversation for a long one. */
   inflateNext = 0;
   readonly #waiters = new Set<() => void>();
@@ -215,6 +233,61 @@ export class MockAnthropic {
     };
   }
 
+  async #planned(request: WireRequest, plan: WireReply, res: ServerResponse): Promise<void> {
+    if (plan.status !== undefined && plan.status !== 200) {
+      res.writeHead(plan.status, { "content-type": "application/json", ...plan.headers });
+      res.end(JSON.stringify({ type: "error", error: plan.error ?? { type: "api_error", message: `mock: status ${plan.status}` } }));
+      return;
+    }
+    const send = (event: string, data: Json) => res.write(`event: ${event}\ndata: ${JSON.stringify({ type: event, ...data })}\n\n`);
+    const tokens = (chars: number) => Math.ceil(chars / 4);
+    const { cache, body, n } = request;
+    const usage = {
+      input_tokens: tokens(cache.fresh),
+      output_tokens: 1,
+      cache_creation_input_tokens: tokens(cache.write),
+      cache_read_input_tokens: tokens(cache.read) + this.inflateNext,
+    };
+    this.inflateNext = 0;
+    res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive", ...plan.headers });
+    const message = { id: `msg_mock_${n}`, type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, stop_sequence: null, usage };
+    send("message_start", { message });
+    let index = 0;
+    if (plan.thinking !== undefined) {
+      send("content_block_start", { index, content_block: { type: "thinking", thinking: "", signature: "" } });
+      send("content_block_delta", { index, delta: { type: "thinking_delta", thinking: plan.thinking } });
+      send("content_block_delta", { index, delta: { type: "signature_delta", signature: `sig-${n}` } });
+      send("content_block_stop", { index });
+      index += 1;
+    }
+    const pieces = plan.text === undefined ? [] : typeof plan.text === "string" ? [plan.text] : plan.text;
+    if (pieces.length > 0) {
+      send("content_block_start", { index, content_block: { type: "text", text: "" } });
+      for (const [i, text] of pieces.entries()) {
+        if (i > 0 && plan.gapMs) await new Promise((resolve) => setTimeout(resolve, plan.gapMs));
+        send("content_block_delta", { index, delta: { type: "text_delta", text } });
+        if (i === 0 && plan.hold !== undefined) await plan.hold;
+      }
+      if (plan.cut) {
+        res.destroy();
+        return;
+      }
+      send("content_block_stop", { index });
+      index += 1;
+    } else if (plan.hold !== undefined) await plan.hold;
+    for (const call of plan.calls ?? []) {
+      this.#calls += 1;
+      send("content_block_start", { index, content_block: { type: "tool_use", id: `toolu_mock_${this.#calls}`, name: call.name, input: {} } });
+      send("content_block_delta", { index, delta: { type: "input_json_delta", partial_json: JSON.stringify(call.input) } });
+      send("content_block_stop", { index });
+      index += 1;
+    }
+    const stop = plan.stop ?? (plan.calls?.length ? "tool_use" : "end_turn");
+    send("message_delta", { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 8 } });
+    send("message_stop", {});
+    res.end();
+  }
+
   async #handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);
@@ -236,7 +309,9 @@ export class MockAnthropic {
     for (const check of [...this.#waiters]) check();
 
     const { text, afterToolResult, toolResults } = newestUser(body);
-    const fixed = this.reply?.(request);
+    const planned = this.reply?.(request);
+    if (typeof planned === "object") return this.#planned(request, planned, res);
+    const fixed = planned;
     const hasTools = Array.isArray(body.tools) && body.tools.length > 0;
     const calls = afterToolResult || fixed !== undefined || !hasTools ? [] : scriptedCalls(text);
     const inflate = this.inflateNext;

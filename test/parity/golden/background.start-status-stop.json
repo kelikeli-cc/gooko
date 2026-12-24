@@ -1,0 +1,581 @@
+{
+  "notes": {
+    "shown at the end": [
+      {
+        "description": "Dev server",
+        "state": "stopped",
+        "tail": "ready\nerr"
+      }
+    ]
+  },
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "start it"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "start_job",
+              "args": {
+                "command": "sleep 0.4; echo ready; echo err >&2; sleep 62.125",
+                "description": "Dev server",
+                "notify": "none",
+                "timeout_minutes": 5
+              },
+              "step": {
+                "verb": "startJob",
+                "target": "Dev server",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "start_job",
+          "isError": false,
+          "output": "{\"id\":\"<id 5>\",\"description\":\"Dev server\",\"command\":\"sleep 0.4; echo ready; echo err >&2; sleep 62.125\",\"cwd\":\"<root>/repo\",\"state\":\"running\",\"started_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"stops_after\":\"5m <duration>\",\"notify\":\"none\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 6>/<id 5>.log\",\"note\":\"Started in the background. Its output goes to log_path (read it any time). You will not be told when it ends: check it with job_status.\"}"
+        },
+        {
+          "id": "<id 7>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Runs."
+            }
+          ]
+        },
+        {
+          "id": "<id 8>",
+          "kind": "user",
+          "text": "and stop it"
+        },
+        {
+          "id": "<id 9>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 10>",
+              "name": "job_status",
+              "args": {
+                "id": "<id 5>"
+              },
+              "step": {
+                "verb": "checkJobs",
+                "target": "<id 5>",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 11>",
+          "kind": "tool_result",
+          "callId": "<id 10>",
+          "toolName": "job_status",
+          "isError": false,
+          "output": "{\"id\":\"<id 5>\",\"description\":\"Dev server\",\"command\":\"sleep 0.4; echo ready; echo err >&2; sleep 62.125\",\"cwd\":\"<root>/repo\",\"state\":\"running\",\"started_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"stops_after\":\"5m <duration>\",\"notify\":\"none\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 6>/<id 5>.log\",\"last_lines\":\"ready\\nerr\"}"
+        },
+        {
+          "id": "<id 12>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 13>",
+              "name": "read",
+              "args": {
+                "path": "<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 6>/<id 5>.log"
+              },
+              "step": {
+                "verb": "read",
+                "target": "lab-project-title-lab-lab-session-<id 6>/<id 5>.log",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 14>",
+          "kind": "tool_result",
+          "callId": "<id 13>",
+          "toolName": "read",
+          "isError": false,
+          "output": "ready\nerr"
+        },
+        {
+          "id": "<id 15>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 16>",
+              "name": "stop_job",
+              "args": {
+                "id": "<id 5>"
+              },
+              "step": {
+                "verb": "stopJob",
+                "target": "<id 5>",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 17>",
+          "kind": "tool_result",
+          "callId": "<id 16>",
+          "toolName": "stop_job",
+          "isError": false,
+          "output": "{\"id\":\"<id 5>\",\"description\":\"Dev server\",\"command\":\"sleep 0.4; echo ready; echo err >&2; sleep 62.125\",\"cwd\":\"<root>/repo\",\"state\":\"stopped\",\"reason\":\"stopped with stop_job\",\"started_at\":\"<time> UTC\",\"ended_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"notice\":\"nothing pending: seen with job_status, stop_job or its log, not asked for (notify), or delivered before Gooko restarted\",\"notify\":\"none\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 6>/<id 5>.log\",\"last_lines\":\"ready\\nerr\"}"
+        },
+        {
+          "id": "<id 18>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 19>",
+              "name": "job_status",
+              "args": {
+                "id": "<id 5>"
+              },
+              "step": {
+                "verb": "checkJobs",
+                "target": "<id 5>",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 20>",
+          "kind": "tool_result",
+          "callId": "<id 19>",
+          "toolName": "job_status",
+          "isError": false,
+          "output": "{\"id\":\"<id 5>\",\"description\":\"Dev server\",\"command\":\"sleep 0.4; echo ready; echo err >&2; sleep 62.125\",\"cwd\":\"<root>/repo\",\"state\":\"stopped\",\"reason\":\"stopped with stop_job\",\"started_at\":\"<time> UTC\",\"ended_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"notice\":\"nothing pending: seen with job_status, stop_job or its log, not asked for (notify), or delivered before Gooko restarted\",\"notify\":\"none\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 6>/<id 5>.log\",\"last_lines\":\"ready\\nerr\"}"
+        },
+        {
+          "id": "<id 21>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 22>",
+              "name": "stop_job",
+              "args": {
+                "id": "<id 5>"
+              },
+              "step": {
+                "verb": "stopJob",
+                "target": "<id 5>",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 23>",
+          "kind": "tool_result",
+          "callId": "<id 22>",
+          "toolName": "stop_job",
+          "isError": false,
+          "output": "{\"id\":\"<id 5>\",\"description\":\"Dev server\",\"command\":\"sleep 0.4; echo ready; echo err >&2; sleep 62.125\",\"cwd\":\"<root>/repo\",\"state\":\"stopped\",\"reason\":\"stopped with stop_job\",\"started_at\":\"<time> UTC\",\"ended_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"notice\":\"nothing pending: seen with job_status, stop_job or its log, not asked for (notify), or delivered before Gooko restarted\",\"notify\":\"none\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 6>/<id 5>.log\",\"last_lines\":\"ready\\nerr\"}"
+        },
+        {
+          "id": "<id 24>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Stopped."
+            }
+          ]
+        }
+      ],
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "a8d619b0c596",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "start it"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 3>",
+                  "name": "start_job",
+                  "input": {
+                    "command": "sleep 0.4; echo ready; echo err >&2; sleep 62.125",
+                    "description": "Dev server",
+                    "notify": "none",
+                    "timeout_minutes": 5
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 3>",
+                  "content": "{\"id\":\"<id 5>\",\"description\":\"Dev server\",\"command\":\"sleep 0.4; echo ready; echo err >&2; sleep 62.125\",\"cwd\":\"<root>/repo\",\"state\":\"running\",\"started_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"stops_after\":\"5m <duration>\",\"notify\":\"none\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 6>/<id 5>.log\",\"note\":\"Started in the background. Its output goes to log_path (read it any time). You will not be told when it ends: check it with job_status.\"}",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "Runs."
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "and stop it"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 10>",
+                  "name": "job_status",
+                  "input": {
+                    "id": "<id 5>"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 10>",
+                  "content": "{\"id\":\"<id 5>\",\"description\":\"Dev server\",\"command\":\"sleep 0.4; echo ready; echo err >&2; sleep 62.125\",\"cwd\":\"<root>/repo\",\"state\":\"running\",\"started_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"stops_after\":\"5m <duration>\",\"notify\":\"none\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 6>/<id 5>.log\",\"last_lines\":\"ready\\nerr\"}",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 13>",
+                  "name": "read",
+                  "input": {
+                    "path": "<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 6>/<id 5>.log"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 13>",
+                  "content": "ready\nerr\n",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 16>",
+                  "name": "stop_job",
+                  "input": {
+                    "id": "<id 5>"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 16>",
+                  "content": "{\"id\":\"<id 5>\",\"description\":\"Dev server\",\"command\":\"sleep 0.4; echo ready; echo err >&2; sleep 62.125\",\"cwd\":\"<root>/repo\",\"state\":\"stopped\",\"reason\":\"stopped with stop_job\",\"started_at\":\"<time> UTC\",\"ended_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"notice\":\"nothing pending: seen with job_status, stop_job or its log, not asked for (notify), or delivered before Gooko restarted\",\"notify\":\"none\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 6>/<id 5>.log\",\"last_lines\":\"ready\\nerr\"}",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 19>",
+                  "name": "job_status",
+                  "input": {
+                    "id": "<id 5>"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 19>",
+                  "content": "{\"id\":\"<id 5>\",\"description\":\"Dev server\",\"command\":\"sleep 0.4; echo ready; echo err >&2; sleep 62.125\",\"cwd\":\"<root>/repo\",\"state\":\"stopped\",\"reason\":\"stopped with stop_job\",\"started_at\":\"<time> UTC\",\"ended_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"notice\":\"nothing pending: seen with job_status, stop_job or its log, not asked for (notify), or delivered before Gooko restarted\",\"notify\":\"none\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 6>/<id 5>.log\",\"last_lines\":\"ready\\nerr\"}",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 22>",
+                  "name": "stop_job",
+                  "input": {
+                    "id": "<id 5>"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 22>",
+                  "content": "{\"id\":\"<id 5>\",\"description\":\"Dev server\",\"command\":\"sleep 0.4; echo ready; echo err >&2; sleep 62.125\",\"cwd\":\"<root>/repo\",\"state\":\"stopped\",\"reason\":\"stopped with stop_job\",\"started_at\":\"<time> UTC\",\"ended_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"notice\":\"nothing pending: seen with job_status, stop_job or its log, not asked for (notify), or delivered before Gooko restarted\",\"notify\":\"none\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 6>/<id 5>.log\",\"last_lines\":\"ready\\nerr\"}",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

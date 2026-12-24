@@ -1,0 +1,213 @@
+{
+  "notes": {
+    "requests of each": {
+      "Refused for the key.": 1,
+      "Refused for the request.": 1,
+      "Refused for the credit.": 1,
+      "Refused for the model.": 1,
+      "Refused for the rate.": 2,
+      "Refused for the load.": 2
+    }
+  },
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "try"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "subagent",
+              "args": {
+                "label": "the key",
+                "task": "Refused for the key."
+              },
+              "step": {
+                "verb": "research",
+                "target": "the key",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "subagent",
+          "isError": true,
+          "output": "The subagent's model anthropic/claude-sonnet-5-5 could not be used: invalid x-api-key\nIts sign-in or key no longer works: your person has to sign in again (Settings → Models & providers). Do not switch to another provider's model without asking your person."
+        },
+        {
+          "id": "<id 5>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 6>",
+              "name": "subagent",
+              "args": {
+                "label": "the request",
+                "task": "Refused for the request."
+              },
+              "step": {
+                "verb": "research",
+                "target": "the request",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 7>",
+          "kind": "tool_result",
+          "callId": "<id 6>",
+          "toolName": "subagent",
+          "isError": true,
+          "output": "The subagent's model anthropic/claude-sonnet-5-5 could not be used: max_tokens: too large\nThe provider refused the request (the model may not be offered to this account). Models with a sign-in or key here: anthropic/claude-fable-5, anthropic/claude-fable-5-1, anthropic/claude-fable-5-2, anthropic/claude-haiku-4-5, anthropic/claude-haiku-4-5-20251001, anthropic/claude-haiku-5-5, anthropic/claude-opus-4-5, anthropic/claude-opus-4-5-20251101, anthropic/claude-opus-4-6, anthropic/claude-opus-4-7, anthropic/claude-opus-4-8, anthropic/claude-opus-5, anthropic/claude-opus-5-5, anthropic/claude-opus-5-6, anthropic/claude-sonnet-4-6, anthropic/claude-sonnet-5, anthropic/claude-sonnet-5-5, anthropic/claude-sonnet-5-6"
+        },
+        {
+          "id": "<id 8>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 9>",
+              "name": "subagent",
+              "args": {
+                "label": "the credit",
+                "task": "Refused for the credit."
+              },
+              "step": {
+                "verb": "research",
+                "target": "the credit",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 10>",
+          "kind": "tool_result",
+          "callId": "<id 9>",
+          "toolName": "subagent",
+          "isError": true,
+          "output": "The subagent's model anthropic/claude-sonnet-5-5 could not be used: Your credit balance is too low to access the Anthropic API.\nIts account is out of quota or credit: your person has to top it up. Do not switch to another provider's model without asking your person."
+        },
+        {
+          "id": "<id 11>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 12>",
+              "name": "subagent",
+              "args": {
+                "label": "the model",
+                "task": "Refused for the model."
+              },
+              "step": {
+                "verb": "research",
+                "target": "the model",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 13>",
+          "kind": "tool_result",
+          "callId": "<id 12>",
+          "toolName": "subagent",
+          "isError": true,
+          "output": "The subagent's model anthropic/claude-sonnet-5-5 could not be used: model: claude-x\nThe provider refused the request (the model may not be offered to this account). Models with a sign-in or key here: anthropic/claude-fable-5, anthropic/claude-fable-5-1, anthropic/claude-fable-5-2, anthropic/claude-haiku-4-5, anthropic/claude-haiku-4-5-20251001, anthropic/claude-haiku-5-5, anthropic/claude-opus-4-5, anthropic/claude-opus-4-5-20251101, anthropic/claude-opus-4-6, anthropic/claude-opus-4-7, anthropic/claude-opus-4-8, anthropic/claude-opus-5, anthropic/claude-opus-5-5, anthropic/claude-opus-5-6, anthropic/claude-sonnet-4-6, anthropic/claude-sonnet-5, anthropic/claude-sonnet-5-5, anthropic/claude-sonnet-5-6"
+        },
+        {
+          "id": "<id 14>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 15>",
+              "name": "subagent",
+              "args": {
+                "label": "the rate",
+                "task": "Refused for the rate."
+              },
+              "step": {
+                "verb": "research",
+                "target": "the rate",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 16>",
+          "kind": "tool_result",
+          "callId": "<id 15>",
+          "toolName": "subagent",
+          "isError": true,
+          "output": "The subagent's model anthropic/claude-sonnet-5-5 could not be used: slow down\nIt is rate-limited: try again in a while. Do not switch to another provider's model without asking your person."
+        },
+        {
+          "id": "<id 17>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 18>",
+              "name": "subagent",
+              "args": {
+                "label": "the load",
+                "task": "Refused for the load."
+              },
+              "step": {
+                "verb": "research",
+                "target": "the load",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 19>",
+          "kind": "tool_result",
+          "callId": "<id 18>",
+          "toolName": "subagent",
+          "isError": false,
+          "output": "Second try worked."
+        },
+        {
+          "id": "<id 20>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "None of it."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

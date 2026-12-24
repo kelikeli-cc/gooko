@@ -1,0 +1,158 @@
+{
+  "notes": {
+    "what it was shown": "line 6000 of a long output\n\n[Showing lines 4105-6000 of 6000 (50.0KB limit). Full output: <root>/sessions/lab-project-title-lab-lab-session-<id 5>/tmp/pi-bash-<id>.log]"
+  },
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "at length"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "subagent",
+              "args": {
+                "label": "Long: all of it!",
+                "task": "Answer at length"
+              },
+              "step": {
+                "verb": "research",
+                "target": "Long: all of it!",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "subagent",
+          "isError": false,
+          "output": "Finding 1: a line of the answer.\nFinding 2: a line of the answer.\nFinding 3: a line of the answer.\nFinding 4: a line of the answer.\nFinding 5: a line of the answer.\nFinding 6: a line of the answer.\nFinding 7: a line of the answer.\nFinding 8: a line of the answer.\nFinding 9: a line of the answer.\nFinding 10: a line of the answer.\nFinding 11: a line of the answer.\nFinding 12: a line of the answer.\nFinding 13: a line of the answer.\nFinding 14: a line of the answer.\nFinding 15: a line of the answer.\nFinding 16: a line of the answer.\nFinding 17: a line of the answer.\nFinding 18: a line of the answer.\nFinding 19: a line of the answer.\nFinding 20: a line of the answer.\nFinding 21: a line of the answer.\nFinding 22: a line of the answer.\nFinding 23: a line of the answer.\nFinding 24: a line of the answer.\nFinding 25: a line of the answer.\nFinding 26: a line of the answer.\nFinding 27: a line of the answer.\nFinding 28: a line of the answer.\nFinding 29: a line of the answer.\nFinding 30: a line of the answer.\nFinding 31: a line of the answer.\nFinding 32: a line of the answer.\nFinding 33: a line of the answer.\nFinding 34: a line of the answer.\nFinding 35: a line of the answer.\nFinding 36: a line of the answer.\nFinding 37: a line of the answer.\nFinding 38: a line of the answer.\nFinding 39: a line of the answer.\nFinding 40: a line of the answer.\nFinding 41: a line of the answer.\nFinding 42: a line of the answer.\nFinding 43: a line of the answer.\nFinding 44: a line of the answer.\nFinding 45: a line of the answer.\nFinding 46: a line of the answer.\nFinding 47: a line of the answer.\nFinding 48: a line of the answer.\nFinding 49: a line of the answer.\nFinding 50: a line of the answer.\nFinding 51: a line of the answer.\nFinding 52: a line of the answer.\nFinding 53: a line of the answer.\nFinding 54: a line of the answer.\nFinding 55: a line of the answer.\nFinding 56: a line of the answer.\nFinding 57: a line of the answer.\nFinding 58: a line of the answer.\nFinding 59: a line of the answer.\nFinding 60: a line of the answer.\nFinding 61: a line of the answer.\nFinding 62: a line of the answer.\nFinding 63: a line of the answer.\nFinding 64: a line of the answer.\nFinding 65: a line of the answer.\nFinding 66: a line of the answer.\nFinding 67: a line of the answer.\nFinding 68: a line of the answer.\nFinding 69: a line of the answer.\nFinding 70: a line of the answer.\nFinding 71: a line of the answer.\nFinding 72: a line of the answer.\nFinding 73: a line of the answer.\nFinding 74: a line of the answer.\nFinding 75: a line of the answer.\nFinding 76: a line of the answer.\nFinding 77: a line of the answer.\nFinding 78: a line of the answer.\nFinding 79: a line of the answer.\nFinding 80: a line of the answer.\nFinding 81: a line of the answer.\nFinding 82: a line of the answer.\nFinding 83: a line of the answer.\nFinding 84: a line of the answer.\nFinding 85: a line of the answer.\nFinding 86: a line of the answer.\nFinding 87: a line of the answer.\nFinding 88: a line of the answer.\nFinding 89: a line of the answer.\nFinding 90: a line of the answer.\nFinding 91: a line of the answer.\nFinding 92: a line of the answer.\nFinding 93: a line of the answer.\nFinding 94: a line of the answer.\nFinding 95: a line of the answer.\nFinding 96: a line of the answer.\nFinding 97: a line of the answer.\nFinding 98: a line of the answer.\nFinding 99: a line of the answer.\nFinding 100: a line of the answer.\nFinding 101: a line of the answer.\nFinding 102: a line of the answer.\nFinding 103: a line of the answer.\nFinding 104: a line of the answer.\nFinding 105: a line of the answer.\nFinding 106: a line of the answer.\nFinding 107: a line of the answer.\nFinding 108: a line of the answer.\nFinding 109: a line of the answer.\nFinding 110: a line of the answer.\nFinding 111: a line of the answer.\nFinding 112: a line of the answer.\nFinding 113: a line of the answer.\nFinding 114: a line of the answer.\nFinding 115: a line of the answer.\nFinding 116: a line of the answer.\nFinding 117: a line of the answer.\nFinding 118: a line of the answer.\nFinding 119: a line of the answer.\nFinding 120: a line of the answer.\nFinding 121: a line of the answer.\nFinding 122: a line of the answer.\nFinding 123: a line of the answer.\nFinding 124: a line of the answer.\nFinding 125: a line of the answer.\nFinding 126: a line of the answer.\nFinding 127: a line of the answer.\nFinding 128: a line of the answer.\nFinding 129: a line of the answer.\nFinding 130: a line of the answer.\nFinding 131: a line of the answer.\nFinding 132: a line of the answer.\nFinding 133: a line of the answer.\nFinding 134: a line of the answer.\nFinding 135: a line of the answer.\nFinding 136: a line of the answer.\nFinding 137: a line of the answer.\nFinding 138: a line of the answer.\nFinding 139: a line of the answer.\nFinding 140: a line of the answer.\nFinding 141: a line of the answer.\nFinding 142: a line of the answer.\nFinding 143: a line of the answer.\nFinding 144: a line of the answer.\nFinding 145: a line of the answer.\nFinding 146: a line of the answer.\nFinding 147: a line of the answer.\nFinding 148: a line of the answer.\nFinding 149: a line of the answer.\nFinding 150: a line of the answer.\nFinding 151: a line of the answer.\nFinding 152: a line of the answer.\nFinding 153: a line of the answer.\nFinding 154: a line of the answer.\nFinding 155: a line of the answer.\nFinding 156: a line of the answer.\nFinding 157: a line of the answer.\nFinding 158: a line of the answer.\nFinding 159: a line of the answer.\nFinding 160: a line of the answer.\nFinding 161: a line of the answer.\nFinding 162: a line of the answer.\nFinding 163: a line of the answer.\nFinding 164: a line of the answer.\nFinding 165: a line of the answer.\nFinding 166: a line of the answer.\nFinding 167: a line of the answer.\nFinding 168: a line of the answer.\nFinding 169: a line of the answer.\nFinding 170: a line of the answer.\nFinding 171: a line of the answer.\nFinding 172: a line of the answer.\nFinding 173: a line of the answer.\nFinding 174: a line of the answer.\nFinding 175: a line of the answer.\nFinding 176: a line of the answer.\nFinding 177: a line of the answer.\nFinding 178: a line of the answer.\nFinding 179: a line of the answer.\nFinding 180: a line of the answer.\nFinding 181: a line of the answer.\nFinding 182: a line of the answer.\nFinding 183: a line of the answer.\nFinding 184: a line of the answer.\nFinding 185: a line of the answer.\nFinding 186: a line of the answer.\nFinding 187: a line of the answer.\nFinding 188: a line of the answer.\nFinding 189: a line of the answer.\nFinding 190: a line of the answer.\nFinding 191: a line of the answer.\nFinding 192: a line of the answer.\nFinding 193: a line of the answer.\nFinding 194: a line of the answer.\nFinding 195: a line of the answer.\nFinding 196: a line of the answer.\nFinding 197: a line of the answer.\nFinding 198: a line of the answer.\nFinding 199: a line of the answer.\nFinding 200: a line of the answer.\nFinding 201: a line of the answer.\nFinding 202: a line of the answer.\nFinding 203: a line of the answer.\nFinding 204: a line of the answer.\nFinding 205: a line of the answer.\nFinding 206: a line of the answer.\nFinding 207: a line of the answer.\nFinding 208: a line of the answer.\nFinding 209: a line of the answer.\nFinding 210: a line of the answer.\nFinding 211: a line of the answer.\nFinding 212: a line of the answer.\nFinding 213: a line of the answer.\nFinding 214: a line of the answer.\nFinding 215: a line of the answer.\nFinding 216: a line of the answer.\nFinding 217: a line of the answer.\nFinding 218: a line of the answer.\nFinding 219: a line of the answer.\nFinding 220: a line of the answer.\nFinding 221: a line of the answer.\nFinding 222: a line of the answer.\nFinding 223: a line of the answer.\nFinding 224: a line of the answer.\nFinding 225: a line of the answer.\nFinding 226: a line of the answer.\nFinding 227: a line of the answer.\nFinding 228: a line of the answer.\nFinding 229: a line of the answer.\nFinding 230: a line of the answer.\nFinding 231: a line of the answer.\nFinding 232: a line of the answer.\nFinding 233: a line of the answer.\nFinding 234: a line of the answer.\nFinding 235: a line of the answer.\nFinding 236: a line of the answer.\nFinding 237: a line of the answer.\nFinding 238: a line of the answer.\nFinding 239: a line of the answer.\nFinding 240: a line of the answer.\nFinding 241: a line of the answer.\nFinding 242: a line of the answer.\nFinding 243: a line of the answer.\nFinding 244: a line of the answer.\nFinding 245: a line of the answer.\nFinding 246: a line of the answer.\nFinding 247: a line of the answer.\nFinding 248: a line of the answer.\nFinding 249: a line of the answer.\nFinding 250: a line of the answer.\nFinding 251: a line of the answer.\nFinding 252: a line of the answer.\nFinding 253: a line of the answer.\nFinding 254: a line of the answer.\nFinding 255: a line of the answer.\nFinding 256: a line of the answer.\nFinding 257: a line of the answer.\nFinding 258: a line of the answer.\nFinding 259: a line of the answer.\nFinding 260: a line of the answer.\nFinding 261: a line of the answer.\nFinding 262: a line of the answer.\nFinding 263: a line of the answer.\nFinding 264: a line of the answer.\nFinding 265: a line of the answer.\nFinding 266: a line of the answer.\nFinding 267: a line of the answer.\nFinding 268: a line of the answer.\nFinding 269: a line of the answer.\nFinding 270: a line of the answer.\nFinding 271: a line of the answer.\nFinding 272: a line of the answer.\nFinding 273: a line of the answer.\nFinding 274: a line of the answer.\nFinding 275: a line of the answer.\nFinding 276: a line of the answer.\nFinding 277: a line of the answer.\nFinding 278: a line of the answer.\nFinding 279: a line of the answer.\nFinding 280: a line of the answer.\nFinding 281: a line of the answer.\nFinding 282: a line of the answer.\nFinding 283: a line of the answer.\nFinding 284: a line of the answer.\nFinding 285: a line of the answer.\nFinding 286: a line of the answer.\nFinding 287: a line of the answer.\nFinding 288: a line of the answer.\nFinding 289: a line of the answer.\nFinding 290: a line of the answer.\nFinding 291: a line of the answer.\nFinding 292: a line of the answer.\nFinding 293: a line of the answer.\nFinding 294: a line of the answer.\nFinding 295: a line of the answer.\nFinding 296: a line of the answer.\nFinding 297: a line of the answer.\nFinding 298: a line of the answer.\nFinding 299: a line of the answer.\nFinding 300: a line of the answer.\nFinding 301: a line of the answer.\nFinding 302: a line of the answer.\nFinding 303: a line of the answer.\nFinding 304: a line of the answer.\nFinding 305: a line of the answer.\nFinding 306: a line of the answer.\nFinding 307: a line of the answer.\nFinding 308: a line of the answer.\nFinding 309: a line of the answer.\nFinding 310: a line of the answer.\nFinding 311: a line of the answer.\nFinding 312: a line of the answer.\nFinding 313: a line of the answer.\nFinding 314: a line of the answer.\nFinding 315: a line of the answer.\nFinding 316: a line of the answer.\nFinding 317: a line of the answer.\nFinding 318: a line of the answer.\nFinding 319: a line of the answer.\nFinding 320: a line of the answer.\nFinding 321: a line of the answer.\nFinding 322: a line of the answer.\nFinding 323: a line of the answer.\nFinding 324: a line of the answer.\nFinding 325: a line of the answer.\nFinding 326: a line of the answer.\nFinding 327: a line of the answer.\nFinding 328: a line of the answer.\nFinding 329: a line of the answer.\nFinding 330: a line of the answer.\nFinding 331: a line of the answer.\nFinding 332: a line of the answer.\nFinding 333: a line of the answer.\nFinding 334: a line of the answer.\nFinding 335: a line of the answer.\nFinding 336: a line of the answer.\nFinding 337: a line of the answer.\nFinding 338: a line of the answer.\nFinding 339: a line of the answer.\nFinding 340: a line of the answer.\nFinding 341: a line of the answer.\nFinding 342: a line of the answer.\nFinding 343: a line of the answer.\nFinding 344: a line of the answer.\nFinding 345: a line of the answer.\nFinding 346: a line of the answer.\nFinding 347: a line of the answer.\nFinding 348: a line of the answer.\nFinding 349: a line of the answer.\nFinding 350: a line of the answer.\nFinding 351: a line of the answer.\nFinding 352: a line of the answer.\nFinding 353: a line of the answer.\nFinding 354: a line of the answer.\nFinding 355: a line of the answer.\nFinding 356: a line of the answer.\nFinding 357: a line of the answer.\nFinding 358: a line of the answer.\nFinding 359: a line of the answer.\nFinding 360: a line of the answer.\nFinding 361: a line of the answer.\nFinding 362: a line of the answer.\nFinding 363: a line of the answer.\nFinding 364: a line of the answer.\nFinding 365: a line of the answer.\nFinding 366: a line of the answer.\nFinding 367: a line of the answer.\nFinding 368: a line of the answer.\nFinding 369: a line of the answer.\nFinding 370: a line of the answer.\nFinding 371: a line of the answer.\nFinding 372: a line of the answer.\nFinding 373: a line of the answer.\nFinding 374: a line of the answer.\nFinding 375: a line of the answer.\nFinding 376: a line of the answer.\nFinding 377: a line of the answer.\nFinding 378: a line of the answer.\nFinding 379: a line of the answer.\nFinding 380: a line of the answer.\nFinding 381: a line of the answer.\nFinding 382: a line of the answer.\nFinding 383: a line of the answer.\nFinding 384: a line of the answer.\nFinding 385: a line of the answer.\nFinding 386: a line of the answer.\nFinding 387: a line of the answer.\nFinding 388: a line of the answer.\nFinding 389: a line of the answer.\nFinding 390: a line of the answer.\nFinding 391: a line of the answer.\nFinding 392: a line of the answer.\nFinding 393: a line of the answer.\nFinding 394: a line of the answer.\nFinding 395: a line of the answer.\nFinding 396: a line of the answer.\nFinding 397: a line of the answer.\nFinding 398: a line of the answer.\nFinding 399: a line of the answer.\nFinding 400: a line of the answer.\nFinding 401: a line of the answer.\nFinding 402: a line of the answer.\nFinding 403: a line of the answer.\nFinding 404: a line of the answer.\nFinding 405: a line of the answer.\nFinding 406: a line of the answer.\nFinding 407: a line of the answer.\nFinding 408: a line of the answer.\nFinding 409: a line of the answer.\nFinding 410: a line of the answer.\nFinding 411: a line of the answer.\nFinding 412: a line of the answer.\nFinding 413: a line of the answer.\nFinding 414: a line of the answer.\nFinding 415: a line of the answer.\nFinding 416: a line of the answer.\nFinding 417: a line of the answer.\nFinding 418: a line of the answer.\nFinding 419: a line of the answer.\nFinding 420: a line of the answer.\nFinding 421: a line of the answer.\nFinding 422: a line of the answer.\nFinding 423: a line of the answer.\nFinding 424: a line of the answer.\nFinding 425: a line of the answer.\nFinding 426: a line of the answer.\nFinding 427: a line of the answer.\nFinding 428: a line of the answer.\nFinding 429: a line of the answer.\nFinding 430: a line of the answer.\nFinding 431: a line of the answer.\nFinding 432: a line of the answer.\nFinding 433: a line of the answer.\nFinding 434: a line of the answer.\nFinding 435: a line of the answer.\nFinding 436: a line of the answer.\nFinding 437: a line of the answer.\nFinding 438: a line of the answer.\nFinding 439: a line of the answer.\nFinding 440: a line of the answer.\nFinding 441: a line of the answer.\nFinding 442: a line of the answer.\nFinding 443: a line of the answer.\nFinding 444: a line of the answer.\nFinding 445: a line of the answer.\nFinding 446: a line of the answer.\nFinding 447: a line of the answer.\nFinding 448: a line of the answer.\nFinding 449: a line of the answer.\nFinding 450: a line of the answer.\nFinding 451: a line of the answer.\nFinding 452: a line of the answer.\nFinding 453: a line of the answer.\nFinding 454: a line of the answer.\nFinding 455: a line of the answer.\nFinding 456: a line of the answer.\nFinding 457: a line of the answer.\nFinding 458: a line of the answer.\nFinding 459: a line of the answer.\nFinding 460: a line of the answer.\nFinding 461: a line of the answer.\nFinding 462: a line of the answer.\nFinding 463: a line of the answer.\nFinding 464: a line of the answer.\nFinding 465: a line of the answer.\nFinding 466: a line of the answer.\nFinding 467: a line of the answer.\nFinding 468: a line of the answer.\nFinding 469: a line of the answer.\nFinding 470: a line of the answer.\nFinding 471: a line of the answer.\nFinding 472: a line of the answer.\nFinding 473: a line of the answer.\nFinding 474: a line of the answer.\nFinding 475: a line of the answer.\nFinding 476: a line of the answer.\nFinding 477: a line of the answer.\nFinding 478: a line of the answer.\nFinding 479: a line of the answer.\nFinding 480: a line of the answer.\nFinding 481: a line of the answer.\nFinding 482: a line of the answer.\nFinding 483: a line of the answer.\nFinding 484: a line of the answer.\nFinding 485: a line of the answer.\nFinding 486: a line of the answer.\nFinding 487: a line of the answer.\nFinding 488: a line of the answer.\nFinding 489: a line of the answer.\nFinding 490: a line of the answer.\nFinding 491: a line of the answer.\nFinding 492: a line of the answer.\nFinding 493: a line of the answer.\nFinding 494: a line of the answer.\nFinding 495: a line of the answer.\nFinding 496: a line of the answer.\nFinding 497: a line of the answer.\nFinding 498: a line of the answer.\nFinding 499: a line of the answer.\nFinding 500: a line of the answer.\nFinding 501: a line of the answer.\nFinding 502: a line of the answer.\nFinding 503: a line of the answer.\nFinding 504: a line of the answer.\nFinding 505: a line of the answer.\nFinding 506: a line of the answer.\nFinding 507: a line of the answer.\nFinding 508: a line of the answer.\nFinding 509: a line of the answer.\nFinding 510: a line of the answer.\nFinding 511: a line of the answer.\nFinding 512: a line of the answer.\nFinding 513: a line of the answer.\nFinding 514: a line of the answer.\nFinding 515: a line of the answer.\nFinding 516: a line of the answer.\nFinding 517: a line of the answer.\nFinding 518: a line of the answer.\nFinding 519: a line of the answer.\nFinding 520: a line of the answer.\nFinding 521: a line of the answer.\nFinding 522: a line of the answer.\nFinding 523: a line of the answer.\nFinding 524: a line of the answer.\nFinding 525: a line of the answer.\nFinding 526: a line of the answer.\nFinding 527: a line of the answer.\nFinding 528: a line of the answer.\nFinding 529: a line of the answer.\nFinding 530: a line of the answer.\nFinding 531: a line of the answer.\nFinding 532: a line of the answer.\nFinding 533: a line of the answer.\nFinding 534: a line of the answer.\nFinding 535: a line of the answer.\nFinding 536: a line of the answer.\nFinding 537: a line of the answer.\nFinding 538: a line of the answer.\nFinding 539: a line of the answer.\nFinding 540: a line of the answer.\nFinding 541: a line of the answer.\nFinding 542: a line of the answer.\nFinding 543: a line of the answer.\nFinding 544: a line of the answer.\nFinding 545: a line of the answer.\nFinding 546: a line of the answer.\nFinding 547: a line of the answer.\nFinding 548: a line of the answer.\nFinding 549: a line of the answer.\nFinding 550: a line of the answer.\nFinding 551: a line of the answer.\nFinding 552: a line of the answer.\nFinding 553: a line of the answer.\nFinding 554: a line of the answer.\nFinding 555: a line of the answer.\nFinding 556: a line of the answer.\nFinding 557: a line of the answer.\nFinding 558: a line of the answer.\nFinding 559: a line of the answer.\nFinding 560: a line of the answer.\nFinding 561: a line of the answer.\nFinding 562: a line of the answer.\nFinding 563: a line of the answer.\nFinding 564: a line of the answer.\nFinding 565: a line of the answer.\nFinding 566: a line of the answer.\nFinding 567: a line of the answer.\nFinding 568: a line of the answer.\nFinding 569: a line of the answer.\nFinding 570: a line of the answer.\nFinding 571: a line of the answer.\nFinding 572: a line of the answer.\nFinding 573: a line of the answer.\nFinding 574: a line of the answer.\nFinding 575: a line of the answer.\nFinding 576: a line of the answer.\nFinding 577: a line of the answer.\nFinding 578: a line of the answer.\nFinding 579: a line of the answer.\nFinding 580: a line of the answer.\nFinding 581: a line of the answer.\nFinding 582: a line of the answer.\nFinding 583: a line of the answer.\nFinding 584: a line of the answer.\nFinding 585: a line of the answer.\nFinding 586: a line of the answer.\nFinding 587: a line of the answer.\nFinding 588: a line of the answer.\nFinding 589: a line of the answer.\nFinding 590: a line of the answer.\nFinding 591: a line of the answer.\nFinding 592: a line of the answer.\nFinding 593: a line of the answer.\nFinding 594: a line of the answer.\nFinding 595: a line of the answer.\nFinding 596: a line of the answer.\nFinding 597: a line of the answer.\nFinding 598: a line of the answer.\nFinding 599: a line of the answer.\nFinding 600: a line of the answer.\n\n[Subagent output truncated: 10500 bytes omitted. The whole answer is in <root>/sessions/lab-project-title-lab-lab-session-<id 5>/tmp/subagent-long-all-of-it-<id 6>.md: read it from line 601 (offset=601).]"
+        },
+        {
+          "id": "<id 7>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "tool-done: Finding 1: a line of the answer.\nFinding 2: a line of the answer.\nFinding 3: a line of the answer.\nFinding 4: a line of the answer.\nFinding 5: a line of the answer.\nFinding 6: a line of the answer.\nFi"
+            }
+          ]
+        },
+        {
+          "id": "<id 8>",
+          "kind": "user",
+          "text": "and the rest?"
+        },
+        {
+          "id": "<id 9>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 10>",
+              "name": "read",
+              "args": {
+                "path": "<root>/sessions/lab-project-title-lab-lab-session-<id 5>/tmp/subagent-long-all-of-it-<id 6>.md",
+                "offset": 601,
+                "limit": 2
+              },
+              "step": {
+                "verb": "read",
+                "target": "tmp/subagent-long-all-of-it-<id 6>.md:601-602",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 11>",
+          "kind": "tool_result",
+          "callId": "<id 10>",
+          "toolName": "read",
+          "isError": false,
+          "output": "Finding 601: a line of the answer.\nFinding 602: a line of the answer.\n\n[298 more lines in file. Use offset=603 to continue.]"
+        },
+        {
+          "id": "<id 12>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Read on."
+            }
+          ]
+        },
+        {
+          "id": "<id 13>",
+          "kind": "user",
+          "text": "print"
+        },
+        {
+          "id": "<id 14>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 15>",
+              "name": "subagent",
+              "args": {
+                "label": "Wide",
+                "task": "Print a lot"
+              },
+              "step": {
+                "verb": "research",
+                "target": "Wide",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 16>",
+          "kind": "tool_result",
+          "callId": "<id 15>",
+          "toolName": "subagent",
+          "isError": false,
+          "output": "Six thousand lines.",
+          "nestedCalls": {
+            "complete": true,
+            "calls": [
+              {
+                "id": "<id 17>",
+                "name": "bash",
+                "summary": "for i in $(seq 1 6000); do echo line $i of a long output; d…",
+                "status": "ok"
+              }
+            ]
+          }
+        },
+        {
+          "id": "<id 18>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Printed."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

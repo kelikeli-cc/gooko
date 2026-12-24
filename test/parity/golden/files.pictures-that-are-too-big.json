@@ -1,0 +1,316 @@
+{
+  "notes": {
+    "as the model got them": [
+      [
+        "image/png 2000x667"
+      ],
+      [
+        "image/png 2000x667",
+        "image/jpeg 1500x1000"
+      ],
+      [
+        "image/png 2000x667",
+        "image/jpeg 1500x1000"
+      ],
+      [
+        "image/png 2000x667",
+        "image/jpeg 1500x1000",
+        "image/jpeg 44x2000"
+      ]
+    ]
+  },
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "a wide one",
+          "files": [
+            {
+              "id": "<id 2>",
+              "name": "wide.png",
+              "mediaType": "image/png",
+              "size": 11172,
+              "width": 3000,
+              "height": 1000
+            }
+          ]
+        },
+        {
+          "id": "<id 3>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: <!--gooko:cmd parity-1-->"
+            }
+          ]
+        },
+        {
+          "id": "<id 4>",
+          "kind": "user",
+          "text": "a heavy one",
+          "files": [
+            {
+              "id": "<id 5>",
+              "name": "heavy.png",
+              "mediaType": "image/png",
+              "size": 4502438,
+              "width": 1500,
+              "height": 1000
+            }
+          ]
+        },
+        {
+          "id": "<id 6>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: <!--gooko:cmd parity-2-->"
+            }
+          ]
+        },
+        {
+          "id": "<id 7>",
+          "kind": "user",
+          "text": "one too heavy",
+          "files": [
+            {
+              "id": "<id 8>",
+              "name": "heavier.png",
+              "mediaType": "image/png",
+              "size": 7413628,
+              "width": 1900,
+              "height": 1300
+            }
+          ]
+        },
+        {
+          "id": "<id 9>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: <!--gooko:cmd parity-3-->"
+            }
+          ]
+        },
+        {
+          "id": "<id 10>",
+          "kind": "user",
+          "text": "a tall one",
+          "files": [
+            {
+              "id": "<id 11>",
+              "name": "tall.png",
+              "mediaType": "image/png",
+              "size": 22159,
+              "width": 200,
+              "height": 9000
+            }
+          ]
+        },
+        {
+          "id": "<id 12>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: <!--gooko:cmd parity-4-->"
+            }
+          ]
+        }
+      ],
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "a8d619b0c596",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "<!--gooko:cmd parity-1-->\na wide one\n\nAttached images saved on host:\n- wide.png: <root>/sessions/lab-project-title-lab-lab-session-<id 14>/attachments/wide-3a7de004.png\n\n[Image: original 3000x1000, displayed at 2000x667. Multiply coordinates by 1.50 to map to original image.]",
+                {
+                  "type": "image"
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: <!--gooko:cmd parity-1-->"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "<!--gooko:cmd parity-2-->\na heavy one\n\nAttached images saved on host:\n- heavy.png: <root>/sessions/lab-project-title-lab-lab-session-<id 14>/attachments/heavy-12708eb0.png\n\n[Image: original 1500x1000, displayed at 1500x1000. Multiply coordinates by 1.00 to map to original image.]",
+                {
+                  "type": "image"
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: <!--gooko:cmd parity-2-->"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "<!--gooko:cmd parity-3-->\none too heavy\n\nAttached images saved on host:\n- heavier.png: <root>/sessions/lab-project-title-lab-lab-session-<id 14>/attachments/heavier-64a3c692.png"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: <!--gooko:cmd parity-3-->"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "<!--gooko:cmd parity-4-->\na tall one\n\nAttached images saved on host:\n- tall.png: <root>/sessions/lab-project-title-lab-lab-session-<id 14>/attachments/tall-f0f32c14.png\n\n[Image: original 200x9000, displayed at 44x2000. Multiply coordinates by 4.55 to map to original image.]",
+                {
+                  "type": "image"
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

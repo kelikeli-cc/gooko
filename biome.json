@@ -17,6 +17,7 @@
       "!apps/desktop/src/locales/*.json",
       "!docs",
       "!evals/probes",
+      "!test/parity/golden",
       "!**/*.md",
       "!**/*.yaml",
       "!**/*.yml"

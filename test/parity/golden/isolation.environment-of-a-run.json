@@ -1,0 +1,27 @@
+{
+  "notes": {
+    "a run's": {
+      "AI_AGENT": "pi",
+      "GOOKO_ASSISTANT_SKILLS_DIR": "<root>/users/<owner>/gooko/skills",
+      "GOOKO_BROWSER_ENABLED": "0",
+      "GOOKO_BUILTIN_SKILLS_DIR": "<gooko>/skills/",
+      "GOOKO_COMPUTER_ENABLED": "0",
+      "GOOKO_CONVERSATION": "run-lab-routine-<id 1>",
+      "GOOKO_EVIDENCE_DIR": "<root>/sessions/run-lab-routine-<id 1>/evidence",
+      "GOOKO_HELD_NOTES": "<root>/users/<owner>/data/routines/held-notes.md",
+      "GOOKO_HOME": "<root>",
+      "GOOKO_INSTANCE": "its hash",
+      "GOOKO_KIND": "run",
+      "GOOKO_PROJECT_SKILLS_DIR": "<root>/projects/lab-project-title-lab/skills",
+      "GOOKO_ROUTINE_DIR": "<root>/users/<owner>/data/routines/lab-routine",
+      "GOOKO_SHARED_DATA_DIR": "<root>/users/<owner>/data",
+      "GOOKO_SHARED_SKILLS_DIR": "<root>/shared/skills",
+      "LANG": "en_US.UTF-8",
+      "TMPDIR": "<root>/sessions/run-lab-routine-<id 1>/tmp",
+      "PATH, Gooko's part": [
+        "<root>/users/<owner>/pi/bin"
+      ]
+    }
+  },
+  "conversations": {}
+}

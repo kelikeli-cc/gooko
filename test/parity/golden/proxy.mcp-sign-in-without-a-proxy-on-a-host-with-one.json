@@ -1,0 +1,26 @@
+{
+  "notes": {
+    "signing in": {
+      "state": "done",
+      "message": "Signed in",
+      "went": {
+        "the host's proxy": [
+          "CONNECT auth.lab.example.com",
+          "CONNECT mcp.lab.example.com"
+        ],
+        "directly": false
+      }
+    },
+    "a conversation's call": {
+      "answered": "echo labauth: signed in",
+      "went": {
+        "the host's proxy": [],
+        "directly": true
+      }
+    },
+    "the proxy saw": []
+  },
+  "conversations": {
+    "main 1": {}
+  }
+}

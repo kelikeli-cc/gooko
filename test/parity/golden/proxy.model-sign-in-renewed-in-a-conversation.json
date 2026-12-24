@@ -1,0 +1,32 @@
+{
+  "notes": {
+    "the token server was asked": [
+      "POST /v1/oauth/token"
+    ],
+    "the proxy saw": [
+      "CONNECT model.lab.example.com",
+      "CONNECT platform.claude.com"
+    ]
+  },
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "hello after an hour"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: hello after an hour"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

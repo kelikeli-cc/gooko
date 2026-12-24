@@ -1,0 +1,426 @@
+{
+  "notes": {},
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "change the file"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Looking."
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "read",
+              "args": {
+                "path": "AGENTS.md"
+              },
+              "step": {
+                "verb": "read",
+                "target": "AGENTS.md",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "read",
+          "isError": false,
+          "output": "# Repository rules\n\nLAB-REPO-AGENTS-MD run the linter before committing."
+        },
+        {
+          "id": "<id 5>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 6>",
+              "name": "write",
+              "args": {
+                "path": "notes/a.txt",
+                "content": "one\ntwo\nthree\n"
+              },
+              "step": {
+                "verb": "write",
+                "target": "notes/a.txt",
+                "activity": "edit"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 7>",
+          "kind": "tool_result",
+          "callId": "<id 6>",
+          "toolName": "write",
+          "isError": false,
+          "output": "Successfully wrote to notes/a.txt"
+        },
+        {
+          "id": "<id 8>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 9>",
+              "name": "edit",
+              "args": {
+                "path": "notes/a.txt",
+                "edits": [
+                  {
+                    "oldText": "two",
+                    "newText": "2"
+                  }
+                ]
+              },
+              "step": {
+                "verb": "edit",
+                "target": "notes/a.txt",
+                "activity": "edit"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 10>",
+          "kind": "tool_result",
+          "callId": "<id 9>",
+          "toolName": "edit",
+          "isError": false,
+          "output": "Successfully replaced 1 block(s) in notes/a.txt."
+        },
+        {
+          "id": "<id 11>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 12>",
+              "name": "bash",
+              "args": {
+                "command": "cat notes/a.txt && echo err >&2 && pwd",
+                "description": "Show the file"
+              },
+              "step": {
+                "verb": "say",
+                "target": "Show the file",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 13>",
+          "kind": "tool_result",
+          "callId": "<id 12>",
+          "toolName": "bash",
+          "isError": false,
+          "output": "one\n2\nthree\nerr\n<root>/repo"
+        },
+        {
+          "id": "<id 14>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "All done."
+            }
+          ]
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: Looking.",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 3>\",\"toolName\":\"read\",\"args\":{\"path\":\"AGENTS.md\"},\"step\":{\"verb\":\"read\",\"target\":\"AGENTS.md\",\"group\":\"read\",\"activity\":\"read\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 3>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 6>\",\"toolName\":\"write\",\"args\":{\"path\":\"notes/a.txt\",\"content\":\"one\\ntwo\\nthree\\n\"},\"step\":{\"verb\":\"write\",\"target\":\"notes/a.txt\",\"activity\":\"edit\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 6>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 9>\",\"toolName\":\"edit\",\"args\":{\"path\":\"notes/a.txt\",\"edits\":[{\"oldText\":\"two\",\"newText\":\"2\"}]},\"step\":{\"verb\":\"edit\",\"target\":\"notes/a.txt\",\"activity\":\"edit\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 9>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 12>\",\"toolName\":\"bash\",\"args\":{\"command\":\"cat notes/a.txt && echo err >&2 && pwd\",\"description\":\"Show the file\"},\"step\":{\"verb\":\"say\",\"target\":\"Show the file\",\"activity\":\"read\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 12>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: All done.",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 15>\",\"text\":\"change the file\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
+        ],
+        "storedFirst": true
+      },
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "a8d619b0c596",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "change the file"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "Looking.",
+                {
+                  "type": "tool_use",
+                  "id": "<id 3>",
+                  "name": "read",
+                  "input": {
+                    "path": "AGENTS.md"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 3>",
+                  "content": "# Repository rules\n\nLAB-REPO-AGENTS-MD run the linter before committing.\n",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 6>",
+                  "name": "write",
+                  "input": {
+                    "path": "notes/a.txt",
+                    "content": "one\ntwo\nthree\n"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 6>",
+                  "content": "Successfully wrote to notes/a.txt",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 9>",
+                  "name": "edit",
+                  "input": {
+                    "path": "notes/a.txt",
+                    "edits": [
+                      {
+                        "oldText": "two",
+                        "newText": "2"
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 9>",
+                  "content": "Successfully replaced 1 block(s) in notes/a.txt.",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 12>",
+                  "name": "bash",
+                  "input": {
+                    "command": "cat notes/a.txt && echo err >&2 && pwd",
+                    "description": "Show the file"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 12>",
+                  "content": "one\n2\nthree\nerr\n<root>/repo\n",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

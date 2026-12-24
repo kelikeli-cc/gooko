@@ -1,0 +1,1394 @@
+{
+  "notes": {},
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "poor answers"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "subagent",
+              "args": {
+                "label": "Cut",
+                "task": "Answer too long"
+              },
+              "step": {
+                "verb": "research",
+                "target": "Cut",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "subagent",
+          "isError": false,
+          "output": "[The subagent's first answer was cut off at the model's output limit; this is the shorter one it wrote in its place.]\n\nThe short one."
+        },
+        {
+          "id": "<id 5>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 6>",
+              "name": "subagent",
+              "args": {
+                "label": "Cut twice",
+                "task": "Answer too long twice"
+              },
+              "step": {
+                "verb": "research",
+                "target": "Cut twice",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 7>",
+          "kind": "tool_result",
+          "callId": "<id 6>",
+          "toolName": "subagent",
+          "isError": false,
+          "output": "[Subagent not finished: its final answer was cut off at the model's output limit. It could not answer again (400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"no again\"}}). Its answer as far as it got:]\n\nA long answer that was c"
+        },
+        {
+          "id": "<id 8>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 9>",
+              "name": "subagent",
+              "args": {
+                "label": "Silent",
+                "task": "Say nothing"
+              },
+              "step": {
+                "verb": "research",
+                "target": "Silent",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 10>",
+          "kind": "tool_result",
+          "callId": "<id 9>",
+          "toolName": "subagent",
+          "isError": false,
+          "output": "Asked again: here it is."
+        },
+        {
+          "id": "<id 11>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 12>",
+              "name": "subagent",
+              "args": {
+                "label": "Stubborn",
+                "task": "Call tools forever"
+              },
+              "step": {
+                "verb": "research",
+                "target": "Stubborn",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 13>",
+          "kind": "tool_result",
+          "callId": "<id 12>",
+          "toolName": "subagent",
+          "isError": false,
+          "output": "From the transcript."
+        },
+        {
+          "id": "<id 14>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 15>",
+              "name": "subagent",
+              "args": {
+                "label": "Half a call",
+                "task": "Cut a call"
+              },
+              "step": {
+                "verb": "research",
+                "target": "Half a call",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 16>",
+          "kind": "tool_result",
+          "callId": "<id 15>",
+          "toolName": "subagent",
+          "isError": false,
+          "output": "Went on."
+        },
+        {
+          "id": "<id 17>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Enough of them."
+            }
+          ]
+        }
+      ],
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "a8d619b0c596",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "poor answers"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "7c6e154cf95d",
+          "tools": [
+            "read",
+            "grep",
+            "find",
+            "ls",
+            "bash",
+            "edit",
+            "write",
+            "get_project",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "continues": false,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "Answer too long"
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "low"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "A long answer that was c"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Your last reply was cut off at the output token limit. Do not call any more tools. Synthesize all verified findings gathered so far concisely with exact links, IDs, and file paths, say what you changed if anything, and briefly list any remaining gaps."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "low"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "a8d619b0c596",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "continues": false,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "poor answers"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            },
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 3>",
+                  "name": "subagent",
+                  "input": {
+                    "label": "Cut",
+                    "task": "Answer too long"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 3>",
+                  "content": "[The subagent's first answer was cut off at the model's output limit; this is the shorter one it wrote in its place.]\n\nThe short one.",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "7c6e154cf95d",
+          "tools": [
+            "read",
+            "grep",
+            "find",
+            "ls",
+            "bash",
+            "edit",
+            "write",
+            "get_project",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "continues": false,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "Answer too long twice"
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "low"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "A long answer that was c"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Your last reply was cut off at the output token limit. Do not call any more tools. Synthesize all verified findings gathered so far concisely with exact links, IDs, and file paths, say what you changed if anything, and briefly list any remaining gaps."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "low"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "04cad0e3bdc0",
+          "tools": [],
+          "cache": [],
+          "continues": false,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "[User]: Answer too long twice\n\n[Assistant]: A long answer that was c"
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "low"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "a8d619b0c596",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "continues": false,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "poor answers"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            },
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 3>",
+                  "name": "subagent",
+                  "input": {
+                    "label": "Cut",
+                    "task": "Answer too long"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 3>",
+                  "content": "[The subagent's first answer was cut off at the model's output limit; this is the shorter one it wrote in its place.]\n\nThe short one.",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            },
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 6>",
+                  "name": "subagent",
+                  "input": {
+                    "label": "Cut twice",
+                    "task": "Answer too long twice"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 6>",
+                  "content": "[Subagent not finished: its final answer was cut off at the model's output limit. It could not answer again (400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"no again\"}}). Its answer as far as it got:]\n\nA long answer that was c",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "7c6e154cf95d",
+          "tools": [
+            "read",
+            "grep",
+            "find",
+            "ls",
+            "bash",
+            "edit",
+            "write",
+            "get_project",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "continues": false,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "Say nothing"
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "low"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "thinking",
+                  "thinking": "Hm.",
+                  "signature": "<id 20>"
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Your last reply had no answer text. Do not call any more tools. Synthesize all verified findings gathered so far concisely with exact links, IDs, and file paths, say what you changed if anything, and briefly list any remaining gaps."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "low"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "a8d619b0c596",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "continues": false,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "poor answers"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            },
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 3>",
+                  "name": "subagent",
+                  "input": {
+                    "label": "Cut",
+                    "task": "Answer too long"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 3>",
+                  "content": "[The subagent's first answer was cut off at the model's output limit; this is the shorter one it wrote in its place.]\n\nThe short one.",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            },
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 6>",
+                  "name": "subagent",
+                  "input": {
+                    "label": "Cut twice",
+                    "task": "Answer too long twice"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 6>",
+                  "content": "[Subagent not finished: its final answer was cut off at the model's output limit. It could not answer again (400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"no again\"}}). Its answer as far as it got:]\n\nA long answer that was c",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            },
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 9>",
+                  "name": "subagent",
+                  "input": {
+                    "label": "Silent",
+                    "task": "Say nothing"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 9>",
+                  "content": "Asked again: here it is.",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "7c6e154cf95d",
+          "tools": [
+            "read",
+            "grep",
+            "find",
+            "ls",
+            "bash",
+            "edit",
+            "write",
+            "get_project",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "continues": false,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "Call tools forever"
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "low"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "thinking",
+                  "thinking": "Hm.",
+                  "signature": "<id 21>"
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Your last reply had no answer text. Do not call any more tools. Synthesize all verified findings gathered so far concisely with exact links, IDs, and file paths, say what you changed if anything, and briefly list any remaining gaps."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "low"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "04cad0e3bdc0",
+          "tools": [],
+          "cache": [],
+          "continues": false,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "[User]: Call tools forever\n\n"
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "low"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "a8d619b0c596",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "continues": false,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "poor answers"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            },
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 3>",
+                  "name": "subagent",
+                  "input": {
+                    "label": "Cut",
+                    "task": "Answer too long"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 3>",
+                  "content": "[The subagent's first answer was cut off at the model's output limit; this is the shorter one it wrote in its place.]\n\nThe short one.",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            },
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 6>",
+                  "name": "subagent",
+                  "input": {
+                    "label": "Cut twice",
+                    "task": "Answer too long twice"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 6>",
+                  "content": "[Subagent not finished: its final answer was cut off at the model's output limit. It could not answer again (400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"no again\"}}). Its answer as far as it got:]\n\nA long answer that was c",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            },
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 9>",
+                  "name": "subagent",
+                  "input": {
+                    "label": "Silent",
+                    "task": "Say nothing"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 9>",
+                  "content": "Asked again: here it is.",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            },
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 12>",
+                  "name": "subagent",
+                  "input": {
+                    "label": "Stubborn",
+                    "task": "Call tools forever"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 12>",
+                  "content": "From the transcript.",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "7c6e154cf95d",
+          "tools": [
+            "read",
+            "grep",
+            "find",
+            "ls",
+            "bash",
+            "edit",
+            "write",
+            "get_project",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "continues": false,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "Cut a call"
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "low"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 22>",
+                  "name": "bash",
+                  "input": {
+                    "command": "touch cut.txt"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 22>",
+                  "content": "Skipped: assistant response hit output token limit while generating tool arguments.",
+                  "is_error": true
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "low"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "a8d619b0c596",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "continues": false,
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "poor answers"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            },
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 3>",
+                  "name": "subagent",
+                  "input": {
+                    "label": "Cut",
+                    "task": "Answer too long"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 3>",
+                  "content": "[The subagent's first answer was cut off at the model's output limit; this is the shorter one it wrote in its place.]\n\nThe short one.",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            },
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 6>",
+                  "name": "subagent",
+                  "input": {
+                    "label": "Cut twice",
+                    "task": "Answer too long twice"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 6>",
+                  "content": "[Subagent not finished: its final answer was cut off at the model's output limit. It could not answer again (400 {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"no again\"}}). Its answer as far as it got:]\n\nA long answer that was c",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            },
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 9>",
+                  "name": "subagent",
+                  "input": {
+                    "label": "Silent",
+                    "task": "Say nothing"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 9>",
+                  "content": "Asked again: here it is.",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            },
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 12>",
+                  "name": "subagent",
+                  "input": {
+                    "label": "Stubborn",
+                    "task": "Call tools forever"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 12>",
+                  "content": "From the transcript.",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            },
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 15>",
+                  "name": "subagent",
+                  "input": {
+                    "label": "Half a call",
+                    "task": "Cut a call"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 15>",
+                  "content": "Went on.",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

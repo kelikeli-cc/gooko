@@ -1,0 +1,11 @@
+{
+  "notes": {
+    "the tidy-up was given the note": true,
+    "the proxy saw": [
+      "CONNECT model.lab.example.com"
+    ]
+  },
+  "conversations": {
+    "main 1": {}
+  }
+}

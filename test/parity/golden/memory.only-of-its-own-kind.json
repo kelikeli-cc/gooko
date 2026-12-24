@@ -1,0 +1,43 @@
+{
+  "notes": {},
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "Who renews the harbour permit for the Porto ferry timetable?"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: Who renews the harbour permit for the Porto ferry timetable?"
+            }
+          ]
+        }
+      ]
+    },
+    "assistant 2": {
+      "entries": [
+        {
+          "id": "<id 3>",
+          "kind": "user",
+          "text": "Who renews the harbour permit for the Porto ferry timetable?"
+        },
+        {
+          "id": "<id 4>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: Who renews the harbour permit for the Porto ferry timetable?"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

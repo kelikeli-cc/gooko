@@ -1,0 +1,378 @@
+{
+  "notes": {
+    "listed": [
+      "lab-repo-skill: LAB-SKILL-DESC repository",
+      "lab-shared-skill: LAB-SKILL-DESC from the repository",
+      "lab-pi-skill: LAB-SKILL-DESC from .pi",
+      "lab-claude-skill: LAB-SKILL-DESC from .claude",
+      "lab-project-skill: LAB-SKILL-DESC project",
+      "lab-own-skill: LAB-SKILL-DESC own"
+    ],
+    "a skill that is off, called by hand": true,
+    "a skill written since the start, called by hand": false
+  },
+  "conversations": {
+    "session 1": {
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "4e2cd334421d",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "<skill name=\"lab-shared-skill\" location=\"<root>/repo/.agents/skills/lab-shared-skill/SKILL.md\">\nReferences are relative to <root>/repo/.agents/skills/lab-shared-skill.\n\n# lab-shared-skill\n\nLAB-SKILL-BODY from the repository\n</skill>\n\nthe parser, please"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: <skill name=\"lab-shared-skill\" location=\"<root>/repo"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "<skill name=\"lab-hidden\" location=\"<root>/repo/.agents/skills/lab-hidden/SKILL.md\">\nReferences are relative to <root>/repo/.agents/skills/lab-hidden.\n\n# lab-hidden\n\nLAB-SKILL-BODY only by hand\n</skill>"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    },
+    "main 2": {
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "5a58c05c9dd6",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_update",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "subagent",
+            "create_session",
+            "list_sessions",
+            "get_session_digest",
+            "send_to_session",
+            "stop_session",
+            "get_project",
+            "note_project",
+            "mark_time_sensitive",
+            "save_project",
+            "save_skill",
+            "delete_skill",
+            "get_assistant_digest",
+            "send_to_assistant",
+            "list_schedules",
+            "save_schedule",
+            "delete_schedule",
+            "run_schedule",
+            "routine_runs",
+            "routine_run",
+            "list_tasks",
+            "update_task",
+            "close_task",
+            "suggest_task",
+            "dismiss_suggestion",
+            "list_mcp_servers",
+            "save_mcp_server",
+            "set_assistant_avatar",
+            "save_user_context",
+            "save_assistant",
+            "set_identity",
+            "recall_history",
+            "read_history",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "1h"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "hello"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: hello"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "and now?"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "content": [
+                "Updated system prompt section \"skills\":\n\n<skills>\nThe following skills provide specialized instructions for specific tasks.\nUse the read tool to load a skill's file when the task matches its description.\nResolve relative paths against the skill's directory (parent of SKILL.md). Use absolute paths in tool calls.\n\n<available_skills>\n  <skill>\n    <name>lab-shared-skill</name>\n    <description>LAB-SKILL-DESC shared</description>\n    <location><root>/shared/skills/lab-shared-skill/SKILL.md</location>\n  </skill>\n  <skill>\n    <name>code-review</name>\n    <description>Review code changes for real bugs before they merge – a pull request, a branch, a commit range, uncommitted work, or a path – and report only findings checked against the code. Has a security mode. Use when asked to review, check or look over changes or a PR, or for a security review. For feedback others left on your own PR, use pr-feedback.</description>\n    <location>/home/user/base/skills/code-review/SKILL.md</location>\n  </skill>\n  <skill>\n    <name>device-testing</name>\n    <description>Check a change in the running app before calling it done, and keep screenshots and recordings as evidence – which tool drives which ta… [4009 characters, 563c82f6790d]"
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: and now?"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "<skill name=\"lab-own-skill\" location=\"<root>/users/<owner>/gooko/skills/lab-own-skill/SKILL.md\">\nReferences are relative to <root>/users/<owner>/gooko/skills/lab-own-skill.\n\n# lab-own-skill\n\nLAB-SKILL-BODY lab-own-skill\n</skill>\n\nwith it off"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: <skill name=\"lab-own-skill\" location=\"<root>/users/u"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "/skill:lab-new go"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "content": [
+                "Updated system prompt section \"skills\":\n\n<skills>\nThe following skills provide specialized instructions for specific tasks.\nUse the read tool to load a skill's file when the task matches its description.\nResolve relative paths against the skill's directory (parent of SKILL.md). Use absolute paths in tool calls.\n\n<available_skills>\n  <skill>\n    <name>lab-new</name>\n    <description>LAB-SKILL-DESC written just now</description>\n    <location><root>/shared/skills/lab-new/SKILL.md</location>\n  </skill>\n  <skill>\n    <name>lab-shared-skill</name>\n    <description>LAB-SKILL-DESC shared</description>\n    <location><root>/shared/skills/lab-shared-skill/SKILL.md</location>\n  </skill>\n  <skill>\n    <name>code-review</name>\n    <description>Review code changes for real bugs before they merge – a pull request, a branch, a commit range, uncommitted work, or a path – and report only findings checked against the code. Has a security mode. Use when asked to review, check or look over changes or a PR, or for a security review. For feedback others left on your own PR, use pr-feedback.</description>\n    <location>/home/user/base/skills/code-review/SKILL.md</location>\n  </skill>\n  <skill>\n    <name>d… [4181 characters, 9f897b564f89]"
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: /skill:lab-new go"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "<skill name=\"lab-new\" location=\"<root>/shared/skills/lab-new/SKILL.md\">\nReferences are relative to <root>/shared/skills/lab-new.\n\n# lab-new\n\nLAB-SKILL-BODY written just now\n</skill>\n\nagain"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

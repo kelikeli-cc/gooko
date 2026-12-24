@@ -1,0 +1,454 @@
+{
+  "notes": {},
+  "conversations": {
+    "main 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "ask the direct server"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "mcp__labdirect__echo",
+              "args": {
+                "query": "one"
+              },
+              "step": {
+                "verb": "mcp",
+                "target": "one",
+                "quote": true,
+                "subject": "Labdirect · echo",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "mcp__labdirect__echo",
+          "isError": false,
+          "output": "echo labdirect: one"
+        },
+        {
+          "id": "<id 5>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 6>",
+              "name": "mcp__labdirect__echo",
+              "args": {
+                "query": "two"
+              },
+              "step": {
+                "verb": "mcp",
+                "target": "two",
+                "quote": true,
+                "subject": "Labdirect · echo",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 7>",
+          "kind": "tool_result",
+          "callId": "<id 6>",
+          "toolName": "mcp__labdirect__echo",
+          "isError": false,
+          "output": "echo labdirect: two"
+        },
+        {
+          "id": "<id 8>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Both answered."
+            }
+          ]
+        },
+        {
+          "id": "<id 9>",
+          "kind": "user",
+          "text": "ask for what is not declared"
+        },
+        {
+          "id": "<id 10>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 11>",
+              "name": "mcp__labdirect__no_such_tool",
+              "args": {},
+              "step": {
+                "verb": "mcp",
+                "subject": "Labdirect · no such tool",
+                "activity": "generic"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 12>",
+              "name": "mcp__labdeferred__echo",
+              "args": {},
+              "step": {
+                "verb": "mcp",
+                "subject": "Labdeferred · echo",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 13>",
+          "kind": "tool_result",
+          "callId": "<id 11>",
+          "toolName": "mcp__labdirect__no_such_tool",
+          "isError": true,
+          "output": "Tool mcp__labdirect__no_such_tool not found"
+        },
+        {
+          "id": "<id 14>",
+          "kind": "tool_result",
+          "callId": "<id 12>",
+          "toolName": "mcp__labdeferred__echo",
+          "isError": true,
+          "output": "Tool mcp__labdeferred__echo not found"
+        },
+        {
+          "id": "<id 15>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Neither is there."
+            }
+          ]
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 3>\",\"toolName\":\"mcp__labdirect__echo\",\"args\":{\"query\":\"one\"},\"step\":{\"verb\":\"mcp\",\"target\":\"one\",\"quote\":true,\"subject\":\"Labdirect · echo\",\"activity\":\"generic\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 3>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 6>\",\"toolName\":\"mcp__labdirect__echo\",\"args\":{\"query\":\"two\"},\"step\":{\"verb\":\"mcp\",\"target\":\"two\",\"quote\":true,\"subject\":\"Labdirect · echo\",\"activity\":\"generic\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 6>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: Both answered.",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 11>\",\"toolName\":\"mcp__labdirect__no_such_tool\",\"args\":{},\"step\":{\"verb\":\"mcp\",\"subject\":\"Labdirect · no such tool\",\"activity\":\"generic\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 11>\"}",
+          "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 12>\",\"toolName\":\"mcp__labdeferred__echo\",\"args\":{},\"step\":{\"verb\":\"mcp\",\"subject\":\"Labdeferred · echo\",\"activity\":\"generic\"}}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 12>\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: Neither is there.",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 16>\",\"text\":\"ask the direct server\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 17>\",\"text\":\"ask for what is not declared\",\"intent\":\"chat\",\"key\":\"parity-2\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
+        ],
+        "storedFirst": true
+      },
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "d24b0a701f6e",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_update",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "subagent",
+            "create_session",
+            "list_sessions",
+            "get_session_digest",
+            "send_to_session",
+            "stop_session",
+            "get_project",
+            "note_project",
+            "mark_time_sensitive",
+            "save_project",
+            "save_skill",
+            "delete_skill",
+            "get_assistant_digest",
+            "send_to_assistant",
+            "list_schedules",
+            "save_schedule",
+            "delete_schedule",
+            "run_schedule",
+            "routine_runs",
+            "routine_run",
+            "list_tasks",
+            "update_task",
+            "close_task",
+            "suggest_task",
+            "dismiss_suggestion",
+            "list_mcp_servers",
+            "save_mcp_server",
+            "set_assistant_avatar",
+            "save_user_context",
+            "save_assistant",
+            "set_identity",
+            "recall_history",
+            "read_history",
+            "tool_search",
+            "mcp__labdirect__echo",
+            "mcp__labdirect__fails",
+            "mcp__labdirect__refuses",
+            "mcp__labdirect__image",
+            "mcp__labdirect__structured",
+            "mcp__labdirect__proxy_env",
+            "mcp__labdirect__crash",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "1h"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "ask the direct server"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 3>",
+                  "name": "mcp__labdirect__echo",
+                  "input": {
+                    "query": "one"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 3>",
+                  "content": "echo labdirect: one",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 6>",
+                  "name": "mcp__labdirect__echo",
+                  "input": {
+                    "query": "two"
+                  }
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 6>",
+                  "content": "echo labdirect: two",
+                  "is_error": false
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "Both answered."
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "ask for what is not declared"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                {
+                  "type": "tool_use",
+                  "id": "<id 11>",
+                  "name": "mcp__labdirect__no_such_tool",
+                  "input": {}
+                },
+                {
+                  "type": "tool_use",
+                  "id": "<id 12>",
+                  "name": "mcp__labdeferred__echo",
+                  "input": {}
+                }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 11>",
+                  "content": "Tool mcp__labdirect__no_such_tool not found",
+                  "is_error": true
+                },
+                {
+                  "type": "tool_result",
+                  "tool_use_id": "<id 12>",
+                  "content": "Tool mcp__labdeferred__echo not found",
+                  "is_error": true
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

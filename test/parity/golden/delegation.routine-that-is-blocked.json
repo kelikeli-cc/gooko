@@ -1,0 +1,92 @@
+{
+  "notes": {
+    "run": {
+      "runs": 1,
+      "status": "blocked",
+      "summary": "[auth] Signed out of the queue",
+      "notified": false
+    },
+    "what Gooko hears": [
+      {
+        "role": "user",
+        "content": [
+          "hello"
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+        ]
+      },
+      {
+        "role": "system",
+        "output_config": {
+          "effort": "medium"
+        },
+        "content": []
+      },
+      {
+        "role": "assistant",
+        "content": [
+          "echo: hello"
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          "anything?"
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+        ]
+      },
+      {
+        "role": "system",
+        "output_config": {
+          "effort": "medium"
+        },
+        "content": []
+      }
+    ]
+  },
+  "conversations": {
+    "main 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "hello"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: hello"
+            }
+          ]
+        },
+        {
+          "id": "<id 3>",
+          "kind": "user",
+          "text": "anything?"
+        },
+        {
+          "id": "<id 4>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: anything?"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,97 @@
+{
+  "notes": {},
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "start"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "start_job",
+              "args": {
+                "command": "until [ -e go ]; do sleep 0.1; done; echo the end",
+                "description": "Reads"
+              },
+              "step": {
+                "verb": "startJob",
+                "target": "Reads",
+                "activity": "generic"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 4>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "start_job",
+          "isError": false,
+          "output": "{\"id\":\"<id 5>\",\"description\":\"Reads\",\"command\":\"until [ -e go ]; do sleep 0.1; done; echo the end\",\"cwd\":\"<root>/repo\",\"state\":\"running\",\"started_at\":\"<time> UTC\",\"ran_for\":\"<duration>\",\"stops_after\":\"30m <duration>\",\"notify\":\"on_complete\",\"log_path\":\"<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 6>/<id 5>.log\",\"note\":\"Started in the background. Its output goes to log_path (read it any time). You get a message when it ends; until then, go on with other work or end your turn.\"}"
+        },
+        {
+          "id": "<id 7>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Started."
+            }
+          ]
+        },
+        {
+          "id": "<id 8>",
+          "kind": "user",
+          "text": "what does it say?"
+        },
+        {
+          "id": "<id 9>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 10>",
+              "name": "read",
+              "args": {
+                "path": "<root>/users/<owner>/jobs/lab-project-title-lab-lab-session-<id 6>/<id 5>.log"
+              },
+              "step": {
+                "verb": "read",
+                "target": "lab-project-title-lab-lab-session-<id 6>/<id 5>.log",
+                "group": "read",
+                "activity": "read"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 11>",
+          "kind": "tool_result",
+          "callId": "<id 10>",
+          "toolName": "read",
+          "isError": false,
+          "output": "the end"
+        },
+        {
+          "id": "<id 12>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "I have read it."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

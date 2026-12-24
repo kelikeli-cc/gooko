@@ -1,0 +1,26 @@
+{
+  "notes": {
+    "after the turn": {
+      "command": true,
+      "detached": true,
+      "session": true,
+      "job": true
+    },
+    "after its agent was let go": {
+      "command": true,
+      "detached": true,
+      "session": true,
+      "job": true
+    },
+    "after it was put away": {
+      "command": false,
+      "detached": false,
+      "session": false,
+      "job": false,
+      "tmp": false
+    }
+  },
+  "conversations": {
+    "session 1": {}
+  }
+}

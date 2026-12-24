@@ -1,0 +1,23 @@
+{
+  "notes": {
+    "nothing to do": {
+      "runs": 1,
+      "status": "skipped",
+      "summary": "Pre-check found nothing to process",
+      "notified": false
+    },
+    "something to do": {
+      "runs": 2,
+      "status": "ok",
+      "summary": "Looked at it.",
+      "notified": false
+    },
+    "a check that fails": {
+      "runs": 3,
+      "status": "error",
+      "summary": "broken",
+      "notified": false
+    }
+  },
+  "conversations": {}
+}

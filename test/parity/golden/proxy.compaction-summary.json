@@ -1,0 +1,12 @@
+{
+  "notes": {
+    "goes on from the summary": true,
+    "model requests": 10,
+    "the proxy saw": [
+      "CONNECT model.lab.example.com"
+    ]
+  },
+  "conversations": {
+    "main 1": {}
+  }
+}

@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { thresholds } from "../../extensions/long-term-memory.ts";
 import { SUMMARY_SYSTEM_PROMPT } from "../../extensions/long-term-summary.ts";
 import { saveAssistant, saveUserContext } from "../../src/assistant.ts";
+import type { HostOptions } from "../../src/conversation-hooks.ts";
 import { ConversationHost } from "../../src/conversations.ts";
 import { Gooko } from "../../src/gooko.ts";
 import { gookoHome, prepareHome } from "../../src/home.ts";
@@ -34,6 +35,16 @@ export interface LabOptions {
   readonly apiKey?: string;
   /** Leave out the MCP servers (default: one shared, three personal, one of each way of loading). */
   readonly mcp?: boolean;
+  /** The host's options besides the model (its waits, limits, the environment of its children, the command they run). */
+  readonly host?: Partial<Omit<HostOptions, "model">>;
+  /** Where Pi is told the provider is, in place of the stand-in's own address (a name only a proxy can resolve). */
+  readonly baseUrl?: string;
+  /** Gooko's own options: `scheduler: true` also watches background commands and starts what is due, as a server does. */
+  readonly gooko?: ConstructorParameters<typeof Gooko>[3];
+  /** Written into the lab's settings.json beside its own. */
+  readonly settings?: Readonly<Record<string, unknown>>;
+  /** `GOOKO_HTTP_PROXY` as the server was started with it: over the setting's proxy, and it may hold a password. */
+  readonly envProxy?: string;
 }
 
 export interface PromptLab {
@@ -120,14 +131,14 @@ const skill = (dir: string, name: string, description: string) => {
 
 export async function promptLab(name: string, options: LabOptions = {}): Promise<PromptLab> {
   const root = mkdtempSync(join(tmpRoot(), `gooko-lab-${name}-`));
-  const home = gookoHome({ GOOKO_HOME: root });
+  const home = gookoHome({ GOOKO_HOME: root, ...(options.envProxy ? { GOOKO_HTTP_PROXY: options.envProxy } : {}) });
   prepareHome(home);
   const api = await new MockAnthropic().start();
   // Pi's own `anthropic` provider and model, sent to the stand-in instead of api.anthropic.com. Each Pi process says
   // whose it is: the host gives it its conversation's id in the environment, and Pi reads header values from there.
-  const anthropic = { baseUrl: api.url, apiKey: options.apiKey ?? "lab-key", headers: { [CONVERSATION_HEADER]: "$GOOKO_CONVERSATION" } };
+  const anthropic = { baseUrl: options.baseUrl ?? api.url, apiKey: options.apiKey ?? "lab-key", headers: { [CONVERSATION_HEADER]: "$GOOKO_CONVERSATION" } };
   writeFileSync(join(home.piDir, "models.json"), `${JSON.stringify({ providers: { anthropic } })}\n`);
-  writeFileSync(join(root, "settings.json"), `${JSON.stringify({ model: LAB_MODEL, worktreeRoot: join(root, "worktrees") })}\n`);
+  writeFileSync(join(root, "settings.json"), `${JSON.stringify({ model: LAB_MODEL, worktreeRoot: join(root, "worktrees"), ...options.settings })}\n`);
 
   const store = new Store(join(root, "app.sqlite"));
   const owner = store.accounts.owner().id;
@@ -163,8 +174,13 @@ export async function promptLab(name: string, options: LabOptions = {}): Promise
   // Keep the developer's own ~/.agents/skills out of the lab's requests and wire dumps.
   const hostHome = join(root, "home");
   mkdirSync(hostHome, { recursive: true });
-  const host = new ConversationHost(home, store, { model: LAB_MODEL, stopTimeoutMs: 5_000, env: { HOME: hostHome } });
-  const gooko = new Gooko(home, store, host, { autoGreet: false, scheduler: false, wakeDebounceMs: 50 });
+  const host = new ConversationHost(home, store, {
+    model: LAB_MODEL,
+    stopTimeoutMs: 5_000,
+    ...options.host,
+    env: { HOME: hostHome, ...options.host?.env },
+  });
+  const gooko = new Gooko(home, store, host, { autoGreet: false, scheduler: false, wakeDebounceMs: 50, ...options.gooko });
   writeEffectiveMcp(home, owner);
   const gookoDir = personGookoDir(home, owner);
   skill(join(gookoDir, "skills"), "lab-own-skill", "LAB-SKILL-DESC own");

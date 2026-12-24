@@ -1,0 +1,229 @@
+{
+  "notes": {
+    "as the model got them": [
+      [],
+      [],
+      []
+    ]
+  },
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "broken",
+          "files": [
+            {
+              "id": "<id 2>",
+              "name": "broken.png",
+              "mediaType": "image/png",
+              "size": 13
+            }
+          ]
+        },
+        {
+          "id": "<id 3>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: <!--gooko:cmd parity-1-->"
+            }
+          ]
+        },
+        {
+          "id": "<id 4>",
+          "kind": "user",
+          "text": "cut off",
+          "files": [
+            {
+              "id": "<id 5>",
+              "name": "cut.png",
+              "mediaType": "image/png",
+              "size": 90,
+              "width": 50,
+              "height": 50
+            }
+          ]
+        },
+        {
+          "id": "<id 6>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: <!--gooko:cmd parity-2-->"
+            }
+          ]
+        },
+        {
+          "id": "<id 7>",
+          "kind": "user",
+          "text": "drawn",
+          "files": [
+            {
+              "id": "<id 8>",
+              "name": "drawing.svg",
+              "mediaType": "image/svg+xml",
+              "size": 62
+            }
+          ]
+        },
+        {
+          "id": "<id 9>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: <!--gooko:cmd parity-3-->"
+            }
+          ]
+        }
+      ],
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "a8d619b0c596",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "<!--gooko:cmd parity-1-->\nbroken\n\nAttached images saved on host:\n- broken.png: <root>/sessions/lab-project-title-lab-lab-session-<id 11>/attachments/broken-bf891ea4.png"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: <!--gooko:cmd parity-1-->"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "<!--gooko:cmd parity-2-->\ncut off\n\nAttached images saved on host:\n- cut.png: <root>/sessions/lab-project-title-lab-lab-session-<id 11>/attachments/cut-9e437c93.png\n\n[Image omitted: could not be resized below the inline image size limit.]"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: <!--gooko:cmd parity-2-->"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "<!--gooko:cmd parity-3-->\ndrawn\n\nAttached images saved on host:\n- drawing.svg: <root>/sessions/lab-project-title-lab-lab-session-<id 11>/attachments/drawing-28b93e22.svg"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

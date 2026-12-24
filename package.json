@@ -15,6 +15,7 @@
     "guard:tests": "node scripts/guard-tests.mjs",
     "test": "node --test --test-timeout=60000 --test-force-exit test/*.test.ts",
     "test:e2e": "node --test test/e2e/*.test.ts",
+    "test:parity": "node --test --test-concurrency=3 --test-force-exit test/parity/*.test.ts",
     "test:cua-live": "node scripts/cua-live-check.mjs",
     "test:scroll": "node apps/desktop/scripts/scroll-lab.mjs",
     "test:tear": "bash -c 'set -euo pipefail; tear test test/models/protocol-sync.tear.ts --fixed --runs 200 & p1=$!; tear test test/models/push-routing.tear.ts --fixed --runs 200 & p2=$!; tear test test/models/message-queue.tear.ts --fixed --schedule random --runs 200 & p3=$!; tear test test/models/wake-gate.tear.ts --fixed --runs 200 & p4=$!; tear test test/models/attention.tear.ts --fixed --runs 200 & p5=$!; tear test test/models/background-pump.tear.ts --fixed --runs 200 & p6=$!; tear test test/models/conversation-runs.tear.ts --fixed --runs 200 & p7=$!; tear test test/models/history-paging.tear.ts --fixed --runs 200 & p8=$!; wait $p1 && wait $p2 && wait $p3 && wait $p4 && wait $p5 && wait $p6 && wait $p7 && wait $p8'",

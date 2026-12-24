@@ -1,0 +1,224 @@
+{
+  "notes": {
+    "Work absolute.": {
+      "folder": "Today is <time>. Working directory: <root>/elsewhere.",
+      "results": [
+        "<root>/elsewhere\n",
+        "Successfully wrote to absolute.txt"
+      ]
+    },
+    "Work relative.": {
+      "folder": "Today is <time>. Working directory: <root>/repo/inner dir.",
+      "results": [
+        "<root>/repo/inner dir\n",
+        "Successfully wrote to relative.txt"
+      ]
+    },
+    "Work up.": {
+      "folder": "Today is <time>. Working directory: <root>/repo.",
+      "results": [
+        "<root>/repo\n",
+        "Successfully wrote to up.txt"
+      ]
+    }
+  },
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "work in folders"
+        },
+        {
+          "id": "<id 2>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "tool_call",
+              "callId": "<id 3>",
+              "name": "subagent",
+              "args": {
+                "label": "relative",
+                "task": "Work relative.",
+                "cwd": "inner dir"
+              },
+              "step": {
+                "verb": "research",
+                "target": "relative",
+                "quote": true,
+                "activity": "research"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 4>",
+              "name": "subagent",
+              "args": {
+                "label": "absolute",
+                "task": "Work absolute.",
+                "cwd": "<root>/elsewhere"
+              },
+              "step": {
+                "verb": "research",
+                "target": "absolute",
+                "quote": true,
+                "activity": "research"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 5>",
+              "name": "subagent",
+              "args": {
+                "label": "up",
+                "task": "Work up.",
+                "cwd": "inner dir/.."
+              },
+              "step": {
+                "verb": "research",
+                "target": "up",
+                "quote": true,
+                "activity": "research"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 6>",
+              "name": "subagent",
+              "args": {
+                "label": "missing",
+                "task": "Work missing.",
+                "cwd": "not/there"
+              },
+              "step": {
+                "verb": "research",
+                "target": "missing",
+                "quote": true,
+                "activity": "research"
+              }
+            },
+            {
+              "type": "tool_call",
+              "callId": "<id 7>",
+              "name": "subagent",
+              "args": {
+                "label": "file",
+                "task": "Work file.",
+                "cwd": "AGENTS.md"
+              },
+              "step": {
+                "verb": "research",
+                "target": "file",
+                "quote": true,
+                "activity": "research"
+              }
+            }
+          ],
+          "expectingTools": true
+        },
+        {
+          "id": "<id 8>",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "subagent",
+          "isError": false,
+          "output": "relative done.",
+          "nestedCalls": {
+            "complete": true,
+            "calls": [
+              {
+                "id": "<id 9>",
+                "name": "bash",
+                "summary": "pwd",
+                "status": "ok"
+              },
+              {
+                "id": "<id 10>",
+                "name": "write",
+                "summary": "relative.txt",
+                "status": "ok"
+              }
+            ]
+          }
+        },
+        {
+          "id": "<id 11>",
+          "kind": "tool_result",
+          "callId": "<id 4>",
+          "toolName": "subagent",
+          "isError": false,
+          "output": "absolute done.",
+          "nestedCalls": {
+            "complete": true,
+            "calls": [
+              {
+                "id": "<id 12>",
+                "name": "bash",
+                "summary": "pwd",
+                "status": "ok"
+              },
+              {
+                "id": "<id 13>",
+                "name": "write",
+                "summary": "absolute.txt",
+                "status": "ok"
+              }
+            ]
+          }
+        },
+        {
+          "id": "<id 14>",
+          "kind": "tool_result",
+          "callId": "<id 5>",
+          "toolName": "subagent",
+          "isError": false,
+          "output": "up done.",
+          "nestedCalls": {
+            "complete": true,
+            "calls": [
+              {
+                "id": "<id 15>",
+                "name": "bash",
+                "summary": "pwd",
+                "status": "ok"
+              },
+              {
+                "id": "<id 16>",
+                "name": "write",
+                "summary": "up.txt",
+                "status": "ok"
+              }
+            ]
+          }
+        },
+        {
+          "id": "<id 17>",
+          "kind": "tool_result",
+          "callId": "<id 6>",
+          "toolName": "subagent",
+          "isError": true,
+          "output": "Working directory does not exist or is not a directory: <root>/repo/not/there"
+        },
+        {
+          "id": "<id 18>",
+          "kind": "tool_result",
+          "callId": "<id 7>",
+          "toolName": "subagent",
+          "isError": true,
+          "output": "Working directory does not exist or is not a directory: <root>/repo/AGENTS.md"
+        },
+        {
+          "id": "<id 19>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Placed."
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

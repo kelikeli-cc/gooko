@@ -1,0 +1,470 @@
+{
+  "notes": {
+    "waiting": [
+      {
+        "id": "<id 17>",
+        "text": "",
+        "files": [
+          {
+            "id": "<id 2>",
+            "name": "notes.txt",
+            "mediaType": "text/plain",
+            "size": 11
+          },
+          {
+            "id": "<id 7>",
+            "name": "picture.png",
+            "mediaType": "image/png",
+            "size": 70,
+            "width": 1,
+            "height": 1
+          }
+        ],
+        "intent": "chat",
+        "mode": "steer"
+      },
+      {
+        "id": "<id 15>",
+        "text": "what is on it?",
+        "files": [
+          {
+            "id": "<id 7>",
+            "name": "picture.png",
+            "mediaType": "image/png",
+            "size": 70,
+            "width": 1,
+            "height": 1
+          }
+        ],
+        "intent": "chat",
+        "mode": "follow_up"
+      },
+      {
+        "id": "<id 16>",
+        "text": "why?",
+        "quote": {
+          "text": "echo: look\nat this",
+          "seq": 2
+        },
+        "intent": "chat",
+        "mode": "follow_up"
+      }
+    ],
+    "edited": {
+      "ok": true,
+      "alreadySent": false,
+      "queue": [
+        {
+          "id": "<id 17>",
+          "text": "",
+          "files": [
+            {
+              "id": "<id 2>",
+              "name": "notes.txt",
+              "mediaType": "text/plain",
+              "size": 11
+            },
+            {
+              "id": "<id 7>",
+              "name": "picture.png",
+              "mediaType": "image/png",
+              "size": 70,
+              "width": 1,
+              "height": 1
+            }
+          ],
+          "intent": "chat",
+          "mode": "steer"
+        },
+        {
+          "id": "<id 15>",
+          "text": "what is in them?",
+          "files": [
+            {
+              "id": "<id 2>",
+              "name": "notes.txt",
+              "mediaType": "text/plain",
+              "size": 11
+            }
+          ],
+          "intent": "chat",
+          "mode": "follow_up"
+        },
+        {
+          "id": "<id 16>",
+          "text": "why, really?",
+          "quote": {
+            "text": "echo: look\nat this",
+            "seq": 2
+          },
+          "intent": "chat",
+          "mode": "follow_up"
+        }
+      ]
+    },
+    "a file nobody uploaded": {
+      "t": "ack",
+      "key": "parity-6",
+      "status": "failed",
+      "error": "File not found"
+    }
+  },
+  "conversations": {
+    "session 1": {
+      "entries": [
+        {
+          "id": "<id 1>",
+          "kind": "user",
+          "text": "look at this",
+          "files": [
+            {
+              "id": "<id 2>",
+              "name": "notes.txt",
+              "mediaType": "text/plain",
+              "size": 11
+            }
+          ]
+        },
+        {
+          "id": "<id 3>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: <!--gooko:cmd parity-1-->"
+            }
+          ]
+        },
+        {
+          "id": "<id 4>",
+          "kind": "user",
+          "text": "begin"
+        },
+        {
+          "id": "<id 5>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "Working on begin, done."
+            }
+          ]
+        },
+        {
+          "id": "<id 6>",
+          "kind": "user",
+          "text": "",
+          "files": [
+            {
+              "id": "<id 2>",
+              "name": "notes.txt",
+              "mediaType": "text/plain",
+              "size": 11
+            },
+            {
+              "id": "<id 7>",
+              "name": "picture.png",
+              "mediaType": "image/png",
+              "size": 70,
+              "width": 1,
+              "height": 1
+            }
+          ]
+        },
+        {
+          "id": "<id 8>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: <!--gooko:cmd parity-5-->"
+            }
+          ]
+        },
+        {
+          "id": "<id 9>",
+          "kind": "user",
+          "text": "what is in them?",
+          "files": [
+            {
+              "id": "<id 2>",
+              "name": "notes.txt",
+              "mediaType": "text/plain",
+              "size": 11
+            }
+          ]
+        },
+        {
+          "id": "<id 10>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: <!--gooko:cmd parity-3-->"
+            }
+          ]
+        },
+        {
+          "id": "<id 11>",
+          "kind": "user",
+          "text": "why, really?",
+          "quote": {
+            "text": "echo: look\nat this",
+            "seq": 2
+          }
+        },
+        {
+          "id": "<id 12>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: <!--gooko:cmd parity-4-->"
+            }
+          ]
+        }
+      ],
+      "live": {
+        "events": [
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: <!--gooko:cmd parity-1-->",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: Working on begin, done.",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: <!--gooko:cmd parity-5-->",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: <!--gooko:cmd parity-3-->",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: <!--gooko:cmd parity-4-->",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}"
+        ],
+        "docks": [
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 13>\",\"text\":\"look at this\",\"files\":[{\"id\":\"<id 2>\",\"name\":\"notes.txt\",\"mediaType\":\"text/plain\",\"size\":11}],\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 14>\",\"text\":\"begin\",\"intent\":\"chat\",\"key\":\"parity-2\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 15>\",\"text\":\"what is on it?\",\"files\":[{\"id\":\"<id 7>\",\"name\":\"picture.png\",\"mediaType\":\"image/png\",\"size\":70,\"width\":1,\"height\":1}],\"intent\":\"chat\",\"key\":\"parity-3\",\"mode\":\"follow_up\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[{\"id\":\"<id 15>\",\"text\":\"what is on it?\",\"files\":[{\"id\":\"<id 7>\",\"name\":\"picture.png\",\"mediaType\":\"image/png\",\"size\":70,\"width\":1,\"height\":1}],\"intent\":\"chat\",\"mode\":\"follow_up\"}],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[{\"id\":\"<id 15>\",\"text\":\"what is on it?\",\"files\":[{\"id\":\"<id 7>\",\"name\":\"picture.png\",\"mediaType\":\"image/png\",\"size\":70,\"width\":1,\"height\":1}],\"intent\":\"chat\",\"mode\":\"follow_up\"}],\"handoff\":[{\"id\":\"<id 16>\",\"text\":\"why?\",\"quote\":{\"text\":\"echo: look\\nat this\",\"seq\":2},\"intent\":\"chat\",\"key\":\"parity-4\",\"mode\":\"follow_up\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[{\"id\":\"<id 15>\",\"text\":\"what is on it?\",\"files\":[{\"id\":\"<id 7>\",\"name\":\"picture.png\",\"mediaType\":\"image/png\",\"size\":70,\"width\":1,\"height\":1}],\"intent\":\"chat\",\"mode\":\"follow_up\"},{\"id\":\"<id 16>\",\"text\":\"why?\",\"quote\":{\"text\":\"echo: look\\nat this\",\"seq\":2},\"intent\":\"chat\",\"mode\":\"follow_up\"}],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[{\"id\":\"<id 15>\",\"text\":\"what is on it?\",\"files\":[{\"id\":\"<id 7>\",\"name\":\"picture.png\",\"mediaType\":\"image/png\",\"size\":70,\"width\":1,\"height\":1}],\"intent\":\"chat\",\"mode\":\"follow_up\"},{\"id\":\"<id 16>\",\"text\":\"why?\",\"quote\":{\"text\":\"echo: look\\nat this\",\"seq\":2},\"intent\":\"chat\",\"mode\":\"follow_up\"}],\"handoff\":[{\"id\":\"<id 17>\",\"text\":\"\",\"files\":[{\"id\":\"<id 2>\",\"name\":\"notes.txt\",\"mediaType\":\"text/plain\",\"size\":11},{\"id\":\"<id 7>\",\"name\":\"picture.png\",\"mediaType\":\"image/png\",\"size\":70,\"width\":1,\"height\":1}],\"intent\":\"chat\",\"key\":\"parity-5\",\"mode\":\"steer\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[{\"id\":\"<id 17>\",\"text\":\"\",\"files\":[{\"id\":\"<id 2>\",\"name\":\"notes.txt\",\"mediaType\":\"text/plain\",\"size\":11},{\"id\":\"<id 7>\",\"name\":\"picture.png\",\"mediaType\":\"image/png\",\"size\":70,\"width\":1,\"height\":1}],\"intent\":\"chat\",\"mode\":\"steer\"},{\"id\":\"<id 15>\",\"text\":\"what is on it?\",\"files\":[{\"id\":\"<id 7>\",\"name\":\"picture.png\",\"mediaType\":\"image/png\",\"size\":70,\"width\":1,\"height\":1}],\"intent\":\"chat\",\"mode\":\"follow_up\"},{\"id\":\"<id 16>\",\"text\":\"why?\",\"quote\":{\"text\":\"echo: look\\nat this\",\"seq\":2},\"intent\":\"chat\",\"mode\":\"follow_up\"}],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[{\"id\":\"<id 17>\",\"text\":\"\",\"files\":[{\"id\":\"<id 2>\",\"name\":\"notes.txt\",\"mediaType\":\"text/plain\",\"size\":11},{\"id\":\"<id 7>\",\"name\":\"picture.png\",\"mediaType\":\"image/png\",\"size\":70,\"width\":1,\"height\":1}],\"intent\":\"chat\",\"mode\":\"steer\"},{\"id\":\"<id 15>\",\"text\":\"what is on it?\",\"files\":[{\"id\":\"<id 7>\",\"name\":\"picture.png\",\"mediaType\":\"image/png\",\"size\":70,\"width\":1,\"height\":1}],\"intent\":\"chat\",\"mode\":\"follow_up\"},{\"id\":\"<id 16>\",\"text\":\"why, really?\",\"quote\":{\"text\":\"echo: look\\nat this\",\"seq\":2},\"intent\":\"chat\",\"mode\":\"follow_up\"}],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[{\"id\":\"<id 17>\",\"text\":\"\",\"files\":[{\"id\":\"<id 2>\",\"name\":\"notes.txt\",\"mediaType\":\"text/plain\",\"size\":11},{\"id\":\"<id 7>\",\"name\":\"picture.png\",\"mediaType\":\"image/png\",\"size\":70,\"width\":1,\"height\":1}],\"intent\":\"chat\",\"mode\":\"steer\"},{\"id\":\"<id 15>\",\"text\":\"what is in them?\",\"files\":[{\"id\":\"<id 2>\",\"name\":\"notes.txt\",\"mediaType\":\"text/plain\",\"size\":11}],\"intent\":\"chat\",\"mode\":\"follow_up\"},{\"id\":\"<id 16>\",\"text\":\"why, really?\",\"quote\":{\"text\":\"echo: look\\nat this\",\"seq\":2},\"intent\":\"chat\",\"mode\":\"follow_up\"}],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[{\"id\":\"<id 15>\",\"text\":\"what is in them?\",\"files\":[{\"id\":\"<id 2>\",\"name\":\"notes.txt\",\"mediaType\":\"text/plain\",\"size\":11}],\"intent\":\"chat\",\"mode\":\"follow_up\"},{\"id\":\"<id 16>\",\"text\":\"why, really?\",\"quote\":{\"text\":\"echo: look\\nat this\",\"seq\":2},\"intent\":\"chat\",\"mode\":\"follow_up\"}],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[{\"id\":\"<id 16>\",\"text\":\"why, really?\",\"quote\":{\"text\":\"echo: look\\nat this\",\"seq\":2},\"intent\":\"chat\",\"mode\":\"follow_up\"}],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
+        ],
+        "storedFirst": true
+      },
+      "requests": [
+        {
+          "params": {
+            "model": "claude-sonnet-5-5",
+            "max_tokens": 128000,
+            "thinking": {
+              "type": "adaptive",
+              "display": "summarized",
+              "block_binding": {
+                "prefix_mismatch_behavior": "drop_block"
+              }
+            },
+            "output_config": {
+              "effort": "low"
+            }
+          },
+          "system": "a8d619b0c596",
+          "tools": [
+            "read",
+            "bash",
+            "edit",
+            "write",
+            "grep",
+            "find",
+            "ls",
+            "ask_user",
+            "wrap_up",
+            "request_secret",
+            "list_available_secrets",
+            "run_with_secrets",
+            "start_job",
+            "job_status",
+            "stop_job",
+            "add_worktree",
+            "get_project",
+            "update_project",
+            "note_project",
+            "send_to_assistant",
+            "update_task",
+            "close_task",
+            "follow_pr",
+            "unfollow_pr",
+            "subagent",
+            "__pi_deferred_placeholder__"
+          ],
+          "cache": [
+            "5m"
+          ],
+          "messages": [
+            {
+              "role": "user",
+              "content": [
+                "<!--gooko:cmd parity-1-->\nlook at this\n\nAttached files saved on host:\n- notes.txt (text/plain, 11 bytes): <root>/sessions/lab-project-title-lab-lab-session-<id 19>/attachments/notes-af94040c.txt"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: <!--gooko:cmd parity-1-->"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "begin"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "Working on begin, done."
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "<!--gooko:cmd parity-5-->\nSee the attached images.\n\nAttached files saved on host:\n- notes.txt (text/plain, 11 bytes): <root>/sessions/lab-project-title-lab-lab-session-<id 19>/attachments/notes-af94040c.txt\nAttached images saved on host:\n- picture.png: <root>/sessions/lab-project-title-lab-lab-session-<id 19>/attachments/picture-6b7fa434.png",
+                {
+                  "type": "image"
+                }
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: <!--gooko:cmd parity-5-->"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "<!--gooko:cmd parity-3-->\nwhat is in them?\n\nAttached files saved on host:\n- notes.txt (text/plain, 11 bytes): <root>/sessions/lab-project-title-lab-lab-session-<id 19>/attachments/notes-af94040c.txt"
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: <!--gooko:cmd parity-3-->"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "<!--gooko:cmd parity-4-->\nReplying to this part of the conversation:\n> echo: look\n> at this\n\nwhy, really?"
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
