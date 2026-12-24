@@ -42,7 +42,8 @@ export type WorkerOutput =
   | { readonly t: "event"; readonly event: LoginEvent }
   /** The credential is saved; the provider's model list is being fetched (`done` follows). */
   | { readonly t: "stored" }
-  | { readonly t: "done"; readonly warning?: string }
+  /** `models`: after a login, the ids of what the provider offers with it. */
+  | { readonly t: "done"; readonly warning?: string; readonly models?: readonly string[] }
   | { readonly t: "checked"; readonly results: readonly { provider: string; ok: boolean; error?: string; skipped?: true }[] }
   /** One small request to a model answered (`ok`), or the provider's error. */
   | { readonly t: "tested"; readonly ok: boolean; readonly error?: string }
@@ -71,6 +72,8 @@ export interface ModelLoginView {
   readonly warning?: string;
   /** Signed in; the provider's model list is still being fetched. */
   readonly refreshing?: boolean;
+  /** How many of its models this sign-in turned on (src/model-auth/offer.ts). */
+  readonly turnedOn?: number;
 }
 
 /** The last connectivity test: one small request to a model (`server/model-test.json`). */

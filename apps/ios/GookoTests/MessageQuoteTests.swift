@@ -154,7 +154,9 @@ struct MessageQuoteTests {
         editor.beginEdit(
             item, appState: app, conversationId: "s-1", draftText: draftText, stagedAttachments: attachments,
             focus: Binding(get: { focused }, set: { focused = $0 }))
-        #expect(app.draftStore.quote(for: "s-1") == nil)
+        // The draft waits as it is; the composer shows the edited message's own quote.
+        #expect(app.draftStore.quote(for: "s-1") == quote)
+        #expect(app.draftStore.text(for: "s-1") == "Yes")
         editor.cancelEdit(
             appState: app, conversationId: "s-1", draftText: draftText, stagedAttachments: attachments)
         #expect(app.draftStore.quote(for: "s-1") == quote)
@@ -179,16 +181,72 @@ struct MessageQuoteTests {
         let draftText = Binding(get: { text }, set: { text = $0 })
         let attachments = Binding(get: { staged }, set: { staged = $0 })
         let editor = ChatQueueEditor()
-        #expect(!editor.putBackAside(text: "failed", attachments: [], quote: nil))
         editor.beginEdit(
             QueuedMessage(id: "q1", mode: "follow_up", text: "first"), appState: app, conversationId: "s-1",
             draftText: draftText, stagedAttachments: attachments, focus: .constant(false))
-        #expect(editor.putBackAside(text: "failed", attachments: [], quote: nil))
+        #expect(text == "first")
+        #expect(app.draftStore.text(for: "s-1") == "my draft")
+        // The failed send goes back into the draft, as `performSend` does it.
+        app.draftStore.setText(
+            ComposerDraftStore.joined("failed", app.draftStore.text(for: "s-1")), for: "s-1")
         #expect(text == "first")
         text = "first edited"
         editor.reconcile(
             queue: [], appState: app, conversationId: "s-1", draftText: draftText, stagedAttachments: attachments)
         #expect(text == "failed\n\nmy draft\n\nfirst edited")
         #expect(app.draftStore.text(for: "s-1") == text)
+    }
+
+    @MainActor
+    @Test("Files upload on, in the draft and in a queued message, while that message is open for editing")
+    func editKeepsUploads() throws {
+        let suite = "gooko.edit.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ComposerDraftStore(defaults: defaults)
+        let app = AppState(historyCache: HistoryCacheStore(databaseURL: nil), draftStore: store)
+        var text = "see these"
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("gooko-\(UUID().uuidString)")
+        try Data([1]).write(to: copy)
+        defer { try? FileManager.default.removeItem(at: copy) }
+        let uploading = StagedAttachment(name: "log.txt", byteSize: 3)
+        var failed = StagedAttachment(name: "backup.zip", byteSize: 1)
+        failed.error = "offline"
+        failed.retryFile = copy
+        store.setAttachments([uploading, failed], for: "s-1")
+        var staged = store.attachments(for: "s-1")
+        let draftText = Binding(get: { text }, set: { text = $0 })
+        let attachments = Binding(get: { staged }, set: { staged = $0 })
+        let upload = Task<Void, Never> { try? await Task.sleep(for: .seconds(60)) }
+        defer { upload.cancel() }
+        store.registerUploadTask(id: uploading.id, task: upload)
+
+        let editor = ChatQueueEditor()
+        editor.beginEdit(
+            QueuedMessage(id: "q1", mode: "follow_up", text: "first"), appState: app, conversationId: "s-1",
+            draftText: draftText, stagedAttachments: attachments, focus: .constant(false))
+        #expect(staged.isEmpty)
+        #expect(!upload.isCancelled)
+        // Both uploads end while the message is open: one of the draft, one of the message itself.
+        func file(_ digit: String, _ name: String) -> FileObject {
+            FileObject(id: String(repeating: digit, count: 64), name: name, mediaType: "text/plain", size: 3)
+        }
+        let key = ComposerDraftStore.queueEditKey("s-1")
+        let added = StagedAttachment(name: "more.txt", byteSize: 3)
+        store.appendAttachment(added, for: key)
+        store.updateAttachment(id: uploading.id) { $0.uploadedFile = file("a", "log.txt") }
+        store.updateAttachment(id: added.id) { $0.uploadedFile = file("b", "more.txt") }
+        #expect(store.attachments(for: key).map(\.uploadedFile?.name) == ["more.txt"])
+
+        // Left like that and opened again, a chat starts from the draft.
+        #expect(store.text(for: "s-1") == "see these")
+        #expect(store.attachments(for: "s-1").map(\.id) == [uploading.id, failed.id])
+
+        editor.cancelEdit(
+            appState: app, conversationId: "s-1", draftText: draftText, stagedAttachments: attachments)
+        #expect(text == "see these")
+        #expect(staged.map(\.uploadedFile?.name) == ["log.txt", nil])
+        #expect(FileManager.default.fileExists(atPath: copy.path))
+        #expect(store.attachments(for: key).isEmpty)
     }
 }

@@ -10,12 +10,11 @@ import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dot } from "@/components/ui/Dot";
-import { IconChevronRightMedium } from "@/icons/central";
+import { FoldChevron } from "@/components/ui/Fold";
 import { turnHeadMarker } from "@/theme/markers.stylex";
-import { colors, layout, typography } from "@/theme/tokens.stylex";
+import { colors, typography } from "@/theme/tokens.stylex";
 import type { ModelErrorKind } from "../../../../src/protocol.ts";
 import { useT } from "../i18n.ts";
-import { Icon } from "../icon.tsx";
 import type { TurnStop } from "../turnFolding.ts";
 import { modelErrorSettingsSection } from "../views/settings/settingsRules.ts";
 
@@ -109,7 +108,7 @@ export function TurnEndLine({
       <Dot tone="wait" xstyle={styles.dot} />
       <span {...stylex.props(styles.text)}>
         {text}
-        {details && <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.chevron, open && styles.chevronOpen).className} />}
+        {details && <FoldChevron open={open} xstyle={styles.chevron} />}
       </span>
     </>
   );
@@ -181,12 +180,6 @@ const styles = stylex.create({
       default: colors.faint,
       [stylex.when.ancestor(":hover", turnHeadMarker)]: colors.muted,
     },
-    transitionProperty: "rotate, color",
-    transitionDuration: "200ms, 140ms",
-    transitionTimingFunction: `${layout.ease}, ease`,
-  },
-  chevronOpen: {
-    rotate: "90deg",
   },
   link: {
     marginTop: 2,

@@ -542,6 +542,7 @@ function redactAll<T>(value: T, home?: string): T {
 const SHARED_SETTINGS = [
   "model",
   "mainModel",
+  "mainThinkingLevel",
   "assistantModel",
   "thinkingLevel",
   "assistantThinkingLevel",

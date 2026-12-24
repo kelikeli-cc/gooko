@@ -75,6 +75,11 @@ public struct ChatView: View {
         appState.viewModel(for: conversationId)
     }
 
+    /// The draft the composer shows: the conversation's, or the queued message's being edited.
+    var composerKey: String {
+        queueEditor.isEditing ? ComposerDraftStore.queueEditKey(conversationId) : conversationId
+    }
+
     private var conversationInfo: ConversationInfo? {
         appState.conversations.first(where: { $0.id == conversationId }) ?? viewModel.info
     }
@@ -547,8 +552,8 @@ public struct ChatView: View {
                             onRetryAttachment: { id in retryStagedAttachment(id: id) },
                             onRemoveAttachment: { id in
                                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                appState.draftStore.removeAttachment(id: id, for: conversationId)
-                                stagedAttachments = appState.draftStore.attachments(for: conversationId)
+                                appState.draftStore.removeAttachment(id: id, for: composerKey)
+                                stagedAttachments = appState.draftStore.attachments(for: composerKey)
                             },
                             onPreviewImages: {
                                 ChatImageViewerController.present($0, at: $1, appState: appState)
@@ -556,11 +561,10 @@ public struct ChatView: View {
                         )
                         .syncComposerDraft(
                             store: appState.draftStore,
-                            conversationId: conversationId,
+                            conversationId: composerKey,
                             text: $draftText,
                             stagedAttachments: $stagedAttachments,
-                            isInputFocused: isInputFocused,
-                            paused: queueEditor.isEditing
+                            isInputFocused: isInputFocused
                         )
                         .modifier(
                             SharedContentReceiver(
@@ -575,8 +579,7 @@ public struct ChatView: View {
                                         || $0.uploadedFile?.isVideo == true)
                             }.map(\.id)
                         ) {
-                            guard !queueEditor.isEditing else { return }
-                            await ComposerHostPreviews.load(stagedAttachments, appState: appState, key: conversationId)
+                            await ComposerHostPreviews.load(stagedAttachments, appState: appState)
                         }
                     }
                 }
@@ -880,12 +883,10 @@ public struct ChatView: View {
         scrollToBottomTick += 1
         let putBack = {
             viewModel.removeSending(key: key)
-            if queueEditor.putBackAside(text: rawDraft, attachments: readyItems, quote: quote) { return }
             // Before whatever was typed or came back meanwhile. (Left meanwhile, the draft is in the store alone.)
             let since = store.text(for: conversationId)
             let text = since == rawDraft ? rawDraft : ComposerDraftStore.joined(rawDraft, since)
             store.setText(text, for: conversationId)
-            draftText = text
             if store.quote(for: conversationId) == nil { store.setQuote(quote, for: conversationId) }
             let current = store.attachments(for: conversationId)
             let missing = readyItems.filter { item in !current.contains { $0.id == item.id } }
@@ -893,6 +894,9 @@ public struct ChatView: View {
             if !missing.isEmpty, room > 0 {
                 store.setAttachments(Array(missing.prefix(room)) + current, for: conversationId)
             }
+            // With a queued message open for editing, the composer shows the draft again once that ends.
+            guard !queueEditor.isEditing else { return }
+            draftText = text
             stagedAttachments = store.attachments(for: conversationId)
         }
 

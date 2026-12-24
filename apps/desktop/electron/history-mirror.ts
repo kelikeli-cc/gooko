@@ -197,11 +197,11 @@ export function registerHistoryCacheIpc({ ipcMain, trusted, getHistoryCache, flu
     },
     "gooko:cacheSearch": (event, query, options) => {
       if (!trusted(event) || typeof query !== "string") return { query: "", tookMs: 0, messages: [] };
-      const opts: { conversationId?: unknown; limit?: unknown } = options && typeof options === "object" ? options : {};
+      const opts: { conversationIds?: unknown; limit?: unknown } = options && typeof options === "object" ? options : {};
       try {
         flushHistoryCacheWrites();
         return getHistoryCache().searchLocal(query, {
-          conversationId: typeof opts.conversationId === "string" ? opts.conversationId : undefined,
+          conversationIds: Array.isArray(opts.conversationIds) ? opts.conversationIds.filter((id) => typeof id === "string") : undefined,
           limit: typeof opts.limit === "number" ? opts.limit : undefined,
         });
       } catch {

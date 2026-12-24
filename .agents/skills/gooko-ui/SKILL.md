@@ -15,7 +15,7 @@ The look and the rules are in `docs/design-system.md`; this is how to write the 
 - A component for one feature lives beside the screen that uses it (`views/routines/ScheduleRow.tsx`,
   `views/settings/SkillGrid.tsx`), not in `components/ui`.
 - Interface words go through `useT()` in React components (so they re-render on language switch and `{param}` names are
-  type-checked via `pnpm i18n:gen`) with matching keys in `apps/desktop/src/locales/en.json` and `zh-CN.json`; inside
+  type-checked via `pnpm i18n gen`) with matching keys in `apps/desktop/src/locales/en.json` and `zh-CN.json`; inside
   `components/ui`, use `useUi()` from `@/uiText`; in Settings screens, use `<SettingsPageHeader>` /
   `<SettingsSectionHeader>` (`views/settings/SettingsHeader.tsx`). Follow `docs/i18n.md`,
   `apps/desktop/src/locales/glossary.json`, and `.agents/skills/gooko-i18n/SKILL.md` (Three Tests before adding subtitles,
@@ -87,7 +87,7 @@ Pick the first that fits (`docs/design-system.md` §9):
 
 ## Check
 
-- While working: `pnpm verify:desktop` (types, biome, guard, i18n); `npx biome check --write apps/desktop/src` fixes
+- While working: `pnpm check` (types, biome, guard, i18n; 15 seconds); `npx biome check --write apps/desktop/src` fixes
   formatting. When done: `pnpm verify:changed` once; it already runs `pnpm verify`, so do not run the parts again.
 - Look at it only when the look or the interaction changed: build, open the app, and check the states the change
   touches (light and dark, keyboard, a narrow window, as they apply).

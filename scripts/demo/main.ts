@@ -4,7 +4,8 @@
 //   pnpm demo                    # the desktop app, in English; Ctrl-C closes everything
 //   pnpm demo --lang zh-CN       # the same story in Chinese
 //   pnpm demo --ios              # also the iOS app, in a simulator of its own ("Gooko Demo")
-//   pnpm demo:clean              # deletes the demo's folder and its simulator
+//   pnpm demo --cdp 9333         # the window can be driven from outside, over Chrome's DevTools protocol
+//   pnpm demo --clean            # deletes the demo's folder and its simulator
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -31,6 +32,7 @@ const { values: options } = parseArgs({
   options: {
     lang: { type: "string", default: "en" },
     ios: { type: "boolean", default: false },
+    cdp: { type: "string" },
     clean: { type: "boolean", default: false },
   },
 });
@@ -80,6 +82,7 @@ if (options.clean) {
 
 if (options.lang !== "en" && options.lang !== "zh-CN") fail(`--lang is en or zh-CN, not ${options.lang}`);
 if (options.ios && process.platform !== "darwin") fail("--ios needs a Mac with Xcode");
+if (options.cdp !== undefined && !/^\d{4,5}$/.test(options.cdp)) fail(`--cdp is a port, such as 9333, not ${options.cdp}`);
 const language = options.lang as DemoLanguage;
 const told = story(language);
 const root = join(base, language);
@@ -192,6 +195,9 @@ const appEnv: NodeJS.ProcessEnv = {
 };
 delete appEnv.GOOKO_DEV_URL;
 const appArgs = [".", `--user-data-dir=${places.window}`, `--lang=${language}`, "-AppleLanguages", `(${systemLanguage})`];
+if (options.cdp) appArgs.push(`--remote-debugging-port=${options.cdp}`);
+// Chromium's sandbox refuses to start as root, which is who one is in a container.
+if (process.getuid?.() === 0) appArgs.push("--no-sandbox");
 const app = spawn(join(desktop, "node_modules", ".bin", "electron"), appArgs, { cwd: desktop, env: appEnv, detached: true, stdio: "ignore" });
 children.push(app);
 app.on("exit", () => void stop());
@@ -216,4 +222,4 @@ if (options.ios) {
   simctl("openurl", udid, cli("pair"));
   console.log("The iOS app is open: confirm the pairing in the simulator.");
 }
-console.log("Ctrl-C closes the demo; pnpm demo:clean deletes it.");
+console.log("Ctrl-C closes the demo; pnpm demo --clean deletes it.");

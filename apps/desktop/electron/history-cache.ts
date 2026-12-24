@@ -447,15 +447,14 @@ export class HistoryCache {
       .map((r) => ({ minSeq: Number(r.min_seq), maxSeq: Number(r.max_seq) }));
   }
 
-  /** Local offline substring search across cached entries (falls back seamlessly when server is unreachable). */
-  searchLocal(rawQuery: unknown, options: { readonly conversationId?: string; readonly limit?: number } = {}): LocalCacheSearchResult {
+  /** Local offline substring search across cached entries, or those of `conversationIds` (falls back seamlessly when server is unreachable). */
+  searchLocal(rawQuery: unknown, options: { readonly conversationIds?: readonly string[]; readonly limit?: number } = {}): LocalCacheSearchResult {
     const started = performance.now();
     const query = String(rawQuery ?? "")
       .trim()
       .slice(0, 120);
     if (!query) return { query: "", tookMs: 0, messages: [] };
     const limit = typeof options.limit === "number" && Number.isFinite(options.limit) ? Math.max(1, Math.min(200, Math.floor(options.limit))) : 25;
-    const conversationId = typeof options.conversationId === "string" && options.conversationId ? options.conversationId : undefined;
     const terms = query.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
     if (terms.length === 0) return { query, tookMs: 0, messages: [] };
 
@@ -467,25 +466,16 @@ export class HistoryCache {
     const likePattern = `%${escapeLike(primary)}%`;
 
     const db = this.#open();
-    const rows = conversationId
-      ? this.#stmt(
-          db,
-          `SELECT e.conversation_id, e.seq, e.search_role, e.search_text, e.search_ts, e.entry_id
-           FROM entries e
-           JOIN conversations c ON c.conversation_id = e.conversation_id AND c.epoch = e.epoch
-           WHERE e.conversation_id = ? AND e.search_role != '' AND LOWER(e.search_text) LIKE ? ESCAPE '\\'
-           ORDER BY e.seq DESC
-           LIMIT 1000`,
-        ).all(conversationId, likePattern)
-      : this.#stmt(
-          db,
-          `SELECT e.conversation_id, e.seq, e.search_role, e.search_text, e.search_ts, e.entry_id
-           FROM entries e
-           JOIN conversations c ON c.conversation_id = e.conversation_id AND c.epoch = e.epoch
-           WHERE e.search_role != '' AND LOWER(e.search_text) LIKE ? ESCAPE '\\'
-           ORDER BY c.updated_at DESC, e.seq DESC
-           LIMIT 1000`,
-        ).all(likePattern);
+    const within = options.conversationIds ? "e.conversation_id IN (SELECT value FROM json_each(?)) AND " : "";
+    const rows = this.#stmt(
+      db,
+      `SELECT e.conversation_id, e.seq, e.search_role, e.search_text, e.search_ts, e.entry_id
+       FROM entries e
+       JOIN conversations c ON c.conversation_id = e.conversation_id AND c.epoch = e.epoch
+       WHERE ${within}e.search_role != '' AND LOWER(e.search_text) LIKE ? ESCAPE '\\'
+       ORDER BY c.updated_at DESC, e.seq DESC
+       LIMIT 1000`,
+    ).all(...(options.conversationIds ? [JSON.stringify(options.conversationIds)] : []), likePattern);
 
     const termRegexes = [...new Set(terms)].sort((a, b) => b.length - a.length).map((t) => new RegExp(escapeRegExp(t), "gi"));
     const messages: LocalCacheSearchResult["messages"][number][] = [];
@@ -543,7 +533,7 @@ export class HistoryCache {
       });
     }
 
-    const totalMessages = conversationId ? messages.length : undefined;
+    const totalMessages = options.conversationIds ? messages.length : undefined;
     return {
       query,
       tookMs: Math.max(0, Math.round((performance.now() - started) * 10) / 10),

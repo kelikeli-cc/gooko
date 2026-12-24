@@ -253,33 +253,11 @@ export const styles = stylex.create({
     transitionTimingFunction: layout.ease,
   },
   devFoldChevron: {
-    flexShrink: 0,
     color: colors.hint,
-    transitionProperty: "transform",
-    transitionDuration: motion.fast,
-    transitionTimingFunction: layout.ease,
-  },
-  devFoldChevronOpen: {
-    transform: "rotate(90deg)",
   },
   fold: {
-    display: "grid",
-    gridTemplateRows: "0fr",
-    opacity: 0,
     // It hangs from its column, over the ground that drags the window: what it holds is pressed, not dragged.
     WebkitAppRegion: "no-drag",
-    transitionProperty: "grid-template-rows, opacity",
-    transitionDuration: { default: motion.base, "@media (prefers-reduced-motion: reduce)": "0s" },
-    transitionTimingFunction: layout.ease,
-  },
-  foldOpen: {
-    gridTemplateRows: "1fr",
-    opacity: 1,
-  },
-  /** The fold's one child: a grid row that closes to nothing. */
-  remoteGuideBody: {
-    minHeight: 0,
-    overflow: "hidden",
   },
   remoteGuideRows: {
     display: "grid",

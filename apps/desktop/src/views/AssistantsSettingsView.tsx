@@ -1,8 +1,8 @@
 // Settings -> Assistants: shows main Gooko (chief of staff) and built-in specialist assistants,
-// with per-assistant model configuration (each can follow the global default or pick its own model).
+// with the model and thinking level of each (either follows the assistants' default or is its own).
 
 import * as stylex from "@stylexjs/stylex";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { StatusText } from "@/components/StatusText";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -14,12 +14,15 @@ import { useGookoIdentity } from "../components/GookoIdentity.tsx";
 import { AssistantAvatar, SpecialistAvatar } from "../components/StatusMark.tsx";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
-import type { ModelChoices } from "../models.ts";
+import { assistantChoices, type ModelChoices } from "../models.ts";
 import { homeIdOf } from "../navigation.ts";
 import { GookoIdentityDialog } from "./settings/GookoIdentityDialog.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./settings/SettingsHeader.tsx";
 import { settingsStyles } from "./settings/settings.styles.ts";
 import type { SettingsSnapshotController } from "./settings/useSettingsSnapshot.ts";
+
+/** What one assistant uses of its own; empty: the assistants' default. */
+type Own = { readonly model: string; readonly thinking: string };
 
 export interface AssistantsSettingsViewProps {
   client: GookoClient;
@@ -46,51 +49,60 @@ export function AssistantsSettingsView({
   const [savingId, setSavingId] = useState<string | null>(null);
   const settings = controller.snapshot?.settings;
 
-  // What an assistant without a model of its own uses (Models → Assistants).
-  const defaultModelId = settings?.assistantModel ?? settings?.model ?? models.fallback;
-  const defaultModelName = useMemo(() => {
-    const found = models.models.find((m) => m.id === defaultModelId);
-    return found?.name ?? defaultModelId?.split("/").pop();
-  }, [models.models, defaultModelId]);
+  const choices = assistantChoices(models, t);
 
-  const baseModelOptions = useMemo(
-    () => [
-      {
-        value: "",
-        label: defaultModelName ? t("assistants.modelDefaultNamed", { model: defaultModelName }) : t("assistants.modelDefault"),
-      },
-      ...models.models.map((m) => ({ value: m.id, label: m.name, icon: m.icon })),
-    ],
-    [models.models, defaultModelName, t],
-  );
-
-  const optionsFor = (current?: string) =>
-    current && !models.models.some((m) => m.id === current) ? [...baseModelOptions, { value: current, label: current }] : baseModelOptions;
-
-  const mainModel = settings?.mainModel ?? "";
-  const mainModelOptions = optionsFor(mainModel || undefined);
-
-  const saveMainModel = (nextModel: string) => {
+  const saveMain = ({ model, thinking }: Partial<Own>) => {
     setSavingId("main");
-    void controller.enqueuePatch(() => controller.patchServer({ mainModel: nextModel })).finally(() => setSavingId((cur) => (cur === "main" ? null : cur)));
+    void controller
+      .enqueuePatch(() => controller.patchServer({ mainModel: model, mainThinkingLevel: thinking }))
+      .finally(() => setSavingId((cur) => (cur === "main" ? null : cur)));
   };
 
-  const saveSpecialistModel = async (assistant: AssistantInfo, nextModel: string) => {
+  const saveSpecialist = async (assistant: AssistantInfo, change: Partial<Own>) => {
     if (savingId === assistant.id) return;
     setSavingId(assistant.id);
     try {
       await client.request("save_assistant", {
         id: assistant.id,
         name: assistant.name,
-        description: assistant.description,
-        soul: assistant.soul,
-        model: nextModel,
+        ...change,
       });
     } catch (reason) {
       toast.error(reason instanceof Error ? reason.message : String(reason));
     } finally {
       setSavingId((cur) => (cur === assistant.id ? null : cur));
     }
+  };
+
+  const modelRow = (name: string, { model, thinking }: Own, busy: boolean, save: (change: Partial<Own>) => void) => {
+    const levels = choices.thinkingOptions(model, thinking);
+    return (
+      <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
+        <span {...stylex.props(settingsStyles.label)}>
+          <b {...stylex.props(settingsStyles.labelTitle)}>{t(levels.length > 0 ? "assistants.modelAndThinking" : "assistants.model")}</b>
+        </span>
+        <span {...stylex.props(settingsStyles.modelControls)}>
+          <Select
+            xstyle={[settingsStyles.field, settingsStyles.selectModelBeside]}
+            aria-label={`${name} ${t("assistants.model")}`}
+            value={model}
+            disabled={busy || models.models.length === 0}
+            options={choices.modelOptions(model)}
+            onChange={(next) => save(choices.switchTo(next, thinking))}
+          />
+          {levels.length > 0 && (
+            <Select
+              xstyle={settingsStyles.selectThinkingNamed}
+              aria-label={`${name} ${t("settings.defaultThinking")}`}
+              value={thinking}
+              disabled={busy}
+              options={levels}
+              onChange={(next) => save({ thinking: next })}
+            />
+          )}
+        </span>
+      </div>
+    );
   };
 
   return (
@@ -118,19 +130,12 @@ export function AssistantsSettingsView({
             </Button>
           </span>
         </div>
-        <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-          <span {...stylex.props(settingsStyles.label)}>
-            <b {...stylex.props(settingsStyles.labelTitle)}>{t("assistants.model")}</b>
-          </span>
-          <Select
-            xstyle={settingsStyles.field}
-            aria-label={`${own.name} ${t("assistants.model")}`}
-            value={mainModel}
-            disabled={controller.loading || savingId === "main" || models.models.length === 0}
-            options={mainModelOptions}
-            onChange={saveMainModel}
-          />
-        </div>
+        {modelRow(
+          own.name,
+          { model: settings?.mainModel ?? "", thinking: settings?.mainThinkingLevel ?? "" },
+          controller.loading || savingId === "main",
+          saveMain,
+        )}
       </section>
 
       <SettingsSectionHeader
@@ -177,19 +182,7 @@ export function AssistantsSettingsView({
               </Button>
             </span>
           </div>
-          <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-            <span {...stylex.props(settingsStyles.label)}>
-              <b {...stylex.props(settingsStyles.labelTitle)}>{t("assistants.model")}</b>
-            </span>
-            <Select
-              xstyle={settingsStyles.field}
-              aria-label={`${a.name} ${t("assistants.model")}`}
-              value={a.model ?? ""}
-              disabled={savingId === a.id || models.models.length === 0}
-              options={optionsFor(a.model)}
-              onChange={(val) => void saveSpecialistModel(a, val)}
-            />
-          </div>
+          {modelRow(a.name, { model: a.model ?? "", thinking: a.thinking ?? "" }, savingId === a.id, (change) => void saveSpecialist(a, change))}
         </section>
       ))}
       <GookoIdentityDialog client={client} open={identityOpen} onOpenChange={setIdentityOpen} />

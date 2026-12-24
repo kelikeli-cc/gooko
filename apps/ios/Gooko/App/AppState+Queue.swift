@@ -27,11 +27,7 @@ public extension AppState {
                     return .object(obj)
                 })
         }
-        let result = try await request(method: "update_queue", params: params)
-        guard let result else {
-            return UpdateQueueResponse(ok: true, alreadySent: false, queue: [])
-        }
-        let data = try JSONEncoder().encode(result)
-        return try JSONDecoder().decode(UpdateQueueResponse.self, from: data)
+        return try await request(method: "update_queue", params: params)?.read(UpdateQueueResponse.self)
+            ?? UpdateQueueResponse(ok: true, alreadySent: false, queue: [])
     }
 }

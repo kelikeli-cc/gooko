@@ -27,7 +27,16 @@ import { CardSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 import { useHasOtherPeople } from "./useHasOtherPeople.ts";
 
-export function ModelSignIns({ client, onChanged, embedded = false }: { client: GookoClient; onChanged: () => void; embedded?: boolean }) {
+export function ModelSignIns({
+  client,
+  onChanged,
+  embedded = false,
+}: {
+  client: GookoClient;
+  /** Sign-ins changed; `signedIn`: the provider someone just signed in to. */
+  onChanged: (signedIn?: string) => void;
+  embedded?: boolean;
+}) {
   // Alone on the host, "everyone" is just them.
   const hasOthers = useHasOtherPeople(client);
   const t = useT();
@@ -45,10 +54,11 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const load = () => listQuery.refetch();
-  // What is still to set up follows from the sign-ins.
-  const changed = () => {
+  // What is still to set up follows from the sign-ins, and one may turn models on (src/model-auth/offer.ts).
+  const changed = (provider?: string) => {
     void queryClient.invalidateQueries({ queryKey: settingsKeys.setup });
-    onChanged();
+    void queryClient.invalidateQueries({ queryKey: settingsKeys.snapshot });
+    onChanged(provider);
   };
 
   // Signing out or switching the Pi link answers with what changed; the provider (or "pi") is what is busy.
@@ -213,9 +223,9 @@ export function ModelSignIns({ client, onChanged, embedded = false }: { client: 
           providers={list.providers}
           initial={dialog.provider}
           onClose={() => setDialog(undefined)}
-          onSignedIn={() => {
+          onSignedIn={(provider) => {
             void load();
-            changed();
+            changed(provider);
           }}
         />
       )}

@@ -30,7 +30,7 @@ organised. `AGENTS.md` holds the rules coding agents follow here, and they apply
   code, tests, docs or commit messages. Examples use `alice`, `acme/app`, `/Users/me`, `host.local`,
   `192.168.1.x` and `@example.com`. `scripts/guard.mjs` checks for most of this.
 - Interface text: add the English in `apps/desktop/src/locales/en.json` and its Chinese in `zh-CN.json`; a new
-  language is one more JSON file there (`apps/desktop/src/locales/README.md`). `pnpm i18n:check` runs in `pnpm verify`.
+  language is one more JSON file there (`apps/desktop/src/locales/README.md`). `pnpm i18n check` runs in `pnpm verify`.
 - Interface changes follow [docs/design-system.md](docs/design-system.md); add a screenshot of light and dark.
 - The icons in `apps/desktop/src/icons/central.tsx` come from a licensed set (Central Icons) that only the maintainer
   can generate from, so you cannot add one there yourself: ask for the icon in your issue or pull request, or draw it in

@@ -1,7 +1,7 @@
 # Design system
 
 How the desktop app looks and moves, for anyone changing its interface. `scripts/guard.mjs` and
-`pnpm i18n:check` check what can be checked; the rest is for review. Some older screens don't follow every rule
+`pnpm i18n check` check what can be checked; the rest is for review. Some older screens don't follow every rule
 yet: bring a screen in line when you work on it, and don't copy what doesn't.
 
 ## 1. Tone and layout
@@ -56,7 +56,8 @@ button 6, a field 6 · 7 · 8 (sm · md · lg), a menu or select 12 with 8 on it
   Gooko's bubbles navy; an assistant's come from one hue, its avatar's or the one its person chose, made deep enough for
   white text in `src/shared/assistant-color.ts`. Nothing else in the window takes an assistant's color.
 - Badges: a normal state (connected, signed in, on, the default) gets no colored pill. At most one badge per row;
-  counts, paths and other details are plain muted text separated by `·`. Prefer a 6 px status dot and plain text
+  counts, paths and other details are plain muted text. Set them apart by their place first and by `·` only where they
+  must share a line: a page full of `·` reads as noise. Prefer a 6 px status dot and plain text
   (`components/StatusText.tsx`; `dot={false}` for a plain attribute) to a colored badge.
 
 **Neutral by default, on both clients.** A screen where nothing has stopped has no color in it but its links:
@@ -167,6 +168,9 @@ costs, percentages, line numbers) uses `fontVariantNumeric: "tabular-nums"`. Cod
   (`apps/desktop/src/views/onboarding/GookoFace.tsx`).
 - At most one loading indicator in view, and only while something runs. A turn at work shows Gooko's pixel mark
   (a 3×3 grid breathing corner to corner, `components/TurnProcess.tsx`) beside a plain label; elsewhere, the spinner.
+- What opens under a heading or a row, and the chevron that says so, is `Fold` and `FoldChevron` (`components/ui/Fold.tsx`).
+- What moves for as long as something runs moves by `transform` or `opacity`: anything else (`rotate` on an SVG too) restyles
+  the page on every frame.
 - Every animation has a `prefers-reduced-motion` fallback; on iOS, `accessibilityReduceMotion`. On the desktop,
   `base.css` makes anything that moves arrive at once when reduced motion is on; spinners keep turning, slowly.
 
@@ -206,7 +210,7 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
   and beginner-friendly, following `docs/i18n.md`, `apps/desktop/src/locales/glossary.json`, and
   `.agents/skills/gooko-i18n/SKILL.md`. Settings page and section headings use `<SettingsPageHeader>` and
   `<SettingsSectionHeader>` (`apps/desktop/src/views/settings/SettingsHeader.tsx`). English uses the typographic
-  apostrophe (’) and ellipsis (…); `pnpm i18n:check` refuses a straight apostrophe.
+  apostrophe (’) and ellipsis (…); `pnpm i18n check` refuses a straight apostrophe.
 - The marks beside links keep their brands’ colors, in their own block at the end of `styles/tokens.css`.
 - A file is shown by one mark everywhere (`FileMark` in `apps/desktop/src/components/LinkBrandIcon.tsx`): an
   outline in its kind's color. The shapes are `src/shared/file-icons.json`, which iOS draws too; which kind gets which

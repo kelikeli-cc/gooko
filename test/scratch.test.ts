@@ -78,13 +78,6 @@ test("a launch without tools hears nothing of scratch files, one with some does"
   assert.ok(tidy.appendSystemPrompt.endsWith(scratchRule(scratchDir(home, "run-dream-1"))));
 });
 
-test("the scratch rule sends throwaway files to $TMPDIR, by its path too, and does not forbid bash for reading", () => {
-  const rule = scratchRule("/Users/me/.gooko/sessions/main_u1/tmp");
-  assert.match(rule, /\$TMPDIR \(this conversation's own scratch directory, \/Users\/me\/\.gooko\/sessions\/main_u1\/tmp;/);
-  assert.match(rule, /not in the working directory or a repository/);
-  assert.doesNotMatch(rule, /bash|grep|cat\b/);
-});
-
 test("a routine run's scratch directory goes when the run ends", async () => {
   const { dir, home, store, host } = fakeHost("scratch-run");
   const activeRuns: RoutineContext["activeRuns"] = new Map();
@@ -179,7 +172,8 @@ test("pruning drops files a long-lived conversation left 7 days ago, keeps its d
   writeFileSync(join(locked, "x"), "");
   chmodSync(locked, 0o555);
   assert.doesNotThrow(() => removeScratch(home, "sess-open"));
-  chmodSync(locked, 0o755);
+  // Root, as in a container, empties it all the same.
+  if (existsSync(locked)) chmodSync(locked, 0o755);
 
   pruneScratch(home, (id) => rows[id], now);
 

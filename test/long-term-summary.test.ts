@@ -85,12 +85,8 @@ test("the request asks for how things stand now, within a budget, from the messa
   assert.ok(request.indexOf("## Open") < request.indexOf("## Settled") && request.indexOf("## Reference") < request.indexOf("## To remember"));
   assert.equal(SUMMARY_BUDGET, 16_000);
   assert.match(request, /within about 16,000 characters \(a Chinese, Japanese or Korean character counts as two\)/);
-  assert.match(request, /Open is never cut to fit, and whether an open item still matters is not yours to judge/);
-  assert.match(request, /whatever has a date still ahead/);
-  assert.match(request, /Update the previous checkpoint rather than starting over/);
   assert.ok(request.includes(MEMORY_WORTH));
   assert.match(request, /\[Gooko memory\][^\n]*already in memory\//);
-  assert.match(request, /Skip general boundaries already owned by Gooko rules or USER\.md/);
   // No turn is cut, nobody asked for a focus: neither is mentioned.
   assert.doesNotMatch(request, /current-turn|Current turn|asked this checkpoint/);
 

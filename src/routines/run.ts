@@ -15,7 +15,7 @@ import { type Project, toolPath } from "../projects.ts";
 import type { ScheduleInfo, ScheduleRunStatus } from "../protocol.ts";
 import { personLanguage } from "../reply-language.ts";
 import { removeScratch } from "../scratch.ts";
-import { assistantDefaults, settingsFor } from "../settings.ts";
+import { assistantUses, settingsFor } from "../settings.ts";
 import type { Store } from "../store.ts";
 import { withAutomation } from "../tools.ts";
 import { redactSecrets, type SecretVault } from "../vault/secrets.ts";
@@ -180,7 +180,7 @@ export async function routinePrecheckEnv(
 /** The model a run of this routine uses: its own, its assistant's, or the person's default. */
 export function routineModel(ctx: Pick<RoutineContext, "home">, schedule: ScheduleInfo): string | undefined {
   const specialist = schedule.assistant ? readAssistant(ctx.home, schedule.userId, schedule.assistant) : undefined;
-  return schedule.model ?? specialist?.model ?? assistantDefaults(settingsFor(ctx.home, schedule.userId)).model;
+  return schedule.model ?? assistantUses(settingsFor(ctx.home, schedule.userId), specialist).model;
 }
 
 export async function executeRoutineRun(
@@ -212,7 +212,7 @@ export async function executeRoutineRun(
     project: project?.id,
     status: "ready",
     model: routineModel(ctx, schedule),
-    thinking: schedule.thinking ?? specialist?.thinking ?? assistantDefaults(settings).thinking,
+    thinking: schedule.thinking ?? assistantUses(settings, specialist).thinking,
   });
   const timeoutMinutes = schedule.timeoutMinutes;
   const active: ActiveRoutineRun = { schedule, notified: false, deadline: Date.now() + timeoutMinutes * 60_000 };

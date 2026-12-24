@@ -7,8 +7,9 @@ import { StatusText } from "@/components/StatusText";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { CodeBlock } from "@/components/ui/CodeBlock";
+import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { Spinner } from "@/components/ui/Spinner";
-import { IconArrowRotateClockwise, IconChainLink1, IconChevronRightMedium, IconExclamationTriangle, IconStorage } from "@/icons/central";
+import { IconArrowRotateClockwise, IconChainLink1, IconExclamationTriangle, IconStorage } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import type { ConnectionStatus, GookoClient, LocalInstallStep, LocalServerStatus, PairByCode as PairTarget, SafePairLink } from "../client.ts";
 import { type PlainMessageKey, useT } from "../i18n.ts";
@@ -444,39 +445,33 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
                   onClick={() => setCliOpen((open) => !open)}
                 >
                   {t("onboarding.remoteCliTitle")}
-                  <Icon
-                    icon={IconChevronRightMedium}
-                    size={12}
-                    className={stylex.props(styles.devFoldChevron, cliOpen && styles.devFoldChevronOpen).className}
-                  />
+                  <FoldChevron open={cliOpen} xstyle={styles.devFoldChevron} />
                 </button>
                 <div {...stylex.props(shellStyles.hang)}>
-                  <div id="ob-remote-cli" inert={!cliOpen} {...stylex.props(styles.fold, cliOpen && styles.foldOpen)}>
-                    <div {...stylex.props(styles.remoteGuideBody)}>
-                      <dl {...stylex.props(styles.remoteGuideRows)}>
-                        {/* biome-ignore lint/plugin: a name */}
-                        <dt>Mac</dt>
-                        <dd {...stylex.props(styles.remoteGuideWhere)}>{t("onboarding.remotePairPath")}</dd>
-                        {/* biome-ignore lint/plugin: a name */}
-                        <dt>Linux</dt>
-                        <dd {...stylex.props(styles.remoteGuideWhere)}>
-                          <code {...stylex.props(styles.remoteGuideCode)}>
-                            {/* biome-ignore lint/plugin: a command, not interface text */}
-                            gooko-server pair
-                          </code>
-                        </dd>
-                        <dt>{t("onboarding.remoteHintNew")}</dt>
-                        <dd {...stylex.props(styles.remoteGuideWhere, styles.remoteGuideLinks)}>
-                          <a href={DOWNLOAD_URL} target="_blank" rel="noopener noreferrer" {...stylex.props(styles.noteLink)}>
-                            {t("onboarding.remoteHintDownload")}
-                          </a>
-                          <a href={SERVER_GUIDE_URL} target="_blank" rel="noopener noreferrer" {...stylex.props(styles.noteLink)}>
-                            {t("onboarding.remoteHintInstall")}
-                          </a>
-                        </dd>
-                      </dl>
-                    </div>
-                  </div>
+                  <Fold id="ob-remote-cli" open={cliOpen} xstyle={styles.fold}>
+                    <dl {...stylex.props(styles.remoteGuideRows)}>
+                      {/* biome-ignore lint/plugin: a name */}
+                      <dt>Mac</dt>
+                      <dd {...stylex.props(styles.remoteGuideWhere)}>{t("onboarding.remotePairPath")}</dd>
+                      {/* biome-ignore lint/plugin: a name */}
+                      <dt>Linux</dt>
+                      <dd {...stylex.props(styles.remoteGuideWhere)}>
+                        <code {...stylex.props(styles.remoteGuideCode)}>
+                          {/* biome-ignore lint/plugin: a command, not interface text */}
+                          gooko-server pair
+                        </code>
+                      </dd>
+                      <dt>{t("onboarding.remoteHintNew")}</dt>
+                      <dd {...stylex.props(styles.remoteGuideWhere, styles.remoteGuideLinks)}>
+                        <a href={DOWNLOAD_URL} target="_blank" rel="noopener noreferrer" {...stylex.props(styles.noteLink)}>
+                          {t("onboarding.remoteHintDownload")}
+                        </a>
+                        <a href={SERVER_GUIDE_URL} target="_blank" rel="noopener noreferrer" {...stylex.props(styles.noteLink)}>
+                          {t("onboarding.remoteHintInstall")}
+                        </a>
+                      </dd>
+                    </dl>
+                  </Fold>
                 </div>
               </div>
             </div>

@@ -99,7 +99,7 @@ export function ScheduleTimeline({ schedules, now, onOpen }: { schedules: Schedu
         {running.length > 0 ? (
           <>
             <b {...stylex.props(styles.sayLabel)}>{t("routines.runningNow")}</b>
-            <span dir="auto">{running.map((item) => item.name).join(t("routines.dayListSep"))}</span>
+            <span dir="auto">{running.map((item) => item.name).join(t("routines.listSep"))}</span>
           </>
         ) : next ? (
           <>

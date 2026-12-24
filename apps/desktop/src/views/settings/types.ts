@@ -8,6 +8,7 @@ export interface Settings {
   browseRoots: string[];
   model: string;
   mainModel?: string;
+  mainThinkingLevel?: string;
   thinkingLevel?: string;
   assistantModel?: string;
   assistantThinkingLevel?: string;

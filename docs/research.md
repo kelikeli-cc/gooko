@@ -17,7 +17,7 @@ Sources looked at while shaping Gooko, with what was taken from each. The decisi
 
 | Source | What it does | Taken into Gooko |
 |---|---|---|
-| [oh-my-pi](https://github.com/can1357/oh-my-pi) (a fork of Pi; read 2026-12-21) | An advisor model that reads a run and sends notes back; a benchmark of small tasks with a planted trap, scored from the tool calls; a per-tool error count in its statistics; rules on tests and on agent-written pull requests | The settle check of a session, once and at the end of a run, through Pi's own `agent_before_settle` (`extensions/settle-check.ts`); the behaviour benchmark (`evals/`, `docs/testing.md`); what fails in `pnpm usage:report`; the test rule in `AGENTS.md` and `REVIEW.md`, the agent paragraph in `CONTRIBUTING.md`. Ideas only: no code or prompt text was copied |
+| [oh-my-pi](https://github.com/can1357/oh-my-pi) (a fork of Pi; read 2026-12-21) | An advisor model that reads a run and sends notes back; a benchmark of small tasks with a planted trap, scored from the tool calls; a per-tool error count in its statistics; rules on tests and on agent-written pull requests | The settle check of a session, once and at the end of a run, through Pi's own `agent_before_settle` (`extensions/settle-check.ts`); the behaviour benchmark (`evals/`, `docs/testing.md`); what fails in `scripts/usage-report.mjs`; the test rule in `AGENTS.md` and `REVIEW.md`, the agent paragraph in `CONTRIBUTING.md`. Ideas only: no code or prompt text was copied |
 
 ## UI kit
 

@@ -3,7 +3,10 @@
 
 export type DemoLanguage = "en" | "zh-CN";
 
-/** One thing in a conversation. Lines follow each other a few seconds apart, unless one says how long ago it was. */
+/**
+ * One thing in a conversation. Lines follow each other a few seconds apart, unless one says how long ago it was. A
+ * routine's stands at its last run before the next line that says so.
+ */
 export type Line = { readonly minutesAgo?: number } & (
   | { readonly user: string }
   /** A reply, with the buttons and the to-do it ends on. */
@@ -11,8 +14,10 @@ export type Line = { readonly minutesAgo?: number } & (
   | { readonly tool: string; readonly args: Readonly<Record<string, unknown>>; readonly result: string; readonly seconds?: number }
   /** A session's result, as it reaches the conversation that asked for it. */
   | { readonly card: string }
-  /** A routine's result. */
-  | { readonly routine: string; readonly body: string }
+  /** What a routine (its id) wrote. The morning brief's is one line; the reply after it says the rest. */
+  | { readonly routine: string; readonly says: string }
+  /** What the partner's Gooko passes on. */
+  | { readonly fromPartner: string }
 );
 
 export interface DemoTask {
@@ -53,6 +58,8 @@ export interface DemoSession {
 
 export interface Story {
   readonly person: string;
+  /** The other person on this Gooko, and what they call theirs. */
+  readonly partner: { readonly name: string; readonly gooko: string; readonly device: string };
   readonly about: string;
   readonly replyLanguage: string;
   readonly assistants: readonly {
@@ -66,7 +73,16 @@ export interface Story {
   readonly projects: readonly { readonly id: string; readonly title: string; readonly files: Readonly<Record<string, string>> }[];
   readonly main: readonly Line[];
   readonly sessions: readonly DemoSession[];
-  readonly routines: readonly { readonly id: string; readonly name: string; readonly description: string; readonly cron: string }[];
+  /** What the morning brief thinks worth doing. */
+  readonly suggestions: readonly {
+    readonly title: string;
+    readonly why: string;
+    readonly noticed: string;
+    readonly plan: string;
+    readonly project?: string;
+  }[];
+  /** Beside the ones Gooko comes with; its morning brief is on. */
+  readonly routines: readonly { readonly id: string; readonly name: string; readonly description: string; readonly cronExpr: string }[];
   /** What the running session says before its first step, and while it works. */
   readonly working: { readonly plan: string; readonly found: string };
   /** The stand-in model's answer to anything typed into the demo. */
@@ -122,7 +138,10 @@ export async function openOffline(id: string) {
 }
 `;
 
-/** Paths in `files` a line can point at: `{files}/kyoto-day-1.png` (seed.ts puts the folder in). */
+/** The routine Gooko comes with that the demo has turned on. */
+export const MORNING_BRIEF = "morning-brief";
+
+/** The demo's files (scripts/demo/files), as a line points at them: `{files}/kyoto-day-1.png` (seed.ts puts the folder in). */
 export const FILES = "{files}";
 
 export function story(language: DemoLanguage): Story {
@@ -131,9 +150,10 @@ export function story(language: DemoLanguage): Story {
 
   return {
     person: l("Alice", "小夏"),
+    partner: { name: l("Ben", "阿川"), gooko: l("Biscuit", "团子"), device: l("Ben’s iPhone", "阿川的 iPhone") },
     about: l(
-      "# Alice\n\n- Makes Paperboat, a small trip planner. Works alone, ships on Fridays.\n- Likes short answers with the decision first.\n",
-      "# 小夏\n\n- 独立开发旅行规划应用「纸船」，习惯周五发版。\n- 喜欢简短的回答，先说结论。\n",
+      "# Alice\n\n- Makes Paperboat, a small trip planner. Works alone, ships on Fridays.\n- Lives with Ben and their cat, Mochi.\n- Likes short answers with the decision first.\n",
+      "# 小夏\n\n- 独立开发旅行规划应用「纸船」，习惯周五发版。\n- 和阿川一起住，养了一只猫，叫年糕。\n- 喜欢简短的回答，先说结论。\n",
     ),
     replyLanguage: l("English", "中文"),
     assistants: [
@@ -144,7 +164,7 @@ export function story(language: DemoLanguage): Story {
         unread: true,
         lines: [
           {
-            minutesAgo: 190,
+            minutesAgo: 1_900,
             user: l("Which map provider should we use for offline maps? Price matters more than looks.", "离线地图用哪家的服务合适？价格比好看更重要。"),
           },
           {
@@ -158,20 +178,81 @@ export function story(language: DemoLanguage): Story {
               `**建议自己托管矢量瓦片。** 按每月 5,000 人算，只有它的费用不会随下载量增长。\n\n| 方案 | 支持离线 | 5,000 人时的费用 |\n|---|---|---|\n| 自己托管 | 支持 | 每月约 140 元 |\n| 托管服务，按量计费 | 支持，有上限 | 每月约 1,000 元 |\n| 托管服务，免费档 | 不支持 | 0 元 |\n\n完整对比在 [地图服务对比.csv](${FILES}/地图服务对比.csv)。`,
             ),
           },
+          { minutesAgo: 190, user: l("Where does the 40 MB for a trip’s map come from?", "一个行程的地图 40 MB，这个数是怎么来的？") },
+          {
+            reply: l(
+              String.raw`Each stop keeps a circle of map around it, so the size grows with the number of stops and with the square of the radius:
+
+$$
+S \approx n \cdot \pi r^2 \cdot d
+$$
+
+Here $n$ is the number of stops, $r$ the radius in km and $d$ the map data for one km². A five-day trip has about 20 stops, and I measured $d \approx 0.65$ MB:
+
+$$
+S \approx 20 \times 3.14 \times 1^2 \times 0.65 \approx 41\ \text{MB}
+$$
+
+| Radius | Size |
+|---|---|
+| 0.5 km | about 10 MB |
+| **1 km** | **about 41 MB** |
+| 2 km | about 163 MB |
+
+> This counts every circle in full. Stops in a city center overlap, so most trips will be smaller.`,
+              String.raw`每个地点保存周边一圈地图，所以大小和地点数成正比，和半径的平方成正比：
+
+$$
+S \approx n \cdot \pi r^2 \cdot d
+$$
+
+其中 $n$ 是地点数，$r$ 是半径（公里），$d$ 是每平方公里的地图数据量。五天的行程大约有 20 个地点，实测 $d \approx 0.65$ MB：
+
+$$
+S \approx 20 \times 3.14 \times 1^2 \times 0.65 \approx 41\ \text{MB}
+$$
+
+| 半径 | 大小 |
+|---|---|
+| 0.5 公里 | 约 10 MB |
+| **1 公里** | **约 41 MB** |
+| 2 公里 | 约 163 MB |
+
+> 这里把每一圈都算满了。市中心的地点挨得近，圈会重叠，多数行程实际更小。`,
+            ),
+          },
         ],
       },
       {
         name: l("Penny", "小账"),
-        description: l("Home: bills, subscriptions, deliveries", "生活：账单、订阅、快递"),
+        description: l("Home: bills, renewals, what’s for dinner", "家里：账单、续费、晚饭吃什么"),
         avatar: { background: "#10302F" },
         color: "teal",
         lines: [
-          { minutesAgo: 1500, user: l("Anything renewing this month that I don’t use?", "这个月有没有要续费但我没在用的订阅？") },
+          { minutesAgo: 5_900, user: l("Anything renewing this month that I don’t use?", "这个月有没有要续费但我没在用的订阅？") },
           {
             reply: l(
               "Two: the stock photo plan ($29, renews on the 28th) and a second cloud backup ($6). You have not opened either in three months. Shall I write the cancellation emails?",
               "有两个：图库会员（198 元，28 号续费）和多出来的一份云备份（40 元）。你已经三个月没用过了。要我把取消的邮件写好吗？",
             ),
+          },
+          { minutesAgo: 1_750, user: l("The car insurance runs out tomorrow. Is it worth switching?", "车险明天到期，值得换一家吗？") },
+          {
+            reply: l(
+              "**No, renew the one you have.** The cheapest offer saves $24 a year, but with a higher deductible and no roadside help.\n\n| | Your insurer | Offer A | Offer B |\n|---|---:|---:|---:|\n| A year | $612 | $588 | $655 |\n| Deductible | $300 | $500 | $300 |\n| Roadside help | Yes | No | Yes |\n\nRenew by midnight tomorrow; it takes five minutes in their app.",
+              "**不用换，续现在这家。** 最便宜的一家一年只省 160 元，三者险保额低了，还没有道路救援。\n\n| | 现在这家 | 报价 A | 报价 B |\n|---|---:|---:|---:|\n| 一年 | 3,280 元 | 3,120 元 | 3,460 元 |\n| 三者险 | 300 万 | 200 万 | 300 万 |\n| 道路救援 | 有 | 没有 | 有 |\n\n明天 24 点前续就行，在他们的 App 里五分钟能办完。",
+            ),
+          },
+          {
+            minutesAgo: 145,
+            user: l("Three dinners for this week? Use up what’s in the fridge. Ben is out on Thursday.", "这周排三顿晚饭，先把冰箱里的用掉。阿川周四不在家。"),
+          },
+          {
+            reply: l(
+              "The tofu and the broccoli go first:\n\n| Dinner | What | Time |\n|---|---|---|\n| Wednesday | Crispy tofu with broccoli and rice | 30 min |\n| Thursday, just you | Garlic noodles with a fried egg | 15 min |\n| Friday | Tomato and beef stew, bread | 20 min, then 1½ hours on its own |\n\n**To buy**\n\n- [ ] Stewing beef, 600 g\n- [ ] Tomatoes, 4\n- [ ] Scallions\n- [x] Tofu and broccoli, in the fridge",
+              "先用掉豆腐和西兰花：\n\n| 晚饭 | 做什么 | 时间 |\n|---|---|---|\n| 周三 | 家常豆腐，清炒西兰花 | 30 分钟 |\n| 周四，你一个人 | 葱油拌面，加个煎蛋 | 15 分钟 |\n| 周五 | 番茄炖牛腩，米饭 | 动手 20 分钟，再炖一个半小时 |\n\n**要买**\n\n- [ ] 牛腩 600 克\n- [ ] 番茄 4 个\n- [ ] 小葱一把\n- [x] 豆腐和西兰花，冰箱里有",
+            ),
+            next: [l("Add it to Reminders", "加到提醒事项"), l("Swap one dish", "换一道菜")],
           },
         ],
       },
@@ -197,33 +278,115 @@ export function story(language: DemoLanguage): Story {
     ],
     main: [
       // Earlier days: something for the chat's history to find.
-      { minutesAgo: 12_960, user: l("What did people ask for most in the beta?", "内测里大家提得最多的是什么？") },
+      { minutesAgo: 19_000, user: l("What did people ask for most in the beta?", "内测里大家提得最多的是什么？") },
       {
         reply: l(
           "Offline maps, by a wide margin: 23 of 61 messages. Then sharing a trip without an account (11) and exporting to PDF (9).",
           "离线地图，遥遥领先：61 条反馈里有 23 条。其次是免注册分享行程（11 条）和导出 PDF（9 条）。",
         ),
       },
-      { minutesAgo: 8_700, user: l("Draft a day in Kyoto for the demo trip, easy on the walking", "给演示行程排一天京都，别走太多路") },
       {
-        reply: l(
-          `Four stops, 5 km in all, with lunch at the market:\n\n![Kyoto, day 1](${FILES}/kyoto-day-1.png)\n\nThe text for each stop is in [kyoto-day-1.md](${FILES}/kyoto-day-1.md).`,
-          `一共四站，全程 5 公里，午饭安排在市场：\n\n![京都第一天](${FILES}/kyoto-day-1.png)\n\n每一站的文字在 [京都第一天.md](${FILES}/京都第一天.md)。`,
-        ),
-      },
-      { minutesAgo: 4_300, user: l("Move the 2.0 launch to the 16th", "2.0 发布改到 16 号") },
-      {
-        reply: l(
-          "Moved to the 16th. The beta ends two days before, so there is time for one more fix. Checklist: https://github.com/acme/paperboat/issues/92",
-          "已经改到 16 号。内测提前两天结束，还留得出一次修复的时间。清单在这里：https://github.com/acme/paperboat/issues/92",
-        ),
+        minutesAgo: 18_990,
+        user: l("Do that every Friday, and tell me what to fix first.", "以后每周五都帮我过一遍，告诉我先修什么。"),
       },
       {
-        minutesAgo: 95,
-        routine: l("Daily brief", "每日简报"),
-        body: l(
-          "**One thing needs you today:** how much map a trip keeps offline.\n\n- The trip card has two designs to choose from.\n- 14 new beta messages, 6 of them about export in Safari.\n- Nothing on the calendar.",
-          "**今天有一件事等你决定：** 离线地图保存多大范围。\n\n- 行程卡片有两版设计可以选。\n- 新增 14 条内测反馈，其中 6 条说 Safari 里导不出来。\n- 今天没有其他安排。",
+        tool: "save_schedule",
+        args: {
+          name: l("Beta feedback", "内测反馈"),
+          kind: "cron",
+          cron_expr: "0 10 * * 5",
+          prompt: l("Read the new beta feedback and rank it.", "读新的内测反馈并排序。"),
+        },
+        result: '{"id":"beta-feedback"}',
+      },
+      {
+        reply: l(
+          "Set for Fridays at 10 am. You will get the three fixes that help the most people, with the messages behind each.",
+          "已经定在每周五 10:00。到时给你影响人数最多的三个问题，并附上反馈原文。",
+        ),
+      },
+      {
+        routine: "beta-feedback",
+        says: l(
+          "Three to fix first, out of 14 new messages:\n\n1. **Export does nothing in Safari**, 6 people\n   > “I tap Export and nothing happens. Chrome is fine.”\n2. **Search is slow with many trips**, 4 people\n   > “I have every trip since 2016 in here. Typing lags.”\n3. **Shared trips are bright at night**, 3 people\n   > “My partner opened the link in bed. Ouch.”\n\nThe other message says thanks.",
+          "新增 14 条反馈，建议先修这三个：\n\n1. **Safari 里点导出没有反应**，6 人提到\n   > “点了导出什么都没发生，换 Chrome 就好了。”\n2. **行程多了搜索会卡**，4 人提到\n   > “我从 2016 年开始的行程都在里面，打字都跟不上。”\n3. **分享页晚上太亮**，3 人提到\n   > “对象躺床上点开链接，被晃醒了。”\n\n剩下一条是来道谢的。",
+        ),
+      },
+      { minutesAgo: 4_900, user: l("Draft a day in Kyoto for the demo trip, easy on the walking", "给演示行程排一天京都，别走太多路") },
+      {
+        reply: l(
+          `Four stops, 5 km in all, with lunch at the market:\n\n![Kyoto, day 1](${FILES}/kyoto-day-1.png)\n\nTimes, and what to do if it rains, are in [kyoto-day-1.md](${FILES}/kyoto-day-1.md).`,
+          `一共四站，全程 5 公里，午饭安排在市场：\n\n![京都第一天](${FILES}/kyoto-day-1.png)\n\n每一站的时间和下雨的备选在 [京都第一天.md](${FILES}/京都第一天.md)。`,
+        ),
+      },
+      { minutesAgo: 4_300, user: l("Push the 2.0 launch back a week", "2.0 发布往后推一周") },
+      {
+        reply: l(
+          "Moved back a week. The beta still ends two days before, so there is time for one more fix. Checklist: https://github.com/acme/paperboat/issues/92",
+          "已经推后一周。内测还是提前两天结束，留得出一次修复的时间。清单在这里：https://github.com/acme/paperboat/issues/92",
+        ),
+      },
+      // At home: something to remember, and something for the two of them.
+      {
+        minutesAgo: 1_800,
+        user: l("The vet says Mochi is allergic to chicken. Keep that in mind when I ask about treats.", "医生说年糕对鸡肉过敏，以后我问零食的时候记得避开。"),
+      },
+      {
+        tool: "edit",
+        args: {
+          path: `${FILES}/memory/home.md`,
+          edits: [
+            {
+              oldText: l("- Lives with Ben and Mochi, the cat.", "- 和阿川一起住，养了一只猫，叫年糕。"),
+              newText: l(
+                "- Lives with Ben and Mochi, the cat.\n- Mochi is allergic to chicken: check treats and food for it.",
+                "- 和阿川一起住，养了一只猫，叫年糕。\n- 年糕对鸡肉过敏：买零食和猫粮前先看配料。",
+              ),
+            },
+          ],
+        },
+        result: "Edited memory/home.md",
+      },
+      {
+        reply: l(
+          "Noted. The salmon sticks you usually buy are fine, but the tuna ones have chicken broth in them, so skip those.",
+          "记住了。你常买的三文鱼条可以继续吃；金枪鱼那款配料里有鸡汤，先别买了。",
+        ),
+      },
+      {
+        minutesAgo: 1_620,
+        user: l(
+          "Tell Ben: lunch at my parents’ on Saturday. He picks up Grandma, I’ll bring the cake.",
+          "跟阿川说一声，周六中午去我爸妈家吃饭。他去接奶奶，蛋糕我来带。",
+        ),
+      },
+      {
+        tool: "send_to_member",
+        args: {
+          member: l("Ben", "阿川"),
+          message: l(
+            "Lunch at Alice’s parents’ on Saturday at noon. Could you pick up Grandma? Alice brings the cake.",
+            "周六中午去小夏爸妈家吃饭，请你接一下奶奶，蛋糕小夏带。",
+          ),
+        },
+        result: '{"sent":true}',
+      },
+      {
+        tool: "save_calendar_event",
+        args: { title: l("Lunch at Mom and Dad’s", "去爸妈家吃饭"), calendar: l("Home", "家庭") },
+        result: '{"ok":true,"done":true}',
+      },
+      {
+        reply: l(
+          "Ben’s Gooko has it, and it is in your Home calendar: Saturday at noon.\n\n- **Ben** picks up Grandma\n- **You** bring the cake; it isn’t ordered yet",
+          "已经转告阿川的 Gooko，也加进了「家庭」日历：周六 12:00。\n\n- **阿川**：接奶奶\n- **你**：带蛋糕，还没订",
+        ),
+      },
+      { routine: MORNING_BRIEF, says: l("A clear morning, the vet at six", "上午没有安排，傍晚六点打疫苗") },
+      {
+        reply: l(
+          "**A clear morning, good for moving 2.0 along.** Mochi’s shots are at 6 pm, so leave by 5:40.\n\n**Waiting for you**\n\n1. **How much map a trip keeps offline.** I’d go with 1 km around each stop: about 40 MB, and enough to walk by.\n2. **Which trip card to build.** Two designs are ready. I lean towards B, because most people open the app on the road.\n\n**Due today**\n\n- Car insurance, by midnight. Penny compared three offers: renew the one you have.\n\n**Taken care of**\n\n- PR #121, the new date picker, is merged, and nothing has broken since.",
+          "**上午没有安排，适合把 2.0 往前推。** 年糕傍晚 6 点打疫苗，5:40 前要出门。\n\n**等你决定**\n\n1. **离线地图保存多大范围。** 我倾向每个地点周边 1 公里：约 40 MB，走路够用。\n2. **行程卡片做哪一版。** 两版设计都画好了。大家多半在路上打开，我倾向 B。\n\n**今天到期**\n\n- 车险，24 点前续保。小账比过三家，续现在这家就好。\n\n**已经处理好**\n\n- PR #121 更换日期选择器已合并，到现在没出问题。",
         ),
       },
       {
@@ -240,7 +403,7 @@ export function story(language: DemoLanguage): Story {
       },
       {
         reply: l(
-          "The Safari fix is under way in its own worktree. The plan:\n\n| Week | Goal | Done when |\n|---|---|---|\n| 1 | Finish offline maps | A saved trip opens in flight mode |\n| 2 | Beta with 50 people | No crash for three days |\n| 3 | Launch | Site, changelog and store page are live |\n\nI left shared editing out of 2.0. It needs accounts, and nobody in the beta asked for it.",
+          "The Safari fix is under way in its own worktree. The plan:\n\n| Week | Goal | Done when |\n|---|---|---|\n| 1 | Finish offline maps | A saved trip opens in airplane mode |\n| 2 | Beta with 50 people | No crash for three days |\n| 3 | Launch | Site, changelog and store page are live |\n\nI left shared editing out of 2.0. It needs accounts, and nobody in the beta asked for it.",
           "Safari 的问题已经在单独的 worktree 里开始修了。计划如下：\n\n| 周 | 目标 | 完成标准 |\n|---|---|---|\n| 1 | 做完离线地图 | 飞行模式下能打开已保存的行程 |\n| 2 | 50 人内测 | 连续三天没有崩溃 |\n| 3 | 发布 | 官网、更新日志和商店页面都已上线 |\n\n多人编辑没有放进 2.0：它需要账号体系，内测里也没有人提。",
         ),
       },
@@ -252,23 +415,44 @@ export function story(language: DemoLanguage): Story {
         ),
       },
       {
-        minutesAgo: 9,
-        user: l("Good. On Friday, go through the beta feedback and tell me what to fix first.", "好。周五帮我过一遍内测反馈，告诉我先修什么。"),
+        minutesAgo: 14,
+        fromPartner: l(
+          "Ben takes Mochi to the vet tonight, so Alice can stay at her desk. Grandma can leave at 11:15 on Saturday. She asks for a cake that is not too sweet.",
+          "今晚年糕的疫苗阿川带去，小夏不用赶。周六奶奶 11:15 能出门。她说蛋糕别太甜。",
+        ),
       },
       {
-        tool: "save_schedule",
-        args: {
-          name: l("Beta feedback", "内测反馈"),
-          kind: "cron",
-          cron_expr: "0 10 * * 5",
-          prompt: l("Read the new beta feedback and rank it.", "读新的内测反馈并排序。"),
-        },
-        result: '{"id":"beta-feedback"}',
+        tool: "save_calendar_event",
+        args: { id: "demo-vet", title: l("Mochi’s shots (Ben goes)", "年糕打疫苗（阿川去）") },
+        result: '{"ok":true,"done":true}',
       },
       {
         reply: l(
-          "Set for Friday at 10:00. You will get the three fixes that help the most people, with the messages behind each.",
-          "已经定在周五 10:00。到时给你影响人数最多的三个问题，并附上对应的反馈原文。",
+          "Ben wrote back:\n\n- **He takes Mochi to the vet tonight.** You can stay at your desk; I changed your calendar.\n- **Grandma can leave at 11:15 on Saturday.** He picks her up.\n- **She’d like a cake that isn’t too sweet.** That one is yours.",
+          "阿川回话了：\n\n- **今晚他带年糕去打疫苗**，你不用赶着收工，日历已经改好。\n- **周六奶奶 11:15 能出门**，他去接。\n- **蛋糕别太甜**，奶奶特意说的，这件归你。",
+        ),
+      },
+      {
+        minutesAgo: 9,
+        user: l("Thank him for me. I’ll pick up the cake on Friday after work, remind me.", "替我谢谢他。蛋糕我周五下班去取，提醒我。"),
+      },
+      {
+        tool: "send_to_member",
+        args: {
+          member: l("Ben", "阿川"),
+          message: l("Alice says thank you for taking Mochi. She picks up the cake on Friday.", "小夏说谢谢你带年糕去。蛋糕她周五去取。"),
+        },
+        result: '{"sent":true}',
+      },
+      {
+        tool: "save_reminder",
+        args: { title: l("Pick up the cake, not too sweet", "取蛋糕，别太甜的"), list: l("Home", "家里") },
+        result: '{"ok":true}',
+      },
+      {
+        reply: l(
+          "Ben knows. Your reminder is set for Friday at 6 pm, in the Home list you two share, so he sees it too.",
+          "已经转告阿川。提醒定在周五 18:00，放在你们共用的「家里」清单，他也看得到。",
         ),
       },
     ],
@@ -321,15 +505,15 @@ export function story(language: DemoLanguage): Story {
         title: l("Offline maps", "离线地图"),
         project: "paperboat",
         branch: "alice/offline-maps",
-        createdMinutesAgo: 170,
+        createdMinutesAgo: 1_700,
         lines: [
-          { minutesAgo: 170, user: l("Make saved trips work without a connection, maps included.", "让保存的行程在没有网络时也能用，包括地图。") },
+          { minutesAgo: 1_700, user: l("Make saved trips work without a connection, maps included.", "让保存的行程在没有网络时也能用，包括地图。") },
           { tool: "read", args: { path: "src/trip.ts" }, result: "export interface Trip { … }" },
           {
-            minutesAgo: 118,
+            minutesAgo: 1_640,
             reply: l(
-              "Trips, notes and tickets now open offline. What is left is the map, and its size depends on how much of it a trip keeps.",
-              "行程、笔记和票据现在离线也能打开。还差地图，大小取决于每个行程保存多大范围。",
+              "Trips, notes and tickets now open without a connection. This is what happens when someone opens a trip:\n\n```mermaid\nflowchart LR\n  A[Open a trip] --> B{Online?}\n  B -- Yes --> C[Load it] --> D[Refresh the copy]\n  B -- No --> E{Saved?}\n  E -- Yes --> F[Open the copy]\n  E -- No --> G[Say how to save]\n```\n\n- [x] Trips and notes\n- [x] Tickets\n- [ ] Maps\n\nThe size of the map depends on how much of it a trip keeps.",
+              "行程、笔记和票据现在没有网络也能打开。打开一个行程时是这样走的：\n\n```mermaid\nflowchart LR\n  A[打开行程] --> B{有网络吗}\n  B -- 有 --> C[从服务器读取] --> D[更新本地副本]\n  B -- 没有 --> E{保存过吗}\n  E -- 是 --> F[打开本地副本]\n  E -- 否 --> G[提示怎么保存]\n```\n\n- [x] 行程和笔记\n- [x] 票据\n- [ ] 地图\n\n地图的大小取决于每个行程保存多大范围。",
             ),
           },
         ],
@@ -360,12 +544,15 @@ export function story(language: DemoLanguage): Story {
         title: l("Redesign the trip card", "重新设计行程卡片"),
         project: "paperboat",
         branch: "alice/trip-card",
-        createdMinutesAgo: 320,
+        createdMinutesAgo: 1_950,
         lines: [
-          { minutesAgo: 320, user: l("The trip card feels flat. Show me two directions before you build one.", "行程卡片有点平。动手之前先给我看两个方向。") },
+          {
+            minutesAgo: 1_950,
+            user: l("The trip card feels flat. Show me two directions before you build one.", "行程卡片有点平。动手之前先给我看两个方向。"),
+          },
           { tool: "write", args: { path: "design/trip-card.html", content: "<article>…</article>" }, result: "Wrote design/trip-card.html", seconds: 21 },
           {
-            minutesAgo: 41,
+            minutesAgo: 1_590,
             reply: l(
               `Two directions, both drawn with the demo trip.\n\n**A. The place first.** A big picture, for people who browse their trips.\n\n![Trip card A](${FILES}/trip-card-a.png)\n\n**B. The plan first.** The next stops at a glance, for people on the road.\n\n![Trip card B](${FILES}/trip-card-b.png)\n\nI would build B: most openings in the beta happened during a trip.`,
               `两个方向，都用演示行程画的。\n\n**A：地点优先。** 大图，适合翻看行程的人。\n\n![行程卡片 A](${FILES}/trip-card-a.png)\n\n**B：安排优先。** 一眼看到接下来几站，适合已经在路上的人。\n\n![行程卡片 B](${FILES}/trip-card-b.png)\n\n我建议做 B：内测里大部分打开都发生在旅途中。`,
@@ -399,7 +586,29 @@ export function story(language: DemoLanguage): Story {
           { minutesAgo: 3_100, user: l("Replace the date picker with one that handles time zones.", "把日期选择器换成支持时区的。") },
           { minutesAgo: 2_700, reply: l("Replaced and merged in PR #121.", "已经替换，并在 PR #121 合并。") },
         ],
-        task: { doneMinutesAgo: 1_300, doneNote: l("PR #121 merged", "PR #121 已合并") },
+        task: { doneMinutesAgo: 2_600, doneNote: l("PR #121 merged", "PR #121 已合并") },
+      },
+      {
+        id: "quiet-dryer-2f60ac",
+        title: l("Find a quiet dryer", "挑一台安静的烘干机"),
+        createdMinutesAgo: 3_600,
+        lines: [
+          {
+            minutesAgo: 3_600,
+            user: l(
+              "Find a heat pump dryer that fits a 60 cm gap and won’t wake the cat. Three at most.",
+              "找热泵烘干机，要放得进 60 厘米的位置，别把猫吵醒。最多给我三台。",
+            ),
+          },
+          {
+            minutesAgo: 3_560,
+            reply: l(
+              "**B is the one.** It is the quietest, and the lint filter cleans itself.\n\n| | Width | Noise | Load | Price |\n|---|---:|---:|---:|---:|\n| A | 59.5 cm | 65 dB | 8 kg | $699 |\n| **B** | 59.6 cm | 58 dB | 9 kg | $849 |\n| C | 59.8 cm | 62 dB | 9 kg | $899 |\n\nLeave 2 cm free on each side for air: measure the gap once more before you order.",
+              "**选 B。** 它最安静，滤网还能自动清洁。\n\n| | 宽度 | 噪音 | 容量 | 价格 |\n|---|---:|---:|---:|---:|\n| A | 59.5 厘米 | 65 分贝 | 8 公斤 | 3,999 元 |\n| **B** | 59.6 厘米 | 58 分贝 | 9 公斤 | 4,899 元 |\n| C | 59.8 厘米 | 62 分贝 | 9 公斤 | 5,299 元 |\n\n下单前再量一次，确认两侧还留得出散热的缝。",
+            ),
+          },
+        ],
+        task: { doneMinutesAgo: 3_000, doneNote: l("Ordered B, arrives on Sunday", "已下单 B，周日送到") },
       },
       {
         id: "changelog-2-0-b61c9d",
@@ -431,24 +640,36 @@ export function story(language: DemoLanguage): Story {
         task: { laterDays: 4, laterNote: l("Waiting for the final prices", "等最终价格") },
       },
     ],
-    routines: [
+    suggestions: [
       {
-        id: "morning-brief-demo",
-        name: l("Daily brief", "每日简报"),
-        description: l("What needs you today, every morning", "每天早上告诉你今天有什么要处理"),
-        cron: "30 8 * * *",
+        title: l("Take the six store screenshots for 2.0", "给 2.0 拍六张商店截图"),
+        why: l("The store page goes live in week 3", "第三周商店页面就要上线"),
+        noticed: l("The launch checklist has the store page, but nobody has started on its pictures.", "发布清单里有商店页面，但截图还没人动手。"),
+        plan: l(
+          "Use the Kyoto trip for all six. Take them once offline maps are in, light and dark.",
+          "六张都用京都的演示行程。等离线地图做完再拍，深浅色各一套。",
+        ),
+        project: "website",
       },
+      {
+        title: l("Order the cake for Saturday", "订周六的蛋糕"),
+        why: l("The bakery needs two days", "蛋糕店要提前两天订"),
+        noticed: l("Saturday’s lunch is in the calendar and the cake is yours. It isn’t ordered yet.", "周六的午饭在日历里，蛋糕由你带，还没订。"),
+        plan: l("Find two bakeries near work that make one for five people, then ask you which.", "在公司附近找两家能做五人份的，再问你选哪家。"),
+      },
+    ],
+    routines: [
       {
         id: "beta-feedback",
         name: l("Beta feedback", "内测反馈"),
         description: l("Ranks the week’s beta messages", "给一周的内测反馈排序"),
-        cron: "0 10 * * 5",
+        cronExpr: "0 10 * * 5",
       },
       {
         id: "dependency-check",
         name: l("Dependency check", "依赖检查"),
         description: l("Updates worth taking, once a week", "每周看一次值得升级的依赖"),
-        cron: "0 9 * * 1",
+        cronExpr: "0 9 * * 1",
       },
     ],
     working: {
@@ -463,24 +684,4 @@ export function story(language: DemoLanguage): Story {
       "这是演示环境，数据是编的，也没有接模型，所以我只会说这一句。",
     ),
   };
-}
-
-/** The files the conversations point at, by name (the pictures are in scripts/demo/files). */
-export function storyFiles(language: DemoLanguage): Readonly<Record<string, string>> {
-  return language === "zh-CN"
-    ? {
-        "地图服务对比.csv":
-          "方案,支持离线,每月 5000 人的费用,备注\n自己托管,是,约 140 元,需要一台小服务器\n托管服务（按量）,是（有上限）,约 1000 元,按瓦片计费\n托管服务（免费档）,否,0 元,不允许离线保存\n",
-        "京都第一天.md": "# 京都第一天\n\n1. **伏见稻荷**，7:30，人还不多\n2. **锦市场**，12:00，午饭\n3. **鸭川**，15:00，散步\n4. **祇园**，18:00，晚饭\n",
-        "2.0-更新日志.md":
-          "# 纸船 2.0\n\n**没有信号也能用。** 保存过的行程，连地图一起，离线打开。\n\n**分享更简单。** 对方不需要注册。\n\n还修复了 Safari 导出等 31 个小问题。\n",
-      }
-    : {
-        "map-providers.csv":
-          "Option,Offline,Cost at 5000 people a month,Note\nSelf-hosted tiles,yes,about $20,needs one small server\nHosted (pay per tile),yes (capped),about $140,billed per tile\nHosted (free tier),no,$0,offline use not allowed\n",
-        "kyoto-day-1.md":
-          "# Kyoto, day 1\n\n1. **Fushimi Inari**, 7:30, before the crowds\n2. **Nishiki Market**, 12:00, lunch\n3. **Kamo River**, 15:00, a walk\n4. **Gion**, 18:00, dinner\n",
-        "changelog-2.0.md":
-          "# Paperboat 2.0\n\n**It works without a signal.** Saved trips open offline, maps included.\n\n**Sharing is simpler.** The other person needs no account.\n\nAlso fixed: export in Safari, and 31 smaller things.\n",
-      };
 }

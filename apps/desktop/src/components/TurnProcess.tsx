@@ -4,13 +4,12 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { createContext, Fragment, memo, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { IconChevronRightMedium } from "@/icons/central";
+import { Fold, FoldChevron } from "@/components/ui/Fold";
 import { turnHeadMarker } from "@/theme/markers.stylex";
 import type { RunningToolActivity } from "../../../../src/shared/tool-step.ts";
 import type { GookoClient } from "../client.ts";
 import { useClock } from "../clock.ts";
 import { language, type PlainMessageKey, useT } from "../i18n.ts";
-import { Icon } from "../icon.tsx";
 import { processStatus, statusSlot, toolTailLine } from "../processStatus.ts";
 import { groupStepRuns, type NestedCall, visibleSteps } from "../toolSummary.ts";
 import type { ProcessStep } from "../turnAssembly.ts";
@@ -258,55 +257,49 @@ export const TurnProcess = memo(function TurnProcess({
         )}
         {!active && triggerFailed && <span {...stylex.props(styles.triggerDot)} aria-hidden="true" />}
         <span {...stylex.props(styles.label, active && styles.labelActive)}>{label}</span>
-        <Icon
-          icon={IconChevronRightMedium}
-          size={12}
-          className={stylex.props(styles.chevron, !expandable && styles.chevronHidden, open && styles.chevronOpen).className}
-        />
+        <FoldChevron open={open} xstyle={[styles.chevron, !expandable && styles.chevronHidden]} />
       </button>
-      <div {...stylex.props(styles.body, open && styles.bodyOpen)} data-open={open ? "true" : "false"} inert={!open}>
-        <div {...stylex.props(styles.clip)}>
-          {everOpened && (
-            <div
-              ref={windowRef}
-              onScroll={onWindowScroll}
-              {...stylex.props(styles.timeline, capped && styles.window, capped && styles.windowFade(fade.top, fade.bottom))}
-            >
-              {runs.map((run, index) => {
-                const step = run.items[0]!;
-                if (step.kind === "trigger") {
-                  // Its detail stands open only in a settled turn: live, it would fold to a row as soon as a step follows.
-                  if (!active && !hasOtherSteps && triggerSteps.length === 1) {
-                    return <TriggerDetailContent key={step.key} body={step.trigger.body} details={step.trigger.details} client={client} />;
-                  }
-                  return <TriggerRow key={step.key} step={step} client={client} scopeKey={scopeKey} />;
+      <Fold open={open}>
+        {everOpened && (
+          <div
+            ref={windowRef}
+            onScroll={onWindowScroll}
+            {...stylex.props(styles.timeline, capped && styles.window, capped && styles.windowFade(fade.top, fade.bottom))}
+          >
+            {runs.map((run, index) => {
+              const step = run.items[0]!;
+              if (step.kind === "trigger") {
+                // Its detail stands open only in a settled turn: live, it would fold to a row as soon as a step follows.
+                if (!active && !hasOtherSteps && triggerSteps.length === 1) {
+                  return <TriggerDetailContent key={step.key} body={step.trigger.body} details={step.trigger.details} client={client} />;
                 }
-                if (step.kind === "thinking") {
-                  // A live thought, or the one the next step is being written after, is told by the status line: as a
-                  // row it would turn into that step's row in place the moment the step arrives.
-                  if (step.streaming || (active && index === runs.length - 1)) return null;
-                  return <ThoughtRow key={step.key} stepKey={step.key} scopeKey={scopeKey} text={step.text.trim()} />;
-                }
-                if (step.kind === "narration") return <NarrationStep key={step.key} step={step} client={client} scopeKey={scopeKey} />;
-                const tools = run.items as readonly ToolStep[];
-                const images = tools.flatMap((tool) => tool.images ?? []);
-                return (
-                  <Fragment key={step.key}>
-                    {tools.length > 1 ? (
-                      <MergedRow steps={tools} scopeKey={scopeKey} />
-                    ) : (
-                      <ToolRow step={step} scopeKey={scopeKey} now={step.status === "running" ? now : undefined} />
-                    )}
-                    {client && images.length > 0 && (
-                      <ToolImageStrip images={images} client={client} stateKey={scopedPersistKey(scopeKey, "images", step.key)} xstyle={styles.images} />
-                    )}
-                  </Fragment>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
+                return <TriggerRow key={step.key} step={step} client={client} scopeKey={scopeKey} />;
+              }
+              if (step.kind === "thinking") {
+                // A live thought, or the one the next step is being written after, is told by the status line: as a
+                // row it would turn into that step's row in place the moment the step arrives.
+                if (step.streaming || (active && index === runs.length - 1)) return null;
+                return <ThoughtRow key={step.key} stepKey={step.key} scopeKey={scopeKey} text={step.text.trim()} />;
+              }
+              if (step.kind === "narration") return <NarrationStep key={step.key} step={step} client={client} scopeKey={scopeKey} />;
+              const tools = run.items as readonly ToolStep[];
+              const images = tools.flatMap((tool) => tool.images ?? []);
+              return (
+                <Fragment key={step.key}>
+                  {tools.length > 1 ? (
+                    <MergedRow steps={tools} scopeKey={scopeKey} />
+                  ) : (
+                    <ToolRow step={step} scopeKey={scopeKey} now={step.status === "running" ? now : undefined} />
+                  )}
+                  {client && images.length > 0 && (
+                    <ToolImageStrip images={images} client={client} stateKey={scopedPersistKey(scopeKey, "images", step.key)} xstyle={styles.images} />
+                  )}
+                </Fragment>
+              );
+            })}
+          </div>
+        )}
+      </Fold>
       {statusSlot(active, open, steps) && <div {...stylex.props(styles.status)}>{status}</div>}
     </div>
   );
@@ -351,7 +344,7 @@ function Row({
       <button type="button" {...stylex.props(styles.row, turnHeadMarker)} aria-expanded={open} onClick={onToggle}>
         <span {...stylex.props(styles.rowText, running && styles.rowRunning, thought && styles.rowThought)}>{text}</span>
         {error && <span {...stylex.props(styles.rowTag)}>{t(interrupted ? "chat.step.interrupted" : "chat.step.failed")}</span>}
-        <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.rowChevron, open && styles.chevronOpen).className} />
+        <FoldChevron open={open} xstyle={styles.rowChevron} />
         {time && (
           <span {...stylex.props(styles.rowTime)} aria-hidden="true">
             {time}
@@ -492,7 +485,7 @@ function DetailThought({ thought, persistKey }: { thought: { text: string; durat
         onClick={() => setOpen(!open)}
       >
         {thoughtLabel(t, thought.duration)}
-        <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.rowChevron, open && styles.chevronOpen).className} />
+        <FoldChevron open={open} xstyle={styles.rowChevron} />
       </button>
       {open && <div {...stylex.props(styles.thought, styles.detailThought)}>{thought.text}</div>}
     </>
@@ -575,7 +568,7 @@ const NarrationStep = memo(function NarrationStep({ step, client, scopeKey }: { 
           onClick={() => setOpen(!open)}
         >
           {thoughtLabel(t, thought.duration)}
-          <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.rowChevron, open && styles.chevronOpen).className} />
+          <FoldChevron open={open} xstyle={styles.rowChevron} />
         </button>
       )}
       {client ? (

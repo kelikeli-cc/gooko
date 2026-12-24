@@ -5,8 +5,15 @@ extension AppState {
     func fetch<T: Decodable & Sendable>(
         _ type: T.Type, method: String, params: [String: JSONValue] = [:], timeout: Duration = .seconds(30)
     ) async throws -> T {
-        let result = try await request(method: method, params: params, timeout: timeout) ?? .null
-        // Off the main thread: a file's patch can be a quarter of a megabyte.
-        return try await Task.detached { try JSONDecoder().decode(T.self, from: JSONEncoder().encode(result)) }.value
+        try await (request(method: method, params: params, timeout: timeout) ?? .null).read(type)
+    }
+}
+
+extension JSONValue {
+    /// An answer as a type. Off the main thread: a file's patch can be a quarter of a megabyte.
+    func read<T: Decodable & Sendable>(_ type: T.Type) async throws -> T {
+        try await Task.detached(priority: .userInitiated) {
+            try JSONDecoder().decode(T.self, from: JSONEncoder().encode(self))
+        }.value
     }
 }

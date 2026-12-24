@@ -12,7 +12,7 @@ import { piVersion } from "../pi-cli.ts";
 import { loadProjects } from "../projects/config.ts";
 import { PROTOCOL_VERSION } from "../protocol.ts";
 import { currentRelease } from "../release.ts";
-import { settingsFor } from "../settings.ts";
+import { mainUses, settingsFor } from "../settings.ts";
 import type { Store } from "../store.ts";
 import { proxyHint } from "./proxy-hint.ts";
 import type { FirstModelView, NetworkReason, SetupStatus, SetupStep } from "./types.ts";
@@ -59,7 +59,7 @@ export async function setupStatus({ home, store, providers, firstModel, language
     () => undefined,
   );
   const configured = (listed ?? []).filter((p) => p.configured).map((p) => p.id);
-  const main = settings.mainModel ?? settings.assistantModel ?? settings.model;
+  const main = mainUses(settings).model;
   const mainProvider = main.split("/")[0] ?? "";
   const lastTest = readModelTest(home);
   const answeredBefore = store.answeredBefore();

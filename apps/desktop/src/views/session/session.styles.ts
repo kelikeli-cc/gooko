@@ -338,12 +338,6 @@ export const sessionStyles = stylex.create({
   },
   prSignalChev: {
     color: colors.hint,
-    transitionProperty: "transform",
-    transitionDuration: "150ms",
-    transitionTimingFunction: "ease",
-  },
-  prSignalChevOpen: {
-    transform: "rotate(180deg)",
   },
   prChecksList: {
     listStyle: "none",
@@ -551,14 +545,7 @@ export const sessionStyles = stylex.create({
     minWidth: 0,
   },
   inspectorDisclosureChev: {
-    flexShrink: 0,
     color: colors.muted,
-    transitionProperty: "transform",
-    transitionDuration: "160ms",
-    transitionTimingFunction: "ease",
-  },
-  inspectorDisclosureChevOpen: {
-    transform: "rotate(180deg)",
   },
   inspectorDisclosureBody: {
     paddingTop: 0,

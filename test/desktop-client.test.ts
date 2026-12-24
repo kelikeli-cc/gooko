@@ -160,6 +160,38 @@ test("a page read around a search hit keeps its messages when the conversation l
   assert.equal(client.view("s1").loaded, false, "a view no longer on screen is let go");
 });
 
+test("a search hit opened with its conversation is shown whether the snapshot or the page around it comes first", async (ctx) => {
+  let answer: (() => void) | undefined;
+  const { client, bridge } = await fakeClient(ctx, (message, reply) => {
+    if (message.t !== "request" || message.method !== "history_around") return;
+    const seq = Number(message.params.seq);
+    const entries = page(seq - 5, 11);
+    const result = { conversation: "s1", epoch: 1, total: 300, anchorSeq: seq, entries, hasOlder: true, hasNewer: true, archived: false };
+    answer = () => reply({ t: "response", key: message.key, result });
+  });
+  const seqs = () => client.view("s1").entries.map((e) => e.seq);
+  bridge.onStatus("connected");
+
+  // The page around the hit is asked for as the conversation mounts, before it is followed: the server may answer in any order.
+  const old = client.loadHistoryAround("s1", 50);
+  const stop = client.subscribe("s1");
+  bridge.onMessage(snapshot(page(200, 101)));
+  answer?.();
+  assert.ok(await old, "the hit was given up and the conversation opened at its end");
+  assert.deepEqual([seqs().at(0), seqs().at(-1), client.view("s1").anchorHasNewer], [45, 55, true]);
+  stop();
+
+  // The snapshot already has the hit: it stays, with what is new in the conversation.
+  client.views.clear();
+  const recent = client.loadHistoryAround("s1", 250);
+  const stopAgain = client.subscribe("s1");
+  bridge.onMessage(snapshot(page(200, 101)));
+  answer?.();
+  assert.ok(await recent);
+  assert.deepEqual([seqs().at(0), seqs().at(-1)], [200, 300]);
+  stopAgain();
+});
+
 test("a finished task that is open keeps what it is and stays followed once its folder is put away and it leaves the list", async (ctx) => {
   const subscribes: string[] = [];
   const { client, bridge } = await fakeClient(ctx, (message) => {
@@ -492,4 +524,38 @@ test("a quote is offered only to a server that keeps it: an older one would drop
     [true, false, false],
   );
   assert.equal(takesQuotes(undefined), true, "not connected yet: what is written now goes to a server that is not known");
+});
+
+test("without the server, a search within a project finds only that project's conversations and messages", async (ctx) => {
+  const message = (conversationId: string, seq: number) => ({
+    conversationId,
+    seq,
+    entryId: `e${seq}`,
+    role: "user" as const,
+    timestampMs: seq,
+    snippet: "maps",
+    highlights: [],
+  });
+  // Two of the other project's messages come first: a cache that is not told whose to look in gives only those.
+  const cached = [message("s2", 3), message("s2", 2), message("s1", 1)];
+  const { client, bridge } = await fakeClient(ctx, () => undefined, {
+    cacheSearch: async (query: string, options?: { conversationIds?: readonly string[]; limit?: number }) => ({
+      query,
+      tookMs: 0,
+      messages: cached.filter((m) => options?.conversationIds?.includes(m.conversationId) ?? true).slice(0, options?.limit),
+    }),
+  });
+  bridge.onMessage({
+    t: "welcome",
+    conversations: [
+      { id: "s1", kind: "session", title: "Offline maps", project: "app" },
+      { id: "s2", kind: "session", title: "Maps on the site", project: "site" },
+    ],
+    projects: [],
+    self: {},
+  } as unknown as ServerMessage);
+  bridge.onStatus("offline");
+
+  const found = await client.search({ query: "maps", project: "app", limit: 2 });
+  assert.deepEqual([found.conversations.map((c) => c.id), found.messages.map((m) => m.conversationId)], [["s1"], ["s1"]]);
 });

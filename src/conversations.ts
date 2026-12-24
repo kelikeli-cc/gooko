@@ -234,8 +234,9 @@ export class ConversationHost {
           this.#store.setModel(id, runtime.model, chosen ?? null);
           this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
         } else {
-          const known = await this.availableModels();
-          if (!known.some((m) => `${m.provider}/${m.id}` === model)) throw clientError(`Model not found: ${model}`, `找不到这个模型：${model}`);
+          // Asking for the list may start a Pi: not to change only how much it thinks.
+          const known = model === row.model ? undefined : await this.availableModels();
+          if (known && !known.some((m) => `${m.provider}/${m.id}` === model)) throw clientError(`Model not found: ${model}`, `找不到这个模型：${model}`);
           this.#store.setModel(id, model, chosen ?? null);
           // Listing the models may have started this very conversation (main): apply it now; otherwise show it.
           const started = runtime.agent;
@@ -891,17 +892,16 @@ export class ConversationHost {
     }
   }
 
-  /** Restarts the idle countdown of a conversation (throttled so streaming tokens do not churn timers). */
+  /** Restarts the idle countdown of a conversation: not for every token of an answer, nor does each of them ask the store. */
   #touch(id: string): void {
     const runtime = this.#runtime(id);
-    const kind = this.#store.conversation(id)?.kind;
-    const idleMs =
-      kind === "main" || kind === "assistant" ? (this.#options.longTermIdleMs ?? this.#options.idleMs ?? 65 * 60_000) : (this.#options.idleMs ?? 30 * 60_000);
     const now = Date.now();
-    if (runtime.idleTimer && now - runtime.lastActive < Math.min(30_000, Math.floor(idleMs / 4))) return;
+    const { idleMs = 30 * 60_000, longTermIdleMs = this.#options.idleMs ?? 65 * 60_000 } = this.#options;
+    if (runtime.idleTimer && now - runtime.lastActive < Math.min(30_000, idleMs / 4, longTermIdleMs / 4)) return;
+    const kind = this.#store.conversation(id)?.kind;
     runtime.lastActive = now;
     clearTimeout(runtime.idleTimer);
-    runtime.idleTimer = setTimeout(() => void this.#reclaim(id), idleMs);
+    runtime.idleTimer = setTimeout(() => void this.#reclaim(id), kind === "main" || kind === "assistant" ? longTermIdleMs : idleMs);
     runtime.idleTimer.unref();
   }
 

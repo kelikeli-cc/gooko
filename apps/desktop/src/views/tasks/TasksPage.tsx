@@ -6,23 +6,15 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { FoldChevron } from "@/components/ui/Fold";
 import type { MenuItem } from "@/components/ui/Menu";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import {
-  IconArrowCornerUpLeft,
-  IconCheckCircle2,
-  IconCheckmark1,
-  IconChevronDownMedium,
-  IconChevronRightMedium,
-  IconEyeOpen,
-  IconTextEdit,
-} from "@/icons/central";
+import { IconArrowCornerUpLeft, IconCheckCircle2, IconCheckmark1, IconEyeOpen, IconTextEdit } from "@/icons/central";
 import { colors, motion, radii } from "@/theme/tokens.stylex";
 import type { SuggestionInfo, TaskInfo } from "../../../../../src/protocol.ts";
 import type { AssistantInfo, GookoClient } from "../../client.ts";
 import { modalIsOpen } from "../../components/focusTrap.ts";
 import { useT } from "../../i18n.ts";
-import { Icon } from "../../icon.tsx";
 import { tasksFromOlderServer } from "../../olderServer.ts";
 import { ago } from "../../time.ts";
 import { settingsStyles } from "../settings/settings.styles.ts";
@@ -241,7 +233,7 @@ export function TasksPage({
       {running.length > 0 && (
         <section {...stylex.props(styles.running)}>
           <button type="button" aria-expanded={runningOpen} onClick={() => setRunningOpen((was) => !was)} {...stylex.props(styles.runningLine)}>
-            <Icon icon={runningOpen ? IconChevronDownMedium : IconChevronRightMedium} size={12} className={stylex.props(styles.chevron).className} />
+            <FoldChevron open={runningOpen} xstyle={styles.chevron} />
             <span {...stylex.props(styles.runningCount)}>{t("tasks.runningCount", { count: running.length })}</span>
             {!runningOpen && <span {...stylex.props(styles.runningTitles)}>{running.map((task) => task.title).join(" · ")}</span>}
           </button>
@@ -393,7 +385,7 @@ const styles = stylex.create({
     transitionProperty: "background-color",
     transitionDuration: motion.fast,
   },
-  chevron: { flex: "none", color: colors.hint },
+  chevron: { color: colors.hint },
   runningCount: { flex: "none", color: colors.text, fontWeight: 500 },
   runningTitles: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   more: {

@@ -36,6 +36,7 @@ import { TurnEndLine } from "../components/TurnEndLine.tsx";
 import { type ProcessStep, TurnProcess } from "../components/TurnProcess.tsx";
 import type { AnsweredItem } from "../decisions.ts";
 import { fileResolver } from "../files/resolver.ts";
+import { coversSeq } from "../historyMerge.ts";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { copyableMarkdown } from "../markdownBreaks.ts";
@@ -1047,7 +1048,7 @@ export function Conversation({
       return;
     }
 
-    const covered = view.loaded && view.entries.length > 0 && firstSeq <= jumpSeq && lastSeq >= jumpSeq;
+    const covered = view.loaded && coversSeq(view.entries, jumpSeq);
     if (!covered) {
       pinned.current = false;
       if (fetchingJumpRef.current !== jumpKey) {
@@ -1056,8 +1057,7 @@ export function Conversation({
           .loadHistoryAround(id, jumpSeq, 35, 35)
           .then((res) => {
             if (fetchingJumpRef.current !== jumpKey) return;
-            const hasCoverage = Boolean(res && res.entries.length > 0 && res.entries[0]!.seq <= jumpSeq && res.entries[res.entries.length - 1]!.seq >= jumpSeq);
-            if (!hasCoverage) handledJumpRef.current = jumpKey;
+            if (!res || !coversSeq(res.entries, jumpSeq)) handledJumpRef.current = jumpKey;
           })
           .catch(() => {
             if (fetchingJumpRef.current === jumpKey) handledJumpRef.current = jumpKey;
@@ -1106,7 +1106,7 @@ export function Conversation({
       });
     });
     return () => cancelAnimationFrame(raf);
-  }, [client, id, jumpSeq, jumpNonce, view.loaded, view.entries.length, firstSeq, lastSeq, items, absorbedToTurnId, absorbedTriggerToTurnId, windowed]);
+  }, [client, id, jumpSeq, jumpNonce, view.loaded, view.entries, items, absorbedToTurnId, absorbedTriggerToTurnId, windowed]);
 
   const scrollPrefetchRef = useRef({ isJumpPending, canShowOlder, loadingHistory: view.loadingHistory, showOlder });
   useLayoutEffect(() => {

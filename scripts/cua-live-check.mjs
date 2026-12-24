@@ -3,10 +3,10 @@
 // after the browser is killed, unknown tabs, driver refusals, and (--idle) the keepalive across the driver's 300 s idle
 // timeout. Not part of `pnpm test`: it needs a driver, a display and a browser the driver accepts.
 //
-//   pnpm test:cua-live                         serve its own test pages
-//   pnpm test:cua-live -- --base http://127.0.0.1:8931    pages from elsewhere (index.html, two.html)
-//   pnpm test:cua-live -- --bin /path/to/cua-driver --idle
-//   pnpm test:cua-live -- --idle --no-keepalive    the control: this one is expected to fail the idle check
+//   node scripts/cua-live-check.mjs                         serve its own test pages
+//   node scripts/cua-live-check.mjs --base http://127.0.0.1:8931    pages from elsewhere (index.html, two.html)
+//   node scripts/cua-live-check.mjs --bin /path/to/cua-driver --idle
+//   node scripts/cua-live-check.mjs --idle --no-keepalive    the control: this one is expected to fail the idle check
 //
 // Exits 1 when a check fails.
 

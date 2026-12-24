@@ -5,16 +5,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ScopeToggle } from "@/components/ScopeToggle";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
+import { FoldChevron } from "@/components/ui/Fold";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { TextArea } from "@/components/ui/TextArea";
 import { TextField } from "@/components/ui/TextField";
-import { IconChevronDownMedium } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
-import { colors, layout, radii } from "@/theme/tokens.stylex";
+import { colors, radii } from "@/theme/tokens.stylex";
 import type { GookoClient, McpExposure, McpRoleScope, McpServerConfig, McpTransport } from "../../client.ts";
 import { useT } from "../../i18n.ts";
-import { Icon } from "../../icon.tsx";
 import { errorText } from "../settings/queries.ts";
 import { type McpLayer, McpLayerField } from "./McpLayerField.tsx";
 import { McpValueRows } from "./McpValueRows.tsx";
@@ -301,7 +300,7 @@ export function McpEditorDialog({
           <div {...stylex.props(styles.oauthWrap)}>
             <button type="button" {...stylex.props(styles.oauthToggle)} aria-expanded={oauthOpen} onClick={() => setOauthOpen((v) => !v)}>
               <span>{t("mcp.oauthAdvanced")}</span>
-              <Icon icon={IconChevronDownMedium} size={12} className={stylex.props(styles.oauthChevron, oauthOpen && styles.oauthChevronOpen).className} />
+              <FoldChevron open={oauthOpen} down />
             </button>
             {oauthOpen && (
               <div {...stylex.props(styles.oauthBody)}>
@@ -370,7 +369,7 @@ export function McpEditorDialog({
         <div {...stylex.props(styles.oauthWrap)}>
           <button type="button" {...stylex.props(styles.oauthToggle)} aria-expanded={advancedOpen} onClick={() => setAdvancedOpen((v) => !v)}>
             <span>{t("settings.advanced")}</span>
-            <Icon icon={IconChevronDownMedium} size={12} className={stylex.props(styles.oauthChevron, advancedOpen && styles.oauthChevronOpen).className} />
+            <FoldChevron open={advancedOpen} down />
           </button>
           {advancedOpen && (
             <div {...stylex.props(styles.oauthBody)}>
@@ -393,8 +392,6 @@ export function McpEditorDialog({
     </Dialog>
   );
 }
-
-const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
 
 const styles = stylex.create({
   signsOut: {
@@ -444,14 +441,6 @@ const styles = stylex.create({
       default: null,
       ":focus-visible": -2,
     },
-  },
-  oauthChevron: {
-    transitionProperty: { default: "rotate", [REDUCED_MOTION]: "none" },
-    transitionDuration: "200ms",
-    transitionTimingFunction: layout.ease,
-  },
-  oauthChevronOpen: {
-    rotate: "180deg",
   },
   oauthBody: {
     display: "flex",

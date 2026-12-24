@@ -20,7 +20,7 @@ export const FOLDER_KEEP_MS = DAY;
 export const prOpen = (pr: Pick<ConversationPrSummary, "state"> | undefined): boolean => pr?.state === "OPEN" || pr?.state === "DRAFT";
 
 /** When anyone last wrote in a session (its person, its assistant, itself): its newest entry, or when it was made. */
-export const sessionLastActivity = (row: Pick<ConversationRow, "lastActivityAt" | "createdAt">): number => row.lastActivityAt ?? row.createdAt;
+const sessionLastActivity = (row: Pick<ConversationRow, "lastActivityAt" | "createdAt">): number => row.lastActivityAt ?? row.createdAt;
 
 /** What auto-completing a task looks at beyond the task's own marks. */
 export interface AutoDoneSession {
@@ -33,7 +33,8 @@ export interface AutoDoneSession {
 }
 
 /** When something last moved on a task: its marks (`updatedAt`, which taking it up again also bumps) or what is said in it. */
-export const lastMoved = (task: Pick<TaskRow, "updatedAt">, session: AutoDoneSession): number => Math.max(task.updatedAt, session.lastActivity ?? 0);
+export const lastMoved = (task: Pick<TaskRow, "updatedAt">, session: Pick<AutoDoneSession, "lastActivity">): number =>
+  Math.max(task.updatedAt, session.lastActivity ?? 0);
 
 /**
  * What the server does with an open task nothing moved on for a week: `finish` it, or `ask` its person about the one
@@ -77,14 +78,14 @@ export function sessionPrs(store: Store, sessionId: string, badge: ReturnType<Pr
 
 /** A person's tasks nothing moved on for a week, and what the server does with each now. */
 export function weekOldTasks(store: Store, tasks: Tasks, userId: string, prOf: PrOf, now: number): { task: TaskView; does: "finish" | "ask" }[] {
-  return tasks.list(userId).flatMap((task) => {
-    const row = store.conversation(task.id);
-    if (!row) return [];
-    const does = weekOld(
-      task,
-      { prOpen: sessionPrs(store, task.id, prOf(task.id)).open, followedUp: store.tasks.followedUp(task.id), lastActivity: sessionLastActivity(row) },
-      now,
-    );
+  return store.tasks.list(userId).flatMap((row) => {
+    const session = store.conversation(row.id);
+    if (!session) return [];
+    const lastActivity = sessionLastActivity(session);
+    // Most moved within the week: where each of those stands need not be worked out.
+    if (now - lastMoved(row, { lastActivity }) < WEEK_OLD_MS) return [];
+    const task = tasks.view(row);
+    const does = weekOld(task, { prOpen: sessionPrs(store, task.id, prOf(task.id)).open, followedUp: store.tasks.followedUp(task.id), lastActivity }, now);
     return does ? [{ task, does }] : [];
   });
 }
