@@ -14,6 +14,7 @@ import {
 import type { EntryDraft, EntryId, EntryRecord, JsonObject } from "@earendil-works/pi-durable";
 import { AssistantEntry, SystemEntry, ToolResultEntry, UserEntry } from "@earendil-works/pi-durable";
 
+type AssistantMessage = Extract<AgentMessage, { role: "assistant" }>;
 export type AgentMessage = SessionMessageEntry["message"];
 type ToolResult = Extract<AgentMessage, { role: "toolResult" }>;
 /** An entry before it is stored: its id and its parent come from the store. */
@@ -178,14 +179,27 @@ export class Transcript {
     return this.projection.messages;
   }
 
-  lastAssistant(): SessionMessageEntry | undefined {
-    const { entries } = this.projection;
-    return entries.findLast((entry) => entry.messages.at(-1)?.role === "assistant")?.sourceEntry as SessionMessageEntry | undefined;
+  /** The entry of an answer and what came after it; nothing when it is not stored. */
+  from(answer: AssistantMessage): SessionEntry[] {
+    const index = this.#entries.findLastIndex(
+      (entry) => entry.type === "message" && entry.message.role === "assistant" && entry.message.timestamp === answer.timestamp,
+    );
+    return index < 0 ? [] : this.#entries.slice(index);
   }
 
   since(id: string): SessionEntry[] | undefined {
     const index = this.#entries.findIndex((entry) => entry.id === id);
     return index < 0 ? undefined : this.#entries.slice(index + 1);
+  }
+
+  /** What the model would read with `drafts` at the end. */
+  preview(drafts: readonly NewEntry[]) {
+    const branch = this.getEntries();
+    for (const draft of drafts) {
+      branch.push({ timestamp: iso(Date.now()), ...draft, id: `draft-${branch.length}`, parentId: branch.at(-1)?.id ?? null } as SessionEntry);
+    }
+    const { entries: contextEntries, messages: contextMessages } = buildSessionProjection(branch);
+    return { contextEntries, contextMessages, llmMessages: convertToLlm(contextMessages) };
   }
 
   // What Pi's extensions read of a session (`ctx.sessionManager`).
@@ -229,8 +243,8 @@ export function entryDraft(entry: NewEntry & { id?: string }, transcript: Pick<T
   const stamped = { ...entry, timestamp: entry.timestamp ?? iso(Date.now()) } as SessionEntry;
   const draft = { kind: OWN, data: toStored(stamped) };
   if (stamped.type === "compaction") {
-    const head = transcript.number(stamped.firstKeptEntryId);
-    if (head === undefined) throw new Error(`Compaction keeps from an unknown entry ${stamped.firstKeptEntryId}`);
+    // Pi keeps nothing before a compaction that names an entry it does not have (a damaged old file).
+    const head = transcript.number(stamped.firstKeptEntryId) ?? "self";
     const { systemMessage: _system, ...summary } = stamped;
     return { ...draft, head, model: modelText(summary) };
   }
@@ -256,6 +270,6 @@ export function compactionDrafts(
 ): EntryDraft[] {
   const draft = entryDraft(entry, transcript);
   if (!entry.systemMessage) return [draft];
-  const edits = transcript.systemsFrom(draft.head as EntryId).map((target) => ({ target, action: "omit" as const }));
+  const edits = (typeof draft.head === "number" ? transcript.systemsFrom(draft.head) : []).map((target) => ({ target, action: "omit" as const }));
   return [draft, messageDraft(entry.systemMessage, { hidden: true, edits })];
 }

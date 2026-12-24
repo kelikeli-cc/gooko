@@ -26,6 +26,9 @@ export interface AgentProcessOptions {
 type Response = Extract<FromAgent, { type: "response" }>;
 type Pending = { resolve: (response: Response) => void; reject: (error: Error) => void; timer: NodeJS.Timeout };
 
+/** The agent took too long: nobody knows whether it did what it was asked. */
+export class NoAnswer extends Error {}
+
 export class AgentProcess {
   readonly #options: AgentProcessOptions;
   #child: ChildProcess | undefined;
@@ -63,10 +66,6 @@ export class AgentProcess {
   /** The environment it was started with (before `prepare`): background commands of its conversation run with it. */
   get env(): Readonly<Record<string, string>> {
     return this.#options.env;
-  }
-
-  get stderr(): string {
-    return this.#stderr;
   }
 
   async start(): Promise<AgentState> {
@@ -108,7 +107,7 @@ export class AgentProcess {
     const response = await new Promise<Response>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#pending.delete(id);
-        reject(new Error(`The agent did not answer ${command.type} within ${timeoutMs} ms`));
+        reject(new NoAnswer(`The agent did not answer ${command.type} within ${timeoutMs} ms`));
       }, timeoutMs);
       this.#pending.set(id, { resolve, reject, timer });
       this.#write({ ...command, id } as ToAgent);
@@ -162,7 +161,7 @@ export class AgentProcess {
       };
       const timer = setTimeout(() => {
         cleanup();
-        reject(new Error(`No agent_settled within ${timeoutMs} ms`));
+        reject(new NoAnswer(`No agent_settled within ${timeoutMs} ms`));
       }, timeoutMs);
       timer.unref?.();
       const stop = this.onEvent((event) => {

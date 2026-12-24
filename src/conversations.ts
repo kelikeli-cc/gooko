@@ -9,8 +9,8 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Model } from "@earendil-works/pi-ai";
-import type { AgentEvent } from "./agent/channel.ts";
-import { AgentProcess } from "./agent/process.ts";
+import type { AgentEvent, Disposition } from "./agent/channel.ts";
+import { AgentProcess, NoAnswer } from "./agent/process.ts";
 import { applyInputToAttention, applyPersistedEntriesToAttention, markAttentionKeyApplied } from "./attention/rules.ts";
 import { clientError, errorText, type LocalText, pick } from "./client-errors.ts";
 import { failedAck, REFUSALS, RoomFull, refusalError } from "./command-refusals.ts";
@@ -27,7 +27,6 @@ import {
   isNestedToolEvent,
   LIVE,
   projectLiveEvent,
-  readAgentEntries,
   reduceLiveDraft,
   reduceRetryStatus,
   toolTailDue,
@@ -436,8 +435,6 @@ export class ConversationHost {
           return { ok: true as const, alreadySent: resolvedMutation.action !== "clear_all", queue: [] };
         }
         try {
-          const unmarked = () => runtime.queuedItems.filter(isUnmarkedOwnerChat).length;
-          const before = unmarked();
           const { alreadySent, withdrawn } = await executeQueueMutation({
             home: this.#home,
             store: this.#store,
@@ -447,7 +444,7 @@ export class ConversationHost {
             mutation: resolvedMutation,
             personOnly: true,
           });
-          runtime.queuedUnmarkedOwnerChats = Math.max(0, runtime.queuedUnmarkedOwnerChats + unmarked() - before);
+          runtime.queuedUnmarkedOwnerChats = Math.max(0, runtime.queuedUnmarkedOwnerChats - withdrawn.filter(isUnmarkedOwnerChat).length);
           this.#store.attention.releaseAnswerClaimsByKeys(
             withdrawn.map((item) => item.commandKey),
             { silentChanged: true },
@@ -706,7 +703,7 @@ export class ConversationHost {
         const settleAbort = new AbortController();
         const settled = agent.settled(Math.max(1, left()), settleAbort.signal).catch(() => undefined);
         const state = await within(agent.getState());
-        if (state?.isStreaming || state?.isCompacting || (state?.pendingMessageCount ?? 0) > 0) await within(settled);
+        if (state?.isStreaming || state?.isCompacting) await within(settled);
         else settleAbort.abort();
         await within(runtime.sync);
         await agent.stop();
@@ -801,7 +798,7 @@ export class ConversationHost {
         }
       }
       this.#touch(id);
-      let disposition: string | undefined;
+      let disposition: Disposition | undefined;
       let dropped: QueuedMessage[] | undefined;
       if (command.type === "abort") {
         dropped = await rt.clearQueueAndCancelForAbort(runtime, this.#store, agent, id, this.#options.stopTimeoutMs, () => this.broadcastDock(id));
@@ -875,8 +872,8 @@ export class ConversationHost {
       const released = releaseClaim(hasHandoff);
       if (command.type !== "abort" && !released && !hasHandoff && !runState.hasStreamingRun(runtime.runs) && this.#store.attention.hasOpen(id))
         this.broadcastDock(id);
-      // Pi answered with an error: refused. The child died or did not answer: we cannot tell whether it ran.
-      const refused = agent.running && !/did not answer/.test(String(error));
+      // It answered with an error: refused. It died or did not answer: we cannot tell whether it ran.
+      const refused = agent.running && !(error instanceof NoAnswer);
       // Stop means stop: a child that does not answer it is ended, or the run would show as running until a restart.
       if (command.type === "abort" && !refused && agent.running) {
         // What was still queued is dropped with it: cancelled, never reported as interrupted later.
@@ -1314,7 +1311,7 @@ export class ConversationHost {
     const job = runtime.sync
       .then(async () => {
         if (!agent?.running || runtime.agent !== agent) return null;
-        const entries = await readAgentEntries(agent, this.#store.lastPiEntryId(id));
+        const { entries } = await agent.call({ type: "get_entries", since: this.#store.lastPiEntryId(id) });
         if (runtime.agent !== agent) return null;
         const known = this.#store.knownEntryIds(
           id,

@@ -9,7 +9,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { AgentProcess } from "../src/agent/process.ts";
+import { AgentProcess, NoAnswer } from "../src/agent/process.ts";
 import { readSession } from "../src/agent/read.ts";
 import { conversationLaunch } from "../src/conversation-fit.ts";
 import { buildLaunch } from "../src/gooko/launch.ts";
@@ -305,7 +305,7 @@ export async function runSession(options: SessionOptions): Promise<{ trace: Sess
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    end = /No agent_settled within/.test(message) ? "timeout" : "error";
+    end = err instanceof NoAnswer ? "timeout" : "error";
     error = message.slice(0, 1000);
     if (end === "timeout") {
       await agent.call({ type: "abort" }).catch(() => undefined);

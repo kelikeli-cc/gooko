@@ -2,7 +2,7 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { AgentSessionServices, ExtensionRunner } from "@earendil-works/pi-coding-agent";
-import type { Conversation, EntryDraft, Tx } from "@earendil-works/pi-durable";
+import type { Conversation, EntryDraft, HarnessSettings, Tx } from "@earendil-works/pi-durable";
 import type { AgentEvent } from "./channel.ts";
 import { type AgentMessage, entryDraft, type NewEntry, type Transcript } from "./transcript.ts";
 
@@ -12,6 +12,14 @@ export type CustomMessage = Extract<AgentMessage, { role: "custom" }>;
 export type StreamCall = Parameters<AgentSessionServices["modelRuntime"]["streamSimple"]>;
 
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** When to compact, when to try again and what goes next is decided here, not by Durable. */
+export const HARNESS: HarnessSettings = {
+  retry: { enabled: false },
+  compaction: { enabled: false },
+  steeringMode: "one-at-a-time",
+  afterFailedRun: "keep",
+};
 
 export interface CoreOptions {
   readonly services: AgentSessionServices;

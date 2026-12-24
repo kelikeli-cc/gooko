@@ -78,6 +78,8 @@ export class Normalizer {
         .replace(/Execution host: \S+ \(\w+/g, "Execution host: <host> (<os>")
         .replace(/http:\/\/[\d.]+:PORT/g, "http://<address>:PORT")
         .replace(/directly at \S+?;/g, "directly at <host>;")
+        // What a summary leaves out of a long result, whose last line has the path of the file with all of it.
+        .replace(/\b\d+(?= more characters truncated)/g, "<n>")
         .replace(/\bpi-bash-[0-9a-f]+/g, "pi-bash-<id>")
         .replace(/pi-output-[0-9a-zA-Z-]+/g, "pi-bash-<id>")
     );

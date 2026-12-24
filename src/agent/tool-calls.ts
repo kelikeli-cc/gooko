@@ -4,9 +4,10 @@ import type { ToolCall } from "@earendil-works/pi-ai";
 import { validateToolArguments } from "@earendil-works/pi-ai/utils/validation";
 import type { ExtensionRunner } from "@earendil-works/pi-coding-agent";
 import type { ToolExecutionResult, ToolRegistration } from "@earendil-works/pi-durable";
+import { messageOf } from "./core.ts";
 import type { AgentTool, Loadout, ToolOutcome, ToolResult } from "./loadout.ts";
 import { combineUsage, NestedCallRunner, type NestedStep } from "./nested-calls.ts";
-import { packDetails, plain } from "./transcript.ts";
+import { type AgentMessage, packDetails, plain } from "./transcript.ts";
 
 type Step =
   | Omit<Extract<NestedStep, { type: "tool_execution_start" }>, "parentToolCallId">
@@ -27,7 +28,6 @@ export interface ToolCallHost {
 
 const NO_LIMIT = { maxBytes: Number.MAX_SAFE_INTEGER, maxLines: Number.MAX_SAFE_INTEGER } as const;
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const failed = (text: string, terminate = false): ToolOutcome => ({
   result: { content: [{ type: "text", text }], details: {}, ...(terminate ? { terminate } : {}) },
   isError: true,
@@ -183,6 +183,17 @@ export class ToolCalls {
     const text = problem.code === "tool_unavailable" ? this.#host.loadout.missingTool(call.name) : problem.code === "aborted" ? STOPPED : problem.message;
     round.isPrepared(call.id);
     return { ...(await this.#finish(round, call, failed(this.#host.signal().aborted ? STOPPED : text))), diagnostics: [] };
+  }
+
+  /** The result of a call in an answer that ran into the output limit: its arguments may lack some, so it does not run. */
+  async refuseCut({ id, name, arguments: args }: ToolCall): Promise<AgentMessage> {
+    const { result, isError } = failed(
+      `Tool call "${name}" was not executed: the response hit the output token limit, so its arguments may be truncated. Re-issue the tool call with complete arguments.`,
+    );
+    const call = { toolCallId: id, toolName: name };
+    await this.#host.step({ type: "tool_execution_start", ...call, args });
+    await this.#host.step({ type: "tool_execution_end", ...call, result, isError });
+    return { role: "toolResult", ...call, content: result.content, details: result.details, isError, timestamp: Date.now() };
   }
 
   async #runNested(

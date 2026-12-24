@@ -98,7 +98,9 @@ export class Answers {
 
   async #finish(given: AssistantMessage): Promise<AssistantMessage> {
     const changed = await this.#core.tell((runner) => runner.emitMessageEnd({ type: "message_end", message: given }));
-    const message = plain(changed?.role === "assistant" ? { ...changed, content: changed.content ?? [] } : given);
+    const message = plain(
+      changed?.role === "assistant" ? { ...changed, content: changed.content ?? [], timestamp: changed.timestamp || given.timestamp } : given,
+    );
     await this.#host.finished(message);
     return message;
   }

@@ -6,23 +6,33 @@ import { createModels } from "@earendil-works/pi-ai";
 import { type SessionEntry, SessionManager } from "@earendil-works/pi-coding-agent";
 import { createRegistry, type EntryDraft, Harness } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { compactionDrafts, entryDraft, messageDraft, sessionDraft, Transcript } from "./transcript.ts";
+import { type AgentMessage, compactionDrafts, entryDraft, messageDraft, sessionDraft, Transcript } from "./transcript.ts";
 
 const DURABLE_ROLES = new Set(["user", "assistant", "system", "toolResult"]);
 
 function draftsOf(entry: SessionEntry, transcript: Transcript): EntryDraft[] {
-  if (entry.type === "message" && DURABLE_ROLES.has(entry.message.role)) return [messageDraft(entry.message, { original: entry })];
+  const { id, timestamp } = entry;
+  if (entry.type === "message" && DURABLE_ROLES.has(entry.message.role)) {
+    // An answer that failed before it began was once written without content.
+    const message = (entry.message as { content?: unknown }).content ? entry.message : ({ ...entry.message, content: [] } as AgentMessage);
+    return [messageDraft(message, { original: { id, timestamp } })];
+  }
   return entry.type === "compaction" ? compactionDrafts(entry, transcript) : [entryDraft(entry, transcript)];
 }
 
 /** Whether an entry names an earlier one, which must be stored by then. */
 const pointsBack = (entry: SessionEntry) => entry.type === "compaction" || entry.type === "context_edit";
 
-/** The store of a conversation kept in `file`: that file, or for an old one the copy beside it, made if it is not there. */
+/**
+ * The store of a conversation kept in `file`: that file, or for an old one a copy beside it. The server names the old
+ * file until it has heard of the copy, so one that is there already is not taken: it is from before a roll-back, after
+ * which the old file went on, or from a start that never got to answer.
+ */
 export async function storeOf(file: string): Promise<string> {
   if (!file.endsWith(".jsonl")) return file;
-  const store = file.replace(/\.jsonl$/, ".sqlite");
-  if (existsSync(store)) return store;
+  const name = file.replace(/\.jsonl$/, "");
+  let store = `${name}.sqlite`;
+  for (let copy = 2; existsSync(store); copy += 1) store = `${name}-${copy}.sqlite`;
   const unfinished = `${store}.new`;
   for (const suffix of ["", "-wal", "-shm"]) rmSync(`${unfinished}${suffix}`, { force: true });
   await copy(SessionManager.open(file), unfinished);

@@ -28,11 +28,6 @@ export function stripCommandKeyMarker(raw: string): string {
   return raw.replace(CMD_KEY_RE, "");
 }
 
-/** Whether a prompt body begins with the `[From assistant X]\n` model-facing peer prefix. */
-export function hasAssistantPrefix(raw: string): boolean {
-  return ASSISTANT_PREFIX_RE.test(raw);
-}
-
 /** Strips the `[From assistant X]\n` model-facing prefix from a peer assistant prompt body. */
 export function stripAssistantPrefix(raw: string): string {
   return raw.replace(ASSISTANT_PREFIX_RE, "");
@@ -91,23 +86,17 @@ export function defaultIntentLabel(intent: InputIntent): string {
 }
 
 /** Builds a `QueuedSender` view for queue/handoff/eyebrow rendering from structured `origin`/`intent`/`details`. */
-export function senderFromInput(
-  origin: InputOrigin,
-  intent: InputIntent,
-  details?: InputDetails,
-  conversationId = "",
-  fallbackName?: string,
-): QueuedSender | undefined {
+export function senderFromInput(origin: InputOrigin, intent: InputIntent, details?: InputDetails, conversationId = ""): QueuedSender | undefined {
   if (intent === "chat" || intent === "answer") return undefined;
   if (origin.startsWith("assistant:")) {
     const convId = details?.kind === "peer" ? details.conversationId : origin.slice("assistant:".length);
     const id = details?.kind === "peer" ? details.assistantId : convId;
-    const name = details?.kind === "peer" ? details.name : fallbackName || id;
+    const name = details?.kind === "peer" ? details.name : id;
     return { kind: "assistant", id, conversationId: convId, name };
   }
   const id =
     intent === "job" ? "jobs" : intent === "pr_follow" ? "pr-follow" : intent === "handover" ? "task-handover" : intent === "secret_resume" ? "secret" : intent;
-  return { kind: "system", id, conversationId, name: fallbackName || defaultIntentLabel(intent) };
+  return { kind: "system", id, conversationId, name: defaultIntentLabel(intent) };
 }
 
 /** Builds `ProjectedEntry.from` from stored `origin`, `intent`, and optional `details`. Omitted for plain owner chat. */

@@ -88,7 +88,6 @@ function handle(command) {
       return setTimeout(() => reply(), Number(process.env.FAKE_AGENT_SET_MODEL_MS ?? 0));
     case "get_entries": {
       const at = command.since ? entries.findIndex((e) => e.id === command.since) : -1;
-      if (command.since && at === -1) return refuse("unknown entry");
       return reply({ entries: entries.slice(at + 1) });
     }
     case "prompt": {

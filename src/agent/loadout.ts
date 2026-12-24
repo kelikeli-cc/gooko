@@ -202,10 +202,6 @@ export class Loadout {
     return this.#hidden;
   }
 
-  definition(name: string): ToolDefinition | undefined {
-    return this.#definitions.get(name)?.definition;
-  }
-
   get infos(): ToolInfo[] {
     return [...this.#definitions.values()].map(({ definition, sourceInfo }) => ({
       name: definition.name,

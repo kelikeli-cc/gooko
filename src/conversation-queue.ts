@@ -326,7 +326,13 @@ export async function executeQueueMutation(input: {
     if (item.id !== target || mutation.action !== "edit") return place;
     return { ...place, message: item.rawMessage, images: loadPiImagesForFiles(home, item.files ?? []) };
   });
-  const answer = await agent.call({ type: "arrange_queue", order });
+  const answer = await agent.call({ type: "arrange_queue", order }).catch((error) => {
+    // Nothing is known to have changed: what was to go still waits.
+    const wanted = new Set(nextItems.map((item) => item.id));
+    const waiting = new Set(queue.queuedItems.map((item) => item.id));
+    queue.queuedItems = items.filter((item) => waiting.has(item.id) || !wanted.has(item.id));
+    throw error;
+  });
   // Never more than is there now: the model may have got one more since the agent answered.
   queue.queuedItems = arrangeAs(answer.waiting, queue.queuedItems);
   const withdrawn = answer.withdrawn.flatMap(({ id }) => before.get(id) ?? []);

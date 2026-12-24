@@ -62,7 +62,7 @@ export interface AgentState {
 
 interface Exchanges {
   get_state: [object, AgentState];
-  /** The entries stored after `since`, all of them without it. */
+  /** The entries stored after `since`; all of them without it, or when it is not of this conversation. */
   get_entries: [{ readonly since?: string }, { readonly entries: SessionEntry[] }];
   get_models: [object, { readonly models: readonly Model<string>[] }];
   set_model: [{ readonly provider: string; readonly modelId: string }, unknown];
@@ -78,7 +78,6 @@ interface Exchanges {
   clear_queue: [object, { readonly withdrawn: readonly QueuedId[] }];
   /** Ends the running turn or compaction; answered when it has ended. */
   abort: [object, unknown];
-  compact: [{ readonly instructions?: string }, unknown];
 }
 
 export type CommandType = keyof Exchanges;

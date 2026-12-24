@@ -18,14 +18,7 @@ import {
 } from "../src/conversation-queue.ts";
 import { writeBlobBufferSync } from "../src/files/blobs.ts";
 import { formatFilesForPiPrompt } from "../src/files/user-entry.ts";
-import {
-  formatCommandKeyMarker,
-  formatPeerPromptBody,
-  hasAssistantPrefix,
-  parseCommandKeyMarker,
-  stripAssistantPrefix,
-  stripCommandKeyMarker,
-} from "../src/gooko/input-format.ts";
+import { formatCommandKeyMarker, formatPeerPromptBody, parseCommandKeyMarker, stripAssistantPrefix, stripCommandKeyMarker } from "../src/gooko/input-format.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import type { FileObject, QueuedSender } from "../src/protocol.ts";
 import { TEST_MAIN, TEST_USER, testStore } from "./helpers.ts";
@@ -42,10 +35,9 @@ describe("command-key-marker", () => {
 
   it("reads the peer prefix of a queued prompt and writes it once when it is sent again", () => {
     const queued = "<!--gooko:cmd cmd-queued-->\n[From assistant 饼干]\n帮我看下这份 PR";
-    assert.equal(hasAssistantPrefix(stripCommandKeyMarker(queued)), true);
     assert.equal(stripAssistantPrefix(stripCommandKeyMarker(queued)), "帮我看下这份 PR");
     assert.equal(formatPeerPromptBody(stripCommandKeyMarker(queued), "饼干", true), "[From assistant 饼干]\n帮我看下这份 PR");
-    assert.equal(hasAssistantPrefix("帮我看下这份 PR"), false);
+    assert.equal(stripAssistantPrefix("帮我看下这份 PR"), "帮我看下这份 PR");
   });
 
   it("never embeds JSON or avatar metadata into the wire marker", () => {
@@ -347,6 +339,31 @@ describe("conversation-queue", () => {
     assert.throws(() => parseQueueMutation({ action: "reorder", itemIds: ["q-1", 2] }));
     assert.throws(() => parseQueueMutation({ action: "delete" }));
     assert.throws(() => parseQueueMutation({ action: "bogus", itemId: "q-1" }));
+  });
+
+  it("a change the agent did not take leaves what waits as it was", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "gooko-queue-refused-"));
+    const home = gookoHome({ GOOKO_HOME: dir });
+    prepareHome(home);
+    const store = testStore(join(home.root, "server", "gooko.sqlite"));
+    try {
+      const [first, second] = ["a", "b"].map((id) =>
+        buildTrackedQueuedItem({ id, commandKey: `k-${id}`, mode: "follow_up", rawMessage: id, originalMessage: id, fromPerson: true }),
+      );
+      const queue = { queuedItems: [first!, second!] };
+      const agent = {
+        call: async () => {
+          throw new Error("no answer");
+        },
+      };
+      await assert.rejects(
+        executeQueueMutation({ home, store, agent, conversationId: "main", queue, mutation: { action: "delete", itemId: "a" }, personOnly: true }),
+      );
+      assert.deepEqual(queue.queuedItems, [first, second]);
+    } finally {
+      store.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("personOnly mutations never clear, edit, delete, promote, or displace non-person (system/assistant) queued items", () => {

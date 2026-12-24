@@ -1,6 +1,7 @@
 // Command input preparation, one-way Pi prompt rendering, and SQLite-backed queue recovery.
 // Plain-text owner chat carries zero markers; inputs with files or a quote and non-chat inputs use `<!--gooko:cmd <key>-->`.
 
+import type { Disposition } from "./agent/channel.ts";
 import type { CommandActor } from "./conversation-fit.ts";
 import { formatFilesForPiPrompt } from "./files/user-entry.ts";
 import {
@@ -50,9 +51,7 @@ export interface PreparedCommand {
   readonly quote?: MessageQuote;
   /** Clean display text (without key marker or `[From assistant X]` prefix). */
   readonly displayText: string;
-  /** Exact prompt text sent to Pi (before materialized file paths). Plain-text owner chat carries zero markers. */
-  readonly piMessage: string;
-  /** Exact raw prompt string sent to Pi (including one-way materialized file paths, zero `<!--gooko:files-->`). */
+  /** The prompt as the agent gets it, with the paths of its files. Plain-text owner chat carries no marker. */
   readonly rawMessage: string;
   readonly includeAssistantPrefix?: boolean;
   readonly onlyIfRunning?: boolean;
@@ -81,15 +80,13 @@ export function prepareCommandInput(
       answers: command.answers,
       ...(command.note ? { note: command.note } : {}),
     };
-    const piMessage = formatCommandKeyMarker(key, displayText);
     return {
       origin: "owner",
       intent: "answer",
       details,
       answers: command.answers,
       displayText,
-      piMessage,
-      rawMessage: piMessage,
+      rawMessage: formatCommandKeyMarker(key, displayText),
       recordMeta: { origin: "owner", intent: "answer", details },
     };
   }
@@ -108,7 +105,6 @@ export function prepareCommandInput(
         origin,
         intent,
         displayText: command.message,
-        piMessage: command.message,
         rawMessage: command.message,
         recordMeta: { origin, intent },
       };
@@ -122,7 +118,6 @@ export function prepareCommandInput(
       ...(files ? { files } : {}),
       ...(quote ? { quote } : {}),
       displayText: cleanText,
-      piMessage: formatCommandKeyMarker(key, quoteForModel(quote, cleanText)),
       rawMessage: formatCommandKeyMarker(key, quoteForModel(quote, withPaths)),
       recordMeta: { origin, intent, ...(files ? { files } : {}) },
     };
@@ -132,7 +127,6 @@ export function prepareCommandInput(
     intent === "peer" && sender ? formatPeerPromptBody(command.message, sender.name, meta?.includeAssistantPrefix) : stripCommandKeyMarker(command.message);
   const withPaths = files ? formatFilesForPiPrompt(home, conversationId, bodyForPi, files) : bodyForPi;
   const rawMessage = formatCommandKeyMarker(key, withPaths);
-  const piMessage = formatCommandKeyMarker(key, bodyForPi);
   const displayText = intent === "peer" ? stripAssistantPrefix(stripCommandKeyMarker(command.message)) : stripCommandKeyMarker(command.message);
   return {
     origin,
@@ -141,7 +135,6 @@ export function prepareCommandInput(
     ...(sender ? { sender } : {}),
     ...(files ? { files } : {}),
     displayText,
-    piMessage,
     rawMessage,
     ...(meta?.includeAssistantPrefix ? { includeAssistantPrefix: true } : {}),
     ...(meta?.onlyIfRunning ? { onlyIfRunning: true } : {}),
@@ -151,7 +144,7 @@ export function prepareCommandInput(
 }
 
 /** Maps Pi's raw `disposition` + command type into the wire ack disposition (`started` | `queued` | `steered`). */
-export function ackDispositionOf(disposition: string | undefined, commandType: Command["type"]): "started" | "queued" | "steered" | undefined {
+export function ackDispositionOf(disposition: Disposition | undefined, commandType: Command["type"]): "started" | "queued" | "steered" | undefined {
   if (disposition === "started") return "started";
   if (disposition === "queued") return commandType === "steer" ? "steered" : "queued";
   return undefined;

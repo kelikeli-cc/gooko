@@ -327,7 +327,7 @@ test("ConversationHost round-trips zero-marker owner chat, structured `answer`, 
         includeAssistantPrefix: true,
       },
     );
-    assert.ok(preparedPeer.piMessage.includes("[From assistant Pip]\nCheck the logs"), "the peer marker written for the model is English");
+    assert.ok(preparedPeer.rawMessage.includes("[From assistant Pip]\nCheck the logs"), "the peer marker written for the model is English");
     assert.equal(preparedPeer.displayText, "Check the logs");
 
     await host.command("k-stop", "c1", { type: "abort" });

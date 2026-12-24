@@ -246,7 +246,6 @@ function pruneRedundantServerPackages(modules) {
   piPkg.main = "./dist/bundle/index.js";
   piPkg.exports = {
     ".": { import: "./dist/bundle/index.js" },
-    "./rpc-entry": piPkg.exports?.["./rpc-entry"] ?? { import: "./dist/bundle/rpc-entry.js" },
   };
   writeFileSync(piPkgPath, `${JSON.stringify(piPkg, null, 2)}\n`, "utf8");
 

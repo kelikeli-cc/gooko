@@ -1,8 +1,6 @@
 // Size fitting for projected entries, pages, anchor windows, live drafts, live events, and interrupted messages.
 import { randomUUID } from "node:crypto";
-import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import type { AgentEvent } from "./agent/channel.ts";
-import type { AgentProcess } from "./agent/process.ts";
 import type { Launch } from "./conversation-hooks.ts";
 import { stripCommandKeyMarker } from "./gooko/input-format.ts";
 import type { GookoHome } from "./home.ts";
@@ -58,15 +56,6 @@ export function interruptUndelivered(store: Store, id: string, inFlight: Readonl
   const lost = store.undeliveredCommands(id, inFlight);
   for (const command of lost) store.setCommandState(command.key, "interrupted");
   return fitInterrupted(lost.map((command) => command.message));
-}
-
-export async function readAgentEntries(agent: AgentProcess, since?: string): Promise<readonly SessionEntry[]> {
-  try {
-    return (await agent.call({ type: "get_entries", since })).entries;
-  } catch {
-    // The cursor is not in this session (a new session file): take everything; known ids are skipped.
-    return (await agent.call({ type: "get_entries" })).entries;
-  }
 }
 
 /** What a conversation's agent is started with: Gooko's launch (or the default) and its TMPDIR. */
@@ -328,7 +317,6 @@ export const LIVE = new Set([
   "tool_execution_start",
   "tool_execution_update",
   "tool_execution_end",
-  "queue_update",
   "compaction_start",
   "compaction_end",
 ]);

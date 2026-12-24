@@ -26,12 +26,12 @@ const FAILED: Record<Reason, string> = {
 export class Compactor {
   readonly #core: Core;
   /** The model does not read its failed answer again. */
-  readonly #omitAnswer: () => void;
+  readonly #omitAnswer: (answer: AssistantMessage) => void;
   readonly #ended: () => void;
   #running: AbortController | undefined;
   #overflowed = false;
 
-  constructor(core: Core, on: { readonly omitAnswer: () => void; readonly ended: () => void }) {
+  constructor(core: Core, on: { readonly omitAnswer: (answer: AssistantMessage) => void; readonly ended: () => void }) {
     this.#core = core;
     this.#omitAnswer = on.omitAnswer;
     this.#ended = on.ended;
@@ -62,16 +62,12 @@ export class Compactor {
     const { transcript, model } = this.#core;
     const settings = this.#core.settings.getCompactionSettings(model);
     if (!settings.enabled || (afterRun && answer.stopReason === "aborted")) return false;
-    const branch = transcript.getBranch();
     const compactedAt = Date.parse(transcript.getLatestCompaction()?.timestamp ?? "");
     if (answer.timestamp <= compactedAt) return false;
-    const index = branch.findLastIndex(
-      (entry) => entry.type === "message" && entry.message.role === "assistant" && entry.message.timestamp === answer.timestamp,
-    );
-    const later = branch.slice(index + 1);
-    const isRead = transcript.projection.entries.some((entry) => entry.sourceEntry === branch[index] && entry.messages.length > 0);
+    const [stored, ...later] = transcript.from(answer);
+    const isRead = transcript.projection.entries.some((entry) => entry.sourceEntry === stored && entry.messages.length > 0);
     const isEdited = later.some((entry) => entry.type === "context_edit");
-    const isOmitted = later.some((entry) => entry.type === "context_edit" && entry.targetId === branch[index]?.id && entry.replacement === null);
+    const isOmitted = later.some((entry) => entry.type === "context_edit" && entry.targetId === stored?.id && entry.replacement === null);
     const sameModel = model?.provider === answer.provider && model.id === answer.model ? model : undefined;
     const window = model?.contextWindow ?? 0;
     const overflowed =
@@ -81,7 +77,7 @@ export class Compactor {
         await this.#now("overflow", false);
         return false;
       }
-      return this.#recover(overflowed === true);
+      return this.#recover(answer, overflowed === true);
     }
     if (shouldCompact(this.#sizeAfter(answer, compactedAt), window, settings)) await this.#now("threshold", false);
     return false;
@@ -129,7 +125,7 @@ export class Compactor {
     return usageMessage && usageMessage.timestamp <= compactedAt ? 0 : tokens;
   }
 
-  async #recover(tooLong: boolean): Promise<boolean> {
+  async #recover(answer: AssistantMessage, tooLong: boolean): Promise<boolean> {
     if (this.#overflowed) {
       const errorMessage = tooLong
         ? "Context overflow recovery failed after one compact-and-retry attempt. Try reducing context or switching to a larger-context model."
@@ -141,7 +137,7 @@ export class Compactor {
       return false;
     }
     this.#overflowed = true;
-    this.#omitAnswer();
+    this.#omitAnswer(answer);
     await this.#core.written;
     return this.#now("overflow", true);
   }

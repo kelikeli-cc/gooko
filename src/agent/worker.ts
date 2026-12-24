@@ -20,6 +20,8 @@ import { holdAlone } from "./lock.ts";
 import { Session } from "./session.ts";
 import { chooseStartModel } from "./start-model.ts";
 
+/** What the resource loader calls the extension given to it as `gooko`. */
+const GOOKO = "<inline:gooko>";
 const CATALOG_MS = 15_000;
 /** Less than the server waits before it kills the process (`AgentProcess.stop`). */
 const LAST_WORDS_MS = 4_000;
@@ -34,13 +36,17 @@ process.env.PI_CODING_AGENT = "true";
 process.env.AI_AGENT = "pi";
 delete process.env.NODE_USE_ENV_PROXY;
 process.emitWarning = () => {};
+// A promise an extension forgot about is no reason to cut a turn off.
+process.on("unhandledRejection", (error) => console.error("unhandled rejection:", error));
 
+/** Nobody answers any more. */
+let ending = false;
 /** What the extensions ask the server and have no answer to yet. */
 const asked = new Map<string, (answer: unknown) => void>();
 connectHost({
   log: (line) => send({ type: "log", line }),
   ask(method, payload, signal) {
-    if (signal?.aborted) return Promise.resolve(undefined);
+    if (ending || signal?.aborted) return Promise.resolve(undefined);
     const id = randomUUID();
     return new Promise((done) => {
       const finish = (answer: unknown) => {
@@ -74,11 +80,16 @@ async function services(options: AgentOptions, cwd: string): Promise<AgentSessio
       ...(options.mcp === false ? { disabledBuiltinExtensions: ["mcp"] } : {}),
       ...(options.appendSystemPrompt ? { appendSystemPrompt: [options.appendSystemPrompt] } : {}),
       extensionFactories: [
+        { name: "gooko", factory: gooko },
         { name: "codemode", factory: createCodemodeExtension(), ...builtin },
         { name: "tool-search", factory: createToolSearchExtension(), ...builtin },
         { name: "mcp", factory: createMcpExtension(), ...builtin },
-        { name: "gooko", factory: gooko },
       ],
+      // Gooko's own has its say first: the system prompt ends with what the others add.
+      extensionsOverride: (loaded) => ({
+        ...loaded,
+        extensions: loaded.extensions.toSorted((a, b) => Number(b.path === GOOKO) - Number(a.path === GOOKO)),
+      }),
     },
   });
   const { errors } = created.resourceLoader.getExtensions();
@@ -105,16 +116,22 @@ async function main(): Promise<void> {
     tools: options,
     emit: send,
     onProblem: (error) => console.error(error),
+    onBroken(error) {
+      console.error("The store of this conversation cannot go on:", error);
+      process.exit(1);
+    },
   });
   await chooseStartModel(session, parts, options);
 
-  let ending = false;
   async function end(exitCode: number): Promise<void> {
     if (ending) return;
     ending = true;
+    for (const answer of [...asked.values()]) answer(undefined);
     // What does not end by then is cut off, as in a crash: the next start picks up what is stored.
     setTimeout(() => process.exit(exitCode), LAST_WORDS_MS);
     await session.close().catch((error) => console.error(error));
+    // `exit` drops what the pipe has not taken yet.
+    await new Promise((sent) => write("", sent));
     process.exit(exitCode);
   }
   for (const [signal, exitCode] of [
@@ -165,12 +182,7 @@ const HANDLERS: { readonly [T in Exclude<CommandType, "prompt">]: Handler<T> } =
   abort: (_command, session) => session.abort(),
   arrange_queue: ({ order }, session) => session.arrangeQueue(order),
   clear_queue: (_command, session) => ({ withdrawn: session.clearQueue() }),
-  compact: ({ instructions }, session) => session.compact(instructions),
-  get_entries({ since }, { transcript }) {
-    const entries = since === undefined ? transcript.getEntries() : transcript.since(since);
-    if (!entries) throw new Error(`Entry not found: ${since}`);
-    return { entries };
-  },
+  get_entries: ({ since }, { transcript }) => ({ entries: (since !== undefined && transcript.since(since)) || transcript.getEntries() }),
   get_models: (_command, _session, { modelRuntime }) => ({ models: modelRuntime.getAvailableSnapshot() }),
   get_state: (_command, session) => ({
     model: session.model,

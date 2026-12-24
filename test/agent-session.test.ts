@@ -1,0 +1,148 @@
+// A conversation of an agent at its awkward moments (src/agent/session.ts): what the person or an extension sent is in
+// the conversation or back with whoever sent it, whatever happens meanwhile.
+import assert from "node:assert/strict";
+import { StatementSync } from "node:sqlite";
+import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import { crc32, deflateSync } from "node:zlib";
+import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { agentLab, until } from "./fixtures/agent-lab.ts";
+
+const COMPACTS = { compaction: { enabled: true, reserveTokens: 16_000, keepRecentTokens: 60 } };
+/** A request so long that the next one needs a compaction first. */
+const FULL = 90_000;
+const bash = (command: string) => ({ id: command, name: "bash", arguments: { command } });
+
+/** A picture that takes a moment to be made smaller. */
+function largePicture(width = 3000, height = 2000) {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const [size, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+    size.writeUInt32BE(data.length);
+    sum.writeUInt32BE(crc32(body));
+    return Buffer.concat([size, body, sum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 2;
+  const pixels = deflateSync(Buffer.alloc((width * 3 + 1) * height), { level: 1 });
+  const png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", header), chunk("IDAT", pixels), chunk("IEND", Buffer.alloc(0))]);
+  return { type: "image" as const, data: png.toString("base64"), mimeType: "image/png" };
+}
+
+test("a message stopped while it is prepared stays in the conversation", async () => {
+  const lab = await agentLab({ replies: [], extension: (pi) => pi.on("before_agent_start", () => sleep(100)) });
+  const sent = lab.send("hello");
+  await sleep(20);
+  await lab.session.abort();
+  await sent.over;
+  assert.equal(await sent.became, "started");
+  assert.deepEqual(lab.said(), ["user: hello", "assistant: Request was aborted"]);
+});
+
+test("a queued message the model was about to get stays in the conversation when the run is stopped", async () => {
+  const lab = await agentLab({ replies: [{ calls: [bash("sleep 0.2")] }] });
+  const { over } = lab.send("go");
+  await until(() => lab.said().includes("assistant: [toolCall]"));
+  const look = lab.send("look", { images: [largePicture()], queue: { id: "look", mode: "steer" } });
+  assert.equal(await look.became, "queued");
+  // Taken from the queue, and its picture is being made to fit.
+  await until(() => lab.session.pendingCount === 0);
+  assert.deepEqual(lab.session.clearQueue(), []);
+  await lab.session.abort();
+  await over;
+  const said = lab.said();
+  assert.equal(said.filter((line) => line.startsWith("user: look")).length, 1, said.join("\n"));
+  assert.equal(said.at(-1), "assistant: Request was aborted");
+});
+
+test("a queued message still waits when an extension stops the run during the compaction before it", async () => {
+  let ctx: ExtensionContext | undefined;
+  const lab = await agentLab({
+    settings: COMPACTS,
+    replies: [{ text: "one ".repeat(300) }, { calls: [bash("sleep 0.2")], tokens: FULL }, { hangs: true }],
+    extension: (pi) =>
+      pi.on("agent_start", (_event, given) => {
+        ctx = given;
+      }),
+  });
+  await lab.send("first").over;
+  const { over } = lab.send("second");
+  await until(() => lab.said().includes("assistant: [toolCall]"));
+  await lab.send("steer", { queue: { id: "steer", mode: "steer" } }).became;
+  await until(() => lab.session.isCompacting);
+  ctx!.abort();
+  await over;
+  assert.deepEqual(lab.session.clearQueue(), [{ id: "steer", mode: "steer" }]);
+  assert.ok(!lab.said().includes("user: steer"));
+});
+
+test("a message that comes while the extensions hear of the end of a run is answered in it", async () => {
+  const lab = await agentLab({ replies: [{ text: "one" }, { text: "two" }], extension: (pi) => pi.on("agent_end", () => sleep(100)) });
+  const { over } = lab.send("first");
+  await until(() => lab.events.some(({ type }) => type === "agent_end"));
+  assert.equal(await lab.send("second").became, "queued");
+  await over;
+  assert.deepEqual(lab.said(), ["user: first", "assistant: one", "user: second", "assistant: two"]);
+  assert.equal(lab.session.pendingCount, 0);
+});
+
+test("a store that cannot be written any more is reported, not talked past", async (t) => {
+  const lab = await agentLab({ replies: [] });
+  await lab.send("first").over;
+  t.mock.method(StatementSync.prototype, "run", () => {
+    throw new Error("database or disk is full");
+  });
+  await lab.send("while the disk is full").over.catch(() => undefined);
+  await until(() => lab.broken.length > 0);
+});
+
+test("a compaction an extension asks for in vain harms nothing", async () => {
+  const lab = await agentLab({ replies: [], extension: (pi) => pi.on("agent_settled", (_event, ctx) => ctx.compact()) });
+  // An unhandled rejection would fail this test.
+  await lab.send("short").over;
+  await until(() => lab.events.some(({ type }) => type === "compaction_end"));
+  await sleep(10);
+});
+
+test("a cut-off answer whose recovery was stopped leaves no result without its call", async () => {
+  const lab = await agentLab({
+    settings: COMPACTS,
+    replies: [{ text: "one ".repeat(300) }, { stop: "length", calls: [bash("ls")], tokens: FULL }, { hangs: true }, { text: "summary" }],
+  });
+  await lab.send("first ".repeat(100)).over;
+  const { over } = lab.send("write the file");
+  await until(() => lab.session.isCompacting);
+  await lab.session.abort();
+  await over;
+  await lab.send("go on").over;
+  const last = lab.requests.at(-1)!;
+  const calls = last.flatMap((message) => (message.role === "assistant" ? message.content.flatMap((part) => (part.type === "toolCall" ? [part.id] : [])) : []));
+  const results = last.flatMap((message) => (message.role === "toolResult" ? [message.toolCallId] : []));
+  assert.deepEqual(results, calls);
+});
+
+test("a turn whose model is gone ends with a reason", async () => {
+  const lab = await agentLab({ replies: [] });
+  lab.services.modelRuntime.unregisterProvider("acme");
+  await lab.send("hello").over;
+  assert.match(lab.said().at(-1)!, /^assistant: .+/);
+});
+
+test("each message sent while a run settles gets its own answer", async (t) => {
+  const lab = await agentLab({ replies: [], extension: (pi) => pi.on("agent_settled", () => sleep(50)) });
+  const first = lab.send("first");
+  await until(() => lab.events.some(({ type }) => type === "agent_end"));
+  await sleep(10);
+  const { modelRuntime } = lab.services;
+  // Signed out for the second alone.
+  t.mock.method(modelRuntime, "hasConfiguredAuth", () => false, { times: 1 });
+  t.mock.method(modelRuntime, "checkAuth", async () => undefined, { times: 1 });
+  const [second, third] = [lab.send("second"), lab.send("third")];
+  await assert.rejects(second.became, /API key/);
+  assert.equal(await third.became, "started");
+  await Promise.all([first.over, third.over]);
+  assert.deepEqual(lab.said(), ["user: first", "assistant: ok", "user: third", "assistant: ok"]);
+});

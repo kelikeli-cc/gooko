@@ -18,9 +18,7 @@ import {
 import {
   type AgentSessionServices,
   type BoundaryContextPreview,
-  buildSessionProjection,
   type CompactionResult,
-  convertToLlm,
   type ExtensionRunner,
   type SessionEntry,
   sessionEntryToContextMessages,
@@ -33,11 +31,11 @@ import {
   type EntryDraft,
   GenerationTask,
   Harness,
-  type HarnessSettings,
   hook,
   LiveDoc,
   type Registry,
   type Submission,
+  type SubmissionRecord,
   section,
   ToolTask,
 } from "@earendil-works/pi-durable";
@@ -46,15 +44,15 @@ import { Answers, failedAnswer } from "./answers.ts";
 import { bindExtensions } from "./bind-extensions.ts";
 import type { AgentEvent, AnswerOf, Disposition, QueueChange, QueuedId, QueueMode } from "./channel.ts";
 import { Compactor } from "./compactor.ts";
-import { Core, type CustomMessage, ctx, messageOf } from "./core.ts";
+import { Core, type CustomMessage, ctx, HARNESS, messageOf } from "./core.ts";
 import { fitPrompt, fitResult } from "./images.ts";
 import { Instructions } from "./instructions.ts";
 import { Loadout, type ToolChoice } from "./loadout.ts";
 import { MessageQueue } from "./message-queue.ts";
-import { customEntry, customInput, type Input } from "./notes.ts";
+import { customEntry, customInput, type Input, inputDraft } from "./notes.ts";
 import { withStream } from "./requests.ts";
 import { ToolCalls } from "./tool-calls.ts";
-import { type AgentMessage, entryDraft, messageDraft, type NewEntry, sessionDraft, Transcript } from "./transcript.ts";
+import { entryDraft, messageDraft, type NewEntry, sessionDraft, Transcript } from "./transcript.ts";
 
 const EXTENSION = "gooko";
 
@@ -80,6 +78,8 @@ export interface SessionOptions {
   readonly tools: ToolChoice;
   readonly emit: (event: AgentEvent) => void;
   readonly onProblem: (error: unknown) => void;
+  /** The store takes nothing any more, or what it has is not known here: only a new process can go on. */
+  readonly onBroken: (error: unknown) => void;
 }
 
 /** From a run's first message until nothing is left to do. */
@@ -89,7 +89,7 @@ interface Run {
   /** Durable is at work on it. */
   busy: boolean;
   /** Steers handed over between two requests. */
-  readonly asked: Submission[];
+  readonly asked: { readonly submission: Submission; readonly input: Input }[];
 }
 
 export class Session {
@@ -106,9 +106,11 @@ export class Session {
 
   #run: Run | undefined;
   #settling = false;
+  /** Messages that came while the last run was settling. */
   readonly #afterSettling: (() => Promise<void>)[] = [];
   #idle = Promise.withResolvers<void>();
   #recovering = false;
+  isClosing = false;
 
   readonly #queue: MessageQueue;
   readonly #forNextTurn: CustomMessage[] = [];
@@ -130,7 +132,7 @@ export class Session {
     this.#core = new Core(root, transcript, options);
     const core = this.#core;
     this.#queue = new MessageQueue((waiting) => core.emit({ type: "queue_update", waiting }));
-    this.#compactor = new Compactor(core, { omitAnswer: () => this.#omitAnswer(), ended: () => this.#becameIdle() });
+    this.#compactor = new Compactor(core, { omitAnswer: (answer) => this.#omitAnswer(answer), ended: () => this.#becameIdle() });
     this.#answers = new Answers(core, {
       signal: () => this.#run?.stop.signal,
       turn: () => this.#turn,
@@ -149,7 +151,10 @@ export class Session {
       abort: () => void this.abort(),
       hasPendingMessages: () => this.pendingCount > 0,
       getContextUsage: () => this.#compactor.usage(),
-      compact: (options) => void this.compact(options?.customInstructions).then(options?.onComplete, options?.onError),
+      compact: ({ customInstructions, onComplete, onError } = {}) =>
+        void this.compact(customInstructions)
+          .then(onComplete, (error) => onError?.(error))
+          .catch(core.onProblem),
       getSystemPrompt: () => this.#instructions.text,
       getSystemPromptOptions: () => this.#instructions.base,
       executeTool: (callerId, name, args, options) => this.#calls.execute(callerId, name, args, options),
@@ -194,11 +199,18 @@ export class Session {
       advance: ({ changes }) => {
         for (const change of changes) {
           if (change.type !== "entry") continue;
-          const shown = transcript.add(change.value);
-          if (session) session.#stored(shown);
+          // An observer that throws hears of nothing any more: the conversation would go on without what is stored.
+          try {
+            const shown = transcript.add(change.value);
+            if (session) session.#stored(shown);
+          } catch (error) {
+            options.onBroken(error);
+          }
         }
       },
-      end: () => {},
+      end: (end) => {
+        if (session?.isClosing !== true) options.onBroken(end.kind === "failed" ? end.error : end.kind);
+      },
     });
     if (!transcript.getHeader()) {
       const header = { version: 3, id: options.id, timestamp: new Date().toISOString(), cwd: options.cwd };
@@ -337,12 +349,12 @@ export class Session {
   }
 
   async #ask(text: string, options: PromptOptionsIn, expand: boolean): Promise<void> {
-    if (this.#settling) {
-      this.#afterSettling.push(() => this.#ask(text, options, expand));
-      return;
-    }
+    if (this.#settling) return this.#later(() => this.#ask(text, options, expand));
     if (expand && (await this.#runCommand(text))) return options.taken?.("handled");
-    if (this.#compactor.running && !this.#run) return options.taken?.("compacting");
+    if (this.#compactor.running && !this.#run) {
+      if (!options.taken) throw new Error("The conversation is being compacted; send the message when that is over.");
+      return options.taken("compacting");
+    }
     const said = await this.#core.runner.emitInput(
       text,
       options.images ? [...options.images] : undefined,
@@ -383,10 +395,17 @@ export class Session {
     throw new Error(`No API key found for ${provider}.`);
   }
 
+  /** Done once the last run has settled. */
+  #later(send: () => Promise<void>): Promise<void> {
+    const done = Promise.withResolvers<void>();
+    this.#afterSettling.push(() => send().then(done.resolve, done.reject));
+    return done.promise;
+  }
+
   async #sendCustom(message: CustomMessage, options: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" } = {}): Promise<void> {
     if (options.deliverAs === "nextTurn") this.#forNextTurn.push(message);
     else if (this.#run && options.triggerTurn !== false) this.#queue.push({ mode: options.deliverAs ?? "steer", custom: message });
-    else if (options.triggerTurn && this.#settling) this.#afterSettling.push(() => this.#sendCustom(message, options));
+    else if (options.triggerTurn && this.#settling) await this.#later(() => this.#sendCustom(message, options));
     else if (options.triggerTurn) await this.#start({ messageType: "custom", message });
     else if (this.#run) this.#atTurnEnd.push(message);
     else this.#core.write(customEntry(message));
@@ -401,11 +420,14 @@ export class Session {
     return this.#queue.arrange(expanded);
   }
 
-  /** The next queued message, made ready to send: `followUp` ones wait until the model has nothing more to do. */
-  async #dequeue(modes: readonly QueueMode[], prepare: () => Promise<void>): Promise<Input | undefined> {
+  /**
+   * The next queued message, made ready to send: `followUp` ones wait until the model has nothing more to do. Whoever
+   * asks for one sees that it is stored, also when the run is stopped meanwhile: nobody else has it any more.
+   */
+  async #dequeue(modes: readonly QueueMode[], prepare?: () => Promise<void>): Promise<Input | undefined> {
     if (!this.#queue.peek(modes)) return undefined;
-    await prepare();
-    const item = this.#queue.peek(modes);
+    await prepare?.();
+    const item = this.#stopped ? undefined : this.#queue.peek(modes);
     if (!item) return undefined;
     this.#queue.take(item);
     if ("custom" in item) return customInput(item.custom);
@@ -430,9 +452,9 @@ export class Session {
     try {
       await this.#began();
       await this.#instructions.tell();
-      while (next && !this.#stopped) {
+      while (next && !(next === "continue" && this.#stopped)) {
         await this.#go(next);
-        next = this.#stopped ? undefined : await this.#whatNext();
+        next = this.#stopped ? undefined : ((await this.#whatNext()) ?? (await this.#cameLate()));
       }
     } finally {
       if (this.#stopped && this.#retries > 0) this.#retryOver("Retry cancelled");
@@ -448,6 +470,16 @@ export class Session {
     this.#turn = 0;
     await this.#core.tell((runner) => runner.emit({ type: "agent_start" }));
     this.#core.emit({ type: "agent_start" });
+  }
+
+  /** A message that came while the extensions heard of the end. */
+  async #cameLate(): Promise<Start | undefined> {
+    this.#writeNotes();
+    await this.#core.written;
+    await this.#core.told;
+    const late = await this.#dequeue(["steer", "followUp"], () => this.#beforeNextRequest());
+    if (late) await this.#began();
+    return late;
   }
 
   #ended(willRetry: boolean): void {
@@ -523,21 +555,29 @@ export class Session {
     });
     run.busy = true;
     if (run.stopped) await this.#core.root.abort(ctx);
-    await (await this.#harness.submission(id, ctx))?.wait(ctx);
+    let over = (await (await this.#harness.submission(id, ctx))?.wait(ctx)) as SubmissionRecord | undefined;
     // A message handed over between two requests may have had to begin anew, where a tool ended the round for good.
-    for (const submission of run.asked.splice(0)) await submission.wait(ctx);
+    for (const { submission, input } of run.asked.splice(0)) {
+      const end = await submission.wait(ctx);
+      // Withdrawn by a Stop before it had its place.
+      if (end.status === "unanswered" && end.entry === undefined) await this.#core.append(inputDraft(input));
+      over = end;
+    }
     run.busy = false;
     await this.#core.told;
-    if (run.stopped) await this.#endStoppedTurn();
+    if (run.stopped) await this.#endWithout("Request was aborted", true);
+    else if (!this.#answered && over?.status === "unanswered") await this.#endWithout(unansweredBecause(over), false);
   }
 
-  /** A run stopped while its tools ran ends in an answer that never came, as one stopped while it was written does. */
-  async #endStoppedTurn(): Promise<void> {
-    const last = this.transcript.getBranch().findLast((entry) => entry.type === "message");
-    if (!this.#core.model || last?.type !== "message" || last.message.role !== "toolResult") return;
-    const message = failedAnswer(this.#core.model, "Request was aborted", true);
+  /** A turn that got no answer ends in one that says why, as one stopped while it was written does. */
+  async #endWithout(reason: string, aborted: boolean): Promise<void> {
+    const last = this.transcript.getBranch().findLast((entry) => entry.type === "message" && entry.message.role !== "system");
+    const answered = this.#answered && last?.type === "message" && last.message.role === "assistant";
+    if (!this.#core.model || answered) return;
+    const message = failedAnswer(this.#core.model, reason, aborted);
     message.thinkingLevel = this.#core.thinkingLevel;
     await this.#answers.announce(message);
+    this.#answered = message;
     await this.#core.commit((tx) => tx.appendEntry(AssistantEntry, this.#core.root.id, { model: [message] }));
   }
 
@@ -556,10 +596,10 @@ export class Session {
     if (this.#stopped) return undefined;
     this.#writeNotes();
     await this.#core.written;
-    const steer = await this.#dequeue(["steer"], () => this.#beforeNextRequest());
-    if (this.#stopped) return undefined;
-    if (steer) this.#run?.asked.push(await this.#core.root.submit({ type: "input", ...steer, whenBusy: "steer" }, ctx));
-    else await this.#beforeNextRequest();
+    const input = await this.#dequeue(["steer"], () => this.#beforeNextRequest());
+    if (!input) await this.#beforeNextRequest();
+    else if (this.#stopped) await this.#core.append(inputDraft(input));
+    else this.#run!.asked.push({ input, submission: await this.#core.root.submit({ type: "input", ...input, whenBusy: "steer" }, ctx) });
     return undefined;
   }
 
@@ -577,7 +617,7 @@ export class Session {
     if (answer && answer.stopReason !== "error") {
       const cut = answer.stopReason === "length" ? answer.content.filter((part) => part.type === "toolCall") : [];
       if (cut.length > 0) {
-        await this.#refuseCutCalls(cut);
+        for (const call of cut) await this.#core.append(messageDraft(await this.#calls.refuseCut(call)));
         const steer = await this.#dequeue(["steer"], () => this.#beforeNextRequest());
         if (steer) return steer;
         await this.#beforeNextRequest();
@@ -590,17 +630,16 @@ export class Session {
     const retry = answer && this.#mayRetry(answer);
     this.#ended(retry === true);
     const next = (retry && (await this.#waitToRetry(answer))) || (await this.#afterFailure(answer));
-    if (!next || this.#stopped) return undefined;
+    if (!next || (next === "continue" && this.#stopped)) return undefined;
     await this.#began();
     // What came meanwhile and may not wait goes with the request.
-    return next === "continue" ? ((await this.#dequeue(["steer"], async () => {})) ?? next) : next;
+    return next === "continue" ? ((await this.#dequeue(["steer"])) ?? next) : next;
   }
 
   async #afterFailure(answer: AssistantMessage | undefined): Promise<Start | undefined> {
     if (answer?.stopReason === "error" && this.#retries > 0) this.#retryOver(answer.errorMessage);
     if (answer && (await this.#compactor.check(answer, true))) return "continue";
-    if (this.#stopped) return undefined;
-    return (await this.#dequeue(["steer", "followUp"], async () => {})) ?? (await this.#beforeSettling());
+    return (await this.#dequeue(["steer", "followUp"])) ?? (await this.#beforeSettling());
   }
 
   #mayRetry(answer: AssistantMessage): boolean {
@@ -616,15 +655,18 @@ export class Session {
     const attempt = this.#retries;
     const delayMs = retryDelayMs(policy, attempt);
     this.#core.emit({ type: "auto_retry_start", attempt, maxAttempts: policy.maxRetries, delayMs, errorMessage: answer.errorMessage || "Unknown error" });
-    this.#omitAnswer();
+    this.#omitAnswer(answer);
     await delay(delayMs, undefined, { signal: this.#run!.stop.signal }).catch(() => undefined);
     return this.#stopped ? undefined : "continue";
   }
 
-  /** The model does not read its failed answer again. */
-  #omitAnswer(): void {
-    const answer = this.transcript.getBranch().findLast((entry) => entry.type === "message" && entry.message.role === "assistant");
-    if (answer) this.#core.write({ type: "context_edit", targetId: answer.id, replacement: null });
+  /** The model does not read its failed answer again, nor what was said to the calls in it. */
+  #omitAnswer(answer: AssistantMessage): void {
+    const [entry, ...later] = this.transcript.from(answer);
+    if (!entry) return;
+    const calls = new Set(answer.content.flatMap((part) => (part.type === "toolCall" ? [part.id] : [])));
+    const results = later.filter((one) => one.type === "message" && one.message.role === "toolResult" && calls.has(one.message.toolCallId));
+    for (const { id } of [entry, ...results]) this.#core.write({ type: "context_edit", targetId: id, replacement: null });
   }
 
   #retryOver(finalError: string | undefined): void {
@@ -632,46 +674,21 @@ export class Session {
     this.#retries = 0;
   }
 
-  /** Calls in an answer that ran into the output limit may lack arguments: none runs. */
-  async #refuseCutCalls(calls: readonly { id: string; name: string; arguments: Record<string, unknown> }[]): Promise<void> {
-    for (const { id, name, arguments: args } of calls) {
-      const text = `Tool call "${name}" was not executed: the response hit the output token limit, so its arguments may be truncated. Re-issue the tool call with complete arguments.`;
-      const result = { content: [{ type: "text" as const, text }], details: {} };
-      const steps = [
-        { type: "tool_execution_start", toolCallId: id, toolName: name, args },
-        { type: "tool_execution_end", toolCallId: id, toolName: name, result, isError: true },
-      ] as const;
-      for (const step of steps) {
-        await this.#core.tell((runner) => runner.emit(step));
-        this.#core.emit(step as AgentEvent);
-      }
-      const message: AgentMessage = { role: "toolResult", toolCallId: id, toolName: name, ...result, isError: true, timestamp: Date.now() };
-      await this.#core.append(messageDraft(message));
-    }
-  }
-
   /** The last word before the run ends: an extension may still object. */
   async #beforeSettling(): Promise<Start | undefined> {
-    if (!this.#core.runner.hasHandlers("agent_before_settle")) return undefined;
+    if (this.#stopped || !this.#core.runner.hasHandlers("agent_before_settle")) return undefined;
     const goOn = await this.#boundary({ type: "agent_before_settle", outcome: outcomeOf(this.#answered) });
-    if (this.#stopped) return undefined;
-    return goOn ? "continue" : this.#dequeue(["steer", "followUp"], async () => {});
+    return goOn ? "continue" : this.#dequeue(["steer", "followUp"]);
   }
 
   #preview(drafts: readonly NewEntry[]): BoundaryContextPreview {
-    const branch = this.transcript.getBranch();
-    for (const draft of drafts) {
-      branch.push({ timestamp: new Date().toISOString(), ...draft, id: `draft-${branch.length}`, parentId: branch.at(-1)?.id ?? null } as SessionEntry);
-    }
-    const { entries: contextEntries, messages: contextMessages } = buildSessionProjection(branch);
-    const llmMessages = convertToLlm(contextMessages);
-    const last = llmMessages.at(-1)?.role;
+    const { items } = this.#queue;
+    const context = this.transcript.preview(drafts);
+    const last = context.llmMessages.at(-1)?.role;
     return {
-      contextEntries,
-      contextMessages,
-      llmMessages,
-      pendingMessages: this.#queue.items.map((item) => ("custom" in item ? item.custom : { role: "user" as const, content: item.text, timestamp: Date.now() })),
-      canContinue: (last !== undefined && last !== "system" && last !== "assistant") || this.#queue.items.length > 0,
+      ...context,
+      pendingMessages: items.map((item) => ("custom" in item ? item.custom : { role: "user" as const, content: item.text, timestamp: Date.now() })),
+      canContinue: (last !== undefined && last !== "system" && last !== "assistant") || items.length > 0,
     };
   }
 
@@ -689,11 +706,8 @@ export class Session {
     } finally {
       this.#settling = false;
     }
-    try {
-      for (const next of this.#afterSettling.splice(0)) await next();
-    } finally {
-      this.#becameIdle();
-    }
+    for (const next of this.#afterSettling.splice(0)) await next();
+    this.#becameIdle();
   }
 
   #becameIdle(): void {
@@ -762,21 +776,18 @@ export class Session {
 
   /** Ends what is going on and closes the file. */
   async close(): Promise<void> {
-    await this.#core.tell((runner) => runner.emit({ type: "session_shutdown", reason: "quit" })).catch(this.#core.onProblem);
     this.#answers.close();
     await this.abort();
+    await this.#core.tell((runner) => runner.emit({ type: "session_shutdown", reason: "quit" })).catch(this.#core.onProblem);
     await this.#core.written;
+    this.isClosing = true;
     await this.#harness.close(ctx);
   }
 }
 
+/** What Durable says of a run it did not ask the model in (no such model, nothing to answer). */
+const unansweredBecause = ({ reason, detail }: SubmissionRecord & { readonly status: "unanswered" }) =>
+  typeof detail === "string" ? detail : `The model was not asked: ${reason}`;
+
 const outcomeOf = (answer: AssistantMessage | undefined) =>
   answer?.stopReason === "error" || answer?.stopReason === "aborted" ? answer.stopReason : "completed";
-
-/** When to compact, when to try again and what goes next is decided here, not by Durable. */
-const HARNESS: HarnessSettings = {
-  retry: { enabled: false },
-  compaction: { enabled: false },
-  steeringMode: "one-at-a-time",
-  afterFailedRun: "keep",
-};

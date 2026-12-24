@@ -40,14 +40,12 @@ import {
   CLAIM_MARKED_COMMAND,
   cancelQueuedCommandRows,
   insertCommandRow,
-  type QueuedCommandRow,
   queryCommandMetaBatch,
   queryCommandsForRun,
   queryConversationCommandMessage,
   queryInterruptedMessages,
   queryOwnerWrote,
   queryPersistedBackgroundIds,
-  queryQueuedCommands,
   queryToolResultRead,
   queryUndeliveredCommands,
   setCommandRunIdRow,
@@ -1002,10 +1000,6 @@ export class Store {
 
   ownerWrote(conversationId: string): boolean {
     return queryOwnerWrote(this.#db, conversationId);
-  }
-  /** Queued commands recorded for `conversationId`, used to recover origin/intent/details when reconciling Pi's string queue. */
-  queuedCommands(conversationId: string): QueuedCommandRow[] {
-    return queryQueuedCommands(this.#db, conversationId);
   }
 
   commandState(key: string): { state: CommandState; error: string | null } | undefined {
