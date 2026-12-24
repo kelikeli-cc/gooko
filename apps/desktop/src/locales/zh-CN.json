@@ -1305,12 +1305,7 @@
   "mcp.noMatch": "没有匹配「{query}」的集成",
   "mcp.empty": "还没有应用集成",
   "mcp.emptyHint": "添加 Jira、Linear、Notion 等远程服务，或粘贴已有配置",
-  "mcp.addMode": "添加方式",
-  "mcp.modePaste": "粘贴配置",
   "mcp.modeForm": "手动填写",
-  "mcp.pasteLabel": "粘贴 JSON 配置",
-  "mcp.pastePlaceholder": "mcpServers 对象，与 Claude Code、Claude Desktop、Cursor 中的写法相同：\n{\n  \"mcpServers\": {\n    \"linear\": { \"url\": \"https://mcp.linear.app/mcp\" }\n  }\n}",
-  "mcp.parseBtn": "重新解析",
   "mcp.invalidImportJson": "JSON 无法解析，检查括号和逗号后重试",
   "mcp.importAction": "导入 {count} 个",
   "mcp.name": "名称",
@@ -2007,5 +2002,13 @@
   "macApps.needsMac": "只有 Gooko 运行在 Mac 上才能用，{host} 不是 Mac",
   "macApps.needsApp": "更新这台电脑上的 Gooko.app 后可用",
   "macApps.needsAppRemote": "更新 {host} 上的 Gooko.app 后可用",
-  "macApps.scopeOf": "{app}允许用于"
+  "macApps.scopeOf": "{app}允许用于",
+  "mcp.addBox": "搜索服务，或粘贴网址、命令、JSON 配置",
+  "mcp.addNoMatch": "没有匹配「{query}」的服务，可以粘贴它的网址或配置，或手动填写",
+  "mcp.added": "已添加",
+  "mcp.sameAddress": "「{name}」已经连接到这个地址",
+  "mcp.invalidImportCommand": "无法识别这条命令，请只粘贴一条命令，或手动填写",
+  "mcp.fixKey": "更换密钥",
+  "mcp.fixAddress": "修改地址",
+  "mcp.fixForm": "修改"
 }

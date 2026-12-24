@@ -22,7 +22,7 @@ import { Icon } from "../../icon.tsx";
 import { DrawerRow, DrawerSetting } from "../settings/DrawerRow.tsx";
 import { settingsStyles } from "../settings/settings.styles.ts";
 import { IntegrationLogo } from "./IntegrationLogo.tsx";
-import { mcpState } from "./presets.ts";
+import { type McpFix, mcpFix, mcpState } from "./presets.ts";
 
 export interface McpServerCardProps {
   item: McpServerConfig;
@@ -31,7 +31,8 @@ export interface McpServerCardProps {
   divided?: boolean;
   /** A shared server for a member: they turn it on or off for themselves, sign in, pick its scopes; the rest is the owner's. */
   readOnly?: boolean;
-  onEdit: (item: McpServerConfig) => void;
+  onEdit: (item: McpServerConfig, fix?: McpFix) => void;
+  onRetry: () => void;
   onDelete: (item: McpServerConfig) => void;
   onToggleEnabled: (item: McpServerConfig, enabled: boolean) => void;
   onChangeScopes: (item: McpServerConfig, scopes: McpRoleScope) => void;
@@ -76,6 +77,7 @@ export const McpServerCard = memo(function McpServerCard({
   divided,
   readOnly,
   onEdit,
+  onRetry,
   onDelete,
   onToggleEnabled,
   onChangeScopes,
@@ -89,6 +91,8 @@ export const McpServerCard = memo(function McpServerCard({
   const state = mcpState(item, probe, probing);
   const summary = item.summary ?? "";
   const problem = state === "failed" ? (problemText(t, probe?.problem, probe?.error) ?? t("mcp.stateError")) : undefined;
+
+  const fix = state === "failed" ? mcpFix(probe?.problem, Boolean(readOnly)) : undefined;
 
   const hiddenToolCount = useMemo(() => {
     if (!probe) return 0;
@@ -189,6 +193,17 @@ export const McpServerCard = memo(function McpServerCard({
             <Button size="sm" variant="secondary" icon={<Icon icon={IconKey1} size={13} />} onClick={() => onStartLogin(item.name)}>
               {t("mcp.login")}
             </Button>
+          )}
+          {fix === "retry" ? (
+            <Button size="sm" variant="secondary" loading={probing} onClick={onRetry}>
+              {t("settings.retry")}
+            </Button>
+          ) : (
+            fix && (
+              <Button size="sm" variant="secondary" onClick={() => onEdit(item, fix)}>
+                {t(fix.field === "key" || fix.field === "secret" ? "mcp.fixKey" : fix.field === "address" ? "mcp.fixAddress" : "mcp.fixForm")}
+              </Button>
+            )
           )}
           {menuItems.length > 0 && (
             <DropdownMenu

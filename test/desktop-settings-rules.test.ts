@@ -5,8 +5,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { linkPreviewsOn } from "../apps/desktop/src/linkPreviews.ts";
-import { isDefaultScopes, mcpAdvancedOpen, mcpGroups, mcpState } from "../apps/desktop/src/views/mcp/presets.ts";
-import { kvRecordOf, kvRowsOf } from "../apps/desktop/src/views/mcp/values.ts";
+import { isDefaultScopes, mcpAdvancedOpen, mcpFix, mcpGroups, mcpState } from "../apps/desktop/src/views/mcp/presets.ts";
+import { kvRecordOf, kvRowsOf, openForFix } from "../apps/desktop/src/views/mcp/values.ts";
 import { MAX_NOTIFY_LIMIT, notifyLimitParam } from "../apps/desktop/src/views/routines/notifyLimit.ts";
 import { providerOpen, toggledProvider } from "../apps/desktop/src/views/settings/modelGroups.ts";
 import {
@@ -251,4 +251,21 @@ test("the Mac apps: an open page notices a newer Gooko.app and macOS's answer, a
   assert.equal(macAppsAskAgainMs({ apps: { ...apps, calendar: { settings: on, access: "denied" } } }), 10_000);
   assert.equal(macAppsAskAgainMs({ apps: { ...apps, calendar: { settings: on, access: "undecided", asking: true } } }), 2_000);
   assert.equal(macAppsAskAgainMs({ apps: { ...apps, calendar: { settings: on, access: "granted" } } }), false);
+});
+
+test("a failed integration offers the way out of its own problem, and a member no form for a shared one", () => {
+  assert.deepEqual(mcpFix({ kind: "key-refused" }, false), { field: "key" });
+  assert.deepEqual(mcpFix({ kind: "secret-missing", name: "acme-key" }, false), { field: "secret", name: "acme-key" });
+  assert.equal(mcpFix({ kind: "timeout" }, false), "retry");
+  assert.equal(mcpFix(undefined, true), "retry");
+  assert.equal(mcpFix({ kind: "key-refused" }, true), undefined);
+});
+
+test("the form opened to replace a key keeps the saved one until a new one is typed", () => {
+  const stored = { "X-Team": "acme", Authorization: MCP_VALUE_KEPT };
+  const { rows, focus } = openForFix(kvRowsOf(stored), { field: "key" });
+  const key = rows.find((row) => row.id === focus);
+  assert.equal(key?.key, "Authorization");
+  assert.equal(key?.replacing, true);
+  assert.deepEqual(kvRecordOf(rows), stored);
 });

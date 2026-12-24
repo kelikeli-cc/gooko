@@ -22,7 +22,7 @@ import { SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 import { macAppsAskAgainMs } from "./settingsRules.ts";
 
-const APPS: readonly MacAppId[] = ["reminders", "calendar", "shortcuts"];
+export const MAC_APPS: readonly MacAppId[] = ["reminders", "calendar", "shortcuts"];
 /** Where this is not a Mac, or it gives no icon. */
 const ICONS = { reminders: IconCheckCircle2, calendar: IconCalendar, shortcuts: IconLayersTwo } as const;
 
@@ -80,7 +80,8 @@ function AppRow({
   );
 }
 
-export function MacAppsSection({ client }: { client: GookoClient }) {
+/** `only`: the ones a search of the page leaves. */
+export function MacAppsSection({ client, only = MAC_APPS }: { client: GookoClient; only?: readonly MacAppId[] }) {
   const t = useT();
   const queryClient = useQueryClient();
   const place = useHostPlace(client);
@@ -101,7 +102,7 @@ export function MacAppsSection({ client }: { client: GookoClient }) {
     onError: (error) => client.showError(errorText(error)),
   });
   // Nothing while it loads, and nothing on a server from before it.
-  if (!status) return null;
+  if (!status || only.length === 0) return null;
 
   const { isLocal } = place;
   const host = friendlyDeviceName(status.host) || place.host;
@@ -156,7 +157,7 @@ export function MacAppsSection({ client }: { client: GookoClient }) {
     <section aria-label={t("macApps.title")}>
       {header}
       <div {...stylex.props(settingsStyles.card)}>
-        {APPS.map((id, index) => {
+        {only.map((id, index) => {
           const app = status.apps[id];
           const { enabled, scopes } = app.settings;
           const name = t(`macApps.${id}`);

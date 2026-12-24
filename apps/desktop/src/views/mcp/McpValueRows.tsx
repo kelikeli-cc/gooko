@@ -17,14 +17,17 @@ import { type KvRow, newKvRow, type SavedValue, savedValue } from "./values.ts";
 export function McpValueRows({
   kind,
   rows,
+  focusRow,
   onChange,
 }: {
   kind: "headers" | "env";
   rows: readonly KvRow[];
+  /** The row whose value takes the focus as the form opens. */
+  focusRow?: number;
   onChange: (update: (rows: readonly KvRow[]) => readonly KvRow[]) => void;
 }) {
   const t = useT();
-  const [focused, setFocused] = useState<number>();
+  const [focused, setFocused] = useState(focusRow);
   const change = (id: number, next: Partial<KvRow>) => onChange((prev) => prev.map((row) => (row.id === id ? { ...row, ...next } : row)));
   const said = (saved: SavedValue): string =>
     saved.kind === "secret"
