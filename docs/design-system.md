@@ -58,14 +58,15 @@ button 6, a field 6 · 7 · 8 (sm · md · lg), a menu or select 12 with 8 on it
   counts, paths and other details are plain muted text separated by `·`. Prefer a 6 px status dot and plain text
   (`components/StatusText.tsx`; `dot={false}` for a plain attribute) to a colored badge.
 
-**Neutral by default, on both clients.** A screen with nothing new and nothing waiting has no color in it but its links.
+**Neutral by default, on both clients.** A screen where nothing has stopped has no color in it but its links:
+unread is ink, and a list of rows shows one color at most, amber.
 Black, white and gray carry the order: ink for what is read first and for what can be pressed, muted for the rest.
 A color is added only when it says one of these, and it always says the same thing:
 
 | Color | Says | Never for |
 |---|---|---|
-| Blue: `link`, `dotNew` | a link in text; something not read yet | a button, a selection, a switch, focus, an icon, a heading, a list whose rows all open something |
-| Amber: `warn`, `dotWait` | it waits on the person, or stopped until they look: a question, their turn, a sign-in, a failed task, setup or check, a merge conflict, a limit reached, a message to send again | something that goes on by itself (running, pending, reconnecting) |
+| Blue: `link` | a link in text | something not read yet, a button, a selection, a switch, focus, an icon, a heading, a list whose rows all open something |
+| Amber: `warn`, `dotWait` | it has stopped and goes on only once the person acts: a question, a sign-in, a failed task, setup or check, a merge conflict, a limit reached, a message to send again | a result to look at or a task to finish (nothing is stuck); something that goes on by itself (running, pending, reconnecting) |
 | Red: `danger` | a control that destroys something; data lost; a server that no longer knows this device | an error, however it is worded; a failed task; a refused field; decline, stop, cancel |
 | Green: `ok` | connected; checks passed; an open pull request; done, for the moment after the click | "saved", "on", "allowed" and other normal states |
 | Purple: `merged` | a merged pull request | anything else |
@@ -83,8 +84,8 @@ What asks for the person, as a dot or a mark:
 
 | It says | Color | Desktop | iOS |
 |---|---|---|---|
-| Something not read yet: a reply, a message further down | blue | `Dot` `new` | `AlertTone.new` |
-| It waits on them, or stopped until they look | amber | `Dot` `wait` | `AlertTone.waiting` |
+| Something to look at: not read yet, or their turn (`yours`) | ink | `Dot` `new` | `AlertTone.new` |
+| It has stopped on them (`blocked`) | amber | `Dot` `wait` | `AlertTone.waiting` |
 | The server no longer knows this device: pair it again | red | the banner | `AlertTone.unpaired` |
 
 - Everything else stays neutral: what runs (a spinner, a breathing dot), reconnecting by itself, a draft, what is set aside
@@ -93,9 +94,12 @@ What asks for the person, as a dot or a mark:
   with one (an avatar, a folder, a button), cut out of the picture (`WithDot`, `.alertDot`). Never in the column of times
   and counts at the end, which is uneven: dots down a list stand in one line. What runs shows in the leading slot too,
   but at the end of a row that starts with a picture, so that row can say both.
-- Dots take `colors.dot*` (`components/ui/Dot.tsx`), brighter than `warn`, which is for text. One size in rows
+- One signal a row: the dot. The title beside it keeps its weight and color, and no second mark at the end of the row
+  repeats it. A pull request's icon in the sidebar is gray; its state has its color in the conversation.
+- Dots take `colors.dot*` (`components/ui/Dot.tsx`); amber is brighter there than `warn`, which is for text. One size in rows
   (6 px, 7 pt on iOS), a larger one on a picture. The color never says it alone: the row, its label or its tooltip has the words.
-- A count is plain digits: in amber the number of tasks stopped on the person, muted the rest. The badges the system draws (the
+- A count is plain muted digits, one number a row: beside "For you", the tasks stopped on the person, the same ones that have
+  an amber dot. The badges the system draws (the
   app icon, the iPhone's tab) keep the system's red.
 
 ## 4. Type and numbers

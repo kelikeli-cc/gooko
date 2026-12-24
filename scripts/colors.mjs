@@ -24,8 +24,8 @@ const SHARED = [
   { token: "warn", name: "warn", least: TEXT, doc: "Words and icons for what waits on the person." },
   { token: "danger", name: "danger", least: TEXT, doc: "What destroys something, a removed line, and a server that no longer knows this device." },
   { token: "merged", name: "merged", least: TEXT, doc: "A merged pull request." },
-  { token: "dot-new", name: "dotNew", least: SHAPE, doc: "The dot of something not read yet." },
-  { token: "dot-wait", name: "dotWait", least: SHAPE, strong: "warn", doc: "The dot of something that waits on the person." },
+  { token: "dot-new", name: "dotNew", least: SHAPE, doc: "The dot of something to look at: not read yet, or their turn." },
+  { token: "dot-wait", name: "dotWait", least: SHAPE, strong: "warn", doc: "The dot of work that has stopped on the person." },
 ];
 
 /** What the shared colors stand on: the desktop's surfaces, and the system backgrounds of iOS. */

@@ -4,11 +4,23 @@
 import type { ConversationInfo, TaskInfo } from "../../../../../src/protocol.ts";
 import { waitsOnPerson } from "../../../../../src/shared/task-view.ts";
 
-/** The mark before a task's title: a dot (waits on the person, has a new reply, done), a spinner, or none. */
+/**
+ * The mark before a task's title: a dot (it has stopped on the person; there is something to look at; done), a spinner,
+ * or none. `waiting` is the one in color, so it is kept for the tasks the number beside "For you" counts (`taskCountsOf`).
+ */
 export type TaskMarkKind = "waiting" | "running" | "news" | "none" | "done";
 
-export const markOf = (task: Pick<TaskInfo, "attention">): TaskMarkKind =>
-  waitsOnPerson(task) ? "waiting" : task.attention === "running" || task.attention === "news" || task.attention === "done" ? task.attention : "none";
+const MARK: Record<TaskInfo["attention"], TaskMarkKind> = {
+  blocked: "waiting",
+  yours: "news",
+  news: "news",
+  running: "running",
+  quiet: "none",
+  parked: "none",
+  done: "done",
+};
+
+export const markOf = (task: Pick<TaskInfo, "attention">): TaskMarkKind => MARK[task.attention];
 
 /** The mark of a session in search: its task's, as in the sidebar, and what only the session knows (its setup, a message not sent). */
 export function sessionMark(

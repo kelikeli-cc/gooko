@@ -39,9 +39,9 @@
   --ok-soft: light-dark(rgba(26, 143, 76, 0.12), rgba(76, 199, 133, 0.16));
   --merged: light-dark(#7c3aed, #a78bfa);
   --merged-soft: rgba(139, 92, 246, 0.14);
-  /* The dots that say something is new or waits on the person (components/ui/Dot.tsx): brighter than the
-     colors of text, as nothing is read in them, and at least 3:1 on the page. */
-  --dot-new: light-dark(#2563eb, #58a6ff);
+  /* The dots that say there is something to look at (ink), or that work has stopped on the person (amber, brighter than
+     the color of text, as nothing is read in it): components/ui/Dot.tsx. At least 3:1 on the page. */
+  --dot-new: light-dark(#18181b, #f4f4f5);
   --dot-wait: light-dark(#cf7105, #f0a93b);
   --button: light-dark(rgba(0, 0, 0, 0.88), #f4f4f5);
   --on-button: light-dark(#fcfcfc, #111113);

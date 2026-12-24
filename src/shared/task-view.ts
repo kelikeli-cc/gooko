@@ -22,7 +22,7 @@ export const byPlace = (a: TaskFacts, b: TaskFacts): number =>
   RANK[a.attention] - RANK[b.attention] || momentOf(b) - momentOf(a) || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id);
 
 /**
- * The numbers beside "For you" (the sidebar, the inbox, the tab): `waiting` is the one in color. Only what cannot go on
+ * The numbers beside "For you" (the sidebar, the inbox, the tab): `waiting` is the one shown. Only what cannot go on
  * without the person is counted there; their turn (`yours`: a to-do, a result to look at) is listed and marked, not counted.
  */
 export function taskCountsOf(tasks: readonly TaskFacts[]): TaskCounts {

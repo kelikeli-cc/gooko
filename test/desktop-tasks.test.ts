@@ -23,7 +23,7 @@ import {
 } from "../apps/desktop/src/views/tasks/taskList.ts";
 import { rowText, wordText } from "../apps/desktop/src/views/tasks/taskReasons.ts";
 import type { TaskAttention, TaskInfo, TaskReason, TaskWord } from "../src/protocol.ts";
-import { byPlace, type TaskFacts, taskView } from "../src/shared/task-view.ts";
+import { byPlace, type TaskFacts, taskCountsOf, taskView } from "../src/shared/task-view.ts";
 
 let n = 0;
 /** A task as the server sends it: `reason` defaults to the zone's usual one. */
@@ -130,11 +130,11 @@ test("the sidebar is a map: every project, an empty one too, then the tasks in n
     tasksByProject([task("quiet", { id: "filed", project: "app" })], ["app"]).map((folder) => folder.id),
     ["app"],
   );
-  // The marks: one for all that waits on the person, a failed task included; new reply, spinner, none. A folded
-  // folder's is its first row's.
+  // The marks: one in color for what has stopped on the person, a failed task included, so only for what is
+  // counted; one for what there is to look at (their turn, a new reply); spinner, none. A folded folder's is its first row's.
   assert.deepEqual(
     (["blocked", "yours", "running", "news", "quiet", "parked", "done"] as const).map((attention) => markOf(task(attention))),
-    ["waiting", "waiting", "running", "news", "none", "none", "done"],
+    ["waiting", "news", "running", "news", "none", "none", "done"],
   );
   assert.equal(markOf(task("blocked", { reason: "failed" })), "waiting");
   assert.equal(folderMark(tasks.filter((x) => x.project === "site")), "waiting");
@@ -142,6 +142,8 @@ test("the sidebar is a map: every project, an empty one too, then the tasks in n
   assert.equal(folderMark(sent(task("running"), task("news"))), "news");
   assert.equal(folderMark(sent(task("quiet"), task("running"))), "running");
   assert.equal(folderMark([]), "none");
+  // As many rows in color as the number beside "For you" says.
+  assert.equal(tasks.filter((x) => markOf(x) === "waiting").length, taskCountsOf(tasks).waiting);
 });
 
 test("the For you list: running in one line, then what waits on you (stopped on you first), new replies, each newest first; set aside and done apart", () => {

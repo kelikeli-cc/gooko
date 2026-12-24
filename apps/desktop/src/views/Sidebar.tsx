@@ -272,7 +272,7 @@ export const Sidebar = memo(function Sidebar({
     ],
   );
 
-  // "For you": what is stopped on the person in the color of its dots, new replies in grey.
+  // "For you" has one number: what is stopped on the person. New replies have their dots below; the tooltip counts them.
   const onInbox = page.kind === "tasks";
   const inboxCounts = [
     taskCounts.waiting > 0 && t("nav.inboxWaiting", { count: taskCounts.waiting }),
@@ -327,13 +327,8 @@ export const Sidebar = memo(function Sidebar({
               </span>
               <span {...stylex.props(styles.navTitle)}>{t("nav.inbox")}</span>
               {taskCounts.waiting > 0 && (
-                <span aria-hidden="true" {...stylex.props(styles.inboxCount, styles.inboxCountWaiting)}>
-                  {taskCounts.waiting}
-                </span>
-              )}
-              {taskCounts.news > 0 && (
                 <span aria-hidden="true" {...stylex.props(styles.inboxCount)}>
-                  {taskCounts.news}
+                  {taskCounts.waiting}
                 </span>
               )}
             </button>
@@ -393,9 +388,7 @@ export const Sidebar = memo(function Sidebar({
                         <AssistantAvatar unread={main.unread} />
                         <span {...stylex.props(styles.navLines)}>
                           <span {...stylex.props(styles.navTop)}>
-                            <span {...stylex.props(styles.navTitle, styles.navAssistantTitle, main.unread && styles.navAssistantTitleUnread)}>
-                              {main.title || own.name}
-                            </span>
+                            <span {...stylex.props(styles.navTitle, styles.navAssistantTitle)}>{main.title || own.name}</span>
                             {main.running ? (
                               <span {...stylex.props(styles.navMeta, styles.navMetaSpin)}>
                                 <Spinner size={12} />
@@ -444,10 +437,7 @@ export const Sidebar = memo(function Sidebar({
                           <SpecialistAvatar id={assistant.id} name={assistant.name} avatar={assistant.avatar} unread={conv.unread} />
                           <span {...stylex.props(styles.navLines)}>
                             <span {...stylex.props(styles.navTop)}>
-                              <span
-                                {...stylex.props(styles.navTitle, styles.navAssistantTitle, conv.unread && styles.navAssistantTitleUnread)}
-                                title={assistant.name}
-                              >
+                              <span {...stylex.props(styles.navTitle, styles.navAssistantTitle)} title={assistant.name}>
                                 {assistant.name}
                               </span>
                               {conv.running ? (
