@@ -238,7 +238,7 @@ test("formatAutoRecall and autoRecall enforce 600-char per passage, 2400-char to
   store.close();
 });
 
-test("setupLongTermMemory auto-recalls only on RPC user turns, deduplicates within a compaction cycle, and resets on compaction", async () => {
+test("setupLongTermMemory auto-recalls only on user turns, deduplicates within a compaction cycle, and resets on compaction", async () => {
   const handlers = new Map<string, ((...args: unknown[]) => unknown)[]>();
   const fakePi = {
     on(event: string, fn: (...args: unknown[]) => unknown) {
@@ -251,7 +251,7 @@ test("setupLongTermMemory auto-recalls only on RPC user turns, deduplicates with
   } as unknown as ExtensionAPI;
 
   const calls: { method: string; payload: unknown }[] = [];
-  const fakeHost = async <T>(_ctx: ExtensionContext, method: string, payload: unknown): Promise<T | undefined> => {
+  const fakeHost = async <T>(method: string, payload: unknown): Promise<T | undefined> => {
     calls.push({ method, payload });
     if (method !== "memory_recall") return undefined;
     const { exclude } = payload as { text: string; exclude: string[] };
@@ -265,16 +265,14 @@ test("setupLongTermMemory auto-recalls only on RPC user turns, deduplicates with
   const onCompact = handlers.get("session_compact")!;
   assert.equal(beforeStart.length, 1);
 
-  const rpcCtx = { mode: "rpc", cwd: scratch("bridge-recall") } as Partial<ExtensionContext> as ExtensionContext;
-  const nonRpcCtx = { mode: "print", cwd: scratch("bridge-recall-nonrpc") } as Partial<ExtensionContext> as ExtensionContext;
+  const ctx = { cwd: scratch("bridge-recall") } as Partial<ExtensionContext> as ExtensionContext;
 
-  // Non-RPC and custom-message turns (e.g. gooko-notes wake, gooko-greet) do not trigger recall.
-  assert.equal(await beforeStart[0]!({ messageType: "user", prompt: "hello world" }, nonRpcCtx), undefined);
-  assert.equal(await beforeStart[0]!({ messageType: "custom", message: { customType: "gooko-notes" } }, rpcCtx), undefined);
+  // Custom-message turns (e.g. gooko-notes wake, gooko-greet) do not trigger recall.
+  assert.equal(await beforeStart[0]!({ messageType: "custom", message: { customType: "gooko-notes" } }, ctx), undefined);
   assert.equal(calls.length, 0);
 
   // First user turn triggers recall and records returned key.
-  const first = (await beforeStart[0]!({ messageType: "user", prompt: "check OK-12345" }, rpcCtx)) as {
+  const first = (await beforeStart[0]!({ messageType: "user", prompt: "check OK-12345" }, ctx)) as {
     message?: { customType: string; content: string; display: boolean; details?: unknown };
   };
   assert.equal(first?.message?.customType, "gooko-memory-recall");
@@ -285,13 +283,13 @@ test("setupLongTermMemory auto-recalls only on RPC user turns, deduplicates with
   assert.deepEqual(calls[0]!.payload, { text: "check OK-12345", exclude: [] });
 
   // Second user turn sends exclude: ["k1"] and gets nothing back.
-  const second = await beforeStart[0]!({ messageType: "user", prompt: "check OK-12345 again" }, rpcCtx);
+  const second = await beforeStart[0]!({ messageType: "user", prompt: "check OK-12345 again" }, ctx);
   assert.equal(second, undefined);
   assert.deepEqual(calls[1]!.payload, { text: "check OK-12345 again", exclude: ["k1"] });
 
   // Compaction resets the cycle set so the passage can be recalled again afterward.
-  for (const fn of onCompact) fn({ compactionEntry: { summary: "" } }, rpcCtx);
-  const afterCompact = (await beforeStart[0]!({ messageType: "user", prompt: "check OK-12345 after compact" }, rpcCtx)) as {
+  for (const fn of onCompact) fn({ compactionEntry: { summary: "" } }, ctx);
+  const afterCompact = (await beforeStart[0]!({ messageType: "user", prompt: "check OK-12345 after compact" }, ctx)) as {
     message?: { customType: string };
   };
   assert.equal(afterCompact?.message?.customType, "gooko-memory-recall");
@@ -341,7 +339,7 @@ test("a resumed conversation does not recall again what the session already carr
     sendMessage() {},
   } as unknown as ExtensionAPI;
   const excluded: string[][] = [];
-  const fakeHost = async <T>(_ctx: ExtensionContext, method: string, payload: unknown): Promise<T | undefined> => {
+  const fakeHost = async <T>(method: string, payload: unknown): Promise<T | undefined> => {
     if (method !== "memory_recall") return undefined;
     const { exclude } = payload as { exclude: string[] };
     excluded.push(exclude);
@@ -354,7 +352,7 @@ test("a resumed conversation does not recall again what the session already carr
     { type: "compaction", summary: "…" },
     { type: "custom_message", customType: "gooko-memory-recall", details: { keys: ["k1", "k2"] } },
   ];
-  const ctx = { mode: "rpc", cwd: scratch("bridge-recall-resume"), sessionManager: { getBranch: () => branch } } as unknown as ExtensionContext;
+  const ctx = { cwd: scratch("bridge-recall-resume"), sessionManager: { getBranch: () => branch } } as unknown as ExtensionContext;
   for (const fn of handlers.get("session_start")!) await fn({ reason: "startup" }, ctx);
   await handlers.get("before_agent_start")![0]!({ messageType: "user", prompt: "check OK-12345" }, ctx);
   assert.deepEqual(excluded[0], ["k1", "k2"]);

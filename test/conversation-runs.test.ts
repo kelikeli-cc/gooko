@@ -322,7 +322,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
     const dir = scratch("runs-host-overlap");
     const home = testHome(dir);
     const store = testStore(join(dir, "app.sqlite"));
-    const scriptPath = join(dir, "fake-pi.mjs");
+    const scriptPath = join(dir, "fake-agent.mjs");
     const sessionFile = join(dir, "session.jsonl");
     writeFileSync(sessionFile, "");
     writeScriptedPi(scriptPath, sessionFile);
@@ -340,7 +340,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
           failLaunchOnce = false;
           throw new Error("simulated early launch failure");
         }
-        return { args: [], env: {}, appendSystemPrompt: "" };
+        return { agent: {}, env: {}, appendSystemPrompt: "" };
       },
       runningChanged: (id) => runningTransitions.push(host.isRunning(id)),
       settled: (_row, run) =>
@@ -359,7 +359,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
       });
       store.setSessionFile("s-runs", sessionFile);
 
-      // 0. Early #start throw before PiProcess spawn MUST NOT leak `process: "starting"` (`isBusy` returns to false).
+      // 0. Early #start throw before the agent's process spawns MUST NOT leak `process: "starting"` (`isBusy` returns to false).
       const earlyFail = await host.command("k-early-fail", "s-runs", { type: "prompt", message: "first" }, undefined, { kind: "owner" });
       assert.equal(earlyFail.t, "ack");
       assert.equal(earlyFail.status, "failed");
@@ -465,7 +465,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
     const dir = scratch("runs-owner-and-queue");
     const home = testHome(dir);
     const store = testStore(join(dir, "app.sqlite"));
-    const scriptPath = join(dir, "fake-pi.mjs");
+    const scriptPath = join(dir, "fake-agent.mjs");
     const sessionFile = join(dir, "session.jsonl");
     writeFileSync(sessionFile, "");
     writeScriptedPi(scriptPath, sessionFile);
@@ -585,7 +585,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
     const dir = scratch("runs-only-if-running");
     const home = testHome(dir);
     const store = testStore(join(dir, "app.sqlite"));
-    const scriptPath = join(dir, "fake-pi.mjs");
+    const scriptPath = join(dir, "fake-agent.mjs");
     const sessionFile = join(dir, "session.jsonl");
     writeFileSync(sessionFile, "");
     writeScriptedPi(scriptPath, sessionFile);
@@ -741,7 +741,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
     const dir = scratch("runs-run-started-at");
     const home = testHome(dir);
     const store = testStore(join(dir, "app.sqlite"));
-    const scriptPath = join(dir, "fake-pi.mjs");
+    const scriptPath = join(dir, "fake-agent.mjs");
     const sessionFile = join(dir, "session.jsonl");
     writeFileSync(sessionFile, "");
     writeScriptedPi(scriptPath, sessionFile);
@@ -751,7 +751,7 @@ describe("Run state machine, commands.run_id actors, ConversationHost overlap & 
     });
     const heard: (number | undefined)[] = [];
     host.setHooks({
-      launch: async () => ({ args: [], env: {}, appendSystemPrompt: "" }),
+      launch: async () => ({ agent: {}, env: {}, appendSystemPrompt: "" }),
       runningChanged: (id) => heard.push(host.runStartedAt(id)),
     });
     const info = () => host.list().find((c) => c.id === "s-at");

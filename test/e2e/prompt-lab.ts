@@ -1,4 +1,4 @@
-// The prompt lab: a whole Gooko (the real server object, real `pi --mode rpc` children, the real bridge) in a throwaway
+// The prompt lab: a whole Gooko (the real server object, real agent processes, the real bridge) in a throwaway
 // home whose model is a stand-in for Anthropic's API (test/fixtures/mock-anthropic.ts). Every request a conversation
 // sends to its model is kept as it went over the wire: the system prompt, the declared tools, the messages and the cache
 // markers. What Gooko means to tell a model is planted with a marker each (`LAB-…`), so a test can ask of any request

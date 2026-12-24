@@ -1,8 +1,8 @@
 // Pi bridge tools for routines: managing them from Gooko's conversations, reading their runs, and a run's notify_owner.
-import { defineTool, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import type { HostCall } from "./host.ts";
 
-type HostCall = <T>(ctx: ExtensionContext, method: string, payload: unknown) => Promise<T | undefined>;
 type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
 
 /** When an agent may make a notification time-sensitive on its own judgment. */
@@ -18,8 +18,8 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
     parameters: Type.Object({
       id: Type.Optional(Type.String({ description: "Routine id: return this one with its prompt and precheck script" })),
     }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return json(await host(ctx, "list_schedules", params));
+    async execute(_id, params) {
+      return json(await host("list_schedules", params));
     },
   });
   const routineRunsTool = defineTool({
@@ -31,8 +31,8 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
       id: Type.String({ description: "Routine id" }),
       limit: Type.Optional(Type.Number({ description: "How many recent runs, 1..30 (default 10)" })),
     }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return json(await host(ctx, "routine_runs", params));
+    async execute(_id, params) {
+      return json(await host("routine_runs", params));
     },
   });
   const routineRunTool = defineTool({
@@ -42,8 +42,8 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
     parameters: Type.Object({
       run: Type.Number({ description: "Run id from routine_runs" }),
     }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return json(await host(ctx, "routine_run", params));
+    async execute(_id, params) {
+      return json(await host("routine_run", params));
     },
   });
   const read = [listSchedulesTool, routineRunsTool, routineRunTool];
@@ -123,8 +123,8 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
           }),
         ),
       }),
-      async execute(_id, params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "save_schedule", params));
+      async execute(_id, params) {
+        return json(await host("save_schedule", params));
       },
     }),
     defineTool({
@@ -134,8 +134,8 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
       parameters: Type.Object({
         id: Type.String({ description: "Routine id to delete" }),
       }),
-      async execute(_id, params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "delete_schedule", params));
+      async execute(_id, params) {
+        return json(await host("delete_schedule", params));
       },
     }),
     defineTool({
@@ -152,8 +152,8 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
           }),
         ),
       }),
-      async execute(_id, params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "run_schedule", params));
+      async execute(_id, params) {
+        return json(await host("run_schedule", params));
       },
     }),
     routineRunsTool,
@@ -191,8 +191,8 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
         ),
       ),
     }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return json(await host(ctx, "notify_owner", params));
+    async execute(_id, params) {
+      return json(await host("notify_owner", params));
     },
   });
 
@@ -209,8 +209,8 @@ export function createRoutineTools(host: HostCall, json: JsonWrap) {
       evidence: Type.Optional(Type.String({ description: "Optional concrete command output, status code, or error details (<= 2000 chars)" })),
       retryable: Type.Optional(Type.Boolean({ description: "Whether the next scheduled run may succeed on its own without user action (default true)" })),
     }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return json(await host(ctx, "report_routine_issue", params));
+    async execute(_id, params) {
+      return json(await host("report_routine_issue", params));
     },
   });
 

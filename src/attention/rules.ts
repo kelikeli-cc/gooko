@@ -75,27 +75,6 @@ export function markAttentionKeyApplied(appliedKeys: Set<string>, key: string): 
   return true;
 }
 
-/** Applies surviving queued items that Pi started immediately during a queue mutation (Effective Moment #1). */
-export function applyStartedQueueItemsToAttention(
-  attention: AttentionStore,
-  conversationId: string,
-  startedItems: readonly { readonly commandKey: string; readonly sender?: { readonly conversationId: string }; readonly intent?: InputIntent }[],
-  appliedKeys: Set<string>,
-  lookupMeta: (key: string) => { readonly details?: { readonly kind: string; readonly request?: string } } | undefined,
-): void {
-  for (const started of startedItems) {
-    if (!started.commandKey || !markAttentionKeyApplied(appliedKeys, started.commandKey)) continue;
-    const meta = lookupMeta(started.commandKey);
-    applyInputToAttention(attention, {
-      conversationId,
-      commandKey: started.commandKey,
-      origin: started.sender ? `assistant:${started.sender.conversationId}` : "owner",
-      intent: started.intent ?? "chat",
-      ...(meta?.details?.kind === "answer" ? { request: meta.details.request } : {}),
-    });
-  }
-}
-
 function entryTimestampMs(entry: unknown): number | undefined {
   const rec = entry as { timestamp?: unknown; message?: { timestamp?: unknown } } | null;
   if (typeof rec?.message?.timestamp === "number" && Number.isFinite(rec.message.timestamp)) return rec.message.timestamp;

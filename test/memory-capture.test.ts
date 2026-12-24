@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import type { Launch } from "../src/conversation-hooks.ts";
 import { formatCommandKeyMarker } from "../src/gooko/input-format.ts";
 import {
   CAPTURE_MAX_LINE_CHARS,
@@ -404,15 +405,15 @@ test("CaptureRunner limits first capture without a watermark to the last 24 hour
   assert.equal(recent.messages.length, 2);
   assert.doesNotMatch(formatCaptureTranscript(recent.messages, "Gooko"), /三天前/);
 
-  // Verify the real launch flags include --no-context-files and --no-tools.
-  let seenArgs: readonly string[] | undefined;
+  // It runs without tools and does not read the folder's AGENTS.md.
+  let seen: Launch["agent"] | undefined;
   const launchRunner = new CaptureRunner({
     home,
     store,
     host: {
       isBusy: () => false,
       command: async (_key, runId) => {
-        seenArgs = launchRunner.launch(store.conversation(runId)!)?.args;
+        seen = launchRunner.launch(store.conversation(runId)!)?.agent;
         launchRunner.settled(runId, { fromSeq: 0, aborted: false, actors: [] });
         return { t: "ack", key: "", status: "accepted" };
       },
@@ -427,8 +428,7 @@ test("CaptureRunner limits first capture without a watermark to the last 24 hour
   store.appendEntries("assistant_u_ops", [userMsg("op1", "以后部署前发通知", freshAt), assistantMsg("opa1", "好的", freshAt + 1_000)]);
   launchRunner.tick(clock);
   await launchRunner.whenIdle();
-  assert.ok(seenArgs?.includes("--no-context-files"), `expected --no-context-files in ${JSON.stringify(seenArgs)}`);
-  assert.ok(seenArgs?.includes("--no-tools"), `expected --no-tools in ${JSON.stringify(seenArgs)}`);
+  assert.deepEqual(seen, { personal: false, contextFiles: false, mcp: false, tools: "none" });
 
   await launchRunner.stop();
   await runner.stop();

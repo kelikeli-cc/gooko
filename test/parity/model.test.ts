@@ -24,7 +24,7 @@ const turn = (lab: Stage, id: string, message: string) => lab.settles(id, () => 
 
 scenario("model/the-list", {}, async (lab) => {
   const id = await lab.session();
-  const list = (await lab.host.availableModels()) as Record<string, unknown>[];
+  const list = await lab.host.availableModels();
   const lines = list.map((model) => `${model.provider}/${model.id}`);
   assert.ok(lines.includes(LAB_MODEL) && lines.includes(OTHER));
   // Which models there are is the catalog's; what an app reads of one is recorded.

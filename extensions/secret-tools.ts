@@ -1,8 +1,8 @@
 // Pi bridge tools for out-of-band secret requests and controlled single-command env injection.
-import { defineTool, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import type { HostCall } from "./host.ts";
 
-type HostCall = <T>(ctx: ExtensionContext, method: string, payload: unknown) => Promise<T | undefined>;
 type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
 
 export function createSecretTools(host: HostCall, json: JsonWrap) {
@@ -37,8 +37,8 @@ export function createSecretTools(host: HostCall, json: JsonWrap) {
           }),
         ),
       }),
-      async execute(id, params, _signal, _onUpdate, ctx) {
-        const result = await host<Record<string, unknown>>(ctx, "request_secret", { ...params, callId: id });
+      async execute(id, params) {
+        const result = await host<Record<string, unknown>>("request_secret", { ...params, callId: id });
         if (result?.ok === true && result.status === "awaiting_owner_secret") {
           return { ...json(result), terminate: true };
         }
@@ -51,8 +51,8 @@ export function createSecretTools(host: HostCall, json: JsonWrap) {
       description:
         'List secret names & metadata (never values) currently authorized for this conversation (in a coding session, also those your person allowed every session of its project: via "project"), plus the names of saved secrets you may ask to reuse via request_secret (saved).',
       parameters: Type.Object({}),
-      async execute(_id, _params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "list_available_secrets", {}));
+      async execute() {
+        return json(await host("list_available_secrets", {}));
       },
     }),
     defineTool({
@@ -75,8 +75,8 @@ export function createSecretTools(host: HostCall, json: JsonWrap) {
         cwd: Type.Optional(Type.String({ description: "Optional working directory (defaults to the conversation's cwd)" })),
         timeoutSec: Type.Optional(Type.Number({ description: "Optional timeout in seconds (1–300, default 60)" })),
       }),
-      async execute(_id, params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "run_with_secrets", params));
+      async execute(_id, params) {
+        return json(await host("run_with_secrets", params));
       },
     }),
   ];

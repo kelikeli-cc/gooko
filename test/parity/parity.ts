@@ -18,6 +18,8 @@ import { accepted } from "./accepted.ts";
 import { differences, Normalizer, requestsOf, systemOf, watchedOf } from "./transcript.ts";
 
 const GOLDEN = fileURLToPath(new URL("golden/", import.meta.url));
+/** Where this copy of Gooko is: its skills' paths are in every system prompt. */
+export const REPO = fileURLToPath(new URL("../..", import.meta.url)).replace(/\/$/, "");
 
 export interface Stage extends PromptLab {
   readonly client: ClientContext;
@@ -53,7 +55,7 @@ export function scenario(name: string, options: ScenarioOptions, play: (stage: S
     const frames = new Map<string, ServerMessage[]>();
     const plans = new Map<string, (WireReply | string | undefined)[]>();
     const notes: Record<string, unknown> = {};
-    const normal = new Normalizer({ "<root>": lab.root, "<owner>": lab.owner });
+    const normal = new Normalizer({ "<repo>": REPO, "<root>": lab.root, "<owner>": lab.owner });
     const client: ClientContext = {
       deviceId: "lab-device",
       userId: lab.owner,

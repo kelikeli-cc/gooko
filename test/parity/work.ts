@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { saveMcpServer } from "../../src/mcp/config.ts";
 import { personalMcp, writeEffectiveMcp } from "../../src/mcp/layers.ts";
 import { systemText, type WireReply, type WireRequest } from "../fixtures/mock-anthropic.ts";
-import type { Stage } from "./parity.ts";
+import { REPO, type Stage } from "./parity.ts";
 import { Normalizer, requestsOf } from "./transcript.ts";
 
 type Block = { readonly type?: string; readonly text?: string; readonly content?: unknown };
@@ -84,7 +84,8 @@ export function subagentRequests(lab: Stage, conversation: string): Record<strin
 }
 
 /** Requests as they stand in a record, for those a scenario sorts itself. */
-export const shown = (lab: Stage, requests: readonly WireRequest[]) => requestsOf(requests, new Normalizer({ "<root>": lab.root, "<owner>": lab.owner }));
+export const shown = (lab: Stage, requests: readonly WireRequest[]) =>
+  requestsOf(requests, new Normalizer({ "<repo>": REPO, "<root>": lab.root, "<owner>": lab.owner }));
 
 /** Names what the conversation's own model was sent, without its subagents'. */
 export const callerRequests = (lab: Stage, conversation: string) => lab.requests(conversation).filter((request) => !isSubagent(request));

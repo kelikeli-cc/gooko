@@ -12,6 +12,7 @@ import { homedir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs as parseCliArgs } from "node:util";
+import { readSession } from "../src/agent/read.ts";
 
 const REPO_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
@@ -197,29 +198,20 @@ function auditTranscriptReads(home, userId, assistantIds) {
     let userTurns = 0;
     const skillReads = {};
     const memoryReads = {};
-    for (const file of readdirSync(dir).filter((name) => name.endsWith(".jsonl"))) {
-      const lines = readFileSync(join(dir, file), "utf8").split("\n");
-      for (const line of lines) {
-        if (!line.trim()) continue;
-        let obj;
-        try {
-          obj = JSON.parse(line);
-        } catch {
-          continue;
-        }
-        if (obj.type !== "message" || !obj.message) continue;
-        if (obj.message.role === "user") userTurns += 1;
-        if (obj.message.role === "assistant" && Array.isArray(obj.message.content)) {
-          for (const block of obj.message.content) {
-            if (block.type !== "toolCall" || block.name !== "read" || typeof block.arguments?.path !== "string") continue;
-            const p = block.arguments.path;
-            const skillMatch = /([^/]+)\/SKILL\.md$/.exec(p);
-            if (skillMatch) {
-              skillReads[skillMatch[1]] = (skillReads[skillMatch[1]] || 0) + 1;
-            } else if (p.includes("/memory/") || p.startsWith("memory/")) {
-              const key = p.replace(/^.*memory\//, "memory/");
-              memoryReads[key] = (memoryReads[key] || 0) + 1;
-            }
+    for (const file of readdirSync(dir).filter((name) => name.endsWith(".sqlite"))) {
+      for (const { type, message } of readSession(join(dir, file))) {
+        if (type !== "message") continue;
+        if (message.role === "user") userTurns += 1;
+        if (message.role !== "assistant") continue;
+        for (const block of message.content) {
+          if (block.type !== "toolCall" || block.name !== "read" || typeof block.arguments?.path !== "string") continue;
+          const p = block.arguments.path;
+          const skillMatch = /([^/]+)\/SKILL\.md$/.exec(p);
+          if (skillMatch) {
+            skillReads[skillMatch[1]] = (skillReads[skillMatch[1]] || 0) + 1;
+          } else if (p.includes("/memory/") || p.startsWith("memory/")) {
+            const key = p.replace(/^.*memory\//, "memory/");
+            memoryReads[key] = (memoryReads[key] || 0) + 1;
           }
         }
       }

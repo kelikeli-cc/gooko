@@ -1,8 +1,10 @@
 // After a compaction, a coding session is told once where the original messages are. Its summary is Pi's and leaves
-// details out without saying so. Pi's session file still has every message, and bash is there to search it: no tool is
-// needed, which every request would carry. (Gooko and the assistants have recall_history, and their own summary says
-// so: long-term-summary.ts.)
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+// details out without saying so. The messages are written out beside the session's own file, which is a database, and
+// bash is there to search them: no tool is needed, which every request would carry. (Gooko and the assistants have
+// recall_history, and their own summary says so: long-term-summary.ts.)
+import { writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { ExtensionAPI, SessionEntry } from "@earendil-works/pi-coding-agent";
 
 export const HISTORY_HINT_MESSAGE = "gooko-history-hint";
 
@@ -17,10 +19,21 @@ export function hintDue(branch: readonly BranchEntry[]): boolean {
   return latest?.type === "compaction";
 }
 
+/** Every message so far, a line each, without the bytes of its pictures. */
+function writeHistory(file: string, branch: readonly SessionEntry[]): void {
+  const lines = branch
+    .filter((entry) => entry.type === "message")
+    .map((entry) => JSON.stringify(entry, (_key, value) => (value?.type === "image" ? { type: "image" } : value)));
+  writeFileSync(file, `${lines.join("\n")}\n`, { mode: 0o600 });
+}
+
 export function hintAtHistory(pi: ExtensionAPI): void {
   pi.on("before_agent_start", (_event, ctx) => {
-    if (ctx.mode !== "rpc" || !hintDue(ctx.sessionManager.getBranch())) return undefined;
-    const file = ctx.sessionManager.getSessionFile();
-    return file ? { message: { customType: HISTORY_HINT_MESSAGE, content: hint(file), display: false } } : undefined;
+    const branch = ctx.sessionManager.getBranch();
+    const session = ctx.sessionManager.getSessionFile();
+    if (!session || !hintDue(branch)) return undefined;
+    const file = join(dirname(session), "history.jsonl");
+    writeHistory(file, branch);
+    return { message: { customType: HISTORY_HINT_MESSAGE, content: hint(file), display: false } };
   });
 }

@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import gookoBridgeExtension from "../extensions/gooko-bridge.ts";
+import { connectHost } from "../extensions/host.ts";
 import { createSecretTools } from "../extensions/secret-tools.ts";
 import { MemoryAttentionBackend } from "../src/attention/backend.ts";
 import { applyInputToAttention, applyPersistedEntriesToAttention } from "../src/attention/rules.ts";
@@ -26,7 +27,7 @@ import { updatePaths } from "../src/update/report.ts";
 import { createUpdateService } from "../src/update/service.ts";
 import { scratch, TEST_MAIN, TEST_USER, testHome, testStore } from "./helpers.ts";
 
-const FAKE_PI = join(import.meta.dirname, "fixtures/fake-pi.mjs");
+const FAKE_PI = join(import.meta.dirname, "fixtures/fake-agent.mjs");
 
 const SAMPLE_QUESTION_PAYLOAD = {
   callId: "ask-1",
@@ -227,7 +228,7 @@ test("Two-phase answer claim blocks second device, recovers on failure, and comm
     assert.equal(okAck.status, "accepted");
     assert.equal(store.attention.get("ask-host-1")?.resolution, "answered");
 
-    // Wait for fake-pi turn to settle, then verify Stop: it cancels question/update, preserves secret!
+    // Wait for fake-agent turn to settle, then verify Stop: it cancels question/update, preserves secret!
     for (let i = 0; i < 60 && host.isRunning("c1"); i += 1) await new Promise((r) => setTimeout(r, 25));
     store.attention.open({ id: "ask-stop", conversationId: "c1", kind: "question", payload: { ...SAMPLE_QUESTION_PAYLOAD, callId: "ask-stop" } });
     store.attention.open({ id: "sec-stop", conversationId: "c1", kind: "secret", payload: { ...SAMPLE_SECRET_PAYLOAD, id: "sec-stop", conversationId: "c1" } });
@@ -293,15 +294,8 @@ test("ask_user, request_update, and request_secret return terminate: true ONLY w
   }
 
   let dialogReply: unknown = {};
-  const makeCtx = () =>
-    ({
-      mode: "rpc",
-      hasUI: true,
-      ui: {
-        input: async () => JSON.stringify(dialogReply),
-        notify: () => undefined,
-      },
-    }) as never;
+  connectHost({ ask: async () => dialogReply, log: () => undefined });
+  const makeCtx = () => ({ mode: "rpc" }) as never;
 
   const askTool = tools.get("ask_user")!;
   assert.ok(askTool, "ask_user tool registered");
@@ -348,7 +342,7 @@ test("ask_user, request_update, and request_secret return terminate: true ONLY w
   const awaiting = (await secTool.execute("s-2", { name: "API_TOKEN" } as never, undefined, undefined, makeCtx())) as { terminate?: boolean };
   assert.equal(awaiting.terminate, true);
 
-  // Regression: when onDialog catches an exception and returns `{ error }` without `ok: false`,
+  // Regression: when the server throws and answers `{ error }` without `ok: false`,
   // `ask_user` must NOT return `ok: true` or `terminate: true`.
   dialogReply = { error: "ask_user failed on host" };
   const errAsk = (await askTool.execute("c-err", { questions: [{ question: "Proceed?", kind: "approval" }] } as never, undefined, undefined, makeCtx())) as {

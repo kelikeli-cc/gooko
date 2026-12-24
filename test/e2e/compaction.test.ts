@@ -1,7 +1,7 @@
 // Real Pi E2E for a compaction, the way Gooko's long-term memory asks for one (an extension command calling
-// `ctx.compact()`): Pi's compaction events and entry as Gooko projects them, and a message sent meanwhile. Pi refuses a
-// prompt during a compaction; src/pi/rpc.ts recognizes that refusal by its wording and hands the prompt over once the
-// compaction ends. test/host-runtime.test.ts checks the same with test/fixtures/fake-pi.mjs, whose wording is copied.
+// `ctx.compact()`): Pi's compaction events and entry as Gooko projects them, and a message sent meanwhile. The
+// agent takes no prompt during a compaction ("compacting"); the server hands it over once the compaction ends.
+// test/host-runtime.test.ts checks the server's half with test/fixtures/fake-agent.mjs.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";

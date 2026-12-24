@@ -172,9 +172,9 @@
           "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 3>\",\"toolName\":\"read\",\"args\":{\"path\":\"AGENTS.md\"},\"step\":{\"verb\":\"read\",\"target\":\"AGENTS.md\",\"group\":\"read\",\"activity\":\"read\"}}",
           "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 4>\",\"toolName\":\"read\",\"args\":{\"path\":\".pi/APPEND_SYSTEM.md\"},\"step\":{\"verb\":\"read\",\"target\":\".pi/APPEND_SYSTEM.md\",\"group\":\"read\",\"activity\":\"read\"}}",
           "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 5>\",\"toolName\":\"read\",\"args\":{\"path\":\"missing\"},\"step\":{\"verb\":\"read\",\"target\":\"missing\",\"group\":\"read\",\"activity\":\"read\"}}",
-          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 5>\"}",
-          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 4>\"}",
           "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 3>\"}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 4>\"}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 5>\"}",
           "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
           "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 10>\",\"toolName\":\"bash\",\"args\":{\"command\":\"echo first > order.txt\"},\"step\":{\"verb\":\"write\",\"target\":\"order.txt\",\"activity\":\"command\"}}",
           "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 10>\"}",
@@ -209,7 +209,7 @@
               "effort": "low"
             }
           },
-          "system": "a8d619b0c596",
+          "system": "05924cfef228",
           "tools": [
             "read",
             "bash",

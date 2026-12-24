@@ -1,11 +1,12 @@
 // Pi's own bash tool, re-registered with an optional `description` the apps show instead of the raw command, run in
 // order with the other calls of its message, and moved to the background when it takes long.
-import { createBashToolDefinition, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { createBashToolDefinition, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { type MoveCall, MovedToBackground, type MoveOptions, movingBashOperations, runningTwin } from "./bash-to-background.ts";
+import type { HostCall } from "./host.ts";
 
 interface Moving extends MoveOptions {
-  readonly host: <T>(ctx: ExtensionContext, method: string, payload: unknown) => Promise<T | undefined>;
+  readonly host: HostCall;
 }
 
 /**
@@ -76,8 +77,8 @@ export function registerDescribedBash(pi: ExtensionAPI, moving?: Moving) {
       }
       const call: MoveCall = {
         steered: () => steers > 0 && ctx.hasPendingMessages(),
-        handOver: (command) => moving.host(ctx, "adopt_job", { ...command, description: description ?? "" }),
-        stop: (id) => moving.host(ctx, "stop_job", { id }),
+        handOver: (command) => moving.host("adopt_job", { ...command, description: description ?? "" }),
+        stop: (id) => moving.host("stop_job", { id }),
       };
       try {
         return await createBashToolDefinition(ctx.cwd, { operations: movingBashOperations(moving, call) }).execute(toolCallId, input, signal, onUpdate, ctx);

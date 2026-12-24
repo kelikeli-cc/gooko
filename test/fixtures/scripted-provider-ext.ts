@@ -1,6 +1,6 @@
-// Scripted Pi provider extension for zero-quota E2E tests (runs inside real `pi --mode rpc`).
+// Scripted Pi provider extension for zero-quota E2E tests (runs inside a real agent).
 // Registers `gooko-scripted/default` via `pi.registerProvider` with a custom `streamSimple` handler so the full
-// Pi RPC lifecycle, extensions, session JSONL persistence, and Gooko projection run unmodified without network calls.
+// agent lifecycle, extensions, stored conversation, and Gooko projection run unmodified without network calls.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 type StopReason = "stop" | "length" | "toolUse" | "error" | "aborted";

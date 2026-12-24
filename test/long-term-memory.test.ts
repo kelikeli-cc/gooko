@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { HISTORY_HINT_MESSAGE, hintDue } from "../extensions/history-hint.ts";
+import { connectHost } from "../extensions/host.ts";
 import { compactAfterRuns, rememberedLines, thresholds } from "../extensions/long-term-memory.ts";
 import { contextTokens, createTidyRunner, formatLocalTimestamp, readHistory, recallHistory, TIDY_AFTER_MS, tidyDue } from "../src/memory/recall.ts";
 import { mainOf } from "../src/people.ts";
@@ -107,23 +108,21 @@ test("a coding session is compacted after a run that left its context past the s
   } as unknown as ExtensionAPI);
   const asked: { customInstructions?: string; onComplete?: () => void; onError?: (error: Error) => void }[] = [];
   const notices: string[] = [];
-  const after = (tokens: number | null, contextWindow = 1_000_000, mode = "rpc", aborted = false) =>
+  connectHost({ ask: async () => undefined, log: (line) => notices.push(line) });
+  const after = (tokens: number | null, contextWindow = 1_000_000, aborted = false) =>
     settled?.(
       { aborted },
       {
-        mode,
         getContextUsage: () => ({ tokens, contextWindow, percent: null }),
         compact: (options: (typeof asked)[number]) => asked.push(options),
-        ui: { notify: (message: string) => notices.push(message) },
       },
     );
 
-  // Under the size, of unknown size (just compacted), or not Gooko's: left alone.
+  // Under the size, or of unknown size (just compacted): left alone.
   after(399_999);
   after(null);
-  after(500_000, 1_000_000, "tui");
   // Stopped by its person, who is about to say what next: not kept waiting behind a summary.
-  after(500_000, 1_000_000, "rpc", true);
+  after(500_000, 1_000_000, true);
   assert.equal(asked.length, 0);
 
   after(400_000);
@@ -137,7 +136,7 @@ test("a coding session is compacted after a run that left its context past the s
   assert.equal(asked.length, 2);
   // One that failed is said, and the next run can ask again.
   asked[1]?.onError?.(new Error("no key"));
-  assert.deepEqual(notices, ["gooko:compaction-failed no key"]);
+  assert.deepEqual(notices, ["compaction-failed no key"]);
   // A smaller window is compacted earlier.
   after(150_000, 200_000);
   assert.equal(asked.length, 3);

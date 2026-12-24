@@ -142,8 +142,8 @@
           "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
           "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 3>\",\"toolName\":\"ask_user\",\"args\":{\"questions\":[{\"question\":\"Which branch?\",\"options\":[\"[…]\",\"[…]\"]}]},\"step\":{\"verb\":\"ask\",\"target\":\"Which branch?\",\"quote\":true,\"activity\":\"ask\"}}",
           "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 7>\",\"toolName\":\"ask_user\",\"args\":{\"questions\":[{\"question\":\"And who?\",\"options\":[\"[…]\",\"[…]\"]}]},\"step\":{\"verb\":\"ask\",\"target\":\"And who?\",\"quote\":true,\"activity\":\"ask\"}}",
-          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 7>\"}",
           "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 3>\"}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 7>\"}",
           "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
           "text: On it.",
           "live {\"type\":\"agent_settled\"}",
@@ -173,7 +173,7 @@
               "effort": "low"
             }
           },
-          "system": "a8d619b0c596",
+          "system": "05924cfef228",
           "tools": [
             "read",
             "bash",

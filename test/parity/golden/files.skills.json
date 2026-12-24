@@ -29,7 +29,7 @@
               "effort": "low"
             }
           },
-          "system": "4e2cd334421d",
+          "system": "a8ca4d0305be",
           "tools": [
             "read",
             "bash",
@@ -138,7 +138,7 @@
               "effort": "low"
             }
           },
-          "system": "5a58c05c9dd6",
+          "system": "bf6517c833b9",
           "tools": [
             "read",
             "bash",
@@ -246,7 +246,7 @@
             {
               "role": "system",
               "content": [
-                "Updated system prompt section \"skills\":\n\n<skills>\nThe following skills provide specialized instructions for specific tasks.\nUse the read tool to load a skill's file when the task matches its description.\nResolve relative paths against the skill's directory (parent of SKILL.md). Use absolute paths in tool calls.\n\n<available_skills>\n  <skill>\n    <name>lab-shared-skill</name>\n    <description>LAB-SKILL-DESC shared</description>\n    <location><root>/shared/skills/lab-shared-skill/SKILL.md</location>\n  </skill>\n  <skill>\n    <name>code-review</name>\n    <description>Review code changes for real bugs before they merge – a pull request, a branch, a commit range, uncommitted work, or a path – and report only findings checked against the code. Has a security mode. Use when asked to review, check or look over changes or a PR, or for a security review. For feedback others left on your own PR, use pr-feedback.</description>\n    <location>/home/user/base/skills/code-review/SKILL.md</location>\n  </skill>\n  <skill>\n    <name>device-testing</name>\n    <description>Check a change in the running app before calling it done, and keep screenshots and recordings as evidence – which tool drives which ta… [4009 characters, 563c82f6790d]"
+                "Updated system prompt section \"skills\":\n\n<skills>\nThe following skills provide specialized instructions for specific tasks.\nUse the read tool to load a skill's file when the task matches its description.\nResolve relative paths against the skill's directory (parent of SKILL.md). Use absolute paths in tool calls.\n\n<available_skills>\n  <skill>\n    <name>lab-shared-skill</name>\n    <description>LAB-SKILL-DESC shared</description>\n    <location><root>/shared/skills/lab-shared-skill/SKILL.md</location>\n  </skill>\n  <skill>\n    <name>code-review</name>\n    <description>Review code changes for real bugs before they merge – a pull request, a branch, a commit range, uncommitted work, or a path – and report only findings checked against the code. Has a security mode. Use when asked to review, check or look over changes or a PR, or for a security review. For feedback others left on your own PR, use pr-feedback.</description>\n    <location><repo>/skills/code-review/SKILL.md</location>\n  </skill>\n  <skill>\n    <name>device-testing</name>\n    <description>Check a change in the running app before calling it done, and keep screenshots and recordings as evidence – which tool drives which target (web… [3946 characters, b7a248bfc390]"
               ]
             },
             {
@@ -324,7 +324,7 @@
             {
               "role": "system",
               "content": [
-                "Updated system prompt section \"skills\":\n\n<skills>\nThe following skills provide specialized instructions for specific tasks.\nUse the read tool to load a skill's file when the task matches its description.\nResolve relative paths against the skill's directory (parent of SKILL.md). Use absolute paths in tool calls.\n\n<available_skills>\n  <skill>\n    <name>lab-new</name>\n    <description>LAB-SKILL-DESC written just now</description>\n    <location><root>/shared/skills/lab-new/SKILL.md</location>\n  </skill>\n  <skill>\n    <name>lab-shared-skill</name>\n    <description>LAB-SKILL-DESC shared</description>\n    <location><root>/shared/skills/lab-shared-skill/SKILL.md</location>\n  </skill>\n  <skill>\n    <name>code-review</name>\n    <description>Review code changes for real bugs before they merge – a pull request, a branch, a commit range, uncommitted work, or a path – and report only findings checked against the code. Has a security mode. Use when asked to review, check or look over changes or a PR, or for a security review. For feedback others left on your own PR, use pr-feedback.</description>\n    <location>/home/user/base/skills/code-review/SKILL.md</location>\n  </skill>\n  <skill>\n    <name>d… [4181 characters, 9f897b564f89]"
+                "Updated system prompt section \"skills\":\n\n<skills>\nThe following skills provide specialized instructions for specific tasks.\nUse the read tool to load a skill's file when the task matches its description.\nResolve relative paths against the skill's directory (parent of SKILL.md). Use absolute paths in tool calls.\n\n<available_skills>\n  <skill>\n    <name>lab-new</name>\n    <description>LAB-SKILL-DESC written just now</description>\n    <location><root>/shared/skills/lab-new/SKILL.md</location>\n  </skill>\n  <skill>\n    <name>lab-shared-skill</name>\n    <description>LAB-SKILL-DESC shared</description>\n    <location><root>/shared/skills/lab-shared-skill/SKILL.md</location>\n  </skill>\n  <skill>\n    <name>code-review</name>\n    <description>Review code changes for real bugs before they merge – a pull request, a branch, a commit range, uncommitted work, or a path – and report only findings checked against the code. Has a security mode. Use when asked to review, check or look over changes or a PR, or for a security review. For feedback others left on your own PR, use pr-feedback.</description>\n    <location><repo>/skills/code-review/SKILL.md</location>\n  </skill>\n  <skill>\n    <name>device-tes… [4118 characters, e9026ef254b8]"
               ]
             },
             {

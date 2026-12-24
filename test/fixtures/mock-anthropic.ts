@@ -1,4 +1,4 @@
-// A stand-in for Anthropic's Messages API (`POST /v1/messages`, streamed), for a real `pi --mode rpc` whose `anthropic`
+// A stand-in for Anthropic's Messages API (`POST /v1/messages`, streamed), for a real agent whose `anthropic`
 // provider is pointed at it (`models.json`, test/e2e/prompt-lab.ts). It keeps every request as it arrived, answers from
 // the markers in the newest user text (the same ones as test/fixtures/scripted-provider-ext.ts), and meters the prompt
 // cache the way the API does: a prefix is written at each `cache_control` marker and read back when a later request

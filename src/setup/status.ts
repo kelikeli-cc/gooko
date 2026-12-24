@@ -10,7 +10,7 @@ import { type GookoHome, proxyFor, withoutPassword } from "../home.ts";
 import { failingSignIns } from "../model-auth/live.ts";
 import { localizeModelTest, readModelTest } from "../model-auth/test.ts";
 import type { WorkerProvider } from "../model-auth/types.ts";
-import { PI_RPC_ENTRY } from "../pi/rpc.ts";
+import { PI_DIR } from "../pi-cli.ts";
 import { loadProjects } from "../projects/config.ts";
 import { PROTOCOL_VERSION } from "../protocol.ts";
 import { currentRelease } from "../release.ts";
@@ -26,7 +26,7 @@ let piVersion: string | undefined;
 function readPiVersion(): string {
   if (piVersion === undefined) {
     try {
-      piVersion = (JSON.parse(readFileSync(join(PI_RPC_ENTRY, "..", "..", "..", "package.json"), "utf8")) as { version: string }).version;
+      piVersion = (JSON.parse(readFileSync(join(PI_DIR, "package.json"), "utf8")) as { version: string }).version;
     } catch {
       piVersion = "unknown";
     }

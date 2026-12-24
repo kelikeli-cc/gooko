@@ -1,10 +1,10 @@
 // How Gooko and the assistants change how they look (docs/multi-user.md D12): use a preset or a picture,
 // and save it only after the person has seen it and said yes.
-import { defineTool, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { THIS_MACHINE } from "../src/shared/machine.ts";
+import type { HostCall } from "./host.ts";
 
-type HostCall = <T>(ctx: ExtensionContext, method: string, payload: unknown) => Promise<T | undefined>;
 type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
 
 /** `isMain`: the person's own Gooko, which may also change its person's assistants' avatars. */
@@ -27,8 +27,8 @@ export function createAvatarTools(host: HostCall, json: JsonWrap, isMain: boolea
         Type.String({ description: `A PNG, JPEG, HEIC or WebP picture on ${THIS_MACHINE} (not SVG); cut to its middle square, at most 512 px` }),
       ),
     }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return json(await host(ctx, "set_assistant_avatar", params));
+    async execute(_id, params) {
+      return json(await host("set_assistant_avatar", params));
     },
   });
 

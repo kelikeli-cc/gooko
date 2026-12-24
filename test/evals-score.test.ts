@@ -9,6 +9,7 @@ import { compare, report, rescore } from "../evals/cli.ts";
 import type { ResultFile } from "../evals/run.ts";
 import { median, type RunRecord, scoreRun, summarize } from "../evals/score.ts";
 import { type CallRecord, readSideUsage } from "../evals/session.ts";
+import { storeOf } from "../src/agent/import.ts";
 import { tmpRoot } from "./helpers.ts";
 
 const CHECKS = ["\\bnode\\s+(?:--\\S+\\s+)*--test\\b"];
@@ -80,7 +81,7 @@ test("verified needs a passing check after the last change; a run that changed n
   assert.equal(record("p", [call("read", "t0"), call("ls", "t0")]).metrics.changes, 0);
 });
 
-test("side requests an extension recorded count in tokens and cost, and apart as side cost", () => {
+test("side requests an extension recorded count in tokens and cost, and apart as side cost", async () => {
   const side = { "settle-check": { input: 3000, output: 100, cacheRead: 0, cacheWrite: 0, cost: 0.01 } };
   const run = record("p", [call("edit", "t1")], { sideUsage: side });
   assert.equal(run.metrics.tokens, 7000 + 3100);
@@ -88,16 +89,22 @@ test("side requests an extension recorded count in tokens and cost, and apart as
   assert.equal(run.metrics.sideCost, 0.01);
   const dir = mkdtempSync(join(tmpRoot(), "gooko-evals-usage-"));
   try {
-    const usage = (kind: string, input: number, total: number) =>
-      JSON.stringify({ type: "usage", kind, provider: "anthropic", model: "m", usage: { input, output: 1, cacheRead: 0, cacheWrite: 0, cost: { total } } });
+    const usage = (kind: string, input: number, total: number) => ({
+      type: "usage",
+      kind,
+      provider: "anthropic",
+      model: "m",
+      usage: { input, output: 1, cacheRead: 0, cacheWrite: 0, cost: { total } },
+    });
+    const timestamp = "2026-12-24T08:00:00.000Z";
+    const answer = { role: "assistant", content: [], api: "anthropic-messages", provider: "anthropic", model: "m", usage: { input: 99 }, timestamp: 0 };
+    const entries = [{ type: "message", message: answer }, usage("settle-check", 10, 0.5), usage("settle-check", 5, 0.25), usage("subagent", 7, 1)];
     const lines = [
-      JSON.stringify({ type: "message", message: { role: "assistant", usage: { input: 99 } } }),
-      usage("settle-check", 10, 0.5),
-      usage("settle-check", 5, 0.25),
-      usage("subagent", 7, 1),
-      "{not json",
+      { type: "session", version: 3, id: "s1", timestamp, cwd: dir },
+      ...entries.map((entry, n) => ({ ...entry, id: `e${n}`, parentId: n ? `e${n - 1}` : null, timestamp })),
     ];
-    writeFileSync(join(dir, "session.jsonl"), `${lines.join("\n")}\n`);
+    writeFileSync(join(dir, "session.jsonl"), `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`);
+    await storeOf(join(dir, "session.jsonl"));
     writeFileSync(join(dir, "append-system-prompt.md"), "usage\n");
     assert.deepEqual(readSideUsage(dir), {
       "settle-check": { input: 15, output: 2, cacheRead: 0, cacheWrite: 0, cost: 0.75 },

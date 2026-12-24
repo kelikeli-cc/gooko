@@ -1,4 +1,4 @@
-// Real Pi E2E for the `subagent` tool: a real `pi --mode rpc` with the zero-quota scripted provider runs a coding
+// Real Pi E2E for the `subagent` tool: a real agent with the zero-quota scripted provider runs a coding
 // session, whose Gooko bridge registers the subagent as in production. Its child turns go through Pi's own
 // `modelRegistry.streamSimple` and its own tools: the contract test/subagent.test.ts fakes (`makeFakePi`), checked
 // against the Pi that is installed.
@@ -43,7 +43,7 @@ test("real Pi E2E subagent: reads real files in its own context, runs in paralle
 
   const host = new ConversationHost(home, store, { model: "gooko-scripted/default", stopTimeoutMs: 5_000 });
   host.setHooks({
-    launch: async () => ({ args: ["--no-approve", "-e", SCRIPTED_EXT], appendSystemPrompt: "Scripted E2E subagent test." }),
+    launch: async () => ({ agent: { extensions: [SCRIPTED_EXT] }, appendSystemPrompt: "Scripted E2E subagent test." }),
   });
   const conv = "e2e-subagent-conv";
   const owner = store.accounts.owner().id;

@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { defineTool, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { localDate, saveRemembered } from "../src/shared/memory-notes.ts";
+import { type HostCall, logToHost } from "./host.ts";
 import { longTermSummary, REMEMBER_MAX_LINES, SUMMARY_SYSTEM_PROMPT, takeRemembered } from "./long-term-summary.ts";
 
 /**
@@ -53,7 +54,7 @@ export function compactAfterRuns(pi: ExtensionAPI): void {
     // Stopped by its person, who is about to say what next: not kept waiting behind a summary. The next run compacts.
     if (event.aborted) return;
     const usage = ctx.getContextUsage();
-    if (compacting || ctx.mode !== "rpc" || typeof usage?.tokens !== "number" || usage.tokens < thresholds(usage.contextWindow).compactAt) return;
+    if (compacting || typeof usage?.tokens !== "number" || usage.tokens < thresholds(usage.contextWindow).compactAt) return;
     compacting = true;
     ctx.compact({
       onComplete: () => {
@@ -61,7 +62,7 @@ export function compactAfterRuns(pi: ExtensionAPI): void {
       },
       onError: (error) => {
         compacting = false;
-        ctx.ui.notify(`gooko:compaction-failed ${error.message}`, "warning");
+        logToHost(`compaction-failed ${error.message}`);
       },
     });
   });
@@ -88,10 +89,9 @@ export function recalledKeysOf(branch: readonly { type: string; customType?: unk
   return keys;
 }
 
-type Host = <T>(ctx: ExtensionContext, method: string, payload: unknown) => Promise<T | undefined>;
 type Json = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
 
-export function setupLongTermMemory(pi: ExtensionAPI, host: Host, json: Json): void {
+export function setupLongTermMemory(pi: ExtensionAPI, host: HostCall, json: Json): void {
   let compacting: Promise<void> | undefined;
   // What this compaction cycle has recalled. Rebuilt from the session whenever Pi starts on one (a resumed child, a
   // reload, a switch or a fork) or moves to another branch of it, so a passage still in the context is not sent again.
@@ -109,7 +109,7 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: Host, json: Json): v
           resolve();
         },
         onError: (error) => {
-          ctx.ui.notify(`gooko:compaction-failed ${error.message}`, "warning");
+          logToHost(`compaction-failed ${error.message}`);
           reject(error);
         },
       });
@@ -156,7 +156,7 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: Host, json: Json): v
       if (usage) pi.appendUsage({ kind: "checkpoint-unused", provider: model.provider, model: model.id, usage, note: why });
     };
     try {
-      const language = (await host<{ replyLanguage?: string }>(ctx, "client_context", {}).catch(() => undefined))?.replyLanguage;
+      const language = (await host<{ replyLanguage?: string }>("client_context", {}).catch(() => undefined))?.replyLanguage;
       const result = await longTermSummary(event.preparation, { today: localDate(), language, focus: event.customInstructions }, ask);
       if (event.signal.aborted) {
         countUnused("stopped");
@@ -180,7 +180,7 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: Host, json: Json): v
       countUnused("fallback");
       // Pi's own summary this once, rather than no compaction: in its format and with nothing for memory/. The next
       // one of ours takes it as its previous checkpoint.
-      ctx.ui.notify(`gooko:summary-fallback ${error instanceof Error ? error.message : String(error)}`, "warning");
+      logToHost(`summary-fallback ${error instanceof Error ? error.message : String(error)}`);
       return undefined;
     }
   });
@@ -189,7 +189,7 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: Host, json: Json): v
     // Stopped by its person to redirect it: the next run or the idle tidy compacts, not this pause.
     if (event.aborted) return;
     const usage = ctx.getContextUsage();
-    if (ctx.mode === "rpc" && typeof usage?.tokens === "number" && usage.tokens >= thresholds(usage.contextWindow).compactAt) {
+    if (typeof usage?.tokens === "number" && usage.tokens >= thresholds(usage.contextWindow).compactAt) {
       void runCompact(ctx).catch(() => undefined);
     }
   });
@@ -215,16 +215,15 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: Host, json: Json): v
     const lines = Array.isArray(kept) ? kept.filter((line): line is string => typeof line === "string") : rememberedLines(event.compactionEntry.summary ?? "");
     if (lines.length === 0) return;
     // Checked as the capture's are (saveRemembered: no secret, the shape and length of a note), and as many as asked for.
-    const log = (line: string) => ctx.ui.notify(`gooko:${line}`, "warning");
     if (lines.length > REMEMBER_MAX_LINES)
-      log(`memory-notes dropped ${lines.length - REMEMBER_MAX_LINES} line(s) past the ${REMEMBER_MAX_LINES} a compaction files`);
-    saveRemembered(ctx.cwd, lines.slice(0, REMEMBER_MAX_LINES), localDate(), log);
+      logToHost(`memory-notes dropped ${lines.length - REMEMBER_MAX_LINES} line(s) past the ${REMEMBER_MAX_LINES} a compaction files`);
+    saveRemembered(ctx.cwd, lines.slice(0, REMEMBER_MAX_LINES), localDate(), logToHost);
   });
 
   // Per-turn automatic recall from this conversation's own memory/ (user turns only; hidden tail message keeps prompt cache intact).
-  pi.on("before_agent_start", async (event, ctx) => {
-    if (ctx.mode !== "rpc" || event.messageType !== "user") return undefined;
-    const reply = await host<{ text?: string; keys?: string[] }>(ctx, "memory_recall", {
+  pi.on("before_agent_start", async (event) => {
+    if (event.messageType !== "user") return undefined;
+    const reply = await host<{ text?: string; keys?: string[] }>("memory_recall", {
       text: event.prompt,
       exclude: [...recalledKeys],
     }).catch(() => undefined);
@@ -247,15 +246,15 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: Host, json: Json): v
   const report = (text: string) => pi.sendMessage({ customType: "gooko-dream", content: text, display: true }, { triggerTurn: false });
   pi.registerCommand("gooko-dream", {
     description: "Gooko: fold the conversation notes into the memory topic files now",
-    handler: async (_args, ctx) => {
-      const reply = await host<{ text?: string; error?: string }>(ctx, "dream", {});
+    handler: async () => {
+      const reply = await host<{ text?: string; error?: string }>("dream", {});
       if (reply?.text || reply?.error) report((reply.text ?? reply.error)!);
     },
   });
   pi.registerCommand("gooko-dream-report", {
     description: "Gooko: show what the memory tidy-up did",
-    handler: async (_args, ctx) => {
-      for (const text of (await host<{ reports?: string[] }>(ctx, "dream_report", {}))?.reports ?? []) report(text);
+    handler: async () => {
+      for (const text of (await host<{ reports?: string[] }>("dream_report", {}))?.reports ?? []) report(text);
     },
   });
 
@@ -269,8 +268,8 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: Host, json: Json): v
         query: Type.String({ description: "Words to find" }),
         everywhere: Type.Optional(Type.Boolean({ description: "Search all of your person's conversations and assistants, not only this one" })),
       }),
-      async execute(_id, params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "recall_history", params));
+      async execute(_id, params) {
+        return json(await host("recall_history", params));
       },
     }),
   );
@@ -285,8 +284,8 @@ export function setupLongTermMemory(pi: ExtensionAPI, host: Host, json: Json): v
         before: Type.Optional(Type.Number({ description: "Messages before (default 6, at most 30)" })),
         after: Type.Optional(Type.Number({ description: "Messages after (default 6, at most 30)" })),
       }),
-      async execute(_id, params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "read_history", params));
+      async execute(_id, params) {
+        return json(await host("read_history", params));
       },
     }),
   );

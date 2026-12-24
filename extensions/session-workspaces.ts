@@ -2,17 +2,11 @@
 // worktrees' AGENTS.md and the attached folders' skills joining the prompt on every turn (the `workspace` part of the
 // bridge's `context` reply).
 import { existsSync, realpathSync } from "node:fs";
-import {
-  defineTool,
-  type ExtensionAPI,
-  type ExtensionContext,
-  loadSkillsFromDir,
-  type NormalizedBuildSystemPromptOptions,
-} from "@earendil-works/pi-coding-agent";
+import { defineTool, type ExtensionAPI, loadSkillsFromDir, type NormalizedBuildSystemPromptOptions } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import type { HostCall } from "./host.ts";
 import { createNoteProjectTool } from "./project-notes.ts";
 
-type HostCall = <T>(ctx: ExtensionContext, method: string, payload: unknown) => Promise<T | undefined>;
 type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
 
 const safeReal = (p: string) => {
@@ -34,8 +28,8 @@ const addWorktreeTool = (host: HostCall, json: JsonWrap) =>
       base: Type.Optional(Type.String({ description: "Base branch to start from (default: the folder's configured base or the repository default)" })),
       branch: Type.Optional(Type.String({ description: "Custom branch name (default: this session's branch name)" })),
     }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return json(await host(ctx, "add_own_worktree", params));
+    async execute(_id, params) {
+      return json(await host("add_own_worktree", params));
     },
   });
 
@@ -53,8 +47,8 @@ const projectTools = (host: HostCall, json: JsonWrap) => [
     description:
       "Read this session's project: its source folders, each folder's copyFiles and setup/archive scripts (with sharedWith when another folder or project uses the same file), the start script, env variables, instructions, and project notes metadata.",
     parameters: Type.Object({}),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return json(await host(ctx, "get_project", params));
+    async execute(_id, params) {
+      return json(await host("get_project", params));
     },
   }),
   defineTool({
@@ -76,8 +70,8 @@ const projectTools = (host: HostCall, json: JsonWrap) => [
       env_unset: Type.Optional(Type.Array(Type.String(), { description: "Environment variable names to remove" })),
       instructions: Type.Optional(Type.String({ description: 'Instructions appended to the project\'s session prompts; "" clears' })),
     }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return json(await host(ctx, "save_project", params));
+    async execute(_id, params) {
+      return json(await host("save_project", params));
     },
   }),
 ];

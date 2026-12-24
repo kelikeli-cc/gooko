@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { mcpNamespace } from "@earendil-works/pi-mcp";
+import type { AgentSetup } from "../agent/channel.ts";
 import { clientError } from "../client-errors.ts";
 import type { GookoHome } from "../home.ts";
 
@@ -273,10 +274,10 @@ export function toggleMcpServer(home: McpPlace, name: string, enabled: boolean):
   return true;
 }
 
-/** Computes Pi CLI MCP arguments for a conversation role (`main`/`assistant`, `session`, `run`) to enforce per-role scopes. */
-export function mcpLaunchArgs(home: McpPlace, kind: Kind, mcpScopes: Readonly<Record<string, McpRoleScope>>): string[] {
+/** What a conversation of this kind gets of the MCP servers, by the scopes set for each. */
+export function mcpSetup(home: McpPlace, kind: Kind, mcpScopes: Readonly<Record<string, McpRoleScope>>): Pick<AgentSetup, "mcp" | "withoutTools"> {
   const enabled = listMcpServers(home, mcpScopes).filter((s) => s.enabled);
-  if (enabled.length === 0) return [];
+  if (enabled.length === 0) return {};
   const excluded: string[] = [];
   let allowedCount = 0;
   for (const server of enabled) {
@@ -285,7 +286,6 @@ export function mcpLaunchArgs(home: McpPlace, kind: Kind, mcpScopes: Readonly<Re
     if (allowed) allowedCount += 1;
     else excluded.push(`${mcpNamespace(server.name)}__*`);
   }
-  if (allowedCount === 0) return ["--no-mcp"];
-  if (excluded.length === 0) return [];
-  return ["--exclude-tools", excluded.join(",")];
+  if (allowedCount === 0) return { mcp: false };
+  return excluded.length === 0 ? {} : { withoutTools: excluded };
 }

@@ -1,8 +1,9 @@
 # Architecture
 
 Gooko is an agent workstation that runs on one always-on Mac (the **host**) and is used from a desktop app and an iOS
-app. It is built on [Pi](https://github.com/earendil-works/pi): every conversation is a Pi child process, and Gooko adds
-what a long-lived, multi-device assistant needs around it. This document is the overview; the topic docs it links to
+app. It is built on [Pi](https://github.com/earendil-works/pi): every conversation is a child process with an agent made
+of Pi's packages (`pi-durable` keeps the conversation, `pi-coding-agent` has the tools, skills, extensions and MCP), and
+Gooko adds what a long-lived, multi-device assistant needs around it. This document is the overview; the topic docs it links to
 describe each part as built. The server also runs on a Linux machine of its own, without the app
 ([server.md](server.md)); what this page says of the host Mac holds there unless that page says otherwise.
 
@@ -14,16 +15,17 @@ host Mac
 │ Gooko server (Node, src/main.ts; one instance, under launchd)                │
 │  ├─ app database (SQLite, src/store.ts): conversations, projected messages,  │
 │  │   devices, people, routines, notes, usage                                 │
-│  ├─ conversation host: one Pi RPC child per active conversation              │
-│  │   (src/pi/rpc.ts, src/conversations.ts), reclaimed when idle              │
-│  ├─ bridge: Gooko's tools reach the server over Pi's extension UI            │
-│  │   sub-protocol (extensions/gooko-bridge.ts), no socket                    │
+│  ├─ conversation host: one agent process per active conversation             │
+│  │   (src/agent/process.ts, src/conversations.ts), reclaimed when idle       │
+│  ├─ bridge: Gooko's tools (extensions/gooko-bridge.ts) reach the server      │
+│  │   over the agent's own stdin and stdout, no socket                        │
 │  ├─ projects, sessions, worktrees (src/projects/, src/sessions/)             │
 │  ├─ routines (src/routines/), PR follow-up, memory upkeep (src/memory/)      │
 │  ├─ hosted computer and browser control (src/cua-daemon.ts, src/browser-*)   │
 │  └─ client API: WebSocket over TLS, paired devices (src/server.ts)           │
 │                                                                             │
-│ Pi children × N  (cwd = a worktree, a project folder or an assistant home)  │
+│ agents × N  (src/agent/worker.ts; cwd = a worktree, a project folder or an  │
+│              assistant home; each keeps its conversation in a SQLite file)  │
 └─────────────────────────────────────────────────────────────────────────────┘
         ▲ LAN, or any private network the owner sets up (Gooko does no networking of its own);
         │ loopback only until the owner pairs another device (Linux: decision 6) or turns on listenOnNetwork
@@ -41,9 +43,9 @@ These shape the code; change them only on purpose.
 
 | # | Decision | Why |
 |---|---|---|
-| 1 | One Pi RPC child per conversation (not Pi in-process, not pi-durable) | Pi's own abilities (skills, AGENTS.md, compaction, MCP, extensions) work unchanged; a crash, a memory spike or a kill affects one conversation; the RPC protocol is documented and stable |
-| 2 | Gooko has its own Pi: a pinned version in this repository, its own agent directory (`~/.gooko/pi`), its own logins (the owner may link them to the host's Pi `auth.json` instead, and nothing else of it: `src/model-auth/pi-link.ts`) | Gooko's extensions and RPC client are verified against one Pi version; a person's own Pi setup (extensions, packages, settings) never leaks into Gooko's conversations |
-| 3 | The bridge uses Pi's extension UI sub-protocol | Only the server holds a child's stdio, so commands the agent runs cannot reach the channel: no socket, no capability token |
+| 1 | One agent process per conversation, Gooko's own, on `pi-durable` (`src/agent/`; not `pi --mode rpc`, not many conversations in one process) | A crash, a memory spike or a kill affects one conversation, and its environment (proxy, folder, sign-ins) is its own. `pi-durable` stores each step as it happens and gives entries and waiting messages ids, which Pi's RPC did not: Gooko had to match queued messages by their text. Pi's own abilities (skills, AGENTS.md, extensions, MCP) come from `pi-coding-agent`, used as a library. `test/parity` holds that the switch changed nothing a person sees |
+| 2 | Gooko has its own Pi: a pinned version in this repository, its own agent directory (`~/.gooko/pi`), its own logins (the owner may link them to the host's Pi `auth.json` instead, and nothing else of it: `src/model-auth/pi-link.ts`) | Gooko's extensions and agent are verified against one Pi version; a person's own Pi setup (extensions, packages, settings) never leaks into Gooko's conversations |
+| 3 | The bridge uses the agent's own stdin and stdout | Only the server holds them, and the commands an agent runs get pipes of their own, so they cannot reach the channel: no socket, no capability token |
 | 4 | Full access by default | Conversations run with the same rights as Pi in a terminal: no sandbox, no command gate, no approvals. The base prompt asks the agent to check with the owner before force pushes, deleting remote branches, merging PRs, commenting on other people's PRs or changing Gooko's own configuration. See `SECURITY.md` |
 | 5 | Repository content is loaded as text, never as code | A session loads the repository's `AGENTS.md`/`CLAUDE.md`, skills and prompt templates; it refuses `.pi/extensions`, `.pi/settings.json`, `.pi/mcp.json` and `.pi/SYSTEM.md` (`src/project.ts`) |
 | 6 | Every client call needs a device token, loopback included; the server listens on loopback until the owner lets other devices in | Without a sandbox an agent can reach local ports; a host whose owner only uses it from that Mac is not on the network at all. On a Mac, pairing another device turns `listenOnNetwork` on. A standalone Linux server may have a public address, so it never listens on every interface by itself: pairing opens it on its mesh VPN address when it has one, otherwise it takes an explicit `gooko-server listen` or an SSH tunnel. Settings that do not say, or do not read, open nothing. `GOOKO_BIND` overrides all of it, and a change moves the listener without dropping connections (`src/settings.ts`, `src/server-listen.ts`) |
@@ -70,10 +72,10 @@ of asking a model.
 
 ## Runtime
 
-- **Start**: on the first input a conversation's child is started as `node <pi rpc-entry>` with Gooko's agent
-  directory, the bridge extension and Gooko's appended system prompt; its cwd is the worktree, project folder or the
-  assistant's home.
-- **Idle reclaim**: a child idle for `GOOKO_IDLE_MINUTES` (30) is stopped and resumed later with `--session`.
+- **Start**: on the first input a conversation's child is started as `node src/agent/start.ts <options>` with
+  Gooko's agent directory and Gooko's appended system prompt; its cwd is the worktree, project folder or the
+  assistant's home. What the two say to each other is in `src/agent/channel.ts`.
+- **Idle reclaim**: a child idle for `GOOKO_IDLE_MINUTES` (30) is stopped, and started again on the conversation's store.
   `GOOKO_MAX_PROCESSES` (8, everyone together) stops the least recently used idle child to make room.
   `GOOKO_MAX_RUNNING_SESSIONS` (3) is per person: a session message that would start a run beyond it waits, shown
   waiting on every device (its sender hears back at once), and is handed over when one of that person's sessions
@@ -89,8 +91,14 @@ of asking a model.
   network; `all` gives them the same proxy. `NO_PROXY` names loopback, `.local` and the private ranges; only curl, git
   and gh read a range there, Pi's and Node's own clients do not. A changed address reaches each conversation from its
   next turn (`src/home.ts`).
-- **Drain**: a restart waits for running turns to settle (closing Pi's stdin would abort them), bounded in time.
-- **Crashes**: a turn that did not settle is marked interrupted; nothing is replayed automatically.
+- **Drain**: a restart waits for running turns to settle (closing the agent's stdin would abort them), bounded in time.
+- **Crashes**: a turn that did not settle is marked interrupted; nothing is replayed automatically. An agent whose
+  server died stops its turn, stores what it had and ends; it holds a lock beside its store (`src/agent/lock.ts`), so
+  the next server's agent for the same conversation waits for it instead of writing beside it.
+- **The agent** (`src/agent/`): `session.ts` drives a conversation. `pi-durable` stores it and makes the requests;
+  retries, compaction, the queue and which tools are declared stay Gooko's, after the rules of Pi's own `AgentSession`,
+  which the extensions were written against. A conversation from before this (a Pi JSONL file) is copied into a store
+  the first time it goes on, and the file is kept (`src/agent/import.ts`).
 - **Prompt layers**: Pi's default system prompt is kept; Gooko appends its base layer (`src/prompt.ts`), the person's
   `USER.md`, the assistant's `SOUL.md`/`AGENTS.md`, and per-conversation context. The date is not in the system
   prompt; it rides on the first message of the day.
@@ -147,7 +155,7 @@ of asking a model.
 
 `src/protocol.ts` is the contract for both apps.
 
-- The server stores raw Pi JSONL entries in SQLite (`entries.entry`) and projects them on read/emit into a typed
+- The server stores raw session entries (Pi's JSON shape) in SQLite (`entries.entry`) and projects them on read/emit into a typed
   `ProjectedEntry` union (`hidden | user | assistant | tool_result | trigger | notice | compaction`, protocol `v12`)
   enriched with `commands` metadata, persisted `tool_duration_ms`, clean user text/attachments, structured `stop`
   reasons, owner `todo` (the `wrap_up` tool's, called right before the closing message and carried by it, else an older reply's hidden comment; its quick replies are offered
@@ -162,7 +170,7 @@ of asking a model.
   and what a system wake-up says in one line (`trigger.line`, a label and its values for the app to word, on a waiting
   message too: `src/shared/system-trigger.ts`; `lines` when several began one turn) and how a result card stands
   (`expanded`, `preview`: `src/run-card-view.ts`), both protocol `v17`
-  (`src/entry-projection.ts`, `src/entry-projection-batch.ts`, `src/entry-projection-fit.ts`). Clients render projected fields without parsing raw Pi JSONL, body comments, or
+  (`src/entry-projection.ts`, `src/entry-projection-batch.ts`, `src/entry-projection-fit.ts`). Clients render projected fields without parsing raw entries, body comments, or
   regex-matching provider/system text, and idle reclaim or compaction never changes visible history.
 - Client history caches (Desktop and iOS SQLite, schema `v5`) key cache invalidation on `historyGeneration` plus
   protocol version (`/p<version>`) and skip persisting frames when connected to a server on a different protocol version.
@@ -177,7 +185,7 @@ of asking a model.
   snapshots, never stored) has the shape of a stored message (protocol `v13`): ordered `parts`, the thoughts and text
   being written and each running tool as a `tool_call` where it started. The server and the desktop app make it from
   the same `live` events with the same code (`src/shared/draft-parts.ts`). After a resume or a restart the server reconciles the
-  tail with RPC `get_entries`.
+  tail with the agent (`get_entries`).
 - Per conversation a client gets a snapshot, then numbered updates. A gap in `seq` or a new `epoch` means subscribe
   again. History pages are fetched separately.
 - Composer and blocking state (`queue`, `handoff`, `notes`, `attention`, `notices`) are delivered as one `Dock` object

@@ -12,7 +12,7 @@ type Result = { content?: { type: string; text?: string }[]; structuredContent?:
 function setup(answer: Answer) {
   const asked: string[] = [];
   let queued = false;
-  const host = async <T>(_ctx: ExtensionContext, method: string, payload: unknown, signal?: AbortSignal) => {
+  const host = async <T>(method: string, payload: unknown, signal?: AbortSignal) => {
     asked.push(method);
     return (await answer(method, payload as Record<string, unknown>, signal)) as T;
   };

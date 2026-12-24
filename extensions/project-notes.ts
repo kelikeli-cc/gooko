@@ -1,9 +1,9 @@
 // Pi bridge tool for appending durable project-scoped notes (`~/.gooko/projects/<id>/memory/notes.md`).
 
-import { defineTool, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import type { HostCall } from "./host.ts";
 
-type HostCall = <T>(ctx: ExtensionContext, method: string, payload: unknown) => Promise<T | undefined>;
 type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
 
 const NOTE_PROJECT_DESCRIPTION =
@@ -23,8 +23,8 @@ export function createNoteProjectTool(host: HostCall, json: JsonWrap, options?: 
       parameters: Type.Object({
         note: Type.String({ description: "One single-line durable fact (<= 300 chars; no newlines, no secrets). Gooko adds today's date" }),
       }),
-      async execute(_id, params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "note_project", params));
+      async execute(_id, params) {
+        return json(await host("note_project", params));
       },
     });
   }
@@ -36,8 +36,8 @@ export function createNoteProjectTool(host: HostCall, json: JsonWrap, options?: 
       project: Type.String({ description: "Project id (see <gooko-projects>)" }),
       note: Type.String({ description: "One single-line durable fact (<= 300 chars; no newlines, no secrets). Gooko adds today's date" }),
     }),
-    async execute(_id, params, _signal, _onUpdate, ctx) {
-      return json(await host(ctx, "note_project", params));
+    async execute(_id, params) {
+      return json(await host("note_project", params));
     },
   });
 }

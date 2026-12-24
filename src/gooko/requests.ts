@@ -193,12 +193,7 @@ async function handleCoreRequest(ctx: GookoRequestContext, method: MethodsIn<"co
         }
       };
       const providers = new Set([...keysOf("auth.json"), ...keysOf("models.json", (json) => json.providers)]);
-      const all = (await ctx.host.availableModels()) as ({
-        provider: string;
-        id: string;
-        reasoning?: boolean;
-        thinkingLevelMap?: Record<string, string | null>;
-      } & Record<string, unknown>)[];
+      const all = await ctx.host.availableModels();
       const usable = (providers?.size ? all.filter((m) => providers.has(m.provider)) : all).map((m) => ({
         ...m,
         thinkingLevels: supportedThinkingLevels(m),

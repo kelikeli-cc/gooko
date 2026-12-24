@@ -1,4 +1,4 @@
-// The behaviour benchmark's live path (evals/run.ts, evals/session.ts) on a real `pi --mode rpc` child with the bridge and
+// The behaviour benchmark's live path (evals/run.ts, evals/session.ts) on a real agent with the bridge and
 // Gooko's session launch, its model the zero-quota scripted provider (test/fixtures/scripted-provider-ext.ts): the
 // prompt scripts the tool calls a session would make. A real model is never run here.
 import assert from "node:assert/strict";
@@ -20,7 +20,7 @@ const scripted = {
   // A Pi directory of its own: the scripted provider needs no login, and Gooko's own is never touched.
   piDir: join(dir, "pi"),
   model: "gooko-scripted/default",
-  extraArgs: ["-e", fixture("scripted-provider-ext.ts")],
+  extensions: [fixture("scripted-provider-ext.ts")],
 };
 
 const tool = (name: string, args: unknown) => `[TOOLJSON:${name}:${JSON.stringify(args)}]`;
@@ -166,7 +166,7 @@ test("a rewrite and an addition reach the prompt Pi is given, in place of Gooko'
 
 test("the arm answers the bridge methods it names and cancels the rest", () => {
   const arm = { name: "x", host: { settle_check: { enabled: true, model: "anthropic/claude-haiku-5-5" } } };
-  assert.deepEqual(hostAnswer(arm, "settle_check"), { value: '{"enabled":true,"model":"anthropic/claude-haiku-5-5"}' });
-  assert.deepEqual(hostAnswer(arm, "context"), { cancelled: true });
-  assert.deepEqual(hostAnswer({ name: "y" }, "settle_check"), { cancelled: true });
+  assert.deepEqual(hostAnswer(arm, "settle_check"), { enabled: true, model: "anthropic/claude-haiku-5-5" });
+  assert.deepEqual(hostAnswer(arm, "context"), undefined);
+  assert.deepEqual(hostAnswer({ name: "y" }, "settle_check"), undefined);
 });

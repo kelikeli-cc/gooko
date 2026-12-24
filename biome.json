@@ -83,7 +83,7 @@
       }
     },
     {
-      "includes": ["src/**/*.ts"],
+      "includes": ["src/**/*.ts", "!src/agent/worker.ts"],
       "linter": {
         "rules": {
           "style": {
@@ -97,7 +97,7 @@
                   },
                   {
                     "group": ["**/extensions/**"],
-                    "message": "The server never imports code that is loaded into Pi children; move the shared part to src/shared/."
+                    "message": "The server never imports code that runs in an agent's process; move the shared part to src/shared/."
                   }
                 ]
               }

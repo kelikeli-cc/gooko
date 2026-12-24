@@ -3,10 +3,10 @@
 // tool stays where it started, and the desktop turn's stored part is left alone while only text streams.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { reduceClientLiveEvent } from "../apps/desktop/src/clientLive.ts";
 import type { ConversationView } from "../apps/desktop/src/clientTypes.ts";
 import { assembleTurnBase, mergeTurnDraft, runningToolsOf } from "../apps/desktop/src/turnAssembly.ts";
+import type { AgentEvent } from "../src/agent/channel.ts";
 import { extensionErrorEntry, fitDraft, fitInterrupted, projectLiveEvent, reduceLiveDraft, reduceRetryStatus } from "../src/conversation-fit.ts";
 import { toPublicQueue } from "../src/conversation-queue.ts";
 import type { DraftPart, DraftToolCall, LiveDraft, ProjectedEntry } from "../src/protocol.ts";
@@ -15,7 +15,7 @@ import { runningParts, streamedParts } from "../src/shared/draft-parts.ts";
 import { ownerTodo } from "../src/shared/owner-todo.ts";
 import { toolStepOf } from "../src/shared/tool-step.ts";
 
-const raw = (event: unknown) => event as JsonAgentSessionEvent;
+const raw = (event: unknown) => event as AgentEvent;
 const start = raw({ type: "message_start", message: { role: "assistant" } });
 const update = (type: string, contentIndex: number, rest: { delta?: string; content?: string } = {}) =>
   raw({ type: "message_update", assistantMessageEvent: { type, contentIndex, ...rest } });
@@ -49,7 +49,7 @@ const emptyView = (): ConversationView => ({
 
 test("the draft's parts are in the order things happened, and a running tool stays where it started", () => {
   let draft: LiveDraft = { parts: [] };
-  const feed = (...events: JsonAgentSessionEvent[]) => {
+  const feed = (...events: AgentEvent[]) => {
     for (const event of events) draft = reduceLiveDraft(draft, event);
   };
 

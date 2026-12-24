@@ -326,7 +326,9 @@ scenario("delegation/finished-work-stays-finished", { without: ["live", "request
   await lab.gooko.handle("save_schedule", routine, "routine", lab.client);
   const before = lab.requests(id).length;
   await lab.settles(lab.main, () => lab.gooko.handle("run_schedule", { id: routine.id }, "run", lab.client));
-  assert.equal(result(lab, lab.main, 2).reason, "finished");
+  await lab.quiet();
+  const answers = lab.requests(lab.main).flatMap(newResults).join("\n");
+  assert.match(answers, /"reason":\s*"finished"/);
   assert.equal(lab.requests(id).length, before);
 });
 

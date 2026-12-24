@@ -1,5 +1,5 @@
-// Real Pi E2E for background commands (src/jobs/jobs.ts): a real `pi --mode rpc` with the zero-quota scripted provider
-// calls start_job through the Gooko bridge as in production; the server runs the command with that Pi's environment,
+// Real Pi E2E for background commands (src/jobs/jobs.ts): a real agent with the zero-quota scripted provider
+// calls start_job through the Gooko bridge as in production; the server runs the command with that agent's environment,
 // and its end comes back as a message after the turn that was running when it ended. test/jobs.test.ts fakes the host.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -47,7 +47,7 @@ async function lab(name: string, env: Record<string, string> = {}) {
   const jobs = new Jobs({ home, store, host, pollMs: 100, mergeMs: 100, onPoke: (id) => pump.poke(id) });
   pump.register(jobs);
   host.setHooks({
-    launch: async () => ({ args: ["--no-approve", "-e", SCRIPTED_EXT], appendSystemPrompt: "Scripted E2E background commands." }),
+    launch: async () => ({ agent: { extensions: [SCRIPTED_EXT] }, appendSystemPrompt: "Scripted E2E background commands." }),
     // Background-command tools + `/gooko-wake` claim handler.
     dialog: async (row, method, payload) => {
       if (method === "wake_claim") return pump.handleWakeClaim(row.id, (payload as { idle?: unknown } | null)?.idle === true);

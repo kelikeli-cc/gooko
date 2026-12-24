@@ -1,16 +1,17 @@
-// Runs conversations as Pi RPC children and keeps their projection: Pi's session entries copied into the app database
+// Runs each conversation's agent (src/agent/) and keeps its projection: the agent's entries copied into the app database
 // by entry id, plus live (unstored) events for clients that are watching (docs/architecture.md, "Client protocol").
 //
 // Commands go through one dispatch queue per conversation: each waits for the child to be started and reconciled,
-// then hands its RPC to Pi and waits for Pi's reply (not for the model run) before the next one. Until Pi has a message,
+// then goes to the agent and waits for its reply (not for the model run) before the next one. Until the agent has a message,
 // every device shows it waiting (`conversation-handoff.ts`); one waiting out a compaction is answered at once. Accepted
-// commands are never replayed automatically after a crash: an accepted prompt that Pi did not store is reported as interrupted.
+// commands are never replayed automatically after a crash: an accepted prompt that was not stored is reported as interrupted.
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import type { RpcSessionState } from "@earendil-works/pi-coding-agent";
-import { applyInputToAttention, applyPersistedEntriesToAttention, applyStartedQueueItemsToAttention, markAttentionKeyApplied } from "./attention/rules.ts";
+import type { Model } from "@earendil-works/pi-ai";
+import type { AgentEvent } from "./agent/channel.ts";
+import { AgentProcess } from "./agent/process.ts";
+import { applyInputToAttention, applyPersistedEntriesToAttention, markAttentionKeyApplied } from "./attention/rules.ts";
 import { clientError, errorText, type LocalText, pick } from "./client-errors.ts";
 import { failedAck, REFUSALS, RoomFull, refusalError } from "./command-refusals.ts";
 import { type AskOutcome, InTurnAsks, personWrites } from "./conversation-asks.ts";
@@ -26,7 +27,7 @@ import {
   isNestedToolEvent,
   LIVE,
   projectLiveEvent,
-  readPiEntries,
+  readAgentEntries,
   reduceLiveDraft,
   reduceRetryStatus,
   toolTailDue,
@@ -35,7 +36,7 @@ import { Handoff } from "./conversation-handoff.ts";
 import type { HostHooks, HostOptions, Launch } from "./conversation-hooks.ts";
 import type { CommandInputMeta, PreparedCommand } from "./conversation-input.ts";
 import * as convInput from "./conversation-input.ts";
-import { executeQueueMutation, type QueueMutation, toPublicQueue } from "./conversation-queue.ts";
+import { agentMode, executeQueueMutation, isUnmarkedOwnerChat, type QueueMutation, toPublicQueue } from "./conversation-queue.ts";
 import * as runState from "./conversation-runs.ts";
 import type { Listener, Runtime } from "./conversation-runtime.ts";
 import * as rt from "./conversation-runtime.ts";
@@ -47,7 +48,6 @@ import { conversationMark, conversationSessionDir, type GookoHome, piEnv, userEn
 import { jobsDir } from "./jobs/jobs.ts";
 import { LiveDeltaCoalescer } from "./live-coalesce.ts";
 import { mainOf, personHome } from "./people.ts";
-import { type PiEvent, PiProcess } from "./pi/rpc.ts";
 import type {
   ClientContext,
   Command,
@@ -62,13 +62,12 @@ import type {
 } from "./protocol.ts";
 import { SessionTurns } from "./sessions/turns.ts";
 import { runningParts } from "./shared/draft-parts.ts";
+import type { ThinkingLevel } from "./shared/thinking.ts";
 import type { ConversationRow, EntryRow, Kind, Store } from "./store.ts";
 
 export type { CommandActor, SettledRun } from "./conversation-fit.ts";
 export type { HostHooks, HostOptions, Launch } from "./conversation-hooks.ts";
 export type { CommandInputMeta } from "./conversation-input.ts";
-
-const BRIDGE = fileURLToPath(new URL("../extensions/gooko-bridge.ts", import.meta.url));
 
 /** Events after which Pi has stored something new. */
 const STORED = new Set(["message_end", "agent_settled", "compaction_end", "entry_appended"]);
@@ -97,7 +96,7 @@ export class ConversationHost {
   readonly #liveCoalescer = new LiveDeltaCoalescer((id, event) =>
     this.#emitBroadcast(id, (epoch, seq) => ({ t: "live", conversation: id, epoch, seq, event })),
   );
-  #models?: { at: number; list: unknown[] };
+  #models?: { at: number; list: readonly Model<string>[] };
   /** Counts sign-in changes: a child started before the last one may list models it can no longer (or not yet) use. */
   #signIns = 0;
   readonly #recycle = (id: string) => this.recycle(id);
@@ -216,23 +215,23 @@ export class ConversationHost {
       .then(async () => {
         await runtime.starting?.catch(() => undefined);
         // One marked to relaunch does not know the models of a new sign-in.
-        const pi = runtime.stale && runtime.pi?.running ? await this.#ensure(id) : runtime.pi;
+        const agent = runtime.stale && runtime.agent?.running ? await this.#ensure(id) : runtime.agent;
         let notified = false;
-        if (pi?.running && runState.isProcessReady(runtime.process)) {
+        if (agent?.running && runState.isProcessReady(runtime.process)) {
           // Pi validates it; only an accepted choice is saved, with the thinking level Pi actually applied.
-          const state = await rt.borrowPi(runtime, () => rt.setPiModel(pi, model, thinking), this.#recycle);
+          const state = await rt.borrowAgent(runtime, () => rt.setAgentModel(agent, model, thinking), this.#recycle);
           runtime.model = state.model ? `${state.model.provider}/${state.model.id}` : model;
           runtime.thinkingLevel = state.thinkingLevel;
           this.#store.setModel(id, runtime.model, runtime.thinkingLevel ?? null);
           this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
         } else {
-          const known = (await this.availableModels()) as { provider: string; id: string }[];
+          const known = await this.availableModels();
           if (!known.some((m) => `${m.provider}/${m.id}` === model)) throw clientError(`Model not found: ${model}`, `找不到这个模型：${model}`);
           this.#store.setModel(id, model, thinking ?? row.thinking);
           // Listing the models may have started this very conversation (main): apply it now; otherwise show it.
-          const started = runtime.pi;
+          const started = runtime.agent;
           if (started?.running && runState.isProcessReady(runtime.process)) {
-            await rt.borrowPi(runtime, () => this.#applyModel(id, started), this.#recycle);
+            await rt.borrowAgent(runtime, () => this.#applyModel(id, started), this.#recycle);
             notified = true;
           } else {
             runtime.model = model;
@@ -248,16 +247,16 @@ export class ConversationHost {
   }
 
   /** Models Pi can use (asked from a running child, starting Gooko's main conversation if none runs). Cached 10 min or until sign-ins change. */
-  async availableModels(): Promise<unknown[]> {
+  async availableModels(): Promise<readonly Model<string>[]> {
     if (this.#models && Date.now() - this.#models.at < 10 * 60_000) return this.#models.list;
     const signIns = this.#signIns;
     const ready = [...this.#runtimes.values()].find(
-      (r) => runState.isProcessReady(r.process) && r.pi?.running && r.signIns === signIns && !r.stale && !r.retired,
+      (r) => runState.isProcessReady(r.process) && r.agent?.running && r.signIns === signIns && !r.stale && !r.retired,
     );
     const runtime = ready ?? this.#runtime(mainOf(this.#store.accounts.owner().id));
-    const pi = await this.#ensure(runtime.id);
-    if (runtime.pi !== pi || !runState.isProcessReady(runtime.process)) return this.availableModels(); // stopped just now
-    const { models } = await rt.borrowPi(runtime, () => pi.call<{ models: unknown[] }>({ type: "get_available_models" }), this.#recycle);
+    const agent = await this.#ensure(runtime.id);
+    if (runtime.agent !== agent || !runState.isProcessReady(runtime.process)) return this.availableModels(); // stopped just now
+    const { models } = await rt.borrowAgent(runtime, () => agent.call({ type: "get_models" }), this.#recycle);
     if (signIns === this.#signIns && runtime.signIns === signIns) this.#models = { at: Date.now(), list: models };
     else {
       // A list from before a sign-in: a child started since says what there is, unless this one is busy.
@@ -273,17 +272,17 @@ export class ConversationHost {
   }
 
   /** Brings the child's model and thinking level in line with what is chosen for the conversation. */
-  async #applyModel(id: string, pi: PiProcess): Promise<void> {
+  async #applyModel(id: string, agent: AgentProcess): Promise<void> {
     const row = this.#store.conversation(id);
     const runtime = this.#runtime(id);
     let changed = false;
     if (row?.model && row.model !== runtime.model) {
-      await rt.setPiModel(pi, row.model);
+      await rt.setAgentModel(agent, row.model);
       runtime.model = row.model;
       changed = true;
     }
     if (row?.thinking && row.thinking !== runtime.thinkingLevel) {
-      await rt.setPiModel(pi, undefined, row.thinking);
+      await rt.setAgentModel(agent, undefined, row.thinking);
       runtime.thinkingLevel = row.thinking;
       changed = true;
     }
@@ -316,7 +315,7 @@ export class ConversationHost {
   beginBackgroundRun(id: string): string | undefined {
     const row = this.#store.conversation(id);
     const r = this.#runtimes.get(id);
-    if (this.#draining || !row || row.status === "archived" || !r?.pi?.running || r.process !== "ready" || this.isBusyForBackgroundClaim(id)) {
+    if (this.#draining || !row || row.status === "archived" || !r?.agent?.running || r.process !== "ready" || this.isBusyForBackgroundClaim(id)) {
       return undefined;
     }
     if (row.kind === "session" && !this.#turns.free(id, row.userId)) return undefined;
@@ -339,12 +338,12 @@ export class ConversationHost {
 
   /** The environment the conversation's live Pi child was started with; undefined when none runs. */
   launchEnv(id: string): Readonly<Record<string, string>> | undefined {
-    return this.#runtimes.get(id)?.pi?.running ? this.#runtimes.get(id)?.pi?.env : undefined;
+    return this.#runtimes.get(id)?.agent?.running ? this.#runtimes.get(id)?.agent?.env : undefined;
   }
 
   /** Process group ID of the conversation's live Pi child process (used to exclude it from archive external-proc checks). */
   pgid(id: string): number | undefined {
-    return this.#runtimes.get(id)?.pi?.running ? this.#runtimes.get(id)?.pi?.pid : undefined;
+    return this.#runtimes.get(id)?.agent?.running ? this.#runtimes.get(id)?.agent?.pid : undefined;
   }
 
   /**
@@ -362,9 +361,9 @@ export class ConversationHost {
       .then(async () => {
         // Draining (or retired) may have begun while it waited behind a turn.
         if (this.#draining || runtime.retired) return false;
-        const pi = await this.#ensure(id);
+        const agent = await this.#ensure(id);
         this.#touch(id);
-        await pi.call({ type: "prompt", message: slashCommand }, timeoutMs);
+        await agent.call({ type: "prompt", message: slashCommand }, timeoutMs);
         return true;
       })
       .finally(() => (runtime.pending -= 1));
@@ -382,7 +381,7 @@ export class ConversationHost {
     runtime.listeners.add(listener);
     return () => {
       runtime.listeners.delete(listener);
-      if (runtime.retired && !runtime.pi?.running && runtime.listeners.size === 0) this.#runtimes.delete(id);
+      if (runtime.retired && !runtime.agent?.running && runtime.listeners.size === 0) this.#runtimes.delete(id);
     };
   }
 
@@ -395,7 +394,7 @@ export class ConversationHost {
     listener(snap);
     return () => {
       runtime.listeners.delete(listener);
-      if (runtime.retired && !runtime.pi?.running && runtime.listeners.size === 0) this.#runtimes.delete(id);
+      if (runtime.retired && !runtime.agent?.running && runtime.listeners.size === 0) this.#runtimes.delete(id);
     };
   }
   snapshot(id: string, since?: { readonly seq: number; readonly entryId: string; readonly mediaRev?: number }): ServerMessage {
@@ -419,10 +418,6 @@ export class ConversationHost {
     this.broadcastDock(id);
   }
 
-  #recover = (id: string) => {
-    const claimed = new Set<string>();
-    return (raw: string, mode: "steer" | "follow_up") => convInput.recoverQueuedItem(this.#home, this.#store, id, raw, mode, claimed);
-  };
   async updateQueue(id: string, mutation: QueueMutation): Promise<{ ok: true; alreadySent: boolean; queue: QueuedMessage[]; removed?: QueuedMessage[] }> {
     if (this.#draining) throw refusalError(REFUSALS.restarting);
     const runtime = this.#runtime(id);
@@ -431,51 +426,35 @@ export class ConversationHost {
     runtime.pending += 1;
     const job = runtime.dispatch
       .then(async () => {
-        const pi = runtime.pi;
-        if (!pi?.running || !runState.isProcessReady(runtime.process)) {
-          const clearedKeys = runtime.queuedKeys;
+        const { agent } = runtime;
+        if (!agent?.running || !runState.isProcessReady(runtime.process)) {
+          const lost = runtime.queuedItems.map((item) => item.commandKey);
           runtime.queuedItems = [];
-          runtime.queuedKeys = [];
           runtime.queuedUnmarkedOwnerChats = 0;
-          this.#store.attention.releaseAnswerClaimsByKeys(clearedKeys, { silentChanged: true });
+          this.#store.attention.releaseAnswerClaimsByKeys(lost, { silentChanged: true });
           this.broadcastDock(id);
           return { ok: true as const, alreadySent: resolvedMutation.action !== "clear_all", queue: [] };
         }
-        runtime.mutatingQueue = true;
-        const epoch = runtime.stopEpoch;
         try {
-          const input = {
+          const unmarked = () => runtime.queuedItems.filter(isUnmarkedOwnerChat).length;
+          const before = unmarked();
+          const { alreadySent, withdrawn } = await executeQueueMutation({
             home: this.#home,
             store: this.#store,
-            pi,
+            agent,
             conversationId: id,
-            trackedItems: runtime.queuedItems,
+            queue: runtime,
             mutation: resolvedMutation,
             personOnly: true,
-            recover: this.#recover(id),
-            piQueue: () => runtime.piQueue,
-          };
-          const res = await executeQueueMutation({ ...input, stopped: () => runtime.stopEpoch !== epoch });
-          if (runtime.stopEpoch === epoch) {
-            runtime.queuedItems = res.queuedItems;
-            runtime.queuedKeys = res.queuedKeys;
-            runtime.queuedUnmarkedOwnerChats = Math.max(0, runtime.queuedUnmarkedOwnerChats + res.unmarkedOwnerChatsDelta);
-          } else {
-            runtime.queuedItems = [];
-            runtime.queuedKeys = [];
-            runtime.queuedUnmarkedOwnerChats = 0;
-          }
-          if (res.droppedKeys.length > 0) this.#store.attention.releaseAnswerClaimsByKeys(res.droppedKeys, { silentChanged: true });
-          rt.bindQueueMutationRuns(runtime, this.#store, id, res.startedItems, runtime.stopEpoch === epoch ? res.queuedItems : [], () =>
-            this.#hooks.runningChanged?.(id),
+          });
+          runtime.queuedUnmarkedOwnerChats = Math.max(0, runtime.queuedUnmarkedOwnerChats + unmarked() - before);
+          this.#store.attention.releaseAnswerClaimsByKeys(
+            withdrawn.map((item) => item.commandKey),
+            { silentChanged: true },
           );
-          applyStartedQueueItemsToAttention(this.#store.attention, id, res.startedItems, runtime.appliedAttentionKeys, (k) =>
-            this.#store.commandMetaBatch([k]).get(k),
-          );
-          const removed = res.removed ? { removed: res.removed } : {};
-          return { ok: true as const, alreadySent: res.alreadySent, queue: toPublicQueue(runtime.queuedItems), ...removed };
+          const removed = resolvedMutation.action === "clear_all" ? { removed: toPublicQueue(withdrawn) } : {};
+          return { ok: true as const, alreadySent, queue: toPublicQueue(runtime.queuedItems), ...removed };
         } finally {
-          runtime.mutatingQueue = false;
           this.broadcastDock(id);
         }
       })
@@ -628,8 +607,8 @@ export class ConversationHost {
 
   /** Entry ids in Pi's own session (the source the projection follows), for reconciliation checks. */
   async sessionEntryIds(id: string): Promise<string[]> {
-    const pi = await this.#ensure(id, false);
-    const data = await pi.call<{ entries: { id: string }[] }>({ type: "get_entries" });
+    const agent = await this.#ensure(id, false);
+    const data = await agent.call({ type: "get_entries" });
     return data.entries.map((entry) => entry.id);
   }
 
@@ -655,10 +634,10 @@ export class ConversationHost {
     clearTimeout(runtime.idleTimer);
     this.#liveCoalescer.clear(id);
     await runtime.closing;
-    const pi = runtime.pi;
-    if (pi?.running) {
-      await rt.closeRuntimePi(runtime, pi);
-      if (pi.running) pi.kill("SIGKILL");
+    const agent = runtime.agent;
+    if (agent?.running) {
+      await rt.closeAgent(runtime, agent);
+      if (agent.running) agent.kill("SIGKILL");
     }
     const hadActive = Boolean(runState.takeActiveRunForExit(runtime.runs));
     rt.clearRuntimeForExit(runtime);
@@ -674,7 +653,7 @@ export class ConversationHost {
    */
   async recycle(id: string): Promise<boolean> {
     const runtime = this.#runtimes.get(id);
-    if (!runtime?.pi?.running) {
+    if (!runtime?.agent?.running) {
       // A child being started may have read its launch settings already: it relaunches once it is between turns.
       if (runtime?.starting === undefined) return true;
       runtime.stale = true;
@@ -683,7 +662,7 @@ export class ConversationHost {
     runtime.stale = !rt.isReclaimable(runtime);
     if (runtime.stale) return false;
     clearTimeout(runtime.idleTimer);
-    await rt.closeRuntimePi(runtime, runtime.pi);
+    await rt.closeAgent(runtime, runtime.agent);
     return true;
   }
 
@@ -694,7 +673,7 @@ export class ConversationHost {
   }
 
   /** For tests: kill the conversation's process group without any cleanup. */
-  kill = (id: string): void => this.#runtimes.get(id)?.pi?.kill("SIGKILL");
+  kill = (id: string): void => this.#runtimes.get(id)?.agent?.kill("SIGKILL");
 
   /** Refuses new commands from now on (the first step of a shutdown); an update's hold can be lifted again. */
   beginDrain(on = true): void {
@@ -721,16 +700,16 @@ export class ConversationHost {
       [...this.#runtimes.values()].map(async (runtime) => {
         await within(runtime.starting);
         await within(runtime.dispatch);
-        const pi = runtime.pi;
-        if (!pi?.running) return;
+        const agent = runtime.agent;
+        if (!agent?.running) return;
         // Listen before asking: the settle may arrive in the same chunk as the state reply.
         const settleAbort = new AbortController();
-        const settled = pi.settled(Math.max(1, left()), settleAbort.signal).catch(() => undefined);
-        const state = await within(pi.getState());
+        const settled = agent.settled(Math.max(1, left()), settleAbort.signal).catch(() => undefined);
+        const state = await within(agent.getState());
         if (state?.isStreaming || state?.isCompacting || (state?.pendingMessageCount ?? 0) > 0) await within(settled);
         else settleAbort.abort();
         await within(runtime.sync);
-        await pi.stop();
+        await agent.stop();
       }),
     );
     await this.#fileScanner.close(Math.min(2_000, Math.max(200, left())));
@@ -764,7 +743,7 @@ export class ConversationHost {
     if (stopEpoch !== undefined && stopEpoch !== runtime.stopEpoch) return failCancelled();
     if (prepared?.onlyIfRunning && !runState.hasActiveRun(runtime.runs)) return failNotRunning();
     // Aborting an idle/stopped conversation never spawns a new Pi process; the stop still cancels open question/update.
-    if (command.type === "abort" && !runtime.pi?.running && !runtime.starting) {
+    if (command.type === "abort" && !runtime.agent?.running && !runtime.starting) {
       this.#store.attention.resolveConversation(id, "cancelled", "stop", (r) => r.kind === "question" || r.kind === "update");
       this.#store.setCommandState(key, "sent");
       return { t: "ack", key, status: "accepted" };
@@ -789,9 +768,9 @@ export class ConversationHost {
     };
     const refused = session && !runState.hasActiveRun(runtime.runs) ? await slot() : undefined;
     if (refused) return refused;
-    let pi: PiProcess;
+    let agent: AgentProcess;
     try {
-      pi = await this.#ensure(id, command.type !== "abort"); // Stop is for the child there is
+      agent = await this.#ensure(id, command.type !== "abort"); // Stop is for the child there is
     } catch (error) {
       // Pi never got it: nothing ran.
       releaseClaim();
@@ -808,7 +787,7 @@ export class ConversationHost {
     try {
       // Pi's own state decides how to hand it over: a steer or follow-up sent to an idle Pi would only be queued and
       // never start, so it becomes a prompt; a prompt while busy waits for the run (followUp).
-      const busy = command.type !== "abort" && (await pi.getState()).isStreaming;
+      const busy = command.type !== "abort" && (await agent.getState()).isStreaming;
       if (prepared?.onlyIfRunning && !busy && !runState.hasActiveRun(runtime.runs)) return failNotRunning();
       // Its run settled while this got here: it starts one after all, so it needs a slot too.
       const late = session && !busy && !runtime.slotHeld && !runState.hasActiveRun(runtime.runs) ? await slot() : undefined;
@@ -825,13 +804,10 @@ export class ConversationHost {
       let disposition: string | undefined;
       let dropped: QueuedMessage[] | undefined;
       if (command.type === "abort") {
-        dropped = await rt.clearQueueAndCancelForAbort(runtime, this.#store, pi, id, this.#options.stopTimeoutMs, this.#recover(id), () =>
-          this.broadcastDock(id),
-        );
+        dropped = await rt.clearQueueAndCancelForAbort(runtime, this.#store, agent, id, this.#options.stopTimeoutMs, () => this.broadcastDock(id));
       } else {
-        // One prompt RPC: Pi decides idle vs busy when it handles it (a separate steer could arrive just after the run
+        // One prompt: the agent decides idle vs busy when it handles it (a separate steer could arrive just after the run
         // settled and only be queued). Idle: it starts a run; busy: steered into it or queued after it.
-        const streamingBehavior = command.type === "steer" ? "steer" : "followUp";
         const deliveredStopEpoch = stopEpoch ?? runtime.stopEpoch;
         // Stop may have come in while this was starting Pi or asking its state: checked again right before the hand-off.
         if (stopEpoch !== undefined && stopEpoch !== runtime.stopEpoch) {
@@ -842,10 +818,11 @@ export class ConversationHost {
         const images = loadPiImagesForFiles(this.#home, prepared!.files ?? []);
         const tracked = runtime.handoff.item(key) ?? Handoff.track(key, command, prepared!, actor.kind === "owner" && !actor.continuation && Boolean(client));
         const sentDuringRunId = promptRunId ? undefined : runState.activeRunOf(runtime.runs)?.id;
-        const sentAgainst = rt.sendInFlight(runtime, tracked, promptRunId, sentDuringRunId);
+        rt.sendInFlight(runtime, tracked, promptRunId, sentDuringRunId);
         try {
-          const body = { type: "prompt", message: tracked.rawMessage, ...(images.length > 0 ? { images } : {}), streamingBehavior } as const;
-          disposition = await pi.prompt(body, () => runtime.stopEpoch === deliveredStopEpoch, this.#options.compactionWaitMs);
+          const queue = { id: tracked.id, mode: agentMode(tracked.mode) };
+          const body = { type: "prompt", message: tracked.rawMessage, ...(images.length > 0 ? { images } : {}), queue } as const;
+          disposition = await agent.prompt(body, () => runtime.stopEpoch === deliveredStopEpoch, this.#options.compactionWaitMs);
         } finally {
           promptRunId = promptRunId ?? runtime.inFlightPromptRunId;
           rt.clearInFlight(runtime);
@@ -870,9 +847,9 @@ export class ConversationHost {
         if (disposition === undefined) {
           return failCancelled();
         }
-        // If a Stop arrived while this prompt RPC was in flight and Pi queued it, drop it cleanly instead of recording sent/queued.
+        // If a Stop arrived while this prompt was in flight and the agent queued it, drop it cleanly instead of recording sent/queued.
         if (disposition === "queued" && runtime.stopEpoch !== deliveredStopEpoch) {
-          await pi.call({ type: "clear_queue" }).catch(() => undefined);
+          await agent.call({ type: "clear_queue" }).catch(() => undefined);
           runtime.queuedItems = [];
           runtime.queuedUnmarkedOwnerChats = 0;
           return failCancelled(disposition);
@@ -881,13 +858,8 @@ export class ConversationHost {
         const writesPast = disposition === "queued" && this.#asks.waiting(id) && personWrites(prepared!);
         if (writesPast && markAttentionKeyApplied(runtime.appliedAttentionKeys, key))
           applyInputToAttention(this.#store.attention, { conversationId: id, commandKey: key, origin: "owner", intent: prepared!.intent });
-        if (disposition === "queued") {
-          runtime.queuedKeys.push(key);
-          if (prepared!.origin === "owner" && prepared!.intent === "chat" && !prepared!.rawMessage.includes("<!--gooko:cmd")) {
-            runtime.queuedUnmarkedOwnerChats += 1;
-          }
-          if (rt.settleQueuedPrompt(runtime, tracked, sentAgainst)) this.broadcastDock(id);
-        }
+        if (disposition === "queued" && prepared!.origin === "owner" && prepared!.intent === "chat" && !prepared!.rawMessage.includes("<!--gooko:cmd"))
+          runtime.queuedUnmarkedOwnerChats += 1;
       }
       this.#store.setCommandState(key, "sent", undefined, disposition);
       // A message the owner (or the first-message sender) handed over replaces a first message left unsent.
@@ -904,20 +876,17 @@ export class ConversationHost {
       if (command.type !== "abort" && !released && !hasHandoff && !runState.hasStreamingRun(runtime.runs) && this.#store.attention.hasOpen(id))
         this.broadcastDock(id);
       // Pi answered with an error: refused. The child died or did not answer: we cannot tell whether it ran.
-      const refused = pi.running && !/did not answer/.test(String(error));
+      const refused = agent.running && !/did not answer/.test(String(error));
       // Stop means stop: a child that does not answer it is ended, or the run would show as running until a restart.
-      if (command.type === "abort" && !refused && pi.running) {
+      if (command.type === "abort" && !refused && agent.running) {
         // What was still queued is dropped with it: cancelled, never reported as interrupted later.
-        const droppedKeys = this.#runtime(id)
-          .queuedItems.map((queued) => queued.commandKey)
-          .filter(Boolean);
+        const droppedKeys = runtime.queuedItems.map((queued) => queued.commandKey);
         for (const k of droppedKeys) this.#store.setCommandState(k, "cancelled");
         runtime.queuedItems = [];
-        runtime.queuedKeys = [];
         runtime.queuedUnmarkedOwnerChats = 0;
         this.#store.attention.releaseAnswerClaimsByKeys(droppedKeys, { silentChanged: true });
         this.#store.attention.resolveConversation(id, "cancelled", "stop", (r) => r.kind === "question" || r.kind === "update");
-        pi.kill("SIGKILL");
+        agent.kill("SIGKILL");
       }
       const detail = errorText(error, client?.language);
       const replyError = refused ? detail : pick(REFUSALS.lostAgent(detail), client?.language);
@@ -944,9 +913,9 @@ export class ConversationHost {
   async #reclaim(id: string): Promise<boolean> {
     const runtime = this.#runtimes.get(id);
     if (!runtime) return false;
-    const pi = runtime.pi;
-    if (!pi || !rt.isReclaimable(runtime) || this.#draining) return false;
-    await rt.closeRuntimePi(runtime, pi);
+    const agent = runtime.agent;
+    if (!agent || !rt.isReclaimable(runtime) || this.#draining) return false;
+    await rt.closeAgent(runtime, agent);
     return true;
   }
 
@@ -955,7 +924,7 @@ export class ConversationHost {
     const decide = async () => {
       const limit = this.#options.maxProcesses ?? 8;
       // Count only live or explicitly admitted slots so concurrent callers waiting on #makeRoom do not block each other.
-      const alive = [...this.#runtimes.entries()].filter(([id, r]) => id !== except && (r.pi?.running || this.#admitted.has(id)) && !r.closing);
+      const alive = [...this.#runtimes.entries()].filter(([id, r]) => id !== except && (r.agent?.running || this.#admitted.has(id)) && !r.closing);
       if (alive.length < limit) {
         this.#admitted.add(except);
         return;
@@ -1014,10 +983,10 @@ export class ConversationHost {
     this.#broadcast(id, (epoch, seq) => ({ t: "live", conversation: id, epoch, seq, event: { type: "gooko_dock", dock } }));
   }
 
-  #ensure(id: string, refresh = true): Promise<PiProcess> {
+  #ensure(id: string, refresh = true): Promise<AgentProcess> {
     const runtime = this.#runtime(id);
     if (refresh && rt.isOutdated(runtime)) return rt.stopOutdated(runtime).then((stopped) => this.#ensure(id, stopped));
-    if (runState.isProcessReady(runtime.process) && runtime.pi?.running) return Promise.resolve(runtime.pi);
+    if (runState.isProcessReady(runtime.process) && runtime.agent?.running) return Promise.resolve(runtime.agent);
     if (this.#draining) return Promise.reject(refusalError(REFUSALS.restarting));
     // The old process is still stopping: never two children for one conversation.
     if (runtime.closing !== undefined) return runtime.closing.then(() => this.#ensure(id));
@@ -1027,7 +996,7 @@ export class ConversationHost {
     return runtime.starting;
   }
 
-  async #start(id: string): Promise<PiProcess> {
+  async #start(id: string): Promise<AgentProcess> {
     const row = this.#store.conversation(id);
     if (!row) throw refusalError(REFUSALS.noConversation(id));
     const runtime = this.#runtime(id);
@@ -1060,25 +1029,19 @@ export class ConversationHost {
       writeFileSync(appendFile, launch.appendSystemPrompt);
     } catch (error) {
       this.#admitted.delete(id);
-      runtime.process = runtime.pi?.running ? prevProcess : "none";
+      runtime.process = runtime.agent?.running ? prevProcess : "none";
       throw error;
     }
-    const [provider, ...modelRest] = (row.model ?? this.#options.model).split("/");
-    const model = modelRest.join("/");
-    const current = () => runtime.pi === pi;
-    const pi: PiProcess = new PiProcess({
-      args: [
-        "--session-dir",
+    const current = () => runtime.agent === agent;
+    const agent: AgentProcess = new AgentProcess({
+      agent: {
+        ...launch.agent,
         sessionDir,
-        ...(row.sessionFile ? ["--session", row.sessionFile] : []),
-        ...launch.args,
-        "-e",
-        BRIDGE,
-        "--append-system-prompt",
-        appendFile,
-        ...(row.sessionFile ? [] : ["--provider", provider!, "--model", model]),
-        ...(row.sessionFile || !row.thinking ? [] : ["--thinking", row.thinking]),
-      ],
+        appendSystemPrompt: appendFile,
+        ...(row.sessionFile
+          ? { sessionFile: row.sessionFile }
+          : { model: row.model ?? this.#options.model, ...(row.thinking ? { thinking: row.thinking as ThinkingLevel } : {}) }),
+      },
       cwd: row.cwd,
       env: {
         PATH: process.env.PATH ?? "/usr/bin:/bin",
@@ -1094,16 +1057,12 @@ export class ConversationHost {
         ...this.#options.env,
       },
       ...(this.#options.prepare ? { prepare: this.#options.prepare } : {}),
-      onDialog: async (request) => {
-        if (!current() || !pi.running || request.method !== "input" || !request.title.startsWith("gooko:")) return { cancelled: true };
-        const method = request.title.slice("gooko:".length);
-        const convRow = this.#store.conversation(id) ?? row;
-        if (!this.#hooks.dialog) return { cancelled: true };
+      onHostCall: async (method, payload) => {
+        if (!current() || !this.#hooks.dialog) return undefined;
         try {
-          const payload = request.placeholder ? (JSON.parse(request.placeholder) as unknown) : null;
-          return { value: JSON.stringify((await this.#hooks.dialog(convRow, method, payload)) ?? null) };
+          return (await this.#hooks.dialog(this.#store.conversation(id) ?? row, method, payload)) ?? null;
         } catch (error) {
-          return { value: JSON.stringify({ error: error instanceof Error ? error.message : String(error) }) };
+          return { error: error instanceof Error ? error.message : String(error) };
         }
       },
       onExit: () => {
@@ -1138,15 +1097,13 @@ export class ConversationHost {
         if (row.kind !== "run") this.listChanged();
       },
       // What Gooko's extensions report on their own (a compaction or summary that failed) goes to the server log.
-      onUiEvent: (request) => {
-        if (current() && request.method === "notify" && typeof request.message === "string" && request.message.startsWith("gooko:")) {
-          console.error(`${new Date().toISOString()} ${id} ${request.message.slice("gooko:".length)}`);
-        }
+      onLog: (line) => {
+        if (current()) console.error(`${new Date().toISOString()} ${id} ${line}`);
       },
     });
     let startCompacting: boolean | undefined;
     const deduped = dedupeExtensionErrors((event) => current() && this.#onEvent(id, event));
-    pi.onEvent((event) => {
+    agent.onEvent((event) => {
       if (!current()) return;
       if (runtime.process === "starting") {
         if (event.type === "compaction_start") startCompacting = true;
@@ -1163,11 +1120,11 @@ export class ConversationHost {
       }
       deduped(event);
     });
-    const previous = runtime.pi;
-    runtime.pi = pi;
+    const previous = runtime.agent;
+    runtime.agent = agent;
     runtime.signIns = this.#signIns;
     try {
-      const state: RpcSessionState = await pi.start();
+      const state = await agent.start();
       runtime.model = state.model ? `${state.model.provider}/${state.model.id}` : undefined;
       runtime.thinkingLevel = state.thinkingLevel;
       if (state.isStreaming) {
@@ -1175,31 +1132,31 @@ export class ConversationHost {
         this.#hooks.runningChanged?.(id);
       }
       // A model chosen while the conversation was not running (or for a resumed session file).
-      if (!state.isStreaming) await this.#applyModel(id, pi).catch((error) => console.error(`model of ${id}:`, error));
+      if (!state.isStreaming) await this.#applyModel(id, agent).catch((error) => console.error(`model of ${id}:`, error));
       if (state.sessionFile && state.sessionFile !== row.sessionFile) this.#store.setSessionFile(id, state.sessionFile);
       // Anything Pi stored that the projection has not seen (a crash between the two) is copied in first.
       await this.#queueSync(id);
       const messages = interruptUndelivered(this.#store, id, this.#inFlight);
       if (messages.length) this.#broadcast(id, (epoch, seq) => ({ t: "live", conversation: id, epoch, seq, event: { type: "gooko_interrupted", messages } }));
-      if (!pi.running || !current()) throw refusalError(REFUSALS.startExited(id));
+      if (!agent.running || !current()) throw refusalError(REFUSALS.startExited(id));
       runtime.process = (startCompacting ?? Boolean(state.isCompacting)) ? "compacting" : "ready";
       this.#touch(id);
       this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
-      return pi;
+      return agent;
     } catch (error) {
       this.#admitted.delete(id);
       if (current()) {
-        runtime.pi = previous?.running ? previous : undefined;
+        runtime.agent = previous?.running ? previous : undefined;
         runtime.process = previous?.running ? prevProcess : "none";
         if (!previous?.running && runState.takeActiveRunForExit(runtime.runs)) this.#hooks.runningChanged?.(id);
       }
-      pi.kill("SIGKILL");
+      agent.kill("SIGKILL");
       this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
       throw error;
     }
   }
 
-  #onEvent(id: string, event: PiEvent): void {
+  #onEvent(id: string, event: AgentEvent): void {
     const runtime = this.#runtime(id);
     this.#touch(id);
     if (event.type === "extension_error") {
@@ -1256,7 +1213,6 @@ export class ConversationHost {
           if (rt.promoteInFlightOnSettle(runtime, this.#store, id, settledRun.id)) this.#hooks.runningChanged?.(id);
           this.#turns.wake();
           const conv = this.#store.conversation(id);
-          runtime.queuedKeys = [];
           const dockDirty = runtime.queuedItems.length > 0;
           if (dockDirty) runtime.queuedItems = [];
           const abortedBy = settledRun.abortedBy;
@@ -1282,7 +1238,7 @@ export class ConversationHost {
               if (conv && conv.kind !== "run" && abortedBy?.kind !== "owner") this.#store.setUnread(id, true);
               const activeRun = runState.activeRunOf(runtime.runs);
               const activeKeys = activeRun ? this.#store.commandsForRun(activeRun.id).map((c) => c.key) : [];
-              const keepKeys = new Set([...this.#inFlight, ...runtime.queuedKeys, ...activeKeys]);
+              const keepKeys = new Set([...this.#inFlight, ...runtime.queuedItems.map((item) => item.commandKey), ...activeKeys]);
               const releasedClaims = this.#store.attention.releaseAnswerClaimsForConversation(id, keepKeys, { silentChanged: true });
               const streamingNow = runState.hasStreamingRun(runtime.runs);
               if (!streamingNow) runtime.draft = rt.emptyDraft();
@@ -1332,10 +1288,10 @@ export class ConversationHost {
         this.#broadcast(id, (epoch, seq) => ({ t: "state", conversation: id, epoch, seq, state: this.#state(runtime) }));
       });
     }
-    if (event.type === "queue_update") runtime.piQueue = { steering: [...event.steering], followUp: [...event.followUp] };
-    if (event.type === "queue_update" && !runtime.mutatingQueue) {
-      rt.adoptQueueUpdate(runtime, this.#store, event.steering, event.followUp, this.#recover(id), () => this.#hooks.runningChanged?.(id));
+    if (event.type === "queue_update") {
+      rt.adoptQueueUpdate(runtime, this.#store, event.waiting, () => this.#hooks.runningChanged?.(id));
       this.broadcastDock(id);
+      return;
     }
     const next = reduceLiveDraft(runtime.draft, event);
     if (event.type === "tool_execution_update" && !toolTailDue(runtime, next)) {
@@ -1354,12 +1310,12 @@ export class ConversationHost {
   /** Copies new session entries into the projection (in order, once each) and broadcasts them. Returns added entry ids. */
   #queueSync(id: string): Promise<Set<string> | null> {
     const runtime = this.#runtime(id);
-    const pi = runtime.pi;
+    const agent = runtime.agent;
     const job = runtime.sync
       .then(async () => {
-        if (!pi?.running || runtime.pi !== pi) return null;
-        const entries = await readPiEntries(pi, this.#store.lastPiEntryId(id));
-        if (runtime.pi !== pi) return null;
+        if (!agent?.running || runtime.agent !== agent) return null;
+        const entries = await readAgentEntries(agent, this.#store.lastPiEntryId(id));
+        if (runtime.agent !== agent) return null;
         const known = this.#store.knownEntryIds(
           id,
           entries.map((entry) => entry.id),
@@ -1384,13 +1340,13 @@ export class ConversationHost {
           const entry = projected[i]!;
           const rawRole = (added[i]?.entry as { message?: { role?: string } } | undefined)?.message?.role;
           // A Pi started meanwhile (or Run N+1 already streaming while Run N settles) has a draft of its own.
-          if (rawRole === "assistant" && runtime.pi === pi && !(runState.hasSettlingRun(runtime.runs) && runState.hasStreamingRun(runtime.runs))) {
+          if (rawRole === "assistant" && runtime.agent === agent && !(runState.hasSettlingRun(runtime.runs) && runState.hasStreamingRun(runtime.runs))) {
             runtime.draft = { parts: runningParts(runtime.draft.parts) };
           }
           if (rawRole === "user") users += 1;
           this.#broadcast(id, (epoch, seq) => ({ t: "entry", conversation: id, epoch, seq, entry }));
         }
-        if (users > 0 && runtime.pi === pi && runtime.handoff.landed(users)) this.broadcastDock(id);
+        if (users > 0 && runtime.agent === agent && runtime.handoff.landed(users)) this.broadcastDock(id);
         const conversation = added.length && this.#hooks.stored ? this.#store.conversation(id) : undefined;
         if (conversation)
           this.#hooks.stored!(

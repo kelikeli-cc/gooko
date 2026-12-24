@@ -12,7 +12,7 @@ import {
   ensureNoBrowserShimDir,
   listMcpServers,
   mcpConfigPath,
-  mcpLaunchArgs,
+  mcpSetup,
   parseCodexTomlMcp,
   parseMcpImport,
   parseProbeMcpJson,
@@ -147,12 +147,12 @@ test("mcp: save, toggle, role scopes, launch args, and collision validation", as
       slack: { main: true, session: false, run: false },
       "my-jira": { main: true, session: true, run: false },
     };
-    assert.deepEqual(mcpLaunchArgs(home, "main", scopes), []);
-    assert.deepEqual(mcpLaunchArgs(home, "session", scopes), ["--exclude-tools", "mcp__slack__*"]);
-    assert.deepEqual(mcpLaunchArgs(home, "run", scopes), ["--no-mcp"]);
+    assert.deepEqual(mcpSetup(home, "main", scopes), {});
+    assert.deepEqual(mcpSetup(home, "session", scopes), { withoutTools: ["mcp__slack__*"] });
+    assert.deepEqual(mcpSetup(home, "run", scopes), { mcp: false });
 
     // Enable my-jira for run -> slack excluded, my_jira allowed
-    assert.deepEqual(mcpLaunchArgs(home, "run", { ...scopes, "my-jira": { main: true, session: true, run: true } }), ["--exclude-tools", "mcp__slack__*"]);
+    assert.deepEqual(mcpSetup(home, "run", { ...scopes, "my-jira": { main: true, session: true, run: true } }), { withoutTools: ["mcp__slack__*"] });
 
     assert.equal(toggleMcpServer(home, "slack", false), true);
     assert.equal(listMcpServers(home, scopes).find((s) => s.name === "slack")?.enabled, false);

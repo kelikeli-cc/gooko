@@ -125,6 +125,21 @@ export interface Watched {
   readonly storedFirst: boolean;
 }
 
+/** Commands that ran side by side end in the order the machine happened to finish them: those ends are put in one order. */
+function calmEnds(events: readonly string[]): string[] {
+  const isEnd = (line: string) => line.startsWith('live {"type":"tool_execution_end"');
+  const out: string[] = [];
+  let ends: string[] = [];
+  for (const line of [...events, ""]) {
+    if (isEnd(line)) ends.push(line);
+    else {
+      out.push(...ends.sort(), line);
+      ends = [];
+    }
+  }
+  return out.slice(0, -1);
+}
+
 export function watchedOf(frames: readonly ServerMessage[], normal: Normalizer): Watched {
   const events: string[] = [];
   const docks: string[] = [];
@@ -169,7 +184,7 @@ export function watchedOf(frames: readonly ServerMessage[], normal: Normalizer):
     }
   }
   flush();
-  return { events, docks, storedFirst };
+  return { events: calmEnds(events), docks, storedFirst };
 }
 
 type Block = Json & { type?: string; text?: string; cache_control?: unknown };

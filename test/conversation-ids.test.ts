@@ -36,12 +36,12 @@ test("a colon id is refused where it would name a folder or a TMPDIR", (t) => {
   assert.throws(() => store.upsertConversation({ ...row, id: `main:${TEST_USER}` }), /Not a conversation id/);
   store.upsertConversation({ ...row, id: mainOf(TEST_USER) });
   assert.equal(materializeAttachmentForPi(home, "main:u1", "a".repeat(64), "a.png"), undefined);
-  assert.throws(() => withScratch(home, "main:u1", { args: [], appendSystemPrompt: "" }), /would put ":" in TMPDIR/);
+  assert.throws(() => withScratch(home, "main:u1", { agent: {}, appendSystemPrompt: "" }), /would put ":" in TMPDIR/);
   assert.ok(!existsSync(join(home.sessionsDir, "main:u1")), "nothing made before refusing");
-  const launch = withScratch(home, mainOf(TEST_USER), { args: [], appendSystemPrompt: "" });
+  const launch = withScratch(home, mainOf(TEST_USER), { agent: {}, appendSystemPrompt: "" });
   assert.equal(launch.env.TMPDIR, join(home.sessionsDir, mainOf(TEST_USER), "tmp"));
   assert.throws(
-    () => withScratch({ ...home, root: "/tmp/a:b", sessionsDir: "/tmp/a:b/sessions" }, mainOf(TEST_USER), { args: [], appendSystemPrompt: "" }),
+    () => withScratch({ ...home, root: "/tmp/a:b", sessionsDir: "/tmp/a:b/sessions" }, mainOf(TEST_USER), { agent: {}, appendSystemPrompt: "" }),
     /GOOKO_HOME/,
   );
   assert.throws(

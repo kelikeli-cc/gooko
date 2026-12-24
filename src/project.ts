@@ -8,8 +8,9 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
 
 export interface ProjectResources {
-  /** Pi CLI arguments: `--no-approve`, `--skill <dir>`..., `--prompt-template <dir>`... */
-  readonly args: string[];
+  /** Its directories with skills, and with prompt templates. */
+  readonly skills: readonly string[];
+  readonly prompts: readonly string[];
   /** Text to append to Gooko's system-prompt file (the repository's `.pi/APPEND_SYSTEM.md`). */
   readonly appendSystemPrompt?: string;
   /** For the session panel: what was loaded and what was refused. */
@@ -23,7 +24,7 @@ const REFUSED = [".pi/extensions", ".pi/settings.json", ".pi/mcp.json", ".pi/SYS
 const isDir = (path: string) => existsSync(path) && statSync(path).isDirectory();
 
 export function projectResources(cwd: string): ProjectResources {
-  const args = ["--no-approve"];
+  const skills: string[] = [];
   const loaded: string[] = [];
   const seen = new Set<string>();
   for (const dir of SKILL_DIRS.map((relative) => join(cwd, relative))) {
@@ -31,19 +32,16 @@ export function projectResources(cwd: string): ProjectResources {
     const real = realpathSync(dir);
     if (seen.has(real)) continue;
     seen.add(real);
-    args.push("--skill", dir);
+    skills.push(dir);
     loaded.push(dir);
   }
-  const prompts = join(cwd, ".pi", "prompts");
-  if (isDir(prompts)) {
-    args.push("--prompt-template", prompts);
-    loaded.push(prompts);
-  }
+  const prompts = [join(cwd, ".pi", "prompts")].filter(isDir);
+  loaded.push(...prompts);
   const appendPath = join(cwd, ".pi", "APPEND_SYSTEM.md");
   const appendSystemPrompt = readInside(cwd, appendPath, 64 * 1024);
   if (appendSystemPrompt) loaded.push(appendPath);
   const refused = REFUSED.map((relative) => join(cwd, relative)).filter((path) => existsSync(path));
-  return { args, appendSystemPrompt, loaded, refused };
+  return { skills, prompts, appendSystemPrompt, loaded, refused };
 }
 
 /** A regular file inside the checkout (after symlinks) and not larger than `maxBytes`; otherwise undefined. */

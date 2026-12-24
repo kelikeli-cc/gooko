@@ -3,10 +3,10 @@
 // chose, for the project or for all of theirs, that PRs are followed without asking (`auto`): Gooko then takes it up
 // itself once the turn ends, and the agent only has to know not to ask.
 
-import { defineTool, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import type { HostCall } from "./host.ts";
 
-type HostCall = <T>(ctx: ExtensionContext, method: string, payload: unknown) => Promise<T | undefined>;
 type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
 
 const ASK =
@@ -29,8 +29,8 @@ export function createPrFollowTools(host: HostCall, json: JsonWrap, auto = false
       parameters: Type.Object({
         pr: Type.Optional(Type.String({ description: "The pull request's address, such as https://github.com/acme/app/pull/7" })),
       }),
-      async execute(_id, params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "follow_pr", params.pr ? { pr: params.pr } : {}));
+      async execute(_id, params) {
+        return json(await host("follow_pr", params.pr ? { pr: params.pr } : {}));
       },
     }),
     defineTool({
@@ -42,9 +42,9 @@ export function createPrFollowTools(host: HostCall, json: JsonWrap, auto = false
       parameters: Type.Object({
         pr: Type.Optional(Type.String({ description: "The pull request's address, such as https://github.com/acme/app/pull/7" })),
       }),
-      async execute(_id, params, _signal, _onUpdate, ctx) {
+      async execute(_id, params) {
         // Given, even blank: a blank address stops nothing (only leaving it out stops every PR).
-        return json(await host(ctx, "unfollow_pr", params.pr === undefined ? {} : { pr: params.pr }));
+        return json(await host("unfollow_pr", params.pr === undefined ? {} : { pr: params.pr }));
       },
     }),
   ];

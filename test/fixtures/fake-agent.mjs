@@ -1,13 +1,13 @@
-// A scripted stand-in for `pi --mode rpc` (test/host-runtime.test.ts): the JSONL protocol, no model. The prompt text
+// A scripted stand-in for the agent's process (test/host-runtime.test.ts): what src/agent/channel.ts says, no model. The prompt text
 // says what the run does: "hold" keeps it running until abort, "crash" exits mid-run, "hang" keeps it running and never answers Stop,
-// "compact" is followed by a compaction like the long-term memory's (Pi refuses prompts until it ends; "compact forever":
+// "compact" is followed by a compaction like the long-term memory's (no prompt is taken until it ends; "compact forever":
 // one that ends only when aborted), "refuse" is refused (as a missing API key would be), "at once" has the answer to
 // the prompt and the whole run leave in one write, as a run that ends at once is read.
 import { readFileSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 
-// The models it can use, read once at start like Pi's snapshot (FAKE_PI_MODELS_FILE: a JSON list; FAKE_PI_MODELS_MS: how long it takes to say them; FAKE_PI_SET_MODEL_MS: to take one).
-const models = process.env.FAKE_PI_MODELS_FILE ? JSON.parse(readFileSync(process.env.FAKE_PI_MODELS_FILE, "utf8")) : [{ provider: "test", id: "mock" }];
+// The models it can use, read once at start like the real one's snapshot (FAKE_AGENT_MODELS_FILE: a JSON list; FAKE_AGENT_MODELS_MS: how long it takes to say them; FAKE_AGENT_SET_MODEL_MS: to take one).
+const models = process.env.FAKE_AGENT_MODELS_FILE ? JSON.parse(readFileSync(process.env.FAKE_AGENT_MODELS_FILE, "utf8")) : [{ provider: "test", id: "mock" }];
 
 const entries = [];
 let streaming = false;
@@ -20,7 +20,8 @@ const endCompaction = (aborted) => {
   write({ type: "compaction_end", reason: "manual", aborted, willRetry: false });
 };
 let next = 0;
-const queue = { steering: [], followUp: [] };
+const queue = [];
+const waiting = () => queue.map(({ id, mode }) => ({ id, mode }));
 // Lines held back to leave in one write ("at once").
 let held;
 const write = (record) => {
@@ -41,8 +42,7 @@ const entry = (role, text) => {
 };
 const settle = (aborted = false) => {
   streaming = false;
-  queue.steering.length = 0;
-  queue.followUp.length = 0;
+  queue.length = 0;
   write({ type: "agent_end", messages: [] });
   write({ type: "agent_settled", aborted });
 };
@@ -66,12 +66,12 @@ const run = (message) => {
 };
 
 // How long it takes to say how it is (a slow start).
-const slow = Number(process.env.FAKE_PI_STATE_MS ?? 0);
+const slow = Number(process.env.FAKE_AGENT_STATE_MS ?? 0);
 
 function handle(command) {
   if (hung && (command.type === "clear_queue" || command.type === "abort")) return;
-  const reply = (data, extra = {}) =>
-    write({ id: command.id, type: "response", command: command.type, success: true, ...(data === undefined ? {} : { data }), ...extra });
+  const reply = (data) => write({ type: "response", id: command.id, data });
+  const refuse = (error) => write({ type: "response", id: command.id, error });
   switch (command.type) {
     case "get_state": {
       const state = {
@@ -80,24 +80,21 @@ function handle(command) {
         isStreaming: streaming,
         isCompacting: compacting,
         sessionFile: undefined,
-        pendingMessageCount: queue.steering.length + queue.followUp.length,
+        pendingMessageCount: queue.length,
       };
       return slow ? setTimeout(() => reply(state), slow) : reply(state);
     }
     case "set_model":
-      return setTimeout(() => reply(), Number(process.env.FAKE_PI_SET_MODEL_MS ?? 0));
+      return setTimeout(() => reply(), Number(process.env.FAKE_AGENT_SET_MODEL_MS ?? 0));
     case "get_entries": {
       const at = command.since ? entries.findIndex((e) => e.id === command.since) : -1;
-      if (command.since && at === -1) return write({ id: command.id, type: "response", command: "get_entries", success: false, error: "unknown entry" });
-      return reply({ entries: entries.slice(at + 1), leafId: entries.at(-1)?.id ?? null });
+      if (command.since && at === -1) return refuse("unknown entry");
+      return reply({ entries: entries.slice(at + 1) });
     }
     case "prompt": {
       if (command.message.startsWith("/")) return reply({ disposition: "handled" });
-      if (compacting) {
-        const error = "Cannot submit a prompt while compaction is in progress. Wait for compaction to finish and retry.";
-        return write({ id: command.id, type: "response", command: "prompt", success: false, error });
-      }
-      if (command.message.includes("refuse")) return write({ id: command.id, type: "response", command: "prompt", success: false, error: "No API key" });
+      if (compacting) return reply({ disposition: "compacting" });
+      if (command.message.includes("refuse")) return refuse("No API key");
       if (!streaming) {
         if (command.message.includes("at once")) held = [];
         reply({ disposition: "started" });
@@ -109,24 +106,29 @@ function handle(command) {
         }
         return;
       }
-      queue[command.streamingBehavior === "steer" ? "steering" : "followUp"].push(command.message);
-      write({ type: "queue_update", steering: [...queue.steering], followUp: [...queue.followUp] });
+      queue.push(command.queue);
+      write({ type: "queue_update", waiting: waiting() });
       return reply({ disposition: "queued" });
     }
     case "clear_queue": {
-      const data = { steering: [...queue.steering], followUp: [...queue.followUp] };
-      queue.steering.length = 0;
-      queue.followUp.length = 0;
-      write({ type: "queue_update", steering: [], followUp: [] });
-      return reply(data);
+      const withdrawn = waiting();
+      queue.length = 0;
+      write({ type: "queue_update", waiting: [] });
+      return reply({ withdrawn });
+    }
+    case "arrange_queue": {
+      const order = command.order.filter(({ id }) => queue.some((item) => item.id === id));
+      const withdrawn = waiting().filter(({ id }) => !order.some((item) => item.id === id));
+      queue.splice(0, queue.length, ...order);
+      return reply({ waiting: waiting(), withdrawn });
     }
     case "abort":
-      // Pi's abort ends a compaction too.
+      // Stop ends a compaction too.
       if (compacting) endCompaction(true);
       if (streaming) settle(true);
       return reply();
-    case "get_available_models":
-      return setTimeout(() => reply({ models }), Number(process.env.FAKE_PI_MODELS_MS ?? 0));
+    case "get_models":
+      return setTimeout(() => reply({ models }), Number(process.env.FAKE_AGENT_MODELS_MS ?? 0));
     default:
       return reply();
   }

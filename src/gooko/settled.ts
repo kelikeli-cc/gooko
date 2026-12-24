@@ -4,7 +4,6 @@ import { assistantSlugFromId } from "../assistant.ts";
 import type { SettledRun } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import type { PendingSecretRequest } from "../protocol.ts";
-import { resolveAssistantSender } from "../sender-tag.ts";
 import { settledReport } from "../sessions/result-cards.ts";
 import type { ConversationRow, NoteDetails, NotePriority, Store } from "../store.ts";
 import { evaluateAssistantSettlement, evaluateSessionSettlement, formatActorLabel } from "./helpers.ts";

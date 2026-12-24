@@ -1,7 +1,6 @@
-// Real Pi E2E for messages queued behind a running turn. Pi's RPC only takes `prompt` with a streaming behavior and
-// `clear_queue`, and reports its queue as plain strings (`queue_update`); src/conversation-queue.ts keeps each item's
-// id, mode and sender by matching those strings. test/queue.test.ts and test/models/message-queue.tear.ts check that
-// logic against a stand-in for Pi; this checks it against the Pi that is installed.
+// Real Pi E2E for messages queued behind a running turn. The server names each by an id
+// and the agent tells which of them still wait (`queue_update`, `arrange_queue`). test/queue.test.ts and
+// test/models/message-queue.tear.ts check each side without the other; this checks both together.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -91,7 +90,7 @@ test("real Pi E2E queue: a skill command queued behind a turn is the person's on
   const skills = mkdtempSync(join(tmpRoot(), "gooko-e2e-skills-"));
   mkdirSync(join(skills, "foo"));
   writeFileSync(join(skills, "foo", "SKILL.md"), "---\nname: foo\ndescription: Does foo things\n---\n\nFOO SKILL BODY\n");
-  const pi = await realPi("queue-skill", [], { args: ["--skill", skills] });
+  const pi = await realPi("queue-skill", [], { skills: [skills] });
   const { host, store, conv } = pi;
   const docks = () => pi.live<{ type: "gooko_dock"; dock: { queue: QueueEvent["queue"] } }>("gooko_dock");
   const queue = () => docks().at(-1)?.dock.queue ?? [];

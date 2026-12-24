@@ -1,9 +1,11 @@
 // Size fitting for projected entries, pages, anchor windows, live drafts, live events, and interrupted messages.
 import { randomUUID } from "node:crypto";
-import type { JsonAgentSessionEvent } from "@earendil-works/pi-coding-agent";
+import type { SessionEntry } from "@earendil-works/pi-coding-agent";
+import type { AgentEvent } from "./agent/channel.ts";
+import type { AgentProcess } from "./agent/process.ts";
+import type { Launch } from "./conversation-hooks.ts";
 import { stripCommandKeyMarker } from "./gooko/input-format.ts";
 import type { GookoHome } from "./home.ts";
-import type { PiEvent, PiProcess } from "./pi/rpc.ts";
 import { projectResources } from "./project.ts";
 import { BASE_RULES } from "./prompt.ts";
 import type { DraftToolCall, LiveDraft, LiveEvent, RetryStatus } from "./protocol.ts";
@@ -14,7 +16,7 @@ import { toolStepOf } from "./shared/tool-step.ts";
 import { WRAP_UP_TOOL } from "./shared/wrap-up.ts";
 import type { ConversationRow, Store } from "./store.ts";
 
-export function dedupeExtensionErrors(listener: (event: PiEvent) => void): (event: PiEvent) => void {
+export function dedupeExtensionErrors(listener: (event: AgentEvent) => void): (event: AgentEvent) => void {
   const seen = new Set<string>();
   return (event) => {
     if (event.type === "turn_end" || event.type === "agent_settled") seen.clear();
@@ -27,7 +29,7 @@ export function dedupeExtensionErrors(listener: (event: PiEvent) => void): (even
   };
 }
 
-export function extensionErrorEntry({ extensionPath, event, error }: Extract<PiEvent, { type: "extension_error" }>) {
+export function extensionErrorEntry({ extensionPath, event, error }: Extract<AgentEvent, { type: "extension_error" }>) {
   return {
     id: `gooko:extension-error:${randomUUID()}`,
     type: "custom_message",
@@ -43,7 +45,7 @@ function fitStatusError(error: string): string {
   return error.length > 2000 ? `${safeSlice(error, 0, 2000)}…` : error;
 }
 
-export function reduceRetryStatus(retry: RetryStatus | undefined, event: JsonAgentSessionEvent): RetryStatus | undefined {
+export function reduceRetryStatus(retry: RetryStatus | undefined, event: AgentEvent): RetryStatus | undefined {
   if (event.type === "auto_retry_start") {
     const { attempt, maxAttempts, delayMs, errorMessage } = event;
     return { attempt, maxAttempts, delayMs, errorMessage: fitStatusError(errorMessage) };
@@ -58,28 +60,26 @@ export function interruptUndelivered(store: Store, id: string, inFlight: Readonl
   return fitInterrupted(lost.map((command) => command.message));
 }
 
-export async function readPiEntries(pi: PiProcess, since?: string): Promise<readonly { id: string }[]> {
+export async function readAgentEntries(agent: AgentProcess, since?: string): Promise<readonly SessionEntry[]> {
   try {
-    return (await pi.call<{ entries: { id: string }[] }>({ type: "get_entries", ...(since ? { since } : {}) })).entries;
+    return (await agent.call({ type: "get_entries", since })).entries;
   } catch {
     // The cursor is not in this session (a new session file): take everything; known ids are skipped.
-    return (await pi.call<{ entries: { id: string }[] }>({ type: "get_entries" })).entries;
+    return (await agent.call({ type: "get_entries" })).entries;
   }
 }
 
-type BaseLaunch = { readonly args: readonly string[]; readonly appendSystemPrompt: string; readonly env?: Record<string, string> };
-
-/** What a conversation's Pi child is started with: Gooko's launch (or the default), plus the search tools and its TMPDIR. */
-export async function conversationLaunch<L extends BaseLaunch>(home: GookoHome, row: ConversationRow, hook?: (row: ConversationRow) => L | Promise<L>) {
+/** What a conversation's agent is started with: Gooko's launch (or the default) and its TMPDIR. */
+export async function conversationLaunch(home: GookoHome, row: ConversationRow, hook?: (row: ConversationRow) => Launch | Promise<Launch>) {
   return withScratch(home, row.id, hook ? await hook(row) : defaultConversationLaunch(row));
 }
 
 /** Without Gooko's hooks (spikes): the base rules, and the project's resources for sessions. */
-function defaultConversationLaunch(row: ConversationRow): { readonly args: readonly string[]; readonly appendSystemPrompt: string } {
-  const project = row.kind === "session" ? projectResources(row.cwd) : { args: ["--no-approve"], appendSystemPrompt: undefined };
+function defaultConversationLaunch(row: ConversationRow): Launch {
+  const project = row.kind === "session" ? projectResources(row.cwd) : undefined;
   return {
-    args: project.args,
-    appendSystemPrompt: [`You are running inside Gooko as a ${row.kind} conversation.`, BASE_RULES, project.appendSystemPrompt].filter(Boolean).join("\n\n"),
+    agent: { skills: project?.skills, prompts: project?.prompts },
+    appendSystemPrompt: [`You are running inside Gooko as a ${row.kind} conversation.`, BASE_RULES, project?.appendSystemPrompt].filter(Boolean).join("\n\n"),
   };
 }
 
@@ -124,7 +124,7 @@ export function fitToolArgs(args: unknown): unknown {
  * strips multi-MB `tool_execution_end.result` & `message_start` attachments, drops unused `toolcall_delta` token storms
  * and per-token `usage`, and caps `tool_execution_start.args`. Returns `undefined` when clients have no handler for it.
  */
-export function projectLiveEvent(event: JsonAgentSessionEvent): LiveEvent | undefined {
+export function projectLiveEvent(event: AgentEvent): LiveEvent | undefined {
   if (isUnshownToolEvent(event)) return undefined;
   switch (event.type) {
     case "agent_start":
@@ -246,7 +246,7 @@ export function fitInterrupted(messages: readonly string[]): string[] {
  * tool call: like Pi's own interface, clients show it within the calling tool's row (its result's `nestedCalls`), not as
  * a row of its own.
  */
-export function isNestedToolEvent(event: JsonAgentSessionEvent): boolean {
+export function isNestedToolEvent(event: AgentEvent): boolean {
   return (
     (event.type === "tool_execution_start" || event.type === "tool_execution_update" || event.type === "tool_execution_end") &&
     event.parentToolCallId !== undefined
@@ -254,7 +254,7 @@ export function isNestedToolEvent(event: JsonAgentSessionEvent): boolean {
 }
 
 /** A tool event clients do not show: a nested call (above), or `wrap_up`, whose arguments are the line under the reply. */
-export function isUnshownToolEvent(event: JsonAgentSessionEvent): boolean {
+export function isUnshownToolEvent(event: AgentEvent): boolean {
   return (
     isNestedToolEvent(event) ||
     ((event.type === "tool_execution_start" || event.type === "tool_execution_update" || event.type === "tool_execution_end") &&
@@ -263,7 +263,7 @@ export function isUnshownToolEvent(event: JsonAgentSessionEvent): boolean {
 }
 
 /** Keeps the answer being streamed and the running tools, for snapshots taken mid-run. */
-export function reduceLiveDraft(draft: LiveDraft, event: JsonAgentSessionEvent): LiveDraft {
+export function reduceLiveDraft(draft: LiveDraft, event: AgentEvent): LiveDraft {
   if (isUnshownToolEvent(event)) return draft;
   if (event.type === "message_start" && event.message.role === "assistant") return { parts: runningParts(draft.parts) };
   if (event.type === "message_update") {

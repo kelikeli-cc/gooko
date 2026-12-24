@@ -1,4 +1,4 @@
-// Newline-delimited JSON read off a pipe (Pi's RPC, the model sign-in worker). Lines end at LF alone, not as `readline`
+// Newline-delimited JSON read off a pipe (a conversation's agent, the model sign-in worker). Lines end at LF alone, not as `readline`
 // ends them: it also splits on U+2028 and U+2029, which JSON.stringify leaves raw inside strings, so one record with a
 // pasted key or address holding either would arrive as two lines that do not parse.
 import { StringDecoder } from "node:string_decoder";

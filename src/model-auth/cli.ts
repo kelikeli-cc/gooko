@@ -2,7 +2,7 @@
 // Models). `login` and `logout` are Pi's own commands run on Gooko's Pi directory (and through the proxy, if one is set).
 import { spawn } from "node:child_process";
 import type { GookoHome } from "../home.ts";
-import { PI_CLI_ENTRY } from "../pi/rpc.ts";
+import { PI_CLI_ENTRY } from "../pi-cli.ts";
 import { cliCommand } from "../release.ts";
 import { runWorker, workerEnv } from "./manager.ts";
 import { hostPiAuth, linkPiAuth, piLinkState, repairPiLink, unlinkPiAuth } from "./pi-link.ts";

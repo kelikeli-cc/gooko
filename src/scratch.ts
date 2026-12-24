@@ -1,15 +1,9 @@
-// What every Pi child gets on top of its conversation's launch: Pi's search tools and a scratch directory of its own
-// as TMPDIR. The directory sits in the conversation's session directory, so the sandbox rules and the image roots
+// What every agent gets on top of its conversation's launch: a scratch directory of its own as TMPDIR. The directory sits in the conversation's session directory, so the sandbox rules and the image roots
 // that cover that directory cover it too.
 import { lstatSync, mkdirSync, readdirSync, rmdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import type { Launch } from "./conversation-hooks.ts";
 import { conversationSessionDir, type GookoHome } from "./home.ts";
-
-/**
- * Pi enables read, bash, edit and write by default; `+name` entries add to that selection instead of replacing it, so
- * Gooko's bash, the MCP tools and `tool_search` stay as they are (Pi docs/cli.md, "Default enabled tools").
- */
-export const SEARCH_TOOL_ARGS: readonly string[] = ["--tools", "+grep,+find,+ls"];
 
 /** Where a conversation's throwaway files go. Its path is spelled out: file tools take a path as given, `$TMPDIR` too. */
 export const scratchRule = (dir: string): string =>
@@ -22,15 +16,10 @@ export function scratchDir(home: GookoHome, conversationId: string): string {
 }
 
 /**
- * Adds the search tools, the conversation's TMPDIR (created here) and the scratch rule to a launch. A launch that
- * takes every tool away (`--no-tools`, the memory capture) gets the TMPDIR only: `--tools +grep` after it would hand
- * the search tools back, and a rule about scratch files is nothing to a model that cannot write one.
+ * Adds the conversation's TMPDIR (created here) and the scratch rule to a launch. A launch without any tools (the
+ * memory capture) gets the TMPDIR only: a rule about scratch files is nothing to a model that cannot write one.
  */
-export function withScratch<L extends { readonly args: readonly string[]; readonly appendSystemPrompt: string; readonly env?: Record<string, string> }>(
-  home: GookoHome,
-  conversationId: string,
-  launch: L,
-): L & { readonly env: Record<string, string> } {
+export function withScratch<L extends Launch>(home: GookoHome, conversationId: string, launch: L): L & { readonly env: Record<string, string> } {
   // A venv, `npm run` or make there would fail: ids have no `:` (src/shared/conversation-ids.ts), nor does the home.
   if (join(home.sessionsDir, conversationId).includes(":")) {
     throw new Error(
@@ -40,11 +29,9 @@ export function withScratch<L extends { readonly args: readonly string[]; readon
   const dir = join(conversationSessionDir(home, conversationId), "tmp");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const env = { ...launch.env, TMPDIR: dir };
-  if (launch.args.includes("--no-tools")) return { ...launch, env };
+  if (launch.agent.tools === "none") return { ...launch, env };
   return {
     ...launch,
-    // A launch that names its own tools (the memory tidy-up) keeps exactly those: a later `--tools` would replace them.
-    args: launch.args.includes("--tools") ? launch.args : [...launch.args, ...SEARCH_TOOL_ARGS],
     appendSystemPrompt: `${launch.appendSystemPrompt}\n\n${scratchRule(dir)}`,
     env,
   };

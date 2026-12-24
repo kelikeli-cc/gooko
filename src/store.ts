@@ -1048,9 +1048,9 @@ export class Store {
     return queryInterruptedMessages(this.#db, conversationId);
   }
 
-  /** Stop dropped these queued messages (the texts Pi's clear_queue returned): the matching queued commands, once each. */
-  cancelQueued(conversationId: string, texts: readonly string[], keys: readonly string[]): void {
-    cancelQueuedCommandRows(this.#db, conversationId, texts, keys, (key, state) => this.setCommandState(key, state));
+  /** These queued messages were withdrawn. */
+  cancelQueued(conversationId: string, keys: readonly string[]): void {
+    cancelQueuedCommandRows(this.#db, conversationId, keys, (key, state) => this.setCommandState(key, state));
   }
 
   releaseClaims(conversationId: string): void {

@@ -10,7 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { promisify, stripVTControlCharacters } from "node:util";
 import { type ClientLanguage, clientError, type LocalText, pick } from "../client-errors.ts";
 import type { GookoHome } from "../home.ts";
-import { PI_CLI_ENTRY } from "../pi/rpc.ts";
+import { PI_CLI_ENTRY } from "../pi-cli.ts";
 import type { McpProbeServer } from "../protocol.ts";
 import { hasOwnAuthorization } from "./agent.ts";
 import { hasTokenFor, normalizeExposure, type RawMcpFile, readOAuthPresence, readRawMcpFile, VALID_SERVER_NAME } from "./config.ts";

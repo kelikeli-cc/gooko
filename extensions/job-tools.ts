@@ -4,8 +4,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { defineTool, type ExtensionAPI, type ExtensionContext, type ToolResultEvent } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { MAX_WAIT_SECONDS, type WaitOutcome } from "../src/jobs/wait.ts";
+import type { HostCall } from "./host.ts";
 
-type HostCall = <T>(ctx: ExtensionContext, method: string, payload: unknown, signal?: AbortSignal) => Promise<T | undefined>;
 type JsonWrap = (value: unknown) => { content: { type: "text"; text: string }[]; details: unknown };
 
 const JOB_LOG = /(?:^|\/)jobs\/[^/]+\/job_[0-9a-f]+\.log$/;
@@ -21,8 +21,8 @@ export function tellEndedJobs(pi: Pick<ExtensionAPI, "on">, host: HostCall): voi
     if (event.parentToolCallId !== undefined || event.toolCallId.includes("/")) return undefined;
     if (ctx.signal?.aborted) return undefined; // stopped: no reply reads this result
     const log = readToItsEnd(event);
-    if (log) await host(ctx, "job_log_read", { path: log, readAt: Date.now() }).catch(() => undefined);
-    const news = await host<{ text?: string }>(ctx, "jobs_ended", { callId: event.toolCallId }).catch(() => undefined);
+    if (log) await host("job_log_read", { path: log, readAt: Date.now() }).catch(() => undefined);
+    const news = await host<{ text?: string }>("jobs_ended", { callId: event.toolCallId }).catch(() => undefined);
     if (!news?.text) return undefined;
     const { structuredContent } = event;
     return { content: [...event.content, { type: "text" as const, text: news.text }], ...(structuredContent === undefined ? {} : { structuredContent }) };
@@ -43,7 +43,7 @@ function readToItsEnd(event: ToolResultEvent): string | undefined {
 async function wait(host: HostCall, ctx: ExtensionContext, id: string | undefined, seconds: number, signal?: AbortSignal): Promise<string | undefined> {
   const startedAt = Date.now();
   const stop = new AbortController();
-  const answer = host<{ outcome?: WaitOutcome; error?: string }>(ctx, "job_wait", { id, seconds: Math.min(seconds, MAX_WAIT_SECONDS) }, stop.signal);
+  const answer = host<{ outcome?: WaitOutcome; error?: string }>("job_wait", { id, seconds: Math.min(seconds, MAX_WAIT_SECONDS) }, stop.signal);
   let settled = false;
   const done = answer.finally(() => {
     settled = true;
@@ -94,8 +94,8 @@ export function createJobTools(host: HostCall, json: JsonWrap) {
           }),
         ),
       }),
-      async execute(_id, params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "start_job", params));
+      async execute(_id, params) {
+        return json(await host("start_job", params));
       },
     }),
     defineTool({
@@ -110,7 +110,7 @@ export function createJobTools(host: HostCall, json: JsonWrap) {
       }),
       async execute(callId, { id, wait_seconds: seconds }, signal, _onUpdate, ctx) {
         const note = seconds && seconds > 0 ? await wait(host, ctx, id, seconds, signal) : undefined;
-        const status = await host<Record<string, unknown>>(ctx, "job_status", { id, ...(callId.includes("/") ? {} : { callId }) });
+        const status = await host<Record<string, unknown>>("job_status", { id, ...(callId.includes("/") ? {} : { callId }) });
         return json(note ? { note, ...status } : status);
       },
     }),
@@ -121,8 +121,8 @@ export function createJobTools(host: HostCall, json: JsonWrap) {
       parameters: Type.Object({
         id: Type.String({ description: "A job id from start_job" }),
       }),
-      async execute(_id, params, _signal, _onUpdate, ctx) {
-        return json(await host(ctx, "stop_job", params));
+      async execute(_id, params) {
+        return json(await host("stop_job", params));
       },
     }),
   ];

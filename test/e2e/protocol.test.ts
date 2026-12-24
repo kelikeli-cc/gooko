@@ -1,4 +1,4 @@
-// End-to-end client protocol test over real WSS + real `pi --mode rpc` with a scripted zero-quota provider.
+// End-to-end client protocol test over real WSS + real agents with a scripted zero-quota provider.
 // Graduates `spikes/protocol.ts` into CI with full temp GOOKO_HOME isolation, ephemeral port, and zero model API calls.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -133,7 +133,7 @@ test("real Pi E2E protocol: sync, idempotency, concurrent prompts, reconnect, ab
   const host = new ConversationHost(home, store, { model: "gooko-scripted/default", stopTimeoutMs: 5_000 });
   host.setHooks({
     launch: async () => ({
-      args: ["--no-approve", "-e", SCRIPTED_EXT],
+      agent: { extensions: [SCRIPTED_EXT] },
       appendSystemPrompt: "Scripted E2E protocol test.",
     }),
   });

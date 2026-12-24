@@ -7,7 +7,7 @@ import { findCuaDriverBinary } from "../computer-control.ts";
 import type { Launch } from "../conversations.ts";
 import type { GookoHome } from "../home.ts";
 import { MAC_APPS, type MacApps } from "../mac-apps/helper.ts";
-import { mcpLaunchArgs } from "../mcp.ts";
+import { mcpSetup } from "../mcp.ts";
 import { isMainId, personDataDir, personDir, personGookoDir, personHome } from "../people.ts";
 import { projectResources } from "../project.ts";
 import { loadProjects, PORT_SPAN, type Project, projectNotesMeta, sessionEnv, toolPath } from "../projects.ts";
@@ -22,7 +22,7 @@ import { loadPersonSettings, loadSettings } from "../settings.ts";
 import { whereToSetUpCuaDriver } from "../shared/cua-driver.ts";
 import { THIS_MACHINE } from "../shared/machine.ts";
 import type { ConversationRow, Store } from "../store.ts";
-import { evidenceDir, GOOKO_SKILLS, projectSkillsDir, skillArgs, withAutomation } from "../tools.ts";
+import { evidenceDir, GOOKO_SKILLS, projectSkillsDir, skillDirs, withAutomation } from "../tools.ts";
 import { otherGookos, otherPeople } from "./dialog-access.ts";
 import { ASSISTANT_DELEGATION_RULES, isAutomationAllowed, MAIN, readTrimmed } from "./helpers.ts";
 import { readIdentity, soulForPrompt } from "./identity.ts";
@@ -269,8 +269,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
   // The person's own Gooko home and Pi directory (their MCP); their own managed Chrome, the computer shared in turn.
   const member = ctx.store.accounts.user(row.userId)?.role !== "owner";
   const gookoDir = personGookoDir(ctx.home, row.userId);
-  const mcpArgsFor = (kind: ConversationRow["kind"]) =>
-    mcpLaunchArgs(personHome(ctx.home, row.userId), kind, loadPersonSettings(ctx.home, row.userId).mcpScopes);
+  const mcpFor = (kind: ConversationRow["kind"]) => mcpSetup(personHome(ctx.home, row.userId), kind, loadPersonSettings(ctx.home, row.userId).mcpScopes);
   const ownProjects = projects.filter((p) => p.userId === row.userId);
   // Both run on cua-driver: without it every call could only answer that it is not installed. Read once per start, so a
   // conversation started before the driver was installed gets the tools when its Pi next starts.
@@ -298,10 +297,10 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
   const others = row.kind === "main" ? otherGookos(ctx.home, ctx.store, row.userId) : [];
 
   if (row.kind === "main") {
-    const mcpArgs = mcpArgsFor(row.kind);
+    const mcp = mcpFor(row.kind);
     const own = ownPorts(ctx, row.id);
     return {
-      args: ["--no-approve", ...skillArgs(ctx.home, gookoDir), ...mcpArgs],
+      agent: { skills: skillDirs(ctx.home, gookoDir), ...mcp },
       appendSystemPrompt: [
         `You are ${readIdentity(ctx.home, row.userId).name}, the long-term assistant of the person you talk to here in Gooko, in your main conversation. Your home directory is ${gookoDir} (your memory is in memory/ there).`,
         member || ownerMeets(ctx.store) ? firstMeeting(ctx.home, row.userId) : undefined,
@@ -329,12 +328,12 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
   if (row.kind === "assistant") {
     const slug = assistantSlugFromId(row.id) ?? row.id;
     const cfg = readAssistant(ctx.home, row.userId, slug);
-    const mcpArgs = mcpArgsFor(row.kind);
+    const mcp = mcpFor(row.kind);
     const name = cfg?.name ?? row.title;
     const desc = cfg?.description ? ` Role: ${cfg.description}.` : "";
     const own = ownPorts(ctx, row.id);
     return {
-      args: ["--no-approve", ...skillArgs(ctx.home, gookoDir), ...mcpArgs],
+      agent: { skills: skillDirs(ctx.home, gookoDir), ...mcp },
       appendSystemPrompt: [
         `You are ${name}, one of the assistants inside Gooko.${desc} Your isolated home directory is ${row.cwd} (your private memory is in memory/ there).`,
         sharedDataHint,
@@ -372,7 +371,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
         ? takeHeldNotes(ctx.home, row.userId, evidenceDir(ctx.home, row.id))
         : heldNotesPath(ctx.home, row.userId);
     const runHome = specialist ? assistantDir(ctx.home, row.userId, specialist.id) : gookoDir;
-    const mcpArgs = mcpArgsFor(row.kind);
+    const mcp = mcpFor(row.kind);
     // A routine in a project works in its folder: what a session there reads from the repository, it reads too.
     const resources = project ? projectResources(row.cwd) : undefined;
     const actor = specialist ? specialist.name : readIdentity(ctx.home, row.userId).name;
@@ -398,7 +397,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
       .filter(Boolean)
       .join("\n");
     return {
-      args: [...(resources?.args ?? ["--no-approve"]), ...skillArgs(ctx.home, gookoDir, project?.id), ...mcpArgs],
+      agent: { skills: [...(resources?.skills ?? []), ...skillDirs(ctx.home, gookoDir, project?.id)], prompts: resources?.prompts, ...mcp },
       appendSystemPrompt: [
         runBrief,
         RUN_BASE_RULES,
@@ -426,7 +425,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
     };
   }
 
-  const mcpArgs = mcpArgsFor(row.kind);
+  const mcp = mcpFor(row.kind);
   const project = row.project ? projects.find((p) => p.id === row.project) : undefined;
   const primaryWs = row.workspaces.find((w) => w.path === row.cwd);
   const otherWorktrees = row.workspaces.filter((w) => w.worktree && w.path !== row.cwd);
@@ -491,7 +490,7 @@ async function launchFor(ctx: LaunchContext, row: ConversationRow): Promise<Laun
     .join(" ");
   return {
     // The person's own skills reach their sessions too, besides the shared, built-in and project ones.
-    args: [...resources.args, ...skillArgs(ctx.home, gookoDir, project?.id), ...mcpArgs],
+    agent: { skills: [...resources.skills, ...skillDirs(ctx.home, gookoDir, project?.id)], prompts: resources.prompts, ...mcp },
     appendSystemPrompt: [
       brief,
       BASE_RULES,

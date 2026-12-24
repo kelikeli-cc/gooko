@@ -128,11 +128,14 @@ const meetsEngines = (version, range) => {
  * keeping them in node_modules would ship ~50 MB of unused duplicates. What is kept is derived, not listed: the server's
  * own `dependencies` (what `src/` and `extensions/` import, test/desktop-server-bundle.test.ts checks) and the pieces
  * Pi's bundle loads from node_modules instead of inlining (found from Pi's package), each with the packages it depends
- * on, and theirs. Pi's own dependency list is not walked: that is what its bundle inlines.
+ * on, and theirs. Pi's own dependency list is not walked: that is what its bundle inlines. Nor is pi-ai's, which
+ * pi-durable needs beside it: its provider SDKs load only when it talks to a provider itself, and Pi's bundle does that.
  */
 const PI_BUNDLE_EXTERNALS = ["@silvia-odwyer/photon-node", "jiti", "quickjs-wasi", "undici"];
 const PI_PACKAGE = "@earendil-works/pi-coding-agent";
-const UNWALKED_PACKAGES = new Set([PI_PACKAGE]);
+const PI_AI_PACKAGE = "@earendil-works/pi-ai";
+const PI_AI_PARTS = ["@earendil-works/pi-telemetry", "partial-json"];
+const UNWALKED_PACKAGES = new Set([PI_PACKAGE, PI_AI_PACKAGE]);
 
 /** The directory of package `name` as Node finds it from `fromDir`: `node_modules/<name>` there or in a parent, up to `top`. */
 function findPackageDir(name, fromDir, top) {
@@ -178,11 +181,15 @@ export function dependencyDirs(fromDir, names, { unwalked = new Set(), what = "t
  */
 export function serverPackageDirs(serverDir, { inlinedByPi = false } = {}) {
   const own = JSON.parse(readFileSync(join(serverDir, "package.json"), "utf8"));
-  const pi = findPackageDir(PI_PACKAGE, realpathSync(serverDir), realpathSync(serverDir));
-  if (!pi) throw new Error(`server bundle: ${PI_PACKAGE} is not in node_modules`);
+  const [pi, piAi] = [PI_PACKAGE, PI_AI_PACKAGE].map((name) => {
+    const dir = findPackageDir(name, realpathSync(serverDir), realpathSync(serverDir));
+    if (!dir) throw new Error(`server bundle: ${name} is not in node_modules`);
+    return dir;
+  });
   const roots = [
     ...Object.keys(own.dependencies ?? {}).map((name) => [name, undefined, "the server"]),
     ...PI_BUNDLE_EXTERNALS.map((name) => [name, pi, PI_PACKAGE]),
+    ...PI_AI_PARTS.map((name) => [name, piAi, PI_AI_PACKAGE]),
   ];
   return dependencyDirs(serverDir, roots, { unwalked: inlinedByPi ? new Set() : UNWALKED_PACKAGES, what: "server bundle" });
 }
@@ -459,6 +466,12 @@ export async function bundleServer({ repoRoot, resources, release, cacheDir }) {
       cwd: server,
       env: { PATH: "/usr/bin:/bin", HOME: tmpdir(), PI_CODING_AGENT_DIR: smokePiDir },
       stdio: "inherit",
+    });
+    // An agent starts, opens a new conversation's store and ends with its input. It wants a model it could use; none is asked.
+    execFileSync(node, [join(server, "src", "agent", "start.ts"), JSON.stringify({ sessionDir: smokePiDir })], {
+      cwd: smokePiDir,
+      env: { PATH: "/usr/bin:/bin", HOME: smokePiDir, PI_CODING_AGENT_DIR: smokePiDir, ANTHROPIC_API_KEY: "unused" },
+      stdio: ["ignore", "inherit", "inherit"],
     });
   } finally {
     rmSync(smokePiDir, { recursive: true, force: true });
