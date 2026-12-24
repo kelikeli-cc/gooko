@@ -1,7 +1,7 @@
 // StyleX definitions for TurnProcess.tsx.
 import * as stylex from "@stylexjs/stylex";
 import { turnHeadMarker } from "@/theme/markers.stylex";
-import { colors, layout, radii, typography } from "@/theme/tokens.stylex";
+import { colors, radii, typography } from "@/theme/tokens.stylex";
 
 const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
 
@@ -65,42 +65,13 @@ export const turnProcessStyles = stylex.create({
     flexShrink: 0,
   },
   chevron: {
-    flexShrink: 0,
     color: {
       default: colors.faint,
       [stylex.when.ancestor(":hover", turnHeadMarker)]: colors.muted,
     },
-    transitionProperty: {
-      default: "rotate, color, opacity",
-      [REDUCED_MOTION]: "none",
-    },
-    transitionDuration: "200ms, 140ms, 140ms",
-    transitionTimingFunction: `${layout.ease}, ease, ease`,
   },
   chevronHidden: {
     opacity: 0,
-  },
-  chevronOpen: {
-    rotate: "90deg",
-  },
-  body: {
-    display: "grid",
-    gridTemplateRows: "0fr",
-    opacity: 0,
-    transitionProperty: {
-      default: "grid-template-rows, opacity",
-      [REDUCED_MOTION]: "none",
-    },
-    transitionDuration: "240ms, 180ms",
-    transitionTimingFunction: `${layout.ease}, ease`,
-  },
-  bodyOpen: {
-    gridTemplateRows: "1fr",
-    opacity: 1,
-  },
-  clip: {
-    minHeight: 0,
-    overflow: "hidden",
   },
   timeline: {
     display: "flex",
@@ -182,11 +153,8 @@ export const turnProcessStyles = stylex.create({
     color: colors.muted,
   },
   rowChevron: {
-    flexShrink: 0,
     alignSelf: "center",
     color: colors.faint,
-    transitionProperty: "rotate",
-    transitionDuration: "160ms",
   },
   rowTime: {
     flexShrink: 0,

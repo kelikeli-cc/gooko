@@ -12,12 +12,13 @@ import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
 import { TextArea } from "@/components/ui/TextArea";
 import { TextField } from "@/components/ui/TextField";
-import { IconChevronDownMedium, IconFolder1, IconKey1, IconRobot2 } from "@/icons/central";
+import { IconFolder1, IconKey1, IconRobot2 } from "@/icons/central";
 import { sharedStyles } from "@/theme/shared.styles";
 import type { AssistantInfo, GookoClient, ProjectInfo, ScheduleDelivery, ScheduleInfo } from "../../client.ts";
 import { ClockField } from "../../components/ClockField.tsx";
 import { CodeEditor } from "../../components/CodeEditor.tsx";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
+import { FoldChevron } from "../../components/ui/Fold.tsx";
 import { dayOf } from "../../days.ts";
 import { Icon } from "../../icon.tsx";
 import type { ModelChoices } from "../../models.ts";
@@ -57,7 +58,7 @@ function Fold({ title, open, onToggle, children }: { title: string; open: boolea
     <div {...stylex.props(styles.foldWrap)}>
       <button type="button" {...stylex.props(styles.foldToggle)} aria-expanded={open} onClick={onToggle}>
         <span>{title}</span>
-        <Icon icon={IconChevronDownMedium} size={12} className={stylex.props(styles.foldChevron, open && styles.foldChevronOpen).className} />
+        <FoldChevron open={open} down />
       </button>
       {open && <div {...stylex.props(styles.foldBody)}>{children}</div>}
     </div>

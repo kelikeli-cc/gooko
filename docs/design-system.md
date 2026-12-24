@@ -169,6 +169,9 @@ costs, percentages, line numbers) uses `fontVariantNumeric: "tabular-nums"`. Cod
   (`apps/desktop/src/views/onboarding/GookoFace.tsx`).
 - At most one loading indicator in view, and only while something runs. A turn at work shows Gooko's pixel mark
   (a 3×3 grid breathing corner to corner, `components/TurnProcess.tsx`) beside a plain label; elsewhere, the spinner.
+- What opens under a heading or a row, and the chevron that says so, is `Fold` and `FoldChevron` (`components/ui/Fold.tsx`).
+- What moves for as long as something runs moves by `transform` or `opacity`: anything else (`rotate` on an SVG too) restyles
+  the page on every frame.
 - Every animation has a `prefers-reduced-motion` fallback; on iOS, `accessibilityReduceMotion`. On the desktop,
   `base.css` makes anything that moves arrive at once when reduced motion is on; spinners keep turning, slowly.
 

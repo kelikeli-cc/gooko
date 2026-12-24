@@ -14,6 +14,7 @@ import { rowHoverMarker } from "@/theme/markers.stylex";
 import { colors, layout, motion, radii } from "@/theme/tokens.stylex";
 import { type GookoClient, useClient } from "../../client.ts";
 import { useGookoIdentity } from "../../components/GookoIdentity.tsx";
+import { Fold } from "../../components/ui/Fold.tsx";
 import { type PlainMessageKey, useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import type { Page } from "../../navigation.ts";
@@ -67,23 +68,9 @@ const styles = stylex.create({
     transitionDuration: motion.panel,
     transitionTimingFunction: layout.ease,
   },
-  fold: {
-    display: "grid",
-    gridTemplateRows: "0fr",
-    opacity: 0,
-    // Closed, it takes no room: not even the card's gap before it.
-    marginTop: -8,
-    transitionProperty: "grid-template-rows, opacity",
-    transitionDuration: motion.panel,
-    transitionTimingFunction: layout.ease,
-  },
-  foldOpen: {
-    gridTemplateRows: "1fr",
-    opacity: 1,
-    marginTop: 0,
-  },
+  // Closed, it takes no room: not even the card's gap before it.
+  foldClosed: { marginTop: -8 },
   foldInner: {
-    overflow: "hidden",
     display: "flex",
     flexDirection: "column",
     gap: 8,
@@ -305,39 +292,37 @@ export function GettingStartedCard({ client, onPage, onNewTask, onAddProject }: 
         </button>
       )}
       {!allDone && (
-        <div {...stylex.props(styles.fold, open && styles.foldOpen)} inert={!open || undefined} aria-hidden={!open || undefined}>
-          <div {...stylex.props(styles.foldInner)}>
-            <ul {...stylex.props(styles.list)}>
-              {steps.map((step) => (
-                <li key={step.id}>
-                  <button
-                    type="button"
-                    disabled={step.done}
-                    {...stylex.props(styles.row, !step.done && rowHoverMarker, step.done && styles.rowDone, step.id === nextId && styles.rowNext)}
-                    onClick={go[step.id]}
-                  >
-                    <span {...stylex.props(styles.mark, step.done && styles.markDone, step.id === nextId && styles.markNext)} aria-hidden="true">
-                      {step.done && (
-                        <span {...stylex.props(styles.tick)}>
-                          <Tick />
-                        </span>
-                      )}
-                    </span>
-                    <span {...stylex.props(styles.label)}>{stepLabel(step.id)}</span>
-                    {!step.done && (
-                      <Icon
-                        icon={IconChevronRightMedium}
-                        size={12}
-                        className={stylex.props(styles.rowChevron, step.id === nextId && styles.chevronShown).className}
-                      />
+        <Fold open={open} xstyle={!open && styles.foldClosed} clip={styles.foldInner}>
+          <ul {...stylex.props(styles.list)}>
+            {steps.map((step) => (
+              <li key={step.id}>
+                <button
+                  type="button"
+                  disabled={step.done}
+                  {...stylex.props(styles.row, !step.done && rowHoverMarker, step.done && styles.rowDone, step.id === nextId && styles.rowNext)}
+                  onClick={go[step.id]}
+                >
+                  <span {...stylex.props(styles.mark, step.done && styles.markDone, step.id === nextId && styles.markNext)} aria-hidden="true">
+                    {step.done && (
+                      <span {...stylex.props(styles.tick)}>
+                        <Tick />
+                      </span>
                     )}
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {optionalLinks}
-          </div>
-        </div>
+                  </span>
+                  <span {...stylex.props(styles.label)}>{stepLabel(step.id)}</span>
+                  {!step.done && (
+                    <Icon
+                      icon={IconChevronRightMedium}
+                      size={12}
+                      className={stylex.props(styles.rowChevron, step.id === nextId && styles.chevronShown).className}
+                    />
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {optionalLinks}
+        </Fold>
       )}
       {allDone && optionalLinks}
       {pickingProject && mainId && (

@@ -281,19 +281,7 @@ export const conversationStyles = stylex.create({
   msgUserToggleFromAssistant: {
     color: colors.muted,
   },
-  msgUserToggleIcon: {
-    flexShrink: 0,
-    opacity: 0.85,
-    transitionProperty: {
-      default: "rotate",
-      [REDUCED_MOTION]: "none",
-    },
-    transitionDuration: "200ms",
-    transitionTimingFunction: layout.ease,
-  },
-  msgUserToggleIconOpen: {
-    rotate: "180deg",
-  },
+  msgUserToggleIcon: { opacity: 0.85 },
   msgAnswerCard: {
     display: "flex",
     flexDirection: "column",

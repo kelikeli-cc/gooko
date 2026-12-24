@@ -3,10 +3,9 @@
 
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useId, useState } from "react";
-import { IconChevronDownMedium } from "@/icons/central";
 import { rowHoverMarker } from "@/theme/markers.stylex";
-import { colors, layout } from "@/theme/tokens.stylex";
-import { Icon } from "../../icon.tsx";
+import { colors } from "@/theme/tokens.stylex";
+import { Fold, FoldChevron } from "../../components/ui/Fold.tsx";
 import { settingsStyles } from "./settings.styles.ts";
 
 interface DrawerRowProps {
@@ -39,7 +38,7 @@ export function DrawerRow({ icon, label, meta, controls, divided, children }: Dr
             {icon}
             {text}
             <span {...stylex.props(styles.meta)}>{meta}</span>
-            <Icon icon={IconChevronDownMedium} size={12} className={stylex.props(styles.chevron, open && styles.chevronOpen).className} />
+            <FoldChevron open={open} down xstyle={styles.chevron} />
           </button>
         ) : (
           <div {...stylex.props(styles.trigger)}>
@@ -50,11 +49,9 @@ export function DrawerRow({ icon, label, meta, controls, divided, children }: Dr
         {controls && <span {...stylex.props(settingsStyles.control)}>{controls}</span>}
       </div>
       {children && (
-        <div id={drawerId} {...stylex.props(styles.body, open && styles.bodyOpen)} inert={!open}>
-          <div {...stylex.props(styles.clip)}>
-            <div {...stylex.props(styles.drawer)}>{children}</div>
-          </div>
-        </div>
+        <Fold id={drawerId} open={open}>
+          <div {...stylex.props(styles.drawer)}>{children}</div>
+        </Fold>
       )}
     </div>
   );
@@ -69,8 +66,6 @@ export function DrawerSetting({ label, children }: { label: string; children: Re
     </div>
   );
 }
-
-const REDUCED_MOTION = "@media (prefers-reduced-motion: reduce)" as const;
 
 const styles = stylex.create({
   head: {
@@ -101,17 +96,10 @@ const styles = stylex.create({
     color: "inherit",
   },
   chevron: {
-    flexShrink: 0,
     color: {
       default: colors.faint,
       [stylex.when.ancestor(":hover", rowHoverMarker)]: colors.muted,
     },
-    transitionProperty: { default: "rotate, color", [REDUCED_MOTION]: "none" },
-    transitionDuration: "220ms, 140ms",
-    transitionTimingFunction: `${layout.ease}, ease`,
-  },
-  chevronOpen: {
-    rotate: "180deg",
   },
   label: {
     flex: 1,
@@ -126,22 +114,6 @@ const styles = stylex.create({
     color: colors.muted,
     fontVariantNumeric: "tabular-nums",
     whiteSpace: "nowrap",
-  },
-  body: {
-    display: "grid",
-    gridTemplateRows: "0fr",
-    opacity: 0,
-    transitionProperty: { default: "grid-template-rows, opacity", [REDUCED_MOTION]: "none" },
-    transitionDuration: "240ms, 180ms",
-    transitionTimingFunction: `${layout.ease}, ease`,
-  },
-  bodyOpen: {
-    gridTemplateRows: "1fr",
-    opacity: 1,
-  },
-  clip: {
-    minHeight: 0,
-    overflow: "hidden",
   },
   drawer: {
     display: "flex",

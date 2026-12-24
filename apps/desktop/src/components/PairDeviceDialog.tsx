@@ -10,15 +10,14 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Tick } from "@/components/ui/floating";
 import { Loading, Skeleton } from "@/components/ui/Skeleton";
 import { useCopyFeedback } from "@/components/ui/useCopyFeedback";
-import { IconChevronRightMedium } from "@/icons/central";
-import { colors, layout, motion, radii, typography } from "@/theme/tokens.stylex";
+import { colors, radii, typography } from "@/theme/tokens.stylex";
 import { shortAddress, spacedCode } from "../../../../src/shared/pairing-text.ts";
 import { type GookoClient, useClient } from "../client.ts";
 import { useT } from "../i18n.ts";
-import { Icon } from "../icon.tsx";
 import { pairingErrorMessage, shortFingerprint } from "../pairing.ts";
 import { findNewlyPairedDeviceId } from "../views/settings/pairDeviceDiff.ts";
 import { QrCode } from "./QrCode.tsx";
+import { FoldChevron } from "./ui/Fold.tsx";
 
 interface PairingOffer {
   readonly link: string;
@@ -245,7 +244,7 @@ export function PairDeviceDialog({
               onClick={() => setOtherToggled(!otherOpen)}
             >
               {t("devices.pairOther")}
-              <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.chevron, otherOpen && styles.chevronOpen).className} />
+              <FoldChevron open={otherOpen} xstyle={styles.chevron} />
             </button>
             {otherOpen && (
               <dl id={otherId} {...stylex.props(styles.facts)}>
@@ -322,8 +321,7 @@ const styles = stylex.create({
     font: "inherit",
     color: { default: colors.muted, ":hover": colors.ink },
   },
-  chevron: { color: colors.hint, transitionProperty: "transform", transitionDuration: motion.fast, transitionTimingFunction: layout.ease },
-  chevronOpen: { transform: "rotate(90deg)" },
+  chevron: { color: colors.hint },
   facts: {
     display: "grid",
     gridTemplateColumns: "auto minmax(0, 1fr)",

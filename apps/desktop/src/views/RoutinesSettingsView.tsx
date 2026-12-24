@@ -8,9 +8,10 @@ import { AlertDialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Switch } from "@/components/ui/Switch";
 import { toast } from "@/components/ui/Toaster";
-import { IconChevronDownMedium, IconClock, IconPlusLarge } from "@/icons/central";
+import { IconClock, IconPlusLarge } from "@/icons/central";
 import type { AssistantInfo, GookoClient, ProjectInfo, ScheduleInfo, ScheduleRunInfo } from "../client.ts";
 import { useGookoIdentity } from "../components/GookoIdentity.tsx";
+import { FoldChevron } from "../components/ui/Fold.tsx";
 import { Icon } from "../icon.tsx";
 import type { ModelChoices } from "../models.ts";
 import { RoutineDetail, runOutcome } from "./routines/RoutineDetail.tsx";
@@ -267,7 +268,7 @@ export function RoutinesSettingsView({
                 <button type="button" {...stylex.props(styles.endedToggle)} aria-expanded={endedOpen} onClick={() => setEndedOpen((open) => !open)}>
                   <span>{t("routines.ended")}</span>
                   <span {...stylex.props(styles.endedCount)}>{ended.length}</span>
-                  <Icon icon={IconChevronDownMedium} size={12} className={stylex.props(styles.foldChevron, endedOpen && styles.foldChevronOpen).className} />
+                  <FoldChevron open={endedOpen} down />
                 </button>
                 {endedOpen && <ScheduleList label={t("routines.ended")}>{ended.map((item) => row(item, false))}</ScheduleList>}
               </div>
