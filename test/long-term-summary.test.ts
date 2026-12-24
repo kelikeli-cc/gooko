@@ -29,8 +29,8 @@ const input = (over: Partial<SummaryInput> = {}): SummaryInput => ({
   isSplitTurn: false,
   ...over,
 });
-const checkpoint = (recent: string, remember = "- (none)") =>
-  `## Open\n- 2026-12-02 waiting for Bob's quote\n\n## Recent\n${recent}\n\n## Standing\n- replies in English\n\n## Reference\n(none)\n\n## To remember\n${remember}`;
+const checkpoint = (settled: string, remember = "- (none)") =>
+  `## Open\n- 2026-12-02 waiting for Bob's quote\n\n## Settled\n${settled}\n\n## Standing\n- replies in English\n\n## Reference\n(none)\n\n## To remember\n${remember}`;
 
 /** A summary as Pi's own compaction leaves it when the cut fell inside a turn: two halves, each with its lines, then the file lists. */
 const PI_SUMMARY = [
@@ -81,8 +81,8 @@ test("the request asks for how things stand now, within a budget, from the messa
   assert.match(previous, /keep the house running[\s\S]*fix the heating/);
   assert.doesNotMatch(previous, /To remember|warm colours|read-files|\/Users\/me|recall_history/);
   assert.match(request, /Today is 2026-12-03/);
-  for (const heading of ["## Open", "## Recent", "## Standing", "## Reference", "## To remember"]) assert.ok(request.includes(`${heading}\n`), heading);
-  assert.ok(request.indexOf("## Open") < request.indexOf("## Recent") && request.indexOf("## Reference") < request.indexOf("## To remember"));
+  for (const heading of ["## Open", "## Settled", "## Standing", "## Reference", "## To remember"]) assert.ok(request.includes(`${heading}\n`), heading);
+  assert.ok(request.indexOf("## Open") < request.indexOf("## Settled") && request.indexOf("## Reference") < request.indexOf("## To remember"));
   assert.equal(SUMMARY_BUDGET, 16_000);
   assert.match(request, /within about 16,000 characters \(a Chinese, Japanese or Korean character counts as two\)/);
   assert.match(request, /Open is never cut to fit, and whether an open item still matters is not yours to judge/);

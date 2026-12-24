@@ -16,7 +16,7 @@ const LONG = (tag: string) => `${tag} ${"lorem ipsum dolor sit amet ".repeat(150
 const COMPACT_AT = 400_000;
 const REMIND_AT = 360_000;
 const FAILS: WireReply = { status: 400, error: { type: "invalid_request_error", message: "mock: no summary" } };
-const CHECKPOINT = "## Open\n- LAB-CHECKPOINT send the report\n\n## Recent\n- (none)\n\n## Standing\n- short answers\n\n## Reference\n- (none)";
+const CHECKPOINT = "## Open\n- LAB-CHECKPOINT send the report\n\n## Settled\n- (none)\n\n## Standing\n- short answers\n\n## Reference\n- (none)";
 
 /** A summary that takes a moment, as a real one does: the turn before it is over for the apps by then. */
 const slow = (text: string): WireReply => ({ text: [text.slice(0, 8), text.slice(8)], gapMs: 400 });
