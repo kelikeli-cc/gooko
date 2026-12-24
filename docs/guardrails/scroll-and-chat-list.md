@@ -34,9 +34,10 @@ Read this before changing how a conversation scrolls or lays out its rows:
   run while the rows are still in the document. It takes the scroll element itself (`scrollEl`), not a ref, because
   the ref is cleared before that cleanup when `<Activity>` hides the page. `<AnchorKeeper>` renders after the message
   list, so the rows have committed when it restores the reader's place.
-- **I2 Desktop thresholds.** With `dist` the distance from the bottom: `dist < 80` pins again; otherwise the list
-  unpins only when `isReaderScroll()` is true. The jump-to-bottom control shows when `!pinned.current && dist > 140`.
-  The top fade applies when `scrollTop < 48`.
+- **I2 Desktop thresholds.** With `dist` the distance from the bottom: a scroll unpins only when `isReaderScroll()` is
+  true, and one going up does at its first pixel. A distance to cover first would never be covered while steps fold:
+  the resize observer goes back to the bottom on every frame. Going down to `dist < 80` pins again. The jump-to-bottom
+  control shows when `!pinned.current && dist > 140`. The top fade applies when `scrollTop < 48`.
 - **I3 Desktop scroll memory.** `scrollMemory.ts` remembers at most `MAX_SCROLL_MEMORY` (40) conversations. An
   unpinned place is `{ anchorId, offsetTop }`, a row and its offset from the top of the viewport, never a raw
   `scrollTop`. Restoring moves `scrollTop` only when the shift is at least 0.5 px.
