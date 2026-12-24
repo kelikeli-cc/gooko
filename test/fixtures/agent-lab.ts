@@ -1,7 +1,7 @@
 // One conversation of an agent (src/agent/session.ts) in this process: a real store and real extensions, and a model
 // whose answers the test wrote. For what depends on the very moment something happens inside it; what a person sees of
 // a conversation is test/e2e's and test/parity's.
-import { mkdirSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { type AssistantMessage, createAssistantMessageEventStream, type Message, type Model } from "@earendil-works/pi-ai";
 import { createAgentSessionServices, type ExtensionAPI, type SettingsManager as Settings, SettingsManager } from "@earendil-works/pi-coding-agent";
@@ -34,6 +34,8 @@ export async function agentLab(options: {
   readonly settings?: Parameters<typeof SettingsManager.inMemory>[0];
   /** What the model costs, and how long its provider keeps a prompt cached, in seconds. */
   readonly model?: Pick<Model<string>, "cost" | "promptCache">;
+  /** The conversation of an agent that is killed now: this one has what it had stored up to here. */
+  readonly after?: { readonly file: string };
 }) {
   const root = scratch("agent");
   const cwd = join(root, "work");
@@ -113,6 +115,7 @@ export async function agentLab(options: {
   if (problems.length > 0) throw new Error(problems.map(({ error }) => error).join("\n"));
 
   const file = join(root, "conversation.sqlite");
+  for (const part of ["", "-wal"]) if (options.after && existsSync(options.after.file + part)) cpSync(options.after.file + part, file + part);
   const session = await Session.open({
     file,
     cwd,
@@ -128,6 +131,7 @@ export async function agentLab(options: {
   await session.start(({ error }) => console.error("extension:", error));
 
   return {
+    file,
     session,
     services,
     events,

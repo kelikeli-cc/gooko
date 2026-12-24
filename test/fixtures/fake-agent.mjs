@@ -126,6 +126,7 @@ function handle(command) {
       const does = process.env.FAKE_AGENT_GO_ON ?? "answer";
       if (does === "nothing left") return reply({ goesOn: false });
       reply({ goesOn: true });
+      next = command.time * 1000; // its entries are new ones
       return run(`go on ${command.time}: ${does}`, "custom");
     }
     case "clear_queue": {

@@ -52,13 +52,22 @@ export async function resumeTurn({ runtime, run, store, draining, jobsDir, agent
       endAbandonedCommands(jobsDir);
       const next = await agent();
       if (resumingRunOf(runtime.runs) !== run || !mayResume(store, runtime.id, run)) continue;
+      const said = rolesSince(store, runtime.id, run);
+      // Nothing of it was stored, not even the message it began with: what the agent would go on with is the turn before.
+      if (said.length === 0) return over(false);
       const { goesOn } = await next.call({ type: "go_on", time });
-      if (goesOn) return;
-      return over(store.entries(runtime.id, 30).some((row) => row.seq > run.fromSeq && isAnswer(row.entry)));
+      if (!goesOn) return over(said.includes("assistant"));
+      if (run.phase === "starting") run.phase = "streaming"; // the answer may be read before the `agent_start` after it
+      return;
     } catch (error) {
       console.error(`${new Date().toISOString()} ${runtime.id} could not go on with its turn (${time} of ${MAX_RESUMES}):`, error);
     }
   }
 }
 
-const isAnswer = (entry: unknown): boolean => (entry as { message?: { role?: string } } | null)?.message?.role === "assistant";
+/** Whose messages the turn has so far, of its last entries. */
+const rolesSince = (store: Store, id: string, { fromSeq }: Run): string[] =>
+  store.entries(id, 30).flatMap(({ seq, entry }) => {
+    const { type, message } = (entry ?? {}) as { type?: string; message?: { role?: string } };
+    return seq > fromSeq && (message || type === "custom_message") ? [message?.role ?? "custom"] : [];
+  });

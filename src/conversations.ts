@@ -1019,6 +1019,7 @@ export class ConversationHost {
           jobsDir: jobsDir(this.#home, this.#store.conversation(id)!.userId, id),
           over: (finished) => {
             runState.takeActiveRunForExit(runtime.runs);
+            this.#hooks.backgroundRelease?.(id, "exit");
             this.#notifySlotFreed(id);
             this.#hooks.runningChanged?.(id);
             this.#runLost(id, run, finished);
@@ -1030,8 +1031,7 @@ export class ConversationHost {
       )
       .catch((error) => console.error(`turn of ${id} that was cut off:`, error))
       .then(() => {
-        // Not handed over because of a drain: it waits on disk.
-        if (runState.resumingRunOf(runtime.runs) !== run) return;
+        if (runState.resumingRunOf(runtime.runs) !== run) return; // else a drain came first: it waits on disk
         runState.takeActiveRunForExit(runtime.runs);
         this.#hooks.runningChanged?.(id);
       })
@@ -1131,7 +1131,7 @@ export class ConversationHost {
         this.#admitted.delete(id);
         const hadQueue = rt.clearRuntimeForExit(runtime);
         const releasedClaims = this.#store.attention.releaseAnswerClaimsForConversation(id, this.#inFlight, { silentChanged: true });
-        this.#hooks.backgroundRelease?.(id, "exit");
+        if (!goesOn && !resuming) this.#hooks.backgroundRelease?.(id, "exit"); // what the turn has to tell is told in it
         if (goesOn) this.#resume(id, run);
         else if (!resuming) {
           this.#notifySlotFreed(id);

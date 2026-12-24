@@ -42,7 +42,7 @@ import { bindExtensions } from "./bind-extensions.ts";
 import type { AgentEvent, AnswerOf, Disposition, QueueChange, QueuedId, QueueMode } from "./channel.ts";
 import { Compactor } from "./compactor.ts";
 import { Core, type CoreOptions, type CustomMessage, ctx, HARNESS, messageOf } from "./core.ts";
-import { endLeftover, goOnNote, isUnfinished } from "./cut-off.ts";
+import { cutOffResults, endLeftover, goOnNote, isUnfinished } from "./cut-off.ts";
 import { fitPrompt, fitResult } from "./images.ts";
 import { Instructions } from "./instructions.ts";
 import { Loadout, type ToolChoice } from "./loadout.ts";
@@ -355,6 +355,7 @@ export class Session {
   /** Goes on with a turn its last agent died in; `taken`: whether there is something left to do in it. */
   async goOn(time: number, taken: (goesOn: boolean) => void): Promise<void> {
     if (this.#run || !isUnfinished(this.transcript.messages)) return taken(this.#run !== undefined);
+    await this.#core.append(...cutOffResults(this.transcript.messages));
     await this.#start({ messageType: "custom", message: goOnNote(time) }, () => taken(true));
   }
 
