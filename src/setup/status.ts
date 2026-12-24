@@ -1,8 +1,6 @@
 // The setup status: what this install has and lacks, read by the app's first-run setup, Settings'
 // checklist and `doctor`. Which first-run steps are due follows from it, never from what a client remembers: leaving
 // halfway resumes there, and an install that already works (it answered before) sees none.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { readUserContext } from "../assistant.ts";
 import { type ClientLanguage, clientError } from "../client-errors.ts";
 import { gitAvailable } from "../git-available.ts";
@@ -10,7 +8,7 @@ import { type GookoHome, proxyFor, withoutPassword } from "../home.ts";
 import { failingSignIns } from "../model-auth/live.ts";
 import { localizeModelTest, readModelTest } from "../model-auth/test.ts";
 import type { WorkerProvider } from "../model-auth/types.ts";
-import { PI_DIR } from "../pi-cli.ts";
+import { piVersion } from "../pi-cli.ts";
 import { loadProjects } from "../projects/config.ts";
 import { PROTOCOL_VERSION } from "../protocol.ts";
 import { currentRelease } from "../release.ts";
@@ -21,18 +19,6 @@ import type { FirstModelView, NetworkReason, SetupStatus, SetupStep } from "./ty
 
 const SKIPPED_KEY = "setup.skipped";
 const SKIPPABLE = new Set<SetupStep>(["git", "model"]);
-
-let piVersion: string | undefined;
-function readPiVersion(): string {
-  if (piVersion === undefined) {
-    try {
-      piVersion = (JSON.parse(readFileSync(join(PI_DIR, "package.json"), "utf8")) as { version: string }).version;
-    } catch {
-      piVersion = "unknown";
-    }
-  }
-  return piVersion;
-}
 
 export function skippedSteps(store: Store): SetupStep[] {
   try {
@@ -95,7 +81,7 @@ export async function setupStatus({ home, store, providers, firstModel, language
   };
   const steps = (["git", "network", "model", "test"] as const).filter((step) => due[step] && !skipped.includes(step));
   return {
-    server: { release: release.id, version: release.version, mode: release.mode, node: process.version, pi: readPiVersion(), protocol: PROTOCOL_VERSION },
+    server: { release: release.id, version: release.version, mode: release.mode, node: process.version, pi: piVersion(), protocol: PROTOCOL_VERSION },
     git,
     network: {
       ...(network.url ? { proxy: withoutPassword(network.url) } : {}),

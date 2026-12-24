@@ -46,7 +46,7 @@ const signedInNote = (server: string) =>
   `The MCP connection "${server}" is signed in and ready. Go on with what was left undone without it; if nothing was, tell your person in one sentence.`;
 
 export class McpLive {
-  /** The person's OAuth sign-ins to their servers (`pi mcp login`), started from Settings or a card. */
+  /** The person's OAuth sign-ins to their servers, started from Settings or a card. */
   readonly login = new McpLoginManager();
   readonly #hooks: McpLiveHooks;
   readonly #notices = new Map<string, Map<string, McpSignInNotice>>();
@@ -283,10 +283,9 @@ export function createMcpLive(home: GookoHome, store: Store, host: ConversationH
     },
     userOf: (id) => store.conversation(id)?.userId,
   });
-  // Pi's login exits 0 without signing in when the server lets it connect anyway: only a stored sign-in counts.
   live.login.onSignedIn = (piDir, server) => {
     const person = store.accounts.listUsers().find((u) => personPiDir(home, u.id) === piDir);
-    if (person && servers(person.id).some((s) => s.name === server && s.hasOAuthToken)) live.signedIn(person.id, server);
+    if (person) live.signedIn(person.id, server);
   };
   return live;
 }

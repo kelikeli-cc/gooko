@@ -1,19 +1,20 @@
-// Live MCP server probing and OAuth loopback login bridging via `pi mcp`.
+// Live MCP server probing via `pi mcp list`, and the app's side of a sign-in (its other side: login-worker.ts).
 
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
-import { join } from "node:path";
-import { StringDecoder } from "node:string_decoder";
 import { setTimeout as sleep } from "node:timers/promises";
-import { promisify, stripVTControlCharacters } from "node:util";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { type ClientLanguage, clientError, type LocalText, pick } from "../client-errors.ts";
 import type { GookoHome } from "../home.ts";
+import { jsonLines } from "../jsonl.ts";
 import { PI_CLI_ENTRY } from "../pi-cli.ts";
 import type { McpProbeServer } from "../protocol.ts";
 import { hasOwnAuthorization } from "./agent.ts";
-import { hasTokenFor, normalizeExposure, type RawMcpFile, readOAuthPresence, readRawMcpFile, VALID_SERVER_NAME } from "./config.ts";
+import { normalizeExposure, type RawMcpFile, readRawMcpFile, VALID_SERVER_NAME } from "./config.ts";
+import type { LoginOutput } from "./login-worker.ts";
+import { signInStore } from "./oauth-store.ts";
 import { problemOf } from "./problems.ts";
 
 /** Parses the JSON output of `pi mcp list --json` (`tools` is `string[]`; per-tool overrides live in `toolExposure`). */
@@ -93,7 +94,7 @@ export async function probeMcpServers(
 }
 
 /**
- * Validates that a pasted OAuth redirect URL targets only the local loopback callback listener spawned by `pi mcp login`,
+ * Validates that a pasted OAuth redirect URL targets only the local loopback callback listener of a sign-in under way,
  * matching the port and path from `authUrl`'s `redirect_uri` to prevent SSRF.
  */
 export function validateLoopbackRedirect(pastedUrl: string, authUrl?: string): { readonly port: number; readonly path: string } {
@@ -176,6 +177,12 @@ function forwardLoopbackCallback(port: number, path: string): Promise<void> {
   });
 }
 
+const LOGIN_WORKER = fileURLToPath(new URL("./login-worker.ts", import.meta.url));
+/** A little over the worker's own limit: it says itself that nobody finished in time. */
+const LOGIN_LIMIT_MS = 260_000;
+/** What a cancelled worker has to save a refresh the server already answered. */
+const STOP_GRACE_MS = 3_000;
+
 interface ActiveLogin {
   readonly id: string;
   /** The language of the device that started it, for the status text. */
@@ -184,71 +191,88 @@ interface ActiveLogin {
   /** The Pi directory the login is for: whose it is. */
   readonly piDir: string;
   readonly child: ChildProcess;
-  readonly closed: Promise<void>;
   readonly hardTimer: NodeJS.Timeout;
+  /** Resolves once it is over, however it ended. */
+  readonly over: Promise<void>;
+  readonly end: () => void;
   readonly initiatorDeviceId?: string;
   readonly isLocal?: boolean;
   authUrl?: string;
   state: "starting" | "waiting" | "done" | "error";
   message: LocalText | string;
-  /** Closed by the person: whatever the child exits with, it isn't a sign-in. */
-  cancelled?: boolean;
+}
+
+/** A sign-in as the app sees it. */
+interface LoginView {
+  readonly state: ActiveLogin["state"];
+  readonly authUrl?: string;
+  readonly message: string;
+  readonly initiatorDeviceId?: string;
+  readonly isLocal?: boolean;
 }
 
 const resolveLoginMessage = (message: LocalText | string, language?: ClientLanguage): string =>
   typeof message === "string" ? message : pick(message, language);
 
-/** Creates a tiny no-op `open`/`xdg-open` shim dir so `pi mcp login` never pops a browser on the server host; only the initiating Desktop client opens the URL. */
-export function ensureNoBrowserShimDir(home: GookoHome): string {
-  const dir = join(home.root, "server", "no-browser-bin");
-  mkdirSync(dir, { recursive: true });
-  const script = "#!/bin/sh\nexit 0\n";
-  for (const name of ["open", "xdg-open"]) {
-    const target = join(dir, name);
-    if (!existsSync(target)) {
-      writeFileSync(target, script, { mode: 0o755 });
-    }
-    chmodSync(target, 0o755);
-  }
-  return dir;
+const terminal = (session: ActiveLogin) => session.state === "done" || session.state === "error";
+
+/** What a sign-in that did not work says: the server's or Pi's own words after what went wrong. */
+function failureText(output: Extract<LoginOutput, { t: "unsupported" | "timeout" | "failed" }>): LocalText {
+  if (output.t === "unsupported") return { en: "This integration doesn’t use this kind of sign-in", zh: "这个集成不使用这种登录方式" };
+  if (output.t === "timeout") return { en: "Sign-in wasn’t finished in time. Start it again.", zh: "登录超时，请重新发起登录" };
+  const message = output.message.slice(0, 300);
+  if (output.step === "connect") return { en: `Couldn’t connect: ${message}`, zh: `连接失败：${message}` };
+  if (output.step === "reconnect") return { en: `Signed in, but couldn’t connect: ${message}`, zh: `已登录，但连接失败：${message}` };
+  return { en: `Sign-in failed: ${message}`, zh: `登录失败：${message}` };
 }
 
-/** Bridges `pi mcp login <server>` so both local and remote Desktop users can complete OAuth sign-in safely. */
+/** The people's sign-ins to their MCP servers, each in a worker process, so both local and remote Desktop users can complete one. */
 export class McpLoginManager {
   readonly #sessions = new Map<string, ActiveLogin>();
   #stopped = false;
-  /** Pi's CLI; a test swaps in a stand-in script. */
-  readonly #cli: string;
-
-  constructor(cli = PI_CLI_ENTRY) {
-    this.#cli = cli;
-  }
 
   /** A sign-in finished: `piDir` is the person's Pi directory (src/mcp/live.ts clears their cards). */
   onSignedIn?: (piDir: string, server: string) => void;
 
-  #terminate(child: ChildProcess): void {
-    if (child.exitCode !== null || child.signalCode !== null) return;
-    const pid = child.pid;
+  /** The worker stops when its input ends; one that does not is killed. */
+  #stopWorker(session: ActiveLogin): void {
+    clearTimeout(session.hardTimer);
+    session.child.stdin?.end();
+    setTimeout(() => session.child.kill("SIGKILL"), STOP_GRACE_MS).unref();
+  }
+
+  #settle(session: ActiveLogin, state: "done" | "error", message: LocalText | string): void {
+    if (terminal(session)) return;
+    clearTimeout(session.hardTimer);
+    session.state = state;
+    session.message = message;
+    session.end();
+    setTimeout(() => this.#sessions.delete(session.id), 120_000).unref();
+  }
+
+  #read(session: ActiveLogin, line: string): void {
+    // Cancelled, or replaced by a newer one: whatever the worker still says isn't a sign-in.
+    if (terminal(session)) return;
+    let output: LoginOutput;
     try {
-      if (pid) process.kill(-pid, "SIGTERM");
-      else child.kill("SIGTERM");
+      output = JSON.parse(line) as LoginOutput;
     } catch {
-      try {
-        child.kill("SIGTERM");
-      } catch {}
+      return;
     }
-    setTimeout(() => {
-      if (child.exitCode !== null || child.signalCode !== null) return;
+    if (output.t === "authorize") {
+      session.authUrl = output.url;
+      session.state = "waiting";
+      session.message = { en: "Waiting for browser sign-in", zh: "等待浏览器完成登录" };
+    } else if (output.t !== "done") this.#settle(session, "error", failureText(output));
+    else if (!output.signedIn) this.#settle(session, "error", { en: "This integration doesn’t require signing in", zh: "这个集成无需登录即可使用" });
+    else {
+      this.#settle(session, "done", { en: "Signed in", zh: "已登录" });
       try {
-        if (pid) process.kill(-pid, "SIGKILL");
-        else child.kill("SIGKILL");
-      } catch {
-        try {
-          child.kill("SIGKILL");
-        } catch {}
+        this.onSignedIn?.(session.piDir, session.server);
+      } catch (error) {
+        console.error(`after signing in to ${session.server}:`, error);
       }
-    }, 1_500).unref();
+    }
   }
 
   async start(
@@ -256,130 +280,56 @@ export class McpLoginManager {
     server: string,
     env: NodeJS.ProcessEnv,
     initiator?: { readonly deviceId?: string; readonly isLocal?: boolean; readonly language?: ClientLanguage },
-  ): Promise<{
-    readonly loginId: string;
-    readonly state: ActiveLogin["state"];
-    readonly authUrl?: string;
-    readonly message: string;
-    readonly initiatorDeviceId?: string;
-    readonly isLocal?: boolean;
-  }> {
+  ): Promise<LoginView & { readonly loginId: string }> {
     if (this.#stopped) throw clientError("Gooko is stopping, so sign-in isn’t available right now", "Gooko 正在停止，暂时无法登录");
     if (!VALID_SERVER_NAME.test(server)) throw clientError(`Invalid integration name: ${server}`, `无效的集成名称：${server}`);
-    // Cancel any previous login for the same server in the same Pi directory.
-    for (const [id, existing] of this.#sessions) {
-      if (existing.server === server && existing.piDir === home.piDir) {
-        clearTimeout(existing.hardTimer);
-        this.#terminate(existing.child);
-        this.#sessions.delete(id);
-      }
+    // One at a time for a server in a Pi directory: the newest.
+    for (const existing of this.#sessions.values()) {
+      if (existing.server === server && existing.piDir === home.piDir) this.cancel(home.piDir, existing.id);
     }
 
-    const shimDir = ensureNoBrowserShimDir(home);
-    const basePath = env.PATH ?? process.env.PATH ?? "";
     const id = randomBytes(8).toString("hex");
-    const child = spawn(process.execPath, [this.#cli, "mcp", "login", server, "--timeout", "240"], {
-      // Pi opens the link with the platform's `open`/`xdg-open` found on PATH (it has no option not to): the shims first.
-      env: { ...env, PATH: basePath ? `${shimDir}:${basePath}` : shimDir, PI_CODING_AGENT_DIR: home.piDir },
-      detached: true,
-      // Pi reads a pasted redirect URL only from a terminal: a paste reaches its loopback listener instead (complete()).
-      stdio: ["ignore", "pipe", "pipe"],
+    const child = spawn(process.execPath, [LOGIN_WORKER, server], {
+      env: { ...env, PI_CODING_AGENT_DIR: home.piDir, NODE_USE_ENV_PROXY: "1" },
+      stdio: ["pipe", "pipe", "ignore"],
     });
-    const { promise: closed, resolve: resolveClosed } = Promise.withResolvers<void>();
-    const hardTimer = setTimeout(() => {
-      this.#terminate(child);
-    }, 260_000);
-    hardTimer.unref();
+    child.stdin.on("error", () => {});
+    const { promise: over, resolve: end } = Promise.withResolvers<void>();
     const session: ActiveLogin = {
       id,
       server,
       piDir: home.piDir,
       child,
-      closed,
-      hardTimer,
+      hardTimer: setTimeout(() => {
+        this.#settle(session, "error", failureText({ t: "timeout" }));
+        this.#stopWorker(session);
+      }, LOGIN_LIMIT_MS),
+      over,
+      end,
       initiatorDeviceId: initiator?.deviceId,
       isLocal: initiator?.isLocal,
       ...(initiator?.language ? { language: initiator.language } : {}),
       state: "starting",
       message: { en: "Starting sign-in…", zh: "正在发起登录…" },
     };
+    session.hardTimer.unref();
     this.#sessions.set(id, session);
 
-    let output = "";
-    const outDec = new StringDecoder("utf8");
-    const errDec = new StringDecoder("utf8");
-    const { promise: ready, resolve: resolveReady } = Promise.withResolvers<void>();
-    // Pi prints the authorization URL on a line of its own (`pi mcp login`); every one carries `redirect_uri` (pi-mcp's
-    // `startAuthorization`), which is also what validateLoopbackRedirect checks a pasted callback against.
-    const captureUrl = (requireDelimiter: boolean) => {
-      if (session.authUrl || session.cancelled) return;
-      const pattern = requireDelimiter ? /(https:\/\/[^\s"'<>]+)[\s"'<>]/g : /(https:\/\/[^\s"'<>]+)/g;
-      for (const m of stripVTControlCharacters(output).matchAll(pattern)) {
-        const candidate = m[1]?.replace(/[).,;\]]+$/, "");
-        if (!candidate || !URL.canParse(candidate) || !new URL(candidate).searchParams.has("redirect_uri")) continue;
-        session.authUrl = candidate;
-        session.state = "waiting";
-        session.message = { en: "Waiting for browser sign-in", zh: "等待浏览器完成登录" };
-        resolveReady();
-        return;
-      }
-    };
-    const makeInspector = (dec: StringDecoder) => (chunk: Buffer) => {
-      const piece = dec.write(chunk);
-      output = (output + piece).slice(-8000);
-      captureUrl(true);
-    };
-    child.stdout?.on("data", makeInspector(outDec));
-    child.stderr?.on("data", makeInspector(errDec));
-    child.on("close", (code) => {
-      clearTimeout(hardTimer);
-      output = (output + outDec.end() + errDec.end()).slice(-8000);
-      captureUrl(false);
-      if (session.cancelled) {
-        // cancel() already said so.
-      } else if (code === 0) {
-        // Pi signs in only when connecting is refused: a server that lets it connect without one exits 0 with no
-        // sign-in link shown and nothing stored for it.
-        const url = readRawMcpFile(session).mcpServers?.[session.server]?.url;
-        const anonymous = !session.authUrl && !hasTokenFor(readOAuthPresence(session), session.server, typeof url === "string" ? url : undefined);
-        session.state = anonymous ? "error" : "done";
-        session.message = anonymous ? { en: "This integration doesn’t require signing in", zh: "这个集成无需登录即可使用" } : { en: "Signed in", zh: "已登录" };
-        try {
-          this.onSignedIn?.(session.piDir, session.server);
-        } catch (error) {
-          console.error(`after signing in to ${session.server}:`, error);
-        }
-      } else {
-        session.state = "error";
-        session.message = output.trim().split("\n").slice(-3).join(" ").slice(0, 300) || {
-          en: `Sign-in failed (exit code ${code})`,
-          zh: `登录失败（退出码 ${code}）`,
-        };
-      }
-      resolveReady();
-      resolveClosed();
-      setTimeout(() => this.#sessions.delete(id), 120_000).unref();
-    });
-    child.on("error", (err) => {
-      clearTimeout(hardTimer);
-      session.state = "error";
-      session.message = err.message;
-      resolveReady();
-      resolveClosed();
-      setTimeout(() => this.#sessions.delete(id), 30_000).unref();
-    });
+    const { promise: spoke, resolve: heard } = Promise.withResolvers<void>();
+    child.stdout.on(
+      "data",
+      jsonLines((line) => {
+        this.#read(session, line);
+        heard();
+      }),
+    );
+    child.on("close", (code) =>
+      this.#settle(session, "error", { en: `Sign-in stopped unexpectedly (${code ?? "interrupted"})`, zh: `登录意外中断（${code ?? "已中断"}）` }),
+    );
+    child.on("error", (error) => this.#settle(session, "error", error.message));
 
-    await Promise.race([ready, sleep(8_000, undefined, { ref: false })]);
-    // If pi printed a URL without a trailing newline and paused for callback, capture it once the initial wait ends.
-    captureUrl(false);
-    return {
-      loginId: id,
-      state: session.state,
-      authUrl: session.authUrl,
-      message: resolveLoginMessage(session.message, initiator?.language),
-      ...(session.initiatorDeviceId ? { initiatorDeviceId: session.initiatorDeviceId } : {}),
-      ...(session.isLocal !== undefined ? { isLocal: session.isLocal } : {}),
-    };
+    await Promise.race([spoke, over, sleep(8_000, undefined, { ref: false })]);
+    return { loginId: id, ...this.#view(session, initiator?.language) };
   }
 
   async complete(
@@ -391,36 +341,23 @@ export class McpLoginManager {
     const session = this.#sessions.get(loginId);
     if (!session || session.piDir !== piDir) throw clientError("This sign-in expired. Click “Sign in” to try again.", "本次登录已过期，请重新点击「登录」");
     const lang = language ?? session.language;
-    if (session.state === "done" || session.state === "error") {
-      return { state: session.state, message: resolveLoginMessage(session.message, lang) };
+    if (!terminal(session)) {
+      const target = validateLoopbackRedirect(redirectUrl, session.authUrl);
+      const waiting = session.message;
+      session.message = { en: "Finishing sign-in…", zh: "正在完成登录验证…" };
+      try {
+        // The request the browser would have made: Pi's loopback listener checks the state and takes the code.
+        await forwardLoopbackCallback(target.port, target.path);
+      } catch (error) {
+        if (!terminal(session)) session.message = waiting;
+        throw error;
+      }
+      await Promise.race([session.over, sleep(4_000, undefined, { ref: false })]);
     }
-    const target = validateLoopbackRedirect(redirectUrl, session.authUrl);
-    const waiting = session.message;
-    session.message = { en: "Finishing sign-in…", zh: "正在完成登录验证…" };
-    try {
-      // The request the browser would have made: Pi's loopback listener checks the state and takes the code.
-      await forwardLoopbackCallback(target.port, target.path);
-    } catch (error) {
-      session.message = waiting;
-      throw error;
-    }
-    await Promise.race([session.closed, sleep(4_000, undefined, { ref: false })]);
     return { state: session.state, message: resolveLoginMessage(session.message, lang) };
   }
 
-  status(
-    piDir: string,
-    loginId: string,
-    language?: ClientLanguage,
-  ): {
-    readonly state: ActiveLogin["state"];
-    readonly authUrl?: string;
-    readonly message: string;
-    readonly initiatorDeviceId?: string;
-    readonly isLocal?: boolean;
-  } {
-    const session = this.#sessions.get(loginId);
-    if (!session || session.piDir !== piDir) return { state: "error", message: pick({ en: "The sign-in has ended", zh: "本次登录已结束" }, language) };
+  #view(session: ActiveLogin, language?: ClientLanguage): LoginView {
     return {
       state: session.state,
       authUrl: session.authUrl,
@@ -430,32 +367,31 @@ export class McpLoginManager {
     };
   }
 
+  status(piDir: string, loginId: string, language?: ClientLanguage): LoginView {
+    const session = this.#sessions.get(loginId);
+    if (!session || session.piDir !== piDir) return { state: "error", message: pick({ en: "The sign-in has ended", zh: "本次登录已结束" }, language) };
+    return this.#view(session, language);
+  }
+
   /** The person closed the sign-in before it finished: stop waiting for the browser. */
   cancel(piDir: string, loginId: string): boolean {
     const session = this.#sessions.get(loginId);
-    if (!session || session.piDir !== piDir || session.state === "done" || session.state === "error") return false;
-    clearTimeout(session.hardTimer);
-    session.cancelled = true;
-    session.state = "error";
-    session.message = { en: "Sign-in cancelled", zh: "已取消登录" };
-    this.#terminate(session.child);
+    if (!session || session.piDir !== piDir || terminal(session)) return false;
+    this.#settle(session, "error", { en: "Sign-in cancelled", zh: "已取消登录" });
+    this.#stopWorker(session);
     return true;
   }
 
-  async logout(home: GookoHome, server: string, env: NodeJS.ProcessEnv): Promise<void> {
-    if (!VALID_SERVER_NAME.test(server)) throw clientError(`Invalid integration name: ${server}`, `无效的集成名称：${server}`);
-    await promisify(execFile)(process.execPath, [this.#cli, "mcp", "logout", server], {
-      env: { ...env, PI_CODING_AGENT_DIR: home.piDir },
-      timeout: 15_000,
-    });
+  /** Forgets the person's sign-in to a server of theirs, while it is still in the file Pi reads. */
+  async logout(home: GookoHome, server: string): Promise<void> {
+    const url = readRawMcpFile(home).mcpServers?.[server]?.url;
+    if (!url || !URL.canParse(url)) throw clientError(`Integration not found: ${server}`, `找不到这个应用集成：${server}`);
+    await signInStore(home, server, url).remove();
   }
 
   stop(): void {
     this.#stopped = true;
-    for (const session of this.#sessions.values()) {
-      clearTimeout(session.hardTimer);
-      this.#terminate(session.child);
-    }
+    for (const session of this.#sessions.values()) this.cancel(session.piDir, session.id);
     this.#sessions.clear();
   }
 }

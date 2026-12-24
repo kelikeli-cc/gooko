@@ -466,6 +466,11 @@ export async function bundleServer({ repoRoot, resources, release, cacheDir }) {
       env: { PATH: "/usr/bin:/bin", HOME: tmpdir(), PI_CODING_AGENT_DIR: smokePiDir },
       stdio: "inherit",
     });
+    // An MCP sign-in loads Pi's; there is no server to sign in to.
+    execFileSync(node, [join(server, "src", "mcp", "login-worker.ts"), "none"], {
+      env: { PATH: "/usr/bin:/bin", HOME: tmpdir(), PI_CODING_AGENT_DIR: smokePiDir },
+      stdio: ["ignore", "ignore", "inherit"],
+    });
     // An agent starts, opens a new conversation's store and ends with its input. It wants a model it could use; none is asked.
     execFileSync(node, [join(server, "src", "agent", "start.ts"), JSON.stringify({ sessionDir: smokePiDir })], {
       cwd: smokePiDir,
