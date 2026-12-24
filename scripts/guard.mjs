@@ -314,12 +314,18 @@ if (isFullRepo) {
 }
 
 // Type (docs/design-system.md §4): the sizes and weights of the scale, so a new one is a decision and not a typo.
-const TYPE_SIZES = new Set(["0", "11", "11.5", "12", "12.5", "13", "14", "16", "20"]);
+const TYPE_SIZES = new Set(["0", "11", "12", "13", "14", "16", "20"]);
 const TYPE_WEIGHTS = new Set(["400", "500", "600"]);
 for (const path of activeFiles) {
   if (!/^apps\/desktop\/src\/.*\.(ts|tsx)$/.test(path)) continue;
   for (const [, name, value] of readFileSync(path, "utf8").matchAll(/\b(fontSize|fontWeight): (\d+(?:\.\d+)?)/g)) {
     if (!(name === "fontSize" ? TYPE_SIZES : TYPE_WEIGHTS).has(value)) fail(`${path}: ${name} ${value} is not in the type scale (docs/design-system.md §4)`);
+  }
+}
+for (const path of activeFiles) {
+  if (!/^apps\/desktop\/src\/.*\.css$/.test(path)) continue;
+  for (const [, value] of readFileSync(path, "utf8").matchAll(/\bfont(?:-size)?:[^;\n]*?(\d+(?:\.\d+)?)px/g)) {
+    if (!TYPE_SIZES.has(value)) fail(`${path}: font size ${value}px is not in the type scale (docs/design-system.md §4)`);
   }
 }
 

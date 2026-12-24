@@ -3,10 +3,10 @@ import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 
 import { useClock } from "@/clock";
 import { addDays, addMonths, dayOf, monthWeeks, parseDay } from "@/days";
 import { useRegionLocale } from "@/i18n";
+import { Icon } from "@/icon";
 import { IconChevronDownMedium, IconChevronLeftMedium, IconChevronRightMedium } from "@/icons/central";
 import { colors, layout, motion, radii } from "@/theme/tokens.stylex";
 import { useUi } from "@/uiText";
-import { Glyph } from "./glyph.tsx";
 import { IconButton } from "./IconButton.tsx";
 
 export type CalendarProps = {
@@ -137,7 +137,7 @@ export function Calendar({ value, min: first, max: last, onChange, autoFocus = f
             {view === "days" ? text.month(at) : text.year(at)}
           </span>
           <span {...stylex.props(styles.chevron, view === "months" && styles.chevronOpen)}>
-            <Glyph icon={IconChevronDownMedium} />
+            <Icon icon={IconChevronDownMedium} size={12} />
           </span>
         </button>
         <IconButton size="sm" icon={IconChevronLeftMedium} label={labels.previous} title="" disabled={!canTurn(at, -1)} onClick={() => turn(-1)} />

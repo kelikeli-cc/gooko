@@ -28,7 +28,7 @@ export function SshServersSection({ client, connected, servers }: { client: Gook
         title={t("machines.ssh")}
         description={t("machines.sshDesc")}
         action={
-          <Button size="sm" variant="secondary" icon={<Icon icon={IconPlusLarge} size={14} />} disabled={!connected} onClick={() => setDialog({})}>
+          <Button size="sm" variant="secondary" icon={<Icon icon={IconPlusLarge} />} disabled={!connected} onClick={() => setDialog({})}>
             {t("machines.add")}
           </Button>
         }
@@ -39,7 +39,7 @@ export function SshServersSection({ client, connected, servers }: { client: Gook
             <div key={machine.id} {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider)}>
               <span {...stylex.props(settingsStyles.rowMain)}>
                 <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
-                  <Icon icon={IconConsole} size={15} />
+                  <Icon icon={IconConsole} />
                 </span>
                 <span {...stylex.props(settingsStyles.label)}>
                   <b {...stylex.props(settingsStyles.labelTitle)} title={machine.name}>

@@ -108,7 +108,7 @@ export const QuoteToolbar = memo(function QuoteToolbar({
             className={(s) => sx(floatingStyles.surface, styles.bar, away(s) && floatingStyles.away)}
           >
             {/* The press must not take the selection it is about. */}
-            <Button variant="ghost" size="sm" icon={<Icon icon={IconCloseQuote2} size={14} />} onMouseDown={(event) => event.preventDefault()} onClick={take}>
+            <Button variant="ghost" size="sm" icon={<Icon icon={IconCloseQuote2} />} onMouseDown={(event) => event.preventDefault()} onClick={take}>
               {t("chat.quote")}
             </Button>
           </Popover.Popup>

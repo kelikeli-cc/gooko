@@ -181,7 +181,7 @@ export const conversationStyles = stylex.create({
   msgPendingNote: {
     alignSelf: "flex-end",
     marginTop: 4,
-    fontSize: 11.5,
+    fontSize: 12,
     color: colors.muted,
   },
   msgUserRow: {
@@ -342,7 +342,6 @@ export const conversationStyles = stylex.create({
     },
   },
   msgAnswerDdSkipped: {
-    fontSize: 12.5,
     fontWeight: 400,
     color: bubbleColors.muted,
   },
@@ -470,13 +469,11 @@ export const conversationStyles = stylex.create({
     alignItems: "center",
     gap: 6,
     minWidth: 0,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: "18px",
     fontWeight: 500,
+    "--icon-stroke": 1.75,
     color: colors.warn,
-  },
-  interruptedIcon: {
-    flexShrink: 0,
   },
   interruptedActions: {
     display: "inline-flex",
@@ -529,7 +526,7 @@ export const conversationStyles = stylex.create({
     gap: 4,
   },
   interruptedItem: {
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: "18px",
     color: colors.text,
     display: "-webkit-box",
@@ -635,7 +632,7 @@ export const conversationStyles = stylex.create({
     backgroundColor: colors.tray,
     boxShadow: `inset 0 0 0 0.5px ${colors.line}`,
     color: colors.muted,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 1,
   },
   receiptPillText: {
@@ -751,7 +748,7 @@ export const conversationStyles = stylex.create({
     color: colors.faint,
   },
   decisionReceiptHead: {
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: "18px",
     color: colors.muted,
   },
@@ -766,7 +763,7 @@ export const conversationStyles = stylex.create({
   },
   decisionReceiptTopic: {
     minWidth: 0,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: "18px",
     color: colors.muted,
     overflowWrap: "anywhere",
@@ -808,7 +805,6 @@ export const conversationStyles = stylex.create({
     overflowWrap: "anywhere",
   },
   decisionReceiptDdSkipped: {
-    fontSize: 12.5,
     fontWeight: 400,
     color: colors.muted,
   },
@@ -842,7 +838,7 @@ export const conversationStyles = stylex.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: 500,
     lineHeight: "15px",
     color: colors.muted,
@@ -909,7 +905,7 @@ export const conversationStyles = stylex.create({
     display: "flex",
     alignItems: "flex-start",
     gap: 7,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: 1.45,
     color: colors.text,
   },
@@ -938,7 +934,7 @@ export const conversationStyles = stylex.create({
   },
   askPreviewRec: {
     flexShrink: 0,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: 400,
     color: colors.muted,
   },
@@ -947,7 +943,7 @@ export const conversationStyles = stylex.create({
     alignItems: "flex-start",
     gap: 7,
     marginTop: 2,
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: 500,
     lineHeight: 1.45,
     color: colors.ink,
@@ -957,7 +953,7 @@ export const conversationStyles = stylex.create({
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
-    width: 13,
+    width: 16,
     height: 18,
     color: colors.ink,
   },
@@ -976,7 +972,7 @@ export const conversationStyles = stylex.create({
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
-    width: 13,
+    width: 16,
     height: 17,
     color: colors.faint,
   },
@@ -1013,8 +1009,9 @@ export const conversationStyles = stylex.create({
     alignItems: "center",
     gap: 6,
     minWidth: 0,
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: 500,
+    "--icon-stroke": 1.75,
     color: colors.text,
   },
   receiptPreviewPathIcon: {
@@ -1043,7 +1040,7 @@ export const conversationStyles = stylex.create({
     scrollbarWidth: "thin",
   },
   receiptPreviewProse: {
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: 1.55,
     color: colors.ink,
   },
@@ -1059,7 +1056,7 @@ export const conversationStyles = stylex.create({
     overflow: "hidden",
     boxShadow: `inset 0 0 0 0.5px ${colors.line}`,
     fontFamily: typography.mono,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 1.5,
   },
   receiptPreviewLine: {
@@ -1081,7 +1078,7 @@ export const conversationStyles = stylex.create({
   receiptPreviewSign: {
     flexShrink: 0,
     userSelect: "none",
-    fontWeight: 600,
+    fontWeight: 500,
   },
   receiptPreviewSignAdd: {
     color: colors.ok,
@@ -1122,8 +1119,9 @@ export const conversationStyles = stylex.create({
       ":hover": colors.tray,
     },
     color: colors.strong,
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: 500,
+    "--icon-stroke": 1.75,
     boxShadow: shadows.card,
     transitionProperty: "background-color, border-color",
     transitionDuration: "120ms",
@@ -1142,6 +1140,6 @@ export const conversationStyles = stylex.create({
     borderTopColor: colors.line,
     backgroundColor: colors.tray,
     color: colors.muted,
-    fontSize: 12.5,
+    fontSize: 13,
   },
 });

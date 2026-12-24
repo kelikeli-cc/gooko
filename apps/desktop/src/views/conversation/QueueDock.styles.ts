@@ -75,7 +75,7 @@ export const queueDockStyles = stylex.create({
     marginLeft: "auto",
     flexShrink: 0,
     paddingRight: 6,
-    fontSize: 12.5,
+    fontSize: 12,
     lineHeight: "20px",
     color: colors.muted,
     whiteSpace: "nowrap",
@@ -159,7 +159,6 @@ export const queueDockStyles = stylex.create({
     color: colors.ink,
     fontVariantNumeric: "tabular-nums",
   },
-  attachmentIcon: { flexShrink: 0 },
   attachmentName: {
     minWidth: 0,
     overflow: "hidden",

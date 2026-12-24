@@ -29,7 +29,7 @@ import { checkTone, splitChecks } from "./settingsRules.ts";
 
 const local = stylex.create({
   checkTitle: { display: "inline-flex", alignItems: "center", gap: 8 },
-  detail: { fontFamily: typography.mono, fontSize: 11.5, overflowWrap: "anywhere" },
+  detail: { fontFamily: typography.mono, fontSize: 12, overflowWrap: "anywhere" },
   hint: { color: colors.text },
   last: { marginTop: 32 },
 });
@@ -109,7 +109,7 @@ function SystemStatus({ client }: { client: GookoClient }) {
         description={!isLocal && hinted ? t("about.commandsOn", { host }) : undefined}
         action={
           <>
-            <Button size="sm" variant="secondary" loading={checking} icon={<Icon icon={IconArrowRotateClockwise} size={14} />} onClick={check}>
+            <Button size="sm" variant="secondary" loading={checking} icon={<Icon icon={IconArrowRotateClockwise} />} onClick={check}>
               {t("about.statusCheck")}
             </Button>
             <Tooltip content={t("about.exportHint")} side="bottom" align="end">

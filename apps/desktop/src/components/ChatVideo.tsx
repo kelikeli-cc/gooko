@@ -42,7 +42,7 @@ export const ChatVideo = memo(function ChatVideo({ client, fileId, name, duratio
       overlay={
         <>
           <span {...stylex.props(styles.play)} aria-hidden="true">
-            <Icon icon={IconPlay} size={16} />
+            <Icon icon={IconPlay} />
           </span>
           {length && (
             <span {...stylex.props(mediaStyles.cornerLabel, styles.length)} aria-hidden="true">
@@ -53,7 +53,7 @@ export const ChatVideo = memo(function ChatVideo({ client, fileId, name, duratio
       }
       fallback={
         <button type="button" {...stylex.props(styles.tile)} onClick={open} aria-label={label}>
-          <Icon icon={IconVideo} size={16} />
+          <Icon icon={IconVideo} />
           <span {...stylex.props(styles.tileName)}>{name || t("media.video")}</span>
           {length && <span {...stylex.props(styles.tileLength)}>{length}</span>}
         </button>

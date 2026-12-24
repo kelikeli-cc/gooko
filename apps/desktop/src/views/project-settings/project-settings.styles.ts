@@ -18,7 +18,7 @@ export const projectSettingsStyles = stylex.create({
     borderRadius: radii.sm,
     backgroundColor: colors.warnSoft,
     color: colors.warn,
-    fontSize: 12.5,
+    fontSize: 13,
     lineHeight: "18px",
   },
   warnBannerIcon: {

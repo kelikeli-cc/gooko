@@ -304,7 +304,7 @@ export function SidebarTasks({
           >
             <span {...stylex.props(styles.folderLead)} aria-hidden="true">
               <WithDot icon tone={ALERT_TONE[mark]}>
-                <Icon icon={open ? IconFolderOpen : IconFolder1} size={16} className={stylex.props(styles.folderIcon).className} />
+                <Icon icon={open ? IconFolderOpen : IconFolder1} className={stylex.props(styles.folderIcon).className} />
               </WithDot>
             </span>
             <span {...stylex.props(styles.folderTitle)} title={title}>
@@ -364,7 +364,7 @@ export function SidebarTasks({
                   onClick={() => toggleParked(id)}
                 >
                   <span {...stylex.props(local.parkedLabel)}>{t("nav.parked", { count: parked.length })}</span>
-                  <Icon icon={parkedOpen ? IconChevronDownMedium : IconChevronRightMedium} size={11} className={stylex.props(local.chevron).className} />
+                  <Icon icon={parkedOpen ? IconChevronDownMedium : IconChevronRightMedium} size={12} className={stylex.props(local.chevron).className} />
                 </button>
               )}
               {parkedShown.map((task) => taskRow(task, parkedId, open))}
@@ -395,7 +395,7 @@ export function SidebarTasks({
         // Nothing here yet: the way to add a first project is in sight, not only on hover.
         <button type="button" data-tree-item="" {...stylex.props(styles.navItem, local.addFirst)} onClick={onAddProject}>
           <span {...stylex.props(styles.folderLead)} aria-hidden="true">
-            <Icon icon={IconFolderAddRight} size={16} className={stylex.props(styles.folderIcon).className} />
+            <Icon icon={IconFolderAddRight} className={stylex.props(styles.folderIcon).className} />
           </span>
           <span {...stylex.props(styles.navTitle)}>{t("nav.addProjectMenu")}</span>
         </button>

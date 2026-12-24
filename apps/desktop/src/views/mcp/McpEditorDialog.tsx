@@ -301,7 +301,7 @@ export function McpEditorDialog({
           <div {...stylex.props(styles.oauthWrap)}>
             <button type="button" {...stylex.props(styles.oauthToggle)} aria-expanded={oauthOpen} onClick={() => setOauthOpen((v) => !v)}>
               <span>{t("mcp.oauthAdvanced")}</span>
-              <Icon icon={IconChevronDownMedium} size={14} className={stylex.props(styles.oauthChevron, oauthOpen && styles.oauthChevronOpen).className} />
+              <Icon icon={IconChevronDownMedium} size={12} className={stylex.props(styles.oauthChevron, oauthOpen && styles.oauthChevronOpen).className} />
             </button>
             {oauthOpen && (
               <div {...stylex.props(styles.oauthBody)}>
@@ -370,7 +370,7 @@ export function McpEditorDialog({
         <div {...stylex.props(styles.oauthWrap)}>
           <button type="button" {...stylex.props(styles.oauthToggle)} aria-expanded={advancedOpen} onClick={() => setAdvancedOpen((v) => !v)}>
             <span>{t("settings.advanced")}</span>
-            <Icon icon={IconChevronDownMedium} size={14} className={stylex.props(styles.oauthChevron, advancedOpen && styles.oauthChevronOpen).className} />
+            <Icon icon={IconChevronDownMedium} size={12} className={stylex.props(styles.oauthChevron, advancedOpen && styles.oauthChevronOpen).className} />
           </button>
           {advancedOpen && (
             <div {...stylex.props(styles.oauthBody)}>

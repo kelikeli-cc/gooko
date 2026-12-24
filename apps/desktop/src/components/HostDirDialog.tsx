@@ -81,7 +81,7 @@ export function HostDirDialog({
             {activeListing?.path ?? currentPath}
           </span>
           {stack.length > 1 && (
-            <Button size="sm" variant="secondary" icon={<Icon icon={IconArrowCornerUpLeft} size={14} />} onClick={() => setStack((prev) => prev.slice(0, -1))}>
+            <Button size="sm" variant="secondary" icon={<Icon icon={IconArrowCornerUpLeft} />} onClick={() => setStack((prev) => prev.slice(0, -1))}>
               {t("media.dirUp")}
             </Button>
           )}
@@ -104,7 +104,7 @@ export function HostDirDialog({
               if (entry.kind === "dir") {
                 return (
                   <button key={entry.name} type="button" {...stylex.props(styles.dirRow)} onClick={() => setStack((prev) => [...prev, childPath])}>
-                    <Icon icon={IconFolderOpen} size={14} className={stylex.props(styles.dirIcon).className} />
+                    <Icon icon={IconFolderOpen} className={stylex.props(styles.dirIcon).className} />
                     <span {...stylex.props(styles.dirName)}>{entry.name}</span>
                   </button>
                 );

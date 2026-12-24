@@ -719,7 +719,7 @@ export function ImageLightbox(props: ImageLightboxProps) {
           onClick={requestClose}
           data-lightbox-chrome=""
         >
-          <Icon icon={IconCrossMedium} size={16} />
+          <Icon icon={IconCrossMedium} />
         </button>
       </Tooltip>
 

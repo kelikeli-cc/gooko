@@ -27,7 +27,6 @@ export function ComposerAttachTrigger({ disabled, onFiles }: { readonly disabled
         <IconButton
           icon={IconPlusLarge}
           size="sm"
-          iconSize={16}
           xstyle={styles.attach}
           label={t("composer.attach")}
           title=""

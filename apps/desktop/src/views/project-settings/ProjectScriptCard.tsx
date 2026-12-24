@@ -110,7 +110,7 @@ export function ProjectScriptCard({
       )}
       {script.sharedWith.length > 0 && (
         <div {...stylex.props(projectSettingsStyles.warnBanner)} role="status">
-          <Icon icon={IconExclamationTriangle} size={15} className={stylex.props(projectSettingsStyles.warnBannerIcon).className} />
+          <Icon icon={IconExclamationTriangle} className={stylex.props(projectSettingsStyles.warnBannerIcon).className} />
           <span>{t("project.scriptSharedWarn", { projects: script.sharedWith.join(t("common.listJoin")) })}</span>
         </div>
       )}

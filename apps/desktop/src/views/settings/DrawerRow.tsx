@@ -39,7 +39,7 @@ export function DrawerRow({ icon, label, meta, controls, divided, children }: Dr
             {icon}
             {text}
             <span {...stylex.props(styles.meta)}>{meta}</span>
-            <Icon icon={IconChevronDownMedium} size={13} className={stylex.props(styles.chevron, open && styles.chevronOpen).className} />
+            <Icon icon={IconChevronDownMedium} size={12} className={stylex.props(styles.chevron, open && styles.chevronOpen).className} />
           </button>
         ) : (
           <div {...stylex.props(styles.trigger)}>

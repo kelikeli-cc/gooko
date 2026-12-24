@@ -39,7 +39,7 @@ export const setupStyles = stylex.create({
     minWidth: 0,
   },
   detail: {
-    fontSize: 11.5,
+    fontSize: 12,
     opacity: 0.85,
     overflowWrap: "anywhere",
   },

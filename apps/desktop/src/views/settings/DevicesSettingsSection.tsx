@@ -195,13 +195,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
         title={t("settings.devicesSection")}
         description={t("settings.devicesSectionSub")}
         action={
-          <Button
-            size="sm"
-            variant="secondary"
-            icon={<Icon icon={IconQrCode} size={14} />}
-            disabled={status !== "connected"}
-            onClick={() => setPairDialogOpen(true)}
-          >
+          <Button size="sm" variant="secondary" icon={<Icon icon={IconQrCode} />} disabled={status !== "connected"} onClick={() => setPairDialogOpen(true)}>
             {t("devices.pairNew")}
           </Button>
         }
@@ -281,7 +275,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
                   <div {...stylex.props(settingsStyles.row, i > 0 && settingsStyles.rowDivider)}>
                     <span {...stylex.props(settingsStyles.rowMain)}>
                       <span {...stylex.props(settingsStyles.logo)} aria-hidden="true">
-                        <Icon icon={deviceIcon} size={15} />
+                        <Icon icon={deviceIcon} />
                       </span>
                       <span {...stylex.props(settingsStyles.label)}>
                         <b {...stylex.props(settingsStyles.labelTitle)} title={device.name}>
@@ -408,7 +402,7 @@ export function DevicesSettingsSection({ client, status, controller, loadError }
               <b {...stylex.props(settingsStyles.labelTitle)}>{t("devices.disconnectTitle")}</b>
               <small {...stylex.props(settingsStyles.labelDesc)}>{t("devices.disconnectHint")}</small>
             </span>
-            <Button size="sm" variant="secondary" icon={<Icon icon={IconArrowBoxLeft} size={14} />} onClick={() => setDisconnectOpen(true)}>
+            <Button size="sm" variant="secondary" icon={<Icon icon={IconArrowBoxLeft} />} onClick={() => setDisconnectOpen(true)}>
               {t("devices.disconnectAction")}
             </Button>
           </div>

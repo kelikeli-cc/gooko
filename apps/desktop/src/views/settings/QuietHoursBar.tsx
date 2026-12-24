@@ -118,7 +118,7 @@ const styles = stylex.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: "16px",
     color: colors.muted,
     fontVariantNumeric: "tabular-nums",
@@ -165,7 +165,7 @@ const styles = stylex.create({
   ticks: {
     position: "relative",
     height: 15,
-    fontSize: 11.5,
+    fontSize: 11,
     lineHeight: "15px",
     color: colors.muted,
     fontVariantNumeric: "tabular-nums",

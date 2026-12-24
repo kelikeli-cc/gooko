@@ -183,7 +183,7 @@ export function PairByCode({
             </StatusText>
           ) : found.length === 1 ? (
             <span {...stylex.props(styles.only)}>
-              <Icon icon={IconCheckmark1} size={14} className={stylex.props(styles.tick).className} />
+              <Icon icon={IconCheckmark1} className={stylex.props(styles.tick).className} />
               <span {...stylex.props(styles.name)}>{t("onboarding.addressFound", { name: found[0]!.name })}</span>
             </span>
           ) : (
@@ -202,7 +202,7 @@ export function PairByCode({
                     }}
                   />
                   <span {...stylex.props(styles.name)}>{server.name}</span>
-                  {server === nearby && <Icon icon={IconCheckmark1} size={14} />}
+                  {server === nearby && <Icon icon={IconCheckmark1} />}
                 </label>
               ))}
             </div>

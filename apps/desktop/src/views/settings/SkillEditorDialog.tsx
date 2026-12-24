@@ -104,7 +104,7 @@ export function SkillEditorDialog({
     }
   };
 
-  const projectOptions = useMemo(() => projects.map((p) => ({ value: p.id, label: p.title, icon: <Icon icon={IconFolder1} size={14} /> })), [projects]);
+  const projectOptions = useMemo(() => projects.map((p) => ({ value: p.id, label: p.title, icon: <Icon icon={IconFolder1} /> })), [projects]);
 
   return (
     <Dialog
@@ -124,7 +124,7 @@ export function SkillEditorDialog({
         ) : (
           <div {...stylex.props(styles.foot)}>
             {skill && (
-              <Button variant="destructive" disabled={saving} icon={<Icon icon={IconTrashCan} size={14} />} onClick={onDelete}>
+              <Button variant="destructive" disabled={saving} icon={<Icon icon={IconTrashCan} />} onClick={onDelete}>
                 {t("skills.delete")}
               </Button>
             )}
@@ -299,7 +299,7 @@ const styles = stylex.create({
     minWidth: 200,
   },
   label: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: 500,
     color: colors.strong,
   },

@@ -121,20 +121,14 @@ export function AppUpdateRows({ update }: { update: DesktopUpdateState }) {
                   size="sm"
                   variant="primary"
                   loading={isWorking}
-                  icon={<Icon icon={IconArrowRotateClockwise} size={13} />}
+                  icon={<Icon icon={IconArrowRotateClockwise} />}
                   onClick={() => void installDesktopUpdate()}
                 >
                   {t("update.installAndRestart")}
                 </Button>
               )}
               {update.available && update.release && !update.canInstallInPlace && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={isWorking}
-                  icon={<Icon icon={IconArrowInbox} size={13} />}
-                  onClick={() => void openDesktopUpdateDmg()}
-                >
+                <Button size="sm" variant="ghost" disabled={isWorking} icon={<Icon icon={IconArrowInbox} />} onClick={() => void openDesktopUpdateDmg()}>
                   {t("update.downloadDmg")}
                 </Button>
               )}

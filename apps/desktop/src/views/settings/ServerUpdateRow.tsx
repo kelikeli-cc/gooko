@@ -231,7 +231,7 @@ export function ServerUpdateRow({
             {t("update.checkNow")}
           </Button>
           {(canUpdate || running) && (
-            <Button size="sm" variant="primary" loading={busy} icon={<Icon icon={IconArrowRotateClockwise} size={13} />} onClick={() => setConfirmOpen(true)}>
+            <Button size="sm" variant="primary" loading={busy} icon={<Icon icon={IconArrowRotateClockwise} />} onClick={() => setConfirmOpen(true)}>
               {t("serverUpdate.update")}
             </Button>
           )}

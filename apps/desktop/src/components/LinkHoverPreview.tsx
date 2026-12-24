@@ -220,7 +220,7 @@ function LinkPreviewCardBody({ href, host, pathLabel, iconKind }: { href: string
             ) : iconKind ? (
               <LinkBrandIcon kind={iconKind} className={stylex.props(styles.brand).className} />
             ) : (
-              <Icon icon={IconGlobe2} size={13} className={stylex.props(styles.globe).className} />
+              <Icon icon={IconGlobe2} className={stylex.props(styles.globe).className} />
             )}
             <span {...stylex.props(styles.host)}>{preview?.host || host}</span>
           </span>
@@ -326,15 +326,15 @@ const styles = stylex.create({
     minWidth: 0,
   },
   favicon: {
-    width: 14,
-    height: 14,
+    width: 16,
+    height: 16,
     borderRadius: 3,
     flexShrink: 0,
     objectFit: "contain",
   },
   brand: {
-    width: 13,
-    height: 13,
+    width: 16,
+    height: 16,
     flexShrink: 0,
   },
   globe: {
@@ -419,7 +419,7 @@ const styles = stylex.create({
   },
   url: {
     fontFamily: typography.mono,
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 1.45,
     color: colors.muted,
     display: "-webkit-box",

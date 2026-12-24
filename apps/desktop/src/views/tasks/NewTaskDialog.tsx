@@ -325,7 +325,7 @@ export function NewTaskDialog({
                 {...stylex.props(newTaskPillStyles.pill, newTaskPillStyles.pillIconOnly)}
                 onClick={() => fileInputRef.current?.click()}
               >
-                <Icon icon={IconPaperclip1} size={14} className={stylex.props(newTaskPillStyles.pillIcon).className} />
+                <Icon icon={IconPaperclip1} className={stylex.props(newTaskPillStyles.pillIcon).className} />
               </button>
             </Tooltip>
             {models.models.length > 0 && (
@@ -355,7 +355,7 @@ export function NewTaskDialog({
             <div {...stylex.props(mediaStyles.dropFrame)}>
               <div {...stylex.props(mediaStyles.dropHint)}>
                 <span {...stylex.props(mediaStyles.dropHintIcon)}>
-                  <Icon icon={IconArrowUpWall} size={18} />
+                  <Icon icon={IconArrowUpWall} size={20} />
                 </span>
                 <b {...stylex.props(mediaStyles.dropHintTitle)}>{t("composer.attach")}</b>
               </div>
@@ -446,9 +446,9 @@ export function NewTaskDialog({
                 {...stylex.props(newTaskPillStyles.pill, newTaskPillStyles.pillActive, open && newTaskPillStyles.pillOpen)}
                 {...triggerProps}
               >
-                <Icon icon={project ? IconFolder1 : IconHome} size={13} className={stylex.props(newTaskPillStyles.pillIcon).className} />
+                <Icon icon={project ? IconFolder1 : IconHome} className={stylex.props(newTaskPillStyles.pillIcon).className} />
                 <span {...stylex.props(newTaskPillStyles.pillLabel)}>{project?.title ?? t("new.project")}</span>
-                <Icon icon={IconChevronDownMedium} size={11} className={stylex.props(newTaskPillStyles.pillCaret).className} />
+                <Icon icon={IconChevronDownMedium} size={12} className={stylex.props(newTaskPillStyles.pillCaret).className} />
               </button>
             )}
           />

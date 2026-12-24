@@ -241,7 +241,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
 
       {PAIR_STATUS[status] && (
         <div {...stylex.props(styles.alert)} role="alert">
-          <Icon icon={IconExclamationTriangle} size={15} className={stylex.props(styles.alertIcon).className} />
+          <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
           <span>{t(PAIR_STATUS[status]!)}</span>
         </div>
       )}
@@ -293,7 +293,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
 
           {localError && (
             <div {...stylex.props(styles.alert)} role="alert">
-              <Icon icon={IconExclamationTriangle} size={15} className={stylex.props(styles.alertIcon).className} />
+              <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
               <span>{localError}</span>
             </div>
           )}
@@ -310,14 +310,14 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
           ) : !local && localError ? (
             <div {...stylex.props(styles.statusPanel)}>
               <div {...stylex.props(styles.alert)} role="alert">
-                <Icon icon={IconExclamationTriangle} size={15} className={stylex.props(styles.alertIcon).className} />
+                <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
                 <span>{localError}</span>
               </div>
               <div data-shot="ob-actions" {...stylex.props(styles.actions)}>
                 <Button
                   variant="secondary"
                   xstyle={styles.cta}
-                  icon={<Icon icon={IconArrowRotateClockwise} size={14} />}
+                  icon={<Icon icon={IconArrowRotateClockwise} />}
                   loading={checkingLocal}
                   onClick={() => {
                     setLocalError("");
@@ -340,7 +340,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
                 <Button
                   variant="ghost"
                   xstyle={styles.cta}
-                  icon={<Icon icon={IconArrowRotateClockwise} size={14} />}
+                  icon={<Icon icon={IconArrowRotateClockwise} />}
                   disabled={checkingLocal || localBusy}
                   onClick={() => {
                     setLocalError("");
@@ -360,7 +360,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
               </div>
               {local.waitingMount ? (
                 <div {...stylex.props(styles.mountNote)}>
-                  <Icon icon={IconStorage} size={15} className={stylex.props(styles.mountNoteIcon).className} />
+                  <Icon icon={IconStorage} className={stylex.props(styles.mountNoteIcon).className} />
                   <span>{t("onboarding.localWaitingMount", { mount: local.waitingMount })}</span>
                 </div>
               ) : (
@@ -371,7 +371,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
                 <Button
                   variant="secondary"
                   xstyle={styles.cta}
-                  icon={<Icon icon={IconArrowRotateClockwise} size={14} />}
+                  icon={<Icon icon={IconArrowRotateClockwise} />}
                   loading={checkingLocal}
                   disabled={localBusy}
                   onClick={() => {
@@ -406,7 +406,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
                 <Button
                   variant="secondary"
                   xstyle={styles.cta}
-                  icon={<Icon icon={IconArrowRotateClockwise} size={14} />}
+                  icon={<Icon icon={IconArrowRotateClockwise} />}
                   loading={checkingLocal}
                   onClick={() => {
                     setLocalError("");
@@ -420,7 +420,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
           )}
           {local && localError && (
             <div {...stylex.props(styles.alert)} role="alert">
-              <Icon icon={IconExclamationTriangle} size={15} className={stylex.props(styles.alertIcon).className} />
+              <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
               <span>{localError}</span>
             </div>
           )}
@@ -484,7 +484,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
             <div key="verify" {...stylex.props(styles.pane, styles.paneForward)}>
               {fromExternal && (
                 <div {...stylex.props(styles.banner, styles.infoBanner)}>
-                  <Icon icon={IconChainLink1} size={14} />
+                  <Icon icon={IconChainLink1} />
                   <span>{t("onboarding.externalLinkNotice")}</span>
                 </div>
               )}
@@ -516,7 +516,7 @@ export function Onboarding({ client, status, pendingPairLink, onHostStep }: Prop
 
               {remoteError && (
                 <div {...stylex.props(styles.alert)} role="alert">
-                  <Icon icon={IconExclamationTriangle} size={15} className={stylex.props(styles.alertIcon).className} />
+                  <Icon icon={IconExclamationTriangle} className={stylex.props(styles.alertIcon).className} />
                   <span>{remoteError}</span>
                 </div>
               )}

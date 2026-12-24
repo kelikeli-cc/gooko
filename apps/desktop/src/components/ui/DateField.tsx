@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { parseDay } from "@/days";
-import { UiIcon } from "@/icon";
+import { Icon } from "@/icon";
 import { IconCalendar1 } from "@/icons/central";
 import { colors } from "@/theme/tokens.stylex";
 import { fullDate } from "@/time";
@@ -30,7 +30,7 @@ export function DateField({ size = "md", title, ...picker }: DateFieldProps) {
         >
           <span {...stylex.props(fieldTrigger.value, !day && fieldTrigger.placeholder)}>{day ? fullDate(day.getTime()) : labels.choose}</span>
           <span {...stylex.props(styles.icon)}>
-            <UiIcon icon={IconCalendar1} size={14} />
+            <Icon icon={IconCalendar1} />
           </span>
         </button>
       )}

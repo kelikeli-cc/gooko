@@ -1,26 +1,18 @@
 // The app's icons: Central Icons (iconists), one style, only the ones in use, embedded in icons/central.tsx under the
-// owner's license (not this project's: see NOTICE). Stroke and corner come with the style.
-import type { ComponentType, CSSProperties } from "react";
+// owner's license (not this project's: see NOTICE). How thick their lines are drawn: icons/svg.tsx.
+import type { ComponentType } from "react";
 
-export type IconComponent = ComponentType<{ size?: number | string; className?: string; ariaHidden?: boolean; style?: CSSProperties }>;
+export type IconComponent = ComponentType<{ size?: number; solid?: boolean; className?: string }>;
 
-// Central draws inside more padding than the set it replaced: one pixel more keeps icons as present at the same size.
-export const Icon = ({ icon: Glyph, size = 16, className }: { icon: IconComponent; size?: number; className?: string }) => (
-  <Glyph size={size + 1} className={className} ariaHidden />
+/** The size goes with the text beside the icon (docs/design-system.md §4); 12 is for a chevron, a tick or a cross. */
+export type IconSize = 12 | 14 | 16 | 18 | 20;
+
+/** An icon beside text or in a button. Its line is as thick as the strokes of the text beside it (`icons/svg.tsx`); `solid` is for the page one is on. */
+export const Icon = ({ icon: Glyph, size = 16, solid, className }: { icon: IconComponent; size?: IconSize; solid?: boolean; className?: string }) => (
+  <Glyph size={size} solid={solid} className={className} />
 );
 
-/**
- * The same icons at the size their own box asks for ("100%" when CSS sizes it). `stroke: none` on the svg keeps a
- * parent's stroke styling off these.
- */
-export const UiIcon = ({ icon: Glyph, size = "100%", className }: { icon: IconComponent; size?: number | string; className?: string }) => (
-  <Glyph size={size} className={className} ariaHidden style={{ stroke: "none" }} />
-);
-
-/**
- * A solid bolt: the outlined style has no filled glyphs, and a mark this small (a worktree ready to go) reads better
- * solid. Drawn to the same 24-unit box as the others.
- */
+/** A solid bolt: a mark this small (a worktree ready to go) reads better solid. */
 export const IconBoltFill: IconComponent = ({ size = 24, className }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" className={className} aria-hidden="true" fill="currentColor">
     <path d="M13.5 2.5 4.5 14h7l-1 7.5 9-11.5h-7z" stroke="currentColor" strokeWidth={1.6} strokeLinejoin="round" />

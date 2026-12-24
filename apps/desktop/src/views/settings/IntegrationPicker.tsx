@@ -104,7 +104,7 @@ export function IntegrationPicker({
               <span {...stylex.props(styles.rowName)}>{item.name}</span>
               <span {...stylex.props(styles.rowPlan)}>{item.plan}</span>
             </span>
-            {item.id === current?.id && <Icon icon={IconChevronRightMedium} size={14} className={stylex.props(styles.rowPoint).className} />}
+            {item.id === current?.id && <Icon icon={IconChevronRightMedium} size={12} className={stylex.props(styles.rowPoint).className} />}
           </div>
         ))}
       </div>
@@ -118,7 +118,7 @@ export function IntegrationPicker({
   return (
     <div {...stylex.props(styles.picker)}>
       <label {...stylex.props(styles.search)}>
-        <Icon icon={IconMagnifyingGlass} size={16} />
+        <Icon icon={IconMagnifyingGlass} />
         <input
           data-autofocus=""
           type="search"
@@ -215,7 +215,7 @@ const styles = stylex.create({
   },
   split: { display: "grid", gridTemplateColumns: "264px minmax(0, 1fr)", flexGrow: 0, flexShrink: 1, flexBasis: LIST_HEIGHT, minHeight: 0 },
   list: { minHeight: 0, overflowY: "auto", padding: 8, borderRightWidth: 1, borderRightStyle: "solid", borderRightColor: colors.line, scrollbarWidth: "thin" },
-  groupLabel: { paddingTop: 10, paddingBottom: 6, paddingInline: 12, fontSize: 11.5, fontWeight: 500, color: colors.muted },
+  groupLabel: { paddingTop: 10, paddingBottom: 6, paddingInline: 12, fontSize: 12, fontWeight: 500, color: colors.muted },
   row: {
     display: "flex",
     alignItems: "center",
@@ -272,7 +272,7 @@ const styles = stylex.create({
   tag: { paddingInline: 6, borderRadius: radii.xs, backgroundColor: colors.tray, fontSize: 12, fontWeight: 400, lineHeight: "18px", color: colors.text },
   description: { marginTop: 4, marginBottom: 24, fontSize: 13, lineHeight: "20px", color: colors.muted, textWrap: "balance" },
   actions: { display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 8 },
-  empty: { margin: 0, paddingBlock: 24, textAlign: "center", fontSize: 12.5, color: colors.muted },
+  empty: { margin: 0, paddingBlock: 24, textAlign: "center", fontSize: 12, color: colors.muted },
   foot: {
     display: "flex",
     flexShrink: 0,
@@ -284,7 +284,7 @@ const styles = stylex.create({
     borderTopWidth: 1,
     borderTopStyle: "solid",
     borderTopColor: colors.line,
-    fontSize: 12.5,
+    fontSize: 12,
     color: colors.muted,
   },
   count: { display: "inline-flex", alignItems: "center", gap: 8 },
