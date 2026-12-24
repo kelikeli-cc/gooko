@@ -13,7 +13,7 @@
       "user: then this",
       "assistant: echo: then this"
     ],
-    "interrupted": []
+    "unsent": []
   },
   "conversations": {
     "session 1": {

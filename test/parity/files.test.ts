@@ -200,6 +200,8 @@ scenario("files/skills", { without: ["live", "entries"] }, async (lab) => {
     ".agents/skills/lab-hidden/SKILL.md": skillFile("lab-hidden", "only by hand", "disable-model-invocation: true\n"),
   });
   const id = await lab.session();
+  // Not the echo, which would cut off the path of the skill's file.
+  for (const one of [id, lab.main]) lab.plan(one, Array(6).fill({ text: "Done." }));
   await sends(lab, id, "/skill:lab-shared-skill the parser, please");
   assert.match(wordsOf(lab.requests(id).at(-1)), /LAB-SKILL-BODY from the repository[\s\S]*the parser, please/);
   lab.note("listed", listed(lab, lab.requests(id)[0]));

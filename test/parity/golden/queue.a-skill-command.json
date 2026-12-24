@@ -12,10 +12,9 @@
       "status": "accepted",
       "dropped": [
         {
-          "id": "<id 16>",
-          "text": "/skill:lab-shared-skill later",
-          "intent": "chat",
-          "mode": "follow_up"
+          "id": "<id 19>",
+          "mode": "follow_up",
+          "text": "/skill:lab-shared-skill later"
         }
       ]
     }

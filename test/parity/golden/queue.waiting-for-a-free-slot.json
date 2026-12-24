@@ -13,7 +13,14 @@
     "stopped while it waited": {
       "t": "ack",
       "key": "parity-3",
-      "status": "accepted"
+      "status": "accepted",
+      "dropped": [
+        {
+          "id": "<id 17>",
+          "mode": "follow_up",
+          "text": "forget me"
+        }
+      ]
     }
   },
   "conversations": {
@@ -225,8 +232,7 @@
           "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
           "text: echo: and me",
           "live {\"type\":\"agent_settled\"}",
-          "state {\"running\":true,\"streaming\":false}",
-          "live {\"type\":\"gooko_interrupted\",\"messages\":[\"forget me\"]}"
+          "state {\"running\":true,\"streaming\":false}"
         ],
         "docks": [
           "{\"queue\":[],\"handoff\":[{\"id\":\"<id 13>\",\"text\":\"my turn?\",\"intent\":\"chat\",\"key\":\"slot-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",

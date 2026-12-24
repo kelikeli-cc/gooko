@@ -8,17 +8,21 @@
       "shown": [
         "user: a long story"
       ],
-      "interrupted": [],
+      "unsent": [],
       "sent": [
         "sent",
         "sent"
       ]
     },
-    "interrupted": [
-      [
-        "then this",
-        "and mind that"
-      ]
+    "unsent": [
+      {
+        "mode": "follow_up",
+        "text": "then this"
+      },
+      {
+        "mode": "steer",
+        "text": "and mind that"
+      }
     ],
     "sent again": {
       "t": "ack",
@@ -59,7 +63,6 @@
           "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
           "text: Working on a long story",
           "state {\"running\":false,\"streaming\":false}",
-          "live {\"type\":\"gooko_interrupted\",\"messages\":[\"then this\",\"and mind that\"]}",
           "state {\"running\":true,\"streaming\":false}",
           "state {\"running\":true,\"streaming\":true}",
           "live {\"type\":\"agent_start\"}",

@@ -95,7 +95,7 @@
             {
               "role": "assistant",
               "content": [
-                "echo: <skill name=\"lab-shared-skill\" location=\"<root>/repo"
+                "Done."
               ]
             },
             {
@@ -228,7 +228,7 @@
             {
               "role": "assistant",
               "content": [
-                "echo: hello"
+                "Done."
               ]
             },
             {
@@ -270,7 +270,7 @@
             {
               "role": "assistant",
               "content": [
-                "echo: and now?"
+                "Done."
               ]
             },
             {
@@ -306,7 +306,7 @@
             {
               "role": "assistant",
               "content": [
-                "echo: <skill name=\"lab-own-skill\" location=\"<root>/users/u"
+                "Done."
               ]
             },
             {
@@ -348,7 +348,7 @@
             {
               "role": "assistant",
               "content": [
-                "echo: /skill:lab-new go"
+                "Done."
               ]
             },
             {

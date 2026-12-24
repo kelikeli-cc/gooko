@@ -281,7 +281,7 @@ scenario("queue/after-stop", {}, async (lab) => {
   );
   const ack = await lab.send(id, { type: "abort" });
   lab.note("stopped", ack);
-  assert.deepEqual(ack.t === "ack" ? ack.dropped?.map((item) => item.text) : [], ["mine, now", "mine, later"]);
+  assert.deepEqual(ack.t === "ack" ? ack.dropped?.map((item) => item.text) : [], ["mine, later", "mine, now"]);
   await idle(lab, id);
   assert.deepEqual(waiting(lab, id), []);
   await lab.settles(id, () => lab.send(id, { type: "prompt", message: "something new" }));

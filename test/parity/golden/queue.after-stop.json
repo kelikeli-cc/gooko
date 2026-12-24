@@ -12,16 +12,14 @@
       "status": "accepted",
       "dropped": [
         {
-          "id": "<id 7>",
-          "text": "mine, now",
-          "intent": "chat",
-          "mode": "steer"
+          "id": "<id 13>",
+          "mode": "follow_up",
+          "text": "mine, later"
         },
         {
-          "id": "<id 6>",
-          "text": "mine, later",
-          "intent": "chat",
-          "mode": "follow_up"
+          "id": "<id 14>",
+          "mode": "steer",
+          "text": "mine, now"
         }
       ]
     },
@@ -29,7 +27,7 @@
       "t": "ack",
       "key": "parity-2",
       "status": "failed",
-      "error": "Not sent"
+      "error": "Couldn’t confirm it reached the assistant last time. Check the conversation and send it again if it isn’t there."
     }
   },
   "conversations": {

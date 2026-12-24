@@ -5,7 +5,7 @@
         "user: a long story"
       ],
       "unread": true,
-      "interrupted": []
+      "unsent": []
     }
   },
   "conversations": {

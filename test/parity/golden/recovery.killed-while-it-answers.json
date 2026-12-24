@@ -7,10 +7,10 @@
         "user: a long story"
       ],
       "unread": true,
-      "interrupted": []
+      "unsent": []
     },
     "told": "[[{\"type\":\"text\",\"text\":\"a long story\"}],[{\"type\":\"text\",\"text\":\"Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it.\"}],[{\"type\":\"text\",\"text\":\"are you there?\"}],[{\"type\":\"text\",\"text\":\"Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it.\",\"cache_control\":{\"type\":\"ephemeral\"}}],[]]",
-    "interrupted": []
+    "unsent": []
   },
   "conversations": {
     "session 1": {

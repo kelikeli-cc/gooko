@@ -5,9 +5,10 @@
       "assistant: echo: and one more"
     ],
     "reported as not sent": [
-      [
-        "are you there?"
-      ]
+      {
+        "mode": "follow_up",
+        "text": "are you there?"
+      }
     ]
   },
   "conversations": {
@@ -103,7 +104,6 @@
           "live {\"type\":\"compaction_start\",\"reason\":\"manual\"}",
           "live {\"type\":\"agent_settled\"}",
           "state {\"running\":true,\"streaming\":false,\"compacting\":true,\"compactionReason\":\"manual\"}",
-          "live {\"type\":\"gooko_interrupted\",\"messages\":[\"are you there?\"]}",
           "live {\"type\":\"compaction_end\",\"reason\":\"manual\",\"aborted\":true}",
           "state {\"running\":true,\"streaming\":false}"
         ],
