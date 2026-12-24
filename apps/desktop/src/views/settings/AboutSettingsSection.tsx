@@ -19,7 +19,7 @@ import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
 import { AppUpdateRows } from "./AppUpdateRows.tsx";
-import { DataExportSection } from "./DataExportSection.tsx";
+import { DataExportRow, useExportOffer } from "./DataExportRow.tsx";
 import { errorText, settingsKeys, useQueryErrorNotice } from "./queries.ts";
 import { ServerUpdateRow } from "./ServerUpdateRow.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
@@ -31,7 +31,7 @@ const local = stylex.create({
   checkTitle: { display: "inline-flex", alignItems: "center", gap: 8 },
   detail: { fontFamily: typography.mono, fontSize: 11.5, overflowWrap: "anywhere" },
   hint: { color: colors.text },
-  licenses: { marginTop: 32 },
+  last: { marginTop: 32 },
 });
 
 /** `info`, a missing optional tool, has no color of health. */
@@ -145,24 +145,22 @@ function SystemStatus({ client }: { client: GookoClient }) {
   );
 }
 
-function Licenses() {
+function LicensesRow({ divided }: { divided: boolean }) {
   const t = useT();
   const open = async () => {
     if (!(await window.gooko?.openThirdPartyNotices?.())) toast.error(t("update.licensesFailed"));
   };
   return (
-    <section {...stylex.props(settingsStyles.card, local.licenses)} aria-label={t("update.licenses")}>
-      <div {...stylex.props(settingsStyles.row)}>
-        <span {...stylex.props(settingsStyles.label)}>
-          <b {...stylex.props(settingsStyles.labelTitle)}>{t("update.licenses")}</b>
-        </span>
-        <span {...stylex.props(settingsStyles.control)}>
-          <Button size="sm" variant="secondary" onClick={() => void open()}>
-            {t("update.licensesOpen")}
-          </Button>
-        </span>
-      </div>
-    </section>
+    <div {...stylex.props(settingsStyles.row, divided && settingsStyles.rowDivider)}>
+      <span {...stylex.props(settingsStyles.label)}>
+        <b {...stylex.props(settingsStyles.labelTitle)}>{t("update.licenses")}</b>
+      </span>
+      <span {...stylex.props(settingsStyles.control)}>
+        <Button size="sm" variant="secondary" onClick={() => void open()}>
+          {t("update.licensesOpen")}
+        </Button>
+      </span>
+    </div>
   );
 }
 
@@ -171,6 +169,7 @@ export function AboutSettingsSection({ client }: { client: GookoClient }) {
   const role = useClient(client, () => client.selfInfo?.user.role);
   const { isLocal } = useHostPlace(client);
   const update = useDesktopUpdate();
+  const exportOffer = useExportOffer();
   return (
     <>
       <SettingsPageHeader title={t("settings.about")} />
@@ -184,8 +183,10 @@ export function AboutSettingsSection({ client }: { client: GookoClient }) {
         </>
       )}
       {role === "owner" && <SystemStatus client={client} />}
-      <DataExportSection client={client} />
-      <Licenses />
+      <section {...stylex.props(settingsStyles.card, local.last)}>
+        {exportOffer && <DataExportRow client={client} offer={exportOffer} />}
+        <LicensesRow divided={Boolean(exportOffer)} />
+      </section>
     </>
   );
 }

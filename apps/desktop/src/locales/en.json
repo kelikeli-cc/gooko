@@ -723,6 +723,7 @@
   "settings.about": "Updates & about",
   "dataExport.title": "Export data",
   "dataExport.action": "Export…",
+  "dataExport.start": "Export",
   "dataExport.hint": "Exports your chats, tasks, assistant memory, and project notes as a ZIP. Saved secrets and sign-ins aren’t included.",
   "dataExport.withFiles": "Include pictures and files",
   "dataExport.filesSize": "About {size}",

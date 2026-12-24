@@ -723,6 +723,7 @@
   "settings.about": "更新与关于",
   "dataExport.title": "导出数据",
   "dataExport.action": "导出…",
+  "dataExport.start": "导出",
   "dataExport.hint": "将你的对话、任务、助手记忆和项目笔记导出为 ZIP，不包含已保存的密钥和登录信息",
   "dataExport.withFiles": "包含图片和文件",
   "dataExport.filesSize": "约 {size}",
