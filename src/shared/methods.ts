@@ -123,9 +123,7 @@ export const METHODS = {
   members: { area: "connection", access: "owner" },
   gooko_identity: { area: "connection", access: "self" },
   register_push: { area: "push", access: "self", mutating: true },
-  unregister_push: { area: "push", access: "self", mutating: true },
   set_client_state: { area: "connection", access: "self" },
-  save_push_config: { area: "push", access: "owner", mutating: true },
   test_push: { area: "push", access: "self" },
 } as const satisfies Record<string, MethodSpec>;
 
