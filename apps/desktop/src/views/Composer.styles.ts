@@ -287,13 +287,13 @@ export const composerStyles = stylex.create({
     borderWidth: 0,
     backgroundColor: "transparent",
   },
-  // Beside the primary action (Stop next to Queue): one filled button per row.
+  // Stop beside the send button: a light fill of the same color, so the two are a pair with one filled button.
   sendSecondary: {
     backgroundColor: {
-      default: colors.chip,
-      ":hover": colors.chipHover,
+      default: `color-mix(in srgb, ${sendColors.bg} 12%, transparent)`,
+      ":hover": `color-mix(in srgb, ${sendColors.bg} 18%, transparent)`,
     },
-    color: colors.ink,
+    color: sendColors.bg,
     transform: {
       default: null,
       ":active": "scale(0.93)",
@@ -314,6 +314,9 @@ export const composerStyles = stylex.create({
     fontWeight: 500,
     lineHeight: 1,
     whiteSpace: "nowrap",
+  },
+  sendPillWaiting: {
+    color: colors.muted,
   },
   thumbLoading: {
     width: "100%",
