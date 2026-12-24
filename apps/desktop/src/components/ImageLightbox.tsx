@@ -175,7 +175,7 @@ export function ImageLightbox(props: ImageLightboxProps) {
     () => ({ name: current?.name ?? "image", path: current?.hostPath, url: current?.url, mediaType: "image/*" }),
     [current?.name, current?.hostPath, current?.url],
   );
-  const actions = useFileActions(client, source);
+  const actions = useFileActions(client, source, { inViewer: true });
   /** The scale the open picture rests at: 1 (fitted), or a tall one's reading scale. `id`: the picture it was set for. */
   const rest = useRef<{ id: string | null; scale: number }>({ id: null, scale: 1 });
 
@@ -748,7 +748,7 @@ export function ImageLightbox(props: ImageLightboxProps) {
           zoomText={zoomText}
           mask={mask}
           copying={copying}
-          menuItems={actions.items}
+          moreItems={actions.moreItems}
           stripRef={stripRef}
           activeThumbRef={activeThumbRef}
           onMaskChange={setMask}

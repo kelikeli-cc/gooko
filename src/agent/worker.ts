@@ -2,20 +2,14 @@
 // stdout; what the two say is in channel.ts.
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import {
-  type AgentSessionServices,
-  createAgentSessionServices,
-  createCodemodeExtension,
-  createMcpExtension,
-  createToolSearchExtension,
-  SettingsManager,
-} from "@earendil-works/pi-coding-agent";
+import { type AgentSessionServices, createAgentSessionServices, createMcpExtension, SettingsManager } from "@earendil-works/pi-coding-agent";
 import gooko from "../../extensions/gooko-bridge.ts";
 import { connectHost } from "../../extensions/host.ts";
 import { skillDirs, skillsByHand } from "../../extensions/skill-precedence.ts";
 import { jsonLines } from "../jsonl.ts";
 import type { AgentCommand, AgentOptions, AnswerOf, CommandOf, CommandType, FromAgent, ToAgent } from "./channel.ts";
 import { messageOf } from "./core.ts";
+import { durableTools } from "./durable-tools.ts";
 import { dropStore, storeOf } from "./import.ts";
 import { holdAlone } from "./lock.ts";
 import { Session } from "./session.ts";
@@ -83,8 +77,7 @@ async function services(options: AgentOptions, cwd: string): Promise<AgentSessio
       ...(options.appendSystemPrompt ? { appendSystemPrompt: [options.appendSystemPrompt] } : {}),
       extensionFactories: [
         { name: "gooko", factory: gooko },
-        { name: "codemode", factory: createCodemodeExtension(), ...builtin },
-        { name: "tool-search", factory: createToolSearchExtension(), ...builtin },
+        { name: "durable-tools", factory: durableTools, ...builtin },
         { name: "mcp", factory: createMcpExtension(), ...builtin },
       ],
       // Gooko's own has its say first: the system prompt ends with what the others add.
@@ -122,6 +115,7 @@ async function main(): Promise<void> {
     id,
     services: parts,
     tools: options,
+    goesOn: options.goesOn,
     emit: send,
     onProblem: (error) => console.error(error),
     skillsByHand: (loaded) => skillsByHand(loaded, skillDirs(cwd)),
@@ -135,10 +129,12 @@ async function main(): Promise<void> {
   async function end(exitCode: number): Promise<void> {
     if (ending) return;
     ending = true;
-    for (const answer of [...asked.values()]) answer(undefined);
     // What does not end by then is cut off, as in a crash: the next start picks up what is stored.
     setTimeout(() => process.exit(exitCode), LAST_WORDS_MS);
-    await session.close().catch((error) => console.error(error));
+    const dismiss = () => {
+      for (const answer of [...asked.values()]) answer(undefined);
+    };
+    await session.close(dismiss).catch((error) => console.error(error));
     // `exit` drops what the pipe has not taken yet.
     await new Promise((sent) => write("", sent));
     process.exit(exitCode);
@@ -176,9 +172,10 @@ async function handle(session: Session, services: AgentSessionServices, command:
   };
   try {
     if (command.type === "prompt") {
-      const { message, images, queue } = command;
-      await session.prompt(message, { images, queue, source: "rpc", taken: (disposition) => answer({ disposition }) });
-    } else answer(await (HANDLERS[command.type] as Handler<CommandType>)(command, session, services));
+      const { message, images, queue, answers } = command;
+      await session.prompt(message, { images, queue, answers, source: "rpc", taken: (disposition) => answer({ disposition }) });
+    } else if (command.type === "go_on") await session.goOn(command.time, (goesOn) => answer({ goesOn }));
+    else answer(await (HANDLERS[command.type] as Handler<CommandType>)(command, session, services));
   } catch (error) {
     if (answered) console.error(error);
     else send({ type: "response", id, error: messageOf(error) });
@@ -187,25 +184,27 @@ async function handle(session: Session, services: AgentSessionServices, command:
 
 type Handler<T extends CommandType> = (command: CommandOf<T>, session: Session, services: AgentSessionServices) => AnswerOf<T> | Promise<AnswerOf<T>>;
 
-const HANDLERS: { readonly [T in Exclude<CommandType, "prompt">]: Handler<T> } = {
+const HANDLERS: { readonly [T in Exclude<CommandType, "prompt" | "go_on">]: Handler<T> } = {
   abort: (_command, session) => session.stop(),
   arrange_queue: ({ order }, session) => session.arrangeQueue(order),
-  clear_queue: (_command, session) => ({ withdrawn: session.clearQueue() }),
+  clear_queue: async (_command, session) => ({ withdrawn: await session.clearQueue() }),
   get_entries: ({ since }, { transcript }) => ({ entries: (since !== undefined && transcript.since(since)) || transcript.getEntries() }),
   get_models: (_command, _session, { modelRuntime }) => ({ models: modelRuntime.getAvailableSnapshot() }),
   get_state: (_command, session) => ({
-    model: session.model,
-    thinkingLevel: session.thinkingLevel,
+    model: session.choice.model,
+    thinkingLevel: session.choice.thinkingLevel,
     isStreaming: session.isStreaming,
     isCompacting: session.isCompacting,
+    restsOn: session.restsOn,
+    waiting: session.waiting,
     sessionFile: session.transcript.file,
   }),
   async set_model({ provider, modelId }, session, { modelRuntime }) {
     const model = modelRuntime.getAvailableSnapshot().find((one) => one.provider === provider && one.id === modelId);
     if (!model) throw new Error(`Model not found: ${provider}/${modelId}`);
-    await session.setModel(model);
+    await session.choice.setModel(model);
   },
-  set_thinking_level: ({ level }, session) => session.setThinkingLevel(level),
+  set_thinking_level: ({ level }, session) => session.choice.setThinkingLevel(level),
 };
 
 main().catch((error) => {

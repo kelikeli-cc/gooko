@@ -6,7 +6,10 @@
 // one that ends only when aborted), "refuse" is refused (as a missing API key would be), "at once" has the answer to
 // the prompt and the whole run leave in one write, as a run that ends at once is read. A "slow to queue" sent mid-run is
 // in the queue at once and answered 300 ms later; one "busy when it comes" keeps it from reading anything for 200 ms.
-import { readFileSync } from "node:fs";
+// FAKE_AGENT_QUEUE_FILE: where the messages that wait are kept for the next one, as the real one keeps them.
+// It keeps nothing else of the turn an earlier one died in: FAKE_AGENT_GO_ON says what going on with it does ("answer", the
+// default; "hold"; "crash"; "nothing left").
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 
 // The models it can use, read once at start like the real one's snapshot (FAKE_AGENT_MODELS_FILE: a JSON list; FAKE_AGENT_MODELS_MS: how long it takes to say them; FAKE_AGENT_SET_MODEL_MS: to take one).
@@ -25,7 +28,9 @@ const endCompaction = (aborted) => {
   write({ type: "compaction_end", reason: "manual", aborted, willRetry: false });
 };
 let next = 0;
-const queue = [];
+const queueFile = process.env.FAKE_AGENT_QUEUE_FILE;
+const queue = queueFile && existsSync(queueFile) ? JSON.parse(readFileSync(queueFile, "utf8")) : [];
+const keepQueue = () => queueFile && writeFileSync(queueFile, JSON.stringify(queue));
 const waiting = () => queue.map(({ id, mode }) => ({ id, mode }));
 // Lines held back to leave in one write ("at once").
 let held;
@@ -48,13 +53,14 @@ const entry = (role, text) => {
 const settle = (aborted = false) => {
   streaming = false;
   if (queue.splice(0).length > 0) write({ type: "queue_update", waiting: [] });
+  keepQueue();
   write({ type: "agent_end", messages: [] });
   write({ type: "agent_settled", aborted });
 };
-const run = (message) => {
+const run = (message, role = "user") => {
   streaming = true;
   write({ type: "agent_start" });
-  entry("user", message);
+  entry(role, message);
   if (message.includes("crash")) return setTimeout(() => process.exit(1), 20);
   if (message.includes("hang")) {
     hung = true;
@@ -89,6 +95,7 @@ function handle(command) {
         thinkingLevel: "off",
         isStreaming: streaming,
         isCompacting: compacting,
+        waiting: queue,
         sessionFile: undefined,
       };
       return slow ? setTimeout(() => reply(state), slow) : reply(state);
@@ -116,21 +123,31 @@ function handle(command) {
       }
       if (command.message.includes("busy when it comes")) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
       queue.push(command.queue);
+      keepQueue();
       write({ type: "queue_update", waiting: waiting() });
       if (command.message.includes("slow to queue")) return setTimeout(() => reply({ disposition: "queued" }), 300);
       return reply({ disposition: "queued" });
+    }
+    case "go_on": {
+      const does = process.env.FAKE_AGENT_GO_ON ?? "answer";
+      if (does === "nothing left") return reply({ goesOn: false });
+      reply({ goesOn: true });
+      next = command.time * 1000; // its entries are new ones
+      return run(`go on ${command.time}: ${does}`, "custom");
     }
     case "clear_queue": {
       if (dies) process.exit(1);
       const withdrawn = waiting();
       queue.length = 0;
+      keepQueue();
       write({ type: "queue_update", waiting: [] });
       return reply({ withdrawn });
     }
     case "arrange_queue": {
-      const order = command.order.filter(({ id }) => queue.some((item) => item.id === id));
+      const order = command.order.flatMap((place) => queue.filter(({ id }) => id === place.id).map((item) => ({ ...item, ...place })));
       const withdrawn = waiting().filter(({ id }) => !order.some((item) => item.id === id));
       queue.splice(0, queue.length, ...order);
+      keepQueue();
       return reply({ waiting: waiting(), withdrawn });
     }
     case "abort":

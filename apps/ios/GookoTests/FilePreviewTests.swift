@@ -29,6 +29,12 @@ struct FilePreviewTests {
         #expect(ChatLinkIcon.forFile("README") == .file)
     }
 
+    @Test("A mark's filled part has no gap where the line crosses it")
+    func filledPartMeetsLine() {
+        // On the PDF's folded corner, under both the page's outline and the fold.
+        #expect(ChatLinkIcon.pdf.cgPath.contains(CGPoint(x: 17, y: 5.15)))
+    }
+
     /// A picture whose rows of pixels say where they are: red at the top, blue below.
     private static func picture(_ width: Int, _ height: Int, orientation: Int = 1, as type: UTType = .png) throws
         -> Data

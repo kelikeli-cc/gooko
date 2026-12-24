@@ -1,5 +1,6 @@
 // Updates & about: this app's and the server's updates, then the server's own health checks (src/setup/doctor.ts)
-// and a diagnostics file to share when asking for help, both the owner's. Last, everyone's own data to take away.
+// and a diagnostics file to share when asking for help, both the owner's. Then everyone's own data to take away, and
+// last the licenses of what the app is built with.
 
 import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
@@ -12,14 +13,15 @@ import { IconArrowRotateClockwise } from "@/icons/central";
 import { colors, typography } from "@/theme/tokens.stylex";
 import type { DoctorCheck } from "../../../../../src/setup/types.ts";
 import { type GookoClient, useClient } from "../../client.ts";
+import { useDesktopUpdate } from "../../desktopUpdate.ts";
 import { saveBlob } from "../../files/fileSource.ts";
 import { useHostPlace } from "../../hostPlace.ts";
 import { useT } from "../../i18n.ts";
 import { Icon } from "../../icon.tsx";
-import { AppUpdateCard } from "./AppUpdateCard.tsx";
-import { DataExportSection } from "./DataExportSection.tsx";
+import { AppUpdateRows } from "./AppUpdateRows.tsx";
+import { DataExportRow, useExportOffer } from "./DataExportRow.tsx";
 import { errorText, settingsKeys, useQueryErrorNotice } from "./queries.ts";
-import { ServerUpdateCard } from "./ServerUpdateCard.tsx";
+import { ServerUpdateRow, useServerUpdate } from "./ServerUpdateRow.tsx";
 import { SettingsPageHeader, SettingsSectionHeader } from "./SettingsHeader.tsx";
 import { CardSkeleton } from "./SettingsSkeletons.tsx";
 import { settingsStyles } from "./settings.styles.ts";
@@ -29,6 +31,7 @@ const local = stylex.create({
   checkTitle: { display: "inline-flex", alignItems: "center", gap: 8 },
   detail: { fontFamily: typography.mono, fontSize: 11.5, overflowWrap: "anywhere" },
   hint: { color: colors.text },
+  last: { marginTop: 32 },
 });
 
 /** `info`, a missing optional tool, has no color of health. */
@@ -91,6 +94,14 @@ function SystemStatus({ client }: { client: GookoClient }) {
     }
   };
 
+  const detailsButton = details.length > 0 && (
+    <span {...stylex.props(settingsStyles.control)}>
+      <Button size="sm" variant="ghost" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((v) => !v)}>
+        {detailsOpen ? t("about.hideDetails") : t("about.showDetails")}
+      </Button>
+    </span>
+  );
+
   return (
     <>
       <SettingsSectionHeader
@@ -122,18 +133,11 @@ function SystemStatus({ client }: { client: GookoClient }) {
                   {t("about.allGood")}
                 </b>
               </span>
+              {detailsButton}
             </div>
           )}
           {attention.map((c, i) => checkRow(c, i > 0))}
-          {details.length > 0 && (
-            <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>
-              <span {...stylex.props(settingsStyles.control)}>
-                <Button size="sm" variant="ghost" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((v) => !v)}>
-                  {detailsOpen ? t("about.hideDetails") : t("about.showDetails")}
-                </Button>
-              </span>
-            </div>
-          )}
+          {attention.length > 0 && detailsButton && <div {...stylex.props(settingsStyles.row, settingsStyles.rowDivider)}>{detailsButton}</div>}
           {detailsOpen && details.map((c) => checkRow(c, true))}
         </section>
       )}
@@ -141,17 +145,51 @@ function SystemStatus({ client }: { client: GookoClient }) {
   );
 }
 
+function LicensesRow({ openNotices, divided }: { openNotices: () => Promise<boolean>; divided: boolean }) {
+  const t = useT();
+  const open = async () => {
+    if (!(await openNotices())) toast.error(t("update.licensesFailed"));
+  };
+  return (
+    <div {...stylex.props(settingsStyles.row, divided && settingsStyles.rowDivider)}>
+      <span {...stylex.props(settingsStyles.label)}>
+        <b {...stylex.props(settingsStyles.labelTitle)}>{t("update.licenses")}</b>
+      </span>
+      <span {...stylex.props(settingsStyles.control)}>
+        <Button size="sm" variant="secondary" onClick={() => void open()}>
+          {t("update.licensesOpen")}
+        </Button>
+      </span>
+    </div>
+  );
+}
+
 export function AboutSettingsSection({ client }: { client: GookoClient }) {
   const t = useT();
   const role = useClient(client, () => client.selfInfo?.user.role);
-  const { isLocal } = useHostPlace(client);
+  const update = useDesktopUpdate();
+  const serverUpdate = useServerUpdate(client, role !== "member");
+  const exportOffer = useExportOffer();
+  const openNotices = window.gooko?.openThirdPartyNotices;
   return (
     <>
       <SettingsPageHeader title={t("settings.about")} />
-      <AppUpdateCard title={isLocal ? undefined : t("about.appUpdateHere")} />
-      {role !== "member" && <ServerUpdateCard client={client} />}
+      {(update || serverUpdate.shown) && (
+        <>
+          <SettingsSectionHeader title={t("update.sectionTitle")} first />
+          <section {...stylex.props(settingsStyles.card)} aria-label={t("update.sectionTitle")}>
+            {update && <AppUpdateRows update={update} />}
+            {serverUpdate.shown && <ServerUpdateRow client={client} update={serverUpdate} divided={Boolean(update)} />}
+          </section>
+        </>
+      )}
       {role === "owner" && <SystemStatus client={client} />}
-      <DataExportSection client={client} />
+      {(exportOffer || openNotices) && (
+        <section {...stylex.props(settingsStyles.card, local.last)}>
+          {exportOffer && <DataExportRow client={client} offer={exportOffer} />}
+          {openNotices && <LicensesRow openNotices={openNotices} divided={Boolean(exportOffer)} />}
+        </section>
+      )}
     </>
   );
 }

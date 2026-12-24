@@ -504,6 +504,7 @@ export class Gooko {
     } else {
       this.#prFollow.reconcileOnBoot();
     }
+    host.resumeOpenTurns();
     this.#pump.pokeAllPending();
   }
 

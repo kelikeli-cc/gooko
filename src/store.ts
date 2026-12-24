@@ -18,6 +18,7 @@ import { extractCommandUserPayload } from "./files/user-entry.ts";
 import { extractEntryCommandKey } from "./gooko/input-format.ts";
 import { MemoryIndex } from "./memory/search-index.ts";
 import { MethodUse } from "./method-use.ts";
+import { OpenTurns } from "./open-turns.ts";
 import type {
   DraftRecord,
   FileObject,
@@ -187,6 +188,7 @@ export class Store {
   readonly methodUse: MethodUse;
   readonly tasks: TaskStore; // the sessions as tasks (src/tasks/tasks.ts works on it)
   readonly suggestions: Suggestions;
+  readonly openTurns: OpenTurns;
   readonly attention: AttentionStore;
   /** Unified content-addressed files, file_refs, and file_scans store (src/files/store.ts). */
   readonly files: FilesStore;
@@ -374,6 +376,7 @@ export class Store {
     this.push = new PushStore(this.#db);
     this.methodUse = new MethodUse(this.#db);
     this.tasks = new TaskStore(this.#db);
+    this.openTurns = new OpenTurns(this.#db);
     this.suggestions = new Suggestions({ db: this.#db, taskOfSource: (userId, key, since) => this.tasks.ofSource(userId, key, since) });
     this.attention = new AttentionStore(new SqliteAttentionBackend(this.#db));
   }
@@ -1032,10 +1035,11 @@ export class Store {
 
   /**
    * Messages accepted but not found in Pi's session: `sent` / `unknown` ones, and `pending` ones whose key is not in
-   * `inFlight` (left from an earlier server run). The ones found are marked delivered on the way.
+   * `inFlight` (left from an earlier server run), but for those `waiting` in the agent. The ones found are marked
+   * delivered on the way.
    */
-  undeliveredCommands(conversationId: string, inFlight: ReadonlySet<string>): { key: string; message: string }[] {
-    return queryUndeliveredCommands(this.#db, conversationId, inFlight);
+  undeliveredCommands(conversationId: string, inFlight: ReadonlySet<string>, waiting: ReadonlySet<string> = new Set()): { key: string; message: string }[] {
+    return queryUndeliveredCommands(this.#db, conversationId, inFlight, waiting);
   }
 
   /** The person's own messages no agent got, until a device takes them back or dismisses them (they stay in the conversation's snapshot). */

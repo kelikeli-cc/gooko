@@ -68,7 +68,7 @@ function writeScriptedPi(scriptPath: string, sessionFile: string): void {
       'createInterface({ input: process.stdin }).on("line", (line) => {',
       "  const msg = JSON.parse(line);",
       '  if (msg.type === "get_state") {',
-      '    return out({ type: "response", id: msg.id, data: { sessionFile: SESSION_FILE, isStreaming: streaming, isCompacting: false, model: { provider: "t", id: "m" }, thinkingLevel: "low" } });',
+      '    return out({ type: "response", id: msg.id, data: { sessionFile: SESSION_FILE, isStreaming: streaming, isCompacting: false, waiting: [], model: { provider: "t", id: "m" }, thinkingLevel: "low" } });',
       "  }",
       '  if (msg.type === "get_entries") {',
       "    if (holdNextGetEntries) {",

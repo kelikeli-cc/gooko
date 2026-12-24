@@ -189,7 +189,7 @@ export const ChatImage = memo(function ChatImage({
     }),
     [resolved, resolvedFileId, fsPath, effectiveMime],
   );
-  const actions = useFileActions(client, source, { onPreview: openIt });
+  const actions = useFileActions(client, source);
 
   if (!resolved) {
     if (fallback) return fallback;

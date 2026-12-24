@@ -1,7 +1,7 @@
 // Bottom dock for ImageLightbox: optional gallery thumbnail filmstrip and action toolbar.
 import * as stylex from "@stylexjs/stylex";
 import type { RefObject } from "react";
-import { DropdownMenu } from "@/components/ui/Menu";
+import { DropdownMenu, type MenuItem } from "@/components/ui/Menu";
 import { Tooltip } from "@/components/ui/Tooltip";
 import {
   IconArrowDownWall,
@@ -11,7 +11,6 @@ import {
   IconDotGrid1x3Horizontal,
   IconSquareBehindSquare1,
 } from "@/icons/central";
-import type { FileMenuItem } from "../files/useFileActions.tsx";
 import { useT } from "../i18n.ts";
 import { Icon } from "../icon.tsx";
 import { lightboxStyles as styles } from "./ImageLightbox.styles.ts";
@@ -29,7 +28,7 @@ export interface ImageLightboxDockProps {
   readonly mask: string;
   readonly copying: boolean;
   /** What else can be done with the picture; copying and downloading have buttons of their own. */
-  readonly menuItems: () => FileMenuItem[];
+  readonly moreItems: () => MenuItem[];
   readonly stripRef: RefObject<HTMLDivElement | null>;
   readonly activeThumbRef: RefObject<HTMLButtonElement | null>;
   readonly onMaskChange: (mask: string) => void;
@@ -52,7 +51,7 @@ export function ImageLightboxDock({
   zoomText,
   mask,
   copying,
-  menuItems,
+  moreItems,
   stripRef,
   activeThumbRef,
   onMaskChange,
@@ -64,7 +63,7 @@ export function ImageLightboxDock({
   onMenuOpenChange,
 }: ImageLightboxDockProps) {
   const t = useT();
-  const more = menuItems().filter((item) => item.kind !== "copyImage" && item.kind !== "download");
+  const more = moreItems();
   return (
     <div {...stylex.props(styles.dock)}>
       {hasGallery && (

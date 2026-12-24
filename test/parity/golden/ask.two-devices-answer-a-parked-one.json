@@ -4,8 +4,7 @@
       {
         "t": "ack",
         "key": "mac-1",
-        "status": "accepted",
-        "disposition": "started"
+        "status": "accepted"
       },
       {
         "t": "ack",
@@ -82,21 +81,16 @@
           "callId": "<id 3>",
           "toolName": "ask_user",
           "isError": false,
-          "output": "{\"ok\":true,\"status\":\"awaiting_owner_response\",\"questionCount\":1}"
-        },
-        {
-          "id": "<id 8>",
-          "kind": "user",
-          "text": "Replied: Which branch?: dev",
           "answers": [
             {
               "question": "Which branch?",
               "answer": "dev"
             }
-          ]
+          ],
+          "output": "{\"ok\":true,\"status\":\"answered\",\"answers\":[{\"question\":\"Which branch?\",\"answer\":\"dev\"}]}"
         },
         {
-          "id": "<id 9>",
+          "id": "<id 8>",
           "kind": "assistant",
           "parts": [
             {
@@ -114,24 +108,24 @@
           "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
           "text: One question.",
           "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 3>\",\"toolName\":\"ask_user\",\"args\":{\"questions\":[{\"question\":\"Which branch?\",\"options\":[\"[…]\",\"[…]\"]}]},\"step\":{\"verb\":\"ask\",\"target\":\"Which branch?\",\"quote\":true,\"activity\":\"ask\"}}",
-          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 3>\"}",
           "live {\"type\":\"agent_settled\"}",
           "state {\"running\":true,\"streaming\":false}",
           "state {\"running\":true,\"streaming\":true}",
           "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 3>\"}",
           "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
           "text: On it.",
           "live {\"type\":\"agent_settled\"}",
           "state {\"running\":true,\"streaming\":false}"
         ],
         "docks": [
-          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 10>\",\"text\":\"do the thing\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 9>\",\"text\":\"do the thing\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
           "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
           "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[{\"id\":\"<id 3>\",\"kind\":\"question\",\"payload\":{\"callId\":\"<id 3>\",\"questions\":[{\"id\":\"<id 4>\",\"callId\":\"<id 3>\",\"index\":0,\"question\":\"Which branch?\",\"kind\":\"decision\",\"multiSelect\":false,\"options\":[{\"id\":\"<id 5>\",\"title\":\"main\"},{\"id\":\"<id 6>\",\"title\":\"dev\"}]}]},\"inTurn\":true}],\"notices\":[]}",
           "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
           "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[{\"id\":\"<id 3>\",\"kind\":\"question\",\"payload\":{\"callId\":\"<id 3>\",\"questions\":[{\"id\":\"<id 4>\",\"callId\":\"<id 3>\",\"index\":0,\"question\":\"Which branch?\",\"kind\":\"decision\",\"multiSelect\":false,\"options\":[{\"id\":\"<id 5>\",\"title\":\"main\"},{\"id\":\"<id 6>\",\"title\":\"dev\"}]}]}}],\"notices\":[]}",
-          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 11>\",\"text\":\"Replied: Which branch?: dev\",\"intent\":\"answer\",\"details\":{\"kind\":\"answer\",\"request\":\"<id 3>\",\"answers\":[{\"question\":\"Which branch?\",\"answer\":\"dev\"}]},\"answers\":[{\"question\":\"Which branch?\",\"answer\":\"dev\"}],\"key\":\"mac-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[{\"id\":\"<id 3>\",\"kind\":\"question\",\"submitting\":true,\"payload\":{\"callId\":\"<id 3>\",\"questions\":[{\"id\":\"<id 4>\",\"callId\":\"<id 3>\",\"index\":0,\"question\":\"Which branch?\",\"kind\":\"decision\",\"multiSelect\":false,\"options\":[{\"id\":\"<id 5>\",\"title\":\"main\"},{\"id\":\"<id 6>\",\"title\":\"dev\"}]}]}}],\"notices\":[]}",
-          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 11>\",\"text\":\"Replied: Which branch?: dev\",\"intent\":\"answer\",\"details\":{\"kind\":\"answer\",\"request\":\"<id 3>\",\"answers\":[{\"question\":\"Which branch?\",\"answer\":\"dev\"}]},\"answers\":[{\"question\":\"Which branch?\",\"answer\":\"dev\"}],\"key\":\"mac-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 10>\",\"text\":\"Replied: Which branch?: dev\",\"intent\":\"answer\",\"details\":{\"kind\":\"answer\",\"request\":\"<id 3>\",\"answers\":[{\"question\":\"Which branch?\",\"answer\":\"dev\"}]},\"answers\":[{\"question\":\"Which branch?\",\"answer\":\"dev\"}],\"key\":\"mac-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[{\"id\":\"<id 3>\",\"kind\":\"question\",\"submitting\":true,\"payload\":{\"callId\":\"<id 3>\",\"questions\":[{\"id\":\"<id 4>\",\"callId\":\"<id 3>\",\"index\":0,\"question\":\"Which branch?\",\"kind\":\"decision\",\"multiSelect\":false,\"options\":[{\"id\":\"<id 5>\",\"title\":\"main\"},{\"id\":\"<id 6>\",\"title\":\"dev\"}]}]}}],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 10>\",\"text\":\"Replied: Which branch?: dev\",\"intent\":\"answer\",\"details\":{\"kind\":\"answer\",\"request\":\"<id 3>\",\"answers\":[{\"question\":\"Which branch?\",\"answer\":\"dev\"}]},\"answers\":[{\"question\":\"Which branch?\",\"answer\":\"dev\"}],\"key\":\"mac-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
           "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
         ],
         "storedFirst": true
@@ -152,7 +146,7 @@
               "effort": "low"
             }
           },
-          "system": "05924cfef228",
+          "system": "a354b7b7802b",
           "tools": [
             "read",
             "bash",
@@ -247,15 +241,9 @@
                 {
                   "type": "tool_result",
                   "tool_use_id": "<id 3>",
-                  "content": "{\"ok\":true,\"status\":\"awaiting_owner_response\",\"questionCount\":1}",
+                  "content": "{\"ok\":true,\"status\":\"answered\",\"answers\":[{\"question\":\"Which branch?\",\"answer\":\"dev\"}]}",
                   "is_error": false
                 }
-              ]
-            },
-            {
-              "role": "user",
-              "content": [
-                "<!--gooko:cmd mac-1-->\nReplied: Which branch?: dev"
               ]
             },
             {

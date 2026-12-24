@@ -187,3 +187,22 @@ test("the builder takes kind, sender and title from the conversation's row, and 
     cleanup();
   }
 });
+
+test("a turn given up because it kept losing its agent tells its person, and not with what it said on the way", () => {
+  const { home, store, push, pushed, cleanup } = setup();
+  try {
+    const said: { id: string; [key: string]: unknown } = {
+      type: "message",
+      id: "a1",
+      message: { role: "assistant", content: [{ type: "text", text: "All done." }] },
+    };
+    store.appendEntries(TEST_MAIN, [said]);
+    const row = store.conversation(TEST_MAIN)!;
+    const run = { fromSeq: 0, exited: true, actors: [{ kind: "owner" as const }] };
+    notifyPushForSettled({ home, store, host: { lastClient: () => undefined }, push, row, run, manualAbort: false, continuing: false });
+    assert.equal(pushed.length, 1);
+    assert.ok(!pushed[0]!.body.includes("All done."));
+  } finally {
+    cleanup();
+  }
+});

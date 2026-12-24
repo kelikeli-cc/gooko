@@ -597,7 +597,9 @@ enum ChatMarkdown {
         {
             color = style.linkColor
             attributes[.link] = openable
-            if previousLink != openable, let icon = ChatLinkIcon.match(url: openable) {
+            if previousLink != openable,
+                let icon = ChatLinkIcon.match(url: openable) ?? .forHostLink(openable, files: style.files)
+            {
                 let iconFont = heading > 0 ? headingFont(heading, base: base, typography: typo) : base
                 linkIconPrefix = ChatLinkIcon.attachment(icon, font: iconFont, url: openable, color: style.linkColor)
             }

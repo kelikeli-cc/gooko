@@ -36,7 +36,7 @@
           "callId": "<id 3>",
           "toolName": "tool_search",
           "isError": false,
-          "output": "Loaded 5 tools (at most 5 a search here: search again for others). They are available from your next call:\n- mcp__labdeferred__echo: LAB-ODD echo: Says the query back.\n- mcp__labdeferred__fails: LAB-ODD fails: Answers with an error.\n- mcp__labdeferred__refuses: LAB-ODD refuses: Is refused by the protocol.\n- mcp__labdeferred__image: LAB-ODD image: Sends one pixel.\n- mcp__labdeferred__structured: LAB-ODD structured: Sends structured content."
+          "output": "Loaded 5 tools (at most 5 a search here: search again for others). They are available from your next call:\n- mcp__labdeferred__fails: LAB-ODD fails: Answers with an error.\n- mcp__labdeferred__refuses: LAB-ODD refuses: Is refused by the protocol.\n- mcp__labdeferred__echo: LAB-ODD echo: Says the query back.\n- mcp__labdeferred__image: LAB-ODD image: Sends one pixel.\n- mcp__labdeferred__structured: LAB-ODD structured: Sends structured content."
         },
         {
           "id": "<id 5>",
@@ -65,7 +65,7 @@
           "callId": "<id 6>",
           "toolName": "tool_search",
           "isError": false,
-          "output": "Loaded 2 tools. They are available from your next call:\n- mcp__labdeferred__proxy_env: LAB-ODD proxy_env: Shows which proxy variables the server has.\n- mcp__labdeferred__crash: LAB-ODD crash: Ends the server before it answers."
+          "output": "Loaded 2 tools. They are available from your next call:\n- mcp__labdeferred__crash: LAB-ODD crash: Ends the server before it answers.\n- mcp__labdeferred__proxy_env: LAB-ODD proxy_env: Shows which proxy variables the server has."
         },
         {
           "id": "<id 8>",
@@ -125,7 +125,7 @@
           "callId": "<id 12>",
           "toolName": "tool_search",
           "isError": false,
-          "output": "Loaded 2 tools. They are available from your next call:\n- mcp__labother__echo: LAB-ODD echo: Says the query back.\n- mcp__labother__fails: LAB-ODD fails: Answers with an error."
+          "output": "Loaded 2 tools. They are available from your next call:\n- mcp__labother__fails: LAB-ODD fails: Answers with an error.\n- mcp__labother__refuses: LAB-ODD refuses: Is refused by the protocol."
         },
         {
           "id": "<id 14>",
@@ -409,7 +409,7 @@
                 {
                   "type": "tool_result",
                   "tool_use_id": "<id 3>",
-                  "content": "Loaded 5 tools (at most 5 a search here: search again for others). They are available from your next call:\n- mcp__labdeferred__echo: LAB-ODD echo: Says the query back.\n- mcp__labdeferred__fails: LAB-ODD fails: Answers with an error.\n- mcp__labdeferred__refuses: LAB-ODD refuses: Is refused by the protocol.\n- mcp__labdeferred__image: LAB-ODD image: Sends one pixel.\n- mcp__labdeferred__structured: LAB-ODD structured: Sends structured content.",
+                  "content": "Loaded 5 tools (at most 5 a search here: search again for others). They are available from your next call:\n- mcp__labdeferred__fails: LAB-ODD fails: Answers with an error.\n- mcp__labdeferred__refuses: LAB-ODD refuses: Is refused by the protocol.\n- mcp__labdeferred__echo: LAB-ODD echo: Says the query back.\n- mcp__labdeferred__image: LAB-ODD image: Sends one pixel.\n- mcp__labdeferred__structured: LAB-ODD structured: Sends structured content.",
                   "is_error": false
                 }
               ]
@@ -417,26 +417,6 @@
             {
               "role": "system",
               "content": [
-                {
-                  "type": "tool_addition",
-                  "tool": {
-                    "type": "tool_definition",
-                    "definition": {
-                      "name": "mcp__labdeferred__echo",
-                      "description": "LAB-ODD echo: Says the query back.",
-                      "eager_input_streaming": true,
-                      "input_schema": {
-                        "type": "object",
-                        "properties": {
-                          "query": {
-                            "type": "string"
-                          }
-                        },
-                        "required": []
-                      }
-                    }
-                  }
-                },
                 {
                   "type": "tool_addition",
                   "tool": {
@@ -464,6 +444,26 @@
                     "definition": {
                       "name": "mcp__labdeferred__refuses",
                       "description": "LAB-ODD refuses: Is refused by the protocol.",
+                      "eager_input_streaming": true,
+                      "input_schema": {
+                        "type": "object",
+                        "properties": {
+                          "query": {
+                            "type": "string"
+                          }
+                        },
+                        "required": []
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "tool_addition",
+                  "tool": {
+                    "type": "tool_definition",
+                    "definition": {
+                      "name": "mcp__labdeferred__echo",
+                      "description": "LAB-ODD echo: Says the query back.",
                       "eager_input_streaming": true,
                       "input_schema": {
                         "type": "object",
@@ -556,7 +556,7 @@
                 {
                   "type": "tool_result",
                   "tool_use_id": "<id 6>",
-                  "content": "Loaded 2 tools. They are available from your next call:\n- mcp__labdeferred__proxy_env: LAB-ODD proxy_env: Shows which proxy variables the server has.\n- mcp__labdeferred__crash: LAB-ODD crash: Ends the server before it answers.",
+                  "content": "Loaded 2 tools. They are available from your next call:\n- mcp__labdeferred__crash: LAB-ODD crash: Ends the server before it answers.\n- mcp__labdeferred__proxy_env: LAB-ODD proxy_env: Shows which proxy variables the server has.",
                   "is_error": false
                 }
               ]
@@ -569,8 +569,8 @@
                   "tool": {
                     "type": "tool_definition",
                     "definition": {
-                      "name": "mcp__labdeferred__proxy_env",
-                      "description": "LAB-ODD proxy_env: Shows which proxy variables the server has.",
+                      "name": "mcp__labdeferred__crash",
+                      "description": "LAB-ODD crash: Ends the server before it answers.",
                       "eager_input_streaming": true,
                       "input_schema": {
                         "type": "object",
@@ -589,8 +589,8 @@
                   "tool": {
                     "type": "tool_definition",
                     "definition": {
-                      "name": "mcp__labdeferred__crash",
-                      "description": "LAB-ODD crash: Ends the server before it answers.",
+                      "name": "mcp__labdeferred__proxy_env",
+                      "description": "LAB-ODD proxy_env: Shows which proxy variables the server has.",
                       "eager_input_streaming": true,
                       "input_schema": {
                         "type": "object",
@@ -686,7 +686,7 @@
                 {
                   "type": "tool_result",
                   "tool_use_id": "<id 12>",
-                  "content": "Loaded 2 tools. They are available from your next call:\n- mcp__labother__echo: LAB-ODD echo: Says the query back.\n- mcp__labother__fails: LAB-ODD fails: Answers with an error.",
+                  "content": "Loaded 2 tools. They are available from your next call:\n- mcp__labother__fails: LAB-ODD fails: Answers with an error.\n- mcp__labother__refuses: LAB-ODD refuses: Is refused by the protocol.",
                   "is_error": false
                 }
               ]
@@ -699,8 +699,8 @@
                   "tool": {
                     "type": "tool_definition",
                     "definition": {
-                      "name": "mcp__labother__echo",
-                      "description": "LAB-ODD echo: Says the query back.",
+                      "name": "mcp__labother__fails",
+                      "description": "LAB-ODD fails: Answers with an error.",
                       "eager_input_streaming": true,
                       "input_schema": {
                         "type": "object",
@@ -719,8 +719,8 @@
                   "tool": {
                     "type": "tool_definition",
                     "definition": {
-                      "name": "mcp__labother__fails",
-                      "description": "LAB-ODD fails: Answers with an error.",
+                      "name": "mcp__labother__refuses",
+                      "description": "LAB-ODD refuses: Is refused by the protocol.",
                       "eager_input_streaming": true,
                       "input_schema": {
                         "type": "object",

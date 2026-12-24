@@ -52,8 +52,9 @@ Which is newer is `compareReleases` (`src/shared/version.ts`), as for the deskto
 then the build; a hotfix of the version before, built later, is older. The newer app on the Mac is the source: the
 desktop app records where it runs from (`~/.gooko/server/app.json`) and, after it updated itself, starts the server's
 update from its own copy
-(`update --app <…/Gooko.app/Contents/Helpers/Gooko Server.app> --by 03:00`). Settings → Updates & about → Server update
-on any device starts the same. The updater always runs from the newer app's copy, never from the one it replaces.
+(`update --app <…/Gooko.app/Contents/Helpers/Gooko Server.app> --by 03:00`). **Update** beside the server in Settings →
+Updates & about on any device starts the same. The updater always runs from the newer app's copy, never from the one
+it replaces.
 
 | Step | What happens |
 |---|---|
@@ -65,7 +66,7 @@ on any device starts the same. The updater always runs from the newer app's copy
 
 ## The standalone server
 
-`gooko-server update` and Settings → Updates & about → Server update (whichever device) move a server installed on its
+`gooko-server update` and **Update** in Settings → Updates & about (whichever device) move a server installed on its
 own to the latest release, `--ref v1.2.3` to that one, never to an older one. Every release has `server.json` beside its
 packages (`scripts/server-feed.mjs`, `docs/releases/README.md`): the version and build, and for each platform the
 package's address, size and SHA-256.
@@ -195,8 +196,8 @@ sqlite3 ~/.gooko/server/app.sqlite ".backup '$HOME/gooko-backup.sqlite'"
 command, detached and in its own session (a shell backgrounds it and exits, so it is no descendant of the server),
 with `--ref <the commit the owner was shown>`.
 
-- **Settings → Updates & about → Server update**: the commit the server runs, how many commits it is behind its
-  tracked branch, **Check for updates** and **Update** with a confirmation, whose **Update by 03:00** (on by default)
+- **Settings → Updates & about**, the server's row in the Updates card: the version it runs (a checkout's commit is in
+  the tooltip), the one it can move to or how many commits it is behind its tracked branch, **Check for updates** and **Update** with a confirmation, whose **Update by 03:00** (on by default)
   passes `by: "03:00"`. The request is `server_update` (`op`: `state`, `check`, `start`); `start` is refused unless
   `to` is the target of the last check. While a run is in progress the row shows its step or what it waits for (and
   its deadline), afterwards how it ended; while one waits for idle on an older commit, **Check for updates** and

@@ -5,6 +5,39 @@
 import type { IconComponent } from "../icon.tsx";
 import { Svg } from "./svg.tsx";
 
+export const IconApps: IconComponent = (props) => (
+  <Svg {...props}>
+    <path
+      d="M3.75 7C3.75 8.79493 5.20507 10.25 7 10.25C8.79493 10.25 10.25 8.79493 10.25 7C10.25 5.20507 8.79493 3.75 7 3.75C5.20507 3.75 3.75 5.20507 3.75 7Z"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M3.75 17C3.75 18.7949 5.20507 20.25 7 20.25C8.79493 20.25 10.25 18.7949 10.25 17C10.25 15.2051 8.79493 13.75 7 13.75C5.20507 13.75 3.75 15.2051 3.75 17Z"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M13.75 7C13.75 8.79493 15.2051 10.25 17 10.25C18.7949 10.25 20.25 8.79493 20.25 7C20.25 5.20507 18.7949 3.75 17 3.75C15.2051 3.75 13.75 5.20507 13.75 7Z"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M13.75 17C13.75 18.7949 15.2051 20.25 17 20.25C18.7949 20.25 20.25 18.7949 20.25 17C20.25 15.2051 18.7949 13.75 17 13.75C15.2051 13.75 13.75 15.2051 13.75 17Z"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </Svg>
+);
+
 export const IconArrowBoxLeft: IconComponent = (props) => (
   <Svg {...props}>
     <path
@@ -587,6 +620,18 @@ export const IconFileText: IconComponent = (props) => (
     <path d="M12.75 3.25V7.25C12.75 8.35457 13.6454 9.25 14.75 9.25H18.75" stroke="currentColor" strokeWidth="1.5" />
     <path d="M8.75 13.25H12.25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
     <path d="M8.75 17.25H15.25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+  </Svg>
+);
+
+export const IconFinder: IconComponent = (props) => (
+  <Svg {...props}>
+    <path
+      d="M13.25 13.25H11.25C11.4391 9.99648 11.9676 6.86851 12.8168 3.75M7.75 15.5C11 17.75 13 17.75 16.25 15.5M7.75 8.75V10.25M16.25 8.75V10.25M12.8168 3.75H5.75C4.64543 3.75 3.75 4.64543 3.75 5.75V18.25C3.75 19.3546 4.64543 20.25 5.75 20.25H18.25C19.3546 20.25 20.25 19.3546 20.25 18.25V5.75C20.25 4.64543 19.3546 3.75 18.25 3.75H12.8168Z"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
   </Svg>
 );
 

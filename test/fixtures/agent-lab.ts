@@ -1,11 +1,12 @@
 // One conversation of an agent (src/agent/session.ts) in this process: a real store and real extensions, and a model
 // whose answers the test wrote. For what depends on the very moment something happens inside it; what a person sees of
 // a conversation is test/e2e's and test/parity's.
-import { mkdirSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { type AssistantMessage, createAssistantMessageEventStream, type Message, type Model } from "@earendil-works/pi-ai";
 import { createAgentSessionServices, type ExtensionAPI, type SettingsManager as Settings, SettingsManager } from "@earendil-works/pi-coding-agent";
 import type { AgentEvent, Disposition } from "../../src/agent/channel.ts";
+import { durableTools } from "../../src/agent/durable-tools.ts";
 import { type PromptOptionsIn, Session } from "../../src/agent/session.ts";
 import { scratch } from "../temp.ts";
 
@@ -13,6 +14,8 @@ export interface Reply {
   readonly text?: string;
   readonly calls?: readonly { readonly id: string; readonly name: string; readonly arguments: Record<string, string> }[];
   readonly stop?: AssistantMessage["stopReason"];
+  /** The provider fails with this. */
+  readonly error?: string;
   /** Tokens the request is said to have had. */
   readonly tokens?: number;
   /** It never ends by itself. */
@@ -28,12 +31,19 @@ const usage = (input: number): AssistantMessage["usage"] => ({
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
 });
 
+/** A store as it is now, open or not. */
+export function copyStore(from: string, to: string): void {
+  for (const part of ["", "-wal"]) if (existsSync(from + part)) cpSync(from + part, to + part);
+}
+
 export async function agentLab(options: {
   readonly replies: readonly Reply[];
   readonly extension?: (pi: ExtensionAPI) => void;
   readonly settings?: Parameters<typeof SettingsManager.inMemory>[0];
   /** What the model costs, and how long its provider keeps a prompt cached, in seconds. */
   readonly model?: Pick<Model<string>, "cost" | "promptCache">;
+  /** The conversation of an agent that is killed now: this one has what it had stored up to here. */
+  readonly after?: { readonly file: string };
 }) {
   const root = scratch("agent");
   const cwd = join(root, "work");
@@ -58,6 +68,7 @@ export async function agentLab(options: {
       noContextFiles: true,
       disabledBuiltinExtensions: ["mcp"],
       extensionFactories: [
+        durableTools,
         (pi) => {
           pi.registerProvider("acme", {
             baseUrl: "http://127.0.0.1:9",
@@ -91,7 +102,8 @@ export async function agentLab(options: {
                 provider: model.provider,
                 model: model.id,
                 usage: usage(reply.tokens ?? 10),
-                stopReason: reply.stop ?? (reply.calls ? "toolUse" : "stop"),
+                stopReason: reply.error ? "error" : (reply.stop ?? (reply.calls ? "toolUse" : "stop")),
+                ...(reply.error ? { errorMessage: reply.error } : {}),
                 timestamp: Date.now(),
               };
               const stopped = () => {
@@ -100,6 +112,7 @@ export async function agentLab(options: {
               };
               if (request?.signal?.aborted) stopped();
               else if (reply.hangs) request?.signal?.addEventListener("abort", stopped, { once: true });
+              else if (reply.error) stream.push({ type: "error", reason: "error", error: message });
               else stream.push({ type: "done", reason: message.stopReason as "stop" | "length" | "toolUse", message });
               return stream;
             },
@@ -113,21 +126,26 @@ export async function agentLab(options: {
   if (problems.length > 0) throw new Error(problems.map(({ error }) => error).join("\n"));
 
   const file = join(root, "conversation.sqlite");
+  if (options.after) copyStore(options.after.file, file);
   const session = await Session.open({
     file,
     cwd,
     id: crypto.randomUUID(),
     services,
     tools: {},
+    goesOn: options.after !== undefined,
     emit: (event) => events.push(event),
     onProblem: (error) => console.error(error),
     skillsByHand: (loaded) => loaded,
     onBroken: (error) => broken.push(error),
   });
-  await session.choose(services.modelRuntime.getModel("acme", "m")!, "off", { model: true, thinkingLevel: true });
+  const isNew = options.after === undefined;
+  await session.choice.start(services.modelRuntime.getModel("acme", "m")!, "off", { model: isNew, thinkingLevel: isNew });
   await session.start(({ error }) => console.error("extension:", error));
 
   return {
+    file,
+    cwd,
     session,
     services,
     events,

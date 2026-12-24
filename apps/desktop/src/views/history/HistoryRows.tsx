@@ -103,15 +103,13 @@ function ItemLines({ title, detail, at }: { title: string; detail: string; at: n
 }
 
 export const FileRow = memo(function FileRow({ client, record, onGoTo }: { client: GookoClient; record: RecordOf<"file">; onGoTo: GoTo }) {
-  const t = useT();
   const { file, seq } = record;
   const source = useMemo(() => sourceOf(file), [file]);
   const preview = useFilePreview(client, source);
   const open = () => void preview.open();
-  const actions = useFileActions(client, source, { onPreview: open });
-  const items = () => [...actions.items(), { label: t("history.locate"), icon: IconBubble3, divider: true, onSelect: () => onGoTo(seq) }];
+  const actions = useFileActions(client, source);
   return (
-    <ContextMenu aria-label={file.name} items={items} onOpenChange={actions.onMenuOpenChange}>
+    <ContextMenu aria-label={file.name} items={actions.items} onOpenChange={actions.onMenuOpenChange}>
       <div {...stylex.props(rowHoverMarker, styles.row)}>
         <button type="button" {...stylex.props(styles.main)} title={file.sourcePath ?? file.name} aria-busy={preview.busy} onClick={open}>
           <span {...stylex.props(styles.tile)} aria-hidden="true">

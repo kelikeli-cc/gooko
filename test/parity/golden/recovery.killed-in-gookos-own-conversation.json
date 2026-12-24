@@ -12,16 +12,26 @@
         },
         {
           "id": "<id 2>",
-          "kind": "user",
-          "text": "are you there?"
-        },
-        {
-          "id": "<id 3>",
           "kind": "assistant",
           "parts": [
             {
               "type": "text",
               "text": "echo: a long story"
+            }
+          ]
+        },
+        {
+          "id": "<id 3>",
+          "kind": "user",
+          "text": "are you there?"
+        },
+        {
+          "id": "<id 4>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: are you there?"
             }
           ]
         }
@@ -33,22 +43,27 @@
           "live {\"type\":\"agent_start\"}",
           "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
           "text: Working on a long story",
-          "state {\"running\":false,\"streaming\":false}",
-          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":false,\"streaming\":true}",
           "state {\"running\":true,\"streaming\":true}",
           "live {\"type\":\"agent_start\"}",
           "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
           "text: echo: a long story",
           "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: are you there?",
+          "live {\"type\":\"agent_settled\"}",
           "state {\"running\":true,\"streaming\":false}"
         ],
         "docks": [
-          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 4>\",\"text\":\"a long story\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 5>\",\"text\":\"a long story\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
           "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
-          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 5>\",\"text\":\"are you there?\",\"intent\":\"chat\",\"key\":\"parity-2\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 6>\",\"text\":\"are you there?\",\"intent\":\"chat\",\"key\":\"parity-2\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
           "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
         ],
-        "storedFirst": false
+        "storedFirst": true
       },
       "requests": [
         {
@@ -163,6 +178,36 @@
               "role": "user",
               "content": [
                 "[Gooko client context]\nToday: <time> (<weekday>), <clock> UTC\nExecution host: <host> (<os>, LAN: <address>)\nYour person is messaging from: Lab Mac (local on this host, macos)\nGuidance (local): Your person is directly at <host>; `localhost` URLs, local paths, and host windows are directly accessible.\nReply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko] Your process ended in the middle of this turn and was started again. Your person did not stop you: go on from where you were.\nWhatever was running was cut off and will not run again by itself. A tool call whose result says that it was cut off or aborted may have done all of its work, part of it or none, and something it started may still run. Before you repeat such a call, check what it did, above all when it commits, pushes, sends, deletes or pays. A subagent that was at work is gone: start a new one if you still need it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "1h"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: a long story"
               ]
             },
             {

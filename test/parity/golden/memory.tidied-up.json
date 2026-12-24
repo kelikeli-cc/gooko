@@ -241,7 +241,7 @@
               {
                 "type": "tool_result",
                 "tool_use_id": "<id 6>",
-                "content": "Tool bash not found",
+                "content": "Tool bash is not available",
                 "is_error": true
               }
             ]

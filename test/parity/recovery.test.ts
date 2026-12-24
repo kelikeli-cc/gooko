@@ -1,5 +1,5 @@
-// What a conversation does after its agent process, or the whole server, went away: nothing said is lost without a word,
-// no command runs twice, and the next message works.
+// What a conversation does after its agent process, or the whole server, went away: a turn cut off goes on by itself,
+// nothing said is lost without a word, no command runs twice, and the next message works.
 import assert from "node:assert/strict";
 import type { Dock } from "../../src/protocol.ts";
 import { openAgain, shutDown, spawnServer } from "./again.ts";
@@ -34,7 +34,7 @@ const unread = (lab: Stage, id: string) => Boolean(lab.store.conversation(id)?.u
 /** Ids and positions of the stored messages, hidden ones too: an app's cache is keyed by them. */
 const kept = (lab: Stage, id: string) => lab.host.history(id, Number.MAX_SAFE_INTEGER, 200).map((entry) => `${entry.seq} ${entry.id}`);
 
-/** Kills the agent process, and waits until the server noticed: it says so with a state, or lets two seconds pass. */
+/** Kills the agent process, and waits until the server noticed (it says so with a state, or lets two seconds pass) and the turn has gone on to its end. */
 async function killed(lab: Stage, id: string) {
   const from = lab.watch(id).length;
   lab.host.kill(id);
@@ -126,7 +126,8 @@ scenario("recovery/killed-with-messages-waiting", {}, async (lab) => {
   });
   await after(lab, id);
   lab.note("unsent", unsent(lab, id));
-  assert.equal(JSON.stringify(unsent(lab, id)).split("then this").length, 2, "reported once");
+  assert.deepEqual(unsent(lab, id), [], "what waited was kept");
+  for (const message of ["user: then this", "user: and mind that"]) assert.equal(shown(lab, id).filter((line) => line === message).length, 1, message);
   // The same key again, as an app does that never got its answer.
   lab.note("sent again", await lab.send(id, { type: "follow_up", message: "then this" }, "parity-2"));
 });
@@ -324,7 +325,8 @@ scenario("recovery/the-server-dies-while-it-answers", { without: ["live"] }, asy
   lab.note("acks", server.acks);
   await server.die();
   const next = openAgain(lab, [id]);
-  assert.equal(next.host.isBusy(id), false);
+  assert.equal(next.host.isBusy(id), true, "the turn goes on by itself");
+  await lab.until(() => !next.host.isBusy(id), "it to end");
   await next.settles(id, () => next.send(id, { type: "prompt", message: "are you there?" }));
   lab.note("unsent", unsent(lab, id));
   lab.note("told", lastSaid(lab, id));
@@ -345,6 +347,7 @@ scenario("recovery/the-server-dies-during-a-command", { without: ["live"] }, asy
   lab.note("the command ends with the server", await gone(pid));
   release(lab, id, "job");
   const next = openAgain(lab, [id]);
+  await lab.until(() => !next.host.isBusy(id), "the turn to go on and end");
   await next.settles(id, () => next.send(id, { type: "prompt", message: "are you there?" }));
   lab.note("told", lastSaid(lab, id));
   lab.note("the person sees", shown(lab, id));

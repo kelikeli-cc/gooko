@@ -7,6 +7,14 @@ import { entryDraft, messageDraft, type NewEntry } from "./transcript.ts";
 /** What starts or joins a run. */
 export type Input = { readonly content: string | (TextContent | ImageContent)[]; readonly entry?: InputEntry };
 
+/** What an extension gives to say before a turn. */
+export const noteOf = (message: Omit<CustomMessage, "role" | "content" | "timestamp"> & { readonly content?: CustomMessage["content"] }): CustomMessage => ({
+  ...message,
+  role: "custom",
+  content: message.content ?? [],
+  timestamp: Date.now(),
+});
+
 export const customEntry = ({ customType, content, display, details }: CustomMessage): NewEntry => ({
   type: "custom_message",
   customType,

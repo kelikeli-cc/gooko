@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { computeConversationStatus } from "../src/attention/status.ts";
-import { type AskOutcome, askUserDialog, InTurnAsks } from "../src/conversation-asks.ts";
+import { type AskOutcome, askUserDialog, goesOnFrom, InTurnAsks } from "../src/conversation-asks.ts";
 import { projectEntries } from "../src/entry-projection-batch.ts";
 import { gookoHome, prepareHome } from "../src/home.ts";
 import { notifyPushForInTurnAsk, notifyPushForSettled } from "../src/push/triggers.ts";
@@ -243,7 +243,7 @@ test("a second ask_user while a card waits in the turn is refused, and the first
   const { store, cleanup } = setup();
   try {
     const row = store.conversation(TEST_MAIN)!;
-    const host = { askWaiting: () => "ask-1", waitForAnswer: async () => ({ status: "answered" as const, answers: [] }) };
+    const host = { isHandedOver: () => false, askWaiting: () => "ask-1", waitForAnswer: async () => ({ status: "answered" as const, answers: [] }) };
     const questions = [{ question: "Which branch?", options: [{ label: "main" }, { label: "dev" }] }];
     await assert.rejects(askUserDialog({ store, host }, row, { callId: "ask-2", questions }), /put every question in one ask_user call/);
     assert.equal(store.attention.openItems(TEST_MAIN).length, 0);
@@ -326,6 +326,22 @@ test("answering the waiting card lets the call go before the card closes, so no 
     asks.answerCommand(store, undefined, TEST_MAIN, "a1", { type: "answer", request: "ask-1", answers: [] });
     assert.deepEqual(seen, [undefined]);
     assert.equal(store.commandState("a1")?.state, "sent");
+  } finally {
+    cleanup();
+  }
+});
+
+test("a turn that goes on with an answer counts from its card, unless the card waited longer than the apps can take off", () => {
+  const { store, open, cleanup } = setup();
+  try {
+    open("ask-1");
+    const { createdAt } = store.attention.get("ask-1")!;
+    const answer = { type: "answer", request: "ask-1", answers: [] } as const;
+    const since = (waitedMs: number, restsOn = "ask-1") => goesOnFrom(store.attention, restsOn, answer, createdAt + waitedMs);
+    const HOUR = 3_600_000;
+    assert.equal(since(HOUR), createdAt);
+    assert.equal(since(72 * HOUR), createdAt + 72 * HOUR);
+    assert.equal(since(HOUR, "ask-0"), undefined);
   } finally {
     cleanup();
   }

@@ -2,9 +2,11 @@
   "notes": {
     "the person sees": [
       "user: one",
+      "assistant: echo: one",
       "user: two",
+      "assistant: echo: two",
       "user: are you there?",
-      "assistant: echo: one"
+      "assistant: echo: are you there?"
     ]
   },
   "conversations": {
@@ -17,13 +19,18 @@
         },
         {
           "id": "<id 2>",
-          "kind": "user",
-          "text": "two"
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: one"
+            }
+          ]
         },
         {
           "id": "<id 3>",
           "kind": "user",
-          "text": "are you there?"
+          "text": "two"
         },
         {
           "id": "<id 4>",
@@ -31,7 +38,22 @@
           "parts": [
             {
               "type": "text",
-              "text": "echo: one"
+              "text": "echo: two"
+            }
+          ]
+        },
+        {
+          "id": "<id 5>",
+          "kind": "user",
+          "text": "are you there?"
+        },
+        {
+          "id": "<id 6>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: are you there?"
             }
           ]
         }
@@ -43,30 +65,40 @@
           "live {\"type\":\"agent_start\"}",
           "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
           "text: Working on one",
-          "state {\"running\":false,\"streaming\":false}",
-          "state {\"running\":true,\"streaming\":false}",
-          "state {\"running\":true,\"streaming\":true}",
-          "live {\"type\":\"agent_start\"}",
-          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
-          "text: Working on two",
-          "state {\"running\":false,\"streaming\":false}",
-          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":false,\"streaming\":true}",
           "state {\"running\":true,\"streaming\":true}",
           "live {\"type\":\"agent_start\"}",
           "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
           "text: echo: one",
           "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: Working on two",
+          "state {\"running\":false,\"streaming\":true}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: two",
+          "live {\"type\":\"agent_settled\"}",
+          "state {\"running\":true,\"streaming\":false}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: echo: are you there?",
+          "live {\"type\":\"agent_settled\"}",
           "state {\"running\":true,\"streaming\":false}"
         ],
         "docks": [
-          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 5>\",\"text\":\"one\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 7>\",\"text\":\"one\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
           "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
-          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 6>\",\"text\":\"two\",\"intent\":\"chat\",\"key\":\"parity-2\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 8>\",\"text\":\"two\",\"intent\":\"chat\",\"key\":\"parity-2\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
           "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
-          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 7>\",\"text\":\"are you there?\",\"intent\":\"chat\",\"key\":\"parity-3\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 9>\",\"text\":\"are you there?\",\"intent\":\"chat\",\"key\":\"parity-3\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
           "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
         ],
-        "storedFirst": false
+        "storedFirst": true
       },
       "requests": [
         {
@@ -84,7 +116,7 @@
               "effort": "low"
             }
           },
-          "system": "05924cfef228",
+          "system": "a354b7b7802b",
           "tools": [
             "read",
             "bash",
@@ -162,6 +194,36 @@
             {
               "role": "user",
               "content": [
+                "[Gooko] Your process ended in the middle of this turn and was started again. Your person did not stop you: go on from where you were.\nWhatever was running was cut off and will not run again by itself. A tool call whose result says that it was cut off or aborted may have done all of its work, part of it or none, and something it started may still run. Before you repeat such a call, check what it did, above all when it commits, pushes, sends, deletes or pays. A subagent that was at work is gone: start a new one if you still need it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: one"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
                 "two"
               ]
             },
@@ -204,6 +266,25 @@
             {
               "role": "user",
               "content": [
+                "[Gooko] Your process ended in the middle of this turn and was started again. Your person did not stop you: go on from where you were.\nWhatever was running was cut off and will not run again by itself. A tool call whose result says that it was cut off or aborted may have done all of its work, part of it or none, and something it started may still run. Before you repeat such a call, check what it did, above all when it commits, pushes, sends, deletes or pays. A subagent that was at work is gone: start a new one if you still need it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            },
+            {
+              "role": "assistant",
+              "content": [
+                "echo: one"
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
                 "two"
               ]
             },
@@ -211,6 +292,36 @@
               "role": "user",
               "content": [
                 "Reply language (what you write to your person): the one they write in themselves; tool output, notes, reports and summaries don't change it."
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko] Your process ended in the middle of this turn and was started again. Your person did not stop you: go on from where you were.\nWhatever was running was cut off and will not run again by itself. A tool call whose result says that it was cut off or aborted may have done all of its work, part of it or none, and something it started may still run. Before you repeat such a call, check what it did, above all when it commits, pushes, sends, deletes or pays. A subagent that was at work is gone: start a new one if you still need it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: two"
               ]
             },
             {

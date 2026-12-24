@@ -1,5 +1,5 @@
 // A file or folder named in a conversation: an attachment's chip, or a link in a reply. A click opens it the way its kind
-// asks for (useFilePreview); a right-click has everything else that can be done with it (useFileActions).
+// asks for (useFilePreview); a right-click has what else can be done with it (useFileActions).
 
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useMemo } from "react";
@@ -47,19 +47,19 @@ export function ChatFileChip({ client, file, fileId, path, isDir, name, label, s
 
   const preview = useFilePreview(client, source, isDir);
   const open = () => void preview.open();
-  const actions = useFileActions(client, source, { isDir, onPreview: open });
+  const actions = useFileActions(client, source, { isDir });
+  const inline = variant === "inline";
   const glyph = (
-    <span {...stylex.props(styles.glyph)}>
+    <span {...stylex.props(styles.glyph, inline && styles.glyphInline)}>
       {preview.busy ? (
         <Spinner size={13} />
       ) : isDir ? (
-        <Icon icon={IconFolderOpen} size={12} />
+        <Icon icon={IconFolderOpen} size={15} />
       ) : (
-        <FileMark name={displayName} mediaType={mediaType} size={14} />
+        <FileMark name={displayName} mediaType={mediaType} size={15} />
       )}
     </span>
   );
-  const inline = variant === "inline";
 
   return (
     <ContextMenu aria-label={displayName} items={actions.items} onOpenChange={actions.onMenuOpenChange}>
@@ -67,11 +67,7 @@ export function ChatFileChip({ client, file, fileId, path, isDir, name, label, s
         <Tooltip content={sourcePath || displayName}>
           <button type="button" {...stylex.props(...(inline ? [mediaStyles.fileLink] : [styles.chip, styles.chipBtn]))} aria-busy={preview.busy} onClick={open}>
             {glyph}
-            {inline ? (
-              <span {...stylex.props(mediaStyles.fileLinkName)}>{label ?? displayName}</span>
-            ) : (
-              <span {...stylex.props(styles.chipName)}>{displayName}</span>
-            )}
+            {inline ? (label ?? displayName) : <span {...stylex.props(styles.chipName)}>{displayName}</span>}
             {!inline && bytes ? <span {...stylex.props(styles.chipSize)}>{formatBytes(bytes)}</span> : null}
           </button>
         </Tooltip>
@@ -89,8 +85,14 @@ const styles = stylex.create({
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
-    width: 13,
-    height: 13,
+    width: 15,
+    height: 15,
+    color: colors.muted,
+  },
+  // On the text's line, as the marks of other links are (LinkBrandIcon).
+  glyphInline: {
+    marginInlineEnd: "0.3em",
+    verticalAlign: "-0.17em",
   },
   chip: {
     display: "inline-flex",

@@ -1,14 +1,15 @@
 {
   "notes": {
     "the command ends with the server": true,
-    "told": "[[{\"type\":\"tool_result\",\"tool_use_id\":\"<id 3>\",\"content\":\"Command aborted\",\"is_error\":true}],[{\"type\":\"text\",\"text\":\"are you there?\"}],[{\"type\":\"text\",\"text\":\"Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it.\",\"cache_control\":{\"type\":\"ephemeral\"}}],[]]",
+    "told": "[[{\"type\":\"text\",\"text\":\"are you there?\"}],[{\"type\":\"text\",\"text\":\"Reply language (what you write to your person): English, unless they ask for another. Tool output, notes, reports and summaries don't change it.\",\"cache_control\":{\"type\":\"ephemeral\"}}],[]]",
     "the person sees": [
       "user: run the job",
       "assistant: [tool_call]",
       "tool_result: ",
       "assistant: ",
+      "assistant: echo: run the job",
       "user: are you there?",
-      "assistant: echo: run the job"
+      "assistant: echo: are you there?"
     ]
   },
   "conversations": {
@@ -60,16 +61,26 @@
         },
         {
           "id": "<id 6>",
-          "kind": "user",
-          "text": "are you there?"
-        },
-        {
-          "id": "<id 7>",
           "kind": "assistant",
           "parts": [
             {
               "type": "text",
               "text": "echo: run the job"
+            }
+          ]
+        },
+        {
+          "id": "<id 7>",
+          "kind": "user",
+          "text": "are you there?"
+        },
+        {
+          "id": "<id 8>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: are you there?"
             }
           ]
         }
@@ -90,7 +101,7 @@
               "effort": "low"
             }
           },
-          "system": "05924cfef228",
+          "system": "a354b7b7802b",
           "tools": [
             "read",
             "bash",
@@ -175,6 +186,36 @@
                   "content": "Command aborted",
                   "is_error": true
                 }
+              ]
+            },
+            {
+              "role": "user",
+              "content": [
+                "[Gooko] Your process ended in the middle of this turn and was started again. Your person did not stop you: go on from where you were.\nWhatever was running was cut off and will not run again by itself. A tool call whose result says that it was cut off or aborted may have done all of its work, part of it or none, and something it started may still run. Before you repeat such a call, check what it did, above all when it commits, pushes, sends, deletes or pays. A subagent that was at work is gone: start a new one if you still need it."
+              ]
+            },
+            {
+              "role": "system",
+              "output_config": {
+                "effort": "medium"
+              },
+              "content": []
+            }
+          ]
+        },
+        {
+          "params": "same",
+          "system": "same",
+          "tools": "same",
+          "cache": [
+            "5m"
+          ],
+          "continues": true,
+          "messages": [
+            {
+              "role": "assistant",
+              "content": [
+                "echo: run the job"
               ]
             },
             {

@@ -4,6 +4,7 @@ import { getCurrentSystemMessage, getCurrentTools } from "@earendil-works/pi-ai"
 import { getToolStateChanges, toToolDeclaration } from "@earendil-works/pi-ai/utils/transcript";
 import { convertToLlm } from "@earendil-works/pi-coding-agent";
 import { type Core, messageOf } from "./core.ts";
+import { CODEMODE } from "./durable-tools.ts";
 import type { Loadout } from "./loadout.ts";
 import { changedSections, expandSkill, expandTemplate, normalizePromptOptions, type PromptOptions, promptSections } from "./prompt.ts";
 import { type AgentMessage, messageDraft } from "./transcript.ts";
@@ -19,20 +20,23 @@ export class Instructions {
   /** The tools as the model had them and as they were in use, when last found to be the same. */
   #unchanged: readonly unknown[] = [];
 
-  constructor(core: Core, cwd: string, loadout: Loadout, install: (sections: Readonly<Record<string, string>>) => void) {
+  /** `loaded`: the tools a search loaded, as Durable has them; undefined in a conversation from before it kept them. */
+  constructor(core: Core, cwd: string, loadout: Loadout, loaded: readonly string[] | undefined, install: (sections: Readonly<Record<string, string>>) => void) {
     this.#core = core;
     this.#cwd = cwd;
     this.#loadout = loadout;
     this.#install = install;
-    this.#restoreTools();
+    this.#restoreTools(loaded);
   }
 
   /** Goes on with the tools the model was last told about. */
-  #restoreTools(): void {
+  #restoreTools(loaded: readonly string[] | undefined): void {
     const told = this.#core.transcript.getBranch().flatMap((entry) => (entry.type === "message" && entry.message.role === "system" ? [entry.message] : []));
     if (told.length === 0) return;
     const everTold = told.flatMap((message) => [...(message.toolsAdded ?? []), ...(message.toolsRemoved ?? [])]);
-    this.#loadout.restore({ current: getCurrentTools(told).map((tool) => tool.name), everTold: everTold.map((tool) => tool.name) });
+    const current = getCurrentTools(told).map((tool) => tool.name);
+    if (!loaded) this.#core.keepLoaded(current);
+    this.#loadout.restore({ current, everTold: everTold.map((tool) => tool.name) }, loaded ?? current);
   }
 
   /** As the settings, the directory and the tools have them now. */
@@ -73,7 +77,10 @@ export class Instructions {
   begin(options: PromptOptions, before: PromptOptions): void {
     const tools = options.selectedTools;
     const edited = tools.length !== before.selectedTools.length || tools.some((name, index) => name !== before.selectedTools[index]);
-    this.#current = { ...options, selectedTools: edited ? tools : this.#loadout.activeNames };
+    // Last, for it is another one each time servers connect: requests share what is before it in the prompt cache.
+    const { [CODEMODE]: scripts, ...rest } = options.sections;
+    const sections = scripts ? { ...rest, [CODEMODE]: scripts } : rest;
+    this.#current = { ...options, sections, selectedTools: edited ? tools : this.#loadout.activeNames };
   }
 
   end(): void {
@@ -97,8 +104,7 @@ export class Instructions {
   async tell(): Promise<void> {
     const options = this.#current ?? this.base;
     this.#loadout.declare(options.selectedTools);
-    const { selectedTools, hiddenTools } = this.#loadout.prompt;
-    this.#current = { ...options, selectedTools, hiddenTools, ...this.#model() };
+    this.#current = { ...options, selectedTools: this.#loadout.activeNames, ...this.#model() };
     const wanted = promptSections(this.#current);
     this.#install(wanted);
     const messages = convertToLlm(this.#core.transcript.messages);

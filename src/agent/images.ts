@@ -1,65 +1,43 @@
-// Pictures made fit for the model: one format it reads, small enough, with a line saying what was changed
-// (after pi-coding-agent's utils/image-process, MIT, which is not exported).
-import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
-import { convertToPng, formatDimensionNote, resizeImage } from "@earendil-works/pi-coding-agent";
+// Pictures made fit for the model by pi-durable, before they are stored: a format it reads, upright and small enough, or
+// left out when nothing can read them. What was done is said in words beside them.
+import type { ImageContent, Model, TextContent } from "@earendil-works/pi-ai";
+import type { SettingsManager } from "@earendil-works/pi-coding-agent";
+import { fitImages } from "@earendil-works/pi-durable/images/fit";
+import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
+import { type ImageLimits, imageLimits } from "@earendil-works/pi-durable/tools";
 
-export interface ImageOptions {
-  readonly resize: boolean;
-  /** The model's own limits. */
-  readonly limits?: Parameters<typeof resizeImage>[2];
+type Content = (TextContent | ImageContent)[];
+
+/** In a thread of its own, which starts with the first picture and ends when none has come for a while. */
+const processor = await createNodePiImages();
+
+/** The largest side a processor can be asked for: no limit at all. */
+const ANY_SIDE = 2 ** 31 - 1;
+
+interface For {
+  readonly model: Model<string> | undefined;
+  readonly settings: Pick<SettingsManager, "getImageAutoResize">;
 }
 
-const READABLE = new Map([
-  ["image/png", "image/png"],
-  ["image/jpeg", "image/jpeg"],
-  ["image/jpg", "image/jpeg"],
-  ["image/gif", "image/gif"],
-  ["image/webp", "image/webp"],
-]);
+/** The model's own limits; with the settings against it only the format matters. */
+const limitsFor = ({ model, settings }: For): ImageLimits =>
+  settings.getImageAutoResize() ? imageLimits(model) : { maxWidth: ANY_SIDE, maxHeight: ANY_SIDE, maxBytes: Number.POSITIVE_INFINITY };
 
-type Fitted = { image?: ImageContent; hints: string[] };
-
-async function fitImage(original: ImageContent, options: ImageOptions): Promise<Fitted> {
-  const type = original.mimeType.split(";")[0]!.trim().toLowerCase();
-  const readable = READABLE.get(type);
-  let { data } = original;
-  let mimeType = readable;
-  if (!mimeType) {
-    const png = await convertToPng(data, type);
-    if (!png) return { hints: ["[Image omitted: could not be converted to a supported inline image format.]"] };
-    ({ data, mimeType } = png);
-  }
-  let note: string | undefined;
-  if (options.resize) {
-    const resized = await resizeImage(Buffer.from(data, "base64"), mimeType, options.limits);
-    if (!resized) return { hints: ["[Image omitted: could not be resized below the inline image size limit.]"] };
-    ({ data, mimeType } = resized);
-    note = formatDimensionNote(resized);
-  }
-  const converted = !readable && type !== mimeType ? `[Image converted from ${type} to ${mimeType}.]` : undefined;
-  return { image: { type: "image", data, mimeType }, hints: [converted, note].filter((hint) => hint !== undefined) };
+async function fit(content: Readonly<Content>, to: For): Promise<{ content: Content; notes: string }> {
+  const fitted = await fitImages(content, limitsFor(to), processor);
+  if (fitted.kind === "unchanged") return { content: [...content], notes: "" };
+  // `IMAGE_NOTE_RE` (src/files/user-entry.ts) knows them by these brackets.
+  return { content: fitted.content, notes: fitted.notes.map((note) => `[Image note: ${note}]`).join("\n") };
 }
 
 /** A person's message: what was done to its pictures goes under its text. */
-export async function fitPrompt(text: string, images: readonly ImageContent[], options: ImageOptions): Promise<(TextContent | ImageContent)[]> {
-  const fitted: Fitted[] = [];
-  for (const image of images) fitted.push(await fitImage(image, options));
-  const hints = fitted.flatMap(({ hints }) => hints);
-  return [{ type: "text", text: hints.length > 0 ? `${text}\n\n${hints.join("\n")}` : text }, ...fitted.flatMap(({ image }) => (image ? [image] : []))];
+export async function fitPrompt(text: string, images: readonly ImageContent[], to: For): Promise<Content> {
+  const { content, notes } = await fit(images, to);
+  return [{ type: "text", text: notes ? `${text}\n\n${notes}` : text }, ...content];
 }
 
-/** A tool's result: each note goes after its picture, and a picture that cannot be read stays as it is. */
-export async function fitResult(content: readonly (TextContent | ImageContent)[], options: ImageOptions): Promise<(TextContent | ImageContent)[]> {
-  const fitted: (TextContent | ImageContent)[] = [];
-  for (const part of content) {
-    if (part.type !== "image") {
-      fitted.push(part);
-      continue;
-    }
-    const { image, hints } = await fitImage(part, options);
-    if (!image) fitted.push(part);
-    else if (hints.length > 0) fitted.push(image, { type: "text", text: hints.join("\n") });
-    else fitted.push(image.data === part.data ? part : image);
-  }
-  return fitted;
+/** A tool's result: what was done goes at its end. */
+export async function fitResult(result: Readonly<Content>, to: For): Promise<Content> {
+  const { content, notes } = await fit(result, to);
+  return notes ? [...content, { type: "text", text: notes }] : content;
 }

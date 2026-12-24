@@ -1,8 +1,8 @@
 // What the parts of a session share: the store it is kept in, the extensions that hear of everything, and the model.
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
+import type { AssistantMessage, Model, ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { AgentSessionServices, ExtensionRunner, Skill } from "@earendil-works/pi-coding-agent";
-import type { Conversation, EntryDraft, HarnessSettings, Tx } from "@earendil-works/pi-durable";
+import { AgentDoc, type Conversation, type EntryDraft, type HarnessSettings, type Tx } from "@earendil-works/pi-durable";
 import type { AgentEvent } from "./channel.ts";
 import { type AgentMessage, entryDraft, type NewEntry, type Transcript } from "./transcript.ts";
 
@@ -13,9 +13,8 @@ export type StreamCall = Parameters<AgentSessionServices["modelRuntime"]["stream
 
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** When to compact, when to try again and what goes next is decided here, not by Durable. */
+/** When to compact and what goes next is decided here, not by Durable. */
 export const HARNESS: HarnessSettings = {
-  retry: { enabled: false },
   compaction: { enabled: false },
   steeringMode: "one-at-a-time",
   afterFailedRun: "keep",
@@ -91,12 +90,24 @@ export class Core {
     this.commit((tx) => tx.appendEntry(this.root.id, entryDraft(entry, this.transcript))).catch(this.onProblem);
   }
 
+  /** The model does not read its failed answer again, nor what was said to the calls in it. */
+  omit(answer: AssistantMessage): void {
+    for (const { id } of this.transcript.withResults(answer)) this.write({ type: "context_edit", targetId: id, replacement: null });
+  }
+
   /** Durable makes its requests with the model and level chosen here. */
   configure(): void {
     if (!this.model) return;
     const model = { provider: this.model.provider, modelId: this.model.id };
     const { thinkingLevel } = this;
     this.#writing = this.#writing.then(() => this.root.configure({ model, thinkingLevel }, ctx)).catch(this.onProblem);
+  }
+
+  /** The tools a search loaded are these from now on. */
+  keepLoaded(names: readonly string[]): void {
+    this.commit(async (tx) => {
+      (await tx.doc(AgentDoc, this.root.id)).modelTools = { add: [...names] };
+    }).catch(this.onProblem);
   }
 
   lastMessage<R extends AgentMessage["role"]>(role: R) {

@@ -443,11 +443,13 @@ scenario("subagent/its-process-dies", { without: ["requests"] }, async (lab) => 
   await lab.send(id, { type: "prompt", message: "both at once" });
   await lab.until(() => processes(nap) > 0 && lab.requests(id).filter(isSubagent).length === 2, "both at work");
   const asked = lab.requests(id).length;
+  lab.plan(id, [say("Neither came back.")]);
   await killAgent(lab, id);
-  await lab.until(() => !lab.host.isBusy(id), "the conversation to be idle again");
+  await lab.until(() => !lab.host.isBusy(id), "the turn to go on without them");
   never.open();
   await lab.quiet();
-  assert.equal(lab.requests(id).length, asked, "nothing is asked again by itself");
+  assert.equal(lab.requests(id).filter(isSubagent).length, 2, "no subagent is started again by itself");
+  assert.equal(lab.requests(id).length, asked + 1, "the conversation goes on");
   lab.note("its command still runs", processes(nap) > 0);
   endProcesses(nap);
   await ask(lab, id, "are you there?");

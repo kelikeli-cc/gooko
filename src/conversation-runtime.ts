@@ -19,6 +19,7 @@ import {
   isProcessTransientBusy,
   type ProcessPhase,
   type Run,
+  resumingRunOf,
   startingRunOf,
 } from "./conversation-runs.ts";
 import { DOCK_NEXT_REACH, dockNextOf } from "./dock-next.ts";
@@ -175,7 +176,8 @@ export function isRuntimeBusy(r: Runtime | undefined, allowOnePending = false): 
   );
 }
 
-export function clearRuntimeForExit(runtime: Runtime): boolean {
+/** `goesOn`: with a new agent, for which the messages that wait go on waiting. True when a list the apps show changed. */
+export function clearRuntimeForExit(runtime: Runtime, goesOn = false): boolean {
   clearTimeout(runtime.idleTimer);
   runtime.idleTimer = undefined;
   // A line held for the running tool is of the process that is gone, and at shutdown the store closes next.
@@ -187,13 +189,15 @@ export function clearRuntimeForExit(runtime: Runtime): boolean {
     retry: undefined,
     compactionReason: undefined,
     inFlight: undefined,
-    queuedUnmarkedOwnerChats: 0,
   });
   runtime.draft = emptyDraft();
   runtime.pendingToolDurations.clear();
   runtime.recentToolResults.clear();
-  const hadQueue = runtime.handoff.clearStarted() || runtime.queuedItems.length > 0;
+  const started = runtime.handoff.clearStarted();
+  if (goesOn) return started;
+  const hadQueue = started || runtime.queuedItems.length > 0;
   runtime.queuedItems = [];
+  runtime.queuedUnmarkedOwnerChats = 0;
   return hadQueue;
 }
 
@@ -201,7 +205,8 @@ export function buildConversationState(runtime: Runtime, row?: { readonly model?
   const compacting = runtime.process === "compacting";
   return {
     running: Boolean(runtime.agent?.running),
-    streaming: hasStreamingRun(runtime.runs),
+    // One that waits for its next agent is still the same turn to a reader.
+    streaming: hasStreamingRun(runtime.runs) || resumingRunOf(runtime.runs) !== undefined,
     ...(compacting ? { compacting: true, ...(runtime.compactionReason ? { compactionReason: runtime.compactionReason } : {}) } : {}),
     ...(runtime.retry ? { retry: runtime.retry } : {}),
     model: runtime.model ?? row?.model ?? undefined,
@@ -443,7 +448,8 @@ export function closeAgent(runtime: Runtime, agent: AgentProcess): Promise<void>
 
 /**
  * Binds a `disposition: "started"` prompt to its run (promoting a `background` starting run if claimed). Its hand-off
- * is marked started, so it shows until the run's message is stored, unless that run's sync is over already.
+ * is marked started, so it shows until the run's message is stored, unless that run's sync is over already or it is an
+ * answer its turn went on with (`resumed`), which is stored as the result of the call.
  */
 export function resolveStartedPromptRun(
   runtime: Runtime,
@@ -451,6 +457,7 @@ export function resolveStartedPromptRun(
   id: string,
   key: string,
   promptRunId: string | undefined,
+  resumed: boolean,
   onRunningChanged?: () => void,
 ): void {
   let targetRunId = promptRunId;
@@ -468,7 +475,7 @@ export function resolveStartedPromptRun(
     }
     if (targetRunId) store.setCommandRunId(key, targetRunId);
   }
-  if (targetRunId && awaitsItsMessage(runtime.runs, targetRunId)) runtime.handoff.started(key);
+  if (targetRunId && !resumed && awaitsItsMessage(runtime.runs, targetRunId)) runtime.handoff.started(key);
 }
 
 /** The agent's `queue_update`: a prompt on its way that waits now is bound to the active run, and needs none of its own. */

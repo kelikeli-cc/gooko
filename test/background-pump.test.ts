@@ -799,7 +799,7 @@ describe("BackgroundPump delivery, release events, slot cap & projection", () =>
         "const out = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n');",
         'createInterface({ input: process.stdin }).on("line", (line) => {',
         "  const msg = JSON.parse(line);",
-        '  if (msg.type === "get_state") return out({ type: "response", id: msg.id, data: { sessionFile: SESSION_FILE, isStreaming: false, isCompacting: false, model: { provider: "t", id: "m" }, thinkingLevel: "low" } });',
+        '  if (msg.type === "get_state") return out({ type: "response", id: msg.id, data: { sessionFile: SESSION_FILE, isStreaming: false, isCompacting: false, waiting: [], model: { provider: "t", id: "m" }, thinkingLevel: "low" } });',
         '  if (msg.type === "get_entries") return out({ type: "response", id: msg.id, data: { entries: [] } });',
         '  if (msg.type === "prompt" && msg.message === "/gooko-wake") {',
         '    out({ type: "response", id: msg.id, data: { disposition: "handled" } });',

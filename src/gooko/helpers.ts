@@ -591,6 +591,9 @@ export function coalesceNotes<T extends NoteRow>(notes: readonly T[]): T[] {
   return kept.sort((a, b) => a.id - b.id);
 }
 
+/** How much of a run's last reply the assistant that handed the work out is given; a session is told (./launch.ts). */
+export const REPORTED_CHARS = 1500;
+
 /** Formats the concise completion/error/ask_user note summary when a session or delegated assistant settles. */
 export function formatSettledOutcome(input: {
   readonly exited?: boolean;
@@ -631,7 +634,7 @@ export function formatSettledOutcome(input: {
     ? `Waiting for secret "${pendingSecret.name}"${pendingSecret.label && pendingSecret.label !== pendingSecret.name ? ` (${pendingSecret.label})` : ""}.`
     : "";
   const questionNote = hasQuestion ? `Open questions: ${pendingQuestions.join("; ")}.${secretNote ? ` ${secretNote}` : ""}` : secretNote;
-  const reply = last?.text ? `Last reply:\n${clip(last.text, 1500)}` : awaitingOwner ? "" : "This turn left no text reply.";
+  const reply = last?.text ? `Last reply:\n${clip(last.text, REPORTED_CHARS)}` : awaitingOwner ? "" : "This turn left no text reply.";
   const urgent = Boolean(exited || (!manualAbort && (aborted || last?.aborted || last?.leakedToolCall)) || last?.error || awaitingOwner);
   const state: RunNoteDetails["state"] =
     exited || last?.leakedToolCall || last?.error ? "error" : manualAbort || aborted || last?.aborted ? "stopped" : awaitingOwner ? "asking" : "done";

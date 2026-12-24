@@ -50,5 +50,5 @@ export async function chooseStartModel(session: Session, services: AgentSessionS
   if (goesOn && hasLevel) level ??= levelBefore as ModelThinkingLevel;
   if (!goesOn) level ??= settingsManager.getModelThinkingLevel(model.provider, model.id);
   level ??= settingsManager.getDefaultThinkingLevel() ?? USUAL_THINKING_LEVEL;
-  await session.choose(model, level, { model: !goesOn, thinkingLevel: !goesOn || !hasLevel });
+  await session.choice.start(model, level, { model: !goesOn, thinkingLevel: !goesOn || !hasLevel });
 }

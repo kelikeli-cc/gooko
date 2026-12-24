@@ -17,7 +17,7 @@
             "effort": "low"
           }
         },
-        "system": "05924cfef228",
+        "system": "a354b7b7802b",
         "tools": [
           "read",
           "bash",
@@ -74,7 +74,7 @@
             "content": [
               {
                 "type": "tool_use",
-                "id": "<id 9>",
+                "id": "<id 12>",
                 "name": "subagent",
                 "input": {
                   "label": "Runs",
@@ -83,7 +83,7 @@
               },
               {
                 "type": "tool_use",
-                "id": "<id 10>",
+                "id": "<id 13>",
                 "name": "subagent",
                 "input": {
                   "label": "Thinks",
@@ -98,15 +98,45 @@
               {
                 "type": "tool_result",
                 "tool_use_id": "<id 3>",
-                "content": "No result provided",
+                "content": "Cut off: the process ended while this ran. It is not known how far it came.",
                 "is_error": true
               },
               {
                 "type": "tool_result",
                 "tool_use_id": "<id 4>",
-                "content": "No result provided",
+                "content": "Cut off: the process ended while this ran. It is not known how far it came.",
                 "is_error": true
               }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              "[Gooko] Your process ended in the middle of this turn and was started again. Your person did not stop you: go on from where you were.\nWhatever was running was cut off and will not run again by itself. A tool call whose result says that it was cut off or aborted may have done all of its work, part of it or none, and something it started may still run. Before you repeat such a call, check what it did, above all when it commits, pushes, sends, deletes or pays. A subagent that was at work is gone: start a new one if you still need it."
+            ]
+          },
+          {
+            "role": "system",
+            "output_config": {
+              "effort": "medium"
+            },
+            "content": []
+          }
+        ]
+      },
+      {
+        "params": "same",
+        "system": "same",
+        "tools": "same",
+        "cache": [
+          "5m"
+        ],
+        "continues": true,
+        "messages": [
+          {
+            "role": "assistant",
+            "content": [
+              "Neither came back."
             ]
           },
           {
@@ -179,16 +209,42 @@
         },
         {
           "id": "<id 5>",
-          "kind": "user",
-          "text": "are you there?"
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "subagent",
+          "isError": true,
+          "output": "Cut off: the process ended while this ran. It is not known how far it came."
         },
         {
           "id": "<id 6>",
+          "kind": "tool_result",
+          "callId": "<id 4>",
+          "toolName": "subagent",
+          "isError": true,
+          "output": "Cut off: the process ended while this ran. It is not known how far it came."
+        },
+        {
+          "id": "<id 7>",
           "kind": "assistant",
           "parts": [
             {
               "type": "text",
-              "text": "echo: both at once"
+              "text": "Neither came back."
+            }
+          ]
+        },
+        {
+          "id": "<id 8>",
+          "kind": "user",
+          "text": "are you there?"
+        },
+        {
+          "id": "<id 9>",
+          "kind": "assistant",
+          "parts": [
+            {
+              "type": "text",
+              "text": "echo: are you there?"
             }
           ]
         }
@@ -201,19 +257,24 @@
           "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
           "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 3>\",\"toolName\":\"subagent\",\"args\":{\"label\":\"Runs\",\"task\":\"Run long\"},\"step\":{\"verb\":\"research\",\"target\":\"Runs\",\"quote\":true,\"activity\":\"research\"}}",
           "live {\"type\":\"tool_execution_start\",\"toolCallId\":\"<id 4>\",\"toolName\":\"subagent\",\"args\":{\"label\":\"Thinks\",\"task\":\"Think long\"},\"step\":{\"verb\":\"research\",\"target\":\"Thinks\",\"quote\":true,\"activity\":\"research\"}}",
-          "state {\"running\":false,\"streaming\":false}",
+          "state {\"running\":false,\"streaming\":true}",
+          "state {\"running\":true,\"streaming\":true}",
+          "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
+          "text: Neither came back.",
+          "live {\"type\":\"agent_settled\"}",
           "state {\"running\":true,\"streaming\":false}",
           "state {\"running\":true,\"streaming\":true}",
           "live {\"type\":\"agent_start\"}",
           "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
-          "text: echo: both at once",
+          "text: echo: are you there?",
           "live {\"type\":\"agent_settled\"}",
           "state {\"running\":true,\"streaming\":false}"
         ],
         "docks": [
-          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 7>\",\"text\":\"both at once\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 10>\",\"text\":\"both at once\",\"intent\":\"chat\",\"key\":\"parity-1\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
           "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}",
-          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 8>\",\"text\":\"are you there?\",\"intent\":\"chat\",\"key\":\"parity-2\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
+          "{\"queue\":[],\"handoff\":[{\"id\":\"<id 11>\",\"text\":\"are you there?\",\"intent\":\"chat\",\"key\":\"parity-2\",\"mode\":\"prompt\"}],\"notes\":[],\"attention\":[],\"notices\":[]}",
           "{\"queue\":[],\"handoff\":[],\"notes\":[],\"attention\":[],\"notices\":[]}"
         ],
         "storedFirst": true

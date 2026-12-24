@@ -7,8 +7,7 @@
     "ack": {
       "t": "ack",
       "key": "parity-2",
-      "status": "accepted",
-      "disposition": "started"
+      "status": "accepted"
     }
   },
   "conversations": {
@@ -74,14 +73,17 @@
         },
         {
           "id": "<id 7>",
-          "kind": "user",
-          "text": "Replied: Which branch?: dev",
+          "kind": "tool_result",
+          "callId": "<id 3>",
+          "toolName": "ask_user",
+          "isError": false,
           "answers": [
             {
               "question": "Which branch?",
               "answer": "dev"
             }
-          ]
+          ],
+          "output": "{\"ok\":true,\"status\":\"answered\",\"answers\":[{\"question\":\"Which branch?\",\"answer\":\"dev\"}]}"
         },
         {
           "id": "<id 8>",
@@ -106,6 +108,7 @@
           "state {\"running\":true,\"streaming\":false}",
           "state {\"running\":true,\"streaming\":true}",
           "live {\"type\":\"agent_start\"}",
+          "live {\"type\":\"tool_execution_end\",\"toolCallId\":\"<id 3>\"}",
           "live {\"type\":\"message_start\",\"message\":{\"role\":\"assistant\"}}",
           "text: On it.",
           "live {\"type\":\"agent_settled\"}",
@@ -139,7 +142,7 @@
               "effort": "low"
             }
           },
-          "system": "05924cfef228",
+          "system": "a354b7b7802b",
           "tools": [
             "read",
             "bash",
@@ -234,15 +237,9 @@
                 {
                   "type": "tool_result",
                   "tool_use_id": "<id 3>",
-                  "content": "No result provided",
-                  "is_error": true
+                  "content": "{\"ok\":true,\"status\":\"answered\",\"answers\":[{\"question\":\"Which branch?\",\"answer\":\"dev\"}]}",
+                  "is_error": false
                 }
-              ]
-            },
-            {
-              "role": "user",
-              "content": [
-                "<!--gooko:cmd parity-2-->\nReplied: Which branch?: dev"
               ]
             },
             {

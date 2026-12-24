@@ -24,6 +24,8 @@ import {
   settleCheckRow,
   sharedScopeOffered,
   splitChecks,
+  versionLabel,
+  versionTooltip,
 } from "../apps/desktop/src/views/settings/settingsRules.ts";
 import { MCP_VALUE_KEPT } from "../src/protocol.ts";
 
@@ -62,6 +64,21 @@ test("the server update card's headline never shows a bare commit hash", () => {
   assert.equal(serverVersionHeadline("0123456"), undefined);
   assert.equal(serverVersionHeadline("0.2.0+120"), "0.2.0+120");
   assert.equal(serverVersionHeadline(undefined), undefined);
+});
+
+test("a version in the updates card: the build only where nothing else tells two releases apart, never a commit", () => {
+  assert.equal(versionLabel("0.4.2+219"), "v0.4.2");
+  assert.equal(versionLabel("0.4.2+219", "0.4.3+220"), "v0.4.2");
+  assert.equal(versionLabel("0.4.3+220", "0.4.2+219"), "v0.4.3");
+  assert.equal(versionLabel("0.4.2+219", "0.4.2+220"), "v0.4.2 (219)");
+  assert.equal(versionLabel("0.4.2+220", "0.4.2+219"), "v0.4.2 (220)");
+  assert.equal(versionLabel("0.4.2+219", "0.4.2+219"), "v0.4.2");
+  assert.equal(versionLabel("0.4.2"), "v0.4.2");
+  assert.equal(versionLabel("0123456789abcdef0123456789abcdef01234567", "0.4.2+219"), undefined);
+  assert.equal(versionLabel(undefined), undefined);
+  // The tooltip has all of it.
+  assert.equal(versionTooltip("0.4.2+219"), "v0.4.2 (build 219)");
+  assert.equal(versionTooltip("0123456789abcdef0123456789abcdef01234567"), "0123456789abcdef0123456789abcdef01234567");
 });
 
 test("system status: warnings and failures always show, the rest waits behind details", () => {

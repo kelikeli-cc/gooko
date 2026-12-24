@@ -55,7 +55,7 @@ const device = {
 /** What a snapshot shows as unsent, newest snapshot last. */
 const unsentFrames = (frames: readonly ServerMessage[]) => frames.flatMap((f) => (f.t === "snapshot" ? [f.unsent.map((m) => m.text)] : []));
 
-test("a child that dies mid-run tells watching clients its queue is gone", async () => {
+test("a message that waited for a turn whose child died is shown as unsent when the next one does not have it", async () => {
   const { host, store, frames } = fakeHost("host-exit-queue");
   try {
     assert.equal((await host.command("k1", "c1", { type: "prompt", message: "hold" })).t, "ack");
@@ -64,8 +64,8 @@ test("a child that dies mid-run tells watching clients its queue is gone", async
     assert.deepEqual(queued, { t: "ack", key: "k2", status: "accepted", disposition: "queued" });
     await until(() => queueFrames(frames).at(-1)?.length === 1, "the queued message to be shown");
     host.kill("c1");
-    await until(() => frames.some((f) => f.t === "state" && !f.state.running), "the exit to be reported");
-    assert.deepEqual(queueFrames(frames).at(-1), [], "clients keep showing a queued message that no longer exists");
+    await until(() => queueFrames(frames).at(-1)?.length === 0, "it to leave the queue");
+    await until(() => unsentFrames(frames).at(-1)?.includes("later") === true, "it to show as unsent");
   } finally {
     await host.drainAll(1000);
     store.close();

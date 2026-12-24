@@ -34,6 +34,8 @@ export interface AgentOptions extends AgentSetup {
   /** provider/id; a conversation that goes on keeps its own when this is not given. */
   readonly model?: string;
   readonly thinking?: ModelThinkingLevel;
+  /** It goes on with a turn (`go_on` comes next). */
+  readonly goesOn?: boolean;
 }
 
 /** A steer joins the running turn at its next step; a follow-up starts when it is done. */
@@ -42,21 +44,29 @@ export interface QueuedId {
   readonly id: string;
   readonly mode: QueueMode;
 }
-/** Where a waiting message goes, and what it says from now on (as it was, when `message` is not given). */
-export interface QueueChange extends QueuedId {
+/** With what the server shows of it (`TrackedQueuedItem`): the agent keeps that beside the message, for a server that starts after it. */
+export interface QueuedPlace extends QueuedId {
+  readonly shown?: unknown;
+}
+/** Where a waiting message goes, and what it says and shows from now on (as it was, when `message` is not given). */
+export interface QueueChange extends QueuedPlace {
   readonly message?: string;
   readonly images?: readonly ImageContent[];
 }
 
 /** What became of a prompt. "compacting": nothing yet; it can be sent again when the compaction going on is over. "stopped": a Stop came
- * while it was taken, and nothing came of it. */
-export type Disposition = "started" | "queued" | "handled" | "compacting" | "stopped";
+ * while it was taken, and nothing came of it. "resumed": the turn that rested on the question it answers goes on, and it is no message. */
+export type Disposition = "started" | "resumed" | "queued" | "handled" | "compacting" | "stopped";
 
 export interface AgentState {
   readonly model?: Model<string> | undefined;
   readonly thinkingLevel: ModelThinkingLevel;
   readonly isStreaming: boolean;
   readonly isCompacting: boolean;
+  /** The call that waits for its person in a turn that rests (src/agent/rests.ts): a prompt that `answers` it goes on with the turn. */
+  readonly restsOn?: string | undefined;
+  /** The messages that wait. An agent that is not at work has some only when the one before it died. */
+  readonly waiting: readonly QueuedPlace[];
   readonly sessionFile?: string | undefined;
 }
 
@@ -67,8 +77,16 @@ interface Exchanges {
   get_models: [object, { readonly models: readonly Model<string>[] }];
   set_model: [{ readonly provider: string; readonly modelId: string }, unknown];
   set_thinking_level: [{ readonly level: ModelThinkingLevel }, unknown];
-  /** `queue`: its name and place among the waiting messages when a turn is running; refused then without it. */
-  prompt: [{ readonly message: string; readonly images?: readonly ImageContent[]; readonly queue?: QueuedId }, { readonly disposition: Disposition }];
+  /**
+   * `queue`: its name and place among the waiting messages when a turn is running; refused then without it. `answers`:
+   * the call of the question it answers. A turn that rests on that call goes on, and the call asks the server for the answer.
+   */
+  prompt: [
+    { readonly message: string; readonly images?: readonly ImageContent[]; readonly queue?: QueuedPlace; readonly answers?: string | undefined },
+    { readonly disposition: Disposition },
+  ];
+  /** Goes on with the turn the last agent died in, for the `time`th time. `goesOn`: false when nothing was left to do. */
+  go_on: [{ readonly time: number }, { readonly goesOn: boolean }];
   /**
    * The messages that wait from now on, in this order; the ones left out are withdrawn, and one the model has got
    * meanwhile does not come back. No `queue_update` follows: the answer says it all.

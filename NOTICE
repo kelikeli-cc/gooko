@@ -11,8 +11,9 @@ affectUI (https://www.affectui.com)
     Copyright (c) 2026 Florian Höller (adfects). The license text is in apps/desktop/src/components/ui/LICENSE.md.
 
 Central Icons by iconists (https://iconists.co/central)
-  - apps/desktop/src/icons/central.tsx: the icons the desktop app uses, from one style, embedded under the
-    maintainer's license. Not covered by this project's license.
+  - apps/desktop/src/icons/central.tsx: the icons the desktop app uses, from one style, and
+    src/shared/file-icons.json: the marks of files on desktop and iOS, embedded under the maintainer's license.
+    Not covered by this project's license.
 
 models.dev (https://github.com/anomalyco/models.dev), MIT License, Copyright (c) 2025 models.dev
   - apps/desktop/src/assets/providers/: the model providers' one-color logos (source and renames in the README
