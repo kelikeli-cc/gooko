@@ -87,14 +87,15 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
    carries it (the file list is a sizeable part). Gooko's summary has sections by current state:
    - `## Open`: what is unfinished, promised and not done, waiting on someone, or dated in the future. Nothing is cut
      to save space; an item goes only when a later message says it is done or dropped.
-   - `## Recent`: what was finished or decided in the last three days, one line each, outcomes only.
+   - `## Settled`: what was finished, decided or cancelled, newest first, one line each: how it ended and the exact
+     value that came of it. No age limit: only the budget pushes the oldest lines out.
    - `## Standing`: preferences, corrections (with reasons) and rules that still govern the conversation, and limits
      and pitfalls found along the way (a permission it lacks, how a tool has to be worked around).
    - `## Reference`: exact values unfinished work needs (ids, addresses, paths, error text as written).
    - `## Current turn`: only when the cut falls inside a turn: what this turn asked and how far it has got.
 
    The budget is about 16,000 characters (a Chinese, Japanese or Korean character counts as two, so about 8,000
-   Chinese characters; `SUMMARY_BUDGET`). When it does not fit, the oldest Recent lines go first. A summary more than
+   Chinese characters; `SUMMARY_BUDGET`). When it does not fit, the oldest Settled lines go first. A summary more than
    half over the budget is sent back to the model once to shorten; if it is still over, it is used anyway: a
    compaction never fails over size (the size is recorded in the compaction's `details.size`, and
    `scripts/usage-report.mjs` lists the median, maximum and latest summary size per conversation kind). Before the
@@ -133,6 +134,12 @@ what OpenClaw, Hermes, Claude Code and T3 Code do (researched 2026-12-01).
    2026-12-10): summaries of Gooko and of assistants came out much shorter, no rewrite was triggered, and nearly every
    open item of the old summaries that carried a number, link or date was still there. Open is never cut, so the more
    unresolved items pile up, the longer the summary: when summaries grow, look there first.
+   Compared with pi-durable's own compaction (2026-12-24, deepseek-flash, nine made-up conversations compacted three
+   times or once, questions with known answers, asked of the context alone). Coding sessions: Pi's summary, which Gooko
+   uses, is as good, and better after three compactions. Long-term conversations: this checkpoint once left out what was
+   finished more than three days ago and answered about 10 points fewer than pi-durable's; without that rule it is level
+   with it, with a summary about two thirds as long. When the assistant may search with `recall_history`, all of them
+   come out about level. The two cut within a few messages of the same place.
 5. **The original words can be found again**: an assistant has `recall_history` (search the original text in this
    conversation or in all of its person's conversations) and `read_history` (read around a position). It can search
    only its own person's conversations. The last line of the summary points to these two tools. A coding
