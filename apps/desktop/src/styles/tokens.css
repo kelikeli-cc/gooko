@@ -133,6 +133,7 @@
 :root {
   /* White in dark too: the logos keep their own colors, and many are black. */
   --brand-paper: #ffffff;
+  --brand-ink: rgba(0, 0, 0, 0.61);
   --link-icon-spreadsheet: light-dark(#1d8348, #34c759);
   --link-icon-red: light-dark(#d92d20, #ff6961);
   --link-icon-doc: light-dark(#2563eb, #60a5fa);

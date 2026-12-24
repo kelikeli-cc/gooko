@@ -25,6 +25,10 @@ test("an integration shows the logo of its service, however it is named or run",
     [{ name: "own", command: "node", args: ["/Users/me/notion/server.js"] }, undefined],
     // Whole words only.
     [{ name: "linearize" }, undefined],
+    // A letter or an everyday word is no service by itself.
+    [{ name: "x" }, undefined],
+    [{ name: "context", url: "https://context.example.com/mcp" }, undefined],
+    [{ name: "x_search", command: "python" }, "x"],
     [{ name: "docs", url: "https://docs.example.com/mcp" }, undefined],
     [{ name: "broken", url: "not an address" }, undefined],
   ];
