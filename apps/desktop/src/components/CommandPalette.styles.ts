@@ -17,15 +17,12 @@ export const styles = stylex.create({
   backdrop: {
     position: "fixed",
     inset: 0,
-    borderWidth: 0,
-    padding: 0,
-    cursor: "default",
+    zIndex: zIndex.overlay,
     backgroundColor: colors.cmdBackdrop,
     WebkitAppRegion: "no-drag",
   },
   card: {
     position: "relative",
-    zIndex: 1,
     width: "min(620px, 100%)",
     height: "min(72vh, 580px)",
     display: "flex",
@@ -37,6 +34,7 @@ export const styles = stylex.create({
     borderColor: colors.lineStrong,
     boxShadow: shadows.pop,
     overflow: "hidden",
+    outline: "none",
     WebkitAppRegion: "no-drag",
   },
   searchHeader: {
