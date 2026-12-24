@@ -1,7 +1,7 @@
 // Gooko's own tools and turn hooks, in every agent it starts (src/agent/worker.ts). They ask the server over host.ts.
 
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { defineTool, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { defineTool, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { type BridgeAudience, bridgeTools } from "../src/shared/bridge-methods.ts";
 import { MEMORY_WORTH } from "../src/shared/memory-notes.ts";
@@ -589,6 +589,9 @@ const notifyAssistantTool = defineTool({
 
 const runTools = [routineTools.notifyOwner, routineTools.reportRoutineIssue, ...routineTools.read, getProjectTool, listSessionsTool, getSessionDigestTool];
 
+/** Reminds an assistant to save its memories before the conversation is compacted, once per compaction. */
+const FLUSH_REMINDER = "gooko-memory-flush";
+
 function setupAssistantConversation(pi: ExtensionAPI, options: { readonly isMain: boolean }) {
   for (const tool of assistantTools) pi.registerTool(tool);
   for (const tool of taskTools.assistant) pi.registerTool(tool);
@@ -600,6 +603,14 @@ function setupAssistantConversation(pi: ExtensionAPI, options: { readonly isMain
     for (const tool of createPersonTools(host, json, process.env.GOOKO_MEMBERS)) pi.registerTool(tool);
   }
   let flushReminderSent = false;
+  // A new process goes on with a conversation that may hold the reminder already.
+  const lookForReminder = (_event: unknown, ctx: ExtensionContext) => {
+    const branch = ctx.sessionManager.getBranch();
+    const compacted = branch.findLastIndex((entry) => entry.type === "compaction");
+    flushReminderSent = branch.slice(compacted + 1).some((entry) => entry.type === "custom_message" && entry.customType === FLUSH_REMINDER);
+  };
+  pi.on("session_start", lookForReminder);
+  pi.on("session_tree", lookForReminder);
   pi.on("session_compact", () => {
     flushReminderSent = false;
   });
@@ -615,7 +626,7 @@ function setupAssistantConversation(pi: ExtensionAPI, options: { readonly isMain
       flushReminderSent = true;
       return {
         message: {
-          customType: "gooko-memory-flush",
+          customType: FLUSH_REMINDER,
           content:
             "[Gooko system reminder] This conversation will be compacted soon. " +
             (options.isMain

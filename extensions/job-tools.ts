@@ -5,6 +5,7 @@ import { defineTool, type ExtensionAPI, type ExtensionContext, type ToolResultEv
 import { Type } from "typebox";
 import { MAX_WAIT_SECONDS, type WaitOutcome } from "../src/jobs/wait.ts";
 import type { HostCall, JsonWrap } from "./host.ts";
+import { closedTurn } from "./wrap-up-tool.ts";
 
 const JOB_LOG = /(?:^|\/)jobs\/[^/]+\/job_[0-9a-f]+\.log$/;
 const LOOK_MS = 200;
@@ -18,6 +19,8 @@ export function tellEndedJobs(pi: Pick<ExtensionAPI, "on">, host: HostCall): voi
     // A codemode script's own calls: their results are the script's, not the model's.
     if (event.parentToolCallId !== undefined || event.toolCallId.includes("/")) return undefined;
     if (ctx.signal?.aborted) return undefined; // stopped: no reply reads this result
+    // Nor this one: said here as well, the news would be read twice, with the message that tells it once idle.
+    if (closedTurn(event)) return undefined;
     const log = readToItsEnd(event);
     if (log) await host("job_log_read", { path: log, readAt: Date.now() }).catch(() => undefined);
     const news = await host<{ text?: string }>("jobs_ended", { callId: event.toolCallId }).catch(() => undefined);

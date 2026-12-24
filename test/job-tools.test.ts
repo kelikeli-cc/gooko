@@ -51,6 +51,19 @@ test("news goes after the tool's own output, which stays as it was, a script's c
   assert.equal(await failing.result(), undefined);
 });
 
+test("a wrap_up that ends the turn carries no news, one the closing message follows does", async () => {
+  const h = setup(() => ({ text: "news" }));
+  // No request reads that result: a message tells the model once it is idle, and it would have read both.
+  assert.equal(await h.result({ toolName: "wrap_up", details: { ok: true } }), undefined);
+  assert.deepEqual(h.asked, []);
+  for (const details of [
+    { ok: true, next: "Write that message now." },
+    { ok: false, error: "Call wrap_up alone." },
+  ]) {
+    assert.equal((await h.result({ toolName: "wrap_up", details }))?.content?.at(-1)?.text, "news");
+  }
+});
+
 test("a log just read to its end is marked as read before the server is asked what to tell", async () => {
   const h = setup(() => ({}));
   const path = "/home/me/jobs/s1/job_12345678.log";
