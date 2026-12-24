@@ -246,6 +246,11 @@ scenario("mcp/sign-in-missing-from-the-start", {}, async (lab) => {
     await say(lab, id, "use them");
     lab.plan(lab.main, [{ calls: [call("list_mcp_servers", { probe: true })] }, { text: "They need a sign-in." }]);
     await say(lab, lab.main, "how are my servers");
+    // The ones it goes to have a card: signed in there, it goes on by itself.
+    lab.plan(lab.main, [{ calls: [mcp("labauth", "echo", "not yet")] }, { text: "Please sign in." }]);
+    await say(lab, lab.main, "use one of them");
+    lab.plan(lab.main, [{ calls: [mcp("labauth", "echo", "signed in")] }, { text: "It works now." }]);
+    await lab.settles(lab.main, async () => lab.note("signing in", await signInTo(lab, "labauth")));
   } finally {
     await server.close();
   }

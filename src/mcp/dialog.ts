@@ -1,67 +1,20 @@
 // An assistant's own MCP tools (`list_mcp_servers`, `save_mcp_server`, extensions/mcp-tools.ts):
 // the person's own servers, the layer Settings writes too (src/mcp/layers.ts). Never the generated `pi/mcp.json`,
 // which the layers overwrite, and never the shared servers, which are the owner's to change in Settings.
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import type { GookoDialogContext } from "../gooko/dialog.ts";
-import { conversationEnv } from "../home.ts";
 import { probeMcpServers, saveMcpServer } from "../mcp.ts";
 import { personHome } from "../people.ts";
 import type { McpRoleScope } from "../protocol.ts";
 import { DEFAULT_MCP_SCOPE, loadPersonSettings, savePersonSettings } from "../settings.ts";
 import type { ConversationRow } from "../store.ts";
-import { agentMcpInput, awaitsSignIn, describeForAgent, maySignIn } from "./agent.ts";
+import { agentMcpInput, awaitsSignIn, describeForAgent } from "./agent.ts";
 import { readRawMcpFile } from "./config.ts";
 import { mcpEnv } from "./env.ts";
 import { listLayeredMcp, personalMcp, writeEffectiveMcp } from "./layers.ts";
+import { asksForSignIn } from "./sign-in.ts";
 
 const TAKES_EFFECT =
   "Saved to your person's own MCP servers. Your conversations relaunch with it once their current turn ends (this one too), so its tools are not in this turn: end the turn now.";
-
-/** Fast single-URL HTTP 401 probe (respects Gooko's proxy env); returns `undefined` on ambiguous 405/error to allow fallback. */
-async function probeSingleHttpNeedsAuth(url: string, env: NodeJS.ProcessEnv): Promise<boolean | undefined> {
-  const payload = JSON.stringify({
-    jsonrpc: "2.0",
-    id: 1,
-    method: "initialize",
-    params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "gooko", version: "0.1.0" } },
-  });
-  const curlStatus = async (method: "POST" | "GET"): Promise<string | undefined> => {
-    const args = [
-      "-sS",
-      "-g",
-      "-L",
-      "--max-redirs",
-      "5",
-      "-o",
-      "/dev/null",
-      "-w",
-      "%{http_code}",
-      "--max-time",
-      "8",
-      "-X",
-      method,
-      "-H",
-      "Accept: application/json, text/event-stream",
-      ...(method === "POST" ? ["-H", "Content-Type: application/json", "-d", payload] : []),
-      "--",
-      url,
-    ];
-    try {
-      const { stdout } = await promisify(execFile)("curl", args, { env, timeout: 10_000 });
-      return stdout.trim();
-    } catch {
-      return undefined;
-    }
-  };
-  const code = await curlStatus("POST");
-  if (code === "401") return true;
-  if (code === "405") {
-    const getCode = await curlStatus("GET");
-    return getCode === "401" ? true : getCode ? false : undefined;
-  }
-  return code ? false : undefined;
-}
 
 export async function handleMcpDialog(
   ctx: GookoDialogContext,
@@ -73,10 +26,6 @@ export async function handleMcpDialog(
   const own = personalMcp(ctx.home, userId);
   const scopes = () => loadPersonSettings(ctx.home, userId).mcpScopes;
   const listed = () => listLayeredMcp(ctx.home, userId, scopes());
-  const probe = async () => {
-    const home = personHome(ctx.home, userId);
-    return await probeMcpServers(home, await mcpEnv(ctx.home, userId));
-  };
   const name = () => {
     const value = typeof input.name === "string" ? input.name.trim() : "";
     if (!value) throw new Error("name is required");
@@ -87,7 +36,7 @@ export async function handleMcpDialog(
     case "list_mcp_servers": {
       const servers = listed().map(describeForAgent);
       if (input.probe !== true) return { servers };
-      const probed = await probe();
+      const probed = await probeMcpServers(personHome(ctx.home, userId), await mcpEnv(ctx.home, userId));
       const live = new Map(probed.servers.map((s) => [s.name, s]));
       ctx.mcp.signInAsked(
         row.id,
@@ -122,23 +71,7 @@ export async function handleMcpDialog(
       const server = listed().find((s) => s.name === saved.name);
       // Most OAuth servers refuse to connect without a sign-in, so their tools never show and no call is refused:
       // ask once now (Pi's `needs-auth`) rather than leave the person without a card.
-      let needsSignIn = server ? awaitsSignIn(server) : false;
-      if (!needsSignIn && server && maySignIn(server)) {
-        const hasCustomHeaders = Boolean(server.headers && Object.keys(server.headers).length > 0);
-        if (server.transport === "http" && server.url && !hasCustomHeaders) {
-          const home = personHome(ctx.home, userId);
-          const fast = await probeSingleHttpNeedsAuth(server.url, conversationEnv(home));
-          needsSignIn =
-            fast ??
-            (await probe()
-              .then((p) => p.servers.some((s) => s.name === server.name && s.state === "needs-auth"))
-              .catch(() => false));
-        } else {
-          needsSignIn = await probe()
-            .then((p) => p.servers.some((s) => s.name === server.name && s.state === "needs-auth"))
-            .catch(() => false);
-        }
-      }
+      const needsSignIn = server ? awaitsSignIn(server) || (await asksForSignIn(ctx.home, userId, server)) : false;
       const resume = input.resume === true;
       ctx.mcp.renew([userId]);
       ctx.mcp.saved(row.id, saved.name, { resume, needsSignIn });
