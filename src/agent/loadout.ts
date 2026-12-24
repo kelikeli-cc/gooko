@@ -19,6 +19,7 @@ import {
   wrapRegisteredTools,
 } from "@earendil-works/pi-coding-agent";
 import type { AgentSetup } from "./channel.ts";
+import { messageOf } from "./core.ts";
 
 export type AgentTool = ReturnType<typeof wrapRegisteredTools>[number];
 export type ToolResult = Awaited<ReturnType<AgentTool["execute"]>>;
@@ -152,7 +153,7 @@ export class Loadout {
     try {
       return run();
     } catch (error) {
-      this.#runner.emitError({ extensionPath, event, error: error instanceof Error ? error.message : String(error) });
+      this.#runner.emitError({ extensionPath, event, error: messageOf(error) });
       return undefined;
     }
   }

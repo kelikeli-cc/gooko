@@ -26,11 +26,7 @@ import { cut, safeSlice } from "./shared/message-format.ts";
 import { quoteForModel } from "./shared/message-quote.ts";
 import { waitingTrigger } from "./shared/system-trigger.ts";
 import { visiblePendingNotes } from "./shared/timeline-events.ts";
-
-export interface QueueStoreLike {
-  cancelQueued(conversationId: string, keys: readonly string[]): void;
-  updateQueuedCommand?(key: string, next: { readonly type: "steer" | "follow_up"; readonly message: string; readonly files?: readonly FileObject[] }): void;
-}
+import type { Store } from "./store.ts";
 
 export interface TrackedQueuedItem {
   readonly id: string;
@@ -69,41 +65,16 @@ export type QueueMutation =
   /** `keepSteer` leaves steer items queued: they are already on their way, only the waiting follow-ups are dropped. */
   | { readonly action: "clear_all"; readonly keepSteer?: boolean };
 
-export interface QueueMutationOutcome {
-  readonly nextItems: TrackedQueuedItem[];
-  readonly removedItems: TrackedQueuedItem[];
-  readonly targetFound: boolean;
-}
-
-export function makeQueueItemId(): string {
-  return `q-${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`;
-}
-
 /** Builds a tracked queued item from an outgoing user/assistant/system command. */
-export function buildTrackedQueuedItem(input: {
-  readonly id?: string;
-  readonly commandKey: string;
-  readonly mode: QueueMode;
-  readonly rawMessage: string;
-  readonly originalMessage: string;
-  readonly files?: readonly FileObject[];
-  readonly quote?: MessageQuote;
-  readonly sender?: QueuedSender;
-  readonly origin?: InputOrigin;
-  readonly intent?: InputIntent;
-  readonly details?: InputDetails;
-  readonly answers?: readonly AnswerItem[];
-  readonly hadAssistantPrefix?: boolean;
-  readonly fromPerson?: boolean;
-  readonly createdAt?: number;
-}): TrackedQueuedItem {
+export function buildTrackedQueuedItem(
+  input: Omit<TrackedQueuedItem, "id" | "text" | "createdAt"> & { readonly id?: string; readonly originalMessage: string; readonly createdAt?: number },
+): TrackedQueuedItem {
   const stripped = stripCommandKeyMarker(input.originalMessage);
-  const cleanText = input.intent === "peer" ? stripAssistantPrefix(stripped) : stripped;
   return {
-    id: input.id ?? makeQueueItemId(),
+    id: input.id ?? `q-${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`,
     commandKey: input.commandKey,
     mode: input.mode,
-    text: cleanText,
+    text: input.intent === "peer" ? stripAssistantPrefix(stripped) : stripped,
     rawMessage: input.rawMessage,
     ...(input.files?.length ? { files: [...input.files] } : {}),
     ...(input.quote ? { quote: input.quote } : {}),
@@ -127,102 +98,49 @@ export function arrangeAs(waiting: readonly QueuedId[], known: readonly TrackedQ
 }
 
 /** What the agent gets for an item whose text or files were edited. */
-function serializeItemPrompt(
-  home: Pick<GookoHome, "root" | "sessionsDir"> | undefined,
-  conversationId: string | undefined,
-  item: {
-    readonly commandKey?: string;
-    readonly text: string;
-    readonly files?: readonly FileObject[];
-    readonly quote?: MessageQuote;
-    readonly sender?: QueuedSender;
-    readonly intent?: InputIntent;
-    readonly hadAssistantPrefix?: boolean;
-  },
-): string {
+function serializeItemPrompt(item: TrackedQueuedItem, home: Pick<GookoHome, "root" | "sessionsDir"> | undefined, conversationId: string | undefined): string {
   const isPlainOwnerChat = !item.sender && (!item.intent || item.intent === "chat");
   if (isPlainOwnerChat && !item.files?.length && !item.quote) return item.text;
   const body = item.intent === "peer" && item.sender ? formatPeerPromptBody(item.text, item.sender.name, item.hadAssistantPrefix) : item.text;
   const withPaths = item.files?.length && home && conversationId ? formatFilesForPiPrompt(home, conversationId, body, item.files) : body;
-  const whole = quoteForModel(item.quote, withPaths);
-  return item.commandKey ? formatCommandKeyMarker(item.commandKey, whole) : whole;
+  return formatCommandKeyMarker(item.commandKey, quoteForModel(item.quote, withPaths));
 }
 
-/** Applies a delete, in-place order-preserving edit, promote-to-steer, or clear-all mutation. */
+/** The queue after a change. `targetFound` is false when the item is not there, or not the person's to change. */
 export function applyQueueMutation(
   items: readonly TrackedQueuedItem[],
   mutation: QueueMutation,
   options?: { readonly personOnly?: boolean; readonly home?: Pick<GookoHome, "root" | "sessionsDir">; readonly conversationId?: string },
-): QueueMutationOutcome {
+): { readonly nextItems: readonly TrackedQueuedItem[]; readonly targetFound: boolean } {
   const personOnly = options?.personOnly === true;
+  const notTheirs = (item: TrackedQueuedItem) => personOnly && item.sender !== undefined;
+  const steers = items.filter((item) => item.mode === "steer");
+  const followUps = items.filter((item) => item.mode === "follow_up");
   if (mutation.action === "clear_all") {
-    const kept = items.filter((item) => (mutation.keepSteer && item.mode === "steer") || (personOnly && Boolean(item.sender)));
-    const removed = items.filter((item) => !kept.includes(item));
-    return { nextItems: kept, removedItems: removed, targetFound: removed.length > 0 };
+    const nextItems = items.filter((item) => (mutation.keepSteer && item.mode === "steer") || notTheirs(item));
+    return { nextItems, targetFound: nextItems.length < items.length };
   }
   if (mutation.action === "reorder") {
-    const steer = items.filter((item) => item.mode === "steer");
-    const follow = items.filter((item) => item.mode === "follow_up");
-    if (personOnly) {
-      const own = follow.filter((item) => !item.sender);
-      const listed = [...new Set(mutation.itemIds)].map((id) => own.find((item) => item.id === id)).filter((item): item is TrackedQueuedItem => Boolean(item));
-      const orderedOwn = [...listed, ...own.filter((item) => !listed.includes(item))];
-      let cursor = 0;
-      const merged = follow.map((item) => (item.sender ? item : orderedOwn[cursor++]!));
-      return { nextItems: [...steer, ...merged], removedItems: [], targetFound: true };
-    }
-    const listed = [...new Set(mutation.itemIds)].map((id) => follow.find((item) => item.id === id)).filter((item): item is TrackedQueuedItem => Boolean(item));
-    const rest = follow.filter((item) => !listed.includes(item));
-    return { nextItems: [...steer, ...listed, ...rest], removedItems: [], targetFound: true };
+    const own = followUps.filter((item) => !notTheirs(item));
+    const listed = [...new Set(mutation.itemIds)].flatMap((id) => own.find((item) => item.id === id) ?? []);
+    const ordered = [...listed, ...own.filter((item) => !listed.includes(item))];
+    return { nextItems: [...steers, ...followUps.map((item) => (notTheirs(item) ? item : ordered.shift()!))], targetFound: true };
   }
-  const idx = items.findIndex((item) => item.id === mutation.itemId);
-  if (idx === -1) {
-    return { nextItems: [...items], removedItems: [], targetFound: false };
-  }
-  const target = items[idx]!;
-  if (personOnly && (target.sender || (mutation.action === "edit" && target.intent && target.intent !== "chat"))) {
-    return { nextItems: [...items], removedItems: [], targetFound: false };
-  }
-
-  if (mutation.action === "delete") {
-    const nextItems = [...items.slice(0, idx), ...items.slice(idx + 1)];
-    return { nextItems, removedItems: [target], targetFound: true };
-  }
-
+  const target = items.find((item) => item.id === mutation.itemId);
+  if (!target || notTheirs(target) || (personOnly && mutation.action === "edit" && target.intent && target.intent !== "chat"))
+    return { nextItems: items, targetFound: false };
+  const without = items.filter((item) => item !== target);
+  if (mutation.action === "delete") return { nextItems: without, targetFound: true };
   if (mutation.action === "edit") {
-    const nextText = mutation.text.trim();
-    const nextFiles = mutation.files !== undefined ? [...mutation.files] : target.files ? [...target.files] : [];
-    // Submitting empty text with no files deletes the queued item cleanly.
-    if (!nextText && nextFiles.length === 0) {
-      const nextItems = [...items.slice(0, idx), ...items.slice(idx + 1)];
-      return { nextItems, removedItems: [target], targetFound: true };
-    }
-    const updated: TrackedQueuedItem = {
-      ...target,
-      text: nextText,
-      files: nextFiles.length > 0 ? nextFiles : undefined,
-      rawMessage: serializeItemPrompt(options?.home, options?.conversationId, {
-        commandKey: target.commandKey,
-        text: nextText,
-        files: nextFiles.length > 0 ? nextFiles : undefined,
-        quote: target.quote,
-        sender: target.sender,
-        intent: target.intent,
-        hadAssistantPrefix: target.hadAssistantPrefix,
-      }),
-    };
-    const nextItems = [...items.slice(0, idx), updated, ...items.slice(idx + 1)];
-    return { nextItems, removedItems: [], targetFound: true };
+    const files = mutation.files ?? target.files;
+    const edited = { ...target, text: mutation.text.trim(), files: files?.length ? [...files] : undefined };
+    // Nothing is left of it: that deletes it.
+    if (!edited.text && !edited.files) return { nextItems: without, targetFound: true };
+    const updated = { ...edited, rawMessage: serializeItemPrompt(edited, options?.home, options?.conversationId) };
+    return { nextItems: items.map((item) => (item === target ? updated : item)), targetFound: true };
   }
-
-  if (target.mode === "steer") {
-    return { nextItems: [...items], removedItems: [], targetFound: true };
-  }
-  const promoted: TrackedQueuedItem = { ...target, mode: "steer" };
-  const without = [...items.slice(0, idx), ...items.slice(idx + 1)];
-  const steerItems = without.filter((item) => item.mode === "steer");
-  const followItems = without.filter((item) => item.mode === "follow_up");
-  return { nextItems: [...steerItems, promoted, ...followItems], removedItems: [], targetFound: true };
+  if (target.mode === "steer") return { nextItems: items, targetFound: true };
+  return { nextItems: [...steers, { ...target, mode: "steer" }, ...followUps.filter((item) => item !== target)], targetFound: true };
 }
 
 /** Text of a waiting message sent to the apps at most. */
@@ -292,7 +210,7 @@ export const agentMode = (mode: QueueMode): QueuedId["mode"] => (mode === "steer
 
 /** A person's plain chat carries no key of its command: when it is stored, it is known by being expected. */
 export const isUnmarkedOwnerChat = (item: TrackedQueuedItem): boolean =>
-  item.fromPerson === true && (item.intent === undefined || item.intent === "chat") && !item.rawMessage.includes("<!--gooko:cmd");
+  item.origin === "owner" && item.intent === "chat" && !item.rawMessage.includes("<!--gooko:cmd");
 
 export interface QueueChanged {
   /** The model had the message before it could be changed. */
@@ -306,7 +224,7 @@ export interface QueueChanged {
  */
 export async function executeQueueMutation(input: {
   readonly home: GookoHome;
-  readonly store: QueueStoreLike;
+  readonly store: Pick<Store, "cancelQueued" | "updateQueuedCommand">;
   readonly agent: Pick<AgentProcess, "call">;
   readonly conversationId: string;
   readonly queue: { queuedItems: TrackedQueuedItem[] };
@@ -320,7 +238,7 @@ export async function executeQueueMutation(input: {
   if (target !== undefined && !targetFound) return { alreadySent: true, withdrawn: [] };
   const before = new Map(items.map((item) => [item.id, item]));
   if (nextItems.length === items.length && nextItems.every((item, at) => item === items[at])) return { alreadySent: false, withdrawn: [] };
-  queue.queuedItems = nextItems;
+  queue.queuedItems = [...nextItems];
   const order = nextItems.map((item) => {
     const place = { id: item.id, mode: agentMode(item.mode) } as const;
     if (item.id !== target || mutation.action !== "edit") return place;
@@ -345,7 +263,7 @@ export async function executeQueueMutation(input: {
   if (!answer.waiting.some(({ id }) => id === target)) return { alreadySent: true, withdrawn };
   if (changed.intent !== "answer") {
     const { mode: type, text: message, files } = changed;
-    store.updateQueuedCommand?.(changed.commandKey, { type, message, ...(files?.length ? { files } : {}) });
+    store.updateQueuedCommand(changed.commandKey, { type, message, ...(files?.length ? { files } : {}) });
   }
   return { alreadySent: false, withdrawn };
 }

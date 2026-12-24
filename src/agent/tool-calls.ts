@@ -42,7 +42,6 @@ class Round {
   readonly #calls: readonly ToolCall[];
   readonly #prepared: ReadonlyMap<string, PromiseWithResolvers<void>>;
   readonly #oneByOne: boolean;
-  readonly outcomes = new Map<string, ToolOutcome>();
   readonly results = new Map<string, ToolExecutionResult>();
 
   constructor(calls: readonly ToolCall[], oneByOne: boolean) {

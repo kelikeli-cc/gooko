@@ -19,7 +19,7 @@ import {
   type TrackedQueuedItem,
   toPublicQueue,
 } from "../../src/conversation-queue.ts";
-import { adoptQueueUpdate, clearInFlight, createRuntime, sendInFlight } from "../../src/conversation-runtime.ts";
+import { adoptQueueUpdate, createRuntime } from "../../src/conversation-runtime.ts";
 import { clearAgentQueue, dropQueued } from "../../src/conversation-stop.ts";
 import { gookoHome, prepareHome } from "../../src/home.ts";
 import type { QueueMode } from "../../src/protocol.ts";
@@ -144,10 +144,9 @@ class QueueModelApp {
       const item = buildTrackedQueuedItem({ id: `q-${n}`, commandKey: `cmd-${n}`, mode, rawMessage: text, originalMessage: text, fromPerson, createdAt: n });
       this.#sent.push({ id: item.id, key: item.commandKey });
       store.recordCommand(item.commandKey, CONV, { type: mode, message: text });
-      sendInFlight(runtime, item, undefined, undefined);
+      runtime.inFlight = { item, taken: false };
       const { disposition } = await this.#agent.call({ type: "prompt", message: text, queue: { id: item.id, mode: agentMode(mode) } });
-      clearInFlight(runtime);
-      runtime.handing = undefined;
+      runtime.inFlight.taken = true;
       if (disposition === "queued" && runtime.stopEpoch !== epoch) {
         const cleared = await clearAgentQueue(runtime, this.#agent, undefined);
         dropQueued(
@@ -156,9 +155,11 @@ class QueueModelApp {
           CONV,
           cleared.filter((one) => one.id !== item.id),
         );
+        runtime.inFlight = undefined;
         store.setCommandState(item.commandKey, "cancelled");
         return;
       }
+      runtime.inFlight = undefined;
       store.setCommandState(item.commandKey, "sent", undefined, disposition);
     });
   }
@@ -168,7 +169,7 @@ class QueueModelApp {
     return this.#serialized(async () => {
       const { nextItems } = applyQueueMutation(runtime.queuedItems, mutation, { home, conversationId: CONV });
       await executeQueueMutation({ home, store, agent: this.#agent, conversationId: CONV, queue: runtime, mutation });
-      if (this.bug === BUG) runtime.queuedItems = nextItems;
+      if (this.bug === BUG) runtime.queuedItems = [...nextItems];
     });
   }
 

@@ -16,12 +16,12 @@ import type { AgentMessage, Transcript } from "./transcript.ts";
 export type CompactionPreparation = Parameters<typeof compact>[0];
 
 /** The tokens an answer says its request took; undefined for an answer that failed or says nothing. */
-function reportedUsage(message: AgentMessage): Usage | undefined {
+export function reportedUsage(message: AgentMessage): Usage | undefined {
   if (message.role !== "assistant" || message.stopReason === "aborted" || message.stopReason === "error") return undefined;
   return message.usage && calculateContextTokens(message.usage) > 0 ? message.usage : undefined;
 }
 
-const sumTokens = (messages: readonly AgentMessage[]) => messages.reduce((sum, message) => sum + estimateTokens(message), 0);
+export const sumTokens = (messages: readonly AgentMessage[]) => messages.reduce((sum, message) => sum + estimateTokens(message), 0);
 
 /** The last answer's own count plus an estimate of what came after it. */
 export function contextTokens(messages: readonly AgentMessage[]): { tokens: number; usageMessage?: AgentMessage } {
@@ -55,13 +55,11 @@ const isOmitted = (entry: ProjectedSessionEntry) =>
 /** Whether nothing but failed answers taken out of the context follows the cut: they go with what is summarised. */
 function onlyOmittedAfter(entries: readonly ProjectedSessionEntry[]): boolean {
   const omitted = new Set(entries.filter(isOmitted).map((entry) => entry.sourceEntry.id));
-  const visible = (entry: ProjectedSessionEntry) =>
-    entry.sourceEntry.type !== "context_edit" && sessionEntryToContextMessages(entry.sourceEntry).length > 0 && !isOmitted(entry);
   const replaced = entries.some(
     ({ sourceEntry }) => sourceEntry.type === "context_edit" && sourceEntry.replacement !== null && !omitted.has(sourceEntry.targetId),
   );
   const failedAnswer = entries.some((entry) => entry.sourceEntry.type === "message" && entry.sourceEntry.message.role === "assistant" && isOmitted(entry));
-  return failedAnswer && !replaced && !entries.some((entry) => isCompaction(entry) || visible(entry));
+  return failedAnswer && !replaced && !entries.some((entry) => isCompaction(entry) || entry.messages.length > 0);
 }
 
 /** The first entry to keep: about `keepTokens` of the newest, never starting at a tool result. */

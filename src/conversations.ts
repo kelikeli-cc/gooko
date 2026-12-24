@@ -9,8 +9,8 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Model } from "@earendil-works/pi-ai";
-import type { AgentEvent, Disposition } from "./agent/channel.ts";
-import { AgentProcess, NoAnswer } from "./agent/process.ts";
+import type { AgentEvent } from "./agent/channel.ts";
+import { type Accepted, AgentProcess, NoAnswer } from "./agent/process.ts";
 import { applyInputToAttention, applyPersistedEntriesToAttention, markAttentionKeyApplied } from "./attention/rules.ts";
 import { clientError, errorText, type LocalText, pick } from "./client-errors.ts";
 import { failedAck, REFUSALS, RoomFull, refusalError } from "./command-refusals.ts";
@@ -797,13 +797,11 @@ export class ConversationHost {
     }
     let promptRunId: string | undefined;
     const cancelPromptRun = () => {
-      const owned = promptRunId ?? runtime.inFlightPromptRunId;
+      const owned = promptRunId ?? runtime.inFlight?.runId;
       if (owned && runState.cancelStartingRun(runtime.runs, { id: owned })) this.#hooks.runningChanged?.(id);
       promptRunId = undefined;
     };
     try {
-      // Pi's own state decides how to hand it over: a steer or follow-up sent to an idle Pi would only be queued and
-      // never start, so it becomes a prompt; a prompt while busy waits for the run (followUp).
       const busy = (await agent.getState()).isStreaming;
       if (prepared.onlyIfRunning && !busy && !runState.hasActiveRun(runtime.runs)) return failNotRunning();
       // Its run settled while this got here: it starts one after all, so it needs a slot too.
@@ -818,9 +816,8 @@ export class ConversationHost {
         }
       }
       this.#touch(id);
-      let disposition: Disposition | undefined;
-      // One prompt: the agent decides idle vs busy when it handles it (a separate steer could arrive just after the run
-      // settled and only be queued). Idle: it starts a run; busy: steered into it or queued after it.
+      let disposition: Accepted | undefined;
+      // The agent decides when it takes it: idle, it starts a run; busy, it is steered into the run or queued after it.
       // Stop may have come in while this was starting Pi or asking its state: checked again right before the hand-off.
       if (stopEpoch !== runtime.stopEpoch) {
         cancelPromptRun();
@@ -830,15 +827,15 @@ export class ConversationHost {
       const images = loadPiImagesForFiles(this.#home, prepared.files ?? []);
       const tracked = runtime.handoff.item(key) ?? Handoff.track(key, command, prepared, actor.kind === "owner" && !actor.continuation && Boolean(client));
       const sentDuringRunId = promptRunId ? undefined : runState.activeRunOf(runtime.runs)?.id;
-      rt.sendInFlight(runtime, tracked, promptRunId, sentDuringRunId);
+      const inFlight: rt.InFlight = { item: tracked, runId: promptRunId, sentDuringRunId, taken: false };
+      runtime.inFlight = inFlight;
       try {
         const queue = { id: tracked.id, mode: agentMode(tracked.mode) };
         const body = { type: "prompt", message: tracked.rawMessage, ...(images.length > 0 ? { images } : {}), queue } as const;
         disposition = await agent.prompt(body, () => runtime.stopEpoch === stopEpoch, this.#options.compactionWaitMs);
       } finally {
-        promptRunId = promptRunId ?? runtime.inFlightPromptRunId;
-        rt.clearInFlight(runtime);
-        runtime.handing = undefined;
+        promptRunId ??= inFlight.runId;
+        inFlight.taken = true;
       }
       if (disposition === "started") {
         rt.resolveStartedPromptRun(runtime, this.#store, id, key, promptRunId, () => this.#hooks.runningChanged?.(id));
@@ -872,8 +869,7 @@ export class ConversationHost {
       const writesPast = disposition === "queued" && this.#asks.waiting(id) && personWrites(prepared);
       if (writesPast && markAttentionKeyApplied(runtime.appliedAttentionKeys, key))
         applyInputToAttention(this.#store.attention, { conversationId: id, commandKey: key, origin: "owner", intent: prepared.intent });
-      if (disposition === "queued" && prepared.origin === "owner" && prepared.intent === "chat" && !prepared.rawMessage.includes("<!--gooko:cmd"))
-        runtime.queuedUnmarkedOwnerChats += 1;
+      if (disposition === "queued" && isUnmarkedOwnerChat(tracked)) runtime.queuedUnmarkedOwnerChats += 1;
       this.#store.setCommandState(key, "sent", undefined, disposition);
       // A message the owner (or the first-message sender) handed over replaces a first message left unsent.
       if (this.#store.clearFirstMessage(id)) this.listChanged();
@@ -889,6 +885,9 @@ export class ConversationHost {
       const refused = agent.running && !(error instanceof NoAnswer);
       const detail = errorText(error, client?.language);
       return refused ? fail("failed", detail) : fail("unknown", pick(REFUSALS.lostAgent(detail), client?.language));
+    } finally {
+      // A Stop meanwhile leaves this message to its sender (`dropQueued`).
+      if (runtime.inFlight?.item.commandKey === key) runtime.inFlight = undefined;
     }
   }
 
@@ -1209,14 +1208,9 @@ export class ConversationHost {
           if (rt.promoteInFlightOnSettle(runtime, this.#store, id, settledRun.id)) this.#hooks.runningChanged?.(id);
           this.#turns.wake();
           const conv = this.#store.conversation(id);
-          const dockDirty = runtime.queuedItems.length > 0;
-          if (dockDirty) runtime.queuedItems = [];
           const abortedBy = settledRun.abortedBy;
           // Stop cancels any question/update created during the aborted turn before status/dock updates.
-          const cancelled = event.aborted
-            ? this.#store.attention.resolveConversation(id, "cancelled", "stop", (r) => r.kind === "question" || r.kind === "update")
-            : [];
-          if (dockDirty && cancelled.length === 0) this.broadcastDock(id);
+          if (event.aborted) this.#store.attention.resolveConversation(id, "cancelled", "stop", (r) => r.kind === "question" || r.kind === "update");
           // Sync stored entries BEFORE broadcasting streaming=false so clients receive the persisted assistant
           // message before clearing their streamed draft (preventing a brief blank-tail / user-bubble flash).
           synced = true;
@@ -1226,7 +1220,6 @@ export class ConversationHost {
           const releaseSettledRun = () => runState.finishSettlingRun(runtime.runs, settledRun.id);
           void this.#queueSync(id)
             .then(async () => {
-              // Query run commands AFTER #queueSync so any concurrent `clear_queue` mutation has already unbound drained items.
               const settledCommands = this.#store.commandsForRun(settledRun.id);
               const { actors, decisionAnswerContinuation } = runState.runActorsFromCommands(settledCommands);
               const clearHandoffKeys = [...new Set([...(settledRun.startedHandoffKeys ?? []), ...settledCommands.map((c) => c.key)])];

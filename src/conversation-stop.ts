@@ -13,7 +13,7 @@ export const UNSENT_SHOWN_AFTER_MS = 1000;
 
 /** Empties the agent's queue for a Stop and returns what it held. */
 export async function clearAgentQueue(runtime: Runtime, agent: AgentProcess, timeoutMs: number | undefined): Promise<TrackedQueuedItem[]> {
-  const known = [...runtime.queuedItems, ...(runtime.inFlightPrompt ? [runtime.inFlightPrompt] : [])];
+  const known = [...runtime.queuedItems, ...(runtime.inFlight ? [runtime.inFlight.item] : [])];
   const { withdrawn } = await agent.call({ type: "clear_queue" }, timeoutMs);
   return arrangeAs(withdrawn, known);
 }
@@ -24,7 +24,7 @@ export async function clearAgentQueue(runtime: Runtime, agent: AgentProcess, tim
  * was not sent, and has it.
  */
 export function dropQueued(runtime: Runtime, store: Store, id: string, items: readonly TrackedQueuedItem[]): QueuedMessage[] {
-  const own = items.filter((item) => item.fromPerson && item.commandKey !== runtime.handing);
+  const own = items.filter((item) => item.fromPerson && item.commandKey !== runtime.inFlight?.item.commandKey);
   const keys = items.map((item) => item.commandKey);
   store.cancelQueued(
     id,
@@ -74,7 +74,7 @@ export interface Stop {
 export async function stopTurn(stop: Stop): Promise<ServerMessage> {
   const { runtime, store, id, key } = stop;
   // Before the first await, so nothing that waits at Gooko is handed over any more: its hand-off finds it given back.
-  const back = giveBack(store, id, runtime.handoff.takeAnswered(runtime.handing));
+  const back = giveBack(store, id, runtime.handoff.takeAnswered(runtime.inFlight?.item.commandKey));
   if (back.length > 0) stop.leftUnsent();
   const cancelCards = () => store.attention.resolveConversation(id, "cancelled", "stop", (r) => r.kind === "question" || r.kind === "update").length > 0;
   const accepted = (dropped: readonly QueuedMessage[]): ServerMessage => ({ t: "ack", key, status: "accepted", ...(dropped.length > 0 ? { dropped } : {}) });

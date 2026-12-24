@@ -1,10 +1,11 @@
 // Conversations of before pi-durable (src/agent/import.ts): every file Pi opened goes on, whatever happened to it.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { storeOf } from "../src/agent/import.ts";
+import { AgentProcess } from "../src/agent/process.ts";
 import { readSession } from "../src/agent/read.ts";
 import { scratch } from "./temp.ts";
 
@@ -93,4 +94,18 @@ test("a copy keeps a message once", async () => {
   const words = "a long message ".repeat(40_000);
   const file = write("large", [HEAD, user(1, null, words)]);
   assert.ok(statSync(await storeOf(file)).size < 1.5 * statSync(file).size);
+});
+
+test("a start that fails for want of a sign-in leaves no copy behind", async () => {
+  const sessionDir = join(dir, "signed-out");
+  mkdirSync(sessionDir);
+  const sessionFile = join(sessionDir, "old.jsonl");
+  writeFileSync(sessionFile, readFileSync(write("signed-out", [HEAD, user(1, null), answer(2, "1")])));
+  const env = { PATH: process.env.PATH!, HOME: sessionDir, PI_CODING_AGENT_DIR: join(dir, "no-pi") };
+  const agent = new AgentProcess({ agent: { sessionDir, sessionFile, mcp: false }, cwd: dir, env });
+  await assert.rejects(agent.start(), /No models available/);
+  assert.deepEqual(
+    readdirSync(sessionDir).filter((name) => name.startsWith("old")),
+    ["old.jsonl"],
+  );
 });

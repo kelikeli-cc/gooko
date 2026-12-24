@@ -229,6 +229,23 @@ test("a message Pi queued but has not answered for comes back once, to its sende
   }
 });
 
+test("a message sent the moment before a Stop comes back once, to its sender", async () => {
+  const { host, store } = fakeHost("host-stop-at-once");
+  try {
+    await host.command("k1", "c1", { type: "prompt", message: "hold" }, device, undefined, true);
+    await until(() => host.isRunning("c1"), "the run to start");
+    const sent = host.command("k2", "c1", { type: "follow_up", message: "busy when it comes" }, device, undefined, true);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const stop = await host.command("s1", "c1", { type: "abort" }, device, undefined, true);
+    const answer = await sent;
+    assert.equal(answer.t === "ack" && answer.status, "failed", "its sender has it back");
+    assert.equal(stop.t === "ack" && stop.dropped, undefined);
+  } finally {
+    await host.drainAll(1000);
+    store.close();
+  }
+});
+
 test("a message sent while a child that will not stop is being ended starts a new one", async () => {
   const { host, store } = fakeHost("host-stop-killed-next");
   try {

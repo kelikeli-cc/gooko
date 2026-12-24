@@ -49,6 +49,17 @@ import type { ConversationRow, EntryRow, Store } from "./store.ts";
 
 export type Listener = (message: ServerMessage) => void;
 
+/** A message on its way to the agent (`Runtime.inFlight`). */
+export interface InFlight {
+  readonly item: TrackedQueuedItem;
+  /** The `starting` run it owns, when no turn is running (any more). */
+  runId?: string | undefined;
+  /** The run that was going when it was sent. */
+  readonly sentDuringRunId?: string | undefined;
+  /** The agent has it, waiting or begun with. */
+  taken: boolean;
+}
+
 export interface Runtime {
   readonly id: string;
   /** The current child; events and syncs of an older child are ignored. */
@@ -101,13 +112,8 @@ export interface Runtime {
   queuedItems: TrackedQueuedItem[];
   /** Messages taken here that Pi does not have yet, shown waiting on every device. */
   readonly handoff: Handoff;
-  inFlightPrompt?: TrackedQueuedItem;
-  /** The command being handed to the agent, until it answers: its own hand-off says what became of it. */
-  handing?: string;
-  /** Temporary `starting` run owned by `inFlightPrompt` (set on idle handoff or when a prior run settles meanwhile). */
-  inFlightPromptRunId?: string;
-  /** Active run id at the instant `inFlightPrompt` was sent (scopes the handoff when that run settles meanwhile, and what a queued one is bound to). */
-  inFlightPromptSentDuringRunId?: string;
+  /** The message being handed to the agent, until its sender hears what became of it. */
+  inFlight?: InFlight;
   /** Client connection that most recently sent a user prompt/steer/follow-up to this conversation. */
   lastClient?: ClientContext;
   /** Most recent non-abort actor that settled a turn in this conversation (for session_digest & PR follow-up). */
@@ -180,10 +186,7 @@ export function clearRuntimeForExit(runtime: Runtime): boolean {
     process: "none" as ProcessPhase,
     retry: undefined,
     compactionReason: undefined,
-    inFlightPrompt: undefined,
-    handing: undefined,
-    inFlightPromptRunId: undefined,
-    inFlightPromptSentDuringRunId: undefined,
+    inFlight: undefined,
     queuedUnmarkedOwnerChats: 0,
   });
   runtime.draft = emptyDraft();
@@ -470,36 +473,24 @@ export function resolveStartedPromptRun(
 
 /** The agent's `queue_update`: a prompt on its way that waits now is bound to the active run, and needs none of its own. */
 export function adoptQueueUpdate(runtime: Runtime, store: Store, waiting: readonly QueuedId[], onRunningChanged?: () => void): void {
-  const inFlight = runtime.inFlightPrompt;
-  runtime.queuedItems = arrangeAs(waiting, [...runtime.queuedItems, ...(inFlight ? [inFlight] : [])]);
-  if (!inFlight || !runtime.queuedItems.some((item) => item.id === inFlight.id)) return;
-  if (runtime.inFlightPromptRunId && cancelStartingRun(runtime.runs, { id: runtime.inFlightPromptRunId })) onRunningChanged?.();
-  store.setCommandRunId(inFlight.commandKey, activeRunOf(runtime.runs)?.id ?? null);
-  clearInFlight(runtime);
-}
-
-/** A prompt goes to the agent: it is in flight until the agent answers. */
-export function sendInFlight(runtime: Runtime, item: TrackedQueuedItem, runId: string | undefined, sentDuringRunId: string | undefined): void {
-  Object.assign(runtime, {
-    inFlightPrompt: item,
-    handing: item.commandKey,
-    inFlightPromptRunId: runId,
-    inFlightPromptSentDuringRunId: sentDuringRunId,
-  });
-}
-
-export function clearInFlight(runtime: Runtime): void {
-  Object.assign(runtime, { inFlightPrompt: undefined, inFlightPromptRunId: undefined, inFlightPromptSentDuringRunId: undefined });
+  const { inFlight } = runtime;
+  runtime.queuedItems = arrangeAs(waiting, [...runtime.queuedItems, ...(inFlight ? [inFlight.item] : [])]);
+  if (!inFlight || inFlight.taken || !runtime.queuedItems.some((item) => item.id === inFlight.item.id)) return;
+  if (inFlight.runId && cancelStartingRun(runtime.runs, { id: inFlight.runId })) onRunningChanged?.();
+  store.setCommandRunId(inFlight.item.commandKey, activeRunOf(runtime.runs)?.id ?? null);
+  inFlight.runId = undefined;
+  inFlight.taken = true;
 }
 
 /** Cancels a `background` starting run, or hands it over to an in-flight user prompt that does not yet own a run. */
 export function cancelOrClaimBackgroundRun(runtime: Runtime, store: Store): "claimed" | "cancelled" | "none" {
   const bg = startingRunOf(runtime.runs);
   if (bg?.kind !== "background") return "none";
-  if (runtime.inFlightPrompt && !runtime.inFlightPromptRunId) {
+  const { inFlight } = runtime;
+  if (inFlight && !inFlight.taken && !inFlight.runId) {
     bg.kind = "prompt";
-    runtime.inFlightPromptRunId = bg.id;
-    store.setCommandRunId(runtime.inFlightPrompt.commandKey, bg.id);
+    inFlight.runId = bg.id;
+    store.setCommandRunId(inFlight.item.commandKey, bg.id);
     return "claimed";
   }
   return cancelStartingRun(runtime.runs, { id: bg.id }) ? "cancelled" : "none";
@@ -510,12 +501,12 @@ export function cancelOrClaimBackgroundRun(runtime: Runtime, store: Store): "cla
  * True when it did: the conversation runs on without a pause, but from a new time the apps must hear about.
  */
 export function promoteInFlightOnSettle(runtime: Runtime, store: Store, id: string, settledRunId: string): boolean {
-  if (!runtime.inFlightPrompt || runtime.inFlightPromptRunId || settledRunId !== runtime.inFlightPromptSentDuringRunId || hasActiveRun(runtime.runs))
-    return false;
+  const { inFlight } = runtime;
+  if (!inFlight || inFlight.taken || inFlight.runId || settledRunId !== inFlight.sentDuringRunId || hasActiveRun(runtime.runs)) return false;
   const nextRun = beginStartingRun(runtime.runs, "prompt", store.lastSeq(id));
   if (!nextRun) return false;
-  runtime.inFlightPromptRunId = nextRun.id;
-  store.setCommandRunId(runtime.inFlightPrompt.commandKey, nextRun.id);
+  inFlight.runId = nextRun.id;
+  store.setCommandRunId(inFlight.item.commandKey, nextRun.id);
   return true;
 }
 
@@ -539,7 +530,6 @@ export function recordToolDuration(runtime: Runtime, store: Store, id: string, c
     .catch(() => undefined);
 }
 
-/** Records recently persisted `toolResult` rows and consumes matched pending durations. */
 /** Externalizes inline base64 images on unseen entries into the content-addressed files store before persisting. */
 export function externalizeFreshEntries(
   home: GookoHome,
@@ -560,6 +550,7 @@ export function externalizeFreshEntries(
   return { fresh, inlineFiles };
 }
 
+/** Records recently persisted `toolResult` rows and consumes matched pending durations. */
 export function trackPersistedToolResults(
   runtime: Runtime,
   added: readonly { readonly entryId: string; readonly entry: unknown; readonly toolDurationMs?: number }[],

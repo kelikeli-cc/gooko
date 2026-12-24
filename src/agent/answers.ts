@@ -6,7 +6,7 @@ import { convertToLlm } from "@earendil-works/pi-coding-agent";
 import { CacheWarmer } from "./cache-warmer.ts";
 import type { AgentEvent } from "./channel.ts";
 import { type Core, messageOf, type StreamCall } from "./core.ts";
-import { requestOptions, sentMessages } from "./requests.ts";
+import { requestOptions, sentMessages, withSystemPrompt } from "./requests.ts";
 import { plain } from "./transcript.ts";
 
 export interface AnswersHost {
@@ -14,6 +14,8 @@ export interface AnswersHost {
   signal(): AbortSignal | undefined;
   readonly turn: () => number;
   readonly hiddenTools: () => ReadonlySet<string>;
+  /** The whole system prompt, when an extension replaced it for this run. */
+  readonly systemPrompt: () => string | undefined;
   /** The whole answer, before it is stored. */
   finished(answer: AssistantMessage): Promise<void>;
 }
@@ -71,7 +73,9 @@ export class Answers {
       await this.#core.tell((runner) => runner.emit({ type: "turn_start", turnIndex: this.#host.turn(), timestamp: Date.now() }));
       const { onPayload: _payload, telemetry: _telemetry, ...rest } = request;
       const options = requestOptions(settings, { ...rest, signal, sessionId: transcript.getSessionId() });
-      const context = { messages: sentMessages(convertToLlm(transcript.messages), settings, this.#host.hiddenTools()) };
+      const messages = sentMessages(convertToLlm(transcript.messages), settings, this.#host.hiddenTools());
+      const systemPrompt = this.#host.systemPrompt();
+      const context = { messages: systemPrompt === undefined ? messages : withSystemPrompt(messages, systemPrompt) };
       this.#warmer.sent({ model, context, options, isCurrent: this.#stillCurrent(model) });
       const events = models.streamSimple(model, context, options);
       let started = false;

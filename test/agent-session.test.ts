@@ -5,7 +5,7 @@ import { StatementSync } from "node:sqlite";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { crc32, deflateSync } from "node:zlib";
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { agentLab, until } from "./fixtures/agent-lab.ts";
 
 const COMPACTS = { compaction: { enabled: true, reserveTokens: 16_000, keepRecentTokens: 60 } };
@@ -58,7 +58,7 @@ test("a queued message the model was about to get stays in the conversation when
   assert.equal(said.at(-1), "assistant: Request was aborted");
 });
 
-test("a queued message still waits when an extension stops the run during the compaction before it", async () => {
+test("a queued message is answered when an extension stops the run during the compaction before it", async () => {
   let ctx: ExtensionContext | undefined;
   const lab = await agentLab({
     settings: COMPACTS,
@@ -75,8 +75,78 @@ test("a queued message still waits when an extension stops the run during the co
   await until(() => lab.session.isCompacting);
   ctx!.abort();
   await over;
-  assert.deepEqual(lab.session.clearQueue(), [{ id: "steer", mode: "steer" }]);
-  assert.ok(!lab.said().includes("user: steer"));
+  assert.deepEqual(lab.said().slice(-2), ["user: steer", "assistant: ok"]);
+  assert.deepEqual(lab.session.clearQueue(), []);
+});
+
+test("a Stop after an extension ended the run keeps what waited from being answered", async () => {
+  let ctx: ExtensionContext | undefined;
+  const lab = await agentLab({
+    replies: [{ hangs: true }],
+    extension: (pi) =>
+      pi.on("agent_start", (_event, given) => {
+        ctx = given;
+      }),
+  });
+  const { over } = lab.send("first");
+  await until(() => lab.requests.length === 1);
+  await lab.send("second").became;
+  ctx!.abort();
+  await Promise.all([lab.session.stop(), over]);
+  assert.ok(!lab.said().includes("user: second"));
+  assert.deepEqual(lab.session.clearQueue(), [{ id: "second", mode: "followUp" }]);
+});
+
+test("a Stop while an extension still looks at the message ends it before it begins", async () => {
+  const lab = await agentLab({
+    replies: [],
+    extension: (pi) =>
+      pi.on("input", async () => {
+        await sleep(100);
+        return undefined;
+      }),
+  });
+  const sent = lab.send("first");
+  await sleep(20);
+  await lab.session.stop();
+  assert.equal(await sent.became, "stopped");
+  await sent.over;
+  assert.deepEqual(lab.said(), []);
+  assert.equal(await lab.send("second").became, "started");
+});
+
+test("a message an extension queued stays when the person changes theirs", async () => {
+  let api: ExtensionAPI | undefined;
+  const lab = await agentLab({
+    replies: [{ calls: [bash("sleep 0.2")] }],
+    extension: (pi) => {
+      api = pi;
+    },
+  });
+  const { over } = lab.send("first");
+  await until(() => lab.said().includes("assistant: [toolCall]"));
+  api!.sendUserMessage("from the extension", { deliverAs: "followUp" });
+  await lab.send("mine").became;
+  assert.deepEqual(lab.session.arrangeQueue([{ id: "mine", mode: "steer" }]).withdrawn, []);
+  await over;
+  assert.deepEqual(
+    lab.said().filter((line) => line.startsWith("user")),
+    ["user: first", "user: mine", "user: from the extension"],
+  );
+});
+
+test("an extension's own system prompt is the one the model gets, for that run", async () => {
+  let theirs: string | undefined = "Only say yes.";
+  const lab = await agentLab({ replies: [], extension: (pi) => pi.on("before_agent_start", () => (theirs ? { systemPrompt: theirs } : undefined)) });
+  await lab.send("first").over;
+  theirs = undefined;
+  await lab.send("second").over;
+  const [forced, usual] = lab.requests.map((messages) => messages.filter(({ role }) => role === "system"));
+  assert.deepEqual(
+    forced!.map((message) => message.content),
+    ["Only say yes."],
+  );
+  assert.ok(!usual!.some((message) => message.content === "Only say yes."));
 });
 
 test("a message that comes while the extensions hear of the end of a run is answered in it", async () => {

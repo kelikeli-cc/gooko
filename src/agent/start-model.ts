@@ -9,16 +9,6 @@ const DISCOVERY_MS = 5000;
 
 type Named = { readonly provider: string; readonly modelId: string };
 
-/** The model a conversation was last on: the one it was set to, or that of its last answer. */
-function lastModel(session: Session): Named | undefined {
-  const entry = session.transcript
-    .getBranch()
-    .findLast((entry) => entry.type === "model_change" || (entry.type === "message" && entry.message.role === "assistant"));
-  if (entry?.type === "model_change") return entry;
-  if (entry?.type !== "message" || entry.message.role !== "assistant") return undefined;
-  return { provider: entry.message.provider, modelId: entry.message.model };
-}
-
 /** A model by its name, once the person is signed in; some providers only list theirs when asked. */
 async function find({ modelRuntime }: AgentSessionServices, { provider, modelId }: Named): Promise<Model<string> | undefined> {
   if (!modelRuntime.hasConfiguredAuth(provider)) return undefined;
@@ -30,7 +20,7 @@ async function find({ modelRuntime }: AgentSessionServices, { provider, modelId 
 
 export async function chooseStartModel(session: Session, services: AgentSessionServices, options: Pick<AgentOptions, "model" | "thinking">): Promise<void> {
   const { settingsManager, modelRuntime } = services;
-  const { messages, thinkingLevel: levelBefore } = session.transcript.buildSessionContext();
+  const { messages, model: modelBefore, thinkingLevel: levelBefore } = session.transcript.buildSessionContext();
   const goesOn = messages.length > 0;
   let model: Model<string> | undefined;
   let level = options.thinking;
@@ -47,7 +37,7 @@ export async function chooseStartModel(session: Session, services: AgentSessionS
     model = named.model;
     level ??= named.thinkingLevel;
   }
-  const before = goesOn ? lastModel(session) : undefined;
+  const before = goesOn ? modelBefore : undefined;
   if (!model && before) {
     model = await find(services, before);
     if (!model) console.error(`Warning: Could not restore model ${before.provider}/${before.modelId}.`);

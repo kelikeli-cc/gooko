@@ -16,6 +16,8 @@ export class Instructions {
   readonly #install: (sections: Readonly<Record<string, string>>) => void;
   /** Those of the running turn, which an extension may have changed. */
   #current: PromptOptions | undefined;
+  /** The tools as the model had them and as they were in use, when last found to be the same. */
+  #unchanged: readonly unknown[] = [];
 
   constructor(core: Core, cwd: string, loadout: Loadout, install: (sections: Readonly<Record<string, string>>) => void) {
     this.#core = core;
@@ -48,8 +50,13 @@ export class Instructions {
     });
   }
 
+  /** The whole prompt an extension put in place of ours, for this run. */
+  get replacement(): string | undefined {
+    return this.#current?.forceSystemPrompt;
+  }
+
   get text(): string {
-    return Object.values(promptSections(this.#current ?? this.base)).join("\n\n");
+    return this.replacement ?? Object.values(promptSections(this.#current ?? this.base)).join("\n\n");
   }
 
   #model(): Pick<PromptOptions, "model"> {
@@ -96,7 +103,7 @@ export class Instructions {
     this.#install(wanted);
     const messages = convertToLlm(this.#core.transcript.messages);
     const sections = changedSections(getCurrentSystemMessage(messages)?.sections ?? {}, wanted);
-    const { toolsAdded, toolsRemoved } = getToolStateChanges(getCurrentTools(messages), this.#loadout.active.map(toToolDeclaration));
+    const { toolsAdded, toolsRemoved } = this.#toolChanges(getCurrentTools(messages));
     if (!sections && toolsAdded.length === 0 && toolsRemoved.length === 0) return;
     const message: AgentMessage = {
       role: "system",
@@ -107,6 +114,16 @@ export class Instructions {
       ...(toolsRemoved.length > 0 ? { toolsRemoved } : {}),
     };
     await this.#core.append(messageDraft(message));
+  }
+
+  /** Comparing takes every schema apart, before each request; the same tools as last time need none of it. */
+  #toolChanges(told: ReturnType<typeof getCurrentTools>): ReturnType<typeof getToolStateChanges> {
+    const { active } = this.#loadout;
+    const compared = [...told, undefined, ...active];
+    if (compared.length === this.#unchanged.length && compared.every((tool, at) => tool === this.#unchanged[at])) return { toolsAdded: [], toolsRemoved: [] };
+    const changes = getToolStateChanges(told, active.map(toToolDeclaration));
+    this.#unchanged = changes.toolsAdded.length + changes.toolsRemoved.length === 0 ? compared : [];
+    return changes;
   }
 
   /** A message with its `/skill:name` or prompt template written out. */

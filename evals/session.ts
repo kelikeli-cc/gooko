@@ -293,7 +293,7 @@ export async function runSession(options: SessionOptions): Promise<{ trace: Sess
       const idle = new AbortController();
       const next = agent.settled(Math.max(1, deadline - Date.now()), idle.signal);
       const state = await agent.getState();
-      const busy = state.isStreaming || state.isCompacting || (state.pendingMessageCount ?? 0) > 0;
+      const busy = state.isStreaming || state.isCompacting;
       if (!busy) idle.abort();
       await next;
       if (!busy) break;

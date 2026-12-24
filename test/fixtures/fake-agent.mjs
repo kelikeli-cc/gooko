@@ -5,7 +5,7 @@
 // "compact" is followed by a compaction like the long-term memory's (no prompt is taken until it ends; "compact forever":
 // one that ends only when aborted), "refuse" is refused (as a missing API key would be), "at once" has the answer to
 // the prompt and the whole run leave in one write, as a run that ends at once is read. A "slow to queue" sent mid-run is
-// in the queue at once and answered 300 ms later.
+// in the queue at once and answered 300 ms later; one "busy when it comes" keeps it from reading anything for 200 ms.
 import { readFileSync } from "node:fs";
 import { StringDecoder } from "node:string_decoder";
 
@@ -47,7 +47,7 @@ const entry = (role, text) => {
 };
 const settle = (aborted = false) => {
   streaming = false;
-  queue.length = 0;
+  if (queue.splice(0).length > 0) write({ type: "queue_update", waiting: [] });
   write({ type: "agent_end", messages: [] });
   write({ type: "agent_settled", aborted });
 };
@@ -90,7 +90,6 @@ function handle(command) {
         isStreaming: streaming,
         isCompacting: compacting,
         sessionFile: undefined,
-        pendingMessageCount: queue.length,
       };
       return slow ? setTimeout(() => reply(state), slow) : reply(state);
     }
@@ -115,6 +114,7 @@ function handle(command) {
         }
         return;
       }
+      if (command.message.includes("busy when it comes")) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
       queue.push(command.queue);
       write({ type: "queue_update", waiting: waiting() });
       if (command.message.includes("slow to queue")) return setTimeout(() => reply({ disposition: "queued" }), 300);

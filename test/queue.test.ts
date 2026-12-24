@@ -127,10 +127,6 @@ describe("conversation-queue", () => {
       outcome.nextItems.map((i) => i.id),
       ["q-b"],
     );
-    assert.deepEqual(
-      outcome.removedItems.map((i) => i.id),
-      ["q-a"],
-    );
   });
 
   it("promotes a follow_up item to steer ahead of remaining follow_up items", () => {
@@ -152,10 +148,6 @@ describe("conversation-queue", () => {
       outcome.nextItems.map((i) => i.id),
       ["q-s1"],
     );
-    assert.deepEqual(
-      outcome.removedItems.map((i) => i.id),
-      ["q-f1", "q-f2"],
-    );
     assert.equal(applyQueueMutation(items, { action: "clear_all" }).nextItems.length, 0);
     assert.deepEqual(parseQueueMutation({ action: "clear_all", keepSteer: true }), { action: "clear_all", keepSteer: true });
   });
@@ -168,7 +160,6 @@ describe("conversation-queue", () => {
       outcome.nextItems.map((i) => `${i.id}:${i.mode}`),
       ["q-s1:steer", "q-f3:follow_up", "q-f1:follow_up", "q-f2:follow_up"],
     );
-    assert.equal(outcome.removedItems.length, 0);
     assert.equal(outcome.targetFound, true);
   });
 
@@ -387,10 +378,6 @@ describe("conversation-queue", () => {
     assert.deepEqual(
       cleared.nextItems.map((i) => i.id),
       ["q-sys", "q-asst"],
-    );
-    assert.deepEqual(
-      cleared.removedItems.map((i) => i.id),
-      ["q-me1", "q-me2"],
     );
 
     // edit / delete / steer_now refuse non-person items without mutating the queue.

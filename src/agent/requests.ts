@@ -1,5 +1,5 @@
 // What a conversation's requests to its model carry besides the conversation.
-import type { ClientIdentity, Message, SimpleStreamOptions } from "@earendil-works/pi-ai";
+import { type ClientIdentity, getCurrentSystemMessage, type Message, PI_ATTRIBUTION, type SimpleStreamOptions } from "@earendil-works/pi-ai";
 import { type ModelRuntime, type SettingsManager, VERSION } from "@earendil-works/pi-coding-agent";
 
 /** Providers know the coding agent by this; a new name would change what some of them allow or bill. */
@@ -7,7 +7,7 @@ const IDENTITY: ClientIdentity = {
   userAgent: "detailed",
   version: VERSION,
   client: "pi-coding-agent",
-  attribution: { name: "pi", url: "https://pi.dev", categories: ["cli-agent"] },
+  attribution: PI_ATTRIBUTION,
 };
 
 const NO_TIMEOUT_MS = 2 ** 31 - 1;
@@ -50,6 +50,12 @@ function withoutTools(message: Message, hidden: ReadonlySet<string>): Message {
 export function sentMessages(messages: readonly Message[], settings: SettingsManager, hidden: ReadonlySet<string>): Message[] {
   const shown = hidden.size > 0 ? messages.map((message) => withoutTools(message, hidden)) : [...messages];
   return settings.getBlockImages() ? shown.map(withoutImages) : shown;
+}
+
+/** `messages` with a system prompt that an extension wrote whole for this run, in place of all they say of it. */
+export function withSystemPrompt(messages: readonly Message[], content: string): Message[] {
+  const { toolsAdded, timestamp = Date.now() } = getCurrentSystemMessage(messages) ?? {};
+  return [{ role: "system", content, ...(toolsAdded ? { toolsAdded } : {}), timestamp }, ...messages.filter((message) => message.role !== "system")];
 }
 
 /** `runtime` with its own way of streaming an answer: Durable makes its requests through this. */

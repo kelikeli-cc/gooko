@@ -171,7 +171,7 @@ export class Transcript {
 
   /** What the model reads, entry by entry. */
   get projection(): SessionProjection {
-    this.#projection ??= buildSessionProjection(this.#entries);
+    this.#projection ??= buildSessionProjection(this.#entries, undefined, this.#byId);
     return this.#projection;
   }
 
@@ -187,6 +187,14 @@ export class Transcript {
     return index < 0 ? [] : this.#entries.slice(index);
   }
 
+  /** The entry of an answer and those of what its calls gave. */
+  withResults(answer: AssistantMessage): SessionEntry[] {
+    const [entry, ...later] = this.from(answer);
+    if (!entry) return [];
+    const calls = new Set(answer.content.flatMap((part) => (part.type === "toolCall" ? [part.id] : [])));
+    return [entry, ...later.filter((one) => one.type === "message" && one.message.role === "toolResult" && calls.has(one.message.toolCallId))];
+  }
+
   since(id: string): SessionEntry[] | undefined {
     const index = this.#entries.findIndex((entry) => entry.id === id);
     return index < 0 ? undefined : this.#entries.slice(index + 1);
@@ -194,12 +202,16 @@ export class Transcript {
 
   /** What the model would read with `drafts` at the end. */
   preview(drafts: readonly NewEntry[]) {
+    const { entries: contextEntries, messages: contextMessages } = drafts.length > 0 ? this.#projectionWith(drafts) : this.projection;
+    return { contextEntries, contextMessages, llmMessages: convertToLlm(contextMessages) };
+  }
+
+  #projectionWith(drafts: readonly NewEntry[]): SessionProjection {
     const branch = this.getEntries();
     for (const draft of drafts) {
       branch.push({ timestamp: iso(Date.now()), ...draft, id: `draft-${branch.length}`, parentId: branch.at(-1)?.id ?? null } as SessionEntry);
     }
-    const { entries: contextEntries, messages: contextMessages } = buildSessionProjection(branch);
-    return { contextEntries, contextMessages, llmMessages: convertToLlm(contextMessages) };
+    return buildSessionProjection(branch);
   }
 
   // What Pi's extensions read of a session (`ctx.sessionManager`).

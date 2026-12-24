@@ -3,8 +3,10 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { signalGroup } from "../jobs/command.ts";
 import { jsonLines } from "../jsonl.ts";
 import type { AgentEvent, AgentOptions, AgentState, AnswerOf, CommandOf, CommandType, Disposition, FromAgent, ToAgent } from "./channel.ts";
+import { compileCache } from "./compile-cache.ts";
 
 const START = fileURLToPath(new URL("./start.ts", import.meta.url));
 /** With Node's 16 MB it keeps up to 200 MB of garbage after a long run; it works no slower with this. */
@@ -28,6 +30,9 @@ export interface AgentProcessOptions {
 type Response = Extract<FromAgent, { type: "response" }>;
 type Pending = { resolve: (response: Response) => void; reject: (error: Error) => void; timer: NodeJS.Timeout };
 
+/** What became of a prompt the agent took. */
+export type Accepted = Exclude<Disposition, "compacting" | "stopped">;
+
 /** The agent took too long: nobody knows whether it did what it was asked. */
 export class NoAnswer extends Error {}
 
@@ -41,7 +46,7 @@ export class AgentProcess {
   readonly #listeners = new Set<(event: AgentEvent) => void>();
   readonly #exitWaiters = new Set<(error: Error) => void>();
   /** The compaction going on: when it started, and its end. */
-  #compaction: { readonly since: number; readonly over: Promise<void>; readonly end: () => void } | undefined;
+  #compaction: { readonly since: number; readonly over: PromiseWithResolvers<void> } | undefined;
 
   constructor(options: AgentProcessOptions) {
     this.#options = options;
@@ -72,10 +77,11 @@ export class AgentProcess {
 
   async start(): Promise<AgentState> {
     if (this.#child) throw new Error("agent process already started");
-    // Node sends what the process asks for through the proxy of its environment.
+    const home = this.#options.env.GOOKO_HOME;
+    // Node sends what the process asks for through the proxy of its environment, and keeps what it compiled for all agents.
     const base = {
       argv: [process.execPath, ...NODE_FLAGS, START, JSON.stringify(this.#options.agent)],
-      env: { ...this.#options.env, NODE_USE_ENV_PROXY: "1" },
+      env: { ...this.#options.env, NODE_USE_ENV_PROXY: "1", ...(home ? { NODE_COMPILE_CACHE: compileCache(home) } : {}) },
     };
     const { argv, env } = this.#options.prepare ? await this.#options.prepare(base.argv, base.env) : base;
     const [command, ...args] = argv;
@@ -120,17 +126,18 @@ export class AgentProcess {
 
   /**
    * A prompt, handed over again when a compaction that was asked for ends: the agent takes none during one. Undefined
-   * when `keepWaiting` turned false (a Stop) meanwhile. `waitMs` counts from the compaction's start, so prompts held one
+   * when a Stop came meanwhile (`keepWaiting` turned false, or the agent saw it). `waitMs` counts from the compaction's start, so prompts held one
    * after another behind the same compaction give up together rather than each waiting it out in turn.
    */
-  async prompt(command: CommandOf<"prompt">, keepWaiting: () => boolean, waitMs = 15 * 60_000): Promise<Disposition | undefined> {
+  async prompt(command: CommandOf<"prompt">, keepWaiting: () => boolean, waitMs = 15 * 60_000): Promise<Accepted | undefined> {
     for (;;) {
       const { disposition } = await this.call(command, 15 * 60_000);
+      if (disposition === "stopped") return undefined;
       if (disposition !== "compacting") return disposition;
       // It can have ended since the agent answered: then the next try is taken.
       const compaction = this.#compaction;
       if (compaction) {
-        const over = await Promise.race([compaction.over.then(() => true), delay(compaction.since + waitMs - Date.now(), false, { ref: false })]);
+        const over = await Promise.race([compaction.over.promise.then(() => true), delay(compaction.since + waitMs - Date.now(), false, { ref: false })]);
         if (!over && this.running) throw new Error("A compaction is still going on");
       }
       if (!this.running) throw this.#exit ?? new Error("The agent process ended");
@@ -200,12 +207,7 @@ export class AgentProcess {
   /** Signals the whole process group (the agent and every command it started). */
   kill(signal: NodeJS.Signals = "SIGTERM"): void {
     const pid = this.#child?.pid;
-    if (pid === undefined) return;
-    try {
-      process.kill(-pid, signal);
-    } catch {
-      // already gone
-    }
+    if (pid !== undefined) signalGroup(pid, signal);
   }
 
   #handle(line: string): void {
@@ -224,7 +226,7 @@ export class AgentProcess {
     }
     if (message.type === "host_call") return void this.#answer(message.id, message.method, message.payload);
     if (message.type === "log") return void this.#options.onLog?.(message.line);
-    if (message.type === "compaction_start") this.#compaction ??= { since: Date.now(), ...compactionEnd() };
+    if (message.type === "compaction_start") this.#compaction ??= { since: Date.now(), over: Promise.withResolvers() };
     if (message.type === "compaction_end") this.#compactionOver();
     for (const listener of [...this.#listeners]) listener(message);
   }
@@ -241,7 +243,7 @@ export class AgentProcess {
   }
 
   #compactionOver(): void {
-    this.#compaction?.end();
+    this.#compaction?.over.resolve();
     this.#compaction = undefined;
   }
 
@@ -266,9 +268,4 @@ export class AgentProcess {
     this.#exitWaiters.clear();
     if (first) this.#options.onExit?.(error);
   }
-}
-
-function compactionEnd() {
-  const { promise: over, resolve: end } = Promise.withResolvers<void>();
-  return { over, end };
 }

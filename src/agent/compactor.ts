@@ -6,11 +6,10 @@ import {
   type ContextUsage,
   calculateContextTokens,
   compact,
-  estimateTokens,
   type JsonAgentSessionEvent,
   shouldCompact,
 } from "@earendil-works/pi-coding-agent";
-import { type CompactionPreparation, contextTokens, prepareCompaction, projectedTokens } from "./compaction.ts";
+import { type CompactionPreparation, contextTokens, prepareCompaction, projectedTokens, reportedUsage, sumTokens } from "./compaction.ts";
 import { type Core, messageOf, type StreamCall } from "./core.ts";
 import { requestOptions } from "./requests.ts";
 import { compactionDrafts } from "./transcript.ts";
@@ -104,15 +103,7 @@ export class Compactor {
     const { transcript } = this.#core;
     const branch = transcript.getBranch();
     const later = branch.slice(branch.findLastIndex((entry) => entry.type === "compaction") + 1);
-    return later.some(
-      (entry) =>
-        entry.type === "message" &&
-        entry.message.role === "assistant" &&
-        entry.message.stopReason !== "aborted" &&
-        entry.message.stopReason !== "error" &&
-        calculateContextTokens(entry.message.usage) > 0 &&
-        transcript.messages.includes(entry.message),
-    );
+    return later.some((entry) => entry.type === "message" && reportedUsage(entry.message) !== undefined && transcript.messages.includes(entry.message));
   }
 
   #sizeAfter(answer: AssistantMessage, compactedAt: number): number {
@@ -173,7 +164,7 @@ export class Compactor {
       stop.signal.throwIfAborted();
       const compactionEntry = await this.#store(summary, fromExtension);
       const { firstKeptEntryId, tokensBefore, usage, details } = summary;
-      const estimatedTokensAfter = transcript.messages.reduce((sum, message) => sum + estimateTokens(message), 0);
+      const estimatedTokensAfter = sumTokens(transcript.messages);
       await this.#core.tell((runner) => runner.emit({ type: "session_compact", compactionEntry, fromExtension, reason, willRetry }));
       const result = { summary: summary.summary, firstKeptEntryId, tokensBefore, estimatedTokensAfter, ...(usage ? { usage } : {}), details };
       this.#running = undefined;

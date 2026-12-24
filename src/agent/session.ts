@@ -63,7 +63,7 @@ type Start = (Input & { readonly after?: readonly EntryDraft[] }) | "continue";
 export interface PromptOptionsIn {
   readonly images?: readonly ImageContent[] | undefined;
   /** Its name and place among the waiting messages when a turn is running; refused then without it. */
-  readonly queue?: QueuedId | undefined;
+  readonly queue?: { readonly id?: string; readonly mode: QueueMode } | undefined;
   readonly source: "rpc" | "extension";
   /** Called as soon as it is known what becomes of the message. */
   readonly taken?: (disposition: Disposition) => void;
@@ -85,7 +85,6 @@ export interface SessionOptions {
 /** From a run's first message until nothing is left to do. */
 interface Run {
   readonly stop: AbortController;
-  stopped: boolean;
   /** Durable is at work on it. */
   busy: boolean;
   /** Steers handed over between two requests. */
@@ -95,7 +94,6 @@ interface Run {
 export class Session {
   readonly transcript: Transcript;
   readonly #core: Core;
-  readonly #cwd: string;
   readonly #harness: Harness;
   readonly #registry: Registry;
   readonly #answers: Answers;
@@ -106,10 +104,13 @@ export class Session {
 
   #run: Run | undefined;
   #settling = false;
+  /** Counts the person's Stops: a message on its way in when one comes is not begun. */
+  #stops = 0;
+  /** An extension ended the run, nobody else: what waits is answered all the same. */
+  #goesOn = false;
   /** Messages that came while the last run was settling. */
   readonly #afterSettling: (() => Promise<void>)[] = [];
   #idle = Promise.withResolvers<void>();
-  #recovering = false;
   isClosing = false;
 
   readonly #queue: MessageQueue;
@@ -121,11 +122,8 @@ export class Session {
   #retries = 0;
   /** The answer just given, until the run has decided what follows from it. */
   #answered: AssistantMessage | undefined;
-  /** What to say once the answer just given is stored. */
-  #afterAnswer: (() => void) | undefined;
 
   private constructor(options: SessionOptions, harness: Harness, root: Conversation, registry: Registry, transcript: Transcript) {
-    this.#cwd = options.cwd;
     this.#harness = harness;
     this.#registry = registry;
     this.transcript = transcript;
@@ -137,6 +135,7 @@ export class Session {
       signal: () => this.#run?.stop.signal,
       turn: () => this.#turn,
       hiddenTools: () => this.#loadout.hidden,
+      systemPrompt: () => this.#instructions.replacement,
       finished: (answer) => this.#gotAnswer(answer),
     });
     core.runner = bindExtensions(core, options.cwd, {
@@ -144,11 +143,10 @@ export class Session {
       setModel: (model) => this.setModel(model),
       setThinkingLevel: (level) => this.setThinkingLevel(level),
       note: (message, options) => this.#sendCustom(message, options),
-      say: (text, images, mode, expand) =>
-        this.#ask(text, { images, queue: mode && { id: `extension-${crypto.randomUUID()}`, mode }, source: "extension" }, expand),
+      say: (text, images, mode, expand) => this.prompt(text, { images, queue: mode && { mode }, source: "extension" }, expand),
       isIdle: () => this.#isIdle,
       getSignal: () => this.#run?.stop.signal,
-      abort: () => void this.abort(),
+      abort: () => void this.abort(this.#goesOn || (this.#run !== undefined && !this.#stopped)),
       hasPendingMessages: () => this.pendingCount > 0,
       getContextUsage: () => this.#compactor.usage(),
       compact: ({ customInstructions, onComplete, onError } = {}) =>
@@ -249,7 +247,7 @@ export class Session {
   }
 
   get #stopped(): boolean {
-    return this.#run?.stopped === true;
+    return this.#run?.stop.signal.aborted === true;
   }
 
   // --- The store ---
@@ -260,8 +258,11 @@ export class Session {
       if (entry.type === "message" && entry.message.role === "assistant") {
         // Its start and its text were told while it streamed.
         this.#core.emit({ type: "message_end", message: entry.message });
-        this.#afterAnswer?.();
-        this.#afterAnswer = undefined;
+        const { stopReason } = entry.message;
+        if (this.#retries > 0 && stopReason !== "error" && stopReason !== "aborted") {
+          this.#core.emit({ type: "auto_retry_end", success: true, attempt: this.#retries });
+          this.#retries = 0;
+        }
       } else if (entry.type === "message" || entry.type === "custom_message") {
         const [message] = sessionEntryToContextMessages(entry);
         if (!message) continue;
@@ -281,7 +282,6 @@ export class Session {
   /** What the last agent of this conversation left running ends here: nothing is asked or run a second time. */
   async #recover(): Promise<void> {
     const live = await this.#harness.snapshot(LiveDoc, this.#core.root.id, ctx);
-    this.#recovering = true;
     if (live?.run) {
       await this.#core.commit(async (tx) => void delete (await tx.doc(LiveDoc, this.#core.root.id)).generation?.message);
       const ended = this.#core.root.abort(ctx);
@@ -289,7 +289,6 @@ export class Session {
       await ended;
     }
     this.#harness.resume();
-    this.#recovering = false;
   }
 
   // --- Extensions, tools and the system prompt ---
@@ -316,7 +315,7 @@ export class Session {
         sections: Object.entries(sections).map(([key, text]) => section(key, () => text, { tag: false })),
         hooks: [
           hook(GenerationTask, { afterTools: () => this.#turnEnded() }),
-          hook(ToolTask, { afterTool: (call, result) => this.#calls.explain(call, result, this.#recovering) }),
+          hook(ToolTask, { afterTool: (call, result) => this.#calls.explain(call, result, !this.#run) }),
         ],
       }),
     );
@@ -335,21 +334,12 @@ export class Session {
       });
     }
     if (message.stopReason !== "error" && message.stopReason !== "length") this.#compactor.fits();
-    if (message.stopReason !== "error" && message.stopReason !== "aborted" && this.#retries > 0) {
-      const attempt = this.#retries;
-      this.#retries = 0;
-      this.#afterAnswer = () => this.#core.emit({ type: "auto_retry_end", success: true, attempt });
-    }
     this.#calls.startRound(message.stopReason === "toolUse" ? message.content.filter((part) => part.type === "toolCall") : []);
   }
 
   /** A message from the person or an extension. Resolves when the run it started is over, or once it is queued. */
-  prompt(text: string, options: PromptOptionsIn): Promise<void> {
-    return this.#ask(text, options, true);
-  }
-
-  async #ask(text: string, options: PromptOptionsIn, expand: boolean): Promise<void> {
-    if (this.#settling) return this.#later(() => this.#ask(text, options, expand));
+  async prompt(text: string, options: PromptOptionsIn, expand = true, stops = this.#stops): Promise<void> {
+    if (this.#settling) return this.#later(() => this.prompt(text, options, expand, stops));
     if (expand && (await this.#runCommand(text))) return options.taken?.("handled");
     if (this.#compactor.running && !this.#run) {
       if (!options.taken) throw new Error("The conversation is being compacted; send the message when that is over.");
@@ -366,6 +356,7 @@ export class Session {
     const written = said.action === "transform" ? said.text : text;
     const prompt = expand ? this.#instructions.expand(written) : written;
     if (!this.#run) await this.#checkSignIn();
+    if (stops !== this.#stops) return options.taken?.("stopped");
     if (this.#run) {
       if (!options.queue) throw new Error("The agent is at work, and the message says nothing of waiting for it.");
       this.#queue.push({ ...options.queue, text: prompt, ...(images?.length ? { images } : {}) });
@@ -435,8 +426,9 @@ export class Session {
   }
 
   async #start(trigger: Trigger, onStarted?: () => void): Promise<void> {
-    this.#run = { stop: new AbortController(), stopped: false, busy: false, asked: [] };
+    this.#run = { stop: new AbortController(), busy: false, asked: [] };
     this.#retries = 0;
+    this.#goesOn = false;
     let next: Start | undefined;
     try {
       next = await this.#prepare(trigger);
@@ -556,7 +548,7 @@ export class Session {
       return admitted;
     });
     run.busy = true;
-    if (run.stopped) await this.#core.root.abort(ctx);
+    if (this.#stopped) await this.#core.root.abort(ctx);
     let over = (await (await this.#harness.submission(id, ctx))?.wait(ctx)) as SubmissionRecord | undefined;
     // A message handed over between two requests may have had to begin anew, where a tool ended the round for good.
     for (const { submission, input } of run.asked.splice(0)) {
@@ -567,7 +559,7 @@ export class Session {
     }
     run.busy = false;
     await this.#core.told;
-    if (run.stopped) await this.#endWithout("Request was aborted", true);
+    if (this.#stopped) await this.#endWithout("Request was aborted", true);
     else if (!this.#answered && over?.status === "unanswered") await this.#endWithout(unansweredBecause(over), false);
   }
 
@@ -591,7 +583,7 @@ export class Session {
   async #turnEnded(): Promise<undefined> {
     this.#calls.endRound();
     await this.#core.told;
-    if (this.#recovering) return undefined;
+    if (!this.#run) return undefined;
     await this.#turnOver();
     // The calls ended by themselves when the run was stopped; now the run does.
     if (this.#stopped) void this.#core.root.abort(ctx).catch(this.#core.onProblem);
@@ -601,7 +593,7 @@ export class Session {
     const input = await this.#dequeue(["steer"], () => this.#beforeNextRequest());
     if (!input) await this.#beforeNextRequest();
     else if (this.#stopped) await this.#core.append(inputDraft(input));
-    else this.#run!.asked.push({ input, submission: await this.#core.root.submit({ type: "input", ...input, whenBusy: "steer" }, ctx) });
+    else this.#run.asked.push({ input, submission: await this.#core.root.submit({ type: "input", ...input, whenBusy: "steer" }, ctx) });
     return undefined;
   }
 
@@ -664,11 +656,7 @@ export class Session {
 
   /** The model does not read its failed answer again, nor what was said to the calls in it. */
   #omitAnswer(answer: AssistantMessage): void {
-    const [entry, ...later] = this.transcript.from(answer);
-    if (!entry) return;
-    const calls = new Set(answer.content.flatMap((part) => (part.type === "toolCall" ? [part.id] : [])));
-    const results = later.filter((one) => one.type === "message" && one.message.role === "toolResult" && calls.has(one.message.toolCallId));
-    for (const { id } of [entry, ...results]) this.#core.write({ type: "context_edit", targetId: id, replacement: null });
+    for (const { id } of this.transcript.withResults(answer)) this.#core.write({ type: "context_edit", targetId: id, replacement: null });
   }
 
   #retryOver(finalError: string | undefined): void {
@@ -709,7 +697,14 @@ export class Session {
       this.#settling = false;
     }
     for (const next of this.#afterSettling.splice(0)) await next();
-    this.#becameIdle();
+    const left = this.#goesOn ? this.#queue.peek(["steer", "followUp"]) : undefined;
+    if (!left) return this.#becameIdle();
+    this.#queue.take(left);
+    await this.#start(
+      "custom" in left
+        ? { messageType: "custom", message: left.custom }
+        : { messageType: "user", prompt: left.text, ...(left.images ? { images: [...left.images] } : {}) },
+    );
   }
 
   #becameIdle(): void {
@@ -718,11 +713,18 @@ export class Session {
     this.#idle = Promise.withResolvers();
   }
 
-  async abort(): Promise<void> {
+  /** The person's Stop. */
+  stop(): Promise<void> {
+    this.#stops += 1;
+    return this.abort();
+  }
+
+  /** `goesOn`: what waits is answered all the same. */
+  async abort(goesOn = false): Promise<void> {
     const run = this.#run;
+    this.#goesOn = goesOn;
     this.#compactor.abort();
     if (run) {
-      run.stopped = true;
       run.stop.abort();
       // Tools end by themselves, each with its own word on it (`#turnEnded`).
       if (run.busy && !this.#calls.running) await this.#core.root.abort(ctx);

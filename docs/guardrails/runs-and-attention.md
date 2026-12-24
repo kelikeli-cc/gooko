@@ -95,7 +95,8 @@ and teardown code in `src/gooko.ts`.
   key). The Stop's `dropped` only spares the device a look there: an answer may be late, lost or read by nobody, so
   nothing may rest on it. A device writes its draft before it dismisses. A message sent while a turn is still stopping
   waits at Gooko (`Runtime.stopping`): the agent takes nothing more from its queue in such a turn. A device
-  dismisses only what its draft had room for.
+  dismisses only what its draft had room for. When an extension ends a turn, not a Stop, the agent answers what waits in
+  a turn of its own; the server's list of what waits changes only with the agent's `queue_update`.
 
 ## Before you change it
 

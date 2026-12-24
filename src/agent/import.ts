@@ -34,10 +34,15 @@ export async function storeOf(file: string): Promise<string> {
   let store = `${name}.sqlite`;
   for (let copy = 2; existsSync(store); copy += 1) store = `${name}-${copy}.sqlite`;
   const unfinished = `${store}.new`;
-  for (const suffix of ["", "-wal", "-shm"]) rmSync(`${unfinished}${suffix}`, { force: true });
+  dropStore(unfinished);
   await copy(SessionManager.open(file), unfinished);
   renameSync(unfinished, store);
   return store;
+}
+
+/** Removes a store and what SQLite keeps beside it. */
+export function dropStore(file: string): void {
+  for (const suffix of ["", "-wal", "-shm"]) rmSync(`${file}${suffix}`, { force: true });
 }
 
 async function copy(old: SessionManager, file: string): Promise<void> {

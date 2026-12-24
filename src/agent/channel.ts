@@ -48,8 +48,9 @@ export interface QueueChange extends QueuedId {
   readonly images?: readonly ImageContent[];
 }
 
-/** What became of a prompt. "compacting": nothing yet; it can be sent again when the compaction going on is over. */
-export type Disposition = "started" | "queued" | "handled" | "compacting";
+/** What became of a prompt. "compacting": nothing yet; it can be sent again when the compaction going on is over. "stopped": a Stop came
+ * while it was taken, and nothing came of it. */
+export type Disposition = "started" | "queued" | "handled" | "compacting" | "stopped";
 
 export interface AgentState {
   readonly model?: Model<string> | undefined;
@@ -57,7 +58,6 @@ export interface AgentState {
   readonly isStreaming: boolean;
   readonly isCompacting: boolean;
   readonly sessionFile?: string | undefined;
-  readonly pendingMessageCount: number;
 }
 
 interface Exchanges {

@@ -15,7 +15,7 @@ import { connectHost } from "../../extensions/host.ts";
 import { jsonLines } from "../jsonl.ts";
 import type { AgentCommand, AgentOptions, AnswerOf, CommandOf, CommandType, FromAgent, ToAgent } from "./channel.ts";
 import { messageOf } from "./core.ts";
-import { storeOf } from "./import.ts";
+import { dropStore, storeOf } from "./import.ts";
 import { holdAlone } from "./lock.ts";
 import { Session } from "./session.ts";
 import { chooseStartModel } from "./start-model.ts";
@@ -31,10 +31,11 @@ const write = process.stdout.write.bind(process.stdout);
 process.stdout.write = process.stderr.write.bind(process.stderr) as typeof process.stdout.write;
 const send = (message: FromAgent) => void write(`${JSON.stringify(message)}\n`);
 
-// What the commands it runs see. The proxy is Node's own business: a script that sets no such thing must not find it.
+// What the commands it runs see. The proxy and the cache are this process's own business: a script must not find them.
 process.env.PI_CODING_AGENT = "true";
 process.env.AI_AGENT = "pi";
 delete process.env.NODE_USE_ENV_PROXY;
+delete process.env.NODE_COMPILE_CACHE;
 process.emitWarning = () => {};
 // A promise an extension forgot about is no reason to cut a turn off.
 process.on("unhandledRejection", (error) => console.error("unhandled rejection:", error));
@@ -108,8 +109,14 @@ async function main(): Promise<void> {
   holdAlone(join(options.sessionDir, "agent.lock"));
   const parts = await services(options, cwd);
   const id = randomUUID();
+  const file = options.sessionFile ? await storeOf(options.sessionFile) : join(options.sessionDir, `${id}.sqlite`);
+  // The server hears of the file once this has started: one of a start that failed would be made again at each try.
+  const discard = (error: unknown) => {
+    if (file !== options.sessionFile) dropStore(file);
+    throw error;
+  };
   const session = await Session.open({
-    file: options.sessionFile ? await storeOf(options.sessionFile) : join(options.sessionDir, `${id}.sqlite`),
+    file,
     cwd,
     id,
     services: parts,
@@ -120,8 +127,8 @@ async function main(): Promise<void> {
       console.error("The store of this conversation cannot go on:", error);
       process.exit(1);
     },
-  });
-  await chooseStartModel(session, parts, options);
+  }).catch(discard);
+  await chooseStartModel(session, parts, options).catch(discard);
 
   async function end(exitCode: number): Promise<void> {
     if (ending) return;
@@ -179,7 +186,7 @@ async function handle(session: Session, services: AgentSessionServices, command:
 type Handler<T extends CommandType> = (command: CommandOf<T>, session: Session, services: AgentSessionServices) => AnswerOf<T> | Promise<AnswerOf<T>>;
 
 const HANDLERS: { readonly [T in Exclude<CommandType, "prompt">]: Handler<T> } = {
-  abort: (_command, session) => session.abort(),
+  abort: (_command, session) => session.stop(),
   arrange_queue: ({ order }, session) => session.arrangeQueue(order),
   clear_queue: (_command, session) => ({ withdrawn: session.clearQueue() }),
   get_entries: ({ since }, { transcript }) => ({ entries: (since !== undefined && transcript.since(since)) || transcript.getEntries() }),
@@ -190,7 +197,6 @@ const HANDLERS: { readonly [T in Exclude<CommandType, "prompt">]: Handler<T> } =
     isStreaming: session.isStreaming,
     isCompacting: session.isCompacting,
     sessionFile: session.transcript.file,
-    pendingMessageCount: session.pendingCount,
   }),
   async set_model({ provider, modelId }, session, { modelRuntime }) {
     const model = modelRuntime.getAvailableSnapshot().find((one) => one.provider === provider && one.id === modelId);
