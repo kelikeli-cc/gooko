@@ -150,6 +150,8 @@ final class ChatRowView: UIView {
         guard layout !== self.layout || rowId != self.rowId else {
             // The same row shown again (a cell left the screen and came back): draw what is near the screen now.
             if let visibleRect { updateVisibleRect(visibleRect) }
+            // Reuse stopped its marks.
+            for spinner in spinners where !spinner.isHidden && !spinner.isAnimating { spinner.startAnimating() }
             return
         }
         // Same row with a new layout (a streaming answer): keep its old bitmaps until the new ones are drawn.
@@ -315,11 +317,11 @@ final class ChatRowView: UIView {
         updateVisibleRect(CGRect(x: 0, y: -1_000_000, width: bounds.width, height: 0))
     }
 
-    /// After reconnecting: images that failed while offline try again.
     func stopTransientAnimations() {
         for spinner in spinners { spinner.stopAnimating() }
     }
 
+    /// After reconnecting: images that failed while offline try again.
     func retryFailedImages() {
         for view in images where !view.isHidden { view.retryIfFailed() }
         for strip in strips where !strip.isHidden { strip.retryFailedImages() }

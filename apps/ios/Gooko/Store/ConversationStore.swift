@@ -420,35 +420,42 @@ public final class ConversationViewModel {
             return
         }
         mutationGeneration &+= 1
+        // The host stores an entry, then sends it: a snapshot taken in between has it already, and it is shown once.
+        let isShown = rawState.entries.contains { $0.seq == entry.seq }
         rawState = ConversationReducer.applyEntry(entry, to: rawState)
         total = rawState.total
         earliestSeq = rawState.entries.first?.seq
         latestSeq = rawState.entries.last?.seq
 
-        switch entry {
-        case .hidden:
-            break
-        case .toolResult:
-            if let extracted = MessageParser.extractToolResult(from: entry) {
-                toolResults[extracted.callId] = extracted.summary
+        if isShown {
+            rebuildItems(replacing: entry)
+        } else {
+            switch entry {
+            case .hidden:
+                break
+            case .toolResult:
+                if let extracted = MessageParser.extractToolResult(from: entry) {
+                    toolResults[extracted.callId] = extracted.summary
+                    refreshTrailingAssistantTurn()
+                }
+            case .assistant(let assistantEntry):
+                trailingAssistantEntries.append(assistantEntry)
                 refreshTrailingAssistantTurn()
+            case .compaction, .notice, .trigger, .user:
+                // The turn before ends here, also when the entry itself has nothing to show.
+                trailingAssistantEntries.removeAll(keepingCapacity: true)
+                trailingAssistantItemIndex = nil
+                if let item = MessageParser.buildSingleNonAssistantItem(from: entry) { displayItems.append(item) }
             }
-        case .assistant(let assistantEntry):
+        }
+        if entry.isAssistant {
             pendingDraftFlush?.cancel()
             pendingDraftFlush = nil
             pendingDraftClearTask?.cancel()
             pendingDraftClearTask = nil
-            trailingAssistantEntries.append(assistantEntry)
-            refreshTrailingAssistantTurn()
             let nextDraft = MessageParser.buildDraftSegments(from: rawState.draft)
             if nextDraft != draftSegments {
                 draftSegments = nextDraft
-            }
-        case .compaction, .notice, .trigger, .user:
-            if let item = MessageParser.buildSingleNonAssistantItem(from: entry) {
-                trailingAssistantEntries.removeAll(keepingCapacity: true)
-                trailingAssistantItemIndex = nil
-                displayItems.append(item)
             }
         }
 
@@ -464,6 +471,11 @@ public final class ConversationViewModel {
         guard rawState.entries.contains(where: { $0.seq == entry.seq }) else { return }
         mutationGeneration &+= 1
         rawState = ConversationReducer.applyEntryUpdate(entry, mediaRev: nextMediaRev, to: rawState)
+        rebuildItems(replacing: entry)
+    }
+
+    /// The items again, after `entry` took the place of the one with its `seq`.
+    private func rebuildItems(replacing entry: ProjectedEntry) {
         if let extracted = MessageParser.extractToolResult(from: entry) {
             toolResults[extracted.callId] = extracted.summary
         }

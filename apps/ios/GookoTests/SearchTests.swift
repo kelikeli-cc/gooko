@@ -131,6 +131,30 @@ struct SearchTests {
         #expect(scoped.messages.map(\.conversationId) == ["target"])
     }
 
+    @Test("A jump whose window reaches the newest message asks for what came meanwhile; one further back does not")
+    @MainActor
+    func windowAtTheTailGoesOnLive() async throws {
+        let app = AppState(historyCache: HistoryCacheStore(databaseURL: nil))
+        await app.handleTransportEvent(.statusChanged(.connected))
+        app.subscribe(conversation: "main")
+        // There is no socket: what is asked for is given up at once.
+        func givenUp() async throws {
+            for _ in 0..<100 where !app.awaitingSnapshot.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(app.awaitingSnapshot.isEmpty)
+        }
+        func window(hasNewer: Bool) -> HistoryAroundResponse {
+            HistoryAroundResponse(
+                conversation: "main", epoch: 1,
+                entries: [.user(ProjectedUserEntry(seq: 10, id: "u10", text: "hello"))], total: 10, hasOlder: true,
+                hasNewer: hasNewer, info: nil)
+        }
+        try await givenUp()
+        await app.showWindow(window(hasNewer: true), conversation: "main")
+        #expect(app.awaitingSnapshot.isEmpty)
+        await app.showWindow(window(hasNewer: false), conversation: "main")
+        #expect(app.awaitingSnapshot == ["main"])
+    }
+
     @Test("ConversationViewModel preserves anchor window against live snapshots and maps seq to display item")
     @MainActor
     func anchorWindowAndSeqMapping() {

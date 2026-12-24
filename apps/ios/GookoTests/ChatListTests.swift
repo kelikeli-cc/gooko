@@ -1096,6 +1096,48 @@ struct ChatListTests {
         #expect(appState.conversations.map(\.unread) == [false, true, true])
     }
 
+    @MainActor
+    @Test("A mark-read that fails makes only what was unread before unread again")
+    func failedMarkReadRestoresOnlyUnread() async throws {
+        func session(_ id: String, unread: Bool) -> ConversationInfo {
+            ConversationInfo(
+                id: id, kind: "session", title: id, cwd: "/tmp", project: nil, branch: nil,
+                origin: "owner", setup: "ready", setupStage: nil, error: nil, running: false, createdAt: 1,
+                extraDirs: [], workspaces: nil, model: nil, unread: unread, unsentMessage: nil, updatedAt: 100,
+                preview: nil, lastClientDeviceId: nil, pr: nil
+            )
+        }
+        let appState = AppState(historyCache: HistoryCacheStore(databaseURL: nil))
+        await appState.handleTransportEvent(
+            .message(.conversations([session("read", unread: false), session("new", unread: true)])))
+        await appState.handleTransportEvent(.statusChanged(.connected))
+        // There is no socket: both requests fail.
+        appState.markAllRead(conversations: ["read", "new"])
+        #expect(appState.conversations.map(\.unread) == [false, false])
+        for _ in 0..<100 where !appState.pendingMarkReads.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(appState.pendingMarkReads.isEmpty)
+        #expect(appState.conversations.map(\.unread) == [false, true])
+    }
+
+    @MainActor
+    @Test("The mark of a working turn moves again when its row comes back on screen")
+    func workingMarkSurvivesReuse() throws {
+        let host = ChatHistoryController(
+            appState: AppState(historyCache: HistoryCacheStore(databaseURL: nil)),
+            viewModel: ConversationViewModel(id: "conv-mark"))
+        let layout = ChatRowLayout(height: 22, nodes: [.spinner(CGRect(x: 16, y: 3, width: 16, height: 16))])
+        let cell = ChatRowCell(frame: CGRect(x: 0, y: 0, width: 393, height: 22))
+        func marks(in view: UIView) -> [ChatThinkingMarkView] {
+            view.subviews.flatMap { ($0 as? ChatThinkingMarkView).map { [$0] } ?? marks(in: $0) }
+        }
+        cell.apply(layout, rowId: "live", host: host)
+        let mark = try #require(marks(in: cell).first)
+        #expect(mark.isAnimating)
+        cell.prepareForReuse()
+        cell.apply(layout, rowId: "live", host: host)
+        #expect(mark.isAnimating)
+    }
+
     @Test(
         "Search shows the recent sessions before anything is typed: newest first, of the picked project, none archived")
     func recentSessionsForSearch() {
