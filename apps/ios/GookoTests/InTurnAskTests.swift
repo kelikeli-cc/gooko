@@ -25,6 +25,19 @@ struct InTurnAskTests {
             try JSONDecoder().decode(AttentionItem.self, from: encoded) == (try dock(#""inTurn":true,"#).attention[0]))
     }
 
+    @Test("A card the turn goes on without shows while it runs, and does not hold it")
+    func cardTheTurnGoesOnWithout() throws {
+        let json = """
+            {"id":"ask-3","kind":"question","createdAt":1,"inTurn":true,"payload":{"callId":"ask-3",\
+            "keepsWorking":true,"questions":[{"id":"ask-3:0","callId":"ask-3","index":0,\
+            "question":"Which branch?","kind":"decision","multiSelect":false,"options":[]}]}}
+            """
+        let item = try JSONDecoder().decode(AttentionItem.self, from: Data(json.utf8))
+        let batch = try #require(Dock(attention: [item]).pendingDecision)
+        #expect(batch.inTurn)
+        #expect(!batch.holdsTurn)
+    }
+
     @Test("What the cards got while the turn waited is its receipt, ahead of a later card answered by message")
     func answersComeWithTheResult() throws {
         let entries: [ProjectedEntry] = try JSONDecoder().decode(

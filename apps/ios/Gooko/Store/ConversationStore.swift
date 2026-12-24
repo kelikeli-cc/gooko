@@ -55,7 +55,7 @@ public final class ConversationViewModel {
     /// Nothing counts while the turn waits on a card (its person is the one to act), and the time it waited on one is
     /// not the turn's: the count starts that much later.
     public func liveTurnStartedAt(runStartedAt: Double?) -> Double? {
-        if pendingDecisions?.inTurn == true { return nil }
+        if pendingDecisions?.holdsTurn == true { return nil }
         guard let start = LiveTurnStart.startedAt(runStartedAt: runStartedAt, entries: rawState.entries) else {
             return nil
         }
