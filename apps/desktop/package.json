@@ -1,6 +1,6 @@
 {
   "name": "@gooko/desktop",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "gookoBuild": 203,
   "gookoReleaseFeed": "https://github.com/yikZero/gooko/releases/latest/download/latest.json",
   "private": true,
