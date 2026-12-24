@@ -707,7 +707,7 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     atMost("reading below updated row: stays anchored", driftOf(was), HOLD);
   },
 
-  ...controlScenarios({ root, sleep, truthy, atMost }),
+  ...controlScenarios({ root, client, sleep, truthy, atMost }),
   ...leavingScenarios({
     async start() {
       await mount(LAB.history);

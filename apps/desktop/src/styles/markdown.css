@@ -239,7 +239,6 @@
 .gooko-prose [data-streamdown="mermaid"] {
   position: relative;
   min-height: 120px;
-  max-height: 460px;
   padding: 14px 16px;
   overflow: hidden;
 }
@@ -247,6 +246,8 @@
   position: relative;
   width: 100%;
   height: 100%;
+  /* Streamdown scales a taller diagram to the first max-height it finds from here up, padding not taken off. */
+  max-height: 432px;
   display: flex;
   align-items: center;
   justify-content: center;
