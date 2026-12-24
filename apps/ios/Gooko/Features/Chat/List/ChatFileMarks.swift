@@ -3,24 +3,43 @@ import Foundation
 import UIKit
 
 /// The shapes of the file marks: `src/shared/file-icons.json`, which the desktop app draws too (`LinkBrandIcon.tsx`).
-/// A page in the kind's color with a sign cut out of it, and a lighter folded corner.
+/// Outlines on a 24x24 grid, drawn in the kind's color; a few have a small filled part.
 struct ChatFileMarkShapes: Decodable, Sendable {
-    let page: String
-    let fold: String
-    let marks: [String: String]
+    struct Mark: Decodable, Sendable {
+        let line: String
+        let fill: String?
+    }
 
-    static let shared = SharedTable.load("file-icons", empty: ChatFileMarkShapes(page: "", fold: "", marks: [:]))
+    let strokeWidth: CGFloat
+    let marks: [String: Mark]
 
-    static let foldOpacity: CGFloat = 0.5
+    static let shared = SharedTable.load("file-icons", empty: ChatFileMarkShapes(strokeWidth: 0, marks: [:]))
 
-    /// The page with a kind's sign, to fill by the even-odd rule.
-    func path(for kind: String) -> String { page + (marks[kind] ?? "") }
+    /// The mark as one shape to fill, its line at full width; nil for a kind that is not a file's.
+    func path(for kind: String) -> CGPath? {
+        guard let mark = marks[kind] else { return nil }
+        let shape = CGMutablePath()
+        shape.addPath(
+            SVGPathParser.parse(mark.line).copy(
+                strokingWithWidth: strokeWidth, lineCap: .round, lineJoin: .round, miterLimit: 10))
+        if let fill = mark.fill { shape.addPath(SVGPathParser.parse(fill)) }
+        return shape
+    }
 }
 
 extension ChatLinkIcon {
     /// The mark of a file: its kind's, else a plain page.
     static func forFile(_ name: String) -> ChatLinkIcon {
         FilePreviewRules.icon(forName: name) ?? .file
+    }
+
+    /// The mark beside a link to a file of the host; a folder has none, nor has a file this message does not know.
+    static func forHostLink(_ url: URL, files: [String: FileObject]) -> ChatLinkIcon? {
+        switch GookoURI.parse(url.absoluteString) {
+        case .file(let id, _, _): files[id].map { forFile($0.name) }
+        case .fs(let path, let kind, _, _): kind == "dir" ? nil : forFile(path)
+        case .pending, .unknown, nil: nil
+        }
     }
 }
 

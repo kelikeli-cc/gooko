@@ -230,3 +230,16 @@ test("FileScanQueue prescanEntry timeout finishes in background, bumps media_rev
   await queue.close();
   store.close();
 });
+
+test("a link that says a document's name loses the extension; one that would mislead or that the model worded keeps every letter", () => {
+  const says = (md: string) => {
+    const { text } = rewriteMarkdownTargets(md, (hit) => ({ kind: "live", realPath: hit.target }));
+    return text.replace(/\]\([^)]*\)/g, "]");
+  };
+  assert.equal(says("见 [季度_报告.PDF](/w/季度_报告.PDF) 和 [q3.csv](/w/q3.csv)。"), "见 [季度_报告] 和 [q3]。");
+  // Code and archives go by their whole name; so do two files that differ only by the extension.
+  const whole = "[main.ts](/w/main.ts) [app.tar.gz](/w/app.tar.gz) [notes.md](/w/notes.md) [plan.pdf](/w/plan.pdf) [plan.docx](/w/plan.docx)";
+  assert.equal(says(whole), "[main.ts] [app.tar.gz] [notes.md] [plan.pdf] [plan.docx]");
+  // Other words, another file's name, code, a picture's caption.
+  assert.equal(says("[old.pdf](/w/new.pdf) [the PDF](/w/a.pdf) [`a.pdf`](/w/a.pdf) ![a.png](/w/a.png)"), "[old.pdf] [the PDF] [`a.pdf`] ![a.png]");
+});

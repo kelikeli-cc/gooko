@@ -1,6 +1,8 @@
 // AST-based Markdown target extraction and rewriting built on `mdast-util-from-markdown` (same CommonMark/micromark
 // parser as Desktop's Streamdown). Preserves code blocks, inline code, tables, blockquotes, and `#L10-L20` fragments.
+import { basename } from "node:path";
 import { fromMarkdown, type Handle } from "mdast-util-from-markdown";
+import { nameBesideMark } from "../shared/file-preview.ts";
 import { type ParsedGookoUri, parseGookoUri } from "../shared/gooko-uri.ts";
 import { isLocalTarget, unwrapTarget } from "../shared/local-target.ts";
 import { FILE_ID_RE, type FileObject } from "./types.ts";
@@ -18,6 +20,8 @@ export interface MarkdownTargetHit {
   readonly gookoUri?: ParsedGookoUri | undefined;
   /** Syntactic form of the hit, so rewriters emit valid syntax for autolinks and HTML attributes. */
   readonly syntax: "markdown" | "autolink" | "html";
+  /** The words of a link that are plain text and nothing else, and where they end in the source. */
+  readonly words?: { readonly text: string; readonly end: number } | undefined;
 }
 
 export type RewrittenTarget =
@@ -62,6 +66,15 @@ interface MdastNode {
     readonly end?: { readonly offset?: number };
   };
   readonly children?: readonly MdastNode[];
+}
+
+/** What a link says, when that is one run of plain text written as it reads. */
+function plainWords(node: MdastNode, markdown: string): MarkdownTargetHit["words"] {
+  const [only, ...rest] = node.children ?? [];
+  const start = only?.position?.start?.offset;
+  const end = only?.position?.end?.offset;
+  if (only?.type !== "text" || !only.value || rest.length > 0 || start === undefined || end === undefined) return undefined;
+  return markdown.slice(start, end) === only.value ? { text: only.value, end } : undefined;
 }
 
 interface Span {
@@ -222,7 +235,11 @@ export function extractMarkdownTargets(markdown: string): MarkdownTargetHit[] {
         const span = destinations.get(node);
         // mdast's decoded `node.url`, so entity/escape obfuscations (`gooko&#58;//...`, `\(`) are always caught.
         const found = span && rewritable(node.url ?? "");
-        if (found) hits.push({ ...found, role: node.type === "image" ? "markdown_media" : "markdown_file", ...span, syntax: "markdown" });
+        if (found) {
+          const role = node.type === "image" ? "markdown_media" : "markdown_file";
+          const words = node.type === "link" ? plainWords(node, markdown) : undefined;
+          hits.push({ ...found, role, ...span, syntax: "markdown", ...(words ? { words } : {}) });
+        }
       }
     } else if (node.type === "definition") {
       const span = destinations.get(node);
@@ -244,6 +261,7 @@ export function extractMarkdownTargets(markdown: string): MarkdownTargetHit[] {
 /**
  * Single-pass AST offset rewriter: replaces resolved local/gooko targets with canonical `gooko://files/<id>` or
  * `gooko://fs?kind=...&path=...` URIs, returning the rewritten text, file metadata map, and ordered `embeddedFileIds`.
+ * A link that says a file's name loses the extension the apps' mark beside it stands for.
  */
 export function rewriteMarkdownTargets(markdown: string, resolveHit: (hit: MarkdownTargetHit) => RewrittenTarget | undefined): RewriteMarkdownResult {
   const hits = extractMarkdownTargets(markdown);
@@ -253,6 +271,13 @@ export function rewriteMarkdownTargets(markdown: string, resolveHit: (hit: Markd
   const embeddedSet = new Set<string>();
   const embeddedFileIds: string[] = [];
   const edits: { readonly start: number; readonly end: number; readonly replacement: string }[] = [];
+  // `report.pdf` and `report.docx` in one message would both read `report`: such names stay whole.
+  const named = new Map<string, Set<string>>();
+  for (const { words } of hits) {
+    if (!words) continue;
+    const short = nameBesideMark(words.text);
+    named.set(short, (named.get(short) ?? new Set()).add(words.text));
+  }
 
   for (const hit of hits) {
     const resolved = resolveHit(hit);
@@ -285,6 +310,11 @@ export function rewriteMarkdownTargets(markdown: string, resolveHit: (hit: Markd
       }
       edits.push({ start: hit.start, end: hit.end, replacement });
       continue;
+    }
+    const name = resolved.kind === "file" ? resolved.file.name : resolved.kind === "live" ? basename(resolved.realPath) : undefined;
+    if (hit.words && hit.words.text === name) {
+      const short = nameBesideMark(name);
+      if (named.get(short)?.size === 1) edits.push({ start: hit.words.end - (name.length - short.length), end: hit.words.end, replacement: "" });
     }
     const replacement = hit.syntax === "autolink" ? `<${uri}>` : uri;
     edits.push({ start: hit.start, end: hit.end, replacement });

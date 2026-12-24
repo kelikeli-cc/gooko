@@ -526,6 +526,11 @@ struct ChatTextLayoutTests {
                 "gooko://fs?kind=file&path=%2Fabs%2Fa.pdf",
                 "gooko://fs?kind=dir&path=%2Fabs%2Fdir",
             ])
+        // Each has the mark of its file; a folder has none, nor has a file this message does not know.
+        let report = FileObject(id: fid, name: "q4.xlsx", mediaType: "application/octet-stream", size: 9)
+        let marks = gookoLinks.map { ChatLinkIcon.forHostLink(URL(string: $0)!, files: [fid: report]) }
+        #expect(marks == [.spreadsheet, .pdf, nil])
+        #expect(ChatLinkIcon.forHostLink(URL(string: gookoLinks[0])!, files: [:]) == nil)
         // Inline prose image is extracted into a standalone `.image` block; table cell image becomes an `.imageStrip` below the table.
         let imageSources = blocks.compactMap { block -> String? in
             if case .image(_, let source) = block { return source }

@@ -166,9 +166,11 @@ nothing inside the window can climb over these. No `<dialog>` top layer: it woul
   `<SettingsSectionHeader>` (`apps/desktop/src/views/settings/SettingsHeader.tsx`). English uses the typographic
   apostrophe (’) and ellipsis (…); `pnpm i18n:check` refuses a straight apostrophe.
 - The marks beside links keep their brands’ colors, in their own block at the end of `styles/tokens.css`.
-- A file is shown by one mark everywhere (`FileMark` in `apps/desktop/src/components/LinkBrandIcon.tsx`): a page in its
-  kind's color with a white sign cut out of it. The shapes are `src/shared/file-icons.json`, which iOS draws too; which
-  kind gets which is `src/shared/file-preview.json`.
+- A file is shown by one mark everywhere (`FileMark` in `apps/desktop/src/components/LinkBrandIcon.tsx`): an
+  outline in its kind's color. The shapes are `src/shared/file-icons.json`, which iOS draws too; which kind gets which
+  is `src/shared/file-preview.json`.
+- A file named in a reply is a link like any other, with its mark before it and no box. The server drops the extension the
+  mark already says (`nameBesideMark` in `src/shared/file-preview.ts`); code and archives keep their whole name.
 - What a click on a file does and what its menu offers is one hook each (`useFilePreview.ts`, `useFileActions.tsx` in
   `apps/desktop/src/files/`); a new place that shows files uses them rather than its own menu.
 - Model providers are shown by their one-color logo in the text color (`components/ProviderMark.tsx`, files in
