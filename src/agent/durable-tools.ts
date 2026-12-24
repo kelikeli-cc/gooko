@@ -24,9 +24,20 @@ export const scriptParts = {
   tools: (codemode.tools ?? []).filter((tool) => isWithinScripts(tool.name)),
 } as const;
 
-/** What the system prompt says of the tools that scripts reach. Of all a section may ask for, this one takes the agent. */
+const isMcpTool = (tool: { readonly name: string }) => tool.name.startsWith("mcp__");
+const MCP_RESULT = 'Tools of MCP servers resolve to `{ content, structuredContent?, isError? }`; `api("<tool>")` shows the whole type.';
+
+/**
+ * What the system prompt says of the tools that scripts reach. Of all a section may ask for, this one takes the agent.
+ * MCP tools offered to the model are told of in one sentence: listed by name, they would change the prompt whenever
+ * their server connects a moment earlier or later.
+ */
 export async function scriptSection(agent: Agent, context: Context): Promise<string | undefined> {
-  return codemode.sections?.[0]?.render({ agent } as PromptInput, context);
+  const isListed = (tool: ToolRegistration) => !isMcpTool(tool) || !agent.tools.some(({ name }) => name === tool.name);
+  const extensions = agent.extensions.map((extension) => ({ ...extension, tools: extension.tools?.filter(isListed) ?? [] }));
+  const input = { agent: { ...agent, extensions, callable: agent.callable.filter(isListed) } } as Partial<PromptInput> as PromptInput;
+  const text = await codemode.sections?.[0]?.render(input, context);
+  return text && `${text}\n${MCP_RESULT}`;
 }
 
 /** Durable looks at a tool's own words only; what its server says of itself is searched as well. */
