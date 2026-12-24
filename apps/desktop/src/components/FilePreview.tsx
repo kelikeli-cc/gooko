@@ -184,7 +184,7 @@ function TablePreview({ text, name }: { text: string; name: string }) {
             {body.map((row, r) => (
               <tr key={r}>
                 {cells.map((c) => (
-                  <td key={c} {...stylex.props(styles.cell, numeric[c] && styles.number)}>
+                  <td key={c} {...stylex.props(styles.cell, r === body.length - 1 && styles.lastRow, numeric[c] && styles.number)}>
                     {row[c]}
                   </td>
                 ))}
@@ -251,8 +251,11 @@ const styles = stylex.create({
   tableBox: {
     maxHeight: "60vh",
     overflow: "auto",
+    // A border, not an inset shadow: the heading row has its own background and would cover a shadow.
+    borderWidth: "0.5px",
+    borderStyle: "solid",
+    borderColor: colors.lineStrong,
     borderRadius: radii.sm,
-    boxShadow: `inset 0 0 0 0.5px ${colors.lineStrong}`,
   },
   table: {
     minWidth: "100%",
@@ -280,6 +283,10 @@ const styles = stylex.create({
     fontWeight: 500,
     color: colors.strong,
     backgroundColor: colors.tray,
+  },
+  /** The box's own border closes the table. */
+  lastRow: {
+    borderBottomWidth: 0,
   },
   number: {
     textAlign: "end",
