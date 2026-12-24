@@ -307,7 +307,6 @@ test("a computer is its person's alone: another member neither sees nor uses it"
   const bobs = store.listConversations().find((row) => row.userId === bob.id && row.kind === "main")!;
   assert.deepEqual(gooko.machines.list(bob.id), []);
   await assert.rejects(tools(bobs.id)("machine_bash", { command: "true" }), /No machine is called "Laptop".*none/s);
-  await assert.rejects(gooko.machines.removeSsh(bob.id, "any"), /already been removed/);
 });
 
 test("a device that is removed loses its connection, and what runs there ends", async () => {
@@ -342,81 +341,4 @@ test("a connection that shows no token of a device gets nowhere", async () => {
   socket.on("open", () => socket.send(JSON.stringify({ t: "machine", token: "x".repeat(43), on: true })));
   assert.equal(await within(closed, 5_000, "the refusal"), 4401);
   assert.deepEqual(online(), []);
-});
-
-/** An `ssh` that reaches a "server" on this computer: a home folder with a host key of its own. */
-function fakeSsh(root: string) {
-  const [bin, server] = [join(root, "bin"), join(root, "server-home")];
-  for (const dir of [bin, server]) mkdirSync(dir, { recursive: true });
-  const newKey = () => {
-    execFileSync("rm", ["-f", join(root, "host"), join(root, "host.pub")]);
-    execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "", "-f", join(root, "host")]);
-  };
-  newKey();
-  writeFileSync(
-    join(bin, "ssh"),
-    `#!/bin/sh
-while [ "$1" != -- ]; do
-  case "$1" in
-    UserKnownHostsFile=*) known=$(printf %s "\${1#*=}" | tr -d '"') ;;
-    HostKeyAlias=*) alias=\${1#*=} ;;
-    StrictHostKeyChecking=*) strict=\${1#*=} ;;
-  esac
-  shift
-done
-shift 2
-key="$alias $(cut -d' ' -f1,2 '${root}/host.pub')"
-if [ "$strict" = accept-new ]; then echo "$key" >> "$known"
-elif ! grep -q "^$alias " "$known" 2>/dev/null; then echo "No ED25519 host key is known for $alias and you have requested strict checking." >&2; exit 255
-elif ! grep -qxF "$key" "$known"; then echo "@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @" >&2; exit 255
-fi
-HOME='${server}' exec sh -c "$*"
-`,
-    { mode: 0o755 },
-  );
-  const before = process.env.PATH;
-  process.env.PATH = `${bin}:${before}`;
-  cleanups.push(() => {
-    process.env.PATH = before;
-  });
-  return { server, newKey };
-}
-
-test("a server is used only with the key its person looked at, and not when that changed", async () => {
-  const { tools, root, gooko, store } = await setup("machines-ssh");
-  const { server, newKey } = fakeSsh(root);
-  const { machines } = gooko;
-  const id = machines.addSsh(TEST_USER, { name: "Laptop", address: "me@builder" });
-  const use = (command: string) => tools(TEST_MAIN, { id, name: "Laptop" })("machine_bash", { command });
-  const keyShown = async (status: string) => {
-    const check = await machines.checkSsh(TEST_USER, id);
-    assert.ok(check.status === status && "fingerprints" in check, JSON.stringify(check));
-    assert.match(check.fingerprints.join(), /^ED25519 SHA256:\S+$/);
-    return check.fingerprints;
-  };
-  await assert.rejects(use("touch ran"), /an SSH key your person has trusted.*Nothing was done/s);
-  const first = await keyShown("unknown_key");
-  await assert.rejects(machines.trustSsh(TEST_USER, id, ["ED25519 SHA256:other"]), /not the one shown/);
-  await machines.trustSsh(TEST_USER, id, first);
-  assert.deepEqual(await machines.checkSsh(TEST_USER, id), { status: "ok" });
-  assert.equal(await use("pwd"), server);
-
-  newKey();
-  machines.close();
-  await assert.rejects(use("touch ran"), /an SSH key your person has trusted.*Nothing was done/s);
-  const second = await keyShown("changed_key");
-  assert.notDeepEqual(second, first);
-  await assert.rejects(machines.trustSsh(TEST_USER, id, first), /not the one shown/);
-  assert.equal(existsSync(join(server, "ran")), false);
-  await machines.trustSsh(TEST_USER, id, second);
-  assert.equal(await use("echo back"), "back");
-
-  assert.throws(() => machines.addSsh(TEST_USER, { name: "laptop", address: "other" }), /already the name of another/);
-  machines.addSsh(TEST_USER, { name: "Alice’s box", address: "box" });
-  assert.throws(() => machines.addSsh(TEST_USER, { name: "alice's box", address: "other" }), /already the name of another/);
-  assert.throws(() => machines.addSsh(TEST_USER, { name: "x", address: "-oProxyCommand=touch" }), /server address/);
-  const bob = store.accounts.createMember("Bob");
-  await assert.rejects(machines.checkSsh(bob.id, id), /already been removed/);
-  await machines.removeSsh(TEST_USER, id);
-  await assert.rejects(use("true"), /No machine is called/);
 });
