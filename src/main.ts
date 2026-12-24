@@ -41,8 +41,11 @@ const home = gookoHome();
 prepareHome(home);
 const serverDir = join(home.root, "server");
 acquireLock(join(serverDir, "server.lock"));
-// Before the database exists: a new home listens on this Mac alone, one from before the setting as it did (src/settings.ts).
-pinListenOnNetwork(home);
+// Before the database exists: a home that does not say otherwise listens on this computer alone (src/settings.ts).
+if (pinListenOnNetwork(home) && process.env.GOOKO_BIND === undefined)
+  console.error(
+    `${new Date().toISOString()} the server now listens on this computer alone: to let your other devices in again, turn on "Allow other devices to connect" in Settings`,
+  );
 const updateFiles = updatePaths(serverDir);
 ensureUpdateDirs(updateFiles);
 for (const report of markInterrupted(updateFiles)) console.error(`${new Date().toISOString()} update ${report.id} was interrupted: ${report.error}`);

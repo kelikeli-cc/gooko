@@ -64,8 +64,8 @@ export interface Settings {
   readonly keepAwake: KeepAwakeMode;
   /**
    * Whether the client API listens on every network interface (other devices can reach it, each still pairing) or on
-   * loopback only (this Mac alone). A new home starts with false, a home from before the setting keeps true
-   * (`pinListenOnNetwork`); pairing another device turns it on (`openForPairing`). `GOOKO_BIND` overrides it: then this
+   * loopback only (this Mac alone). A new home starts with false, and one that does not say
+   * is off too (`pinListenOnNetwork`); pairing another device turns it on (`openForPairing`). `GOOKO_BIND` overrides it: then this
    * says whether that address is reachable from other devices, and Settings cannot change it.
    */
   readonly listenOnNetwork: boolean;
@@ -234,16 +234,10 @@ function readRawSettings(file: string): Record<string, unknown> {
   }
 }
 
-/**
- * `listenOnNetwork` of a file that does not say, or does not read: a Mac's is from before the setting, when it listened
- * on every interface. A server elsewhere never did, and may be on the public internet.
- */
-const listensByDefault = (value: unknown, platform: NodeJS.Platform) => (platform === "darwin" ? value !== false : value === true);
-
 /** An IP address or nothing: a name could resolve to anything by the next start. */
 const listenOnAddress = (value: unknown) => (typeof value === "string" && isIP(value.trim()) !== 0 ? value.trim() : undefined);
 
-export function loadSettings(home: Pick<GookoHome, "root">, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): Settings {
+export function loadSettings(home: Pick<GookoHome, "root">, env: NodeJS.ProcessEnv = process.env): Settings {
   const file = join(home.root, "settings.json");
   const raw = readRawSettings(file);
   const text = (key: string) => (typeof raw[key] === "string" ? (raw[key] as string) : undefined);
@@ -273,9 +267,8 @@ export function loadSettings(home: Pick<GookoHome, "root">, env: NodeJS.ProcessE
     macApps: parseMacApps(raw.macApps),
     trustedShortcuts: parseTrustedShortcuts(raw.trustedShortcuts),
     keepAwake: raw.keepAwake === "off" || raw.keepAwake === "running" || raw.keepAwake === "always" ? raw.keepAwake : "running",
-    // Absent: a home that was never pinned (or an unreadable file). A new home has it written as false before anything
-    // else (pinListenOnNetwork).
-    listenOnNetwork: env.GOOKO_BIND !== undefined ? !isLoopbackBind(env.GOOKO_BIND) : listensByDefault(raw.listenOnNetwork, platform),
+    // Only a file that says so opens it: one that does not say, or does not read, keeps the server to its own computer.
+    listenOnNetwork: env.GOOKO_BIND !== undefined ? !isLoopbackBind(env.GOOKO_BIND) : raw.listenOnNetwork === true,
     listenOn: listenOnAddress(raw.listenOn),
     update: parseUpdateSettings(raw.update),
     memoryDream: parseMemoryDream(raw.memoryDream),
@@ -395,37 +388,31 @@ export interface ListenHost {
   readonly interfaces?: NodeJS.Dict<NetworkInterfaceInfo[]>;
 }
 
-export function listenAddress(
-  home: Pick<GookoHome, "root">,
-  env: NodeJS.ProcessEnv = process.env,
-  { platform = process.platform }: ListenHost = {},
-): ListenAddress {
+export function listenAddress(home: Pick<GookoHome, "root">, env: NodeJS.ProcessEnv = process.env): ListenAddress {
   if (env.GOOKO_BIND !== undefined) return { address: env.GOOKO_BIND, source: "env" };
-  const settings = loadSettings(home, env, platform);
+  const settings = loadSettings(home, env);
   return { address: settings.listenOnNetwork ? (settings.listenOn ?? NETWORK_BIND) : LOOPBACK_BIND, source: "settings" };
 }
 
 /**
- * Writes `listenOnNetwork` once, before the server or a command opens the database: false for a new home (no
- * settings.json and no server/app.sqlite yet) and for any that is not on a Mac, true for a Mac's home that has either
- * but not the key (it listened on every interface before the setting existed, and devices may reach it from
- * elsewhere). A settings file that does not read is left alone (`listensByDefault` says how it reads).
+ * Writes `listenOnNetwork: false` where the settings do not say, before the server or a command opens the database, so
+ * that the file shows what is in force. Returns whether an install that is not new was given it: one from before the
+ * setting existed listened on every interface, and its other devices need it turned on again. A settings file that does
+ * not read is left alone, and opens nothing either (`loadSettings`).
  */
-export function pinListenOnNetwork(home: GookoHome, { platform = process.platform }: ListenHost = {}): void {
+export function pinListenOnNetwork(home: GookoHome): boolean {
   const file = join(home.root, "settings.json");
-  const before = platform === "darwin";
   if (existsSync(file)) {
     let raw: unknown;
     try {
       raw = JSON.parse(readFileSync(file, "utf8"));
     } catch {
-      return;
+      return false;
     }
-    if (!raw || typeof raw !== "object" || Array.isArray(raw) || "listenOnNetwork" in raw) return;
-    saveSettings(home, { listenOnNetwork: before });
-    return;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw) || "listenOnNetwork" in raw) return false;
   }
-  saveSettings(home, { listenOnNetwork: before && existsSync(join(home.root, "server", "app.sqlite")) });
+  saveSettings(home, { listenOnNetwork: false });
+  return existsSync(join(home.root, "server", "app.sqlite"));
 }
 
 /**
@@ -434,7 +421,7 @@ export function pinListenOnNetwork(home: GookoHome, { platform = process.platfor
  * itself; with neither, undefined: only `gooko-server listen` on that machine opens it.
  */
 export function networkOpening(home: Pick<GookoHome, "root">, { platform = process.platform, interfaces }: ListenHost = {}): NetworkOpening | undefined {
-  const chosen = loadSettings(home, {}, platform).listenOn;
+  const chosen = loadSettings(home, {}).listenOn;
   if (platform === "darwin" || chosen) return { listenOnNetwork: true };
   const mesh = collectHostLanAddresses(interfaces).find(isMeshVpnAddress);
   return mesh ? { listenOnNetwork: true, listenOn: mesh } : undefined;
@@ -458,12 +445,12 @@ export interface NetworkOpening {
  * opened on its own machine. Returns where it is to listen now and whether this changed it.
  */
 export function openForPairing(home: GookoHome, env: NodeJS.ProcessEnv = process.env, host: ListenHost = {}): ListenAddress & { readonly turnedOn: boolean } {
-  const now = listenAddress(home, env, host);
+  const now = listenAddress(home, env);
   if (now.source === "env" || !isLoopbackBind(now.address)) return { ...now, turnedOn: false };
   const opening = networkOpening(home, host);
   if (!opening) return { ...now, turnedOn: false };
   saveSettings(home, opening);
-  return { ...listenAddress(home, env, host), turnedOn: true };
+  return { ...listenAddress(home, env), turnedOn: true };
 }
 
 /** Merges `patch` into settings.json (unknown keys kept). */

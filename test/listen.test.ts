@@ -1,5 +1,4 @@
-// Where the client API listens: loopback for a new home, every interface for one from before the setting, GOOKO_BIND
-// over both, a live switch that keeps open connections, and pairing another device opening it to the network.
+// Where the client API listens: loopback unless the settings say otherwise, GOOKO_BIND over them, a live switch that keeps open connections, and pairing another device opening it to the network.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -29,46 +28,46 @@ const otherAddress = Object.values(networkInterfaces())
   .flat()
   .find((nic) => nic && nic.family === "IPv4" && !nic.internal)?.address;
 
-test("a new home listens on this Mac alone; a home from before the setting keeps every interface", () => {
+test("a home listens on its own computer alone until its settings say otherwise, one from before the setting too", () => {
   const fresh = gookoHome({ GOOKO_HOME: scratch("listen-new") });
   prepareHome(fresh);
-  pinListenOnNetwork(fresh, MAC);
+  assert.equal(pinListenOnNetwork(fresh), false);
   assert.equal(raw(fresh).listenOnNetwork, false);
   assert.equal(loadSettings(fresh, NO_BIND).listenOnNetwork, false);
-  assert.deepEqual(listenAddress(fresh, NO_BIND, MAC), { address: "127.0.0.1", source: "settings" });
+  assert.deepEqual(listenAddress(fresh, NO_BIND), { address: "127.0.0.1", source: "settings" });
 
-  // An install from before: its settings.json has no key. Written once as true, then never moved.
+  // Settings from before: no key. Written once, so that the file shows what is in force.
   const old = gookoHome({ GOOKO_HOME: scratch("listen-old") });
   prepareHome(old);
   writeFileSync(join(old.root, "settings.json"), `${JSON.stringify({ model: "a/one" })}\n`);
-  pinListenOnNetwork(old, MAC);
-  assert.equal(raw(old).listenOnNetwork, true);
+  pinListenOnNetwork(old);
+  assert.equal(raw(old).listenOnNetwork, false);
   assert.equal(raw(old).model, "a/one");
-  assert.deepEqual(listenAddress(old, NO_BIND, MAC), { address: "0.0.0.0", source: "settings" });
-  saveSettings(old, { listenOnNetwork: false });
-  pinListenOnNetwork(old, MAC);
-  assert.equal(raw(old).listenOnNetwork, false, "a choice once made is kept");
+  assert.deepEqual(listenAddress(old, NO_BIND), { address: "127.0.0.1", source: "settings" });
+  saveSettings(old, { listenOnNetwork: true });
+  assert.equal(pinListenOnNetwork(old), false);
+  assert.deepEqual(listenAddress(old, NO_BIND), { address: "0.0.0.0", source: "settings" }, "a choice once made is kept");
 
-  // A database but no settings file is an install too.
+  // Only an install that is not new is to be told that its other devices can no longer connect.
   const dbOnly = gookoHome({ GOOKO_HOME: scratch("listen-db-only") });
   prepareHome(dbOnly);
   writeFileSync(join(dbOnly.root, "server", "app.sqlite"), "");
-  pinListenOnNetwork(dbOnly, MAC);
-  assert.equal(raw(dbOnly).listenOnNetwork, true);
+  assert.equal(pinListenOnNetwork(dbOnly), true);
+  assert.equal(raw(dbOnly).listenOnNetwork, false);
 
-  // Unpinned (a file that doesn't read is left alone) reads as before the setting: every interface.
+  // A file that does not read is left alone, and opens nothing: it may have said to keep the server closed.
   const broken = gookoHome({ GOOKO_HOME: scratch("listen-broken") });
   prepareHome(broken);
   writeFileSync(join(broken.root, "settings.json"), "{not json");
-  pinListenOnNetwork(broken, MAC);
+  pinListenOnNetwork(broken);
   assert.equal(readFileSync(join(broken.root, "settings.json"), "utf8"), "{not json");
-  assert.equal(loadSettings(broken, NO_BIND, "darwin").listenOnNetwork, true);
+  assert.equal(loadSettings(broken, NO_BIND).listenOnNetwork, false);
 });
 
 test("GOOKO_BIND wins over the setting, and pairing leaves it as it is", () => {
   const home = gookoHome({ GOOKO_HOME: scratch("listen-env") });
   prepareHome(home);
-  pinListenOnNetwork(home, MAC);
+  pinListenOnNetwork(home);
   assert.deepEqual(listenAddress(home, { GOOKO_BIND: "0.0.0.0" }), { address: "0.0.0.0", source: "env" });
   assert.equal(loadSettings(home, { GOOKO_BIND: "0.0.0.0" }).listenOnNetwork, true);
   saveSettings(home, { listenOnNetwork: true });
@@ -120,20 +119,20 @@ test("a server that is no Mac opens on its mesh VPN address alone, and only its 
   // Settings written before the first start, or a file that does not read, open nothing.
   const prepared = newHome("listen-linux-prepared");
   writeFileSync(join(prepared.root, "settings.json"), `${JSON.stringify({ model: "a/one" })}\n`);
-  assert.equal(listenAddress(prepared, NO_BIND, onVps).address, "127.0.0.1");
-  pinListenOnNetwork(prepared, onVps);
-  assert.equal(listenAddress(prepared, NO_BIND, onVps).address, "127.0.0.1");
+  assert.equal(listenAddress(prepared, NO_BIND).address, "127.0.0.1");
+  pinListenOnNetwork(prepared);
+  assert.equal(listenAddress(prepared, NO_BIND).address, "127.0.0.1");
   const broken = newHome("listen-linux-broken");
   writeFileSync(join(broken.root, "settings.json"), "{not json");
-  assert.equal(listenAddress(broken, NO_BIND, onVps).address, "127.0.0.1");
+  assert.equal(listenAddress(broken, NO_BIND).address, "127.0.0.1");
 
   // Pairing on a machine with a public address alone leaves it closed; with a mesh VPN it opens there and only there.
   const vps = newHome("listen-linux-vps");
-  pinListenOnNetwork(vps, onVps);
+  pinListenOnNetwork(vps);
   assert.deepEqual(openForPairing(vps, NO_BIND, onVps), { address: "127.0.0.1", source: "settings", turnedOn: false });
   assert.equal(raw(vps).listenOnNetwork, false);
   assert.deepEqual(openForPairing(vps, NO_BIND, onMesh), { address: "100.64.0.3", source: "settings", turnedOn: true });
-  assert.equal(listenAddress(vps, NO_BIND, onVps).address, "100.64.0.3", "kept while the VPN is down");
+  assert.equal(listenAddress(vps, NO_BIND).address, "100.64.0.3", "kept while the VPN is down");
 
   // An address chosen on the machine is what pairing and Settings turn on again.
   saveSettings(vps, { listenOnNetwork: false, listenOn: "0.0.0.0" });
@@ -193,7 +192,7 @@ async function serverFor(name: string, env: NodeJS.ProcessEnv = NO_BIND) {
   const dir = scratch(name);
   const home = gookoHome({ GOOKO_HOME: dir });
   prepareHome(home);
-  pinListenOnNetwork(home, MAC);
+  pinListenOnNetwork(home);
   const store = testStore(join(dir, "server", "app.sqlite"));
   const conversations = new ConversationHost(home, store, { model: "anthropic/claude-sonnet-4-6" });
   const tls = ensureTlsIdentity(join(dir, "tls"));
@@ -203,9 +202,9 @@ async function serverFor(name: string, env: NodeJS.ProcessEnv = NO_BIND) {
     store,
     tls,
     port,
-    bind: listenAddress(home, env, MAC).address,
+    bind: listenAddress(home, env).address,
     listen: {
-      wanted: () => listenAddress(home, env, MAC),
+      wanted: () => listenAddress(home, env),
       openForPairing: () => openForPairing(home, env, MAC),
       setOnNetwork: (on) => saveSettings(home, { listenOnNetwork: on }),
     },
@@ -420,7 +419,7 @@ test("Settings saves listenOnNetwork for the owner, and refuses it while GOOKO_B
   const dir = scratch("listen-save");
   const home = gookoHome({ GOOKO_HOME: dir });
   prepareHome(home);
-  pinListenOnNetwork(home, MAC);
+  pinListenOnNetwork(home);
   const store = testStore(join(dir, "server", "app.sqlite"));
   // The address was chosen on the machine itself: a server that is no Mac opens to no other from Settings.
   saveSettings(home, { listenOn: "0.0.0.0" });

@@ -108,7 +108,7 @@ restart it after a change (Settings → Computer & devices → Advanced → Repa
 |---|---|---|
 | `GOOKO_HTTP_PROXY` | HTTP proxy for model requests; while set, Settings shows it and cannot change it | none (Settings) |
 | `GOOKO_PORT` | port of the client API (wss) | `4801` |
-| `GOOKO_BIND` | address it listens on, instead of the host setting below; while set, Settings shows it and cannot change it, and pairing does not change it | none: the setting (`127.0.0.1` on a new install, `0.0.0.0` on one from before the setting; a Linux server: [server.md](server.md#who-can-reach-it)) |
+| `GOOKO_BIND` | address it listens on, instead of the host setting below; while set, Settings shows it and cannot change it, and pairing does not change it | none: the setting (`127.0.0.1` until you let other devices in; a Linux server: [server.md](server.md#who-can-reach-it)) |
 | `GOOKO_IDLE_MINUTES` | a conversation's Pi process is stopped after this long idle | `30` |
 | `GOOKO_LONG_TERM_IDLE_MINUTES` | the same for the long-lived conversations of Gooko and the assistants | `65` |
 | `GOOKO_MAX_PROCESSES` | Pi processes at once; at the limit the least recently used idle one is stopped | `8` |
@@ -228,7 +228,7 @@ stays in Settings → General.
   host setting `listenOnNetwork` (`~/.gooko/settings.json`), and the server then listens on every interface, at once
   and without dropping the apps already connected. The host's own app ("Get started") does not turn it on. Turn it
   off again in Settings → Computer & devices (Allow other devices to connect) to keep the server to the host; devices paired before can't connect while it
-  is off. An install from before this setting keeps listening on every interface. `GOOKO_BIND` in `gooko.env`
+  is off. Settings that do not say, or that do not read, keep the server to the host too. `GOOKO_BIND` in `gooko.env`
   overrides the setting; when it keeps the server on `127.0.0.1`, a pairing code is refused with that reason unless a
   remote access URL (below) leads to the host.
 
